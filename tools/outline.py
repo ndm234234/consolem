@@ -327,6 +327,12 @@ class Map:
         name, kind, a, b = self.files[max(bisect.bisect_right(self.part_starts, i) - 1, 0)]
         return name, i - a + 1
 
+    def file_end(self, i):
+        """Последняя общая строка файла набора, где лежит строка i; у цельной страницы — None."""
+        if not self.files:
+            return None
+        return self.files[max(bisect.bisect_right(self.part_starts, i) - 1, 0)][3]
+
     def loc(self, a, b=None):
         """Место для печати: «a», «a-b»; у набора — «js/x.js:a», «js/x.js:a-b» (номера внутри файла)."""
         if not self.files:
@@ -548,6 +554,8 @@ def overview(mp):
         print(f"\nРазделы ({len(mp.heads)}): строки, число объявлений, заголовок")
         ends = [h[0] - 1 for h in mp.heads[1:]] + [max(b for a, b in mp.js)]
         for (a, t), b in zip(mp.heads, ends):
+            if mp.files:
+                b = min(b, mp.file_end(a))  # раздел кончается в своём файле: дальше — строка-проверка следующего
             k = sum(1 for u in us if u[2] and a <= u[0] <= b)
             where = mp.loc(a, b) if mp.files else f"{a:>6}-{b:<6}"
             print(f"  {where} {k:>4}  {short(t, 100)}")

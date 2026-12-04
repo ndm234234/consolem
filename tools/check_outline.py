@@ -138,6 +138,12 @@ def check_set():
             code, out = run_in(root, "index.html")
             ok(code == 0 and re.search(r"js/\S+\.js:\d+-\d+", out) is not None and "css/app.css:" in out,
                "набор: обзор с js/x.js:N-M и css/app.css")
+            cross = re.findall(r"^\s+(\S+:\d+-\S+:\d+)\s", out, re.M)
+            ok(not cross, "набор: раздел обзора кончается в своём файле, не «js/a.js:N-js/b.js:1» (%s)" % cross[:3])
+            last = re.findall(r"^\s+(js/\S+?):\d+-(\d+)\s", out, re.M)
+            lens = dict(re.findall(r"(js/[\w./-]+?):1-(\d+)", out.split("\n", 1)[0]))  # «скрипт js/boot.js:1-688, …»
+            ok(bool(lens) and any(lens.get(f) == b for f, b in last),
+               "набор: последний раздел файла кончается последней строкой файла (как в шапке js/x.js:1-N)")
             code, out = run_in(root, "index.html", "gear", "-n", "5")
             ok(code == 0 and re.search(r"js/\S+\.js:\d+-\d+\s+gear\b", out) is not None, "набор: поиск «gear» — js/x.js:N-M")
             code, out = run_in(root, "index.html", "--", "--accent", "-n", "30")
