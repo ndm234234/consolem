@@ -239,6 +239,39 @@ with tmpdir() as d:
             ok(c == 0, "git apply --check проходит (%s)" % out2.strip())
             c, out2 = git(root, "apply", "--3way", "--check", patch)
             ok(c == 0, "git apply --3way --check проходит (%s)" % out2.strip())
+
+            # файл взят в proto-999/ после коммита копии: его база — коммит, где он появился, а не БАЗА
+            page = get(root, "index_999_test.html")
+            ok('src="js/start.js"' in page, "у страницы 999 есть тег js/start.js")
+            put(root, "index_999_test.html", page.replace('src="js/start.js"', 'src="proto-999/js/start.js"'))
+            os.makedirs(os.path.join(root, "proto-999/js"), exist_ok=True)
+            shutil.copy(os.path.join(root, "js/start.js"), os.path.join(root, "proto-999/js/start.js"))
+            git(root, "add", "index_999_test.html", "proto-999/js/start.js")
+            c, out = git(root, "commit", "-q", "-m", "Прототип 999: копия js/start.js")
+            ok(c == 0, "коммит копии js/start.js (%s)" % out.strip()[-200:])
+            put(root, "proto-999/js/start.js", get(root, "proto-999/js/start.js") + "// правка start 999\n")
+            c, out = tool(root, "proto.py", "promote-diff", "999", base)
+            ok(c == 0 and "a/js/start.js" in out and "new file mode" not in out and "+// правка start 999" in out
+               and "+// правка прототипа 999" in out,
+               "promote-diff: файл, добавленный после копии, — правка от его коммита копии, не создание (%s)"
+               % out.strip()[:400])
+            put(d, "p2.diff", out)
+            c, out2 = git(root, "apply", "--3way", "--check", os.path.join(d, "p2.diff"))
+            ok(c == 0 and "conflict" not in out2, "git apply --3way --check: патч с добавленным файлом ложится без конфликта (%s)" % out2.strip())
+
+            # неотслеживаемый файл в proto-999/ — отказ со списком
+            put(root, "proto-999/js/zz-untracked.js", "function zzUntracked(){}\n")
+            c, out = tool(root, "proto.py", "promote-diff", "999", base)
+            ok(c == 1 and "proto-999/js/zz-untracked.js" in out and "git add" in out,
+               "promote-diff: неотслеживаемый файл в proto-999/ — отказ со списком (%s)" % out.strip()[-300:])
+            os.remove(os.path.join(root, "proto-999/js/zz-untracked.js"))
+
+            # копию убрали (прототип вернулся к общему файлу) — не патч удаления общего js/journal.js
+            os.remove(os.path.join(root, "proto-999/js/journal.js"))
+            c, out = tool(root, "proto.py", "promote-diff", "999", base)
+            ok(c == 0 and "deleted file" not in out and "/dev/null" not in out and "js/journal.js" in out
+               and "+// правка start 999" in out,
+               "promote-diff: удалённая копия — предупреждение, без патча удаления (%s)" % out.strip()[-400:])
             c, out = tool(root, "proto.py", "promote-diff", "999", "нет-такого-коммита")
             ok(c == 1 and "Ошибка" in out, "promote-diff от неизвестного коммита: отказ (%s)" % out.strip()[-200:])
     finally:

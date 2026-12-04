@@ -9,7 +9,9 @@
   python3 tools/proto.py sync NN               теги страницы прототипа = теги index.html с заменами:
                                                добавить появившиеся, убрать исчезнувшие общие
   python3 tools/proto.py promote-diff NN БАЗА  diff каждого файла proto-NN/x от коммита БАЗА (копия)
-                                               с путём x — для git apply --3way в основной набор
+                                               с путём x — для git apply --3way в основной набор.
+                                               Файл, взятый в proto-NN/ позже, — от коммита его копии;
+                                               убранная копия — без патча; файл не в git — отказ
 
 Номер — больше всех номеров index_NN*.html и protos.html, включая удалённые прототипы: номер
 удалённого заново не занимают (CLAUDE.md). Написание номера: страница index_%02d_<тема>.html
@@ -228,7 +230,18 @@ def sync(root, n):
     return 0
 
 
+def _git(root, *args):
+    r = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, env=GIT_ENV)
+    if r.returncode:
+        raise ProtoError("git %s: %s" % (args[0], r.stderr.strip()))
+    return r.stdout
+
+
 def promote_diff(root, n, base):
+    """diff каждого файла proto-NN/x с путём x. База файла — БАЗА (коммит копии страницы), а файла,
+    которого в БАЗЕ нет, — последний коммит, где он появился в proto-NN/ (копия, взятая позже): иначе
+    патч создания файла не ляжет на общий x. Копия, которой больше нет, — не патч удаления общего x:
+    пропуск с предупреждением. Неотслеживаемые файлы в proto-NN/ — отказ."""
     d = proto_dir(n)
     if not os.path.isdir(os.path.join(root, d)):
         raise ProtoError("каталога %s/ нет: у прототипа %d нет своих файлов" % (d, n))
@@ -236,13 +249,30 @@ def promote_diff(root, n, base):
                        text=True, env=GIT_ENV)
     if r.returncode:
         raise ProtoError("коммита %s нет: БАЗА — коммит копии «Прототип %d: копия …»" % (base, n))
-    # --relative срезает приставку proto-NN/: в патче путь x, как в основном наборе
-    r = subprocess.run(["git", "-C", root, "diff", "--no-color", "--full-index", "--no-renames", "--relative=%s/" % d,
-                        base, "--", d + "/"], capture_output=True, text=True, env=GIT_ENV)
-    if r.returncode:
-        raise ProtoError("git diff: %s" % r.stderr.strip())
-    sys.stdout.write(r.stdout)
-    if not r.stdout:
+    loose = _git(root, "ls-files", "--others", "--exclude-standard", "--", d + "/").split()
+    if loose:
+        raise ProtoError("в %s/ есть файлы не в git — добавь их (git add) и закоммить копию до правок "
+                         "(«Прототип %d: копия js/x.js»): %s" % (d, n, ", ".join(loose)))
+    in_base = set(_git(root, "ls-tree", "-r", "--name-only", base, "--", d + "/").split())
+    tracked = set(_git(root, "ls-files", "--", d + "/").split())
+    out = []
+    for p in sorted(in_base | tracked):
+        if not os.path.isfile(os.path.join(root, p)):
+            print("%s: копии больше нет — прототип вернулся к общему %s, патча нет" % (p, p[len(d) + 1:]),
+                  file=sys.stderr)
+            continue
+        fb = base
+        if p not in in_base:
+            added = _git(root, "log", "--diff-filter=A", "--format=%H", "--", p).split()
+            if not added:
+                raise ProtoError("%s не закоммичен: закоммить копию до правок («Прототип %d: копия %s»)"
+                                 % (p, n, p[len(d) + 1:]))
+            fb = added[0]
+        # --relative срезает приставку proto-NN/: в патче путь x, как в основном наборе
+        out.append(_git(root, "diff", "--no-color", "--full-index", "--no-renames", "--relative=%s/" % d, fb, "--", p))
+    text = "".join(out)
+    sys.stdout.write(text)
+    if not text:
         print("%s/: правок от %s нет" % (d, base), file=sys.stderr)
     return 0
 
