@@ -263,6 +263,9 @@ def top_names(path, text):
 
 
 if __name__ == "__main__":
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print(__doc__.strip())
+        sys.exit(0)
     for p in sys.argv[1:]:
         for rel, t in sources(p):
             print("%s: %d строк" % (rel, t.count("\n") + 1))

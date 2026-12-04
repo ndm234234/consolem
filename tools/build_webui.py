@@ -32,8 +32,12 @@ import shutil
 import subprocess
 import sys
 
-import cli_paths
-import page_set
+if __name__ == "__main__" and any(a in ("-h", "--help") for a in sys.argv[1:]):
+    print(__doc__.strip())  # до разбора параметров: --help — справка, а не сборка
+    sys.exit(0)
+
+import cli_paths  # noqa: E402
+import page_set  # noqa: E402
 
 API = cli_paths.opt("api", "api")
 TESTS = cli_paths.opt("tests", "tests")

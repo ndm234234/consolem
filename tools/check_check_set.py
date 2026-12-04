@@ -261,5 +261,19 @@ with tmpdir() as d:
         c, out = run(d, roundtrip=True, outline=False)
         ok(c == 1 and "join → split" in out, "правка, ломающая join → split: код 1 (%s)" % out.strip()[-200:])
 
+# ── --help: справка и код 0, а не имя страницы или сборка ──
+import ast  # noqa: E402
+for tool_name in ("stamp.py", "check_set.py", "check_cards.py", "page_set.py", "build_webui.py"):
+    src = os.path.join(ROOT, "tools", tool_name)
+    with open(src, encoding="utf-8") as fh:
+        doc = ast.get_docstring(ast.parse(fh.read())) or ""
+    for flag in ("--help", "-h"):
+        with tmpdir() as d:
+            rc = subprocess.run([sys.executable, src, flag], capture_output=True, text=True, cwd=d, timeout=60,
+                                env=dict(os.environ, CONSOLEM_HELP_PROBE=d))
+            ok(rc.returncode == 0 and doc.split("\n")[0] in rc.stdout and "Ошибка" not in rc.stdout + rc.stderr
+               and "Собрано в" not in rc.stdout and "Traceback" not in rc.stderr and not os.listdir(d),
+               "%s %s: справка (первая строка docstring), код 0, ничего не сделано (код %d)" % (tool_name, flag, rc.returncode))
+
 print("\n%s" % ("все проверки прошли" if not failed else "не прошло: %d" % failed))
 sys.exit(1 if failed else 0)
