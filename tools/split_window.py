@@ -55,16 +55,17 @@ SELFTESTS = [["tools/check_page_set.py"], ["tools/check_check_set.py"], ["tools/
              ["tools/check_page_tools.py"], ["tools/check_stamp_hook.py"], ["tools/index_lock.py", "--selftest"],
              ["tools/check_outline.py"], ["tools/check_api.py"]]
 BROWSER = [["tools/check_ui.py"], ["tools/check_perf.py", "--quick"], ["tools/check_webui.py"]]
-# с: сколько ждать одну проверку; дольше — зависла (check_ui на эталоне ~10 мин, check_perf --quick ~2,5 мин)
-TIMEOUTS = {"check_ui.py": 40 * 60, "check_perf.py": 10 * 60, "check_webui.py": 15 * 60}
+# с: сколько ждать одну проверку; дольше — зависла. Репетиция 2026-12-04: check_ui ~8 мин, check_perf --quick ~2,5 мин,
+# check_webui ~15 мин
+TIMEOUTS = {"check_ui.py": 40 * 60, "check_perf.py": 10 * 60, "check_webui.py": 35 * 60}
 DEFAULT_TIMEOUT = 30 * 60
 PAGES_WAIT = 600        # с: сколько ждать Pages после push
 PAGES_EVERY = 30        # с: как часто спрашивать
 STAMP_TAG_RE = re.compile(r"""(?:src|href)\s*=\s*["']((?:js|css|cards)/[^"'?#>\s]+)\?v=([0-9a-fA-F]+)["']""")
 
-ESTIMATE = ("rebase и разрез — 1–2 мин; самотесты без браузера — 1–2 мин; проверки в браузере по одной "
-            "(check_ui, check_perf --quick, check_webui) — 12–25 мин; если проверка упала — та же проверка на "
-            "цельной странице, ещё до 12 мин; push и Pages — 5–10 мин. Итого 25–45 мин, с запасом — 1 ч.")
+ESTIMATE = ("по репетиции 2026-12-04: шаги 1–7 (rebase, разрез, самотесты) — ~1,5 мин; check_ui — ~8 мин; "
+            "check_perf --quick — ~2,5 мин; check_webui — ~15 мин и при падении ещё ~15 мин на эталон (сейчас он "
+            "падает и на цельной странице — 15 FAIL, было до разреза). Итого ~40–45 мин; push и Pages — ещё 5–10 мин.")
 TEAM_BEFORE = """Сообщение команде перед окном:
   Окно тишины для index.html: <дата, время начала>, около 1 ч.
   До начала: отправьте push всех правок index.html. Правка, которую вы не отправили, потом сама не наложится.
