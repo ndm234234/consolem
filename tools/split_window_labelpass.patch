@@ -1,0 +1,16 @@
+--- a/index.html
++++ b/index.html
+@@ -4637,10 +4637,12 @@
+   document.addEventListener("pointerout",e=>{const el=target||e.target.closest?.("[data-tip]:not([data-tip=''])");if(!el||!el.contains(e.target))return;
+     if(e.relatedTarget&&el.contains(e.relatedTarget))return;hide()},true);
+   // Кнопка-значок получает имя сразу при отрисовке, а не при первом наведении: скринридер читает её до любого фокуса.
+-  // Один проход за кадр по кнопкам без aria-label, только когда разметка менялась.
++  // Один проход за кадр по кнопкам без aria-label, только когда разметка менялась. Кнопка получила слова —
++  // наша подпись снимается: имя кнопки — её слова (кнопка ассистента в шапке до первой отрисовки пустая).
+   let labelQueued=false;
+   const labelPass=()=>{labelQueued=false;
+     document.querySelectorAll(":is(button,[role=button],a)[data-tip]:is(:not([aria-label]),[data-tip-label])").forEach(x=>{
++      if(x.dataset.tipLabel&&!iconOnly(x)){x.removeAttribute("aria-label");delete x.dataset.tipLabel;return}
+       if(x.dataset.tip&&iconOnly(x)&&x.getAttribute("aria-label")!==x.dataset.tip){x.setAttribute("aria-label",x.dataset.tip);x.dataset.tipLabel="1"}})};
+   new MutationObserver(()=>{if(!labelQueued){labelQueued=true;requestAnimationFrame(labelPass)}}).observe(document.documentElement,{childList:true,subtree:true});
+   document.addEventListener("focusin",e=>{const el=adopt(e.target);if(el&&el.matches(":focus-visible"))show(el)});

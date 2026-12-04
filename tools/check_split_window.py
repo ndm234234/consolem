@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(ROOT, "tools")
@@ -66,13 +67,37 @@ def out(cwd, *args):
     return git(cwd, *args).stdout.strip()
 
 
-def tool(cwd, *args):
-    r = sh(cwd, sys.executable, os.path.join(cwd, "tools", "split_window.py"), *args, check=False)
+def tool(cwd, *args, env=None):
+    old = dict(ENV)
+    ENV.update(env or {})
+    try:
+        r = sh(cwd, sys.executable, os.path.join(cwd, "tools", "split_window.py"), *args, check=False)
+    finally:
+        ENV.clear()
+        ENV.update(old)
     return r.returncode, r.stdout + r.stderr
 
 
+# ── участок labelPass из патча окна: до правки, после, и такой, на который патч не ложится ──
+def patch_sides():
+    before, after = [], []
+    with open(os.path.join(TOOLS, "split_window_labelpass.patch"), encoding="utf-8") as f:
+        body = f.read().split("\n@@", 1)[1].split("\n", 1)[1]
+    for l in body.splitlines():
+        if l.startswith((" ", "-")):
+            before.append(l[1:])
+        if l.startswith((" ", "+")):
+            after.append(l[1:])
+    return before, after
+
+
+TIPS_BEFORE, TIPS_AFTER = patch_sides()
+TIPS = {"before": TIPS_BEFORE, "after": TIPS_AFTER,
+        "broken": [l.replace("let labelQueued=false;", "let labelQueued=0;") for l in TIPS_BEFORE]}
+
+
 # ── синтетическая страница: опоры карты на месте, 110 разделов ──
-def page(edit=None):
+def page(edit=None, tips="before"):
     big = []
     for s in range(110):
         big.append("// ── Раздел %03d ──" % s)
@@ -91,6 +116,7 @@ def page(edit=None):
                     "  return [];",
                     "}",
                     "function tabBody(tab){"] + ['  if(tab==="%s")return secA();' % k for k in tabs] + ["}"]
+            big += ["function tipsInit(){"] + TIPS[tips] + ["}"]
     text = "\n".join(["<!DOCTYPE html>", "<html>", "<head>", "<style>", "body{margin:0}", "</style>", "</head>",
                       "<body>", "<div>разметка</div>", "<script>"] + big + ["</script>", "</body>", "</html>", ""])
     return text.replace("var v005_3 = 3;", edit) if edit else text
@@ -106,7 +132,7 @@ def write(path, text):
         f.write(text)
 
 
-def make_repo(tmp, branch_edit=None):
+def make_repo(tmp, branch_edit=None, tips="before", other_edit="var v005_3 = 33;"):
     """origin.git, клон work на ветке split-files (коммит tools/ поверх main) и правка index.html в origin/main
     после ответвления. branch_edit(work) — ещё правка ветки (коммитом). Возвращает путь клона."""
     origin, work, other = (os.path.join(tmp, n) for n in ("origin.git", "work", "other"))
@@ -117,10 +143,10 @@ def make_repo(tmp, branch_edit=None):
         git(work, "config", k, v)
     os.makedirs(os.path.join(work, "tools"))
     for f in os.listdir(TOOLS):
-        if f.endswith((".py", ".json")):
+        if f.endswith((".py", ".json", ".patch")):
             shutil.copy(os.path.join(TOOLS, f), os.path.join(work, "tools", f))
     write(os.path.join(work, "tools", "split_map.json"), json.dumps(MAP, ensure_ascii=False, indent=1) + "\n")
-    write(os.path.join(work, "index.html"), page())
+    write(os.path.join(work, "index.html"), page(tips=tips))
     write(os.path.join(work, ".gitignore"), "__pycache__/\n")
     write(os.path.join(work, "CHANGES.md"), "# Что изменилось в `index.html`\n\n## Прошлая правка\n\nТекст.\n")
     git(work, "add", "-A")
@@ -138,7 +164,7 @@ def make_repo(tmp, branch_edit=None):
     git(tmp, "clone", "-q", origin, other)
     for k, v in (("user.name", "Другой"), ("user.email", "other@example.invalid"), ("commit.gpgsign", "false")):
         git(other, "config", k, v)
-    write(os.path.join(other, "index.html"), page("var v005_3 = 33;"))
+    write(os.path.join(other, "index.html"), page(other_edit, tips=tips))
     git(other, "commit", "-q", "-am", "Макет: правка до окна")
     git(other, "push", "-q", "origin", "main")
     # неотслеживаемые файлы, которые окно не трогает
@@ -157,6 +183,8 @@ def worktrees(work):
 
 MSG = ("Макет: разрез index.html на набор файлов — index.html, css/app.css и 3 файла js/ по tools/split_map.json; "
        "код не менялся: split.py --join даёт прежний index.html байт в байт")
+LABEL = ("Макет: подпись кнопки-значка снимается, когда у кнопки появились слова — иначе после разреза на набор "
+         "файлов кнопка ассистента в шапке читается «Ассистент (Ctrl+I)» вместо статуса")
 ALLOWED = {"?? .superpowers/", "?? index.html.fn"}
 
 sys.path.insert(0, TOOLS)
@@ -175,8 +203,8 @@ with tmpdir() as tmp:
     ok("не готово" not in msg, "check: нет пунктов «не готово»")
     ok("файлов: 5" in msg, "check: разрез origin/main — 5 файлов набора")
     ok("Сообщение команде" in msg and "push" in msg, "check: текст сообщения команде")
-    ok(".superpowers" not in msg.split("Сообщение команде")[0] or "внимание" not in msg,
-       "check: .superpowers/ и index.html.fn не предупреждение")
+    ok("внимание" not in msg, "check: .superpowers/ и index.html.fn не предупреждение")
+    ok("подписи кнопки-значка" in msg and "run внесёт" in msg, "check: правки labelPass нет — run внесёт отдельным коммитом")
     ok(len(worktrees(work)) == 1, "check: временный worktree удалён")
     ok(out(work, "rev-parse", "--abbrev-ref", "HEAD") == "split-files" and set(status(work)) <= ALLOWED,
        "check: ветка и рабочий каталог не изменились")
@@ -202,8 +230,14 @@ with tmpdir() as tmp:
     ok("Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" in out(work, "log", "-1", "--format=%b"),
        "run: строка Co-Authored-By")
     base = out(work, "rev-parse", "HEAD~1")
-    ok(git(work, "merge-base", "--is-ancestor", "origin/main", base, check=False).returncode == 0 and base != head0,
-       "run: ветка перенесена на origin/main (rebase), BASE — родитель коммита разреза")
+    base0 = out(work, "rev-parse", "HEAD~2")
+    ok(git(work, "merge-base", "--is-ancestor", "origin/main", base0, check=False).returncode == 0 and base0 != head0,
+       "run: ветка перенесена на origin/main (rebase), BASE0 — до правки labelPass")
+    ok(out(work, "log", "-1", "--format=%s", base) == LABEL, "run: правка labelPass — отдельный коммит перед разрезом")
+    ok(out(work, "show", "--name-only", "--format=", base) == "index.html"
+       and git(work, "show", "%s:index.html" % base).stdout == page("var v005_3 = 33;", tips="after"),
+       "run: коммит правки меняет только index.html — ровно патч")
+    ok("Co-Authored-By: Claude Opus 5.5" in out(work, "log", "-1", "--format=%b", base), "run: Co-Authored-By у правки")
     names = sorted(out(work, "show", "--name-only", "--format=", "HEAD").splitlines())
     ok(names == ["CHANGES.md", "css/app.css", "index.html", "js/b.js", "js/boot.js", "js/start.js"],
        "run: в коммите только index.html, css/, js/, CHANGES.md (%s)" % names)
@@ -213,10 +247,12 @@ with tmpdir() as tmp:
     j = os.path.join(tmp, "joined.html")
     sh(work, sys.executable, "tools/split.py", "--join", work, "--out", j)
     with open(j, encoding="utf-8", newline="") as f:
-        ok(f.read() == git(work, "show", "origin/main:index.html").stdout, "run: split.py --join даёт index.html origin/main")
-    ok("## Разрез index.html на набор файлов" in out(work, "show", "HEAD:CHANGES.md"), "run: раздел в CHANGES.md")
+        ok(f.read() == git(work, "show", "HEAD~1:index.html").stdout, "run: split.py --join даёт index.html коммита правки")
+    ch = out(work, "show", "HEAD:CHANGES.md")
+    ok("## Разрез index.html на набор файлов" in ch and "labelPass" in ch, "run: раздел в CHANGES.md, правка labelPass упомянута")
     ok("git push origin HEAD:main" in msg and "split_window.py verify" in msg, "run: команды владельцу — push и verify")
-    ok("git reset --hard %s" % base in msg, "run: откат до push с настоящим SHA BASE")
+    ok("git reset --hard %s" % base0 in msg, "run: откат до push с настоящим SHA BASE0 (до правки)")
+    ok("origin/main не ушёл" in msg, "run: перед «Готово» origin/main проверен заново")
     ok(set(status(work)) <= ALLOWED and os.path.isfile(os.path.join(work, ".superpowers", "x.md"))
        and os.path.isfile(os.path.join(work, "index.html.fn")), "run: каталог чист, .superpowers/ и index.html.fn на месте")
     lk = sh(work, sys.executable, "tools/index_lock.py", "status").stdout
@@ -231,7 +267,7 @@ with tmpdir() as tmp:
 
     def fake(url, timeout=0):
         calls.append(url)
-        if url.endswith("/index.html"):
+        if "/index.html" in url:
             return 200, pages_text[0]
         return (200, "код") if "js/start.js?v=" in url else (404, "")
 
@@ -244,6 +280,7 @@ with tmpdir() as tmp:
                              sleep=lambda s: None)
     ok(rc == 0, "verify: Pages с новыми метками и js/start.js 200 — код 0")
     ok(any("js/start.js?v=" in c for c in calls), "verify: запрошен js/start.js?v=…")
+    ok("/index.html?t=" in calls[0], "verify: index.html с ?t= против кэша")
     lk = sh(work, sys.executable, "tools/index_lock.py", "status").stdout
     ok("Замок: нет" in lk, "verify: замок снят")
     rc, msg = tool(work, "verify", "--help")
@@ -266,11 +303,12 @@ for what, edit, word in (("сломанная карта", broken_map, "split.py
         rc, msg = tool(work, "run", "--no-browser")
         ok(rc == 1 and word in msg and "Что случилось" in msg and "Что делать" in msg,
            "%s: отказ, назван %s, «что случилось / что делать»" % (what, word))
-        ok(out(work, "log", "-1", "--format=%s") != MSG, "%s: коммита разреза нет" % what)
+        ok(out(work, "log", "-1", "--format=%s") == LABEL, "%s: коммита разреза нет, правка labelPass осталась" % what)
+        ok("git reset --hard " in msg and "Состояние" in msg, "%s: напечатаны состояние и откат" % what)
         ok(set(status(work)) <= ALLOWED and not os.path.exists(os.path.join(work, "js"))
            and not os.path.exists(os.path.join(work, "css")), "%s: рабочий каталог чист, js/ и css/ нет" % what)
         with open(os.path.join(work, "index.html"), encoding="utf-8", newline="") as f:
-            ok(f.read() == git(work, "show", "origin/main:index.html").stdout, "%s: index.html снова цельный" % what)
+            ok(f.read() == git(work, "show", "HEAD:index.html").stdout, "%s: index.html снова цельный" % what)
 
 # ── run --dry-run: ветка не меняется; замок другой сессии — показать, не брать ──
 with tmpdir() as tmp:
@@ -293,6 +331,105 @@ with tmpdir() as tmp:
     ok(out(work, "rev-parse", "HEAD") == head0, "run при чужом замке: ветка не тронута")
     rc, msg = tool(work, "check")
     ok(rc == 1 and "wt-other" in msg and "Traceback" not in msg, "check при чужом замке: код 1, назван владелец")
+
+
+# ── правка labelPass: уже есть в origin/main — шаг пропущен; не ложится — отказ ──
+with tmpdir() as tmp:
+    work = make_repo(tmp, tips="after")
+    rc, msg = tool(work, "check")
+    ok(rc == 0 and "есть в origin/main" in msg, "check: правка labelPass уже есть в origin/main")
+    rc, msg = tool(work, "run", "--no-browser")
+    ok(rc == 0 and out(work, "log", "-1", "--format=%s", "HEAD~1") != LABEL and "пропущен" in msg,
+       "run: правка уже есть — шаг пропущен, коммита правки нет")
+with tmpdir() as tmp:
+    work = make_repo(tmp, tips="broken")
+    head0 = out(work, "rev-parse", "HEAD")
+    rc, msg = tool(work, "check")
+    ok(rc == 1 and "внести руками" in msg, "check: патч labelPass не ложится — «не готово», внести руками")
+    rc, msg = tool(work, "run", "--no-browser")
+    ok(rc == 1 and "labelPass" in msg and "Что делать" in msg, "run: патч не ложится — отказ")
+    ok(out(work, "log", "-1", "--format=%s") not in (LABEL, MSG) and set(status(work)) <= ALLOWED,
+       "run: патч не ложится — коммитов окна нет, каталог чист")
+    ok("index_lock.py release" in msg, "run: отказ после взятия замка — подсказка снять замок")
+
+# ── конфликт rebase: check — «не готово», run — отказ, ветка как была ──
+with tmpdir() as tmp:
+    work = make_repo(tmp, lambda w: write(os.path.join(w, "index.html"), page("var v005_3 = 7;")))
+    head0 = out(work, "rev-parse", "HEAD")
+    rc, msg = tool(work, "check")
+    ok(rc == 1 and "3. rebase" in msg and "конфликт" in msg, "check при конфликте rebase: код 1, пункт 3")
+    rc, msg = tool(work, "run", "--no-browser")
+    ok(rc == 1 and "конфликт" in msg and "index_lock.py release" in msg, "run при конфликте rebase: отказ, подсказка про замок")
+    gd = out(work, "rev-parse", "--git-dir")
+    ok(out(work, "rev-parse", "HEAD") == head0 and set(status(work)) <= ALLOWED
+       and not any(os.path.exists(os.path.join(work, gd, d)) for d in ("rebase-merge", "rebase-apply")),
+       "run при конфликте rebase: ветка как была, rebase не висит")
+
+# ── сбой самотеста шага 7: коммит разреза есть, откат напечатан ──
+def failing(w):
+    write(os.path.join(w, "tools", "fail_test.py"), "import sys\nprint('FAIL нарочно')\nsys.exit(1)\n")
+    write(os.path.join(w, "tools", "interrupt.py"),
+          "import os, signal, time\nos.kill(os.getppid(), signal.SIGINT)\ntime.sleep(5)\n")
+
+
+with tmpdir() as tmp:
+    work = make_repo(tmp, failing)
+    rc, msg = tool(work, "run", "--no-browser", env={"SPLIT_WINDOW_SELFTESTS": json.dumps([["tools/fail_test.py"]])})
+    base0 = out(work, "rev-parse", "HEAD~2")
+    ok(rc == 1 and out(work, "log", "-1", "--format=%s") == MSG, "сбой самотеста: отказ, коммит разреза остался")
+    ok("git reset --hard %s" % base0 in msg and "fail_test" in msg, "сбой самотеста: откат с SHA BASE0, назван самотест")
+    git(work, "reset", "-q", "--hard", base0)
+    split_window.index_lock.release(work)
+    # прерывание (Ctrl+C) в шаге 7: «ПРЕРВАНО», состояние, откат
+    rc, msg = tool(work, "run", "--no-browser", env={"SPLIT_WINDOW_SELFTESTS": json.dumps([["tools/interrupt.py"]])})
+    b0 = out(work, "rev-parse", "HEAD~2")
+    ok(rc != 0 and "ПРЕРВАНО" in msg and "Traceback" not in msg, "Ctrl+C: «ПРЕРВАНО», без трассировки (%s)" % msg.strip()[-300:])
+    ok("git reset --hard %s" % b0 in msg and "Шаги:" in msg and "7." in msg.split("ПРЕРВАНО")[1],
+       "Ctrl+C: таблица шагов, текущий шаг и откат с SHA")
+
+# ── rebase висит в каталоге — run отказывает с «git rebase --abort» ──
+with tmpdir() as tmp:
+    work = make_repo(tmp, lambda w: write(os.path.join(w, "index.html"), page("var v005_3 = 7;")))
+    git(work, "fetch", "-q", "origin")
+    git(work, "rebase", "origin/main", check=False)
+    rc, msg = tool(work, "run", "--no-browser")
+    ok(rc == 1 and "git rebase --abort" in msg, "run в каталоге с незаконченным rebase: отказ с «git rebase --abort»")
+    rc, msg = tool(work, "check")
+    ok(rc == 1 and "git rebase --abort" in msg, "check в каталоге с незаконченным rebase: «не готово»")
+    git(work, "rebase", "--abort")
+
+# ── замок не читается: check — «не готово», run — отказ ──
+with tmpdir() as tmp:
+    work = make_repo(tmp)
+    lp = split_window.index_lock.lock_path(work)
+    write(lp, "{не json")
+    rc, msg = tool(work, "check")
+    ok(rc == 1 and "замок не прочитан" in msg, "check: нечитаемый замок — «не готово»")
+    rc, msg = tool(work, "run", "--no-browser")
+    ok(rc == 1 and "замок не прочитан" in msg and out(work, "log", "-1", "--format=%s") != MSG, "run: нечитаемый замок — отказ")
+    os.remove(lp)
+
+# ── push отклонён: origin/main ушёл вперёд — push-retry ──
+with tmpdir() as tmp:
+    work = make_repo(tmp)
+    rc, msg = tool(work, "run", "--no-browser")
+    other = os.path.join(tmp, "other")
+    git(other, "pull", "-q", "--rebase", "origin", "main")
+    write(os.path.join(other, "index_07_x.html"), "прототип\n")
+    git(other, "add", "-A")
+    git(other, "commit", "-q", "-m", "Прототип 07: правка в окне")
+    git(other, "push", "-q", "origin", "main")
+    rc, msg = tool(work, "push-retry")
+    ok(rc == 0 and git(work, "merge-base", "--is-ancestor", "origin/main", "HEAD", check=False).returncode == 0
+       and out(work, "log", "-1", "--format=%s") == MSG, "push-retry: ветка снова на origin/main, коммит разреза сверху")
+    ok("git push origin HEAD:main" in msg and "git log --oneline -3" in msg, "push-retry: команда push и как найти откат")
+    write(os.path.join(other, "index.html"), page("var v005_4 = 44;"))
+    git(other, "commit", "-q", "-am", "Макет: правка в окне")
+    git(other, "push", "-q", "origin", "main")
+    head1 = out(work, "rev-parse", "HEAD")
+    rc, msg = tool(work, "push-retry")
+    ok(rc == 1 and "окно нарушено" in msg and out(work, "rev-parse", "HEAD") == head1,
+       "push-retry: новый коммит тронул index.html — «окно нарушено», ветка не тронута")
 
 # ── проверки в браузере: по одной, эталон на BASE только при сбое (подмена запуска) ──
 with tmpdir() as tmp:
@@ -324,7 +461,24 @@ with tmpdir() as tmp:
     run, log = runner_for({"check_ui.py"}, {"check_ui.py"})
     res = split_window.browser_checks("SPLIT", "abc", tmp, run, checks, base_copy)
     ok(res.ok and "было и до разреза" in res.text and [c for _, c in log].count("BASE") == 1,
-       "браузер: упало и на BASE — «было и до разреза», не мешает")
+       "браузер: упало и на BASE теми же FAIL — «было и до разреза», не мешает")
+
+    def run_diff(argv, cwd, logpath):
+        write(logpath, "FAIL %s\nRESULT fail\n" % ("сценарий А" if cwd == "BASE" else "сценарий Б"))
+        return 1
+
+    res = split_window.browser_checks("SPLIT", "abc", tmp, run_diff, checks[:1], base_copy)
+    ok(not res.ok and "неясно" in res.text and "check_ui-base.log" in res.text,
+       "браузер: упало на обоих, но разные FAIL — «неясно», отказ с журналами")
+    slow = os.path.join(tmp, "slow.py")
+    write(slow, "import time\nprint('жду')\ntime.sleep(30)\n")
+    t = time.time()
+    try:
+        split_window.run_logged([slow], tmp, os.path.join(tmp, "slow.log"), timeout=1)
+        ok(False, "таймаут проверки: Refuse")
+    except split_window.Refuse as e:
+        ok("не закончилась" in e.what and "slow.log" in e.todo and time.time() - t < 15,
+           "таймаут проверки: Refuse с журналом, процесс убит")
 
 print("\n%s" % ("все проверки прошли" if not failed else "не прошло: %d" % failed))
 sys.exit(1 if failed else 0)
