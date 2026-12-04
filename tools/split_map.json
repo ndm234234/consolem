@@ -1,0 +1,168 @@
+{
+ "css": "css/app.css",
+ "js": [
+  {
+   "file": "js/boot.js",
+   "from": null
+  },
+  {
+   "file": "js/data-kinds.js",
+   "from": "Данные с сервера"
+  },
+  {
+   "file": "js/schema-forms.js",
+   "from": "Мультикамерный трекер: источники в черновике карточки (F63)"
+  },
+  {
+   "file": "js/subsystem-pages.js",
+   "from": "Своя страница подсистемы: рамка и протокол setup/1"
+  },
+  {
+   "file": "js/system-model.js",
+   "from": "Модель w2c"
+  },
+  {
+   "file": "js/automation-server.js",
+   "from": "«Автоматизация» — с сервера"
+  },
+  {
+   "file": "js/drafts.js",
+   "from": "Домены: создание, переименование, удаление"
+  },
+  {
+   "file": "js/net-poll.js",
+   "from": "Опрос сети: заглушка"
+  },
+  {
+   "file": "js/nav-toasts.js",
+   "from": "Единая точка навигации"
+  },
+  {
+   "file": "js/tree.js",
+   "from": "Избранное"
+  },
+  {
+   "file": "js/export-template.js",
+   "from": "Шаблон экспорта PDF: образец страницы и черновик (из прототипа 130, пробелы B20 и F87)"
+  },
+  {
+   "file": "js/tree-slices.js",
+   "from": "Дерево «Устройства»: папки физического расположения"
+  },
+  {
+   "file": "js/tables.js",
+   "from": "Списки в карточках"
+  },
+  {
+   "file": "js/devices.js",
+   "from": "Вкладка «Устройства» сервера и домена (F58, F61): все устройства одной таблицей, отбор — как в «Применить к…»"
+  },
+  {
+   "file": "js/folders.js",
+   "from": "Содержимое папки, как в Проводнике"
+  },
+  {
+   "file": "js/detectors.js",
+   "from": "Окно детектора: что настраиваю и что получу (из прототипа 55)"
+  },
+  {
+   "file": "js/detector-wizard.js",
+   "from": "Добавить детекторы: по шагам, каждый шаг — одно решение"
+  },
+  {
+   "file": "js/video.js",
+   "from": "Живое видео"
+  },
+  {
+   "file": "js/camera-frame.js",
+   "from": "Вкладка «PTZ»: поворотное устройство камеры (пробел F38)"
+  },
+  {
+   "file": "js/server-props.js",
+   "from": "Карточка POS-устройства (источник событий, профиль vms.pos/1)"
+  },
+  {
+   "file": "js/rules.js",
+   "from": "Автоматизация"
+  },
+  {
+   "file": "js/schedules-modes.js",
+   "from": "Расписания"
+  },
+  {
+   "file": "js/access-roles.js",
+   "from": "Права"
+  },
+  {
+   "file": "js/access-groups.js",
+   "from": "Группы пользователей и каталоги"
+  },
+  {
+   "file": "js/system-pages.js",
+   "from": "Опции домена свойством домена: ptz (профиль vms.domain.ptz/1)"
+  },
+  {
+   "file": "js/journal.js",
+   "from": "Журнал: поиск в большом журнале"
+  },
+  {
+   "file": "js/found-filter.js",
+   "from": "Фильтр найденных: поддержка, производители, модели, диапазон IP, слова, профиль (F10)"
+  },
+  {
+   "file": "js/storage.js",
+   "from": "Что запускает запись: расписание, правило автоматизации"
+  },
+  {
+   "file": "js/device-add.js",
+   "from": "Запись по расписанию и «Отправлять настройки устройству» при добавлении (F14)"
+  },
+  {
+   "file": "js/shell.js",
+   "from": "История переходов"
+  },
+  {
+   "file": "js/bulk-ops.js",
+   "from": "Карточка выборки"
+  },
+  {
+   "file": "js/assistant.js",
+   "from": "Ассистент"
+  },
+  {
+   "file": "js/queue.js",
+   "from": "Очередь на сервере"
+  },
+  {
+   "file": "js/start.js",
+   "from": "Длинный список — с поиском (CLAUDE.md, «Правила интерфейса»)"
+  }
+ ],
+ "move": [
+  {
+   "name": "clearTreeSel",
+   "to": "js/nav-toasts.js",
+   "before": "refreshUnalloc"
+  },
+  {
+   "name": "closeTreeCtx",
+   "to": "js/nav-toasts.js",
+   "before": "openTreeCtx"
+  },
+  {
+   "name": "bmBackdrop",
+   "to": "js/nav-toasts.js",
+   "before": "asst"
+  },
+  {
+   "name": "kindLabel",
+   "to": "js/folders.js",
+   "before": "bulkKinds"
+  },
+  {
+   "name": "cpKind",
+   "to": "js/bulk-ops.js",
+   "before": "cpCanCopy"
+  }
+ ]
+}

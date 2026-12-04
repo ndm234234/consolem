@@ -294,7 +294,11 @@ def main(argv):
     a = ap.parse_args(argv)
     try:
         if a.join:
-            text = join_files(_read_set(a.join), load_map(a.map))
+            files = _read_set(a.join)
+            has_moved = any(MOVED_HEAD in f.split("\n") for f in files.values())
+            if has_moved and not os.path.exists(a.map):
+                raise SplitError("в наборе есть блок перенесённых функций, а карты %s нет: склейке нужны before" % a.map)
+            text = join_files(files, load_map(a.map) if has_moved else None)
             with open(a.out, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
             print("склеено: %s" % a.out)

@@ -131,20 +131,20 @@ f5 = split.split_page(lines2, M4)
 ok(split.join_files(f5, M4) == text2, "соседние переносы (f перед g, g перед var): join(split(x)) == x")
 
 
-def refuse(what, mp, name, lns=None):
+def refuse(what, mp, name, phrase, lns=None):
     try:
         split.split_page(lns or lines2, mp)
         ok(False, "%s: SplitError" % what)
     except split.SplitError as e:
-        ok("«%s»" % name in str(e), "%s: SplitError с «%s» (%s)" % (what, name, e))
+        ok("«%s»" % name in str(e) and phrase in str(e), "%s: SplitError с «%s» и «%s» (%s)" % (what, name, phrase, e))
 
 
-refuse("before не следующая единица", mp2([{"name": "f", "to": "js/b.js", "before": "asst"}]), "f")
-refuse("before нет в странице", mp2([{"name": "f", "to": "js/b.js", "before": "nope"}]), "f")
-refuse("name — константа", mp2([{"name": "k", "to": "js/b.js", "before": "g"}]), "k",
+refuse("before не следующая единица", mp2([{"name": "f", "to": "js/b.js", "before": "asst"}]), "f", "сразу после")
+refuse("before нет в странице", mp2([{"name": "f", "to": "js/b.js", "before": "nope"}]), "nope", "(before) найдена 0 раз")
+refuse("name — константа", mp2([{"name": "k", "to": "js/b.js", "before": "g"}]), "k", "не объявление function",
        [l.replace("function f(){ return 1; }", "const k = () => 1;") for l in lines2])
-refuse("name не найден", mp2([{"name": "zzz", "to": "js/b.js", "before": "g"}]), "zzz")
-refuse("to не из карты", mp2([{"name": "f", "to": "js/zzz.js", "before": "g"}]), "f")
+refuse("name не найден", mp2([{"name": "zzz", "to": "js/b.js", "before": "g"}]), "zzz", "найдена 0 раз")
+refuse("to не из карты", mp2([{"name": "f", "to": "js/zzz.js", "before": "g"}]), "f", "нет в карте")
 
 # join: файл (не первый) без строки-проверки — отказ
 bad = dict(f2)
@@ -154,6 +154,78 @@ try:
     ok(False, "js/c.js без строки-проверки: SplitError")
 except split.SplitError as e:
     ok("js/c.js" in str(e), "js/c.js без строки-проверки: SplitError (%s)" % e)
+
+# ── --join из командной строки: карта нужна, только если есть блок перенесённых функций ──
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
+import time  # noqa: E402
+
+SCRATCH = "/tmp/claude-1000/s/182852382536/scratchpad"
+SPLIT = os.path.join(ROOT, "tools", "split.py")
+
+
+def cli(*args):
+    r = subprocess.run([sys.executable, SPLIT] + list(args), capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+os.makedirs(SCRATCH, exist_ok=True)
+with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+    for name, fs, mpx in (("без переносов", files, MP), ("с переносами", f2, M1)):
+        d = os.path.join(tmp, name.replace(" ", "_"))
+        split._write(d, fs)
+        out = os.path.join(d, "joined.html")
+        nomap = os.path.join(d, "нет_карты.json")
+        rc, msg = cli("--join", d, "--out", out, "--map", nomap)
+        if name == "без переносов":
+            ok(rc == 0 and open(out, encoding="utf-8").read() == text, "--join без блока переносов работает без файла карты")
+        else:
+            ok(rc == 1 and "карты" in msg and "нет" in msg, "--join с блоком переносов и без карты: отказ с «карты … нет» (%s)" % msg.strip())
+
+# ── настоящие страницы: index.html и прототипы (во временном каталоге вне репозитория) ──
+t0 = time.time()
+real = os.path.join(ROOT, "index.html")
+if not os.path.exists(real):
+    ok(False, "index.html не найден")
+else:
+    with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+        def run_split(sub):
+            d = os.path.join(tmp, sub)
+            rc, msg = cli(real, "--out", d)
+            return rc, msg, d
+
+        def snapshot(d):
+            snap = {}
+            for dp, _, fns in os.walk(d):
+                for fn in fns:
+                    with open(os.path.join(dp, fn), "rb") as f:
+                        snap[os.path.relpath(os.path.join(dp, fn), d)] = f.read()
+            return snap
+
+        rc, msg, d1 = run_split("one")
+        ok(rc == 0, "index.html режется (%s)" % msg.strip())
+        if rc == 0:
+            s1 = snapshot(d1)
+            jsf = [p for p in s1 if p.startswith("js/")]
+            ok(len(jsf) == 34 and "css/app.css" in s1 and "index.html" in s1 and len(s1) == 36,
+               "файлов: 34 js + css/app.css + index.html (js: %d, всего: %d)" % (len(jsf), len(s1)))
+            n = s1["index.html"].count(b"\n")
+            ok(n < 300, "строк в новом index.html: %d (< 300)" % n)
+            print("     размеры, байт: index.html %d, css/app.css %d, js: всего %d, больший %s %d, меньший %s %d" % (
+                len(s1["index.html"]), len(s1["css/app.css"]), sum(len(s1[p]) for p in jsf),
+                *max(((p, len(s1[p])) for p in jsf), key=lambda x: x[1]), *min(((p, len(s1[p])) for p in jsf), key=lambda x: x[1])))
+            rc2, msg2, d2 = run_split("two")
+            ok(rc2 == 0 and snapshot(d2) == s1, "два разреза подряд дают одинаковые байты всех файлов")
+            joined = os.path.join(tmp, "joined.html")
+            rc3, msg3 = cli("--join", d1, "--out", joined)
+            with open(real, "rb") as f1, open(joined, "rb") as f2b:
+                same = rc3 == 0 and f1.read() == f2b.read()
+            ok(same, "--join набора даёт байт в байт исходный index.html (%s)" % msg3.strip())
+        print("\nПрототипы index_*.html:")
+        for fn in sorted(x for x in os.listdir(ROOT) if x.startswith("index_") and x.endswith(".html")):
+            rc, msg = cli(os.path.join(ROOT, fn), "--out", os.path.join(tmp, "p_" + fn))
+            print("  %-60s %s" % (fn, "режется" if rc == 0 else msg.strip().replace("Ошибка: ", "")))
+    print("     разрезы настоящих страниц: %.1f с" % (time.time() - t0))
 
 print("\n%s" % ("все проверки прошли" if not failed else "не прошло: %d" % failed))
 sys.exit(1 if failed else 0)
