@@ -32,7 +32,17 @@ import page_set  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOPIC_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PAGE_RE = re.compile(r"^index_(\d+)(?:_.*)?\.html$")
-GIT_ENV = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
+
+
+def git_env(base):
+    """Окружение git с safe.directory=* (hgfs): ключ добавляется к GIT_CONFIG_* из base, а не затирает их."""
+    env = dict(base)
+    n = int(env.get("GIT_CONFIG_COUNT") or 0)
+    env.update({"GIT_CONFIG_COUNT": str(n + 1), "GIT_CONFIG_KEY_%d" % n: "safe.directory", "GIT_CONFIG_VALUE_%d" % n: "*"})
+    return env
+
+
+GIT_ENV = git_env(os.environ)
 # путь кода в теге (с меткой ?v= или без): группа 2 — путь
 ATTR_RE = re.compile(r"""(\b(?:src|href)\s*=\s*["'])(%s)(?:\?[^"']*)?(["'])""" % page_set.CODE_PATH, re.I)
 

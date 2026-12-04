@@ -69,6 +69,14 @@ def git(root, *args):
     return r.returncode, r.stdout + r.stderr
 
 
+# ── GIT_ENV: safe.directory добавляется к ключам GIT_CONFIG_* пользователя, а не затирает их ──
+env = proto.git_env({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.name", "GIT_CONFIG_VALUE_0": "Пользователь"})
+ok(env.get("GIT_CONFIG_COUNT") == "2" and env.get("GIT_CONFIG_KEY_0") == "user.name" and env.get("GIT_CONFIG_VALUE_0") == "Пользователь"
+   and env.get("GIT_CONFIG_KEY_1") == "safe.directory" and env.get("GIT_CONFIG_VALUE_1") == "*",
+   "git_env: ключ пользователя сохранён, safe.directory добавлен вторым (%s)" % {k: v for k, v in env.items() if k.startswith("GIT_CONFIG")})
+env = proto.git_env({})
+ok(env.get("GIT_CONFIG_COUNT") == "1" and env.get("GIT_CONFIG_KEY_0") == "safe.directory", "git_env: без ключей пользователя — один safe.directory")
+
 # ── expected_tags: теги index.html с заменой на proto-NN/… (перенесено из check_set) ──
 HTML = ('<!DOCTYPE html>\n<html><head>\n<link rel="stylesheet" href="css/app.css?v=11111111">\n</head><body>\n'
         '<script src="api/x.js"></script>\n<script src="js/a.js?v=22222222"></script>\n'
