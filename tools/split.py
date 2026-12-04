@@ -13,7 +13,9 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import outline  # noqa: E402
@@ -21,10 +23,14 @@ import outline  # noqa: E402
 DEFAULT_MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "split_map.json")
 BIG_SCRIPT = 1000  # строк: больший встроенный скрипт режется, меньшие остаются в HTML
 GUARD = 'if(document.getElementById("learnRefused"))throw new Error("Учебный режим: показ не запущен");'
-MOVED_HEAD = "// ── Нужны при загрузке этого файла: перенесены при разрезе (tools/split_map.json) ──"
+MOVED_HEAD = "// ── Нужны при загрузке этого файла: перенесены при разрезе (tools/split_map.json). Ниже код не добавлять ──"
 FUNC_RE = r"^(?:async\s+)?function\s*\*?\s*%s\s*\("
 LINK_RE = re.compile(r'^(\s*)<link rel="stylesheet" href="(css/[^"?]+)(?:\?v=[0-9a-fA-F]+)?">$')
 SCRIPT_RE = re.compile(r'^(\s*)<script src="(js/[^"?]+)(?:\?v=[0-9a-fA-F]+)?"></script>$')
+# чужой набор в группе тегов js/ (карточки, прототипные файлы); assets/… рядом с группой — обычное дело
+FOREIGN_SRC_RE = re.compile(r'^\s*<script src="((?:cards|proto-[^/"]+)/[^"]+)"[^>]*></script>\s*$')
+DECL_RE = re.compile(r"^(?:const|let|class)\s")
+TAIL_HINT = "после блока перенесённых функций код не добавлять"
 
 
 class SplitError(Exception):
@@ -40,9 +46,14 @@ def load_map(path):
     if not isinstance(mp.get("css"), str) or not mp.get("js"):
         raise SplitError("в карте %s нужны ключи css (путь) и js (список файлов)" % path)
     mp.setdefault("move", [])
+    if not isinstance(mp["js"], list) or not isinstance(mp["move"], list):
+        raise SplitError("в карте %s js и move должны быть списками" % path)
     for k, e in enumerate(mp["js"]):
-        if "file" not in e or "from" not in e:
-            raise SplitError("в карте %s у файла №%d нет file или from" % (path, k + 1))
+        if not isinstance(e, dict) or "file" not in e or "from" not in e:
+            raise SplitError("в карте %s у файла №%d нет file или from (нужен словарь)" % (path, k + 1))
+    for k, m in enumerate(mp["move"]):
+        if not isinstance(m, dict) or not all(isinstance(m.get(x), str) for x in ("name", "to", "before")):
+            raise SplitError("в карте %s у переноса №%d должны быть строки name, to и before" % (path, k + 1))
     if mp["js"][0]["from"] is not None:
         raise SplitError("в карте %s у первого файла from должен быть null" % path)
     return mp
@@ -81,6 +92,17 @@ def _lead(lines, start, stop_at_header):
 
 def _units(lines, a, b, path="page.html"):
     return [u for u in outline.Map(path, lines).units if a <= u[0] <= b]
+
+
+def _check_dups(lines, units):
+    """Имена const/let/class верхнего уровня не повторяются (повтор function цельный скрипт терпит)."""
+    seen = {}
+    for u in units:
+        if u[2] and DECL_RE.match(lines[u[0] - 1].strip()):
+            if u[2] in seen:
+                raise SplitError("имя «%s» объявлено дважды (const/let/class): строки %d и %d; "
+                                 "в наборе файлов это одна область имён" % (u[2], seen[u[2]], u[0]))
+            seen[u[2]] = u[0]
 
 
 def _extract_moves(lines, ja, jb, mp):
@@ -132,6 +154,7 @@ def split_page(lines, mp):
         raise SplitError("блок <style> должен стоять раньше большого скрипта")
 
     orig = "\n".join(lines)
+    _check_dups(lines, _units(lines, ja, jb))
     lines, jb, tails = _extract_moves(lines, ja, jb, mp)
 
     # начала файлов — строки заголовков (номера с 1)
@@ -145,6 +168,16 @@ def split_page(lines, mp):
             raise SplitError("карта устарела: заголовок «%s» (файл %s) встречается %d раз(а) в большом скрипте, нужен ровно один"
                              % (e["from"], e["file"], len(hits)))
         starts.append(hits[0])
+    heads = [(e, s) for e, s in zip(mp["js"], starts) if e["from"] is not None]
+    if heads:
+        units = _units(lines, ja, jb)
+        for e, i in heads:
+            if any(u[0] < i <= u[1] for u in units):
+                raise SplitError("заголовок «%s» (строка %d, файл %s) стоит внутри функции или другой единицы; "
+                                 "граница файла возможна только между единицами верхнего уровня" % (e["from"], i, e["file"]))
+            if lines[i - 1] != lines[i - 1].lstrip():
+                raise SplitError("заголовок «%s» (строка %d, файл %s) стоит с отступом; граница файла — "
+                                 "заголовок без отступа" % (e["from"], i, e["file"]))
     if starts != sorted(starts) or len(set(starts)) != len(starts):
         raise SplitError("заголовки в карте идут не в порядке страницы: %s" % ", ".join(
             "«%s»→%d" % (e["from"], s) for e, s in zip(mp["js"], starts)))
@@ -165,8 +198,7 @@ def split_page(lines, mp):
     if back != orig:
         a, b = back.split("\n"), orig.split("\n")
         n = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
-        raise SplitError("самопроверка не прошла: склейка расходится со страницей с строки %d "
-                         "(у страницы должен быть перевод строки в конце)" % (n + 1))
+        raise SplitError("самопроверка не прошла: склейка расходится со страницей с строки %d" % (n + 1))
     return files
 
 
@@ -203,9 +235,9 @@ def _take_tail(part, path, names):
         got[u[2]] = blk
         order.append(blk)
     if [l for b in order for l in b] != tail:
-        raise SplitError("блок перенесённых функций в %s не разбирается на функции подряд" % path)
+        raise SplitError("блок перенесённых функций в %s не разбирается на функции подряд; %s" % (path, TAIL_HINT))
     if set(got) != set(names):
-        raise SplitError("в блоке перенесённых функций %s: найдено %s, в карте %s" % (path, sorted(got), sorted(names)))
+        raise SplitError("в блоке перенесённых функций %s: найдено %s, в карте %s; %s" % (path, sorted(got), sorted(names), TAIL_HINT))
     return part, got
 
 
@@ -242,8 +274,15 @@ def join_files(files, mp=None):
         m = SCRIPT_RE.match(html[i])
         if m:
             ind, body, blocks = m.group(1), [], {}
-            while i < len(html) and SCRIPT_RE.match(html[i]):
-                p = SCRIPT_RE.match(html[i]).group(2)
+            while i < len(html):
+                mm = SCRIPT_RE.match(html[i])
+                if not mm:
+                    other = FOREIGN_SRC_RE.match(html[i])
+                    if other:
+                        raise SplitError("в группе <script src> стоит файл %s не из js/ (карточка или файл прототипа): --join собирает только набор js/ основного вида"
+                                         % other.group(1))
+                    break
+                p = mm.group(2)
                 part = _content(_get(files, p, "скрипт"), p)
                 if not first:
                     if not part or part[0] != GUARD:
@@ -263,11 +302,34 @@ def join_files(files, mp=None):
 
 
 def _write(out, files):
-    for p, t in files.items():
-        full = os.path.join(out, p)
-        os.makedirs(os.path.dirname(full) or ".", exist_ok=True)
-        with open(full, "w", encoding="utf-8", newline="\n") as f:
-            f.write(t)
+    """Пишет набор во временный каталог рядом с out, убирает прежние index.html, css/app.css и js/*.js,
+    которых нет в новом наборе, и переносит файлы на место. Ошибка записи — SplitError."""
+    out = os.path.abspath(out)
+    tmp = None
+    try:
+        os.makedirs(out, exist_ok=True)
+        tmp = tempfile.mkdtemp(prefix=".split-", dir=os.path.dirname(out))
+        for p, t in files.items():
+            full = os.path.join(tmp, p)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8", newline="\n") as f:
+                f.write(t)
+        old = ["index.html", "css/app.css"]
+        jd = os.path.join(out, "js")
+        if os.path.isdir(jd):
+            old += ["js/" + n for n in os.listdir(jd) if n.endswith(".js")]
+        for p in old:
+            if p not in files and os.path.isfile(os.path.join(out, p)):
+                os.remove(os.path.join(out, p))
+        for p in files:
+            full = os.path.join(out, p)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            os.replace(os.path.join(tmp, p), full)
+    except OSError as e:
+        raise SplitError("запись в %s не удалась: %s" % (out, e))
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def _read_set(d):

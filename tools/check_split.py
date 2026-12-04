@@ -4,8 +4,12 @@
 Запуск из корня репозитория: python3 tools/check_split.py
 Код выхода 1, если хоть одна проверка не прошла.
 """
+import json
 import os
+import subprocess
 import sys
+import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -24,6 +28,14 @@ try:
 except ImportError as e:
     print("FAIL tools/split.py не импортируется: %s" % e)
     sys.exit(1)
+
+def tmpdir():
+    """Временный каталог: CONSOLEM_TMP, если задана, иначе системный."""
+    base = os.environ.get("CONSOLEM_TMP") or None
+    if base:
+        os.makedirs(base, exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=base)
+
 
 GUARD = 'if(document.getElementById("learnRefused"))throw new Error("Учебный режим: показ не запущен");'
 
@@ -79,7 +91,7 @@ except split.SplitError:
     ok(True, "страница без большого скрипта: SplitError")
 
 # ── переносы функций ──
-MOVED_HEAD = "// ── Нужны при загрузке этого файла: перенесены при разрезе (tools/split_map.json) ──"
+MOVED_HEAD = "// ── Нужны при загрузке этого файла: перенесены при разрезе (tools/split_map.json). Ниже код не добавлять ──"
 
 
 def page2():
@@ -155,12 +167,97 @@ try:
 except split.SplitError as e:
     ok("js/c.js" in str(e), "js/c.js без строки-проверки: SplitError (%s)" % e)
 
-# ── --join из командной строки: карта нужна, только если есть блок перенесённых функций ──
-import subprocess  # noqa: E402
-import tempfile  # noqa: E402
-import time  # noqa: E402
+# после блока перенесённых функций кода добавлять нельзя: понятный отказ
+extra = dict(f2)
+extra["js/b.js"] = extra["js/b.js"][:-1] + "\nfunction extra(){ return 9; }\n"
+try:
+    split.join_files(extra, M1)
+    ok(False, "лишняя функция после блока перенесённых: SplitError")
+except split.SplitError as e:
+    ok("после блока перенесённых функций код не добавлять" in str(e), "лишняя функция после блока: SplitError с подсказкой (%s)" % e)
+extra["js/b.js"] = f2["js/b.js"][:-1] + "\nvar extra = 9;\n"
+try:
+    split.join_files(extra, M1)
+    ok(False, "лишний код после блока перенесённых: SplitError")
+except split.SplitError as e:
+    ok("после блока перенесённых функций код не добавлять" in str(e), "лишний var после блока: SplitError с подсказкой")
 
-SCRATCH = "/tmp/claude-1000/s/182852382536/scratchpad"
+# заголовок границы — только между единицами и без отступа
+def with_header(head_lines):
+    big = body("A", 600) + ["function z(){"] + head_lines + ["  var q = 1;", "}"] + body("C", 600)
+    return ["<!DOCTYPE html>", "<html>", "<head>", "<style>", "body{margin:0}", "</style>", "</head>", "<body>",
+            "<script>"] + big + ["</script>", "</body>", "</html>", ""]
+
+
+MPB = {"css": "css/app.css", "js": [{"file": "js/boot.js", "from": None}, {"file": "js/c.js", "from": "C"},
+                                    {"file": "js/b.js", "from": "B"}], "move": []}
+MPB["js"] = [MPB["js"][0], {"file": "js/b.js", "from": "B"}]
+for what, hl, phrase in (("заголовок с отступом внутри функции", ["  // ── B ──"], "внутри"),
+                         ("заголовок без отступа внутри функции", ["// ── B ──"], "внутри")):
+    try:
+        split.split_page(with_header(hl), MPB)
+        ok(False, "%s: SplitError" % what)
+    except split.SplitError as e:
+        ok(phrase in str(e) and "«B»" in str(e), "%s: SplitError с «внутри» и «B» (%s)" % (what, e))
+top = body("A", 600) + ["  // ── B ──"] + body("Bx", 600)
+topp = ["<!DOCTYPE html>", "<html>", "<head>", "<style>", "body{margin:0}", "</style>", "</head>", "<body>",
+        "<script>"] + top + ["</script>", "</body>", "</html>", ""]
+try:
+    split.split_page(topp, MPB)
+    ok(False, "заголовок с отступом на верхнем уровне: SplitError")
+except split.SplitError as e:
+    ok("отступ" in str(e) and "«B»" in str(e), "заголовок с отступом на верхнем уровне: SplitError с «отступ» (%s)" % e)
+
+# повтор имён const/let/class в большом скрипте — отказ; повтор function — нет
+def dup_page(decl1, decl2):
+    big = body("A", 600) + [decl1] + body("B", 600) + [decl2]
+    return ["<!DOCTYPE html>", "<html>", "<head>", "<style>", "body{margin:0}", "</style>", "</head>", "<body>",
+            "<script>"] + big + ["</script>", "</body>", "</html>", ""]
+
+
+MPD = {"css": "css/app.css", "js": [{"file": "js/boot.js", "from": None}, {"file": "js/b.js", "from": "B"}], "move": []}
+for kw in ("const", "let", "class"):
+    d1, d2 = ("%s dup = 1;" % kw, "%s dup = 2;" % kw) if kw != "class" else ("class dup {}", "class dup {}")
+    try:
+        split.split_page(dup_page(d1, d2), MPD)
+        ok(False, "повтор %s: SplitError" % kw)
+    except split.SplitError as e:
+        ok("«dup»" in str(e), "повтор %s: SplitError с «dup» (%s)" % (kw, e))
+try:
+    split.split_page(dup_page("function dup(){}", "function dup(){}"), MPD)
+    ok(True, "повтор function — не отказ")
+except split.SplitError as e:
+    ok(False, "повтор function — не отказ (%s)" % e)
+
+# карта: move и js проверяются, не KeyError/TypeError
+for what, mpx in (("js — не словари", {"css": "c.css", "js": ["js/a.js"]}),
+                  ("move без before", {"css": "c.css", "js": [{"file": "a", "from": None}], "move": [{"name": "f", "to": "a"}]}),
+                  ("move — не словарь", {"css": "c.css", "js": [{"file": "a", "from": None}], "move": ["f"]}),
+                  ("move.name не строка", {"css": "c.css", "js": [{"file": "a", "from": None}],
+                                           "move": [{"name": 1, "to": "a", "before": "g"}]})):
+    with tmpdir() as td:
+        pth = os.path.join(td, "map.json")
+        with open(pth, "w", encoding="utf-8") as fh:
+            json.dump(mpx, fh)
+        try:
+            split.load_map(pth)
+            ok(False, "load_map: %s: SplitError" % what)
+        except split.SplitError as e:
+            ok(True, "load_map: %s: SplitError (%s)" % (what, e))
+        except Exception as e:  # noqa: BLE001
+            ok(False, "load_map: %s: не SplitError, а %s" % (what, type(e).__name__))
+
+# --join собирает только js/: чужой файл в группе — отказ
+cards = dict(f2)
+cards["index.html"] = f2["index.html"].replace('<script src="js/c.js"></script>',
+                                               '<script src="js/c.js"></script>\n<script src="cards/x.js"></script>')
+try:
+    split.join_files(cards, M1)
+    ok(False, "cards/x.js в группе: SplitError")
+except split.SplitError as e:
+    ok("cards/x.js" in str(e) and "только набор js/" in str(e), "cards/x.js в группе: SplitError (%s)" % e)
+
+# ── --join из командной строки: карта нужна, только если есть блок перенесённых функций ──
 SPLIT = os.path.join(ROOT, "tools", "split.py")
 
 
@@ -169,8 +266,7 @@ def cli(*args):
     return r.returncode, r.stdout + r.stderr
 
 
-os.makedirs(SCRATCH, exist_ok=True)
-with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+with tmpdir() as tmp:
     for name, fs, mpx in (("без переносов", files, MP), ("с переносами", f2, M1)):
         d = os.path.join(tmp, name.replace(" ", "_"))
         split._write(d, fs)
@@ -182,13 +278,69 @@ with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
         else:
             ok(rc == 1 and "карты" in msg and "нет" in msg, "--join с блоком переносов и без карты: отказ с «карты … нет» (%s)" % msg.strip())
 
+# ── запись: прежние файлы набора убираются, чужие остаются, ошибка — код 1 без трассировки ──
+with tmpdir() as tmp:
+    d = os.path.join(tmp, "out")
+    os.makedirs(os.path.join(d, "js"))
+    for rel in ("js/old.js", "css/app.css", "js/b.js", "keep.txt", "js/readme.md"):
+        os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+        with open(os.path.join(d, rel), "w") as fh:
+            fh.write("старое")
+    split._write(d, files)
+    ok(not os.path.exists(os.path.join(d, "js/old.js")), "запись: старый js/old.js, которого нет в наборе, удалён")
+    ok(os.path.exists(os.path.join(d, "keep.txt")) and os.path.exists(os.path.join(d, "js/readme.md")), "запись: чужие файлы целы")
+    ok(open(os.path.join(d, "js/b.js"), encoding="utf-8").read() == files["js/b.js"], "запись: js/b.js заменён новым")
+    ok(not [n for n in os.listdir(tmp) if n.startswith(".split-")], "запись: временный каталог убран")
+    bad_out = os.path.join(tmp, "file.txt")
+    with open(bad_out, "w") as fh:
+        fh.write("x")
+    src = os.path.join(tmp, "page.html")
+    with open(src, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    mpf = os.path.join(tmp, "map.json")
+    with open(mpf, "w", encoding="utf-8") as fh:
+        json.dump(MP, fh)
+    rc, msg = cli(src, "--out", bad_out, "--map", mpf)
+    ok(rc == 1 and "Traceback" not in msg and "запись" in msg, "запись в файл вместо каталога: код 1 без трассировки (%s)" % msg.strip())
+
+
+# ── набор файлов: join → split должен вернуть те же байты ──
+def check_set(d):
+    """Читает набор из каталога d (index.html, css/app.css, js/*.js из тегов), склеивает и режет заново.
+    Возвращает список файлов, совпавших байт в байт; при расхождении — SplitError."""
+    fs = split._read_set(d)
+    mpx = split.load_map(split.DEFAULT_MAP) if d == ROOT else MPSET
+    joined = split.join_files(fs, mpx)
+    again = split.split_page(joined.split("\n"), mpx)
+    for p in sorted(set(fs) | set(again)):
+        if fs.get(p) != again.get(p):
+            raise split.SplitError("файл %s расходится с повторным разрезом набора" % p)
+    return sorted(fs)
+
+
+MPSET = M1
+with tmpdir() as tmp:
+    split._write(tmp, f2)
+    ok(check_set(tmp) == sorted(f2), "набор из split_page: join → split даёт те же байты")
+    with open(os.path.join(tmp, "js/b.js"), "a", encoding="utf-8", newline="\n") as fh:
+        fh.write("function extra(){ return 9; }\n")
+    try:
+        check_set(tmp)
+        ok(False, "набор с лишней функцией в конце js/b.js: SplitError")
+    except split.SplitError as e:
+        ok("после блока перенесённых функций код не добавлять" in str(e), "набор с лишней функцией: SplitError с подсказкой")
+
 # ── настоящие страницы: index.html и прототипы (во временном каталоге вне репозитория) ──
 t0 = time.time()
 real = os.path.join(ROOT, "index.html")
-if not os.path.exists(real):
+real_text = open(real, encoding="utf-8", newline="").read() if os.path.exists(real) else ""
+if not real_text:
     ok(False, "index.html не найден")
+elif '<script src="js/' in real_text:
+    names = check_set(ROOT)
+    ok(True, "index.html разрезан: набор из %d файлов, join → split даёт те же байты (%s)" % (len(names), ", ".join(names[:3]) + ", …"))
 else:
-    with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+    with tmpdir() as tmp:
         def run_split(sub):
             d = os.path.join(tmp, sub)
             rc, msg = cli(real, "--out", d)
