@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Проверка tools/page_set.py: страница как набор файлов (HTML и её js/, css/, cards/, proto-NN/).
+
+Строит синтетический набор во временном каталоге и сверяет code_tags, sources, is_split, page_text,
+top_names; проверяет отказ при тегах на несуществующие файлы и цельную страницу ветки.
+
+Запуск из корня репозитория:
+  python3 tools/check_page_set.py
+Код выхода 1, если хоть одна проверка не прошла.
+"""
+import os
+import shutil
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import page_set  # noqa: E402
+
+failed = 0
+
+
+def ok(cond, what):
+    global failed
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond:
+        failed += 1
+
+
+def put(base, rel, text):
+    p = os.path.join(base, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text)
+    return p
+
+
+HTML = """<!DOCTYPE html>
+<html><head>
+<link rel="stylesheet" href="css/b.css?v=0123abcd">
+<link rel="stylesheet" href="assets/z.css">
+<!-- <script src="js/hidden.js"></script> -->
+</head><body>
+<script src="api/x.js"></script>
+<script src="assets/y.js"></script>
+<script src="js/a.js?v=deadbeef"></script>
+<script src="cards/c.js"></script>
+<script src="proto-12/p.js"></script>
+</body></html>
+"""
+
+tmp_root = os.environ.get("CONSOLEM_TMP") or None
+base = tempfile.mkdtemp(prefix="check_page_set_", dir=tmp_root)
+try:
+    page = put(base, "index.html", HTML)
+    exp = [("css", "css/b.css"), ("js", "js/a.js"), ("js", "cards/c.js"), ("js", "proto-12/p.js")]
+    ok(page_set.code_tags(HTML) == exp, "code_tags: только код страницы, по порядку тегов, без ?v= и закомментированных")
+    ok(page_set.code_tags("<script>let a;</script>") == [], "code_tags: встроенный скрипт — не тег кода")
+    ok(page_set.code_tags('<script defer src="js/q.js"></script>\n<link href="css/q.css" rel="stylesheet">')
+       == [("js", "js/q.js"), ("css", "css/q.css")], "code_tags: любой порядок атрибутов")
+    ok(page_set.is_split(page), "is_split: теги есть")
+    try:
+        page_set.sources(page)
+        ok(False, "sources: тег на несуществующий файл — отказ")
+    except page_set.PageSetError as e:
+        ok("css/b.css" in str(e), "sources: тег на несуществующий файл — PageSetError с путём (%s)" % e)
+    put(base, "css/b.css", "a{}")
+    put(base, "js/a.js", "function f(){}\n")
+    put(base, "cards/c.js", "const C=1;\n")
+    put(base, "proto-12/p.js", "let p;\n")
+    src = page_set.sources(page)
+    ok([p for p, _ in src] == ["index.html", "css/b.css", "js/a.js", "cards/c.js", "proto-12/p.js"],
+       "sources: HTML, затем файлы кода по порядку тегов")
+    ok(src[0][1] == HTML and src[2][1] == "function f(){}\n", "sources: тексты файлов")
+    ok(page_set.page_text(page) == "\n".join(t for _, t in src), "page_text: склейка через перевод строки")
+
+    # Только API-файлы и assets — не разрезанная страница
+    one = put(base, "one.html", "<script src=\"api/x.js\"></script>\n<script>let a;</script>\n")
+    ok(not page_set.is_split(one), "is_split: api/ и assets/ — не код страницы")
+    ok(page_set.sources(one) == [("one.html", "<script src=\"api/x.js\"></script>\n<script>let a;</script>\n")],
+       "sources: цельная страница — только HTML")
+
+    # Теги есть, каталога с файлами нет
+    gone = put(base, "sub/gone.html", '<script src="js/none.js"></script>\n')
+    try:
+        page_set.sources(gone)
+        ok(False, "пустой набор: теги есть, файлов нет — отказ")
+    except page_set.PageSetError:
+        ok(True, "пустой набор: теги есть, файлов нет — отказ")
+
+    # Пути берутся от каталога страницы
+    put(base, "sub/js/none.js", "var z;\n")
+    ok([p for p, _ in page_set.sources(gone)] == ["gone.html", "js/none.js"], "sources: пути от каталога страницы")
+
+    tn = page_set.top_names("x.js", "function f(){}\nconst A=1,B=2;\nlet c;\n")
+    ok(tn == [("f", "function", 1), ("A", "const", 2), ("c", "let", 3)], "top_names: f, A, c с видами и строками (%s)" % tn)
+    tn = page_set.top_names("y.js", "var v=1;\nclass K{\n}\nasync function g(){}\n")
+    ok(tn == [("v", "var", 1), ("K", "class", 2), ("g", "function", 4)], "top_names: var, class, async function (%s)" % tn)
+
+    # Цельная страница ветки (если рабочий index.html на месте)
+    idx = os.path.join(ROOT, "index.html")
+    if os.path.exists(idx):
+        ok(not page_set.is_split(idx), "index.html ветки: is_split ложно")
+        s = page_set.sources(idx)
+        ok(len(s) == 1 and s[0][0] == "index.html", "index.html ветки: sources — только HTML")
+finally:
+    shutil.rmtree(base, ignore_errors=True)
+
+print("итог: %s" % ("всё ok" if not failed else "провалено: %d" % failed))
+sys.exit(1 if failed else 0)
