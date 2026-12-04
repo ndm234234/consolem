@@ -8,7 +8,8 @@
   — прототип нового вида: список тегов кода не равен списку index.html с заменой на proto-NN/…
     (чинит python3 tools/proto.py sync NN); цельный прототип пропускается;
   — опоры карты кода (tools/outline.py --check): у index.html отказ, у прототипа предупреждение;
-  — разрезанный index.html: склейка --join и разрез обратно должны дать те же байты (tools/split.py).
+  — разрезанный index.html: склейка --join и разрез обратно должны дать те же байты (tools/split.py);
+  — независимость карточек cards/ (tools/check_cards.py: правила 1, 2, 3, 5), у разрезанной страницы.
 
   python3 tools/check_set.py [СТРАНИЦА]    по умолчанию index.html
 Код выхода 1, если есть отказ.
@@ -19,6 +20,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_cards  # noqa: E402
 import page_set  # noqa: E402
 import split  # noqa: E402
 import stamp  # noqa: E402
@@ -115,8 +117,9 @@ def roundtrip_errors(page):
     return []
 
 
-def main(page, roundtrip=True, outline=True):
-    """0 — набор в порядке, 1 — отказ. roundtrip/outline отключают тяжёлые проверки (для тестов)."""
+def main(page, roundtrip=True, outline=True, cards=None):
+    """0 — набор в порядке, 1 — отказ. roundtrip/outline отключают тяжёлые проверки (для тестов);
+    cards — {"api": путь, "allow": путь} вместо tools/cards_api.json и tools/cards.allow.json (для тестов)."""
     bad = 0
 
     def refuse(lines):
@@ -132,6 +135,7 @@ def main(page, roundtrip=True, outline=True):
                 refuse(stamp_errors(page))
             refuse(name_errors(page))
             refuse(proto_errors(page))
+            bad = check_cards.main(page, **(cards or {})) or bad
         else:
             page_set.sources(page)
         if outline:
