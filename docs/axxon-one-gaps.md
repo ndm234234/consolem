@@ -12,7 +12,7 @@ https://ndm234234.github.io/consolem/docs/axxon-one-gaps.html
 
 Данные лежат в скрипте внизу `docs/axxon-one-gaps.html`. Сводку, счётчики и фильтры страница считает сама.
 
-- `BASE = {commit, date}` — коммит `index.html`, на котором последний раз сверили отчёт, и дата сверки.
+- `BASE = {commit, date}` — коммит основного макета (`index.html`, `js/`, `css/`, `cards/`), на котором последний раз сверили отчёт, и дата сверки.
   Страница показывает его в шапке.
 - `AREAS` — разделы отчёта: ключ → подпись. Ключи `view`, `lay`, `cli` — разделы оператора.
 - `G` — пункты. Одна строка: `[id, area, value, status, scope, flags, title, missing, src, evidence]`.
@@ -29,7 +29,9 @@ https://ndm234234.github.io/consolem/docs/axxon-one-gaps.html
   - `title` — функция; `missing` — чего нет в макете, полными предложениями (`docs/TEXTS.md`).
   - `src` — `doc_id` документов lexiro через запятую (или файл кода Axxon Next).
   - `evidence` — где смотреть в макете: функция и строка `index.html`, ключ `demo.json`, путь `openapi.json`.
-    Номера строк — на коммите `849e8a8`; у обновлённого пункта в конце `(на <коммит>)`.
+    Номера строк — на коммите `849e8a8`; у обновлённого пункта в конце `(на <коммит>)`. Код макета теперь лежит в
+    файлах набора: новые ссылки пиши как `js/x.js:функция:строка` или `cards/x.js:функция:строка`. Старые ссылки
+    `index.html:функция:строка` верны на своём коммите: их не переписывают.
   - `status` — всегда состояние в `index.html`. Что сделано в прототипах, пишут не сюда и не в `evidence`, а в `PROTO`.
 - `PROTO` — пункты, которые сделаны в прототипе, но ещё не в `index.html`:
   `"id": [[номер, файл прототипа, "full" | "partial", что сделано в прототипе]]`. Файл — имя в корне репозитория
@@ -56,7 +58,7 @@ https://ndm234234.github.io/consolem/docs/axxon-one-gaps.html
 ## «Покажи отчёт» / «получи отчёт»
 
 1. Дай ссылку на Pages и путь `docs/axxon-one-gaps.html`.
-2. Сравни `BASE.commit` с макетом: `git log --oneline <BASE.commit>..origin/main -- index.html api/openapi.json api/fixtures/demo.json`.
+2. Сравни `BASE.commit` с макетом: `git log --oneline <BASE.commit>..origin/main -- index.html js/ css/ cards/ api/openapi.json api/fixtures/demo.json`.
 3. Есть коммиты — скажи, сколько их, и предложи обновить отчёт.
 
 ## Прототипы: обновляй отчёт сам, без просьбы
@@ -174,10 +176,10 @@ https://ndm234234.github.io/consolem/docs/axxon-one-gaps.html
 ## «Обнови отчёт по правкам»
 
 1. `git pull --rebase`. Прочитай `BASE` в файле.
-2. Собери правки после `BASE.commit`: `git log --oneline <BASE.commit>..HEAD -- index.html api/` и записи
+2. Собери правки после `BASE.commit`: `git log --oneline <BASE.commit>..HEAD -- index.html js/ css/ cards/ api/` и записи
    `CHANGES.md` за это время. Для каждой правки определи раздел отчёта (`AREAS`).
 3. Для каждого пункта `G` в затронутых разделах проверь макет заново:
-   - `python3 tools/outline.py index.html <слова из title и evidence>` — где теперь функция;
+   - `python3 tools/outline.py index.html <слова из title и evidence>` — где теперь функция (`js/x.js:строка`);
    - события и действия правил макет берёт с сервера: `ruleCatFromKinds` собирает `events` и действия с
      `ruleAction` из `kinds` в `api/fixtures/demo.json`. Ищи там, а не только в `TRIGGER_KINDS` и `ACTION_KINDS`;
    - поле в схеме вида в `demo.json` — это «есть», если пользователь меняет его обычным элементом (выбор,
@@ -192,14 +194,16 @@ https://ndm234234.github.io/consolem/docs/axxon-one-gaps.html
      (`git log --oneline <BASE.commit>..HEAD -- api/openapi.json api/requests/`);
    - сверяйся с `REFUTED`, чтобы не вернуть опровергнутый пункт;
    - проверь и прототипы из `protos.html` со статусом «обсуждается»: функция есть в прототипе — запиши её в `PROTO`
-     (раздел «Прототипы» выше). Изменения прототипа против `index.html`: `diff index.html <файл прототипа>`.
+     (раздел «Прототипы» выше). Изменения прототипа с `proto-NN/`: `git diff <коммит-копии> -- <страница> proto-NN/`. Изменения
+     цельного прототипа против `index.html`: склей набор (`python3 tools/split.py --join . --out <файл во временном
+     каталоге>`) и сравни: `diff <склейка> <файл прототипа>`.
 4. Запиши итог по каждому проверенному пункту:
    - функция появилась целиком — убери строку из `G` и добавь её в `DONE` (что сделано, коммит, дата);
    - появилась частично — поставь `partial`, перепиши `missing` (только то, чего ещё нет) и `evidence` с `(на <коммит>)`;
    - ничего не изменилось — пункт не трогай.
 5. Новый пробел добавляй только с документом AO: найди его в lexiro (`product` «Axxon One»), открой `get_section`
    и запиши `doc_id` в `src`. Перед записью «нет» поищи функцию в макете тремя вариантами слов.
-6. Поставь `BASE`: `commit` — `git log -1 --format=%h -- index.html`, `date` — сегодня (UTC).
+6. Поставь `BASE`: `commit` — `git log -1 --format=%h -- index.html js/ css/ cards/`, `date` — сегодня (UTC).
 7. Тема из «Главное» закрыта или сильно сузилась — поправь её текст. «Как проверяли» описывает исследование
    2026-11-11; не меняй его, а большую повторную сверку опиши новым пунктом там же.
 8. Проверь файл:
