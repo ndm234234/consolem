@@ -98,6 +98,40 @@ with tmpdir() as d:
     subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
     ok(run(d)[0] == 0, "после stamp.py снова код 0")
 
+# ── конфликт меток после rebase: stamp.py снимает, если стороны равны без ?v=; иначе отказ ──
+def conflict(ours, theirs, base=None):
+    lines = ["<<<<<<< HEAD"] + ours + (["||||||| base"] + base if base is not None else []) + ["======="] + theirs + [">>>>>>> 1a2b3c4 (Карточка)"]
+    return "\n".join(lines) + "\n"
+
+
+TAG_A, TAG_B = '<script src="js/a.js', '<script src="js/b.js'
+with tmpdir() as d:
+    make(d)
+    for what, mid in (("обычный", conflict([TAG_A + '?v=11111111"></script>', TAG_B + '?v=22222222"></script>'],
+                                            [TAG_A + '?v=33333333"></script>', TAG_B + '?v=44444444"></script>'])),
+                      ("diff3", conflict([TAG_A + '?v=11111111"></script>'], [TAG_A + '"></script>'],
+                                         [TAG_A + '?v=55555555"></script>']) + TAG_B + '"></script>\n')):
+        html = HTML.replace(TAG_A + '"></script>\n' + TAG_B + '"></script>\n', mid)
+        ok(html != HTML, "%s конфликт собран в index.html" % what)
+        put(d, "index.html", html)
+        c, out = run(d)
+        ok(c == 1 and "маркеры конфликта" in out and "stamp.py" in out, "check_set: маркеры конфликта (%s) — прямой отказ (%s)" % (what, out.strip()))
+        ok(out.count("\n") <= 3, "check_set: при маркерах — только этот отказ, без прочих проверок (%s)" % out.strip())
+        rc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+        got = get(d, "index.html")
+        ok(rc.returncode == 0 and "<<<<<<<" not in got and "=======" not in got and ">>>>>>>" not in got,
+           "stamp.py: конфликт только в метках (%s) снят (%s)" % (what, rc.stdout.strip()))
+        ok(stamp.stale(os.path.join(d, "index.html")) == [] and split.bare_stamps(got) == HTML,
+           "stamp.py: после снятия конфликта (%s) метки свежие, остальной текст как без конфликта" % what)
+    bad = HTML.replace(TAG_A + '"></script>\n', conflict([TAG_A + '?v=11111111"></script>'],
+                                                          [TAG_A + '?v=22222222"></script>', '<script src="js/c.js"></script>']))
+    put(d, "index.html", bad)
+    rc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+    ok(rc.returncode == 1 and "не только в метках" in rc.stdout and get(d, "index.html") == bad,
+       "stamp.py: конфликт не только в метках — отказ, код 1, файл не изменён (%s)" % rc.stdout.strip())
+    rc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html"), "--check"], capture_output=True, text=True)
+    ok(rc.returncode == 1 and "маркеры конфликта" in rc.stdout, "stamp.py --check: маркеры конфликта — код 1 (%s)" % rc.stdout.strip())
+
 # ── повтор имён между файлами ──
 with tmpdir() as d:
     make(d, b=B + "const A = 3;\n")

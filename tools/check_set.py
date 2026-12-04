@@ -2,6 +2,8 @@
 """Проверка страницы как набора файлов (до сценариев check_ui.py).
 
 Отказы:
+  — маркеры конфликта git в странице (прямой отказ, до остальных проверок; конфликт только в метках
+    снимает python3 tools/stamp.py);
   — устаревшая метка ?v= (только index.html; чинит python3 tools/stamp.py);
   — повтор const/let/class между файлами набора (SyntaxError при загрузке) и function (у классических
     скриптов молча побеждает последний);
@@ -128,6 +130,10 @@ def main(page, roundtrip=True, outline=True, cards=None):
             print("\n".join(lines))
 
     try:
+        if stamp.has_conflict(page_set._read(page)):
+            print("в %s маркеры конфликта (<<<<<<< ======= >>>>>>>): сведи конфликт; если он только в метках ?v= — "
+                  "python3 tools/stamp.py, затем git add %s" % (os.path.basename(page), os.path.basename(page)))
+            return 1
         split_page = page_set.is_split(page)
         if split_page:
             if stamp.is_main(page):

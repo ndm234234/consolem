@@ -31,8 +31,8 @@ SCRIPT_RE = re.compile(r'^(\s*)<script src="(js/[^"?]+)(?:\?v=[0-9a-fA-F]+)?"></
 CARDS_SRC_RE = re.compile(r'^\s*<script src="(cards/[^"]+)"[^>]*></script>\s*$')
 # файл прототипа в группе тегов js/ — отказ склейки; assets/… рядом с группой — обычное дело
 FOREIGN_SRC_RE = re.compile(r'^\s*<script src="(proto-[^/"]+/[^"]+)"[^>]*></script>\s*$')
-# метка ?v= на теге кода основного набора: js/, css/, cards/
-STAMP_RE = re.compile(r'(<(?:script src|link rel="stylesheet" href)="(?:js|css|cards)/[^"?]+)\?v=[0-9a-fA-F]*"')
+# метка ?v= на пути кода основного набора в кавычках: js/, css/, cards/ (proto-NN/, assets/, api/ — без меток)
+STAMP_RE = re.compile(r"""(["'](?:js|css|cards)/[^"'?#>\s]+)\?v=[0-9a-fA-F]*(["'])""")
 DECL_RE = re.compile(r"^(?:const|let|class)\s")
 TAIL_HINT = "после блока перенесённых функций код не добавлять"
 
@@ -43,7 +43,7 @@ class SplitError(Exception):
 
 def bare_stamps(text):
     """Текст index.html без меток ?v= на тегах js/, css/, cards/: склейка их не хранит."""
-    return STAMP_RE.sub(r'\1"', text or "")
+    return STAMP_RE.sub(r"\1\2", text or "")
 
 
 def _cut_cards(lines):

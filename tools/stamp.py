@@ -7,6 +7,10 @@ js/, css/ или cards/ — первые 8 знаков sha256 байт файл
   python3 tools/stamp.py [СТРАНИЦА] --check  только проверить: код 1 и список устаревших
 
 Правят только метки: остальное в строке остаётся как было. Файлы api/, assets/ — без метки.
+
+Конфликт меток после git rebase/merge: если в index.html маркеры конфликта (<<<<<<< ======= >>>>>>>) и
+стороны каждого куска равны без ?v=, stamp.py берёт одну сторону и ставит метки заново (затем
+git add index.html и git rebase --continue). Конфликт не только в метках — отказ, код 1, файл не меняется.
 """
 import hashlib
 import os
@@ -15,11 +19,49 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import page_set  # noqa: E402
+import split  # noqa: E402
 
 # Метки ставят на файлы страницы, а не прототипа: proto-NN/ — только у прототипов
 STAMPED = re.compile(r"(?:js|css|cards)/")
 ATTR_RE = {"script": re.compile(r"""(\bsrc\s*=\s*["'])(%s)(?:\?[^"']*)?(["'])""" % page_set.CODE_PATH, re.I),
            "link": re.compile(r"""(\bhref\s*=\s*["'])(%s)(?:\?[^"']*)?(["'])""" % page_set.CODE_PATH, re.I)}
+
+
+CONFLICT_RE = re.compile(r"^(?:<{7}|>{7})(?: |$)|^={7}$|^\|{7}(?: |$)", re.M)
+
+
+def has_conflict(text):
+    """В тексте есть строки-маркеры конфликта git."""
+    return bool(CONFLICT_RE.search(text or ""))
+
+
+def resolve_conflicts(text):
+    """(текст без маркеров, число кусков): у каждого куска стороны (и база diff3) равны без меток ?v= —
+    берётся первая сторона. Иначе PageSetError «конфликт не только в метках»."""
+    lines = text.split("\n")
+    out, i, n = [], 0, 0
+    while i < len(lines):
+        if not lines[i].startswith("<<<<<<<"):
+            out.append(lines[i])
+            i += 1
+            continue
+        parts, cur, j = [[]], 0, i + 1
+        while j < len(lines) and not lines[j].startswith(">>>>>>>"):
+            if lines[j].startswith("|||||||") or lines[j] == "=======":
+                parts.append([])
+            else:
+                parts[-1].append(lines[j])
+            j += 1
+        if j == len(lines) or len(parts) not in (2, 3):
+            raise page_set.PageSetError("маркеры конфликта в строке %d не разбираются: сведи конфликт руками" % (i + 1))
+        bare = {split.bare_stamps("\n".join(p)) for p in parts}
+        if len(bare) != 1:
+            raise page_set.PageSetError("конфликт не только в метках (строки %d–%d) — сведи руками, потом "
+                                        "python3 tools/stamp.py" % (i + 1, j + 1))
+        out += parts[0]
+        n += 1
+        i = j + 1
+    return "\n".join(out), n
 
 
 def is_main(page):
@@ -31,13 +73,15 @@ def file_hash(path):
         return hashlib.sha256(f.read()).hexdigest()[:8]
 
 
-def stamped(page):
-    """(новый текст страницы, [(путь, было, стало)]) — было None, если метки не было."""
-    try:
-        with open(page, encoding="utf-8", newline="") as f:
-            html = f.read()
-    except (OSError, UnicodeDecodeError) as e:
-        raise page_set.PageSetError("не прочитать %s: %s" % (page, e))
+def stamped(page, html=None):
+    """(новый текст страницы, [(путь, было, стало)]) — было None, если метки не было. html — текст
+    страницы вместо файла (например, после снятия конфликта)."""
+    if html is None:
+        try:
+            with open(page, encoding="utf-8", newline="") as f:
+                html = f.read()
+        except (OSError, UnicodeDecodeError) as e:
+            raise page_set.PageSetError("не прочитать %s: %s" % (page, e))
     base = os.path.dirname(os.path.abspath(page))
     comments = [m.span() for m in page_set.COMMENT_RE.finditer(html)]
     changes = []
@@ -78,7 +122,19 @@ def main(argv):
         if not is_main(page):
             print("%s — прототип: метки ?v= стоят только в index.html, ничего не делаю" % os.path.basename(page))
             return 0
-        text, changes = stamped(page)
+        with open(page, encoding="utf-8", newline="") as f:
+            orig = f.read()
+        if has_conflict(orig):
+            if check:
+                print("в %s маркеры конфликта: python3 tools/stamp.py снимет конфликт меток" % os.path.basename(page))
+                return 1
+            resolved, n = resolve_conflicts(orig)
+            text, changes = stamped(page, resolved)
+            with open(page, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            print("конфликт меток снят: кусков %d, метки поставлены заново; дальше git add index.html" % n)
+            return 0
+        text, changes = stamped(page, orig)
         if check:
             for rel, old, new in changes:
                 print("устарела метка %s: %s, нужна %s" % (rel, old or "нет", new))
@@ -89,6 +145,9 @@ def main(argv):
             with open(page, "w", encoding="utf-8", newline="") as f:
                 f.write(text)
         print("метки: изменено %d" % len(changes) if changes else "метки свежие")
+    except (OSError, UnicodeDecodeError) as e:
+        print("Ошибка: не прочитать %s: %s" % (page, e))
+        return 1
     except page_set.PageSetError as e:
         print("Ошибка: %s" % e)
         return 1
