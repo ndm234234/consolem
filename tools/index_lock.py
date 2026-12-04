@@ -87,9 +87,19 @@ def card_rel(cwd, card):
     return rel
 
 
+# метка в куске текста без атрибута (old_string/new_string правки Edit): путь с начала пути, за меткой — кавычка
+# или конец куска
+PIECE_RE = re.compile(rb"""((?<![\w./-])(?:js|css|cards)/[^"'?#>\s]+)\?v=[0-9a-f]{0,8}(?=["']|\Z)""", re.I)
+
+
 def unstamp(data):
     """Текст (bytes) без меток ?v= у путей js/, css/, cards/ в src/href: правка только меток — не правка ядра."""
     return STAMP_RE.sub(rb"\1", data)
+
+
+def unstamp_piece(data):
+    """Кусок index.html (bytes) без меток: и в src/href, и в пути без атрибута, если за меткой кавычка или конец куска."""
+    return PIECE_RE.sub(rb"\1", unstamp(data))
 
 
 def page_bytes(cwd, ref):
@@ -575,6 +585,15 @@ def selftest_set(check):
                                                          'src="js/x.js?v=11111111/../../evil.js"')) == core_a)
         ck("хук: Edit «u=js/a?v=1;doA();» → doB — ядро",
            keys(edit(a, TARGET, "u=js/a?v=1;doA();", "u=js/a?v=1;doB();")) == core_a)
+        ck("хук: Edit куска «js/x.js?v=…» без src= — только метка, не ядро",
+           keys(edit(a, TARGET, "js/x.js?v=11111111", "js/x.js?v=99999999")) == []
+           and keys(edit(a, TARGET, 'x.js"></script>\n<script src="cards/c1.js?v=22222222',
+                         'x.js"></script>\n<script src="cards/c1.js?v=88888888')) == []
+           and keys(edit(a, TARGET, 'css/app.css?v=aaaaaaaa">', 'css/app.css?v=bbbbbbbb">')) == [])
+        ck("хук: Edit куска без src= с хвостом после метки — ядро",
+           keys(edit(a, TARGET, "js/x.js?v=11111111", "js/x.js?v=11111111;evil()")) == core_a
+           and keys(edit(a, TARGET, "api/x.js?v=1", "api/x.js?v=2")) == core_a
+           and keys(edit(a, TARGET, "zjs/x.js?v=1", "zjs/x.js?v=2")) == core_a)
 
         # хук до правки: замки карточек и ядра
         take(b, "карточка 1", card="cards/c1.js")

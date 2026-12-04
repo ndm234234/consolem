@@ -129,7 +129,7 @@ def stamp_only(data, root, post):
         return False
     for o, n in pairs:
         o, n = enc(o), enc(n)
-        if o is None or n is None or il.unstamp(o) != il.unstamp(n):
+        if o is None or n is None or il.unstamp_piece(o) != il.unstamp_piece(n):
             return False
     return True
 
