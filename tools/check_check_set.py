@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Проверка tools/stamp.py и tools/check_set.py на синтетических наборах: метки ?v=, повтор имён
+между файлами, список тегов прототипа нового вида, цельная страница.
+
+Запуск из корня репозитория, после правки stamp.py или check_set.py:
+  python3 tools/check_check_set.py
+Код выхода 1, если хоть одна проверка не прошла.
+"""
+import contextlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import check_set  # noqa: E402
+import split  # noqa: E402
+import stamp  # noqa: E402
+
+TMP = os.environ.get("CONSOLEM_TMP") or None
+GIT_ENV = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
+failed = 0
+
+
+def ok(cond, what):
+    global failed
+    print(("PASS " if cond else "FAIL ") + what)
+    if not cond:
+        failed += 1
+
+
+def put(d, rel, text):
+    p = os.path.join(d, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+
+
+def get(d, rel):
+    with open(os.path.join(d, rel), encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+HTML = ('<!DOCTYPE html>\n<html><head>\n<link rel="stylesheet" href="css/app.css">\n</head><body>\n'
+        '<script src="api/x.js"></script>\n<script src="js/a.js"></script>\n<script src="js/b.js"></script>\n</body></html>\n')
+A = "function f(){ return 1; }\nconst A = 1;\n"
+B = "function g(){ return 2; }\nconst B = 2;\n"
+
+
+def make(d, html=HTML, a=A, b=B):
+    put(d, "index.html", html)
+    put(d, "css/app.css", "body{margin:0}\n")
+    put(d, "js/a.js", a)
+    put(d, "js/b.js", b)
+    put(d, "api/x.js", "var x = 1;\n")
+
+
+def run(d, name="index.html", **kw):
+    """check_set.main на странице d/name: (код, вывод). Опоры карты и склейка — не предмет этих тестов, выключены."""
+    out = io.StringIO()
+    kw.setdefault("roundtrip", False)
+    kw.setdefault("outline", False)
+    with contextlib.redirect_stdout(out):
+        code = check_set.main(os.path.join(d, name), **kw)
+    return code, out.getvalue()
+
+
+def tmpdir():
+    return tempfile.TemporaryDirectory(prefix="check-set-", dir=TMP)
+
+
+# ── метки: stamp.py пишет, check_set принимает ──
+with tmpdir() as d:
+    make(d)
+    c, out = run(d)
+    ok(c == 1 and "stamp.py" in out, "метки не стоят: отказ с подсказкой python3 tools/stamp.py (код %d)" % c)
+    rc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html"), "--check"], capture_output=True, text=True)
+    ok(rc.returncode == 1 and "js/a.js" in rc.stdout, "stamp.py --check: код 1 и список устаревших")
+    before = get(d, "index.html")
+    rc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+    html = get(d, "index.html")
+    ok(rc.returncode == 0 and html != before, "stamp.py пишет метки")
+    ok('<script src="api/x.js"></script>' in html and 'href="css/app.css?v=' in html and 'src="js/a.js?v=' in html,
+       "метки на css/js, api/ без метки; остальное в строке цело")
+    c, out = run(d)
+    ok(c == 0, "свежие метки: код 0 (%s)" % out.strip())
+    ok(stamp.stale(os.path.join(d, "index.html")) == [], "stamp.stale пуст при свежих метках")
+    rc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+    ok(get(d, "index.html") == html, "повторный stamp.py ничего не меняет")
+    put(d, "js/a.js", A + "// правка\n")
+    c, out = run(d)
+    ok(c == 1 and "js/a.js" in out and "python3 tools/stamp.py" in out, "правка файла без stamp.py: код 1, имя файла и подсказка")
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+    ok(run(d)[0] == 0, "после stamp.py снова код 0")
+
+# ── повтор имён между файлами ──
+with tmpdir() as d:
+    make(d, b=B + "const A = 3;\n")
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+    c, out = run(d)
+    ok(c == 1 and "A" in out and "js/a.js" in out and "js/b.js" in out, "const A в двух файлах: код 1 с именами файлов")
+    make(d, b=B + "function f(){ return 5; }\n")
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+    c, out = run(d)
+    ok(c == 1 and "function" in out and "js/a.js" in out and "js/b.js" in out, "function f в двух файлах: код 1 (молча побеждает последний)")
+    make(d, html=HTML.replace('<script src="js/b.js">', '<script src="js/a.js"></script>\n<script src="js/b.js">'))
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+    c, out = run(d)
+    ok(c == 0, "один файл, поставленный в теги дважды, повтором имён не считается (%s)" % out.strip())
+
+# ── прототип нового вида ──
+PROTO = HTML.replace("js/a.js", "proto-5/js/a.js")
+with tmpdir() as d:
+    make(d)
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+    put(d, "index_05_test.html", PROTO)
+    put(d, "proto-5/js/a.js", A + "// прототип\n")
+    c, out = run(d, "index_05_test.html")
+    ok(c == 0, "прототип без меток, теги = теги index.html с заменой на proto-5/…: код 0 (%s)" % out.strip())
+    exp = check_set.expected_proto_tags(PROTO, HTML)
+    ok(exp == [("css", "css/app.css"), ("js", "proto-5/js/a.js"), ("js", "js/b.js")], "expected_proto_tags: замена только у файла, который есть в прототипе (%s)" % exp)
+    put(d, "index_05_test.html", PROTO.replace('<script src="js/b.js"></script>\n', ""))
+    c, out = run(d, "index_05_test.html")
+    ok(c == 1 and "js/b.js" in out and "proto.py sync 5" in out, "прототип без тега из index.html: код 1, имя тега и подсказка proto.py sync")
+    put(d, "index_05_test.html", PROTO.replace("proto-5/js/a.js", "js/a.js"))
+    c2, _ = run(d, "index_05_test.html")
+    ok(c2 == 0, "прототип с теми же тегами, что у index.html: код 0")
+
+# ── цельные страницы ──
+with tmpdir() as d:
+    put(d, "index.html", "<!DOCTYPE html><html><body><script>function f(){}\nconst A=1;</script></body></html>\n")
+    c, out = run(d)
+    ok(c == 0, "цельная страница: код 0 (%s)" % out.strip())
+    put(d, "index_01_old.html", "<!DOCTYPE html><html><body><script>function f(){}</script></body></html>\n")
+    ok(run(d, "index_01_old.html")[0] == 0, "цельный прототип: проверка списка тегов пропущена, код 0")
+
+# ── опоры карты: на цельной странице outline.py --check, как раньше ──
+with tmpdir() as d:
+    put(d, "index.html", "<!DOCTYPE html><html><body><script>function f(){}</script></body></html>\n")
+    c, out = run(d, outline=True)
+    ok(c == 1, "index.html без опор карты: код 1 (%s)" % out.strip().splitlines()[-1])
+    put(d, "index_09_x.html", "<!DOCTYPE html><html><body><script>function f(){}</script></body></html>\n")
+    c, out = run(d, "index_09_x.html", outline=True)
+    ok(c == 0 and "предупреждение" in out, "прототип без опор карты: предупреждение, код 0")
+
+# ── разрезанная копия настоящего index.html: метки, опоры, join → split ──
+with tmpdir() as d:
+    rc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "split.py"), os.path.join(ROOT, "index.html"), "--out", d], capture_output=True, text=True)
+    ok(rc.returncode == 0, "index.html режется во временный каталог (%s)" % rc.stdout.strip())
+    if rc.returncode == 0:
+        c, out = run(d, roundtrip=True, outline=True)
+        ok(c == 1 and "stamp.py" in out, "разрез без меток: отказ по меткам")
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+        c, out = run(d, roundtrip=True, outline=True)
+        ok(c == 0, "разрез с метками: метки, имена, опоры карты, join → split — код 0 (%s)" % out.strip()[-300:])
+        moved = [f for f in sorted(os.listdir(os.path.join(d, "js"))) if split.MOVED_HEAD in get(d, "js/" + f).split("\n")]
+        ok(bool(moved), "в разрезе есть файл с блоком перенесённых функций (%s)" % moved)
+        put(d, "js/" + moved[-1], get(d, "js/" + moved[-1]) + "\nfunction extraAtEnd(){}\n")
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+        c, out = run(d, roundtrip=True, outline=False)
+        ok(c == 1 and "join → split" in out, "правка, ломающая join → split: код 1 (%s)" % out.strip()[-200:])
+
+print("\n%s" % ("все проверки прошли" if not failed else "не прошло: %d" % failed))
+sys.exit(1 if failed else 0)

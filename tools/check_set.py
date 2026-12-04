@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Проверка страницы как набора файлов (до сценариев check_ui.py).
+
+Отказы:
+  — устаревшая метка ?v= (только index.html; чинит python3 tools/stamp.py);
+  — повтор const/let/class между файлами набора (SyntaxError при загрузке) и function (у классических
+    скриптов молча побеждает последний);
+  — прототип нового вида: список тегов кода не равен списку index.html с заменой на proto-NN/…
+    (чинит python3 tools/proto.py sync NN); цельный прототип пропускается;
+  — опоры карты кода (tools/outline.py --check): у index.html отказ, у прототипа предупреждение;
+  — разрезанный index.html: склейка --join и разрез обратно должны дать те же байты (tools/split.py).
+
+  python3 tools/check_set.py [СТРАНИЦА]    по умолчанию index.html
+Код выхода 1, если есть отказ.
+"""
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_set  # noqa: E402
+import split  # noqa: E402
+import stamp  # noqa: E402
+
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+PROTO_RE = re.compile(r"^index_(\d+)(?:_.*)?\.html$")
+
+
+def expected_proto_tags(proto_html, main_html):
+    """Теги прототипа, какими им быть: теги index.html, где путь P заменён на proto-NN/P, если такой файл
+    есть в тегах прототипа. NN — по самим тегам прототипа (первый proto-<число>/)."""
+    have = [p for _, p in page_set.code_tags(proto_html)]
+    out = []
+    for kind, path in page_set.code_tags(main_html):
+        alt = next((p for p in have if re.fullmatch(r"proto-\d+/" + re.escape(path), p)), None)
+        out.append((kind, alt or path))
+    return out
+
+
+def stamp_errors(page):
+    out = []
+    for rel, old, new in stamp.stale(page):
+        out.append("устарела метка %s: %s, нужна %s" % (rel, "?v=" + old if old else "нет", "?v=" + new))
+    if out:
+        out.append("   python3 tools/stamp.py — переписать метки")
+    return out
+
+
+def name_errors(page):
+    """Имена верхнего уровня, объявленные в двух файлах набора (один и тот же файл дважды — не повтор)."""
+    seen, out, done = {}, [], set()
+    for path, text in page_set.sources(page):
+        if not path.endswith(".js") or path in done:
+            continue
+        done.add(path)
+        for name, kind, line in page_set.top_names(path, text):
+            prev = seen.get(name)
+            if prev and prev[0] != path:
+                if kind == "function" and prev[1] == "function":
+                    out.append("function %s объявлена в %s:%d и в %s:%d — побеждает последняя, молча" % (name, prev[0], prev[2], path, line))
+                else:
+                    out.append("%s %s объявлено в %s:%d и в %s:%d — SyntaxError при загрузке" % (kind, name, prev[0], prev[2], path, line))
+            else:
+                seen.setdefault(name, (path, kind, line))
+    return out
+
+
+def proto_errors(page):
+    m = PROTO_RE.match(os.path.basename(page))
+    with open(page, encoding="utf-8") as f:
+        html = f.read()
+    if not m or not page_set.code_tags(html):
+        return []  # не прототип или цельный: проверять нечего
+    main_page = os.path.join(os.path.dirname(os.path.abspath(page)), "index.html")
+    with open(main_page, encoding="utf-8") as f:
+        want = expected_proto_tags(html, f.read())
+    got = page_set.code_tags(html)
+    if got == want:
+        return []
+    out = ["теги кода прототипа не совпадают с index.html (с заменой на proto-%s/…):" % m.group(1)]
+    out += ["   нет тега %s" % p for _, p in want if (_, p) not in got]
+    out += ["   лишний тег %s" % p for k, p in got if (k, p) not in want]
+    if sorted(got) == sorted(want):
+        out.append("   теги те же, но порядок другой")
+    out.append("   python3 tools/proto.py sync %s" % int(m.group(1)))
+    return out
+
+
+def outline_errors(page):
+    """(отказ, строки): опоры карты. У index.html потеря опоры — отказ, у прототипа — предупреждение."""
+    res = subprocess.run([sys.executable, os.path.join(TOOLS, "outline.py"), page, "--check"], capture_output=True, text=True)
+    lines = (res.stdout + res.stderr).rstrip().splitlines()
+    if res.returncode and not stamp.is_main(page):
+        lines.append("   (прототип: предупреждение, не отказ)")
+    return (res.returncode != 0 and stamp.is_main(page)), lines
+
+
+def roundtrip_errors(page):
+    """Разрезанный index.html: --join и разрез обратно дают те же байты (как check_split.py)."""
+    d = os.path.dirname(os.path.abspath(page))
+    try:
+        files = split._read_set(d)
+        mp = split.load_map(split.DEFAULT_MAP) if os.path.exists(split.DEFAULT_MAP) else None
+        joined = split.join_files(files, mp)
+        again = split.split_page(joined.split("\n"), mp)
+        # метки ?v= join не хранит: в index.html сравниваем без них
+        bare = lambda t: re.sub(r'(<(?:script src|link rel="stylesheet" href)="(?:js|css)/[^"?]+)\?v=[0-9a-fA-F]+"', r'\1"', t or "")
+        for p in sorted(set(files) | set(again)):
+            if (bare(files.get(p)) if p == "index.html" else files.get(p)) != again.get(p):
+                raise split.SplitError("файл %s расходится с повторным разрезом набора (tools/check_split.py)" % p)
+    except split.SplitError as e:
+        return ["набор не склеивается и не режется обратно (join → split): %s" % e]
+    return []
+
+
+def main(page, roundtrip=True, outline=True):
+    """0 — набор в порядке, 1 — отказ. roundtrip/outline отключают тяжёлые проверки (для тестов)."""
+    bad = 0
+
+    def refuse(lines):
+        nonlocal bad
+        if lines:
+            bad = 1
+            print("\n".join(lines))
+
+    try:
+        split_page = page_set.is_split(page)
+        if split_page:
+            if stamp.is_main(page):
+                refuse(stamp_errors(page))
+            refuse(name_errors(page))
+            refuse(proto_errors(page))
+        else:
+            page_set.sources(page)
+        if outline:
+            fatal, lines = outline_errors(page)
+            print("\n".join(lines))
+            bad = bad or int(fatal)
+        if roundtrip and split_page and stamp.is_main(page):
+            refuse(roundtrip_errors(page))
+    except page_set.PageSetError as e:
+        print("Ошибка: %s" % e)
+        return 1
+    return bad
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "index.html"))
