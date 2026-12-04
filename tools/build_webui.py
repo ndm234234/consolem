@@ -4,7 +4,7 @@
 Консоль отдаёт страницу под CSP «script-src 'self'; object-src 'none'; base-uri 'none'» (запрос w2c,
 api/requests/2026-10-29-184430Z-w2c-webui-csp-request.md): код — только файлами со своего адреса, встроенный
 <script> и атрибуты onclick="…" не выполняются. Поэтому:
-  - главный встроенный <script> index.html → app.js, встроенный <style> и assets/one-psim/bridge.css
+  - главный встроенный <script> index.html → app.js (у разрезанной страницы — склейка js/ и cards/ по порядку тегов), встроенный <style> (у разрезанной — css/) и assets/one-psim/bridge.css
     (с его @import) → app.css;
   - обычная страница работает без встроенного сервера и наборов (api/server.js, fixture.js, contract.js, rule-engine.js):
     они лежат в demo/ и грузятся только в учебном режиме раздела «Обучение» (?demo, assets/tour.js);
@@ -33,6 +33,7 @@ import subprocess
 import sys
 
 import cli_paths
+import page_set
 
 API = cli_paths.opt("api", "api")
 TESTS = cli_paths.opt("tests", "tests")
@@ -89,6 +90,30 @@ def read(rel):
         return f.read()
 
 
+def read_at(base, rel):
+    with open(os.path.join(base, rel), encoding="utf-8") as f:
+        return f.read()
+
+
+def replace_code_tags(page, app_tag):
+    """Теги кода страницы (js, css) уходят: на месте первого тега js — app.js, остальные убираются вместе со строкой."""
+    first = [True]
+
+    def sub(m):
+        tag = page_set.code_tags(m.group(0))
+        if not tag:
+            return m.group(0)
+        if tag[0][0] == "js" and first[0]:
+            first[0] = False
+            return app_tag + "\n"
+        return ""
+
+    page = re.sub(r"[ \t]*<(?:script|link)\b[^>]*>(?:</script>)?[ \t]*\n?", sub, page)
+    if first[0]:
+        sys.exit(f"{PAGE}: нет тега js для app.js")
+    return page
+
+
 def inline_css(rel, seen=()):
     """CSS-файл с @import, развёрнутыми на место; пути url() — относительно корня сборки."""
     css = read(rel)
@@ -122,16 +147,31 @@ inline_css.files = set()
 def build(out, learn=True):
     scripts = {**SCRIPTS, **LEARN_SCRIPTS} if learn else SCRIPTS
     page = read(PAGE)
-    m = re.search(r"\n<style>\n(.*?)\n</style>\n", page, re.S)
-    if not m or page.count("<style>") != 1:
-        sys.exit(f"{PAGE}: ждали один встроенный <style>")
-    style = m.group(1)
-    starts = [x.start() for x in re.finditer(r"<script>", page)]
-    if len(starts) != 1:
-        sys.exit(f"{PAGE}: ждали один встроенный <script>, их {len(starts)}")
-    s0 = starts[0]
-    s1 = page.index("</script>", s0)
-    app = page[s0 + len("<script>"):s1].lstrip("\n")
+    tags = page_set.code_tags(page)
+    if tags:
+        # Разрезанная страница: код — файлы js/ и css/ (cards/) по порядку тегов, встроенных блоков нет
+        base = os.path.dirname(os.path.join(ROOT, PAGE))
+        style = "\n".join(read_at(base, r) for k, r in tags if k == "css")
+        app = "".join(read_at(base, r) for k, r in tags if k == "js")
+        js_tags = [(k, r) for k, r in tags if k == "js"]
+        if not js_tags or not any(k == "css" for k, _ in tags):
+            sys.exit(f"{PAGE}: у разрезанной страницы нужны теги и js, и css")
+        for _, r in tags:
+            if page.count(r) < 1:
+                sys.exit(f"{PAGE}: не нашли {r}")
+        m = None
+        s0 = s1 = None
+    else:
+        m = re.search(r"\n<style>\n(.*?)\n</style>\n", page, re.S)
+        if not m or page.count("<style>") != 1:
+            sys.exit(f"{PAGE}: ждали один встроенный <style>")
+        style = m.group(1)
+        starts = [x.start() for x in re.finditer(r"<script>", page)]
+        if len(starts) != 1:
+            sys.exit(f"{PAGE}: ждали один встроенный <script>, их {len(starts)}")
+        s0 = starts[0]
+        s1 = page.index("</script>", s0)
+        app = page[s0 + len("<script>"):s1].lstrip("\n")
 
     files = {}  # имя → (байты, назначение)
     link = '<link rel="stylesheet" href="assets/one-psim/bridge.css">'
@@ -169,8 +209,12 @@ def build(out, learn=True):
             files["demo/" + name] = (read(f"{API}/{name}").encode("utf-8"), "сервер показа раздела «Обучение»: только в учебном режиме, с API консоли не работает")
             demo_files.append("demo/" + name)
     # Шапка: подключения файлов сборки вместо макетных, адреса API и входа
-    page = page[:s0] + f'<script src="app.js?v={ver("app.js")}"></script>' + page[s1 + len("</script>"):]
-    page = page.replace(m.group(0), "\n", 1)
+    app_tag = f'<script src="app.js?v={ver("app.js")}"></script>'
+    if tags:
+        page = replace_code_tags(page, app_tag)
+    else:
+        page = page[:s0] + app_tag + page[s1 + len("</script>"):]
+        page = page.replace(m.group(0), "\n", 1)
     page = page.replace(link, f'<link rel="stylesheet" href="app.css?v={ver("app.css")}">', 1)
     page = re.sub(r"<!-- API: контракт.*?-->\n", "", page)
     for src, target in scripts.items():
@@ -247,7 +291,7 @@ def check_refs(files):
     for m in re.finditer(r"""url\(\s*["']?(%s)""" % LOCAL_FILE, css, re.I):
         need("app.css", m.group(1))
     app = files["app.js"][0].decode("utf-8")
-    for m in re.finditer(r"""["'`]((?:assets|%s|%s|fonts)/%s)["'`]""" % (re.escape(API), re.escape(TESTS), FILE), app):
+    for m in re.finditer(r"""["'`]((?:assets|%s|%s|fonts|js|css|cards)/%s)["'`]""" % (re.escape(API), re.escape(TESTS), FILE), app):
         need("app.js", m.group(1))
     return out
 
