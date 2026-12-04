@@ -258,6 +258,20 @@ with tmpdir() as tmp:
     lk = sh(work, sys.executable, "tools/index_lock.py", "status").stdout
     ok("разрез index.html" in lk, "run: замок ядра взят и не снят")
     ok(len(worktrees(work)) == 1, "run: лишних worktree нет")
+    # повторный run на ветке с разрезом — отказ с советом, ветка не тронута
+    head1 = out(work, "rev-parse", "HEAD")
+    rc, msg = tool(work, "run", "--no-browser")
+    ok(rc == 1 and "разрез уже в ветке" in msg and "git reset --hard %s" % base0 in msg and "git log --oneline -3" in msg
+       and "git push origin HEAD:main" in msg, "повторный run: отказ «разрез уже в ветке», откат к BASE0 и push")
+    ok(out(work, "rev-parse", "HEAD") == head1 and set(status(work)) <= ALLOWED and "патч labelPass" not in msg,
+       "повторный run: ветка не тронута, ложного отказа labelPass нет")
+    # подсказка замка по факту: прерывание внутри take — Window.state() видит свой замок
+    import io
+    win = split_window.Window(work, False, False)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        win.state()
+    ok("index_lock.py release" in buf.getvalue(), "state(): свой замок по факту — подсказка release")
     # verify до push — отказ, Pages не дёргается
     rc, msg = tool(work, "verify")
     ok(rc == 1 and "push ещё не прошёл" in msg, "verify до push: отказ «push ещё не прошёл»")
@@ -411,7 +425,7 @@ with tmpdir() as tmp:
 
 # ── push отклонён: origin/main ушёл вперёд — push-retry ──
 with tmpdir() as tmp:
-    work = make_repo(tmp)
+    work = make_repo(tmp, failing)
     rc, msg = tool(work, "run", "--no-browser")
     other = os.path.join(tmp, "other")
     git(other, "pull", "-q", "--rebase", "origin", "main")
@@ -419,6 +433,14 @@ with tmpdir() as tmp:
     git(other, "add", "-A")
     git(other, "commit", "-q", "-m", "Прототип 07: правка в окне")
     git(other, "push", "-q", "origin", "main")
+    bad = {"SPLIT_WINDOW_SELFTESTS": json.dumps([["tools/fail_test.py"]])}
+    rc, msg = tool(work, "push-retry", env=bad)
+    ok(rc == 1 and "fail_test" in msg and git(work, "merge-base", "--is-ancestor", "origin/main", "HEAD",
+                                               check=False).returncode == 0,
+       "push-retry: rebase прошёл, самотест упал — отказ")
+    rc, msg = tool(work, "push-retry", env=bad)
+    ok(rc == 1 and "fail_test" in msg and "rebase не нужен" in msg,
+       "повторный push-retry после упавшей проверки: проверки снова, отказ (не «Push» без проверок)")
     rc, msg = tool(work, "push-retry")
     ok(rc == 0 and git(work, "merge-base", "--is-ancestor", "origin/main", "HEAD", check=False).returncode == 0
        and out(work, "log", "-1", "--format=%s") == MSG, "push-retry: ветка снова на origin/main, коммит разреза сверху")
@@ -471,7 +493,10 @@ with tmpdir() as tmp:
     ok(not res.ok and "неясно" in res.text and "check_ui-base.log" in res.text,
        "браузер: упало на обоих, но разные FAIL — «неясно», отказ с журналами")
     slow = os.path.join(tmp, "slow.py")
-    write(slow, "import time\nprint('жду')\ntime.sleep(30)\n")
+    mark = os.path.join(tmp, "term.txt")
+    write(slow, "import signal, sys, time\n"
+                "def bye(*a):\n    open(%r, 'w').write('TERM')\n    sys.exit(0)\n"
+                "signal.signal(signal.SIGTERM, bye)\nprint('жду')\ntime.sleep(30)\n" % mark)
     t = time.time()
     try:
         split_window.run_logged([slow], tmp, os.path.join(tmp, "slow.log"), timeout=1)
@@ -479,6 +504,7 @@ with tmpdir() as tmp:
     except split_window.Refuse as e:
         ok("не закончилась" in e.what and "slow.log" in e.todo and time.time() - t < 15,
            "таймаут проверки: Refuse с журналом, процесс убит")
+        ok(os.path.isfile(mark), "таймаут: сначала SIGTERM — обработчик проверки успел закрыть своё (Chrome)")
 
 print("\n%s" % ("все проверки прошли" if not failed else "не прошло: %d" % failed))
 sys.exit(1 if failed else 0)

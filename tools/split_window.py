@@ -186,6 +186,22 @@ def find_split_commit(root, ref="HEAD"):
     return git(root, "log", "-1", "--format=%H", "-E", "--grep=" + SPLIT_GREP, ref).stdout.strip()
 
 
+def window_start(root, split):
+    """Начало окна для отката: коммит под правкой labelPass, если она прямо под разрезом, иначе под разрезом."""
+    below = out(root, "rev-parse", split + "~1")
+    if git(root, "log", "-1", "--format=%s", below).stdout.strip() == LABEL_MSG:
+        below = out(root, "rev-parse", below + "~1")
+    return below
+
+
+def already_split(root, split):
+    b0 = window_start(root, split)
+    return ("повторный run не нужен. Либо продолжай: повтори упавшую проверку руками (python3 tools/check_ui.py, "
+            "python3 tools/check_perf.py --quick или python3 tools/check_webui.py; журнал — в каталоге прошлого run), "
+            "прошла — git push origin HEAD:main. Либо откат: git log --oneline -3 — коммит под правкой labelPass "
+            "(сейчас %s), git reset --hard %s и снова run" % (b0[:12], b0))
+
+
 # ── Проверки до окна ─────────────────────────────────────────────────────
 def tree_state(root):
     """(беды, предупреждения, неотслеживаемые) рабочего каталога для п. 1."""
@@ -229,6 +245,15 @@ def lock_info(root):
     except Exception as e:  # noqa: BLE001 — замок не должен ронять проверку трассировкой
         return False, [], [], "замок не прочитан: %s" % e
     return (lk is not None and not free), lines, other, None
+
+
+def own_lock(root):
+    """Замок ядра держит этот рабочий каталог (по факту, а не по памяти run)."""
+    try:
+        lk = index_lock.read_lock(root)
+        return bool(lk) and lk.get("owner") == index_lock.toplevel(root)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def pending_text(other):
@@ -369,15 +394,22 @@ def log_name(argv, suffix=""):
     return base + suffix + ".log"
 
 
-def _kill(p):
-    try:
-        os.killpg(p.pid, signal.SIGKILL)               # вместе с Chrome и node, которых проверка запустила
-    except OSError:
-        p.kill()
-    p.wait()
+def _kill(p, grace=5):
+    """Остановить проверку с потомками: сначала SIGTERM группе — node (check_perf.mjs) по нему закрывает свой
+    Chrome (тот в своей сессии, SIGKILL группы до него не дойдёт); через grace с — SIGKILL."""
+    for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, None)):
+        try:
+            os.killpg(p.pid, sig)
+        except OSError:
+            p.terminate() if sig == signal.SIGTERM else p.kill()
+        try:
+            p.wait(timeout=wait)
+            return
+        except subprocess.TimeoutExpired:
+            continue
 
 
-def run_logged(argv, cwd, logpath, timeout=None):
+def run_logged(argv, cwd, logpath, timeout=None, after=None):
     """Команда tools/… через python3; полный вывод — в logpath. Код выхода. Не закончилась за timeout
     (по умолчанию TIMEOUTS по имени скрипта) — процесс с потомками убит, Refuse с журналом."""
     if timeout is None:
@@ -390,8 +422,8 @@ def run_logged(argv, cwd, logpath, timeout=None):
         except subprocess.TimeoutExpired:
             _kill(p)
             raise Refuse("%s не закончилась за %s — зависла?" % (" ".join(argv), dur(timeout)),
-                         "журнал — %s. Повтори одну эту проверку руками (python3 %s, из %s): прошла — повтори run; "
-                         "снова зависла — окно отменить" % (logpath, " ".join(argv), cwd))
+                         "журнал — %s. Повтори одну эту проверку руками: python3 %s (из %s); %s"
+                         % (logpath, " ".join(argv), cwd, after or "снова зависла — окно отменить"))
         except BaseException:
             _kill(p)
             raise
@@ -531,6 +563,12 @@ class Window:
         code = run_logged(argv, self.work, lp)
         return code, time.time() - t, lp
 
+    def retry_hint(self):
+        if self.dry:
+            return "репетиция: ветка не менялась"
+        return ("прошла — git push origin HEAD:main и verify (run не повторять: разрез уже в ветке); "
+                "или откат: git reset --hard %s и снова run" % self.base0)
+
     def state(self):
         """Состояние и откат по стадии — после отказа или прерывания."""
         print("Состояние: шаг «%s»" % (self.current or "—"))
@@ -557,7 +595,7 @@ class Window:
                 print("  (только разрез, правку labelPass оставить: git reset --hard %s)" % self.base)
         else:
             print("  не нужен: ветка не менялась")
-        if self.lock_taken:
+        if self.lock_taken or own_lock(self.root):
             print("  замок ядра держит эта сессия: python3 tools/index_lock.py release — если окно отменено")
 
     def run(self):
@@ -573,6 +611,9 @@ class Window:
                 todo = ("git rebase --abort, затем повтори run" if rebase_in_progress(root) else
                         "закоммить или убери правки, перейди на ветку %s и повтори run" % BRANCH)
                 raise Refuse("; ".join(bad), todo)
+            done = find_split_commit(root)
+            if done and git(root, "merge-base", "--is-ancestor", done, "origin/main").returncode:
+                raise Refuse("разрез уже в ветке: коммит %s, его нет в origin/main" % done[:12], already_split(root, done))
             busy, lines, other, err = lock_info(root)
             if err:
                 raise Refuse(err, "python3 tools/index_lock.py status — разберись с файлом замка и повтори run")
@@ -680,11 +721,15 @@ class Window:
                 raise Refuse("самотесты упали: " + "; ".join(fails), "посмотри журнал; ничего не отправлено")
         if self.browser:
             with self.step("8–9. Проверки в браузере по одной; эталон на BASE — только при сбое"):
-                res = browser_checks(w, self.base, self.logdir, run_logged, cmd_list("SPLIT_WINDOW_BROWSER", BROWSER),
+                after = self.retry_hint()
+                res = browser_checks(w, self.base, self.logdir,
+                                     lambda a, c, l: run_logged(a, c, l, after=after),
+                                     cmd_list("SPLIT_WINDOW_BROWSER", BROWSER),
                                      lambda sha: worktree(self.root, sha, "split-window-base-"))
                 print("        " + res.text)
                 if not res.ok:
-                    raise Refuse(res.text, "ничего не отправлено; разбор — по журналам")
+                    raise Refuse(res.text, "ничего не отправлено; разбор — по журналам. Случайный сбой — повтори одну "
+                                           "проверку руками; " + after)
         else:
             print("[%s] 8–9. Проверки в браузере пропущены (--no-browser)" % now())
         with self.step("10. origin/main ещё раз (пройдёт ли push)"):
@@ -745,6 +790,8 @@ def push_retry(root):
     stamp_ = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     logdir = os.path.join(tmp_base(), "split-window-%s-retry" % stamp_)
     os.makedirs(logdir, exist_ok=True)
+    undo = ("откат: git log --oneline -3 — коммит под правкой labelPass (или под разрезом, если правки нет), "
+            "затем git reset --hard <он>")
     print("Push отклонён — снова на origin/main: %s. Журнал: %s" % (root, logdir))
     try:
         r = git(root, "fetch", "origin", timeout=600)
@@ -756,29 +803,31 @@ def push_retry(root):
         if git(root, "merge-base", "--is-ancestor", sha, "origin/main").returncode == 0:
             print("Коммит разреза уже в origin/main: push прошёл. Дальше: python3 tools/split_window.py verify")
             return 0
-        if git(root, "merge-base", "--is-ancestor", "origin/main", "HEAD").returncode == 0:
-            print("origin/main не ушёл: rebase не нужен. Push: git push origin HEAD:main")
-            return 0
         bad, warn, _ = tree_state(root)
         if bad:
             raise Refuse("; ".join(bad), "закоммить или убери правки и повтори push-retry")
-        mb = out(root, "merge-base", "HEAD", "origin/main")
-        touched = out(root, "diff", "--name-only", mb, "origin/main", "--", *WINDOW_PATHS).split()
-        if touched:
-            log = out(root, "log", "--oneline", "%s..origin/main" % mb, "--", *WINDOW_PATHS)
-            raise Refuse("окно нарушено: в origin/main после начала окна коммиты тронули %s:\n%s" % (", ".join(touched), log),
-                         "остановись и спроси автора и владельца: их правку надо переносить через склейку "
-                         "(split.py --join), а не rebase. Ветку не трогал")
-        print("[%s] origin/main ушёл на %s, index.html, js/, css/ не тронуты" % (now(), commits_word(
-            int(out(root, "rev-list", "--count", "%s..origin/main" % mb)))))
-        r = git(root, "rebase", "origin/main", timeout=600)
-        if r.returncode:
-            conflict = git(root, "diff", "--name-only", "--diff-filter=U").stdout.split()
-            git(root, "rebase", "--abort")
-            raise Refuse("rebase на origin/main — конфликт: %s" % (", ".join(conflict) or (r.stdout + r.stderr).strip()[-300:]),
-                         "rebase отменён, ветка как была. CHANGES.md правят все: git rebase origin/main, в CHANGES.md "
-                         "сохрани обе записи, git add CHANGES.md, git rebase --continue; затем снова push-retry")
-        print("[%s] rebase прошёл, коммит разреза теперь %s" % (now(), find_split_commit(root)[:12]))
+        if git(root, "merge-base", "--is-ancestor", "origin/main", "HEAD").returncode == 0:
+            print("[%s] ветка уже на origin/main: rebase не нужен, проверки — снова" % now())
+        else:
+            mb = out(root, "merge-base", "HEAD", "origin/main")
+            touched = out(root, "diff", "--name-only", mb, "origin/main", "--", *WINDOW_PATHS).split()
+            if touched:
+                log = out(root, "log", "--oneline", "%s..origin/main" % mb, "--", *WINDOW_PATHS)
+                raise Refuse("окно нарушено: в origin/main после начала окна коммиты тронули %s:\n%s"
+                             % (", ".join(touched), log),
+                             "остановись и спроси автора и владельца: их правку надо переносить через склейку "
+                             "(split.py --join), а не rebase. Ветку не трогал")
+            print("[%s] origin/main ушёл на %s, index.html, js/, css/ не тронуты" % (now(), commits_word(
+                int(out(root, "rev-list", "--count", "%s..origin/main" % mb)))))
+            r = git(root, "rebase", "origin/main", timeout=600)
+            if r.returncode:
+                conflict = git(root, "diff", "--name-only", "--diff-filter=U").stdout.split()
+                git(root, "rebase", "--abort")
+                raise Refuse("rebase на origin/main — конфликт: %s" % (", ".join(conflict) or (r.stdout + r.stderr).strip()[-300:]),
+                             "rebase отменён, ветка как была. CHANGES.md правят все: git rebase origin/main, в CHANGES.md "
+                             "сохрани обе записи, git add CHANGES.md, git rebase --continue; затем снова push-retry "
+                             "(он прогонит проверки)")
+            print("[%s] rebase прошёл, коммит разреза теперь %s" % (now(), find_split_commit(root)[:12]))
         fails = run_selftests(root, logdir, "  ")
         for argv in (["tools/stamp.py", "--check"], ["tools/check_set.py"]):
             lp = os.path.join(logdir, log_name(argv))
@@ -787,19 +836,22 @@ def push_retry(root):
             if code:
                 fails.append("%s (код %d, журнал %s)" % (" ".join(argv), code, lp))
         if fails:
-            raise Refuse("после rebase упали проверки: " + "; ".join(fails),
-                         "ничего не отправлено; посмотри журнал. Откат: git log --oneline -3 — коммит под правкой "
-                         "labelPass (или под разрезом), затем git reset --hard <он>")
+            raise Refuse("проверки упали: " + "; ".join(fails), "ничего не отправлено; посмотри журнал. " + undo)
     except Refuse as e:
         print("\nОТКАЗ. Ничего не отправлено.")
         print("Что случилось: " + e.what)
         print("Что делать: " + e.todo)
         return 1
+    except BaseException as e:  # noqa: BLE001 — Ctrl+C: подсказка вместо трассировки
+        print("\nПРЕРВАНО: %s. Ничего не отправлено." % type(e).__name__)
+        if rebase_in_progress(root):
+            print("  rebase не закончен: git rebase --abort")
+        print("  " + undo[0].upper() + undo[1:] + "; или снова push-retry")
+        return 130 if isinstance(e, KeyboardInterrupt) else 1
     print("\nГотово. Из каталога %s:" % root)
     print("  git push origin HEAD:main")
     print("  python3 tools/split_window.py verify")
-    print("После rebase SHA другие. Откат до push: git log --oneline -3 — коммит под правкой labelPass (или под "
-          "разрезом, если правки нет), затем git reset --hard <он>.")
+    print("После rebase SHA другие. Откат до push: " + undo + ".")
     return 0
 
 
