@@ -25,6 +25,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import sys
 import time
 
@@ -133,6 +134,46 @@ def stamp_only(data, root, post):
     return True
 
 
+PATCH_PATH = re.compile(r"^(?:\+\+\+|---) (\S+)|^diff --git (\S+) (\S+)|^(?:rename|copy) (?:from|to) (\S+)", re.M)
+
+
+def patch_keys(cmd, cwd):
+    """Ключи замков по путям из файлов патча в команде (git apply, git am, patch): [(корень, ключ)].
+    None — файла патча нет или путей в нём не узнать (патч из конвейера и т. п.)."""
+    root = cwd_root(cwd)
+    if not root:
+        return None
+    try:
+        words = shlex.split(cmd, comments=False)
+    except ValueError:
+        words = cmd.split()
+    paths = []
+    for w in words:
+        w = w.split("=", 1)[1] if w.startswith("-") and "=" in w else w      # --input=x.patch
+        f = os.path.join(cwd, w)
+        if w.startswith("-") or not os.path.isfile(f) or os.path.getsize(f) > 50_000_000:
+            continue
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        found = [p for m in PATCH_PATH.finditer(text) for p in m.groups() if p and p != "/dev/null"]
+        if not found:
+            continue                                      # не патч: сам скрипт, каталог и т. п.
+        paths += found
+    if not paths:
+        return None
+    out = []
+    for p in paths:
+        p = p.strip('"')
+        for rel in (p, p.split("/", 1)[1] if "/" in p else ""):    # как есть и без a/, b/ (patch -p1)
+            c = classify(os.path.join(root, rel)) if rel else None
+            if c and c not in out:
+                out.append(c)
+    return out
+
+
 def targets(data, post=False):
     """[(каталог, ключ замка)] для правки кода страницы основного макета: ключ None — ядро, «cards/x.js» —
     карточка. Пусто — правка замка не требует."""
@@ -167,7 +208,13 @@ def targets(data, post=False):
         if c and c not in out:
             out.append(c)
         lost = lost or (not c and m.group(0).endswith("index.html"))
-    if patcher or lost:                                   # патч или index.html не там — ядро каталога, как раньше
+    if patcher:                                           # пути из файла патча; не узнать — ядро, как раньше
+        pk = patch_keys(cmd, cwd)
+        if pk is None:
+            lost = True
+        else:
+            out += [c for c in pk if c not in out]
+    if lost:                                              # index.html не там или патч без путей — ядро каталога
         d = next((r for r, k in out), None) or cwd_root(cwd)
         if d and (d, None) not in out:
             out.append((d, None))
@@ -254,11 +301,11 @@ def pre(data):
 
 def post(data):
     ts = targets(data, post=True)
-    known = bool(ts)
-    if not ts and data.get("tool_name") == "Bash":
+    known = set(ts)                                        # о них спрашивали до правки
+    if data.get("tool_name") == "Bash":
         r = cwd_root(data.get("cwd") or os.getcwd())
-        if r:                                              # команда только что тронула код страницы
-            ts = recent(r)
+        if r:                                              # команда могла тронуть и то, чего хук до правки не узнал
+            ts += [c for c in recent(r) if c not in ts]
     if not ts:
         return
     il = load_tool()
@@ -274,11 +321,11 @@ def post(data):
             return
     for d, card in ts:
         ok, msg = il.take(d, card=card)
-        if ok and known:                                   # пользователь ответил «да» на вопрос до правки
+        if ok and (d, card) in known:                      # пользователь ответил «да» на вопрос до правки
             lk = il.read_lock(d, card) or {}
             seen = set(lk.get("seen") or []) | {o["path"] for o in il.pending_elsewhere(d, card)}
             if seen != set(lk.get("seen") or []):
-                il.write_lock(d, {**lk, "seen": sorted(seen)})
+                il.write_lock(d, {**lk, "seen": sorted(seen), **({"card": card} if card else {})})
 
 
 def main():

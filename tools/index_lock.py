@@ -44,7 +44,8 @@ RECENT_H = 24           # часов: правка index.html без push све
 TARGET = "index.html"
 CORE_DIRS = ("js", "css")   # код ядра рядом с index.html
 CARDS = "cards"             # у каждой карточки cards/<имя>.js свой замок
-STAMP_RE = re.compile(rb"((?:js|css|cards)/[^\"'?#>\s]+)\?v=[^\"'\s>]*")    # метка ?v= пути кода страницы
+# метка ?v= пути кода страницы в значении src/href: до 8 шестнадцатеричных знаков и сразу кавычка (как ставит stamp.py)
+STAMP_RE = re.compile(rb"""(\b(?:src|href)\s*=\s*["'](?:js|css|cards)/[^"'?#>\s]+)\?v=[0-9a-f]{0,8}(?=["'])""", re.I)
 
 
 def git(cwd, *args, check=False):
@@ -87,7 +88,7 @@ def card_rel(cwd, card):
 
 
 def unstamp(data):
-    """Текст (bytes) без меток ?v= у путей js/, css/, cards/: правка только меток — не правка ядра."""
+    """Текст (bytes) без меток ?v= у путей js/, css/, cards/ в src/href: правка только меток — не правка ядра."""
     return STAMP_RE.sub(rb"\1", data)
 
 
@@ -502,7 +503,14 @@ def selftest_set(check):
         ck("набор: новая строка <script> в index.html — правка ядра", mine(b, a))
         git(a, "checkout", "-q", "--", ".")
         ck("набор: unstamp снимает только метку", unstamp(b'src="js/x.js?v=1234abcd"') == b'src="js/x.js"'
-           and unstamp(b'src="api/x.js?v=1"') == b'src="api/x.js?v=1"')
+           and unstamp(b'src="api/x.js?v=1"') == b'src="api/x.js?v=1"'
+           and unstamp(b"<link rel=stylesheet href='css/a.css?v=0a1b2c3d'>") == b"<link rel=stylesheet href='css/a.css'>")
+        ck("набор: unstamp не снимает хвост после метки",
+           unstamp(b'src="js/x.js?v=11111111/../../evil.js"') != unstamp(b'src="js/x.js?v=11111111"')
+           and unstamp(b"u=js/a?v=1;doA();") != unstamp(b"u=js/a?v=1;doB();"))
+        write(a, TARGET, page.replace('js/x.js?v=11111111"', 'js/x.js?v=11111111/../../evil.js"'))
+        ck("набор: путь после метки ?v= в index.html — правка ядра", mine(b, a))
+        git(a, "checkout", "-q", "--", ".")
 
         # замки карточек
         ck("карточка: a берёт замок cards/c1.js", take(a, "карточка 1", card="cards/c1.js")[0])
@@ -563,6 +571,10 @@ def selftest_set(check):
         ck("хук: Write index.html с другими метками — не ядро", keys(w) == [])
         w2 = {**w, "tool_input": {**w["tool_input"], "content": page + "<p>\n"}}
         ck("хук: Write index.html с правкой — ядро", keys(w2) == core_a)
+        ck("хук: Edit хвоста после метки — ядро", keys(edit(a, TARGET, 'src="js/x.js?v=11111111"',
+                                                         'src="js/x.js?v=11111111/../../evil.js"')) == core_a)
+        ck("хук: Edit «u=js/a?v=1;doA();» → doB — ядро",
+           keys(edit(a, TARGET, "u=js/a?v=1;doA();", "u=js/a?v=1;doB();")) == core_a)
 
         # хук до правки: замки карточек и ядра
         take(b, "карточка 1", card="cards/c1.js")
@@ -595,6 +607,34 @@ def selftest_set(check):
         ck("хук: после незаметной правки карточки взят её замок",
            (read_lock(a, "cards/c2.js") or {}).get("owner") == a and read_lock(a) is None)
         release(a, card="cards/c2.js")
+
+        # патч: пути берутся из файла патча
+        git(a, "checkout", "-q", "--", ".")
+        pc = os.path.join(d, "c1.patch")
+        with open(pc, "w") as f:
+            f.write("diff --git a/cards/c1.js b/cards/c1.js\n--- a/cards/c1.js\n+++ b/cards/c1.js\n@@ -1 +1 @@\n-1c\n+1p\n")
+        pj = os.path.join(d, "j.patch")
+        with open(pj, "w") as f:
+            f.write("--- a/js/x.js\n+++ b/js/x.js\n@@ -1 +1 @@\n-x\n+xp\n--- a/cards/c2.js\n+++ b/cards/c2.js\n"
+                    "@@ -1 +1 @@\n-2\n+2p\n")
+        ck("хук: git apply патча карточки — замок карточки", keys(bash(a, f"git apply --3way {pc}")) == [(a, "cards/c1.js")])
+        ck("хук: patch -p1 < патч ядра и карточки — оба замка",
+           keys(bash(a, f"patch -p1 < {pj}")) == [(a, ""), (a, "cards/c2.js")])
+        ck("хук: git diff | git apply — путей не узнать, ядро", keys(bash(a, "git diff x | git apply")) == core_a)
+        take(b, "карточка 1", card="cards/c1.js")
+        o = run_hook(hook.pre, bash(a, f"git apply {pc}"))
+        ck("хук: git apply в чужую карточку — отказ до правки", '"deny"' in o and "cards/c1.js" in o)
+        write(a, "cards/c1.js", "1p\n")
+        o = run_hook(hook.post, bash(a, "git diff x | git apply"))
+        ck("хук: после патча в чужую карточку — предупреждение", "cards/c1.js" in o and "additionalContext" in o)
+        release(b, card="cards/c1.js"); release(a, force=True)
+        git(a, "checkout", "-q", "--", ".")
+        write(a, "js/x.js", "x4\n"); write(a, "cards/c2.js", "2y\n")
+        run_hook(hook.post, bash(a, "sed -i 's/x/y/' js/x.js && python3 gen.py"))
+        ck("хук: составная команда — замки ядра и задетой карточки",
+           (read_lock(a) or {}).get("owner") == a and (read_lock(a, "cards/c2.js") or {}).get("owner") == a)
+        release(a); release(a, card="cards/c2.js")
+        git(a, "checkout", "-q", "--", ".")
 
         # напоминание о скилле: proto-NN/
         def note(path):
