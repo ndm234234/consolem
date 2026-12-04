@@ -14,20 +14,18 @@
 """
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTLINE = os.path.join(ROOT, "tools", "outline.py")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import outline  # noqa: E402
+import testcopy  # noqa: E402
 
 # Прототипы, на которых карта обещана (сделаны с нынешнего index.html); старые 01–03 — до соглашений
 # Удалённые после переноса (33, 35, 37) убраны; прототипа нет — проверка пропускается
 PROTOS = []
-GIT_ENV = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
 failed = 0
 
 
@@ -44,7 +42,7 @@ def run(path, *args):
 
 
 def with_copy(text, fn):
-    with tempfile.TemporaryDirectory() as d:
+    with testcopy.tmpdir("check-outline-") as d:
         p = os.path.join(d, "index.html")
         with open(p, "w", encoding="utf-8") as f:
             f.write(text)
@@ -99,27 +97,12 @@ def ends_on_brace(lines, a, b):
 
 def split_copy(d):
     """Копия репозитория (git worktree) в каталоге d с разрезанным index.html: 170 строк, css/ и js/.
-    Возвращает корень копии или None, если копию сделать не вышло."""
-    root = os.path.join(d, "wt")
-    r = subprocess.run(["git", "-C", ROOT, "worktree", "add", "--detach", root, "HEAD"], capture_output=True,
-                       text=True, env=GIT_ENV, timeout=300)
-    if r.returncode:
-        print("     worktree: " + r.stderr.strip())
-        return None
-    # Инструменты и index.html — из рабочего каталога: проверяется то, что лежит сейчас
-    for f in ("tools/outline.py", "tools/page_set.py", "index.html"):
-        shutil.copy(os.path.join(ROOT, f), os.path.join(root, f))
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "split.py"), os.path.join(ROOT, "index.html"),
-                        "--out", root], capture_output=True, text=True, timeout=300)
-    if r.returncode:
-        print("     split: " + (r.stdout + r.stderr).strip()[-500:])
-        return None
-    return root
+    Цельный index.html режется, разрезанный берётся как есть (tools/testcopy.py). None — не вышло."""
+    return testcopy.repo_copy(os.path.join(d, "wt"))
 
 
 def drop_copy(root):
-    subprocess.run(["git", "-C", ROOT, "worktree", "remove", "--force", root], capture_output=True,
-                   env=GIT_ENV, timeout=300)
+    testcopy.drop_copy(root)
 
 
 def run_in(root, *args):
@@ -130,8 +113,7 @@ def run_in(root, *args):
 
 def check_set():
     """Разрезанная страница: карта по набору файлов, места — «js/x.js:N», опоры --check по всему набору."""
-    tmp = os.environ.get("CONSOLEM_TMP")
-    with tempfile.TemporaryDirectory(dir=tmp if tmp and os.path.isdir(tmp) else None) as d:
+    with testcopy.tmpdir("check-outline-") as d:
         root = split_copy(d)
         ok(root is not None, "набор: копия репозитория с разрезанным index.html")
         if root is None:
@@ -186,12 +168,20 @@ def check_set():
 
 
 def main():
-    src = os.path.join(ROOT, "index.html")
-    text = open(src, encoding="utf-8").read()
-    code, out = run(src, "--check")
+    with testcopy.tmpdir("check-outline-") as d:
+        return checks(d)
+
+
+def checks(tmp):
+    code, out = run(os.path.join(ROOT, "index.html"), "--check")
     ok(code == 0, "index.html: опоры карты на месте")
     if code:
         print(out)
+    # Порча и законный код — на цельном тексте: index.html ветки или склейка набора (split.py --join)
+    src = testcopy.whole_page(tmp)
+    text = open(src, encoding="utf-8").read()
+    if src != os.path.join(ROOT, "index.html"):
+        print("     index.html разрезан: порча и диапазоны — на склейке %s" % os.path.relpath(src, ROOT))
 
     # ── Порча: --check должен упасть ──
     broken(text.replace("// ── ", "// == "), "все заголовки разделов другого вида", "заголовков")

@@ -2,7 +2,8 @@
 """Проверка tools/page_set.py: страница как набор файлов (HTML и её js/, css/, cards/, proto-NN/).
 
 Строит синтетический набор во временном каталоге и сверяет code_tags, sources, is_split, page_text,
-top_names; проверяет отказ при тегах на несуществующие файлы и цельную страницу ветки.
+top_names; проверяет отказ при тегах на несуществующие файлы и цельный текст index.html ветки (сам файл
+или склейка набора — tools/testcopy.py).
 
 Запуск из корня репозитория:
   python3 tools/check_page_set.py
@@ -16,6 +17,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import page_set  # noqa: E402
+import testcopy  # noqa: E402
 
 failed = 0
 
@@ -104,12 +106,14 @@ try:
               ("k", "const", 2), ("m", "const", 2), ("s", "let", 3), ("t", "let", 3), ("fn", "function", 4), ("after", "let", 5)],
        "top_names: два оператора в строке, [x,y], переименование, вложенность, по умолчанию, rest, строки с запятыми (%s)" % tn)
 
-    # Цельная страница ветки (если рабочий index.html на месте)
-    idx = os.path.join(ROOT, "index.html")
-    if os.path.exists(idx):
-        ok(not page_set.is_split(idx), "index.html ветки: is_split ложно")
+    # Цельная страница — цельный текст index.html ветки (сам файл или склейка набора, tools/testcopy.py):
+    # index.html ветки бывает и цельным, и разрезанным
+    if os.path.exists(os.path.join(ROOT, "index.html")):
+        idx = put(base, "whole/index.html", testcopy.whole_text())
+        ok(not page_set.is_split(idx), "цельный index.html: is_split ложно")
         s = page_set.sources(idx)
-        ok(len(s) == 1 and s[0][0] == "index.html", "index.html ветки: sources — только HTML")
+        ok(len(s) == 1 and s[0][0] == "index.html", "цельный index.html: sources — только HTML")
+        ok(page_set.page_text(idx) == s[0][1], "цельный index.html: page_text — сам HTML")
 finally:
     shutil.rmtree(base, ignore_errors=True)
 

@@ -33,6 +33,7 @@ def ok(cond, what):
 
 try:
     import proto  # noqa: E402
+    import testcopy  # noqa: E402
 except ImportError as e:
     print("FAIL tools/proto.py не импортируется: %s" % e)
     sys.exit(1)
@@ -181,20 +182,14 @@ with tmpdir() as d:
 
 # ── копия репозитория с разрезанным index.html: new, check_set, sync, promote-diff ──
 with tmpdir() as d:
-    root = os.path.join(d, "wt")
-    c, out = git(ROOT, "worktree", "add", "--detach", root, "HEAD")
-    ok(c == 0, "копия репозитория (git worktree) (%s)" % out.strip()[-200:])
+    # копия с набором index.html: цельный режется, разрезанный берётся как есть (tools/testcopy.py)
+    root = testcopy.repo_copy(os.path.join(d, "wt"))
+    ok(root is not None, "копия репозитория (git worktree) с набором index.html")
     try:
-        if c == 0:
-            for f in os.listdir(os.path.join(ROOT, "tools")):
-                if f.endswith((".py", ".json")):
-                    shutil.copy(os.path.join(ROOT, "tools", f), os.path.join(root, "tools", f))
-            shutil.copy(os.path.join(ROOT, "index.html"), os.path.join(root, "index.html"))
-            c, out = tool(root, "split.py", "index.html", "--out", root)
-            ok(c == 0, "index.html режется в копии (%s)" % out.strip())
+        if root:
             tool(root, "stamp.py", "index.html")
             c, out = git(root, "add", "-A")
-            c, out = git(root, "commit", "-q", "-m", "разрез")
+            c, out = git(root, "commit", "-q", "--allow-empty", "-m", "разрез")
             ok(c == 0, "коммит разреза в копии (%s)" % out.strip()[-200:])
 
             c, out = tool(root, "proto.py", "new", "999", "test", "js/journal.js")
@@ -275,7 +270,8 @@ with tmpdir() as d:
             c, out = tool(root, "proto.py", "promote-diff", "999", "нет-такого-коммита")
             ok(c == 1 and "Ошибка" in out, "promote-diff от неизвестного коммита: отказ (%s)" % out.strip()[-200:])
     finally:
-        git(ROOT, "worktree", "remove", "--force", root)
+        if root:
+            testcopy.drop_copy(root)
 
 print("\n%s" % ("все проверки прошли" if not failed else "не прошло: %d" % failed))
 sys.exit(1 if failed else 0)

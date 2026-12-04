@@ -2,7 +2,7 @@
 """Проверка сборки для w2c (tools/build_webui.py) без браузера: цельная и разрезанная страница.
 
 Берёт копию репозитория во временном каталоге, строит из цельного index.html и из его разреза
-(tools/split.py): в собранной странице нет тегов js/ и css/, app.js разрезанной равен склейке js/*.js
+(tools/testcopy.py: index.html ветки — цельный или разрезанный): в собранной странице нет тегов js/ и css/, app.js разрезанной равен склейке js/*.js
 по порядку тегов (после шапки сборки), app.css обеих совпадает (кроме перевода строки между файлами css).
 
 Запуск из корня репозитория:
@@ -19,6 +19,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import page_set  # noqa: E402
+import testcopy  # noqa: E402
 
 TMP = os.environ.get("CONSOLEM_TMP") or None
 failed = 0
@@ -44,8 +45,15 @@ with tempfile.TemporaryDirectory(prefix="check-build-", dir=TMP) as tmp:
     whole, split = os.path.join(tmp, "whole"), os.path.join(tmp, "split")
     shutil.copytree(ROOT, whole, ignore=shutil.ignore_patterns(".git", "build", "index_*.html", ".superpowers"))
     shutil.copytree(whole, split)
-    r = run(whole, "tools/split.py", "index.html", "--out", split)
-    ok(r.returncode == 0, "split.py режет копию: " + r.stderr[-200:])
+    # обе раскладки при любом index.html ветки: цельный текст (склейка) и набор (tools/testcopy.py)
+    try:
+        with open(os.path.join(whole, "index.html"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(testcopy.whole_text())
+        testcopy.write_set(split)
+        r = run(split, "tools/stamp.py", "index.html")
+        ok(r.returncode == 0, "цельная страница и набор в копии, метки набора: " + (r.stdout + r.stderr)[-200:])
+    except Exception as e:  # noqa: BLE001
+        ok(False, "цельная страница и набор в копии: %s" % e)
     for d, name in ((whole, "цельная"), (split, "разрезанная")):
         r = run(d, "tools/build_webui.py", "--out", os.path.join(tmp, "out-" + name))
         ok(r.returncode == 0, "сборка из страницы (%s) прошла: %s" % (name, (r.stdout + r.stderr)[-300:] if r.returncode else ""))
