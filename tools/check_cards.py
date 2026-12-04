@@ -16,17 +16,27 @@
 сцепка не отказ, а строка списка, сцепки которой больше нет, — отказ «убери строку» (список только
 сокращается). Одна строка {"from": карточка, "to": имя} покрывает и правило 3, и правило 5 этой пары.
 
-Ссылка — слово кода, равное имени верхнего уровня другого файла. Имена — page_set.top_names; код —
-текст без строк, комментариев и регулярных выражений (лексер outline.py), код внутри «${…}» шаблона
-остаётся. Не ссылки: свойство «x.имя» и «x?.имя» («...имя» — ссылка), ключ объекта «{имя: …}» и
-«, имя: …». Приближения: локальное имя (параметр, переменная внутри функции), совпавшее с именем
-другого файла, и метод «{ имя() {…} }» считаются ссылкой; код в атрибутах и встроенных <script>
-HTML не смотрим.
+Ссылка на имя верхнего уровня другого файла (имена — page_set.top_names) видна так:
+  — слово кода: текст без строк, комментариев и регулярных выражений (лексер outline.py), код внутри
+    «${…}» шаблона остаётся. Не ссылки: свойство «x.имя» и «x?.имя» («...имя» — ссылка), ключ объекта
+    «{имя: …}» и «, имя: …»;
+  — имя функции в строке (обработчик, который зовут через window[имя]: onEv("click",["имя",…]),
+    rcRun("имя"), spec.onChoose:["имя"], data-on-click='[["имя"]]' в тексте шаблона): строка или
+    кусок текста шаблона целиком из одного имени, «имя(» внутри строки (строки для onEvParse вида
+    "closeTreeCtx();pick('id')") и имя в кавычках внутри строки. Только имена function — const, let,
+    var и class в строках не ищем: так почти нет ложных срабатываний;
+  — разметка страницы: атрибуты data-on-* в HTML (index.html или прототип) — ядро, правило 2.
+Пропуски: «window.X=…», «window["…"+x]», имя, собранное из частей, стрелочная функция в const,
+вызванная по имени в строке; код в прочих атрибутах и во встроенных <script> HTML.
+Приближения: локальное имя (параметр, переменная внутри функции), совпавшее с именем другого файла,
+и метод «{ имя() {…} }» считаются ссылкой. Такое ложное срабатывание лечи переименованием, а не
+строкой в cards.allow.json: строка спрячет и будущий настоящий вызов.
 
   python3 tools/check_cards.py [СТРАНИЦА]    по умолчанию index.html
 Код выхода 1, если есть отказ.
 """
 import bisect
+import html as htmllib
 import json
 import os
 import re
@@ -41,6 +51,12 @@ API = os.path.join(TOOLS, "cards_api.json")
 ALLOW = os.path.join(TOOLS, "cards.allow.json")
 CARD_RE = re.compile(r"^(?:proto-\d+/)?cards/[^/]+\.js$")
 WORD = re.compile(r"[\w$]+")
+WORD_FULL = re.compile(r"\s*([\w$]+)\s*")
+CALL_IN_STR = re.compile(r"(?<![\w$.])([\w$]+)\s*\(")
+QUOTED_IN_STR = re.compile(r"""\\?["']([\w$]+)\\?["']""")
+DATA_ON = re.compile(r"""\bdata-on-[\w-]+\s*=\s*(?:'([^']*)'|"([^"]*)")""")
+ADVICE = ("ложное срабатывание от локального имени (параметр, переменная) лечи переименованием, а не строкой "
+          "в tools/cards.allow.json: строка спрячет и будущий настоящий вызов")
 
 
 class CardsError(Exception):
@@ -58,10 +74,12 @@ def norm(path):
     return re.sub(r"^proto-\d+/", "", path)
 
 
-def code_only(text):
+def code_only(text, strs=None):
     """Копия текста той же длины, где строки, комментарии, регулярные выражения и текст шаблонов
-    заменены пробелами (переводы строк остаются); код внутри «${…}» остаётся. Лексер — outline.py."""
+    заменены пробелами (переводы строк остаются); код внутри «${…}» остаётся. Лексер — outline.py.
+    strs — список, куда дописать (начало, конец) содержимого строк и кусков текста шаблонов."""
     out, n, i, depth, stack = list(text), len(text), 0, 0, []
+    strs = [] if strs is None else strs
 
     def blank(a, b):
         for k in range(a, min(b, n)):
@@ -76,9 +94,11 @@ def code_only(text):
                 break
             g = q.group(0)
             if g == "`":
+                strs.append((a + 1, q.start()))
                 blank(a, q.end())
                 return q.end()
             if g == "${":
+                strs.append((a + 1, q.start()))
                 blank(a, q.end())
                 stack.append(depth)
                 return q.end()
@@ -104,6 +124,8 @@ def code_only(text):
         elif t in "'\"":
             s = outline.STR[t].match(text, j)
             k = s.end() if s else (text.find("\n", j) if text.find("\n", j) >= 0 else n)
+            if s:
+                strs.append((j + 1, k - 1))
             blank(j, k)
             i = k
         elif t == "`":
@@ -132,11 +154,38 @@ def code_only(text):
     return "".join(out)
 
 
-def refs(text, names):
-    """[(имя, строка с 1)]: слова кода text из множества names, кроме свойств и ключей объекта."""
-    code = code_only(text)
+def str_names(s, funcs):
+    """[(имя, смещение)]: имена функций из funcs в содержимом строки s — строка целиком из имени,
+    «имя(» и имя в кавычках внутри строки (обработчики, которые зовут через window[имя])."""
+    m = WORD_FULL.fullmatch(s)
+    if m:
+        return [(m.group(1), m.start(1))] if m.group(1) in funcs else []
+    out = [(x.group(1), x.start(1)) for x in CALL_IN_STR.finditer(s) if x.group(1) in funcs]
+    out += [(x.group(1), x.start(1)) for x in QUOTED_IN_STR.finditer(s) if x.group(1) in funcs]
+    return out
+
+
+def markup_refs(text, funcs):
+    """[(имя, строка с 1)]: имена функций в атрибутах data-on-* разметки HTML."""
+    out = []
+    for m in DATA_ON.finditer(text):
+        k = 1 if m.group(1) is not None else 2
+        for nm, _ in str_names(htmllib.unescape(m.group(k)), funcs):
+            out.append((nm, text.count("\n", 0, m.start(k)) + 1))
+    return out
+
+
+def refs(text, names, funcs=frozenset()):
+    """[(имя, строка с 1)]: слова кода text из множества names, кроме свойств и ключей объекта, и имена
+    функций из funcs в строках и тексте шаблонов (str_names)."""
+    strs = []
+    code = code_only(text, strs)
     nl = [k for k, c in enumerate(code) if c == "\n"]
     out = []
+    if funcs:
+        for a, b in strs:
+            for nm, off in str_names(text[a:b], funcs):
+                out.append((nm, bisect.bisect_left(nl, a + off) + 1))
     for m in WORD.finditer(code):
         w = m.group(0)
         if w not in names:
@@ -154,7 +203,7 @@ def refs(text, names):
         if q < len(code) and code[q] == ":" and (p < 0 or code[p] in "{,"):
             continue  # ключ объекта {имя: …}
         out.append((w, bisect.bisect_left(nl, m.start()) + 1))
-    return out
+    return sorted(out, key=lambda x: x[1])
 
 
 def load_json(path, key):
@@ -180,7 +229,8 @@ def check(page, api=API, allow=ALLOW):
     except (TypeError, KeyError):
         raise CardsError("не прочитать %s: строка списка — {\"from\": файл, \"to\": имя}" % shown(allow))
     files, seen = [], set()
-    for path, text in page_set.sources(page):
+    src = page_set.sources(page)
+    for path, text in src:
         if path.endswith(".js") and path not in seen:
             seen.add(path)
             files.append((path, text))
@@ -193,12 +243,17 @@ def check(page, api=API, allow=ALLOW):
 
     if cards:
         decl = {}  # имя → [(файл, строка)] по порядку файлов
-        core_names, card_names = {}, {}
+        core_names, card_names, funcs, own = {}, {}, set(), {}
         for p, t in files:
-            for name, _, line in page_set.top_names(p, t):
+            for name, kind, line in page_set.top_names(p, t):
                 (card_names if CARD_RE.match(p) else core_names).setdefault(name, (p, line))
                 decl.setdefault(name, []).append((p, line))
-        own = {p: {nm for nm, _, _ in page_set.top_names(p, t)} for p, t in cards}
+                if kind == "function":
+                    funcs.add(name)
+                if CARD_RE.match(p):
+                    own.setdefault(p, set()).add(name)
+        for p, _ in cards:
+            own.setdefault(p, set())
 
         # правило 5: имя карточки уже объявлено в ядре или в другой карточке
         for p, _ in cards:
@@ -212,7 +267,7 @@ def check(page, api=API, allow=ALLOW):
         # правила 1 и 3: ссылки карточки
         wanted = set(core_names) | set(card_names)
         for p, t in cards:
-            for name, line in refs(t, wanted - own[p]):
+            for name, line in refs(t, wanted - own[p], funcs - own[p]):
                 theirs = [f for f, _ in decl[name] if CARD_RE.match(f) and f != p]
                 if theirs:
                     hit(p, name, "правило 1: %s:%d ссылается на %s — имя карточки %s; карточки не опираются друг "
@@ -223,14 +278,23 @@ def check(page, api=API, allow=ALLOW):
 
         # правило 2: ядро не ссылается на имена карточек (сначала дешёвый поиск по сырому тексту)
         only_cards = set(card_names) - set(core_names)
+        rule2 = lambda p, name, line: hit(p, name, "правило 2: %s:%d ссылается на %s — имя карточки %s; ядро "
+                                                   "спрашивает карточки только через cardRegister"
+                                          % (p, line, name, card_names[name][0]))
         for p, t in core:
             if not only_cards.intersection(WORD.findall(t)):
                 continue
-            for name, line in refs(t, only_cards):
-                hit(p, name, "правило 2: %s:%d ссылается на %s — имя карточки %s; ядро спрашивает карточки "
-                             "только через cardRegister" % ((p, line, name) + (card_names[name][0],)))
+            for name, line in refs(t, only_cards, only_cards & funcs):
+                rule2(p, name, line)
+        # разметка страницы: data-on-* в HTML — тоже ядро
+        for p, t in src:
+            if p.endswith((".html", ".htm")):
+                for name, line in markup_refs(t, only_cards & funcs):
+                    rule2(p, name, line)
 
     errors = [msg for key, msg in found.items() if key not in allowed]
+    if errors:
+        errors.append("   " + ADVICE)
     for x in links:
         if (norm(x["from"]), x["to"]) not in found:
             errors.append("в tools/cards.allow.json сцепки %s → %s больше нет: убери строку %s"

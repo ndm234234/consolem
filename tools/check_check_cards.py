@@ -39,9 +39,9 @@ def put(d, rel, text):
         f.write(text)
 
 
-def html(*paths):
+def html(*paths, body=""):
     tags = "".join('<script src="%s"></script>\n' % p for p in paths)
-    return '<!DOCTYPE html>\n<html><head>\n<link rel="stylesheet" href="css/app.css">\n</head><body>\n<script src="api/x.js"></script>\n%s</body></html>\n' % tags
+    return '<!DOCTYPE html>\n<html><head>\n<link rel="stylesheet" href="css/app.css">\n</head><body>\n%s<script src="api/x.js"></script>\n%s</body></html>\n' % (body, tags)
 
 
 # Ядро: общее для карточек (cardRegister, esc) и своё (coreOnly)
@@ -50,20 +50,20 @@ CORE = ("function cardRegister(id, spec){ REG[id] = spec; }\n"
         "function esc(s){ return String(s); }\n"
         "function coreOnly(){ return 1; }\n")
 START = "function start(){ return Object.keys(REG).length; }\n"
-# Чистая карточка: зовёт только общее, имена с приставкой, чужие имена — в строках, комментариях,
-# регулярных выражениях, свойствах и ключах
+# Чистая карточка: зовёт только общее, имена с приставкой, чужие имена — в тексте строк (не вся строка,
+# без «имя(» и кавычек вокруг), комментариях, регулярных выражениях, свойствах и ключах
 CAM = ("// coreOnly и srvTab здесь — комментарий\n"
        "function camTab(n){\n"
        "  const re = /coreOnly|srvTab/g;\n"
        "  const o = { coreOnly: 1, srvTab : 2 };\n"
-       "  return `<b>coreOnly ${esc(n.coreOnly)}</b>` + \"srvTab\" + 'coreOnly' + o.srvTab + n?.coreOnly + re.source;\n"
+       "  return `<b>coreOnly ${esc(n.coreOnly)}</b>` + \"вкладка srvTab\" + 'coreOnly, srvTab' + o.srvTab + n?.coreOnly + re.source;\n"
        "}\n"
        "cardRegister(\"vms.camera/1\", { tab: camTab });\n")
 SRV = ("function srvTab(n){ return esc(n.name); }\n"
        "cardRegister(\"vms.server/1\", { tab: srvTab });\n")
 
 
-def make(d, core=CORE, cam=CAM, srv=SRV, start=START, shared=("cardRegister", "esc"), links=()):
+def make(d, core=CORE, cam=CAM, srv=SRV, start=START, shared=("cardRegister", "esc"), links=(), body=""):
     """Набор: js/core.js, cards/vms.camera.js, cards/vms.server.js, js/start.js; cards_api.json и
     cards.allow.json — в d. cam/srv = None — файла и тега нет."""
     paths = ["js/core.js"]
@@ -76,7 +76,7 @@ def make(d, core=CORE, cam=CAM, srv=SRV, start=START, shared=("cardRegister", "e
         paths.append("cards/vms.server.js")
     put(d, "js/start.js", start)
     paths.append("js/start.js")
-    put(d, "index.html", html(*paths))
+    put(d, "index.html", html(*paths, body=body))
     put(d, "css/app.css", "body{margin:0}\n")
     put(d, "api/x.js", "var x = 1;\n")
     put(d, "cards_api.json", json.dumps({"shared": list(shared)}))
@@ -161,6 +161,22 @@ case("сцепка правила 5 из cards.allow.json — не отказ", 
      cam=CAM + "function coreOnly(){ return 2; }\n", links=[("cards/vms.camera.js", "coreOnly")])
 case("строка списка, сцепки которой больше нет: «убери строку»", 1,
      must=("убери строку", "cards/vms.camera.js", "srvTab"), links=[("cards/vms.camera.js", "srvTab")])
+
+# ── обработчики по имени в строке (onEv, rcRun, onEvParse, data-on-*): зовёт window[имя] ──
+case("правило 3: onEv(\"click\",[\"coreOnly\"]) — вызов функции ядра по имени в строке", 1,
+     must=("правило 3", "coreOnly", "переименованием"), srv=SRV + "function srvMore(id){ return onEv(\"click\",[\"coreOnly\",id]); }\n")
+case("правило 3: строка для onEvParse «coreOnly();x()»", 1, must=("правило 3", "coreOnly"),
+     srv=SRV + "const srvAct = \"coreOnly();srvTab('a')\";\n")
+case("правило 1: data-on-click='[[\"srvTab\"]]' в тексте шаблона карточки камеры", 1, must=("правило 1", "srvTab"),
+     cam=CAM + "function camBtn(){ return `<b data-on-click='[[\"srvTab\",1]]'>x</b>`; }\n")
+case("правило 2: data-on-click='[[\"camTab\"]]' в разметке index.html", 1, must=("правило 2", "index.html", "camTab"),
+     body="<button data-on-click='[[\"camTab\"]]'>x</button>\n")
+case("правило 2: строка-имя функции карточки в ядре", 1, must=("правило 2", "js/start.js:", "camTab"),
+     start=START + "function open(n){ return window[\"camTab\"](n); }\n")
+case("строка, равная имени не-функции (const REG), — не ссылка", 0, mustnot=("правило",),
+     srv=SRV + "function srvMore(){ return [\"REG\", 'REG()']; }\n")
+case("строка-текст со словом-функцией без скобок и кавычек — не ссылка", 0, mustnot=("правило",),
+     srv=SRV + "function srvMore(){ return \"нажми coreOnly здесь\"; }\n")
 
 # ── плохой список ──
 with tmpdir() as d:
