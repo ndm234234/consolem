@@ -73,9 +73,10 @@ def file_hash(path):
         return hashlib.sha256(f.read()).hexdigest()[:8]
 
 
-def stamped(page, html=None):
+def stamped(page, html=None, read=None):
     """(новый текст страницы, [(путь, было, стало)]) — было None, если метки не было. html — текст
-    страницы вместо файла (например, после снятия конфликта)."""
+    страницы вместо файла (например, после снятия конфликта); read(путь) — байты файла кода вместо файла
+    рядом со страницей (например, из индекса git перед коммитом), None — файла нет."""
     if html is None:
         try:
             with open(page, encoding="utf-8", newline="") as f:
@@ -96,10 +97,17 @@ def stamped(page, html=None):
         if not am or not STAMPED.match(am.group(2)):
             return m.group(0)
         rel = am.group(2)
-        full = os.path.join(base, rel)
-        if not os.path.isfile(full):
+        if read:
+            data = read(rel)
+        else:
+            full = os.path.join(base, rel)
+            data = None
+            if os.path.isfile(full):
+                with open(full, "rb") as f:
+                    data = f.read()
+        if data is None:
             raise page_set.PageSetError("тег страницы %s указывает на файл %s, а его нет" % (os.path.basename(page), rel))
-        new = "%s?v=%s" % (rel, file_hash(full))
+        new = "%s?v=%s" % (rel, hashlib.sha256(data).hexdigest()[:8])
         old = re.search(r"\?v=([^\"']*)", am.group(0))
         if (old.group(1) if old else None) != new.split("=")[1]:
             changes.append((rel, old.group(1) if old else None, new.split("=")[1]))

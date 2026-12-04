@@ -32,6 +32,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/stamp.py\" pre 2>/dev/null || true",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -41,6 +51,11 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/index_lock.py\" post 2>/dev/null || true",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/stamp.py\" post 2>/dev/null || true",
             "timeout": 15
           }
         ]
