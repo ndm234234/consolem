@@ -42,7 +42,7 @@ RULES = [
     },
     {
         "id": "gaps-proto",
-        "paths": ["index_[0-9][0-9]*.html"],
+        "paths": ["index_[0-9][0-9]*.html", "proto-[0-9]*/*"],     # прототип: страница и её proto-NN/
         "note": "это прототип. Если прототип делает функцию из отчёта о пробелах против Axxon One "
                 "(docs/axxon-one-gaps.html), добавь строку в PROTO по docs/axxon-one-gaps.md, "
                 "раздел «Прототипы», шаг 1, — сам, без просьбы, в том же push, что и прототип.",

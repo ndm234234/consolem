@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Замок index.html: одна сессия за раз правит основной макет. Хук PreToolUse и PostToolUse (аргумент `post`).
 
+Основной макет — набор файлов. Замок ядра держит index.html, js/ и css/; у каждой карточки cards/<имя>.js свой
+замок (tools/index_lock.py). Ниже «index.html» — ядро или карточка, которую правка задела. Правка index.html, которая
+меняет только метки ?v= (tools/stamp.py), замка ядра не требует. Прототипы (index_NN*.html, proto-NN/) и общие
+файлы (api/, assets/, tests/) хук не трогает.
+
 До правки index.html (Edit, Write, MultiEdit или команда shell, которая пишет в него):
 - замок держит другая живая сессия — отказ: подожди её push или спроси пользователя; идёт rebase или merge —
   вопрос пользователю (свести конфликт своей правки);
@@ -26,8 +31,9 @@ import time
 HERE = os.path.dirname(os.path.realpath(__file__))
 TOOL = os.path.join(HERE, "..", "..", "tools", "index_lock.py")
 
-# index.html, но не index_NN_….html; путь может начинаться с ./ или каталога
-TARGET = r"(?<![\w.-])(?:[\w./-]*/)?index\.html(?![\w.-])"
+# index.html (но не index_NN_….html) или путь в js/, css/, cards/; путь может начинаться с ./ или каталога.
+# Что из найденного — код страницы (а не api/x.js или proto-NN/js/x.js), решает classify по пути от корня.
+TARGET = r"(?<![\w.-])(?:[\w./-]*/)?(?:index\.html(?![\w.-])|(?:js|css|cards)/[\w./-]*)"
 SEG = r"[^;&|\n]*"                                         # внутри одной команды конвейера
 WRITES = [                                                  # на команде, где кавычки обезврежены (bare)
     rf">{{1,2}}\|?\s*['\"]?{TARGET}",                       # > index.html, >> index.html, >| index.html
@@ -82,30 +88,106 @@ def cwd_root(cwd):
         d = up
 
 
-def target_dir(data):
-    """Каталог, где правка пишет index.html основного макета, или None."""
+def classify(path):
+    """(корень consolem, ключ замка) для пути: ключ None — ядро (index.html, js/, css/), «cards/x.js» — карточка.
+    Не код страницы (прототип, api/, tests/, assets/, путь вне consolem) — None."""
+    p = os.path.realpath(path)
+    if os.path.basename(p) == "index.html":
+        d = root_of(p)
+        return (d, None) if d else None
+    r = cwd_root(os.path.dirname(p))
+    if not r:
+        return None
+    rel = os.path.relpath(p, r).replace(os.sep, "/")
+    if rel in ("js", "css") or rel.startswith(("js/", "css/")):
+        return r, None
+    if re.fullmatch(r"cards/[^/].*\.js", rel):
+        return r, rel
+    return None
+
+
+def stamp_only(data, root, post):
+    """Правка инструментом Edit, MultiEdit или Write меняет в index.html только метки ?v= (tools/stamp.py)."""
+    il = load_tool()
+    tool = data.get("tool_name")
+    inp = data.get("tool_input") or {}
+    enc = lambda s: s.encode("utf-8") if isinstance(s, str) else None
+    if tool == "Edit":
+        pairs = [(inp.get("old_string"), inp.get("new_string"))]
+    elif tool == "MultiEdit":
+        pairs = [(e.get("old_string"), e.get("new_string")) for e in inp.get("edits") or [] if isinstance(e, dict)]
+    elif tool == "Write":
+        if post:                                      # файл уже записан: сравнить с HEAD
+            return not il.changed(root, "HEAD")
+        old = il.page_bytes(root, None)
+        new = enc(inp.get("content"))
+        return old is not None and new is not None and il.unstamp(old) == il.unstamp(new)
+    else:
+        return False
+    if not pairs:
+        return False
+    for o, n in pairs:
+        o, n = enc(o), enc(n)
+        if o is None or n is None or il.unstamp(o) != il.unstamp(n):
+            return False
+    return True
+
+
+def targets(data, post=False):
+    """[(каталог, ключ замка)] для правки кода страницы основного макета: ключ None — ядро, «cards/x.js» —
+    карточка. Пусто — правка замка не требует."""
     tool = data.get("tool_name") or ""
     inp = data.get("tool_input") or {}
     cwd = data.get("cwd") or os.getcwd()
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         p = inp.get("file_path") or inp.get("notebook_path") or ""
-        return root_of(os.path.realpath(os.path.join(cwd, p))) if isinstance(p, str) and p else None
+        if not isinstance(p, str) or not p:
+            return []
+        p = os.path.realpath(os.path.join(cwd, p))
+        c = classify(p)
+        if not c:
+            return []
+        if c[1] is None and os.path.basename(p) == "index.html" and stamp_only(data, c[0], post):
+            return []
+        return [c]
     if tool != "Bash":
-        return None
+        return []
     cmd = inp.get("command") or ""
     if not isinstance(cmd, str) or not cmd:
-        return None
+        return []
     b = bare(cmd)
     hit = any(re.search(w, b) for w in WRITES) or re.search(PYWRITE, cmd)
     hit = hit or (re.search(INPLACE, b) and re.search(TARGET, cmd))
     patcher = re.search(PATCHERS, b)
     if not (hit or patcher):
-        return None
-    for m in re.finditer(TARGET, cmd):                    # путь из команды, от cwd
-        d = root_of(os.path.realpath(os.path.join(cwd, m.group(0))))
-        if d:
-            return d
-    return cwd_root(cwd)
+        return []
+    out, lost = [], False
+    for m in re.finditer(TARGET, cmd):                    # пути из команды, от cwd
+        c = classify(os.path.join(cwd, m.group(0)))
+        if c and c not in out:
+            out.append(c)
+        lost = lost or (not c and m.group(0).endswith("index.html"))
+    if patcher or lost:                                   # патч или index.html не там — ядро каталога, как раньше
+        d = next((r for r, k in out), None) or cwd_root(cwd)
+        if d and (d, None) not in out:
+            out.append((d, None))
+    return [c for c in out if c[0]]
+
+
+def recent(root):
+    """[(каталог, ключ)] для кода страницы, который команда только что изменила против HEAD (мимо хука до правки)."""
+    il = load_tool()
+    out = []
+    if time.time() - il.newest(root) < 120 and il.changed(root, "HEAD"):
+        out.append((root, None))
+    cards = os.path.join(root, "cards")
+    for dp, dn, fn in os.walk(cards) if os.path.isdir(cards) else ():
+        for f in fn:
+            p = os.path.join(dp, f)
+            rel = os.path.relpath(p, root).replace(os.sep, "/")
+            if f.endswith(".js") and time.time() - os.path.getmtime(p) < 120 and il.changed(root, "HEAD", None, rel):
+                out.append((root, rel))
+    return out
 
 
 def in_merge(d):
@@ -123,10 +205,12 @@ def out(event, **kw):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": event, **kw}}, ensure_ascii=False))
 
 
-def busy_text(il, lk):
-    return (f"Замок index.html держит другая сессия: {il.describe(lk)}. Правку index.html не делай другим путём. "
+def busy_text(il, lk, card=None):
+    name = il.lock_name(card)
+    force = f"release --card {card} --force" if card else "release --force"
+    return (f"Замок {name} держит другая сессия: {il.describe(lk)}. Правку {name} не делай другим путём. "
             "Подожди её push (потом `git fetch origin && git rebase origin/main`) или спроси пользователя; снять "
-            "замок может только он (`python3 tools/index_lock.py release --force` в своём терминале). Пока "
+            f"замок может только он (`python3 tools/index_lock.py {force}` в своём терминале). Пока "
             "работай в прототипе.")
 
 
@@ -137,58 +221,64 @@ def pre(data):
             "Снять чужой замок index.html (`--force`) может только пользователь в своём терминале. Скажи "
             "пользователю, кто держит замок (`python3 tools/index_lock.py status`), и жди его решения."))
         return
-    d = target_dir(data)
-    if not d:
+    ts = targets(data)
+    if not ts:
         return
     il = load_tool()
-    lk, free, why = il.lock_state(d)
-    if not free:
-        if in_merge(d):
-            out("PreToolUse", permissionDecision="ask", permissionDecisionReason=(
-                f"Идёт rebase или merge, а замок index.html у другой сессии: {il.describe(lk)}. Правка сводит "
-                "конфликт? Разрешить её здесь?"))
-        else:
-            out("PreToolUse", permissionDecision="deny", permissionDecisionReason=busy_text(il, lk))
-        return
-    seen = set((lk or {}).get("seen") or []) if lk and lk.get("owner") == il.toplevel(d) else set()
-    new = [o for o in il.pending_elsewhere(d) if o["path"] not in seen]
-    if new:
-        names = "; ".join(f"{o['path']} ({o['branch'] or 'без ветки'})" for o in new)
+    asks = []
+    for d, card in ts:
+        name = il.lock_name(card)
+        lk, free, why = il.lock_state(d, card)
+        if not free:
+            if in_merge(d):
+                out("PreToolUse", permissionDecision="ask", permissionDecisionReason=(
+                    f"Идёт rebase или merge, а замок {name} у другой сессии: {il.describe(lk)}. Правка сводит "
+                    "конфликт? Разрешить её здесь?"))
+            else:
+                out("PreToolUse", permissionDecision="deny", permissionDecisionReason=busy_text(il, lk, card))
+            return
+        seen = set((lk or {}).get("seen") or []) if lk and lk.get("owner") == il.toplevel(d) else set()
+        new = [o for o in il.pending_elsewhere(d, card) if o["path"] not in seen]
+        if new:
+            names = "; ".join(f"{o['path']} ({o['branch'] or 'без ветки'})" for o in new)
+            asks.append(f"В других рабочих каталогах есть правки {name} без push: {names}.")
+    if asks:
         out("PreToolUse", permissionDecision="ask", permissionDecisionReason=(
-            f"В других рабочих каталогах есть правки index.html без push: {names}. Возможно, там другая сессия "
+            " ".join(asks) + " Возможно, там другая сессия "
             "переносит в основной. Разрешить правку здесь? Тогда эта сессия возьмёт замок, а обе правки сведёт "
             "rebase."))
         return
-    il.take(d)
+    for d, card in ts:
+        il.take(d, card=card)
 
 
 def post(data):
-    d = target_dir(data)
-    known = bool(d)
-    if not d and data.get("tool_name") == "Bash":
+    ts = targets(data, post=True)
+    known = bool(ts)
+    if not ts and data.get("tool_name") == "Bash":
         r = cwd_root(data.get("cwd") or os.getcwd())
-        f = os.path.join(r, "index.html") if r else ""
-        if r and time.time() - os.path.getmtime(f) < 120:       # команда только что тронула index.html
-            il = load_tool()
-            if il.git(r, "diff", "--quiet", "HEAD", "--", "index.html").returncode:
-                d = r
-    if not d:
+        if r:                                              # команда только что тронула код страницы
+            ts = recent(r)
+    if not ts:
         return
     il = load_tool()
-    lk, free, why = il.lock_state(d)
-    if not free:
-        if not in_merge(d):
-            out("PostToolUse", additionalContext=(
-                "Эта команда изменила index.html, а замок держит другая сессия: " + il.describe(lk) + ". Дальше "
-                "index.html не правь и ничего не возвращай сам: скажи пользователю, что изменилось, и жди его "
-                "решения."))
-        return
-    ok, msg = il.take(d)
-    if ok and known:                                       # пользователь ответил «да» на вопрос до правки
-        lk = il.read_lock(d) or {}
-        seen = set(lk.get("seen") or []) | {o["path"] for o in il.pending_elsewhere(d)}
-        if seen != set(lk.get("seen") or []):
-            il.write_lock(d, {**lk, "seen": sorted(seen)})
+    for d, card in ts:
+        name = il.lock_name(card)
+        lk, free, why = il.lock_state(d, card)
+        if not free:
+            if not in_merge(d):
+                out("PostToolUse", additionalContext=(
+                    f"Эта команда изменила {name}, а замок держит другая сессия: " + il.describe(lk) + ". Дальше "
+                    f"{name} не правь и ничего не возвращай сам: скажи пользователю, что изменилось, и жди его "
+                    "решения."))
+            return
+    for d, card in ts:
+        ok, msg = il.take(d, card=card)
+        if ok and known:                                   # пользователь ответил «да» на вопрос до правки
+            lk = il.read_lock(d, card) or {}
+            seen = set(lk.get("seen") or []) | {o["path"] for o in il.pending_elsewhere(d, card)}
+            if seen != set(lk.get("seen") or []):
+                il.write_lock(d, {**lk, "seen": sorted(seen)})
 
 
 def main():
