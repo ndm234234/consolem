@@ -3,12 +3,18 @@
 файлов набора, которые прототип меняет (docs/split-plan.md, раздел 7). Страница подключает их вместо
 общих: proto-NN/js/x.js вместо js/x.js. Меток ?v= у прототипа нет.
 
-  python3 tools/proto.py new NN тема [ФАЙЛ…]   страница из index.html; теги ФАЙЛов → proto-NN/ФАЙЛ,
-                                               файлы скопированы; без ФАЙЛов — копия набора целиком
+  python3 tools/proto.py new [NN] тема [ФАЙЛ…] страница из index.html; теги ФАЙЛов → proto-NN/ФАЙЛ,
+                                               файлы скопированы; без ФАЙЛов — копия набора целиком.
+                                               Без NN — следующий свободный номер
   python3 tools/proto.py sync NN               теги страницы прототипа = теги index.html с заменами:
                                                добавить появившиеся, убрать исчезнувшие общие
   python3 tools/proto.py promote-diff NN БАЗА  diff каждого файла proto-NN/x от коммита БАЗА (копия)
                                                с путём x — для git apply --3way в основной набор
+
+Номер — больше всех номеров index_NN*.html и protos.html, включая удалённые прототипы: номер
+удалённого заново не занимают (CLAUDE.md). Написание номера: страница index_%02d_<тема>.html
+(index_07_…, index_135_…), каталог proto-<число> без нулей впереди (proto-7/, proto-135/); тег
+proto-N/ на странице с другим номером — чужой и не считается заменой.
 
 Коммит копии «до правок» делает сессия, как раньше. Код выхода 1 — отказ.
 """
@@ -37,15 +43,50 @@ def proto_dir(n):
     return "proto-%d" % n
 
 
-def expected_tags(proto_html, main_html):
+def expected_tags(proto_html, main_html, n=None):
     """Теги прототипа, какими им быть: теги index.html, где путь P заменён на proto-NN/P, если такой файл
-    есть в тегах прототипа. NN — по самим тегам прототипа (первый proto-<число>/)."""
+    есть в тегах прототипа. n — номер прототипа (по имени страницы): заменой считается только proto-n/P;
+    без n — любой proto-<число>/P."""
     have = [p for _, p in page_set.code_tags(proto_html)]
+    pre = re.escape(proto_dir(n)) if n is not None else r"proto-\d+"
     out = []
     for kind, path in page_set.code_tags(main_html):
-        alt = next((p for p in have if re.fullmatch(r"proto-\d+/" + re.escape(path), p)), None)
+        alt = next((p for p in have if re.fullmatch(pre + "/" + re.escape(path), p)), None)
         out.append((kind, alt or path))
     return out
+
+
+def orphans(proto_html, main_html, n):
+    """[(тег, почему)]: теги proto-…/ страницы прототипа n, которые не заменяют ни один тег index.html.
+    sync их не чинит: на странице остались бы две версии одного кода или чужой файл."""
+    want = [p for _, p in expected_tags(proto_html, main_html, n)]
+    main = {p for _, p in page_set.code_tags(main_html)}
+    out = []
+    for _, p in page_set.code_tags(proto_html):
+        m = re.match(r"proto-(\d+)/(.+)$", p)
+        if not m or p in want:
+            continue
+        if int(m.group(1)) != n or m.group(1) != str(n):
+            out.append((p, "каталог другого прототипа: у страницы номер %d, её каталог — %s/" % (n, proto_dir(n))))
+        elif m.group(2) not in main:
+            out.append((p, "в index.html нет %s (переименован или убран): перенеси правку в новый файл "
+                           "(скопируй его в %s/ и поправь тег) или убери копию и тег" % (m.group(2), proto_dir(n))))
+    return out
+
+
+def used_numbers(root):
+    """Номера прототипов: index_NN*.html в корне и номера и ссылки в protos.html, включая удалённые."""
+    nums = {int(PAGE_RE.match(f).group(1)) for f in os.listdir(root) if PAGE_RE.match(f)}
+    path = os.path.join(root, "protos.html")
+    if os.path.isfile(path):
+        text = _read(path)
+        nums |= {int(x) for x in re.findall(r"<tr>\s*<td>\s*(\d+)\s*</td>", text)}
+        nums |= {int(x) for x in re.findall(r"\bindex_(\d+)", text)}
+    return nums
+
+
+def next_number(root):
+    return max(used_numbers(root) | {0}) + 1
 
 
 def _read(path):
@@ -91,9 +132,14 @@ def _unstamp(line, sub=None):
 def new(root, n, topic, files):
     if not TOPIC_RE.match(topic):
         raise ProtoError("тема — латиницей, строчными, через дефис (например filtry-nad-derevom), а не «%s»" % topic)
+    if n is None:
+        n = next_number(root)
     busy = _pages(root, n)
     if busy or os.path.exists(os.path.join(root, proto_dir(n))):
-        raise ProtoError("номер %d занят: %s — возьми следующий" % (n, ", ".join(busy) or proto_dir(n) + "/"))
+        raise ProtoError("номер %d занят: %s — следующий свободный: %d" % (n, ", ".join(busy) or proto_dir(n) + "/", next_number(root)))
+    if n < next_number(root):
+        raise ProtoError("номер %d не больше уже взятых (index_NN*.html и protos.html, включая удалённые): "
+                         "следующий свободный: %d" % (n, next_number(root)))
     main = _read(os.path.join(root, "index.html"))
     tags = [p for _, p in page_set.code_tags(main)]
     if not tags:
@@ -141,19 +187,20 @@ def sync(root, n):
     main = _read(os.path.join(root, "index.html"))
     if not page_set.code_tags(html):
         raise ProtoError("%s цельный (тегов кода нет): sync — только для прототипа нового вида" % page)
-    want = expected_tags(html, main)
+    bad = orphans(html, main, n)
+    if bad:
+        raise ProtoError("sync не может свести теги %s — страница не изменена:\n%s" % (
+            page, "\n".join("   %s: %s" % x for x in bad)))
+    want = expected_tags(html, main, n)
     want_paths = [p for _, p in want]
     main_lines, mtext = _code_lines(main), main.split("\n")
     lines = html.split("\n")
-    added, removed, kept = [], [], []
-    # убрать общие теги, которых больше нет в index.html; свои proto-NN/ не трогаем
+    added, removed = [], []
+    # убрать общие теги, которых больше нет в index.html (своих proto-NN/ без пары нет: orphans выше)
     for p, i in sorted(_code_lines(html).items(), key=lambda x: -x[1]):
         if p not in want_paths:
-            if re.match(r"proto-\d+/", p):
-                kept.append(p)
-            else:
-                del lines[i]
-                removed.append(p)
+            del lines[i]
+            removed.append(p)
     # добавить теги index.html, которых нет у прототипа: после предыдущего тега по порядку
     for k, (_, p) in enumerate(want):
         have = _code_lines("\n".join(lines))
@@ -173,10 +220,7 @@ def sync(root, n):
         print("добавлен тег %s" % p)
     for p in removed:
         print("убран тег %s (его нет в index.html)" % p)
-    got = page_set.code_tags(text)
-    if kept:
-        print("тег %s оставлен: файл прототипа, а в index.html такого файла нет — реши сам" % ", ".join(kept))
-    if [x for x in got if x[1] not in kept] != want:
+    if page_set.code_tags(text) != want:
         print("порядок тегов %s не совпадает с index.html — поправь руками" % page)
         return 1
     if not added and not removed:
@@ -205,8 +249,13 @@ def promote_diff(root, n, base):
 
 def main(argv, root=ROOT):
     try:
-        if len(argv) >= 3 and argv[0] == "new":
-            new(root, _number(argv[1]), argv[2], argv[3:])
+        if len(argv) >= 2 and argv[0] == "new":
+            if argv[1].isdigit():
+                if len(argv) < 3:
+                    raise ProtoError("после номера нужна тема")
+                new(root, _number(argv[1]), argv[2], argv[3:])
+            else:
+                new(root, None, argv[1], argv[2:])
             return 0
         if len(argv) == 2 and argv[0] == "sync":
             return sync(root, _number(argv[1]))

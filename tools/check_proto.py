@@ -126,6 +126,59 @@ with tmpdir() as d:
     c, out = tool(d, "proto.py", "sync", "77")
     ok(c == 1 and "77" in out, "sync несуществующего прототипа: отказ (%s)" % out.strip())
 
+# ── номер: index_NN*.html и protos.html, включая удалённые ──
+with tmpdir() as d:
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    put(d, "index.html", HTML)
+    put(d, "css/app.css", "body{margin:0}\n")
+    put(d, "js/a.js", "function f(){}\n")
+    put(d, "js/b.js", "function g(){}\n")
+    put(d, "index_05_old.html", "<!DOCTYPE html><html><body><script>var q;</script></body></html>\n")
+    put(d, "protos.html", "<table><tbody>\n<tr><td>20</td><td>index_20_gone.html (удалён)</td><td>x</td></tr>\n"
+                          "<tr><td>5</td><td><a href=\"index_05_old.html\">index_05_old.html</a></td></tr>\n</tbody></table>\n")
+    ok(proto.used_numbers(d) == {5, 20} and proto.next_number(d) == 21, "used_numbers: страницы и protos.html с удалёнными (%s)" % proto.used_numbers(d))
+    c, out = tool(d, "proto.py", "new", "20", "again")
+    ok(c == 1 and "следующий свободный: 21" in out and not os.path.exists(os.path.join(d, "index_20_again.html")),
+       "new с номером удалённого прототипа: отказ, подсказка «следующий свободный: 21» (%s)" % out.strip())
+    c, out = tool(d, "proto.py", "new", "12", "gap")
+    ok(c == 1 and "следующий свободный: 21" in out, "new с номером меньше взятых: отказ (%s)" % out.strip())
+    c, out = tool(d, "proto.py", "new", "auto", "js/a.js")
+    ok(c == 0 and os.path.isfile(os.path.join(d, "index_21_auto.html")) and os.path.isfile(os.path.join(d, "proto-21/js/a.js")),
+       "new без номера: следующий свободный 21 (%s)" % out.strip())
+
+# ── свой файл без пары и чужой каталог: sync не сводит, check_set не советует sync ──
+with tmpdir() as d:
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    put(d, "index.html", HTML)
+    put(d, "css/app.css", "body{margin:0}\n")
+    put(d, "js/a.js", "const A = 1;\n")
+    put(d, "js/b.js", "function g(){}\n")
+    tool(d, "stamp.py", "index.html")
+    c, out = tool(d, "proto.py", "new", "7", "ren", "js/a.js")
+    # в index.html js/a.js переименован в js/a2.js
+    os.rename(os.path.join(d, "js/a.js"), os.path.join(d, "js/a2.js"))
+    put(d, "index.html", get(d, "index.html").replace("js/a.js", "js/a2.js"))
+    tool(d, "stamp.py", "index.html")
+    before = get(d, "index_07_ren.html")
+    c, out = tool(d, "proto.py", "sync", "7")
+    ok(c == 1 and "proto-7/js/a.js" in out and "js/a.js" in out and get(d, "index_07_ren.html") == before,
+       "переименование в index.html: sync код 1, называет proto-7/js/a.js, страница не изменена (%s)" % out.strip())
+    c, out = tool(d, "check_set.py", "index_07_ren.html")
+    ok(c == 1 and "proto-7/js/a.js" in out and "python3 tools/proto.py sync" not in out and "руками" in out,
+       "check_set: лишний тег proto-7/js/a.js без пары — отказ без совета sync (%s)" % out.strip())
+    # чужой каталог: тег proto-3/js/b.js на странице прототипа 7
+    put(d, "index.html", HTML.replace("js/a.js", "js/a2.js"))
+    tool(d, "stamp.py", "index.html")
+    put(d, "proto-3/js/b.js", "function g(){}\n")
+    put(d, "index_07_ren.html", HTML.replace("js/a.js", "js/a2.js").replace("js/b.js", "proto-3/js/b.js"))
+    exp = proto.expected_tags(get(d, "index_07_ren.html"), get(d, "index.html"), 7)
+    ok(("js", "js/b.js") in exp and ("js", "proto-3/js/b.js") not in exp, "expected_tags с номером 7: proto-3/… не замена (%s)" % exp)
+    c, out = tool(d, "check_set.py", "index_07_ren.html")
+    ok(c == 1 and "proto-3/js/b.js" in out and "другого прототипа" in out and "python3 tools/proto.py sync" not in out,
+       "check_set: тег proto-3/ на странице 7 — отказ «каталог другого прототипа» (%s)" % out.strip())
+    c, out = tool(d, "proto.py", "sync", "7")
+    ok(c == 1 and "другого прототипа" in out, "sync 7 с тегом proto-3/: отказ (%s)" % out.strip())
+
 # ── копия репозитория с разрезанным index.html: new, check_set, sync, promote-diff ──
 with tmpdir() as d:
     root = os.path.join(d, "wt")

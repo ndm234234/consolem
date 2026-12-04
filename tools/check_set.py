@@ -67,17 +67,24 @@ def proto_errors(page):
     html = page_set._read(page)
     if not m or not page_set.code_tags(html):
         return []  # не прототип или цельный: проверять нечего
+    n = int(m.group(1))
     main_page = os.path.join(os.path.dirname(os.path.abspath(page)), "index.html")
-    want = proto.expected_tags(html, page_set._read(main_page))
+    main = page_set._read(main_page)
+    want = proto.expected_tags(html, main, n)
     got = page_set.code_tags(html)
     if got == want:
         return []
-    out = ["теги кода прототипа не совпадают с index.html (с заменой на proto-%s/…):" % m.group(1)]
+    bad = proto.orphans(html, main, n)
+    out = ["теги кода прототипа не совпадают с index.html (с заменой на %s/…):" % proto.proto_dir(n)]
     out += ["   нет тега %s" % p for _, p in want if (_, p) not in got]
-    out += ["   лишний тег %s" % p for k, p in got if (k, p) not in want]
+    out += ["   лишний тег %s" % p for k, p in got if (k, p) not in want and p not in dict(bad)]
+    out += ["   лишний тег %s: %s" % x for x in bad]
     if sorted(got) == sorted(want):
         out.append("   теги те же, но порядок другой")
-    out.append("   python3 tools/proto.py sync %s" % int(m.group(1)))
+    if bad:
+        out.append("   это решают руками: proto.py sync такие теги не сводит")
+    else:
+        out.append("   python3 tools/proto.py sync %d" % n)
     return out
 
 
