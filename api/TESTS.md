@@ -604,6 +604,7 @@
 - `python3 tools/check_page_tools.py` — `check_api.py` (`check_prototype`), `compare_screens.py`, `extract_fixture.py` и `profile_coverage.py` (`page_check`) на странице-наборе;
 - `python3 tools/check_stamp_hook.py` — хук меток `.claude/hooks/stamp.py` во временных git-репозиториях;
 - `python3 tools/index_lock.py --selftest` — замок и хук замка.
+- `python3 tools/check_split_window.py` — `split_window.py` (окно тишины: `check`, `run`, `verify`) во временных git-репозиториях, без браузера и сети.
 
 Самотесты проходят в обеих раскладках: `index.html` ветки цельный или разрезанный (проштампованный и закоммиченный). Копию набора и цельный текст они берут из `tools/testcopy.py`, а не режут `index.html` сами.
 
