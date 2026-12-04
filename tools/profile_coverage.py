@@ -36,6 +36,7 @@ import time
 import urllib.parse
 
 import check_ui  # разбирает --page, --tests, --api (cli_paths) при импорте
+import page_set
 import profile_files
 
 ROOT = check_ui.ROOT
@@ -129,8 +130,10 @@ def page_check():
     page = os.path.join(ROOT, check_ui.PAGE)
     if not os.path.exists(page):
         raise Stop(f"нет страницы {check_ui.PAGE}")
-    with open(page, encoding="utf-8") as f:
-        text = f.read()
+    try:
+        text = page_set.page_text(page)  # разрезанная страница: HTML и её js/, cards/ по порядку тегов
+    except page_set.PageSetError as e:
+        raise Stop(str(e))
     miss = [n for n in NEEDS if f"function {n}(" not in text]
     if miss:
         raise Stop(f"на странице {check_ui.PAGE} нет {', '.join(miss)}: инструмент работает на странице с экраном по профилю "

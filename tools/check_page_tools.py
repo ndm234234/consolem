@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Проверка инструментов, которые читают страницу по тексту: check_api.check_prototype и
-extract_fixture.page_source (его используют compare_screens.py и extract_fixture.py).
+"""Проверка инструментов, которые читают страницу по тексту: check_api.check_prototype,
+extract_fixture.page_source (его используют compare_screens.py и extract_fixture.py) и
+profile_coverage.page_check (функции экрана по профилю ищутся во всём наборе, не только в HTML).
 
 Что требуется:
   - check_prototype видит константы-данные и ConsolemServer.create/.handle в файлах кода
@@ -51,6 +52,7 @@ saved_argv = sys.argv
 sys.argv = [sys.argv[0]]
 import check_api  # noqa: E402
 import extract_fixture  # noqa: E402
+import profile_coverage  # noqa: E402
 sys.argv = saved_argv
 
 CLEAN_JS = "const x = 1;\nfunction f() { return x; }\n"
@@ -134,6 +136,35 @@ try:
            "настоящий коммит: рядом со страницей её api/")
 finally:
     extract_fixture.ROOT = old_root
+
+# 3. profile_coverage.page_check: функции страницы — в файлах набора (js/…), а не в HTML
+def page_check(files):
+    """Причина отказа page_check на странице из files или None. Chrome не запускается: page_check только ищет его в PATH."""
+    base = tempfile.mkdtemp(prefix="check_page_tools_pcov_", dir=os.environ.get("CONSOLEM_TMP") or None)
+    old_root, old_page = profile_coverage.ROOT, profile_coverage.check_ui.PAGE
+    try:
+        for rel, text in files.items():
+            put(base, rel, text)
+        profile_coverage.ROOT, profile_coverage.check_ui.PAGE = base, "index.html"
+        try:
+            profile_coverage.page_check()
+            return None
+        except profile_coverage.Stop as e:
+            return str(e)
+    finally:
+        profile_coverage.ROOT, profile_coverage.check_ui.PAGE = old_root, old_page
+        shutil.rmtree(base, ignore_errors=True)
+
+
+NEEDS_JS = "".join("function %s(){}\n" % n for n in profile_coverage.NEEDS)
+why = page_check({"index.html": SPLIT_HTML, "js/a.js": NEEDS_JS})
+ok(why is None or "screenFor" not in why, "profile_coverage: функции экрана в js/a.js разрезанной страницы найдены (%s)" % why)
+why = page_check({"index.html": WHOLE_HTML % NEEDS_JS})
+ok(why is None or "screenFor" not in why, "profile_coverage: цельная страница с функциями — как раньше (%s)" % why)
+why = page_check({"index.html": SPLIT_HTML, "js/a.js": CLEAN_JS})
+ok(why is not None and "screenFor" in why, "profile_coverage: функций нет и в js/ — отказ с именами (%s)" % why)
+why = page_check({"index.html": SPLIT_HTML})
+ok(why is not None and "js/a.js" in why, "profile_coverage: тег на несуществующий файл — отказ с именем файла (%s)" % why)
 
 print("RESULT " + ("fail" if failed else "pass"))
 sys.exit(1 if failed else 0)
