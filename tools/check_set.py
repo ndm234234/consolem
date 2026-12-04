@@ -98,21 +98,22 @@ def outline_errors(page):
 
 
 def roundtrip_errors(page):
-    """Разрезанный index.html: --join и разрез обратно дают те же байты (как check_split.py)."""
+    """Разрезанный index.html: --join и разрез обратно дают те же байты (split.roundtrip_errors, как
+    check_split.py; метки ?v= не в счёт, строки cards/ склейка оставляет на месте)."""
     d = os.path.dirname(os.path.abspath(page))
     try:
         files = split.read_set(d)
         mp = split.load_map(split.DEFAULT_MAP) if os.path.exists(split.DEFAULT_MAP) else None
-        joined = split.join_files(files, mp)
-        again = split.split_page(joined.split("\n"), mp)
-        # метки ?v= join не хранит: в index.html сравниваем без них
-        bare = lambda t: re.sub(r'(<(?:script src|link rel="stylesheet" href)="(?:js|css)/[^"?]+)\?v=[0-9a-fA-F]+"', r'\1"', t or "")
-        for p in sorted(set(files) | set(again)):
-            if (bare(files.get(p)) if p == "index.html" else files.get(p)) != again.get(p):
-                raise split.SplitError("файл %s расходится с повторным разрезом набора (tools/check_split.py)" % p)
     except split.SplitError as e:
         return ["набор не склеивается и не режется обратно (join → split): %s" % e]
-    return []
+    if mp:
+        known = {e["file"] for e in mp["js"]}
+        miss = [p for p in files if p.startswith("js/") and p not in known]
+        if miss:
+            return ["нет строки в tools/split_map.json для %s: новый файл js/ — строка в карте "
+                    "(file и from — заголовок раздела, с которого файл начинается)" % ", ".join(miss)]
+    err = split.roundtrip_errors(files, mp)
+    return ["набор не склеивается и не режется обратно (join → split): %s" % err] if err else []
 
 
 def main(page, roundtrip=True, outline=True, cards=None):

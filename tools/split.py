@@ -27,14 +27,42 @@ MOVED_HEAD = "// ── Нужны при загрузке этого файла
 FUNC_RE = r"^(?:async\s+)?function\s*\*?\s*%s\s*\("
 LINK_RE = re.compile(r'^(\s*)<link rel="stylesheet" href="(css/[^"?]+)(?:\?v=[0-9a-fA-F]+)?">$')
 SCRIPT_RE = re.compile(r'^(\s*)<script src="(js/[^"?]+)(?:\?v=[0-9a-fA-F]+)?"></script>$')
-# чужой набор в группе тегов js/ (карточки, прототипные файлы); assets/… рядом с группой — обычное дело
-FOREIGN_SRC_RE = re.compile(r'^\s*<script src="((?:cards|proto-[^/"]+)/[^"]+)"[^>]*></script>\s*$')
+# карточка в группе тегов js/: склейка оставляет строку на месте, разрывая встроенный скрипт
+CARDS_SRC_RE = re.compile(r'^\s*<script src="(cards/[^"]+)"[^>]*></script>\s*$')
+# файл прототипа в группе тегов js/ — отказ склейки; assets/… рядом с группой — обычное дело
+FOREIGN_SRC_RE = re.compile(r'^\s*<script src="(proto-[^/"]+/[^"]+)"[^>]*></script>\s*$')
+# метка ?v= на теге кода основного набора: js/, css/, cards/
+STAMP_RE = re.compile(r'(<(?:script src|link rel="stylesheet" href)="(?:js|css|cards)/[^"?]+)\?v=[0-9a-fA-F]*"')
 DECL_RE = re.compile(r"^(?:const|let|class)\s")
 TAIL_HINT = "после блока перенесённых функций код не добавлять"
 
 
 class SplitError(Exception):
     pass
+
+
+def bare_stamps(text):
+    """Текст index.html без меток ?v= на тегах js/, css/, cards/: склейка их не хранит."""
+    return STAMP_RE.sub(r'\1"', text or "")
+
+
+def _cut_cards(lines):
+    """Строки cards/, которые прерывают встроенный скрипт (</script>, строки cards/, <script>), — так их
+    оставляет склейка. Возвращает (строки без таких разрывов, [(номер с 1 строки сразу после разрыва
+    в новых строках, строки cards/)])."""
+    out, breaks, i = [], [], 0
+    while i < len(lines):
+        if lines[i].strip() == "</script>":
+            k = i + 1
+            while k < len(lines) and CARDS_SRC_RE.match(lines[k]):
+                k += 1
+            if k > i + 1 and k < len(lines) and lines[k].strip() == "<script>" and lines[k] == lines[i].replace("</", "<"):
+                breaks.append((len(out) + 1, lines[i + 1 : k]))
+                i = k + 1
+                continue
+        out.append(lines[i])
+        i += 1
+    return out, breaks
 
 
 def load_map(path):
@@ -110,7 +138,7 @@ def _extract_moves(lines, ja, jb, mp):
     Возвращает (строки без блоков, jb после удаления, {файл: [строки блоков в порядке карты]})."""
     moves = mp.get("move", [])
     if not moves:
-        return lines, jb, {}
+        return lines, jb, {}, set()
     files = {e["file"] for e in mp["js"]}
     units = _units(lines, ja, jb)
     removed, blocks = set(), {}
@@ -141,10 +169,12 @@ def _extract_moves(lines, ja, jb, mp):
         removed |= rng
         blocks.setdefault(to, []).append(lines[a - 1 : u[1]])
     rest = [l for i, l in enumerate(lines) if i + 1 not in removed]
-    return rest, jb - len(removed), {to: [l for b in bl for l in b] for to, bl in blocks.items()}
+    return rest, jb - len(removed), {to: [l for b in bl for l in b] for to, bl in blocks.items()}, removed
 
 
 def split_page(lines, mp):
+    orig = "\n".join(lines)
+    lines, breaks = _cut_cards(lines)
     (ca, cb), (ja, jb) = _regions(lines)
     ci = _tag(lines, ca - 1, "<style>", "CSS")
     _tag(lines, cb + 1, "</style>", "CSS")
@@ -153,9 +183,12 @@ def split_page(lines, mp):
     if not (cb < ja - 1):
         raise SplitError("блок <style> должен стоять раньше большого скрипта")
 
-    orig = "\n".join(lines)
+    for n, cl in breaks:
+        if not ja < n <= jb:
+            raise SplitError("строка %s прерывает встроенный скрипт вне большого: разрыв для cards/ возможен "
+                             "только на границе файлов js/" % CARDS_SRC_RE.match(cl[0]).group(1))
     _check_dups(lines, _units(lines, ja, jb))
-    lines, jb, tails = _extract_moves(lines, ja, jb, mp)
+    lines, jb, tails, removed = _extract_moves(lines, ja, jb, mp)
 
     # начала файлов — строки заголовков (номера с 1)
     starts = []
@@ -182,6 +215,15 @@ def split_page(lines, mp):
         raise SplitError("заголовки в карте идут не в порядке страницы: %s" % ", ".join(
             "«%s»→%d" % (e["from"], s) for e, s in zip(mp["js"], starts)))
 
+    # разрывы cards/ — между файлами js/: строка после разрыва — начало файла (номера после переносов)
+    cards_before = {}
+    for n, cl in breaks:
+        post = n - len([r for r in removed if r < n])
+        if post not in starts[1:]:
+            raise SplitError("строка %s (строка %d склейки) стоит не на границе файлов js/: разрыв встроенного скрипта "
+                             "для cards/ возможен только перед заголовком файла из карты" % (CARDS_SRC_RE.match(cl[0]).group(1), n))
+        cards_before.setdefault(starts.index(post), []).extend(cl)
+
     files = {}
     ends = starts[1:] + [jb + 1]
     for k, (e, a, b) in enumerate(zip(mp["js"], starts, ends)):
@@ -190,7 +232,9 @@ def split_page(lines, mp):
         files[e["file"]] = "\n".join(([GUARD] if k else []) + part + tail) + "\n"
     files[mp["css"]] = "\n".join(lines[ca - 1 : cb]) + "\n"
     link = '%s<link rel="stylesheet" href="%s">' % (ci, mp["css"])
-    tags = ['%s<script src="%s"></script>' % (ji, e["file"]) for e in mp["js"]]
+    tags = []
+    for k, e in enumerate(mp["js"]):
+        tags += cards_before.get(k, []) + ['%s<script src="%s"></script>' % (ji, e["file"])]
     files["index.html"] = "\n".join(lines[: ca - 2] + [link] + lines[cb + 1 : ja - 2] + tags + lines[jb + 1 :])
     # lines[cb + 1 : ja - 2]: от строки после «</style>» до строки перед «<script>» (индексы с нуля)
 
@@ -241,8 +285,11 @@ def _take_tail(part, path, names):
     return part, got
 
 
-def _put_back(body, moves, blocks):
-    """Возвращает блоки на место: каждый — перед блоком единицы before (с её комментариями сверху)."""
+def _put_back(body, moves, blocks, marks=None):
+    """Возвращает блоки на место: каждый — перед блоком единицы before (с её комментариями сверху).
+    marks — индексы в body (разрывы cards/): сдвигаются вместе с текстом; блок, вставленный ровно на
+    разрыве, остаётся перед ним."""
+    marks = marks if marks is not None else []
     pending = list(moves)
     while pending:
         pg = ["<script>"] + body + ["</script>"]
@@ -254,6 +301,7 @@ def _put_back(body, moves, blocks):
             if bs:
                 k = _lead(pg, bs[0][0], False) - 2  # индекс в body
                 body[k:k] = blocks[m["name"]]
+                marks[:] = [x + len(blocks[m["name"]]) if x >= k else x for x in marks]
                 pending.remove(m)
                 break
         else:
@@ -273,14 +321,22 @@ def join_files(files, mp=None):
             continue
         m = SCRIPT_RE.match(html[i])
         if m:
-            ind, body, blocks = m.group(1), [], {}
+            ind, body, blocks, breaks = m.group(1), [], {}, []
             while i < len(html):
                 mm = SCRIPT_RE.match(html[i])
                 if not mm:
                     other = FOREIGN_SRC_RE.match(html[i])
                     if other:
-                        raise SplitError("в группе <script src> стоит файл %s не из js/ (карточка или файл прототипа): --join собирает только набор js/ основного вида"
-                                         % other.group(1))
+                        raise SplitError("в группе <script src> стоит файл %s из папки прототипа: --join собирает только "
+                                         "набор основного вида (js/ и cards/)" % other.group(1))
+                    k = i
+                    while k < len(html) and CARDS_SRC_RE.match(html[k]):
+                        k += 1
+                    if k > i and k < len(html) and SCRIPT_RE.match(html[k]):
+                        # карточки между файлами js/: строки остаются на месте, встроенный скрипт прерывается
+                        breaks.append((len(body), html[i:k]))
+                        i = k
+                        continue
                     break
                 p = mm.group(2)
                 part = _content(_get(files, p, "скрипт"), p)
@@ -293,8 +349,14 @@ def join_files(files, mp=None):
                 blocks.update(got)
                 body += part
                 i += 1
-            body = _put_back(body, [mv for mv in moves if mv["name"] in blocks], blocks)
-            out += [ind + "<script>"] + body + [ind + "</script>"]
+            marks = [b[0] for b in breaks]
+            body = _put_back(body, [mv for mv in moves if mv["name"] in blocks], blocks, marks)
+            out.append(ind + "<script>")
+            prev = 0
+            for at, (_, cl) in zip(marks, breaks):
+                out += body[prev:at] + [ind + "</script>"] + cl + [ind + "<script>"]
+                prev = at
+            out += body[prev:] + [ind + "</script>"]
             continue
         out.append(html[i])
         i += 1
@@ -330,6 +392,24 @@ def _write(out, files):
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+def roundtrip_errors(files, mp):
+    """Склейка набора и разрез обратно дают те же байты (метки ?v= в index.html не в счёт: склейка их не
+    хранит). None — круг сходится, иначе строка причины. Файлы cards/ в круг не входят: склейка оставляет
+    их теги на месте."""
+    try:
+        again = split_page(join_files(files, mp).split("\n"), mp)
+    except SplitError as e:
+        return str(e)
+    mine = {p: t for p, t in files.items() if not p.startswith("cards/")}
+    for p in sorted(set(mine) | set(again)):
+        a, b = mine.get(p), again.get(p)
+        if p == "index.html":
+            a, b = bare_stamps(a), bare_stamps(b)
+        if a != b:
+            return "файл %s расходится с повторным разрезом набора" % p
+    return None
 
 
 def read_set(d):

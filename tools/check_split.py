@@ -247,15 +247,82 @@ for what, mpx in (("js — не словари", {"css": "c.css", "js": ["js/a.j
         except Exception as e:  # noqa: BLE001
             ok(False, "load_map: %s: не SplitError, а %s" % (what, type(e).__name__))
 
-# --join собирает только js/: чужой файл в группе — отказ
-cards = dict(f2)
-cards["index.html"] = f2["index.html"].replace('<script src="js/c.js"></script>',
-                                               '<script src="js/c.js"></script>\n<script src="cards/x.js"></script>')
+# --join: файл прототипа proto-NN/ в группе — отказ
+pro = dict(f2)
+pro["index.html"] = f2["index.html"].replace('<script src="js/c.js"></script>',
+                                             '<script src="js/c.js"></script>\n<script src="proto-11/x.js"></script>')
 try:
-    split.join_files(cards, M1)
-    ok(False, "cards/x.js в группе: SplitError")
+    split.join_files(pro, M1)
+    ok(False, "proto-11/x.js в группе: SplitError")
 except split.SplitError as e:
-    ok("cards/x.js" in str(e) and "только набор js/" in str(e), "cards/x.js в группе: SplitError (%s)" % e)
+    ok("proto-11/x.js" in str(e) and "основного вида" in str(e), "proto-11/x.js в группе: SplitError (%s)" % e)
+
+# ── метки ?v=: одна функция снятия (split.bare_stamps) знает js/, css/, cards/ ──
+st = ('<link rel="stylesheet" href="css/app.css?v=0c1d2e3f">\n<script src="js/b.js?v=1a2f"></script>\n'
+      '<script src="cards/vms.camera.js?v=abcdef01"></script>\n<script src="assets/i18n-en.js?v=12"></script>\n'
+      '<script src="js/c.js"></script>')
+ok(split.bare_stamps(st) == ('<link rel="stylesheet" href="css/app.css">\n<script src="js/b.js"></script>\n'
+                             '<script src="cards/vms.camera.js"></script>\n<script src="assets/i18n-en.js?v=12"></script>\n'
+                             '<script src="js/c.js"></script>'), "bare_stamps: снимает ?v= у js/, css/, cards/, assets/ не трогает")
+
+# ── карточки cards/ в группе js/: склейка оставляет строку на месте, разрезая встроенный скрипт ──
+def with_cards(fs, after, line='<script src="cards/x.js"></script>'):
+    out = dict(fs)
+    tag = '<script src="%s"></script>' % after
+    ok(tag in fs["index.html"], "в наборе есть тег %s" % after)
+    out["index.html"] = fs["index.html"].replace(tag, tag + "\n" + line)
+    out[line.split('"')[1].split("?")[0]] = "var cardX = 1;\n"
+    return out
+
+
+for what, fs, mpx, after in (("без переносов, между b.js и c.js", files, MP, "js/b.js"),
+                             ("перенос h перед asst (первая единица d.js), между c.js и d.js", f3, M2, "js/c.js"),
+                             ("два переноса, между b.js и c.js", f4, M3, "js/b.js")):
+    cs = with_cards(fs, after)
+    try:
+        j = split.join_files(cs, mpx)
+        jl = j.split("\n")
+        k = jl.index('<script src="cards/x.js"></script>')
+        ok(jl[k - 1].strip() == "</script>" and jl[k + 1].strip() == "<script>",
+           "%s: в склейке </script>, строка cards/, <script>" % what)
+        again = split.split_page(jl, mpx)
+        ok(all(again.get(p) == cs.get(p) for p in set(cs) - {"cards/x.js"}) and set(again) == set(cs) - {"cards/x.js"},
+           "%s: join → split байт в байт" % what)
+        ok(split.roundtrip_errors(cs, mpx) is None, "%s: split.roundtrip_errors — круг сходится" % what)
+    except split.SplitError as e:
+        ok(False, "%s: join → split (%s)" % (what, e))
+
+# метка на cards/ и js/ снимается при сравнении круга
+cs = with_cards(files, "js/b.js", '<script src="cards/x.js?v=0badbeef"></script>')
+cs["index.html"] = cs["index.html"].replace('src="js/c.js"', 'src="js/c.js?v=12345678"')
+ok(split.roundtrip_errors(cs, MP) is None, "метки ?v= на cards/ и js/: круг сходится")
+# две карточки подряд и карточка после последнего файла js/
+cs = with_cards(files, "js/b.js", '<script src="cards/x.js"></script>\n<script src="cards/y.js"></script>')
+cs["cards/y.js"] = "var cardY = 1;\n"
+ok(split.roundtrip_errors(cs, MP) is None, "две строки cards/ подряд между файлами js/: круг сходится")
+cs = with_cards(files, "js/c.js")
+j = split.join_files(cs, MP)
+ok(j.split("\n").count("  </script>") == 1 and '<script src="cards/x.js"></script>' in j,
+   "cards/ после последнего файла js/ — обычная строка после </script>")
+ok(split.roundtrip_errors(cs, MP) is None, "cards/ после последнего файла js/: круг сходится")
+# файл после строки cards/ — не первый: строка-проверка учебного режима обязательна
+cs = with_cards(files, "js/b.js")
+cs["js/c.js"] = cs["js/c.js"].split("\n", 1)[1]
+try:
+    split.join_files(cs, MP)
+    ok(False, "js/c.js после cards/ без строки-проверки: SplitError")
+except split.SplitError as e:
+    ok("js/c.js" in str(e), "js/c.js после cards/ без строки-проверки: SplitError (%s)" % e)
+# в склейке строка cards/ не на границе файлов — отказ разреза
+cs = with_cards(files, "js/b.js")
+jl = split.join_files(cs, MP).split("\n")
+k = jl.index('<script src="cards/x.js"></script>')
+moved = jl[:k - 1] + jl[k + 2:k + 5] + jl[k - 1:k + 2] + jl[k + 5:]
+try:
+    split.split_page(moved, MP)
+    ok(False, "cards/ не на границе файлов: SplitError")
+except split.SplitError as e:
+    ok("cards/x.js" in str(e) and "границ" in str(e), "cards/ не на границе файлов: SplitError (%s)" % e)
 
 # ── --join из командной строки: карта нужна, только если есть блок перенесённых функций ──
 SPLIT = os.path.join(ROOT, "tools", "split.py")
@@ -306,15 +373,13 @@ with tmpdir() as tmp:
 
 # ── набор файлов: join → split должен вернуть те же байты ──
 def check_set(d):
-    """Читает набор из каталога d (index.html, css/app.css, js/*.js из тегов), склеивает и режет заново.
-    Возвращает список файлов, совпавших байт в байт; при расхождении — SplitError."""
+    """Читает набор из каталога d (index.html, css/app.css, js/*.js из тегов), склеивает и режет заново
+    (split.roundtrip_errors, метки ?v= в index.html снимаются). Возвращает список файлов; при расхождении — SplitError."""
     fs = split.read_set(d)
     mpx = split.load_map(split.DEFAULT_MAP) if d == ROOT else MPSET
-    joined = split.join_files(fs, mpx)
-    again = split.split_page(joined.split("\n"), mpx)
-    for p in sorted(set(fs) | set(again)):
-        if fs.get(p) != again.get(p):
-            raise split.SplitError("файл %s расходится с повторным разрезом набора" % p)
+    err = split.roundtrip_errors(fs, mpx)
+    if err:
+        raise split.SplitError(err)
     return sorted(fs)
 
 
@@ -329,6 +394,13 @@ with tmpdir() as tmp:
         ok(False, "набор с лишней функцией в конце js/b.js: SplitError")
     except split.SplitError as e:
         ok("после блока перенесённых функций код не добавлять" in str(e), "набор с лишней функцией: SplitError с подсказкой")
+    split._write(tmp, f2)
+    with open(os.path.join(tmp, "index.html"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(f2["index.html"].replace('src="js/b.js"', 'src="js/b.js?v=0123abcd"').replace("app.css", "app.css?v=00ff00ff"))
+    try:
+        ok(check_set(tmp) == sorted(f2), "набор с метками ?v= в index.html: join → split сходится")
+    except split.SplitError as e:
+        ok(False, "набор с метками ?v= в index.html: join → split сходится (%s)" % e)
 
 # ── настоящие страницы: index.html и прототипы (во временном каталоге вне репозитория) ──
 t0 = time.time()
@@ -337,8 +409,11 @@ real_text = open(real, encoding="utf-8", newline="").read() if os.path.exists(re
 if not real_text:
     ok(False, "index.html не найден")
 elif '<script src="js/' in real_text:
-    names = check_set(ROOT)
-    ok(True, "index.html разрезан: набор из %d файлов, join → split даёт те же байты (%s)" % (len(names), ", ".join(names[:3]) + ", …"))
+    try:
+        names = check_set(ROOT)
+        ok(True, "index.html разрезан: набор из %d файлов, join → split даёт те же байты (%s)" % (len(names), ", ".join(names[:3]) + ", …"))
+    except split.SplitError as e:
+        ok(False, "index.html разрезан: join → split (%s)" % e)
 else:
     with tmpdir() as tmp:
         def run_split(sub):

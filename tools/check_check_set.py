@@ -20,6 +20,7 @@ import check_set  # noqa: E402
 import proto  # noqa: E402
 import split  # noqa: E402
 import stamp  # noqa: E402
+import testcopy  # noqa: E402
 
 TMP = os.environ.get("CONSOLEM_TMP") or None
 GIT_ENV = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
@@ -181,20 +182,48 @@ with tmpdir() as d:
     c, out = run(d, "index_09_x.html", outline=True)
     ok(c == 0 and "предупреждение" in out, "прототип без опор карты: предупреждение, код 0")
 
-# ── разрезанная копия настоящего index.html: метки, опоры, join → split ──
+# ── разрезанная копия настоящего index.html (testcopy: цельный режется, разрезанный берётся как есть) ──
+STAMP = lambda d: subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")],
+                                 capture_output=True, text=True)
 with tmpdir() as d:
-    rc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "split.py"), os.path.join(ROOT, "index.html"), "--out", d], capture_output=True, text=True)
-    ok(rc.returncode == 0, "index.html режется во временный каталог (%s)" % rc.stdout.strip())
-    if rc.returncode == 0:
+    try:
+        testcopy.write_set(d)
+        ok(True, "набор index.html во временном каталоге")
+    except (split.SplitError, OSError) as e:
+        ok(False, "набор index.html во временном каталоге (%s)" % e)
+        d = None
+    if d:
         c, out = run(d, roundtrip=True, outline=True)
         ok(c == 1 and "stamp.py" in out, "разрез без меток: отказ по меткам")
-        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+        STAMP(d)
         c, out = run(d, roundtrip=True, outline=True)
         ok(c == 0, "разрез с метками: метки, имена, опоры карты, join → split — код 0 (%s)" % out.strip()[-300:])
+        good = get(d, "index.html")
+        # карточка cards/ между js/queue.js и js/start.js, с меткой: круг сходится
+        q = [ln for ln in good.split("\n") if 'src="js/queue.js' in ln]
+        ok(len(q) == 1, "в наборе есть тег js/queue.js")
+        put(d, "cards/zz-card.js", "function zzCardOnly(){ return 1; }\n")
+        put(d, "index.html", good.replace(q[0] + "\n", q[0] + "\n" + q[0].split("<")[0] + '<script src="cards/zz-card.js"></script>\n', 1))
+        STAMP(d)
+        ok('src="cards/zz-card.js?v=' in get(d, "index.html"), "stamp.py ставит метку на cards/")
+        ok(check_set.roundtrip_errors(os.path.join(d, "index.html")) == [],
+           "cards/ между js/queue.js и js/start.js с меткой: join → split сходится (%s)"
+           % check_set.roundtrip_errors(os.path.join(d, "index.html")))
+        put(d, "index.html", good)
+        os.remove(os.path.join(d, "cards/zz-card.js"))
+        # новый файл js/ без строки в split_map.json — понятное сообщение
+        put(d, "js/zz-nomap.js", "function zzNoMap(){}\n")
+        put(d, "index.html", good.replace(q[0] + "\n", q[0] + "\n" + q[0].split("<")[0] + '<script src="js/zz-nomap.js"></script>\n', 1))
+        STAMP(d)
+        err = check_set.roundtrip_errors(os.path.join(d, "index.html"))
+        ok(len(err) == 1 and "нет строки в tools/split_map.json для js/zz-nomap.js" in err[0],
+           "файл js/ без строки в карте: «нет строки в tools/split_map.json» (%s)" % err)
+        put(d, "index.html", good)
+        os.remove(os.path.join(d, "js/zz-nomap.js"))
         moved = [f for f in sorted(os.listdir(os.path.join(d, "js"))) if split.MOVED_HEAD in get(d, "js/" + f).split("\n")]
         ok(bool(moved), "в разрезе есть файл с блоком перенесённых функций (%s)" % moved)
         put(d, "js/" + moved[-1], get(d, "js/" + moved[-1]) + "\nfunction extraAtEnd(){}\n")
-        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+        STAMP(d)
         c, out = run(d, roundtrip=True, outline=False)
         ok(c == 1 and "join → split" in out, "правка, ломающая join → split: код 1 (%s)" % out.strip()[-200:])
 
