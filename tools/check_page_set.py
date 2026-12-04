@@ -93,9 +93,16 @@ try:
     ok([p for p, _ in page_set.sources(gone)] == ["gone.html", "js/none.js"], "sources: пути от каталога страницы")
 
     tn = page_set.top_names("x.js", "function f(){}\nconst A=1,B=2;\nlet c;\n")
-    ok(tn == [("f", "function", 1), ("A", "const", 2), ("c", "let", 3)], "top_names: f, A, c с видами и строками (%s)" % tn)
+    ok(tn == [("f", "function", 1), ("A", "const", 2), ("B", "const", 2), ("c", "let", 3)], "top_names: f, A, B, c (%s)" % tn)
     tn = page_set.top_names("y.js", "var v=1;\nclass K{\n}\nasync function g(){}\n")
     ok(tn == [("v", "var", 1), ("K", "class", 2), ("g", "function", 4)], "top_names: var, class, async function (%s)" % tn)
+    tn = page_set.top_names("z.js", "const A=1,B=2;let c,d;const {e,f}=o;\nconst g=f(1,2),h=[3,4];\n")
+    ok([n for n, _, _ in tn] == ["A", "B", "c", "d", "e", "f", "g", "h"], "top_names: составные и деструктуризация, без ложных имён из значений (%s)" % tn)
+    ok(all(ln == 1 for n, _, ln in tn[:6]) and tn[6][2] == 2 and tn[7][2] == 2, "top_names: у каждого имени своя строка")
+    tn = page_set.top_names("w.js", "var q=1; var r=2;\nconst [x,y]=z, {a:b,c:{d},k=5,...m}=o;\nlet s=`a,${1}`,t='u,v';\nfunction fn({p,q}){}\nlet after;\n")
+    ok(tn == [("q", "var", 1), ("r", "var", 1), ("x", "const", 2), ("y", "const", 2), ("b", "const", 2), ("d", "const", 2),
+              ("k", "const", 2), ("m", "const", 2), ("s", "let", 3), ("t", "let", 3), ("fn", "function", 4), ("after", "let", 5)],
+       "top_names: два оператора в строке, [x,y], переименование, вложенность, по умолчанию, rest, строки с запятыми (%s)" % tn)
 
     # Цельная страница ветки (если рабочий index.html на месте)
     idx = os.path.join(ROOT, "index.html")

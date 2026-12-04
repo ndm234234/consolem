@@ -80,15 +80,185 @@ def page_text(page):
     return "\n".join(t for _, t in sources(page))
 
 
+IDENT = r"[\w$]+"
+HEAD_RE = re.compile(r"\s*(?:export\s+)?(?:(?:async\s+)?(function)\b\s*\*?\s*(%s)|(class)\s+(%s)|(const|let|var)\b)" % (IDENT, IDENT))
+
+
+def _mask(text):
+    """Копия текста той же длины: строки, шаблоны, комментарии и регулярные выражения заменены
+    пробелами (переводы строк остаются). Остаётся только код, где скобки и запятые настоящие."""
+    out, n, i, depth, stack = list(text), len(text), 0, 0, []
+
+    def blank(a, b):
+        for k in range(a, min(b, n)):
+            if out[k] != "\n":
+                out[k] = " "
+
+    while i < n:
+        m = outline.TOK.search(text, i)
+        if not m:
+            break
+        t, j = m.group(0), m.start()
+        if t == "//":
+            k = text.find("\n", j)
+            k = n if k < 0 else k
+            blank(j, k)
+            i = k
+        elif t == "/*":
+            k = text.find("*/", j + 2)
+            k = n if k < 0 else k + 2
+            blank(j, k)
+            i = k
+        elif t in "'\"":
+            s = outline.STR[t].match(text, j)
+            k = s.end() if s else (text.find("\n", j) if text.find("\n", j) >= 0 else n)
+            blank(j, k)
+            i = k
+        elif t == "`":
+            i = j + 1
+            while i < n:
+                q = outline.TMPL_STOP.search(text, i)
+                if not q:
+                    i = n
+                    break
+                if q.group(0) == "`":
+                    i = q.end()
+                    break
+                if q.group(0) == "\\":
+                    i = q.end() + 1
+                elif q.group(0) == "${":
+                    # код внутри ${…} тоже маскируем: имена объявлений в нём не нужны
+                    d, i = 1, q.end()
+                    while i < n and d:
+                        d += {"{": 1, "}": -1}.get(text[i], 0)
+                        i += 1
+                else:
+                    i = q.end()
+            blank(j, i)
+        elif t == "/":
+            p = j - 1
+            while p >= 0 and text[p] in " \t":
+                p -= 1
+            prev = text[p] if p >= 0 else "\n"
+            w = outline.WORD_END.search(text, max(0, p - 12), p + 1) if p >= 0 else None
+            r = outline.RE_BODY.match(text, j + 1) if (prev in outline.REGEX_PREV or (w and w.group(0) in outline.REGEX_WORDS)) else None
+            if r:
+                blank(j, r.end())
+                i = r.end()
+            else:
+                i = j + 1
+        else:
+            i = j + len(t)
+    return "".join(out)
+
+
+def _split(s, seps):
+    """Куски строки s по знакам из seps на глубине 0: [(начало, конец)]."""
+    parts, d, a = [], 0, 0
+    for k, c in enumerate(s):
+        if c in "{([":
+            d += 1
+        elif c in "})]":
+            d -= 1
+        elif d == 0 and c in seps:
+            parts.append((a, k))
+            a = k + 1
+    parts.append((a, len(s)))
+    return parts
+
+
+def _find0(s, pred):
+    """Первая позиция на глубине 0, где pred(s, k) истинно, или -1."""
+    d = 0
+    for k, c in enumerate(s):
+        if c in "{([":
+            d += 1
+        elif c in "})]":
+            d -= 1
+        elif d == 0 and pred(s, k):
+            return k
+    return -1
+
+
+def _pattern_names(s, base):
+    """Имена в шаблоне объявления s (имя, {…}, […]): [(имя, смещение)]. «{a:b}» даёт b,
+    значения по умолчанию и «...rest» учтены."""
+    lead = len(s) - len(s.lstrip())
+    t = s.strip()
+    base += lead
+    if not t:
+        return []
+    if t[0] in "{[" and t[-1] in "}]":
+        inner, out = t[1:-1], []
+        for a, b in _split(inner, ","):
+            item = inner[a:b]
+            if t[0] == "{":
+                c = _find0(item, lambda x, k: x[k] == ":")
+                if c >= 0:
+                    a, item = a + c + 1, item[c + 1:]
+            eq = _find0(item, lambda x, k: x[k] == "=" and x[k + 1:k + 2] not in ("=", ">"))
+            if eq >= 0:
+                item = item[:eq]
+            ls = len(item) - len(item.lstrip())
+            if item.lstrip().startswith("..."):
+                a, item = a + ls + 3, item.lstrip()[3:]
+            out += _pattern_names(item, base + 1 + a)
+        return out
+    m = re.match(IDENT, t)
+    return [(m.group(0), base)] if m else []
+
+
 def top_names(path, text):
-    """(имя, вид, строка с 1) единиц верхнего уровня: function, const, let, var, class."""
+    """(имя, вид, строка с 1) всех имён верхнего уровня: function, const, let, var, class.
+    Составные объявления («const a=1,b=2», «let c,d»), деструктуризация («const {e,f}=o»,
+    «{a:b}» даёт b) и несколько операторов в одной строке дают каждое имя со своей строкой."""
     mp = outline.Map(path, text.replace("\r\n", "\n").split("\n"))
     out = []
-    for a, _, name in mp.units:
-        if not name:
-            continue
-        m = KIND_RE.match(mp.lines[a - 1].strip())
-        out.append((name, m.group(1) if m else "", a))
+    for a, b, _ in mp.units:  # имя единицы у карты одно (и нет у «const {a}=o») — разбираем объявление сами
+        raw = "\n".join(mp.lines[a - 1:b])
+        code = _mask(raw)
+        # операторы на глубине 0: по «;» и после закрывающей «}» функции или класса
+        st = 0
+        while st < len(code):
+            m = HEAD_RE.match(code, st)
+            end = None
+            if m and m.group(5):
+                # объявление переменных: до «;» на глубине 0
+                parts = _split(code[st:], ";")
+                end = st + parts[0][1]
+                body0 = m.end()
+                for x, y in _split(code[body0:end], ","):
+                    decl = code[body0 + x:body0 + y]
+                    eq = _find0(decl, lambda s, k: s[k] == "=" and s[k + 1:k + 2] not in ("=", ">") and s[k - 1:k] not in ("!", "<", ">", "="))
+                    pat = decl if eq < 0 else decl[:eq]
+                    for nm, off in _pattern_names(pat, body0 + x):
+                        out.append((nm, m.group(5), a + code.count("\n", 0, off)))
+            elif m:
+                kind, nm = ("function", m.group(2)) if m.group(1) else ("class", m.group(4))
+                out.append((nm, kind, a + code.count("\n", 0, m.start(2) if m.group(1) else m.start(4))))
+                k = m.end()
+                if m.group(1):  # параметры «(…{a}…)» пропускаем
+                    k = code.find("(", k)
+                    d = 0
+                    while 0 <= k < len(code):
+                        d += {"(": 1, ")": -1}.get(code[k], 0)
+                        k += 1
+                        if d == 0:
+                            break
+                k = code.find("{", k) if k >= 0 else -1
+                d = 0
+                end = len(code)
+                while k >= 0 and k < len(code):
+                    d += {"{": 1, "}": -1}.get(code[k], 0)
+                    k += 1
+                    if d == 0:
+                        end = k
+                        break
+            else:
+                end = st + _split(code[st:], ";")[0][1]
+            st = end + 1
+            while st < len(code) and code[st] in " \t;\n":
+                st += 1
     return out
 
 
