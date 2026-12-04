@@ -21,6 +21,7 @@
                                                          снимок другого макета (файл или «коммит:путь»)
 """
 import argparse
+import contextlib
 import html
 import json
 import os
@@ -84,10 +85,48 @@ def read_source(source):
         return f.read()
 
 
+# Каталоги страницы, которые нужны ей для загрузки: код, общие файлы API и ресурсы
+PAGE_DIRS = re.compile(r"^(?:api|assets|js|css|cards|proto-\d+)$")
+
+
+def with_base(page, base_dir):
+    """Страница с <base>, чтобы относительные пути (js/, api/, assets/) шли в base_dir."""
+    return page.replace("<head>", '<head><base href="file://%s/">' % base_dir, 1)
+
+
+@contextlib.contextmanager
+def page_source(source):
+    """(текст страницы, каталог её файлов). «ФАЙЛ» — рабочая копия, каталог — корень репозитория.
+    «КОММИТ:ФАЙЛ» из истории — страница и её каталоги (js/, css/, api/ …) разворачиваются из git archive
+    во временный каталог: старая страница грузит свой код, а не нынешний js/ рабочей копии. Каталог
+    убирается на выходе."""
+    if not (":" in source and not os.path.exists(os.path.join(ROOT, source))):
+        yield read_source(source), ROOT
+        return
+    commit, path = source.split(":", 1)
+    top = subprocess.run(["git", "ls-tree", "--name-only", commit], cwd=ROOT, capture_output=True, encoding="utf-8",
+                         check=True).stdout.split("\n")
+    paths = [path] + [x for x in top if PAGE_DIRS.match(x)]
+    tmp = tempfile.mkdtemp(prefix="consolem-page-")
+    try:
+        arc = subprocess.Popen(["git", "archive", commit, "--", *paths], cwd=ROOT, stdout=subprocess.PIPE)
+        subprocess.run(["tar", "-x", "-C", tmp], stdin=arc.stdout, check=True)
+        arc.stdout.close()
+        if arc.wait():
+            raise RuntimeError("git archive %s: код выхода %d" % (commit, arc.returncode))
+        with open(os.path.join(tmp, path), encoding="utf-8") as f:
+            yield f.read(), tmp
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def snapshot(source=BASELINE):
-    page = read_source(source)
-    base = '<base href="file://%s/">' % ROOT
-    page = page.replace("<head>", "<head>" + base + FREEZE, 1)
+    with page_source(source) as (page, base_dir):
+        return _snapshot(page, base_dir)
+
+
+def _snapshot(page, base_dir):
+    page = with_base(page, base_dir).replace("<head>", "<head>" + FREEZE, 1)
     page = page.replace("</body>", DUMP + "</body>", 1)
     tmp = tempfile.mkdtemp(prefix="consolem-fixture-")
     try:

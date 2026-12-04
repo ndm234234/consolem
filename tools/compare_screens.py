@@ -140,9 +140,13 @@ ready.then(async()=>{
 
 
 def capture(page_name, ids, settle=False):
-    page = extract_fixture.read_source(page_name)
+    with extract_fixture.page_source(page_name) as (page, base_dir):
+        return _capture(page_name, page, base_dir, ids, settle)
+
+
+def _capture(page_name, page, base_dir, ids, settle):
     run = RUN.replace("__IDS__", json.dumps(ids)).replace("__SCREENS__", json.dumps(SCREENS)).replace("__SETTLE__", "true" if settle else "false")
-    page = page.replace("<head>", '<head><base href="file://%s/">' % ROOT + extract_fixture.FREEZE + RANDOM, 1)
+    page = extract_fixture.with_base(page, base_dir).replace("<head>", "<head>" + extract_fixture.FREEZE + RANDOM, 1)
     page = page.replace("</body>", run + "</body>", 1)
     tmp = tempfile.mkdtemp(prefix="consolem-screens-")
     try:
