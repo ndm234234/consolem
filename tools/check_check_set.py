@@ -17,6 +17,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import check_set  # noqa: E402
+import proto  # noqa: E402
 import split  # noqa: E402
 import stamp  # noqa: E402
 
@@ -154,8 +155,8 @@ with tmpdir() as d:
     put(d, "proto-5/js/a.js", A + "// прототип\n")
     c, out = run(d, "index_05_test.html")
     ok(c == 0, "прототип без меток, теги = теги index.html с заменой на proto-5/…: код 0 (%s)" % out.strip())
-    exp = check_set.expected_proto_tags(PROTO, HTML)
-    ok(exp == [("css", "css/app.css"), ("js", "proto-5/js/a.js"), ("js", "js/b.js")], "expected_proto_tags: замена только у файла, который есть в прототипе (%s)" % exp)
+    exp = proto.expected_tags(PROTO, HTML)
+    ok(exp == [("css", "css/app.css"), ("js", "proto-5/js/a.js"), ("js", "js/b.js")], "proto.expected_tags: замена только у файла, который есть в прототипе (%s)" % exp)
     put(d, "index_05_test.html", PROTO.replace('<script src="js/b.js"></script>\n', ""))
     c, out = run(d, "index_05_test.html")
     ok(c == 1 and "js/b.js" in out and "proto.py sync 5" in out, "прототип без тега из index.html: код 1, имя тега и подсказка proto.py sync")

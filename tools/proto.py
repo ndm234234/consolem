@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Прототип нового вида: страница index_NN_<тема>.html и каталог proto-NN/ с копиями только тех
+файлов набора, которые прототип меняет (docs/split-plan.md, раздел 7). Страница подключает их вместо
+общих: proto-NN/js/x.js вместо js/x.js. Меток ?v= у прототипа нет.
+
+  python3 tools/proto.py new NN тема [ФАЙЛ…]   страница из index.html; теги ФАЙЛов → proto-NN/ФАЙЛ,
+                                               файлы скопированы; без ФАЙЛов — копия набора целиком
+  python3 tools/proto.py sync NN               теги страницы прототипа = теги index.html с заменами:
+                                               добавить появившиеся, убрать исчезнувшие общие
+  python3 tools/proto.py promote-diff NN БАЗА  diff каждого файла proto-NN/x от коммита БАЗА (копия)
+                                               с путём x — для git apply --3way в основной набор
+
+Коммит копии «до правок» делает сессия, как раньше. Код выхода 1 — отказ.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import page_set  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOPIC_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+PAGE_RE = re.compile(r"^index_(\d+)(?:_.*)?\.html$")
+GIT_ENV = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
+# путь кода в теге (с меткой ?v= или без): группа 2 — путь
+ATTR_RE = re.compile(r"""(\b(?:src|href)\s*=\s*["'])(%s)(?:\?[^"']*)?(["'])""" % page_set.CODE_PATH, re.I)
+
+
+class ProtoError(Exception):
+    pass
+
+
+def proto_dir(n):
+    return "proto-%d" % n
+
+
+def expected_tags(proto_html, main_html):
+    """Теги прототипа, какими им быть: теги index.html, где путь P заменён на proto-NN/P, если такой файл
+    есть в тегах прототипа. NN — по самим тегам прототипа (первый proto-<число>/)."""
+    have = [p for _, p in page_set.code_tags(proto_html)]
+    out = []
+    for kind, path in page_set.code_tags(main_html):
+        alt = next((p for p in have if re.fullmatch(r"proto-\d+/" + re.escape(path), p)), None)
+        out.append((kind, alt or path))
+    return out
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            return f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise ProtoError("не прочитать %s: %s" % (os.path.relpath(path, ROOT), e))
+
+
+def _write(path, text):
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+
+
+def _number(s):
+    if not s.isdigit() or int(s) == 0:
+        raise ProtoError("номер прототипа — целое число больше 0, а не «%s»" % s)
+    return int(s)
+
+
+def _pages(root, n):
+    return sorted(f for f in os.listdir(root) if PAGE_RE.match(f) and int(PAGE_RE.match(f).group(1)) == n)
+
+
+def _code_lines(html):
+    """{путь: номер строки} тегов кода; тег кода — один на строке (так их пишет split.py)."""
+    out = {}
+    for i, ln in enumerate(html.split("\n")):
+        tags = page_set.code_tags(ln)
+        if len(tags) > 1:
+            raise ProtoError("в строке %d два тега кода: proto.py правит теги построчно — разнеси их" % (i + 1))
+        if tags:
+            out[tags[0][1]] = i
+    return out
+
+
+def _unstamp(line, sub=None):
+    """Строка тега без метки ?v=; sub — новый путь вместо прежнего."""
+    return ATTR_RE.sub(lambda m: m.group(1) + (sub or m.group(2)) + m.group(3), line)
+
+
+def new(root, n, topic, files):
+    if not TOPIC_RE.match(topic):
+        raise ProtoError("тема — латиницей, строчными, через дефис (например filtry-nad-derevom), а не «%s»" % topic)
+    busy = _pages(root, n)
+    if busy or os.path.exists(os.path.join(root, proto_dir(n))):
+        raise ProtoError("номер %d занят: %s — возьми следующий" % (n, ", ".join(busy) or proto_dir(n) + "/"))
+    main = _read(os.path.join(root, "index.html"))
+    tags = [p for _, p in page_set.code_tags(main)]
+    if not tags:
+        raise ProtoError("index.html цельный (тегов кода нет): прототип нового вида делают из разрезанного набора")
+    files = [re.sub(r"^\./", "", f.replace("\\", "/")) for f in files]
+    bad = [f for f in files if f not in tags]
+    if bad:
+        raise ProtoError("файла нет в наборе index.html: %s (набор: теги js/, css/, cards/ страницы)" % ", ".join(bad))
+    take = set(files or tags)
+    for p in tags:
+        if not os.path.isfile(os.path.join(root, p)):
+            raise ProtoError("тег index.html указывает на файл %s, а его нет" % p)
+    d = proto_dir(n)
+
+    def line(ln):
+        t = page_set.code_tags(ln)
+        if not t:
+            return ln
+        return _unstamp(ln, d + "/" + t[0][1] if t[0][1] in take else None)
+
+    _code_lines(main)  # проверка: один тег на строке
+    page = "index_%02d_%s.html" % (n, topic)
+    for p in sorted(take):
+        dst = os.path.join(root, d, p)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(os.path.join(root, p), dst)
+    _write(os.path.join(root, page), "\n".join(line(ln) for ln in main.split("\n")))
+    print("создано: %s и %s/ (%s)" % (page, d, ", ".join(sorted(take))))
+    print("дальше: строка в protos.html, коммит «Прототип %d: копия index.html» до правок" % n)
+    return page
+
+
+def _proto_page(root, n):
+    pages = _pages(root, n)
+    if not pages:
+        raise ProtoError("прототипа %d нет: нет страницы index_%02d_<тема>.html" % (n, n))
+    if len(pages) > 1:
+        raise ProtoError("у номера %d несколько страниц: %s" % (n, ", ".join(pages)))
+    return pages[0]
+
+
+def sync(root, n):
+    page = _proto_page(root, n)
+    html = _read(os.path.join(root, page))
+    main = _read(os.path.join(root, "index.html"))
+    if not page_set.code_tags(html):
+        raise ProtoError("%s цельный (тегов кода нет): sync — только для прототипа нового вида" % page)
+    want = expected_tags(html, main)
+    want_paths = [p for _, p in want]
+    main_lines, mtext = _code_lines(main), main.split("\n")
+    lines = html.split("\n")
+    added, removed, kept = [], [], []
+    # убрать общие теги, которых больше нет в index.html; свои proto-NN/ не трогаем
+    for p, i in sorted(_code_lines(html).items(), key=lambda x: -x[1]):
+        if p not in want_paths:
+            if re.match(r"proto-\d+/", p):
+                kept.append(p)
+            else:
+                del lines[i]
+                removed.append(p)
+    # добавить теги index.html, которых нет у прототипа: после предыдущего тега по порядку
+    for k, (_, p) in enumerate(want):
+        have = _code_lines("\n".join(lines))
+        if p in have:
+            continue
+        prev = next((have[q] for _, q in reversed(want[:k]) if q in have), None)
+        nxt = next((have[q] for _, q in want[k + 1:] if q in have), None)
+        at = prev + 1 if prev is not None else nxt
+        if at is None:
+            raise ProtoError("у %s не осталось тегов кода: не к чему приставить %s" % (page, p))
+        lines.insert(at, _unstamp(mtext[main_lines[p]]))
+        added.append(p)
+    text = "\n".join(lines)
+    if text != html:
+        _write(os.path.join(root, page), text)
+    for p in added:
+        print("добавлен тег %s" % p)
+    for p in removed:
+        print("убран тег %s (его нет в index.html)" % p)
+    got = page_set.code_tags(text)
+    if kept:
+        print("тег %s оставлен: файл прототипа, а в index.html такого файла нет — реши сам" % ", ".join(kept))
+    if [x for x in got if x[1] not in kept] != want:
+        print("порядок тегов %s не совпадает с index.html — поправь руками" % page)
+        return 1
+    if not added and not removed:
+        print("%s: теги уже как у index.html" % page)
+    return 0
+
+
+def promote_diff(root, n, base):
+    d = proto_dir(n)
+    if not os.path.isdir(os.path.join(root, d)):
+        raise ProtoError("каталога %s/ нет: у прототипа %d нет своих файлов" % (d, n))
+    r = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "-q", base + "^{commit}"], capture_output=True,
+                       text=True, env=GIT_ENV)
+    if r.returncode:
+        raise ProtoError("коммита %s нет: БАЗА — коммит копии «Прототип %d: копия …»" % (base, n))
+    # --relative срезает приставку proto-NN/: в патче путь x, как в основном наборе
+    r = subprocess.run(["git", "-C", root, "diff", "--no-color", "--full-index", "--no-renames", "--relative=%s/" % d,
+                        base, "--", d + "/"], capture_output=True, text=True, env=GIT_ENV)
+    if r.returncode:
+        raise ProtoError("git diff: %s" % r.stderr.strip())
+    sys.stdout.write(r.stdout)
+    if not r.stdout:
+        print("%s/: правок от %s нет" % (d, base), file=sys.stderr)
+    return 0
+
+
+def main(argv, root=ROOT):
+    try:
+        if len(argv) >= 3 and argv[0] == "new":
+            new(root, _number(argv[1]), argv[2], argv[3:])
+            return 0
+        if len(argv) == 2 and argv[0] == "sync":
+            return sync(root, _number(argv[1]))
+        if len(argv) == 3 and argv[0] == "promote-diff":
+            return promote_diff(root, _number(argv[1]), argv[2])
+    except ProtoError as e:
+        print("Ошибка: %s" % e)
+        return 1
+    print(__doc__.strip())
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -9,6 +9,7 @@
     (чинит python3 tools/proto.py sync NN); цельный прототип пропускается;
   — опоры карты кода (tools/outline.py --check): у index.html отказ, у прототипа предупреждение;
   — разрезанный index.html: склейка --join и разрез обратно должны дать те же байты (tools/split.py);
+    у прототипа нового вида круг не проверяется (--join собирает только набор js/ основного вида);
   — независимость карточек cards/ (tools/check_cards.py: правила 1, 2, 3, 5), у разрезанной страницы.
 
   python3 tools/check_set.py [СТРАНИЦА]    по умолчанию index.html
@@ -22,22 +23,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_cards  # noqa: E402
 import page_set  # noqa: E402
+import proto  # noqa: E402
 import split  # noqa: E402
 import stamp  # noqa: E402
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 PROTO_RE = re.compile(r"^index_(\d+)(?:_.*)?\.html$")
-
-
-def expected_proto_tags(proto_html, main_html):
-    """Теги прототипа, какими им быть: теги index.html, где путь P заменён на proto-NN/P, если такой файл
-    есть в тегах прототипа. NN — по самим тегам прототипа (первый proto-<число>/)."""
-    have = [p for _, p in page_set.code_tags(proto_html)]
-    out = []
-    for kind, path in page_set.code_tags(main_html):
-        alt = next((p for p in have if re.fullmatch(r"proto-\d+/" + re.escape(path), p)), None)
-        out.append((kind, alt or path))
-    return out
 
 
 def stamp_errors(page):
@@ -77,7 +68,7 @@ def proto_errors(page):
     if not m or not page_set.code_tags(html):
         return []  # не прототип или цельный: проверять нечего
     main_page = os.path.join(os.path.dirname(os.path.abspath(page)), "index.html")
-    want = expected_proto_tags(html, page_set._read(main_page))
+    want = proto.expected_tags(html, page_set._read(main_page))
     got = page_set.code_tags(html)
     if got == want:
         return []
@@ -144,6 +135,10 @@ def main(page, roundtrip=True, outline=True, cards=None):
             bad = bad or int(fatal)
         if roundtrip and split_page and stamp.is_main(page):
             refuse(roundtrip_errors(page))
+        elif roundtrip and split_page:
+            # split.py --join собирает только набор js/ основного вида: тег proto-NN/ или cards/ в группе
+            # <script src> — отказ склейки. Круг проверяют на index.html, прототип его не повторяет.
+            print("join → split: только у index.html — у прототипа нового вида не проверяется")
     except page_set.PageSetError as e:
         print("Ошибка: %s" % e)
         return 1
