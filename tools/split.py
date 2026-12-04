@@ -332,7 +332,7 @@ def _write(out, files):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _read_set(d):
+def read_set(d):
     def rd(p):
         with open(os.path.join(d, p), encoding="utf-8", newline="") as f:
             return f.read()
@@ -356,7 +356,7 @@ def main(argv):
     a = ap.parse_args(argv)
     try:
         if a.join:
-            files = _read_set(a.join)
+            files = read_set(a.join)
             has_moved = any(MOVED_HEAD in f.split("\n") for f in files.values())
             if has_moved and not os.path.exists(a.map):
                 raise SplitError("в наборе есть блок перенесённых функций, а карты %s нет: склейке нужны before" % a.map)

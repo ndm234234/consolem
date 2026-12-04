@@ -57,10 +57,13 @@ def name_errors(page):
         for name, kind, line in page_set.top_names(path, text):
             prev = seen.get(name)
             if prev and prev[0] != path:
-                if kind == "function" and prev[1] == "function":
-                    out.append("function %s объявлена в %s:%d и в %s:%d — побеждает последняя, молча" % (name, prev[0], prev[2], path, line))
+                where = "в %s:%d и в %s:%d" % (prev[0], prev[2], path, line)
+                if "function" in (kind, prev[1]) and "var" in (kind, prev[1]) or kind == prev[1] == "function":
+                    out.append("function %s объявлена %s — побеждает последняя, молча" % (name, where))
+                elif kind == prev[1] == "var":
+                    pass  # у классических скриптов повторный var законен
                 else:
-                    out.append("%s %s объявлено в %s:%d и в %s:%d — SyntaxError при загрузке" % (kind, name, prev[0], prev[2], path, line))
+                    out.append("%s %s объявлено %s — SyntaxError при загрузке" % (kind if kind != "var" else prev[1], name, where))
             else:
                 seen.setdefault(name, (path, kind, line))
     return out
@@ -68,13 +71,11 @@ def name_errors(page):
 
 def proto_errors(page):
     m = PROTO_RE.match(os.path.basename(page))
-    with open(page, encoding="utf-8") as f:
-        html = f.read()
+    html = page_set._read(page)
     if not m or not page_set.code_tags(html):
         return []  # не прототип или цельный: проверять нечего
     main_page = os.path.join(os.path.dirname(os.path.abspath(page)), "index.html")
-    with open(main_page, encoding="utf-8") as f:
-        want = expected_proto_tags(html, f.read())
+    want = expected_proto_tags(html, page_set._read(main_page))
     got = page_set.code_tags(html)
     if got == want:
         return []
@@ -100,7 +101,7 @@ def roundtrip_errors(page):
     """Разрезанный index.html: --join и разрез обратно дают те же байты (как check_split.py)."""
     d = os.path.dirname(os.path.abspath(page))
     try:
-        files = split._read_set(d)
+        files = split.read_set(d)
         mp = split.load_map(split.DEFAULT_MAP) if os.path.exists(split.DEFAULT_MAP) else None
         joined = split.join_files(files, mp)
         again = split.split_page(joined.split("\n"), mp)

@@ -111,6 +111,40 @@ with tmpdir() as d:
     c, out = run(d)
     ok(c == 0, "один файл, поставленный в теги дважды, повтором имён не считается (%s)" % out.strip())
 
+# ── var / function / const: правила классических скриптов ──
+def dup(decl_a, decl_b):
+    with tmpdir() as d:
+        make(d, a="%s\n" % decl_a, b="%s\n" % decl_b)
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+        return run(d)
+
+
+c, out = dup("var x = 1;", "var x = 2;")
+ok(c == 0, "var x в двух файлах: не отказ (%s)" % out.strip())
+c, out = dup("var x = 1;", "const x = 2;")
+ok(c == 1 and "SyntaxError" in out, "var + const: SyntaxError при загрузке")
+c, out = dup("let x = 1;", "let x = 2;")
+ok(c == 1 and "SyntaxError" in out, "let + let: SyntaxError при загрузке")
+c, out = dup("class K {}", "var K = 2;")
+ok(c == 1 and "SyntaxError" in out, "class + var: SyntaxError при загрузке")
+c, out = dup("function f(){}", "function f(){}")
+ok(c == 1 and "побеждает последняя" in out and "SyntaxError" not in out, "function + function: побеждает последняя")
+c, out = dup("var f = 1;", "function f(){}")
+ok(c == 1 and "побеждает последняя" in out and "SyntaxError" not in out, "var + function: побеждает последняя")
+c, out = dup("function f(){}", "var f = 1;")
+ok(c == 1 and "побеждает последняя" in out, "function + var: побеждает последняя")
+
+# ── нет файлов: сообщение и код 1 без трассировки ──
+with tmpdir() as d:
+    make(d)
+    put(d, "index_07_x.html", HTML.replace("js/a.js", "proto-7/js/a.js"))
+    os.remove(os.path.join(d, "index.html"))
+    put(d, "proto-7/js/a.js", A)
+    c, out = run(d, "index_07_x.html")
+    ok(c == 1 and "Ошибка" in out, "прототип без index.html: «Ошибка», код 1 (%s)" % out.strip())
+    rc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stamp.py"), os.path.join(d, "index.html")], capture_output=True, text=True)
+    ok(rc.returncode == 1 and "Ошибка" in rc.stdout and "Traceback" not in rc.stderr, "stamp.py: страницы нет — «Ошибка», код 1 без трассировки")
+
 # ── прототип нового вида ──
 PROTO = HTML.replace("js/a.js", "proto-5/js/a.js")
 with tmpdir() as d:

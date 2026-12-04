@@ -308,7 +308,7 @@ with tmpdir() as tmp:
 def check_set(d):
     """Читает набор из каталога d (index.html, css/app.css, js/*.js из тегов), склеивает и режет заново.
     Возвращает список файлов, совпавших байт в байт; при расхождении — SplitError."""
-    fs = split._read_set(d)
+    fs = split.read_set(d)
     mpx = split.load_map(split.DEFAULT_MAP) if d == ROOT else MPSET
     joined = split.join_files(fs, mpx)
     again = split.split_page(joined.split("\n"), mpx)

@@ -33,8 +33,11 @@ def file_hash(path):
 
 def stamped(page):
     """(новый текст страницы, [(путь, было, стало)]) — было None, если метки не было."""
-    with open(page, encoding="utf-8", newline="") as f:
-        html = f.read()
+    try:
+        with open(page, encoding="utf-8", newline="") as f:
+            html = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise page_set.PageSetError("не прочитать %s: %s" % (page, e))
     base = os.path.dirname(os.path.abspath(page))
     comments = [m.span() for m in page_set.COMMENT_RE.finditer(html)]
     changes = []
