@@ -21,6 +21,8 @@ import outline  # noqa: E402
 DEFAULT_MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "split_map.json")
 BIG_SCRIPT = 1000  # строк: больший встроенный скрипт режется, меньшие остаются в HTML
 GUARD = 'if(document.getElementById("learnRefused"))throw new Error("Учебный режим: показ не запущен");'
+MOVED_HEAD = "// ── Нужны при загрузке этого файла: перенесены при разрезе (tools/split_map.json) ──"
+FUNC_RE = r"^(?:async\s+)?function\s*\*?\s*%s\s*\("
 LINK_RE = re.compile(r'^(\s*)<link rel="stylesheet" href="(css/[^"?]+)(?:\?v=[0-9a-fA-F]+)?">$')
 SCRIPT_RE = re.compile(r'^(\s*)<script src="(js/[^"?]+)(?:\?v=[0-9a-fA-F]+)?"></script>$')
 
@@ -64,6 +66,62 @@ def _regions(lines):
     return css[0], big[0]
 
 
+def _is_comment(s):
+    s = s.strip()
+    return bool(s) and s.startswith(("//", "/*", "*"))
+
+
+def _lead(lines, start, stop_at_header):
+    """Первая строка блока единицы, начатой в строке start (с 1): комментарии подряд сразу над ней."""
+    i = start
+    while i > 1 and _is_comment(lines[i - 2]) and not (stop_at_header and outline.section_of(lines[i - 2])):
+        i -= 1
+    return i
+
+
+def _units(lines, a, b, path="page.html"):
+    return [u for u in outline.Map(path, lines).units if a <= u[0] <= b]
+
+
+def _extract_moves(lines, ja, jb, mp):
+    """Убирает из большого скрипта блоки функций из mp["move"].
+    Возвращает (строки без блоков, jb после удаления, {файл: [строки блоков в порядке карты]})."""
+    moves = mp.get("move", [])
+    if not moves:
+        return lines, jb, {}
+    files = {e["file"] for e in mp["js"]}
+    units = _units(lines, ja, jb)
+    removed, blocks = set(), {}
+    for m in moves:
+        name, to, before = m["name"], m["to"], m["before"]
+        if to not in files:
+            raise SplitError("перенос функции «%s»: файла %s нет в карте" % (name, to))
+        us = [u for u in units if u[2] == name]
+        if len(us) != 1:
+            raise SplitError("перенос функции «%s»: единица с таким именем найдена %d раз(а), нужна одна" % (name, len(us)))
+        u = us[0]
+        if not re.match(FUNC_RE % re.escape(name), lines[u[0] - 1].strip()):
+            raise SplitError("перенос «%s»: это не объявление function (строка %d: %r); переносятся только функции, "
+                             "у const и let подъёма нет" % (name, u[0], lines[u[0] - 1].strip()))
+        a = _lead(lines, u[0], True)
+        if a > 1 and outline.section_of(lines[a - 2]):
+            raise SplitError("перенос функции «%s»: заголовок раздела стоит прямо над её комментариями, "
+                             "блок не отделить от границы файла" % name)
+        bs = [x for x in units if x[2] == before]
+        if len(bs) != 1:
+            raise SplitError("перенос функции «%s»: единица «%s» (before) найдена %d раз(а), нужна одна" % (name, before, len(bs)))
+        if _lead(lines, bs[0][0], False) != u[1] + 1:
+            raise SplitError("перенос функции «%s»: сразу после неё (строка %d) начинается не единица «%s»; "
+                             "укажите в before ту единицу, что идёт следом" % (name, u[1] + 1, before))
+        rng = set(range(a, u[1] + 1))
+        if rng & removed:
+            raise SplitError("перенос функции «%s»: блок пересекается с другим переносом" % name)
+        removed |= rng
+        blocks.setdefault(to, []).append(lines[a - 1 : u[1]])
+    rest = [l for i, l in enumerate(lines) if i + 1 not in removed]
+    return rest, jb - len(removed), {to: [l for b in bl for l in b] for to, bl in blocks.items()}
+
+
 def split_page(lines, mp):
     (ca, cb), (ja, jb) = _regions(lines)
     ci = _tag(lines, ca - 1, "<style>", "CSS")
@@ -72,6 +130,9 @@ def split_page(lines, mp):
     _tag(lines, jb + 1, "</script>", "скрипт")
     if not (cb < ja - 1):
         raise SplitError("блок <style> должен стоять раньше большого скрипта")
+
+    orig = "\n".join(lines)
+    lines, jb, tails = _extract_moves(lines, ja, jb, mp)
 
     # начала файлов — строки заголовков (номера с 1)
     starts = []
@@ -92,7 +153,8 @@ def split_page(lines, mp):
     ends = starts[1:] + [jb + 1]
     for k, (e, a, b) in enumerate(zip(mp["js"], starts, ends)):
         part = lines[a - 1 : b - 1]
-        files[e["file"]] = "\n".join(([GUARD] if k else []) + part) + "\n"
+        tail = [MOVED_HEAD] + tails[e["file"]] if e["file"] in tails else []
+        files[e["file"]] = "\n".join(([GUARD] if k else []) + part + tail) + "\n"
     files[mp["css"]] = "\n".join(lines[ca - 1 : cb]) + "\n"
     link = '%s<link rel="stylesheet" href="%s">' % (ci, mp["css"])
     tags = ['%s<script src="%s"></script>' % (ji, e["file"]) for e in mp["js"]]
@@ -100,7 +162,6 @@ def split_page(lines, mp):
     # lines[cb + 1 : ja - 2]: от строки после «</style>» до строки перед «<script>» (индексы с нуля)
 
     back = join_files(files, mp)
-    orig = "\n".join(lines)
     if back != orig:
         a, b = back.split("\n"), orig.split("\n")
         n = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
@@ -121,9 +182,57 @@ def _content(text, path):
     return text[:-1].split("\n")
 
 
+def _take_tail(part, path, names):
+    """Отделяет от файла блок перенесённых функций: (строки файла без блока, {имя: строки блока})."""
+    idx = [i for i, l in enumerate(part) if l == MOVED_HEAD]
+    if not names:
+        if idx:
+            raise SplitError("в %s есть блок перенесённых функций, а в карте переносов в этот файл нет" % path)
+        return part, {}
+    if len(idx) != 1:
+        raise SplitError("в %s заголовок блока перенесённых функций встречается %d раз(а), нужен один" % (path, len(idx)))
+    tail, part = part[idx[0] + 1 :], part[: idx[0]]
+    pg = ["<script>"] + tail + ["</script>"]
+    us = _units(pg, 1, len(pg))
+    got = {}
+    order = []
+    for u in us:
+        blk = pg[_lead(pg, u[0], False) - 1 : u[1]]
+        if u[2] in got:
+            raise SplitError("в блоке перенесённых функций %s имя «%s» встречается дважды" % (path, u[2]))
+        got[u[2]] = blk
+        order.append(blk)
+    if [l for b in order for l in b] != tail:
+        raise SplitError("блок перенесённых функций в %s не разбирается на функции подряд" % path)
+    if set(got) != set(names):
+        raise SplitError("в блоке перенесённых функций %s: найдено %s, в карте %s" % (path, sorted(got), sorted(names)))
+    return part, got
+
+
+def _put_back(body, moves, blocks):
+    """Возвращает блоки на место: каждый — перед блоком единицы before (с её комментариями сверху)."""
+    pending = list(moves)
+    while pending:
+        pg = ["<script>"] + body + ["</script>"]
+        units = _units(pg, 1, len(pg))
+        for m in pending:
+            bs = [u for u in units if u[2] == m["before"]]
+            if len(bs) > 1:
+                raise SplitError("склейка функции «%s»: единица «%s» (before) найдена %d раз(а)" % (m["name"], m["before"], len(bs)))
+            if bs:
+                k = _lead(pg, bs[0][0], False) - 2  # индекс в body
+                body[k:k] = blocks[m["name"]]
+                pending.remove(m)
+                break
+        else:
+            raise SplitError("склейка: не нашлась единица before для функций %s" % ", ".join("«%s»" % m["name"] for m in pending))
+    return body
+
+
 def join_files(files, mp=None):
+    moves = (mp or {}).get("move", [])
     html = _get(files, "index.html", "склейка").split("\n")
-    out, i = [], 0
+    out, i, first = [], 0, True
     while i < len(html):
         m = LINK_RE.match(html[i])
         if m:
@@ -132,14 +241,20 @@ def join_files(files, mp=None):
             continue
         m = SCRIPT_RE.match(html[i])
         if m:
-            ind, body = m.group(1), []
+            ind, body, blocks = m.group(1), [], {}
             while i < len(html) and SCRIPT_RE.match(html[i]):
                 p = SCRIPT_RE.match(html[i]).group(2)
                 part = _content(_get(files, p, "скрипт"), p)
-                if part and part[0] == GUARD:
+                if not first:
+                    if not part or part[0] != GUARD:
+                        raise SplitError("файл %s (не первый) должен начинаться строкой-проверкой учебного режима" % p)
                     part = part[1:]
+                first = False
+                part, got = _take_tail(part, p, [mv["name"] for mv in moves if mv["to"] == p])
+                blocks.update(got)
                 body += part
                 i += 1
+            body = _put_back(body, [mv for mv in moves if mv["name"] in blocks], blocks)
             out += [ind + "<script>"] + body + [ind + "</script>"]
             continue
         out.append(html[i])
@@ -179,7 +294,7 @@ def main(argv):
     a = ap.parse_args(argv)
     try:
         if a.join:
-            text = join_files(_read_set(a.join))
+            text = join_files(_read_set(a.join), load_map(a.map))
             with open(a.out, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
             print("склеено: %s" % a.out)
