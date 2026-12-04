@@ -15,7 +15,12 @@
                                                 макета ушёл от соглашений, на которые опирается
                                                 карта. Его запускает tools/check_ui.py.
 
-ФАЙЛ — index.html по умолчанию; можно index_NN_*.html, .js или .mjs. Слова ищутся
+ФАЙЛ — index.html по умолчанию; можно index_NN_*.html, .js или .mjs.
+Страница, разрезанная на файлы (теги <script src="js/…"> и <link href="css/…">, см. tools/page_set.py),
+читается как один набор: HTML, потом файлы кода по порядку тегов. Места тогда — «js/x.js:N» и
+«js/x.js:N-M» (номера строк внутри файла), `-d` печатает и готовый `sed -n N,Mp js/x.js`. Раздел
+«// ── … ──» тянется до следующего заголовка в порядке набора, в том числе в другом файле. Опоры
+--check проверяются по всему набору. Цельная страница печатается как раньше, голыми номерами. Слова ищутся
 без учёта регистра, как подстроки; строка подходит, если в ней есть хоть одно слово.
 Сначала идут функции с именем, равным слову, потом — где нашлись все слова, потом —
 где больше попаданий. -n N — сколько групп показать (по умолчанию 25).
@@ -75,6 +80,24 @@ def regions(lines, path):
             js.append((open_js + 1, i - 1))
             open_js = None
     return css, js
+
+
+def load_map(path):
+    """Map страницы: цельный файл или набор файлов по тегам кода (tools/page_set.py).
+    Бросает page_set.PageSetError, если тег указывает на файл, которого нет."""
+    if not path.endswith((".html", ".htm")):
+        return Map(path, load(path))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import page_set
+    if not page_set.is_split(path):
+        return Map(path, load(path))
+    lines, parts = [], []
+    for k, (name, text) in enumerate(page_set.sources(path)):
+        part = text.replace("\r\n", "\n").split("\n")
+        kind = "html" if k == 0 else ("css" if name.endswith(".css") else "js")
+        parts.append((name, kind, len(lines) + 1, len(lines) + len(part)))
+        lines += part
+    return Map(path, lines, parts)
 
 
 # ── Лексер ─────────────────────────────────────────────────────────────────
@@ -201,9 +224,28 @@ def scan(text):
 class Map:
     """Разбор файла: области CSS и скриптов, единицы верхнего уровня, заголовки, проблемы лексера."""
 
-    def __init__(self, path, lines):
+    def __init__(self, path, lines, parts=None):
+        """parts — файлы набора страницы: [(путь, 'html'|'css'|'js', первая строка, последняя)] в общей
+        нумерации lines (склейка файлов по порядку). Без parts — один файл."""
         self.path, self.lines = path, lines
-        self.css, self.js = regions(lines, path)
+        self.files = parts
+        if parts:
+            self.css, self.js, self.wrap = [], [], set()
+            self.part_starts = [pt[2] for pt in parts]
+            for name, kind, a, b in parts:
+                if kind == "css":
+                    self.css.append((a, b))
+                elif kind == "js":
+                    self.js.append((a, b))
+                    if name.startswith("api/"):
+                        self.wrap.add((a, b))
+                else:
+                    c, j = regions(lines[a - 1 : b], path)
+                    self.css += [(x + a - 1, y + a - 1) for x, y in c]
+                    self.js += [(x + a - 1, y + a - 1) for x, y in j]
+        else:
+            self.css, self.js = regions(lines, path)
+            self.wrap = set(self.js) if is_js(path) else set()
         self.units, self.subs, self.problems = [], [], []
         for a, b in self.js:
             self._units(a, b)
@@ -235,7 +277,7 @@ class Map:
         top, wrap = 0, None
         code = [k for k, (d, st) in enumerate(info) if d == 0 and st == "code" and self.lines[a + k - 1].strip()
                 and not self.lines[a + k - 1].lstrip().startswith(("//", "/*", "*"))]
-        if is_js(self.path) and code and len(code) <= 3 and len(info) > 20 and code[0] + 1 < len(info):
+        if (a, b) in self.wrap and code and len(code) <= 3 and len(info) > 20 and code[0] + 1 < len(info):
             wrap = code[0]
             top = info[wrap + 1][0]
         cur, mine = None, []
@@ -277,6 +319,23 @@ class Map:
                     self.subs.append(sub)
             if sub:
                 sub[1] = trim_tail(self.lines, sub[0], u[1] - 1)
+
+    def file_of(self, i):
+        """(путь, номер строки в файле) для общей строки i; у цельной страницы — (None, i)."""
+        if not self.files:
+            return None, i
+        name, kind, a, b = self.files[max(bisect.bisect_right(self.part_starts, i) - 1, 0)]
+        return name, i - a + 1
+
+    def loc(self, a, b=None):
+        """Место для печати: «a», «a-b»; у набора — «js/x.js:a», «js/x.js:a-b» (номера внутри файла)."""
+        if not self.files:
+            return str(a) if b is None else f"{a}-{b}"
+        fa, la = self.file_of(a)
+        if b is None:
+            return f"{fa}:{la}"
+        fb, lb = self.file_of(b)
+        return f"{fa}:{la}-{lb}" if fa == fb else f"{fa}:{la}-{fb}:{lb}"
 
     def kind(self, i):
         if any(a <= i <= b for a, b in self.css):
@@ -367,6 +426,13 @@ def rel(path):
     return os.path.relpath(path, ROOT)
 
 
+def paint_ui(mp):
+    """Тело «{раздел:функция,…}» из «const ui={…}» в paint() или None."""
+    u = mp.named().get("paint")
+    m = re.search(r"const ui=\{([^}]*)\}", "\n".join(mp.lines[u[0] - 1 : u[1]])) if u else None
+    return m.group(1) if m else None
+
+
 # ── Вкладки карточки ───────────────────────────────────────────────────────
 def card_tabs(mp):
     """Вкладки из tabsForHand() и tabsFor(): [(типы, условие, [(id, подпись)])], {id: [подписи]},
@@ -443,7 +509,12 @@ def dispatcher(checks):
 GROUP_CARD = "bulkCardHtml"
 
 
-def tab_places(checks, k):
+def check_place(mp, u, i):
+    """Строка проверки tab===: «функция:строка»; у набора — «функция файл:строка»."""
+    return f"{u[2]}:{i}" if not mp.files else f"{u[2]} {mp.loc(i)}"
+
+
+def tab_places(mp, checks, k):
     """Где рисуется вкладка k: сначала функции экрана, потом строки проверок (по одной на функцию).
     Места из групповой карточки — отдельно, с пометкой."""
     hits = [h for h in checks.get(k, []) if h[0][2] != GROUP_CARD]
@@ -452,12 +523,12 @@ def tab_places(checks, k):
     for f in [f for u, i, f in hits if f]:
         if f[2] not in seen:
             seen.add(f[2])
-            out.append(f"{f[2]} {f[0]}-{f[1]}")
+            out.append(f"{f[2]} {mp.loc(f[0], f[1])}")
     for u, i, f in hits:
         if not f and u[2] not in seen:
             seen.add(u[2])
-            out.append(f"{u[2]}:{i}")
-    gf = sorted({f"{f[2]} {f[0]}-{f[1]}" if f else f"{u[2]}:{i}" for u, i, f in group})
+            out.append(check_place(mp, u, i))
+    gf = sorted({f"{f[2]} {mp.loc(f[0], f[1])}" if f else check_place(mp, u, i) for u, i, f in group})
     if gf:
         out.append("групповая: " + ", ".join(gf))
     return out
@@ -467,30 +538,32 @@ def tab_places(checks, k):
 def overview(mp):
     lines, us = mp.lines, mp.units
     nfun = sum(1 for u in us if u[2])
-    print(f"{rel(mp.path)}: {len(lines)} строк; CSS {', '.join(f'{a}-{b}' for a, b in mp.css) or '—'}; "
-          f"скрипт {', '.join(f'{a}-{b}' for a, b in mp.js) or '—'}; объявлений верхнего уровня {nfun}")
+    pre = f"набор из {len(mp.files)} файлов, " if mp.files else ""
+    print(f"{rel(mp.path)}: {pre}{len(lines)} строк; CSS {', '.join(mp.loc(a, b) for a, b in mp.css) or '—'}; "
+          f"скрипт {', '.join(mp.loc(a, b) for a, b in mp.js) or '—'}; объявлений верхнего уровня {nfun}")
     if mp.problems:
-        print(f"  ! лексер сбился ({len(mp.problems)}): " + "; ".join(f"{i}: {w}" for i, w in mp.problems[:3])
+        print(f"  ! лексер сбился ({len(mp.problems)}): " + "; ".join(f"{mp.loc(i)}: {w}" for i, w in mp.problems[:3])
               + " — границы функций ниже неточны")
     if mp.heads:
         print(f"\nРазделы ({len(mp.heads)}): строки, число объявлений, заголовок")
         ends = [h[0] - 1 for h in mp.heads[1:]] + [max(b for a, b in mp.js)]
         for (a, t), b in zip(mp.heads, ends):
             k = sum(1 for u in us if u[2] and a <= u[0] <= b)
-            print(f"  {a:>6}-{b:<6} {k:>4}  {short(t, 100)}")
+            where = mp.loc(a, b) if mp.files else f"{a:>6}-{b:<6}"
+            print(f"  {where} {k:>4}  {short(t, 100)}")
     if is_js(mp.path):
         print("\nДальше: outline.py ФАЙЛ СЛОВО… — где лежит код; outline.py ФАЙЛ -d ИМЯ — диапазон функции.")
         return
     names = mp.named()
-    m = re.search(r"function paint\(\)\{.*?const ui=\{([^}]*)\}", "\n".join(lines), re.S)
-    if m:
-        pairs = re.findall(r"([\w$]+):([\w$]+)", m.group(1))
+    ui = paint_ui(mp)
+    if ui:
+        pairs = re.findall(r"([\w$]+):([\w$]+)", ui)
         print("\nРазделы приложения (app → функция, строки):")
-        print("  " + "; ".join(f"{k}→{v} {names[v][0]}-{names[v][1]}" if v in names else f"{k}→{v}" for k, v in pairs))
+        print("  " + "; ".join(f"{k}→{v} {mp.loc(names[v][0], names[v][1])}" if v in names else f"{k}→{v}" for k, v in pairs))
     by_type, tabs, _ = card_tabs(mp)
     if by_type:
         t = names["tabsForHand"]
-        print(f"\nВкладки карточки по типу объекта (tabsForHand {t[0]}-{t[1]}):")
+        print(f"\nВкладки карточки по типу объекта (tabsForHand {mp.loc(t[0], t[1])}):")
         for types, note, lst in by_type:
             tail = f"  [{short(note, 60)}]" if note else ""
             print(f"  {', '.join(types):<16} {' · '.join(f'{k} «{lab}»' for k, lab in lst)}{tail}")
@@ -503,14 +576,22 @@ def overview(mp):
             # Своей функции экрана нет и в самой форме проверки нет: вкладку рисует общая ветвь формы.
             # Проверки в других местах (групповая карточка bulkCardHtml) этого не меняют.
             free = [k for k in tabs if not any((f or u is disp) and u[2] != GROUP_CARD for u, i, f in checks.get(k, []))]
-            print(f"  Карточку объекта рисует {disp[2]} {disp[0]}-{disp[1]}"
+            print(f"  Карточку объекта рисует {disp[2]} {mp.loc(disp[0], disp[1])}"
                   + (f"; вкладки без своей проверки ({', '.join(free)}) — его ветви по n.type." if free else "."))
         for k, labs in tabs.items():
-            pl = ([f"{disp[2]} (ветвь по n.type)"] if disp and k in free else []) + tab_places(checks, k)
+            pl = ([f"{disp[2]} (ветвь по n.type)"] if disp and k in free else []) + tab_places(mp, checks, k)
             more = f" … ещё {len(pl) - 6}" if len(pl) > 6 else ""
             print(f"  {k:<8} «{'», «'.join(labs)}» → {', '.join(pl[:6]) or '—'}{more}")
     print("\nДальше: outline.py ФАЙЛ СЛОВО… — где лежит код; outline.py ФАЙЛ -d ИМЯ — диапазон функции.")
     print("Прямая ссылка на карточку: ФАЙЛ#node=<id объекта>&tab=<id вкладки>.")
+
+
+def sed_range(mp, a, b):
+    """Аргументы sed: «a,bp»; у набора — ещё и файл, номера внутри него."""
+    if not mp.files:
+        return f"{a},{b}p"
+    f, la = mp.file_of(a)
+    return f"{la},{mp.file_of(b)[1]}p {f}"
 
 
 def defs(mp, names):
@@ -518,11 +599,12 @@ def defs(mp, names):
     for name in names:
         hit = [u for u in mp.units if u[2] == name]
         for a, b, n in hit:
-            print(f"{n}: {a}-{b} ({b - a + 1} строк)  ‹{short(mp.head_at(a), 60) or 'без заголовка'}›  sed -n {a},{b}p")
+            print(f"{n}: {mp.loc(a, b)} ({b - a + 1} строк)  ‹{short(mp.head_at(a), 60) or 'без заголовка'}›  "
+                  f"sed -n {sed_range(mp, a, b)}")
         for a, b, n, p in [u for u in mp.subs if u[2] == name]:
             hit.append(n)
-            print(f"{n}: {a}-{b} ({b - a + 1} строк), внутри {p[2] or 'единицы'} {p[0]}-{p[1]}  "
-                  f"‹{short(mp.head_at(a), 50) or 'без заголовка'}›  sed -n {a},{b}p")
+            print(f"{n}: {mp.loc(a, b)} ({b - a + 1} строк), внутри {p[2] or 'единицы'} {mp.loc(p[0], p[1])}  "
+                  f"‹{short(mp.head_at(a), 50) or 'без заголовка'}›  sed -n {sed_range(mp, a, b)}")
         if hit:
             continue
         decl = re.compile(r"^\s*(?:export\s+)?(?:(?:async\s+)?function\s*\*?\s*|(?:const|let|var|class)\s+)%s\b"
@@ -530,8 +612,8 @@ def defs(mp, names):
         inner = [i for i, s in enumerate(lines, 1) if decl.match(s)]
         for i in inner:
             u = mp.unit_at(i)
-            where = f"внутри {u[2] or 'единицы'} {u[0]}-{u[1]}" if u else "вне единиц верхнего уровня"
-            print(f"{name}: строка {i} — вложенное объявление, {where}; его конец карта не считает")
+            where = f"внутри {u[2] or 'единицы'} {mp.loc(u[0], u[1])}" if u else "вне единиц верхнего уровня"
+            print(f"{name}: строка {mp.loc(i)} — вложенное объявление, {where}; его конец карта не считает")
         if not inner:
             print(f"{name}: не найдено")
 
@@ -549,7 +631,7 @@ def search(mp, terms, limit):
         if kind == "js":
             u = mp.unit_at(i)
             if u is None:
-                key, label = ("js", "loose", mp.head_at(i)), (None, None, None)
+                key, label = ("js", "loose", mp.head_at(i), mp.file_of(i)[0]), (None, None, None)
             elif u[1] - u[0] > BIG_UNIT and mp.sub_at(i):
                 v = mp.sub_at(i)
                 nm = f"{v[2]} (в {u[2] or 'единице'})"
@@ -566,7 +648,7 @@ def search(mp, terms, limit):
             a, b, title = mp.css_block(i)
             key, label = ("css", a), ("CSS «" + short(title, 40) + "»" if title else "CSS", a, b)
         else:
-            key, label = ("html", i // 50), ("HTML", None, None)
+            key, label = ("html", i // 50, mp.file_of(i)[0]), ("HTML", None, None)
         g = groups.setdefault(key, {"label": label, "lines": [], "terms": set(), "unit": u, "outer": outer})
         g["lines"].append(i)
         g["terms"].update(found)
@@ -585,15 +667,15 @@ def search(mp, terms, limit):
             a, b = ls[0], ls[-1]
             o = g["outer"]
             if o and name:
-                name = f"{name} {o[0]}-{o[1]}, здесь"
+                name = f"{name} {mp.loc(o[0], o[1])}, здесь"
         a = min(a, ls[0])
         if not name:
             name = short(lines[u[0] - 1], 30) if u else "(вне функций)"
-        pts = ", ".join(map(str, ls[:6])) + (f" … (+{len(ls) - 6})" if len(ls) > 6 else "")
+        pts = ", ".join(str(mp.file_of(x)[1]) for x in ls[:6]) + (f" … (+{len(ls) - 6})" if len(ls) > 6 else "")
         tl = "" if len(low) == 1 else f"  [{', '.join(t for t in low if t in g['terms'])}]"
         h = mp.head_at(ls[0]) if mp.kind(ls[0]) == "js" else ""
         sc = f"  ‹{short(h, 40)}›" if h else ""
-        print(f"  {f'{a}-{b}':>13}  {short(name, 38):<38} {len(ls):>3}× строки {pts}{tl}{sc}")
+        print(f"  {mp.loc(a, b):>13}  {short(name, 38):<38} {len(ls):>3}× строки {pts}{tl}{sc}")
 
 
 # ── Проверка опор ──────────────────────────────────────────────────────────
@@ -615,32 +697,34 @@ def check(mp):
         print(f"outline: {rel(mp.path)} — в файле нет функций (данные), карта ему не нужна")
         return 0
     for i, what in mp.problems[:5]:
-        bad.append(f"лексер сбился на строке {i}: {what} — границы функций дальше неверны. "
+        bad.append(f"лексер сбился на строке {mp.loc(i)}: {what} — границы функций дальше неверны. "
                    "Новый синтаксис? Поправь scan() в tools/outline.py")
     tabs, placed = {}, 0
     if not is_js(mp.path):
         if not mp.css:
             bad.append("нет блока <style> — обзор и поиск не различат CSS")
-        if not mp.js or max(b - a for a, b in mp.js) < 1000:
-            bad.append("нет большого встроенного <script> — карте нечего разбирать")
+        big = sum(b - a for a, b in mp.js) if mp.files else max((b - a for a, b in mp.js), default=0)
+        if big < 1000:
+            bad.append("нет большого встроенного <script> — карте нечего разбирать" if not mp.files
+                       else "в файлах js/ набора меньше 1000 строк кода — карте нечего разбирать")
         if len(mp.heads) < MIN_SECTIONS:
             bad.append(f"заголовков «// ── … ──» {len(mp.heads)}, ждали не меньше {MIN_SECTIONS}: "
                        "сменился вид заголовков разделов? Поправь SECTION в tools/outline.py")
         like = [i for a, b in mp.js for i in range(a, b + 1)
                 if HEADER_LIKE.match(lines[i - 1]) and not section_of(lines[i - 1])]
         if len(like) > MAX_HEADER_LIKE:
-            ex = "; ".join(f"{i}: «{short(lines[i - 1], 40)}»" for i in like[-5:])
+            ex = "; ".join(f"{mp.loc(i)}: «{short(lines[i - 1], 40)}»" for i in like[-5:])
             bad.append(f"строк, похожих на заголовок раздела другого вида, {len(like)} (порог {MAX_HEADER_LIKE}): "
                        f"{ex}. Пиши заголовки как «// ── Заголовок ──» или поправь SECTION")
         miss = [n for n in MUST_DEFINE if n not in names]
         if miss:
             bad.append(f"нет объявлений верхнего уровня: {', '.join(miss)} — функции переименовали "
                        "или перенесли внутрь другой функции; поправь MUST_DEFINE и обзор")
-        m = re.search(r"function paint\(\)\{.*?const ui=\{([^}]*)\}", "\n".join(lines), re.S)
-        if not m:
+        ui = paint_ui(mp)
+        if not ui:
             bad.append("в paint() нет «const ui={раздел:функция,…}» — обзор не покажет разделы приложения")
         else:
-            lost = [v for k, v in re.findall(r"([\w$]+):([\w$]+)", m.group(1)) if v not in names]
+            lost = [v for k, v in re.findall(r"([\w$]+):([\w$]+)", ui) if v not in names]
             if lost:
                 bad.append(f"paint() ссылается на функции, которых карта не нашла: {', '.join(lost)}")
         by_type, tabs, blind = card_tabs(mp)
@@ -651,7 +735,7 @@ def check(mp):
             bad.append("в tabsForHand нет строк «if(n.type===…)return[[…]]» — обзор не покажет вкладки по типам")
         if blind:
             bad.append("в tabsForHand строки с return без списка [[\"id\",\"Подпись\"]]: "
-                       + ", ".join(map(str, blind[:5])) + " — обзор не покажет их вкладки")
+                       + ", ".join(mp.loc(i) for i in blind[:5]) + " — обзор не покажет их вкладки")
         checks = tab_checks(mp)
         placed = sum(1 for k in tabs if checks.get(k))
         if tabs and placed / len(tabs) < MIN_TABS_PLACED:
@@ -708,7 +792,13 @@ def main(argv):
         if not os.path.exists(path):
             print(f"Нет файла {name}", file=sys.stderr)
             return 2
-    mp = Map(path, load(path))
+    try:
+        mp = load_map(path)
+    except Exception as e:
+        if type(e).__name__ != "PageSetError":
+            raise
+        print(f"outline: {e}", file=sys.stderr)
+        return 1 if mode == "check" else 2
     if mode == "check":
         return check(mp)
     if mode == "defs":

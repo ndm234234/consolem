@@ -14,6 +14,7 @@
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,9 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import outline  # noqa: E402
 
 # Прототипы, на которых карта обещана (сделаны с нынешнего index.html); старые 01–03 — до соглашений
-PROTOS = ["index_33_rezhimy-i-osobye-dni.html", "index_35_pos-titry.html", "index_37_vstroennoe-hranilishche.html"]
+# Удалённые после переноса (33, 35, 37) убраны; прототипа нет — проверка пропускается
+PROTOS = []
+GIT_ENV = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
 failed = 0
 
 
@@ -92,6 +95,94 @@ def ends_on_brace(lines, a, b):
         if t and not t.startswith("//"):
             return ind(s) <= ind(lines[a - 1])
     return True
+
+
+def split_copy(d):
+    """Копия репозитория (git worktree) в каталоге d с разрезанным index.html: 170 строк, css/ и js/.
+    Возвращает корень копии или None, если копию сделать не вышло."""
+    root = os.path.join(d, "wt")
+    r = subprocess.run(["git", "-C", ROOT, "worktree", "add", "--detach", root, "HEAD"], capture_output=True,
+                       text=True, env=GIT_ENV, timeout=300)
+    if r.returncode:
+        print("     worktree: " + r.stderr.strip())
+        return None
+    # Инструменты и index.html — из рабочего каталога: проверяется то, что лежит сейчас
+    for f in ("tools/outline.py", "tools/page_set.py", "index.html"):
+        shutil.copy(os.path.join(ROOT, f), os.path.join(root, f))
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "split.py"), os.path.join(ROOT, "index.html"),
+                        "--out", root], capture_output=True, text=True, timeout=300)
+    if r.returncode:
+        print("     split: " + (r.stdout + r.stderr).strip()[-500:])
+        return None
+    return root
+
+
+def drop_copy(root):
+    subprocess.run(["git", "-C", ROOT, "worktree", "remove", "--force", root], capture_output=True,
+                   env=GIT_ENV, timeout=300)
+
+
+def run_in(root, *args):
+    res = subprocess.run([sys.executable, os.path.join(root, "tools", "outline.py"), *args], capture_output=True,
+                         text=True, timeout=120, cwd=root)
+    return res.returncode, res.stdout + res.stderr
+
+
+def check_set():
+    """Разрезанная страница: карта по набору файлов, места — «js/x.js:N», опоры --check по всему набору."""
+    tmp = os.environ.get("CONSOLEM_TMP")
+    with tempfile.TemporaryDirectory(dir=tmp if tmp and os.path.isdir(tmp) else None) as d:
+        root = split_copy(d)
+        ok(root is not None, "набор: копия репозитория с разрезанным index.html")
+        if root is None:
+            return
+        try:
+            idx = os.path.join(root, "index.html")
+            ok(sum(1 for _ in open(idx, encoding="utf-8")) < 400, "набор: index.html копии разрезан (мало строк)")
+            code, out = run_in(root, "index.html", "--check")
+            ok(code == 0, "набор: --check проходит")
+            if code:
+                print("     " + out.strip().replace("\n", "\n     "))
+            code, out = run_in(root, "index.html", "-d", "paint")
+            m = re.search(r"paint: (js/[\w./-]+\.js):(\d+)-(\d+) ", out)
+            ok(code == 0 and m is not None, "набор: -d paint даёт js/…:N-M")
+            if not m:
+                print("     " + out.strip())
+                return
+            rel_, a, b = m.group(1), int(m.group(2)), int(m.group(3))
+            fl = open(os.path.join(root, rel_), encoding="utf-8").read().split("\n")
+            ok(fl[a - 1].lstrip().startswith("function paint"), f"набор: строка {rel_}:{a} начинается с function paint")
+            ok(re.search(r"sed -n %d,%dp %s" % (a, b, re.escape(rel_)), out) is not None, "набор: sed -n с именем файла")
+            code, out = run_in(root, "index.html")
+            ok(code == 0 and re.search(r"js/\S+\.js:\d+-\d+", out) is not None and "css/app.css:" in out,
+               "набор: обзор с js/x.js:N-M и css/app.css")
+            code, out = run_in(root, "index.html", "gear", "-n", "5")
+            ok(code == 0 and re.search(r"js/\S+\.js:\d+-\d+\s+gear\b", out) is not None, "набор: поиск «gear» — js/x.js:N-M")
+            code, out = run_in(root, "index.html", "--", "--accent", "-n", "30")
+            ok(code == 0 and "css/app.css:" in out, "набор: поиск «--accent» находит блок CSS в css/app.css")
+            # Порча в файле, где лежит paint(): --check код 1
+            pf = os.path.join(root, rel_)
+            good = open(pf, encoding="utf-8").read()
+            open(pf, "w", encoding="utf-8").write(re.sub(r"const ui=\{", "const screens={", good, count=1))
+            code, out = run_in(root, "index.html", "--check")
+            ok(code == 1 and "paint()" in out, f"набор: порча const ui в {rel_} — --check код {code}")
+            # tabsForHand может лежать в другом файле набора: порча там
+            _, out = run_in(root, "index.html", "-d", "tabsForHand")
+            mt = re.search(r"tabsForHand: (js/[\w./-]+\.js):", out)
+            tf = os.path.join(root, mt.group(1)) if mt else pf
+            tgood = open(tf, encoding="utf-8").read()
+            open(tf, "w", encoding="utf-8").write(tgood.replace("function tabsForHand(", "function tabsByType(")
+                                                  .replace("tabsForHand(n)", "tabsByType(n)"))
+            code, out = run_in(root, "index.html", "--check")
+            ok(code == 1 and "tabsForHand" in out, f"набор: переименована tabsForHand — --check код {code}")
+            open(tf, "w", encoding="utf-8").write(tgood)
+            # Файла набора нет: понятное сообщение, не обрыв
+            os.rename(pf, pf + ".off")
+            code, out = run_in(root, "index.html", "--check")
+            ok(code != 0 and "Traceback" not in out and rel_ in out, f"набор: нет файла {rel_} — сообщение без обрыва (код {code})")
+            os.rename(pf + ".off", pf)
+        finally:
+            drop_copy(root)
 
 
 def main():
@@ -198,6 +289,8 @@ def main():
             if all_fn:
                 ok(not bad, f"api/{f}: {len(all_fn)} функций кончаются своей скобкой"
                    + (f"; нет: {', '.join(f'{u[2]} {u[0]}-{u[1]}' for u in bad[:5])}" if bad else ""))
+
+    check_set()
 
     print(f"RESULT {'fail' if failed else 'pass'}")
     return 1 if failed else 0
