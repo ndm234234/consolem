@@ -7,6 +7,7 @@ import { hasProfile } from "../core/kinds/system";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { rulesQuery } from "../core/rules";
 import { findUnits, unitsQuery } from "../core/units/lists";
+import { isDetRule } from "../form/detectors/detRule";
 
 /** Регистратор: его камеры при удалении остаются, без родителя */
 const RECORDER = "ipsrv";
@@ -44,6 +45,38 @@ async function goneWith(units: readonly Unit[], isCamera: (kind: string) => bool
   return { gone, orphans };
 }
 
+/** Детекторы, которые уходят вместе с объектами: выбранные, на удаляемых камерах и глубже. */
+function useGoneDetectors(units: readonly Unit[]) {
+  const system = useSystem();
+  const { data: all = [] } = useQuery({
+    ...unitsQuery({ implements: "vms.detector/1" }),
+    enabled: hasProfile(system.kinds, "vms.detector/1"),
+  });
+  const uids = new Set(units.map((u) => u.uid));
+  const { data: withKids } = useQuery({
+    queryKey: ["units", "delete", "kids", [...uids].sort()],
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: ({ signal }) => goneWith(units, (kind) => isOf(system, kind, "vms.camera/1"), signal),
+  });
+  const kids = new Set(withKids?.gone.map((u) => u.uid) ?? []);
+  const own = units.filter((u) => isOf(system, u.kind, "vms.detector/1")).map((u) => u.uid);
+  const inside = all.filter((d) => uids.has(d.parentId ?? "") || kids.has(d.uid)).map((d) => d.uid);
+  return { all, withKids, own, inside };
+}
+
+/** Правила детекторов, которые консоль удалит вместе с ними (прототип 153): у выбранного детектора (own) и у детекторов
+ * удаляемых камер, серверов (cascade). Правила по виду детектора и правила камеры не меняются. */
+export function useGoneDetRules(units: readonly Unit[]) {
+  const system = useSystem();
+  const { data: rules = [] } = useQuery({ ...rulesQuery, enabled: system.can("listRules") });
+  const { own, inside } = useGoneDetectors(units);
+  const of = (uids: readonly string[]) =>
+    rules.filter((r) => isDetRule(r) && uids.includes(String(r.triggers[0]?.match.detector)));
+  const mine = of(own);
+  return { own: mine, cascade: of(inside).filter((r) => !mine.includes(r)) };
+}
+
 interface Props {
   units: readonly Unit[];
   /** Правок черновика, которые пропадут */
@@ -56,10 +89,9 @@ export function DeleteLines({ units, lost, skipped }: Props) {
   const t = useT();
   const text = useText();
   const system = useSystem();
-  const { data: all = [] } = useQuery({
-    ...unitsQuery({ implements: "vms.detector/1" }),
-    enabled: hasProfile(system.kinds, "vms.detector/1"),
-  });
+  const { all, withKids } = useGoneDetectors(units);
+  const detRules = useGoneDetRules(units);
+  const dropped = new Set([...detRules.own, ...detRules.cascade].map((r) => r.id));
   const { data: rules = [] } = useQuery({ ...rulesQuery, enabled: system.can("listRules") });
   // Письмо без notifier уходит через первый оповещатель: правило ломается, только когда уходят все (контракт, RuleAction.notifier)
   const mailing = units.some((u) => u.kind === NOTIFIER);
@@ -69,18 +101,14 @@ export function DeleteLines({ units, lost, skipped }: Props) {
   const cameras = of("vms.camera/1");
   const uids = new Set(units.map((u) => u.uid));
   // Правило ломает и ссылка на то, что уходит вместе с объектом: реле замка, канал регистратора
-  const { data: withKids } = useQuery({
-    queryKey: ["units", "delete", "kids", [...uids].sort()],
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: ({ signal }) => goneWith(units, (kind) => isOf(system, kind, "vms.camera/1"), signal),
-  });
   const kids = withKids?.gone.map((u) => u.uid) ?? [];
   const inside = all.filter((d) => uids.has(d.parentId ?? "")).map((d) => d.uid);
   const [first] = units;
   const one = units.length === 1 ? first : undefined;
   // Правило ломает только явная ссылка: область, куда объект входит сам, остаётся
   const broken = rules
+    // Правила детекторов консоль удалит вместе с ними: они не «перестанут работать»
+    .filter((r) => !dropped.has(r.id))
     .filter((r) => {
       const said = JSON.stringify(r);
       if (lastMail && mailsWithout(r)) return true;
@@ -106,6 +134,16 @@ export function DeleteLines({ units, lost, skipped }: Props) {
     cameras.length > 0 && t("delete.cameras", { n: cameras.length, rec }),
     count.detectors > 0 && t("delete.detectors", { n: count.detectors }),
     count.ownDetectors > 0 && t("delete.ownDetectors", { n: count.ownDetectors }),
+    ...detRules.own.map((r) => t("delete.detRule", { name: r.name })),
+    detRules.cascade.length > 0 &&
+      t("delete.detRules", {
+        n: detRules.cascade.length,
+        names: detRules.cascade
+          .slice(0, 3)
+          .map((r) => `«${r.name}»`)
+          .join(", "),
+        more: Math.max(0, detRules.cascade.length - 3),
+      }),
     broken.length > 0 &&
       t("delete.rules", {
         n: broken.length,

@@ -22,6 +22,8 @@ export interface DraftStep {
   alone?: boolean;
   /** «Отменить» операции шаг не вернёт: команда, у которой нет обратной */
   noUndo?: true;
+  /** У шага alone свой запрос вместо команды объекта: правило детектора идёт к /rules (прототип 153) */
+  send?: () => Promise<void>;
 }
 interface Drafts {
   drafts: Readonly<Record<string, Draft>>;

@@ -62,7 +62,8 @@ export function Panel(props: Props) {
   const clash = useClash(unit, schema, camera);
   const tabs: { id: PanelTab; label: string; n?: number }[] = [{ id: "det", label: t("det.tab.det") }];
   if (list.kinds.length || list.subs.length) tabs.push({ id: "sub", label: t("det.tab.sub"), n: list.subs.length });
-  if (apps.some((a) => a.id === "rules")) tabs.push({ id: "rules", label: t("rail.automation"), n: rules.length });
+  if (apps.some((a) => a.id === "rules"))
+    tabs.push({ id: "rules", label: t("rail.automation"), n: (rules.own ? 1 : 0) + rules.det.length });
   return (
     <>
       <Head unit={unit} camera={camera} settings={settings} list={list} blocked={clash.blocked} />
@@ -86,7 +87,7 @@ export function Panel(props: Props) {
       )}
       {tab === "det" && <DetectorTab {...props} />}
       {tab === "sub" && <SubTab {...props} onOpen={(id) => onTab("sub", id)} />}
-      {tab === "rules" && <RulesTab unit={unit} camera={camera} list={rules} />}
+      {tab === "rules" && <RulesTab unit={unit} camera={camera} lists={rules} />}
     </>
   );
 }

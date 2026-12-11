@@ -16,7 +16,7 @@ import { toast } from "../../../ui/toasts";
 import { dropWizard, type WizardDraft } from "./draft";
 import { bodyOf } from "./plan";
 import { firesOther } from "./groups";
-import { lateRuleOf, ruleOf, withCameras, type Made } from "./rules";
+import { lateRuleOf, ownDetRule, ruleOf, withCameras, type Made } from "./rules";
 import type { WizardPlan } from "./usePlan";
 
 const RULE_WORD = { record: "det.wz.ruleRecord", alarm: "det.wz.ruleAlarm", custom: "det.wz.ruleOwn" } as const;
@@ -95,17 +95,22 @@ export function useCreate() {
           .finally(() => void client.invalidateQueries({ queryKey: ["rules"] }));
       // Событие правила стоит на камере: ждать создания детекторов ему незачем.
       // Кроме события other: его поднимает любой детектор камеры — правило ждёт новых детекторов
-      const other = firesOther(choice) && draft.rule.mode !== "add";
+      // Правило этого детектора (прототип 153) ждёт uid нового детектора — тоже после операции
+      const own = ownDetRule(draft.rule, plan);
+      const other = (firesOther(choice) && draft.rule.mode !== "add") || own;
       if (!other) void rules();
       const names = new Map(fit.map((c) => [c.uid, c.name]));
       const done = await track(t("det.wz.title"), operation, names);
       const { ok, failed } = done;
-      if (other)
-        void rules(
-          done.items.flatMap(({ state, targetId, createdId }) =>
-            state === "ok" && createdId ? [{ camera: targetId, detector: createdId }] : [],
-          ),
+      if (other) {
+        const made = done.items.flatMap(({ state, targetId, createdId }) =>
+          state === "ok" && createdId ? [{ camera: targetId, detector: createdId }] : [],
         );
+        // Нет нового детектора на сервере — правила нет: мастер говорит об этом, а не молчит
+        if (own && !made.length) {
+          if (ok) toast(t("det.wz.ownMiss"));
+        } else void rules(made);
+      }
       toast(failed ? t("det.wz.partly", { ok, failed }) : t("det.wz.made", { n: ok }));
       void client.invalidateQueries({ queryKey: ["tree"] });
       for (const { uid } of fit) void client.invalidateQueries({ queryKey: ["unit", uid] });

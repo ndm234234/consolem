@@ -7,127 +7,155 @@ import { useNav } from "../../core/nav/nav";
 import { askNewRule } from "../../core/nav/newRule";
 import { pagePlace } from "../../core/nav/rulesPage";
 import { rulesQuery } from "../../core/rules";
+import { detRuleLists, type DetRuleLists } from "../../form/detectors/detRule";
 import { asEvents, eventsOf } from "../../form/detectors/events";
 import { AddToRule } from "../../form/rules/AddToRule";
 import { ruleState } from "../../form/rules/ruleState";
-import { usesOf, type Use } from "../../form/rules/uses";
-import { useUseText } from "../../form/rules/useUseText";
 import { asFields } from "../../form/schema";
 import { usePlaces } from "../../form/storage/useRulesOf";
 import { Button } from "../../ui/Button";
-import { Card } from "../../ui/Card";
+import { ButtonChevron } from "../../ui/Chevron";
 import { Icon } from "../../ui/Icon";
+import { Menu } from "../../ui/Menu";
+import { DetRuleBlock } from "./DetRule";
 
 const ICONS = { on: "circle-play", logOnly: "eye", off: "circle-pause", error: "triangle-alert" } as const;
-export interface RuleUse {
-  rule: Rule;
-  uses: Use[];
-}
 
-/** Правила, где есть этот детектор или его камера. */
-export function useDetectorRules(unit: Unit, camera: Unit | null): RuleUse[] {
+/** Правила вкладки «Автоматизация» детектора: своё, с ним и по его виду, правила камеры. */
+export function useDetectorRules(
+  unit: Unit,
+  camera: Unit | null,
+): DetRuleLists & { events: ReturnType<typeof eventsOf> } {
   const { can, kinds } = useSystem();
   const { data } = useQuery({ ...rulesQuery, enabled: can("listRules") });
   const at = usePlaces(camera ?? unit);
   const own = usePlaces(unit);
-  return (data ?? [])
-    .map((rule) => ({
-      rule,
-      uses: [unit, ...(camera ? [camera] : [])].flatMap((u) => {
-        const kind = kinds.get(u.kind);
-        return kind ? usesOf(rule, kind, u.uid, u === unit ? own : at) : [];
-      }),
-    }))
-    .filter(({ uses }) => uses.length > 0);
+  const events = eventsOf(unit.properties, asEvents(asFields(kinds.get(unit.kind)?.schema)));
+  const lists = detRuleLists(
+    data ?? [],
+    { uid: unit.uid, kind: kinds.get(unit.kind), places: own },
+    camera ? { uid: camera.uid, kind: kinds.get(camera.kind), places: at } : null,
+    events,
+  );
+  return { ...lists, events };
 }
 
 interface Props {
   unit: Unit;
   camera: Unit | null;
-  list: readonly RuleUse[];
+  lists: ReturnType<typeof useDetectorRules>;
 }
-export function RulesTab({ unit, camera, list }: Props) {
+/** Вкладка «Автоматизация» детектора: сверху один список «Правила» с метками и «Новое правило», ниже блок «Правило детектора». */
+export function RulesTab({ unit, camera, lists }: Props) {
   const t = useT();
-  const { can, kinds } = useSystem();
+  const { can } = useSystem();
   const go = useNav((s) => s.go);
   const [adding, setAdding] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);
   const { data: rules } = useQuery({ ...rulesQuery, enabled: can("listRules") });
   const places = usePlaces(camera ?? unit);
-  const words = useUseText(
-    camera ?? unit,
-    list.map(({ rule }) => rule),
-  );
-  // Событие этого детектора: с ним старая начинает правило и ищет, к какому добавить камеру
-  const events = eventsOf(unit.properties, asEvents(asFields(kinds.get(unit.kind)?.schema)));
-  const [own] = events;
+  const { own, det, cam, events } = lists;
+  const [first] = events;
+  // Нет правил с детектором и по его виду — сразу «Правила камеры «…» (N)», без «Ещё N…»
+  const camOnly = !det.length && cam.length > 0;
+  const showCam = camOpen || camOnly;
+  const row = (rule: Rule, tag: "det" | "kind" | "cam") => {
+    const state = ruleState(rule);
+    const hint = t(`rec.rules.${state}`);
+    return (
+      <li key={rule.id}>
+        <span className="rl-ic" role="img" aria-label={hint} title={hint}>
+          <Icon name={ICONS[state]} />
+        </span>{" "}
+        <button
+          type="button"
+          className="lk"
+          onClick={() => go(pagePlace({ type: "rule", id: rule.id }), { link: true })}
+        >
+          {rule.name}
+        </button>
+        <span className="drl-tag" data-drl-tag={tag} {...(tag === "kind" && { title: t("det.drl.tag.kindTip") })}>
+          {tag === "det"
+            ? t("det.drl.tag.det")
+            : tag === "kind"
+              ? t("det.drl.tag.kind", { event: first?.event ?? "" })
+              : t("det.drl.tag.cam", { name: camera?.name ?? "" })}
+        </span>
+      </li>
+    );
+  };
+  // «Создать правило детектора в «Автоматизации»…» — заготовка с этим детектором (match.detector), а не с видом
+  const createOwn = () =>
+    askNewRule({
+      start: "event",
+      from: first?.event ?? "motion",
+      match: { ...first?.match, detector: unit.uid },
+      unit: (camera ?? unit).uid,
+    });
   const create = () =>
     askNewRule({
       start: "event",
-      from: own?.event ?? "motion",
-      ...(own && Object.keys(own.match).length > 0 && { match: own.match }),
+      from: first?.event ?? "motion",
+      ...(first && Object.keys(first.match).length > 0 && { match: first.match }),
       unit: (camera ?? unit).uid,
     });
+  const items = [
+    ...(can("createRule") ? [{ id: "own", label: t("det.drl.newOwn"), onPick: createOwn }] : []),
+    ...(can("putRule") && camera ? [{ id: "add", label: t("det.drl.newAdd"), onPick: () => setAdding(true) }] : []),
+  ];
+  const newButton = items.length > 0 && (
+    <Menu
+      look="tree"
+      align="end"
+      items={items}
+      button={
+        <Button small>
+          {t("det.drl.new")}
+          <ButtonChevron />
+        </Button>
+      }
+    />
+  );
+  const listed = det.length > 0 || cam.length > 0;
   return (
     <section className="dw-sec dw-rules">
-      <Card title={t("cam.rules", { n: list.length })}>
-        {list.length ? (
-          <ul className="rl-uses">
-            {list.map(({ rule, uses }) => {
-              const state = ruleState(rule);
-              const hint = t(`rec.rules.${state}`);
-              return (
-                <li key={rule.id}>
-                  <span className="rl-ic" role="img" aria-label={hint} title={hint}>
-                    <Icon name={ICONS[state]} />
-                  </span>{" "}
-                  <button
-                    type="button"
-                    className="lk"
-                    onClick={() => go(pagePlace({ type: "rule", id: rule.id }), { link: true })}
-                  >
-                    {rule.name}
-                  </button>{" "}
-                  — <small>{[...new Set(uses.map((u) => words(u, rule)))].join("; ")}</small>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="sub">{t("det.rules.none")}</p>
-        )}
-        {camera ? (
-          <div className="ra-acts">
-            {can("createRule") && (
-              <Button small onClick={create}>
-                <Icon name="plus" />
-                {t("cam.rules.create")}
-              </Button>
-            )}
-            {can("putRule") && (
-              <Button small onClick={() => setAdding(true)}>
-                {t("cam.rules.add")}
-              </Button>
-            )}
+      {listed && (
+        <div className="drl-list">
+          <div className="drl-lh">
+            <h4>
+              {camOnly
+                ? t("det.drl.camList", { name: camera?.name ?? "", n: cam.length })
+                : t("det.drl.list", { n: det.length })}
+            </h4>
+            {newButton}
           </div>
-        ) : (
-          !list.length &&
-          can("createRule") && (
-            <button type="button" className="lk lk-act" onClick={create}>
-              {t("cam.rules.byEvent")}
-            </button>
-          )
-        )}
-        {adding && camera && (
-          <AddToRule
-            unit={camera}
-            rules={rules ?? []}
-            places={places}
-            events={events}
-            onCreate={create}
-            onClose={() => setAdding(false)}
-          />
-        )}
-      </Card>
+          <ul className="rl-uses drl-rows">
+            {det.map((x) => row(x.rule, x.tag))}
+            {showCam && cam.map((r) => row(r, "cam"))}
+            {cam.length > 0 && !camOnly && (
+              <li className="drl-morerow">
+                <button type="button" className="lk" aria-expanded={camOpen} onClick={() => setCamOpen(!camOpen)}>
+                  {camOpen ? t("det.drl.less") : t("det.drl.more", { n: cam.length })}
+                </button>
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+      {camera ? (
+        <DetRuleBlock unit={unit} camera={camera} own={own} event={first} handled={det.some((x) => x.rule.enabled)} />
+      ) : null}
+      {!listed && newButton && <div className="drl-newrow">{newButton}</div>}
+      {adding && camera && (
+        <AddToRule
+          unit={camera}
+          rules={rules ?? []}
+          places={places}
+          events={events}
+          onCreate={create}
+          onClose={() => setAdding(false)}
+        />
+      )}
     </section>
   );
 }

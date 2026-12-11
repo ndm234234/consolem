@@ -117,3 +117,10 @@ export function withCameras(
   if (triggers.every((x, i) => x === rule.triggers[i])) return null;
   return { ...writeOf(rule), triggers };
 }
+
+/** Правило этого детектора (прототип 153): один детектор на одной камере и «Записывать видео» или «…и поднять тревогу» —
+ * правило с match.detector нового детектора, после операции. */
+export const ownDetRule = (
+  { mode }: Pick<RuleChoice, "mode">,
+  { fit, events }: { fit: readonly unknown[]; events: readonly unknown[] },
+) => (mode === "record" || mode === "alarm") && fit.length === 1 && events.length > 0;

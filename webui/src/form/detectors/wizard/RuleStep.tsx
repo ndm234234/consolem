@@ -10,6 +10,7 @@ import { takesRecords } from "../../storage/archive";
 import { editWizard, ruleByKind, type RuleChoice, type WizardDraft } from "./draft";
 import { firesOther } from "./groups";
 import { plannedRules, useRuleParts } from "./ruleParts";
+import { ownDetRule } from "./rules";
 import { useOtherWhen } from "./say";
 import type { WizardPlan } from "./usePlan";
 
@@ -132,6 +133,7 @@ function Simple({ draft, plan, first }: { draft: WizardDraft; plan: WizardPlan; 
           {rule.mode === "alarm" ? t("det.wz.byKindAlarm", { n: plan.choice.name }) : t("det.wz.byKind")}
         </p>
       )}
+      {ownDetRule(rule, plan) && <p className="sub dc-note">{t("det.wz.ownRule")}</p>}
       {first && rule.mode !== "add" && rule.mode !== "none" && <Issues rule={first} onBroken={putBroken} />}
       <button type="button" className="dc-more" onClick={detail}>
         {t("det.wz.detailed")}

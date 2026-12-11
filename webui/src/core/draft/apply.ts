@@ -134,7 +134,8 @@ export function createApply(
     const out: Outcome = { ok: [], failed: [], steps: [], shown: false };
     for (const step of all.filter((s) => s.alone)) {
       const { uid, action = "", params = {} } = step.item;
-      if (step.op === "putUnitRecordingTarget")
+      if (step.send) await step.send();
+      else if (step.op === "putUnitRecordingTarget")
         await putUnitRecordingTarget(uid, params as unknown as RecordingTargetRequest);
       else await runUnitAction(uid, action, { idempotencyKey: crypto.randomUUID(), params });
       dropSteps([step]);

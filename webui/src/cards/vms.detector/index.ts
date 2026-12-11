@@ -1,6 +1,7 @@
 import type { PlanLine, ProfileCard } from "../../core/kinds/card";
 import { planLines } from "./planLines";
 import { planWords } from "./planWords";
+import { PlanNote } from "./PlanNote";
 import { lazyPart } from "../../ui/lazyPart";
 
 const tabs: ProfileCard["tabs"] = () => [{ id: "gen", label: "card.main" }];
@@ -26,6 +27,7 @@ export const detectorCard: ProfileCard = {
   planWords,
   planLines,
   planFoot: "det.plan.foot",
+  PlanNote,
   planText: ([, name, field], _, t) => {
     if (name !== "neuralFilter" && name !== "neuralNet") return {};
     if (field === "processor") return { label: { text: t("det.plan.processor") } };

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { deleteObjects, deleteUnit } from "../core/api/gen/contract";
-import type { ObjectsDeleteRequest, ObjectsDeleteResult, Unit } from "../core/api/gen/contract.schemas";
+import { deleteObjects, deleteUnit, getUnit } from "../core/api/gen/contract";
+import type { ObjectsDeleteRequest, ObjectsDeleteResult, Rule, Unit } from "../core/api/gen/contract.schemas";
 import { createAction } from "../core/api/action";
 import { ApiError } from "../core/api/problem";
 import { ifMatch } from "../core/api/request";
@@ -16,7 +16,8 @@ import { unitsByIds } from "../core/units/lists";
 import { Confirm } from "../ui/Confirm";
 import { toast } from "../ui/toasts";
 import { useStorageDelete } from "./useStorageDelete";
-import { DeleteLines } from "./DeleteLines";
+import { DeleteLines, useGoneDetRules } from "./DeleteLines";
+import { dropGoneRules } from "../form/detectors/detRule";
 import { unmarkAll } from "./selection";
 
 const deleteAll = createAction<ObjectsDeleteRequest, ObjectsDeleteResult>((body) => deleteObjects(body));
@@ -49,6 +50,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
   const one = units.length === 1 ? units[0] : undefined;
   const label = one ? `«${one.name}»` : t("delete.count", { n: units.length });
   const storage = useStorageDelete(one);
+  const detRules = useGoneDetRules(units);
   const all = drafts.getState().drafts;
   const lost = units.reduce((sum, u) => sum + (all[u.uid]?.edits.length ?? 0), 0);
 
@@ -79,6 +81,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     } catch (e) {
       failed.push(problemText(e));
     }
+    await dropDetRules([...detRules.own, ...detRules.cascade]);
     const ok = units.length - failed.length;
     if (failed.length) toast(t("delete.failed", { n: failed.length, reason: failed[0] ?? "" }));
     else {
@@ -100,6 +103,27 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       go({ app: "hw", ...(opened.parentId !== null && { node: opened.parentId }), ...(volume && { tab: "arch" }) });
     void client.invalidateQueries({ queryKey: ["tree"] });
     void client.invalidateQueries({ queryKey: ["units"] });
+  };
+
+  // Правила удалённых детекторов (прототип 153): сервер убрал из них match.detector — консоль удаляет их следом.
+  // Детектор остался (удаление не прошло) — правило тоже
+  const dropDetRules = async (list: readonly Rule[]) => {
+    if (!list.length) return;
+    const gone = await Promise.all(
+      list.map((r) =>
+        getUnit(String(r.triggers[0]?.match.detector)).then(
+          () => null,
+          (e: unknown) => (e instanceof ApiError && e.status === 404 ? r.id : null),
+        ),
+      ),
+    );
+    try {
+      const n = await dropGoneRules(gone.filter((id) => id !== null));
+      if (n) toast(t("delete.detRulesGone", { n }));
+    } catch (e) {
+      toast(problemText(e));
+    }
+    void client.invalidateQueries({ queryKey: ["rules"] });
   };
 
   if (read.error) {
@@ -141,7 +165,14 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
         );
       }}
     >
-      {words ? words.body : storage ? storage.text : <DeleteLines units={units} lost={lost} skipped={skipped} />}
+      {words ? (
+        words.body
+      ) : storage ? (
+        // Как в старой: «Будет удалён «…». Правило детектора «…» удалится вместе с ним.»
+        [storage.text, ...detRules.own.map((r) => t("delete.detRule", { name: r.name }))].join(" ")
+      ) : (
+        <DeleteLines units={units} lost={lost} skipped={skipped} />
+      )}
       {withFiles.length > 0 && (
         <div className="confirm-files">
           {[true, false].map((keep) => (
