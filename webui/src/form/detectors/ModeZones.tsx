@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
@@ -29,7 +29,10 @@ export function ModeZones({ camera, settings, frozen, hidden }: Props) {
   const mode = zoneModeOf(settings);
   const { values, has, set, locked } = settings;
   const line = polylineOf(values["zone"]);
-  const drawn = line !== null || areasOf(values, mode).length > 0;
+  const area = areasOf(values, mode).length > 0;
+  const drawn = line !== null || area;
+  // Запрещённое направление: прямоугольник и полигон рисуют область — кнопки подписаны (прототип 152)
+  const areaLabel = useId();
   // Встали на камеру без зоны — рисовать можно сразу: линию или прямоугольник
   const first = !mode || drawn || locked ? null : mode.line ? "line" : "in:rect";
   const started = useRef(false);
@@ -39,9 +42,10 @@ export function ModeZones({ camera, settings, frozen, hidden }: Props) {
     frame.start(first);
   }, [first, frame]);
   if (!mode) return null;
-  const button = (what: string, label: MessageKey) => (
+  const button = (what: string, label: MessageKey, described?: string) => (
     <Button
       small
+      aria-describedby={described}
       primary={frame.draw?.key === what}
       disabled={locked}
       onClick={() => frame.start(frame.draw?.key === what ? null : what)}
@@ -62,11 +66,13 @@ export function ModeZones({ camera, settings, frozen, hidden }: Props) {
         {mode.line && (
           <>
             {button("line", "det.wz.line")}
-            <span className="sub">{t("det.zm.areaOptional")}</span>
+            <span className="dc-z-lab" id={areaLabel}>
+              {t(area ? "det.zm.add" : "det.zm.areaOptional")}
+            </span>
           </>
         )}
-        {button("in:rect", "det.wz.rect")}
-        {mode.rect !== "only" && button("in:poly", "det.wz.polygon")}
+        {button("in:rect", "det.wz.rect", mode.line ? areaLabel : undefined)}
+        {mode.rect !== "only" && button("in:poly", "det.wz.polygon", mode.line ? areaLabel : undefined)}
         {frame.draw?.key === "in:poly" && (
           <Button
             small
@@ -90,7 +96,7 @@ export function ModeZones({ camera, settings, frozen, hidden }: Props) {
         />
       )}
       <p className="sub">{t(hintOf(frame))}</p>
-      {mode.line && <p className="sub dc-note">{t("det.zm.optional")}</p>}
+      {mode.line && <p className="sub dc-note">{t(area ? "det.zm.areaOnly" : "det.zm.optional")}</p>}
     </>
   );
 }

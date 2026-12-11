@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, notYet, test } from "../stand.ts";
+import { expect, test } from "../stand.ts";
 
 // Мастер «Добавить детекторы» из прототипа 152: группы видов по задаче со столбцом групп, поиск по синонимам,
 // описания видов; действие правила по виду детектора; правило по событию other — после детекторов и только от нового
@@ -210,12 +210,7 @@ test("запрещённое направление: правило — посл
   expect(rule?.steps.map((s) => s.action)).toEqual(["record", "alarm"]);
 });
 
-test("запрещённое направление: кнопки области под подписью «Область (необязательно)»", async ({
-  page,
-  openApp,
-}, info) => {
-  // Новая: линии, направления и области запрещённого направления в мастере нет — это прототип 150 (docs/react-decisions.md, Д-9)
-  notYet(info);
+test("запрещённое направление: кнопки области под подписью «Область (необязательно)»", async ({ page, openApp }) => {
   await openOne(page, openApp, GATE);
   await pick(page, "Движение в запрещённом направлении VI");
   await next(page);
