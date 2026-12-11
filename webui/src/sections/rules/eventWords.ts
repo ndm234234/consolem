@@ -3,7 +3,7 @@ import type { RuleTrigger } from "../../core/api/gen/contract.schemas";
 import { isRecord } from "../../core/draft/draft";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
-import { containsOf } from "../../form/rules/contains";
+import { containsOf, phraseOf } from "../../form/rules/contains";
 import { unitLabel } from "../../form/useValueText";
 import { eventOf, type EventOption } from "./catalog";
 import { eventFields, isLeave, isSet, rangeError, rangeOf, type EventField } from "./eventFields";
@@ -43,6 +43,8 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   const yesNo = (v: unknown) => t(v === true ? "common.yes" : "common.no");
 
   const error = (f: EventField, match: Match): string => {
+    // «{ }»: слов нет — правило не сработает никогда
+    if (f.type === "contains" && containsOf(match[f.name])?.length === 0) return t("rules.mf.containsEmpty");
     const code = rangeError(f, match);
     return code ? t(`rules.mf.err.${code}`, { min: f.schema.minimum ?? "", max: f.schema.maximum ?? "" }) : "";
   };
@@ -74,8 +76,10 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   const phrase = (f: EventField, v: unknown): string => {
     const field = label(f);
     const words = containsOf(v);
-    if (words !== null) return t("rules.mf.contains", { field: field.toLowerCase(), words: words.join(" ") }).trim();
+    if (words !== null) return t("rules.mf.contains", { field: field.toLowerCase(), words: phraseOf(words) }).trim();
     const own = named(f.name, f.schema)["x-enum-labels"]?.[plain(v)];
+    // Поле по схеме называет себя: «архив «Хранилище — Офис»»
+    if (f.schema["x-ref"] && !f.plain) return t("rules.mf.ref", { field: field.toLowerCase(), name: unit(plain(v)) });
     if (f.schema["x-ref"]) return unit(plain(v));
     if (own) return text(own);
     if (f.type === "bool") return t("rules.mf.option", { label: field.toLowerCase(), value: yesNo(v) });

@@ -3,7 +3,9 @@ import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { containsOf } from "../../../form/rules/contains";
 import { eventOf, isPlainEvent, newTrigger } from "../catalog";
-import { eventFields, isNumber, putField, type EventField } from "../eventFields";
+import { eventFields, isNumber, isSet, putField, type EventField } from "../eventFields";
+import { useReference } from "../queries";
+import { ContainsField } from "./ContainsField";
 import type { RuleWords } from "../words";
 import { EntryField } from "./EntryField";
 import { NumberField, TextField } from "./EventField";
@@ -28,11 +30,21 @@ export function TriggerFields({ label, trigger, words, fromEvent = false, onChan
   const { match } = trigger;
   const option = eventOf(words.events, trigger);
   const isEntry = (name: string) => name === "entryId" && can("listUnitEntries");
-  const fields = eventFields(option, match).filter(
-    ({ name, schema }) =>
-      // У фразы «содержит» своего поля нет: её показывает JSON
-      containsOf(match[name]) === null && (!isPlainEvent(trigger.event) || hasOptions(trigger.event, name, schema)),
+  // «Текст содержит» — после выбора слова, как в старой
+  const all = eventFields(option, match).toSorted(
+    (a, b) => Number(a.type === "contains") - Number(b.type === "contains"),
   );
+  // «Текст содержит» — если система его понимает; тогда выбор слова — только у правила, где слово уже есть
+  const features = useReference()?.ruleFeatures ?? [];
+  const lineOn = features.includes("matchText") && all.some((f) => f.type === "contains");
+  const fields = all.filter(({ name, schema, type }) => {
+    if (type === "contains") return lineOn;
+    if (lineOn && trigger.event === "text" && name === "word" && !isSet(match[name])) return false;
+    // У другой фразы «содержит» своего поля нет: её показывает JSON
+    return (
+      containsOf(match[name]) === null && (!isPlainEvent(trigger.event) || hasOptions(trigger.event, name, schema))
+    );
+  });
   const list = match["listId"];
   const set = (name: string, value: unknown) => onChange({ ...trigger, match: putField(option, match, name, value) });
   const fieldView = (field: EventField) => {
@@ -47,6 +59,7 @@ export function TriggerFields({ label, trigger, words, fromEvent = false, onChan
     if (name === "listId" && match["presence"] === "none") return null;
     if (isNumber(type)) return <NumberField key={name} {...props} />;
     if (type === "text") return <TextField key={name} {...props} />;
+    if (type === "contains") return <ContainsField key={name} {...props} target={trigger.target} />;
     if (type === "sched") return <ScheduleField key={name} {...props} />;
     return <MatchSelect key={name} field={field} trigger={trigger} words={words} onChange={props.onChange} />;
   };
@@ -69,6 +82,7 @@ export function TriggerFields({ label, trigger, words, fromEvent = false, onChan
         words={words}
         use="when"
         fromEvent={fromEvent}
+        ptz={trigger.event.startsWith("ptz.")}
         onChange={(target) => onChange({ ...trigger, target })}
       />
       {fields.map(fieldView)}

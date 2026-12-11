@@ -50,7 +50,7 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
       ) : (
         <ParamGrid fields={fields} required={required} values={step.params} words={words} onChange={set} />
       )}
-      {step.action === "alarm" && <AlarmNote content={content} words={words} />}
+      {step.action === "alarm" && <AlarmNote content={content} words={words} target={step.target} />}
       {step.action === "alarm" && <AlarmWho target={step.target} />}
     </>
   );

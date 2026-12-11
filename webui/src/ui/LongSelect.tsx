@@ -12,6 +12,8 @@ interface Choice {
   group: string;
   /** Ещё слова для поиска, через | */
   find: string;
+  /** Слова только для поиска: подсказка «есть значение» их не называет */
+  alias: string;
   disabled: boolean;
 }
 interface Opened {
@@ -70,10 +72,17 @@ function Finder({ select, typed, onClose }: Opened & { onClose: () => void }) {
     .filter((o) => !o.hidden)
     .map((o): Choice => {
       const group = o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : "";
-      return { value: o.value, label: o.label, group, find: o.dataset["find"] ?? "", disabled: o.disabled };
+      return {
+        value: o.value,
+        label: o.label,
+        group,
+        find: o.dataset["find"] ?? "",
+        alias: o.dataset["findAlias"] ?? "",
+        disabled: o.disabled,
+      };
     });
   const [cat, setCat] = useState("");
-  const hit = all.filter((o) => matches(q.trim(), o.label, o.group, o.find));
+  const hit = all.filter((o) => matches(q.trim(), o.label, o.group, o.find, o.alias));
   const shown = cat ? hit.filter((o) => o.group === cat || (o.value === "" && !o.group)) : hit;
   const groups = [...new Set(shown.map((o) => o.group))];
   const cats = [...new Set(all.filter((o) => o.group && o.value !== "").map((o) => o.group))];

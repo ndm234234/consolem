@@ -74,15 +74,9 @@
         "do": "click"
       },
       {
-        "ru": "Блок «То» говорит, что сделать. Добавляем действие.",
-        "en": "The “Then” block says what to do. Add an action.",
-        "at": "css:#main > button Добавить…",
-        "do": "click"
-      },
-      {
-        "ru": "Что сделать, выбирают в списке. Выбираем «Записывать».",
-        "en": "Choose what to do in the list. Choose “Record”.",
-        "at": "css:#main > select Вид пункта 1",
+        "ru": "Блок «То» говорит, что сделать. В списке «Добавить действие…» выбираем «Записывать».",
+        "en": "The “Then” block tells what to do. In the “Add action…” list, select “Record”.",
+        "at": "css:#main > select Добавить действие",
         "do": "choose",
         "text": "Записывать"
       },
@@ -128,15 +122,9 @@
   "rules.branches": {
     "steps": [
       {
-        "ru": "Самый понятный шаг с ветками — вопрос оператору. Добавляем в «То» новый пункт.",
-        "en": "The clearest step with branches is a question to the operator. Add a new item to “Then”.",
-        "at": "css:#main > button Добавить…",
-        "do": "click"
-      },
-      {
-        "ru": "В этом списке есть и действия, и шаги хода выполнения. Выбираем «Спросить оператора».",
-        "en": "This list has both actions and flow steps. Choose “Ask the operator”.",
-        "at": "css:#main > select Вид пункта 2",
+        "ru": "В списке «Добавить действие…» есть и действия, и шаги хода выполнения. Выбираем «Спросить оператора».",
+        "en": "The “Add action…” list has both actions and flow steps. Select “Ask the operator”.",
+        "at": "css:#main > select Добавить действие",
         "do": "choose",
         "text": "Спросить оператора"
       },
@@ -160,15 +148,9 @@
         "at": "css:#main > group Действие 2 > select Если нет ответа"
       },
       {
-        "ru": "Под шагом появились две ветки. «Если подтвердил» — это ответ «да». Добавляем сюда действие.",
-        "en": "Two branches are now under the step. “If confirmed” is the “yes” answer. Add an action here.",
-        "at": "css:#main > group если подтвердил > css:.rl-foot > button Добавить…",
-        "do": "click"
-      },
-      {
-        "ru": "При «да» правило поднимет тревогу.",
-        "en": "With “yes”, the rule raises an alarm.",
-        "at": "css:#main > select Вид пункта 2А.1",
+        "ru": "Под шагом появились две ветки. «Если подтвердил» — это ответ «да». В списке «Добавить действие…» этой ветки выбираем «Поднять тревогу».",
+        "en": "Two branches appeared under the step. “If confirmed” is the answer “yes”. In the “Add action…” list of this branch, select “Raise alarm”.",
+        "at": "css:#main > group если подтвердил > css:.rl-foot > select Добавить действие",
         "do": "choose",
         "text": "Поднять тревогу"
       },
@@ -178,15 +160,9 @@
         "at": "css:#main > group Действие 2А.1"
       },
       {
-        "ru": "«Если отклонил» — это ответ «нет». Здесь действие другое.",
-        "en": "“If declined” is the “no” answer. The action here is different.",
-        "at": "css:#main > group если отклонил > css:.rl-foot > button Добавить…",
-        "do": "click"
-      },
-      {
-        "ru": "При «нет» правило отправит письмо старшему смены.",
-        "en": "With “no”, the rule sends an email to the shift supervisor.",
-        "at": "css:#main > select Вид пункта 2Б.1",
+        "ru": "«Если отклонил» — это ответ «нет». Здесь действие другое: в списке ветки «нет» выбираем «Отправить письмо».",
+        "en": "“If declined” is the answer “no”. The action here is different: in the list of the “no” branch, select “Send an email”.",
+        "at": "css:#main > group если отклонил > css:.rl-foot > select Добавить действие",
         "do": "choose",
         "text": "Отправить письмо"
       },
@@ -621,15 +597,9 @@
         "at": "css:#main > select Что не так"
       },
       {
-        "ru": "Добавим шаг в ветку «если нет».",
-        "en": "Add a step to the “if no” branch.",
-        "at": "css:#main > group если нет > css:.rl-foot > button Добавить…",
-        "do": "click"
-      },
-      {
-        "ru": "В группе «Ход выполнения» выбираем «Дождаться конца предыдущего шага».",
-        "en": "In the “Flow” group, choose “Wait for the previous step to end”.",
-        "at": "css:#main > select Вид пункта 1Б.2",
+        "ru": "Добавляем шаг в ветку «если нет»: в списке «Добавить действие…» выбираем «Дождаться конца предыдущего шага».",
+        "en": "Add a step to the “if no” branch: in the “Add action…” list, select “Wait for the previous step to end”.",
+        "at": "css:#main > group если нет > css:.rl-foot > select Добавить действие",
         "do": "choose",
         "text": "Дождаться конца предыдущего шага"
       },
@@ -639,15 +609,9 @@
         "at": "css:#main > group Действие 1Б.2"
       },
       {
-        "ru": "Ветки могут быть вложенными. Добавляем ещё один шаг.",
-        "en": "Branches can be nested. Add one more step.",
-        "at": "css:#main > group если нет > css:.rl-foot > button Добавить…",
-        "do": "click"
-      },
-      {
-        "ru": "Выбираем шаг с собственными ветками: «Ждать событие».",
-        "en": "Choose a step with its own branches: “Wait for an event”.",
-        "at": "css:#main > select Вид пункта 1Б.3",
+        "ru": "Ветки могут быть вложенными. Добавляем ещё один шаг: в списке ветки «если нет» выбираем «Ждать событие».",
+        "en": "Branches can be nested. Add one more step: in the list of the “if no” branch, select “Wait for an event”.",
+        "at": "css:#main > group если нет > css:.rl-foot > select Добавить действие",
         "do": "choose",
         "text": "Ждать событие"
       },

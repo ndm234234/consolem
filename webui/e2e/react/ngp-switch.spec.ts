@@ -47,7 +47,7 @@ test("правило: смена «Сколько» убирает скрыты�
   await expect(page.getByText(/сразу начнёт работать/)).toBeVisible();
   await page.getByRole("button", { name: "Создать правило" }).click();
   await page.getByLabel("Добавить событие").selectOption({ label: "Детектор: движение" });
-  await page.getByRole("button", { name: "Добавить…", exact: true }).click();
+  await page.getByLabel("Добавить действие").selectOption({ label: "Записывать" });
   await page.getByLabel("Сколько").selectOption({ label: "на заданное число минут" });
   await page.getByRole("radio", { name: "Выключено" }).click();
   await page.getByRole("button", { name: /^Показать план/ }).click();

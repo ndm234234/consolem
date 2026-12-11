@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { phraseOf, wordsOf } from "../../form/rules/contains";
 import type { EventOption } from "./catalog";
 import { boundsOf, eventFields, putField, rangeError, sampleMatch, withBound } from "./eventFields";
 
@@ -80,4 +81,18 @@ test("«содержит»: правка другого поля фразу не
   expect(sampleMatch(o, { make: { contains: ["{Лада}", " Веста "] } })).toEqual({ make: "{Лада} Веста" });
   // Строка 0.73.0 снята в 0.75.0: слов нет
   expect(sampleMatch(o, { make: { contains: "{Лада} {Веста}" } })).toEqual({});
+});
+
+test("«Текст содержит»: фраза ↔ слова, поле строки текста — своё", () => {
+  expect(wordsOf("{ОТМЕНА} {СКИДКА}")).toEqual(["ОТМЕНА", "СКИДКА"]);
+  expect(wordsOf("  итого к оплате ")).toEqual(["итого к оплате"]);
+  expect(wordsOf("чек {отмена}")).toEqual(["чек", "отмена"]);
+  expect(wordsOf("{ }")).toEqual([]);
+  expect(phraseOf(["итого к оплате"])).toBe("итого к оплате");
+  expect(phraseOf(["чек", "отмена"])).toBe("{чек} {отмена}");
+  const text = option("text", { properties: { word: { type: "string" }, line: { type: "string" } } });
+  expect(eventFields(text, {}).map((f) => [f.name, f.type])).toEqual([
+    ["line", "contains"],
+    ["word", "other"],
+  ]);
 });

@@ -43,15 +43,21 @@ const parentsOf = (units: readonly Unit[], known: ReadonlyMap<string, Unit>) => 
 
 export type DeviceState = "run" | "offline" | "off";
 
-/** Устройства пункта правила и где они стоят: сервер, папка, домен. */
-export function useDevices(kinds: readonly string[]) {
+/**
+ * Устройства пункта правила и где они стоят: сервер, папка, домен.
+ * ptz — только поворотные камеры: событие PTZ у неповоротной не бывает.
+ */
+export function useDevices(kinds: readonly string[], ptz = false) {
   const { limits } = useSystem();
   const { data } = useQuery({
     queryKey: ["units", "ruleDevices", kinds],
     queryFn: () => readDevices(kinds, limits.idsMax),
     staleTime: 60_000,
   });
-  return useMemo(() => (data ? places(data) : null), [data]);
+  return useMemo(() => {
+    if (!data) return null;
+    return places(ptz ? { ...data, devices: data.devices.filter((u) => u.properties["ptz"] === true) } : data);
+  }, [data, ptz]);
 }
 export type Devices = NonNullable<ReturnType<typeof useDevices>>;
 

@@ -365,11 +365,10 @@ test.describe("форма правила", () => {
   test("А-20: действие детектора", async ({ page, stand }) => {
     await page
       .getByRole("region", { name: "То" })
-      .getByRole("button", { name: "Добавить…", exact: true })
+      .getByRole("combobox", { name: "Добавить действие", exact: true })
       .last()
-      .click();
+      .selectOption({ label: "Проверить архив" });
     const step = page.getByRole("group", { name: /^Действие \d+$/ }).last();
-    await step.getByRole("combobox", { name: /^Вид пункта/ }).selectOption({ label: "Проверить архив" });
     await step.getByLabel("Вид детектора").selectOption({ index: 1 });
     await expect(step.getByLabel(/^Архив/)).toBeVisible();
     await step.getByRole("button", { name: /^Выбрать/ }).click();

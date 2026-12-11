@@ -25,6 +25,8 @@ interface Props {
   fromEvent: boolean;
   /** Выбирают одно устройство, без областей */
   single?: boolean;
+  /** Только поворотные камеры: событие PTZ */
+  ptz?: boolean;
   onChange: (target: RuleTarget | null) => void;
   onClose: () => void;
 }
@@ -34,7 +36,7 @@ const EMPTY: Devices["domains"] = [];
 
 /** Окно выбора: области целиком, отдельные устройства, исключения. */
 export function TargetDialog(props: Props) {
-  const map = useDevices(props.kinds);
+  const map = useDevices(props.kinds, props.ptz);
   return map && <PickDialog {...props} map={map} />;
 }
 

@@ -14,3 +14,17 @@ export function containsOf(v: unknown): string[] | null {
     .map((w) => w.trim())
     .filter(Boolean);
 }
+
+/**
+ * Слова фразы поля «содержит», как в Axxon One: каждое в {…}; скобок нет — вся фраза одним словом.
+ * Текст вне скобок — тоже слово: «чек {отмена}» — ["чек", "отмена"].
+ */
+export const wordsOf = (phrase: string): string[] =>
+  phrase
+    .split(/\{\s*(.*?)\s*\}/)
+    .map((w) => w.trim())
+    .filter(Boolean);
+
+/** Слова — обратно во фразу: одно слово без скобок — как есть, иначе каждое в {…}. */
+export const phraseOf = (words: readonly string[]): string =>
+  words.length === 1 && !/[{}]/.test(words[0] ?? "") ? (words[0] ?? "") : words.map((w) => `{${w}}`).join(" ");

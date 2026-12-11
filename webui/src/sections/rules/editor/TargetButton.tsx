@@ -17,10 +17,12 @@ interface Props {
   use: TargetUse;
   /** Можно выбрать устройство события */
   fromEvent: boolean;
+  /** Только поворотные камеры: событие PTZ */
+  ptz?: boolean;
   onChange: (target: RuleTarget | null) => void;
 }
 /** Над чем: объекты и области. */
-export function TargetButton({ target, kinds, words, use, fromEvent, onChange }: Props) {
+export function TargetButton({ target, kinds, words, use, fromEvent, ptz = false, onChange }: Props) {
   const t = useT();
   const go = useNav((s) => s.go);
   const [open, setOpen] = useState<"pick" | "contents" | null>(null);
@@ -67,6 +69,7 @@ export function TargetButton({ target, kinds, words, use, fromEvent, onChange }:
           words={words}
           use={use}
           fromEvent={fromEvent}
+          ptz={ptz}
           onClose={() => setOpen(null)}
           onChange={onChange}
         />

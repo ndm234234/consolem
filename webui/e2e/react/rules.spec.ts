@@ -201,7 +201,8 @@ test("новое правило с нуля: движение и запись, �
   await page.getByRole("button", { name: "Далее" }).click();
   await page.getByRole("button", { name: "Создать правило" }).click();
   await page.getByLabel("Добавить событие").selectOption({ label: "Детектор: движение" });
-  await page.getByRole("button", { name: "Добавить…", exact: true }).click();
+  await expect(page.getByLabel("Добавить действие").locator("option:checked")).toHaveText("Добавить действие…");
+  await page.getByLabel("Добавить действие").selectOption({ label: "Записывать" });
   const event = page.getByLabel("Вид события 1");
   await expect(event.locator("option:checked")).toHaveText("Детектор: движение");
   await expect(page.getByLabel("Вид пункта 1").locator("option:checked")).toHaveText("Записывать");
@@ -474,7 +475,9 @@ test("событие «содержит»: слова читаемы, правк
   await page.reload();
   await openRules(page);
   await row(page, "Сирена по двери").click();
-  await expect(page.locator("main")).toContainText("текст содержит «молоко хлеб»");
+  // Слова — как их вводят: каждое в фигурных скобках, как в старой
+  await expect(page.locator("main")).toContainText("текст содержит «{молоко} {хлеб}»");
+  await expect(page.getByRole("combobox", { name: "Текст содержит" })).toHaveValue("{молоко} {хлеб}");
   await page.getByLabel("Запусков в минуту").fill("9");
   await page.getByRole("button", { name: "Показать план (1)" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Применить (1)" }).click();
@@ -489,11 +492,7 @@ test("действие: сменить вид — устройства оста�
   await row(page, "Охрана входа ночью").click();
   const was = (await ruleOf(stand.url, "Охрана входа ночью"))?.steps[0]?.target?.include;
   await page.getByLabel("Вид пункта 1").selectOption("Поставить на охрану");
-  await page
-    .getByRole("button", { name: /^Добавить…/ })
-    .last()
-    .click();
-  await page.getByLabel("Вид пункта 4").selectOption("Ждать");
+  await page.getByLabel("Добавить действие").last().selectOption("Ждать");
   await page.getByLabel("Вид пункта 4").selectOption("Снять с охраны");
   await expect(
     page.getByRole("group", { name: "Действие 4", exact: true }).getByRole("button", { name: /^Выбрать камеру/ }),

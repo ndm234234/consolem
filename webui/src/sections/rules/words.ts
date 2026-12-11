@@ -79,7 +79,8 @@ interface UnitsRead {
   /** Объекты, которых на сервере нет */
   missing: ReadonlySet<string>;
 }
-function useUnitsRead(ids: readonly string[]): UnitsRead {
+/** Объекты по id и те, которых на сервере нет. */
+export function useUnitsRead(ids: readonly string[]): UnitsRead {
   const { limits } = useSystem();
   const { data } = useQuery({
     queryKey: ["names", "rules", ids],

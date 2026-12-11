@@ -6,6 +6,8 @@ interface Option {
   group: string;
   /** Слова, по которым пункт ещё находит поиск, через | */
   find?: string;
+  /** Слова, по которым пункт находит поиск без подсказки «есть значение», через | */
+  alias?: string;
 }
 interface Props {
   label: string;
@@ -13,22 +15,25 @@ interface Props {
   value: string;
   /** Чем назвать значение, которого нет в списке */
   unknown: string;
+  /** Пустой первый пункт: «Добавить действие…»; выбор пункта значение не меняет */
+  first?: string;
   options: readonly Option[];
   ref?: Ref<HTMLSelectElement> | undefined;
   onChange: (id: string) => void;
 }
 /** Список с группами. Значение, которого система больше не объявляет, остаётся видно. */
-export function GroupedSelect({ label, className, value, unknown, options, ref, onChange }: Props) {
+export function GroupedSelect({ label, className, value, unknown, first, options, ref, onChange }: Props) {
   const groups = [...new Set(options.map((o) => o.group))];
   return (
     <select ref={ref} aria-label={label} className={className} value={value} onChange={(e) => onChange(e.target.value)}>
-      {!options.some((o) => o.id === value) && <option value={value}>{unknown}</option>}
+      {first !== undefined && <option value="">{first}</option>}
+      {first === undefined && !options.some((o) => o.id === value) && <option value={value}>{unknown}</option>}
       {groups.map((group) => (
         <optgroup key={group} label={group}>
           {options
             .filter((o) => o.group === group)
             .map((o) => (
-              <option key={o.id} value={o.id} data-find={o.find || undefined}>
+              <option key={o.id} value={o.id} data-find={o.find || undefined} data-find-alias={o.alias || undefined}>
                 {o.label}
               </option>
             ))}

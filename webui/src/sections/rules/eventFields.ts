@@ -7,14 +7,19 @@ import { withMatch } from "./model";
 
 type Match = RuleTrigger["match"];
 /** Чем задают поле события: «от — до», одно число, да/нет, расписание, текст; other — списком. */
-type FieldType = "enum" | "bool" | "num" | "range" | "sched" | "text" | "other";
+type FieldType = "enum" | "bool" | "num" | "range" | "sched" | "text" | "contains" | "other";
 export interface EventField {
   name: string;
   schema: FieldSchema;
   type: FieldType;
   /** Порог нагрузки: какие границы у него, говорит поле trend */
   load: boolean;
+  /** Поле события, которое консоль называет по-своему (isPlainEvent) */
+  plain: boolean;
 }
+/** «Текст содержит»: строка текста источника, правило ищет в ней слова {contains} */
+const isLine = (event: string, name: string, p: FieldSchema) =>
+  event === "text" && name === "line" && typeOf(p) === "string";
 export interface Range {
   min?: number;
   max?: number;
@@ -54,8 +59,14 @@ export function eventFields(o: EventOption | undefined, match: Match): EventFiel
     : Object.entries(schema.properties ?? {}).filter(([, p]) => !p["x-hidden"] && !p["x-transient"]);
   return list.map(([name, p]) => {
     const entry = name === "entryId" && "listId" in (schema.properties ?? {});
-    const type = entry || (own && !p.enum) ? "other" : fieldType(p);
-    return { name, schema: p, type, load: o.key === "load.high" && name === "percent" && isNumber(type) };
+    const type = isLine(o.key, name, p) ? "contains" : entry || (own && !p.enum) ? "other" : fieldType(p);
+    return {
+      name,
+      schema: p,
+      type,
+      load: o.key === "load.high" && name === "percent" && isNumber(type),
+      plain: own,
+    };
   });
 }
 export const isNumber = (type: FieldType) => type === "num" || type === "range";

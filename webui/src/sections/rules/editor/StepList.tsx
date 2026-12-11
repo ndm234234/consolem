@@ -1,13 +1,12 @@
 import { Fragment, useState } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
-import { firstStep } from "../catalog";
-import { DEPTH_MAX, hasBranches, isControl, moved, nestedCount } from "../model";
+import { DEPTH_MAX, FROM_EVENT, hasBranches, isControl, isUnitStep, moved, nestedCount, sourceFits } from "../model";
 import { IconButton } from "../parts";
 import type { StepContext } from "./context";
 import { StepFields } from "./StepFields";
+import { GroupedSelect } from "./GroupedSelect";
 import { StepKind, useStepOptions } from "./StepKind";
 
 interface Props extends StepContext {
@@ -32,11 +31,19 @@ interface Focus {
 export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Props) {
   const t = useT();
   const options = useStepOptions(ctx.content, depth);
-  const addStep = () => {
-    const step = firstStep(options)?.make();
-    if (!step) return;
+  // Пункт выбирают из списка «Добавить действие…», а не ставят запись наугад, как в старой
+  const addStep = (id: string) => {
+    const option = options.find((o) => o.id === id);
+    const made = option?.make();
+    if (!made) return;
+    // Устройство из события — у любого действия, которому оно подходит
+    const fromEvent =
+      isUnitStep(made) &&
+      made.target === null &&
+      !!option?.kinds &&
+      sourceFits(ctx.content, option.kinds, ctx.words.eventKinds);
     focusOn(steps.length, "kind");
-    onChange([...steps, step]);
+    onChange([...steps, fromEvent ? { ...made, target: FROM_EVENT } : made]);
   };
   const [focus, setFocus] = useState<Focus | null>(null);
   const focusOn = (index: number, part: Focus["part"]) =>
@@ -136,9 +143,16 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
       })}
       <div className="rl-foot">
         {options[0] && (
-          <Button small onClick={addStep}>
-            {t("rules.then.add")}
-          </Button>
+          <div className="rl-addev">
+            <GroupedSelect
+              label={t("rules.then.add")}
+              value=""
+              first={`${t("rules.then.add")}…`}
+              unknown=""
+              options={options}
+              onChange={addStep}
+            />
+          </div>
         )}
       </div>
       {asking && (
