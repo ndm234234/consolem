@@ -5,10 +5,11 @@ import { expect, test } from "../stand.ts";
 const main = (page: Page) => page.locator("#main");
 /** Пункт списка по тексту: подписи и порядок групп у консолей разные */
 async function choose(select: Locator, text: RegExp) {
-  const labels = await select.locator("option").allTextContents();
-  const label = labels.find((l) => text.test(l));
-  if (!label) throw new Error(`В списке нет ${String(text)}: ${labels.join(" | ")}`);
-  await select.selectOption({ label });
+  // По значению и без перебора подписей: перебор пунктов длинного списка роняет страницу Firefox под Playwright
+  const option = select.locator("option").filter({ hasText: text }).first();
+  const value = await option.getAttribute("value", { timeout: 2000 }).catch(() => null);
+  if (value === null) throw new Error(`В списке нет ${String(text)}`);
+  await select.selectOption({ value });
 }
 async function newRule(page: Page, event: RegExp) {
   await page.getByRole("navigation", { name: "Разделы", exact: true }).getByText("Автоматизация").click();

@@ -2,7 +2,9 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { getTreeChildren, listUnits } from "../../core/api/gen/contract";
 import type { RuleTarget } from "../../core/api/gen/contract.schemas";
 import { referenceQuery } from "../../core/kinds/queries";
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { allPages } from "../../core/units/queries";
+import { meetsMarks, ptzOnly, realKinds } from "./kindMarks";
 
 export interface AreaUnit {
   uid: string;
@@ -25,7 +27,12 @@ interface Area {
 const keyOf = ({ area, uid, kinds }: Area) => `${area}:${uid}|${kinds?.join() ?? "*"}`;
 
 /** Объекты области: ветка раскладки, которую назвала система, или весь домен. */
-async function readArea({ area, uid, kinds }: Area, layout: string | undefined): Promise<AreaUnit[]> {
+async function readArea(
+  { area, uid, kinds: marked }: Area,
+  layout: string | undefined,
+  idsMax: number,
+): Promise<AreaUnit[]> {
+  const kinds = marked && realKinds(marked);
   if (layout === undefined) {
     const read = await allPages((page) =>
       listUnits({
@@ -35,7 +42,9 @@ async function readArea({ area, uid, kinds }: Area, layout: string | undefined):
         ...page,
       }),
     );
-    return read.map((u) => ({ uid: u.uid, name: u.name, kind: u.kind, link: u.status?.link, under: u.parentId }));
+    return read
+      .filter((u) => meetsMarks(marked, u.properties))
+      .map((u) => ({ uid: u.uid, name: u.name, kind: u.kind, link: u.status?.link, under: u.parentId }));
   }
   const out = new Map<string, AreaUnit>();
   const seen = new Set([uid]);
@@ -53,12 +62,21 @@ async function readArea({ area, uid, kinds }: Area, layout: string | undefined):
       out.set(n.id, { uid: n.id, name: n.name, kind: n.kind, link: n.unit?.status?.link, under: n.parentId });
     }
   }
-  return [...out.values()];
+  if (!ptzOnly(marked)) return [...out.values()];
+  // Узел раскладки свойств камеры не несёт: поворотность — по самим объектам
+  const ids = [...out.keys()];
+  const fit = new Set<string>();
+  for (let i = 0; i < ids.length; i += idsMax) {
+    const { items } = await listUnits({ ids: ids.slice(i, i + idsMax).join(), limit: idsMax });
+    for (const u of items) if (meetsMarks(marked, u.properties)) fit.add(u.uid);
+  }
+  return [...out.values()].filter((u) => fit.has(u.uid));
 }
 
 /** Что сейчас входит в области: номер области → объекты. Пока не прочитано, области в ответе нет. */
 export function useAreas(slots: readonly Slot[]) {
   const layouts: Readonly<Record<string, string>> = useQuery(referenceQuery).data?.ruleTargets.areaLayouts ?? {};
+  const { limits } = useSystem();
   const wanted = new Map<string, Area>();
   for (const { target, kinds } of slots)
     for (const { area, uid } of target?.include ?? [])
@@ -67,7 +85,7 @@ export function useAreas(slots: readonly Slot[]) {
   const read = useQueries({
     queries: list.map((a) => ({
       queryKey: ["units", "ruleArea", a.area, a.uid, a.kinds, layouts[a.area]],
-      queryFn: () => readArea(a, layouts[a.area]),
+      queryFn: () => readArea(a, layouts[a.area], limits.idsMax),
       staleTime: 60_000,
     })),
   });

@@ -4,6 +4,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { containsOf } from "../../../form/rules/contains";
 import { eventOf, isPlainEvent, newTrigger } from "../catalog";
 import { eventFields, isNumber, isSet, putField, type EventField } from "../eventFields";
+import { markedKinds } from "../kindMarks";
 import { useReference } from "../queries";
 import { ContainsField } from "./ContainsField";
 import type { RuleWords } from "../words";
@@ -78,11 +79,10 @@ export function TriggerFields({ label, trigger, words, fromEvent = false, onChan
       </div>
       <TargetButton
         target={trigger.target}
-        kinds={trigger.kinds ?? words.eventKinds(trigger)}
+        kinds={trigger.kinds ? markedKinds(trigger.event, trigger.kinds) : words.eventKinds(trigger)}
         words={words}
         use="when"
         fromEvent={fromEvent}
-        ptz={trigger.event.startsWith("ptz.")}
         onChange={(target) => onChange({ ...trigger, target })}
       />
       {fields.map(fieldView)}

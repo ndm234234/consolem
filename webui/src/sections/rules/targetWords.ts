@@ -2,6 +2,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import type { RuleTarget } from "../../core/api/gen/contract.schemas";
 import { useAreas, type AreaUnit, type Slot } from "./areas";
+import { realKinds } from "./kindMarks";
 import { isEmptyTarget } from "./model";
 
 type Kinds = readonly string[] | null;
@@ -36,7 +37,8 @@ export function useTargetWords(units: ReadonlyMap<string, Brief>, slots: readonl
   const inside = useAreas(slots);
   const unit = (uid: string) => units.get(uid)?.name ?? uid;
 
-  const noun = (kinds: Kinds) => {
+  const noun = (marked: Kinds) => {
+    const kinds = marked && realKinds(marked);
     if (!kinds?.length) return "dev";
     if (kinds.every((k) => known.get(k)?.implements?.includes("vms.camera/1"))) return "camera";
     if (kinds.every((k) => k === "relay")) return "relay";

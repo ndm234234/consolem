@@ -8,6 +8,7 @@ import { isRecord } from "../../../core/draft/draft";
 import type { FieldSchema } from "../../../form/schema";
 import { isPlainEvent } from "../catalog";
 import type { EventField } from "../eventFields";
+import { markedKinds } from "../kindMarks";
 import { useUnitsOf } from "../useUnitsOf";
 import { useUnits, useUnitsRead, type RuleWords } from "../words";
 
@@ -130,7 +131,7 @@ function useCameraArchives(trigger: RuleTrigger | null, words: RuleWords): Reado
   const cameras =
     trigger && target && !target.fromEvent
       ? words
-          .devices(target, trigger.kinds ?? words.eventKinds(trigger))
+          .devices(target, trigger.kinds ? markedKinds(trigger.event, trigger.kinds) : words.eventKinds(trigger))
           .filter((u) => words.noun([u.kind]) === "camera")
           .map((u) => u.uid)
       : [];

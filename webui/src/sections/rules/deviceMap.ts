@@ -6,6 +6,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { allPages } from "../../core/units/queries";
+import { ptzOnly, realKinds } from "./kindMarks";
 
 interface Read {
   domains: Unit[];
@@ -45,10 +46,12 @@ export type DeviceState = "run" | "offline" | "off";
 
 /**
  * Устройства пункта правила и где они стоят: сервер, папка, домен.
- * ptz — только поворотные камеры: событие PTZ у неповоротной не бывает.
+ * Метка «@ptz» в видах — только поворотные камеры: событие PTZ у неповоротной не бывает (kindMarks.ts).
  */
-export function useDevices(kinds: readonly string[], ptz = false) {
+export function useDevices(marked: readonly string[]) {
   const { limits } = useSystem();
+  const kinds = realKinds(marked);
+  const ptz = ptzOnly(marked);
   const { data } = useQuery({
     queryKey: ["units", "ruleDevices", kinds],
     queryFn: () => readDevices(kinds, limits.idsMax),

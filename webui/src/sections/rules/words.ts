@@ -18,6 +18,7 @@ import { asFields, type FieldSchema } from "../../form/schema";
 import type { Slot } from "./areas";
 import { actionOptions, eventOf, eventOptions, kindsWith } from "./catalog";
 import { useEventWords } from "./eventWords";
+import { markedKinds } from "./kindMarks";
 import { allSteps, hasBranches, isControl, isEmptyTarget, isUnitStep, plain, unitIds, type ControlStep } from "./model";
 import { useLists, useReference, useRoles } from "./queries";
 import { useStepWords } from "./stepWords";
@@ -130,7 +131,8 @@ export function useRuleWords(
   const actions = useMemo(() => actionOptions(kinds), [kinds]);
   const all = useMemo(() => [...kinds.values()].filter((k) => k.events?.length).map((k) => k.kind), [kinds]);
 
-  const eventKinds = (x: Pick<RuleTrigger, "event">) => eventOf(events, x)?.kinds ?? all;
+  // У событий PTZ — с меткой «только поворотные камеры» (kindMarks.ts)
+  const eventKinds = (x: Pick<RuleTrigger, "event">) => markedKinds(x.event, eventOf(events, x)?.kinds ?? all);
   const actionKinds = (id: string) => actions.find((a) => a.id === id)?.kinds ?? all;
   const conditionKinds = (kind: string) =>
     kindsWith(kinds, reference?.ruleConditions.find((c) => c.kind === kind)?.implements) ?? all;
