@@ -169,7 +169,9 @@ test("камера: «Правило с записью…» вручную — �
 test("детектор: «Добавить камеру к правилу» — только правила с его событием", async ({ page, openApp }) => {
   await openApp(`#node=${unit(30000016)}`);
   await main(page).locator(".tab").filter({ hasText: "Автоматизация" }).first().click();
-  await main(page).getByRole("button", { name: "Добавить камеру к правилу…" }).click();
+  // С прототипа 153 (старая 6d99eea1) — пункт меню «Новое правило»
+  await main(page).getByRole("button", { name: "Новое правило" }).click();
+  await page.getByRole("menuitem", { name: /^Добавить камеру к правилу, которое уже есть/ }).click();
   const dialog = page.getByRole("dialog", { name: "Добавить камеру к правилу" });
   await expect(dialog).toContainText("Охрана входа ночью");
   await expect(dialog).not.toContainText("Тревога на периметре");
