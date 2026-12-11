@@ -1,7 +1,8 @@
 import { useState } from "react";
-import type { Rule, RuleContent } from "../../../core/api/gen/contract.schemas";
+import type { Rule, RuleContent, RuleTrigger } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { newTrigger, type EventOption } from "../catalog";
+import { markedKinds, ptzOnly } from "../kindMarks";
 import { withTriggers, withWindow } from "../model";
 import { Card, IconButton, LogicChips, NumberInput } from "../parts";
 import { useReference } from "../queries";
@@ -11,6 +12,23 @@ import { EventSelect } from "./EventSelect";
 import { EventsDialog } from "./EventsDialog";
 import { OrderList } from "./OrderList";
 import { TriggerFields } from "./TriggerFields";
+
+/**
+ * Новое событие берёт «Весь домен», который уже выбран у событий правила, как «Где» окна «Несколько событий…» (1d11cd74).
+ * Событию поворотной камеры домен не ставим: есть ли в нём поворотные камеры, знает только сервер.
+ */
+function sameDomain(c: RuleContent, o: EventOption): RuleTrigger {
+  const made = newTrigger(o);
+  const areas = new Set(
+    c.triggers.map((x) => {
+      const only = x.target?.include.length === 1 && !x.target.exclude.length ? x.target.include[0] : undefined;
+      return only?.area === "domain" ? only.uid : "";
+    }),
+  );
+  const [uid] = [...areas];
+  if (areas.size !== 1 || !uid || ptzOnly(markedKinds(o.key, o.kinds))) return made;
+  return { ...made, target: { include: [{ area: "domain", uid }], exclude: [], gone: [], fromEvent: false } };
+}
 
 interface Props {
   content: RuleContent;
@@ -30,7 +48,7 @@ export function TriggersCard({ content: c, rule, words, error, onChange }: Props
   const add = (o: EventOption) => {
     // Второе событие обычно значит «или»
     const both = c.triggers.length === 1 && !c.windowSec && features.includes("whenAny");
-    onChange(withTriggers({ ...c, ...(both && { whenLogic: "any" }) }, [...c.triggers, newTrigger(o)]));
+    onChange(withTriggers({ ...c, ...(both && { whenLogic: "any" }) }, [...c.triggers, sameDomain(c, o)]));
   };
   const remove = (i: number) => {
     const left = c.triggers.toSpliced(i, 1);

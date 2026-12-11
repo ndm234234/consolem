@@ -150,5 +150,7 @@ export function useDeviceWords(map: Devices | null) {
       .flatMap((s) => (count(s) ? [t(`rules.down.${s}`, { n: count(s) })] : []))
       .join(", ");
   };
-  return { kind, server, down, where: (u: Unit) => `${kind(u)} · ${server(u)}` };
+  /** Есть выключенные: им нужно пояснение «выключены: N» (1d11cd74) */
+  const anyOff = (units: readonly Unit[]) => units.some((u) => map?.state(u) === "off");
+  return { kind, server, down, anyOff, where: (u: Unit) => `${kind(u)} · ${server(u)}` };
 }

@@ -63,6 +63,7 @@ export function NumberField({ field, match, words, onChange }: FieldProps) {
           head={head}
           schema={schema}
           value={b === "=" ? (typeof now === "number" ? now : "") : (rangeOf(now)[b] ?? "")}
+          hint={b === "=" ? t("rules.mf.any") : undefined}
           onCommit={(n) => onChange(withBound(field, match, b, n))}
         />
       ))}
@@ -82,9 +83,11 @@ interface BoundProps {
   head: string;
   schema: Field["schema"];
   value: number | "";
+  /** Пустое одно значение — «любое значение» (1d11cd74) */
+  hint?: string | undefined;
   onCommit: (n: number | undefined) => void;
 }
-function BoundInput({ name, head, schema, value, onCommit }: BoundProps) {
+function BoundInput({ name, head, schema, value, hint, onCommit }: BoundProps) {
   return (
     <>
       {name && <span className="rl-lb">{name}</span>}
@@ -93,6 +96,7 @@ function BoundInput({ name, head, schema, value, onCommit }: BoundProps) {
         step={schema.type === "integer" ? 1 : "any"}
         min={schema.minimum}
         max={schema.maximum}
+        placeholder={hint}
         aria-label={[head, name].filter(Boolean).join(": ")}
         value={value}
         onCommit={(typed) => onCommit(numberOf(typed))}

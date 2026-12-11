@@ -49,6 +49,23 @@ export interface WhoUser {
   roleIds: string[];
 }
 
+/** У роли есть право на тревоги (RoleGlobal.alert) */
+export const hasAlert = (r: Pick<RoleRow, "global">) =>
+  r.global.unr || (!!r.global.alert && r.global.alert !== "FORBID");
+
+export interface Audience {
+  /** Роли с правом на тревоги, которым видна камера */
+  roles: WhoRole[];
+  /** Их включённые пользователи */
+  users: WhoUser[];
+  /** Роли, которые видят камеру без права на тревоги */
+  camNo: WhoRole[];
+  /** Роли с правом на тревоги, которым камера закрыта */
+  alNo: WhoRole[];
+  /** Включённых пользователей, которые видят камеру (с правом на тревоги и без) */
+  seeCamera: number;
+}
+
 /** Роли, которые видят камеру и тревоги, и включённые пользователи этих ролей — по порядку сервера. */
 export function alarmAudience(
   ref: Levels,
@@ -57,20 +74,31 @@ export function alarmAudience(
   groups: readonly UserGroup[],
   place: AlarmPlace,
   today: string,
-): { roles: WhoRole[]; users: WhoUser[] } {
-  const alert = roles.filter((r) => r.global.unr || (!!r.global.alert && r.global.alert !== "FORBID"));
+): Audience {
+  const alert = roles.filter(hasAlert);
   const visible = rank(ref, ref.visibleFrom[CLASS]);
-  const see = alert.filter((r) => rank(ref, camLevel(ref, r, place)) >= visible);
+  const sees = (r: RoleRow) => rank(ref, camLevel(ref, r, place)) >= visible;
+  const see = alert.filter(sees);
   const ids = new Set(see.map((r) => r.id));
+  const camera = new Set(roles.filter(sees).map((r) => r.id));
+  let seeCamera = 0;
   const alive = (until: string | null | undefined) => !until || until >= today;
   const people = users.flatMap((u) => {
     if (!u.enabled || (u.expiresDate && u.expiresDate < today)) return [];
     const own = u.roleIds.filter((id) => alive(u.roleUntil[id]));
     const byGroups = groups.filter((g) => g.memberIds.includes(u.id) && alive(g.rolesUntil)).flatMap((g) => g.roleIds);
     const roleIds = [...new Set([...own, ...byGroups])];
+    if (roleIds.some((id) => camera.has(id))) seeCamera++;
     return roleIds.some((id) => ids.has(id)) ? [{ login: u.login, name: u.name, roleIds }] : [];
   });
-  return { roles: see.map((r) => ({ id: r.id, name: r.name })), users: people };
+  const named = (list: readonly RoleRow[]) => list.map((r) => ({ id: r.id, name: r.name }));
+  return {
+    roles: named(see),
+    users: people,
+    camNo: named(roles.filter((r) => !hasAlert(r) && sees(r))),
+    alNo: named(alert.filter((r) => !sees(r))),
+    seeCamera,
+  };
 }
 
 export interface WhoGroup {

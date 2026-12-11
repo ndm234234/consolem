@@ -27,7 +27,33 @@ interface StepOption {
   make: () => RuleStep | null;
   /** Над чем команда */
   kinds?: readonly string[];
+  /** Слова поиска, которых нет в подписи: «почта» находит «Отправить письмо» */
+  alias?: string;
 }
+// Слова поиска действия, которых нет в его имени (1d11cd74). Ключ — код действия без источника
+type FindWord =
+  | "mail"
+  | "eMail"
+  | "email"
+  | "notice"
+  | "phone"
+  | "axxonNet"
+  | "telegram"
+  | "http"
+  | "webhook"
+  | "record"
+  | "copying"
+  | "copy"
+  | "output";
+const FIND_WORDS: Readonly<Record<string, readonly FindWord[]>> = {
+  email: ["mail", "eMail", "email"],
+  push: ["notice", "phone", "axxonNet"],
+  tg: ["telegram"],
+  http: ["http", "webhook"],
+  record: ["record"],
+  replicate: ["copying", "copy"],
+  output: ["output"],
+};
 const KNOWN = Object.keys(STEPS);
 const keyOf = (o: StepOption) => o.id.slice(2);
 /** Место пункта в списке: известные — в порядке консоли, потом команды видов */
@@ -47,6 +73,7 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
   const roles = useRoles();
   const { triggers } = content;
   return useMemo(() => {
+    const alias = (action: string) => (FIND_WORDS[action] ?? []).map((w) => t(`rules.findAct.${w}`)).join("|");
     const event = firstEvent(eventOptions(kinds));
     const roleNamed = (name: string) => roles.find((r) => r.name === name)?.id;
     const ask = {
@@ -61,6 +88,7 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
         label: word(`rules.step.${key}`, word(`rules.do.${key}`, key)),
         group: known ? t(`rules.stepg.${known.group}`) : word(`rules.source.${a.source}`, a.source),
         make: () => newSystemStep(a),
+        alias: alias(a.action),
       };
     });
     const units = actionOptions(kinds).map((o): StepOption => ({
@@ -70,6 +98,7 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
       group: text(o.group),
       make: () => newUnitStep(o, triggers, kinds),
       kinds: o.kinds,
+      alias: alias(o.id),
     }));
     const controls = (reference?.ruleControls ?? [])
       .filter((c) => !c.branches.length || (depth < DEPTH_MAX && (c.control !== "waitEvent" || event)))

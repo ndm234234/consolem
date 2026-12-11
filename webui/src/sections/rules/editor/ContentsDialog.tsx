@@ -21,7 +21,7 @@ export function ContentsDialog({ target, kinds, words, use, onEdit, onClose }: P
   const t = useT();
   const go = useNav((s) => s.go);
   const map = useDevices(kinds);
-  const { where, down } = useDeviceWords(map);
+  const { where, down, anyOff } = useDeviceWords(map);
   const found = words.devices(target, kinds);
   const list = found.flatMap((u) => map?.byId.get(u.uid) ?? []);
   const areas = target.include.filter((i) => i.area !== undefined);
@@ -43,6 +43,7 @@ export function ContentsDialog({ target, kinds, words, use, onEdit, onClose }: P
         {words.target(target, kinds, use)}
         {down(list) && ` · ${down(list)}`}
       </p>
+      {anyOff(list) && <p className="sub rl-dis-nt">{t("rules.down.offNote")}</p>}
       {areas.length > 0 && (
         <ul className="rl-notes">
           {areas.map((a) => (

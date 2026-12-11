@@ -9,6 +9,7 @@ import {
 } from "../../../core/api/gen/contract";
 import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { useNav } from "../../../core/nav/nav";
 import { isOf } from "../../../core/kinds/abilities";
 import { referenceQuery } from "../../../core/kinds/queries";
 import { useSystem } from "../../../core/kinds/SystemProvider";
@@ -17,6 +18,7 @@ import { Icon } from "../../../ui/Icon";
 import { Marked } from "../../../ui/Marked";
 import {
   alarmAudience,
+  hasAlert,
   findWho,
   toggleWhoList,
   toggleWhoRole,
@@ -26,6 +28,7 @@ import {
   type WhoRole,
   type WhoUser,
 } from "../alarmWho";
+import { useRoles } from "../queries";
 
 const PAGE = 1000;
 
@@ -70,22 +73,74 @@ function useAlarmAudience(target: RuleTarget | null) {
       return { roles: access.roles, users, groups, place: { chains, exceptions } };
     },
   });
-  if (!camera || !reference || !read.data) return null;
+  if (!camera) return null;
+  if (!reference || !read.data) return { camera: camera.uid, audience: null };
   const { roles, users, groups, place } = read.data;
-  return { camera: camera.uid, ...alarmAudience(reference, roles, users, groups, place, today()) };
+  return { camera: camera.uid, audience: alarmAudience(reference, roles, users, groups, place, today()) };
 }
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** «Показать пользователей» под подсказкой тревоги и список под ней: роли со счётом, свёрнуты, поиск по логину и имени. */
+/**
+ * Кто увидит тревогу: роли с правом на тревоги и, у одной камеры, — кто из ролей и сколько пользователей её увидят;
+ * «Показать пользователей» раскрывает список по ролям, «Кто видит камеру» ведёт на вкладку «Доступ» камеры (1d11cd74, 68cef2e5).
+ */
 export function AlarmWho({ target }: { target: RuleTarget | null }) {
-  const audience = useAlarmAudience(target);
-  if (!audience?.users.length) return null;
+  const t = useT();
+  const { can } = useSystem();
+  const go = useNav((s) => s.go);
+  const all = useRoles();
+  const one = useAlarmAudience(target);
+  const names = (list: readonly { name: string }[]) =>
+    list.map((r) => t("rules.who.role", { name: r.name })).join(", ");
+  const full = one?.audience;
+  const alert = all.filter(hasAlert);
+  const who = !all.length
+    ? []
+    : full
+      ? [
+          full.roles.length ? t("rules.who.seeRoles", { list: names(full.roles) }) : t("rules.who.seeNone"),
+          full.camNo.length > 0 && t("rules.who.camNo", { list: names(full.camNo) }),
+          full.alNo.length > 0 && t("rules.who.alNo", { list: names(full.alNo) }),
+        ]
+      : [alert.length ? t("rules.who.alertRoles", { list: names(alert) }) : t("rules.who.alertNone")];
+  const people =
+    !all.length || !one
+      ? []
+      : !full
+        ? [t("rules.who.loading")]
+        : !full.roles.length
+          ? []
+          : full.users.length
+            ? [
+                t("rules.who.count", { n: full.users.length }),
+                full.seeCamera > full.users.length && t("rules.who.more", { n: full.seeCamera - full.users.length }),
+              ]
+            : [t("rules.who.nobody")];
+  const listed = !!one && !!full?.users.length;
   return (
     <>
       <div className="sub rl-cond-sub rl-alarm-who">
-        <AlarmWhoButton camera={audience.camera} />
+        {[t("rules.who.base"), ...who, ...people].filter(Boolean).join(" ")}
+        {listed && (
+          <>
+            {" "}
+            <AlarmWhoButton camera={one.camera} />
+          </>
+        )}
+        {one && can("getAccess") && (
+          <>
+            {" "}
+            <button
+              type="button"
+              className="lk"
+              onClick={() => go({ app: "hw", node: one.camera, tab: "acc" }, { link: true })}
+            >
+              {t("rules.who.camera")}
+            </button>
+          </>
+        )}
       </div>
-      <AlarmWhoList {...audience} />
+      {listed && <AlarmWhoList camera={one.camera} roles={full.roles} users={full.users} />}
     </>
   );
 }

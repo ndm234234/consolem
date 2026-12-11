@@ -14,6 +14,7 @@ import type { RuleWords } from "../words";
 import { FoundDevices, FoundServers, PickChips } from "./PickDevices";
 import { PickRow, type PickRowData } from "./PickRow";
 import { usePickRows } from "./pickRows";
+import { ptzOnly } from "../kindMarks";
 import { PickSummary, PickTail } from "./PickSummary";
 import { tokOf, usePick } from "./usePick";
 
@@ -162,6 +163,7 @@ function PickDialog({
       }
     >
       <div className="rl-pkw">
+        {ptzOnly(kinds) && <p className="sub rl-pk-edge">{t("rules.target.ptzNote")}</p>}
         <div className="rl-pq-row">
           <input
             ref={search}

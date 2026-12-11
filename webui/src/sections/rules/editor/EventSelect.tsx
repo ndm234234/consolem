@@ -17,8 +17,10 @@ interface Props {
 // Имена объектов для поиска события: сколько читаем
 const NAMES = 500;
 // Слова, по которым событие ищут, хотя их нет в имени: прежнее имя из Axxon One. Ключ — начало кода события
-const ALIAS: Readonly<Record<string, "rules.findAlias.replication">> = {
-  replication: "rules.findAlias.replication",
+const ALIAS: Readonly<Record<string, readonly ("replication" | "pos" | "till" | "receipt")[]>> = {
+  replication: ["replication"],
+  // Событие кассы: объекты источников событий не в дереве, имя объекта его не находит (1d11cd74)
+  text: ["pos", "till", "receipt"],
 };
 /**
  * Вид события. Поиск в списке находит событие по значениям его полей, по виду объекта («реле») и по именам
@@ -45,8 +47,7 @@ export function useEventFind(words: RuleWords) {
     return [...new Set([words.fields.find(o), ...said].filter((w) => w.length > 1))].join("|");
   };
   const aliasOf = (o: EventOption) => {
-    const key = ALIAS[o.key.split(".")[0] ?? ""];
-    return key ? t(key) : "";
+    return (ALIAS[o.key.split(".")[0] ?? ""] ?? []).map((w) => t(`rules.findAlias.${w}`)).join("|");
   };
   return { findOf, aliasOf };
 }

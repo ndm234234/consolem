@@ -63,7 +63,7 @@ export function PickSummary(props: Props & { use: TargetUse; onAll: () => void }
 /** Пояснения и состав: прокручиваются вместе с деревом. */
 export function PickTail({ map, pick, kinds, words, all }: Props) {
   const t = useT();
-  const { where } = useDeviceWords(map);
+  const { where, anyOff } = useDeviceWords(map);
   const { value } = pick;
   if (value.fromEvent || !value.include.length) return null;
   const areas = value.include.flatMap((i) =>
@@ -72,6 +72,7 @@ export function PickTail({ map, pick, kinds, words, all }: Props) {
   const named = value.include.some((i) => i.area === undefined) || value.exclude.length > 0;
   return (
     <>
+      {anyOff(pick.chosen) && <p className="sub rl-dis-nt">{t("rules.down.offNote")}</p>}
       {areas.length > 0 && (
         <ul className="rl-notes">
           {areas.map((a) => (
