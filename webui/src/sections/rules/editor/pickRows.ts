@@ -36,7 +36,7 @@ export function usePickRows({ map, pick, kinds, words, single, isOpen }: Args) {
   const folders = new Map(map.folders.map((f) => [f.uid, f]));
 
   const area = (
-    code: "domain" | "server" | "folder",
+    code: "domain" | "server" | "folder" | "archive",
     u: Unit,
     row: Omit<PickRowData, "label" | "tok">,
     label: string,
@@ -61,6 +61,7 @@ export function usePickRows({ map, pick, kinds, words, single, isOpen }: Args) {
       count: n > 1 ? `${what}: ${names}` : what,
       zero: n === 0,
       inside: pick.isInside({ area: code, uid: u.uid }),
+      part: pick.partial(`${code}:${u.uid}`),
       title: t("rules.target.areaNote", { area: full, what }),
     };
   };
@@ -98,6 +99,48 @@ export function usePickRows({ map, pick, kinds, words, single, isOpen }: Args) {
         ...(kids.length && open ? folderRows(kids, level + 1) : []),
       ];
     });
+  // Тома в хранилищах — только в группе «Хранилища», не второй раз под сервером
+  const inArchive = (u: Unit) => !single && map.archiveOf(u) !== null;
+  /** Хранилища домена с томами пункта */
+  const archivesOf = (d: Unit): Unit[] =>
+    single
+      ? []
+      : [
+          ...new Map(
+            map.devices.flatMap((u) => {
+              const a = u.domainId === d.uid ? map.archiveOf(u) : null;
+              return a ? [[a.uid, a] as const] : [];
+            }),
+          ).values(),
+        ].sort(byName);
+  /** События тома: «Хранилища» домена — хранилище выбирается целиком, тома внутри — по одному (прототип 149, F269) */
+  const archiveRows = (d: Unit, level: number): PickRowData[] => {
+    const list = archivesOf(d);
+    if (!list.length) return [];
+    const key = `dt:sg:${d.uid}`;
+    const open = isOpen(key);
+    return [
+      { key, level, label: t("rules.target.archives"), open, plain: true },
+      ...(open
+        ? list.flatMap((a) => {
+            const vols = [...map.inArea("archive", a.uid)].sort(byName);
+            const k = `dt:ar:${a.uid}`;
+            const row = area(
+              "archive",
+              a,
+              { key: k, level: level + 1, open: vols.length ? isOpen(k) : undefined },
+              a.name,
+            );
+            return [
+              row,
+              ...(vols.length && isOpen(k)
+                ? vols.map((v) => ({ key: `dt:av:${v.uid}`, level: level + 2, label: v.name, ...ownMark(v) }))
+                : []),
+            ];
+          })
+        : []),
+    ];
+  };
   /** Домен → серверы и папки */
   const areas = (): PickRowData[] =>
     map.domains.flatMap((d) => {
@@ -115,6 +158,7 @@ export function usePickRows({ map, pick, kinds, words, single, isOpen }: Args) {
           : []),
         { key: all, level: 2, label: t("rules.target.folders"), open: isOpen(all) },
         ...(isOpen(all) ? folderRows(rootFolders(d), 3) : []),
+        ...archiveRows(d, 2),
       ];
     });
 
@@ -147,7 +191,7 @@ export function usePickRows({ map, pick, kinds, words, single, isOpen }: Args) {
       if (!head.open) return [head];
       const own = map.devices.filter((u) => u.domainId === d.uid);
       const archives = own.filter(isArchive);
-      const rest = own.filter((u) => !isArchive(u));
+      const rest = own.filter((u) => !isArchive(u) && !inArchive(u));
       const group = (key: string, label: string, units: readonly Unit[]): PickRowData[] =>
         units.length
           ? [
@@ -168,6 +212,7 @@ export function usePickRows({ map, pick, kinds, words, single, isOpen }: Args) {
           ];
         }),
         ...group(`dt:st:${d.uid}`, t("rules.target.archives"), archives),
+        ...archiveRows(d, 2),
         ...group(
           `dt:lost:${d.uid}`,
           t("rules.target.noServer"),
@@ -205,6 +250,11 @@ export function usePickRows({ map, pick, kinds, words, single, isOpen }: Args) {
                 { key: `fol:${f.uid}`, level: 1 },
                 t("rules.target.folder", { name: folderPath(f.uid, folders) }),
               ),
+            ),
+          ...archivesOf(d)
+            .filter((a) => hit(a.name, t("rules.target.word.archive")))
+            .map((a) =>
+              area("archive", a, { key: `dt:ar:${a.uid}`, level: 1 }, t("rules.target.archive", { name: a.name })),
             ),
         ]);
   return { areas, devices, foundAreas };

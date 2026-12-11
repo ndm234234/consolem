@@ -30,22 +30,78 @@ interface ActionOption {
   group: Text;
 }
 
-// Порядок групп событий в списке и что в них входит, по коду события
-const EVENT_GROUPS: readonly [string, RegExp][] = [
-  ["det", /^(motion|linecross|lpr|other)$|^(tamper|fire|smoke|face|plate)/],
-  ["io", /^$/],
-  ["alarm", /^alarm/],
-  ["cam", /^(device|silent|arm|ptz)/],
-  ["rec", /^(rec|segment|volume)/],
-  ["server", /^(server|load|license|sched)/],
+// Группы событий по порядку в списке. Группу задаёт таблица кодов системных событий, затем вид источника, а не
+// шаблон кода: событие детектора камеры не попадает в группы СКУД (прототип 149, F264, F268)
+export const EVENT_GROUPS = [
+  "det",
+  "alarm",
+  "accIn",
+  "accOut",
+  "accEv",
+  "hArch",
+  "hCam",
+  "hLoad",
+  "hSrv",
+  "camState",
+  "rec",
+  "src",
+  "sched",
+] as const;
+type EventGroup = (typeof EVENT_GROUPS)[number];
+/** «Работоспособность системы» — родитель четырёх подгрупп; в списке они плоские, в окне «Выбрать события» — вложены */
+export const HEALTH_GROUPS = ["hArch", "hCam", "hLoad", "hSrv"] as const;
+const SYSTEM_EVENTS: Readonly<Record<string, EventGroup>> = {
+  "io.input": "accIn",
+  "output.on": "accOut",
+  "output.off": "accOut",
+  unit: "accEv",
+  "volume.error": "hArch",
+  "volume.ok": "hArch",
+  "device.lost": "hCam",
+  "device.restored": "hCam",
+  "device.auth": "hCam",
+  silent: "hCam",
+  "load.high": "hLoad",
+  "server.down": "hSrv",
+  "server.up": "hSrv",
+  "license.lost": "hSrv",
+  "license.ok": "hSrv",
+  "device.enabled": "camState",
+  "device.disabled": "camState",
+  "segment.lost": "rec",
+  text: "src",
+  "sched.edge": "sched",
+};
+const SYSTEM_PREFIX: readonly [string, EventGroup][] = [
+  ["arm.", "camState"],
+  ["ptz.", "camState"],
+  ["rec.", "rec"],
+  ["replication.", "rec"],
+  ["alarm", "alarm"],
 ];
 // События, которые консоль называет по-своему; в списке они первые
 const EVENTS = ["io.input", "motion", "linecross", "lpr", "other", "text", "unit", "silent", "segment.lost"];
 /** У этих событий свои поля: консоль показывает только списки */
 export const isPlainEvent = (id: string) => EVENTS.includes(id);
-const eventGroup = (id: string) => EVENT_GROUPS.find(([, re]) => re.test(id.toLowerCase()))?.[0] ?? "io";
-const groupPlace = (o: EventOption) => EVENT_GROUPS.findIndex(([id]) => `rules.evg.${id}` === o.group.key);
+/** Группа события: известная — ключ словаря, иначе подпись вида источника. Регистр кода не важен: ALARM — «Тревоги» */
+function eventGroup(id: string, kinds: readonly string[], kindsMap: Kinds): Text {
+  const c = id.toLowerCase();
+  const known = SYSTEM_EVENTS[c] ?? SYSTEM_PREFIX.find(([p]) => c.startsWith(p))?.[1];
+  const group = (g: EventGroup): Text => ({ key: `rules.evg.${g}`, text: g });
+  if (known) return group(known);
+  if (kinds.some((k) => /^(security_controller|acfa_)/.test(k))) return group("accEv");
+  const first = kinds[0];
+  if (!first || kinds.some((k) => /^(camera|det|subdet)$/.test(k))) return group("det");
+  return kindsMap.get(first)?.label ?? group("det");
+}
+const groupPlace = (o: EventOption, seen: readonly string[]) => {
+  const i = EVENT_GROUPS.findIndex((g) => `rules.evg.${g}` === o.group.key);
+  return i >= 0 ? i : EVENT_GROUPS.length + seen.indexOf(o.group.key ?? o.group.text);
+};
 const eventPlace = (o: EventOption) => (EVENTS.includes(o.key) ? EVENTS.indexOf(o.key) : EVENTS.length);
+/** Подгруппа «Работоспособности»: «hArch»… или null */
+export const healthOf = (o: EventOption): (typeof HEALTH_GROUPS)[number] | null =>
+  HEALTH_GROUPS.find((g) => o.group.key === `rules.evg.${g}`) ?? null;
 
 export function eventOptions(kinds: Kinds): EventOption[] {
   const found = new Map<string, EventOption>();
@@ -58,15 +114,16 @@ export function eventOptions(kinds: Kinds): EventOption[] {
         continue;
       }
       const label = EVENTS.includes(event.id) ? { ...event.label, key: `rules.ev.${event.id}` } : event.label;
-      const group = eventGroup(event.id);
-      found.set(event.id, {
-        key: event.id,
-        event: { ...event, label },
-        kinds: [k.kind],
-        group: { key: `rules.evg.${group}`, text: group },
-      });
+      found.set(event.id, { key: event.id, event: { ...event, label }, kinds: [k.kind], group: { text: "" } });
     }
-  return [...found.values()].sort((a, b) => groupPlace(a) - groupPlace(b) || eventPlace(a) - eventPlace(b));
+  const list = [...found.values()];
+  for (const o of list) o.group = eventGroup(o.key, o.kinds, kinds);
+  // Группы незнакомых видов — после известных, в порядке появления
+  const seen = [...new Set(list.map((o) => o.group.key ?? o.group.text))];
+  return list
+    .map((o, i) => ({ o, i }))
+    .sort((a, b) => groupPlace(a.o, seen) - groupPlace(b.o, seen) || eventPlace(a.o) - eventPlace(b.o) || a.i - b.i)
+    .map((x) => x.o);
 }
 
 export const eventOf = (options: readonly EventOption[], t: Pick<RuleTrigger, "event">) =>

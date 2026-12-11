@@ -37,6 +37,8 @@ async function readArea(
     const read = await allPages((page) =>
       listUnits({
         ...(area === "domain" && { domainId: uid }),
+        // Хранилище целиком — его тома (прототип 149, F269)
+        ...(area === "archive" && { parentId: uid }),
         ...(kinds && { kind: kinds.join() }),
         limit: 1000,
         ...page,

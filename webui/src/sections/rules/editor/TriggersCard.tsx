@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Rule, RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { newTrigger, type EventOption } from "../catalog";
@@ -5,7 +6,9 @@ import { withTriggers, withWindow } from "../model";
 import { Card, IconButton, LogicChips, NumberInput } from "../parts";
 import { useReference } from "../queries";
 import type { RuleWords } from "../words";
+import { Button } from "../../../ui/Button";
 import { EventSelect } from "./EventSelect";
+import { EventsDialog } from "./EventsDialog";
 import { OrderList } from "./OrderList";
 import { TriggerFields } from "./TriggerFields";
 
@@ -22,6 +25,8 @@ export function TriggersCard({ content: c, rule, words, error, onChange }: Props
   const features = useReference()?.ruleFeatures ?? [];
   const any = c.whenLogic === "any";
   const many = c.triggers.length > 1;
+  const [several, setSeveral] = useState(false);
+  const noAny = !features.includes("whenAny");
   const add = (o: EventOption) => {
     // Второе событие обычно значит «или»
     const both = c.triggers.length === 1 && !c.windowSec && features.includes("whenAny");
@@ -57,7 +62,16 @@ export function TriggersCard({ content: c, rule, words, error, onChange }: Props
             words={words}
             onPick={add}
           />
+          <Button
+            small
+            disabled={noAny}
+            title={t(noAny ? "rules.evp.noAny" : "rules.evp.btnTip")}
+            onClick={() => setSeveral(true)}
+          >
+            {t("rules.evp.btn")}
+          </Button>
         </div>
+        {several && <EventsDialog content={c} words={words} onChange={onChange} onClose={() => setSeveral(false)} />}
         {many && features.includes("whenAny") && (
           <LogicChips
             label={t("rules.f.whenLogic")}

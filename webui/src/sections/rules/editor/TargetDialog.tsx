@@ -95,6 +95,7 @@ function PickDialog({
             row={row}
             on={row.tok !== undefined && pick.has(row.tok)}
             insideText={t("rules.target.inside")}
+            partText={(p) => t("rules.target.partial", p)}
             tabbable={i === 0}
             onToggle={() => row.tok !== undefined && pick.toggle(row.tok)}
             onFold={() => fold(row.key)}

@@ -165,7 +165,12 @@ export function useRuleWords(
   /** Цель годится и другому событию или команде: область — любому, отдельное устройство — только своему */
   const suits = (x: RuleTarget | null, own: readonly string[]): boolean =>
     !isEmptyTarget(x) &&
-    !!x?.include.every((i) => i.area !== undefined || own.includes(units.get(i.uid)?.kind ?? own[0] ?? ""));
+    !!x?.include.every((i) =>
+      // Области подходят всегда (в них отберётся нужное), кроме хранилища: в нём только тома
+      i.area === "archive"
+        ? own.includes("volume")
+        : i.area !== undefined || own.includes(units.get(i.uid)?.kind ?? own[0] ?? ""),
+    );
   const joined = (parts: readonly (string | undefined)[]) => parts.filter(Boolean).join(" · ");
 
   const eventLabel = (x: Pick<RuleTrigger, "event">) => {

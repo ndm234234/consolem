@@ -42,6 +42,9 @@ const parentsOf = (units: readonly Unit[], known: ReadonlyMap<string, Unit>) => 
   ...new Set(units.flatMap((u) => (u.parentId !== null && !known.has(u.parentId) ? [u.parentId] : []))),
 ];
 
+/** Хранилище: вид archive или семейство archive.* (код области archive в контракте) */
+export const isArchive = (u: Pick<Unit, "kind">) => u.kind === "archive" || u.kind.startsWith("archive.");
+
 export type DeviceState = "run" | "offline" | "off";
 
 /**
@@ -94,15 +97,21 @@ function places(read: Read) {
       out.push(at.uid);
     return out;
   };
+  /** Хранилище, в котором лежит объект (том); нет — null */
+  const archiveOf = (u: Unit): Unit | null => chain(u).slice(1).find(isArchive) ?? null;
   // Область → её устройства
   const areas = new Map<string, Unit[]>();
   for (const u of read.devices) {
     const server = serverOf(u);
     const folders = chain(u).flatMap((x) => x.folders ?? []);
+    const archive = archiveOf(u);
     const keys = new Set([
       ...folders.flatMap(folderChain).map((id) => `folder:${id}`),
-      // Сам сервер в свою область не входит
-      ...(server !== null && server !== u.uid ? [`server:${server}`] : []),
+      // Сам сервер в свою область не входит. Хранилищ и томов в области сервера нет: так её видит сервер правил
+      // (раскладка серверов)
+      ...(server !== null && server !== u.uid && !isArchive(u) && !archive ? [`server:${server}`] : []),
+      // Хранилище целиком — источник событий тома: все его тома, новые войдут сами (прототип 149, F269)
+      ...(archive ? [`archive:${archive.uid}`] : []),
       ...(u.domainId ? [`domain:${u.domainId}`] : []),
     ]);
     for (const key of keys) areas.set(key, [...(areas.get(key) ?? []), u]);
@@ -114,6 +123,7 @@ function places(read: Read) {
   return {
     ...read,
     serverOf,
+    archiveOf,
     folderChain,
     state,
     inArea: (area: string, uid: string): readonly Unit[] => areas.get(`${area}:${uid}`) ?? [],

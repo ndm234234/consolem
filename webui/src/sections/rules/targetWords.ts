@@ -13,7 +13,7 @@ interface Brief {
   kind: string;
   parentId: string | null;
 }
-const AREAS = ["domain", "server", "folder"] as const;
+const AREAS = ["domain", "server", "folder", "archive"] as const;
 type AreaCode = (typeof AREAS)[number];
 const areaCode = (area: string): AreaCode => AREAS.find((a) => a === area) ?? "folder";
 // «Сервер — Офис» в подписи области — просто «Офис»: слово «сервер» там уже есть
@@ -44,6 +44,8 @@ export function useTargetWords(units: ReadonlyMap<string, Brief>, slots: readonl
     if (kinds.every((k) => k === "relay")) return "relay";
     if (kinds.every((k) => /sensor/.test(k))) return "sensor";
     if (kinds.every((k) => k === "server")) return "server";
+    // Тома: события тома (хранилище целиком — их область)
+    if (kinds.every((k) => k === "volume")) return "vol";
     // Хранилища: события копирования записей
     return kinds.every((k) => /^archive(\.|$)/.test(k) || k === "storage") ? "archive" : "dev";
   };

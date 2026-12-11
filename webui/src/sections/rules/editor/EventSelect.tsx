@@ -24,7 +24,8 @@ const ALIAS: Readonly<Record<string, "rules.findAlias.replication">> = {
  * Вид события. Поиск в списке находит событие по значениям его полей, по виду объекта («реле») и по именам
  * объектов этого вида («POS»). Имена камер не берём: имя камеры нашло бы все события камер.
  */
-export function EventSelect({ words, onPick, ...rest }: Props) {
+/** Слова поиска события: значения полей, вид объекта и имена объектов (find), прежние имена (alias). */
+export function useEventFind(words: RuleWords) {
   const t = useT();
   const text = useText();
   const { kinds } = useSystem();
@@ -47,6 +48,11 @@ export function EventSelect({ words, onPick, ...rest }: Props) {
     const key = ALIAS[o.key.split(".")[0] ?? ""];
     return key ? t(key) : "";
   };
+  return { findOf, aliasOf };
+}
+export function EventSelect({ words, onPick, ...rest }: Props) {
+  const text = useText();
+  const { findOf, aliasOf } = useEventFind(words);
   return (
     <GroupedSelect
       {...rest}

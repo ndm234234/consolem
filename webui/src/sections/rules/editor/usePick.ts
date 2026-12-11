@@ -8,7 +8,7 @@ type Item = RuleTarget["include"][number];
 export const tokOf = (i: Item) => (i.area === undefined ? i.uid : `${i.area}:${i.uid}`);
 export function itemOf(tok: string): Item {
   const [area = "", uid] = tok.split(":");
-  return /^(folder|server|domain):/.test(tok) && uid ? { area, uid } : { uid: tok };
+  return /^(folder|server|domain|archive):/.test(tok) && uid ? { area, uid } : { uid: tok };
 }
 
 /** Состояние окна выбора цели. */
@@ -24,11 +24,42 @@ export function usePick(target: RuleTarget | null, map: Devices | null, single: 
     new Set(include.flatMap((i) => (i.area === undefined ? [] : (map?.inArea(i.area, i.uid) ?? []).map((u) => u.uid))));
   const cover = coverOf(value.include);
 
+  /** Устройства, выбранные отдельно и в других областях, кроме исключённых */
+  const chosenBesides = (tok: string): Set<string> => {
+    const out = new Set<string>();
+    for (const i of value.include) {
+      if (tokOf(i) === tok) continue;
+      const ids = i.area === undefined ? [i.uid] : (map?.inArea(i.area, i.uid) ?? []).map((u) => u.uid);
+      for (const id of ids) if (!value.exclude.includes(id)) out.add(id);
+    }
+    return out;
+  };
+  /** Часть устройств области выбрана отдельно или подобластями (F270): «Выбрано k из m». Нет таких — null */
+  const partial = (tok: string): { k: number; m: number } | null => {
+    const item = itemOf(tok);
+    if (!map || item.area === undefined || has(tok)) return null;
+    const ids = map.inArea(item.area, item.uid).map((u) => u.uid);
+    const got = chosenBesides(tok);
+    const k = ids.filter((id) => got.has(id)).length;
+    return k ? { k, m: ids.length } : null;
+  };
+
   /** Область уже входит в другую выбранную */
   const isInside = ({ area, uid }: Item): boolean => {
     if (!map || area === undefined || area === "domain") return false;
     const unit = map.byId.get(uid);
     if (unit?.domainId && has(`domain:${unit.domainId}`)) return true;
+    // Хранилище, все тома которого уже в выбранных областях
+    if (area === "archive") {
+      const vols = map.inArea(area, uid);
+      const got = new Set(
+        value.include
+          .filter((i) => i.area !== undefined && tokOf(i) !== `archive:${uid}`)
+          .flatMap((i) => map.inArea(i.area ?? "", i.uid).map((u) => u.uid))
+          .filter((id) => !value.exclude.includes(id)),
+      );
+      return vols.length > 0 && vols.every((v) => got.has(v.uid));
+    }
     return (
       area === "folder" &&
       map
@@ -74,6 +105,7 @@ export function usePick(target: RuleTarget | null, map: Devices | null, single: 
     has,
     cover,
     isInside,
+    partial,
     toggle,
     setMember,
     /** Выбранное без исключений и вместе с ними */
