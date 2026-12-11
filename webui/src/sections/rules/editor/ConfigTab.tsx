@@ -29,7 +29,7 @@ export function ConfigTab({ content, rule, words, error, onChange }: EditProps &
   const at = (place: SaveError["place"]) => (error?.place === place ? error.text : undefined);
   return (
     <>
-      <MainCard content={content} rule={rule} onChange={onChange} />
+      <MainCard content={content} rule={rule} words={words} onChange={onChange} />
       {content.start === "event" ? (
         <TriggersCard content={content} rule={rule} words={words} error={at("triggers")} onChange={onChange} />
       ) : (
@@ -53,7 +53,7 @@ export function ConfigTab({ content, rule, words, error, onChange }: EditProps &
 }
 const NO_CHECKS: readonly string[] = [];
 
-function MainCard({ content: c, rule, onChange }: Omit<EditProps, "error">) {
+function MainCard({ content: c, rule, words, onChange }: Omit<EditProps, "error"> & { words: RuleWords }) {
   const t = useT();
   const intl = useIntl();
   // Поля, которые система хранит, но не исполняет (с 0.78.0): у NGP правило исполняет сама VMS
@@ -64,6 +64,12 @@ function MainCard({ content: c, rule, onChange }: Omit<EditProps, "error">) {
   const mode = modeOf(c);
   const byEvent = c.start === "event";
   const status = rule?.status;
+  // «Следит за событиями» — с числом устройств, чьи события правило ждёт: то же число, что в «Составе» (68cef2e5)
+  const watched = new Set(
+    c.triggers.flatMap((x) =>
+      x.target && !x.target.fromEvent ? words.devices(x.target, words.eventKinds(x)).map((u) => u.uid) : [],
+    ),
+  ).size;
   return (
     <Card title={t("rules.rule")}>
       <div className="g">
@@ -140,7 +146,7 @@ function MainCard({ content: c, rule, onChange }: Omit<EditProps, "error">) {
             ` ${t("rules.sinceMode", { date: intl.formatDate(c.logOnlySince, { dateStyle: "short" }) })}`}
         </p>
       </div>
-      {status && status.state !== "off" && <ServerLine status={{ ...status, state: status.state }} />}
+      {status && status.state !== "off" && <ServerLine status={{ ...status, state: status.state }} watched={watched} />}
       <SwitchLine
         label={t("rules.f.menu")}
         hint={t("rules.menuHint")}

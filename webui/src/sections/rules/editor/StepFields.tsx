@@ -9,6 +9,7 @@ import { AlarmNote } from "./AlarmNote";
 import { AlarmWho } from "./AlarmWho";
 import { ControlFields } from "./ControlFields";
 import type { StepContext } from "./context";
+import { MailVia } from "./MailVia";
 import { ParamGrid } from "./ParamGrid";
 import { ReplicateFrom } from "./ReplicateFrom";
 import { StepParams } from "./StepParams";
@@ -81,5 +82,10 @@ function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemSt
         onChange={set}
       />
     );
-  return <StepParams step={step} values={values} onChange={set} {...ctx} />;
+  return (
+    <>
+      <StepParams step={step} values={values} onChange={set} {...ctx} />
+      {step.action === "email" && <MailVia />}
+    </>
+  );
 }

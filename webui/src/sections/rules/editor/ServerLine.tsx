@@ -8,7 +8,14 @@ import { useStatusText } from "../words";
  * «Сервер: …» под режимом правила. «Не проверено» о многих устройствах — число, первые три имени и «Показать все»:
  * полный список раскрывается плавно, строки ниже съезжают (прототип 151).
  */
-export function ServerLine({ status }: { status: RuleStatus & { state: Exclude<RuleStatus["state"], "off"> } }) {
+export function ServerLine({
+  status,
+  watched = 0,
+}: {
+  status: RuleStatus & { state: Exclude<RuleStatus["state"], "off"> };
+  /** Устройств в событиях правила: «следит за событиями» называет их число */
+  watched?: number;
+}) {
   const t = useT();
   const statusText = useStatusText();
   const id = useId();
@@ -16,6 +23,8 @@ export function ServerLine({ status }: { status: RuleStatus & { state: Exclude<R
   const head = t(`rules.server.${status.state}`);
   const todo = status.state === "unchecked" ? ` ${t("rules.server.todo")}` : "";
   const parts = serverParts(status);
+  if (status.state === "watching" && !status.reason && watched > 0)
+    return <p className="sub">{t("rules.server.watchingN", { state: head, n: watched })}</p>;
   if (!parts)
     return (
       <p className="sub">

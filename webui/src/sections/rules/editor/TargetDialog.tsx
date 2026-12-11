@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSettled } from "../../../form/export/useOrder";
@@ -36,7 +36,8 @@ const EMPTY: Devices["domains"] = [];
 /** Окно выбора: области целиком, отдельные устройства, исключения. */
 export function TargetDialog(props: Props) {
   const map = useDevices(props.kinds);
-  return map && <PickDialog {...props} map={map} />;
+  // Пока устройства читаются, окно уже открыто и поиск принимает ввод: набранное сразу после щелчка не теряется (68cef2e5)
+  return <PickDialog {...props} map={map} />;
 }
 
 // Раскрыто сразу: первый домен и ветки до выбранных устройств
@@ -67,76 +68,28 @@ function PickDialog({
   onChange,
   onClose,
   map,
-}: Props & { map: Devices }) {
+}: Props & { map: Devices | null }) {
   const t = useT();
   const canFromEvent = useReference()?.ruleTargets.fromEvent === true;
   const pick = usePick(target, map, single);
-  const [opened, setOpened] = useState(() => openedAtStart(map, target));
+  // Что раскрыто: пока не трогали — по устройствам, когда они прочитаны
+  const [touched, setOpened] = useState<Set<string> | null>(null);
+  const opened = touched ?? (map ? openedAtStart(map, target) : new Set<string>());
   const [folders, setFolders] = useState(view.folders && !single);
   const [all, setAll] = useState(false);
   const [typed, setTyped] = useState("");
   const q = useSettled(typed.trim().toLowerCase());
   const search = useRef<HTMLInputElement>(null);
-  const rows = usePickRows({ map, pick, kinds, words, single, isOpen: (key) => opened.has(key) });
+  // Фокус в поиске сразу, а не после появления окна: ввод сразу после щелчка иначе терялся (68cef2e5)
+  useLayoutEffect(() => search.current?.focus(), []);
   // Как поиск остальных списков: каждое слово — в любом из полей (имя, вид, сервер, путь), раскладка прощается
   const hit = (...texts: string[]) => matches(q, ...texts);
   const fold = (key: string) =>
-    setOpened((was) => new Set(was.has(key) ? [...was].filter((x) => x !== key) : [...was, key]));
+    setOpened(new Set(opened.has(key) ? [...opened].filter((x) => x !== key) : [...opened, key]));
   const { value } = pick;
   const servers = words.noun(kinds) === "server";
   const empty = isEmptyTarget(value);
 
-  const tree = (label: string, list: readonly PickRowData[], none?: string) => (
-    <>
-      <div className="rl-pk-g">{label}</div>
-      <div role="tree" aria-label={label}>
-        {list.map((row, i) => (
-          <PickRow
-            key={row.key}
-            row={row}
-            on={row.tok !== undefined && pick.has(row.tok)}
-            insideText={t("rules.target.inside")}
-            partText={(p) => t("rules.target.partial", p)}
-            tabbable={i === 0}
-            onToggle={() => row.tok !== undefined && pick.toggle(row.tok)}
-            onFold={() => fold(row.key)}
-          />
-        ))}
-        {!list.length && none !== undefined && <p className="sub">{none}</p>}
-      </div>
-    </>
-  );
-  const body = () => {
-    if (value.fromEvent) return null;
-    if (q)
-      return (
-        <>
-          {tree(t("rules.target.areas"), rows.foundAreas(hit), t("rules.target.noAreas"))}
-          <div className="rl-pk-g">{t("rules.target.devices")}</div>
-          <PickChips map={map} pick={pick} words={words} kinds={kinds} inTree={false} />
-          {servers ? (
-            <FoundServers map={map} pick={pick} hit={hit} />
-          ) : (
-            <FoundDevices map={map} pick={pick} hit={hit} />
-          )}
-        </>
-      );
-    if (folders)
-      return (
-        <>
-          {tree(t("rules.target.areas"), rows.areas())}
-          <div className="rl-pk-g">{t("rules.target.single")}</div>
-          <PickChips map={map} pick={pick} words={words} kinds={kinds} inTree={false} />
-          <p className="sub">{t(servers ? "rules.target.typeServer" : "rules.target.typeName")}</p>
-        </>
-      );
-    return (
-      <>
-        {tree(t("rules.target.tree"), rows.devices())}
-        <PickChips map={map} pick={pick} words={words} kinds={kinds} inTree />
-      </>
-    );
-  };
   const source = t("rules.target.fromEvent");
   return (
     <Dialog
@@ -207,22 +160,116 @@ function PickDialog({
               <small>{t("rules.target.fromEventHint")}</small>
             </button>
           )}
-          {body()}
-          <PickTail map={map} pick={pick} kinds={kinds} words={words} all={all} />
+          {map ? (
+            <PickList
+              {...{ map, pick, kinds, words, single, opened, fold, q, hit, folders }}
+              tail={<PickTail map={map} pick={pick} kinds={kinds} words={words} all={all} />}
+            />
+          ) : (
+            <p className="sub">{t("common.loading")}</p>
+          )}
         </div>
         <div className="rl-sum">
-          <PickSummary
-            map={map}
-            pick={pick}
-            kinds={kinds}
-            words={words}
-            use={use}
-            all={all}
-            onAll={() => setAll(!all)}
-          />
+          {map && (
+            <PickSummary
+              map={map}
+              pick={pick}
+              kinds={kinds}
+              words={words}
+              use={use}
+              all={all}
+              onAll={() => setAll(!all)}
+            />
+          )}
         </div>
       </div>
     </Dialog>
+  );
+}
+
+interface ListProps {
+  map: Devices;
+  pick: ReturnType<typeof usePick>;
+  kinds: readonly string[];
+  words: RuleWords;
+  single: boolean;
+  opened: ReadonlySet<string>;
+  fold: (key: string) => void;
+  q: string;
+  hit: (...texts: string[]) => boolean;
+  folders: boolean;
+  tail: ReactNode;
+}
+/** Список окна выбора, когда устройства прочитаны: дерево или области, найденное, чипы. */
+function PickList({ map, pick, kinds, words, single, opened, fold, q, hit, folders, tail }: ListProps) {
+  const t = useT();
+  const rows = usePickRows({ map, pick, kinds, words, single, isOpen: (key) => opened.has(key) });
+  const { value } = pick;
+  const servers = words.noun(kinds) === "server";
+  const tree = (label: string, list: readonly PickRowData[], none?: string) => (
+    <>
+      <div className="rl-pk-g">{label}</div>
+      <div role="tree" aria-label={label}>
+        {list.map((row, i) => (
+          <PickRow
+            key={row.key}
+            row={row}
+            on={row.tok !== undefined && pick.has(row.tok)}
+            insideText={t("rules.target.inside")}
+            partText={(p) => t("rules.target.partial", p)}
+            tabbable={i === 0}
+            onToggle={() => row.tok !== undefined && pick.toggle(row.tok)}
+            onFold={() => fold(row.key)}
+          />
+        ))}
+        {!list.length && none !== undefined && <p className="sub">{none}</p>}
+      </div>
+    </>
+  );
+  const body = () => {
+    if (value.fromEvent) return null;
+    if (q)
+      return (
+        <>
+          {tree(t("rules.target.areas"), rows.foundAreas(hit), t("rules.target.noAreas"))}
+          <div className="rl-pk-g">{t("rules.target.devices")}</div>
+          {servers ? (
+            <FoundServers map={map} pick={pick} hit={hit} />
+          ) : (
+            <FoundDevices map={map} pick={pick} hit={hit} />
+          )}
+          {/* Чипы — под найденными: отметка строки добавляет чип, и чип над списком сдвигал бы строки (68cef2e5) */}
+          <PickChips
+            map={map}
+            pick={pick}
+            words={words}
+            kinds={kinds}
+            inTree={false}
+            head={t("rules.target.separately")}
+          />
+        </>
+      );
+    if (folders)
+      return (
+        <>
+          {tree(t("rules.target.areas"), rows.areas())}
+          <div className="rl-pk-g">{t("rules.target.single")}</div>
+          <PickChips map={map} pick={pick} words={words} kinds={kinds} inTree={false} />
+          <p className="sub">{t(servers ? "rules.target.typeServer" : "rules.target.typeName")}</p>
+        </>
+      );
+    return (
+      <>
+        {tree(t("rules.target.tree"), rows.devices())}
+        <PickChips map={map} pick={pick} words={words} kinds={kinds} inTree />
+      </>
+    );
+  };
+  return (
+    <>
+      {body()}
+      {tail}
+    </>
   );
 }
 

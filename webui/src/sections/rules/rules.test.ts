@@ -162,6 +162,16 @@ describe("проверка правил", () => {
       findings(list, () => true, now, { ...plant, issues: (r) => (r.id === "1" ? ["x"] : []) }).map((f) => f.code),
     ).toEqual(["err", "watch"]);
   });
+  test("«Не запускались 30 дней» — только правила старше 30 дней", () => {
+    const now = Date.parse("2026-12-08T00:00:00Z");
+    const list = [
+      rule("1", { createdAt: "2026-12-01T00:00:00Z" }),
+      rule("2", { createdAt: "2026-10-01T00:00:00Z" }),
+      rule("3"),
+    ];
+    const idle = findings(list, () => false, now, plant).filter((f) => f.code === "idle");
+    expect(idle.map((f) => f.rule.id)).toEqual(["2", "3"]);
+  });
 });
 
 test.each<Page>([

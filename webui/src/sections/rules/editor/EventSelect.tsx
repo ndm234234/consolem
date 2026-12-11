@@ -17,10 +17,12 @@ interface Props {
 // Имена объектов для поиска события: сколько читаем
 const NAMES = 500;
 // Слова, по которым событие ищут, хотя их нет в имени: прежнее имя из Axxon One. Ключ — начало кода события
-const ALIAS: Readonly<Record<string, readonly ("replication" | "pos" | "till" | "receipt")[]>> = {
+const ALIAS: Readonly<Record<string, readonly ("replication" | "pos" | "till" | "receipt" | "storage")[]>> = {
   replication: ["replication"],
   // Событие кассы: объекты источников событий не в дереве, имя объекта его не находит (1d11cd74)
   text: ["pos", "till", "receipt"],
+  // События тома («Архив: ошибка тома»): том — часть хранилища (68cef2e5)
+  volume: ["storage"],
 };
 /**
  * Вид события. Поиск в списке находит событие по значениям его полей, по виду объекта («реле») и по именам

@@ -52,6 +52,11 @@ export function findings(rules: readonly Rule[], fired: (id: string) => boolean,
     others: Rule[] = [],
   ): Finding => ({ group, code, rule, values, others });
   const days = (r: Rule) => (r.logOnlySince ? Math.floor((now - Date.parse(r.logOnlySince)) / DAY) : 0);
+  // Правило моложе 30 дней в «Не запускались» не идёт: у нового правила запусков ещё нет (68cef2e5). Нет даты — идёт
+  const old30 = (r: Rule) => {
+    const at = Date.parse(r.createdAt);
+    return Number.isNaN(at) || now - at >= 30 * DAY;
+  };
   const muted = (r: Rule) => isMuted(r, now) && !!r.mute?.since && now - Date.parse(r.mute.since) >= DAY;
   return [
     ...rules.flatMap((r) => plant.issues(r).map((reason) => add("err", "err", r, { reason }))),
@@ -70,7 +75,7 @@ export function findings(rules: readonly Rule[], fired: (id: string) => boolean,
         : [],
     ),
     ...rules.filter((r) => r.enabled).flatMap((r) => unreachable(r, plant).map(([code, v]) => add("down", code, r, v))),
-    ...rules.filter((r) => r.enabled && !fired(r.id)).map((r) => add("idle", "idle", r)),
+    ...rules.filter((r) => r.enabled && old30(r) && !fired(r.id)).map((r) => add("idle", "idle", r)),
     ...rules.filter((r) => r.enabled && r.logOnly && days(r) > 7).map((r) => add("watch", "watch", r, { n: days(r) })),
     ...rules.filter(muted).map((r) => add("mute", "mute", r)),
     ...sameEvents(rules, plant).map(([a, b, v]) => add("same", "same", a, v, [b])),

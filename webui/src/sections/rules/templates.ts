@@ -18,11 +18,13 @@ const IDS = [
   "face",
   "aclose",
   "aconf",
+  "ptzml",
   "schrec",
   "lost",
   "off",
   "tamp",
   "vol",
+  "volal",
   "srv",
   "rgap",
   "revt",
@@ -35,8 +37,8 @@ const IDS = [
 ] as const;
 type Id = (typeof IDS)[number];
 const GROUPS: Record<Group, readonly Id[]> = {
-  guard: ["mrec", "door", "night", "line", "plate", "face", "aclose", "aconf", "schrec"],
-  state: ["lost", "off", "tamp", "vol", "srv"],
+  guard: ["mrec", "door", "night", "line", "plate", "face", "aclose", "aconf", "ptzml", "schrec"],
+  state: ["lost", "off", "tamp", "vol", "volal", "srv"],
   replica: ["rgap", "revt"],
   copies: ["rheld", "rarch"],
 };
@@ -52,7 +54,7 @@ export interface Template {
   start: RuleContent["start"];
   content: Partial<RuleContent>;
 }
-type Mail = "aconf" | "off" | "tamp" | "vol" | "srv" | "norec";
+type Mail = "aconf" | "ptzml" | "off" | "tamp" | "vol" | "srv" | "norec";
 const DAILY = [1, 2, 3, 4, 5, 6, 7];
 
 type Make = (tools: {
@@ -94,6 +96,7 @@ const MAKE: Record<Id, Make> = {
   }),
   aclose: ({ on }) => ({ triggers: [on("alarm.closed")], steps: [act("preset", {}, true)] }),
   aconf: ({ on, mail }) => ({ triggers: [on("alarm.confirmed")], steps: [mail("aconf", true)] }),
+  ptzml: ({ on, mail }) => ({ triggers: [on("ptz.moved")], steps: [mail("ptzml")] }),
   schrec: ({ on }) => ({
     triggers: [on("sched.edge", { edge: "start" })],
     steps: [act("record", { duration: "min", minutes: 15 })],
@@ -113,6 +116,8 @@ const MAKE: Record<Id, Make> = {
   }),
   tamp: ({ on, mail }) => ({ triggers: [on("tamper")], steps: [mail("tamp", true)] }),
   vol: ({ on, mail }) => ({ triggers: [on("volume.error")], steps: [mail("vol")] }),
+  // Тревога в консоли бывает только от камеры: камеру выбирают (решение владельца g2, 2026-12-10, как в старой)
+  volal: ({ on }) => ({ triggers: [on("volume.error")], steps: [act("alarm", { priority: "high" })] }),
   srv: ({ on, mail }) => ({ triggers: [on("server.down")], steps: [mail("srv")] }),
   norec: ({ mail }) => ({
     runAt: { days: DAILY, time: "10:00", everyMin: 60 },

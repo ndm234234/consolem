@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listUnits } from "../../../core/api/gen/contract";
 import type { RuleContent, RuleTarget } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
@@ -81,6 +81,8 @@ export function EventsDialog({ content: c, words, onChange, onClose }: Props) {
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set());
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const search = useRef<HTMLInputElement>(null);
+  // Фокус в поиске сразу, а не после появления окна: ввод сразу после щелчка иначе терялся (68cef2e5)
+  useLayoutEffect(() => search.current?.focus(), []);
   const tree = useMemo(
     () =>
       groupsOf(

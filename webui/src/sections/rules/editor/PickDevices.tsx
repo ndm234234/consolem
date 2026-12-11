@@ -85,9 +85,11 @@ interface ChipProps extends Props {
   words: RuleWords;
   kinds: readonly string[];
   inTree: boolean;
+  /** Заголовок над чипами, когда они есть («Выбрано отдельно» под найденным) */
+  head?: string;
 }
 /** Выбранное, чего в дереве окна нет: отдельные устройства и удалённое. */
-export function PickChips({ map, pick, words, kinds, inTree }: ChipProps) {
+export function PickChips({ map, pick, words, kinds, inTree, head }: ChipProps) {
   const t = useT();
   const inMap = new Set(map.devices.map((u) => u.uid));
   // Событие сервера: строка сервера в окне — сам сервер, у прежней цели-области строки нет
@@ -113,6 +115,7 @@ export function PickChips({ map, pick, words, kinds, inTree }: ChipProps) {
   return (
     <>
       {inTree && <div className="rl-pk-g">{t("rules.target.outside")}</div>}
+      {!inTree && head !== undefined && <div className="rl-pk-g">{head}</div>}
       <div className="rl-chips2" role="list" aria-label={t("rules.target.single")}>
         {chips.map((c) => (
           <span className={c.bad ? "rl-chip2 bad" : "rl-chip2"} role="listitem" key={c.key}>
