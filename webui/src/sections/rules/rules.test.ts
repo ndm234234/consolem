@@ -3,6 +3,7 @@ import type { Rule, RuleContent, UnitKind } from "../../core/api/gen/contract.sc
 import { findings, loops, sharing, type Plant } from "./audit";
 import { actionOptions, eventOf, eventOptions } from "./catalog";
 import { changesOf, listOps, type Show } from "./changes";
+import { serverParts } from "./serverParts";
 import {
   allSteps,
   emptyRule,
@@ -178,4 +179,18 @@ test("событие детектора строкой страницы", () => 
   const seed = { from: "other", match: { detectorKind: "fire", template: "a:b,c=d" } };
   expect(parseSeed(seedOf(seed))).toEqual(seed);
   expect(parseSeed(seedOf({ from: "motion" }))).toEqual({ from: "motion", match: {} });
+});
+
+describe("«Сервер: не проверено» коротко", () => {
+  const part = (i: number) => `«${i === 2 ? "Вход: улица" : i === 3 ? "Север; ворота" : `Камера ${i}`}»: нет связи`;
+  const reason = (n: number) => Array.from({ length: n }, (_, i) => part(i + 1)).join("; ");
+  test("больше трёх частей «имя»: … — части целые, имена с «: » и «; » не рвутся", () => {
+    expect(serverParts({ state: "unchecked", reason: reason(15) })).toHaveLength(15);
+    expect(serverParts({ state: "unchecked", reason: reason(4) })?.[2]).toBe("«Север; ворота»: нет связи");
+  });
+  test("три и меньше, другая причина или другое состояние — как есть", () => {
+    expect(serverParts({ state: "unchecked", reason: reason(3) })).toBeNull();
+    expect(serverParts({ state: "unchecked", reason: "нет связи с сервером; повтор через минуту; a; b" })).toBeNull();
+    expect(serverParts({ state: "unfit", reason: reason(5) })).toBeNull();
+  });
 });

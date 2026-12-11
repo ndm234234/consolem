@@ -6,9 +6,10 @@ import { todayIso } from "../../../core/zone";
 import { modeOf, modeSet, type RuleMode } from "../model";
 import { Card, NumberInput, Segment, SwitchLine } from "../parts";
 import { useReference } from "../queries";
-import { useStatusText, type RuleWords } from "../words";
+import type { RuleWords } from "../words";
 import { ConditionsCard } from "./ConditionsCard";
 import { RunAtCard } from "./RunAtCard";
+import { ServerLine } from "./ServerLine";
 import { StepList } from "./StepList";
 import { TriggersCard } from "./TriggersCard";
 import { useExample } from "./useExample";
@@ -55,7 +56,6 @@ const NO_CHECKS: readonly string[] = [];
 function MainCard({ content: c, rule, onChange }: Omit<EditProps, "error">) {
   const t = useT();
   const intl = useIntl();
-  const statusText = useStatusText();
   // Поля, которые система хранит, но не исполняет (с 0.78.0): у NGP правило исполняет сама VMS
   const storedOnly = useReference()?.ruleStoredOnly ?? [];
   const idle = (field: "ratePerMinute" | "repeat") =>
@@ -140,16 +140,7 @@ function MainCard({ content: c, rule, onChange }: Omit<EditProps, "error">) {
             ` ${t("rules.sinceMode", { date: intl.formatDate(c.logOnlySince, { dateStyle: "short" }) })}`}
         </p>
       </div>
-      {status && status.state !== "off" && (
-        <p className="sub">
-          {t("rules.server", {
-            state: t(`rules.server.${status.state}`),
-            has: status.reason || status.code ? "yes" : "no",
-            reason: statusText(status),
-          })}
-          {status.state === "unchecked" && ` ${t("rules.server.todo")}`}
-        </p>
-      )}
+      {status && status.state !== "off" && <ServerLine status={{ ...status, state: status.state }} />}
       <SwitchLine
         label={t("rules.f.menu")}
         hint={t("rules.menuHint")}
