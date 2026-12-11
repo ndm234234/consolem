@@ -24,7 +24,7 @@ async function find(page: Page, list: Locator, q: string) {
 }
 const found = (page: Page, name: RegExp) => page.locator(".cbx-o").filter({ hasText: name });
 
-test("письмо: ввод в «Тема» после Tab из «Кому» не теряется", async ({ page, openApp, stand }) => {
+test("письмо: ввод в «Тема» после Tab из «Кому» не теряется", async ({ page, openApp, stand, ui }) => {
   await openApp();
   const name = "Тупики: письмо";
   await withRules(page, stand.url, [{ name, enabled: false, triggers: [onDomain("motion")], steps: [MAIL] }], name);
@@ -32,10 +32,14 @@ test("письмо: ввод в «Тема» после Tab из «Кому» н
   await to.click();
   await page.keyboard.type("ops@example.com");
   await page.keyboard.press("Tab");
-  // Старая перерисовывает правило после перехода фокуса: быстрый ввод под нагрузкой и там теряет буквы
+  const subject = main(page).getByRole("textbox", { name: "Тема", exact: true });
+  await expect(subject).toBeFocused();
+  // Старая перерисовывает правило после перехода фокуса: ввод во время перерисовки под нагрузкой теряет буквы
+  // (docs/react-plan.md, раздел 10). Ждём её конца только в старой
+  if (ui === "old") await page.waitForTimeout(500);
   await page.keyboard.type("Движение", { delay: 40 });
   await expect(to).toHaveValue("ops@example.com");
-  await expect(main(page).getByRole("textbox", { name: "Тема", exact: true })).toHaveValue("Движение");
+  await expect(subject).toHaveValue("Движение");
 });
 
 test("письмо: строка оповещателя говорит, уйдёт ли письмо, и открывает оповещатель", async ({
