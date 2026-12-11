@@ -1,7 +1,7 @@
 import { FormattedMessage } from "react-intl";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import type { Unit } from "../../core/api/gen/contract.schemas";
-import { draftRows, type Path } from "../../core/draft/draft";
+import { draftRows, isRecord, type Path } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -15,6 +15,7 @@ import { ListSection } from "../../form/detectors/ListSection";
 import type { Sub } from "../../form/detectors/shapes";
 import { HumanSection, PeopleSection, WaterSection } from "../../form/detectors/MarkSections";
 import { RodSection } from "../../form/detectors/RodSection";
+import { RuleFields } from "../../form/detectors/RuleFields";
 import type { Marks } from "../../form/detectors/useMarks";
 import type { Frame, Shape } from "../../form/detectors/useFrame";
 import { zoneModeOf } from "../../form/detectors/zoneMode";
@@ -154,6 +155,30 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
   );
 }
 
+/** Встроенный детектор по правилу ONVIF Profile M: настройки правила — формой по схеме устройства, на сервер — ruleParams целиком. */
+function ProfileM({ settings: { builtin, option, values, set, locked } }: { settings: Settings }) {
+  if (!builtin || !option?.profileM || !option.ruleSchema) return null;
+  const schema = option.ruleSchema;
+  const raw = values["ruleParams"];
+  const own = isRecord(raw) ? raw : {};
+  // Значения с сервера поверх умолчаний схемы
+  const full = Object.fromEntries(
+    Object.entries(schema.properties ?? {}).flatMap(([name, p]) => {
+      const v = own[name] ?? p.default;
+      return v === undefined ? [] : [[name, v]];
+    }),
+  );
+  return (
+    <RuleFields
+      schema={schema}
+      values={full}
+      about
+      locked={locked}
+      onSet={(name, value) => set("ruleParams", { ...own, ...full, [name]: value })}
+    />
+  );
+}
+
 function DetectorTab(props: Props) {
   const { unit, schema, camera, settings, frame, marks, shapes, sizes, onSizes, onAll } = props;
   const t = useT();
@@ -183,6 +208,7 @@ function DetectorTab(props: Props) {
         <Section title={t("det.params")}>
           <MainFields {...fields} full />
         </Section>
+        <ProfileM settings={settings} />
         {all}
       </>
     );
@@ -239,6 +265,7 @@ function DetectorTab(props: Props) {
       <Section title={t("det.main")}>
         <MainFields {...fields} />
       </Section>
+      <ProfileM settings={settings} />
       <FineSection settings={settings} frame={frame} title={t("det.fine", { type })} />
       {all}
     </>

@@ -4,7 +4,9 @@ import { useText } from "../../../core/i18n/useText";
 import { useValueText } from "../../useValueText";
 import { Icon } from "../../../ui/Icon";
 import { editWizard, type WizardDraft } from "./draft";
-import { needsLine } from "./plan";
+import type { Unit } from "../../../core/api/gen/contract.schemas";
+import { isRecord } from "../../../core/draft/draft";
+import { needsLine, streamAt } from "./plan";
 import { ZoneText } from "./SetupStep";
 import { plannedRules, useRuleParts } from "./ruleParts";
 import type { WizardPlan } from "./usePlan";
@@ -19,10 +21,21 @@ export function EndStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan 
   const ruleText = useRuleText(draft, plan);
   if (!choice) return null;
   const noLine = fit.filter((c) => needsLine(choice, draft.zones[c.uid])).length;
-  const changed = Object.entries(draft.values).map(([name, value]) => {
-    const field = schema.properties?.[name] ?? {};
-    return `${text(field["x-label"]) || name}: ${valueText(field, value)}`;
-  });
+  const { ruleParams, ...values } = draft.values;
+  const ruleSchema = choice.option?.ruleSchema?.properties ?? {};
+  // Строка плана — «поле: значение», поля правила Profile M — по схеме устройства
+  const changed = [
+    ...Object.entries(values).map(([name, value]) => [schema.properties?.[name] ?? {}, name, value] as const),
+    ...Object.entries(isRecord(ruleParams) ? ruleParams : {}).map(
+      ([name, value]) => [ruleSchema[name] ?? {}, name, value] as const,
+    ),
+  ].map(([field, name, value]) => `${text(field["x-label"]) || name}: ${valueText(field, value)}`);
+  const streamText = (c: Unit) => {
+    const list = plan.world.streams.get(c.uid);
+    if (choice.option || !list?.length) return "—";
+    const s = streamAt(plan.world, c, plan.ask.stream);
+    return s.name || s.id;
+  };
   return (
     <section className="cp-col">
       <div className="cp-scroll">
@@ -37,12 +50,16 @@ export function EndStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan 
             {t("det.wz.skip", { name: choice.name, n, reason })}
           </div>
         ))}
+        {plan.repeats > 0 && (
+          <div className="dc-plan-s">{t("det.wz.repeats", { name: choice.name, n: plan.repeats })}</div>
+        )}
         <table className="bk-table">
           <thead>
             <tr>
               <th>{"#"}</th>
               <th>{t("det.wz.camera")}</th>
               <th>{t("det.main")}</th>
+              <th>{t("det.wz.streamCol")}</th>
               <th>{t("det.wz.zone")}</th>
             </tr>
           </thead>
@@ -52,6 +69,7 @@ export function EndStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan 
                 <td className="bk-num">{i + 1}</td>
                 <td>{c.name}</td>
                 <td>{choice.name}</td>
+                <td>{streamText(c)}</td>
                 <td>
                   <ZoneText camera={c.uid} choice={choice} draft={draft} />
                 </td>
@@ -74,7 +92,19 @@ export function EndStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan 
         <div className="dc-sec" style={{ marginBlockStart: 12 }}>
           {t("det.wz.ruleOn")}
         </div>
-        {ruleText === null ? <Plan rules={plannedRules(draft, plan)} /> : <p className="sub dc-note">{ruleText}</p>}
+        {ruleText === null ? (
+          <>
+            <p className="sub dc-note">
+              {t("det.wz.ruleWith", { n: plan.events.length })}{" "}
+              <button type="button" className="lk" onClick={() => editWizard(() => ({ step: "rule" }))}>
+                {t("det.wz.ruleChange")}
+              </button>
+            </p>
+            <Plan rules={plannedRules(draft, plan)} />
+          </>
+        ) : (
+          <p className="sub dc-note">{ruleText}</p>
+        )}
         <label className="dc-on">
           <input
             type="checkbox"

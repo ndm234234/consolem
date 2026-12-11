@@ -1,5 +1,6 @@
 import { isRecord } from "../../core/draft/draft";
 import type { Unit } from "../../core/api/gen/contract.schemas";
+import type { FieldSchema } from "../schema";
 
 export type Values = Readonly<Record<string, unknown>>;
 const FAMILIES = [
@@ -69,6 +70,12 @@ export interface DetectorOption {
   sensitivityMax: number | null;
   /** Шаблоны, с которыми камера его не включит */
   conflicts: string[];
+  /** Виды серверных детекторов, с которыми он не работает на этой камере (detectorKind, analyticsKind) */
+  serverConflicts: string[];
+  /** Правило ONVIF Profile M: настройки правила задаёт устройство */
+  profileM: boolean;
+  /** Схема настроек правила Profile M; null — устройство не назвало */
+  ruleSchema: FieldSchema | null;
 }
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 
@@ -82,7 +89,23 @@ export function optionsOf(camera: Pick<Unit, "properties">): DetectorOption[] {
     sensitivityMin: num(o["sensitivityMin"]),
     sensitivityMax: num(o["sensitivityMax"]),
     conflicts: Array.isArray(o["conflicts"]) ? o["conflicts"].map(String) : [],
+    serverConflicts: Array.isArray(o["serverConflicts"]) ? o["serverConflicts"].map(String) : [],
+    profileM: o["profileM"] === true,
+    ruleSchema: isRecord(o["ruleSchema"]) ? ruleFields(o["ruleSchema"]) : null,
   }));
+}
+
+/** Схема правила от устройства: подпись поля — title, порядок — как у устройства. */
+function ruleFields(schema: Record<string, unknown>): FieldSchema {
+  const own = isRecord(schema["properties"]) ? schema["properties"] : {};
+  const properties = Object.fromEntries(
+    Object.entries(own).flatMap(([name, p], i): [string, FieldSchema][] => {
+      if (!isRecord(p)) return [];
+      const field = p as FieldSchema;
+      return [[name, { ...field, "x-label": field["x-label"] ?? { text: field.title ?? name }, "x-ui-order": i }]];
+    }),
+  );
+  return { type: "object", properties };
 }
 
 /** Виды аналитики, которые не работают на одном сервере с этим (x-conflicts схемы — в обе стороны). */

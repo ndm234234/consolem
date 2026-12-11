@@ -1,4 +1,4 @@
-import { same } from "../../core/draft/draft";
+import { isRecord, same } from "../../core/draft/draft";
 import type { PlanLine, ProfileCard } from "../../core/kinds/card";
 import { familyOf, type Values } from "../../form/detectors/family";
 import { GAUGE_NUMBERS, gaugeOf, levelOf, peopleOf, rodsOf } from "../../form/detectors/marks";
@@ -31,6 +31,7 @@ export const planLines: Split = (unit, rows, t) => {
   split(["levelingRods"], rodLines);
   split(["peopleZone"], peopleLines);
   split(["waterGauge"], waterLines);
+  split(["ruleParams"], ruleLines);
   return out;
 };
 
@@ -142,6 +143,16 @@ const rodLines: Make = (before, after, t) => {
   const count = (v: Values) => (rodsOf(v).length ? t("det.plan.rodCount", { n: rodsOf(v).length }) : "—");
   const [a, b] = [count(before), count(after)];
   return [line(t("det.plan.rods"), a, a === b ? t("det.plan.rodsMoved") : b)];
+};
+
+/** Правило ONVIF Profile M: строка на каждую настройку. Подписей устройства у детектора нет — имя настройки. */
+const ruleLines: Make = (before, after) => {
+  const read = (v: Values) => (isRecord(v["ruleParams"]) ? v["ruleParams"] : {});
+  const [was, now] = [read(before), read(after)];
+  const text = (v: unknown) => (v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v));
+  return [...new Set([...Object.keys(was), ...Object.keys(now)])].map(
+    (name) => !same(was[name], now[name]) && line(name, text(was[name]), text(now[name])),
+  );
 };
 
 const added = (label: string, was: unknown, now: unknown, t: T) =>

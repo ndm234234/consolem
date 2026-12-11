@@ -6,7 +6,7 @@ import { useText } from "../../../core/i18n/useText";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { WidthGrip } from "../../../ui/WidthGrip";
-import { solve } from "../../schema";
+import { solve, type FieldSchema } from "../../schema";
 import { Conditions } from "../Conditions";
 import { familyOf, type Settings } from "../family";
 import { FineSection } from "../FineSection";
@@ -14,6 +14,8 @@ import { ArchiveSection, ClassSection, SizeSection } from "../sections";
 import { CameraZones, type Look } from "./CameraZones";
 import { useColumns } from "./columns";
 import { editWizard, putField, type WizardDraft } from "./draft";
+import { KindForm, RuleForm } from "./KindForm";
+import { changedCount } from "./kindFields";
 import { needsLine, type Choice } from "./plan";
 import type { WizardPlan } from "./usePlan";
 import { zoneOf, zoneText } from "./zone";
@@ -99,7 +101,7 @@ export function SetupStep({ draft, plan: { fit, choice, schema }, onNext }: Prop
           max={(total) => total - (columns.l ?? 220) - GAPS - PROPS_MIN}
           onWidth={(px) => put("v", px)}
         />
-        <Properties choice={choice} draft={draft} settings={settings} total={fit.length} />
+        <Properties choice={choice} draft={draft} settings={settings} schema={schema} total={fit.length} />
       </div>
     </section>
   );
@@ -163,37 +165,42 @@ interface PropertiesProps {
   choice: Choice;
   draft: WizardDraft;
   settings: Settings;
+  schema: FieldSchema;
   total: number;
 }
-function Properties({ choice, draft, settings, total }: PropertiesProps) {
+function Properties({ choice, draft, settings, schema, total }: PropertiesProps) {
   const t = useT();
-  const changed = Object.keys(draft.values).length;
+  const changed = changedCount(draft.values);
   const { family } = settings;
+  const option = choice.option;
+  const body =
+    option?.profileM && option.ruleSchema ? (
+      <RuleForm schema={option.ruleSchema} draft={draft} />
+    ) : SET_HERE.has(family) || settings.builtin ? (
+      <>
+        <ClassSection settings={settings} />
+        <SizeSection settings={settings} />
+        <Conditions settings={settings} />
+        <ArchiveSection settings={settings} />
+        <FineSection settings={settings} frame={null} title={t("det.fine", { type: choice.name })} />
+      </>
+    ) : (
+      // Остальные виды — форма по схеме семейства: что сервер не назвал, того не рисуем
+      <KindForm choice={choice} draft={draft} schema={schema} />
+    );
   return (
     <div className="dc-set">
       <section className="dw-sec dc-set-hd">
         <h4>{t("det.wz.props", { name: choice.name })}</h4>
         <p className="sub">{t("det.wz.propsAbout", { n: total })}</p>
       </section>
-      {SET_HERE.has(family) || settings.builtin ? (
-        <>
-          <ClassSection settings={settings} />
-          <SizeSection settings={settings} />
-          <Conditions settings={settings} />
-          <ArchiveSection settings={settings} />
-          <FineSection settings={settings} frame={null} title={t("det.fine", { type: choice.name })} />
-          <div className="dc-set-ft">
-            <Button small disabled={!changed} onClick={() => editWizard(() => ({ values: {} }))}>
-              {t("det.wz.defaults")}
-            </Button>
-            {changed > 0 && <span className="sub">{t("det.wz.changed", { n: changed })}</span>}
-          </div>
-        </>
-      ) : (
-        <section className="dw-sec">
-          <p className="sub">{t("det.wz.propsLater")}</p>
-        </section>
-      )}
+      {body}
+      <div className="dc-set-ft">
+        <Button small disabled={!changed} onClick={() => editWizard(() => ({ values: {} }))}>
+          {t("det.wz.defaults")}
+        </Button>
+        {changed > 0 && <span className="sub">{t("det.wz.changed", { n: changed })}</span>}
+      </div>
     </div>
   );
 }

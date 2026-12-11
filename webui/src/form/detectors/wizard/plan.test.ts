@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import type { Rule, Unit } from "../../../core/api/gen/contract.schemas";
 import { copyZones, putField, type WizardDraft } from "./draft";
-import { bodyOf, choicesOf, refusalOf, worldOf } from "./plan";
+import { bodyOf, choicesOf, limitOf, refusalOf, ruleParamsOf, sameOn, worldOf } from "./plan";
 import { ruleOf, withCameras } from "./rules";
+import type { FieldSchema } from "../../schema";
 
 const unit = (uid: string, properties: Record<string, unknown>, parentId: string | null = null) =>
   ({ uid, kind: "x", name: uid, parentId, domainId: "d", version: "1", properties }) as Unit;
@@ -52,7 +53,8 @@ describe("что можно создать", () => {
     ];
     const servers = [{ ...unit("s2", {}), status: { link: "offline" } } as Unit];
     const world = worldOf(cameras, detectors, servers, { faceTV: ["faceVA"] });
-    const why = (key: string, camera: Unit) => refusalOf(choice(key), camera, world)?.code ?? null;
+    const ask = { again: false, stream: 0, enabled: true };
+    const why = (key: string, camera: Unit) => refusalOf(choice(key), camera, world, ask)?.code ?? null;
     expect(why("s:motion", gate)).toBeNull();
     expect(why("t:a", gate)).toBe("clash");
     expect(why("t:b", gate)).toBe("exists");
@@ -103,4 +105,63 @@ test("правило: новое и с добавленными камерами
   expect(more?.triggers[0]?.target?.include).toEqual([{ uid: "gate" }, { uid: "yard" }]);
   expect(more).not.toHaveProperty("id");
   expect(withCameras(rule, [event], ["gate"])).toBeNull();
+});
+
+describe("поток, повтор и предел", () => {
+  const cam = unit("cam", {
+    serverId: "s1",
+    detectorLimits: [
+      { detectorKind: "motion", max: 2 },
+      { detectorKind: "other", analyticsKind: "faceVA", max: 1 },
+    ],
+  });
+  const streams = new Map([
+    [
+      "cam",
+      [
+        { id: "main", name: "Основной" },
+        { id: "sub", name: "Второй" },
+      ],
+    ],
+  ]);
+  const detectors = [
+    unit("m1", { detectorKind: "motion" }, "cam"),
+    unit("m2", { detectorKind: "motion", stream: "sub" }, "cam"),
+    unit("m3", { detectorKind: "motion", stream: "main" }, "cam"),
+  ];
+  const world = worldOf([cam], detectors, [], undefined, streams);
+
+  test("предел — по виду камеры, нет строки — без предела", () => {
+    expect(limitOf(choice("s:motion"), cam)).toBe(2);
+    expect(limitOf(choice("a:faceVA"), cam)).toBe(1);
+    expect(limitOf(choice("a:faceTV"), cam)).toBe(0);
+  });
+
+  test("без потока детектор на основном; any — на всех потоках", () => {
+    expect(sameOn(choice("s:motion"), cam, world, 0)).toBe(2);
+    expect(sameOn(choice("s:motion"), cam, world, 1)).toBe(1);
+    expect(sameOn(choice("s:motion"), cam, world, 0, true)).toBe(3);
+  });
+
+  test("повтор упирается в предел потока", () => {
+    const why = (stream: number) =>
+      refusalOf(choice("s:motion"), cam, world, { again: true, stream, enabled: true })?.code ?? null;
+    expect(why(0)).toBe("limit");
+    expect(why(1)).toBeNull();
+    expect(refusalOf(choice("s:motion"), cam, world, { again: false, stream: 1, enabled: true })?.code).toBe("exists");
+  });
+});
+
+test("правило Profile M: умолчания схемы, значение вне схемы — умолчание", () => {
+  const schema: FieldSchema = {
+    type: "object",
+    properties: {
+      MinCount: { type: "integer", minimum: 1, maximum: 10, default: 5 },
+      Mode: { type: "string", enum: ["a", "b"], default: "a" },
+      Note: { type: "string" },
+    },
+  };
+  expect(ruleParamsOf(schema, { MinCount: 9 })).toEqual({ MinCount: 9, Mode: "a" });
+  expect(ruleParamsOf(schema, { MinCount: 99, Mode: "c", Extra: 1 })).toEqual({ MinCount: 5, Mode: "a" });
+  expect(ruleParamsOf(schema, null)).toEqual({ MinCount: 5, Mode: "a" });
 });

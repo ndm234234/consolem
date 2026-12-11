@@ -16,6 +16,7 @@ import { takesDetectors } from "../../form/detectors/wizard/usePlan";
 import { EditSections } from "../../form/EditSections";
 import { type FieldSchema } from "../../form/schema";
 import { subColor } from "../../form/detectors/shapes";
+import { optionsOf } from "../../form/detectors/family";
 import { askNewRule } from "../../core/nav/newRule";
 import { matches } from "../../ui/pages";
 import { Pager } from "../../ui/Pager";
@@ -79,6 +80,7 @@ function Empty({ unit }: { unit: Unit }) {
   return (
     <>
       <p className="sub">{t("cam.det.empty")}</p>
+      <ProfileMNote camera={unit} detectors={[]} />
       <p className="sub">
         {t("cam.det.hint")}{" "}
         {apps.some((a) => a.id === "rules") ? (
@@ -103,6 +105,15 @@ function Empty({ unit }: { unit: Unit }) {
       </p>
     </>
   );
+}
+
+/** Правила ONVIF Profile M, которые камера умеет, а детектора по ним ещё нет: где их включить. */
+function ProfileMNote({ camera, detectors }: { camera: Unit; detectors: readonly Unit[] }) {
+  const t = useT();
+  const names = optionsOf(camera)
+    .filter((o) => o.profileM && !detectors.some((d) => d.properties["template"] === o.template))
+    .map((o) => t("plan.named", { name: o.name }));
+  return names.length ? <p className="sub">{t("cam.det.pm", { names: names.join(", ") })}</p> : null;
 }
 
 function DetectorList({ camera, detectors }: { camera: Unit; detectors: Unit[] }) {
@@ -147,6 +158,7 @@ function DetectorList({ camera, detectors }: { camera: Unit; detectors: Unit[] }
   }, [uids, setQuery, setPage]);
   return (
     <>
+      <ProfileMNote camera={camera} detectors={detectors} />
       <SearchBox
         value={query}
         placeholder={t("cam.det.search")}

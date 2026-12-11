@@ -97,14 +97,17 @@ export function CamerasStep({ draft, plan }: { draft: WizardDraft; plan: WizardP
       {plan.more && <p className="sub">{t("list.notAll")}</p>}
       <div className="cp-list">
         {found.map((c) => {
-          const note = refusals.get(c.uid) ?? "";
+          const why = refusals.get(c.uid) ?? "";
+          // Подходящая камера с таким детектором называет, каким по счёту будет новый
+          const note = why || (choice ? plan.oneMore(choice, c) : "");
+          const tip = (why && choice && plan.whyTip(choice, c)) || note;
           const on = chosen.has(c.uid);
           return (
-            <label key={c.uid} className={note && !on ? "cp-row dc-off" : "cp-row"}>
+            <label key={c.uid} className={why && !on ? "cp-row dc-off" : "cp-row"}>
               <input
                 type="checkbox"
                 checked={on}
-                disabled={!!note && !on}
+                disabled={!!why && !on}
                 onChange={(e) => toggle([c.uid], e.target.checked)}
               />
               <span className="cp-name">
@@ -124,7 +127,7 @@ export function CamerasStep({ draft, plan }: { draft: WizardDraft; plan: WizardP
                 )}
               </span>
               {note && (
-                <span className="cp-note" title={note}>
+                <span className="cp-note" title={tip}>
                   {note}
                 </span>
               )}

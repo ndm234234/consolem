@@ -80,7 +80,7 @@ export function useCreate() {
     setBusy(true);
     try {
       const operation = await start({
-        items: fit.map((c) => ({ uid: c.uid, createUnit: bodyOf(choice, kind.kind, c, draft) })),
+        items: fit.map((c) => ({ uid: c.uid, createUnit: bodyOf(choice, kind.kind, c, draft, plan.world) })),
         expectedVersions: {},
         wait: true,
       });

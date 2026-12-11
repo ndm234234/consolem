@@ -42,8 +42,14 @@ export interface WizardDraft {
   cameras: string[];
   /** Отбор камер */
   facets?: Picked;
-  /** Настройки вида, общие для всех камер */
+  /** Настройки вида, общие для всех камер. ruleParams — тронутые поля правила ONVIF Profile M */
   values: Values;
+  /** Поток камеры по номеру: 0 — первый; у встроенного вида не нужен */
+  stream?: number;
+  /** Создать ещё один, если такой детектор уже есть */
+  again?: boolean;
+  /** Повтор выключил человек: смена потока не включает его */
+  againOff?: boolean;
   zones: Readonly<Record<string, Drawn>>;
   /** Камера на шаге «Настройка» */
   at?: string;
@@ -81,7 +87,8 @@ export const useWizard = <T>(pick: (s: State) => T): T => useStore(wizard, pick)
 const fresh = (camera: CameraRef | null): WizardDraft => ({
   camera,
   step: "what",
-  choice: null,
+  // Без камеры — «Движение», как MotionDetection в Axxon One; вида нет у сервера — выбора нет
+  choice: camera ? null : "s:motion",
   cameras: camera ? [camera.uid] : [],
   values: {},
   zones: {},

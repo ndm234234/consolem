@@ -14,7 +14,18 @@ import { asEvents, eventsOf, type DetectorEvent } from "../events";
 import { rivals } from "../family";
 import { useFirstUnits } from "../../useFirstUnits";
 import type { WizardDraft } from "./draft";
-import { choicesOf, refusalOf, worldOf, type Choice, type World } from "./plan";
+import {
+  choicesOf,
+  limitOf,
+  refusalOf,
+  sameOn,
+  worldOf,
+  type Ask,
+  type Choice,
+  type Refusal,
+  type Stream,
+  type World,
+} from "./plan";
 import { suits } from "./rules";
 
 const NONE: readonly Unit[] = [];
@@ -46,10 +57,28 @@ export interface WizardPlan {
   choices: Choice[];
   choice: Choice | null;
   world: World;
+  /** Повтор, поток и включение — как выбрал человек */
+  ask: Ask;
+  /** Чем камера не подходит; again — разрешён ли повтор, по умолчанию как выбрал человек */
+  refusal: (choice: Choice, camera: Unit, again?: boolean) => Refusal | null;
   /** Почему камера не подходит; "" — подходит */
-  why: (choice: Choice, camera: Unit) => string;
-  /** Аналитика, с которой вместе нельзя; "" — ничего не мешает */
-  clash: (choice: Choice, camera: Unit) => string;
+  why: (choice: Choice, camera: Unit, again?: boolean) => string;
+  /** Подсказка к причине; "" — та же, что причина */
+  whyTip: (choice: Choice, camera: Unit) => string;
+  /** Аналитика, с которой вместе нельзя: текст и детектор, который мешает; null — ничего не мешает */
+  clash: (choice: Choice, camera: Unit) => { text: string; unit: Unit } | null;
+  /** Сколько таких детекторов на камере: на потоке (по умолчанию выбранном) или на всех */
+  same: (choice: Choice, camera: Unit, any?: boolean, stream?: number) => number;
+  /** Подходящая камера, на которой такой уже есть: каким по счёту будет новый; "" — первым */
+  oneMore: (choice: Choice, camera: Unit) => string;
+  /** Переключатель повтора нужен: хотя бы одна камера разрешает больше одного такого */
+  againShown: (choice: Choice) => boolean;
+  /** Наибольший предел больше одного; 0 — без предела */
+  againMax: (choice: Choice) => number;
+  /** Потоки, из которых выбирают: первой камеры, у которой их больше одного */
+  streams: readonly Stream[];
+  /** Подходящих камер, на которых такой уже есть */
+  repeats: number;
   /** Камеры, которые получат детектор */
   fit: Unit[];
   /** Причина — сколько выбранных камер пропустим */
@@ -99,6 +128,31 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
     queries: asked.map((uid) => unitsQuery({ implements: "vms.detector/1", parentId: uid })),
   });
   const detectors = new Map([...(some.data ?? NONE), ...own.flatMap((o) => o.data ?? NONE)].map((d) => [d.uid, d]));
+  // Потоки камер: первая страница, а потоков больше — у выбранных камер свои
+  const firstStreams = useQuery(
+    firstUnitsQuery({ implements: "vms.stream/1", ...(only ? { parentId: only } : inDomain) }, pageMax),
+  );
+  const moreStreams = (firstStreams.data?.length ?? 0) > pageMax ? picked.map((c) => c.uid) : [];
+  const ownStreams = useQueries({
+    queries: moreStreams.map((uid) => unitsQuery({ implements: "vms.stream/1", parentId: uid })),
+  });
+  const streamsBy = new Map<string, Stream[]>();
+  for (const u of new Map(
+    [...(firstStreams.data ?? NONE), ...ownStreams.flatMap((o) => o.data ?? NONE)].map((u) => [u.uid, u]),
+  ).values()) {
+    if (!u.parentId) continue;
+    const list = streamsBy.get(u.parentId) ?? [];
+    streamsBy.set(u.parentId, [
+      ...list,
+      { id: typeof u.properties["streamId"] === "string" ? u.properties["streamId"] : u.uid, name: u.name },
+    ]);
+  }
+  // Основной — первым
+  for (const [uid, list] of streamsBy)
+    streamsBy.set(
+      uid,
+      list.toSorted((a, b) => Number(b.id === "main") - Number(a.id === "main")),
+    );
 
   const rules = useQuery({
     ...rulesQuery,
@@ -123,36 +177,89 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
     queryFn: () => unitsByIds([...new Set(parents)], idsMax),
     placeholderData: keepPreviousData,
   });
-  const world = worldOf([...known.values(), ...(near.data ?? NONE)], [...detectors.values()], servers, conflicts);
+  const world = worldOf(
+    [...known.values(), ...(near.data ?? NONE)],
+    [...detectors.values()],
+    servers,
+    conflicts,
+    streamsBy,
+  );
+  const cameraNames = new Map([...known.values(), ...(near.data ?? NONE)].map((c) => [c.uid, c.name]));
   const choices = choicesOf(schema, suited(only ? picked : (listed.base ?? NONE)), label);
   const choice = choices.find((c) => c.key === draft.choice) ?? null;
 
-  const why = (what: Choice, camera: Unit) => {
-    const refusal = refusalOf(what, camera, world);
-    if (!refusal) return "";
-    return refusal.code === "clash"
-      ? t("det.wz.no.clash", { name: clashName(refusal.unit) })
-      : t(`det.wz.no.${refusal.code}`);
+  // Камеры, на которых мастер создаёт детекторы: у мастера с камеры — она одна
+  const scope = only ? picked : cameras;
+  const againShown = (what: Choice) => scope.some((c) => limitOf(what, c) !== 1);
+  const againMax = (what: Choice) => Math.max(0, ...scope.map((c) => limitOf(what, c)).filter((m) => m > 1));
+  const ask: Ask = {
+    again: !!draft.again && choice !== null && againShown(choice),
+    stream: draft.stream ?? 0,
+    enabled: draft.enabled,
   };
+  const refusal = (what: Choice, camera: Unit, again = ask.again) =>
+    refusalOf(what, camera, world, { ...ask, again }, cameraNames);
   // Аналитику называем видом, шаблон камеры — именем детектора
   const clashName = ({ name, properties: { analyticsKind: code } }: Unit) =>
     typeof code === "string" ? label("analyticsKind", code) : name;
+  const why = (what: Choice, camera: Unit, again?: boolean) => {
+    const r = refusal(what, camera, again);
+    if (!r) return "";
+    switch (r.code) {
+      case "clash":
+        return t("det.wz.no.clash", { name: clashName(r.unit) });
+      case "clashAt":
+        return t("det.wz.no.clashAt", { name: clashName(r.unit), camera: r.camera });
+      case "builtin":
+        return t("det.wz.no.builtin", { name: r.unit.name });
+      case "limit":
+        return t("det.wz.no.limit", { n: r.max, max: r.max });
+      default:
+        return t(`det.wz.no.${r.code}`);
+    }
+  };
+  const whyTip = (what: Choice, camera: Unit) => {
+    const r = refusal(what, camera);
+    return r?.code === "builtin" ? t("det.wz.builtinTip", { name: r.builtin }) : "";
+  };
   const clash = (what: Choice, camera: Unit) => {
-    const refusal = what.values["analyticsKind"] === undefined ? null : refusalOf(what, camera, world);
-    if (refusal?.code !== "clash") return "";
+    const refused = what.values["analyticsKind"] === undefined ? null : refusal(what, camera);
+    if (refused?.code !== "clash" && refused?.code !== "clashAt") return null;
     const codes = rivals(conflicts, what.values["analyticsKind"]);
-    const near = world.byServer.get(camera.properties["serverId"]) ?? [];
-    const n = near.filter(
+    const near = (world.byServer.get(camera.properties["serverId"]) ?? []).filter(
       (d) => d.properties["enabled"] !== false && codes.includes(String(d.properties["analyticsKind"])),
-    ).length;
-    return t("det.wz.clash", { name: clashName(refusal.unit), n });
+    );
+    // Причина называет камеры мешающих детекторов: без них человек не знает, где их искать
+    const at = [...new Set(near.flatMap((d) => (d.parentId && cameraNames.get(d.parentId)) || []))];
+    const name = clashName(refused.unit);
+    const text = at.length
+      ? t("det.wz.clashAt", {
+          name,
+          n: near.length,
+          count: at.length,
+          cameras: at.slice(0, 2).join("», «"),
+          more: at.length > 2 ? ` +${at.length - 2}` : "",
+        })
+      : t("det.wz.clash", { name, n: near.length });
+    return { text, unit: refused.unit };
+  };
+  const same = (what: Choice, camera: Unit, any = false, stream = ask.stream) =>
+    sameOn(what, camera, world, stream, any);
+  const oneMore = (what: Choice, camera: Unit) => {
+    const n = same(what, camera);
+    if (!n || !ask.again) return "";
+    const max = limitOf(what, camera);
+    if (max && n >= max) return "";
+    return max ? t("det.wz.again.of", { n: n + 1, max }) : t("det.wz.again.n", { n: n + 1 });
   };
   const fit: Unit[] = [];
   const skipped = new Map<string, number>();
+  let repeats = 0;
   for (const camera of choice ? suited(picked) : []) {
     const reason = choice ? why(choice, camera) : "";
     if (reason) skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
     else fit.push(camera);
+    if (!reason && choice && same(choice, camera)) repeats++;
   }
 
   const parent = system.kinds.get(kind.createParents?.[0] ?? "");
@@ -168,7 +275,9 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
         ? extra.isSuccess
         : listed.base !== undefined && (!lost.length || (extra.isSuccess && !extra.isPlaceholderData))) &&
       some.isSuccess &&
-      own.every((o) => o.data),
+      firstStreams.isSuccess &&
+      own.every((o) => o.data) &&
+      ownStreams.every((o) => o.data),
     error: listed.error ?? some.error ?? extra.error ?? own.find((o) => o.error)?.error ?? null,
     kind,
     schema,
@@ -183,8 +292,17 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
     choices,
     choice,
     world,
+    ask,
+    refusal,
     why,
+    whyTip,
     clash,
+    same,
+    oneMore,
+    againShown,
+    againMax,
+    streams: scope.map((c) => world.streams.get(c.uid) ?? []).find((list) => list.length > 1) ?? [],
+    repeats,
     fit,
     skipped,
     events,
