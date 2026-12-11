@@ -22,6 +22,7 @@ import { childrenQuery } from "../../core/units/queries";
 import { familyOf, optionsOf, type Settings } from "../../form/detectors/family";
 import type { Sub, SubRules } from "../../form/detectors/shapes";
 import { newSubdetector } from "../../form/detectors/zones";
+import { subAddText } from "./subAddText";
 import { asFields, type FieldSchema } from "../../form/schema";
 import { draftValues } from "../../form/useUnitSchema";
 import { toast } from "../../ui/toasts";
@@ -71,6 +72,7 @@ export function useSettings(unit: Unit, schema: FieldSchema, camera: Unit | null
 /** Поддетекторы: объекты сервера и новые из черновика. */
 export function useSubs(unit: Unit) {
   const t = useT();
+  const text = useText();
   const system = useSystem();
   const [removing, setRemoving] = useState<string | null>(null);
   const drafts = useDrafts((s) => s.drafts);
@@ -92,13 +94,15 @@ export function useSubs(unit: Unit) {
       remove: () => setRemoving(u.uid),
     };
   });
+  const subName = (code: unknown) =>
+    text(kindSchema.properties?.["subdetectorKind"]?.["x-enum-labels"]?.[String(code)]) || String(code);
   const stepOf = (n: number, kind: string, name: string, properties: Record<string, unknown>): DraftStep => ({
     owner: unit.uid,
     step: n,
     op: "createUnits",
     item: { uid: unit.uid, createUnit: { kind, parentId: unit.uid, name, properties } },
     label: t("det.sub.step", { name }),
-    result: t("det.sub.stepResult"),
+    result: subAddText(t, subName(properties["subdetectorKind"]), properties),
   });
   const fresh = steps.flatMap((step): Sub[] => {
     const create = step.item.createUnit;

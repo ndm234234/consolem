@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQueries } from "@tanstack/react-query";
+import { childrenQuery } from "../../core/units/queries";
+import { subKindsOf } from "../../form/detectors/subKinds";
+import { useSubKinds } from "../../form/detectors/useSubKinds";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { usePending } from "../../core/deletion/deletion";
@@ -107,8 +111,40 @@ function DetectorList({ camera, detectors }: { camera: Unit; detectors: Unit[] }
   const name = `det:${camera.uid}`;
   const [query, setQuery] = useKeptQuery(name);
   const [removing, setRemoving] = useState<Unit | null>(null);
-  const found = detectors.filter((d) => matches(query, d.name, typeText(d)));
+  const subKinds = useSubKinds();
+  const kids = useQueries({
+    queries: detectors.map((d) => ({ ...childrenQuery(d.uid), enabled: d.hasChildren === true })),
+  });
+  // Что строка и так показывает: имя, вид, имена и виды поддетекторов
+  const base = (d: Unit, i: number) => {
+    const subs = kids[i]?.data ?? [];
+    const kind = ({ properties: { subdetectorKind: k } }: Unit) => (typeof k === "string" ? subKinds.name(k) : "");
+    return [d.name, typeText(d), ...subs.map((s) => s.name), ...subs.map(kind)];
+  };
+  // Строку нашли только по виду поддетектора, которого ещё нет: подсказка называет виды и где их создают
+  const hints = new Map(
+    detectors.map((d, i) => [
+      d.uid,
+      query.trim() && !matches(query, ...base(d, i))
+        ? subKindsOf(d.properties, subKinds.all)
+            .map(subKinds.name)
+            .filter((n) => matches(query, n))
+        : [],
+    ]),
+  );
+  const found = detectors.filter((d, i) => matches(query, ...base(d, i)) || (hints.get(d.uid) ?? []).length > 0);
   const pages = usePages(found, name);
+  // Появился новый детектор (мастер «Добавить детекторы») — поиск сброшен: новая строка видна
+  const uids = detectors.map((d) => d.uid).join(" ");
+  const seen = useRef(uids);
+  const { setPage } = pages;
+  useEffect(() => {
+    const before = new Set(seen.current.split(" "));
+    seen.current = uids;
+    if (!uids.split(" ").some((u) => !before.has(u))) return;
+    setQuery("");
+    setPage(1);
+  }, [uids, setQuery, setPage]);
   return (
     <>
       <SearchBox
@@ -122,7 +158,13 @@ function DetectorList({ camera, detectors }: { camera: Unit; detectors: Unit[] }
       <div className="pg-rows">
         {pages.rows.length ? (
           pages.rows.map((d) => (
-            <DetectorRow key={d.uid} detector={d} type={typeText(d)} onRemove={() => setRemoving(d)} />
+            <DetectorRow
+              key={d.uid}
+              detector={d}
+              type={typeText(d)}
+              hint={hints.get(d.uid) ?? []}
+              onRemove={() => setRemoving(d)}
+            />
           ))
         ) : (
           <p className="sub">{t("common.nothing")}</p>
@@ -134,7 +176,14 @@ function DetectorList({ camera, detectors }: { camera: Unit; detectors: Unit[] }
   );
 }
 
-function DetectorRow({ detector, type, onRemove }: { detector: Unit; type: string; onRemove: () => void }) {
+interface RowProps {
+  detector: Unit;
+  type: string;
+  /** Виды поддетекторов, по которым строку нашёл поиск */
+  hint: string[];
+  onRemove: () => void;
+}
+function DetectorRow({ detector, type, hint, onRemove }: RowProps) {
   const t = useT();
   const system = useSystem();
   const go = useNav((s) => s.go);
@@ -157,6 +206,14 @@ function DetectorRow({ detector, type, onRemove }: { detector: Unit; type: strin
             {detector.name}
           </span>
           <small>{about.filter(Boolean).join(" · ")}</small>
+          {hint.length > 0 && (
+            <small>
+              {t("cam.det.subHint", {
+                n: hint.length,
+                names: hint.map((name) => t("det.sub.quoted", { name })).join(", "),
+              })}
+            </small>
+          )}
         </span>
         {pending ? (
           <span className="bd off">{t("cam.det.removing")}</span>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
+import { SubKindNote } from "../SubKindNote";
 import { editWizard, type WizardDraft } from "./draft";
 import type { Choice } from "./plan";
 import type { WizardPlan } from "./usePlan";
@@ -58,6 +59,7 @@ export function WhatStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
           onChange={(e) => setQuery(e.target.value)}
         />
       )}
+      <SubKindNote query={query} shown={found.map((c) => c.name)} />
       {!found.length && words && <p className="sub">{t("common.nothing")}</p>}
       <div className="cp-scroll dc-what2">
         {column(
