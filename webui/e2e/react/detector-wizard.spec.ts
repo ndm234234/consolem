@@ -23,13 +23,22 @@ async function drag(page: Page, from: readonly [number, number], to: readonly [n
   await page.mouse.up();
 }
 
+/** Вид детектора: имя — первый текст строки, под ним — описание (прототип 152), поэтому имя радиокнопки длиннее. */
+const kindRadio = (page: Page, name: string) =>
+  page
+    .locator(
+      `xpath=//*[contains(concat(' ', normalize-space(@class), ' '), ' cp-det ')]` +
+        `[.//*[contains(@class, 'cp-det-nm')][normalize-space(text()[1]) = '${name}']]`,
+    )
+    .getByRole("radio");
+
 test("мастер на одну камеру: движение с зоной и правилом", async ({ page, openApp, stand }) => {
   await openApp(`#node=${CAMERA}&tab=det`);
   await page.getByRole("button", { name: "Детектор", exact: true }).click();
   // Трекеры мастер не предлагает, как старая консоль
   await expect(page.getByRole("radio", { name: "Трекер объектов" })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: "Нейросетевой трекер" })).toHaveCount(0);
-  await page.getByRole("radio", { name: "Движение", exact: true }).check();
+  await kindRadio(page, "Движение").check();
   await next(page);
   await drag(page, [0.2, 0.2], [0.6, 0.6]);
   await page.getByRole("slider", { name: "Чувствительность" }).fill("33");
@@ -55,7 +64,7 @@ test("мастер на одну камеру: движение с зоной и
 test("мастер: многоугольник и правило, настроенное подробно", async ({ page, openApp, stand }) => {
   await openApp(`#node=${CAMERA}&tab=det`);
   await page.getByRole("button", { name: "Детектор", exact: true }).click();
-  await page.getByRole("radio", { name: "Движение", exact: true }).check();
+  await kindRadio(page, "Движение").check();
   await next(page);
   await page.getByRole("button", { name: "Полигон" }).click();
   const frame = page.getByRole("application");
@@ -96,7 +105,7 @@ test("мастер на много камер: черновик пережива
     .getByRole("button", { name: /^Детекторы/ })
     .click();
   await page.locator("main").getByRole("button", { name: "Добавить детекторы" }).click();
-  await page.getByRole("radio", { name: "Движение", exact: true }).check();
+  await kindRadio(page, "Движение").check();
   await next(page);
   await page.getByPlaceholder("Имя, IP, модель, сервер…").fill("Аудитория");
   await page.getByText(/^Выбрать подходящие/).click();
@@ -170,7 +179,7 @@ test("мастер на большой системе: камеры читает
     .getByRole("button", { name: /^Детекторы/ })
     .click();
   await page.getByRole("button", { name: "Добавить детекторы" }).first().click();
-  await page.getByRole("radio", { name: "Движение", exact: true }).check();
+  await kindRadio(page, "Движение").check();
   await next(page);
   await expect(page.getByText("Консоль показывает не все")).toBeVisible();
   // В мастере первые 500
@@ -199,7 +208,7 @@ test("мастер: одноимённые папки разных домено�
   const all = page.locator("main .bk-scope-h .stchip").first();
   await expect(all).toHaveText(/36/);
   await page.locator("main").getByRole("button", { name: "Добавить детекторы" }).click();
-  await page.getByRole("radio", { name: "Пересечение линии", exact: true }).check();
+  await kindRadio(page, "Пересечение линии").check();
   await next(page);
   const folders = page.locator(".bk-facet").filter({ hasText: "папки" });
   await folders.getByRole("button", { name: /^ещё/ }).click();

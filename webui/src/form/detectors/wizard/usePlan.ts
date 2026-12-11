@@ -26,6 +26,7 @@ import {
   type Stream,
   type World,
 } from "./plan";
+import { firesOther } from "./groups";
 import { suits } from "./rules";
 
 const NONE: readonly Unit[] = [];
@@ -263,8 +264,9 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
   }
 
   const parent = system.kinds.get(kind.createParents?.[0] ?? "");
+  // Вид без своих событий, который поднимает other, — правило слушает только новый детектор (прототип 152)
   const eventsBy = (what: Choice) =>
-    eventsOf(what.values, asEvents(schema)).map((e) => {
+    (firesOther(what) ? [{ event: "other", match: {} }] : eventsOf(what.values, asEvents(schema))).map((e) => {
       const about = parent?.events?.find((x) => x.id === e.event);
       return { ...e, label: text(about?.label) || e.event, ends: about?.ends === true };
     });

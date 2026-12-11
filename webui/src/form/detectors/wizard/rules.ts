@@ -58,6 +58,27 @@ export function ruleOf(
   };
 }
 
+/** Новый детектор на камере: uid из итога операции (OperationItem.createdId). */
+export interface Made {
+  camera: string;
+  detector: string;
+}
+/** Правило по событию other (прототип 152): событие other поднимает любой детектор камеры, поэтому правило слушает
+ * только новые детекторы — по событию на каждый (match.detector). Создаётся после детекторов. */
+export function lateRuleOf(base: NewRule, choice: RuleChoice, made: readonly Made[]): RuleCreate {
+  const rule = ruleOf(base, choice);
+  const [first] = rule.triggers;
+  if (!first) return rule;
+  return {
+    ...rule,
+    triggers: made.map(({ camera, detector }) => ({
+      ...first,
+      target: at([camera]),
+      match: { ...base.event.match, detector },
+    })),
+  };
+}
+
 /** Правило, которое уже ждёт событие такого детектора. */
 export const suits = ({ start, triggers }: Rule, events: readonly DetectorEvent[]) =>
   start === "event" && triggers.some((x) => x.target !== null && events.some((e) => sameEvent(e, x)));

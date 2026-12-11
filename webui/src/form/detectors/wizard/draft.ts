@@ -3,6 +3,8 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { Values } from "../family";
 import type { Picked } from "./facets";
+import { isAlarm, type GroupId } from "./groups";
+import type { Choice } from "./plan";
 
 export const STEPS = ["what", "cams", "setup", "rule", "end"] as const;
 export type StepId = (typeof STEPS)[number];
@@ -26,6 +28,8 @@ export interface RuleChoice {
   detailed?: boolean;
   /** Правило, в которое добавить камеры */
   pick: string | null;
+  /** Правило менял человек: смена вида его не трогает */
+  touched?: boolean;
 }
 /** Зоны одного будущего детектора. */
 export interface Drawn {
@@ -39,6 +43,8 @@ export interface WizardDraft {
   step: StepId;
   /** Что создать: ключ вида */
   choice: string | null;
+  /** Группа видов на шаге «Что создать»; "" — все виды */
+  group?: GroupId | "";
   cameras: string[];
   /** Отбор камер */
   facets?: Picked;
@@ -95,6 +101,15 @@ const fresh = (camera: CameraRef | null): WizardDraft => ({
   rule: { mode: "record", minutes: 10, pick: null },
   enabled: true,
 });
+/** Действие правила по виду детектора, пока правило — то, что предложила консоль: тревожный вид — с тревогой. */
+export function ruleFor(rule: RuleChoice, choice: Choice): RuleChoice {
+  if (rule.touched || rule.own || (rule.mode !== "record" && rule.mode !== "alarm")) return rule;
+  return { ...rule, mode: isAlarm(choice) ? "alarm" : "record" };
+}
+/** Действие выбрала консоль по виду, человек его не трогал. */
+export const ruleByKind = ({ touched, own, mode }: RuleChoice) =>
+  !touched && !own && (mode === "record" || mode === "alarm");
+
 export const hasWork = ({ choice, camera, cameras }: WizardDraft) =>
   choice !== null || (camera === null && cameras.length > 0);
 

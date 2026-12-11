@@ -15,7 +15,8 @@ import { track } from "../../../core/ops/queue";
 import { toast } from "../../../ui/toasts";
 import { dropWizard, type WizardDraft } from "./draft";
 import { bodyOf } from "./plan";
-import { ruleOf, withCameras } from "./rules";
+import { firesOther } from "./groups";
+import { lateRuleOf, ruleOf, withCameras, type Made } from "./rules";
 import type { WizardPlan } from "./usePlan";
 
 const RULE_WORD = { record: "det.wz.ruleRecord", alarm: "det.wz.ruleAlarm", custom: "det.wz.ruleOwn" } as const;
@@ -32,7 +33,8 @@ export function useCreate() {
   const [start] = useState(() => createAction<OperationRequest, Operation>((body) => createOperation(body, rules)));
   const openRules = { label: t("det.wz.openRules"), run: () => go({ app: "rules" }, { link: true }) };
 
-  const makeRules = async ({ rule }: WizardDraft, plan: WizardPlan) => {
+  /** late — новые детекторы, когда правило слушает только их (событие other); нет — правило по камерам. */
+  const makeRules = async ({ rule }: WizardDraft, plan: WizardPlan, late?: readonly Made[]) => {
     const { choice, events, fit, withRules } = plan;
     if (!choice || !withRules || rule.mode === "none") return;
     const cameras = fit.map((c) => c.uid);
@@ -63,7 +65,9 @@ export function useCreate() {
       const what = events.length > 1 ? `${choice.name}: ${label}` : choice.name;
       const name = t("det.wz.ruleName", { what, word });
       const kind = fit[0]?.kind ?? "";
-      made.push(await createRule(ruleOf({ name, owner: login, kind, event: { event, match }, cameras }, rule)));
+      const base = { name, owner: login, kind, event: { event, match }, cameras };
+      if (!late) made.push(await createRule(ruleOf(base, rule)));
+      else if (late.length) made.push(await createRule(lateRuleOf(base, rule, late)));
     }
     const [one] = made;
     if (!one) return;
@@ -85,12 +89,23 @@ export function useCreate() {
         wait: true,
       });
       dropWizard();
-      // Событие правила стоит на камере: ждать создания детекторов ему незачем
-      makeRules(draft, plan)
-        .catch((e: unknown) => toast(problemText(e)))
-        .finally(() => void client.invalidateQueries({ queryKey: ["rules"] }));
+      const rules = (late?: readonly Made[]) =>
+        makeRules(draft, plan, late)
+          .catch((e: unknown) => toast(problemText(e)))
+          .finally(() => void client.invalidateQueries({ queryKey: ["rules"] }));
+      // Событие правила стоит на камере: ждать создания детекторов ему незачем.
+      // Кроме события other: его поднимает любой детектор камеры — правило ждёт новых детекторов
+      const other = firesOther(choice) && draft.rule.mode !== "add";
+      if (!other) void rules();
       const names = new Map(fit.map((c) => [c.uid, c.name]));
-      const { ok, failed } = await track(t("det.wz.title"), operation, names);
+      const done = await track(t("det.wz.title"), operation, names);
+      const { ok, failed } = done;
+      if (other)
+        void rules(
+          done.items.flatMap(({ state, targetId, createdId }) =>
+            state === "ok" && createdId ? [{ camera: targetId, detector: createdId }] : [],
+          ),
+        );
       toast(failed ? t("det.wz.partly", { ok, failed }) : t("det.wz.made", { n: ok }));
       void client.invalidateQueries({ queryKey: ["tree"] });
       for (const { uid } of fit) void client.invalidateQueries({ queryKey: ["unit", uid] });

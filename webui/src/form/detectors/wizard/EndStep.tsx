@@ -8,7 +8,9 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { isRecord } from "../../../core/draft/draft";
 import { needsLine, streamAt } from "./plan";
 import { ZoneText } from "./SetupStep";
-import { plannedRules, useRuleParts } from "./ruleParts";
+import { firesOther } from "./groups";
+import { plannedRules } from "./ruleParts";
+import { PlanRows, RuleSay, useOtherWhen } from "./say";
 import type { WizardPlan } from "./usePlan";
 
 /** Шаг «Проверка»: всё, что произойдёт. Ничего ещё не записано. */
@@ -17,9 +19,11 @@ export function EndStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan 
   const text = useText();
   const { fit, skipped, choice, schema } = plan;
   const valueText = useValueText();
-  const { Plan } = useRuleParts();
   const ruleText = useRuleText(draft, plan);
+  const otherWhen = useOtherWhen(plan);
+  const rules = plannedRules(draft, plan);
   if (!choice) return null;
+  const other = firesOther(choice) ? otherWhen : "";
   const noLine = fit.filter((c) => needsLine(choice, draft.zones[c.uid])).length;
   const { ruleParams, ...values } = draft.values;
   const ruleSchema = choice.option?.ruleSchema?.properties ?? {};
@@ -89,19 +93,24 @@ export function EndStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan 
           <div>{choice.name}</div>
           <div className="dc-plan-s">{changed.join("; ") || t("det.wz.detSame")}</div>
         </div>
-        <div className="dc-sec" style={{ marginBlockStart: 12 }}>
-          {t("det.wz.ruleOn")}
+        <div className="dc-sec dc-sec-act" style={{ marginBlockStart: 12 }}>
+          <span>{t("det.wz.ruleOn")}</span>
+          {plan.events.length > 0 && plan.withRules && (
+            <button type="button" className="lk" onClick={() => editWizard(() => ({ step: "rule" }))}>
+              {t("det.wz.change")}
+            </button>
+          )}
         </div>
         {ruleText === null ? (
           <>
+            <RuleSay draft={draft} first={rules[0]} />
             <p className="sub dc-note">
-              {t("det.wz.ruleWith", { n: plan.events.length })}{" "}
-              <button type="button" className="lk" onClick={() => editWizard(() => ({ step: "rule" }))}>
-                {t("det.wz.ruleChange")}
-              </button>
+              {other ? t("det.wz.ruleAfter") : t("det.wz.ruleWith", { n: plan.events.length })}
             </p>
-            <Plan rules={plannedRules(draft, plan)} />
+            <PlanRows rules={rules} other={other} />
           </>
+        ) : draft.rule.mode === "none" && plan.events.length > 0 && plan.withRules ? (
+          <RuleSay draft={draft} first={undefined} />
         ) : (
           <p className="sub dc-note">{ruleText}</p>
         )}

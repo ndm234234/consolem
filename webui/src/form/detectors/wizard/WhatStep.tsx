@@ -1,11 +1,13 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { SubKindNote } from "../SubKindNote";
 import { useNav } from "../../../core/nav/nav";
 import { Button } from "../../../ui/Button";
 import { Switch } from "../../Field";
-import { closeWizard, editWizard, type WizardDraft } from "./draft";
+import { matches } from "../../../ui/pages";
+import { closeWizard, editWizard, ruleFor, type WizardDraft } from "./draft";
+import { describedOf, groupOf, GROUPS, orderOf, stemHit, SYNONYMS, type GroupId } from "./groups";
 import { limitOf, type Choice } from "./plan";
 import type { WizardPlan } from "./usePlan";
 
@@ -14,14 +16,20 @@ const LONG = 8;
 const models = (list: readonly string[]) =>
   list.slice(0, 2).join(", ") + (list.length > 2 ? ` +${list.length - 2}` : "");
 
-/** Шаг «Что создать»: один вид детектора. */
+/** Шаг «Что создать»: один вид детектора. Виды — группами по задаче, слева — столбец групп. */
 export function WhatStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan }) {
   const t = useT();
   const [query, setQuery] = useState("");
+  // Поиск и группа не сжимают окно: поле поиска и столбец групп не уезжают из-под курсора
+  const wrap = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState(0);
+  useLayoutEffect(() => {
+    const h = wrap.current?.offsetHeight ?? 0;
+    if (h > tall) setTall(h);
+  }, [tall, plan.ready, plan.choices.length]);
   const locked = draft.camera ? plan.cameras[0] : undefined;
-  const words = query.trim().toLocaleLowerCase();
-  const found = plan.choices.filter((c) => c.name.toLocaleLowerCase().includes(words));
-  // На одной камере вид, который уже есть, значит «ещё один»: повтор включается сам
+  // На одной камере вид, который уже есть, значит «ещё один»: повтор включается сам.
+  // Действие правила идёт за видом, пока правило — то, что предложила консоль
   const pick = (choice: Choice) =>
     editWizard((d) =>
       d.choice === choice.key
@@ -32,6 +40,7 @@ export function WhatStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
             zones: {},
             again: !!locked && plan.same(choice, locked) > 0,
             againOff: false,
+            rule: ruleFor(d.rule, choice),
           },
     );
   // Сколько таких уже есть на камере: на всех потоках и на выбранном
@@ -44,65 +53,73 @@ export function WhatStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
     const stream = plan.streams[plan.ask.stream]?.name ?? "";
     return t("det.wz.haveOn", { n: all, stream, m: n });
   };
+  // Описание вида; у «Пересечения линии» — подсказка про соседний вид, когда он есть в списке
+  const describe = (c: Choice) => {
+    const code = describedOf(c);
+    if (!code) return "";
+    const near = plan.choices.find((x) => x.key === "a:wrongDirection");
+    return code === "linecross" && near ? t("det.wz.desc.linecrossMore", { n: near.name }) : t(`det.wz.desc.${code}`);
+  };
   const about = (c: Choice) => {
     if (c.option)
       return draft.camera
         ? have(c)
         : [t("det.wz.able", { n: c.cameras }), models(c.models)].filter(Boolean).join(" · ");
-    if (c.values["analyticsKind"] === undefined) return have(c);
+    if (c.values["analyticsKind"] === undefined) return [have(c), describe(c)].filter(Boolean).join(" · ");
     const own = ANALYTICS.find((k) => k === c.values["analyticsKind"]);
     const events = plan.eventsOf(c).map((e) => e.label);
-    const kind = own
-      ? t(`det.wz.about.${own}`)
-      : events.length
-        ? t("det.wz.events", { names: events.join(", ") })
-        : t("det.wz.eventsNone");
+    const kind =
+      describe(c) ||
+      (own
+        ? t(`det.wz.about.${own}`)
+        : events.length
+          ? t("det.wz.events", { names: events.join(", ") })
+          : t("det.wz.eventsNone"));
     return [have(c), kind].filter(Boolean).join(" · ");
   };
-  const row = (choice: Choice) => {
-    if (!locked)
-      return (
-        <Row key={choice.key} choice={choice} on={choice.key === draft.choice} about={about(choice)} onPick={pick} />
-      );
-    // Вид с пределом больше одного выбирается, даже если он уже есть: повтор включают на этом же шаге
+  // Вид с пределом больше одного выбирается, даже если он уже есть: повтор включают на этом же шаге
+  const lineOf = (choice: Choice): Line => {
+    if (!locked) return { choice, about: about(choice), why: "" };
     const clash = plan.clash(choice, locked);
     const refusal = plan.refusal(choice, locked, limitOf(choice, locked) !== 1);
     const why = clash?.text ?? plan.why(choice, locked, limitOf(choice, locked) !== 1);
     const unit = clash?.unit ?? (refusal && "unit" in refusal ? refusal.unit : undefined);
-    return (
-      <Row
-        key={choice.key}
-        choice={choice}
-        on={choice.key === draft.choice}
-        why={why}
-        about={about(choice)}
-        onPick={pick}
-        {...(unit && { go: unit })}
-      />
-    );
+    return { choice, about: about(choice), why, ...(unit && { go: unit }) };
   };
-  const builtin = found.filter((c) => c.option);
-  const profileM = builtin.filter((c) => c.option?.profileM);
-  const column = (list: Choice[], title: string, note: string, empty: string, more?: Choice[]) =>
-    (list.length > 0 || !!more?.length || !words) && (
-      <div>
-        <div className="dc-sec">
-          {title}
-          <small>{note}</small>
-        </div>
-        {list.map(row)}
-        {more && more.length > 0 && (
-          <div className="dc-grp">
-            <div className="dc-sec">
-              {t("det.wz.profileM")}
-              <small>{t("det.pm.about")}</small>
-            </div>
-            {more.map(row)}
-          </div>
-        )}
-        {!list.length && !more?.length && <p className="sub">{plan.ready ? empty : t("det.wz.reading")}</p>}
-      </div>
-    );
+  const title = (id: GroupId) => (id === "pm" ? t("det.wz.profileM") : t(`det.wz.grp.${id}`));
+  // Строка ищется по имени, описанию, синонимам и имени группы; пустая группа скрыта
+  const words = query.trim();
+  const lines = plan.choices.map(lineOf);
+  const byGroup = GROUPS.map(({ id }) => {
+    const all = lines.filter((l) => groupOf(l.choice) === id).toSorted((a, b) => orderOf(a.choice) - orderOf(b.choice));
+    const found = all.filter((l) => {
+      const text = [l.choice.name, l.why || l.about, SYNONYMS[l.choice.key], title(id)].filter(Boolean).join(" ");
+      return !words || matches(words, text) || stemHit(words, text);
+    });
+    return { id, found };
+  }).filter((g) => g.found.length > 0);
+  const shown = byGroup.reduce((n, g) => n + g.found.length, 0);
+  // Выбранная группа показывает только себя; поиск идёт по всем группам
+  const at = words ? "" : (draft.group ?? "");
+  const visible = at ? byGroup.filter((g) => g.id === at) : byGroup;
+  const server = plan.choices.some((c) => !c.option);
+  const camNote = !plan.ready
+    ? t("det.wz.reading")
+    : plan.choices.some((c) => c.option)
+      ? ""
+      : t(draft.camera ? "det.wz.builtinNoneOne" : "det.wz.builtinNone");
+  const nav = (id: GroupId | "", text: string, n: number) => (
+    <button
+      key={id}
+      type="button"
+      className={at === id ? "dc-gn on" : "dc-gn"}
+      aria-pressed={at === id}
+      onClick={() => editWizard(() => ({ group: id }))}
+    >
+      <span>{text}</span>
+      <span className="dc-g-n">{n}</span>
+    </button>
+  );
   return (
     <section className="cp-col">
       {plan.choices.length >= LONG && (
@@ -111,33 +128,46 @@ export function WhatStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
           className="rl-tpl-q"
           value={query}
           placeholder={t("det.wz.find")}
-          aria-label={t("det.wz.find")}
+          aria-label={t("det.wz.findLabel")}
           autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
         />
       )}
-      <SubKindNote query={query} shown={found.map((c) => c.name)} />
-      {!found.length && words && <p className="sub">{t("common.nothing")}</p>}
-      <div className="cp-scroll dc-what2">
-        {column(
-          found.filter((c) => !c.option),
-          t("det.wz.server"),
-          t("det.wz.serverAbout"),
-          t("det.wz.serverNone"),
-        )}
-        {column(
-          builtin.filter((c) => !c.option?.profileM),
-          t("det.wz.builtin"),
-          t(draft.camera ? "det.wz.builtinOne" : "det.wz.builtinMany"),
-          t(draft.camera ? "det.wz.builtinNoneOne" : "det.wz.builtinNone"),
-          profileM,
-        )}
+      <SubKindNote query={query} shown={byGroup.flatMap((g) => g.found.map((l) => l.choice.name))} />
+      {!shown && <p className="sub rl-tpl-none">{t("common.nothing")}</p>}
+      <div className="dc-gwrap" ref={wrap} style={tall ? { minBlockSize: tall } : undefined}>
+        <nav className="dc-gnav" aria-label={t("det.wz.groups")}>
+          {nav("", t("det.wz.allKinds"), shown)}
+          {byGroup.map((g) => nav(g.id, title(g.id), g.found.length))}
+        </nav>
+        <div className="cp-scroll dc-glist">
+          {visible.map(({ id, found }) => (
+            <div className="dc-grp dc-g" key={id}>
+              <div className="dc-sec">
+                {title(id)} <span className="dc-g-n">{found.length}</span>
+                {id === "onCam" && <small>{t("det.wz.grp.onCamAbout")}</small>}
+                {id === "pm" && <small>{t("det.pm.about")}</small>}
+              </div>
+              {found.map((l) => (
+                <Row key={l.choice.key} {...l} on={l.choice.key === draft.choice} onPick={pick} />
+              ))}
+            </div>
+          ))}
+          {!words && !at && !server && <p className="sub dc-g-note">{t("det.wz.serverNone")}</p>}
+          {!words && !at && camNote && <p className="sub dc-g-note">{camNote}</p>}
+        </div>
       </div>
       <Options draft={draft} plan={plan} />
     </section>
   );
 }
 
+interface Line {
+  choice: Choice;
+  about: string;
+  why: string;
+  go?: Unit;
+}
 interface RowProps {
   choice: Choice;
   on: boolean;

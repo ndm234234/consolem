@@ -7,12 +7,16 @@ import { unitsQuery } from "../../../core/units/lists";
 import { Confirm } from "../../../ui/Confirm";
 import { paramsFit } from "../../rules/fit";
 import { takesRecords } from "../../storage/archive";
-import { editWizard, type RuleChoice, type WizardDraft } from "./draft";
+import { editWizard, ruleByKind, type RuleChoice, type WizardDraft } from "./draft";
+import { firesOther } from "./groups";
 import { plannedRules, useRuleParts } from "./ruleParts";
+import { useOtherWhen } from "./say";
 import type { WizardPlan } from "./usePlan";
 
 const MINUTES = [5, 10, 30, 60];
-const put = (change: Partial<RuleChoice>) => editWizard(({ rule }) => ({ rule: { ...rule, ...change } }));
+// Правку человека смена вида не сбрасывает
+const put = (change: Partial<RuleChoice>) =>
+  editWizard(({ rule }) => ({ rule: { ...rule, ...change, touched: true } }));
 
 const putBroken = (ruleBroken: boolean) => editWizard(() => ({ ruleBroken }));
 
@@ -23,12 +27,21 @@ export function RuleStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
   const { rule } = draft;
   const { events } = plan;
   const rules = plannedRules(draft, plan);
+  const other = useOtherWhen(plan);
   const [first] = rules;
   return (
     <section className="cp-col">
       <div className="cp-scroll">
         <div className="dc-sec">{t("det.wz.if")}</div>
-        <Events rules={rules} />
+        {plan.choice && firesOther(plan.choice) ? (
+          rules.map((_, i) => (
+            <div className="dc-plan" key={i}>
+              {other}
+            </div>
+          ))
+        ) : (
+          <Events rules={rules} />
+        )}
         {events.length > 1 && <p className="sub dc-note">{t("det.wz.rulesAbout", { n: events.length })}</p>}
         {rule.detailed && first ? (
           <>
@@ -47,7 +60,9 @@ export function RuleStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
 const detail = () =>
   editWizard(({ rule }) => {
     const simple = rule.mode === "add" || rule.mode === "none";
-    return { rule: { ...rule, detailed: true, ...(simple && { mode: rule.own ? "custom" : "record" }) } };
+    return {
+      rule: { ...rule, detailed: true, touched: true, ...(simple && { mode: rule.own ? "custom" : "record" }) },
+    };
   });
 
 /** Готовые варианты правила. */
@@ -112,6 +127,11 @@ function Simple({ draft, plan, first }: { draft: WizardDraft; plan: WizardPlan; 
           )}
         {option("none", t("det.wz.nothing"), t("det.wz.nothingAbout"))}
       </div>
+      {ruleByKind(rule) && plan.choice && (
+        <p className="sub dc-note dc-rule-why">
+          {rule.mode === "alarm" ? t("det.wz.byKindAlarm", { n: plan.choice.name }) : t("det.wz.byKind")}
+        </p>
+      )}
       {first && rule.mode !== "add" && rule.mode !== "none" && <Issues rule={first} onBroken={putBroken} />}
       <button type="button" className="dc-more" onClick={detail}>
         {t("det.wz.detailed")}
