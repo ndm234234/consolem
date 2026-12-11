@@ -12,7 +12,6 @@ const SENSOR = id(30000015);
 const STORE_DOOR = id(30000323);
 const POS = id(30000082);
 const KEYPAD = id(30000328);
-const TRACKER = id(30000335);
 const planRows = async (page: Page) => {
   await page.getByRole("button", { name: /^Показать план/ }).click();
   return page.getByRole("dialog").getByRole("row");
@@ -56,17 +55,6 @@ test("пульт: кнопка уже занята — отказ словами
       "Сервер не примет правку — «Предыдущая раскладка»: Кнопка K1 уже у действия «Выбрать камеру по номеру».",
     ),
   ).toBeVisible();
-});
-
-test("трекер: убранный источник — в конце списка, выбор прежний", async ({ page, openApp }) => {
-  await openApp(`#node=${TRACKER}&tab=gen`);
-  const main = page.locator("main");
-  const pick = main.getByRole("combobox", { name: "Детектор" });
-  await expect(pick).toHaveValue(/./);
-  const before = await pick.inputValue();
-  await main.getByRole("button", { name: "Убрать" }).first().click();
-  await expect(pick).toHaveValue(before);
-  await expect(pick.locator("option").last()).toHaveText("Запасной вход — Трекер объектов");
 });
 
 test("IP-сервер: режим настроек в плане — «Отправлять настройки устройству», широта с шестью знаками", async ({

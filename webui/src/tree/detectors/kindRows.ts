@@ -4,9 +4,12 @@ import { unitNode, type BranchRef } from "../../core/units/queries";
 import { refKey, type Branches } from "../branchReader";
 import type { Row } from "../rows";
 import type { DetectorRow } from "./rows";
+import type { InputRow } from "./useDetectors";
 
 const PREFIX = "detk:";
 const ALL = `${PREFIX}*`;
+/** Строка группы «Входы»: только раскрывается, списка детекторов не открывает */
+const INPUTS = "detinputs:";
 export const kindRowId = (kind: string | null) => (kind === null ? ALL : PREFIX + kind);
 /** Какой вид выбирает строка; undefined — это не строка вида. */
 export function kindOfRow(id: string): string | null | undefined {
@@ -22,6 +25,11 @@ export function kindRows(
   branches: Branches,
   isOpen: (id: string) => boolean,
   open: string | null,
+  inputs: { rows: readonly InputRow[]; name: string; isCamera: (owner: InputRow["owner"]) => boolean } = {
+    rows: [],
+    name: "",
+    isCamera: () => false,
+  },
 ) {
   const rows: Row[] = [];
   const wanted: BranchRef[] = [];
@@ -90,6 +98,49 @@ export function kindRows(
           expandable: false,
           open: false,
           count: undefined,
+        });
+    }
+  }
+  if (inputs.rows.length) {
+    const unfolded = isOpen(INPUTS) || inputs.rows.some((r) => r.unit.uid === open);
+    rows.push({
+      type: "node",
+      key: `/${INPUTS}`,
+      level: 0,
+      node: {
+        id: INPUTS,
+        kind: "detinputs",
+        name: inputs.name,
+        parentId: null,
+        hasChildren: true,
+        group: true,
+        icon: "sensor",
+      },
+      parentKey: null,
+      expandable: true,
+      open: unfolded,
+      count: inputs.rows.length,
+    });
+    if (unfolded) {
+      const sorted = inputs.rows.toSorted(
+        (a, b) => compare(a.owner.name, b.owner.name) || compare(a.unit.name, b.unit.name),
+      );
+      for (const { unit, owner } of sorted)
+        rows.push({
+          type: "node",
+          key: `/${INPUTS}/${unit.uid}`,
+          level: 1,
+          node: { ...unitNode(unit), hasChildren: false },
+          parentKey: `/${INPUTS}`,
+          expandable: false,
+          open: false,
+          count: undefined,
+          label: {
+            icon: inputs.isCamera(owner) ? "camera" : "channel",
+            name: owner.name,
+            also: unit.name,
+            tip: `${owner.name} · ${unit.name}`,
+          },
         });
     }
   }

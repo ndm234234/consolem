@@ -9,7 +9,8 @@ import { useNav } from "../core/nav/nav";
 import { gpuId } from "../core/units/group";
 import { createBranchReader } from "./branchReader";
 import { kindRows } from "./detectors/kindRows";
-import { useDetectorKind, useDetectors } from "./detectors/useDetectors";
+import { useDetectorKind, useDetectors, useInputs } from "./detectors/useDetectors";
+import { isOf } from "../core/kinds/abilities";
 import { gpuModel, useGpuCameras } from "./gpu";
 import { moveNodes, useMoved } from "./movedUnits";
 import { buildRows, type Pinned } from "./rows";
@@ -86,8 +87,13 @@ export function useTreeRows({ slice, group, view }: ReturnType<typeof useTreeVie
   const byKind = slice === "det" && group !== "folder";
   const detectors = useDetectors(byKind ? { of: "all" } : undefined).rows;
   const kindOf = useDetectorKind();
+  const inputs = useInputs(byKind);
   const { rows, wanted } = byKind
-    ? kindRows(detectors ?? [], kindOf, t("det.list.all"), branches, (id) => opened.has(id), node ?? null)
+    ? kindRows(detectors ?? [], kindOf, t("det.list.all"), branches, (id) => opened.has(id), node ?? null, {
+        rows: inputs,
+        name: t("det.inputs"),
+        isCamera: (owner) => isOf(system, owner.kind, "vms.camera/1"),
+      })
     : usual;
   useEffect(() => {
     reader.want(wanted);

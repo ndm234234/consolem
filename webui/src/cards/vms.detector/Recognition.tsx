@@ -4,7 +4,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { childrenQuery } from "../../core/units/queries";
 import type { Settings } from "../../form/detectors/family";
-import { Help, Section } from "../../form/detectors/rows";
+import { Help, Section, SwitchRow } from "../../form/detectors/rows";
 import { useNames } from "../../form/RefField";
 import { serverOf } from "./MainFields";
 
@@ -13,7 +13,7 @@ interface Props {
   camera: Unit | null;
   settings: Settings;
 }
-/** Кто распознаёт лица: детектор или внешний сервер. */
+/** Кто распознаёт лица: детектор или внешний сервер; собирать ли биометрию (профиль 1.17). */
 export function Recognition({ unit, camera, settings: { values, has, set, locked } }: Props) {
   const t = useT();
   const id = useId();
@@ -21,7 +21,18 @@ export function Recognition({ unit, camera, settings: { values, has, set, locked
   const { data } = useQuery({ ...childrenQuery(server ?? ""), enabled: server !== null });
   const now = typeof values["externalRecognizer"] === "string" ? values["externalRecognizer"] : "";
   const names = useNames(now ? [now] : []);
-  if (!has("externalRecognizer")) return null;
+  // Как в старой: без поля «Биометрические данные» в профиле переключателя нет; нет значения — включено
+  const bio = has("biometricData") && (
+    <SwitchRow
+      label={t("det.bio")}
+      help={t("det.bio.help")}
+      on={values["biometricData"] !== false}
+      apart
+      disabled={locked}
+      onChange={(on) => set("biometricData", on, true)}
+    />
+  );
+  if (!has("externalRecognizer")) return bio ? <Section title={t("det.recognition")}>{bio}</Section> : null;
   const list = (data ?? []).filter((u) => u.kind === "recognizer.ext");
   return (
     <Section title={t("det.recognition")}>
@@ -43,6 +54,7 @@ export function Recognition({ unit, camera, settings: { values, has, set, locked
         </select>
         <Help>{t(list.length ? "det.rec.help" : "det.rec.none")}</Help>
       </div>
+      {bio}
     </Section>
   );
 }

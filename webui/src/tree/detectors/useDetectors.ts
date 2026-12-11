@@ -4,7 +4,7 @@ import { useDomainChoice } from "../../core/domain/domain";
 import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useText } from "../../core/i18n/useText";
-import { allUnits, NO_KINDS, unitsByIds, unitsQuery } from "../../core/units/lists";
+import { allUnits, findUnits, NO_KINDS, unitsByIds, unitsQuery } from "../../core/units/lists";
 import { optionsOf } from "../../form/detectors/family";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import { sliceUnits } from "../sliceUnits";
@@ -38,6 +38,39 @@ export function useDetectors(scope: Scope | undefined) {
     retry: () => void read.refetch(),
   };
 }
+
+/** Датчик и его камера или канал: строка группы «Входы». */
+export interface InputRow {
+  unit: Unit;
+  owner: Unit;
+}
+/**
+ * Группа «Входы» среза «Детекторы» (старая 58c68440, пробел F214): датчики камер и каналов, не больше selectMax.
+ * Вида датчика у системы нет или датчики не прочитались — группы нет, остальной срез работает.
+ */
+export function useInputs(on: boolean): readonly InputRow[] {
+  const { limits, kinds } = useSystem();
+  const domainId = useDomainChoice() ?? undefined;
+  const read = useQuery({
+    queryKey: ["units", "inputs", domainId],
+    enabled: on && kinds.has("sensor"),
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const list = await findUnits(
+        { kind: "sensor", ...(domainId !== undefined && { domainId }) },
+        limits.selectMax,
+        signal,
+      );
+      const owners = await unitsByIds([...new Set(list.flatMap((d) => d.parentId ?? []))], limits.idsMax);
+      return list.flatMap((unit) => {
+        const owner = owners.find((o) => o.uid === unit.parentId);
+        return owner ? [{ unit, owner }] : [];
+      });
+    },
+  });
+  return read.data ?? NO_INPUTS;
+}
+const NO_INPUTS: InputRow[] = [];
 
 /** Вид детектора словами. «Другой» встроенный: вид называет камера. */
 export function useDetectorKind(): (row: DetectorRow) => string {
