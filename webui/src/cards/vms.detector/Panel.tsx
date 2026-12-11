@@ -205,6 +205,7 @@ function DetectorTab(props: Props) {
     return (
       <>
         {zoneModeOf(settings) && <ZoneSection settings={settings} frame={frame} shapes={shapes} />}
+        <Conditions settings={settings} />
         <Section title={t("det.params")}>
           <MainFields {...fields} full />
         </Section>

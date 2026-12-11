@@ -94,6 +94,11 @@ export function Conditions({ settings }: { settings: Settings }) {
     rows.push(number("crowdHoldSec", t("det.crowdHold"), 1, 600, 10, t("det.sec"), t("det.crowdHold.help")));
   }
   if (family === "abandoned") rows.push(number("stillSec", t("det.still"), 5, 1800, 60, t("det.sec")));
+  // Остановившийся объект (профиль 1.20): поля только у этого вида семейства other, схема других видов их не прячет
+  if (family === "other" && values["analyticsKind"] === "stoppedObject") {
+    rows.push(number("stopTimeSec", label("stopTimeSec"), 1, 60, 5, t("det.sec"), t("det.stopTime.help")));
+    rows.push(number("stopWaitSec", label("stopWaitSec"), 1, 60, 3, t("det.sec"), t("det.stopWait.help")));
+  }
   if (family === "neural")
     rows.push(number("analysisFps", label("analysisFps"), 0.1, 100, 6, t("det.fps"), t("det.neuralFps.help")));
   const shown = rows.filter(Boolean);
