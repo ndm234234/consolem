@@ -10,6 +10,8 @@ import { Icon, type IconName } from "../../ui/Icon";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { Marked } from "../../ui/Marked";
 import { toast } from "../../ui/toasts";
+import { isDetRule } from "../../form/detectors/detRule";
+import { DetTag } from "./DetTag";
 import { isMuted, modeOf, type RuleMode } from "./model";
 import { useManyMenu } from "./useManyMenu";
 import { useIdleNote, useTill } from "./idle";
@@ -235,6 +237,7 @@ export function RuleRow({ rule, issues, fires, now, title, q }: Props) {
           <span className="nm">
             <Marked text={rule.name} q={q} />
           </span>
+          {isDetRule(rule) && <DetTag rule={rule} />}
           {muted && (
             <span
               className="rl-mute"

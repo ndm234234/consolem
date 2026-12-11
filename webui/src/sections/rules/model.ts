@@ -13,6 +13,7 @@ import type {
   RuleWait,
   RuleWaitEvent,
 } from "../../core/api/gen/contract.schemas";
+import { isDetRule } from "../../form/detectors/detRule";
 
 export { contentOf, emptyRule } from "../../core/ruleContent";
 
@@ -153,8 +154,9 @@ export function errorPlace(field: string | undefined, issue: string): ErrorPlace
   return "rule";
 }
 
-export type RuleFilter = "all" | "work" | "watch" | "off" | "err" | "never" | "muted";
-export const FILTERS: readonly RuleFilter[] = ["all", "work", "watch", "off", "err", "never", "muted"];
+export type RuleFilter = "all" | "work" | "watch" | "off" | "err" | "never" | "muted" | "det";
+// «Правила детекторов» (прототип 153, пункт D9): правила с одним событием одного детектора
+export const FILTERS: readonly RuleFilter[] = ["all", "work", "watch", "off", "err", "never", "muted", "det"];
 export function passes(r: Rule, filter: RuleFilter, fired: boolean, now: number, broken: boolean): boolean {
   switch (filter) {
     case "all":
@@ -165,6 +167,8 @@ export function passes(r: Rule, filter: RuleFilter, fired: boolean, now: number,
       return !fired;
     case "muted":
       return isMuted(r, now);
+    case "det":
+      return isDetRule(r);
     default:
       return modeOf(r) === filter;
   }
