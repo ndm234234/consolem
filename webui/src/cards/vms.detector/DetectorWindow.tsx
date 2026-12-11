@@ -12,6 +12,7 @@ import { detectorShapes, subShapes, swapAreas } from "../../form/detectors/shape
 import { useFrame, type Frame } from "../../form/detectors/useFrame";
 import { useMarks } from "../../form/detectors/useMarks";
 import { ZoneFrame } from "../../form/detectors/ZoneFrame";
+import { zoneModeOf } from "../../form/detectors/zoneMode";
 import type { FieldSchema } from "../../form/schema";
 import { isLine } from "../../form/detectors/zones";
 import { Button } from "../../ui/Button";
@@ -56,7 +57,8 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
 
   const open = list.subs.find((s) => s.id === sub);
   const removing = list.subs.find((s) => s.id === list.removing);
-  const plain = settings.family === "other" || settings.family === "meta";
+  // Над кадром нет инструментов и слоёв: мета-детектор и вид other без режима зон
+  const plain = (settings.family === "other" && !zoneModeOf(settings)) || settings.family === "meta";
   const own = plain ? { shapes: [], draws: [] } : detectorShapes(settings, t);
   const subs = list.subs.map((s, i) => ({ sub: s, ...subShapes(s, i, t) }));
   // Выключенный поддетектор виден на кадре, только пока он открыт
@@ -196,13 +198,22 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
 
 /** Подсказка над кадром. inSub — открыт поддетектор: как в старой, его зоны правят так же, как выбранную. */
 function hintOf(
-  { family }: Settings,
-  { draw, areas, selected }: Frame,
+  settings: Settings,
+  { draw, areas, selected, shapes }: Frame,
   mark: string | null,
   inSub: boolean,
 ): MessageKey {
+  const { family } = settings;
+  const mode = zoneModeOf(settings);
   if (draw?.tool === "quad") return "det.hint.quad";
   const clicking = areas.started.length > 0 && !areas.drag;
+  if (mode && !clicking) {
+    // Режим зон других видов: прямоугольник тянут мышью, многоугольник ставят щелчками
+    if (draw?.key === "in:rect") return mode.one ? "det.zm.hint.rectOne" : "det.zm.hint.rect";
+    if (draw?.key === "in:poly") return "det.zm.hint.poly";
+    if (draw?.key === "in" && mode.one) return "det.hint.visitDraw";
+    if (!draw && shapes.some((s) => s.key === selected && s.rect)) return "det.zm.hint.rectSel";
+  }
   if (draw?.tool === "polyline") return clicking ? "det.hint.polyline" : "det.hint.line";
   if (draw && clicking) return "det.hint.poly";
   if (draw?.key.endsWith("/x")) return "det.hint.subEx";
@@ -212,7 +223,8 @@ function hintOf(
   if (mark === "human" || mark === "people") return `det.hint.${mark}`;
   if (mark) return "det.hint.water";
   if (family === "visitors") return "det.hint.visitors";
-  if ((selected || inSub) && family !== "other") return "det.hint.selected";
+  if ((selected || inSub) && (family !== "other" || mode)) return "det.hint.selected";
+  if (mode) return "det.zm.hint.idle";
   if (family === "other") return "det.hint.other";
   return family === "meta" ? "det.hint.meta" : "det.hint.any";
 }

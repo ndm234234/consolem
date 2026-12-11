@@ -21,6 +21,8 @@ export interface Shape {
   direction?: unknown;
   /** Ломаная: точки можно добавлять и удалять */
   open?: true;
+  /** Прямоугольник: четыре угла по осям, точек не прибавить и не убрать */
+  rect?: true;
   /** Поля зоны или линии детектора */
   meta?: ZoneMeta & {
     /** Как зовут, пока названия нет */
@@ -57,6 +59,7 @@ export const limitsOf = (shapes: readonly Shape[]) => ({
   points: POINTS_MAX,
   fixed: shapes.map(isFixed),
   open: shapes.map((s) => s.open === true),
+  rects: shapes.map((s) => s.rect === true),
   zones: true,
 });
 
@@ -84,7 +87,8 @@ export function useFrame(shapes: readonly Shape[], draws: readonly Draw[]): Fram
     if (next.refusal) {
       const line = draw ? draw.tool === "polyline" : shapes[next.area ?? -1]?.open;
       const few = line ? (draw ? "det.line.unfinished" : "det.line.fewPointsHint") : "det.zone.fewPoints";
-      toast(t(next.refusal === "fewPoints" ? few : line ? "det.line.manyPoints" : "det.zone.manyPoints"));
+      if (next.refusal === "fewPoints" && !draw && shapes[next.area ?? -1]?.rect) toast(t("det.zone.rectPoint"));
+      else toast(t(next.refusal === "fewPoints" ? few : line ? "det.line.manyPoints" : "det.zone.manyPoints"));
     }
     let chosen = next.area === null ? null : (shapes[next.area]?.key ?? null);
     const added = next.areas.length > shapes.length ? next.areas.at(-1) : undefined;

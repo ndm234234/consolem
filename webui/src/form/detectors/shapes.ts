@@ -3,6 +3,7 @@ import type { useT } from "../../core/i18n/I18n";
 import type { Point } from "../frame/geometry";
 import type { Settings, Values } from "./family";
 import type { Draw, Shape } from "./useFrame";
+import { zoneModeOf } from "./zoneMode";
 import {
   areasOf,
   frontAfter,
@@ -52,8 +53,10 @@ export function detectorShapes(s: Settings, t: T): Drawn {
   // У счётчика людей и уровня воды вместо зоны своя фигура
   if (family === "people" || family === "water") return { shapes: [], draws: [] };
   if (family === "visitors") return visitorShapes(s, t);
+  const mode = zoneModeOf(s);
+  if (family === "other" && !mode) return { shapes: [], draws: [] };
   const all = [zoneShapes(s, t)];
-  if (family === "linecross") {
+  if (family === "linecross" || mode?.line) {
     const { zone } = values;
     const meta = metaOf(zone);
     all.push(
@@ -72,7 +75,12 @@ export function detectorShapes(s: Settings, t: T): Drawn {
             set: (name, value) => set("zone", withMeta(zone as Area["raw"], name, value)),
           },
           direction: values["direction"],
-          set: (points) => set("zone", lineZone(zone, points)),
+          set: (points) => {
+            set("zone", lineZone(zone, points));
+            // Запрещённое направление: область из мастера (в zone) уходит в extraZones, линия встаёт в zone
+            if (mode?.line && polygonOf(zone))
+              set("extraZones", zonesOf(areasOf(values, mode), { zone: undefined }, mode).extraZones);
+          },
         },
         polylineOf(zone),
         "polyline",
@@ -100,19 +108,22 @@ export function detectorShapes(s: Settings, t: T): Drawn {
   return join(...all);
 }
 
-function zoneShapes({ values, family, has, set }: Settings, t: T): Drawn {
-  const areas = areasOf(values);
+function zoneShapes(s: Settings, t: T): Drawn {
+  const { values, family, has, set } = s;
+  const mode = zoneModeOf(s);
+  const areas = areasOf(values, mode);
   const line = family === "linecross";
   const save = (next: readonly Area[]) => {
-    const { zone, extraZones } = zonesOf(next, values);
+    const { zone, extraZones } = zonesOf(next, values, mode);
     // У детектора линии zone — линия, области её не касаются
-    if (!line) set("zone", zone);
+    if (!line && !mode?.line) set("zone", zone);
+    else if (mode?.line && zone === undefined && values["zone"] !== undefined) set("zone", undefined);
     if (has("extraZones")) set("extraZones", extraZones);
   };
-  const shapes = areas.map(({ type, points, raw }, i): Shape => {
+  const shapes = areas.map(({ type, points, raw, rect }, i): Shape => {
     const n = areas.slice(0, i + 1).filter((a) => a.type === type).length;
     const meta = metaOf(raw);
-    const unnamed = t(`det.zone.${type}`, { n });
+    const unnamed = t(type === "in" && mode?.area ? "det.zone.area" : `det.zone.${type}`, { n });
     const change = (next: Partial<Area>) => save(areas.map((a, j) => (j === i ? { ...a, ...next } : a)));
     return {
       key: `area:${i}`,
@@ -121,6 +132,7 @@ function zoneShapes({ values, family, has, set }: Settings, t: T): Drawn {
       color: color(type),
       name: meta.name || unnamed,
       points,
+      ...(rect && { rect }),
       meta: {
         ...meta,
         unnamed,
@@ -137,20 +149,27 @@ function zoneShapes({ values, family, has, set }: Settings, t: T): Drawn {
       remove: () => save(areas.filter((_, j) => j !== i)),
     };
   });
-  const draw = (type: Area["type"]): Draw => ({
-    key: type,
-    tool: "area",
-    name: t(`det.draw.${type}`),
+  // Одна область: новая заменяет прежнюю. Ключ рисования: in, ex; у прямоугольника — in:rect, у многоугольника — in:poly
+  const one = !has("extraZones") || mode?.one === true;
+  const draw = (type: Area["type"], shape?: "rect" | "poly"): Draw => ({
+    key: shape ? `${type}:${shape}` : type,
+    tool: shape === "rect" ? "rect" : shape === "poly" ? "poly" : "area",
+    name: t(type === "in" && (mode?.one || mode?.rect) ? "det.draw.area" : `det.draw.${type}`),
     color: color(type),
     add: (points) => {
-      // Без extraZones зона одна: новая заменяет прежнюю
-      const next = [...(has("extraZones") ? areas : []), { type, points, raw: {} }];
+      const rect = shape === "rect" ? ({ rect: true } as const) : {};
+      const kept = type === "in" && one ? areas.filter((a) => a.type !== "in") : areas;
+      const next = [...kept, { type, points, raw: {}, ...rect }];
       save(next);
-      const first = type === "in" && !areas.some((a) => a.type === "in");
+      const first = type === "in" && !kept.some((a) => a.type === "in");
       return `area:${first ? 0 : next.length - 1}`;
     },
   });
-  return { shapes, draws: [...(line ? [] : [draw("in")]), ...(has("extraZones") ? [draw("ex")] : [])] };
+  if (mode?.rect === "only") return { shapes, draws: [draw("in", "rect")] };
+  if (mode?.rect === "pick") return { shapes, draws: [draw("in", "rect"), draw("in", "poly")] };
+  // Запрещённое направление: в мастере область — прямоугольник или многоугольник на выбор
+  if (mode?.line) return { shapes, draws: [draw("in"), draw("in", "rect"), draw("in", "poly")] };
+  return { shapes, draws: [...(line ? [] : [draw("in")]), ...(has("extraZones") && !mode?.line ? [draw("ex")] : [])] };
 }
 
 /** Счётчик посетителей: zone — область 1, zoneTo — область 2. */

@@ -1,7 +1,9 @@
 import { distance, isPoint } from "../frame/geometry";
 import { isRecord } from "../../core/draft/draft";
 import type { Point } from "../frame/geometry";
+import { rectPoints } from "../frame/areas";
 import type { Values } from "./family";
+import type { ZoneMode } from "./zoneMode";
 
 type Points = readonly Point[];
 /** Зона или исключение детектора на кадре. */
@@ -10,7 +12,10 @@ export interface Area {
   points: Points;
   /** Как область записана на сервере: имя и другие её поля */
   raw: Readonly<Record<string, unknown>>;
+  /** Прямоугольник по осям: у видов с режимом зон rect */
+  rect?: true;
 }
+type Mode = Pick<ZoneMode, "rect" | "line"> | null;
 
 export const pointsOf = (v: unknown): Point[] => (Array.isArray(v) ? v.filter(isPoint) : []);
 
@@ -80,34 +85,63 @@ export function frontAfter(was: Points, next: Points, front: number): number | n
   return at < front ? front - 1 : front;
 }
 
-/** Области детектора: первая зона хранится в zone, остальные и исключения — в extraZones. */
-export function areasOf({ zone, extraZones }: Values): Area[] {
-  const main = polygonOf(zone);
-  const extra = (Array.isArray(extraZones) ? extraZones : [])
-    .filter(isRecord)
-    .map((raw): Area => ({ type: raw["type"] === "ex" ? "ex" : "in", points: pointsOf(raw["points"]), raw }));
-  const all = [...(main ? [{ type: "in" as const, points: main, raw: zone as Area["raw"] }] : []), ...extra];
+/** Области детектора: первая зона хранится в zone, остальные и исключения — в extraZones.
+ * mode — режим зон других видов: прямоугольники и линия в zone (тогда области — только в extraZones). */
+export function areasOf({ zone, extraZones }: Values, mode: Mode = null): Area[] {
+  const extra = (Array.isArray(extraZones) ? extraZones : []).filter(isRecord).map((raw): Area => {
+    const points = pointsOf(raw["points"]);
+    const type = raw["type"] === "ex" ? "ex" : "in";
+    return mode?.rect && raw["shape"] === "rect" && points.length > 1
+      ? { type, points: rectPoints(points), raw, rect: true }
+      : { type, points, raw };
+  });
+  // Запрещённое направление: область из мастера лежит в zone — окно показывает её областью, пока своей нет
+  const own = !mode?.line || !extra.some((a) => a.type === "in");
+  const main = own ? mainArea(zone, mode) : null;
+  const all = [...(main ? [main] : []), ...extra];
   // Порядок — как после записи: первая зона впереди
   const first = all.find((a) => a.type === "in");
   return first ? [first, ...all.filter((a) => a !== first)] : all;
 }
+function mainArea(zone: unknown, mode: Mode): Area | null {
+  const points = polygonOf(zone);
+  if (!points || !isRecord(zone)) return null;
+  if (!mode?.rect) return { type: "in", points, raw: zone };
+  // Драка: многоугольник из мастера окно берёт охватывающим прямоугольником
+  const rect = zone["shape"] === "rect" || mode.rect === "only";
+  return rect ? { type: "in", points: rectPoints(points), raw: zone, rect: true } : { type: "in", points, raw: zone };
+}
 
 /** Области → поля детектора. Линия в zone (у детектора линии) остаётся. */
-export function zonesOf(areas: readonly Area[], { zone }: Values): { zone: unknown; extraZones: unknown } {
-  const keeps = isRecord(zone) && !polygonOf(zone);
-  const first = keeps ? undefined : areas.find((a) => a.type === "in");
+export function zonesOf(
+  areas: readonly Area[],
+  { zone }: Values,
+  mode: Mode = null,
+): { zone: unknown; extraZones: unknown } {
+  const line = polylineOf(zone) !== null;
+  const keeps = mode?.line ? line : isRecord(zone) && !polygonOf(zone);
+  const first = keeps || mode?.line ? undefined : areas.find((a) => a.type === "in");
   const rest = areas.filter((a) => a !== first);
+  // У нейроклассификатора каждая область называет фигуру; прямоугольник — четыре угла по осям
+  const shaped = (a: Area) =>
+    mode?.rect === "pick"
+      ? { shape: a.rect ? "rect" : "polygon", points: a.rect ? rectPoints(a.points) : a.points }
+      : { points: a.points };
   return {
     zone: first ? mainZone(first) : keeps ? zone : undefined,
-    extraZones: rest.length ? rest.map(({ type, points, raw }) => ({ ...named(raw), type, points })) : undefined,
+    extraZones: rest.length ? rest.map((a) => ({ ...named(a.raw), type: a.type, ...shaped(a) })) : undefined,
   };
 }
-function mainZone({ points, raw }: Area) {
+function mainZone({ points, raw, rect }: Area) {
   // Прямоугольник, который не трогали, остаётся прямоугольником
   const { frontEdge, crossing } = metaOf(raw);
   // Передняя сторона и пересечение бывают только у многоугольника
   const plain = frontEdge === null && !crossing;
   if (raw["shape"] !== undefined && plain && JSON.stringify(polygonOf(raw)) === JSON.stringify(points)) return raw;
+  if (rect) {
+    const [a, , b] = rectPoints(points);
+    return { ...named(raw), shape: "rect", points: [a, b] };
+  }
   return { ...named(raw), shape: "polygon", points };
 }
 const named = (raw: Record<string, unknown>) =>

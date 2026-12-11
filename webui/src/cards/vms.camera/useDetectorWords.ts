@@ -26,15 +26,22 @@ export function useDetectorType(camera: Unit) {
   };
 }
 
+/** Подпись зон в списке: «Вся картинка», «Область», «2 области», «Зона и 1 исключение», «Линия и область». */
 export function useZoneText() {
   const t = useT();
   const { kinds } = useSystem();
   return ({ kind, properties }: Unit): string => {
     if (!asFields(kinds.get(kind)?.schema).properties?.["zone"]) return "";
-    const { zone } = properties;
-    const line = isRecord(zone) && zone["shape"] === "line";
-    if (line) return t("cam.det.line");
-    if (properties["detectorKind"] === "linecross") return t("cam.det.noLine");
-    return t(zone ? "cam.det.area" : "cam.det.whole");
+    const { zone, extraZones, zoneTo } = properties;
+    const line = isRecord(zone) && (zone["shape"] === "line" || zone["shape"] === "polyline");
+    if (!line && properties["detectorKind"] === "linecross") return t("cam.det.noLine");
+    const extra = Array.isArray(extraZones) ? extraZones.filter(isRecord) : [];
+    const ex = extra.filter((x) => x["type"] === "ex").length;
+    const to = isRecord(zoneTo) && Array.isArray(zoneTo["points"]) && zoneTo["points"].length > 0;
+    const n = (isRecord(zone) && !line ? 1 : 0) + extra.length - ex + (to ? 1 : 0);
+    if (line) return n ? t("cam.det.lineAreas", { n }) : t("cam.det.line");
+    // С исключениями область зовётся зоной, как в окне детектора
+    if (ex) return t("cam.det.zonesEx", { n, ex });
+    return n ? t("cam.det.areas", { n }) : t("cam.det.whole");
   };
 }

@@ -17,6 +17,7 @@ import { HumanSection, PeopleSection, WaterSection } from "../../form/detectors/
 import { RodSection } from "../../form/detectors/RodSection";
 import type { Marks } from "../../form/detectors/useMarks";
 import type { Frame, Shape } from "../../form/detectors/useFrame";
+import { zoneModeOf } from "../../form/detectors/zoneMode";
 import { ZoneSection } from "../../form/detectors/ZoneSection";
 import { Switch } from "../../form/Field";
 import type { FieldSchema } from "../../form/schema";
@@ -178,6 +179,7 @@ function DetectorTab(props: Props) {
   if (family === "other")
     return (
       <>
+        {zoneModeOf(settings) && <ZoneSection settings={settings} frame={frame} shapes={shapes} />}
         <Section title={t("det.params")}>
           <MainFields {...fields} full />
         </Section>

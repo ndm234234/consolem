@@ -107,7 +107,7 @@ export function ZoneFrame(props: Props) {
       className={draw ? "draw" : ""}
       {...(active && {
         onDown: grab,
-        onMove: (at) => !marks?.drawn.move(at) && !boxes.move(at) && apply(move(areas, at)),
+        onMove: (at) => !marks?.drawn.move(at) && !boxes.move(at) && apply(move(areas, at, limits)),
         onUp: () => !marks?.drawn.up() && !boxes.up() && areas.drag && finish(),
         onDouble: () => apply(closeArea(areas, limits)),
         onContext: (hit, at) => apply(context(areas, hit, limits, at)),

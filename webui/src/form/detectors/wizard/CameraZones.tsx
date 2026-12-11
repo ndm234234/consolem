@@ -5,6 +5,8 @@ import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import type { Point } from "../../frame/geometry";
 import type { Settings } from "../family";
+import { ModeZones } from "../ModeZones";
+import { zoneModeOf } from "../zoneMode";
 import { copyTargets, copyZones, editWizard, type WizardDraft } from "./draft";
 import { needsLine, type Choice } from "./plan";
 import { zoneOf, zoneText, type Zone, type ZoneShape } from "./zone";
@@ -32,7 +34,9 @@ export function CameraZones({ camera, choice, draft, settings, all, look, onLook
   const drawn = draft.zones[camera.uid];
   const zone = zoneOf(drawn?.values["zone"]);
   const line = choice.values["detectorKind"] === "linecross";
-  const shapes: readonly ZoneShape[] = !settings.has("zone") ? [] : line ? ["line"] : ["rect", "polygon"];
+  // Зоны других видов (драка, запрещённое направление…) рисует редактор окна детектора
+  const mode = zoneModeOf(settings);
+  const shapes: readonly ZoneShape[] = !settings.has("zone") || mode ? [] : line ? ["line"] : ["rect", "polygon"];
   // Встали на камеру без зоны — рисовать можно сразу
   const first = shapes[0] ?? null;
   const [shape, setShape] = useState(zone ? null : first);
@@ -79,24 +83,29 @@ export function CameraZones({ camera, choice, draft, settings, all, look, onLook
           {t(hidden ? "det.wz.showZone" : "det.wz.hideZone")}
         </Button>
       </div>
-      <ZoneCanvas
-        camera={camera}
-        zone={zone}
-        shape={shape}
-        points={points}
-        onPoints={setPoints}
-        onZone={put}
-        frozen={look.frozen}
-        hidden={hidden}
-      />
+      {mode && <ModeZones camera={camera} settings={settings} frozen={look.frozen} hidden={hidden} />}
+      {!mode && (
+        <ZoneCanvas
+          camera={camera}
+          zone={zone}
+          shape={shape}
+          points={points}
+          onPoints={setPoints}
+          onZone={put}
+          frozen={look.frozen}
+          hidden={hidden}
+        />
+      )}
       {needsLine(choice, drawn) && <div className="nt">{t("det.wz.needLine")}</div>}
-      <p className="sub">
-        {shape
-          ? t(shape === "polygon" ? "det.wz.drawPoints" : "det.wz.drawDrag")
-          : first
-            ? t("det.wz.zoneIs", { zone: zoneText(zone, t) })
-            : t("det.hint.other")}
-      </p>
+      {!mode && (
+        <p className="sub">
+          {shape
+            ? t(shape === "polygon" ? "det.wz.drawPoints" : "det.wz.drawDrag")
+            : first
+              ? t("det.wz.zoneIs", { zone: zoneText(zone, t) })
+              : t("det.hint.other")}
+        </p>
+      )}
       <div className="dc-z-acts">
         {shapes.map((s) => (
           <Button key={s} small primary={s === shape} onClick={() => start(s === shape ? null : s)}>

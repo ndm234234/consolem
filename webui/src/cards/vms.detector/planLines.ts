@@ -3,6 +3,7 @@ import type { PlanLine, ProfileCard } from "../../core/kinds/card";
 import { familyOf, type Values } from "../../form/detectors/family";
 import { GAUGE_NUMBERS, gaugeOf, levelOf, peopleOf, rodsOf } from "../../form/detectors/marks";
 import { sizeOf } from "../../form/detectors/size";
+import { zoneModeOf } from "../../form/detectors/zoneMode";
 import { areasOf, metaOf, polygonOf, polylineOf, zoneToOf, type Area } from "../../form/detectors/zones";
 
 type Split = NonNullable<ProfileCard["planLines"]>;
@@ -41,19 +42,33 @@ const line = (label: string, from: string | number, to: string | number): PlanLi
 /** Строка, если слова разные. */
 const changed = (label: string, from: string | number, to: string | number) => from !== to && line(label, from, to);
 
+/** Режим зон других видов по значениям: поле zone у вида есть, раз его правят. */
+const modeOf = (v: Values) => zoneModeOf({ family: familyOf(v), values: v, has: () => true });
 const areaLines: Make = (before, after, t) => {
+  const mode = modeOf(after);
   // У линии первая зона — сама линия
-  const read = (v: Values) => areasOf(familyOf(v) === "linecross" ? { extraZones: v["extraZones"] } : v);
+  const read = (v: Values) => areasOf(familyOf(v) === "linecross" ? { extraZones: v["extraZones"] } : v, mode);
   const [was, now] = [read(before), read(after)];
   const points = (list: readonly Area[]) => list.map((a) => a.points);
+  // Число зон словами: «1 зона, 2 исключения»; у видов с областями — «2 области»
   const count = (list: readonly Area[]) => {
     const n = list.filter((a) => a.type === "in").length;
-    return t("det.plan.zones", { n, ex: list.length - n });
+    const ex = list.length - n;
+    const what = mode?.area ? "areas" : "zones";
+    return ex ? t(`det.plan.${what}Ex`, { n, ex }) : t(`det.plan.${what}`, { n });
   };
   const [a, b] = [count(was), count(now)];
+  const pairs = pairsOf(was, now);
   const moved = a !== b || !same(points(was), points(now));
-  const pairs = pairsOf(was, now).flatMap(([old, area]) => (old ? fieldLines(old, area, nameOf(now, area, t), t) : []));
-  return [moved && line(t("det.zonesShort"), a, a === b ? t("det.plan.moved") : b), ...pairs];
+  // Зоны, у которых точки другие, по именам: «Зона 1, Исключение 2: другие точки»
+  const names = pairs.flatMap(([old, area]) =>
+    old && !same(old.points, area.points) ? [nameOf(now, area, t, mode?.area)] : [],
+  );
+  const how = names.length ? t("det.plan.movedOf", { names: names.join(", ") }) : t("det.plan.moved");
+  const fields = pairs.flatMap(([old, area]) =>
+    old ? fieldLines(old, area, nameOf(now, area, t, mode?.area), t) : [],
+  );
+  return [moved && line(t("det.zonesShort"), a, a === b ? how : b), ...fields];
 };
 /** Область и какой она была: на том же месте, иначе по порядку, если областей столько же. */
 function pairsOf(was: readonly Area[], now: readonly Area[]): [Area | undefined, Area][] {
@@ -66,9 +81,9 @@ function pairsOf(was: readonly Area[], now: readonly Area[]): [Area | undefined,
   const rest = now.filter((a) => !at.has(a));
   return now.map((area) => [at.get(area) ?? (was.length === now.length ? free[rest.indexOf(area)] : undefined), area]);
 }
-function nameOf(list: readonly Area[], area: Area, t: T): string {
+function nameOf(list: readonly Area[], area: Area, t: T, named = false): string {
   const n = list.filter((a) => a.type === area.type).indexOf(area) + 1;
-  return metaOf(area.raw).name || t(`det.zone.${area.type}`, { n });
+  return metaOf(area.raw).name || t(area.type === "in" && named ? "det.zone.area" : `det.zone.${area.type}`, { n });
 }
 function fieldLines(old: Area, area: Area, zone: string, t: T) {
   const [was, now] = [metaOf(old.raw), metaOf(area.raw)];

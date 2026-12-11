@@ -2,6 +2,7 @@ import { useT } from "../../core/i18n/I18n";
 import { Button } from "../../ui/Button";
 import { Chevron } from "../../ui/Chevron";
 import { Icon } from "../../ui/Icon";
+import { rectCorner } from "../frame/areas";
 import { clamp, type Point } from "../frame/geometry";
 import { ZoneForm } from "./ZoneForm";
 import { NumberInput } from "./rows";
@@ -13,9 +14,11 @@ interface Props {
   locked: boolean;
   /** Пояснение фигуры */
   about: (shape: Shape) => string;
+  /** Без передней стороны и пересечения границы: зоны других видов */
+  plain?: boolean;
 }
 /** Строки зон: раскрытая показывает свои точки. */
-export function ShapeRows({ frame, shapes, locked, about }: Props) {
+export function ShapeRows({ frame, shapes, locked, about, plain = false }: Props) {
   const t = useT();
   return shapes.map((shape) => {
     const { key, color, points, remove } = shape;
@@ -46,7 +49,7 @@ export function ShapeRows({ frame, shapes, locked, about }: Props) {
             <i className="dw-sw" style={{ background: color }} />
             <span className="dw-ar-n">{name}</span>
             <span className="sub">
-              {[about(shape), t("det.points", { n: points.length })].filter(Boolean).join(" · ")}
+              {[about(shape), !shape.rect && t("det.points", { n: points.length })].filter(Boolean).join(" · ")}
             </span>
           </button>
           {remove && !locked && (
@@ -62,9 +65,14 @@ export function ShapeRows({ frame, shapes, locked, about }: Props) {
           )}
         </div>
         {on && shape.meta && (
-          <ZoneForm meta={shape.meta} polygon={shape.look === "in" ? points.length : null} locked={locked} />
+          <ZoneForm meta={shape.meta} polygon={shape.look === "in" && !plain ? points.length : null} locked={locked} />
         )}
-        {on && <PointRows frame={frame} shape={shape} locked={locked} />}
+        {on &&
+          (shape.rect ? (
+            <CornerRows frame={frame} shape={shape} locked={locked} />
+          ) : (
+            <PointRows frame={frame} shape={shape} locked={locked} />
+          ))}
       </div>
     );
   });
@@ -147,6 +155,51 @@ function PointRows({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Углы прямоугольника: левый верхний и правый нижний; противоположный угол стоит. */
+function CornerRows({ frame, shape: { key, points, set }, locked }: { frame: Frame; shape: Shape; locked: boolean }) {
+  const t = useT();
+  return (
+    <div className="dw-pts">
+      {([0, 2] as const).map((i) => {
+        const p = points[i] ?? [0, 0];
+        const corner = t(i === 0 ? "det.rect.topLeft" : "det.rect.bottomRight");
+        return (
+          <div className={frame.areas.point === i ? "dw-pt dw-pt-rc sel" : "dw-pt dw-pt-rc"} key={i}>
+            <button
+              type="button"
+              className="lk dw-pt-n"
+              title={t("det.rect.pick")}
+              onClick={() => frame.select(key, frame.areas.point === i ? null : i)}
+            >
+              {corner}
+            </button>
+            {(["X", "Y"] as const).map((axis) => (
+              <label key={axis}>
+                {axis}{" "}
+                <NumberInput
+                  label={t("det.rect.axis", { corner, axis })}
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  disabled={locked}
+                  value={percent(p[axis === "X" ? 0 : 1])}
+                  onChange={(n) => {
+                    if (n === undefined) return;
+                    const at: Point = axis === "X" ? [clamp(n / 100), p[1]] : [p[0], clamp(n / 100)];
+                    set(rectCorner(points, i, at));
+                    frame.select(key, i);
+                  }}
+                />
+              </label>
+            ))}
+            <span className="sub">{t("det.ofFrame")}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

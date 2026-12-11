@@ -45,9 +45,11 @@ export function Figure(props: FigureProps) {
         </text>
       )}
       {!pale && look === "in" && shape.meta && <ZoneMarks points={points} meta={shape.meta} color={color} />}
-      {handles && selected && !isFixed(shape) && points.length < POINTS_MAX && <Sides points={points} index={index} />}
+      {handles && selected && !isFixed(shape) && !shape.rect && points.length < POINTS_MAX && (
+        <Sides points={points} index={index} />
+      )}
       {handles && <Handles points={points} index={index} point={point} r={isSub ? 1.5 : 1.7} />}
-      {handles && selected && shape.meta && <PointNumbers points={points} />}
+      {handles && selected && shape.meta && !shape.rect && <PointNumbers points={points} />}
     </g>
   );
 }

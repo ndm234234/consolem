@@ -1,5 +1,8 @@
 import { useT } from "../../core/i18n/I18n";
 import type { Settings } from "./family";
+import type { Point } from "../frame/geometry";
+import { wayOf } from "./direction";
+import { polylineOf } from "./zones";
 import { Help, NumberRow, RangeRow, Section, SegRow, SwitchRow } from "./rows";
 
 const num = (v: unknown, byDefault: number) => (typeof v === "number" ? v : byDefault);
@@ -79,6 +82,7 @@ export function Conditions({ settings }: { settings: Settings }) {
       <Direction
         key="dir"
         value={values["direction"]}
+        line={polylineOf(values["zone"])}
         disabled={locked}
         onChange={(v) => set("direction", v, "both")}
       />,
@@ -98,12 +102,18 @@ export function Conditions({ settings }: { settings: Settings }) {
 
 interface DirectionProps {
   help?: string;
+  /** Линия A–B на кадре: у «A → B» и «B → A» первыми идут слова, куда идёт объект */
+  line?: readonly Point[] | null;
   value: unknown;
   disabled: boolean;
   onChange: (value: string) => void;
 }
-export function Direction({ value, help, disabled, onChange }: DirectionProps) {
+export function Direction({ value, help, line, disabled, onChange }: DirectionProps) {
   const t = useT();
+  const words = (v: "ab" | "ba", dir: string) => {
+    const way = wayOf(line, v);
+    return way ? t(`det.dir.${way}`, { dir }) : dir;
+  };
   return (
     <SegRow
       label={t("det.direction")}
@@ -111,8 +121,8 @@ export function Direction({ value, help, disabled, onChange }: DirectionProps) {
       disabled={disabled}
       value={value === "ab" || value === "ba" ? value : "both"}
       options={[
-        ["ab", "A → B"],
-        ["ba", "B → A"],
+        ["ab", words("ab", "A → B")],
+        ["ba", words("ba", "B → A")],
         ["both", t("det.direction.both")],
       ]}
       onChange={onChange}
