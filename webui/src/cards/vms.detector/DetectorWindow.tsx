@@ -60,7 +60,7 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
   // Над кадром нет инструментов и слоёв: мета-детектор и вид other без режима зон
   const plain = (settings.family === "other" && !zoneModeOf(settings)) || settings.family === "meta";
   const own = plain ? { shapes: [], draws: [] } : detectorShapes(settings, t);
-  const subs = list.subs.map((s, i) => ({ sub: s, ...subShapes(s, i, t) }));
+  const subs = list.subs.map((s, i) => ({ sub: s, ...subShapes(s, i, t, list.rules) }));
   // Выключенный поддетектор виден на кадре, только пока он открыт
   const visible = subs.filter(({ sub: s }) => s.values["enabled"] !== false || s === open);
   const onSub = tab === "sub";

@@ -211,12 +211,17 @@ interface DrawProps {
   label: string;
   /** Фигура уже есть: рисуют заново */
   again?: boolean;
+  disabled?: boolean;
+  /** Почему нельзя */
+  title?: string | undefined;
 }
-export function DrawButton({ frame, what, label, again = false }: DrawProps) {
+export function DrawButton({ frame, what, label, again = false, disabled = false, title }: DrawProps) {
   const on = frame.draw?.key === what;
   return (
     <Button
       small
+      disabled={disabled}
+      title={title}
       className={on && what.endsWith("/x") ? "on" : ""}
       aria-pressed={on}
       onClick={() => frame.start(on ? null : what)}

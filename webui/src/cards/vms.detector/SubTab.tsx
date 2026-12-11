@@ -26,6 +26,7 @@ const ABOUT: Record<string, MessageKey> = {
   a2a: "det.sub.about.a2a",
   abandoned: "det.sub.about.abandoned",
   mask: "det.sub.about.mask",
+  stripe: "det.sub.about.stripe",
 };
 
 interface Props {
@@ -44,6 +45,8 @@ export function SubTab({ settings, frame, list, sub, onTab, onOpen }: Props) {
   const asked = useStore(newSubdetector, (s) => s.uid !== null);
   const adding = own || asked;
   const typeOf = useSubType(list);
+  // Сколько объектов одновременно ведут поддетекторы детектора
+  const tracked = settings.values["trackedObjectsMax"];
   const row = (s: Sub) => (
     <SubRow
       key={s.id}
@@ -55,7 +58,14 @@ export function SubTab({ settings, frame, list, sub, onTab, onOpen }: Props) {
       onOpen={() => onOpen(s === sub ? null : s.id)}
     >
       {s === sub && (
-        <SubEditor sub={s} settings={settings} schema={list.schema} frame={frame} onSize={() => onTab("det")} />
+        <SubEditor
+          sub={s}
+          settings={settings}
+          schema={list.schema}
+          frame={frame}
+          rules={list.rules}
+          onSize={() => onTab("det")}
+        />
       )}
     </SubRow>
   );
@@ -77,6 +87,7 @@ export function SubTab({ settings, frame, list, sub, onTab, onOpen }: Props) {
       {!list.subs.length && (
         <p className="sub">{t(settings.family === "tracker" ? "det.sub.noneTracker" : "det.sub.none")}</p>
       )}
+      {typeof tracked === "number" && <p className="sub dw-help">{t("det.sub.tracked", { n: tracked })}</p>}
       {list.kinds.length > 0 &&
         !settings.locked &&
         (adding ? (

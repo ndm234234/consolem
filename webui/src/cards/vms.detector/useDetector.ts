@@ -20,7 +20,7 @@ import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { childrenQuery } from "../../core/units/queries";
 import { familyOf, optionsOf, type Settings } from "../../form/detectors/family";
-import type { Sub } from "../../form/detectors/shapes";
+import type { Sub, SubRules } from "../../form/detectors/shapes";
 import { newSubdetector } from "../../form/detectors/zones";
 import { asFields, type FieldSchema } from "../../form/schema";
 import { draftValues } from "../../form/useUnitSchema";
@@ -125,9 +125,13 @@ export function useSubs(unit: Unit) {
   }).data?.find((x) => x.allowed && isOf(system, x.kind, "vms.subdetector/1"));
   const kindSchema = asFields(system.kinds.get(offer?.kind ?? units[0]?.kind ?? "subdet")?.schema);
   const kinds = (asFields(offer?.schema).properties ?? kindSchema.properties)?.["subdetectorKind"]?.enum ?? [];
+  const extra = kindSchema.properties?.["extraZones"];
+  const rules: SubRules = { extra: extra !== undefined && !extra["x-hidden"], max: extra?.maxItems ?? null };
   return {
     subs: [...saved, ...fresh],
     schema: kindSchema,
+    /** Свои области и исключения поддетектора и их предел — из схемы вида */
+    rules,
     /** Виды нового поддетектора; пусто — создать нельзя */
     kinds: offer && system.can("createOperation") ? kinds.map(String) : [],
     removing,

@@ -168,7 +168,16 @@ export function newSubdetector(kind: string): Record<string, unknown> {
     subdetectorKind: kind,
     enabled: true,
     zone: isLine(kind)
-      ? { shape: "line", points: line }
+      ? {
+          shape: "line",
+          points:
+            kind === "stripe"
+              ? [
+                  [0.5, 0.3],
+                  [0.5, 0.9],
+                ]
+              : line,
+        }
       : { shape: "polygon", points: area ?? box(0.55, 0.6, 0.75, 0.8) },
     ...(kind === "line" && { direction: "both" }),
     ...(kind === "a2a" && { zoneTo: { points: box(0.78, 0.6, 0.96, 0.8) } }),

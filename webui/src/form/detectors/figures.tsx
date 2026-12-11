@@ -96,6 +96,7 @@ function Line(props: FigureProps) {
   const chosen = open && selected;
   return (
     <g style={tint(color)} className={pale ? (lit ? "dim hov" : "dim") : undefined}>
+      {shape.band !== undefined && <Band points={points} width={shape.band} pale={pale} />}
       <polyline
         className={chosen ? "dw-l sel" : "dw-l"}
         data-hit={index}
@@ -113,6 +114,29 @@ function Line(props: FigureProps) {
       {handles && chosen && points.length < POINTS_MAX && <Sides points={points} index={index} open />}
       {handles && <Handles points={points} index={index} point={point} />}
     </g>
+  );
+}
+
+/** Полоса вокруг оси: по половине ширины с каждой стороны; мышь проходит сквозь неё. */
+function Band({ points, width, pale }: { points: Points; width: number; pale: boolean }) {
+  const [a, b] = points;
+  if (!a || !b) return null;
+  const [ax, ay, bx, by] = [a[0] * WIDTH, a[1] * HEIGHT, b[0] * WIDTH, b[1] * HEIGHT];
+  const length = Math.hypot(bx - ax, by - ay) || 1;
+  const half = ((Math.max(0, width) / 100) * HEIGHT) / 2;
+  const [nx, ny] = [(-(by - ay) / length) * half, ((bx - ax) / length) * half];
+  const corners = [
+    [ax + nx, ay + ny],
+    [bx + nx, by + ny],
+    [bx - nx, by - ny],
+    [ax - nx, ay - ny],
+  ];
+  return (
+    <polygon
+      className={pale ? "dw-sa dw-band dim" : "dw-sa dw-band"}
+      pointerEvents="none"
+      points={corners.map(([x, y]) => `${(x ?? 0).toFixed(1)},${(y ?? 0).toFixed(1)}`).join(" ")}
+    />
   );
 }
 

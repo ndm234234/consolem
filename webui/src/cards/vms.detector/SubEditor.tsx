@@ -1,34 +1,36 @@
 import { useId } from "react";
 import { useT } from "../../core/i18n/I18n";
-import { Direction } from "../../form/detectors/Conditions";
 import { type Settings } from "../../form/detectors/family";
-import { ClassChips, Help, NumberRow } from "../../form/detectors/rows";
-import type { Sub } from "../../form/detectors/shapes";
-import { DrawButton, ShapeRows } from "../../form/detectors/ShapeRows";
+import { ClassChips, Help } from "../../form/detectors/rows";
+import { hasExclusions, type Sub, type SubRules } from "../../form/detectors/shapes";
 import type { Frame } from "../../form/detectors/useFrame";
 import { isLine } from "../../form/detectors/zones";
 import type { FieldSchema } from "../../form/schema";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { num, UnattendedNote, TimeRows, SubSize, More } from "./SubParts";
+import { A2aDirection, LineParts, MultiParts, SubAreas } from "./SubKinds";
+import { UnattendedNote, TimeRows, SubSize, More } from "./SubParts";
 
 export interface Props {
   sub: Sub;
   settings: Settings;
   schema: FieldSchema;
   frame: Frame;
+  /** Свои области и исключения: что разрешает вид поддетектора */
+  rules: SubRules;
   /** Открыть размер объекта у детектора */
   onSize: () => void;
 }
 /** Настройки поддетектора. */
-export function SubEditor({ sub, settings, schema, frame, onSize }: Props) {
+export function SubEditor({ sub, settings, schema, frame, rules, onSize }: Props) {
   const t = useT();
   const id = useId();
   const { values, set } = sub;
   const { locked } = settings;
   const kind = values["subdetectorKind"];
-  const own = frame.shapes.filter((s) => s.owner === sub.id);
-  const exclusions = `${sub.id}/x`;
+  const extra = hasExclusions(kind, rules);
+  const tracked = settings.values["trackedObjectsMax"];
+  const cap = typeof tracked === "number" && Number.isInteger(tracked) ? tracked : null;
   return (
     <>
       {kind === "abandoned" && <UnattendedNote settings={settings} />}
@@ -43,56 +45,26 @@ export function SubEditor({ sub, settings, schema, frame, onSize }: Props) {
           onChange={(e) => sub.rename(e.target.value)}
         />
       </div>
-      {isLine(kind) ? (
-        kind === "line" && (
-          <Direction
-            value={values["direction"]}
-            help={t("det.sub.lineHelp")}
-            disabled={locked}
-            onChange={(v) => set("direction", v)}
-          />
-        )
-      ) : (
-        <div className="dw-f">
-          <label>{t(kind === "a2a" || kind === "abandoned" ? "det.sub.areas" : "det.sub.area")}</label>
-          <ShapeRows
-            frame={frame}
-            shapes={own}
-            locked={locked}
-            about={({ look }) => (look === "ex" ? t("det.sub.exAbout") : "")}
-          />
-          {kind === "abandoned" && !locked && (
-            <div className="dw-row">
-              <DrawButton frame={frame} what={exclusions} label={t("det.zone.addEx")} />
-            </div>
-          )}
-        </div>
-      )}
-      {kind !== "line" && (
+      {isLine(kind) && <LineParts sub={sub} schema={schema} locked={locked} />}
+      <SubAreas sub={sub} frame={frame} rules={rules} locked={locked} />
+      {(!isLine(kind) || extra) && (
         <Help>
           {t(
             isLine(kind)
-              ? "det.sub.lineHelp"
-              : kind === "abandoned"
-                ? "det.sub.areaExHelp"
-                : kind === "a2a"
-                  ? "det.sub.areas2Help"
-                  : "det.sub.areaHelp",
+              ? "det.sub.exHelp"
+              : kind === "multi" && extra
+                ? "det.sub.multiHelp"
+                : extra
+                  ? "det.sub.areaExHelp"
+                  : kind === "a2a"
+                    ? "det.sub.areas2Help"
+                    : "det.sub.areaHelp",
           )}
         </Help>
       )}
+      {kind === "a2a" && schema.properties?.["direction"] && <A2aDirection sub={sub} locked={locked} />}
       <TimeRows sub={sub} locked={locked} />
-      {kind === "multi" && (
-        <NumberRow
-          label={t("det.sub.minObjects")}
-          help={t("det.sub.minObjectsHelp")}
-          min={1}
-          max={100}
-          disabled={locked}
-          value={num(values["minObjects"], 3)}
-          onChange={(v) => set("minObjects", v)}
-        />
-      )}
+      {kind === "multi" && <MultiParts sub={sub} schema={schema} cap={cap} locked={locked} />}
       {kind !== "mask" && (
         <>
           <div className="dw-f">
