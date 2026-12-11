@@ -2,7 +2,7 @@ import { compareText } from "../../../core/i18n/compare";
 import { useQuery } from "@tanstack/react-query";
 import { useId, type ReactNode } from "react";
 import { listUnits } from "../../../core/api/gen/contract";
-import type { RuleStep } from "../../../core/api/gen/contract.schemas";
+import type { RuleContent, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { inputMs, localInput } from "../../../core/zone";
@@ -13,10 +13,13 @@ import { Icon } from "../../../ui/Icon";
 import { NO_TARGET, without, type UnitStep } from "../model";
 import type { RuleWords } from "../words";
 import { CameraPicks } from "./CameraPicks";
+import { FailRule } from "./FailRule";
 
 interface Props {
   step: UnitStep;
   words: RuleWords;
+  selfId: string | null;
+  content: RuleContent;
   onChange: (step: UnitStep) => void;
   onAdd: (step: RuleStep) => void;
 }
@@ -26,7 +29,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const byName = (a: { name: string }, b: { name: string }) => compareText(a.name, b.name);
 
 /** «Забрать записи из другого хранилища»: откуда, куда, какие камеры и что проверять. */
-export function ReplicateFrom({ step, words, onChange, onAdd }: Props) {
+export function ReplicateFrom({ step, words, selfId, content, onChange, onAdd }: Props) {
   const t = useT();
   const id = useId();
   const { kinds } = useSystem();
@@ -170,6 +173,7 @@ export function ReplicateFrom({ step, words, onChange, onAdd }: Props) {
           <small className="sub">{t("rules.hc.addHint")}</small>
         </div>
       )}
+      <FailRule to={to} source={source} words={words} selfId={selfId} content={content} />
     </div>
   );
 }

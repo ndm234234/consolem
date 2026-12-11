@@ -15,6 +15,7 @@ import { stepKey, type Action } from "../stepWords";
 import { useUnitsOf } from "../useUnitsOf";
 import type { StepContext } from "./context";
 import { EndEvents } from "./EndEvents";
+import { RecipientSelect } from "./RecipientSelect";
 import { RoleSelect } from "./RoleSelect";
 import { TemplateField } from "./TemplateField";
 
@@ -74,6 +75,8 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
   switch (field.type) {
     case "template":
       return <TemplateField label={label} value={str(value)} example={example} checks={checks} onChange={set} />;
+    case "recipient":
+      return <RecipientSelect label={name} value={str(value)} onChange={set} />;
     case "role":
       return <RoleSelect label={name} value={str(value) || null} empty={t("rules.pick")} onChange={set} />;
     case "rule":

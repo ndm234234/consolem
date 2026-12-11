@@ -32,6 +32,18 @@ import { pageOption, pagePlace, parseSeed } from "../../core/nav/rulesPage";
 import { useRuleActions } from "./useRuleActions";
 import { dropDraft, view } from "./view";
 import { useRuleWords } from "./words";
+import { FAILED } from "./editor/FailRule";
+import { unitQuery } from "../../core/units/queries";
+
+/** «Сбой копирования записей из «Хранилище — Офис»»; пока имена не прочитаны — null */
+function useFailedName(failed: { to: string; source: string } | null) {
+  const t = useT();
+  const uid = failed ? failed.source || failed.to : "";
+  const name = useQuery({ ...unitQuery(uid), enabled: !!uid }).data?.name;
+  if (!failed) return null;
+  const nm = name ?? uid;
+  return failed.source ? t("rules.hc.failFrom", { src: nm }) : t("rules.hc.failTo", { tgt: nm });
+}
 
 interface Props {
   start: RuleContent["start"];
@@ -88,13 +100,19 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
     }
     return seeded ? seedInto(first, seeded, kinds).content : first;
   });
+  // Правило о сбое копирования из шага «Забрать записи»: имя называет источник или приёмник, как в старой
+  const [failed] = useState(() => {
+    const from = seed ? parseSeed(seed) : null;
+    return unit && !template && from?.from === FAILED ? { to: unit, source: from.match["sourceId"] ?? "" } : null;
+  });
+  const failedName = useFailedName(failed);
   // Имя правила с нуля складывается само, пока его не набрали
-  const [auto, setAuto] = useState(kept?.auto ?? (!copy && !templates.some((x) => x.id === own)));
+  const [auto, setAuto] = useState(kept?.auto ?? (!copy && !failed && !templates.some((x) => x.id === own)));
   const words = useRuleWords([edited]);
   const autoName = useAutoName(words);
   const content: RuleContent = {
     ...edited,
-    name: auto ? autoName(edited) : edited.name,
+    name: auto ? autoName(edited) : failedName && edited.name === blank.name ? failedName : edited.name,
     owner: edited.owner || me,
     serverId: edited.serverId ?? server,
   };

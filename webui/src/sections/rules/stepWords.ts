@@ -114,6 +114,8 @@ export function useStepWords({ events, unit, role, rule }: Names) {
   const minutes = (p: Values) => (p["minutes"] ? [t("rules.rest.min", { n: num(p["minutes"]) })] : []);
   const quoted = (v: unknown, fill: (s: string) => string) => (v ? [`«${fill(str(v))}»`] : []);
   const said = (v: unknown) => (v ? [str(v)] : []);
+  // Получатель push: роль — «роль «…»», пользователь — логин
+  const recipient = (v: string) => (v.startsWith("role:") ? t("rules.recip.role", { n: role(v.slice(5)) }) : v);
 
   /** Значения действия, которые стоит назвать */
   const rest = (s: Action, c?: RuleContent, fill: (s: string) => string = (x) => x): string[] => {
@@ -152,6 +154,11 @@ export function useStepWords({ events, unit, role, rule }: Names) {
         return p["roleId"] ? [t("rules.rest.role", { name: role(str(p["roleId"])) })] : [];
       case "ntf.email":
         return [...said(p["to"]), ...quoted(p["subject"], fill)];
+      case "ntf.push":
+        return [
+          ...(p["to"] ? [t("rules.rest.pushTo", { who: recipient(str(p["to"])) })] : []),
+          ...quoted(p["subject"], fill),
+        ];
       case "ntf.tg":
         return [...said(p["chat"]), ...quoted(p["text"], fill)];
       case "net.http":

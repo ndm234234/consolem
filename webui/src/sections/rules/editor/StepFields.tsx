@@ -26,7 +26,16 @@ export function StepFields({ step, onChange, onAdd, ...ctx }: Props) {
   if (isControl(step)) return <ControlFields step={step} onChange={onChange} {...ctx} />;
   if (!isUnitStep(step)) return <SystemFields step={step} onChange={onChange} {...ctx} />;
   if (step.action === "replicateFrom")
-    return <ReplicateFrom step={step} words={ctx.words} onChange={onChange} onAdd={onAdd} />;
+    return (
+      <ReplicateFrom
+        step={step}
+        words={ctx.words}
+        selfId={ctx.selfId}
+        content={ctx.content}
+        onChange={onChange}
+        onAdd={onAdd}
+      />
+    );
   return <UnitFields step={step} onChange={onChange} {...ctx} />;
 }
 

@@ -17,10 +17,12 @@ interface Props {
   use: TargetUse;
   /** Можно выбрать устройство события */
   fromEvent: boolean;
+  /** Событие пункта: у событий копирования записей хранилище — то, куда сервер копирует */
+  event?: string;
   onChange: (target: RuleTarget | null) => void;
 }
 /** Над чем: объекты и области. */
-export function TargetButton({ target, kinds, words, use, fromEvent, onChange }: Props) {
+export function TargetButton({ target, kinds, words, use, fromEvent, event = "", onChange }: Props) {
   const t = useT();
   const go = useNav((s) => s.go);
   const [open, setOpen] = useState<"pick" | "contents" | null>(null);
@@ -29,7 +31,8 @@ export function TargetButton({ target, kinds, words, use, fromEvent, onChange }:
     chosen?.include.length === 1 && !chosen.exclude.length && !chosen.gone.length ? chosen.include[0] : undefined;
   const bad = chosen !== null && words.isBroken(chosen);
   const group = chosen !== null && isGroup(chosen);
-  const hint = `${t(`rules.noun.pick.${words.noun(kinds)}`)}…`;
+  // Источник у событий копирования — отдельное поле «Хранилище-источник»: кнопка называет приёмник
+  const hint = `${t(`rules.noun.pick.${/^replication\./.test(event) ? "replication" : words.noun(kinds)}`)}…`;
   const live = group && !bad && chosen.include.some((i) => i.area !== undefined);
   return (
     <div className="rl-f">

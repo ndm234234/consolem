@@ -83,6 +83,7 @@ export function TriggerFields({ label, trigger, words, fromEvent = false, onChan
         words={words}
         use="when"
         fromEvent={fromEvent}
+        event={trigger.event}
         onChange={(target) => onChange({ ...trigger, target })}
       />
       {fields.map(fieldView)}

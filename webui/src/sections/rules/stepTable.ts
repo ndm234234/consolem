@@ -10,7 +10,8 @@ type FieldType =
   | "operation"
   | "endEvents"
   | "relay"
-  | "detector";
+  | "detector"
+  | "recipient";
 type Values = Readonly<Record<string, unknown>>;
 export interface StepField {
   id: string;
@@ -111,7 +112,8 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
   "ntf.push": {
     group: "notify",
     fields: [
-      text("to"),
+      // Пользователь или роль (role:<id>)
+      field("recipient")("to"),
       template("subject"),
       template("body", optional),
       pick("attach", list("none", "snapshot", "video")),
