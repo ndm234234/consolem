@@ -49,22 +49,6 @@ export type Described = (typeof DESCRIBED)[number];
 export const describedOf = ({ key, option }: Choice): Described | undefined =>
   option ? undefined : DESCRIBED.find((code) => key.slice(2) === code);
 
-/** Слово запроса находит слово текста по основе: «встречное» — «встречный». */
-export function stemHit(query: string, text: string): boolean {
-  const parts = text
-    .toLowerCase()
-    .split(/[^a-zа-яё0-9]+/)
-    .filter(Boolean);
-  const asked = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return (
-    asked.length > 0 &&
-    asked.every((w) => {
-      const stem = w.length > 4 ? w.slice(0, w.length > 6 ? -2 : -1) : w;
-      return parts.some((x) => x.startsWith(stem));
-    })
-  );
-}
-
 const ALARM_NAMES = new RegExp(words.alarmNames, "i");
 // Тревожные виды (решение пользователя 2026-12-11, D1): действие по умолчанию — «Записывать и поднять тревогу»
 const ALARM: ReadonlySet<string> = new Set([

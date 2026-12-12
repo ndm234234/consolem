@@ -38,7 +38,8 @@ export function subKindsOf(values: Values, all: readonly string[]): string[] {
   return all.filter((k) => (only ? only.includes(k) : k !== "abandoned" || host === "tracker"));
 }
 
-/** Запрос совпал с текстом по началу слов: «перех» находит «Переход», «переход между» — «Переход между областями». */
+/** Запрос совпал с текстом по основе слов: «перех» находит «Переход», «встречное» — «встречный». Одна функция для
+ * поиска видов мастера и заметки о поддетекторе. */
 export function stemHit(query: string, text: string): boolean {
   const words = text
     .toLocaleLowerCase()

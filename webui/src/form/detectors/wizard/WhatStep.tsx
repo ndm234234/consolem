@@ -7,7 +7,8 @@ import { Button } from "../../../ui/Button";
 import { Switch } from "../../Field";
 import { matches } from "../../../ui/pages";
 import { closeWizard, editWizard, ruleFor, type WizardDraft } from "./draft";
-import { describedOf, groupOf, GROUPS, orderOf, stemHit, SYNONYMS, type GroupId } from "./groups";
+import { stemHit } from "../subKinds";
+import { describedOf, groupOf, GROUPS, orderOf, SYNONYMS, type GroupId } from "./groups";
 import { limitOf, type Choice } from "./plan";
 import type { WizardPlan } from "./usePlan";
 

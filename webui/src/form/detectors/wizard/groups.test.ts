@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DetectorOption } from "../family";
-import { firesOther, groupOf, isAlarm, orderOf, stemHit } from "./groups";
+import { stemHit } from "../subKinds";
+import { firesOther, groupOf, isAlarm, orderOf } from "./groups";
 import type { Choice } from "./plan";
 
 const server = (key: string): Choice => ({
