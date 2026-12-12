@@ -107,7 +107,7 @@ export function ZoneFrame(props: Props) {
       ref={stage}
       behind={camera && <LiveVideo key={camera.uid} camera={camera} frozen={frozen} said={framed} tag={!framed} />}
       // В мастере цвета зон даёт рисунок (.dwe), как у редактора старой: окна детектора (.dw) вокруг нет
-      overlay={framed ? "dw-ov dwe" : "dw-ov"}
+      overlay={framed ? "zone-svg dw-ov dwe" : "dw-ov"}
       label={t("det.frame")}
       // Кадр мастера — с рамкой и отступами кадра старой (.vid)
       className={[framed && "vid live-frame", draw && "draw"].filter(Boolean).join(" ")}
