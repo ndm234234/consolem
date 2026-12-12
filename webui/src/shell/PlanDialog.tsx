@@ -12,7 +12,7 @@ import {
   type UnitPlan,
 } from "../core/draft/apply";
 import { pointerPath } from "../core/draft/draft";
-import { cardUids, drafts, type DraftStep } from "../core/draft/drafts";
+import { cardUids, drafts, pageSteps, type DraftStep } from "../core/draft/drafts";
 import { useProblem } from "../core/draft/problems";
 import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
@@ -315,7 +315,7 @@ const NO_PLAN: Plan = { units: [], gone: [], steps: [] };
 function draftsOf(uid: string | undefined) {
   const all = drafts.getState();
   if (uid === undefined) return { own: Object.values(all.drafts), steps: Object.values(all.steps).flat() };
-  return { own: cardUids(all.drafts, uid).flatMap((id) => all.drafts[id] ?? []), steps: [...(all.steps[uid] ?? [])] };
+  return { own: cardUids(all.drafts, uid).flatMap((id) => all.drafts[id] ?? []), steps: pageSteps(all.steps, uid) };
 }
 /** Над объектом черновика идёт групповая операция. */
 const isBusy = (uids: readonly string[]) => {

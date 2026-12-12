@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FormattedMessage } from "react-intl";
 import type { ReactNode } from "react";
 import { draftRows, type Draft } from "../core/draft/draft";
-import { cardUids, dropDraft, useDrafts } from "../core/draft/drafts";
+import { cardUids, dropDraft, dropSteps, pageSteps, useDrafts } from "../core/draft/drafts";
 import { closeEdits } from "../form/openEdits";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
@@ -43,13 +43,14 @@ export function CardFoot({ uid }: { uid: string }) {
   const job = useQueue((s) => s.job);
   const [plan, setPlan] = useState<"own" | "all" | null>(null);
   const own = cardUids(drafts, uid);
+  const mine = pageSteps(steps, uid);
   const more = usePlanSteps(Object.values(drafts));
   const labels = [
     ...own.flatMap((id) => {
       const draft = drafts[id];
       return draft ? labelsOf(draft) : [];
     }),
-    ...(steps[uid] ?? []).map((s) => s.label),
+    ...mine.map((s) => s.label),
     ...more.filter((s) => own.includes(s.owner)).map((s) => s.label),
   ];
   const n = labels.length;
@@ -84,6 +85,7 @@ export function CardFoot({ uid }: { uid: string }) {
                 dropDraft(id);
                 closeEdits(id);
               }
+              dropSteps(mine);
               hush(uid);
               const base = page ?? drafts[uid]?.base;
               toast(t((base && planCardFor(system, base, CARDS)?.planDropped) || "card.dropped"));

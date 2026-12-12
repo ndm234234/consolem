@@ -14,6 +14,7 @@ import { Icon } from "../../../ui/Icon";
 import type { CameraLine } from "../archiveCameras";
 import { rulePlace } from "../rulePlace";
 import { motionDetectors, plannedDetector } from "../motionDetector";
+import { canMotionRule } from "../motionRuleBody";
 import { UnitLink } from "../UnitLink";
 import type { RecordingRule } from "../useRulesOf";
 import { useScheduleBase } from "../useScheduleBase";
@@ -44,7 +45,7 @@ export function RecordWhy({ line, table, onServer, rules }: Props) {
         </Why>
       )}
       {mode === "always" && <Why>{t("acam.why.always")}</Why>}
-      {mode === "motion" && <Motion line={line} rules={motion} />}
+      {mode === "motion" && <Motion line={line} table={table} rules={motion} />}
       {mode === "sched" && <Schedule line={line} table={table} />}
       {mode === "replica" && <Why>{t("acam.why.replica")}</Why>}
       {also.length > 0 && (
@@ -184,7 +185,7 @@ function Schedule({ line, table }: Pick<Props, "line" | "table">) {
   );
 }
 
-function Motion({ line, rules }: { line: CameraLine; rules: readonly RecordingRule[] }) {
+function Motion({ line, table, rules }: { line: CameraLine; table: CameraTable; rules: readonly RecordingRule[] }) {
   const t = useT();
   const children = useQuery(childrenQuery(line.unit.uid)).data;
   const kinds = line.unit.status?.observed?.["detectorKinds"];
@@ -192,7 +193,14 @@ function Motion({ line, rules }: { line: CameraLine; rules: readonly RecordingRu
   const draft = useDrafts((s) => s.drafts[line.unit.uid]);
   const used = motionDetectors(line.props, children ?? []);
   if (children && plannedDetector(system, draft, children, "")) {
-    const key = rules.length || !system.feature("autoRules") ? "acam.motion.detectorSoon" : "acam.motion.bothSoon";
+    // Правило к детектору: с autoRules — сервер, без неё — консоль (motionSteps, С-4)
+    const key = rules.length
+      ? "acam.motion.detectorSoon"
+      : system.feature("autoRules")
+        ? "acam.motion.bothSoon"
+        : canMotionRule(system)
+          ? "acam.motion.bothConsoleSoon"
+          : "acam.motion.detectorSoon";
     return <div className="lan-why lan-why-plan">{t(key, { name: line.unit.name })}</div>;
   }
   if (children ? !used.length : Array.isArray(kinds) && !(kinds as unknown[]).includes("motion"))
@@ -206,7 +214,7 @@ function Motion({ line, rules }: { line: CameraLine; rules: readonly RecordingRu
         </Why>
       </>
     );
-  if (!rules.length) return <MotionGap line={line} gap={(text) => <Gap>{text}</Gap>} />;
+  if (!rules.length) return <MotionGap line={line} page={table.page} gap={(text) => <Gap>{text}</Gap>} />;
   return (
     <Why>
       {t("rec.motion.rule")} <More items={ruleLinks(rules)} /> {t("acam.motion.starts", { n: used.length })}{" "}

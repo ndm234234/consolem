@@ -40,10 +40,29 @@ export async function makeMotionRule(client: QueryClient, t: T, body: RuleCreate
   return made;
 }
 
-/** Шаг черновика камеры «Добавить: правило «… — запись по движению»» — по возможностям системы. */
-export function motionRuleStep(system: System, client: QueryClient, t: T, camera: Unit, owner: string): DraftStep {
+/**
+ * Шаг черновика камеры «Добавить: правило «… — запись по движению»» — по возможностям системы. page — страница, где его
+ * завели, если это не камера (таблица камер хранилища): строка плана тогда с именем камеры, как в старой.
+ */
+export function motionRuleStep(
+  system: System,
+  client: QueryClient,
+  t: T,
+  camera: Unit,
+  owner: string,
+  page?: string,
+): DraftStep {
   const name = t("rec.motion.ruleName", { name: camera.name });
-  const base = { owner: camera.uid, op: MOTION_RULE, step: -2, label: t("rec.motion.addRule", { name }), was: "—" };
+  const add = t("rec.motion.addRule", { name });
+  const there = page !== undefined && page !== camera.uid;
+  const base = {
+    owner: camera.uid,
+    op: MOTION_RULE,
+    step: -2,
+    ...(there && { page }),
+    label: there ? t("plan.inner", { name: camera.name, field: add }) : add,
+    was: "—",
+  };
   // Правило заводит сервер после правки камеры: правка — то же имя
   if (system.feature("autoRules"))
     return {

@@ -13,6 +13,9 @@ export interface DraftStep {
   item: OperationItemRequest;
   /** Версия объекта шага в момент вызова */
   version?: string;
+  /** Страница, на которой шаг завели у чужого объекта (правило камеры из таблицы хранилища): её план и подвал тоже
+   * показывают шаг, «Сбросить» страницы его снимает */
+  page?: string;
   /** Строка плана: что делает шаг и что станет */
   label: string;
   result: string;
@@ -131,6 +134,11 @@ export function replaceStep(was: DraftStep, now: DraftStep) {
   drafts.setState((s) => ({
     steps: { ...s.steps, [was.owner]: (s.steps[was.owner] ?? []).map((x) => (x === was ? now : x)) },
   }));
+}
+/** Шаги страницы uid: её объекта и те, что завели на ней у других (page). */
+export function pageSteps(all: Drafts["steps"], uid: string): DraftStep[] {
+  const others = Object.entries(all).flatMap(([owner, steps]) => (owner === uid ? [] : steps));
+  return [...(all[uid] ?? []), ...others.filter((s) => s.page === uid)];
 }
 export function dropSteps(done: readonly DraftStep[]) {
   drafts.setState((s) => ({

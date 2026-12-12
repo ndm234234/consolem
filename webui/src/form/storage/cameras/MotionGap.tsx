@@ -1,39 +1,49 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { patchUnit } from "../../../core/api/gen/contract";
-import { ifMatch } from "../../../core/api/request";
+import { setOwnSteps, useOwnSteps } from "../../../core/draft/ownStep";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
-import { rulesQuery } from "../../../core/rules";
-import { unitKey } from "../../../core/units/queries";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
 import type { CameraLine } from "../archiveCameras";
+import { canMotionRule, MOTION_RULE, motionRuleStep, ownerLogin } from "../motionRule";
 import { rowsOf } from "../recording";
 
 interface Props {
   line: CameraLine;
+  /** Страница таблицы: её план покажет строку правила */
+  page: string;
   gap: (text: string) => ReactNode;
 }
-/** Записи «По движению» не хватает правила. */
-export function MotionGap({ line: { unit, archiveId }, gap }: Props) {
+/**
+ * Записи «По движению» не хватает правила. «Создать правило записи» — строка черновика камеры, как на «Архиве» её
+ * карточки и в старой (lanRuleFix): с autoRules правило заводит сервер, без неё — консоль (С-4).
+ */
+export function MotionGap({ line: { unit, archiveId }, page, gap }: Props) {
   const t = useT();
-  const { feature, can } = useSystem();
+  const system = useSystem();
+  const { feature, can } = system;
   const client = useQueryClient();
   const problemText = useProblemText();
   const [busy, setBusy] = useState(false);
+  const drafted = useOwnSteps(unit.uid, MOTION_RULE).length > 0;
   if (!can("listRules")) return null;
+  const automatic = feature("autoRules");
+  // Режим ещё не применён: правило заведут вместе с ним (сервер или motionSteps)
   const applied = rowsOf(unit.properties, unit).some((r) => r.archiveId === archiveId && r.recordMode === "motion");
-  if (feature("autoRules") && !applied)
-    return <div className="lan-why lan-why-plan">{t("acam.motion.ruleSoon", { name: unit.name })}</div>;
-  const createRule = async () => {
+  if (drafted || (!applied && (automatic || canMotionRule(system))))
+    return (
+      <div className="lan-why lan-why-plan">
+        {t(automatic ? "acam.motion.ruleSoon" : "acam.motion.ruleConsoleSoon", { name: unit.name })}
+      </div>
+    );
+  const offer = canMotionRule(system) && (can("createOperation") || (!automatic && !feature("ruleSteps")));
+  const draftRule = async () => {
     setBusy(true);
     try {
-      await patchUnit(unit.uid, { name: unit.name }, { autoRules: true }, ifMatch(unit.version));
-      void client.invalidateQueries({ queryKey: unitKey(unit.uid) });
-      void client.invalidateQueries({ queryKey: rulesQuery.queryKey });
+      setOwnSteps(unit.uid, MOTION_RULE, [motionRuleStep(system, client, t, unit, await ownerLogin(client), page)]);
     } catch (e) {
       toast(problemText(e));
     }
@@ -42,9 +52,9 @@ export function MotionGap({ line: { unit, archiveId }, gap }: Props) {
   return (
     <>
       {gap(t("rec.motion.noRule"))}
-      {feature("autoRules") && can("patchUnit") && (
+      {offer && (
         <div className="lan-why">
-          <Button small busy={busy} onClick={() => void createRule()}>
+          <Button small busy={busy} onClick={() => void draftRule()}>
             <Icon name="plus" size={13} /> {t("rec.motion.createRule")}
           </Button>
         </div>

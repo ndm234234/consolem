@@ -92,6 +92,8 @@ export function useCameraTable(place: Unit, targets: readonly string[], q: strin
       editUnit(unit, ["properties", "serverId"], serverId);
   };
   return {
+    /** Страница таблицы: хранилище или сервер */
+    page: place.uid,
     lines: [...units.values()].map((unit) => lineOf(unit, draftValues(unit, drafts[unit.uid]), targets)),
     ready: near.base !== undefined && (onServer || bound.data !== undefined),
     error: near.error ?? bound.error,
