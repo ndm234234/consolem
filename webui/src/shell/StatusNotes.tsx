@@ -28,7 +28,10 @@ function NotApplied({ uid }: { uid: string }) {
   const failed = job.rows.filter((r) => r.uid === uid && rowState(job, r) === "fail");
   const why = failed.map((r) => {
     const { code, params } = itemOf(job, r) ?? {};
-    return problemText(job.refused?.error ?? { code: code ?? "", ...(params && { params }) }).replace(/[.\s]+$/, "");
+    return problemText(job.refused?.error ?? r.own?.error ?? { code: code ?? "", ...(params && { params }) }).replace(
+      /[.\s]+$/,
+      "",
+    );
   });
   if (!why.length) return null;
   return (

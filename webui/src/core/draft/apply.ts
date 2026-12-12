@@ -22,7 +22,7 @@ import { ifMatch } from "../api/request";
 import { unitKey } from "../units/queries";
 import type { System } from "../kinds/system";
 import { plan, samePath, toPatch, valueAt, type Draft, type PlanRow } from "./draft";
-import { dropDraft, dropEdits, dropPaths, dropSteps, setErrors, type DraftStep } from "./drafts";
+import { dropDraft, dropEdits, dropPaths, dropSteps, setErrors, type DraftStep, type Undo } from "./drafts";
 
 export interface UnitPlan {
   unit: Unit;
@@ -117,8 +117,13 @@ export async function checkPlan(can: Can, units: UnitPlan[]): Promise<boolean> {
   return items.every((i) => i.ok || !i.errors?.some((e) => e.field));
 }
 
-/** Показать операцию и дождаться её конца: её шаги — объекты, за ними шаги страниц. */
-type Show = (operation: Operation, units: UnitPlan[], steps: DraftStep[]) => Promise<Operation>;
+/** Шаг после операции (DraftStep.late) и его запрос: выполненный уходит из черновика. */
+export interface LateStep {
+  step: DraftStep;
+  run: () => Promise<Undo | undefined>;
+}
+/** Показать операцию и дождаться её конца: её шаги — объекты, за ними шаги страниц, за ними шаги после неё. */
+type Show = (operation: Operation, units: UnitPlan[], steps: DraftStep[], late: LateStep[]) => Promise<Operation>;
 
 /** Применить: одной операцией, чтобы откатить её одним «Отменить». Нет операций у системы — правкой каждого объекта. */
 export function createApply(
@@ -132,17 +137,24 @@ export function createApply(
   const run = createAction<OperationRequest, Operation>((body) => createOperation(body, params));
   return async ({ units, steps: all }: Pick<Plan, "units" | "steps">): Promise<Outcome> => {
     const out: Outcome = { ok: [], failed: [], steps: [], shown: false };
-    for (const step of all.filter((s) => s.alone)) {
+    const steps = all.filter((s) => !s.alone);
+    // Шаги после операции; операции нет — они идут, как остальные отдельные запросы
+    const late = units.length || steps.length ? all.filter((s) => s.alone && s.late && s.send) : [];
+    const lone = async (step: DraftStep) => {
       const { uid, action = "", params = {} } = step.item;
-      if (step.send) await step.send();
+      let undo: Undo | undefined;
+      if (step.send) undo = await step.send();
       else if (step.op === "putUnitRecordingTarget")
         await putUnitRecordingTarget(uid, params as unknown as RecordingTargetRequest);
       else await runUnitAction(uid, action, { idempotencyKey: crypto.randomUUID(), params });
       dropSteps([step]);
-      out.steps.push({ owner: step.owner, step: step.step, state: "ok" });
       void client.invalidateQueries({ queryKey: unitKey(uid) });
+      return undo;
+    };
+    for (const step of all.filter((s) => s.alone && !late.includes(s))) {
+      await lone(step);
+      out.steps.push({ owner: step.owner, step: step.step, state: "ok" });
     }
-    const steps = all.filter((s) => !s.alone);
     if (!units.length && !steps.length) return out;
     const settle = async (at: UnitPlan, error: unknown) => {
       // Сначала новое значение, потом снять правку: иначе поле на миг показывает старое
@@ -165,6 +177,11 @@ export function createApply(
           await settle(at, e);
         }
       }
+      // Правки прошли все — шаги после них; не прошли — шаги ждут в черновике
+      for (const step of out.failed.length ? [] : late) {
+        await lone(step);
+        out.steps.push({ owner: step.owner, step: step.step, state: "ok" });
+      }
       return out;
     }
     let operation: Operation;
@@ -180,7 +197,12 @@ export function createApply(
       // Сервер принял операцию: второй раз эти шаги не нужны, даже если итог не прочитается
       dropSteps(steps);
       out.shown = true;
-      operation = await show(operation, units, steps);
+      operation = await show(
+        operation,
+        units,
+        steps,
+        late.map((step) => ({ step, run: () => lone(step) })),
+      );
     } catch (e) {
       // До запуска отклонена вся операция: поля называет указатель /items/{i}/patch/…
       const problem = e instanceof ApiError ? e.problem : null;
@@ -189,7 +211,8 @@ export function createApply(
         const at = units[Number(m?.[1])];
         if (at) setErrors(at.unit.uid, [{ ...err, field: m?.[2] ?? "" }]);
       }
-      if (!out.shown) onRefused?.({ units, steps });
+      // Шаги после операции не начинались: повтор возьмёт и их
+      if (!out.shown) onRefused?.({ units, steps: [...steps, ...late] });
       throw e;
     }
     const settled: Promise<void>[] = [];

@@ -2,7 +2,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { Operation, Unit } from "../core/api/gen/contract.schemas";
 import { ApiError } from "../core/api/problem";
-import { checkPlan, createApply, makePlan, shrinkTo, type Plan, type UnitPlan } from "../core/draft/apply";
+import {
+  checkPlan,
+  createApply,
+  makePlan,
+  shrinkTo,
+  type LateStep,
+  type Plan,
+  type UnitPlan,
+} from "../core/draft/apply";
 import { pointerPath } from "../core/draft/draft";
 import { cardUids, drafts, type DraftStep } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
@@ -126,15 +134,28 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
           item,
         })),
       ),
-      ...more.map((s, i) => ({ uid: s.item.uid, name: s.label, step: stepOf(s.label, 1), item: items.length + i })),
+      // Шаг после операции — не её шаг: его состояние ведёт очередь
+      ...more.map((s, i) => ({
+        uid: s.item.uid,
+        name: s.label,
+        step: stepOf(s.label, 1),
+        ...(s.late ? { own: { state: "wait" as const } } : { item: items.length + i }),
+      })),
     ];
   };
   /** Отправить; again — заголовок повтора. Отказ всей операции — отчёт с «Повторить»; false — план устарел. */
   const send = async (what: Left, again?: string): Promise<boolean> => {
     const refused: Left[] = [];
-    const show = (op: Operation, items: UnitPlan[], more: DraftStep[]) => {
+    const show = (op: Operation, items: UnitPlan[], more: DraftStep[], late: LateStep[]) => {
       onClose();
-      return job.run(again ?? jobTitle, op, rowsOf(items, more));
+      const rows = rowsOf(items, [...more, ...late.map((l) => l.step)]);
+      const at = rows.length - late.length;
+      return job.run(
+        again ?? jobTitle,
+        op,
+        rows,
+        late.map((l, i) => ({ row: at + i, run: l.run })),
+      );
     };
     try {
       const apply = createApply(client, system, show, (left) => refused.push(left));

@@ -40,6 +40,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   const why = (row: JobRow) => {
     const { code, params } = itemOf(job, row) ?? {};
     if (row.left) return row.left.reason;
+    if (row.own?.error !== undefined) return problemText(row.own.error);
     if (rowState(job, row) === "cancel") return t("queue.why.cancel");
     if (job.refused) return problemText(job.refused.error);
     return code ? problemText({ code, ...(params && { params }) }) : "";

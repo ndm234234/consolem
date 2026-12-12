@@ -3,6 +3,7 @@ import { useState } from "react";
 import { createRule, putRule } from "../../core/api/gen/contract";
 import type { Rule, RuleStep, Unit } from "../../core/api/gen/contract.schemas";
 import { ifMatch } from "../../core/api/request";
+import type { Undo } from "../../core/draft/drafts";
 import { setOwnSteps, useOwnSteps } from "../../core/draft/ownStep";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
@@ -16,6 +17,7 @@ import { schedulesQuery } from "../../core/schedules";
 import { unitsQuery } from "../../core/units/lists";
 import {
   changedParts,
+  dropGoneRules,
   dropRule,
   isEmptied,
   minutesOf,
@@ -26,6 +28,7 @@ import {
   type DetRuleModel,
 } from "../../form/detectors/detRule";
 import type { DetectorEvent } from "../../form/detectors/events";
+import { writeOf } from "../../form/detectors/wizard/rules";
 import { Switch } from "../../form/Field";
 import { paramsFit } from "../../form/rules/fit";
 import { asFields } from "../../form/schema";
@@ -126,16 +129,37 @@ export function DetRuleBlock({ unit, camera, own, event, handled }: Props) {
       event,
       withDuration: asFields(record?.params).properties?.["duration"] !== undefined,
     });
-    const send = async () => {
-      if (own && "drop" in row) await dropRule(own.id, own.version);
-      else if (own) await putRule(own.id, body, ifMatch(own.version));
-      else await createRule(body);
-      await client.invalidateQueries({ queryKey: ["rules"] });
+    const fresh = () => client.invalidateQueries({ queryKey: ["rules"] });
+    // Ответ — обратный запрос: «Отменить» операции детектора убирает и правку правила (старая drlOps)
+    const send = async (): Promise<Undo> => {
+      let undo: Undo;
+      if (own && "drop" in row) {
+        await dropRule(own.id, own.version);
+        undo = async () => {
+          await createRule(writeOf(own));
+        };
+      } else if (own) {
+        const y = await putRule(own.id, body, ifMatch(own.version));
+        undo = async () => {
+          await putRule(own.id, writeOf(own), ifMatch(y.version));
+        };
+      } else {
+        const y = await createRule(body);
+        undo = async () => {
+          await dropGoneRules([y.id]);
+        };
+      }
+      await fresh();
+      return async () => {
+        await undo();
+        await fresh();
+      };
     };
     setOwnSteps(unit.uid, DET_RULE, [
       {
         item: { uid: unit.uid, params: { ...x } },
         alone: true,
+        late: true,
         noUndo: true,
         label: row.label,
         was: row.was,

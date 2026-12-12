@@ -13,6 +13,13 @@ export interface JobRow {
   /** Номер шага операции; у того, кто в неё не вошёл, его нет */
   item?: number;
   left?: { state: "skip" | "excl"; reason: string };
+  /** Строка не операции — шаг после неё своим запросом (Job.after): состояние и отказ ведёт очередь */
+  own?: { state: RowState; error?: unknown };
+}
+/** Шаг после операции: свой запрос строки row, только когда операция прошла целиком. Ответ — его обратный запрос. */
+export interface AfterStep {
+  row: number;
+  run: () => Promise<(() => Promise<void>) | undefined>;
 }
 /** Операция, которую выполняет сервер. */
 export interface Job {
@@ -21,6 +28,8 @@ export interface Job {
   rows: readonly JobRow[];
   /** Сервер операцию не принял: ни один шаг не выполнен */
   refused?: { error: unknown; again: (title: string) => Promise<unknown> };
+  /** Шаги после операции (правило детектора) */
+  after?: readonly AfterStep[];
 }
 interface Queue {
   job: Job | null;
@@ -35,14 +44,20 @@ export const useQueue = <T>(pick: (s: Queue) => T): T => useStore(queue, pick);
 export type RowState = "wait" | "run" | "ok" | "fail" | "cancel" | "skip" | "excl";
 export const itemOf = ({ operation }: Job, row: JobRow) => operation.items.find((i) => i.index === row.item);
 export const rowState = (job: Job, row: JobRow): RowState =>
-  row.left?.state ?? (job.refused ? "fail" : undefined) ?? itemOf(job, row)?.state ?? "wait";
+  row.left?.state ??
+  // Шаг после операции, которую сервер не принял, не начинался
+  (row.own && job.refused ? "cancel" : row.own?.state) ??
+  (job.refused ? "fail" : undefined) ??
+  itemOf(job, row)?.state ??
+  "wait";
 /** Сколько строк в каждом состоянии. */
 export function tally(job: Job): Record<RowState, number> {
   const out = { wait: 0, run: 0, ok: 0, fail: 0, cancel: 0, skip: 0, excl: 0 };
   for (const row of job.rows) out[rowState(job, row)]++;
   return out;
 }
-export const isDone = ({ operation }: Job) => operation.state === "done";
+export const isDone = (job: Job) =>
+  job.operation.state === "done" && !job.rows.some((r) => r.own && ["wait", "run"].includes(rowState(job, r)));
 
 const NOBODY: ReadonlySet<string> = new Set();
 /** Объекты, которые сейчас меняет операция. */
@@ -122,6 +137,33 @@ const NO_OPERATION: Operation = {
 /** Сервер операцию не принял: отчёт, из которого её отправляют снова. */
 export function showRefused(title: string, rows: readonly JobRow[], refused: NonNullable<Job["refused"]>) {
   queue.setState({ job: { title, operation: NO_OPERATION, rows, refused }, open: true, hushed: new Set() });
+}
+/** Шаги после законченной операции: по одному, если она прошла целиком; иначе они «отменены до выполнения».
+ * Ход — в строках очереди. Ответ — итог и обратные запросы выполненных шагов. */
+export async function runAfter(start: Job): Promise<{ job: Job; undos: (() => Promise<void>)[] }> {
+  let job = start;
+  const undos: (() => Promise<void>)[] = [];
+  const mark = (row: number, own: NonNullable<JobRow["own"]>) => {
+    const was = job;
+    job = { ...job, rows: job.rows.map((r, i) => (i === row ? { ...r, own } : r)) };
+    if (queue.getState().job === was) queue.setState({ job });
+  };
+  const passed = !job.refused && job.operation.items.every((i) => i.state === "ok");
+  for (const step of job.after ?? []) {
+    if (!passed) {
+      mark(step.row, { state: "cancel" });
+      continue;
+    }
+    mark(step.row, { state: "run" });
+    try {
+      const undo = await step.run();
+      if (undo) undos.push(undo);
+      mark(step.row, { state: "ok" });
+    } catch (error) {
+      mark(step.row, { state: "fail", error });
+    }
+  }
+  return { job, undos };
 }
 /** Убрать законченную операцию с экрана. */
 export function dismiss() {
