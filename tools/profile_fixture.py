@@ -56,6 +56,8 @@ XL = {"cameras": 1000000, "servers": 2000, "folders": 1200, "serverCameras": 200
 JOURNAL = {"count": 200000, "days": 30, "seed": 20261110}
 
 DEVICE_TYPES = ["camera", "det"]
+# «Компрессорная»: без связи, как камера с archiveJobs: false набора demo; другие тесты профиля её не выбирают
+NO_ARCHIVE_JOBS = "30000163-0000-4000-8000-000000000000"
 # Операции контракта, которых в профиле нет: второй домен, тома сверх первого, лицензии, поиск в сети.
 # Завести и удалить объект вида — UnitKind.capabilities: второго домена и второго тома в профиле нет, у видов домена и тома
 # сняты create и delete. Первый том хранилища заводит само хранилище — вместе с ним строкой tom, отдельно том не создаётся
@@ -184,6 +186,11 @@ def build(demo):
         live(d, False)
         for x in d.get("extraArchives", []):
             live(x, True)
+    # Камера, у которой сервер не делает скан и обход (archiveJobs: false): в наборе demo это «Архив видео», но она во втором
+    # домене. Без неё тест отказов скана в профиле не проходит (запрос ngp 132524Z, п. 4)
+    for d in devices:
+        if d["id"] == NO_ARCHIVE_JOBS:
+            d["archiveJobs"] = False
     fx["devices"] = devices
 
     folders = [f for f in fx["folders"] if f["domainId"] == did]

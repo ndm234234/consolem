@@ -427,25 +427,36 @@
     assert.ok(row.every((x) => x.recordMode !== "always" || (!("replicaFrom" in x) && !("replicaLagSec" in x))), "у другого режима этих полей нет");
   }, needs);
 
-  test("Скан и обход: archiveJobs false — 422 deviceId; правка и снятие без права на камеру — 403", async () => {
+  // Отказы скана и обхода — отдельно: система может объявить скан без обхода (профиль one-domain), запрос ngp 132524Z, п. 4
+  const lowEnv = () => {
+    const feats = (u) => u.roleIds.concat(...FX.access.groups.filter((g) => g.memberIds.includes(u.id)).map((g) => g.roleIds)).flatMap((id) => { const r = FX.access.roles.find((x) => x.id === id); return r.global.unr ? ["ADMIN"] : r.global.feat; });
+    const reader = FX.access.users.find((u) => u.enabled && !feats(u).includes("ADMIN") && !feats(u).includes("DEVICES_SETUP"));
+    return makeEnv({ actAs: reader.login });
+  };
+  test("Скан архива: archiveJobs false — 422 deviceId; снятие без права на камеру — 403", async () => {
     const env = await makeEnv();
     const off = FX.devices.find((d) => d.archiveJobs === false);
     const body = { deviceId: off.id, archiveId: off.archiveId, detectorKind: DET_KINDS[0], from: new Date(env.now - 7200000).toISOString().replace(/\.\d{3}Z$/, "Z"), to: new Date(env.now - 3600000).toISOString().replace(/\.\d{3}Z$/, "Z") };
     const scan = await env.call("POST", "/archive-scans", body);
     assert.status(scan, 422, "NOT_SUPPORTED", "скан");
     assert.eq(scan.body.field, "deviceId", "поле");
-    const watch = await env.call("POST", "/archive-watches", { deviceId: off.id, detectorKind: body.detectorKind });
+    const low = await lowEnv();
+    const x = FX.archiveScans[0];
+    assert.status(await low.call("DELETE", `/archive-scans/${x.id}`), 403, "PERMISSION_DENIED", "снятие скана");
+    assert.ok((await low.list("/archive-scans")).some((y) => y.id === x.id), "скан на месте");
+  }, { needs: ["createArchiveScan"] });
+
+  test("Обход архива: archiveJobs false — 422 deviceId; правка и снятие без права на камеру — 403", async () => {
+    const env = await makeEnv();
+    const off = FX.devices.find((d) => d.archiveJobs === false);
+    const watch = await env.call("POST", "/archive-watches", { deviceId: off.id, detectorKind: DET_KINDS[0] });
     assert.status(watch, 422, "NOT_SUPPORTED", "обход");
     assert.eq(watch.body.field, "deviceId", "поле");
-    const adm = FX.access.roles.find((r) => r.global.unr);
-    const feats = (u) => u.roleIds.concat(...FX.access.groups.filter((g) => g.memberIds.includes(u.id)).map((g) => g.roleIds)).flatMap((id) => { const r = FX.access.roles.find((x) => x.id === id); return r.global.unr ? ["ADMIN"] : r.global.feat; });
-    const reader = FX.access.users.find((u) => u.enabled && !feats(u).includes("ADMIN") && !feats(u).includes("DEVICES_SETUP"));
-    const low = await makeEnv({ actAs: reader.login });
-    const w = FX.archiveWatches[0], x = FX.archiveScans[0];
+    const low = await lowEnv();
+    const w = FX.archiveWatches[0];
     assert.status(await low.call("PATCH", `/archive-watches/${w.id}`, { enabled: !w.enabled }, { "If-Match": `"${w.version}"` }), 403, "PERMISSION_DENIED", "правка обхода");
     assert.status(await low.call("DELETE", `/archive-watches/${w.id}`, undefined, { "If-Match": `"${w.version}"` }), 403, "PERMISSION_DENIED", "снятие обхода");
-    assert.status(await low.call("DELETE", `/archive-scans/${x.id}`), 403, "PERMISSION_DENIED", "снятие скана");
-    assert.ok(adm && (await low.list("/archive-watches")).some((y) => y.id === w.id), "обход на месте");
+    assert.ok((await low.list("/archive-watches")).some((y) => y.id === w.id), "обход на месте");
   }, { needs: ["createArchiveWatch"] });
 
   // Что правится у объекта сейчас — Unit.writable: у карты камеры w2c — recordMode, sizeBytes; у обычного встроенного — ничего
@@ -632,7 +643,13 @@
       const it = (await env.ok("GET", `/archive-scans?deviceId=${c.id}`)).items.find((y) => y.id === x.id);
       return it.state !== "running" && it;
     }, "скан закончился");
-    assert.eq([done.state, done.result.end, done.result.asked, done.result.covered, done.result.events], ["done", "done", 7200, 7200, 12], "итог");
+    // Итог по форме: на настоящей системе находок столько, сколько в её архиве (запрос ngp 132524Z, п. 2). Нет partial — запись
+    // полная. Ровно 12 — формула встроенного сервера: 1 событие на 10 минут
+    const { end, asked, covered, events } = done.result;
+    assert.eq([done.state, end, asked], ["done", "done", 7200], "итог");
+    assert.ok(Number.isInteger(covered) && covered >= 0 && covered <= asked, "covered ≤ asked");
+    assert.ok(Number.isInteger(events) && events >= 0, "events ≥ 0");
+    if (env.builtin) assert.eq([covered, events], [7200, 12], "встроенный сервер: всё покрыто, 1 событие на 10 минут");
     field(await env.call("POST", "/archive-scans", { ...span, archiveId: FX.archives.find((a) => a.id !== c.archiveId).id }), "VALIDATION_FAILED", "archiveId", "архив не этой камеры");
     field(await env.call("POST", "/archive-scans", { ...span, to: span.from }), "VALIDATION_FAILED", "to", "пустой отрезок");
     field(await env.call("POST", "/archive-scans", { ...span, detectorKind: "tape" }), "VALIDATION_FAILED", "detectorKind", "нет такого вида");

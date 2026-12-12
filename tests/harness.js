@@ -137,6 +137,8 @@
     if (reset.status !== 200) throw new Error(`Тестовый стенд не сбросился: POST /test/reset → ${reset.status}`);
     const env = {
       frozen,
+      // Встроенный сервер (без ?api= или петлёй): формулы стенда — только ему, у настоящей системы данные свои
+      builtin: !apiBase || apiBase === "loopback",
       now: Date.parse(reset.body.now),
       call: (method, path, body, headers) => guarded(method, path, body, headers),
       async ok(method, path, body, headers) {

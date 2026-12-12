@@ -21744,7 +21744,8 @@
      "recordState": "waiting",
      "recordReason": "Камера не отвечает",
      "depthDays": 0.2,
-     "armed": false
+     "armed": false,
+     "archiveJobs": false
     }
    }
   },
