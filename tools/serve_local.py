@@ -2,7 +2,7 @@
 """Макет локально, без GitHub Pages: простой сервер из корня репозитория и браузер со страницей.
 
   python3 tools/serve_local.py                   index.html
-  python3 tools/serve_local.py index_43_….html   прототип (или путь к его файлу)
+  python3 tools/serve_local.py index_NN_….html   прототип (или путь к его файлу)
 
 Новую консоль (React) собирают и открывают serve.webgui.bat, serve.webgui.command и serve.webgui.sh.
 Обычно его зовут serve.bat (Windows), serve.command (macOS) и serve.sh (Linux, macOS) из корня: двойной щелчок, на serve.bat можно
