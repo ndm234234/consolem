@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, notYet, test } from "../stand.ts";
+import { expect, test } from "../stand.ts";
 
 // Мастер «Добавить детекторы» из прототипа 147 и проход за человека 2026-12-10 (tests/ui-master-detektorov.js):
 // поток камеры, «Движение» по умолчанию, повтор и предел (detectorLimits), мешающий детектор, форма по схеме семейства,
@@ -372,9 +372,8 @@ test("правило ONVIF Profile M: мастер, окно детектора,
   await expect(page.getByText(PM_LEFT)).toBeVisible();
 });
 
-test("правило ONVIF Profile M: план называет настройку подписью устройства", async ({ page, openApp, stand }, info) => {
-  // Новая: подписи правила знает камера, а план детектора видит только детектор (docs/react-decisions.md)
-  notYet(info);
+test("правило ONVIF Profile M: план называет настройку подписью устройства", async ({ page, openApp, stand }) => {
+  // Подпись — в схеме правила у камеры: план детектора берёт камеру из кэша (Д-7)
   await makeRule(page, openApp, stand);
   await expect(page.getByText("Не применено: 1 изменение — Клеток с движением, не меньше")).toBeVisible();
   await page.getByRole("button", { name: /^Показать план/ }).click();

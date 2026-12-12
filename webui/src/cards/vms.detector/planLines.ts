@@ -1,6 +1,7 @@
 import { isRecord, same } from "../../core/draft/draft";
 import type { PlanLine, ProfileCard } from "../../core/kinds/card";
-import { familyOf, type Values } from "../../form/detectors/family";
+import type { FieldSchema } from "../../form/schema";
+import { familyOf, optionsOf, type Values } from "../../form/detectors/family";
 import { GAUGE_NUMBERS, gaugeOf, levelOf, peopleOf, rodsOf } from "../../form/detectors/marks";
 import { sizeOf } from "../../form/detectors/size";
 import { zoneModeOf } from "../../form/detectors/zoneMode";
@@ -11,7 +12,7 @@ type T = Parameters<Split>[2];
 type Make = (was: Values, now: Values, t: T) => (PlanLine | false)[];
 
 /** Зоны, линия и фигуры кадра: строка плана на каждое поле. */
-export const planLines: Split = (unit, rows, t) => {
+export const planLines: Split = (unit, rows, t, parent) => {
   const own = rows.filter((r) => r.path[0] === "properties" && r.path.length === 2);
   const at = (side: "from" | "to"): Values => ({
     ...unit.properties,
@@ -31,7 +32,9 @@ export const planLines: Split = (unit, rows, t) => {
   split(["levelingRods"], rodLines);
   split(["peopleZone"], peopleLines);
   split(["waterGauge"], waterLines);
-  split(["ruleParams"], ruleLines);
+  // Подписи настроек правила Profile M — в схеме правила у камеры; камеры нет в кэше — ключ устройства
+  const rule = parent && optionsOf(parent).find((o) => o.template === unit.properties["template"])?.ruleSchema;
+  split(["ruleParams"], ruleLines(rule?.properties ?? {}));
   return out;
 };
 
@@ -146,14 +149,17 @@ const rodLines: Make = (before, after, t) => {
 };
 
 /** Правило ONVIF Profile M: строка на каждую настройку. Подписей устройства у детектора нет — имя настройки. */
-const ruleLines: Make = (before, after) => {
-  const read = (v: Values) => (isRecord(v["ruleParams"]) ? v["ruleParams"] : {});
-  const [was, now] = [read(before), read(after)];
-  const text = (v: unknown) => (v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v));
-  return [...new Set([...Object.keys(was), ...Object.keys(now)])].map(
-    (name) => !same(was[name], now[name]) && line(name, text(was[name]), text(now[name])),
-  );
-};
+const ruleLines =
+  (fields: Readonly<Record<string, FieldSchema>>): Make =>
+  (before, after) => {
+    const read = (v: Values) => (isRecord(v["ruleParams"]) ? v["ruleParams"] : {});
+    const [was, now] = [read(before), read(after)];
+    const text = (v: unknown) => (v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v));
+    const label = (name: string) => fields[name]?.title ?? name;
+    return [...new Set([...Object.keys(was), ...Object.keys(now)])].map(
+      (name) => !same(was[name], now[name]) && line(label(name), text(was[name]), text(now[name])),
+    );
+  };
 
 const added = (label: string, was: unknown, now: unknown, t: T) =>
   line(label, was ? t("det.plan.has") : "—", now ? t("det.plan.add") : "—");

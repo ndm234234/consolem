@@ -6,6 +6,7 @@ import { useT } from "../core/i18n/I18n";
 import { useText } from "../core/i18n/useText";
 import type { PlanLine } from "../core/kinds/card";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { unitKey } from "../core/units/queries";
 import { useNames } from "../form/RefField";
 import { asFields, refOf, solve, type FieldSchema } from "../form/schema";
 import { useFieldText } from "../form/useFieldText";
@@ -79,8 +80,13 @@ interface Line {
 export function usePlanLines() {
   const t = useT();
   const system = useSystem();
+  const client = useQueryClient();
   return (unit: Unit, rows: readonly PlanRow[]): Line[] => {
-    const lines = rows.some((r) => r.theirs) ? null : planCardFor(system, unit, CARDS)?.planLines?.(unit, rows, t);
+    // Родитель — из кэша: окно объекта его уже прочитало
+    const parent = unit.parentId ? client.getQueryData<Unit>(unitKey(unit.parentId)) : undefined;
+    const lines = rows.some((r) => r.theirs)
+      ? null
+      : planCardFor(system, unit, CARDS)?.planLines?.(unit, rows, t, parent);
     return rows.flatMap((row) => (lines?.get(row.path[1] ?? "") ?? [undefined]).map((own) => ({ row, own })));
   };
 }
