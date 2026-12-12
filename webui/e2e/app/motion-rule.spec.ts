@@ -8,7 +8,7 @@ const CAMERA = "30000038-0000-4000-8000-000000000000"; // «Парковка»: 
 
 interface Demo {
   reference: { capabilities: { features: string[] } };
-  units: { uid: string; properties: Record<string, unknown> }[];
+  units: { uid: string; properties: Record<string, unknown>; status?: Record<string, unknown> }[];
 }
 const demo = () =>
   JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../../api/fixtures/demo.json"), "utf8")) as Demo;
@@ -135,4 +135,34 @@ test("С-4. Без autoRules: режим «По движению» сам кла
   await expect(page.getByText(`Консоль создала правило: «${NAME}»`)).toBeVisible({ timeout: 15_000 });
   expect(seen.rules).toHaveLength(1);
   expect(await rulesOf(stand.url)).toHaveLength(1);
+});
+
+const SERVER = "20000001-0000-4000-8000-000000000000"; // сервер «Парковки»
+/** Набор demo без autoRules, сервер «Парковки» без связи: правка камеры не применится. */
+function serverOffWithout(...drop: string[]) {
+  const { reference, units } = demo();
+  return {
+    reference: { capabilities: { features: reference.capabilities.features.filter((f) => !drop.includes(f)) } },
+    units: units.map((u) => (u.uid === SERVER ? { ...u, status: { ...u.status, link: "offline" } } : u)),
+  };
+}
+
+test("С-4. С ruleSteps: шаг createRule прошёл, правка режима камеры — нет: консоль удаляет правило", async ({
+  page,
+  stand,
+  ui,
+}) => {
+  await open(page, stand.url, ui, serverOffWithout("autoRules"), "");
+  await page
+    .locator("main select")
+    .filter({ has: page.locator("option", { hasText: "По движению" }) })
+    .first()
+    .selectOption({ label: "По движению" });
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await expect(page.getByText(`Добавить: правило «${NAME}»`).last()).toBeVisible();
+  await page.getByRole("button", { name: /^Применить \(/ }).click();
+  await expect(
+    page.getByText("Изменение камеры не применилось: консоль удалила правило записи по движению"),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect.poll(async () => (await rulesOf(stand.url)).length).toBe(0);
 });

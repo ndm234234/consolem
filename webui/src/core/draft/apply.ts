@@ -226,8 +226,23 @@ export function createApply(
       settled.push(settle(at, item.state === "ok" ? null : (problem ?? { code: "other" })));
     }
     await Promise.all(settled);
+    await editFailed(units, steps, operation.items);
     return out;
   };
+}
+
+/** Шаги ifEditFails, которые прошли, когда правка их объекта в той же операции не прошла. */
+export async function editFailed(units: UnitPlan[], steps: DraftStep[], items: readonly OperationItem[]) {
+  // «Принято, применится» (SERVER_OFFLINE с params.kept, камера за NAT) — не отказ
+  const failed = new Set(
+    items.filter((i) => units[i.index] && i.state !== "ok" && !i.params?.["kept"]).map((i) => i.targetId),
+  );
+  for (const item of items) {
+    const step = steps[item.index - units.length];
+    if (!step?.ifEditFails || item.state !== "ok" || !failed.has(item.targetId)) continue;
+    const created = (item.rules ?? []).filter((r) => r.change === "created").map((r) => r.id);
+    if (created.length) await step.ifEditFails(created);
+  }
 }
 
 // Версия шага страницы — с момента вызова, она главнее прочитанной позже: чужая правка между ними — конфликт

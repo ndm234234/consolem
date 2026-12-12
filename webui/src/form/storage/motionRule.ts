@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createRule } from "../../core/api/gen/contract";
+import { createRule, deleteObjects, getRule } from "../../core/api/gen/contract";
 import type { Rule, RuleCreate, Unit } from "../../core/api/gen/contract.schemas";
 import type { DraftStep } from "../../core/draft/drafts";
 import type { useT } from "../../core/i18n/I18n";
@@ -88,6 +88,32 @@ export function motionRuleStep(
     },
   };
 }
+
+/**
+ * Шаг createRule прошёл, а правка режима камеры в той же операции — нет: правило осталось бы у камеры, которая по движению
+ * не пишет. Сервер шаги не связывает — консоль удаляет такое правило сама, как старая (camRecRulesDrop). Правила уже нет —
+ * удалять нечего.
+ */
+export const dropMadeRules =
+  (client: QueryClient, t: T) =>
+  async (ids: readonly string[]): Promise<void> => {
+    const rules = (await Promise.allSettled(ids.map((id) => getRule(id)))).flatMap((r) =>
+      r.status === "fulfilled" ? [r.value] : [],
+    );
+    if (!rules.length) return;
+    try {
+      const { done, failed } = await deleteObjects({
+        idempotencyKey: crypto.randomUUID(),
+        items: rules.map(({ id, version }) => ({ id, version })),
+      });
+      if (done.length) toast(t("rec.rule.dropped"));
+      for (const { id } of failed)
+        toast(t("rec.rule.notDropped", { name: rules.find((r) => r.id === id)?.name ?? id }));
+    } catch {
+      for (const { name } of rules) toast(t("rec.rule.notDropped", { name }));
+    }
+    void client.invalidateQueries({ queryKey: rulesQuery.queryKey });
+  };
 
 /** Есть ли правило, которое уже пишет камеру по движению (её саму, папку, сервер, домен). */
 export async function hasMotionRule(client: QueryClient, camera: Unit): Promise<boolean> {

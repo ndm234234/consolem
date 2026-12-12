@@ -7,7 +7,7 @@ import type { System } from "../../core/kinds/system";
 import { childrenQuery } from "../../core/units/queries";
 import { asFields } from "../schema";
 import { draftValues } from "../useUnitSchema";
-import { canMotionRule, hasMotionRule, MOTION_RULE, motionRuleStep, ownerLogin } from "./motionRule";
+import { dropMadeRules, canMotionRule, hasMotionRule, MOTION_RULE, motionRuleStep, ownerLogin } from "./motionRule";
 import { rowsOf, type Props } from "./recording";
 
 interface DetectorOption {
@@ -98,6 +98,8 @@ export const motionSteps: NonNullable<ProfileCard["planSteps"]> = async (draft, 
   if (system.feature("autoRules")) return { note: "plan.autoRule", steps: detector };
   const drafted = (drafts.getState().steps[uid] ?? []).some((s) => s.op === MOTION_RULE);
   if (drafted || !canMotionRule(system) || (await hasMotionRule(client, draft.base))) return { steps: detector };
-  const rule = motionRuleStep(system, client, t, draft.base, await ownerLogin(client));
+  const step = motionRuleStep(system, client, t, draft.base, await ownerLogin(client));
+  // Правило — к режиму этой правки: правка не прошла, а шаг createRule — да, правило консоль удаляет
+  const rule = step.item.createRule ? { ...step, ifEditFails: dropMadeRules(client, t) } : step;
   return { ...(rule.late && { note: "plan.ruleAfter" }), steps: [...detector, rule] };
 };
