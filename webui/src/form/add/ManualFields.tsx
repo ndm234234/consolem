@@ -14,6 +14,7 @@ import { InputsField, ModelParams } from "./ModelParams";
 import { useProbe } from "./Probe";
 import { ADDRESS_ID, RtspFields } from "./RtspChannels";
 import type { Facts } from "./useFacts";
+import { canMotionRule } from "../storage/motionRule";
 
 interface Props {
   device: Device;
@@ -156,7 +157,15 @@ function Recording({ device, field }: Props & { field: FieldOf }) {
       {field("lon")}
       {field("azimuth")}
       {device.archive && device.record === "motion" && (
-        <p className="motion-note">{t(system.feature("autoRules") ? "add.motionHint" : "add.motionHintNoRule")}</p>
+        <p className="motion-note">
+          {t(
+            !canMotionRule(system)
+              ? "add.motionHintNoRule"
+              : system.feature("autoRules")
+                ? "add.motionHint"
+                : "add.motionHintConsole",
+          )}
+        </p>
       )}
     </>
   );

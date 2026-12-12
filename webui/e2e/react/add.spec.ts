@@ -244,3 +244,34 @@ test("под стрелкой сервера — служба", async ({ page, o
     .poll(async () => (await units(stand.url, "kind=email")).find((u) => u.name === "Почта охраны")?.properties)
     .toMatchObject({ serverId: SERVER });
 });
+
+// docs/react-decisions.md, «Сверка 2026-12-12», С-4: старая — js/device-plan.js, planRecRulesCreate
+test("без autoRules: новой камере «По движению» правило записи заводит консоль", async ({ page, stand }) => {
+  const demo = (await (await fetch(`${stand.url}/reference`)).json()) as { capabilities: { features: string[] } };
+  const features = demo.capabilities.features.filter((f) => f !== "autoRules" && f !== "ruleSteps");
+  await fetch(`${stand.url}/test/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fixture: "demo",
+      freezeClock: false,
+      fixturePatch: { reference: { capabilities: { features } } },
+    }),
+  });
+  await page.goto(`${stand.url}/webui/dist/e2e/index.html#node=${DOMAIN}&tab=gen`);
+  await openWizard(page, "По адресу");
+  await byAddress(page, "10.78.0.1");
+  await expect(
+    wizard(page).getByText(/^Консоль создаст детектор движения на сервере и правило записи\./),
+  ).toBeVisible();
+  await wizard(page).getByRole("button", { name: "В план", exact: true }).click();
+  await apply(page);
+  await expect(page.getByText(/^Консоль создала правило: «.* — запись по движению»$/)).toBeVisible();
+  const [camera] = await units(stand.url, "q=10.78.0.1");
+  const rules = (
+    (await (await fetch(`${stand.url}/rules`)).json()) as { items: { name: string; triggers: unknown[] }[] }
+  ).items;
+  expect(rules.find((r) => JSON.stringify(r.triggers).includes(camera?.uid ?? "?"))?.name).toBe(
+    `${camera?.name} — запись по движению`,
+  );
+});

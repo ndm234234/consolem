@@ -1,11 +1,13 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import type { Draft } from "../../core/draft/draft";
+import { drafts, type DraftStep } from "../../core/draft/drafts";
 import { isOf } from "../../core/kinds/abilities";
 import type { ProfileCard } from "../../core/kinds/card";
 import type { System } from "../../core/kinds/system";
 import { childrenQuery } from "../../core/units/queries";
 import { asFields } from "../schema";
 import { draftValues } from "../useUnitSchema";
+import { canMotionRule, hasMotionRule, MOTION_RULE, motionRuleStep, ownerLogin } from "./motionRule";
 import { rowsOf, type Props } from "./recording";
 
 interface DetectorOption {
@@ -72,25 +74,30 @@ export function plannedDetector(system: System, draft: Draft | undefined, childr
     : newMotionDetector(system, draft.base, name);
 }
 
-/** План камеры: детектор движения — шагом, правило записи заводит сервер. */
+/**
+ * План камеры: детектор движения — шагом. Правило записи заводит сервер (autoRules), а без этой возможности — консоль
+ * строкой «Добавить: правило», как старая (camRecRuleEnsure): если камеру по движению ещё не пишет ни одно правило.
+ */
 export const motionSteps: NonNullable<ProfileCard["planSteps"]> = async (draft, system, client, t) => {
   if (!startsMotion(draft)) return { steps: [] };
   const { uid } = draft.base;
   const children = await client.query({ ...childrenQuery(uid), staleTime: "static" });
   const made = plannedDetector(system, draft, children, t("rec.motion.detector"));
-  return {
-    ...(system.feature("autoRules") && { note: "plan.autoRule" }),
-    steps: made
-      ? [
-          {
-            owner: uid,
-            op: "recDetector",
-            step: -1,
-            item: { uid, createUnit: made },
-            label: t("rec.motion.addDetector", { name: made.name }),
-            result: t("plan.willAdd"),
-          },
-        ]
-      : [],
-  };
+  const detector: DraftStep[] = made
+    ? [
+        {
+          owner: uid,
+          op: "recDetector",
+          step: -1,
+          item: { uid, createUnit: made },
+          label: t("rec.motion.addDetector", { name: made.name }),
+          result: t("plan.willAdd"),
+        },
+      ]
+    : [];
+  if (system.feature("autoRules")) return { note: "plan.autoRule", steps: detector };
+  const drafted = (drafts.getState().steps[uid] ?? []).some((s) => s.op === MOTION_RULE);
+  if (drafted || !canMotionRule(system) || (await hasMotionRule(client, draft.base))) return { steps: detector };
+  const rule = motionRuleStep(system, client, t, draft.base, await ownerLogin(client));
+  return { ...(rule.late && { note: "plan.ruleAfter" }), steps: [...detector, rule] };
 };

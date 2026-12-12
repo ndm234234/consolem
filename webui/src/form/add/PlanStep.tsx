@@ -14,6 +14,7 @@ import { PlanBulk, type BulkStart } from "./PlanBulk";
 import { PlanRowView } from "./PlanRowView";
 import { clearPlan, editAdd, useAdd, useAddKept, type PlanRow } from "./store";
 import type { Facts } from "./useFacts";
+import { canMotionRule } from "../storage/motionRule";
 
 interface Props {
   facts: Facts;
@@ -82,7 +83,16 @@ export function PlanStep({ facts, issues, busy }: Props) {
       </div>
       {motion > 0 && (
         <div className="plan-rec-sum">
-          <div>{t(system.feature("autoRules") ? "add.motionSum" : "add.motionSumNoRule", { n: motion })}</div>
+          <div>
+            {t(
+              !canMotionRule(system)
+                ? "add.motionSumNoRule"
+                : system.feature("autoRules")
+                  ? "add.motionSum"
+                  : "add.motionSumConsole",
+              { n: motion },
+            )}
+          </div>
         </div>
       )}
       {rows.length > 1 && (

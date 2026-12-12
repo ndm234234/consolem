@@ -7,10 +7,12 @@ import type {
   OperationRequest,
   UnitsCreateRequest,
   UnitsCreateResult,
+  Unit,
 } from "../../core/api/gen/contract.schemas";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitsByIds } from "../../core/units/lists";
 import { track } from "../../core/ops/queue";
@@ -21,6 +23,7 @@ import { PlanQuestion } from "./PlanQuestion";
 import { closeAdd, editAdd, settle, useAdd, type PlanRow } from "./store";
 import { toUnit } from "./toUnit";
 import { usePlanIssues } from "./usePlanIssues";
+import { canMotionRule, hasMotionRule, makeMotionRule, motionRuleOf, ownerLogin } from "../storage/motionRule";
 
 // Действие — одно на консоль: повтор после обрыва уходит с прежним ключом и после закрытия окна
 const create = createAction<UnitsCreateRequest & { rules: boolean }, UnitsCreateResult>(({ rules, ...body }) =>
@@ -74,6 +77,26 @@ export function usePlan() {
     );
     const [ok, no] = [result.done.length, result.failed.length];
     toast(no ? t("add.donePart", { ok, no }) : t("add.done", { n: ok }));
+    if (!system.feature("autoRules")) void ruleForNew(result.done.flatMap((d) => d.units));
+  };
+  // Без autoRules правило записи по движению новым камерам заводит консоль — одно на все, как старая (planRecRulesCreate)
+  const ruleForNew = async (units: readonly Unit[]) => {
+    if (!canMotionRule(system)) return;
+    const motion = units.filter((u) => isOf(system, u.kind, "vms.camera/1") && u.properties["recordMode"] === "motion");
+    try {
+      // Папку или сервер камеры уже пишет правило — второе не нужно
+      const covered = await Promise.all(motion.map((u) => hasMotionRule(client, u)));
+      const cameras = motion.filter((_, i) => !covered[i]);
+      const [one] = cameras;
+      if (!one) return;
+      const name =
+        cameras.length === 1
+          ? t("rec.motion.ruleName", { name: one.name })
+          : t("rec.motion.ruleNameMany", { n: cameras.length });
+      await makeMotionRule(client, t, motionRuleOf(system, { name, owner: await ownerLogin(client), cameras }));
+    } catch (e) {
+      toast(problemText(e));
+    }
   };
   const place = async () => {
     const items = await unitsByIds([...new Set(links.map((l) => l.uid))], system.limits.idsMax);

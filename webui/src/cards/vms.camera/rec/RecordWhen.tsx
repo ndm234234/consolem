@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useId, useState, type ReactNode } from "react";
-import { createUnits, patchUnit } from "../../../core/api/gen/contract";
+import { createUnits } from "../../../core/api/gen/contract";
 import { wallNow } from "../../../core/zone";
 import { pagePlace } from "../../../core/nav/rulesPage";
 import { rulesQuery } from "../../../core/rules";
@@ -8,7 +8,6 @@ import { useScheduleParts } from "../../../core/scheduleParts";
 import { blankSchedule } from "../../../core/schedules";
 import { flatSteps } from "../../../form/storage/rules";
 import type { ScheduleWrite, Unit } from "../../../core/api/gen/contract.schemas";
-import { ifMatch } from "../../../core/api/request";
 import { useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
@@ -17,6 +16,8 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { unitKey } from "../../../core/units/queries";
 import { useNav } from "../../../core/nav/nav";
 import { motionDetectors, newMotionDetector, plannedDetector } from "../../../form/storage/motionDetector";
+import { canMotionRule, MOTION_RULE, motionRuleStep, ownerLogin } from "../../../form/storage/motionRule";
+import { setOwnSteps, useOwnSteps } from "../../../core/draft/ownStep";
 import { rulePlace } from "../../../form/storage/rulePlace";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
@@ -144,6 +145,16 @@ function Motion({ recording: { unit, props, detectors }, rules, editing }: Omit<
   const automatic = system.feature("autoRules");
   // Правило сервер заводит, когда применяют режим; режим уже применён, а правила нет — просят отдельно
   const applied = rowsOf(unit.properties, unit).some((r) => r.recordMode === "motion");
+  // Без autoRules правило заводит консоль (С-4, js/storage.js): строкой черновика — по кнопке или вместе с режимом
+  const makes = automatic || canMotionRule(system);
+  const drafted = useOwnSteps(unit.uid, MOTION_RULE).length > 0;
+  const will = !rule && (drafted || (!applied && makes));
+  const willText = t(automatic ? "rec.motion.willCreate" : "rec.motion.consoleWillCreate", { name: unit.name });
+  const offer =
+    canMotionRule(system) && (system.can("createOperation") || (!automatic && !system.feature("ruleSteps")));
+  const draftRule = async () => {
+    setOwnSteps(unit.uid, MOTION_RULE, [motionRuleStep(system, client, t, unit, await ownerLogin(client))]);
+  };
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -165,8 +176,7 @@ function Motion({ recording: { unit, props, detectors }, rules, editing }: Omit<
     return (
       <div className="ca-when-ok">
         {t("rec.motion.detectors", { n: 1 })} «{planned.name}» (
-        {t("builtin" in planned.properties ? "rec.motion.builtin" : "rec.motion.server")}).{" "}
-        {!rule && automatic && t("rec.motion.willCreate", { name: unit.name })}
+        {t("builtin" in planned.properties ? "rec.motion.builtin" : "rec.motion.server")}). {!rule && makes && willText}
       </div>
     );
   if (!used.length)
@@ -221,21 +231,14 @@ function Motion({ recording: { unit, props, detectors }, rules, editing }: Omit<
             </button>
           </>
         )}
-        {!rule && automatic && !applied && t("rec.motion.willCreate", { name: unit.name })}
+        {will && willText}
         {!rule && !system.can("listRules") && t("rec.motion.noRead")}
       </div>
-      {!rule && system.can("listRules") && (!automatic || applied) && (
+      {!rule && system.can("listRules") && !will && (
         <>
           <Gap>{t("rec.motion.noRule")}</Gap>
-          {automatic && (
-            <Button
-              small
-              primary
-              busy={busy}
-              onClick={() =>
-                void run(() => patchUnit(unit.uid, { name: unit.name }, { autoRules: true }, ifMatch(unit.version)))
-              }
-            >
+          {applied && offer && (
+            <Button small primary busy={busy} className={editing ? "" : "cs-hide"} onClick={() => void run(draftRule)}>
               <Icon name="plus" /> {t("rec.motion.createRule")}
             </Button>
           )}
