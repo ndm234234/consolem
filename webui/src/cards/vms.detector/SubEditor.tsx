@@ -9,6 +9,7 @@ import type { FieldSchema } from "../../form/schema";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { A2aDirection, LineParts, MultiParts, SubAreas } from "./SubKinds";
+import { capOf } from "./subProblem";
 import { UnattendedNote, TimeRows, SubSize, More } from "./SubParts";
 
 export interface Props {
@@ -29,8 +30,7 @@ export function SubEditor({ sub, settings, schema, frame, rules, onSize }: Props
   const { locked } = settings;
   const kind = values["subdetectorKind"];
   const extra = hasExclusions(kind, rules);
-  const tracked = settings.values["trackedObjectsMax"];
-  const cap = typeof tracked === "number" && Number.isInteger(tracked) ? tracked : null;
+  const cap = capOf(settings.values["trackedObjectsMax"]);
   return (
     <>
       {kind === "abandoned" && <UnattendedNote settings={settings} />}

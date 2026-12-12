@@ -8,6 +8,7 @@ import type { Frame } from "../../form/detectors/useFrame";
 import { isLine, lineOf } from "../../form/detectors/zones";
 import type { FieldSchema } from "../../form/schema";
 import { num } from "./SubParts";
+import { multiRange } from "./subProblem";
 
 interface Props {
   sub: Sub;
@@ -151,10 +152,8 @@ export function MultiParts({
   const has = (name: string) => fields[name] !== undefined && !fields[name]["x-hidden"];
   const limit = (name: string, byDefault: number) => Math.min(fields[name]?.maximum ?? byDefault, cap ?? Infinity);
   const out = values["rangeMode"] === "out";
-  const from = num(values["minObjects"], 1);
-  const to = typeof values["maxObjects"] === "number" ? values["maxObjects"] : undefined;
-  const bad = to !== undefined && from > to;
-  const over = cap !== null && (from > cap || (to ?? 0) > cap);
+  // Те же ошибки не пускают «Применить» (subProblem)
+  const { from, to, bad, over } = multiRange(values, cap);
   return (
     <>
       {has("rangeMode") && (

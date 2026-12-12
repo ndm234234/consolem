@@ -13,6 +13,7 @@ import {
 } from "../core/draft/apply";
 import { pointerPath } from "../core/draft/draft";
 import { cardUids, drafts, type DraftStep } from "../core/draft/drafts";
+import { useProblem } from "../core/draft/problems";
 import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
 import { useProblemText } from "../core/i18n/useProblemText";
@@ -52,6 +53,8 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
   const errorText = useFieldError();
   const text = useText();
   const [busy, setBusy] = useState(false);
+  // Ошибка, которую видит только карточка: сервер отказал бы, «Применить» не пускает (старая dwSubProblem)
+  const problem = useProblem(uid === undefined ? undefined : [uid]);
   const [shrinking, setShrinking] = useState(false);
   const sizeText = useSizeText();
   const prepared = useQuery({
@@ -224,8 +227,8 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
           <Button
             primary
             busy={busy}
-            disabled={!ready}
-            title={total && !ready ? t("plan.settle") : undefined}
+            disabled={!ready || problem !== null}
+            title={problem ?? (total && !ready ? t("plan.settle") : undefined)}
             onClick={() => (less.length ? setShrinking(true) : void submit())}
           >
             {uid === undefined ? t("plan.applyAll", { n: objects }) : t("plan.apply", { n: ready })}
@@ -237,6 +240,11 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
         t("common.loading")
       ) : total ? (
         <>
+          {problem && (
+            <div className="nt bk-warn" role="alert">
+              <Icon name="triangle-alert" /> {problem}
+            </div>
+          )}
           {clash && (
             <div className="nt bk-warn">
               <Icon name="triangle-alert" /> {t(uid === undefined ? "plan.clashAll" : "plan.clash")}

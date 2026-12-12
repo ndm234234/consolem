@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import type { Unit } from "../../core/api/gen/contract.schemas";
+import { useDraftProblem } from "../../core/draft/problems";
 import { useT } from "../../core/i18n/I18n";
 import { useKept } from "../../core/kept";
 import { endNewSubdetector, newSubdetector } from "../../core/nav/newSubdetector";
@@ -21,6 +22,7 @@ import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
 import { Drawing, Focus, FreezeButton, PlayLine } from "./FrameHead";
 import { Panel, type PanelTab } from "./Panel";
+import { subProblem } from "./subProblem";
 import { useSubType } from "./SubTab";
 import { useSettings, useSubs } from "./useDetector";
 
@@ -54,6 +56,8 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
   const [frozen, setFrozen] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const typeOf = useSubType(list);
+  // Ошибки полей поддетекторов не пускают «Применить»: сервер ответил бы 422 (старая dwSubProblem)
+  useDraftProblem(unit.uid, subProblem(list.subs, settings.values["trackedObjectsMax"], t));
 
   const open = list.subs.find((s) => s.id === sub);
   const removing = list.subs.find((s) => s.id === list.removing);

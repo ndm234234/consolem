@@ -42,9 +42,24 @@ test("«Множество объектов»: области, диапазон,
   await expect(p.getByText("Пауза между событиями", { exact: true })).toBeVisible();
   await expect(p.getByText("Кадров подряд", { exact: true })).toBeVisible();
 
-  await test.step("начало больше конца — ошибка под полем", async () => {
+  await test.step("начало больше конца — ошибка под полем, «Применить» правку не отправляет", async () => {
     await p.getByLabel("Объектов от").fill("8");
     await expect(p.getByText("Начало диапазона больше конца.")).toBeVisible();
+    await page.getByRole("button", { name: /^Показать план/ }).click();
+    // Старая отвечает на «Применить» сообщением; в новой план не откроется (отказ проверки) или «Применить» выключена
+    await page.waitForTimeout(1500);
+    const apply = page.getByRole("button", { name: /^Применить/ }).last();
+    if ((await apply.count()) && (await apply.isEnabled())) await apply.click();
+    await page.waitForTimeout(1000);
+    expect((await saved(page, MULTI))["minObjects"]).toBe(2);
+    if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Старая после отказа показывает вкладку детектора
+    if (!(await p.getByLabel("Объектов от").isVisible())) {
+      await page.getByRole("tab", { name: /Поддетекторы/ }).click();
+      if (!(await p.getByLabel("Объектов от").isVisible()))
+        await p.getByText("Люди у кассы", { exact: true }).first().click();
+    }
     await p.getByLabel("Объектов от").fill("3");
     await expect(p.getByText("Начало диапазона больше конца.")).toBeHidden();
   });
