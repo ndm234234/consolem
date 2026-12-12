@@ -193,6 +193,12 @@ test("камера, «Просмотр»: «Предыдущие сутки» н
   openApp,
 }) => {
   await openApp(`#node=${CAMERA}&tab=view`);
+  // Кусок записи стенда (assets/stub-piece.mp4) — H.264. WebKit в Playwright под Linux его не проигрывает: <video> даёт
+  // ошибку, и строка, как в старой, — «Архив занят или не отвечает…». Иногда тест успевал прочитать строку до ошибки
+  const h264 = await page.evaluate<string>(
+    `document.createElement("video").canPlayType('video/mp4; codecs="avc1.42E01E"')`,
+  );
+  test.skip(h264 === "", "браузер не проигрывает H.264 куска записи стенда");
   const hour = main(page).getByRole("button", { name: "Час", exact: true });
   await expect(hour).toHaveAttribute("aria-pressed", "true");
   await main(page).getByRole("button", { name: "Предыдущие сутки" }).first().click();
