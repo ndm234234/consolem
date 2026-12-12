@@ -28,6 +28,8 @@ interface Props {
   frozen?: boolean;
   /** Чьи бледные зоны показать ярче */
   hovered?: string | null;
+  /** Открытый поддетектор: его области сплошные, как у старой */
+  opened?: string | null;
   hidden?: boolean;
   /** Рейки, рамка человека, сектора, шкала */
   marks?: { drawn: Marks; settings: Settings };
@@ -47,6 +49,7 @@ export function ZoneFrame(props: Props) {
     onSize,
     frozen = false,
     hovered,
+    opened = null,
     hidden = false,
     marks,
     locked,
@@ -134,6 +137,7 @@ export function ZoneFrame(props: Props) {
             hatch={hatch}
             index={i}
             selected={frame.selected === s.key}
+            open={opened !== null && s.owner === opened}
             point={frame.selected === s.key ? areas.point : null}
             handles={!draw && !locked}
             noMid={framed}

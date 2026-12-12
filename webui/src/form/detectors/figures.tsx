@@ -18,13 +18,16 @@ interface FigureProps {
   /** Бледная, но на её чип навели */
   lit?: boolean;
   selected?: boolean;
+  /** Фигура открытого поддетектора: сплошная и ярче, как .sel старой; выбранная — ещё и толще (.zf) */
+  open?: boolean;
   point?: number | null;
   handles?: boolean;
   /** Без «+» на линии: в мастере линия — два конца, как у редактора старой (noMid) */
   noMid?: boolean;
 }
 export function Figure(props: FigureProps) {
-  const { shape, hatch, index, pale = false, lit = false, selected = false, point = null, handles = false } = props;
+  const { shape, hatch, index, pale = false, lit = false, selected = false, open = false } = props;
+  const { point = null, handles = false } = props;
   const { points, color, look, name } = shape;
   if (look === "line") return <Line {...props} />;
   const first = points[0] ?? [0, 0];
@@ -36,7 +39,14 @@ export function Figure(props: FigureProps) {
   return (
     <g style={tint(color)}>
       <polygon
-        className={[LOOK[look], selected && "sel", pale && "dim", lit && "hov"].filter(Boolean).join(" ")}
+        className={[
+          LOOK[look],
+          ...(isSub ? [open && "sel", selected && "zf"] : [selected && "sel"]),
+          pale && "dim",
+          lit && "hov",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         style={look === "ex" ? { fill: `url(#${hatch})` } : undefined}
         data-hit={index}
         points={points.map(svg).join(" ")}

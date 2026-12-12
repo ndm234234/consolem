@@ -132,6 +132,7 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
             onSize={(size) => settings.set("objectSize", isWhole(size) ? undefined : size)}
             frozen={frozen}
             hovered={hovered}
+            opened={onSub ? (current?.id ?? null) : null}
             hidden={!zones}
             marks={{ drawn: marks, settings }}
             locked={settings.locked}
