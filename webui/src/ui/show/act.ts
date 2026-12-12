@@ -96,8 +96,11 @@ async function draw(el: Element, text: string, pause: number) {
   });
   const [from, to] = points;
   if (!from || !to) return;
-  // Мыши, которую можно захватить, на самом деле нет: браузер отказал бы
-  Object.assign(el, { setPointerCapture: () => undefined });
+  // Мыши, которую можно захватить, на самом деле нет: браузер отказал бы. Захватывает и предок
+  // (кадр под рисунком); в Firefox номер мыши 0, и захват номера 1 бросает ошибку
+  const holders: Element[] = [];
+  for (let at: Element | null = el; at; at = at.parentElement) holders.push(at);
+  for (const h of holders) Object.assign(h, { setPointerCapture: () => undefined });
   mouse(el, "down", from);
   for (let i = 1; i <= 10; i++) {
     const on = (a: number, b: number) => a + ((b - a) * i) / 10;
@@ -105,5 +108,5 @@ async function draw(el: Element, text: string, pause: number) {
     await sleep(pause);
   }
   mouse(el, "up", to);
-  Reflect.deleteProperty(el, "setPointerCapture");
+  for (const h of holders) Reflect.deleteProperty(h, "setPointerCapture");
 }
