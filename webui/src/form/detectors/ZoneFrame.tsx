@@ -3,6 +3,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { same } from "../../core/draft/draft";
 import { useT } from "../../core/i18n/I18n";
 import { isKeyElsewhere } from "../../ui/elsewhere";
+import { Icon } from "../../ui/Icon";
 import { closeArea, context, down, key, move, up } from "../frame/areas";
 import type { Point } from "../frame/geometry";
 import { FrameStage } from "../frame/FrameStage";
@@ -33,6 +34,8 @@ interface Props {
   locked: boolean;
   /** Щёлкнули область, не сдвинув */
   onTap?: ((key: string) => void) | undefined;
+  /** Кадр мастера: в рамке, под видео — слова источника, как liveFrameHtml старой; не окно детектора */
+  framed?: boolean;
 }
 /** Кадр камеры с зонами и линиями детектора. */
 export function ZoneFrame(props: Props) {
@@ -48,6 +51,7 @@ export function ZoneFrame(props: Props) {
     marks,
     locked,
     onTap,
+    framed = false,
   } = props;
   const t = useT();
   const hatch = useId();
@@ -98,13 +102,15 @@ export function ZoneFrame(props: Props) {
     document.addEventListener("keydown", listener, true);
     return () => document.removeEventListener("keydown", listener, true);
   }, []);
-  return (
+  const stageOf = (
     <FrameStage
       ref={stage}
-      behind={camera && <LiveVideo key={camera.uid} camera={camera} frozen={frozen} tag />}
-      overlay="dw-ov"
+      behind={camera && <LiveVideo key={camera.uid} camera={camera} frozen={frozen} said={framed} tag={!framed} />}
+      // В мастере цвета зон даёт рисунок (.dwe), как у редактора старой: окна детектора (.dw) вокруг нет
+      overlay={framed ? "dw-ov dwe" : "dw-ov"}
       label={t("det.frame")}
-      className={draw ? "draw" : ""}
+      // Кадр мастера — с рамкой и отступами кадра старой (.vid)
+      className={[framed && "vid live-frame", draw && "draw"].filter(Boolean).join(" ")}
       {...(active && {
         onDown: grab,
         onMove: (at) => !marks?.drawn.move(at) && !boxes.move(at) && apply(move(areas, at, limits)),
@@ -130,6 +136,7 @@ export function ZoneFrame(props: Props) {
             selected={frame.selected === s.key}
             point={frame.selected === s.key ? areas.point : null}
             handles={!draw && !locked}
+            noMid={framed}
           />
         ))}
       {marks && !empty && <MarkFigures settings={marks.settings} marks={marks.drawn} handles={!draw && !locked} />}
@@ -139,5 +146,17 @@ export function ZoneFrame(props: Props) {
         ))}
       {draw && <Started areas={areas} color={draw.color} />}
     </FrameStage>
+  );
+  if (!framed) return stageOf;
+  return (
+    <div className={["lf-wrap", frozen && "frz", hidden && "geo-off"].filter(Boolean).join(" ")}>
+      {stageOf}
+      {frozen && (
+        <span className="lf-frz-tag">
+          <Icon name="pause" size={12} />
+          {t("det.frame.freeze")}
+        </span>
+      )}
+    </div>
   );
 }

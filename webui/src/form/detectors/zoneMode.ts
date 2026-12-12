@@ -26,3 +26,13 @@ export function zoneModeOf({ family, values, has }: Pick<Settings, "family" | "v
   if (family !== "other" || typeof kind !== "string" || !has("zone")) return null;
   return MODES[kind] ?? null;
 }
+
+/** Мастер «Добавить детекторы»: зона вида без своих фигур — одна, прямоугольник или полигон (старая dcShapes). */
+const PLAIN: ZoneMode = { title: "det.zm.zones", one: true, rect: "pick" };
+/** Фигуры зоны в мастере: свои у драки, нейроклассификатора и запрещённого направления; у детектора линии — линия
+ * (null); у остальных видов с полем zone — одна зона. */
+export function wizardModeOf(s: Pick<Settings, "family" | "values" | "has">): ZoneMode | null {
+  const mode = zoneModeOf(s);
+  if (mode?.rect || mode?.line) return mode;
+  return s.family === "linecross" ? null : PLAIN;
+}

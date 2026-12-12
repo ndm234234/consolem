@@ -57,6 +57,8 @@ export function SetupStep({ draft, plan: { fit, choice, schema }, onNext }: Prop
         putField(d, camera.uid, name, byDefault !== undefined && same(value, byDefault) ? undefined : value),
       ),
   };
+  // Свойства — одни на все камеры плана: линию одной камеры они не видят, направление — «A → B», как в старой
+  const common: Settings = { ...settings, values: { ...settings.values, zone: undefined } };
   const done = (c: Unit) => draft.zones[c.uid] !== undefined && !needsLine(choice, draft.zones[c.uid]);
   return (
     <section className="cp-col">
@@ -101,7 +103,7 @@ export function SetupStep({ draft, plan: { fit, choice, schema }, onNext }: Prop
           max={(total) => total - (columns.l ?? 220) - GAPS - PROPS_MIN}
           onWidth={(px) => put("v", px)}
         />
-        <Properties choice={choice} draft={draft} settings={settings} schema={schema} total={fit.length} />
+        <Properties choice={choice} draft={draft} settings={common} schema={schema} total={fit.length} />
       </div>
     </section>
   );

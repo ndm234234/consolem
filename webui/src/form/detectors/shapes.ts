@@ -4,7 +4,7 @@ import type { useT } from "../../core/i18n/I18n";
 import type { Point } from "../frame/geometry";
 import type { Settings, Values } from "./family";
 import type { Draw, Shape } from "./useFrame";
-import { zoneModeOf } from "./zoneMode";
+import { zoneModeOf, type ZoneMode } from "./zoneMode";
 import {
   areasOf,
   frontAfter,
@@ -109,9 +109,11 @@ export function detectorShapes(s: Settings, t: T): Drawn {
   return join(...all);
 }
 
-function zoneShapes(s: Settings, t: T): Drawn {
+/** Зона вида без своих фигур в мастере: одна, прямоугольник или полигон (wizardModeOf). */
+export const wizardZoneShapes = (s: Settings, t: T, mode: ZoneMode): Drawn => zoneShapes(s, t, mode);
+
+function zoneShapes(s: Settings, t: T, mode: ZoneMode | null = zoneModeOf(s)): Drawn {
   const { values, family, has, set } = s;
-  const mode = zoneModeOf(s);
   const areas = areasOf(values, mode);
   const line = family === "linecross";
   const save = (next: readonly Area[]) => {
@@ -155,7 +157,7 @@ function zoneShapes(s: Settings, t: T): Drawn {
   const draw = (type: Area["type"], shape?: "rect" | "poly"): Draw => ({
     key: shape ? `${type}:${shape}` : type,
     tool: shape === "rect" ? "rect" : shape === "poly" ? "poly" : "area",
-    name: t(type === "in" && (mode?.one || mode?.rect) ? "det.draw.area" : `det.draw.${type}`),
+    name: t(type === "in" && mode?.area && (mode.one || mode.rect) ? "det.draw.area" : `det.draw.${type}`),
     color: color(type),
     add: (points) => {
       const rect = shape === "rect" ? ({ rect: true } as const) : {};

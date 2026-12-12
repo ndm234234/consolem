@@ -20,6 +20,8 @@ interface FigureProps {
   selected?: boolean;
   point?: number | null;
   handles?: boolean;
+  /** Без «+» на линии: в мастере линия — два конца, как у редактора старой (noMid) */
+  noMid?: boolean;
 }
 export function Figure(props: FigureProps) {
   const { shape, hatch, index, pale = false, lit = false, selected = false, point = null, handles = false } = props;
@@ -89,7 +91,7 @@ function Sides({ points, index, open }: { points: Points; index: number | undefi
 
 /** Линия: у каждого отрезка — с какой стороны A, с какой B и куда ждут объект. */
 function Line(props: FigureProps) {
-  const { shape, index, pale = false, lit = false, selected = false, point = null, handles = false } = props;
+  const { shape, index, pale = false, lit = false, selected = false, point = null, handles = false, noMid } = props;
   const { points, color, name, open = false } = shape;
   const last = points.at(-1);
   if (!last) return null;
@@ -111,7 +113,7 @@ function Line(props: FigureProps) {
           {name}
         </text>
       )}
-      {handles && chosen && points.length < POINTS_MAX && <Sides points={points} index={index} open />}
+      {handles && chosen && !noMid && points.length < POINTS_MAX && <Sides points={points} index={index} open />}
       {handles && <Handles points={points} index={index} point={point} />}
     </g>
   );
