@@ -1,10 +1,8 @@
 # Safari ближе всего к настоящему на Mac: WebKit на Linux не умеет живое видео.
 # Отдельно от «Проверок React»: машину Mac GitHub даёт не сразу, а остальные проверки её не ждут.
 name: Проверки React в Safari
+# Пока только вручную (Actions → «Проверки React в Safari» → Run workflow): Safari — после переключения на React, решение владельца 2026-12-13.
 on:
-  push:
-    branches: [main]
-    paths: ["webui/**", "api/**", "css/**", "assets/**", "tools/serve_api.mjs", ".github/workflows/safari.yml"]
   workflow_dispatch:
 permissions:
   contents: read
