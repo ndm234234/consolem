@@ -271,8 +271,10 @@ export function ruleParamsOf(schema: FieldSchema, own: unknown): Record<string, 
   );
 }
 
+/** Детектору нужна линия, а её нет: детектор линии и запрещённое направление, как в старой (dcNeedsLine). */
 export const needsLine = ({ values }: Choice, drawn: Drawn | undefined) =>
-  values["detectorKind"] === "linecross" && polylineOf(drawn?.values["zone"]) === null;
+  (values["detectorKind"] === "linecross" || values["analyticsKind"] === "wrongDirection") &&
+  polylineOf(drawn?.values["zone"]) === null;
 
 /** Событие с камерами словами контракта. */
 export const sameEvent = (a: DetectorEvent, b: { event: string; match: object }) =>

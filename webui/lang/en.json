@@ -3997,7 +3997,7 @@
   "det.wz.no.offline": "server offline",
   "det.wz.no.unable": "not able",
   "det.wz.noActions": "no actions",
-  "det.wz.noLine": "{n, plural, one {# line crossing detector needs a line. Without a line, the detector does not trigger.} other {# line crossing detectors need a line. Without a line, the detectors do not trigger.}}",
+  "det.wz.noLine": "{n, plural, one {# detector needs a line. Without a line, the detectors do not trigger.} other {# detectors need a line. Without a line, the detectors do not trigger.}}",
   "det.wz.noLineYet": "no line",
   "det.wz.noRule": "The selected detectors do not raise events for rules. The console will not create a rule.",
   "det.wz.notPicked": "No rule is selected. The console creates the detectors without a rule.",

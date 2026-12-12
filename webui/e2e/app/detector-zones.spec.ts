@@ -125,3 +125,30 @@ test("мастер: запрещённое направление — линия
   };
   await expect.poll(made).toMatchObject({ zone: { shape: "line" }, direction: "ab", extraZones: [{ type: "in" }] });
 });
+
+test("мастер: запрещённое направление без линии — «нет линии», как у детектора линии", async ({ page, openApp }) => {
+  const CAMERA = "30000041-0000-4000-8000-000000000000";
+  await openApp(`#node=${CAMERA}&tab=det`);
+  await page.getByRole("button", { name: "Детектор", exact: true }).click();
+  await page.getByRole("radio", { name: /^Движение в запрещённом направлении VI/ }).check();
+  await page.getByRole("button", { name: "Далее" }).click();
+  const need = page.getByText("Детектору линии нужна линия. Без линии детектор не сработает.");
+  await expect(need).toBeVisible();
+  // Только область — линии всё ещё нет
+  await page.getByRole("button", { name: "Прямоугольник" }).click();
+  await drag(page, [0.1, 0.1], [0.4, 0.4]);
+  await expect(need).toBeVisible();
+  await expect(page.locator(".dc-z-row").first()).toContainText("нет линии");
+  const end = page.getByText("1 детектору нужна линия. Без линии детекторы не сработают.");
+  for (let i = 0; i < 3 && !(await end.isVisible()); i++) await page.getByRole("button", { name: "Далее" }).click();
+  await expect(end).toBeVisible();
+  // Назад к зонам: линия снимает предупреждение
+  await page
+    .getByRole("button", { name: /Настройка/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Линия", exact: true }).click();
+  await drag(page, [0.3, 0.6], [0.7, 0.6]);
+  await expect(need).toBeHidden();
+  await expect(page.locator(".dc-z-row").first()).not.toContainText("нет линии");
+});
