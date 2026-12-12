@@ -8,7 +8,7 @@ import { closeArea, context, down, key, move, up } from "../frame/areas";
 import type { Point } from "../frame/geometry";
 import { FrameStage } from "../frame/FrameStage";
 import { LiveVideo } from "../frame/LiveVideo";
-import { Figure, SizeBox, Started } from "./figures";
+import { Figure, SizeBox, Started, Toward } from "./figures";
 import type { Settings } from "./family";
 import { MarkFigures } from "./MarkFigures";
 import type { Size } from "./size";
@@ -139,6 +139,11 @@ export function ZoneFrame(props: Props) {
             noMid={framed}
           />
         ))}
+      {!empty &&
+        shapes.map((s) => {
+          const to = s.toward === undefined ? undefined : shapes.find((x) => x.key === s.toward);
+          return to && <Toward key={`${s.key}>`} from={s} to={to} />;
+        })}
       {marks && !empty && <MarkFigures settings={marks.settings} marks={marks.drawn} handles={!draw && !locked} />}
       {size &&
         (["min", "max"] as const).map((part) => (

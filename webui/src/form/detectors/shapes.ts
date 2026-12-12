@@ -269,6 +269,8 @@ export function subShapes(sub: Sub, index: number, t: T, rules: SubRules): Drawn
         look: kind === "mask" ? "mask" : "sub",
         name: second ? `1 · ${name}` : name,
         row: t("det.zone.area", { n: 1 }),
+        // Стрелки к области 2: без поля — «Из 1 в 2», как в старой
+        ...(kind === "a2a" && { toward: `${id}/2`, direction: values["direction"] ?? "ab" }),
         set: (points) => set("zone", { ...zoneMeta(values["zone"]), shape: "polygon", points }),
         // Первую область «Множества объектов» можно убрать, если есть другие: её место занимает следующая
         ...(more.length > 0 && { remove: () => dropFirst(sub) }),

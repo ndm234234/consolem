@@ -220,3 +220,28 @@ export function SizeBox({ part, size, at, label }: SizeBoxProps) {
     </>
   );
 }
+
+/** Переход между областями: пунктир от центра области 1 к центру области 2 и наконечники по направлению; мышь не ловит
+ * (старая dwA2aSvg). */
+export function Toward({ from, to }: { from: Shape; to: Shape }) {
+  const mid = (points: Points): XY => [
+    (points.reduce((m, p) => m + p[0], 0) / (points.length || 1)) * WIDTH,
+    (points.reduce((m, p) => m + p[1], 0) / (points.length || 1)) * HEIGHT,
+  ];
+  const [a, b] = [mid(from.points), mid(to.points)];
+  const head = (p: XY, q: XY) => {
+    const length = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const [ux, uy] = [(q[0] - p[0]) / length, (q[1] - p[1]) / length];
+    const at = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+    return `M${at(q[0] - ux * 3 - uy * 2, q[1] - uy * 3 + ux * 2)} L${at(q[0], q[1])} L${at(q[0] - ux * 3 + uy * 2, q[1] - uy * 3 - ux * 2)}`;
+  };
+  const way = from.direction;
+  const line = { stroke: from.color, strokeWidth: 0.9, fill: "none" } as const;
+  return (
+    <g className="dw-a2a" pointerEvents="none">
+      <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} {...line} strokeDasharray="1.5 1" />
+      {way !== "ba" && <path d={head(a, b)} {...line} />}
+      {way !== "ab" && <path d={head(b, a)} {...line} />}
+    </g>
+  );
+}
