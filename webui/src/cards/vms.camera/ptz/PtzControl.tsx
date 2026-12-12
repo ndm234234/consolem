@@ -1,3 +1,4 @@
+import { behindNat } from "../../../form/frame/nat";
 import { useState } from "react";
 import { useIntl } from "react-intl";
 import { createAction } from "../../../core/api/action";
@@ -38,7 +39,8 @@ export function PtzControl({ unit, hasTours, tab, onTab }: Props) {
   const player = useTabPlayer(unit.uid);
   const [speed, setSpeed] = useSpeed();
   const [tour, setTour] = useKept<TourEdit | null>(`ptz.tour.${unit.uid}`, null);
-  const off = unit.status?.link === "offline";
+  const nat = behindNat(unit);
+  const off = unit.status?.link === "offline" || nat;
   return (
     <div className="cv-cq">
       <div className={tour ? "cv cv-has-ptz cv-editing" : "cv cv-has-ptz"}>
@@ -46,7 +48,7 @@ export function PtzControl({ unit, hasTours, tab, onTab }: Props) {
           <div className="ch cv-h">
             <span>{t("cam.ptz.control")}</span>
             <UnitBadge unit={unit} />
-            <TestButton unit={unit} off={off} />
+            <TestButton unit={unit} off={unit.status?.link === "offline"} />
           </div>
           <div className="cb">
             <LiveFrame unit={unit} player={player}>
@@ -60,14 +62,14 @@ export function PtzControl({ unit, hasTours, tab, onTab }: Props) {
               <TourEditor key={tour.start.id} unit={unit} edit={tour} onEdit={setTour} />
             ) : (
               <>
-                <TurnPanel mover={mover} speed={speed} off={off} onSpeed={setSpeed} />
+                <TurnPanel mover={mover} speed={speed} off={off} nat={nat} onSpeed={setSpeed} />
                 <section className="cv-sec cv-pre">
                   <SideTabs unit={unit} hasTours={hasTours} tab={tab} onTab={onTab} />
                   <div className="cv-tab-body">
                     {tab === "tours" ? (
                       <TourList unit={unit} onOpen={(start) => setTour({ start, tour: start })} />
                     ) : (
-                      <Presets unit={unit} off={off} />
+                      <Presets unit={unit} off={off} nat={nat} />
                     )}
                   </div>
                 </section>
@@ -110,9 +112,10 @@ interface TurnProps {
   mover: Mover;
   speed: number;
   off: boolean;
+  nat: boolean;
   onSpeed: (speed: number) => void;
 }
-function TurnPanel({ mover, speed, off, onSpeed }: TurnProps) {
+function TurnPanel({ mover, speed, off, nat, onSpeed }: TurnProps) {
   const t = useT();
   const [folded, setFolded] = useKept("ptz.folded", false);
   return (
@@ -153,7 +156,7 @@ function TurnPanel({ mover, speed, off, onSpeed }: TurnProps) {
             />
             <output>{speed}</output>
           </label>
-          {off && <p className="sub cv-ptz-off">{t("cam.ptz.offlineText")}</p>}
+          {off && <p className="sub cv-ptz-off">{t(nat ? "cam.ptz.nat" : "cam.ptz.offlineText")}</p>}
         </div>
       </div>
     </section>

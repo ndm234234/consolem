@@ -4,6 +4,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { MAX_RETRIES, type Refusal } from "../../core/video/live";
 import { isPlaying, type Piece, type Player } from "../../core/video/player";
+import { behindNat } from "./nat";
 import { useTime } from "./time";
 
 /** Что с видео словами. Подпись на кадре (note) ещё говорит о тестовой картинке стенда, строка состояния — нет. */
@@ -24,6 +25,7 @@ export function useLiveWords(unit: Pick<Unit, "status">, player: Player, note = 
   const refusalWords = (why: Refusal) => {
     if (why.code === "problem") return problemText(why.error);
     if (why.code === "gateway") return t("view.refused.gateway", { words: why.words });
+    if (why.code === "otherCluster" && behindNat(unit)) return t("view.refused.nat");
     return t(`view.refused.${why.code}`);
   };
   const words = () => {

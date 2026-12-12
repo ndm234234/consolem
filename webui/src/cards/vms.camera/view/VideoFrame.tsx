@@ -1,3 +1,4 @@
+import { behindNat } from "../../../form/frame/nat";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { moveUnitLive } from "../../../core/api/gen/contract";
@@ -105,7 +106,8 @@ function Turn({ unit }: { unit: Unit }) {
   const mover = useMove(unit.uid);
   const [speed] = useSpeed();
   const { ptz, ptzEnabled } = unit.properties;
-  const turns = ptz === true && ptzEnabled !== false && unit.status?.link !== "offline" && can("putUnitPtz");
+  const turns =
+    ptz === true && ptzEnabled !== false && unit.status?.link !== "offline" && !behindNat(unit) && can("putUnitPtz");
   return turns && <PtzOverlay mover={mover} speed={speed / 10} />;
 }
 

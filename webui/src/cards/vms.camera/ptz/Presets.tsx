@@ -32,7 +32,7 @@ function useSave(uid: string) {
 }
 
 /** Пресеты камеры: записываются сразу, без плана. */
-export function Presets({ unit, off }: { unit: Unit; off: boolean }) {
+export function Presets({ unit, off, nat }: { unit: Unit; off: boolean; nat: boolean }) {
   const t = useT();
   const save = useSave(unit.uid);
   const { can } = useSystem();
@@ -53,10 +53,11 @@ export function Presets({ unit, off }: { unit: Unit; off: boolean }) {
   };
   return (
     <>
+      {nat && <p className="sub cv-nat">{t("cam.ptz.natPresets")}</p>}
       {presets.length ? (
         <ul className="cv-pl">
           {presets.map((p) => (
-            <PresetRow key={p.n} unit={unit} preset={p} off={off} />
+            <PresetRow key={p.n} unit={unit} preset={p} off={off} nat={nat} />
           ))}
         </ul>
       ) : (
@@ -91,7 +92,7 @@ export function Presets({ unit, off }: { unit: Unit; off: boolean }) {
   );
 }
 
-function PresetRow({ unit, preset, off }: { unit: Unit; preset: Preset; off: boolean }) {
+function PresetRow({ unit, preset, off, nat }: { unit: Unit; preset: Preset; off: boolean; nat: boolean }) {
   const t = useT();
   const { can } = useSystem();
   const save = useSave(unit.uid);
@@ -147,7 +148,7 @@ function PresetRow({ unit, preset, off }: { unit: Unit; preset: Preset; off: boo
           className="btn-icon"
           disabled={off}
           aria-label={t("cam.ptz.write", { n })}
-          title={t("cam.ptz.writeHint")}
+          title={t(nat ? "cam.ptz.natWrite" : "cam.ptz.writeHint")}
           onClick={() => {
             // Положения нет — терять нечего
             if (savedOnDevice === false) void write();
