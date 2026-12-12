@@ -21,6 +21,7 @@ import { changeOf, getsAny, missedBy, type Choice, type Group } from "./copy";
 import { CopyDetectors } from "./CopyDetectors";
 import { useCopyGroups } from "./useCopyGroups";
 import { useCopySteps } from "./useCopySteps";
+import { useAskedFree, useQueueFree } from "../../../form/useQueueFree";
 
 const NONE: readonly Group[] = [];
 /** Кнопка в шапке камеры. groups — что отмечено сразу. */
@@ -28,11 +29,14 @@ export function CopyButton({ unit, groups = NONE }: { unit: Unit; groups?: reado
   const t = useT();
   const { can } = useSystem();
   const [open, setOpen] = useState(false);
-  const { asked, done } = useCardRequest(unit.uid, "copy");
+  const { asked: wanted, done } = useCardRequest(unit.uid, "copy");
+  // Идёт операция — окно не открывается, как в старой (openCopyDialog)
+  const free = useQueueFree();
+  const asked = useAskedFree(wanted, done);
   if (!can("createOperation") || !can("listUnits")) return null;
   return (
     <>
-      <Button small title={t("copy.hint")} onClick={() => setOpen(true)}>
+      <Button small title={t("copy.hint")} onClick={() => free() && setOpen(true)}>
         {t("copy.open")}…
       </Button>
       {(open || asked) && (

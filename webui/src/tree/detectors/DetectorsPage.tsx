@@ -10,7 +10,7 @@ import { useProblemText } from "../../core/i18n/useProblemText";
 import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Facets, fits, type Facet, type Filter } from "../../form/Facets";
-import { hasWork, openDetectorWizard, useWizard } from "../../form/detectors/wizard/draft";
+import { hasWork, useOpenDetectorWizard, useWizard } from "../../form/detectors/wizard/draft";
 import { useNames } from "../../form/RefField";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -40,6 +40,7 @@ function AddToServer({ uid }: { uid: string }) {
 /** Срез «Детекторы»: детекторы открытого домена, сервера или папки. */
 export function DetectorsPage({ scope }: { scope: Scope }) {
   const t = useT();
+  const openDetectorWizard = useOpenDetectorWizard();
   const system = useSystem();
   const problemText = useProblemText();
   const { rows, error, retry } = useDetectors(scope);

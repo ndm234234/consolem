@@ -59,6 +59,9 @@ export function tally(job: Job): Record<RowState, number> {
 export const isDone = (job: Job) =>
   job.operation.state === "done" && !job.rows.some((r) => r.own && ["wait", "run"].includes(rowState(job, r)));
 
+/** Идёт операция: вторую консоль не начинает (старая — js/queue.js, startQueue). */
+export const isRunning = (job: Job | null) => job !== null && !isDone(job);
+
 const NOBODY: ReadonlySet<string> = new Set();
 /** Объекты, которые сейчас меняет операция. */
 export const busyOf = (job: Job | null): ReadonlySet<string> =>

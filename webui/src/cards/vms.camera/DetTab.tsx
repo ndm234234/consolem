@@ -11,7 +11,7 @@ import { useKeptQuery } from "../../core/kept";
 import { canDelete } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
-import { openDetectorWizard } from "../../form/detectors/wizard/draft";
+import { useOpenDetectorWizard } from "../../form/detectors/wizard/draft";
 import { takesDetectors } from "../../form/detectors/wizard/usePlan";
 import { EditSections } from "../../form/EditSections";
 import { type FieldSchema } from "../../form/schema";
@@ -35,6 +35,7 @@ import { useDetectorType, useZoneText } from "./useDetectorWords";
 /** Вкладка «Детекторы»: список и встроенный детектор движения. */
 export function DetTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const t = useT();
+  const openDetectorWizard = useOpenDetectorWizard();
   const system = useSystem();
   const detectors = useCameraParts(unit.uid)?.detectors;
   const driver = useCameraSections(unit, schema, "det");

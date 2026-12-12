@@ -13,6 +13,7 @@ import { toast } from "../../ui/toasts";
 import { allStepsOf, groupBy, opsOf, planOf, stepsOf, type Change, type Skip, type World } from "./plan";
 import { reportRows, useBulkRun, useCheck } from "./useBulkRun";
 import { useStepText } from "./useStepText";
+import { useQueueFree } from "../../form/useQueueFree";
 
 interface Props {
   units: readonly Unit[];
@@ -29,6 +30,7 @@ export function BulkPlanDialog({ units, change, world, onClose, onDone }: Props)
   const problemText = useProblemText();
   const check = useCheck();
   const run = useBulkRun();
+  const free = useQueueFree();
   const stepText = useStepText(units, change);
   const reasonText = ({ reason, text }: Skip) => text ?? t(`bulk.skip.${reason}`);
   const [busy, setBusy] = useState(false);
@@ -53,7 +55,8 @@ export function BulkPlanDialog({ units, change, world, onClose, onDone }: Props)
     secs: Math.max(1, Math.round(ops * 0.25)),
   });
   const apply = async () => {
-    if (!plan) return;
+    // Пока смотрели план, началась другая операция — отказ очереди, как в старой (startQueue)
+    if (!plan || !free("queue.busy")) return;
     setBusy(true);
     const end = await run(
       plan,

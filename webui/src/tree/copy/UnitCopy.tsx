@@ -22,6 +22,7 @@ import { NO_CHANGE, type Change } from "../bulk/plan";
 import { useWorld } from "../bulk/useSelected";
 import { useOwners } from "./useOwners";
 import { useGroups, type Group } from "./useGroups";
+import { useAskedFree, useQueueFree } from "../../form/useQueueFree";
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -30,7 +31,10 @@ export function UnitCopyButton({ unit }: { unit: Unit }) {
   const t = useT();
   const { can } = useSystem();
   const [open, setOpen] = useState(false);
-  const { asked, done } = useCardRequest(unit.uid, "copy");
+  const { asked: wanted, done } = useCardRequest(unit.uid, "copy");
+  // Идёт операция — окно не открывается, как в старой (openCopyDialog)
+  const free = useQueueFree();
+  const asked = useAskedFree(wanted, done);
   const all = useQuery({ ...unitsQuery({ kind: unit.kind }), enabled: open || asked }).data;
   if (!can("createOperation") || !can("listUnits")) return null;
   const close = () => {
@@ -40,7 +44,7 @@ export function UnitCopyButton({ unit }: { unit: Unit }) {
   const others = all?.filter((u) => u.uid !== unit.uid);
   return (
     <>
-      <Button small title={t("copyUnit.hint")} busy={open && !all} onClick={() => setOpen(true)}>
+      <Button small title={t("copyUnit.hint")} busy={open && !all} onClick={() => free() && setOpen(true)}>
         {t("copy.open")}…
       </Button>
       {(open || asked) &&

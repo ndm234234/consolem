@@ -26,7 +26,7 @@ import { homeServer, placeFor } from "../form/add/entries";
 import { openAddWizard } from "../form/add/store";
 import { canAddUnder } from "../form/AddDialog";
 import { keepAll, showsAll } from "../form/allParams";
-import { openDetectorWizard } from "../form/detectors/wizard/draft";
+import { useOpenDetectorWizard } from "../form/detectors/wizard/draft";
 import { takesDetectors } from "../form/detectors/wizard/usePlan";
 import { asFields, entries } from "../form/schema";
 import { serverDetectors, serviceKinds } from "../form/service/kinds";
@@ -97,6 +97,7 @@ export function useCollapseItem() {
 /** Меню объекта: правый щелчок, «⋮» строки и «Ещё» карточки. */
 export function useUnitMenu() {
   const t = useT();
+  const openDetectorWizard = useOpenDetectorWizard();
   const client = useQueryClient();
   const system = useSystem();
   const problemText = useProblemText();

@@ -12,6 +12,7 @@ import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
 import type { CopyStep } from "./useCopySteps";
+import { useQueueFree } from "../../../form/useQueueFree";
 
 /** Что изменится у одного объекта. */
 export interface CopyRow {
@@ -33,6 +34,7 @@ interface Props {
 export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
   const t = useT();
   const job = useJob();
+  const free = useQueueFree();
   const system = useSystem();
   const problemText = useProblemText();
   const [busy, setBusy] = useState(false);
@@ -47,6 +49,8 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
   const ops = [...steps.values()].reduce((sum, list) => sum + list.length, 0);
 
   const apply = async () => {
+    // Пока смотрели план, началась другая операция — отказ очереди, как в старой (startQueue)
+    if (!free("queue.busy")) return;
     setBusy(true);
     let item = 0;
     const report = rows.flatMap(({ to, items: own, gets }): JobRow[] =>

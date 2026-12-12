@@ -5,7 +5,7 @@ import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
 import { nodePlace } from "../core/nav/usualTab";
 import { groupPlace } from "../core/units/group";
-import { openDetectorWizard } from "../form/detectors/wizard/draft";
+import { useOpenDetectorWizard } from "../form/detectors/wizard/draft";
 import { archiveKinds, openNewArchive } from "../form/storage/newArchive/openNewArchive";
 import type { MenuEntry } from "../ui/Menu";
 import { chooseKind, useKindChoice } from "./detectors/kindChoice";
@@ -23,6 +23,7 @@ const plus = { icon: "plus" } as const;
 /** Меню группы дерева: «Нераспределённые серверы», «Сетевые хранилища», вид детекторов. */
 export function useGroupMenu() {
   const t = useT();
+  const openDetectorWizard = useOpenDetectorWizard();
   const system = useSystem();
   const client = useQueryClient();
   const links = useLinkItems();

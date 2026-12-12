@@ -7,7 +7,7 @@ import { useProblemText } from "../core/i18n/useProblemText";
 import { hasAbility, isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
-import { openDetectorWizard } from "../form/detectors/wizard/draft";
+import { useOpenDetectorWizard } from "../form/detectors/wizard/draft";
 import type { IconName } from "../ui/Icon";
 import type { MenuEntry } from "../ui/Menu";
 import { toast } from "../ui/toasts";
@@ -22,6 +22,7 @@ const PLUS: IconName = "plus";
 /** Меню пустого места дерева: что здесь создают. */
 export function useEmptyMenu(slice: string): MenuEntry[] {
   const t = useT();
+  const openDetectorWizard = useOpenDetectorWizard();
   const client = useQueryClient();
   const system = useSystem();
   const problemText = useProblemText();

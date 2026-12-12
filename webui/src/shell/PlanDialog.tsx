@@ -34,6 +34,7 @@ import { Confirm } from "../ui/Confirm";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/toasts";
+import { useQueueFree } from "../form/useQueueFree";
 import { cardFor, planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
 import { PlanTable } from "./PlanTable";
@@ -48,6 +49,7 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
   const job = useJob();
+  const free = useQueueFree();
   const linesOf = usePlanLines();
   const fieldName = useFieldName();
   const errorText = useFieldError();
@@ -201,6 +203,8 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
       toast(t("note.busy"));
       return;
     }
+    // Идёт другая операция — вторую консоль не начинает, как старая (cardPlanBlock, draftApplyAll)
+    if (!free()) return;
     setBusy(true);
     if (await send({ units: sent, steps })) return;
     // Объект изменился, пока смотрели план: показать план заново

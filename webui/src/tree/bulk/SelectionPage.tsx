@@ -17,6 +17,7 @@ import { SoloCard } from "./SoloCard";
 import { ArchiveTab, DetectorTab, VideoTab } from "./Tabs";
 import { useMore } from "./useMore";
 import { useSelected, useWorld } from "./useSelected";
+import { useAskedFree, useQueueFree } from "../../form/useQueueFree";
 
 const CAMERA_TABS = ["gen", "video", "arch", "det"] as const;
 
@@ -29,7 +30,12 @@ export function SelectionPage({ fullScreen }: { fullScreen: ReactNode }) {
   const { units, items, targets, offline, servers, error } = selected;
   const world = useWorld(offline);
   const { change, tab, ask } = useBulk((s) => s);
-  const [plan, setPlan] = useState<Change | null>(null);
+  const [plan, setShown] = useState<Change | null>(null);
+  // Идёт операция — плана нет, как в старой (bulkBusyGuard)
+  const free = useQueueFree();
+  const setPlan = (next: Change | null) => {
+    if (next === null || free()) setShown(next);
+  };
   const [focus, setFocus] = useState(false);
   const more = useMore(selected, world, {
     plan: setPlan,
@@ -39,12 +45,13 @@ export function SelectionPage({ fullScreen }: { fullScreen: ReactNode }) {
     },
   });
   const ready = ask !== null && units.length > 0;
-  // Просьба из меню дерева: план открыт, пока она не выполнена
-  const shownPlan = ready && ask !== "csv" ? { ...NO_CHANGE, values: { enabled: ask === "on" } } : plan;
   const closePlan = () => {
     bulk.setState({ ask: null });
     setPlan(null);
   };
+  // Просьба из меню дерева: план открыт, пока она не выполнена
+  const asked = useAskedFree(ready && ask !== "csv", closePlan);
+  const shownPlan = asked ? { ...NO_CHANGE, values: { enabled: ask === "on" } } : plan;
   const csv = useEffectEvent(() => {
     bulk.setState({ ask: null });
     more.save();

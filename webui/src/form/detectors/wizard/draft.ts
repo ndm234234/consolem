@@ -5,6 +5,7 @@ import type { Values } from "../family";
 import type { Picked } from "./facets";
 import { isAlarm, type GroupId } from "./groups";
 import type { Choice } from "./plan";
+import { useQueueFree } from "../../useQueueFree";
 
 export const STEPS = ["what", "cams", "setup", "rule", "end"] as const;
 export type StepId = (typeof STEPS)[number];
@@ -122,6 +123,13 @@ export function openDetectorWizard(camera: CameraRef | null) {
   if (!draft || !hasWork(draft)) startWizard(camera);
   else if (!camera || draft.camera?.uid === camera.uid) wizard.setState({ open: true });
   else wizard.setState({ asked: camera });
+}
+/** Открыть мастер; идёт групповая операция — отказ, как в старой (dcFresh, dcResume). */
+export function useOpenDetectorWizard() {
+  const free = useQueueFree();
+  return (camera: CameraRef | null) => {
+    if (free()) openDetectorWizard(camera);
+  };
 }
 export function closeWizard() {
   wizard.setState(({ draft }) => ({ open: false, flash: true, draft: draft && hasWork(draft) ? draft : null }));
