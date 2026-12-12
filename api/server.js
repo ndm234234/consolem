@@ -629,7 +629,8 @@
     const WARM_READS = new Set(["listUnits", "getUnit", "getTreeChildren", "getTreePaths"]);
     // Частичный ответ стенда (POST /test/partial, с 0.65.0): пока список не пустой, ответы 200 этих чтений несут unavailable
     let partialGone = [];
-    const PARTIAL_READS = new Set(["listUnits", "getTreeChildren", "getTreePaths"]);
+    // С 0.81.0 — и журнал (запрос ngp 172612Z); у выгрузки — заголовок X-Unavailable
+    const PARTIAL_READS = new Set(["listUnits", "getTreeChildren", "getTreePaths", "listJournal"]);
     // Момент загрузки набора: то, что сервер считает от «сейчас» сам (самый старый файл журнала сервера), считается от него —
     // данные не меняются между двумя одинаковыми чтениями, хотя часы идут
     let loadedAt = 0;
@@ -7231,6 +7232,8 @@
         reqIp = null;
       }
       if (!route.test && res.status === 200 && partialGone.length && PARTIAL_READS.has(operationId) && res.body) res.body = Object.assign({}, res.body, { unavailable: clone(partialGone) });
+      if (!route.test && res.status === 200 && partialGone.length && operationId === "exportJournal")
+        res.headers = Object.assign({}, res.headers, { "X-Unavailable": partialGone.map((x) => `${x.what}:${x.id}`).join(", ") });
       const out = { status: res.status, body: res.body === undefined ? null : res.body, headers: res.headers || {} };
       if (key && res.status < 300) answered.set(key, { at: now(), res: clone(out), body: clone(body) });
       return out;

@@ -58,6 +58,31 @@
     assert.eq(bad.length, 0, `записи без автора: ${bad.slice(0, 3).map((e) => e.id).join(", ")}`);
   }, { needs: ["listJournal"] });
 
+  // С 0.81.0 (запрос ngp 172612Z): журнал собран из истории серверов, часть не ответила — 200 с unavailable, у выгрузки — X-Unavailable
+  test("Журнал: не все серверы ответили — unavailable у GET /journal на каждой странице, X-Unavailable у выгрузки; ответили все — нет", async () => {
+    const env = await makeEnv();
+    const header = (res) => Object.entries(res.headers || {}).find(([k]) => k.toLowerCase() === "x-unavailable")?.[1];
+    const gone = [{ what: "server", id: "srv-x", reason: "Нет связи" }];
+    const exports = (await env.ok("GET", "/reference")).capabilities.operations.includes("exportJournal");
+    assert.eq((await env.ok("GET", "/journal?limit=2")).unavailable, undefined, "без пометки поля нет");
+    assert.status(await env.call("POST", "/test/partial", { unavailable: gone }), 204, null, "пометка включена");
+    const first = await env.ok("GET", "/journal?limit=2");
+    assert.eq(JSON.stringify(first.unavailable), JSON.stringify(gone), "первая страница: что не ответило");
+    assert.ok(first.items.length > 0, "записи, что пришли, есть");
+    if (first.nextCursor) {
+      const next = await env.ok("GET", `/journal?limit=2&cursor=${encodeURIComponent(first.nextCursor)}`);
+      assert.eq(JSON.stringify(next.unavailable), JSON.stringify(gone), "следующая страница — тоже");
+    }
+    if (exports) {
+      const file = await env.call("GET", "/journal/export?limit=5");
+      assert.status(file, 200);
+      assert.eq(header(file), "server:srv-x", "выгрузка: X-Unavailable — what:id");
+    }
+    assert.status(await env.call("POST", "/test/partial", { unavailable: [] }), 204, null, "пометка снята");
+    assert.eq((await env.ok("GET", "/journal?limit=2")).unavailable, undefined, "снова без пометки");
+    if (exports) assert.eq(header(await env.call("GET", "/journal/export?limit=5")), undefined, "выгрузка без заголовка");
+  }, { needs: ["listJournal", "testPartial"] });
+
   test("Журнал: автор — поле actor, отбор actor и actorNot", async () => {
     const env = await makeEnv();
     const all = await env.list("/journal?limit=1000");
