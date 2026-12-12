@@ -40,7 +40,7 @@ export function useCsv() {
     ];
   };
   const collect = async () => {
-    const { events, more } = await readEvents(p, limits.pageMax);
+    const { events, more, part } = await readEvents(p, limits.pageMax);
     const ids = [...new Set(events.flatMap((e) => e.deviceId ?? []))];
     const objects = new Map((await unitsByIds(ids, limits.idsMax)).map((u) => [u.uid, u.name]));
     const head = [
@@ -59,14 +59,14 @@ export function useCsv() {
     ];
     const text = csv([head, ...events.map((e) => row(e, objects))], separatorFor(locale));
     const stamp = time.iso(Date.now()).slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
-    return { name: `journal-${stamp}.csv`, text, rows: events.length, more };
+    return { name: `journal-${stamp}.csv`, text, rows: events.length, more, part };
   };
   return useMutation({
     mutationFn: async () =>
       can("exportJournal") ? { ...(await readCsv(p, time.timeZone, locale)), more: false } : collect(),
-    onSuccess: ({ name, text, rows, more }) => {
+    onSuccess: ({ name, text, rows, more, part }) => {
       saveCsv(name, text);
-      toast(t(more ? "log.csvCut" : "log.csvDone", { n: rows, f: name }));
+      toast(t(more ? "log.csvCut" : part ? "log.csvPart" : "log.csvDone", { n: rows, f: name }));
     },
     onError: (e) => {
       toast(problem(e));

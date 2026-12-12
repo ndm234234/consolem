@@ -4,6 +4,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
+import { SourcesNote } from "../../form/SourcesNote";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { Chips } from "./Chips";
@@ -96,6 +97,7 @@ function Events() {
         </div>
       </div>
       <Summary />
+      <SourcesNote gone={page.data.unavailable} text="log.unavailable" />
       <div className="pj-body">
         <div className="pj-main">
           <div className="pj-listbox">

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.80.0
+ * OpenAPI spec version: 0.81.0
  */
 import type {
   Access,
@@ -4642,7 +4642,7 @@ export const getTestPartialUrl = () => {
 }
 
 /**
- * Только тестовый стенд (с 0.65.0, запрос w2c 110522Z). Пока список не пустой, ответы 200 на GET /units (и поиск q, и ids), GET /tree/children и GET /tree/paths несут unavailable — этот список, как бэкенд, у которого часть источников не ответила. Стенд объекты не прячет: items и total те же, что без пометки. GET /units/{uid} пометку не несёт. Пустой список и POST /test/reset — пометки нет. Без ключа служебных операций — 404 TEST_SUPPORT_OFF
+ * Только тестовый стенд (с 0.65.0, запрос w2c 110522Z). Пока список не пустой, ответы 200 на GET /units (и поиск q, и ids), GET /tree/children, GET /tree/paths и (с 0.81.0) GET /journal несут unavailable, а GET /journal/export — заголовок X-Unavailable — этот список, как бэкенд, у которого часть источников не ответила. Стенд объекты не прячет: items и total те же, что без пометки. GET /units/{uid} пометку не несёт. Пустой список и POST /test/reset — пометки нет. Без ключа служебных операций — 404 TEST_SUPPORT_OFF
  * @summary Стенд: частичный ответ списка объектов и дерева
  */
 export const testPartial = async (testPartialRequest: TestPartialRequest, options?: Parameters<typeof send>[1]): Promise<void> => {

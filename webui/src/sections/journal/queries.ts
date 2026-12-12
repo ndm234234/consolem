@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { listJournal, listJournalFacets, listJournalKinds, listUnits } from "../../core/api/gen/contract";
-import type { JournalEvent, ListJournalParams, Unit } from "../../core/api/gen/contract.schemas";
+import type { JournalEvent, ListJournalParams, SourceUnavailable, Unit } from "../../core/api/gen/contract.schemas";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -29,6 +29,8 @@ export interface EventPage {
   prev: string | null;
   offset: number;
   withheld: number;
+  /** Чья история не прочитана: сервер без связи */
+  unavailable: SourceUnavailable[];
   /** Сколько шёл запрос */
   ms: number;
 }
@@ -71,6 +73,7 @@ async function readPage(
     prev: page.prevCursor ?? null,
     offset: page.offset ?? start,
     withheld: page.withheldCount ?? 0,
+    unavailable: page.unavailable ?? [],
     ms: Math.round(performance.now() - started),
   };
 }

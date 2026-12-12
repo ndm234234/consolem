@@ -121,3 +121,23 @@ test("операции: шаг команды вида назван именем
   await expect(page.locator("main tbody tr").first()).toContainText(label);
   await expect(page.locator("main tbody tr").first()).not.toContainText("удалён");
 });
+
+test("не все серверы ответили: плашка над журналом, тост выгрузки", async ({ page, openApp, stand }) => {
+  await openApp("#log");
+  await expect(page.locator(rows).first()).toBeVisible();
+  const note = page.getByRole("status").filter({ hasText: "Не все серверы ответили" });
+  await expect(note).toHaveCount(0);
+  await fetch(`${stand.url}/test/partial`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ unavailable: [{ what: "server", id: "20000002-0000-4000-8000-000000000000" }] }),
+  });
+  await page.reload();
+  await expect(note).toBeVisible();
+  await note.getByRole("button", { name: "Что не ответило" }).click();
+  await expect(note).toContainText("Сервер «Сервер — Склад»");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Экспорт CSV" }).click();
+  await download;
+  await expect(page.getByText(/в файле могут быть не все события/)).toBeVisible();
+});
