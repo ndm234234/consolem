@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { getDiscovery, startDiscovery, stopDiscovery } from "../../core/api/gen/contract";
-import type { Discovery, DiscoveryStart } from "../../core/api/gen/contract.schemas";
+import type { Discovery, DiscoveryCandidateCategory, DiscoveryStart } from "../../core/api/gen/contract.schemas";
 import { ApiError } from "../../core/api/problem";
 import { useStreamMessages } from "../../core/units/Live";
 import { useAddKept } from "./store";
@@ -32,8 +32,19 @@ function bodyOf({ category, ...rest }: DiscoveryStart): DiscoveryStart {
   return category && category !== "ip" ? { ...rest, category } : rest;
 }
 
-/** Найденное в сети и ход поиска. where — где искать: новое место — новый поиск. */
-export function useDiscovery(domainId: string, where: DiscoveryStart) {
+/** Где идёт поиск, который запустил не этот экран. */
+export interface ForeignSearch {
+  serverId: string;
+  category: DiscoveryCandidateCategory;
+}
+
+/**
+ * Найденное в сети и ход поиска. where — где искать: новое место — новый поиск.
+ * Чужой поиск (другой администратор или вкладка, 409 BUSY на запуск) консоль не останавливает,
+ * а подхватывает и сообщает его место в onForeign, как старая (js/found-filter.js, refreshDeviceSearch).
+ * Останавливает она только по слову человека: «Остановить» или новое место поиска.
+ */
+export function useDiscovery(domainId: string, where: DiscoveryStart, onForeign?: (at: ForeignSearch) => void) {
   const client = useQueryClient();
   const read = useQuery({
     ...discoveryQuery(domainId),
@@ -48,18 +59,20 @@ export function useDiscovery(domainId: string, where: DiscoveryStart) {
   const scope = { id: `discovery ${domainId}` };
   const start = useMutation({
     scope,
-    mutationFn: async () => {
+    /** replace — человек сменил место: идущий поиск остановить. Иначе — подхватить его. */
+    mutationFn: async (replace: boolean): Promise<ForeignSearch | undefined> => {
       try {
         await startDiscovery(domainId, bodyOf(where));
+        return undefined;
       } catch (e) {
         if (!(e instanceof ApiError) || e.problem?.code !== "BUSY") throw e;
-        // Поиск уже идёт. В другом месте — остановить; тот же — подхватить
         const now = await getDiscovery(domainId);
-        const same =
-          (now.serverId ?? undefined) === where.serverId && (now.category ?? "ip") === (where.category ?? "ip");
-        if (same) return;
+        const at: ForeignSearch = { serverId: now.serverId ?? "", category: now.category ?? "ip" };
+        if (at.serverId === (where.serverId ?? "") && at.category === (where.category ?? "ip")) return undefined;
+        if (!replace) return at;
         await stopDiscovery(domainId);
         await startDiscovery(domainId, bodyOf(where));
+        return undefined;
       }
     },
     onSettled: again,
@@ -68,11 +81,18 @@ export function useDiscovery(domainId: string, where: DiscoveryStart) {
   const { serverId, category } = where;
   // Вернулись на вкладку мастера: найденное на месте, снова не ищем
   const [sought, setSought] = useAddKept("net.sought", "");
+  const run = (replace: boolean) => {
+    start.mutate(replace, { onSuccess: (at) => at && onForeign?.(at) });
+  };
+  // Первый запуск — окно открыли: идущий поиск подхватить. Дальше место меняет человек
+  const opened = useRef(false);
   const begin = useEffectEvent(() => {
+    const replace = opened.current;
+    opened.current = true;
     const place = [domainId, serverId, category].join();
     if (category && place === sought && read.data) return;
     setSought(place);
-    start.mutate();
+    run(replace);
   });
   useEffect(() => {
     begin();
@@ -82,7 +102,9 @@ export function useDiscovery(domainId: string, where: DiscoveryStart) {
     busy: start.isPending || read.data?.state === "searching",
     error: start.error ?? read.error,
     dataUpdatedAt: read.dataUpdatedAt,
-    start: () => start.mutate(),
+    start: () => {
+      run(false);
+    },
     stop: () => stop.mutate(),
   };
 }

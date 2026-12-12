@@ -1505,6 +1505,7 @@
   "add.folderAbout": "Where to put the devices that you add later",
   "add.folderDefault": "Default — {name}",
   "add.folderHint": "You can put the device in a folder later. Until then, it is in “No folder”",
+  "add.foreignSearch": "Another search in the domain network is already running. The window shows its server and category.",
   "add.gbt.alone": "There are no other GB/T devices on this server. The next GB/T devices of this server must use the same SIP server and port.",
   "add.gbt.device": "device {x}",
   "add.gbt.diff": "Other GB/T devices of this server have a different SIP server or port. The driver will not start them: {n}",

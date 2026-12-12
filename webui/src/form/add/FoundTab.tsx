@@ -4,6 +4,7 @@ import type { DiscoveryCandidate, DiscoveryCandidateCategory } from "../../core/
 import { useT } from "../../core/i18n/I18n";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
+import { toast } from "../../ui/toasts";
 import { matches as hasWords } from "../../ui/pages";
 import { FindBox } from "./FindBox";
 import { FoundCard } from "./FoundCard";
@@ -24,7 +25,12 @@ export function FoundTab({ facts }: { facts: Facts }) {
   const start = useAdd((s) => s.server);
   const [server, setServer] = useAddKept("net.server", start);
   const [category, setCategory] = useAddKept<DiscoveryCandidateCategory>("net.category", "ip");
-  const search = useDiscovery(facts.domainId, { ...(server && { serverId: server }), category });
+  // Идёт чужой поиск: окно показывает его сервер и категорию, как старая
+  const search = useDiscovery(facts.domainId, { ...(server && { serverId: server }), category }, (at) => {
+    setServer(facts.servers.some((s) => s.uid === at.serverId) ? at.serverId : "");
+    setCategory(at.category);
+    toast(t("add.foreignSearch"));
+  });
   const candidates = search.data?.candidates ?? [];
   const { rows, deviceOf, put, isFree } = useFound(facts, candidates, server, true);
 
