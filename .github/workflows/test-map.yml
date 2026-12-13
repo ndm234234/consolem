@@ -1,0 +1,43 @@
+# Карта тестов: функция исходника React → тесты, которые её выполнили (docs/tests-reorg.md, 4.2; webui/tools/test-map.mjs).
+# Ночью и вручную: new-chromium с покрытием, карта — артефакт test-map (e2e/map.json). Основной цикл её не ждёт.
+# Локально карту строит pnpm e2e:map (~7 мин); выбор тестов по правке — pnpm e2e:changed.
+name: Карта тестов
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-map
+  cancel-in-progress: false
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container: mcr.microsoft.com/playwright:v1.65.2-noble
+    env:
+      HOME: /root
+    defaults:
+      run:
+        working-directory: webui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: webui/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: webui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        env:
+          HUSKY: 0
+      # Упавшие тесты в карту не идут; итог прогона — в журнале, карта выкладывается всё равно
+      - run: pnpm e2e:map || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-map
+          path: webui/e2e/map.json
+          retention-days: 14

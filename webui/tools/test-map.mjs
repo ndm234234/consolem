@@ -212,7 +212,7 @@ const IGNORE_LINE = /^\s*($|\/\/|\/\*|\*|import\b|export (type|interface)\b|}\s*
 /** Что запускать по каждому изменённому файлу (таблица путей 4.2). */
 function select({ files: changed, from }, byFiles) {
   const map = readMap();
-  const plan = { allNew: false, allOld: false, tests: new Set(), oldSpecs: new Set(), check: false, why: [] };
+  const plan = { allNew: false, allOld: false, tests: new Set(), oldSpecs: new Set(), check: false, src: [], why: [] };
   const all = (f, why, old = true) => {
     plan.allNew = true;
     if (old) plan.allOld = true;
@@ -231,6 +231,7 @@ function select({ files: changed, from }, byFiles) {
       plan.why.push(`${f}: весь pnpm check`);
       continue;
     }
+    if (w && /^src\/.+\.tsx?$/.test(w)) plan.src.push(w);
     if (w && /^src\/.+\.tsx?$/.test(w) && !/\.(test|stories)\.tsx?$/.test(w)) {
       const entry = map.files[w];
       if (!entry || ch.whole) {
@@ -329,7 +330,7 @@ function changed(argv) {
   }
   const plan = fs.existsSync(MAP)
     ? select(changes(base), byFiles)
-    : { allNew: true, allOld: true, tests: new Set(), oldSpecs: new Set(), check: false, why: ["карты нет"] };
+    : { allNew: true, allOld: true, tests: new Set(), oldSpecs: new Set(), check: false, src: [], why: ["карты нет"] };
   for (const w of plan.why) console.log(`  ${w}`);
   // Тест из карты, которого больше нет на этой строке, — не запускаем
   const listed = JSON.parse(
@@ -357,12 +358,14 @@ function changed(argv) {
   );
   console.log(plan.allOld ? "old: весь" : `old: ${plan.oldSpecs.size ? [...plan.oldSpecs].join(" ") : "не нужен"}`);
   if (plan.check) console.log("и весь pnpm check");
+  if (plan.src.length) console.log(`vitest related: ${plan.src.join(" ")}`);
   if (dry) return;
   const run = (args) =>
     spawnSync("pnpm", ["exec", "playwright", "test", ...args], { cwd: webui, stdio: "inherit" }).status ?? 1;
   const sh = (args) => spawnSync("pnpm", args, { cwd: webui, stdio: "inherit" }).status ?? 1;
   if (sh(["exec", "vite", "build", "--mode", "e2e"]) || sh(["build"])) process.exit(1);
-  let code = 0;
+  // Юнит-тесты задетых файлов — первыми: секунды (уровень У1)
+  let code = plan.src.length ? sh(["exec", "vitest", "related", "--run", ...plan.src]) : 0;
   if (plan.allNew) code ||= run(["--project=new-chromium"]);
   else if (tests.length) code ||= run(["--project=new-chromium", ...tests]);
   if (plan.allOld) code ||= run(["--project=old"]);
