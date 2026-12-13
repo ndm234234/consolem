@@ -8,7 +8,7 @@
 2. **Найди данные в контракте.** Свойства вида — `api/fixtures/demo.json` (`kinds[].schema`), запросы — `api/openapi.json`, договорённости профиля — `api/profiles/<имя>.md`. Клиент запросов уже есть: `src/core/api/gen/contract.ts`.
 3. **Напиши экран** из готовых частей (ниже). Старую вёрстку повторяй классами `css/app.css`: новых стилей не нужно.
 4. **Сценарий Playwright** в `e2e/react/<имя>.spec.ts`: открыть, изменить, применить, проверить на сервере (`stand.url`), отказ.
-5. `pnpm format && pnpm check`, затем `pnpm exec vite build --mode e2e && pnpm exec playwright test --project=new-chromium e2e/react/<имя>.spec.ts`.
+5. `pnpm format`, свой сценарий — `pnpm exec vite build --mode e2e && pnpm exec playwright test --project=new-chromium e2e/react/<имя>.spec.ts`, задетое — `pnpm e2e:changed`. Перед push — `python3 tools/check_changed.py --level 2` из корня (`api/TESTS.md`, «Уровни проверок»).
 6. Строки в `COVERAGE.md`: что старое → чем заменено. Чего не перенесли — честно строкой «нет».
 
 ## Готовые части
