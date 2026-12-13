@@ -1,2 +1,24 @@
-# Husky запускает это из корня репозитория; проверяем только файлы webui/
+# Husky запускает это из корня репозитория.
+# Без библиотек React (pnpm install в webui/ не делали) — только предупреждение: коммит не держим.
+if [ ! -d webui/node_modules ]; then
+  echo "pre-commit: нет webui/node_modules — проверки React пропущены. Поставить: cd webui && pnpm install --frozen-lockfile"
+  exit 0
+fi
+
+# Правка контракта, профилей или стилей старой консоли ломает типы API и src/rtl.css React (docs/tests-reorg.md, О6)
+staged=$(git diff --cached --name-only --diff-filter=ACMRD)
+if printf '%s\n' "$staged" | grep -qE '^api/openapi\.json$|^api/profiles/'; then
+  if ! (cd webui && pnpm -s gen:check); then
+    echo "pre-commit: типы API React устарели. Исправить: cd webui && pnpm gen && git add webui/src/core/api/gen"
+    exit 1
+  fi
+fi
+if printf '%s\n' "$staged" | grep -qE '^css/app\.css$|^assets/one-psim/bridge\.css$'; then
+  if ! (cd webui && pnpm -s rtl --check); then
+    echo "pre-commit: webui/src/rtl.css устарел. Исправить: cd webui && pnpm rtl && git add webui/src/rtl.css"
+    exit 1
+  fi
+fi
+
+# Вид кода — только файлы webui/
 cd webui && pnpm exec lint-staged

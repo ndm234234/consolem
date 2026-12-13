@@ -69,6 +69,9 @@ jobs:
         working-directory: webui
     steps:
       - uses: actions/checkout@v7
+        with:
+          # История — для имени виновного коммита в аннотации
+          fetch-depth: 100
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: webui/package.json
@@ -80,6 +83,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
         env:
           HUSKY: 0
+      # Типы API и src/rtl.css ломают правки контракта и стилей старой консоли (О6): аннотация с виновным коммитом и командой исправления.
+      # Сам CI ничего не коммитит
+      - name: Типы API и rtl.css
+        run: |
+          blame() { git log -1 --format='%h %an: %s' -- "$@" 2>/dev/null; }
+          if ! pnpm -s gen:check; then
+            echo "::error title=Типы API React устарели::Последняя правка контракта: $(blame ../api/openapi.json ../api/profiles). Исправить: cd webui && pnpm gen && git add webui/src/core/api/gen"
+            bad=1
+          fi
+          if ! pnpm -s rtl --check; then
+            echo "::error title=webui/src/rtl.css устарел::Последняя правка стилей: $(blame ../css/app.css ../assets/one-psim/bridge.css). Исправить: cd webui && pnpm rtl && git add webui/src/rtl.css"
+            bad=1
+          fi
+          exit ${bad:-0}
       - run: rm -rf node_modules/.cache/eslint && pnpm check
   # Сценарии: только Chromium (Firefox и WebKit — browsers.yml, Safari — safari.yml, docs/tests-reorg.md, раздел 7)
   e2e:
