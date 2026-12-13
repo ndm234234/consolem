@@ -1,0 +1,50 @@
+# Дорожка браузеров: новая консоль в Firefox и WebKit на Linux (docs/tests-reorg.md, раздел 7).
+# Основной цикл («Проверки React») её не ждёт. Упавшие тесты — аннотации и артефакт; коммитов CI не делает.
+# Расхождения переносит в таблицу webui/e2e/BROWSERS.md человек или сессия. Safari на Mac — safari.yml, вручную.
+name: Дорожка браузеров
+on:
+  schedule:
+    # Раз в сутки, ночью по Москве
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: browsers
+  cancel-in-progress: false
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [new-firefox, new-webkit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Браузеры уже в образе. Версия — как у @playwright/test
+    container: mcr.microsoft.com/playwright:v1.65.2-noble
+    env:
+      HOME: /root
+    defaults:
+      run:
+        working-directory: webui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: webui/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: webui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        env:
+          HUSKY: 0
+      - run: pnpm build
+      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test --project=${{ matrix.project }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ${{ matrix.project }}-results
+          path: webui/test-results/
+          retention-days: 14

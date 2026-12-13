@@ -21,6 +21,7 @@
     "gen": "node tools/gen.mjs",
     "gen:check": "node tools/gen.mjs --check",
     "e2e": "pnpm build && vite build --mode e2e && playwright test",
+    "e2e:browsers": "pnpm build && vite build --mode e2e && playwright test --project=new-firefox --project=new-webkit",
     "perf": "vite build --mode e2e && playwright test -c playwright.perf.config.ts",
     "lang": "node tools/lang.mjs",
     "rtl": "node tools/rtl.mjs"

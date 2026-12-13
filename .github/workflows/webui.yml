@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    # Три браузера одним заданием не успевают за 30 минут
+    # Только Chromium: Firefox и WebKit — browsers.yml, Safari — safari.yml (docs/tests-reorg.md, раздел 7)
     strategy:
       fail-fast: false
       matrix:
@@ -44,4 +44,4 @@ jobs:
         if: matrix.part == 1
       - run: pnpm build
         if: matrix.part != 1
-      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test --shard=${{ matrix.part }}/4
+      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test --project=old --project=new-chromium --shard=${{ matrix.part }}/4

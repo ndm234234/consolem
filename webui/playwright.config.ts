@@ -4,6 +4,11 @@ import type { Options } from "./e2e/stand.ts";
 // Один сценарий — два интерфейса (docs/react-plan.md, раздел 5). Сборку нового делает pnpm e2e перед запуском.
 const ci = !!process.env["CI"];
 const view = { viewport: { width: 1440, height: 900 }, locale: "ru-RU" };
+// Firefox и WebKit — дорожка браузеров, не основной цикл (docs/tests-reorg.md, раздел 7): без --project их нет.
+// Их берут pnpm e2e:browsers, browsers.yml, safari.yml (--project) или BROWSERS=1.
+// Воркеры читают конфиг без аргументов командной строки: решение передаём им через окружение.
+if (process.argv.some((a) => a === "--project" || a.startsWith("--project="))) process.env["BROWSERS"] = "1";
+const browsers = !!process.env["BROWSERS"];
 export default defineConfig<Options>({
   testDir: "e2e",
   // Скорость — отдельно: pnpm perf
@@ -22,7 +27,11 @@ export default defineConfig<Options>({
     // Старый интерфейс проверяем только в Chromium
     { name: "old", use: { ...devices["Desktop Chrome"], ...view, ui: "old" }, testIgnore: ["perf/**", "react/**"] },
     { name: "new-chromium", use: { ...devices["Desktop Chrome"], ...view, ui: "new" } },
-    { name: "new-firefox", use: { ...devices["Desktop Firefox"], ...view, ui: "new" } },
-    { name: "new-webkit", use: { ...devices["Desktop Safari"], ...view, ui: "new" } },
+    ...(browsers
+      ? [
+          { name: "new-firefox", use: { ...devices["Desktop Firefox"], ...view, ui: "new" as const } },
+          { name: "new-webkit", use: { ...devices["Desktop Safari"], ...view, ui: "new" as const } },
+        ]
+      : []),
   ],
 });

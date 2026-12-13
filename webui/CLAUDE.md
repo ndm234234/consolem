@@ -13,7 +13,8 @@
 | `pnpm install --frozen-lockfile`                   | ставит библиотеки по lock-файлу                                                         |
 | `pnpm dev`                                         | консоль в браузере со встроенным сервером                                               |
 | `pnpm check`                                       | всё, кроме браузера: вид кода, типы API, словари, TypeScript, ESLint, тесты, обе сборки |
-| `pnpm e2e`                                         | сборка и сценарии Playwright: старый интерфейс и новый в трёх браузерах                 |
+| `pnpm e2e`                                         | сборка и сценарии Playwright в Chromium: старый интерфейс и новый                       |
+| `pnpm e2e:browsers`                                | новый в Firefox и WebKit — дорожка браузеров, не основной цикл (`e2e/BROWSERS.md`)      |
 | `pnpm exec playwright test --project=new-chromium` | сценарии в одном браузере; сначала `pnpm exec vite build --mode e2e` и `pnpm build`     |
 | `pnpm gen`                                         | типы из `api/openapi.json` и `api/profiles/`                                            |
 | `pnpm lang`                                        | проверка словарей и готовность языков                                                   |
@@ -56,7 +57,7 @@ core  ←  ui  ←  tree, form, subsystem  ←  cards, sections, assistant  ← 
 1. Сценарий в `e2e/app/` — по видимому: роли, подписи, запросы к серверу. Внутренних имён кода он не знает.
 2. На `old` сценарий проходит. На `new` — нет: поставь `notYet(info)` (`e2e/stand.ts`), такой сбой Playwright считает ожидаемым.
 3. Напиши React. Сними `notYet`: сценарий проходит на обоих.
-4. `pnpm check` и `pnpm e2e`. Затем коммит `React: …` и отметка в `docs/react-plan.md`.
+4. `pnpm check` и сценарии в Chromium (Firefox и WebKit — дорожка, `e2e/BROWSERS.md`). Затем коммит `React: …` и отметка в `docs/react-plan.md`.
 
 Сценарии только для нового — в `e2e/react/`. Старую консоль (`js/`, `cards/`, `css/`, `index.html`) ради React не меняй; ошибку в ней запиши в раздел 10 плана. Правило заморозки — раздел 6 плана.
 
