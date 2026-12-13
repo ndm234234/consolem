@@ -57,7 +57,7 @@ core  ←  ui  ←  tree, form, subsystem  ←  cards, sections, assistant  ← 
 ## Порядок работы над экраном
 
 1. Сценарий в `e2e/app/` — по видимому: роли, подписи, запросы к серверу. Внутренних имён кода он не знает.
-2. На `old` сценарий проходит. На `new` — нет: поставь `notYet(info)` (`e2e/stand.ts`), такой сбой Playwright считает ожидаемым.
+2. На `old` сценарий проходит. На `new` — нет: поставь `notYet(info)` (`e2e/stand.ts`), такой сбой Playwright считает ожидаемым. Эталон журнала записей пиши на `old` (`JOURNAL=write pnpm exec playwright test --project=old <сценарий>`) и коммить вместе со сценарием: запросы React сверяются с ним (`e2e/journal.ts`, отличия с решением — `e2e/app/__journal__/known.ts`).
 3. Напиши React. Сними `notYet`: сценарий проходит на обоих.
 4. Проверки по уровням (`api/TESTS.md`, «Уровни проверок»): после правки — `pnpm e2e:changed` (тесты по карте и `vitest related`); перед push — `python3 tools/check_changed.py --level 2` из корня (весь `pnpm check` с кэшем и тесты по файлам). Весь `new-chromium` и `old` — CI на каждый push: сессия его не ждёт, локально целиком гоняет только по слову владельца. Firefox и WebKit — дорожка (`e2e/BROWSERS.md`). Затем коммит `React: …` и отметка в `docs/react-plan.md`.
 
