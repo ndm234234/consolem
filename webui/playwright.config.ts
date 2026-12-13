@@ -22,7 +22,7 @@ export default defineConfig<Options>({
   forbidOnly: ci,
   // На GitHub упавшее видно аннотациями: журнал без входа не открыть
   reporter: ci ? [["list"], ["github"]] : "list",
-  use: { trace: "retain-on-failure", actionTimeout: ci ? 15_000 : 5_000 },
+  use: { trace: ci ? "on-first-retry" : "retain-on-failure", actionTimeout: ci ? 15_000 : 5_000 },
   projects: [
     // Старый интерфейс проверяем только в Chromium
     { name: "old", use: { ...devices["Desktop Chrome"], ...view, ui: "old" }, testIgnore: ["perf/**", "react/**"] },

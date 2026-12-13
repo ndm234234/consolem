@@ -9,9 +9,9 @@
   "scripts": {
     "dev": "vite",
     "types": "node node_modules/typescript7/bin/tsc -p tsconfig.json && node node_modules/typescript7/bin/tsc -p tsconfig.node.json",
-    "lint": "eslint . --max-warnings 0",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "lint": "eslint . --max-warnings 0 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
+    "format": "prettier --write --cache .",
+    "format:check": "prettier --check --cache .",
     "test": "vitest run",
     "build": "vite build",
     "storybook": "storybook dev -p 6006",
@@ -28,11 +28,11 @@
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs}": [
-      "prettier --write",
-      "eslint --max-warnings 0 --no-warn-ignored"
+      "prettier --write --cache",
+      "eslint --max-warnings 0 --no-warn-ignored --cache --cache-strategy content --cache-location node_modules/.cache/eslint/"
     ],
     "*.{json,md,html,yaml}": [
-      "prettier --write"
+      "prettier --write --cache"
     ]
   },
   "dependencies": {

@@ -478,6 +478,8 @@
 3. **Кэш ESLint и Prettier локально; `check` в CI отдельным заданием (О4, О5).**
 
    *Качество:* в CI ESLint без кэша, как сейчас. Опыт: изменить тип в одном файле так, чтобы правило ESLint с типами сработало в соседнем. С кэшем — не видно (это известно заранее), в CI — видно. Межфайловые ошибки типов — `tsc`, он целиком.
+
+   **Сделано** (2026-12-13, коммит «Тесты: шаг 3…»). `pnpm lint`, `format`, `format:check` и lint-staged — с `--cache` (ESLint: `--cache-strategy content`, кэш в `node_modules/.cache/eslint/`; Prettier — `node_modules/.cache/prettier/`). В CI `check` — отдельное задание без контейнера, ESLint без кэша; e2e — 3 части вместо 4; трасса в CI — `on-first-retry`. Замер на свободной машине: `pnpm check` 233 с (пустой кэш) → 14 с (повтор), `pnpm lint` повтор — 1 с. Опыт качества: `@deprecated` у `toggleFavorite` (`src/core/favorites.ts`) — `pnpm lint` с кэшем прошёл без ошибок, ESLint без кэша по `src/tree` дал 4 ошибки `no-deprecated` в неизменённых соседних файлах. Как и ожидалось: такая ошибка видна в CI, а не в У2.
 4. **Защита от чужой поломки (О6).** Строки в `webui/.husky/pre-commit` и в скилле `api-contract`, аннотация в CI.
 
    *Качество:* добавляет проверку. Опыт: повторить правку описания в `api/openapi.json` из `6e59a6a7` — хук отказывает и называет `pnpm gen`.

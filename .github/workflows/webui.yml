@@ -59,13 +59,35 @@ jobs:
               - "webui/package.json"
               - "webui/pnpm-lock.yaml"
               - ".github/workflows/webui.yml"
+  # Весь pnpm check — отдельно от сценариев и без контейнера Playwright (docs/tests-reorg.md, О5).
+  # ESLint без кэша: node_modules свежий, кэша нет — ошибку в неизменённом соседнем файле видно здесь (О4)
   check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: webui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: webui/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: webui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        env:
+          HUSKY: 0
+      - run: rm -rf node_modules/.cache/eslint && pnpm check
+  # Сценарии: только Chromium (Firefox и WebKit — browsers.yml, Safari — safari.yml, docs/tests-reorg.md, раздел 7)
+  e2e:
     needs: changes
-    # Только Chromium: Firefox и WebKit — browsers.yml, Safari — safari.yml (docs/tests-reorg.md, раздел 7)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Браузеры уже в образе: их установка на GitHub зависала. Версия — как у @playwright/test
@@ -88,8 +110,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
         env:
           HUSKY: 0
-      - run: pnpm check
-        if: matrix.part == 1
+      # dist/console нужен e2e/react/builds.spec.ts
       - run: pnpm build
-        if: matrix.part != 1
-      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test ${{ needs.changes.outputs.old == 'true' && '--project=old' || '' }} --project=new-chromium --shard=${{ matrix.part }}/4
+      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test ${{ needs.changes.outputs.old == 'true' && '--project=old' || '' }} --project=new-chromium --shard=${{ matrix.part }}/3
