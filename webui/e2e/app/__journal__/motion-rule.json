@@ -1,0 +1,342 @@
+{
+ "С-4. Без autoRules и ruleSteps: правило после операции создаёт консоль, тост с «Открыть»": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Парковка — запись по движению",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "camera"
+      ],
+      "event": "motion",
+      "target": {
+       "include": [
+        {
+         "uid": "30000038-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     }
+    ],
+    "conditions": [],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "duration": "event",
+       "afterSec": 10
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ],
+ "С-4. Без autoRules, с ruleSteps: правило — шаг createRule той же операции": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000038-0000-4000-8000-000000000000",
+      "createRule": {
+       "name": "Парковка — запись по движению",
+       "enabled": true,
+       "logOnly": false,
+       "logOnlySince": null,
+       "start": "event",
+       "runMode": "always",
+       "operatorMenu": false,
+       "ratePerMinute": 6,
+       "windowSec": 0,
+       "runAt": null,
+       "repeat": "skip",
+       "triggers": [
+        {
+         "source": "unit",
+         "kinds": [
+          "camera"
+         ],
+         "event": "motion",
+         "target": {
+          "include": [
+           {
+            "uid": "30000038-0000-4000-8000-000000000000"
+           }
+          ],
+          "exclude": [],
+          "gone": [],
+          "fromEvent": false
+         },
+         "match": {}
+        }
+       ],
+       "conditions": [],
+       "steps": [
+        {
+         "type": "unitAction",
+         "action": "record",
+         "target": {
+          "include": [],
+          "exclude": [],
+          "gone": [],
+          "fromEvent": true
+         },
+         "params": {
+          "duration": "event",
+          "afterSec": 10
+         }
+        }
+       ],
+       "owner": "root",
+       "purpose": "",
+       "serverId": "20000001-0000-4000-8000-000000000000",
+       "runAsRoleId": null,
+       "allowChain": true,
+       "validForSec": 30
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000038-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ],
+ "С-4. Без autoRules: режим «По движению» сам кладёт строку правила в план": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000038-0000-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "recordMode": "motion"
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000038-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Парковка — запись по движению",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "camera"
+      ],
+      "event": "motion",
+      "target": {
+       "include": [
+        {
+         "uid": "30000038-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     }
+    ],
+    "conditions": [],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "duration": "event",
+       "afterSec": 10
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ],
+ "С-4. С autoRules: «Создать правило записи» — черновик, правило заводит сервер после операции": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000038-0000-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "recordMode": "motion"
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000038-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ],
+ "С-4. С ruleSteps: шаг createRule прошёл, правка режима камеры — нет: консоль удаляет правило": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000038-0000-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "recordMode": "motion"
+       }
+      }
+     },
+     {
+      "uid": "30000038-0000-4000-8000-000000000000",
+      "createRule": {
+       "name": "Парковка — запись по движению",
+       "enabled": true,
+       "logOnly": false,
+       "logOnlySince": null,
+       "start": "event",
+       "runMode": "always",
+       "operatorMenu": false,
+       "ratePerMinute": 6,
+       "windowSec": 0,
+       "runAt": null,
+       "repeat": "skip",
+       "triggers": [
+        {
+         "source": "unit",
+         "kinds": [
+          "camera"
+         ],
+         "event": "motion",
+         "target": {
+          "include": [
+           {
+            "uid": "30000038-0000-4000-8000-000000000000"
+           }
+          ],
+          "exclude": [],
+          "gone": [],
+          "fromEvent": false
+         },
+         "match": {}
+        }
+       ],
+       "conditions": [],
+       "steps": [
+        {
+         "type": "unitAction",
+         "action": "record",
+         "target": {
+          "include": [],
+          "exclude": [],
+          "gone": [],
+          "fromEvent": true
+         },
+         "params": {
+          "duration": "event",
+          "afterSec": 10
+         }
+        }
+       ],
+       "owner": "root",
+       "purpose": "",
+       "serverId": "20000001-0000-4000-8000-000000000000",
+       "runAsRoleId": null,
+       "allowChain": true,
+       "validForSec": 30
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000038-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/objects/delete",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "id": "<uid1>",
+      "version": "<version>"
+     }
+    ]
+   }
+  }
+ ]
+}

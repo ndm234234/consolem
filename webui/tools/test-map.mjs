@@ -294,6 +294,19 @@ function select({ files: changed, from }, byFiles) {
       plan.why.push(`${f}: по ключам ${[...keys].join(", ")}`);
       continue;
     }
+    // Журнал записей (e2e/journal.ts): эталон сценария — этот сценарий, known.ts — все e2e/app; оба проекта
+    const journal = w && /^e2e\/app\/__journal__\/(.+)\.json$/.exec(w);
+    if (journal || w === "e2e/app/__journal__/known.ts") {
+      const specs = journal
+        ? [`e2e/app/${journal[1]}.spec.ts`]
+        : fs.readdirSync(path.join(webui, "e2e/app")).flatMap((s) => (s.endsWith(".spec.ts") ? [`e2e/app/${s}`] : []));
+      for (const s of specs.filter((s) => fs.existsSync(path.join(webui, s)))) {
+        plan.tests.add(s);
+        plan.oldSpecs.add(s);
+      }
+      plan.why.push(`${f}: журнал записей — ${journal ? "его сценарий" : "все e2e/app"}`);
+      continue;
+    }
     if (w && /^e2e\/.+\.spec\.ts$/.test(w)) {
       if (fs.existsSync(path.join(webui, w))) {
         plan.tests.add(w);

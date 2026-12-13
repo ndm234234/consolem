@@ -1,0 +1,336 @@
+{
+ "блок: создать, изменить и удалить правило детектора через план": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Детектор движения (Главный вход) → запись",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "camera"
+      ],
+      "event": "motion",
+      "target": {
+       "include": [
+        {
+         "uid": "30000013-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {
+       "detector": "30000016-0000-4000-8000-000000000000"
+      }
+     }
+    ],
+    "conditions": [
+     {
+      "kind": "armed",
+      "target": {
+       "include": [
+        {
+         "uid": "30000013-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "value": true
+     }
+    ],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "duration": "event",
+       "afterSec": 0
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  },
+  {
+   "s": 1,
+   "m": "PUT",
+   "p": "/rules/<uid1>",
+   "b": {
+    "name": "Детектор движения (Главный вход) → запись",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "camera"
+      ],
+      "event": "motion",
+      "target": {
+       "include": [
+        {
+         "uid": "30000013-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {
+       "detector": "30000016-0000-4000-8000-000000000000"
+      }
+     }
+    ],
+    "conditions": [],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "duration": "event",
+       "afterSec": 0
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   },
+   "ifMatch": "<etag>"
+  },
+  {
+   "s": 2,
+   "m": "POST",
+   "p": "/objects/delete",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "id": "<uid1>",
+      "version": "<version>"
+     }
+    ]
+   }
+  }
+ ],
+ "вкладка: список «Правила» с метками, правила камеры свёрнуты, «Новое правило» — два пункта": [],
+ "мастер: один детектор на одной камере с записью — правило нового детектора": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000121-0000-4000-8000-000000000000",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "enabled": true,
+        "detectorKind": "motion",
+        "stream": "main"
+       },
+       "name": "Движение"
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000121-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Движение — записывать",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "camera"
+      ],
+      "event": "motion",
+      "target": {
+       "include": [
+        {
+         "uid": "30000121-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {
+       "detector": "<uid1>"
+      }
+     }
+    ],
+    "conditions": [],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "duration": "min",
+       "minutes": 10
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000002-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ],
+ "удаление детектора удаляет его правило": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Детектор движения (Главный вход) → запись",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "camera"
+      ],
+      "event": "motion",
+      "target": {
+       "include": [
+        {
+         "uid": "30000013-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {
+       "detector": "30000016-0000-4000-8000-000000000000"
+      }
+     }
+    ],
+    "conditions": [],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "duration": "event",
+       "afterSec": 0
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  },
+  {
+   "s": 1,
+   "m": "DELETE",
+   "p": "/units/30000016-0000-4000-8000-000000000000",
+   "ifMatch": "<etag>"
+  },
+  {
+   "s": 2,
+   "m": "POST",
+   "p": "/objects/delete",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "id": "<uid1>",
+      "version": "<version>"
+     }
+    ]
+   }
+  }
+ ]
+}

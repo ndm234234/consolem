@@ -72,10 +72,12 @@ def checks(path, level):
                 add(CHECK, "весь pnpm check (с кэшем ~15–30 с)")
             else:
                 add("cd webui && pnpm types", "TypeScript целиком (2 с)")
-                if re.match(r"^src/.+\.(tsx?|css)$|^e2e/", w):
+                if re.match(r"^src/.+\.(tsx?|css)$|^e2e/.+\.ts$", w):
                     add(f"cd webui && pnpm exec eslint --cache --cache-strategy content "
                         f"--cache-location node_modules/.cache/eslint/ --max-warnings 0 {w}", "ESLint файла")
-                add(f"cd webui && pnpm exec prettier --cache --check {w}", "вид кода файла")
+                # Эталон журнала записей пишет сценарий (JOURNAL=write), не человек
+                if not re.match(r"^e2e/app/__journal__/.+\.json$", w):
+                    add(f"cd webui && pnpm exec prettier --cache --check {w}", "вид кода файла")
                 if w.startswith("lang/"):
                     add("cd webui && pnpm lang", "словари")
         else:

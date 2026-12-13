@@ -1,0 +1,184 @@
+{
+ "драка: один прямоугольник, углы полями, план и запись": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000013-0081-4000-8000-000000000002",
+      "patch": {
+       "properties": {
+        "zone": {
+         "shape": "rect",
+         "points": [
+          [
+           0.2,
+           0.25
+          ],
+          [
+           0.85,
+           0.9
+          ]
+         ]
+        },
+        "extraZones": null
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000013-0081-4000-8000-000000000002": "<version>"
+    }
+   }
+  }
+ ],
+ "запрещённое направление: линия, направление словами, область": [],
+ "мастер: запрещённое направление без линии — «нет линии», как у детектора линии": [],
+ "мастер: запрещённое направление — линия, направление и область": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000041-0000-4000-8000-000000000000",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "enabled": true,
+        "zone": {
+         "shape": "line",
+         "points": [
+          [
+           0.2994,
+           0.4981
+          ],
+          [
+           0.6994,
+           0.4981
+          ]
+         ]
+        },
+        "direction": "ab",
+        "extraZones": [
+         {
+          "type": "in",
+          "shape": "rect",
+          "points": [
+           [
+            0.0987,
+            0.0975
+           ],
+           [
+            0.3991,
+            0.0975
+           ],
+           [
+            0.3991,
+            0.3985
+           ],
+           [
+            0.0987,
+            0.3985
+           ]
+          ]
+         }
+        ],
+        "detectorKind": "other",
+        "analyticsKind": "wrongDirection",
+        "stream": "main"
+       },
+       "name": "Движение в запрещённом направлении VI"
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000041-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Движение в запрещённом направлении VI — запись и тревога",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "camera"
+      ],
+      "event": "other",
+      "target": {
+       "include": [
+        {
+         "uid": "30000041-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {
+       "detector": "<uid1>"
+      }
+     }
+    ],
+    "conditions": [],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "duration": "min",
+       "minutes": 10
+      }
+     },
+     {
+      "type": "unitAction",
+      "action": "alarm",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "priority": "normal"
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ],
+ "нейроклассификатор: прямоугольник или многоугольник на выбор": [],
+ "позы: зоны и исключения на кадре": []
+}

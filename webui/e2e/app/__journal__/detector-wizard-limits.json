@@ -1,0 +1,158 @@
+{
+ "маскирование по людям: части тела и запись маски": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000121-0000-4000-8000-000000000000",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "enabled": true,
+        "detectorKind": "privacy",
+        "stream": "main",
+        "maskParts": [
+         "head",
+         "shoulders"
+        ]
+       },
+       "name": "Маскирование по людям"
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000121-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ],
+ "много камер: «Движение» по умолчанию, поток, повтор и предел в столбце камер": [],
+ "одна камера: «Правило» и «Проверка» одного размера, «Изменить правило»": [],
+ "одна камера: «уже есть» по потоку, повтор сам, причина с камерой и кнопкой": [],
+ "одна камера: мешает встроенный детектор — кнопка открывает его": [],
+ "поток уходит на сервер и в план": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000121-0000-4000-8000-000000000000",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "enabled": true,
+        "detectorKind": "motion",
+        "stream": "sub"
+       },
+       "name": "Движение"
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000121-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ],
+ "правило ONVIF Profile M: мастер, окно детектора, вкладка камеры": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000121-0000-4000-8000-000000000000",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "enabled": true,
+        "detectorKind": "motion",
+        "builtin": true,
+        "template": "tmpl.onvif.cellmotion",
+        "ruleParams": {
+         "MinCount": 5,
+         "AlarmOnDelay": 100,
+         "AlarmOffDelay": 1000,
+         "Sensitivity": 70
+        }
+       },
+       "name": "Rule: CellMotionDetector"
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000121-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "<uid1>",
+      "patch": {
+       "properties": {
+        "ruleParams": {
+         "MinCount": 9
+        }
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "<uid1>": "<version>"
+    }
+   }
+  }
+ ],
+ "правило ONVIF Profile M: план называет настройку подписью устройства": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000121-0000-4000-8000-000000000000",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "enabled": true,
+        "detectorKind": "motion",
+        "builtin": true,
+        "template": "tmpl.onvif.cellmotion",
+        "ruleParams": {
+         "MinCount": 5,
+         "AlarmOnDelay": 100,
+         "AlarmOffDelay": 1000,
+         "Sensitivity": 70
+        }
+       },
+       "name": "Rule: CellMotionDetector"
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000121-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ],
+ "свойства вида — формой по схеме семейства: Исчезновение предмета": [],
+ "свойства вида: распознавание ТС RR — форма семейства": [],
+ "свойства вида: сервер не назвал свойства дыма и огня": []
+}

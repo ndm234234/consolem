@@ -1,0 +1,141 @@
+{
+ "«Выбрать у каждого события позже», поиск, событие правила — «уже в правиле»": [],
+ "«Несколько событий…»: подгруппы, частичная отметка, связка «или», «Где» — домен": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Работоспособность системы (3) → ",
+    "enabled": false,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "whenLogic": "any",
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "volume"
+      ],
+      "event": "volume.error",
+      "target": {
+       "include": [
+        {
+         "area": "domain",
+         "uid": "10000001-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     },
+     {
+      "source": "unit",
+      "kinds": [
+       "volume"
+      ],
+      "event": "volume.ok",
+      "target": {
+       "include": [
+        {
+         "area": "domain",
+         "uid": "10000001-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     },
+     {
+      "source": "unit",
+      "kinds": [
+       "server"
+      ],
+      "event": "load.high",
+      "target": {
+       "include": [
+        {
+         "area": "domain",
+         "uid": "10000001-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     }
+    ],
+    "conditions": [],
+    "steps": [],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ],
+ "группы событий: СКУД отдельно, «Работоспособность» по подгруппам": [],
+ "событие тома: хранилище целиком — источник, частичная отметка от тома": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "хранилище «Хранилище — Офис» (12 томов): Арх…",
+    "enabled": false,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "volume"
+      ],
+      "event": "volume.error",
+      "target": {
+       "include": [
+        {
+         "area": "archive",
+         "uid": "50000001-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     }
+    ],
+    "conditions": [],
+    "steps": [],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ]
+}

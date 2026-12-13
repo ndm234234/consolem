@@ -3,6 +3,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { test as base, type Page, type TestInfo } from "@playwright/test";
+import { check, record } from "./journal.ts";
 
 export interface Options {
   /** Какой интерфейс открываем: нынешний index.html или сборку React. */
@@ -72,11 +73,14 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
   ],
   // Карта тестов (tools/test-map.mjs, docs/tests-reorg.md, 4.2): при COV=1 в Chromium записать, какие функции сборки
   // выполнил тест. В карту идут только прошедшие тесты
-  page: async ({ page, browserName, ui }, use, testInfo) => {
+  page: async ({ page, browserName, ui, stand }, use, testInfo) => {
     const on = !!process.env["COV"] && browserName === "chromium" && ui === "new";
     if (on) await page.coverage.startJSCoverage({ resetOnNavigation: false });
+    // Журнал записей (e2e/journal.ts) — в сценариях e2e/app; упавший тест и notYet на new не сверяем
+    const done = /[/\\]e2e[/\\]app[/\\]/.test(testInfo.file) ? record(page, stand.url) : null;
     const started = Date.now();
     await use(page);
+    if (done && testInfo.status === "passed" && testInfo.expectedStatus === "passed") check(testInfo, ui, await done());
     if (!on) return;
     const entries = await page.coverage.stopJSCoverage();
     if (testInfo.status !== "passed") return;

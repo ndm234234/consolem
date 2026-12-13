@@ -3,3 +3,4 @@ pnpm-lock.yaml
 src/core/api/gen
 src/core/api/gen.check
 src/rtl.css
+e2e/app/__journal__/*.json

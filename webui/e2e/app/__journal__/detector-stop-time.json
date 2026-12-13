@@ -1,0 +1,56 @@
+{
+ "мастер: время остановки на шаге «Настройка», в «Проверке» и на сервере": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000121-0000-4000-8000-000000000000",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "enabled": true,
+        "detectorKind": "other",
+        "analyticsKind": "stoppedObject",
+        "stream": "main",
+        "stopTimeSec": 60
+       },
+       "name": "Детектор остановившегося объекта"
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000121-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ],
+ "мастер: у другого вида полей времени остановки нет": [],
+ "окно детектора другого вида: полей времени остановки нет": [],
+ "окно детектора: «Условия срабатывания», правка через план": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000013-0083-4000-8000-000000000002",
+      "patch": {
+       "properties": {
+        "stopWaitSec": 12
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000013-0083-4000-8000-000000000002": "<version>"
+    }
+   }
+  }
+ ]
+}

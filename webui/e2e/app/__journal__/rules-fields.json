@@ -1,0 +1,80 @@
+{
+ "«Текст содержит»: слова в фигурных скобках, на сервере — список слов": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "POS Retalix: Касса или источник событий: тек…",
+    "enabled": false,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "eventsrc"
+      ],
+      "event": "text",
+      "target": {
+       "include": [
+        {
+         "uid": "30000082-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {
+       "line": {
+        "contains": [
+         "чек",
+         "отмена"
+        ]
+       }
+      }
+     }
+    ],
+    "conditions": [],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [
+        {
+         "uid": "30000013-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "params": {
+       "duration": "min",
+       "minutes": 10
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ],
+ "«То»: «Добавить действие…» — список без действия по умолчанию; тревога на событии реле — подсказка о камере": [],
+ "поворотная камера: номер пресета — одно число от 1": [],
+ "поиск события: по виду объекта, по имени источника и по слову «репликация»": [],
+ "событие записи: «Архив» — хранилища выбранной камеры, иначе все": []
+}

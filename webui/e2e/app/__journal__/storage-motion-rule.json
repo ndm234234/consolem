@@ -1,0 +1,108 @@
+{
+ "«Сбросить» хранилища снимает строку правила": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/units/10000001-0000-4000-8000-000000000000/discovery",
+   "b": {}
+  }
+ ],
+ "без autoRules и ruleSteps: «Создать правило записи» — строка плана хранилища, правило заводит консоль после «Применить»": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/units/10000001-0000-4000-8000-000000000000/discovery",
+   "b": {}
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Парковка — запись по движению",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "camera"
+      ],
+      "event": "motion",
+      "target": {
+       "include": [
+        {
+         "uid": "30000038-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     }
+    ],
+    "conditions": [],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "duration": "event",
+       "afterSec": 10
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ],
+ "с autoRules: строка плана — правка камеры, правило заводит сервер": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/units/10000001-0000-4000-8000-000000000000/discovery",
+   "b": {}
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000038-0000-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "recordMode": "motion"
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000038-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ]
+}

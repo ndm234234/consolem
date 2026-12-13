@@ -1,0 +1,109 @@
+{
+ "группы видов: столбец групп, счёт, описания, поиск по синонимам": [],
+ "действие правила по виду детектора; правка человека остаётся": [],
+ "запрещённое направление: кнопки области под подписью «Область (необязательно)»": [],
+ "запрещённое направление: правило — после детектора и только от нового детектора": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000121-0000-4000-8000-000000000000",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "enabled": true,
+        "detectorKind": "other",
+        "analyticsKind": "wrongDirection",
+        "stream": "main"
+       },
+       "name": "Движение в запрещённом направлении VI"
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000121-0000-4000-8000-000000000000": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Движение в запрещённом направлении VI — запись и тревога",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "camera"
+      ],
+      "event": "other",
+      "target": {
+       "include": [
+        {
+         "uid": "30000121-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {
+       "detector": "<uid1>"
+      }
+     }
+    ],
+    "conditions": [],
+    "steps": [
+     {
+      "type": "unitAction",
+      "action": "record",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "duration": "min",
+       "minutes": 10
+      }
+     },
+     {
+      "type": "unitAction",
+      "action": "alarm",
+      "target": {
+       "include": [],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": true
+      },
+      "params": {
+       "priority": "normal"
+      }
+     }
+    ],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000002-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ]
+}

@@ -1,0 +1,91 @@
+{
+ "«Сервер: не проверено» о многих устройствах — коротко и «Показать все»": [],
+ "имя правила с несколькими событиями — по группе и числу": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/rules",
+   "b": {
+    "name": "Работоспособность системы (3) → ",
+    "enabled": false,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "whenLogic": "any",
+    "runAt": null,
+    "repeat": "skip",
+    "triggers": [
+     {
+      "source": "unit",
+      "kinds": [
+       "volume"
+      ],
+      "event": "volume.error",
+      "target": {
+       "include": [
+        {
+         "area": "domain",
+         "uid": "10000001-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     },
+     {
+      "source": "unit",
+      "kinds": [
+       "volume"
+      ],
+      "event": "volume.ok",
+      "target": {
+       "include": [
+        {
+         "area": "domain",
+         "uid": "10000001-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     },
+     {
+      "source": "unit",
+      "kinds": [
+       "server"
+      ],
+      "event": "load.high",
+      "target": {
+       "include": [
+        {
+         "area": "domain",
+         "uid": "10000001-0000-4000-8000-000000000000"
+        }
+       ],
+       "exclude": [],
+       "gone": [],
+       "fromEvent": false
+      },
+      "match": {}
+     }
+    ],
+    "conditions": [],
+    "steps": [],
+    "owner": "root",
+    "purpose": "",
+    "serverId": "20000001-0000-4000-8000-000000000000",
+    "runAsRoleId": null,
+    "allowChain": true,
+    "validForSec": 30
+   }
+  }
+ ]
+}
