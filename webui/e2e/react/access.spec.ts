@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, skipCountdown, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
@@ -99,6 +99,7 @@ test("самоблокировка: свои роли менять нельзя,
 });
 
 test("удаление пользователя: ввод числа, отсчёт, отмена", async ({ page, openApp, stand }) => {
+  await page.clock.install();
   await openApp();
   await openUser(page, "guard3");
   const remove = async () => {
@@ -113,7 +114,8 @@ test("удаление пользователя: ввод числа, отсчё
   await page.getByRole("button", { name: "Отменить" }).click();
   await noDraft(page);
   await remove();
-  await expect(page.getByText("Черновик: 1 изменение")).toBeVisible({ timeout: 15_000 });
+  await skipCountdown(page);
+  await expect(page.getByText("Черновик: 1 изменение")).toBeVisible();
   expect(await users(stand.url, "guard3")).toBeDefined();
   await apply(page);
   await expect.poll(() => users(stand.url, "guard3")).toBeUndefined();
@@ -172,6 +174,7 @@ test("повышение до администратора: отказ серв�
 });
 
 test("ключ доступа: секрет один раз, отзыв", async ({ page, openApp, stand }) => {
+  await page.clock.install();
   await openApp();
   await openUser(page, "guard1");
   await tab(page, "Ключи доступа");
@@ -184,10 +187,11 @@ test("ключ доступа: секрет один раз, отзыв", async 
   await page.getByRole("button", { name: "Отозвать ключ «Плеер»" }).click();
   await page.getByRole("dialog").getByRole("textbox").fill("1");
   await page.getByRole("dialog").getByRole("button", { name: "Отозвать" }).click();
-  await expect(page.getByRole("row").filter({ hasText: "Плеер" })).toHaveCount(0, { timeout: 15_000 });
+  await skipCountdown(page);
+  await expect(page.getByRole("row").filter({ hasText: "Плеер" })).toHaveCount(0);
   const keys = async () =>
     ((await (await fetch(`${stand.url}/access/keys?limit=100`)).json()) as { items: { name: string }[] }).items;
-  await expect.poll(async () => (await keys()).some((k) => k.name === "Плеер"), { timeout: 15_000 }).toBe(false);
+  await expect.poll(async () => (await keys()).some((k) => k.name === "Плеер")).toBe(false);
 });
 
 test("импорт CSV: ошибочные строки не идут в черновик", async ({ page, openApp }) => {

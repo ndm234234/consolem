@@ -29,7 +29,11 @@ const CHECK = `(() => {
   return bad;
 })()`;
 
-async function walk(page: Page, url: string, lang: string) {
+/** Часть обхода: виды объектов (каждый KIND_PARTS-й по списку /kinds) или разделы. Части идут параллельно. */
+type Part = { kinds: number } | "rail";
+const KIND_PARTS = 3;
+
+async function walk(page: Page, url: string, lang: string, part: Part) {
   const problems = new Set<string>();
   let at = "";
   page.on("pageerror", (e) => problems.add(`${at}: ${e.message}`));
@@ -39,28 +43,51 @@ async function walk(page: Page, url: string, lang: string) {
   page.on("console", (m) => {
     if (/error|warning/.test(m.type()) && !own.test(m.text())) problems.add(`${at}: ${m.text()}`);
   });
+  // Готовность экрана: запросы (кроме потока событий) и ленивые части загружены, кадр нарисован
+  const pending = new Set<object>();
+  page.on("request", (r) => r.resourceType() !== "eventsource" && pending.add(r));
+  page.on("requestfinished", (r) => pending.delete(r));
+  page.on("requestfailed", (r) => pending.delete(r));
+  // Строкой, как CHECK: у сценариев нет типов DOM
+  const frames = () => page.evaluate("new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))");
+  const settle = async () => {
+    for (let quiet = 0; quiet < 2;) {
+      await frames();
+      if (pending.size) {
+        quiet = 0;
+        await expect.poll(() => pending.size, { intervals: [20], timeout: 15_000 }).toBe(0);
+      } else quiet++;
+    }
+  };
   const look = async (where: string) => {
     at = where;
-    await page.waitForTimeout(150);
+    await settle();
     for (const p of await page.evaluate<string[]>(CHECK)) problems.add(`${at}: ${p}`);
   };
   const get = async <T>(path: string) => ((await (await fetch(url + path)).json()) as { items: T[] }).items;
   const open = async (link: string) => {
+    pending.clear();
+    // Каждый вид — с чистой страницы. Перезагрузка вместо about:blank даёт 409 от POST …/discovery:
+    // новая страница начинает поиск раньше, чем сервер узнал об уходе прежней (docs/tests-reorg.md, раздел 6, шаг 5)
     await page.goto("about:blank");
     await page.goto(`${url}/webui/dist/e2e/index.html?lang=${lang}${link}`);
     await page.locator("main").waitFor();
-    await page.waitForTimeout(300);
   };
-  for (const { kind } of await get<{ kind: string }>("/kinds")) {
-    const [unit] = await get<{ uid: string }>(`/units?kind=${encodeURIComponent(kind)}&limit=1`);
-    if (!unit) continue;
-    await open(`#node=${encodeURIComponent(unit.uid)}`);
-    await look(kind);
-    const tabs = page.locator("main .hd .tabs .tab");
-    for (let i = 1; i < (await tabs.count()); i++) {
-      await tabs.nth(i).click();
-      await look(`${kind}, вкладка ${i}`);
+  if (part !== "rail") {
+    const kinds = await get<{ kind: string }>("/kinds");
+    for (const [n, { kind }] of kinds.entries()) {
+      if (n % KIND_PARTS !== part.kinds) continue;
+      const [unit] = await get<{ uid: string }>(`/units?kind=${encodeURIComponent(kind)}&limit=1`);
+      if (!unit) continue;
+      await open(`#node=${encodeURIComponent(unit.uid)}`);
+      await look(kind);
+      const tabs = page.locator("main .hd .tabs .tab");
+      for (let i = 1; i < (await tabs.count()); i++) {
+        await tabs.nth(i).click();
+        await look(`${kind}, вкладка ${i}`);
+      }
     }
+    return [...problems];
   }
   const rail = page.locator("#rail [role=tab]");
   await open("");
@@ -83,6 +110,10 @@ async function walk(page: Page, url: string, lang: string) {
   return [...problems];
 }
 
+const PARTS: readonly [string, Part][] = [
+  ...Array.from({ length: KIND_PARTS }, (_, k): [string, Part] => [`виды ${k + 1}/${KIND_PARTS}`, { kinds: k }]),
+  ["разделы", "rail"],
+];
 for (const [lang, fixture] of [
   ["ru", "demo"],
   ["en", "demo"],
@@ -90,13 +121,14 @@ for (const [lang, fixture] of [
   ["ru", "agents"],
   ["ru", "one-domain"],
 ] as const)
-  test(`обход экранов: ${lang}, набор ${fixture}`, async ({ page, openApp, stand, browserName }) => {
-    test.skip(browserName !== "chromium" && lang !== "ru", "языки — в одном браузере");
-    test.setTimeout(240_000);
-    await openApp(`?lang=${lang}`, fixture);
-    await page.getByRole("treeitem").first().waitFor();
-    expect(await walk(page, stand.url, lang)).toEqual([]);
-  });
+  for (const [name, part] of PARTS)
+    test(`обход экранов: ${lang}, набор ${fixture}, ${name}`, async ({ page, openApp, stand, browserName }) => {
+      test.skip(browserName !== "chromium" && lang !== "ru", "языки — в одном браузере");
+      test.setTimeout(240_000);
+      await openApp(`?lang=${lang}`, fixture);
+      await page.getByRole("treeitem").first().waitFor();
+      expect(await walk(page, stand.url, lang, part)).toEqual([]);
+    });
 
 test("окно и мастер: Tab не выходит, после закрытия фокус там, откуда открыли", async ({ page, openApp }) => {
   await openApp("#node=10000001-0000-4000-8000-000000000000&tab=gen");

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, skipCountdown, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const CAMERA = "30000013-0000-4000-8000-000000000000";
@@ -109,6 +109,7 @@ test("таблица папки: «Убрать» ждёт в черновике
 });
 
 test("копия правила: удаление — с вводом числа и отсчётом", async ({ page, openApp }) => {
+  await page.clock.install();
   await openApp();
   await page.getByRole("tab", { name: "Автоматизация" }).click();
   await page.locator("#tree .n", { hasText: "Сирена по двери" }).click();
@@ -125,7 +126,8 @@ test("копия правила: удаление — с вводом числа
   await dialog.getByRole("button", { name: "Удалить" }).click();
   await expect(page.getByText(/удаление через/)).toBeVisible();
   await expect(page.locator("h1")).toContainText("(копия)");
-  await expect(page.locator("h1")).not.toContainText("(копия)", { timeout: 15_000 });
+  await skipCountdown(page);
+  await expect(page.locator("h1")).not.toContainText("(копия)");
 });
 
 test("поиск на большой системе: пока ищется новое, прежнего счёта нет", async ({ page, openApp }) => {

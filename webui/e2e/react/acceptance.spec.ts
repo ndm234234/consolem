@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, skipCountdown, test } from "../stand.ts";
 
 // Пункты api/ACCEPTANCE.md, которых не проверяют сценарии разделов (таблица — COVERAGE.md)
 test.use({ ui: "new" });
@@ -39,6 +39,7 @@ test("незнакомый вид: карточка по схеме, ошибк�
 });
 
 test("незнакомый вид: команда сразу, новый датчик, удаление с числом", async ({ page, openApp, stand }) => {
+  await page.clock.install();
   await openApp(`#node=${CONTROLLER}`);
   const main = page.getByRole("main");
   await main.getByRole("button", { name: "Поставить на охрану" }).click();
@@ -57,7 +58,8 @@ test("незнакомый вид: команда сразу, новый дат�
   await expect(dialog.getByRole("button", { name: "Удалить" })).toBeDisabled();
   await dialog.getByRole("textbox").fill("1");
   await dialog.getByRole("button", { name: "Удалить" }).click();
-  await expect.poll(async () => (await sensors()).length, { timeout: 15_000 }).toBe(0);
+  await skipCountdown(page);
+  await expect.poll(async () => (await sensors()).length).toBe(0);
 });
 
 test("описание вида сменилось: карточка с новым полем, правка на месте", async ({ page, openApp, stand }) => {
@@ -447,6 +449,7 @@ test("А-25: сервер записи и копии", async ({ page, openApp, s
 test("Р-05: удалить роль", async ({ page, openApp, stand }) => {
   const NAME = "Диспетчер (старая)";
   const roles = async () => (await read<{ roles: { name: string }[] }>(`${stand.url}/access`)).roles.map((r) => r.name);
+  await page.clock.install();
   await openApp();
   await page.getByRole("tab", { name: "Права", exact: true }).click();
   await page.getByRole("treeitem", { name: NAME }).click({ button: "right" });
@@ -455,7 +458,8 @@ test("Р-05: удалить роль", async ({ page, openApp, stand }) => {
   await expect(dialog.getByRole("button", { name: "Удалить" })).toBeDisabled();
   await dialog.getByRole("textbox").fill("1");
   await dialog.getByRole("button", { name: "Удалить" }).click();
-  await expect(page.getByText("Черновик: 1 изменение")).toBeVisible({ timeout: 15_000 });
+  await skipCountdown(page);
+  await expect(page.getByText("Черновик: 1 изменение")).toBeVisible();
   expect(await roles()).toContain(NAME);
   await page.getByRole("button", { name: "Применить…" }).click();
   await dialog.getByRole("button", { name: "Применить", exact: true }).click();

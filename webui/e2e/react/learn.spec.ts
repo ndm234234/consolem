@@ -19,6 +19,10 @@ async function play(page: Page) {
 }
 
 test.describe("все темы проходят до последнего шага", () => {
+  // Скорость показа 8× (как кнопка «8×»): проверяем шаги, а не паузы. Скорость 1× — ночью (docs/tests-reorg.md, О7)
+  test.beforeEach(async ({ page }) => {
+    if (!process.env["LEARN_1X"]) await page.addInitScript(() => sessionStorage.setItem("tourSpeed", "8"));
+  });
   for (const id of CHAPTERS)
     test(id, async ({ page, openApp }) => {
       test.setTimeout(90_000);

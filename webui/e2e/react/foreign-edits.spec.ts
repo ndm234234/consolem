@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, skipCountdown, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
@@ -130,7 +130,7 @@ test("расписание: чужая правка другого поля не
 });
 
 test("режимы: два удаления подряд — удалены оба", async ({ page, openApp, stand }) => {
-  test.slow();
+  await page.clock.install();
   await openApp();
   await openRule(page, "Режимы");
   for (const name of ["Ночь", "Выходной"]) {
@@ -139,8 +139,9 @@ test("режимы: два удаления подряд — удалены об
     await ask.getByRole("textbox").fill("1");
     await ask.getByRole("button", { name: /Удалить/ }).click();
   }
+  await skipCountdown(page);
   const names = async () => (await read<{ items: { name: string }[] }>(`${stand.url}/modes`)).items.map((m) => m.name);
-  await expect.poll(names, { timeout: 25_000 }).toEqual(["Обслуживание", "Рабочее время"]);
+  await expect.poll(names).toEqual(["Обслуживание", "Рабочее время"]);
 });
 
 test("сработало одно правило — запуски остальных не перечитываются", async ({ page, openApp, stand }) => {

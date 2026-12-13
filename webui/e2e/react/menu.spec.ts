@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, skipCountdown, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const row = (page: Page, name: string | RegExp) => page.getByRole("treeitem").filter({ hasText: name }).first();
@@ -18,6 +18,7 @@ test("меню строки: переименовать — правка ждё�
 });
 
 test("удаление: ввод числа, отсчёт, отмена и удаление", async ({ page, openApp, stand }) => {
+  await page.clock.install();
   await openApp();
   const ask = async () => {
     await row(page, "Инвентаризация").click({ button: "right" });
@@ -33,7 +34,8 @@ test("удаление: ввод числа, отсчёт, отмена и уд�
   await expect(page.getByText(/удаление через/)).toHaveCount(0);
   expect(await exists(stand.url, "Инвентаризация")).toBe(true);
   await ask();
-  await expect(page.getByText("«Инвентаризация» — удалено")).toBeVisible({ timeout: 15_000 });
+  await skipCountdown(page);
+  await expect(page.getByText("«Инвентаризация» — удалено")).toBeVisible();
   await expect(row(page, "Инвентаризация")).toHaveCount(0);
   expect(await exists(stand.url, "Инвентаризация")).toBe(false);
 });

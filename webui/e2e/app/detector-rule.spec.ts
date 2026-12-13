@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, skipCountdown, test } from "../stand.ts";
 
 // Правило детектора на вкладке «Автоматизация» детектора (прототип 153, пункт D9): сверху один список «Правила» с метками
 // и «Новое правило ▾», ниже блок «Правило детектора» — итог, «Изменить», поля; правка — черновиком карточки, план,
@@ -116,6 +116,7 @@ test("блок: создать, изменить и удалить правил�
 
 test("удаление детектора удаляет его правило", async ({ page, openApp, stand }) => {
   test.setTimeout(90_000);
+  await page.clock.install();
   await openApp(`#node=${DET}`);
   await openTab(page);
   await block(page).getByRole("button", { name: "Записывать видео при срабатывании" }).click();
@@ -128,7 +129,8 @@ test("удаление детектора удаляет его правило",
   await expect(ask).toContainText(`Правило детектора «${made?.name ?? ""}» удалится вместе с ним.`);
   await ask.getByRole("textbox").fill("1");
   await ask.getByRole("button", { name: "Удалить" }).click();
-  await expect.poll(async () => (await fetch(`${stand.url}/units/${DET}`)).status, { timeout: 30_000 }).toBe(404);
+  await skipCountdown(page);
+  await expect.poll(async () => (await fetch(`${stand.url}/units/${DET}`)).status).toBe(404);
   await expect
     .poll(async () => (await fetch(`${stand.url}/rules/${made?.id ?? ""}`)).status, { timeout: 15_000 })
     .toBe(404);

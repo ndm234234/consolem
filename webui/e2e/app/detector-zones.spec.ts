@@ -17,7 +17,10 @@ const saved = async (page: Page, uid: string) => {
 };
 /** Провести мышью по кадру; точки — доли кадра. */
 async function drag(page: Page, from: readonly [number, number], to: readonly [number, number]) {
-  const box = await page.locator(".dw-stage, .lf-wrap").first().boundingBox();
+  // boundingBox не ждёт: после «Нарисовать линию» кадр старой консоли появляется не сразу
+  const stage = page.locator(".dw-stage, .lf-wrap").first();
+  await stage.waitFor();
+  const box = await stage.boundingBox();
   if (!box) throw new Error("кадра нет");
   await page.mouse.move(box.x + from[0] * box.width, box.y + from[1] * box.height);
   await page.mouse.down();

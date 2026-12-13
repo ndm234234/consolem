@@ -14,7 +14,8 @@ export default defineConfig<Options>({
   // Скорость — отдельно: pnpm perf
   testIgnore: "perf/**",
   fullyParallel: true,
-  workers: 3,
+  // Доля ядер, а не число: 6 на 8 ядрах, 3 на машине GitHub (docs/tests-reorg.md, О10). Несколько сессий — --workers=N
+  workers: "75%",
   // Машины GitHub медленнее: ждём дольше, упавшее — ещё раз (в отчёте оно «flaky»)
   timeout: ci ? 90_000 : 30_000,
   expect: { timeout: ci ? 15_000 : 5_000 },

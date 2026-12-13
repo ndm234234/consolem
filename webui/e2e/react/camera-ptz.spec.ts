@@ -1,4 +1,4 @@
-import { expect, test } from "../stand.ts";
+import { expect, skipCountdown, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const CAMERA = "30000013-0000-4000-8000-000000000000";
@@ -37,6 +37,7 @@ test("поворот: держат стрелку — камера едет, о�
 });
 
 test("пресеты: запомнить, переименовать, удалить", async ({ page, openApp, stand }) => {
+  await page.clock.install();
   await openApp(`#node=${CAMERA}&tab=ptz`);
   await page.getByLabel("Имя нового пресета").fill("Касса");
   await page.getByRole("button", { name: "Запомнить", exact: true }).click();
@@ -51,7 +52,8 @@ test("пресеты: запомнить, переименовать, удали
   await dialog.getByRole("textbox").fill("1");
   await dialog.getByRole("button", { name: "Удалить" }).click();
   await expect(page.getByRole("button", { name: "Удалить пресет 3" })).toBeDisabled();
-  await expect(page.getByLabel("Имя пресета 3")).toHaveCount(0, { timeout: 15_000 });
+  await skipCountdown(page);
+  await expect(page.getByLabel("Имя пресета 3")).toHaveCount(0);
 });
 
 test("тур: новый — через план; закрыть с правками — вопрос", async ({ page, openApp, stand }) => {
