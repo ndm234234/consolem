@@ -9,8 +9,9 @@ Chrome: страница загружает данные со встроенно
 Запуск из корня репозитория:
   python3 tools/check_ui.py                       все сценарии
   python3 tools/check_ui.py --latency 300         с задержкой ответа, как по медленной сети
+  python3 tools/check_ui.py --jobs 1              по одному (по умолчанию --jobs auto)
   python3 tools/check_ui.py --jobs 2              два сценария сразу (каждый — свой Chrome, около 2 ГБ памяти); вывод — в прежнем порядке
-  python3 tools/check_ui.py --jobs auto           сколько сценариев сразу — по свободной памяти и ядрам машины (jobs_auto);
+  python3 tools/check_ui.py --jobs auto           (по умолчанию) сколько сценариев сразу — по свободной памяти и ядрам машины (jobs_auto);
                                                   долгие — первыми, память каждому — по замеру прошлых запусков (COST_FILE)
   python3 tools/check_ui.py tests/ui-domains.js   один сценарий
   python3 tools/check_ui.py --selftest            самопроверка прототипа (?selftest): те же сценарии изнутри страницы
@@ -249,15 +250,18 @@ def main():
         query = f"?latency={int(args[i + 1])}"
         del args[i:i + 2]
     # Сценарии независимы: у каждого своя копия страницы и свой профиль Chrome. Предел — память машины, не сценарии
-    jobs, budget = 1, None
+    # По умолчанию --jobs auto (docs/tests-reorg.md, О14): ~220 с против ~10,5 мин в один поток; --jobs 1 — по одному
+    want = "auto"
     if "--jobs" in args:
         i = args.index("--jobs")
-        if args[i + 1] == "auto":
-            jobs, why, budget = jobs_auto()
-            print(f"jobs auto: {why}")
-        else:
-            jobs = max(1, int(args[i + 1]))
+        want = args[i + 1]
         del args[i:i + 2]
+    jobs, budget = 1, None
+    if want == "auto":
+        jobs, why, budget = jobs_auto()
+        print(f"jobs auto: {why}")
+    elif want != "auto":
+        jobs = max(1, int(want))
     set_bad = set_check()
     if "--selftest" in args:
         res = selftest(query)
