@@ -14,6 +14,8 @@ const TYPES: Record<string, string> = {
   ".json": "application/json",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  // Карты исходников — только в сборке карты тестов: vite build --mode e2e --sourcemap (tools/test-map.mjs)
+  ".map": "application/json",
 };
 
 function purpose(name: string): string {
@@ -24,6 +26,7 @@ function purpose(name: string): string {
   if (name === "assets/whep-stub.js")
     return "подставной WHEP стенда: отвечает только на адрес stub://, настоящий бэкенд такого адреса не выдаёт";
   if (name === EXAMPLE) return "образец config.json — настройки места (webui/INSTALL.md); консоль его не читает";
+  if (name.endsWith(".map")) return "карта исходников: только сборка карты тестов (tools/test-map.mjs)";
   if (name.startsWith("demo/"))
     return "встроенный сервер: только в учебном режиме «Обучения» или с demo: true в config.json";
   return (

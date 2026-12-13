@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { test as base, type Page, type TestInfo } from "@playwright/test";
@@ -69,6 +70,31 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
     },
     { scope: "worker" },
   ],
+  // Карта тестов (tools/test-map.mjs, docs/tests-reorg.md, 4.2): при COV=1 в Chromium записать, какие функции сборки
+  // выполнил тест. В карту идут только прошедшие тесты
+  page: async ({ page, browserName, ui }, use, testInfo) => {
+    const on = !!process.env["COV"] && browserName === "chromium" && ui === "new";
+    if (on) await page.coverage.startJSCoverage({ resetOnNavigation: false });
+    const started = Date.now();
+    await use(page);
+    if (!on) return;
+    const entries = await page.coverage.stopJSCoverage();
+    if (testInfo.status !== "passed") return;
+    const scripts = entries
+      .filter((e) => e.url.includes("/webui/dist/e2e/assets/"))
+      .map((e) => ({
+        file: e.url.slice(e.url.indexOf("/assets/") + 1),
+        // Тело функции, которая выполнялась; сам модуль (смещение 0) — не в счёт
+        fns: e.functions.flatMap(({ ranges: [r] }) =>
+          r && r.count > 0 && r.startOffset > 0 ? [[r.startOffset, r.endOffset]] : [],
+        ),
+      }));
+    const dir = path.join(repo, "webui/node_modules/.cache/test-map/cov");
+    fs.mkdirSync(dir, { recursive: true });
+    const test = `${path.relative(path.join(repo, "webui"), testInfo.file)}:${String(testInfo.line)}`;
+    const out = { test, title: testInfo.titlePath.slice(1).join(" › "), ms: Date.now() - started, scripts };
+    fs.writeFileSync(path.join(dir, `${testInfo.testId}.json`), JSON.stringify(out));
+  },
   // Стенд воркера общий для его тестов. Тест, который читает стенд до openApp, видел бы след прошлого теста:
   // после сброса id идут заново, и правило прошлого теста совпадало с новым (docs/tests-reorg.md, О23)
   fresh: [
