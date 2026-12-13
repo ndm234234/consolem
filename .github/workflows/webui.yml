@@ -3,16 +3,64 @@ name: Проверки React
 on:
   push:
     branches: [main]
-    paths: ["webui/**", "api/**", "css/**", "assets/**", "tools/serve_api.mjs", ".github/workflows/webui.yml"]
+    # docs/tests-reorg.md, 4.3: ответы на запросы и тексты (*.md) прогон не запускают; правка старой консоли — запускает (проект old)
+    paths:
+      - "webui/**"
+      - "api/*.js"
+      - "api/*.json"
+      - "api/fixtures/**"
+      - "api/profiles/**"
+      - "api/plugins/**"
+      - "css/**"
+      - "assets/**"
+      - "js/**"
+      - "cards/**"
+      - "index.html"
+      - "tools/serve_api.mjs"
+      - ".github/workflows/webui.yml"
+      - "!**/*.md"
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: webui
-  # Идущий прогон новый push не обрывает: ждёт его конца
+  # Свой прогон на каждый push в main, без общей очереди: каждый push получает итог, красный указывает на свой коммит.
+  # Идущий прогон не обрываем: оборванный оставил бы push без проверки
+  group: webui-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: false
 jobs:
+  # Проект old (старая консоль) — только когда менялись пути, от которых он зависит (docs/tests-reorg.md, 4.2, опыт 3)
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      old: ${{ github.event_name != 'push' || steps.filter.outputs.old == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        if: github.event_name == 'push'
+        with:
+          filters: |
+            old:
+              - "index.html"
+              - "js/**"
+              - "cards/**"
+              - "css/**"
+              - "assets/**"
+              - "api/*.js"
+              - "api/*.json"
+              - "api/fixtures/**"
+              - "api/profiles/**"
+              - "api/plugins/**"
+              - "tools/serve_api.mjs"
+              - "webui/e2e/app/**"
+              - "webui/e2e/stand.ts"
+              - "webui/playwright.config.ts"
+              - "webui/package.json"
+              - "webui/pnpm-lock.yaml"
+              - ".github/workflows/webui.yml"
   check:
+    needs: changes
     # Только Chromium: Firefox и WebKit — browsers.yml, Safari — safari.yml (docs/tests-reorg.md, раздел 7)
     strategy:
       fail-fast: false
@@ -44,4 +92,4 @@ jobs:
         if: matrix.part == 1
       - run: pnpm build
         if: matrix.part != 1
-      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test --project=old --project=new-chromium --shard=${{ matrix.part }}/4
+      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test ${{ needs.changes.outputs.old == 'true' && '--project=old' || '' }} --project=new-chromium --shard=${{ matrix.part }}/4
