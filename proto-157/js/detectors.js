@@ -278,7 +278,7 @@ function dwFromUnit(d){
     // Рейки и расчёт по рейкам (профиль 1.10); место рамки человека на кадре — только окно; сектора и шкала (профиль 1.15): нет поля — null
     rods:dwRodsOf(d),ocal:d.objectCalibration===true,hsAt:[.3,.96],pc:dwPcOf(d),wl:dwWlOf(d),
     // Тонкая настройка: поля схемы как есть; нет поля — undefined
-    fine:Object.fromEntries(["cameraPosition","detectUnattendedObjects","minTriggers","scanWindow","similarSearch","similarTrackSec","humanSize","speedCalibArea","analysisFps","alarmEndSec","frameWidth","abandonedSensitivity","objectSpeed","autoSensitivity","longTimeUnattended","longTimeIdleSec","stopTimeSec","stopWaitSec","checkLists","lists","externalRecognizer","biometricData"].map(f=>[f,d[f]==null?undefined:JSON.parse(JSON.stringify(d[f]))]))};
+    fine:Object.fromEntries(["cameraPosition","detectUnattendedObjects","minTriggers","similarSearch","similarTrackSec","humanSize","speedCalibArea","analysisFps","alarmEndSec","frameWidth","abandonedSensitivity","objectSpeed","autoSensitivity","longTimeUnattended","longTimeIdleSec","stopTimeSec","stopWaitSec","checkLists","lists","externalRecognizer","biometricData"].map(f=>[f,d[f]==null?undefined:JSON.parse(JSON.stringify(d[f]))]))};
 }
 // Поля зоны сверх shape и points (название, описание, передняя сторона…): остаются у зоны при правке
 function dwZoneRaw(z){if(!z)return null;const r=JSON.parse(JSON.stringify(z));delete r.shape;delete r.points;delete r.type;return Object.keys(r).length?r:null}
@@ -868,12 +868,14 @@ function dwPrevHtml(d){
   const pv=dw.pv||"cmp";
   const tabs=`<span class="dw-seg dw-pv">${[["cmp","Сработки до и после новых настроек"],["live","Лента сработок"]].map(([v,l])=>`<button type="button" class="${pv===v?"on":""}" ${onEv("click",["dwPv",v])}>${i18n(l)}</button>`).join("")}</span>`;
   if(pv==="live"){
-    const s=dwSaved(d),last=dwFiresIn(s,k,dw.T-DW_T,dw.T).reverse();
-    return`<div class="dw-prev-h">${tabs}<span class="sub">${i18n("Сработки детектора с применёнными настройками за последний час. Новые сработки появляются слева.")}</span></div>
-      <div data-dw-strip="${last.length}">${last.length?dwStripHtml(last,s,k,14):`<p class="sub">${i18n("За последний час детектор не сработал.")}</p>`}</div>
+    const gate=djGateHtml(d.id),last=gate?[]:djFeed(d.id);
+    return`<div class="dw-prev-h">${tabs}<span class="sub">${i18n("Сработки детектора по журналу сервера за последний час. Новые сработки появляются слева.")}</span></div>
+      <div data-dw-strip="${last.length}">${gate||(last.length?djStripHtml(last,DJ_FEED):`<p class="sub">${i18n("За последний час детектор не сработал.")}</p>`)}</div>
       ${dwChanged(d)?`<div class="nt dw-nt">${i18n("Лента показывает применённые настройки. Детектор начнёт работать с новыми настройками после «Применить».")}</div>`:""}`;
   }
-  const C=dwCmpData(d);
+  const gate=djGateHtml(d.id);
+  const C=gate?{strip:[]}:dwCmpData(d);
+  if(gate)return`<div class="dw-prev-h">${tabs}</div>${gate}`;
   return`<div class="dw-prev-h">${tabs}<span class="dw-seg">${[5,10,15,30,60].map(v=>`<button type="button" class="${dw.per===v?"on":""}" ${onEv("click",["dwPer",v])}>${v} ${i18n("мин")}</button>`).join("")}</span></div>
     <div data-dw-cmp>${dwCmpHtml(d,C)}</div>
     <div data-dw-cstrip="${C.strip.length}">${dwCmpStripHtml(d,C)}</div>`;
@@ -882,18 +884,14 @@ function dwPrevHtml(d){
 // меняется. Нижний ряд заполняется сработками новых настроек с момента «Применить». Одна пара терминов во всей вкладке:
 // «прежние» (до «Применить» — «текущие») и «новые» настройки. Прогноз: число сработок / прошедшее время × период
 function dwCmpData(d){
-  const k=dwKindOf(d),ap=dw.ap[d.id],s=dwSaved(d),P=dw.per*60,T=dw.T;
-  const A0=(ap?ap.T:T)-P,before=dwFiresIn(ap?ap.prev:s,k,A0,A0+P);
-  let after=[],el=0,fc=null;
-  if(ap){el=Math.min(P,T-ap.T);after=dwFiresIn(s,k,ap.T,ap.T+el);
-    if(el>=P)fc=after.length;else if(el>=30)fc=Math.round(after.length/el*P)}
-  return{k,ap,s,P,A0,A1:ap?ap.T:null,before,after,el,fc,strip:(ap?after:before).slice().reverse()};
+  const C=djCmp(d.id);
+  return{...C,k:dwKindOf(d),s:dwSaved(d),strip:(C.ap?C.after:C.before).slice().reverse()};
 }
 function dwCmpHtml(d,C){
   C=C||dwCmpData(d);const{ap,P,A0,A1,before,after,el,fc}=C,nb=before.length,per=dw.per;
   const x=(at,A)=>((at-A)/P*100).toFixed(2);
   const ticks=(fs,A,col)=>fs.map(f=>`<line x1="${x(f.at,A)}%" x2="${x(f.at,A)}%" y1="4" y2="28" stroke="${col}" stroke-width="2"/>`).join("");
-  const sp=A=>`${dwClock(A).slice(0,5)}–${dwClock(A+P).slice(0,5)}`;
+  const sp=A=>`${djClock(A*1000).slice(0,5)}–${djClock((A+P)*1000).slice(0,5)}`;
   const sw=n=>i18n(plural(n,"сработка|сработки|сработок"));
   const dl=fc==null?null:fc-nb;
   // Плитки: цвет полосы слева — тот же, что у ряда на шкале
@@ -906,7 +904,7 @@ function dwCmpHtml(d,C){
     ${tile("b0",i18n(ap?"Прежние настройки":"Текущие настройки"),nb,`${sw(nb)} ${i18n("за")} ${per} ${i18n("мин")}`)}
     ${ap?tile("b1",i18n("Новые настройки"),after.length,`${sw(after.length)} ${i18n("за")} ${dwDur(el)}`):tile("b1 off",i18n("Новые настройки"),"—",i18n("Применить настройки через план"))}
     ${!ap?tile("fc off",`${i18n("Прогноз на")} ${per} ${i18n("мин")}`,"—",i18n("Появится после «Применить»"))
-      :fc==null?tile("fc off",`${i18n("Прогноз на")} ${per} ${i18n("мин")}`,"…",`${i18n("Появится через")} ${Math.ceil(30-el)} ${i18n("с")}`)
+      :fc==null?tile("fc off",`${i18n("Прогноз на")} ${per} ${i18n("мин")}`,el>=30?"—":"…",el>=30?i18n("Сработок с новыми настройками пока не было"):`${i18n("Появится через")} ${Math.ceil(30-el)} ${i18n("с")}`)
       :tile("fc",`${i18n(el<P?"Прогноз на":"Итог за")} ${per} ${i18n("мин")}`,(el<P?"≈":"")+fc,i18n(dl<0?"меньше, чем с прежними настройками":dl>0?"больше, чем с прежними настройками":"столько же, сколько с прежними настройками"),
         `<span class="dw-dl ${dl<0?"dn":dl>0?"up":""}">${dl>0?"+":dl<0?"−":"±"}${Math.abs(dl)}</span>`)}
   </div>`;
@@ -923,9 +921,9 @@ function dwCmpHtml(d,C){
   <div class="dw-lg"><span><i class="b0"></i>${i18n(ap?"сработка с прежними настройками":"сработка с текущими настройками")}</span><span><i class="b1"></i>${i18n("сработка с новыми настройками")}</span>${nowX!=null?`<span><i class="fc"></i>${i18n("прогноз до конца периода")}</span>`:""}${ap?"":`<span class="sub">${i18n("Нажать «Применить», чтобы сравнить сработки текущих и новых настроек.")}</span>`}</div>`;
 }
 function dwCmpStripHtml(d,C){
-  const{k,ap,s,strip}=C;
+  const{ap,strip}=C;
   const h=`<h4 class="dw-cs-h">${ap?i18n("Сработки с новыми настройками"):`${i18n("Сработки за последние")} ${dw.per} ${i18n("мин")}`}<span class="sub">${i18n("новые слева")}</span></h4>`;
-  return`<section class="dw-cs">${h}${strip.length?dwStripHtml(strip,s,k,20):`<p class="sub">${i18n(ap?"С новыми настройками детектор ещё не сработал.":"За этот период детектор не сработал.")}</p>`}</section>`;
+  return`<section class="dw-cs">${h}${strip.length?djStripHtml(strip,20):`<p class="sub">${i18n(ap?"С новыми настройками детектор ещё не сработал.":"За этот период детектор не сработал.")}</p>`}</section>`;
 }
 function dwDur(sec){sec=Math.floor(sec);return sec<60?`${sec} ${i18n("с")}`:`${Math.floor(sec/60)} ${i18n("мин")}${sec%60?` ${sec%60} ${i18n("с")}`:""}`}
 // ── Архив и показ: запись маски и треков, показ на кадре (контракт 0.13.0) ──
@@ -974,55 +972,10 @@ function dwArcHtml(d,k,c){
     +dwArcSw(d.id,c,"showTrackLifespan","Над рамкой объекта оператор видит число секунд с момента, когда детектор нашёл объект. Превью кадра показывает это число.",a.showTracks?"":"Сначала включить «Показывать треки объектов».");
   return dwSec("Архив и показ",`<h5 class="dw-arc-h">${i18n("Записывать в архив")}</h5>${rec}${warn}${keep}<h5 class="dw-arc-h">${i18n("Показывать на кадре")}</h5>${show}`,"",` data-dw-arc-sec`);
 }
-// ── Файл нейросети (ЗАГЛУШКА до ответа на запрос api/requests/2026-11-16-142354Z-mockup-neural-model-file-request.md: в контракте 0.13.0 полей нет, данные живут в памяти страницы) ──
-const NN_PROC=[["cpu","CPU"],["gpu","GPU NVIDIA"],["npu","NPU Intel"]];
-// Стандартная нейросеть, как «Detection neural network» в Axxon One: что ищет; файл сервер подбирает по процессору
-const NN_STDK=[["person","Человек","Человек","person"],["persontop","Человек (вид сверху)","Человек (вид сверху)","person_top"],["vehicle","Машина","Машина","vehicle"],["pv","Человек и машина","Человек, машина","person_vehicle"]];
-// Файлы в папке моделей сервера: slot net — нейросеть трекера, flt — нейрофильтр
-const NN_FILES=[
-  {name:"people_topview_v3.ann",slot:"net",size:46,date:"02.10.2026",cls:"Человек (вид сверху)",proc:["gpu"],inp:"640 × 640"},
-  {name:"warehouse_forklift_v2.ann",slot:"net",size:52,date:"14.09.2026",cls:"Человек, погрузчик",proc:["gpu","npu"],inp:"640 × 640"},
-  {name:"parking_cars_v1.ann",slot:"net",size:38,date:"21.07.2026",cls:"Машина",proc:["cpu","gpu"],inp:"512 × 512"},
-  {name:"moving_filter_v2.ann",slot:"flt",size:12,date:"30.08.2026",cls:"Человек, машина",proc:["cpu","gpu","npu"],inp:"224 × 224"},
-  {name:"moving_filter_night_v1.ann",slot:"flt",size:12,date:"11.06.2026",cls:"Человек, машина (ночь)",proc:["gpu"],inp:"224 × 224"}];
-const nn={draft:{},saved:{},chk:{},scan:{}};
-const nnSlotOf=k=>k==="neural"?"net":k==="tracker"?"flt":null;
-const nnFile=name=>NN_FILES.find(f=>f.name===name);
-const nnBase=p=>String(p||"").split(/[\\/]/).pop();
-function nnInit(id){return{proc:"gpu",net:{src:"std",std:"person",file:"",path:""},flt:{on:false,file:"",path:""}}}
-function nnD(id){if(!nn.saved[id])nn.saved[id]=nnInit(id);if(!nn.draft[id])nn.draft[id]=JSON.parse(JSON.stringify(nn.saved[id]));return nn.draft[id]}
-function nnS(id){nnD(id);return nn.saved[id]}
-function nnCommit(id){if(nn.draft[id])nn.saved[id]=JSON.parse(JSON.stringify(nn.draft[id]))}
-function nnRevert(id){if(nn.saved[id])nn.draft[id]=JSON.parse(JSON.stringify(nn.saved[id]));delete nn.chk[id]}
-const nnProcName=p=>(NN_PROC.find(x=>x[0]===p)||[,p])[1];
-// Что выбрано, текстом для плана: «Стандартная нейросеть» или имя файла
-function nnPickText(s,slot){
-  if(slot==="net"&&s.net.src==="std")return`${i18n("Стандартная нейросеть")}: ${i18n((NN_STDK.find(x=>x[0]===s.net.std)||NN_STDK[0])[1])}`;
-  const f=s[slot].file;return f?nnBase(f):"—";
-}
-function nnDiffRows(d,k,row){
-  const slot=nnSlotOf(k);if(!slot)return;
-  const c=nnD(d.id),s=nnS(d.id);
-  if(c.proc!==s.proc)row(["nn"],"Процессор нейросети",nnProcName(s.proc),nnProcName(c.proc));
-  if(slot==="flt"&&c.flt.on!==s.flt.on)row(["nn"],"Нейрофильтр",i18n(s.flt.on?"вкл":"выкл"),i18n(c.flt.on?"вкл":"выкл"));
-  const a=nnPickText(s,slot),b=nnPickText(c,slot);
-  if(a!==b)row(["nn"],slot==="net"?"Файл нейросети":"Файл нейрофильтра",a,b);
-}
-// Ошибка выбора: файла нет, файл не для этого процессора, у включённого нейрофильтра нет файла
-function nnProblem(d,k){
-  const slot=nnSlotOf(k);if(!slot)return null;
-  const c=nnD(d.id),x=c[slot];
-  if(slot==="flt"&&!x.on)return null;
-  if(slot==="net"&&x.src==="std")return null;
-  if(!x.file)return{t:x.src==="path"?"Ввести путь к файлу на сервере.":slot==="flt"?"Выбрать файл нейрофильтра. Без файла нейрофильтр не работает.":"Выбрать файл нейросети или стандартную нейросеть."};
-  // Путь вручную: «Применить» — только после проверки этого пути на сервере
-  if(x.src==="path"){const r=nn.chk[d.id];
-    if(!r||r.file!==x.file)return{t:"Нажать «Проверить файл». Консоль применит путь только после проверки на сервере."};
-    if(r.bad)return{t:r.bad,raw:true}}
-  const f=nnFile(nnBase(x.file));
-  if(f&&!f.proc.includes(c.proc)){const p=f.proc.map(nnProcName).join(", ");return{t:`${i18n("Файл")} ${f.name} ${i18n("работает только на")} ${p}. ${i18n("Выбрать другой процессор или другой файл.")}`,fix:f.proc[0]}}
-  return null;
-}
+// Прежнее состояние файла нейросети убрано: поля нейросети — det-fields.js. Имя `nn` оставлено пустым: общий js/rules.js
+// ложно импортирует его от своей локальной переменной, а правила набора запрещают правку общего файла в прототипе. После
+// переноса `python3 tools/esm_imports.py --write` уберёт и этот импорт, и это имя
+const nn={};
 // ── Панель настроек ──
 function dwSec(title,body,x="",attr=""){return`<section class="dw-sec"${attr}><h4>${i18n(title)}${x}</h4>${body}</section>`}
 function dwHelp(t){return`<p class="sub dw-help">${i18n(t)}</p>`}
@@ -1168,7 +1121,7 @@ function dwDiffRows(d){
   if(c.count!==s.count)row(["count"],"Людей в зоне не меньше",s.count,c.count);
   if(c.hold!==s.hold)row(["hold"],"Группа стоит дольше",`${s.hold} ${i18n("с")}`,`${c.hold} ${i18n("с")}`);
   if(c.stay!==s.stay)row(["stay"],"Предмет лежит дольше",`${s.stay} ${i18n("с")}`,`${c.stay} ${i18n("с")}`);
-  nnDiffRows(d,dwKindOf(d),row);
+  dfxDiffRows(d,row);
   dwRuleRows(d,c,s,row);
   dwShapeRows(d,c,s,row);
   // Тонкая настройка: поле семейства — строка плана, когда значение изменилось
@@ -1206,15 +1159,15 @@ function dwPlan(id){
   const n=detNodeOf(id),d=[...dwDiffRows(n),...dwCardRows(n)];if(!d.length){toast("Нечего применять");return}
   if(bq&&!bq.finished){toast("Групповая операция ещё не закончена. Подождать её конца");return}
   const rows=d.map((r,i)=>`<tr><td class="bk-num">${i+1}</td><td>${escHtml(i18n(r.label))}</td><td class="bk-note">${escHtml(r.fromT)}</td><td><b>${escHtml(r.toT)}</b></td></tr>`).join("");
-  const k=dwKindOf(n),P=dw.per*60,nb=dwFiresIn(dwSaved(n),k,dw.T-P,dw.T).length;
+  const k=dwKindOf(n),nb=djState(n.id)==="ok"?djIn(n.id,Date.now()-dw.per*60e3,Infinity).length:0;
   // Правило детектора (пункт D9): своя строка плана и свой запрос; только правило — без слов о сработках и операции
   const dr=d.some(r=>r.keys?.[0]==="drule"),onlyR=d.every(r=>r.keys?.[0]==="drule");
   openBulkModal(`${i18n("План")}: «${escHtml(locName(n))}», ${d.length} ${i18n(plural(d.length,"изменение|изменения|изменений"))}`,
     `<table class="bk-table"><thead><tr><th>#</th><th>${i18n("Параметр")}</th><th>${i18n("Было")}</th><th>${i18n("Станет")}</th></tr></thead><tbody>${rows}</tbody></table>
-     ${onlyR?"":`<p class="sub" style="margin:10px 0 0">${i18n("Детектор начнёт работать с новыми настройками после «Применить». Вкладка «Сработки до и после новых настроек» под кадром покажет сработки прежних и новых настроек.")} ${i18n("За последние")} ${dw.per} ${i18n("мин")}: ${nb} ${i18n(plural(nb,"сработка|сработки|сработок"))}.</p>
+     ${onlyR?"":`<p class="sub" style="margin:10px 0 0">${i18n("Детектор начнёт работать с новыми настройками после «Применить». Вкладка «Сработки до и после новых настроек» под кадром покажет сработки прежних и новых настроек по журналу сервера.")}${djState(n.id)==="ok"?` ${i18n("За последние")} ${dw.per} ${i18n("мин")}: ${nb} ${i18n(plural(nb,"сработка|сработки|сработок"))}.`:""}</p>
      <p class="sub">${i18n("Консоль отправит изменения детектора и его поддетекторов на сервер одной операцией. Итог будет в отчёте. Чтобы вернуть прежние настройки, нажать «Отменить» в уведомлении.")}</p>`}
      ${dr?`<p class="sub" data-plan-drule${onlyR?` style="margin:10px 0 0"`:""}>${i18n("Консоль отправит правило детектора на сервер отдельным запросом. Итог будет в отчёте. Чтобы вернуть прежнее правило, нажать «Отменить» в уведомлении.")}</p>`:""}
-     ${onlyR?"":`<p class="sub" data-plan-stub>${i18n("Заглушка: превью сработок консоль считает в браузере, сервер его не отдаёт.")}</p>`}`,
+     ${onlyR?"":`<p class="sub">${i18n("Сработки на вкладках под кадром консоль читает из журнала сервера. Время «Применить» консоль берёт со своих часов: сервер не пишет в журнал запись об этой операции.")}</p>`}`,
     `<button type="button" class="btn" ${onEv("click",["closeBulkModal"])}>${i18n("Назад")}</button><button type="button" class="btn pri" ${onEv("click",["closeBulkModal"],["dwApply",`${id}`])}>${i18n("Применить")} (${d.length})</button>`,"bbox-wide");
 }
 // «Применить»: ОДНА операция POST /operations. Шаги: patch детектора (настройки окна и поля карточки вместе), createUnit
@@ -1228,6 +1181,7 @@ function dwSteps(n,cr){
   const sz=dwDetProps(dwRawModel(s),k,n).zone;if(pp.zone&&sz)Object.keys(sz).forEach(f=>{if(!(f in pp.zone))pp.zone[f]=null});
   if("zoneTo" in pp)pp.zoneTo=np.zoneTo;
   if(k==="meta")Object.assign(pp,metaPatch(n));
+  Object.assign(pp,dfxPatch(n));
   const items=[],names=[],made=[];
   // Поля карточки (имя, «Включён», метки, вид…) идут тем же шагом patch
   const ci=cr.length?cardApiItems(n,cr):[];
@@ -1272,14 +1226,10 @@ function drlAfter(n,q0){
 function dwApply(id){
   // Строка правила детектора (пункт D9) — не шаг операции: отдельный запрос (drlOps), своя очередь после операции детектора
   const n=detNodeOf(id),all=dwDiffRows(n),d=all.filter(r=>r.keys[0]!=="drule"),rr=all.length-d.length,cr=dwCardRows(n);if(!all.length&&!cr.length)return;
-  // Файл нейросети — заглушка в странице. Ошибка выбора не пускает «Применить»; только эти правки — без операции
-  const nnP=nnProblem(n,dwKindOf(n));if(nnP){toast(nnP.t);return}
+  // Файл нейросети и шаг сканирующего окна: ошибка поля не пускает «Применить»
+  const nnP=dfxBlock(n);if(nnP){toast(nnP.t);return}
   const subP=dwSubProblem(n);if(subP){toast(subP.t);return}
-  // Только правки нейросети (и, может быть, поля карточки): выбор нейросети сохраняется в странице, карточка — своей операцией
   // Поле карточки и правило вместе: правило — после очереди карточки, без второго «Применить» (ревью прототипа 153)
-  if(d.length&&d.every(r=>r.keys[0]==="nn")){nnCommit(id);toast("Консоль сохранила выбор нейросети. Заглушка: сервер его не получил.");if(cr.length){const q0=bq;cardApply();if(rr)drlAfter(n,q0)}else if(rr)drlApply(n);else gear();return}
-  // Вместе с настройками детектора выбор нейросети сохраняется, только когда операция прошла (afterOk)
-  const nnSnap=JSON.parse(JSON.stringify(nnD(id)));
   if(bq&&!bq.finished){toast("Групповая операция ещё не закончена. Подождать её конца");return}
   if(!d.length&&!cr.length){drlApply(n);return}
   if(!d.length&&!rr){cardApply();return}
@@ -1290,7 +1240,7 @@ function dwApply(id){
     toast("Консоль применит новый детектор. Потом нажать «Применить» ещё раз, чтобы отправить настройки окна.");cardApply();return}
   const st=dwSteps(n,cr);
   if(!st||!st.items.length){toast("Консоль не может отправить эти изменения одной операцией. Применить изменения карточки отдельно или нажать «Сбросить».");return}
-  const s=dwSaved(n),prev=dwClone(s),T0=dw.T,rows=[...d,...cr].filter(r=>r.keys?.[0]!=="nn"),own=rows.filter(r=>r.keys?.[0]!=="subs"),q0=bq,ro=drlOps(n);
+  const s=dwSaved(n),prev=dwClone(s),T0=dw.T,rows=[...d,...cr],own=rows.filter(r=>r.keys?.[0]!=="subs"),q0=bq,ro=drlOps(n);
   // Черновик и сохранённое на момент «Применить»: если операция пройдёт не целиком, черновик вернётся (dwSync)
   const draft=dwClone(dwC(n));
   dw.pv="cmp";
@@ -1307,7 +1257,7 @@ function dwApply(id){
   // js/queue.js): операция не прошла — правило не меняется (ревью прототипа 153: правило уходило до операции)
   ro.forEach(o=>o.late=true);
   const k=rows.length+ro.length;
-  apiQueue([{label:`«${locName(n)}»: ${k} ${plural(k,"изменение|изменения|изменений")}`,ops:[...ops,...ro]}],`«${locName(n)}»`,{undo:true,afterOk:()=>{dw.ap[id]={T:T0,prev};nn.saved[id]=nnSnap;metaDrop(id)}},
+  apiQueue([{label:`«${locName(n)}»: ${k} ${plural(k,"изменение|изменения|изменений")}`,ops:[...ops,...ro]}],`«${locName(n)}»`,{undo:true,afterOk:()=>{dw.ap[id]={T:T0,prev,ms:Date.now()};dfxDrop(id);metaDrop(id)}},
     bump=>API.post("/operations",{idempotencyKey:opKey(),items:st.items,expectedVersions:{...Object.fromEntries(targets.map(x=>[x,hwVer.get(x)])),...bump}}),ops);
   if(bq&&bq!==q0){dw.sent[id]={q:bq,draft,base:prev,made:st.made};
     // «Отменить» откатывает операцию детектора; правило возвращает свой обратный запрос
@@ -1544,7 +1494,6 @@ const DW_FINE=[
   {f:"stopWaitSec",l:"Время ожидания",fam:["other"],ak:"stoppedObject",basic:true,t:"num",min:1,max:60,def:3,unit:"с",help:"Остановившийся объект мог пропасть из кадра. Детектор ждёт столько секунд, пока объект появится снова."},
   {f:"objectSpeed",l:"Скорость объекта",fam:["tracker","neural","linecross"],t:"rng",min:0,max:500,def:[0,500],unit:"усл. ед.",help:"Детектор пропускает объекты медленнее и быстрее. Скорость — в условных единицах. Подобрать её помогает поиск в архиве."},
   {f:"minTriggers",l:"Срабатываний до трека",fam:["neural"],t:"num",min:2,max:100,def:6,unit:"раз",help:"Сколько раз подряд нейросеть должна найти объект, чтобы трекер завёл трек. Больше значение — меньше ложных треков."},
-  {f:"scanWindow",l:"Сканирующее окно",fam:["neural"],t:"wh",unit:"пикс.",help:"Сервер разбирает кадр окнами этого размера, чтобы найти мелкие и дальние объекты. Пустые поля выключают окно."},
   {f:"similarSearch",l:"Поиск похожих",fam:["neural"],t:"sw",def:false,help:"Трекер собирает признаки людей для поиска похожих. Нагрузка на сервер растёт."},
   {f:"similarTrackSec",l:"Время обработки похожих треков",fam:["neural"],t:"num",min:0,max:3600,def:0,unit:"с",dep:"similarSearch"},
   {f:"humanSize",l:"Размер человека",fam:["crowd"],t:"whf",own:true,unit:"% кадра",help:"Средний размер человека в кадре. По нему детектор считает людей в группе. Пустые поля выключают калибровку."},
@@ -1719,7 +1668,7 @@ function dwPaintObj(){
     const sk=d.id,sj=JSON.stringify(dwSaved(d)),was=(dw.sjm||(dw.sjm={}))[sk];if(sj!==was){dw.sjm[sk]=sj;if(was!=null){gear();renderTree();return}}
     const cm=root.querySelector("[data-dw-cmp]");if(cm){const C=dwCmpData(d);cm.innerHTML=dwCmpHtml(d,C);
       const cs=root.querySelector("[data-dw-cstrip]");if(cs&&+cs.dataset.dwCstrip!==C.strip.length){cs.dataset.dwCstrip=C.strip.length;cs.innerHTML=dwCmpStripHtml(d,C)}}
-    const st=root.querySelector("[data-dw-strip]");if(st){const n=dwFiresIn(dwSaved(d),dwKindOf(d),dw.T-DW_T,dw.T).length;if(+st.dataset.dwStrip!==n)dwPv("live")}}
+    const st=root.querySelector("[data-dw-strip]");if(st&&djState(d.id)==="ok"){const n=djFeed(d.id).length;if(+st.dataset.dwStrip!==n)dwPv("live")}}
 }
 function dwBarHtml(){
   return`<span class="dw-live">${dw.freeze?`${lu("pause",12)}${i18n("Стоп-кадр")}`:`<i class="dw-rec"></i>${i18n("Живое видео")}`}</span><b data-dw-clock>${dwClock(dw.T)}</b>`;
@@ -1788,7 +1737,7 @@ function dwSubCreate(did){
   dw.id=did+dwKindOf(d);dw.sel=null;dw.tool=null;dw.pt=null;dw.poly=null;dw.subSel=null;dw.subNew=true;dwSubOkLoad(did);
   if(sel===did){gear();renderTree()}else pick(did);
 }
-function dwRevert(id){if(dw.sent[id]||drlBusy.has(id))return;nnRevert(id);metaDrop(id);drlRevert(id);const d=detNodeOf(id);dw.cfg[id]=dwClone(dwSaved(d));if(dwCardRows(d).length)cardRestore();gear();toast("Консоль сбросила изменения")}
+function dwRevert(id){if(dw.sent[id]||drlBusy.has(id))return;dfxDrop(id);metaDrop(id);drlRevert(id);const d=detNodeOf(id);dw.cfg[id]=dwClone(dwSaved(d));if(dwCardRows(d).length)cardRestore();gear();toast("Консоль сбросила изменения")}
 // Рисование и правка на кадре: инструмент — протяжкой; без инструмента — точки и фигуры тянутся мышью
 function dwXY(st,e){const r=st.getBoundingClientRect();if(!r.width||!r.height)return null;return[+Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)).toFixed(4),+Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)).toFixed(4)]}
 // Точки зоны: area — зона детектора, sub и sub2 — области поддетектора (line — точки линии детектора)
@@ -2286,6 +2235,8 @@ import {gear} from "./card-tabs.js";
 import {pageLast,pageNo,pagerHtml,pageSize,pgAvg,plural} from "./pager.js";
 import {listCard,listQ,listSearchHtml} from "./tables.js";
 import {detKindText,detNodeOf,detOption,fl} from "./folders.js";
+import {dfxBlock,dfxDiffRows,dfxDrop,dfxPatch} from "./det-fields.js";
+import {DJ_FEED,djClock,djCmp,djFeed,djGateHtml,djIn,djState,djStripHtml} from "./det-journal.js";
 import {dc,DC_V,dcPeek,dcVirtBase,dcVirtModel,dcVirtRoot,dcVirtSoon} from "./detector-wizard.js";
 import {camStreams,expTimeText} from "./video.js";
 import {licGoAll,licPageOn} from "./server-props.js";
@@ -2332,6 +2283,5 @@ export {camTreeCtx,detAll,detBackCam,detBackSet,detCols,detEnter,detF,detFacet,d
   LST_SRC,LST_T,lstById,lstComboFetch,lstComboRows,lstCount,lstEnsure,lstEnt,lstEntGet,lstEntLast,lstEntNm,lstEntOne,
   lstEntPath,lstEntriesCard,lstEntriesSrv,lstEntRow,lstEntryOpts,lstEntText,lstKindOfDet,lstKindSet,lstNum,lstOf,
   lstOn,lstPick,lstPlateKeys,lstRowHtml,lstStore,lstUsers,lstWhen,META_BASE,META_DEF,META_DRAFT,META_LBL,META_UNIT,
-  metaDiffRows,metaDrop,metaPatch,metaQs,metaRebase,metaSaved,metaVal,nn,NN_FILES,NN_PROC,NN_STDK,nnBase,nnCommit,nnD,
-  nnDiffRows,nnFile,nnInit,nnPickText,nnProblem,nnProcName,nnRevert,nnS,nnSlotOf,recExtList,recExtName,scopeBlockHtml,
+  metaDiffRows,metaDrop,metaPatch,metaQs,metaRebase,metaSaved,metaVal,nn,recExtList,recExtName,scopeBlockHtml,
   treeDetInputs,treeDetKinds};

@@ -158,109 +158,6 @@ function dwHintText(k,d){
   if(k==="meta")return"Мета-детектор смотрит на весь кадр. Детектор сравнивает кадр с текстовыми запросами справа.";
   return"Перетащить точку или сдвинуть порог. Кадр сразу покажет рамками, какие объекты детектор находит с новыми настройками.";
 }
-// ── Карточка детектора: Файл нейросети (ЗАГЛУШКА до ответа на запрос api/requests/2026-11-16-142354Z-mockup-neural-model-file-request.md: в контракте 0.13.0 полей нет, данные живут в памяти страницы) ──
-// Нейросетевой трекер: стандартная нейросеть (сервер подбирает её по процессору) или свой файл *.ann на сервере детектора.
-// Трекер объектов: нейрофильтр — свой файл обязателен, стандартного файла у нейрофильтра нет (как в Axxon One).
-// Выбор файла: список файлов, которые сервер нашёл в папке моделей, и путь вручную с проверкой на сервере.
-const NN_DIR="/opt/AxxonSoft/DetectorPack/NeuroSDK";
-const nnStdFile=(k,p)=>`${(NN_STDK.find(x=>x[0]===k)||NN_STDK[0])[3]}_${p}.ann`;
-function nnSrv(d){try{return serverNameOf(d)||"—"}catch(e){return"—"}}
-function nnSet(id,key,v){
-  const c=nnD(id),ks=key.split(".");let o=c;ks.slice(0,-1).forEach(x=>o=o[x]);o[ks[ks.length-1]]=v;
-  gear();
-}
-function nnProc(id,p){nnSet(id,"proc",p)}
-// Выбор из списка. Значение: std — стандартная, @path — указать путь, иначе имя файла в папке моделей
-function nnPickA(id,slot,v){
-  const c=nnD(id),x=c[slot];
-  if(v==="std"){x.src="std";x.file=""}
-  else if(v==="@path"){x.src="path";x.file=(x.path||"").trim()}
-  else if(!v){x.src="file";x.file=""}
-  else{x.src="file";x.file=`${NN_DIR}/${v}`}
-  delete nn.chk[id];gear();
-}
-// Файл из окна выбора на сервере: путь вручную, как если бы человек ввёл его сам
-function nnCurFile(id,slot){return nnD(id)[slot].file||""}
-function nnBrowsed(id,slot,file){nnPickA(id,slot,"@path");nnPath(id,slot,file);gear()}
-function nnScan(id){nn.scan[id]=Date.now();toast("Сервер обновил список файлов в папке моделей. Заглушка: список не изменился.");gear()}
-// Путь вручную: поле пути и «Проверить файл». Проверка — заглушка: файл есть, если он в NN_FILES
-function nnPath(id,slot,v){
-  const x=nnD(id)[slot];x.path=v;x.file=v.trim();delete nn.chk[id];
-  // Без перерисовки: фокус остаётся в поле. Старый итог проверки и карточка файла больше не верны
-  document.querySelectorAll("[data-nn-sec] .nn-card,[data-nn-sec] .nn-err").forEach(e=>e.remove());
-  const st=document.querySelector("[data-dw-st]"),n=detNodeOf(id);if(st&&n)st.innerHTML=dwStateHtml(n);
-}
-function nnCheck(id,slot,d){
-  const x=nnD(id)[slot],p=x.file,sid=detSrvOf(detNodeOf(id));
-  const done=r=>{r.file=p;nn.chk[id]=r;gear()};
-  const fmt=i18n("Файл должен быть в формате *.ann. Выбрать файл *.ann.");
-  const none=`${i18n("Сервер")} «${nnSrv(detNodeOf(id))}» ${i18n("не нашёл файл. Проверить путь. Файл должен лежать на сервере детектора, а не на этом компьютере.")}`;
-  if(!p)return done({bad:i18n("Ввести путь к файлу на сервере.")});
-  if(!/\.ann$/i.test(p))return done({bad:fmt});
-  // Файлы из списка NN_FILES (папка моделей страницы) известны сразу; остальные — в том числе выбранные в окне на сервере — проверяет сервер
-  // командой neural.checkModel вида server; без неё — только по списку
-  if(nnFile(nnBase(p)))return done({ok:true});
-  if(sid&&can("runUnitAction")&&(KINDS.get("server")?.actions||[]).some(a=>a.id==="neural.checkModel")){
-    unitAction(sid,"neural.checkModel",{path:p}).then(m=>done({ok:true,model:m})).catch(e=>{
-      const rs=e?.problem?.params?.reason;
-      done({bad:rs==="notFound"?none:rs==="badFormat"?fmt:problemText(e,detNodeOf(id))});
-    });
-    return;
-  }
-  done(nnFile(nnBase(p))?{ok:true}:{bad:none});
-}
-// Карточка выбранного файла: что распознаёт, на каком процессоре работает, размер входа, размер файла и дата
-function nnCardHtml(d,slot,c){
-  const x=c[slot];
-  if(slot==="net"&&x.src==="std"){const k=NN_STDK.find(y=>y[0]===x.std)||NN_STDK[0];
-    return`<div class="nn-card"><div class="nn-card-h">${lu("server",14)}<b>${i18n("Стандартная нейросеть")}</b></div>
-    <div class="dw-f"><label>${i18n("Что ищет нейросеть")}</label><select ${onEv("change",["nnSet",`${d.id}`,"net.std",onEv.value])}>${NN_STDK.map(([v,l])=>`<option value="${v}"${v===k[0]?" selected":""}>${i18n(l)}</option>`).join("")}</select></div>
-    <dl class="nn-dl"><dt>${i18n("Файл")}</dt><dd>${nnStdFile(k[0],c.proc)} <span class="sub">${i18n("сервер подбирает файл по процессору")}</span></dd><dt>${i18n("Объекты")}</dt><dd>${i18n(k[2])}</dd></dl></div>`}
-  if(!x.file)return"";
-  if(x.src==="path"){const r=nn.chk[d.id];if(!r?.ok||r.file!==x.file)return""}
-  const f=nnFile(nnBase(x.file));
-  if(!f)return"";
-  const dir=x.file.slice(0,x.file.length-f.name.length).replace(/\/$/,"")||NN_DIR;
-  return`<div class="nn-card"><div class="nn-card-h">${lu("file-text",14)}<b>${escHtml(f.name)}</b><span class="sub">${escHtml(dir)}</span></div>
-    <dl class="nn-dl"><dt>${i18n("Объекты")}</dt><dd>${escHtml(i18n(f.cls))}</dd><dt>${i18n("Процессор")}</dt><dd>${f.proc.map(nnProcName).join(", ")}</dd><dt>${i18n("Вход нейросети")}</dt><dd>${f.inp}</dd><dt>${i18n("Файл")}</dt><dd>${f.size} ${i18n("МБ")} · ${f.date}</dd></dl></div>`;
-}
-function nnErrHtml(d,k){
-  const p=nnProblem(d,k);if(!p)return"";
-  return`<div class="nt err nn-err" role="alert">${escHtml(p.raw?p.t:i18n(p.t))}${p.fix?` <button type="button" class="lk" ${onEv("click",["nnProc",`${d.id}`,p.fix])}>${i18n("Выбрать")} ${nnProcName(p.fix)}</button>`:""}</div>`;
-}
-function nnProcHtml(id,c){
-  return`<div class="dw-f"><label>${i18n("Процессор")}</label><span class="dw-seg">${NN_PROC.map(([v,l])=>`<button type="button" class="${c.proc===v?"on":""}" aria-pressed="${c.proc===v}" ${onEv("click",["nnProc",id,v])}>${l}</button>`).join("")}</span>
-    ${dwHelp("Процессор выполняет нейросеть. На GPU NVIDIA детектор запускается несколько минут после «Применить».")}</div>`;
-}
-function nnPathHtml(id,slot,x,d){
-  const r=nn.chk[id];
-  return`<div class="nn-path"><input type="text" class="dw-txt nn-path-in" spellcheck="false" placeholder="${NN_DIR}/model.ann" value="${escHtml(x.path||x.file||"")}" aria-label="${i18n("Путь к файлу на сервере")}" ${onEv("input",["nnPath",id,slot,onEv.value])}>
-    <button type="button" class="btn s" ${onEv("click",["nnCheck",id,slot])}>${i18n("Проверить файл")}</button></div>
-    ${r?.ok&&r.file===x.file?`<div class="nt ok nn-err" role="status">${i18n("Сервер нашёл файл.")}</div>`:""}
-    <p class="sub dw-help">${i18n("Путь к файлу *.ann на сервере")} «${escHtml(nnSrv(d))}». ${i18n("Обычно файлы лежат в папке")} ${NN_DIR}.</p>`;
-}
-// Список файлов в папке моделей сервера и путь вручную
-function nnField(d,slot,c){
-  const id=`${d.id}`,x=c[slot],L=NN_FILES.filter(f=>f.slot===slot);
-  const cur=slot==="net"&&x.src==="std"?"std":x.src==="path"?"@path":nnBase(x.file)||"";
-  const opts=(slot==="net"?`<option value="std"${cur==="std"?" selected":""}>${i18n("Стандартная нейросеть (подбирает сервер)")}</option>`:`<option value=""${cur?"":" selected"}>${i18n("Выбрать файл…")}</option>`)
-    +`<optgroup label="${escHtml(`${i18n("Файлы в папке моделей сервера")} «${nnSrv(d)}»`)}">${L.map(f=>`<option value="${escHtml(f.name)}"${cur===f.name?" selected":""}>${escHtml(f.name)} — ${escHtml(i18n(f.cls))}</option>`).join("")}</optgroup>`
-    +`<option value="@path"${cur==="@path"?" selected":""}>${i18n("Указать путь вручную…")}</option>`;
-  return`<div class="dw-f"><label>${i18n(slot==="net"?"Файл нейросети":"Файл нейрофильтра")}</label><div class="sp-inl"><select class="nn-sel" ${onEv("change",["nnPickA",id,slot,onEv.value])}>${opts}</select>${spBtn({mode:"file",sid:String(detSrvOf(d)||""),type:"ann",key:`nn:${id}:${slot}`,onChoose:["nnBrowsed",id,slot],cur:["nnCurFile",id,slot]})}</div>
-    ${x.src==="path"?nnPathHtml(id,slot,x,d):`<p class="sub dw-help nn-scan">${i18n("Сервер показывает файлы *.ann из папки")} ${NN_DIR}. ${i18n("Чтобы добавить свой файл, положить его в эту папку на сервере.")} ${i18n("Свой файл можно указать только у сервера на Linux.")} <button type="button" class="lk" ${onEv("click",["nnScan",id])}>${i18n("Обновить список")}</button></p>`}</div>`;
-}
-function nnSecHtml(d,k){
-  const slot=nnSlotOf(k);if(!slot)return"";
-  const id=`${d.id}`,c=nnD(d.id),x=c[slot];
-  const field=nnField(d,slot,c);
-  const stub=`<p class="sub" data-plan-stub>${i18n("Заглушка: в контракте 0.13.0 нет полей для файла нейросети. Консоль хранит выбор только в странице.")}</p>`;
-  if(slot==="flt"){
-    const sw=`<div class="dw-f nn-sw"><label class="dw-swl"><span class="sw ${x.on?"on":""}" role="switch" aria-checked="${x.on}" aria-label="${i18n("Нейрофильтр")}" ${onEv("click",["nnSet",id,"flt.on",!x.on])}></span>${i18n("Включить нейрофильтр")}</label>
-      ${dwHelp("Нейрофильтр проверяет каждый трек нейросетью и отбрасывает ложные: тени, листву, блики. У нейрофильтра нет стандартного файла: нужен свой файл.")}</div>`;
-    return dwSec("Нейрофильтр",sw+(x.on?field+nnErrHtml(d,k)+nnCardHtml(d,slot,c)+nnProcHtml(id,c):"")+stub,"",` data-nn-sec`);
-  }
-  return dwSec("Нейросеть",field+nnErrHtml(d,k)+nnCardHtml(d,slot,c)+nnProcHtml(id,c)+stub,"",` data-nn-sec`);
-}
 // ── Карточка детектора: Панель настроек ──
 function dwSizeSec(id){
   return dwSec("Размер объекта",dwSizeHtml(id),` <button type="button" class="btn s dw-sec-b${dw.lay.size?" on":""}" aria-pressed="${dw.lay.size}" ${onEv("click",["dwLay","size"])}>${i18n(dw.lay.size?"Скрыть на кадре":"Показать на кадре")}</button>`,` data-dw-size-sec`);
@@ -518,6 +415,8 @@ function dwSubNewHtml(id,k){
 // ── Карточка детектора: Мета-детектор (C28) ──
 function metaOf(d){if(!META_DRAFT[d.id])return metaSaved(d);metaRebase(d);return META_DRAFT[d.id]}
 function metaEdit(d){if(!META_DRAFT[d.id]){META_DRAFT[d.id]=metaSaved(d);META_BASE[d.id]=metaSaved(d)}else metaRebase(d);return META_DRAFT[d.id]}
+// Запрос не латиницей: предупреждение под полем, сохранение не запрещаем
+const metaNonLatin=v=>/[^\x00-\x7F]/.test(String(v||""));
 function metaQ(id,i,v){const m=metaEdit(detNodeOf(id));m.metaQueries[+i]=v;metaQPaint(id);cardFootRefresh()}
 // Ввод не перерисовывает окно: фокус остаётся в поле, меняются только счётчик и предупреждения
 function metaQPaint(id){
@@ -525,6 +424,7 @@ function metaQPaint(id){
   const n=m.metaQueries.filter(x=>x.trim()).length;
   box.querySelector("[data-meta-n]").textContent=`${n} ${i18n("из")} 3`;
   box.querySelector("[data-meta-none]").hidden=n>0;
+  m.metaQueries.forEach((v,i)=>{const w=box.querySelector(`[data-meta-ru="${i}"]`);if(w)w.hidden=!metaNonLatin(v)});
 }
 // Границы полей — как в Axxon One (документ lexiro 292352). Значение вне границ не принимается; при уходе из поля
 // консоль ставит ближайшую границу
@@ -543,27 +443,31 @@ function metaNum(id,m,key,l,min,max,step,unit,help){
 }
 function metaPanelHtml(d){
   const id=d.id,m=metaOf(d),n=m.metaQueries.filter(x=>x.trim()).length;
-  const ex=["Упавший человек","Человек с собакой","Белая машина на пешеходном переходе, вид сверху"];
-  const qs=m.metaQueries.map((v,i)=>`<div class="mq-row"><span class="mq-n">${i+1}</span><input type="text" spellcheck="true" maxlength="200" value="${escHtml(v)}" placeholder="${escHtml(i18n(ex[i]))}" aria-label="${i18n("Запрос")} ${i+1}" ${onEv("input",["metaQ",id,`${i}`,onEv.value])}></div>`).join("");
+  // Запросы — на английском (модель Florence-2): примеры английские, русское пояснение стоит под полями
+  const ex=["Fallen person","Person with a dog","White car on a pedestrian crossing, top view"];
+  const qs=m.metaQueries.map((v,i)=>`<div class="mq-row"><span class="mq-n">${i+1}</span><input type="text" spellcheck="true" maxlength="200" value="${escHtml(v)}" placeholder="${escHtml(ex[i])}" aria-label="${i18n("Запрос")} ${i+1}" ${onEv("input",["metaQ",id,`${i}`,onEv.value])}></div><p class="sub mq-ru" data-meta-ru="${i}"${metaNonLatin(v)?"":" hidden"} role="status">${i18n("Запрос не на английском. Нейросеть может не найти такой кадр. Консоль всё равно сохранит запрос.")}</p>`).join("");
   const what=dwSec("Что искать",`<div data-meta-q>
-    <p class="sub">${i18n("Детектор сравнивает кадр с текстом. Детектор сработает, когда кадр совпадёт с одним из запросов. Запрос можно написать на любом языке.")}</p>
+    <p class="sub">${i18n("Детектор сравнивает кадр с текстом. Детектор сработает, когда кадр совпадёт с одним из запросов. Писать запрос нужно на английском языке.")}</p>
     ${qs}
     <p class="sub mq-cnt">${i18n("Запросов")}: <b data-meta-n>${n} ${i18n("из")} 3</b></p>
+    <p class="sub mq-ex" data-meta-ex>${i18n("Перевод примеров: «упавший человек», «человек с собакой», «белая машина на пешеходном переходе, вид сверху».")}</p>
     <div class="nt" data-meta-none ${n?"hidden":""}>${i18n("Без запроса детектор не создаст событий. Ввести хотя бы один запрос.")}</div>
     <details class="mq-tip"><summary>${i18n("Как написать запрос")}</summary><ol class="sub">
-      <li>${i18n("Назвать объект: человек, машина, собака.")}</li><li>${i18n("Добавить главный признак: цвет, размер, позу.")}</li>
-      <li>${i18n("Назвать окружение: дорога, комната, полка.")}</li><li>${i18n("Если нужно, указать ракурс: вид сверху.")}</li></ol>
-      <p class="sub">${i18n("Пример")}: <i>${i18n("Женщина в чёрном платье")}</i></p></details></div>`);
+      <li>${i18n("Назвать объект: person, car, dog.")}</li><li>${i18n("Добавить главный признак: цвет, размер, позу.")}</li>
+      <li>${i18n("Назвать окружение: road, room, shelf.")}</li><li>${i18n("Если нужно, указать ракурс: top view.")}</li></ol>
+      <p class="sub">${i18n("Пример")}: <i>Woman in a black dress</i> (${i18n("женщина в чёрном платье")})</p>
+      <p class="sub">${i18n("Детектор использует модель")} Florence-2. <a class="lk" href="https://huggingface.co/microsoft/Florence-2-large" target="_blank" rel="noopener">${i18n("Описание модели")}</a></p></details></div>`);
   const when=dwSec("Условия срабатывания",
     metaRange(id,m,"metaThreshold","Совпадение с запросом не ниже",0.05,100,"any","%","Чем выше порог, тем точнее совпадение. Слабые совпадения детектор пропустит.")
     +metaNum(id,m,"metaFrames","Совпадение подряд не меньше",10,100,1,"кадров","Детектор сработает, когда столько кадров подряд совпадут с запросом.")
     +metaNum(id,m,"metaFps","Детектор проверяет",0.016,100,"any","кадров в секунду","Чем больше кадров, тем больше нагрузка на сервер."));
+  const mode=dfxProcSecHtml(d);
   const off=!m.metaSearch;
   const search=dwSec("Поиск по описаниям кадров",
     metaSw(id,m,"metaSearch","Сохранять описания кадров","Сервер сохранит текстовые описания кадров. Потом в архиве можно найти кадр по тексту, даже по запросу, которого здесь нет. Какие кадры пропускать, задают настройки ниже.")
     +`<div class="mq-sub${off?" off":""}">`+metaSw(id,m,"metaSkipSimilar","Пропускать похожие кадры","Сервер не сохранит описание кадра, если кадр похож на предыдущий.",off)
     +(off||!m.metaSkipSimilar?"":metaRange(id,m,"metaDiff","Кадр отличается от предыдущего больше чем на",0,100,1,"%","Чем больше значение, тем меньше описаний сохранит сервер."))+`</div>`);
-  return what+when+search;
+  return what+when+mode+search;
 }
 // ── Несовместимые семейства детекторов лиц (C29) ──
 function faceClashHtml(d){
@@ -667,7 +571,7 @@ function dwPanelHtml(cam,d,k,c){
     <p class="sub">${escHtml(i18n(DW_KINDS.find(x=>x[0]===k)?.[1]||detKindText(d,cam)))} · ${i18n(d.builtin?"на камере":"на сервере")}${cam?` · ${escHtml(locName(cam))}`:""}</p>
     <div class="dw-state" data-dw-st>${dwStateHtml(d)}</div></section>`;
   // Вкладки столбца: «Детектор», «Поддетекторы» (у видов с поддетекторами), «Автоматизация» — правила с детектором (в «Оборудовании»)
-  const hasR=app==="hw",hasS=dwHasSubs(d);
+  const hasR=app==="hw"&&dfxHasEvents(d),hasS=dwHasSubs(d);
   let ptab=dwPtab();if(ptab==="sub"&&!hasS||ptab==="rules"&&!hasR)ptab="det";
   if(ptab==="sub")dw.ptab="sub";// поддетектор открыли из дерева или «+»: «Все поддетекторы» вернёт к списку, а не на другую вкладку
   const tl=[["det","Детектор",""]];
@@ -678,24 +582,24 @@ function dwPanelHtml(cam,d,k,c){
   // Пункт F122: у лиц и серверных семейств (позы, СИЗ, штрихкод) своя вкладка «Детектор», а поддетекторы — как у трекера
   if(hasS&&ptab==="sub"&&(k==="face"||k==="other"))return head+(k==="face"?faceClashHtml(d):"")+tabs+`<section class="dw-sec dw-subs-tab">${dwSubsHtml(id,k,c)}</section>`;
   // Условия срабатывания у семейства other — поля, которые схема даёт только ему (остановившийся объект: время остановки и ожидания)
-  if(k==="other"){const zm=dwZm(d),wo=dwWhenList(cam,d,k,c);return head+tabs+(zm?dwSec(zm.sec,dwAreasHtml(id,k,c)):"")+(wo.length?dwSec("Условия срабатывания",wo.join("")):"")+dwSec("Параметры",detFieldsHtml(cam,d,"Имя"))+dwFineHtml(d,k)}
+  if(k==="other"){const zm=dwZm(d),wo=dwWhenList(cam,d,k,c);return head+tabs+(zm?dwSec(zm.sec,dwAreasHtml(id,k,c)):"")+(wo.length?dwSec("Условия срабатывания",wo.join("")):"")+dfxNnHtml(d)+dfxScanHtml(d)+dfxSecsHtml(d)+dwSec("Параметры",detFieldsHtml(cam,d,"Имя"))+dwFineHtml(d,k)}
   if(k==="meta")return head+tabs+metaPanelHtml(d)+`<details class="dw-adv"><summary>${i18n("Дополнительно")}</summary><div class="dw-adv-b">${detFieldsHtml(cam,d,"Имя",true)}${cam?detServerNoteHtml(cam,d):""}</div></details>`;
   if(k==="people")return head+tabs+dwSec("Область и направления",dwPcHtml(d,c))+dwSec("Детектор",detFieldsHtml(cam,d,"Имя",true,true))+dwAllCardHtml(d);
   if(k==="water")return head+tabs+dwSec("Шкала и линии",dwWlHtml(d,c))+dwSec("Детектор",detFieldsHtml(cam,d,"Имя",true,true))+dwAllCardHtml(d);
   if(k==="visitors")return head+tabs+dwSec("Области",dwVcAreasHtml(d,c))+dwSec("Счёт людей в помещении",dwVcCountHtml(d,c))+dwSec("Детектор",detFieldsHtml(cam,d,"Имя",false,true))+dwAllCardHtml(d);
-  if(k==="face")return head+faceClashHtml(d)+tabs+dwSec("Зоны детектирования",dwAreasHtml(id,k,c))+dwListsSecHtml(d)+dwExtRecSecHtml(d)+`<details class="dw-adv"><summary>${i18n("Дополнительно")}</summary><div class="dw-adv-b">${detFieldsHtml(cam,d,"Имя",true)}${cam?detServerNoteHtml(cam,d):""}</div></details>`;
+  if(k==="face")return head+faceClashHtml(d)+tabs+dwSec("Зоны детектирования",dwAreasHtml(id,k,c))+dwListsSecHtml(d)+dwExtRecSecHtml(d)+dfxSecsHtml(d)+`<details class="dw-adv"><summary>${i18n("Дополнительно")}</summary><div class="dw-adv-b">${detFieldsHtml(cam,d,"Имя",true)}${cam?detServerNoteHtml(cam,d):""}</div></details>`;
   const what=(k==="linecross"||k==="neural")&&dwHas(d,"classes")?dwSec("Классы объектов",dwChips(id,["person","car","bike"],c.classes,"dwClass")+dwHelp("Детектор сработает только на объекты выбранных классов.")):"";
   const when=dwWhenList(cam,d,k,c),sensUi=dwSensUi(cam,d,k);
   const where=dwSec("Зоны детектирования",dwAreasHtml(id,k,c))+(DW_SIZE.has(k)&&dwHas(d,"objectSize")?dwSizeSec(id):"")+dwRodsSec(d,c)+dwHsSec(d,c),wh=when.length?dwSec("Условия срабатывания",when.join("")):"";
   const arcH=dwArcHtml(d,k,c);
-  const nnH=nnSecHtml(d,k);
+  const nnH=dfxNnHtml(d),dfxH=dfxScanHtml(d)+dfxSecsHtml(d);
   // «Дополнительно» уступает «Тонкой настройке» семейства и карточке «Все параметры»
   // «Детектор»: имя, размещение, тип и чувствительность без ползунка — сразу, как было в «Дополнительно»
   const fine=dwSec("Детектор",detFieldsHtml(cam,d,"Имя",sensUi,true))+dwFineHtml(d,k)+dwAllCardHtml(d);
   const lstH=dwListsSecHtml(d);
-  if(!hasS)return head+tabs+nnH+what+where+wh+lstH+arcH+fine;
+  if(!hasS)return head+tabs+nnH+what+where+wh+dfxH+lstH+arcH+fine;
   // Вкладки: настройки детектора отдельно от поддетекторов, столбец короче
-  return head+tabs+(ptab==="det"?nnH+what+where+wh+lstH+arcH+fine:`<section class="dw-sec dw-subs-tab">${dwSubsHtml(id,k,c)}</section>`);
+  return head+tabs+(ptab==="det"?nnH+what+where+wh+dfxH+lstH+arcH+fine:`<section class="dw-sec dw-subs-tab">${dwSubsHtml(id,k,c)}</section>`);
 }
 // ── Карточка детектора: Действия ──
 function dwStart(){if(dw.raf)return;dw.last=performance.now();dw.raf=requestAnimationFrame(dwLoop)}
@@ -1299,20 +1203,19 @@ onListen(import.meta.url,window,"keydown",e=>{
   if(s.pt&&(e.key==="Delete"||e.key==="Backspace")){e.preventDefault();e.stopPropagation();dweDel(id,s.pt.key,s.pt.i)}
 },true);
 // ── Регистрация карточки (cardRegister, js/data-kinds.js) ──
-cardRegister("vms.detector/1",{screen:"det",base:detFormBase,frame:{edit:dweHtml,close:dweClose,drop:dweDrop}});
+cardRegister("vms.detector/1",{screen:"det",base:detFormBase,frame:{edit:dweHtml,close:dweClose,drop:dweDrop},acts:{ctx:detCtx}});
 // Реестр обработчиков: функции файла, которые зовут по имени-строкой. Пишет python3 tools/onreg.py --write
 onReg({detBack,detEnable,detPlace,dwAllGo,dwAreaDel,dwBioSw,dwCtx,dwDown,dwDrawOff,dweCtx,dweDown,dwExtRecSet,dwFocus,
   dwFocusNav,dwFreeze,dwGripDown,dwGripKey,dwGripReset,dwLay,dwLineMeta,dwListsFilter,dwListsMark,dwListsMode,
   dwListsPick,dwListsSw,dwPtAdd,dwPtDelBtn,dwPtPick,dwPtSet,dwRcSet,dwSelect,dwSizeGo,dwSubAdd,dwSubAreaDel,
   dwSubClass,dwSubDir,dwSubExDel,dwSubExTool,dwSubFilter,dwSubGrp,dwSubInTool,dwSubKey,dwSubLost,dwSubMax,dwSubMode,
   dwSubName,dwSubNewOpen,dwSubRMode,dwSubSel,dwSubSet,dwSubShow,dwSubSz,dwSubSzMode,dwSubWidth,dwSubZoneSel,dwTool,
-  dwUnattOn,dwVcOn,dwVcSet,dwVcSwapBtn,dwZoneMeta,dwZTool,metaFix,metaQ,metaSet,nnBrowsed,nnCheck,nnCurFile,nnPath,
-  nnPickA,nnProc,nnScan,nnSet});
+  dwUnattOn,dwVcOn,dwVcSet,dwVcSwapBtn,dwZoneMeta,dwZTool,metaFix,metaQ,metaSet});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
 import {app,i18n,locName,lu,onEv,onListen,onReg,open,sel,slice,TW_OPEN,TW_SHUT} from "../js/boot.js";
-import {can,cardRegister,DET_AK,DET_KIND_RU,detAkClash,detAkClashText,detSrvOf,hwVer,kindHasProp,kindProps,KINDS,
-  nodeKind,servers,unitAction} from "../js/data-kinds.js";
-import {detUnitSchema,formAllSet,kindFieldOff,pfa,pfw,problemText} from "../js/schema-forms.js";
+import {cardRegister,DET_AK,DET_KIND_RU,detAkClash,detAkClashText,hwVer,kindHasProp,kindProps,nodeKind,
+  servers} from "../js/data-kinds.js";
+import {detUnitSchema,formAllSet,kindFieldOff,pfa,pfw} from "../js/schema-forms.js";
 import {detServerId,gpuId,nodeDomainId,serverGpu} from "../js/system-model.js";
 import {cam,DET_TYPES,find,refEvents,refLabels} from "../js/automation-server.js";
 import {cardFootRefresh} from "../js/drafts.js";
@@ -1329,15 +1232,14 @@ import {detBackCam,detBackSet,detKindPick,detToCam,dl,dw,DW_FINE,DW_KINDS,DW_PMA
   dwRectCorner,dwRectPts,dwRefresh,dwRodsSec,dwRoot,dwRoRefuse,dwSceneSvg,dwSec,dwSensUi,dwShapeMove,dwSizeHtml,
   dwSoon,dwStateHtml,dwSubKindsOf,dwSubLn,dwSubNew,dwSubOf,dwSubOkLoad,dwSubRangeBad,dwSubsEnsure,dwSubToolDrop,
   dwSubUnits,dwSubX,dwSubXList,dwWhenList,dwWlHtml,dwXY,dwZm,dwZoneRaw,LST_T,lstCount,lstKindOfDet,lstNum,lstOf,
-  lstStore,META_BASE,META_DEF,META_DRAFT,metaRebase,metaSaved,nn,NN_FILES,NN_PROC,NN_STDK,nnBase,nnD,nnFile,nnProblem,
-  nnProcName,nnSlotOf,recExtList,recExtName} from "../js/detectors.js";
+  lstStore,META_BASE,META_DEF,META_DRAFT,metaRebase,metaSaved,recExtList,recExtName} from "../js/detectors.js";
+import {dfxHasEvents,dfxNnHtml,dfxProcSecHtml,dfxScanHtml,dfxSecsHtml} from "../js/det-fields.js";
+import {detCtx} from "../js/det-actions.js";
 import {dz} from "../js/detector-wizard.js";
 import {camStreams} from "../js/video.js";
 import {chipsHtml} from "../js/server-props.js";
 import {ruleUsersOfId,ruleUsesCardHtml} from "../js/rules.js";
 import {accFlash,flashKeepFor} from "../js/access-roles.js";
-import {spBtn} from "../js/storage.js";
-import {serverNameOf} from "../js/bulk-ops.js";
 export {detBack,detBackHtml,detBackIsCam,detEnable,detFieldsHtml,detFormBase,detPlace,detServerNoteHtml,detWindowHtml,
   DW_ALL_ONLY,DW_RW_KEY,dwAllCardHtml,dwAllGo,dwAreaDel,dwAreasHtml,dwArToggle,dwBioHtml,dwBioOn,dwBioSw,dwCalClose,
   dwCalCopy,dwCapNote,dwCtx,dwDown,dwDrawOff,dwe,dweClose,dweCtx,dweDel,dweDown,dweDrag,dweDrop,dweFig,dweFigPts,
@@ -1352,6 +1254,4 @@ export {detBack,detBackHtml,detBackIsCam,detEnable,detFieldsHtml,detFormBase,det
   dwSubSel,dwSubSet,dwSubShow,dwSubsHtml,dwSubSizeHtml,dwSubSz,dwSubSzMode,dwSubSzOk,dwSubWidth,dwSubXId,dwSubXMax,
   dwSubZoneSel,dwSubZonesHtml,dwTagHtml,dwTool,dwToolsHtml,dwUnattOn,dwVcAreasHtml,dwVcCountHtml,dwVcNew,dwVcOn,
   dwVcSet,dwVcSwap,dwVcSwapBtn,dwZKey,dwZoneFocus,dwZoneFormHtml,dwZoneMeta,dwZoneTitleSet,dwZTool,faceClashHtml,
-  META_LIM,metaEdit,metaFix,metaNum,metaOf,metaPanelHtml,metaQ,metaQPaint,metaRange,metaSet,metaSw,NN_DIR,nnBrowsed,
-  nnCardHtml,nnCheck,nnCurFile,nnErrHtml,nnField,nnPath,nnPathHtml,nnPickA,nnProc,nnProcHtml,nnScan,nnSecHtml,nnSet,
-  nnSrv,nnStdFile};
+  META_LIM,metaEdit,metaFix,metaNonLatin,metaNum,metaOf,metaPanelHtml,metaQ,metaQPaint,metaRange,metaSet,metaSw};

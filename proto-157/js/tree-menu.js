@@ -177,12 +177,14 @@ function rcSliceItems(n){
   // «Все параметры» — общая форма вида, как в меню openTreeCtx: в каждом коротком меню среза, где у объекта она есть
   const fa=formAllCtxItem(n,(fn,...args)=>["ctxThen",id,fn,...args]),faG=fa?[fa]:[];
   if(handOf(n,"det")){
-    const cam=find(id)?.p;
+    const cam=find(id)?.p,own=[];
+    // Пункты карточки вида детектора: сброс к умолчаниям, применить к другим (acts.ctx, как у камеры)
+    cardFn(n,"acts.ctx")?.(n,(fn,...args)=>["rcRun",fn,...args],own);
     // Создать поддетектор — первым пунктом после «Открыть»: в дереве нет постоянной строки «Создать…»
     return[rcGoItems(id),
       [...(dwHasSubs(n)?[tctxItem(i18n("Создать поддетектор…"),["rcRun","dwSubCreate",id],tctxPlusIcon())]:[]),
        ...(rulePresetFor(n)?[tctxItem(i18n("Создать правило по событию…"),["rcRun","ruleFromDevice",id])]:[]),
-       ...faG],
+       ...faG,...own],
       canFav(n)?[tctxItem(isFav(id)?i18n("Убрать из избранного"):i18n("В избранное"),["toggleFav",id,sel===id&&selCtx?selCtx:null],tctxStarIcon())]:[],
       cam?[tctxDanger(`${i18n("Удалить")}…`,["rcRun","deleteDetector",cam.id,id])]:[]];
   }
