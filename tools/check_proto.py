@@ -189,6 +189,43 @@ with tmpdir() as d:
     c, out = tool(d, "proto.py", "sync", "7")
     ok(c == 1 and "другого прототипа" in out, "sync 7 с тегом proto-3/: отказ (%s)" % out.strip())
 
+# ── новый модуль прототипа: тег data-new ──
+with tmpdir() as d:
+    shutil.copytree(os.path.join(ROOT, "tools"), os.path.join(d, "tools"))
+    put(d, "index.html", HTML)
+    put(d, "css/app.css", "body{margin:0}\n")
+    put(d, "js/a.js", "const A = 1;\n")
+    put(d, "js/b.js", "function g(){}\n")
+    tool(d, "stamp.py", "index.html")
+    git(d, "init", "-q")
+    c, out = tool(d, "proto.py", "new", "7", "nov", "js/a.js")
+    git(d, "add", "-A")
+    git(d, "commit", "-qm", "копия")
+    base = git(d, "rev-parse", "HEAD")[1].strip()
+    put(d, "proto-7/js/n.js", "function nNew(){}\n")
+    page = get(d, "index_07_nov.html")
+    ln = next(x for x in page.split("\n") if "proto-7/js/a.js" in x and "<script" in x)
+    plain = ln.replace("proto-7/js/a.js", "proto-7/js/n.js")
+    put(d, "index_07_nov.html", page.replace(ln, ln + "\n" + plain))
+    c, out = tool(d, "proto.py", "sync", "7")
+    ok(c == 1 and "proto-7/js/n.js" in out, "новый модуль без data-new: sync — отказ (%s)" % out.strip())
+    put(d, "index_07_nov.html", page.replace(ln, ln + "\n" + plain.replace("></script>", " data-new></script>")))
+    exp = [p for _, p in proto.expected_tags(get(d, "index_07_nov.html"), get(d, "index.html"), 7)]
+    ok("proto-7/js/n.js" in exp and exp.index("proto-7/js/n.js") == exp.index("proto-7/js/a.js") + 1,
+       "новый модуль с data-new: стоит после соседа сверху (%s)" % exp)
+    c, out = tool(d, "proto.py", "sync", "7")
+    ok(c == 0 and "data-new" in get(d, "index_07_nov.html"), "новый модуль с data-new: sync проходит (%s)" % out.strip())
+    c, out = tool(d, "check_set.py", "index_07_nov.html")
+    ok("лишний тег" not in out and "не совпадают" not in out, "check_set: тег data-new — не лишний (%s)" % out.strip()[:300])
+    git(d, "add", "-A")
+    git(d, "commit", "-qm", "новый модуль")
+    c, out = tool(d, "proto.py", "promote-diff", "7", base)
+    ok(c == 0 and "b/js/n.js" in out and "new file mode" in out and "nNew" in out,
+       "promote-diff: новый модуль — патч создания js/n.js (%s)" % out.strip()[:300])
+    # в основном появился js/n.js: отметка больше не действует, proto-7/js/n.js — обычная копия
+    put(d, "index.html", get(d, "index.html").replace("</body>", '<script src="js/n.js"></script>\n</body>'))
+    ok(proto.new_files(get(d, "index_07_nov.html"), get(d, "index.html"), 7) == [], "файл появился в index.html — уже не новый")
+
 # ── копия репозитория с разрезанным index.html: new, check_set, sync, promote-diff ──
 with tmpdir() as d:
     # копия с набором index.html: цельный режется, разрезанный берётся как есть (tools/testcopy.py)

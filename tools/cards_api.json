@@ -329,6 +329,12 @@
     "dwRodsSec",
     "dwShapeMove",
     "dwWlHtml",
-    "dwZm"
+    "dwZm",
+    "detCtx",
+    "dfxHasEvents",
+    "dfxNnHtml",
+    "dfxProcSecHtml",
+    "dfxScanHtml",
+    "dfxSecsHtml"
   ]
 }

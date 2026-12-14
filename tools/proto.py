@@ -19,6 +19,11 @@ Import map прототипа (docs/esm-plan.md, шаг 5): у ES-модулей
                                                Файл, взятый в proto-NN/ позже, — от коммита его копии;
                                                убранная копия — без патча; файл не в git — отказ
 
+Новый модуль прототипа (файла ещё нет в основном наборе) — proto-NN/js/y.js и тег с отметкой data-new:
+  <script type="module" src="proto-NN/js/y.js" data-new></script>
+Без отметки тег без пары в index.html — отказ: так видно файл, который в основном переименовали или убрали.
+promote-diff даёт такому файлу патч создания; его тег в index.html ставят руками, без data-new.
+
 Номер — больше всех номеров index_NN*.html и protos.html, включая удалённые прототипы: номер
 удалённого заново не занимают (CLAUDE.md). Написание номера: страница index_%02d_<тема>.html
 (index_07_…, index_135_…), каталог proto-<число> без нулей впереди (proto-7/, proto-135/); тег
@@ -54,6 +59,10 @@ GIT_ENV = git_env(os.environ)
 ATTR_RE = re.compile(r"""(\b(?:src|href)\s*=\s*["'])(%s)(?:\?[^"']*)?(["'])""" % page_set.CODE_PATH, re.I)
 
 
+# отметка нового модуля прототипа на его теге
+NEW_RE = re.compile(r"<script\b[^>]*\sdata-new(?=[\s>=])", re.I)
+
+
 class ProtoError(Exception):
     pass
 
@@ -62,16 +71,34 @@ def proto_dir(n):
     return "proto-%d" % n
 
 
+def new_files(proto_html, main_html, n):
+    """Пути новых модулей прототипа n по порядку: теги proto-n/P с отметкой data-new, а P нет в index.html."""
+    main = {p for _, p in page_set.code_tags(main_html)}
+    out = []
+    for ln in proto_html.split("\n"):
+        for _, p in page_set.code_tags(ln):
+            d = proto_dir(n) + "/"
+            if p.startswith(d) and p[len(d):] not in main and NEW_RE.search(ln):
+                out.append(p)
+    return out
+
+
 def expected_tags(proto_html, main_html, n=None):
     """Теги прототипа, какими им быть: теги index.html, где путь P заменён на proto-NN/P, если такой файл
     есть в тегах прототипа. n — номер прототипа (по имени страницы): заменой считается только proto-n/P;
-    без n — любой proto-<число>/P."""
+    без n — любой proto-<число>/P. Новый модуль прототипа n (data-new) остаётся после своего соседа сверху."""
     have = [p for _, p in page_set.code_tags(proto_html)]
     pre = re.escape(proto_dir(n)) if n is not None else r"proto-\d+"
     out = []
     for kind, path in page_set.code_tags(main_html):
         alt = next((p for p in have if re.fullmatch(pre + "/" + re.escape(path), p)), None)
         out.append((kind, alt or path))
+    if n is not None:
+        tags = page_set.code_tags(proto_html)
+        for new_path in new_files(proto_html, main_html, n):
+            i = have.index(new_path)
+            prev = next((t for t in reversed(tags[:i]) if t in out), None)
+            out.insert(out.index(prev) + 1 if prev else 0, tags[i])
     return out
 
 
@@ -112,7 +139,8 @@ def orphans(proto_html, main_html, n):
             out.append((p, "каталог другого прототипа: у страницы номер %d, её каталог — %s/" % (n, proto_dir(n))))
         elif m.group(2) not in main:
             out.append((p, "в index.html нет %s (переименован или убран): перенеси правку в новый файл "
-                           "(скопируй его в %s/ и поправь тег) или убери копию и тег" % (m.group(2), proto_dir(n))))
+                           "(скопируй его в %s/ и поправь тег) или убери копию и тег; это новый модуль прототипа — "
+                           "поставь на тег отметку data-new" % (m.group(2), proto_dir(n))))
     return out
 
 
@@ -306,6 +334,8 @@ def promote_diff(root, n, base):
                          "(«Прототип %d: копия js/x.js»): %s" % (d, n, ", ".join(loose)))
     in_base = set(_git(root, "ls-tree", "-r", "--name-only", base, "--", d + "/").split())
     tracked = set(_git(root, "ls-files", "--", d + "/").split())
+    page, main = _pages(root, n), os.path.join(root, "index.html")
+    fresh = set(new_files(_read(os.path.join(root, page[0])), _read(main), n)) if len(page) == 1 and os.path.isfile(main) else set()
     out = []
     for p in sorted(in_base | tracked):
         if not os.path.isfile(os.path.join(root, p)):
@@ -313,7 +343,7 @@ def promote_diff(root, n, base):
                   file=sys.stderr)
             continue
         fb = base
-        if p not in in_base:
+        if p not in in_base and p not in fresh:  # новый модуль (data-new) — патч создания от БАЗЫ
             added = _git(root, "log", "--diff-filter=A", "--format=%H", "--", p).split()
             if not added:
                 raise ProtoError("%s не закоммичен: закоммить копию до правок («Прототип %d: копия %s»)"
