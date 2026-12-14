@@ -15,6 +15,7 @@ import { track } from "../../../core/ops/queue";
 import { toast } from "../../../ui/toasts";
 import { dropWizard, type WizardDraft } from "./draft";
 import { bodyOf } from "./plan";
+import { hiddenOf } from "./kindFields";
 import { firesOther } from "./groups";
 import { lateRuleOf, ownDetRule, ruleOf, withCameras, type Made } from "./rules";
 import type { WizardPlan } from "./usePlan";
@@ -82,9 +83,15 @@ export function useCreate() {
     const { choice, fit, kind } = plan;
     if (!choice || busy) return;
     setBusy(true);
+    // Скрытое зависимое поле (доля шума у «Звук пропал») к серверу не идёт
+    const hidden = hiddenOf(plan.schema, choice, draft.values);
+    const sent = {
+      ...draft,
+      values: Object.fromEntries(Object.entries(draft.values).filter(([k]) => !hidden.includes(k))),
+    };
     try {
       const operation = await start({
-        items: fit.map((c) => ({ uid: c.uid, createUnit: bodyOf(choice, kind.kind, c, draft, plan.world) })),
+        items: fit.map((c) => ({ uid: c.uid, createUnit: bodyOf(choice, kind.kind, c, sent, plan.world) })),
         expectedVersions: {},
         wait: true,
       });

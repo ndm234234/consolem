@@ -73,5 +73,7 @@ export function openAddService({ uid, domainId, parentId, properties }: Unit, is
 /** «Добавить на сервер» в срезе «Детекторы»: детектор сервера. */
 export const openToServer = ({ uid, domainId }: Unit) =>
   open({ what: "toServer", from: uid, domainId: domainId ?? "", at: uid });
+/** «Добавить на сервер» из среза «Детекторы» без выбранного сервера: сервер выбирают в мастере. */
+export const openToServerIn = (from: string, domainId: string) => open({ what: "toServer", from, domainId, at: "" });
 /** «Добавить единицу СКУД»: родитель по умолчанию — сам объект. */
 export const openAddAcs = (uid: string, domainId: string) => open({ what: "acs", from: uid, domainId, at: uid });

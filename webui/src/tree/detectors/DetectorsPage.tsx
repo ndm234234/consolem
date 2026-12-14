@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { modelOf } from "../../core/units/modelOf";
 import { unitQuery } from "../../core/units/queries";
 import { serverDetectors } from "../../form/service/kinds";
-import { openToServer } from "../../form/service/wizard";
+import { openToServer, openToServerIn } from "../../form/service/wizard";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
@@ -23,17 +23,24 @@ import { useDetectorKind, useDetectors } from "./useDetectors";
 import { usePeek } from "../usePeek";
 import { useNoLicense } from "./useNoLicense";
 
-/** Внешний распознаватель и мультикамерный трекер создают у сервера. */
-function AddToServer({ uid }: { uid: string }) {
+/** Внешний распознаватель и мультикамерный трекер создают у сервера. Сервер не выбран — его выбирают в мастере
+ * (прототип 158: кнопка есть всегда). */
+function AddToServer({ scope }: { scope: Scope }) {
   const t = useT();
-  const server = useQuery(unitQuery(uid)).data;
+  const uid = scope.of === "server" || scope.of === "folder" ? scope.uid : "";
+  const unit = useQuery({ ...unitQuery(uid), enabled: uid !== "" }).data;
+  const open = () => {
+    if (scope.of === "server") {
+      if (unit) openToServer(unit);
+    } else if (scope.of === "folder") openToServerIn(uid, unit?.domainId ?? "");
+    else if (scope.of === "all") openToServerIn("", "");
+    else openToServerIn(scope.domainId, scope.domainId);
+  };
   return (
-    server && (
-      <Button onClick={() => openToServer(server)}>
-        <Icon name="plus" />
-        {t("svc.toServer")}
-      </Button>
-    )
+    <Button disabled={uid !== "" && !unit} onClick={open}>
+      <Icon name="plus" />
+      {t("svc.toServer")}
+    </Button>
   );
 }
 
@@ -97,7 +104,7 @@ export function DetectorsPage({ scope }: { scope: Scope }) {
     system.can("createOperation") && [...system.kinds.values()].some((k) => isOf(system, k.kind, "vms.detector/1"));
   const add = (
     <>
-      {scope.of === "server" && serverDetectors(system).length > 0 && <AddToServer uid={scope.uid} />}
+      {serverDetectors(system).length > 0 && <AddToServer scope={scope} />}
       {canAdd && (
         <Button primary onClick={() => openDetectorWizard(null)}>
           <Icon name="plus" />

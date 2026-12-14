@@ -25,6 +25,7 @@ import { EndStep } from "./EndStep";
 import { RuleStep } from "./RuleStep";
 import { SetupStep } from "./SetupStep";
 import { useCreate } from "./useCreate";
+import { useCheck } from "./useCheck";
 import { detectorKind, usePlan, type WizardPlan } from "./usePlan";
 import { WhatStep } from "./WhatStep";
 
@@ -125,20 +126,31 @@ function Window({ draft, kind, onDrop }: { draft: WizardDraft; kind: UnitKind; o
   const problemText = useProblemText();
   const plan = usePlan(draft, kind);
   const { busy, create } = useCreate();
-  const { fit, skipped, events, choice, withRules } = plan;
-  const ruleOff = plan.ready && choice !== null && fit.length > 0 && (!events.length || !withRules);
+  const checked = useCheck();
+  const { fit, skipped, events, offered, choice, withRules } = plan;
+  // Все флажки событий сняты — событий нет не у вида, а в выборе: шаг остаётся, «Далее» ждёт выбора
+  const ruleOff = plan.ready && choice !== null && fit.length > 0 && (!offered.length || !withRules);
   const steps = stepsOf(draft);
   const usable = steps.filter((s) => s !== "rule" || !ruleOff);
   const ok: Record<StepId, boolean> = {
     what: choice !== null && (!draft.camera || fit.length > 0),
     cams: fit.length > 0,
     setup: true,
-    rule: !draft.ruleBroken && (draft.rule.mode !== "custom" || !!draft.rule.own?.steps.length),
+    rule:
+      !draft.ruleBroken &&
+      (draft.rule.mode !== "custom" || !!draft.rule.own?.steps.length) &&
+      (draft.rule.mode === "none" || events.length > 0),
     end: true,
   };
   const step = usable.includes(draft.step) ? draft.step : "end";
   const at = usable.indexOf(step);
   const go = (id: StepId | undefined) => id && editWizard(() => ({ step: id }));
+  // Вперёд с «Настройки» — сначала пределы вида на сервере
+  const forward = async (id: StepId | undefined) => {
+    if (!id) return;
+    if (step === "setup" && usable.indexOf(id) > at && !(await checked.check(draft, plan))) return;
+    go(id);
+  };
   const next = usable[at + 1];
   const before = usable[at - 1];
   const missed = [...skipped.values()].reduce((a, b) => a + b, 0);
@@ -166,7 +178,7 @@ function Window({ draft, kind, onDrop }: { draft: WizardDraft; kind: UnitKind; o
         off: id === "rule" && ruleOff ? t("det.wz.noRule") : undefined,
       }))}
       current={step}
-      onStep={(id) => go(steps.find((s) => s === id))}
+      onStep={(id) => void forward(steps.find((s) => s === id))}
       note={t("det.wz.saved")}
       // Подробное правило шире простого; «Проверка» после него того же размера: «Создать» встаёт на место «Далее»
       className={(step === "rule" || step === "end") && draft.rule.detailed ? `dc-w-${step}-adv` : WIDTH[step]}
@@ -179,7 +191,7 @@ function Window({ draft, kind, onDrop }: { draft: WizardDraft; kind: UnitKind; o
           <span className="dc-sum">{summary}</span>
           {before && <Button onClick={() => go(before)}>{t("det.wz.back")}</Button>}
           {next ? (
-            <Button primary disabled={!ok[step]} onClick={() => go(next)}>
+            <Button primary busy={checked.busy} disabled={!ok[step]} onClick={() => void forward(next)}>
               {t("det.wz.next")}
             </Button>
           ) : (
@@ -193,7 +205,7 @@ function Window({ draft, kind, onDrop }: { draft: WizardDraft; kind: UnitKind; o
       {plan.error ? (
         <div className="nt err">{problemText(plan.error)}</div>
       ) : (
-        <Step step={step} draft={draft} plan={plan} onNext={() => go(next)} />
+        <Step step={step} draft={draft} plan={plan} onNext={() => void forward(next)} />
       )}
     </WizardWindow>
   );

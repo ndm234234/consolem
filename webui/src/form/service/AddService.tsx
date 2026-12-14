@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -10,6 +10,10 @@ import { ParamsForm } from "../ParamsForm";
 import { isKeyboard, onePerServer, serverDetectors, serviceKinds, useServiceKinds } from "./kinds";
 import { ObjectWindow, TextLine } from "./ObjectWindow";
 import { useCreate } from "./useCreate";
+import { isRecognizer, problemsOf, propertiesOf, type Problem } from "./recognizer";
+import { RecognizerFields, RecognizerSwitch } from "./RecognizerFields";
+import { asFields } from "../schema";
+import { pointerPath } from "../../core/draft/draft";
 import { dropObject, editObject, type ObjectDraft } from "./wizard";
 
 /** Мастер «Добавить службу»: что добавить, затем сервер и параметры. */
@@ -36,8 +40,13 @@ export function AddService({ draft, onCancel }: { draft: ObjectDraft; onCancel: 
       ? label(kind)
       : t("svc.newName", { label: label(kind).toLowerCase() });
   const name = draft.name ?? byDefault;
+  // Внешний распознаватель — все поля схемы вида, проверка до запроса (F147)
+  const recognizer = isRecognizer(kind);
+  const whole = asFields(system.kinds.get(kind)?.schema);
+  const [problems, setProblems] = useState<Record<string, Problem>>({});
   const { add, busy, errors, forget } = useCreate({
-    isField: (e) => Object.keys(schema.properties ?? {}).some((n) => e.field?.includes(n)),
+    isField: (e) =>
+      Object.keys((recognizer ? whole : schema).properties ?? {}).some((n) => pointerPath(e.field ?? "").includes(n)),
     onRefused: ({ params }) => {
       if (params?.["reason"] !== "onlyOne") return false;
       void client.invalidateQueries({ queryKey: ["units"] });
@@ -58,12 +67,16 @@ export function AddService({ draft, onCancel }: { draft: ObjectDraft; onCancel: 
   });
   const submit = () => {
     if (!at) return;
+    const found = recognizer ? problemsOf(whole, values) : {};
+    setProblems(found);
+    if (Object.keys(found).length) return;
     const under = system.kinds.get(kind)?.createParents?.includes(at.kind) === true;
+    const props = recognizer ? propertiesOf(whole, values) : values;
     void add({
       kind,
       name: name.trim() || byDefault,
       parentId: under ? at.uid : null,
-      properties: under ? values : { ...values, serverId: at.uid },
+      properties: under ? props : { ...props, serverId: at.uid },
       ...(at.domainId && { domainId: at.domainId }),
     });
   };
@@ -96,7 +109,30 @@ export function AddService({ draft, onCancel }: { draft: ObjectDraft; onCancel: 
       {full && <div className="nt">{t("svc.allTaken")}</div>}
       <div className="wsec">{t("svc.params", { label: label(kind) })}</div>
       <div className="g g-form">
+        {recognizer && (
+          <RecognizerSwitch
+            schema={whole}
+            values={values}
+            onChange={(v) => {
+              editObject({ values: v });
+              forget();
+            }}
+          />
+        )}
         <TextLine label={t("card.name")} value={name} onChange={(v) => editObject({ name: v })} />
+        {recognizer && (
+          <RecognizerFields
+            schema={whole}
+            values={values}
+            problems={problems}
+            errors={errors}
+            onChange={(v, field) => {
+              editObject({ values: v });
+              setProblems((was) => Object.fromEntries(Object.entries(was).filter(([k]) => k !== field)));
+              forget();
+            }}
+          />
+        )}
         {Object.entries(schema.properties ?? {}).map(([field, p]) => (
           <div key={field}>
             <ParamsForm

@@ -7,8 +7,9 @@ import type { FieldSchema } from "../../schema";
 import { Icon } from "../../../ui/Icon";
 import { RuleFields } from "../RuleFields";
 import { Help, Section } from "../rows";
-import { editWizard, type WizardDraft } from "./draft";
-import { byDefault, formOf, isMask, maskParts } from "./kindFields";
+import { toast } from "../../../ui/toasts";
+import { dropFieldError, editWizard, useWizard, type WizardDraft } from "./draft";
+import { ALL_CHOSEN, byDefault, formOf, isMask, isShown, LATER, maskParts } from "./kindFields";
 import type { Choice } from "./plan";
 
 interface Props {
@@ -26,6 +27,9 @@ const put = (schema: FieldSchema, name: string, value: unknown) =>
 /** Свойства вида одним набором по схеме семейства: уходят всем детекторам плана. */
 export function KindForm({ choice, draft, schema }: Props) {
   const t = useT();
+  const errors = useWizard((s) => s.errors) ?? {};
+  const labelOf = (c: Choice, name: string) =>
+    c.values["analyticsKind"] === "fight" && name === "analysisFps" ? t("det.wz.k.fightFps") : undefined;
   const form = formOf(schema, choice);
   if (!form)
     return (
@@ -35,6 +39,7 @@ export function KindForm({ choice, draft, schema }: Props) {
     );
   const value = (name: string) => draft.values[name] ?? byDefault(form.schema, name);
   const mask = isMask(choice) && form.schema.properties?.["maskParts"] !== undefined;
+  const shown = form.list.filter(([name]) => isShown(choice, name, value));
   if (!mask && !form.list.length)
     return (
       <section className="dw-sec">
@@ -47,21 +52,44 @@ export function KindForm({ choice, draft, schema }: Props) {
       {form.list.length > 0 && (
         <section className="dw-sec">
           <div className="dc-form">
-            {form.list.map(([name, p]) => (
+            {shown.map(([name, p]) => (
               <Field
                 key={name}
                 name={name}
                 schema={p}
                 value={value(name)}
                 described
-                onChange={(v) => put(form.schema, name, v)}
+                error={errors[name]}
+                label={labelOf(choice, name)}
+                emptyLabel={name === "soundEvent" ? t("det.wz.k.anySound") : undefined}
+                onChange={(v) => {
+                  dropFieldError(name);
+                  // Последнюю проверку снять нельзя: нет поля — значит «все»
+                  if (ALL_CHOSEN.includes(name) && Array.isArray(v) && !v.length) {
+                    toast(t("det.wz.k.keepOne"));
+                    return;
+                  }
+                  put(form.schema, name, v);
+                }}
               />
             ))}
           </div>
+          <Later schema={form.schema} />
         </section>
       )}
     </>
   );
+}
+
+/** Поля, которые форма не умеет (файлы нейросетей средств защиты, размер человека, классы): их задают в окне детектора. */
+function Later({ schema }: { schema: FieldSchema }) {
+  const t = useT();
+  const fieldText = useFieldText();
+  const names = LATER.flatMap((name) => {
+    const p = schema.properties?.[name];
+    return p && !p["x-hidden"] ? [`«${fieldText.label(name, p)}»`] : [];
+  });
+  return names.length > 0 && <p className="sub dc-skip">{t("det.wz.k.later", { names: names.join(", ") })}</p>;
 }
 
 /** Маскирование по людям: части тела и запись маски в архив. */

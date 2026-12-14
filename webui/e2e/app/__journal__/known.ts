@@ -110,8 +110,14 @@ export const KNOWN: Known[] = [
   },
   {
     line: /^нет: POST \/units\/validate \{"items":\[\{"create":\{"kind":"det",/,
-    test: /^detector-(stop-time|wizard-limits)\.spec\.ts › /,
-    why: "React догоняет: мастер детекторов старой консоли проверяет изменённые поля шага «Настройка» на сервере до шага «Правило» и ставит отказ под поле",
+    test: /^detector-wizard-limits\.spec\.ts › маскирование/,
+    why: "React догоняет: проверку шага «Настройка» на сервере React делает для полей вида (правки 2026-12-14), но не для частей тела маскирования — они вне формы вида",
     ref: "Ж-9",
+  },
+  {
+    line: /^поле: POST \/units\/[^/]+\/actions\/files\.list тело\.idempotencyKey: эталон "<idempotencyKey>", здесь нет$/,
+    test: /^detector-wizard-kinds\.spec\.ts › окно выбора папки/,
+    why: "Чтение списка файлов не меняет данных: React не шлёт ключ повтора, старая консоль шлёт его в любом действии",
+    ref: "react-decisions: правки Максима 2026-12-14, мастер детектора",
   },
 ];

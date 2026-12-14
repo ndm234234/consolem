@@ -11,6 +11,7 @@ import { editWizard, ruleByKind, type RuleChoice, type WizardDraft } from "./dra
 import { firesOther } from "./groups";
 import { plannedRules, useRuleParts } from "./ruleParts";
 import { ownDetRule } from "./rules";
+import { togglePick } from "./eventPick";
 import { useOtherWhen } from "./say";
 import type { WizardPlan } from "./usePlan";
 
@@ -34,7 +35,9 @@ export function RuleStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
     <section className="cp-col">
       <div className="cp-scroll">
         <div className="dc-sec">{t("det.wz.if")}</div>
-        {plan.choice && firesOther(plan.choice) ? (
+        {plan.offered.length > 1 ? (
+          <EventPicks draft={draft} plan={plan} />
+        ) : plan.choice && firesOther(plan.choice) ? (
           rules.map((_, i) => (
             <div className="dc-plan" key={i}>
               {other}
@@ -58,6 +61,33 @@ export function RuleStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
     </section>
   );
 }
+/** События вида флажками (прототип 158): правила — только на отмеченные. */
+function EventPicks({ draft, plan: { choice, offered, events } }: { draft: WizardDraft; plan: WizardPlan }) {
+  const t = useT();
+  if (!choice) return null;
+  const on = new Set(events.map((e) => e.event));
+  const pick = (code: string, checked: boolean) =>
+    editWizard(({ events: all }) => ({ events: { ...all, [choice.key]: togglePick(events, code, checked) } }));
+  return (
+    <>
+      <div className="exp-checks" style={{ marginBlockEnd: 8 }} role="group" aria-label={t("det.wz.evs")}>
+        {offered.map(({ event, label }) => (
+          <label className="chk" key={event}>
+            <input type="checkbox" checked={on.has(event)} onChange={(e) => pick(event, e.target.checked)} /> {label}
+          </label>
+        ))}
+      </div>
+      {!events.length && draft.rule.mode !== "none" ? (
+        <div className="nt err" role="alert">
+          {t("det.wz.evsNone")}
+        </div>
+      ) : (
+        events.length < offered.length && <p className="sub dc-note">{t("det.wz.evsRest")}</p>
+      )}
+    </>
+  );
+}
+
 const detail = () =>
   editWizard(({ rule }) => {
     const simple = rule.mode === "add" || rule.mode === "none";

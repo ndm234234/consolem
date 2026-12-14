@@ -61,6 +61,8 @@ export interface WizardDraft {
   /** Камера на шаге «Настройка» */
   at?: string;
   rule: RuleChoice;
+  /** События для правил по ключу вида: отмеченные флажками; нет — главное событие вида */
+  events?: Readonly<Record<string, readonly string[]>>;
   /** С новым правилом что-то не так: «Далее» ждёт */
   ruleBroken?: boolean;
   enabled: boolean;
@@ -72,6 +74,8 @@ interface State {
   asked: CameraRef | null;
   /** Только что свернули: строка внизу моргает */
   flash?: boolean;
+  /** Отказ проверки сервером по полю свойств вида: поле → текст. В черновик не входит */
+  errors?: Readonly<Record<string, string>>;
 }
 
 const KEY = "cfg.detWizard";
@@ -115,7 +119,7 @@ export const hasWork = ({ choice, camera, cameras }: WizardDraft) =>
   choice !== null || (camera === null && cameras.length > 0);
 
 export function startWizard(camera: CameraRef | null) {
-  wizard.setState({ draft: fresh(camera), open: true, asked: null });
+  wizard.setState({ draft: fresh(camera), open: true, asked: null, errors: {} });
 }
 /** Открыть мастер. Есть черновик — он и откроется; черновик другой камеры — сначала вопрос. */
 export function openDetectorWizard(camera: CameraRef | null) {
@@ -135,7 +139,15 @@ export function closeWizard() {
   wizard.setState(({ draft }) => ({ open: false, flash: true, draft: draft && hasWork(draft) ? draft : null }));
 }
 export function dropWizard() {
-  wizard.setState({ draft: null, open: false, asked: null });
+  wizard.setState({ draft: null, open: false, asked: null, errors: {} });
+}
+/** Ошибки полей после проверки сервером; {} — ошибок нет. */
+export const setFieldErrors = (errors: Readonly<Record<string, string>>) => wizard.setState({ errors });
+/** Поле исправляют: его ошибка уходит. */
+export function dropFieldError(name: string) {
+  const { errors } = wizard.getState();
+  if (errors?.[name] === undefined) return;
+  wizard.setState({ errors: Object.fromEntries(Object.entries(errors).filter(([k]) => k !== name)) });
 }
 export function editWizard(change: (draft: WizardDraft) => Partial<WizardDraft>) {
   wizard.setState(({ draft }) => ({ draft: draft && { ...draft, ...change(draft) } }));

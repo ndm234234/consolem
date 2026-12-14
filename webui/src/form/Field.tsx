@@ -30,6 +30,8 @@ export interface FieldProps {
   described?: boolean | undefined;
   /** Подсказка под полем */
   hint?: ReactNode;
+  /** Пустой вариант списка со своей подписью: выбрать его — убрать значение (поле без умолчания) */
+  emptyLabel?: string | undefined;
   /** Единица — справа от поля, а не в подписи */
   unitAfter?: boolean | undefined;
   self?: { uid: string; domainId: string | null } | null;
@@ -116,7 +118,9 @@ export function Field(props: FieldProps) {
             onChange(picked ?? (isNullable(schema) ? null : undefined));
           }}
         >
-          {(isNullable(schema) || value === null || value === undefined) && <option value="">—</option>}
+          {(props.emptyLabel !== undefined || isNullable(schema) || value === null || value === undefined) && (
+            <option value="">{props.emptyLabel ?? "—"}</option>
+          )}
           {string !== "" && !schema.enum?.some((x) => String(x) === string) && <option value={string}>{string}</option>}
           {schema.enum?.map((x) => (
             <option key={x} value={x}>

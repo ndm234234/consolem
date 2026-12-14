@@ -28,6 +28,7 @@ import {
 } from "./plan";
 import { firesOther } from "./groups";
 import { suits } from "./rules";
+import { offeredOf, pickedOf } from "./eventPick";
 
 const NONE: readonly Unit[] = [];
 
@@ -84,8 +85,10 @@ export interface WizardPlan {
   fit: Unit[];
   /** Причина — сколько выбранных камер пропустим */
   skipped: ReadonlyMap<string, number>;
-  /** События нового детектора */
+  /** События нового детектора, на которые мастер создаст правила: отмеченные */
   events: NamedEvent[];
+  /** События, из которых выбирают на шаге «Правило»: поле вида могло оставить одно */
+  offered: NamedEvent[];
   eventsOf: (choice: Choice) => NamedEvent[];
   /** Можно ли вообще завести правило */
   withRules: boolean;
@@ -270,7 +273,8 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
       const about = parent?.events?.find((x) => x.id === e.event);
       return { ...e, label: text(about?.label) || e.event, ends: about?.ends === true };
     });
-  const events = choice ? eventsBy(choice) : [];
+  const offered = choice ? offeredOf(eventsBy(choice), { ...choice.values, ...draft.values }) : [];
+  const events = choice ? pickedOf(offered, draft.events?.[choice.key]) : [];
   return {
     ready:
       (only
@@ -308,6 +312,7 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
     fit,
     skipped,
     events,
+    offered,
     eventsOf: eventsBy,
     toArchive: asFields(parent?.actions?.find((a) => a.id === "record")?.params).properties?.["archive"] !== undefined,
     withRules: system.can("createRule") && parent?.actions?.some((a) => a.id === "record" && a.ruleAction) === true,

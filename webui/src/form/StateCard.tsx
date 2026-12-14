@@ -17,8 +17,6 @@ export function StateCard({ unit, schema }: { unit: Unit; schema: FieldSchema })
     rows.push([key, fieldText.label(key, field), valueText(field, value)]);
   }
   for (const { type, status, message } of conditions ?? []) {
-    // Всё применено — говорить не о чем
-    if (type === "Applied" && status === "true") continue;
     const label = type === "Applied" ? t("card.applied") : type;
     rows.push([
       `c:${type}`,

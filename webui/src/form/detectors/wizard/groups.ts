@@ -44,6 +44,8 @@ export const DESCRIBED = [
   "crowd",
   "lpr",
   "privacy",
+  "ppe",
+  "objectPresence",
 ] as const;
 export type Described = (typeof DESCRIBED)[number];
 export const describedOf = ({ key, option }: Choice): Described | undefined =>

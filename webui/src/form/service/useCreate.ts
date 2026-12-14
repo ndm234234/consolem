@@ -6,8 +6,13 @@ import type { ProblemError, Unit, UnitsCreateRequest, UnitsCreateResult } from "
 import { ApiError } from "../../core/api/problem";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { toast } from "../../ui/toasts";
+import { useSystem } from "../../core/kinds/SystemProvider";
 
+// С autoRules сервер сам заводит правила новых объектов: старая просит это у каждого создания (devicesCreate)
 const create = createAction<UnitsCreateRequest, UnitsCreateResult>((body) => createUnits(body));
+const createWithRules = createAction<UnitsCreateRequest, UnitsCreateResult>((body) =>
+  createUnits(body, { autoRules: true }),
+);
 
 interface Options {
   /** Отказ, который покажет поле формы */
@@ -19,13 +24,14 @@ interface Options {
 /** Создать один объект: отказ по полю — в errors, остальное — уведомлением. */
 export function useCreate({ isField, onRefused, onCreated }: Options) {
   const client = useQueryClient();
+  const { feature } = useSystem();
   const problemText = useProblemText();
   const [errors, setErrors] = useState<readonly ProblemError[]>([]);
   const [busy, setBusy] = useState(false);
   const add = async (item: UnitsCreateRequest["items"][number]) => {
     setBusy(true);
     try {
-      const { done, failed } = await create({ items: [item] });
+      const { done, failed } = await (feature("autoRules") ? createWithRules : create)({ items: [item] });
       const refused = failed[0];
       if (refused) {
         const list = refused.errors ?? [refused];
