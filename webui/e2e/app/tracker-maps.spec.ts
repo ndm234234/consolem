@@ -91,7 +91,7 @@ test("срез «Детекторы»: группа «Входы» — датч�
   const tree = page.getByRole("complementary");
   const group = tree.getByText("Входы", { exact: true });
   // Группа стоит ниже детекторов, а список рисует только видимые строки: прокрутить до неё
-  await tree.getByRole("treeitem").first().hover();
+  await tree.hover();
   await expect(async () => {
     await page.mouse.wheel(0, 400);
     await expect(group).toBeVisible({ timeout: 300 });
