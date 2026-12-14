@@ -4417,6 +4417,7 @@
   "eov.about.lost": "The camera or recorder recorded over the old recordings before the server fetched them. These minutes are neither on the device nor in the archive.",
   "eov.about.off": "Replication is off, there are no rules. Recordings stay on the card or disk, the server does not fetch them.",
   "eov.about.ok": "The server fetched everything it had to. There are no gaps in the archive.",
+  "eov.about.ok.noGaps": "The server fetched everything it had to.",
   "eov.about.out": "The recorder has constant replication on, but the user excluded this camera from it.",
   "eov.about.plan": "The server has not fetched the recordings yet. It fetches them when an automation rule fires or the user clicks “Fetch period”.",
   "eov.about.run": "The server is fetching recordings from the camera now.",

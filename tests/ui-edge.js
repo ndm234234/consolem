@@ -256,6 +256,23 @@ UiCheck(async ({ ok, until, confirmWith }) => {
     dropDraft(S.wait); dropDraft(S.off);
   }
 
+  // Нет gaps (контракт 0.82.0) — история пропусков неизвестна: экран о них молчит. [] — пропусков нет
+  {
+    const s = st(S.all), was = s.replicationStatus, dom = domainOf(cameraTreeServer(CAM.all).id);
+    const row = { st: s, cam: find(CAM.all).n, nvr: null };
+    s.replicationStatus = Object.assign({}, was, { gaps: [] });
+    ok(/Пропусков за 7 дней нет/.test(edgeStatusHtml(s)), "gaps: [] — «Пропусков за 7 дней нет»");
+    ok(/Пропусков в архиве нет/.test(eoAbout("ok", [row])), "gaps: [] — пояснение «всё забрано» говорит о пропусках");
+    const { gaps, ...noGaps } = was;
+    s.replicationStatus = noGaps;
+    const html = edgeStatusHtml(s);
+    ok(/class="er-st ok"/.test(html) && !/Пропуск/.test(html), "нет gaps — состояние есть, о пропусках ни слова");
+    ok(eoState(row) === "ok" && eoAbout("ok", [row]) === "Сервер забрал всё, что должен был забрать.", "нет gaps — пояснение «всё забрано» без «Пропусков в архиве нет»");
+    const legend = eoHtml(dom).match(/<details class="eo-legend">.*?<\/details>/s)?.[0] || "";
+    ok(legend && !/Пропусков в архиве нет/.test(legend), "нет gaps у одной камеры — легенда списка не обещает, что пропусков нет");
+    s.replicationStatus = was;
+  }
+
   // Событие пришло, когда экран хранилищ закрыт: вкладки камеры потом читают хранилище заново, а не показывают старое
   open(CAM.off, "gen");
   edgeOwnDone.add(CAM.off);

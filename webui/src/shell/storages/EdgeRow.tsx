@@ -3,7 +3,7 @@ import type { Rule, Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useNav } from "../../core/nav/nav";
 import { useNames } from "../../form/RefField";
-import { replicationOf, statusOf, type Overview } from "../../form/storage/edge";
+import { gapsUnknown, replicationOf, statusOf, type Overview } from "../../form/storage/edge";
 import { rulePlace } from "../../form/storage/rulePlace";
 import { useSizeText } from "../../form/storage/size";
 import { useDuration } from "../../form/storage/useDuration";
@@ -27,9 +27,15 @@ export const CLASSES: Record<Overview, string> = {
   out: "off",
   off: "off",
 };
+export const unknownGaps = ({ device: { edge, onRecorder }, camera, rules }: EdgeLine) =>
+  gapsUnknown(edge, camera.uid, onRecorder, rules.length);
+/** Пояснение состояния: «Пропусков в архиве нет» — только когда история пропусков есть у всех этих камер. */
+export const aboutKey = (state: Overview, lines: readonly EdgeLine[]) =>
+  state === "ok" && lines.some(unknownGaps) ? "eov.about.ok.noGaps" : (`eov.about.${state}` as const);
 export const isBad = (state: Overview) => state === "lost" || state === "wait";
 
-export function Row({ line: { device, camera, rules, state, rep, server } }: { line: EdgeLine }) {
+export function Row({ line }: { line: EdgeLine }) {
+  const { device, camera, rules, state, rep, server } = line;
   const t = useT();
   const sizeText = useSizeText();
   const go = useNav((s) => s.go);
@@ -88,7 +94,7 @@ export function Row({ line: { device, camera, rules, state, rep, server } }: { l
         )}
       </td>
       <td>
-        <span className={`er-st ${CLASSES[state]}`} title={t(`eov.about.${state}`)}>
+        <span className={`er-st ${CLASSES[state]}`} title={t(aboutKey(state, [line]))}>
           {t(`eov.state.${state}`)}
         </span>
       </td>
@@ -112,7 +118,7 @@ function Details({ device, camera, state, rep }: Pick<EdgeLine, "device" | "came
     return `${time(from)}–${oneDay ? intl.formatDate(to, { hour: "2-digit", minute: "2-digit" }) : time(to)}`;
   };
   const status = statusOf(edge, onRecorder ? camera.uid : undefined);
-  const lost = status?.gaps.find((g) => g.result === "lost");
+  const lost = status?.gaps?.find((g) => g.result === "lost");
   if (state === "lost" && lost)
     return (
       <>

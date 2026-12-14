@@ -210,7 +210,10 @@
     await ApiTest.settle();
     const res = await env.call("POST", `/units/${did}/discovery`);
     assert.status(res, 202);
-    assert.eq([res.body.state, res.body.candidates.map((c) => c.id)], ["searching", expect.slice(0, 1)], "начат, прежний итог сброшен, первая находка — сразу");
+    // Первая находка — сразу или позже, событием discovery.progress (запрос ngp 203041Z, п. 2); прежнего итога в ответе нет
+    const first = res.body.candidates.map((c) => c.id);
+    assert.ok(first.length <= 1, "в ответе на запуск — не больше одной находки: прежний итог сброшен");
+    assert.eq([res.body.state, first], ["searching", expect.slice(0, first.length)], "начат; находка, если уже есть, — первая по порядку");
     assert.status(await env.call("POST", `/units/${did}/discovery`), 409, "BUSY");
     const done = await env.until(async () => {
       const x = await env.ok("GET", `/units/${did}/discovery`);

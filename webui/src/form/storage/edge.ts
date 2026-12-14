@@ -35,9 +35,10 @@ interface ReplicationStatus {
   lastTransferAt?: string | null;
   nextTransferAt?: string | null;
   bytesToday?: number;
-  gaps: Gap[];
+  /** Нет — система историю пропусков не ведёт: о пропусках экран молчит. [] — пропусков нет. */
+  gaps?: Gap[] | undefined;
 }
-const gapsOf = (v: unknown): Gap[] => (Array.isArray(v) ? (v as Gap[]) : []);
+const gapsOf = (v: unknown): Gap[] | undefined => (Array.isArray(v) ? (v as Gap[]) : undefined);
 
 /** Состояние хранилища или одной камеры регистратора; null — сервер не сообщает. */
 export function statusOf(edge: Unit, cameraId?: string): ReplicationStatus | null {
@@ -45,7 +46,7 @@ export function statusOf(edge: Unit, cameraId?: string): ReplicationStatus | nul
   if (!status || typeof status !== "object") return null;
   const cameras = Array.isArray(status["cameras"]) ? (status["cameras"] as Record<string, unknown>[]) : [];
   const own = cameras.find((c) => c["cameraId"] === cameraId);
-  const gaps = gapsOf((own ?? status)["gaps"]).filter((g) => !cameraId || !g.cameraId || g.cameraId === cameraId);
+  const gaps = gapsOf((own ?? status)["gaps"])?.filter((g) => !cameraId || !g.cameraId || g.cameraId === cameraId);
   return { ...status, ...own, gaps };
 }
 
@@ -56,6 +57,12 @@ export function edgeState(status: ReplicationStatus | null, rules: number): Edge
   const state = status?.state;
   if (state === "off") return rules ? "planned" : null;
   return state !== undefined && state in EDGE_STATES ? (state as EdgeState) : null;
+}
+
+/** Сервер забирает записи камеры, но истории пропусков не ведёт: сказать «пропусков нет» нельзя. */
+export function gapsUnknown(edge: Unit, cameraId: string, onRecorder: boolean, rules: number): boolean {
+  const status = statusOf(edge, onRecorder ? cameraId : undefined);
+  return edgeState(status, rules) !== null && status?.gaps === undefined;
 }
 
 export const OVERVIEW = ["lost", "wait", "run", "plan", "ok", "out", "off"] as const;
@@ -74,6 +81,6 @@ export function overviewState(edge: Unit, cameraId: string, onRecorder: boolean,
   const status = statusOf(edge, onRecorder ? cameraId : undefined);
   const state = edgeState(status, rules);
   if (!state) return "off";
-  if (status?.gaps.some((g) => g.result === "lost")) return "lost";
+  if (status?.gaps?.some((g) => g.result === "lost")) return "lost";
   return FROM_STATE[state];
 }

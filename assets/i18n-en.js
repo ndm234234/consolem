@@ -2765,6 +2765,7 @@ window.I18N_EN={
 "Сервер сейчас забирает записи с камеры.":"The server is pulling the recordings from the camera now.",
 "Сервер ещё не забрал записи. Он заберёт их, когда сработает правило автоматизации или пользователь нажмёт «Забрать период».":"The server has not pulled the recordings yet. It pulls them when an automation rule runs or when the user clicks “Pull a period”.",
 "всё забрано":"all pulled",
+"Сервер забрал всё, что должен был забрать.":"The server pulled everything it had to pull.",
 "Сервер забрал всё, что должен был забрать. Пропусков в архиве нет.":"The server pulled everything it had to pull. There are no gaps in the archive.",
 "не входит":"not included",
 "У регистратора включена постоянная репликация, но пользователь исключил из неё эту камеру.":"Continuous replication is on for the recorder, but the user excluded this camera from it.",

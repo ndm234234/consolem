@@ -142,7 +142,7 @@ function edgeStatusHtml(st){
       <div class="mc"><span>${i18n("Последняя репликация")}</span><b>${escHtml(s.last)}</b></div>
       <div class="mc"><span>${i18n("Следующая репликация")}</span><b>${escHtml(s.next)}</b></div>
     </div>
-    ${s.gaps.length?`<table class="er-gaps"><thead><tr><th>${i18n("Пропуск в архиве")}</th><th>${i18n("Длительность")}</th><th>${i18n("Итог")}</th></tr></thead><tbody>${s.gaps.map(g=>`<tr class="${g.result==="lost"?"lost":""}"><td>${escHtml(g.range)}</td><td>${escHtml(g.dur)}</td><td>${escHtml(i18n(g.text))}</td></tr>`).join("")}</tbody></table>`:`<p class="sub">${i18n("Пропусков за 7 дней нет.")}</p>`}
+    ${s.gaps.length?`<table class="er-gaps"><thead><tr><th>${i18n("Пропуск в архиве")}</th><th>${i18n("Длительность")}</th><th>${i18n("Итог")}</th></tr></thead><tbody>${s.gaps.map(g=>`<tr class="${g.result==="lost"?"lost":""}"><td>${escHtml(g.range)}</td><td>${escHtml(g.dur)}</td><td>${escHtml(i18n(g.text))}</td></tr>`).join("")}</tbody></table>`:s.gapsKnown?`<p class="sub">${i18n("Пропусков за 7 дней нет.")}</p>`:""}
     <div class="er-act"><span class="sub">${i18n("Журнал записывает конец каждой репликации и каждый отказ.")}</span></div>`);
 }
 // Регистратор: одна настройка на все камеры, камеру можно исключить

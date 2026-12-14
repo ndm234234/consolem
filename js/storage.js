@@ -350,7 +350,8 @@ function edgeStat(st,camId){
   const today=s.bytesToday>=0.05*GB?`${(s.bytesToday/GB).toFixed(1).replace(".",",")} ${i18n("ГБ")}`:`0 ${i18n("ГБ")}`;
   const es=EDGE_STATE[state]||["—",""];
   return{state,label:es[0],cls:es[1],lag:s.lagSec!=null?edgeLeftText(Math.max(60,s.lagSec)):"—",left:edgeLeftText(sc.timeLeftSec??s.timeLeftSec),next,today,last,
-    gaps:(Array.isArray(sc.gaps)?sc.gaps:[]).map(edgeGapText)};
+    // Нет gaps — система историю пропусков не ведёт (контракт 0.82.0): консоль о пропусках молчит. [] — пропусков нет
+    gapsKnown:Array.isArray(sc.gaps),gaps:(Array.isArray(sc.gaps)?sc.gaps:[]).map(edgeGapText)};
 }
 function edgeStatChip(s){
   if(!s)return`<span class="er-st off">${i18n("выключена")}</span>`;
@@ -578,6 +579,10 @@ const EO_STATE={
   ok:{t:"всё забрано",r:4,cls:"ok",d:"Сервер забрал всё, что должен был забрать. Пропусков в архиве нет."},
   out:{t:"не входит",r:5,cls:"off",d:"У регистратора включена постоянная репликация, но пользователь исключил из неё эту камеру."},
   off:{t:"не забирает",r:6,cls:"off",d:"Репликация выключена, правил нет. Записи остаются на карте или диске, сервер их не забирает."}};
+// Пропуски камеры неизвестны: сервер забирает записи, но истории пропусков не ведёт
+function eoGapsUnknown(x){const s=edgeStat(x.st,x.nvr?x.cam.id:undefined);return!!s&&!s.gapsKnown}
+// Пояснение состояния: «Пропусков в архиве нет» — только когда история пропусков есть у всех этих камер
+function eoAbout(k,list){return k==="ok"&&list.some(eoGapsUnknown)?"Сервер забрал всё, что должен был забрать.":EO_STATE[k].d}
 function eoState(x){
   const p=edgeRep(x.st);if(x.nvr&&p.type==="all"&&p.excl.has(x.cam.id)&&!edgeRulesFor(x.st,x.cam.id).length)return"out";
   const s=edgeStat(x.st,x.nvr?x.cam.id:undefined);if(!s)return"off";
@@ -616,17 +621,17 @@ function eoHtml(n){
   const facets=facetRowsHtml(EO_DIMS,inQ,f,"eoFacet",eoSel.more,"eoFacetMore");
   const said=EO_DIMS.filter(([d])=>f[d]).map(([d,,,lab])=>lab?lab(f[d]):f[d]).join(" · ");
   const scope=`<div class="bk-sum bk-scope"><div class="bk-scope-h"><span class="bk-scope-l">${i18n("Показать")}</span><button type="button" data-fk="all" class="stchip ${on?"":"on"}" ${onEv("click",["eoFacetClear"])}><span class="stchip-lab">${i18n("все")}</span><span class="stchip-cnt">${inQ.length}</span></button>${facets?`<span class="sub bk-scope-or" data-fk="or">${i18n("или уточните")}:</span>`:""}</div>${facets}<div class="bk-scope-sum ${on||q?"on":""}" data-fk="sum">${i18n("Показано")} <b>${shown.length} ${i18n("из")} ${all.length}</b>${said?`: ${escHtml(said)}`:""}</div></div>`;
-  const intro=`<p class="sub eo-nt">${i18n("Камеры")} ${where}, ${i18n("у которых есть встроенное хранилище: своя карта памяти или диск регистратора. Таблица показывает репликацию и состояние сейчас.")} ${bad?`<b class="eo-bad">${i18n("Камер с проблемами:")} ${bad}.</b> ${i18n("Они стоят наверху.")}`:i18n("Проблем нет.")}</p>`;
+  const intro=`<p class="sub eo-nt">${i18n("Камеры")} ${where}, ${i18n("у которых есть встроенное хранилище: своя карта памяти или диск регистратора. Таблица показывает репликацию и состояние сейчас.")} ${bad?`<b class="eo-bad">${i18n("Камер с проблемами:")} ${bad}.</b> ${i18n("Они стоят наверху.")}`:all.some(eoGapsUnknown)?"":i18n("Проблем нет.")}</p>`;
   // Легенда: что значит каждое состояние. Только те, что есть в списке
   const used=Object.keys(EO_STATE).filter(k=>all.some(x=>eoState(x)===k));
-  const legend=`<details class="eo-legend"><summary>${i18n("Что значат состояния")}</summary><dl>${used.map(k=>`<div><dt><span class="er-st ${EO_STATE[k].cls}">${i18n(EO_STATE[k].t)}</span></dt><dd>${i18n(EO_STATE[k].d)}</dd></div>`).join("")}</dl></details>`;
+  const legend=`<details class="eo-legend"><summary>${i18n("Что значат состояния")}</summary><dl>${used.map(k=>`<div><dt><span class="er-st ${EO_STATE[k].cls}">${i18n(EO_STATE[k].t)}</span></dt><dd>${i18n(eoAbout(k,all.filter(x=>eoState(x)===k)))}</dd></div>`).join("")}</dl></details>`;
   const row=x=>{
     const k=eoState(x),p=edgeRep(x.st),rl=eoRules(x),a=archById(p.arch),w=eoRepWord(x);
     const name=`${ic("camera")}<span class="er-nm"><b>${escHtml(locName(x.cam))}</b><small>${escHtml(eoSrv(x))} · ${x.nvr?`${i18n("диск регистратора")} «${escHtml(locName(x.nvr))}»`:`${i18n("карта")}${x.st.size?` ${escHtml(x.st.size)}`:""}`}</small></span>`;
     const repl=w==="Забирать всё"?`${i18n("Забирать всё")}<span class="eo-sub eo-rl">${i18n("в хранилище")} «${escHtml(a?locName(a):"—")}»</span>`
       :rl.length?`${i18n("По правилам:")} ${rl.length}<span class="eo-sub eo-rl">${rl.map(r=>`<button type="button" class="lk" ${onEv("click",["ruleGoRule",r.id])}>${escHtml(r.name)}</button>`).join("")}</span>`
       :`<span class="sub">${i18n("Выключена")}</span>`;
-    const chip=`<span class="er-st ${EO_STATE[k].cls}" data-tip="${escHtml(i18n(EO_STATE[k].d))}">${i18n(EO_STATE[k].t)}</span>`;
+    const chip=`<span class="er-st ${EO_STATE[k].cls}" data-tip="${escHtml(i18n(eoAbout(k,[x])))}">${i18n(EO_STATE[k].t)}</span>`;
     return`<tr class="eo-row ${k==="lost"||k==="wait"?"bad":""}"><td><button type="button" class="er-dev er-go" data-tip="${i18n("Открыть встроенное хранилище и настроить репликацию")}" ${onEv("click",["edgeOpen",`${x.st.id}`])}>${name}</button></td><td class="eo-wr">${repl}</td><td>${chip}</td><td class="eo-wr">${eoDetail(x,k)}</td></tr>`;
   };
   const tbl=shown.length?`<div class="eo-wrap"><table class="er-tbl eo-tbl"><colgroup><col style="width:28%"><col style="width:24%"><col style="width:150px"><col></colgroup>
@@ -2088,19 +2093,19 @@ export {addArchive,addVolume,an,AN_STEPS,anArchive,anBarHtml,anBlock,anBlockKind
   edgeHm,edgeIsNvr,edgeLeftText,edgeLoad,edgeLoadAll,edgeLoadOwn,edgeLoadRepaint,edgeLoadSet,edgeOfServer,edgeOn,
   edgeOnEvent,edgeOpen,edgeOwnDone,edgeOwner,edgePatch,edgePeriphText,edgePull,edgeRefresh,edgeRep,edgeRepActs,
   edgeRepLabel,edgeRulesFor,edgeRulesGo,edgeRulesOn,edgeSkip,edgeSkipId,edgeStat,edgeStatChip,edgeStorage,
-  edgeStorageCardHtml,edgeSummary,edgeTplOk,edgeType,edgeWord,EO_DIMS,EO_STATE,eoDetail,eoFacet,eoFacetClear,
-  eoFacetMore,eoFilt,eoHtml,eoList,eoRepWord,eoRetry,eoRules,eoSel,eoSrv,eoState,FOUND_VOLS,foundAttachText,
-  foundByPath,foundDropErrors,foundEntry,foundLoading,foundOf,foundOn,foundRepaint,foundWait,ipsrvCameras,isoDay,
-  keepFilesOpt,NAS_PATH_RE,nasKey,nasPathBad,nasPathField,nasPathLive,nasPathProblem,nasTakenBy,nasTakenText,
-  protoFirst,protoFound,protoFoundAll,protoFoundLabel,protoFoundNas,protoFoundNote,protoFoundRow,protoFoundWhat,
-  protoLocalEntry,protoNasEntry,protoOtherSrv,protoPathHtml,protoPathLater,protoPathT,protoRecText,protoSrcHtml,
-  protoVolOf,REC_ROW_F,recDepthHtml,recEdge,recMicHtml,recordModeLabel,recRuleOwn,recSchedHtml,recSchedules,
-  renderArchNew,repBaseRow,repBaseSnap,replicaReaches,replicaSources,replicaSrcHtml,replicaStream,replicaWhenHtml,
-  repLicNoteHtml,repLicOff,repWhenChanged,RETENTION_TIP,ruleStepsOn,rw,RW_KEEP,RW_START,rwArchOpts,rwCardsHtml,rwChip,
-  rwClose,rwCommon,rwEd,rwFail,rwFld,rwInp,rwKinds,rwLoad,rwMaskOpts,rwModal,rwOpen,rwOpt,rwReload,rwSave,rwScanDel,
-  rwScanNew,rwSel,rwSet,rwWatchDel,rwWatchEdit,rwWatchToggle,SP,SP_TYPES,spAbs,spAct,spBtn,spBytes,spCancel,spChoose,
-  spClose,spDate,spErrText,spField,spFieldKey,spFocusBack,spHas,spInp,spInto,spIsNet,spJoin,spKey,spLoad,spNameOk,
-  spNetEl,spNetIn,spOpen,spOpenNow,spOpenRow,spPaintAll,spPaintBar,spPaintField,spPaintFoot,spPaintHead,spPaintList,
-  spPaintNet,spPaintSum,spParams,spParentOf,spQ,spQs,spQT,spRefresh,spRow,spRowHtml,spScroll,spSepOf,spServer,
-  spServers,spSet,spShown,spSkeleton,spTarget,spTitle,spType,spUp,spValid,volApply,volDefaults,volDelWhy,
-  volFieldsHtml,volRec,volSavedDisk,volSet,volSpec,volTmp,volToProps,volToUnit};
+  edgeStorageCardHtml,edgeSummary,edgeTplOk,edgeType,edgeWord,EO_DIMS,EO_STATE,eoAbout,eoDetail,eoFacet,eoFacetClear,
+  eoFacetMore,eoFilt,eoGapsUnknown,eoHtml,eoList,eoRepWord,eoRetry,eoRules,eoSel,eoSrv,eoState,FOUND_VOLS,
+  foundAttachText,foundByPath,foundDropErrors,foundEntry,foundLoading,foundOf,foundOn,foundRepaint,foundWait,
+  ipsrvCameras,isoDay,keepFilesOpt,NAS_PATH_RE,nasKey,nasPathBad,nasPathField,nasPathLive,nasPathProblem,nasTakenBy,
+  nasTakenText,protoFirst,protoFound,protoFoundAll,protoFoundLabel,protoFoundNas,protoFoundNote,protoFoundRow,
+  protoFoundWhat,protoLocalEntry,protoNasEntry,protoOtherSrv,protoPathHtml,protoPathLater,protoPathT,protoRecText,
+  protoSrcHtml,protoVolOf,REC_ROW_F,recDepthHtml,recEdge,recMicHtml,recordModeLabel,recRuleOwn,recSchedHtml,
+  recSchedules,renderArchNew,repBaseRow,repBaseSnap,replicaReaches,replicaSources,replicaSrcHtml,replicaStream,
+  replicaWhenHtml,repLicNoteHtml,repLicOff,repWhenChanged,RETENTION_TIP,ruleStepsOn,rw,RW_KEEP,RW_START,rwArchOpts,
+  rwCardsHtml,rwChip,rwClose,rwCommon,rwEd,rwFail,rwFld,rwInp,rwKinds,rwLoad,rwMaskOpts,rwModal,rwOpen,rwOpt,rwReload,
+  rwSave,rwScanDel,rwScanNew,rwSel,rwSet,rwWatchDel,rwWatchEdit,rwWatchToggle,SP,SP_TYPES,spAbs,spAct,spBtn,spBytes,
+  spCancel,spChoose,spClose,spDate,spErrText,spField,spFieldKey,spFocusBack,spHas,spInp,spInto,spIsNet,spJoin,spKey,
+  spLoad,spNameOk,spNetEl,spNetIn,spOpen,spOpenNow,spOpenRow,spPaintAll,spPaintBar,spPaintField,spPaintFoot,
+  spPaintHead,spPaintList,spPaintNet,spPaintSum,spParams,spParentOf,spQ,spQs,spQT,spRefresh,spRow,spRowHtml,spScroll,
+  spSepOf,spServer,spServers,spSet,spShown,spSkeleton,spTarget,spTitle,spType,spUp,spValid,volApply,volDefaults,
+  volDelWhy,volFieldsHtml,volRec,volSavedDisk,volSet,volSpec,volTmp,volToProps,volToUnit};

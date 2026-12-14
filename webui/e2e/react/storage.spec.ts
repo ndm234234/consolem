@@ -9,6 +9,7 @@ const ARCHIVE = id(50000001);
 const NETWORK = id(50000009);
 const VOLUME = id(60000001);
 const EDGE = id(30000029);
+const EDGE_ALL = id(30000042);
 
 interface Read {
   uid: string;
@@ -131,6 +132,34 @@ test("встроенные хранилища домена: отбор по со
   await page.getByRole("button", { name: /^записи потеряны/ }).click();
   await expect(page.locator(".eo-tbl tbody tr")).toHaveCount(2);
   await expect(page.getByText("Показано 2 из 32")).toBeVisible();
+});
+
+test("система не ведёт историю пропусков (нет gaps): экраны о пропусках молчат", async ({ page, openApp }) => {
+  await openApp(`#node=${EDGE_ALL}&tab=rep`);
+  await expect(page.getByText("Пропусков за 7 дней нет.")).toBeVisible();
+  // Контракт 0.82.0: gaps у хранилища и у камеры регистратора необязателен
+  const strip = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(strip)
+      : v && typeof v === "object"
+        ? Object.fromEntries(
+            Object.entries(v)
+              .filter(([k]) => k !== "gaps")
+              .map(([k, x]) => [k, strip(x)]),
+          )
+        : v;
+  await page.route(/\/units(\/|\?)/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: strip(await response.json()) });
+  });
+  await openApp(`?nogaps#node=${EDGE_ALL}&tab=rep`);
+  await expect(page.getByText("За сутки сервер забрал")).toBeVisible();
+  await expect(page.getByText(/Пропуск(ов)? /)).toHaveCount(0);
+  await openApp(`?nogaps=2#node=${DOMAIN}&tab=edges&slice=arch`);
+  await page.getByText("Что значат состояния").click();
+  await expect(page.getByText("Сервер забрал всё, что должен был забрать.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Пропусков в архиве нет")).toHaveCount(0);
 });
 
 test("удаление хранилища: по умолчанию файлы записей остаются", async ({ page, openApp, stand }) => {

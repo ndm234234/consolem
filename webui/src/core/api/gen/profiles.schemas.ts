@@ -1972,7 +1972,7 @@ export type VmsEdge1StatusReplicationStatusCamerasItem = {
 };
 
 /**
- * `state`: `off`, `waiting` (есть что забрать, нет связи), `planned` (ждёт правила, ручного забора или времени `nextTransferAt`), `running`, `ok`; у регистратора общее состояние — худшее из камер. `lagSec`, `timeLeftSec`, `lastTransferAt`, `nextTransferAt`, `bytesToday`, `gaps` за 7 дней (`queued` — ещё не забрано, `done`, `lost` — устройство записало поверх), у регистратора `cameras[]` (`cameraId`, `state`, `excluded`, `lastTransferAt`, `nextTransferAt`, `gaps`). Есть в каждом объекте перечня `GET /units?kind=storage`
+ * `state`: `off`, `waiting` (есть что забрать, нет связи), `planned` (ждёт правила, ручного забора или времени `nextTransferAt`), `running`, `ok`; у регистратора общее состояние — худшее из камер. `lagSec`, `timeLeftSec`, `lastTransferAt`, `nextTransferAt`, `bytesToday`, `gaps` за 7 дней (`queued` — ещё не забрано, `done`, `lost` — устройство записало поверх), у регистратора `cameras[]` (`cameraId`, `state`, `excluded`, `lastTransferAt`, `nextTransferAt`, `gaps`). Есть в каждом объекте перечня `GET /units?kind=storage`. `gaps` — необязательно (с 1.5): нет поля — система историю пропусков не ведёт, консоль о пропусках ничего не показывает; `[]` — пропусков за 7 дней нет; так же у камеры в `cameras[]`
  */
 export type VmsEdge1StatusReplicationStatus = {
   state?: string;
@@ -1989,7 +1989,7 @@ export type VmsEdge1StatusReplicationStatus = {
 };
 
 export interface VmsEdge1Status {
-  /** `state`: `off`, `waiting` (есть что забрать, нет связи), `planned` (ждёт правила, ручного забора или времени `nextTransferAt`), `running`, `ok`; у регистратора общее состояние — худшее из камер. `lagSec`, `timeLeftSec`, `lastTransferAt`, `nextTransferAt`, `bytesToday`, `gaps` за 7 дней (`queued` — ещё не забрано, `done`, `lost` — устройство записало поверх), у регистратора `cameras[]` (`cameraId`, `state`, `excluded`, `lastTransferAt`, `nextTransferAt`, `gaps`). Есть в каждом объекте перечня `GET /units?kind=storage` */
+  /** `state`: `off`, `waiting` (есть что забрать, нет связи), `planned` (ждёт правила, ручного забора или времени `nextTransferAt`), `running`, `ok`; у регистратора общее состояние — худшее из камер. `lagSec`, `timeLeftSec`, `lastTransferAt`, `nextTransferAt`, `bytesToday`, `gaps` за 7 дней (`queued` — ещё не забрано, `done`, `lost` — устройство записало поверх), у регистратора `cameras[]` (`cameraId`, `state`, `excluded`, `lastTransferAt`, `nextTransferAt`, `gaps`). Есть в каждом объекте перечня `GET /units?kind=storage`. `gaps` — необязательно (с 1.5): нет поля — система историю пропусков не ведёт, консоль о пропусках ничего не показывает; `[]` — пропусков за 7 дней нет; так же у камеры в `cameras[]` */
   replicationStatus?: VmsEdge1StatusReplicationStatus;
   /** Носитель устройства на месте и пишет. Нет значения — у сервера нет такой проверки, консоль её не показывает (раньше — true). false: хранилище ждёт, забор не идёт, сервер поднимает одно событие replication.failed (reason media) */
   mediaOk?: boolean;

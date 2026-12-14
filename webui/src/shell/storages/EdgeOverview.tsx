@@ -12,7 +12,7 @@ import { str } from "../../form/storage/volume";
 import { matches } from "../../ui/pages";
 import { SearchBox } from "../../ui/SearchBox";
 import { EdgeFacets, type EdgeFilter } from "./EdgeFacets";
-import { type EdgeLine, CLASSES, isBad, Row } from "./EdgeRow";
+import { aboutKey, type EdgeLine, CLASSES, isBad, Row, unknownGaps } from "./EdgeRow";
 
 /** «Сервер — Офис» → «Офис» */
 const serverShort = (name: string) => name.replace(/^(Сервер|Server)\s*[—–-]\s*/i, "");
@@ -82,7 +82,7 @@ export function EdgeOverview({ place }: { place: Unit }) {
                 <>
                   <b className="eo-bad">{t("eov.bad", { n: bad })}</b> {t("eov.top")}
                 </>
-              ) : (
+              ) : lines.some(unknownGaps) ? null : (
                 t("eov.good")
               )}
             </p>
@@ -103,7 +103,14 @@ export function EdgeOverview({ place }: { place: Unit }) {
                     <dt>
                       <span className={`er-st ${CLASSES[s]}`}>{t(`eov.state.${s}`)}</span>
                     </dt>
-                    <dd>{t(`eov.about.${s}`)}</dd>
+                    <dd>
+                      {t(
+                        aboutKey(
+                          s,
+                          lines.filter((l) => l.state === s),
+                        ),
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>

@@ -322,8 +322,11 @@
     assert.eq(d.state, "done", "состояние");
     assert.eq(d.candidates.map((c) => c.id), known.candidateIds, "найденные");
     const silent = FX.domains.find((x) => !FX.discovery.some((y) => y.domainId === x.id));
-    const idle = await env.ok("GET", `/units/${silent.id}/discovery`);
-    assert.eq([idle.state, idle.candidates.length], ["idle", 0], "без поиска");
+    // В наборе с одним доменом домена без поиска нет (запрос ngp 203041Z, п. 1)
+    if (silent) {
+      const idle = await env.ok("GET", `/units/${silent.id}/discovery`);
+      assert.eq([idle.state, idle.candidates.length], ["idle", 0], "без поиска");
+    }
   }, { needs: ["getDiscovery"], layer: "profile:vms.discovery/1" });
 
   test("Стенд: fixturePatch меняет набор только на этот прогон", async () => {

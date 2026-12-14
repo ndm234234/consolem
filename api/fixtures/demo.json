@@ -29408,7 +29408,7 @@
     "text": "Поиск устройств в сети области",
     "lang": "ru"
    },
-   "version": "1.1",
+   "version": "1.2",
    "properties": [],
    "apis": [
     "discovery"
@@ -29510,7 +29510,7 @@
     "text": "Встроенное хранилище устройства",
     "lang": "ru"
    },
-   "version": "1.4",
+   "version": "1.5",
    "uses": [
     {
      "id": "vms.archive/1",

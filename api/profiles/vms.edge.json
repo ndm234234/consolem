@@ -1,6 +1,6 @@
 {
  "id": "vms.edge/1",
- "version": "1.4",
+ "version": "1.5",
  "label": "Встроенное хранилище устройства",
  "owner": "mockup",
  "reviewers": [
@@ -208,7 +208,7 @@
      }
     }
    },
-   "meaning": "`state`: `off`, `waiting` (есть что забрать, нет связи), `planned` (ждёт правила, ручного забора или времени `nextTransferAt`), `running`, `ok`; у регистратора общее состояние — худшее из камер. `lagSec`, `timeLeftSec`, `lastTransferAt`, `nextTransferAt`, `bytesToday`, `gaps` за 7 дней (`queued` — ещё не забрано, `done`, `lost` — устройство записало поверх), у регистратора `cameras[]` (`cameraId`, `state`, `excluded`, `lastTransferAt`, `nextTransferAt`, `gaps`). Есть в каждом объекте перечня `GET /units?kind=storage`",
+   "meaning": "`state`: `off`, `waiting` (есть что забрать, нет связи), `planned` (ждёт правила, ручного забора или времени `nextTransferAt`), `running`, `ok`; у регистратора общее состояние — худшее из камер. `lagSec`, `timeLeftSec`, `lastTransferAt`, `nextTransferAt`, `bytesToday`, `gaps` за 7 дней (`queued` — ещё не забрано, `done`, `lost` — устройство записало поверх), у регистратора `cameras[]` (`cameraId`, `state`, `excluded`, `lastTransferAt`, `nextTransferAt`, `gaps`). Есть в каждом объекте перечня `GET /units?kind=storage`. `gaps` — необязательно (с 1.5): нет поля — система историю пропусков не ведёт, консоль о пропусках ничего не показывает; `[]` — пропусков за 7 дней нет; так же у камеры в `cameras[]`",
    "since": "1.0",
    "absent": "unsupported"
   },
@@ -230,6 +230,10 @@
   }
  },
  "changes": [
+  {
+   "version": "1.5",
+   "what": "Контракт 0.82.0, запросы ngp 175609Z и владельца 105200Z (A1): `gaps` в `replicationStatus` и у камеры в `cameras[]` необязателен. Нет поля — система историю пропусков не ведёт, консоль блок пропусков не показывает; `[]` — пропусков за 7 дней нет. Послабление: прежний ответ с `gaps` подходит"
+  },
   {
    "version": "1.4",
    "what": "Ссылки на объекты — без `format: uuid` (запрос владельца 184500Z, п. 2): с контракта 0.69.0 `uid` объекта — не обязательно UUID. Послабление: прежние значения подходят, поля и типы не менялись"

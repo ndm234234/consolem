@@ -53,7 +53,7 @@ export function Status({ device: { edge }, all, rules }: { device: EdgeDevice; a
                 { id: "next", label: t("edge.status.next"), value: next },
               ]}
             />
-            {status.gaps.length ? (
+            {status.gaps?.length ? (
               <table className="er-gaps">
                 <thead>
                   <tr>
@@ -72,9 +72,9 @@ export function Status({ device: { edge }, all, rules }: { device: EdgeDevice; a
                   ))}
                 </tbody>
               </table>
-            ) : (
+            ) : status.gaps ? (
               <p className="sub">{t("edge.gap.none")}</p>
-            )}
+            ) : null}
             <div className="er-act">
               <span className="sub">{t("edge.status.log")}</span>
             </div>
