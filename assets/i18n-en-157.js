@@ -101,7 +101,7 @@ Object.assign(window.I18N_EN,{
  "Не изменятся: имя, вид, сервер, поток, «Включён», метки, виды тревог и чувствительность. Поддетекторы консоль не сбрасывает: их настройки остаются.": "Not changed: name, kind, server, stream, \"Enabled\", labels, alarm kinds and sensitivity. The console does not reset subdetectors: their settings stay.",
  "Менять нечего": "Nothing to change",
  "Пропущено": "Skipped",
- "Консоль отправит изменения на сервер одной операцией. Итог будет в отчёте. Чтобы вернуть прежние настройки, нажать «Отменить» в уведомлении.": "The console sends the changes to the server as one operation. The result is in the report. To return the earlier settings, click \"Undo\" in the notice.",
+ "Консоль отправит изменения на сервер одной операцией. Итог будет в отчёте. Чтобы вернуть прежние настройки, нажать «Отменить» в уведомлении: оно видно 10 секунд.": "The console sends the changes to the server as one operation. The result is in the report. To return the earlier settings, click \"Undo\" in the notice: it is visible for 10 seconds.",
  "Сброс к умолчаниям": "Reset to defaults",
  "Применение настроек": "Applying settings",
  "Применить настройки": "Apply settings",

@@ -239,7 +239,7 @@ function dacPlanShow(){
   const foot=`<button type="button" class="btn" ${onEv("click",["dacBack"])}>${i18n("Назад")}</button><button type="button" class="btn pri" data-dac-go ${total?"":"disabled"} ${onEv("click",["dacApply"])}>${i18n(s.act==="reset"?"Сбросить":"Применить")} (${total})</button>`;
   openBulkModal(`${i18n("План")}: ${targets.length} ${i18n(plural(targets.length,"детектор|детектора|детекторов"))}, ${total} ${i18n(plural(total,"изменение|изменения|изменений"))}`,
     `${sk}${targets.map(block).join("")}
-     <p class="sub">${i18n("Консоль отправит изменения на сервер одной операцией. Итог будет в отчёте. Чтобы вернуть прежние настройки, нажать «Отменить» в уведомлении.")}</p>`,foot,"bbox-wide");
+     <p class="sub">${i18n("Консоль отправит изменения на сервер одной операцией. Итог будет в отчёте. Чтобы вернуть прежние настройки, нажать «Отменить» в уведомлении: оно видно 10 секунд.")}</p>`,foot,"bbox-wide");
 }
 function dacApply(){
   const s=dac;if(!s?.plan)return;
