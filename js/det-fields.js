@@ -6,9 +6,14 @@
 const DFX={};          // uid детектора → {cur, base}: черновик и значения, от которых он начат
 const DFXS={};         // uid детектора → состояние окна: поиск стран, ручной путь, итог проверки файла
 const DFX_SRV=new Map();// uid сервера → {state, os, devices, models:{state,items,err}}
-const DFX_PROPS=["liveness","faceAttributes","countries","vehicleAttributes","repeatFilter","processor","scanWindow","neuralNet","neuralFilter"];
+// Поля видов аналитики (прототип 158, js/det-kinds.js): какому виду они подходят, говорит таблица DK, а прячет их у чужого вида схема
+const DFX_KIND_FIELDS=["maskParts","fireTarget","scanMode","ignoreMonochrome","confirmFrames","analysisSensitivity","poseModel","alarmCount","countTrigger","recognitionThreshold",
+  "objectClasses","showObjects","onePerItem","ppeNets","minPersonSize","trackingFps","repeatPauseSec","fightThreshold","distanceSensitivity","soundEvent","noiseShare",
+  "queueMax","reportSec","personSizePct","codeType","waterNeural","sceneChecks","sceneHoldSec","keyFramesOnly","lostFrames","gapFrames","minDetections","personAwaySec",
+  "colorThreshold","colorOnly","objectColor","sendFaceImages","recordMask","showMask","recordTracks","showTrackLifespan","frameWidth","alarmEndSec","analysisFps","decoder"];
+const DFX_PROPS=["liveness","faceAttributes","countries","vehicleAttributes","repeatFilter","processor","scanWindow","neuralNet","neuralFilter",...DFX_KIND_FIELDS];
 const DFX_FACE=["faceTV","faceVA","faceVL"];
-const dfxAk=d=>DET_KIND_CODE[d.kind]==="other"?d.analyticsKind||"":"";
+const dfxAk=d=>DET_KIND_CODE[d.kind]==="other"?d.analyticsKind||"":DET_KIND_CODE[d.kind]==="privacy"?"privacy":"";
 const dfxLpr=d=>DET_KIND_CODE[d.kind]==="lpr";
 const DFX_WHO={
   liveness:d=>DFX_FACE.includes(dfxAk(d)),
@@ -16,11 +21,12 @@ const DFX_WHO={
   repeatFilter:d=>DFX_FACE.includes(dfxAk(d))||dfxLpr(d),
   countries:d=>dfxLpr(d)||dfxAk(d)==="vehicleRR",
   vehicleAttributes:d=>dfxLpr(d),
-  processor:d=>dfxAk(d)==="meta",
-  scanWindow:d=>["neural","pose","neuralCounter","fireSmoke"].includes(dfxAk(d)),
-  neuralNet:d=>["neural","pose","neuralCounter","stoppedObject"].includes(dfxAk(d)),
+  processor:d=>dfxAk(d)==="meta"||dkWants(d,"processor"),
+  scanWindow:d=>["neural","pose","neuralCounter"].includes(dfxAk(d))||dkWants(d,"scanWindow"),
+  neuralNet:d=>["neural","pose","neuralCounter","stoppedObject"].includes(dfxAk(d))||dkWants(d,"neuralNet"),
   neuralFilter:d=>["tracker","neural","pose"].includes(dfxAk(d))
 };
+DFX_KIND_FIELDS.forEach(f=>{DFX_WHO[f]=d=>f==="sendFaceImages"?DFX_FACE.includes(dfxAk(d)):dkOn(d)});
 // Умолчания, которых нет в схеме: «нет поля» в описании поля профиля vms.detector/1 1.10
 const DFX_DEF={"liveness.algorithm":"none","liveness.threshold":30,"faceAttributes.ageGender":false,"faceAttributes.algorithm":"none",
   "repeatFilter.enabled":false,"repeatFilter.similarity":85,"repeatFilter.periodSec":120,vehicleAttributes:false,processor:"cpu",
@@ -31,7 +37,7 @@ const DFX_LAB={
   "faceAttributes.algorithm":{none:"Нет",fast:"Быстрое",accurate:"Точное"},
   processor:{cpu:"CPU",gpu:"GPU NVIDIA",npu:"NPU Intel"}
 };
-const DFX_CLS={person:"человек",car:"машина",truck:"грузовик",bus:"автобус",motorcycle:"мотоцикл"};
+const DFX_CLS={person:"человек",car:"машина",truck:"грузовик",bus:"автобус",motorcycle:"мотоцикл",fire:"огонь",smoke:"дым",helmet:"каска"};
 const dfxCopy=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
 const dfxEq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const dfxObj=v=>v&&typeof v==="object"&&!Array.isArray(v);
@@ -85,23 +91,27 @@ function dfxSet(id,path,v){if(dfxPut(id,path,v))gear()}
 function dfxSw(id,path){const d=detNodeOf(id);if(d)dfxSet(id,path,!dfxVal(d,path))}
 // Число: значение вне границ схемы в черновик не идёт, при уходе из поля консоль ставит ближайшую границу
 function dfxNum(id,path,v,el){
-  const d=detNodeOf(id),s=d&&dfxSub(d,path);if(!s||v===""){return}
-  const n=Math.round(+v);if(!Number.isFinite(n)||n<(s.minimum??-Infinity)||n>(s.maximum??Infinity))return;
+  const d=detNodeOf(id),s=d&&dfxSub(d,path);if(!s)return;
+  // Поле без умолчания можно очистить: сервер тогда сам выбирает значение (порог драки)
+  if(v===""){if(DFX_KIND_FIELDS.includes(path)&&dfxDef(d,path)===undefined&&dfxPut(id,path,undefined))dfxPaint(d);return}
+  const n=dkFloat(d,path)?+v:Math.round(+v);if(!Number.isFinite(n)||n<(s.minimum??-Infinity)||n>(s.maximum??Infinity))return;
   if(dfxPut(id,path,n))dfxPaint(d);
 }
 function dfxFix(id,path,el){
   const d=detNodeOf(id),s=d&&dfxSub(d,path);if(!s)return;
-  let n=Math.round(+el.value);
+  let n=dkFloat(d,path)?+el.value:Math.round(+el.value);
+  if(el.value===""&&DFX_KIND_FIELDS.includes(path)&&dfxDef(d,path)===undefined)return;
   if(el.value===""||!Number.isFinite(n)){const o=dfxVal(d,path);n=o===undefined?(s.minimum??1):o}
   n=Math.min(s.maximum??n,Math.max(s.minimum??n,n));el.value=n;
-  if(dfxPut(id,path,n))gear();
+  // Без перерисовки окна: иначе щелчок, которым ушли из поля, теряется — переключатель под мышью уже другой
+  if(dfxPut(id,path,n))dfxPaint(d);
 }
 // Ввод числа не перерисовывает окно: курсор остаётся в поле, меняются строка состояния и подвал
 function dfxPaint(d){
   const st=document.querySelector("[data-dw-st]");if(st)st.innerHTML=dwStateHtml(d);
   cardFootRefresh();dfxHints(d);
 }
-function dfxSel(id,path,v){const d=detNodeOf(id),s=d&&dfxSub(d,path);if(!s)return;dfxSet(id,path,s.type==="integer"||s.type==="number"?+v:v)}
+function dfxSel(id,path,v){const d=detNodeOf(id),s=d&&dfxSub(d,path);if(!s)return;dfxSet(id,path,v==="undefined"?undefined:s.type==="integer"||s.type==="number"?+v:v)}
 // ── Разметка полей ──
 function dfxSwHtml(id,path,label,on,help,dis,fn){
   return`<div class="dw-f dw-arc-f${dis?" dis":""}" data-dfx="${path}"><label class="dw-swl"><span class="sw ${on?"on":""}${dis?" dis":""}" role="switch" aria-checked="${on}" aria-label="${i18n(label)}"${dis?` aria-disabled="true"`:` ${onEv("click",[fn||"dfxSw",id,path])}`}></span>${i18n(label)}</label>${help?dwHelp(help):""}</div>`;
@@ -112,7 +122,7 @@ function dfxSelHtml(d,path,label,opts,help){
 }
 function dfxNumHtml(d,path,label,unit,help){
   const s=dfxSub(d,path)||{},v=dfxVal(d,path);
-  return`<div class="dw-f dw-num" data-dfx="${path}"><label>${i18n(label)}</label><span class="dw-in"><input type="number" min="${s.minimum??""}" max="${s.maximum??""}" step="1" value="${v??""}" ${onEv("input",["dfxNum",`${d.id}`,path,onEv.value,onEv.el])} ${onEv("change",["dfxFix",`${d.id}`,path,onEv.el])}><span>${i18n(unit)}</span></span>${help?dwHelp(help):""}</div>`;
+  return`<div class="dw-f dw-num" data-dfx="${path}"><label>${i18n(label)}</label><span class="dw-in"><input type="number" min="${s.minimum??""}" max="${s.maximum??""}" step="${dkFloat(d,path)?"any":1}" value="${v??""}" ${onEv("input",["dfxNum",`${d.id}`,path,onEv.value,onEv.el])} ${onEv("change",["dfxFix",`${d.id}`,path,onEv.el])}><span>${i18n(unit)}</span></span>${help?dwHelp(help):""}</div>`;
 }
 function dfxEnumOpts(d,path){return(dfxSub(d,path)?.enum||[]).map(v=>[v,dfxLab(d,path,v)])}
 // ── C18: лица ──
@@ -354,7 +364,7 @@ function dfxNnProblems(d){
       out.push({blk,t:`${i18n("Файл")} ${m.name||dfxBase(p.file)} ${i18n("работает только на")} ${m.processors.map(x=>DFX_LAB.processor[x]||x).join(", ")}. ${i18n("Выбрать другой процессор или другой файл.")}`,raw:true,fix,path:`${blk}.processor`});
     }
   });
-  return out;
+  return out.concat(dkNnProblems(d));
 }
 function dfxProblem(d){const p=dfxNnProblems(d)[0];return p?{t:p.raw?p.t:i18n(p.t)}:null}
 function dfxErrHtml(d,blk){
@@ -393,7 +403,7 @@ function dfxFileHtml(d,blk,e){
     <button type="button" class="btn s" data-dfx-check ${onEv("click",["dfxCheck",id,blk])}>${i18n("Проверить файл")}</button></div>`:"";
   const chk=p.file&&st.chk[p.file];
   const res=chk?.ok?`<div class="nt ok nn-err" role="status">${i18n("Сервер нашёл файл.")}</div>`:chk?.bad?`<div class="nt err nn-err" role="alert" data-dfx-chk-bad>${escHtml(chk.bad)}</div>`:"";
-  return`<div class="dw-f" data-dfx="${blk}.file"><label>${i18n(label)}</label><div class="sp-inl"><select class="nn-sel" ${onEv("change",["dfxPick",id,blk,onEv.value])}>${opts}</select>${spBtn({mode:"file",sid:String(e.id),type:"ann",key:`dfx:${id}:${blk}`,onChoose:["dfxBrowsed",id,blk],cur:["dfxCurFile",id,blk]})}<button type="button" class="btn s" data-dfx-scan ${e.models.state==="load"?"disabled":""} ${onEv("click",["dfxModelsRefresh",id])}>${i18n("Обновить список")}</button></div>
+  return`<div class="dw-f" data-dfx="${blk}.file"><label>${i18n(label)}</label><div class="sp-inl"><select class="nn-sel" ${onEv("change",["dfxPick",id,blk,onEv.value])}>${opts}</select>${spBtn({mode:"file",sid:String(e.id),type:"ann",key:`dfx:${id}:${blk}`,onChoose:["dfxBrowsed",id,blk],cur:["dfxCurFile",id,blk],dir:dfxFolder(e)})}<button type="button" class="btn s" data-dfx-scan ${e.models.state==="load"?"disabled":""} ${onEv("click",["dfxModelsRefresh",id])}>${i18n("Обновить список")}</button></div>
     ${e.models.state==="err"?`<div class="nt err nn-err" role="alert" data-dfx-list-err>${escHtml(e.models.err)}</div>`:`<p class="sub dw-help">${st2}</p>`}${man}${res}</div>`;
 }
 function dfxPick(id,blk,v){
@@ -431,14 +441,14 @@ async function dfxCheck(id,blk){
     done({bad:rs==="notFound"?`${i18n("Сервер")} «${e.name||""}» ${i18n("не нашёл файл. Проверить путь. Файл должен лежать на сервере детектора, а не на этом компьютере.")}`:rs==="badFormat"?i18n("Файл должен быть в формате *.ann. Выбрать файл *.ann."):problemText(x,d)});
   }
 }
-function dfxNnHtml(d){
+function dfxNnHtml(d,pre=""){
   const nn=dfxProp(d,"neuralNet"),nf=dfxProp(d,"neuralFilter");
   if(!nn&&!nf)return"";
   const e=dfxSrvOf(d);
   let h="";
   if(nn){
     const p=dfxCur(d).neuralNet||{},std=!p.file;
-    h+=dwSec("Нейросеть",`<div data-dfx-nn="neuralNet">${dfxFileHtml(d,"neuralNet",e)}${std&&dfxAk(d)!=="pose"?dfxStdHtml(d):""}${dfxErrHtml(d,"neuralNet")}${dfxModelCardHtml(d,"neuralNet",e)}${dfxProcHtml(d,"neuralNet",e)}</div>`,"",` data-nn-sec`);
+    h+=dwSec("Нейросеть",`<div data-dfx-nn="neuralNet">${pre}${dfxFileHtml(d,"neuralNet",e)}${std&&dfxAk(d)!=="pose"?dfxStdHtml(d):""}${dfxErrHtml(d,"neuralNet")}${dfxModelCardHtml(d,"neuralNet",e)}${dfxProcHtml(d,"neuralNet",e)}</div>`,"",` data-nn-sec`);
   }
   if(nf){
     const on=!!dfxVal(d,"neuralFilter.enabled");
@@ -466,7 +476,10 @@ const DFX_L={
   "neuralNet.standard":"Что ищет стандартная нейросеть","neuralNet.file":"Файл нейросети","neuralNet.processor":"Процессор нейросети",
   processor:"Режим","neuralFilter.enabled":"Нейрофильтр","neuralFilter.file":"Файл нейрофильтра","neuralFilter.processor":"Процессор нейрофильтра"
 };
+// Подпись строки плана: прежние поля — DFX_L, поля видов аналитики — из схемы объекта
+const dfxLbl=(d,path)=>DFX_L[path]||dkPathLabel(d,path);
 function dfxText(d,path,v){
+  const kt=dkText(d,path,v);if(kt!==undefined)return kt;
   if(path==="countries"){
     const a=Array.isArray(v)?v:[];if(!a.length)return i18n("все страны");
     const n=a.map(dfxCName);return n.length>3?`${n.slice(0,3).join(", ")} ${i18n("и ещё")} ${n.length-3}`:n.join(", ");
@@ -495,12 +508,12 @@ function dfxDiffRows(d,row){
   if(!DFX[d.id])return;
   const c=dfxCur(d),s=dfxSavedOf(d);
   DFX_PROPS.forEach(f=>{
-    if(!dfxProp(d,f)||dfxEq(c[f],s[f]))return;
+    if(!dfxProp(d,f)||dfxEq(c[f],s[f])||!dkShown(d,f))return;   // скрытое зависимое поле в план и запрос не идёт
     // Сканирующее окно: «выключено» ↔ размер, остальное — по полям
     const leafs=f==="scanWindow"&&(!c[f]||!s[f])?[f]:dfxLeafs(f,c[f],s[f]);
     leafs.forEach(p=>{
       const get=(o)=>{const k=p.split(".")[1];return k?o?.[k]:o};
-      row(["dfx"],DFX_L[p]||p,dfxText(d,p,get(s[f])),dfxText(d,p,get(c[f])));
+      row(["dfx"],dfxLbl(d,p),dfxText(d,p,get(s[f])),dfxText(d,p,get(c[f])));
     });
   });
 }
@@ -509,7 +522,7 @@ function dfxPatch(d){
   if(!DFX[d.id])return{};
   const c=dfxCur(d),s=dfxSavedOf(d),out={};
   DFX_PROPS.forEach(f=>{
-    if(!dfxProp(d,f)||dfxEq(c[f],s[f]))return;
+    if(!dfxProp(d,f)||dfxEq(c[f],s[f])||!dkShown(d,f))return;   // скрытое зависимое поле в план и запрос не идёт
     const a=c[f],b=s[f];
     if(a===undefined){out[f]=null;return}
     if(dfxObj(a)&&dfxObj(b)&&f!=="scanWindow"||dfxObj(a)&&dfxObj(b)&&f==="scanWindow"){
@@ -524,7 +537,7 @@ function dfxPatch(d){
 }
 const dfxDirty=d=>!!DFX[d.id]&&Object.keys(dfxPatch(d)).length>0;
 // Причина, по которой «Применить» не пустит: нейросеть, шаг окна
-function dfxBlock(d){return dfxProblem(d)||dfxScanProblem(d)&&{t:i18n(dfxScanProblem(d).t)}}
+function dfxBlock(d){return dfxProblem(d)||dfxScanProblem(d)&&{t:i18n(dfxScanProblem(d).t)}||dkProblem(d)}
 // ── F144: вкладка «Автоматизация» только у детектора с собственными событиями ──
 // Данные вида: x-events у analyticsKind — события детектора. Пустой список (тепловая карта, контроль оператора, трекер людей)
 // значит «событий нет»; нет ключа значит «сервер не говорит» — вкладка остаётся (остановившийся объект и запрещённое
@@ -552,16 +565,17 @@ import {gear} from "./card-tabs.js";
 import {plural} from "./pager.js";
 import {detNodeOf} from "./folders.js";
 import {dwHelp,dwRoot,dwRoRefuse,dwSec,dwStateHtml,nn} from "./detectors.js";
+import {dkFloat,dkNnProblems,dkOn,dkPathLabel,dkProblem,dkShown,dkText,dkWants} from "./det-kinds.js";
 import {camStreams} from "./video.js";
 import {ruleUsersOfId} from "./rules.js";
 import {spBtn} from "./storage.js";
-export {DFX,DFX_CLS,DFX_DEF,DFX_FACE,DFX_ISO,DFX_L,DFX_LAB,DFX_NO_EVENTS,DFX_ORD,DFX_PROPS,DFX_SRV,DFX_WHO,DFX_WIN,
-  dfxAk,dfxBase,dfxBlock,dfxBrowsed,dfxCheck,dfxCListHtml,dfxCName,dfxCopy,dfxCountries,dfxCountriesClear,
-  dfxCountriesHtml,dfxCountry,dfxCountryMemo,dfxCountryQ,dfxCur,dfxCurFile,dfxDef,dfxDevName,dfxDiffRows,dfxDir,
-  dfxDirty,dfxDrop,dfxEdit,dfxEnumOpts,dfxEq,dfxErrHtml,dfxFaceAttrHtml,dfxFileHtml,dfxFileOk,dfxFix,dfxFolder,
-  dfxFrame,dfxHasEvents,dfxHints,dfxLab,dfxLeafs,dfxLim,dfxLiveHtml,dfxLpr,dfxMB,dfxModelAt,dfxModelCardHtml,
-  dfxModelsLoad,dfxModelsNeed,dfxModelsRefresh,dfxNnCmd,dfxNnHtml,dfxNnProblems,dfxNum,dfxNumHtml,dfxObj,dfxPaint,
-  dfxPatch,dfxPath,dfxPick,dfxPlateAttrHtml,dfxProblem,dfxProcHtml,dfxProcOpts,dfxProcSecHtml,dfxProp,dfxPut,
-  dfxRepaint,dfxRepeatHtml,DFXS,dfxSavedOf,dfxScanBody,dfxScanHtml,dfxScanIn,dfxScanOn,dfxScanProblem,dfxSecsHtml,
-  dfxSel,dfxSelHtml,dfxSet,dfxSrvLoad,dfxSrvOf,dfxSt,dfxStdHtml,dfxSub,dfxSw,dfxSwHtml,dfxText,dfxVal,dfxWin,
-  dfxWinCount,dfxWinCountHtml,dfxWinErr,dfxWinPaint,dfxWinPreset};
+export {DFX,DFX_CLS,DFX_DEF,DFX_FACE,DFX_ISO,DFX_KIND_FIELDS,DFX_L,DFX_LAB,DFX_NO_EVENTS,DFX_ORD,DFX_PROPS,DFX_SRV,
+  DFX_WHO,DFX_WIN,dfxAk,dfxBase,dfxBlock,dfxBrowsed,dfxCheck,dfxCListHtml,dfxCName,dfxCopy,dfxCountries,
+  dfxCountriesClear,dfxCountriesHtml,dfxCountry,dfxCountryMemo,dfxCountryQ,dfxCur,dfxCurFile,dfxDef,dfxDevName,
+  dfxDiffRows,dfxDir,dfxDirty,dfxDrop,dfxEdit,dfxEnumOpts,dfxEq,dfxErrHtml,dfxFaceAttrHtml,dfxFileHtml,dfxFileOk,
+  dfxFix,dfxFolder,dfxFrame,dfxHasEvents,dfxHints,dfxLab,dfxLbl,dfxLeafs,dfxLim,dfxLiveHtml,dfxLpr,dfxMB,dfxModelAt,
+  dfxModelCardHtml,dfxModelsLoad,dfxModelsNeed,dfxModelsRefresh,dfxNnCmd,dfxNnHtml,dfxNnProblems,dfxNum,dfxNumHtml,
+  dfxObj,dfxPaint,dfxPatch,dfxPath,dfxPick,dfxPlateAttrHtml,dfxProblem,dfxProcHtml,dfxProcOpts,dfxProcSecHtml,dfxProp,
+  dfxPut,dfxRepaint,dfxRepeatHtml,DFXS,dfxSavedOf,dfxScanBody,dfxScanHtml,dfxScanIn,dfxScanOn,dfxScanProblem,
+  dfxSecsHtml,dfxSel,dfxSelHtml,dfxSet,dfxSrvLoad,dfxSrvOf,dfxSt,dfxStdHtml,dfxSub,dfxSw,dfxSwHtml,dfxText,dfxVal,
+  dfxWin,dfxWinCount,dfxWinCountHtml,dfxWinErr,dfxWinPaint,dfxWinPreset};

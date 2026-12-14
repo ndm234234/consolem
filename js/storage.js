@@ -834,6 +834,8 @@ function spOpen(btn,spec){
   }else{
     if(p.ask){const s=spServers().find(x=>x.online!==false)||spServers()[0];p.sid=s?.id||""}
     if(p.mode==="file"&&val){p.path=spParentOf(val);p.field=val.slice(p.path.length).replace(/^[\\/]+/,"")||"";p.pick=val}
+    // Файла ещё нет: окно открывает папку spec.dir (папка моделей сервера), а не список дисков
+    else if(p.mode==="file"&&spec.dir)p.path=spec.dir;
     else{p.path=val;p.field=val;p.fb=!!val}
   }
   const w=document.getElementById("spwin");
@@ -975,7 +977,7 @@ function spRowHtml(it,i){
   const info=drive?`<span class="sp-free">${it.freeBytes!=null?i18n("свободно {x} из {y}").replace("{x}",spBytes(it.freeBytes)).replace("{y}",it.sizeBytes!=null?spBytes(it.sizeBytes):d?.size||""):""}</span>`
     :`<span class="sp-sz">${fold||it.sizeBytes==null?"":spBytes(it.sizeBytes)}</span><span class="sp-dt">${it.modifiedAt?spDate(it.modifiedAt):""}</span>`;
   const on=nasKey(it.path)===nasKey(p.pick);
-  return`<button type="button" class="sp-row${on?" on":""}${drive?" sp-drv":""}" role="option" aria-selected="${on}" data-sp-i="${i}" ${dim?"disabled":""} ${onEv("click",["spRow",i])} ${onEv("dblclick",["spOpenRow",i])}>
+  return`<button type="button" class="sp-row${on?" on":""}${drive?" sp-drv":""}" role="option" aria-selected="${on}" data-sp-i="${i}" ${dim?"disabled":""} ${onEv("click",["spRow",i,onEv.event])} ${onEv("dblclick",["spOpenRow",i])}>
     <span class="sp-nm">${lu(drive?"hard-drive":fold?"folder":"file")}<span data-tip="${escHtml(it.path)}">${nm}</span>${tag}</span>${info}</button>`;
 }
 function spPaintList(){
@@ -1059,7 +1061,9 @@ function spPaintFoot(){
 }
 function spPaintAll(){spPaintBar();spPaintNet();spPaintList();spPaintSum();spPaintFoot();const i=spQs(".sp-nin");if(i&&i!==document.activeElement){i.value=SP.field;i.setAttribute("data-tip",SP.field)}}
 // ── Действия ──
-function spRow(i){
+// Щелчок перерисовывает список, и dblclick уже не находит строку: второй щелчок подряд открывает папку сам
+function spRow(i,ev){
+  if(ev?.detail>1){spOpenRow(i);return}
   const p=SP,it=spShown()[i];if(!it||(it.type==="file"&&p.mode==="folder"))return;
   p.pick=it.path;
   p.field=it.type==="file"?it.name:it.path;p.dirty=false;

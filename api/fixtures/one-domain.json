@@ -16930,7 +16930,7 @@
     "text": "Детектор",
     "lang": "ru"
    },
-   "version": "1.23",
+   "version": "1.24",
    "uses": [
     {
      "id": "vms.camera/1",

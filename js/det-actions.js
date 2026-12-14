@@ -7,23 +7,27 @@
 const DAC_CP=["detectorKind","analyticsKind","builtin","template","serverId","enabled","trackedObjectsMax"];  // никогда не копируются
 // Группы окна «Применить к другим»: поля объекта, которые группа переносит; ok — когда группа есть у вида детектора
 const DAC_FACE=d=>DFX_FACE.includes(dfxAk(d))||dfxLpr(d)||dfxAk(d)==="vehicleRR";
-const DAC_NN=d=>DAC_FACE(d)||["neural","pose","neuralCounter","stoppedObject","tracker","meta"].includes(dfxAk(d));
+const DAC_NN=d=>DAC_FACE(d)||["neural","pose","neuralCounter","stoppedObject","tracker","meta"].includes(dfxAk(d))||["neuralNet","processor","ppeNets","waterNeural"].some(f=>dkWants(d,f));
 const DAC_GROUPS=[
-  ["cond","Условия и пороги",["sensitivity","confidence","classes","minDurationSec","minTriggers","crowdHoldSec","crowdMin","detectUnattendedObjects","direction","similarSearch","similarTrackSec","stillSec","stopTimeSec","stopWaitSec","metaQueries","metaThreshold","metaFrames","metaFps","metaSearch","metaSkipSimilar","metaDiff","alarmEndSec","abandonedSensitivity","objectSpeed","analysisFps","autoSensitivity","longTimeUnattended","longTimeIdleSec","indoorCount","indoorMax","indoorStart","params","ruleParams","cameraPosition","frameWidth","maskParts"],()=>true],
-  ["nn","Нейросеть и процессор",["neuralNet","neuralFilter","processor","decoder","externalRecognizer"],DAC_NN],
+  ["cond","Условия и пороги",["sensitivity","confidence","classes","minDurationSec","minTriggers","crowdHoldSec","crowdMin","detectUnattendedObjects","direction","similarSearch","similarTrackSec","stillSec","stopTimeSec","stopWaitSec","metaQueries","metaThreshold","metaFrames","metaFps","metaSearch","metaSkipSimilar","metaDiff","alarmEndSec","abandonedSensitivity","objectSpeed","analysisFps","autoSensitivity","longTimeUnattended","longTimeIdleSec","indoorCount","indoorMax","indoorStart","params","ruleParams","cameraPosition","frameWidth","fireTarget","scanMode","ignoreMonochrome","confirmFrames","analysisSensitivity","alarmCount","countTrigger","recognitionThreshold","objectClasses","onePerItem","minPersonSize","trackingFps","repeatPauseSec","fightThreshold","distanceSensitivity","soundEvent","noiseShare","queueMax","reportSec","personSizePct","codeType","sceneChecks","sceneHoldSec","keyFramesOnly","lostFrames","gapFrames","minDetections","personAwaySec","colorThreshold","colorOnly","objectColor"],()=>true],
+  ["mask","Что закрывать маской",["maskParts"],d=>dkWants(d,"maskParts")],
+  ["nn","Нейросеть и процессор",["neuralNet","neuralFilter","processor","decoder","externalRecognizer","poseModel","ppeNets","waterNeural","sendFaceImages"],DAC_NN],
   ["faces","Лица и номера",["liveness","faceAttributes","repeatFilter","countries","vehicleAttributes","checkLists","lists","biometricData"],DAC_FACE],
-  ["arch","Архив и показ",["recordMask","recordTracks","showMask","showTracks","showTrackLifespan"],()=>true],
+  ["arch","Архив и показ",["recordMask","recordTracks","showMask","showTracks","showTrackLifespan","showObjects"],()=>true],
   ["stream","Поток",["stream"],()=>true],
   ["labels","Метки",["labels"],()=>true],
   ["alarm","Что считать тревогой",["alarmKinds"],()=>true],
   ["visual","Зоны и размеры на кадре",["zone","extraZones","zoneTo","objectSize","plateWidth","humanSize","speedCalibArea","scanWindow","levelingRods","objectCalibration","peopleZone","waterGauge"],()=>true],
 ];
-const DAC_ON=["cond","nn","faces","arch","stream","labels","alarm"];   // «Зоны и размеры на кадре» есть, но не отмечена (ответ владельца)
+const DAC_ON=["cond","mask","nn","faces","arch","stream","labels","alarm"];   // «Зоны и размеры на кадре» есть, но не отмечена (ответ владельца)
 const DAC_MODES=[["all","Всё"],["visual","Только зоны и размеры на кадре"],["config","Только остальные настройки"]];
 let dac=null;   // состояние открытого окна
 const DAC_SRV=new Map();   // uid сервера → чтение {os, devs, name}; окно начинает с пустого
 const DAC_STEP=16;         // сколько получателей план читает сразу
 const DAC_ROWS=300;        // сколько строк списка получателей рисует окно: дальше — поиск и уточнения
+// Поля, которые сервер принимает только у своего вида аналитики (профиль 1.23); остальные общие, их он не отклоняет
+const DAC_SHARED=["maskParts","recordMask","showMask","recordTracks","showTrackLifespan","frameWidth","alarmEndSec","analysisFps","decoder"];
+const dacOwnOnly=f=>DFX_KIND_FIELDS.includes(f)&&!DAC_SHARED.includes(f);
 const dacEq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const dacTpl=(k,v)=>Object.entries(v).reduce((t,[a,b])=>t.split(`{${a}}`).join(b),i18n(k));
 const dacGroupsFor=src=>DAC_GROUPS.filter(g=>g[3](src));
@@ -54,9 +58,9 @@ const dacSchema=n=>detUnitSchema(n)?.properties||KINDS.get(nodeKind(n))?.schema?
 // (dwDiffRows, dfxDiffRows); «по умолчанию» — только когда значения нет нигде
 function dacRows(n,f,cur,next){
   const sch=dacSchema(n)[f],rows=[],add=(label,a,b)=>{if(String(a)!==String(b))rows.push({f,label:i18n(label),fromT:String(a),toT:String(b)})};
-  if(DFX_PROPS.includes(f)){
+  if(DFX_PROPS.includes(f)&&(!DFX_KIND_FIELDS.includes(f)||dkOn(n))){
     const get=(o,p)=>{const k=p.split(".")[1];return k?o?.[k]:o};
-    (f==="scanWindow"&&(!next||!cur)?[f]:dfxLeafs(f,next,cur)).forEach(p=>add(DFX_L[p]||p,dfxText(n,p,get(cur,p)),dfxText(n,p,get(next,p))));
+    (f==="scanWindow"&&(!next||!cur)?[f]:dfxLeafs(f,next,cur)).forEach(p=>add(dfxLbl(n,p),dfxText(n,p,get(cur,p)),dfxText(n,p,get(next,p))));
     return rows;
   }
   const arc=DW_ARC_F.find(x=>x[0]===f);
@@ -359,14 +363,20 @@ async function dacCopyPlan(){
     for(const f of Object.keys(vals)){
       let v=vals[f];
       if(Object.keys(sch2).length&&!(f in sch2))continue;
+      // Поле чужого вида аналитики: сервер хранит его после смены вида, но запись отклоняет (notThisKind). Другие скрытые
+      // поля не пропускаем: чувствительность нейротрекера схема прячет, а окно показывает
+      if(dacOwnOnly(f)&&(sch[f]?.["x-hidden"]||sch2[f]?.["x-hidden"]))continue;
       const why=m=>{sk.push(`${L(f)}: ${m}`)};
       // decoder — род устройства (auto, cpu, gpu, npu), processor — id устройства сервера
       if(f==="decoder"&&v!==undefined&&dev&&!dacKindOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:dacText(sch2[f]||sch[f],v)}));continue}
       if(f==="processor"&&v!==undefined&&dev&&!dacDevOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:v}));continue}
       if(f==="externalRecognizer"&&v){const own=srv(v)?.id||find(v)?.p?.id;if(own&&dev&&own!==dev.id){why(i18n("внешний распознаватель другого сервера"));continue}}
-      if((f==="neuralNet"||f==="neuralFilter")&&v){
+      if((f==="neuralNet"||f==="neuralFilter"||f==="ppeNets")&&v){
         if(v.processor&&dev&&!dacKindOk(dev,v.processor)){why(dacTpl("на сервере «{srv}» нет процессора «{proc}»",{srv:dev.name,proc:DFX_LAB.processor[v.processor]||v.processor}));continue}
-        if(v.file){const w=await dacFileWhy(dev,v.file,v.processor);if(w){why(w);continue}}
+        // У ppeNets файлов несколько: первый негодный — причина пропуска
+        let w="";
+        for(const file of f==="ppeNets"?dkPpePaths(v):[v.file])if(file&&!w)w=await dacFileWhy(dev,file,v.processor);
+        if(w){why(w);continue}
       }
       if(f==="stream"&&v!==undefined){const r=dacStream(s.src,n,v);if(!r.ok){why(r.why);continue}v=r.v}
       if(dacEq(u.properties[f],v)||(v===undefined&&u.properties[f]===undefined))continue;
@@ -393,16 +403,18 @@ import {found} from "./tree-slices.js";
 import {plural} from "./pager.js";
 import {tctxWhy} from "./devices.js";
 import {detZoneText,DW_ARC_F,DW_CLS,dwChanged,dwCls,dwPwText,facetHit,scopeBlockHtml} from "./detectors.js";
-import {DFX_FACE,DFX_L,DFX_LAB,DFX_PROPS,dfxAk,dfxDirty,dfxLeafs,dfxLpr,dfxObj,dfxText} from "./det-fields.js";
+import {DFX_FACE,DFX_KIND_FIELDS,DFX_LAB,DFX_PROPS,dfxAk,dfxDirty,dfxLbl,dfxLeafs,dfxLpr,dfxObj,
+  dfxText} from "./det-fields.js";
+import {dkOn,dkPpePaths,dkWants} from "./det-kinds.js";
 import {EVENT_RU} from "./server-props.js";
 import {blockedId} from "./shell.js";
 import {bulkScopeFlip,bulkScopeSnap,closeBulkModal,mkOp,modelOf,openBulkModal,serverNameOf} from "./bulk-ops.js";
 import {bq} from "./assistant.js";
 import {apiQueue,opKey} from "./queue.js";
-export {dac,DAC_CP,DAC_DIMS,DAC_FACE,DAC_GROUPS,DAC_MODES,DAC_NN,DAC_NUM,DAC_ON,DAC_ROWS,DAC_SRV,DAC_STEP,DAC_ZONE,
-  dacAlso,dacAlsoHtml,dacApply,dacBack,dacCam,dacCancel,dacCandidates,dacCopyPlan,dacDevices,dacDevOk,dacDiff,dacEq,
-  dacFacet,dacFacetClear,dacFacetMore,dacFileWhy,dacFull,dacGroup,dacGroupsFor,dacKindOk,dacLabel,dacLists,
-  dacLoadItems,dacMerge,dacMode,dacModeHtml,dacPaintScope,dacPick,dacPickAll,dacPickerHtml,dacPickOk,dacPlan,
-  dacPlanRun,dacPlanShow,dacProgHtml,dacQ,dacRender,dacRenderCopy,dacRenderReset,dacReset,dacResetLoad,dacResetPlan,
-  dacResetRows,dacRetry,dacRowDown,dacRows,dacSchema,dacSec,dacSize,dacSrcValues,dacStream,dacStreamName,dacText,
-  dacTpl,dacUnit,dacWhere,dacWhy,dacYn,dacZoneRow,detCopyOpen,detCtx,detResetOpen};
+export {dac,DAC_CP,DAC_DIMS,DAC_FACE,DAC_GROUPS,DAC_MODES,DAC_NN,DAC_NUM,DAC_ON,DAC_ROWS,DAC_SHARED,DAC_SRV,DAC_STEP,
+  DAC_ZONE,dacAlso,dacAlsoHtml,dacApply,dacBack,dacCam,dacCancel,dacCandidates,dacCopyPlan,dacDevices,dacDevOk,
+  dacDiff,dacEq,dacFacet,dacFacetClear,dacFacetMore,dacFileWhy,dacFull,dacGroup,dacGroupsFor,dacKindOk,dacLabel,
+  dacLists,dacLoadItems,dacMerge,dacMode,dacModeHtml,dacOwnOnly,dacPaintScope,dacPick,dacPickAll,dacPickerHtml,
+  dacPickOk,dacPlan,dacPlanRun,dacPlanShow,dacProgHtml,dacQ,dacRender,dacRenderCopy,dacRenderReset,dacReset,
+  dacResetLoad,dacResetPlan,dacResetRows,dacRetry,dacRowDown,dacRows,dacSchema,dacSec,dacSize,dacSrcValues,dacStream,
+  dacStreamName,dacText,dacTpl,dacUnit,dacWhere,dacWhy,dacYn,dacZoneRow,detCopyOpen,detCtx,detResetOpen};

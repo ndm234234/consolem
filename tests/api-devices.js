@@ -1528,7 +1528,7 @@
     assert.eq([h.frameWidth.enum.includes(0), h.frameWidth.default, h.recognitionThreshold.default], [true, 640, 60], "трекер людей");
     assert.eq([fi.recognitionThreshold.default, fi.recognitionThreshold.minimum, !!fi.processor["x-hidden"]], [undefined, 1, false], "драка: порога умолчания нет, процессор виден");
     assert.eq(!!sp.audio.stream["x-hidden"] && !!sp.audio.decoder["x-hidden"] && !!sp.audio.analysisFps["x-hidden"], true, "звук: потока, декодера и кадров в секунду нет");
-    assert.eq([!!f.scanWindow["x-hidden"], !!sp.pose.scanWindow["x-hidden"], !!sp.neuralCounter.scanWindow["x-hidden"]], [false, false, false], "сканирующее окно: у дыма и огня пока виден рядом со scanMode");
+    assert.eq([!!sp.pose.scanWindow["x-hidden"], !!sp.neuralCounter.scanWindow["x-hidden"]], [false, false], "сканирующее окно видно у позы и нейросчётчика");
     assert.eq(sp.fireSmoke.neuralNet.properties.standard, undefined, "дым и огонь: у нейросети нет standard");
     assert.ok(sp.neuralCounter.neuralNet.properties.standard.enum.includes("personVehicleLarge"), "нейросчётчик: новые значения standard");
     assert.eq(sp.tracker.frameWidth.enum, [0, 640, 1280, 1920], "трекер: список сжатия прежний");
@@ -1542,6 +1542,13 @@
     for (const ak of ["stoppedObject", "peopleCounter", "wrongDirection", "pose"]) assert.eq(sp[ak].neuralNet.properties.standard.enum, ["person", "personTop", "vehicle", "personVehicle"], `${ak}: standard прежний`);
     for (const ak of ["queue", "waterLevel"]) assert.ok(sp[ak].frameWidth.enum.includes(15360), `${ak}: сжатие кадра — новые значения`);
   }, KIND_123);
+
+  test("Дым и огонь (1.24): схема объекта прячет scanWindow, его заменяет scanMode; запись scanWindow сервер принимает, как раньше", async () => {
+    const env = await makeEnv(), fire = await addDet(env, camU, "Дым 1.24", kindOf123("fireSmoke"));
+    const sp = (await env.ok("GET", `/units/${fire.uid}/schema`)).properties;
+    assert.eq([!!sp.scanWindow["x-hidden"], !!sp.scanMode["x-hidden"]], [true, false], "scanWindow скрыт, scanMode виден");
+    assert.status(await props(env, fire, { scanWindow: { width: 640, height: 480 } }), 200, null, "запись scanWindow");
+  }, { ...KIND_123, since: "1.24" });
 
   const NEURAL_123 = { ...NEURAL_122, since: "1.23", needs: [...NEURAL_122.needs, "prop:det.confirmFrames"] };
   // Прежние виды, у которых neuralNet появился в схеме с 1.23: запрос, на который отвечало 200, отвечает 200 — и файл без CPU, и явный processor, и смена вида.

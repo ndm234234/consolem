@@ -67,6 +67,21 @@ UiCheck(async ({ ok, until }) => {
   ok(!("noiseShare" in dfxPatch(a)) && dfxPatch(a).soundEvent === "lost" && rows.length === 1, "«Звук пропал»: доли шума нет ни в запросе, ни в плане — " + JSON.stringify(rows));
   dfxPut(AUDIO, "soundEvent", undefined); dfxPut(AUDIO, "noiseShare", undefined);
 
+  // ── Дым и огонь: «Искать мелкие объекты по частям кадра» вместо «Сканирующего окна» ──
+  const FIRE = "30000038-0085-4000-8000-000000000001";
+  await hwFull(FIRE);
+  ok(dfxProp(find(FIRE).n, "scanMode") && !dfxProp(find(FIRE).n, "scanWindow"), "у дыма и огня есть поиск по частям кадра и нет «Сканирующего окна»");
+
+  // ── Уход из числового поля не перерисовывает окно: щелчок, которым из него ушли, не теряется ──
+  pick(FIRE, { force: true });
+  const q = (s) => document.querySelector("#main " + s);
+  await until(() => q("[data-dfx=confirmFrames] input") && q("[data-dfx=ignoreMonochrome] .sw"));
+  const num = q("[data-dfx=confirmFrames] input"), sw = q("[data-dfx=ignoreMonochrome] .sw");
+  num.value = "9"; num.dispatchEvent(new Event("input", { bubbles: true }));
+  num.dispatchEvent(new Event("change", { bubbles: true }));
+  ok(sw.isConnected && dfxPatch(find(FIRE).n).confirmFrames === 9, "после числа переключатель на месте, число в черновике");
+  dfxPut(FIRE, "confirmFrames", undefined);
+
   // ── Список с подписью пустого варианта: к нему можно вернуться ──
   const sp = { type: "string", enum: ["lost", "signal"] };
   const box = document.createElement("div");

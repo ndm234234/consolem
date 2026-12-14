@@ -1,6 +1,6 @@
 {
  "id": "vms.detector/1",
- "version": "1.23",
+ "version": "1.24",
  "label": "Детектор",
  "owner": "mockup",
  "reviewers": [
@@ -1694,6 +1694,10 @@
   }
  },
  "changes": [
+  {
+   "version": "1.24",
+   "what": "Перенос прототипа 158: у детектора дыма и огня (analyticsKind: fireSmoke) схема объекта прячет scanWindow (x-hidden) — его заменяет scanMode, «Искать мелкие объекты по частям кадра». Сервер принимает и хранит поле как раньше, контракт не меняется"
+  },
   {
    "version": "1.23",
    "what": "Группа 7 отчёта против Axxon One (прототип 158): свойства видов аналитики. Новые поля вида det: fireTarget, scanMode, ignoreMonochrome, confirmFrames, analysisSensitivity, poseModel, alarmCount, countTrigger, recognitionThreshold, objectClasses, showObjects, onePerItem, ppeNets, minPersonSize, trackingFps, repeatPauseSec, fightThreshold, distanceSensitivity, soundEvent, noiseShare, queueMax, reportSec, personSizePct, codeType, waterNeural, sceneChecks, sceneHoldSec, keyFramesOnly, lostFrames, gapFrames, minDetections, personAwaySec, colorThreshold, colorOnly, objectColor, sendFaceImages. Пределы, умолчания и подписи — в схеме объекта (ветки по виду): виды fireSmoke, ppe, fight, audio, queue, barcode, sceneChange, humanTracker, heatmap, unattendedMoney, floatingObjects, objectPresence, pose, neuralCounter, waterLevel и прежние ветки прячут чужие поля (`x-hidden`). `analysisFps` — нижний предел 0,016 (было 0,1), `frameWidth` — ещё 960, 2560, 3840, 5120, 7680, 15360 (у движения, трекеров и нейросетевого трекера список прежний), `neuralNet.standard` — ещё personTop и personVehicle размеров Nano, Medium, Large. Нейросеть file и processor — и у fireSmoke, barcode, waterLevel, objectPresence, unattendedMoney, privacy; ppeNets — у ppe. Новое поле у чужого вида — 422 VALIDATION_FAILED, params.reason notThisKind. Пределы вида (confirmFrames, analysisSensitivity, recognitionThreshold, frameWidth, analysisFps, neuralNet.standard) сервер отдаёт в схеме объекта (GET /units/{uid}/schema), а судит только когда запрос задаёт поле: хранимое значение другого вида не мешает смене вида и правке других полей; в описании вида (GET /kinds/det) ветки несут умолчания, описания и скрытие полей (`x-hidden`). Пределы, которых нет в Axxon One, названы в описаниях полей («предел макета»); умолчания codeType и waterNeural — «умолчание макета». Порядок в `x-events`: первое событие вида — главное, его интерфейс отмечает заранее, когда предлагает события для правила; у нейросетевого трекера (neural) первым стоит neural.triggered, состав списков не менялся. Сняты отказы, которые добавил 1.22, — новый отказ на прежнем запросе: файл не работает на процессоре (neuralNet у pose, neuralCounter, stoppedObject; neuralFilter у neural и pose) и нейрофильтр включён без файла (neural, pose). Такие запросы снова отвечают 200, как в 1.21; отказы 1.9 у neural (neuralNet) и tracker (neuralFilter) и отказ «свой файл на сервере Windows» остаются. Прежние запросы отвечают как раньше; контракт не меняется"

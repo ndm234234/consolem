@@ -26105,6 +26105,9 @@
          },
          "additionalProperties": true,
          "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard у этого вида сервер не учитывает"
+        },
+        "scanWindow": {
+         "x-hidden": true
         }
        }
       }
@@ -37082,7 +37085,7 @@
     "text": "Детектор",
     "lang": "ru"
    },
-   "version": "1.23",
+   "version": "1.24",
    "uses": [
     {
      "id": "vms.camera/1",

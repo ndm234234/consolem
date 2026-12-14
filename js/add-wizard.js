@@ -121,6 +121,8 @@ function wizObjGrab(){
   if(wizd.drawn!==2)return;
   wizd.vals=wizd.vals||{};
   WIZ_OBJ_FIELDS.forEach(id=>{const el=document.getElementById(id);if(el)wizd.vals[id]=el.value});
+  // Поля внешнего распознавателя: ключ — wizRec_<поле>; переключатель хранит recWizSw, поля здесь не трогает
+  document.querySelectorAll("#wbd [data-wrec]").forEach(el=>{wizd.vals[el.id]=el.value});
 }
 function wizObjVal(id,def){return escHtml(wizd.vals?.[id]??def)}
 function refreshUnallocInWizard(domainId){
@@ -133,7 +135,7 @@ function refreshUnallocInWizard(domainId){
   }).catch(e=>toast(problemText(e)));
 }
 function chooseAdd(mode,cat,type){
-  if(wizd.mode!==mode||wizd.cat!==(cat||null)||wizd.type!==(type||null))wizd.vals={};
+  if(wizd.mode!==mode||wizd.cat!==(cat||null)||wizd.type!==(type||null)){wizd.vals={};wizd.recErr=null}
   wizd.mode=mode;wizd.cat=cat||null;wizd.type=type||null;wizd.drawn=0;
   if(mode!=="object"){wizd.server=null;wizd.parentId=null}
   wd();
@@ -303,8 +305,10 @@ function wd(){
         ${list.map(x=>taken.has(x.id)?`<option value="${x.id}" disabled>${escHtml(x.name)} — ${i18n("уже есть динамик")}</option>`:`<option value="${x.id}" ${x.id===wizd.server?"selected":""}>${escHtml(x.name)} · ${x.ip||"без IP"}</option>`).join("")}</select>${wizd.kbErr?.server?`<p class="sub dev-addr-warn">${escHtml(wizd.kbErr.server)}</p>`:""}</div>`
         :`<div class="g"><div><label>Папка</label>${comboFolderHtml(wizd.folder,["wizPlace","folder"],{inline:false})}</div>`;
       h+=`</div>${allTaken?`<div class="nt">${i18n("У всех серверов домена уже есть динамик.")}</div>`:""}<div class="wsec">Параметры: ${label}</div><div class="g${svcFlow?" g-form":""}">
+        ${recWizOn()?recWizHeadHtml():""}
         <div><label>Имя</label><input id="wizName" value="${wizObjVal("wizName",spk?label:kb?kbWizNameDef():`Новый ${label.toLowerCase()}`)}"></div>
         ${kb?kbWizFields():""}
+        ${recWizOn()?recWizFieldsHtml():""}
         ${spk?`<div><label>${i18n("Режим воспроизведения")}</label><select id="wizSpkMode">${wizSpkModes().map(([v,t])=>`<option value="${v}" ${v===(wizd.vals?.wizSpkMode??wizSpkModeDef())?"selected":""}>${escHtml(t)}</option>`).join("")}</select></div>
         <div><label>${i18n("Громкость")}</label><div class="gb-in"><input id="wizSpkVol" type="number" min="${kindProps("spk").volume?.minimum??0}" max="${kindProps("spk").volume?.maximum??100}" step="1" value="${wizObjVal("wizSpkVol",kindProps("spk").volume?.default??kindProps("spk").volume?.maximum??100)}"${wizd.spkErr?` class="dev-bad" aria-invalid="true"`:""}><span>${kindProps("spk").volume?.["x-ui-unit"]||"%"}</span></div>${wizd.spkErr?`<p class="sub dev-addr-warn">${escHtml(wizd.spkErr)}</p>`:""}</div>`:""}
         ${["camera","ipsrv-nvr","ipsrv-io","ipsrv-sip","ipsrv-mic","eventsrc","acfa"].includes(wizd.type)?`<div><label>IP-адрес</label><input id="wizObjIp" value="${wizObjVal("wizObjIp","192.168.1.50")}"></div>`:""}
@@ -336,6 +340,12 @@ function wnx(){
     wizd.spkErr=wizSpkVolErr(spkVol.value);
     if(wizd.spkErr){(wizd.vals||(wizd.vals={})).wizSpkVol=spkVol.value;wd();document.getElementById("wizSpkVol")?.focus();return}
   }
+  // Внешний распознаватель: адрес, порт и оценку проверяют до запроса, ошибка — у поля (F147)
+  const rec=recWizOn();
+  if(rec){
+    wizObjGrab();wizd.recErr=recWizCheck();
+    if(wizd.recErr){wd();recWizFocus();return}
+  }
   if(wizd.adding)return;
   const w=wizd;w.adding=true;
   const rawType=wizd.type,type=rawType.startsWith("ipsrv-")?"ipsrv":rawType,subtype=rawType.startsWith("ipsrv-")?rawType.slice(6):null;
@@ -352,6 +362,8 @@ function wnx(){
   if(spkVol)node.kp={playbackMode:document.getElementById("wizSpkMode").value,volume:+spkVol.value};
   const kb=kbWizOn();
   if(kb){wizd.kbErr=null;node.kp={model:document.getElementById("wizKbModel").value,port:String(wizd.vals?.wizKbPort??(kindProps("input.keyboard").port?.examples||[])[0]??"").trim()}}
+  // Объект по схеме: свойства уходят как есть, в том числе «Включён» (у ручных экранов его снимает nodeCreate)
+  if(rec){node._schema=true;node._kind=wizKind(rawType);node.props=recWizProps()}
   const domainId=wizd.parentId?nodeDomainId(parent):svcFlow?SERVER_DOMAIN[s.id]:folderDomain(wizd.folder);
   devicesCreate([{node,domainId,parentId:wizd.parentId||(underSrv?s.id:null),folderId:!svcFlow&&!wizd.parentId?wizd.folder:null}]).then(res=>{
     if(!res.done.length){
@@ -361,6 +373,7 @@ function wnx(){
       // Отказ по полю пульта — под полем, остальное — тост
       const fld=kb?sfPointer(f?.field):"";
       if(kb&&(fld==="model"||fld==="port")){w.kbErr={[fld]:sfErrText(KINDS.get("input.keyboard")?.schema,f)};if(wizd===w)wd();return}
+      if(rec&&wizd===w&&recWizServerErr(f)){wd();recWizFocus();return}
       toast(problemText(f?.code));return}
     const nid=res.done[0].devices[0].id;
     open.add(parent.id);selSet(nid);tabSet(kb?"btn":"gen");treeMatchCache.clear();searchMatchCache.clear();
@@ -385,6 +398,8 @@ import {escHtml,toast} from "./nav-toasts.js";
 import {fld,restoreView,viewState} from "./tree.js";
 import {tctxItem,tctxPlusIcon} from "./tree-menu.js";
 import {lanHost,refreshUnalloc} from "./export-template.js";
+import {recWizCheck,recWizFieldsHtml,recWizFocus,recWizHeadHtml,recWizOn,recWizProps,
+  recWizServerErr} from "./det-kinds.js";
 import {wzBarHtml,wzCancel,wzDrop,wzFit,wzFitSt,wzSize,wzStart,wzToolsHtml} from "./detector-wizard.js";
 import {unitOptionsOf} from "./server-props.js";
 import {taken} from "./access-groups.js";

@@ -1214,7 +1214,7 @@ const SF_OWNER_SCOPES=new Set(["card","xcard","drv"]);
 function sfFieldHtml(scope,owner,f,p,v,o={}){
   const at="data-"+SF_ATTR[scope],ev=(e)=>onEv(e,["sfInput",scope,owner,f,onEv.el]);
   const unit=p["x-ui-unit"]?` <span class="sub">${escHtml(i18n(p["x-ui-unit"]))}</span>`:"";
-  const lab=`<label>${escHtml(propLabel(p,f))}${o.req?" *":""}${unit}</label>`;
+  const lab=`<label>${escHtml(o.label||propLabel(p,f))}${o.req?" *":""}${unit}</label>`;
   const bad=o.err?` class="bad sf-bad" data-tip="${escHtml(o.err)}"`:"";
   const notes=[];
   if(o.err)notes.push(`<span class="bk-bad">${escHtml(o.err)}</span>`);
@@ -1237,7 +1237,7 @@ function sfFieldHtml(scope,owner,f,p,v,o={}){
   if(w==="switch")return`<div class="ln ln-sw"><div>${escHtml(propLabel(p,f))}${hint}</div><div class="sw ${v?"on":""}" role="switch" tabindex="0" aria-checked="${v?"true":"false"}" ${at}="${escHtml(f)}" ${onEv("click",["sfToggle",scope,owner,f])}></div></div>`;
   if(w==="select"||(w==="ref"&&t!=="array")||w==="schedule"){
     const opts=w==="ref"?sfRefOpts(p,v,SF_OWNER_SCOPES.has(scope)?find(owner)?.n:null):w==="schedule"?SCHEDS.map(s=>[s.id,s.name]):(p.enum||[]).map(x=>[x,sfEnumText(p,x)]);
-    const none=w!=="select"||sfNullable(p)||v==null?`<option value="" ${v==null||v===""?"selected":""}>${o.emptyLabel?escHtml(i18n(o.emptyLabel)):"—"}</option>`:"";
+    const none=w!=="select"||sfNullable(p)||v==null||o.emptyLabel?`<option value="" ${v==null||v===""?"selected":""}>${o.emptyLabel?escHtml(i18n(o.emptyLabel)):"—"}</option>`:"";
     return`<div>${lab}<select ${at}="${escHtml(f)}"${bad} ${ev("change")}>${none}${opts.map(([x,l])=>`<option value="${escHtml(x)}" ${x===v?"selected":""}>${escHtml(l)}</option>`).join("")}</select>${hint}</div>`;
   }
   if(w==="ref"){
@@ -1269,6 +1269,7 @@ function sfParse(p,el){
   const s=el.value;
   if(w==="password")return s===""?undefined:s;
   if(s===""&&(sfNullable(p)||w==="ref"||w==="schedule"||t==="integer"||t==="number"))return sfNullable(p)||w==="ref"||w==="schedule"?null:undefined;
+  if(s===""&&w==="select"&&!(p.enum||[]).includes(""))return undefined;
   if(t==="integer"||t==="number")return Number(s);
   if(SF_JSON.has(w)||t==="array"||t==="object")return s.trim()===""?undefined:JSON.parse(s);
   return s;
@@ -1299,7 +1300,7 @@ function sfChanged(scope,owner,f){
   else if(scope==="wiz")delete swd.errs[f];
   else if(scope==="mdl")modelChanged(f);
   else if(scope==="act")delete actd.errs[f];
-  else if(scope==="dcf"||scope==="dcr")dcFormChanged(owner);
+  else if(scope==="dcf"||scope==="dcr")dcFormChanged(owner,f);
   else if(scope==="dwr")dwSoon();
 }
 function sfInput(scope,owner,f,el){
@@ -1363,10 +1364,15 @@ function schemaHeadHtml(n,k){
 // Наблюдаемое состояние (status.observed): только просмотр, по ключам
 function schemaStateHtml(n){
   const st=n._st||{},obs=st.observed||{},rows=[];
-  if(st.link)rows.push([i18n("Связь"),i18n(st.link==="online"?"на связи":st.link==="offline"?"нет связи":st.link)]);
+  // Код связи сервер отдаёт как есть: «unknown» — связь ещё не проверяли
+  if(st.link)rows.push([i18n("Связь"),i18n(st.link==="online"?"на связи":st.link==="offline"?"нет связи":st.link==="unknown"?"нет данных":st.link)]);
   const ss=KINDS.get(nodeKind(n))?.statusSchema?.properties||{};
   Object.entries(obs).forEach(([k,v])=>rows.push([propLabel(ss[k],k),typeof v==="boolean"?(v?i18n("да"):i18n("нет")):typeof v==="object"?JSON.stringify(v):String(v)]));
-  (st.conditions||[]).forEach(c=>rows.push([c.type||c.code||"",c.message||c.status||""]));
+  // Условие Applied: сервер применил последнюю правку или ещё нет. Другие условия — как пришли
+  (st.conditions||[]).forEach(c=>{
+    if(c.type==="Applied"&&!c.message&&(c.status==="true"||c.status==="false"))rows.push([i18n("Настройки применены"),i18n(c.status==="true"?"да":"нет")]);
+    else rows.push([c.type||c.code||"",c.message||c.status||""]);
+  });
   if(!rows.length)return"";
   return`<div class="card" data-schema-state><div class="ch">${i18n("Состояние")}</div><div class="cb">${rows.map(([k,v])=>`<div class="ln"><span class="sub">${escHtml(k)}</span><b>${escHtml(v)}</b></div>`).join("")}</div></div>`;
 }

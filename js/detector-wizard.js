@@ -234,7 +234,7 @@ function dcFresh(lock){
   if(busyIds().size){toast("Групповая операция ещё не закончена. Подождать её конца");return}
   // Пробел F127: без фильтра в списке детекторов выбран «Движение» — вид по умолчанию, как MotionDetection в Axxon One
   const def=DET_TYPES.includes(dl.kind)?dl.kind:DET_TYPES.includes(DET_KIND_RU.motion)?DET_KIND_RU.motion:"";
-  dc={lock:lock||null,step:0,items:new Set(!lock&&def?["s:"+def]:[]),cams:new Set(lock?[lock]:[]),q:"",f:{},more:new Set(),on:true,ready:false,rule:{mode:"new",watch:false,pick:"",adv:!srcDeclared()},zoneBy:{},zoneAt:"",custom:null,set:{},fv:{},rv:{},streamNo:0,again:false,min:false};
+  dc={lock:lock||null,step:0,items:new Set(!lock&&def?["s:"+def]:[]),cams:new Set(lock?[lock]:[]),q:"",f:{},more:new Set(),on:true,ready:false,rule:{mode:"new",watch:false,pick:"",adv:!srcDeclared()},zoneBy:{},zoneAt:"",custom:null,set:{},fv:{},rv:{},evs:{},streamNo:0,again:false,min:false};
   renderDetCreate();dcLoad();
 }
 // Черновик мастера живёт в браузере: на сервер ничего не уходит до «Создать». Переживает закрытие окна и перезагрузку страницы
@@ -243,8 +243,8 @@ function dcHasWork(d){return(d.items.size??d.items.length)>0||(!d.lock&&(d.cams.
 function dcSave(){
   try{
     if(!dc||!dcHasWork(dc)){localStorage.removeItem(DC_KEY);return}
-    const{lock,step,q,f,on,rule,zoneBy,zoneAt,custom,set,fv,rv,streamNo,again}=dc;
-    localStorage.setItem(DC_KEY,JSON.stringify({lock,step,items:[...dc.items],cams:[...dc.cams],q,f,on,rule,zoneBy,zoneAt,custom,set,fv,rv,streamNo,again}));
+    const{lock,step,q,f,on,rule,zoneBy,zoneAt,custom,set,fv,rv,evs,streamNo,again}=dc;
+    localStorage.setItem(DC_KEY,JSON.stringify({lock,step,items:[...dc.items],cams:[...dc.cams],q,f,on,rule,zoneBy,zoneAt,custom,set,fv,rv,evs,streamNo,again}));
   }catch(e){}
 }
 function dcPeek(){try{return JSON.parse(localStorage.getItem(DC_KEY)||"null")}catch(e){return null}}
@@ -506,7 +506,7 @@ function dcZoneLabel(o){
 function dcZoneNext(){
   const rows=dcRows(),i=rows.findIndex(x=>x.id===dc.zoneAt),after=rows.slice(i+1);
   const nx=after.find(x=>!dcZoneOf(x.id))||after[0];
-  if(nx)dcZonePick(nx.id);else dcStepGo(dc.step+1);
+  if(nx)dcZonePick(nx.id);else dcNext(dc.step+1);
 }
 // Направление линии запрещённого направления: A → B, B → A или в обе стороны (по умолчанию в обе)
 function dcZoneDir(id,v){const o=dc?.zoneBy[id];if(o){o.dir=v;delete o.from}renderDetCreate()}
@@ -520,7 +520,7 @@ function dcZoneCopy(){
   dcZoneTargets(r,z,rows).forEach(x=>{const same=x.key===r.key;dc.zoneBy[x.id]={z:ruleClone(z),from:locName(r.cam),...(same&&dir?{dir}:{}),...(same&&area?{area:ruleClone(area)}:{})}});
   // Кнопка закрывает всё, что можно: дальше только строки другой формы, иначе следующий шаг
   const left=rows.find(x=>!dcZoneOf(x.id));
-  if(left)dcZonePick(left.id);else dcStepGo(dc.step+1);
+  if(left)dcZonePick(left.id);else dcNext(dc.step+1);
 }
 // Правило «Настрою сам» правится теми же строками, что в «Автоматизации»: пока окно открыто, curRule и ruleEdit работают с ним
 function dcCustom(){return dc&&!dc.min&&dc.rule.mode==="new"?dc.custom:null}
@@ -554,15 +554,45 @@ function dcCustomRule(gs){
   return c;
 }
 function dcRuleOk(gs){
+  if(dc.rule.mode!=="none"&&dcEvsNone())return false;
   if(dc.rule.mode!=="new")return true;
   const c=dcCustomRule(gs);
   return c.then.length>0&&!ruleIssues(c).length;
 }
 // Что создаём → какие события правила и какие камеры в них
+// «Что искать» и «Что слушать» сужают детектор до одного события: правило на остальные события вида не нужно
+function dcEvsSet(key,ev){
+  if(!ev||!["a:fireSmoke","a:audio"].includes(key))return ev;
+  const o=dcSetBody(key),c=key==="a:audio"?o.soundEvent&&"audio."+o.soundEvent:o.fireTarget;
+  return ev.includes(c)?[c]:ev;
+}
+// События, на которые мастер создаёт правила: выбор флажками на шаге «Правило» (решение владельца макета, 2026-12-14).
+// Без выбора — главное событие вида: первое в x-events описания вида. Поле детектора («Что искать», «Что слушать») сужает список раньше выбора
+function dcEvsAvail(key){return key.startsWith("a:")?dcEvsSet(key,dcAkEvs(key.slice(2))):null}
+function dcEvsOn(key){
+  const all=dcEvsAvail(key);if(!all||all.length<2)return all;
+  const pick=dc.evs?.[key];if(pick&&!pick.length)return[];
+  const on=all.filter(c=>(pick||[]).includes(c));
+  return on.length?on:[all[0]];
+}
+function dcEvPick(key,code,on){
+  const now=dcEvsOn(key);
+  (dc.evs||(dc.evs={}))[key]=on?[...now,code]:now.filter(c=>c!==code);
+  renderDetCreate();
+}
+// Все флажки сняты: событий нет не у вида, а в выборе — шаг «Правило» остаётся, «Далее» ждёт выбора
+function dcEvsNone(){return dcEvsOn([...dc.items][0]||"")?.length===0&&dcEvsAvail([...dc.items][0]||"").length>1}
+function dcEvName(code){const t=triggerKind({sub:"unit",kind:code});return t?.label?i18n(t.label):code}
+// Список событий вида; у вида с одним событием списка нет
+function dcEvListHtml(){
+  const key=[...dc.items][0]||"",all=dcEvsAvail(key);if(!all||all.length<2)return"";
+  const on=dcEvsOn(key);
+  return`<div class="exp-checks" style="margin-bottom:8px" role="group" aria-label="${i18n("События для правила")}" data-dc-evs>${all.map(c=>{const ck=on.includes(c);return`<label class="chk"><input type="checkbox" value="${escHtml(c)}" ${ck?"checked":""} ${onEv("change",["dcEvPick",key,c,onEv.checked])}> ${escHtml(dcEvName(c))}</label>`}).join("")}</div>${!on.length&&dc.rule.mode!=="none"?`<div class="nt err" role="alert" data-dc-evs-none>${i18n("Нужно хотя бы одно событие. Чтобы не создавать правило, выбрать «Ничего не делать».")}</div>`:on.length<all.length?`<p class="sub dc-note">${i18n("На остальные события консоль не создаст правило. Сервер запишет их в журнал.")}</p>`:""}`;
+}
 function dcTrigs(plan,tpl){
   const by=new Map();
   plan.filter(p=>p.fit.length).forEach(p=>{
-    const o=tpl.find(t=>t.key===p.key)?.o,ev=p.key.startsWith("a:")?dcAkEvs(p.key.slice(2)):null;
+    const o=tpl.find(t=>t.key===p.key)?.o,ev=dcEvsOn(p.key);
     // Семейство с x-events: правило слушает события камеры этого семейства (sub unit), а не det/other.
     // Семейство без событий (тепловая карта, контроль оператора) событий правилу не даёт
     const trs=ev?ev.map(code=>({sub:"unit",kind:code,match:{}})):[o?detTrig(o.kind,o.template):detTrig(DET_KIND_CODE[p.key.slice(2)]||"other")];
@@ -641,8 +671,8 @@ function dcNoEvHtml(){
 function dcRuleHtml(gs){
   const r=dc.rule,cands=dcRuleCands(gs),c=dcCustomRule(gs),cur=dcActKey(c),on=r.mode==="new"?cur:r.mode;
   const one=gs.length<=1;
-  const count=one?"":`<p class="sub dc-note">${gs.length} ${i18n(plural(gs.length,"правило|правила|правил"))}, ${i18n("по одному на вид. У них общие «При условии» и «То».")}</p>`;
-  const head=`<div class="dc-sec">${i18n("Если")}</div>${gs.map(g=>`<div class="dc-plan">${escHtml(dcWhenLabel(g))}</div>`).join("")}${count}${dcNoEvHtml()}`;
+  const count=one?"":`<p class="sub dc-note">${gs.length} ${i18n(plural(gs.length,"правило|правила|правил"))}, ${i18n(dcEvListHtml()?"по одному на событие. У них общие «При условии» и «То».":"по одному на вид. У них общие «При условии» и «То».")}</p>`;
+  const evs=dcEvListHtml(),head=`<div class="dc-sec">${i18n("Если")}</div>${evs||gs.map(g=>`<div class="dc-plan">${escHtml(dcWhenLabel(g))}</div>`).join("")}${count}${dcNoEvHtml()}`;
   if(r.adv){
     const issues=ruleIssues(c);
     return`${head}
@@ -768,7 +798,7 @@ function dcFormInfo(key){
   const sc=drvSolve(k.schema,key.startsWith("a:")?{detectorKind:"other",analyticsKind:key.slice(2)}:{detectorKind:DET_KIND_CODE[key.slice(2)]||"other"});
   if(!Object.values(sc.properties||{}).some(p=>p?.["x-hidden"]))return null;
   const man=dcMaskKey(key)?["maskParts","recordMask"]:[];
-  return{schema:sc,list:sfEntries(sc).filter(([f,p])=>!DC_FORM_SKIP.has(f)&&!DC_FORM_SHAPE.has(f)&&!man.includes(f)&&!p["x-transient"]&&!sfReadOnly(p,true))};
+  return{schema:sc,list:dkWizSort(key,sfEntries(sc)).filter(([f,p])=>!DC_FORM_SKIP.has(f)&&!DC_FORM_SHAPE.has(f)&&!man.includes(f)&&!dkWizSkip(f)&&!p["x-transient"]&&!sfReadOnly(p,true))};
 }
 function dcFv(key){return((dc.fv=dc.fv||{})[key])||(dc.fv[key]={})}
 function dcRv(key){return((dc.rv=dc.rv||{})[key])||(dc.rv[key]={})}
@@ -782,16 +812,57 @@ function dcFormTarget(scope,key){
   }
   const e=dcFormInfo(key);if(!e)return null;
   const own=dcFv(key);
-  return{schema:e.schema,vals:new Proxy(own,{get:(t,f)=>t[f]??(typeof f==="string"?(e.schema.properties[f]?.default??(f==="maskParts"?["head"]:f==="recordMask"?true:undefined)):undefined)})};
+  return{schema:e.schema,vals:new Proxy(own,{get:(t,f)=>t[f]??(typeof f==="string"?(dkWizDef(f,e.schema.properties[f])??(f==="maskParts"?["head"]:f==="recordMask"?true:undefined)):undefined)})};
 }
-function dcFormChanged(key){dcSetFtPaint(key)}
+// Пределы вида судит сервер (POST /units/validate) до создания: описание вида называет только общие границы поля.
+// Отказ по полю формы встаёт под поле, шаг не меняется; камеру и место создания проверка не судит — их отказ покажет операция
+function dcErrDrop(key,f){
+  if(!dc.fe?.[key]?.[f])return;
+  delete dc.fe[key][f];
+  const el=document.querySelector(`#bmBody [data-sx="${CSS.escape(f)}"]`);
+  el?.classList.remove("bad","sf-bad");el?.removeAttribute("data-tip");el?.parentElement?.querySelector(".bk-bad")?.remove();
+}
+let dcNextBusy=false;
+async function dcNext(i){
+  i=+i;
+  const w=dc,at=dc.step,keys=Object.keys(dc.fv||{}).filter(k=>/^[as]:/.test(k)&&dc.items.has(k)&&dcFormDiff(k).length);
+  if(dcStepKey()!=="zones"||i<=dc.step||!keys.length||!can("validateUnits")){dcStepGo(i);return}
+  if(dcNextBusy)return;
+  const rows=dcRows(),list=keys.map(k=>({k,cam:rows.find(r=>r.key===k)?.cam})).filter(x=>x.cam);
+  if(!list.length){dcStepGo(i);return}
+  dcNextBusy=true;
+  try{
+    const items=list.map(({k,cam})=>({create:{kind:"det",parentId:cam.id,properties:{...(k.startsWith("a:")?{detectorKind:"other",analyticsKind:k.slice(2)}:{detectorKind:DET_KIND_CODE[k.slice(2)]||"other"}),...dcSetBody(k)}}}));
+    const r=await API.post("/units/validate",{items});
+    if(dc!==w||dc.step!==at)return;   // за время проверки оператор закрыл мастер или ушёл на другой шаг
+    const fe={};
+    (r?.items||[]).forEach((x,n)=>{
+      const k=list[n]?.k,own=dcFv(k),sc=dcFormInfo(k)?.schema;
+      (x.errors||[]).forEach(e=>{const f=sfPointer(e.field,sc);if(f in own)(fe[k]??={})[f]=sfErrText(sc,e)});
+    });
+    dc.fe=fe;
+    const bad=Object.keys(fe)[0];
+    if(bad){
+      const row=rows.find(x=>x.key===bad);
+      if(row&&!String(dc.zoneAt).startsWith(`dc:${bad}|`))dcZoneEnter(row.id);
+      renderDetCreate();
+      const el=document.querySelector(`#bmBody [data-sx="${CSS.escape(Object.keys(fe[bad])[0])}"]`);
+      el?.scrollIntoView({block:"center"});el?.focus?.();
+      return;
+    }
+  }catch(e){if(dc!==w)return;toast(problemText(e));return}
+  finally{dcNextBusy=false}
+  dcStepGo(i);
+}
+function dcFormChanged(key,f){if(f)dcErrDrop(key,f);if(dkWizGuard(dcFv(key),f,e=>dcFormInfo(key)?.schema.properties[f])||dkWizRepaint(f)){renderDetCreate();return}dcSetFtPaint(key)}
 const dcJson=v=>JSON.stringify(v);
 // Поля формы, значение которых отличается от умолчания схемы: [поле, описание, значение]
 function dcFormDiff(key){
   const e=dcFormInfo(key),own=dc.fv?.[key];if(!e||!own)return[];
   const list=[...e.list];
   if(dcMaskKey(key))["maskParts","recordMask"].forEach(f=>{if(e.schema.properties[f])list.push([f,e.schema.properties[f]])});
-  return list.filter(([f,p])=>f in own&&dcJson(own[f])!==dcJson(p.default??(f==="maskParts"?["head"]:f==="recordMask"?true:undefined))).map(([f,p])=>[f,p,own[f]]);
+  const vals=dcFormTarget("dcf",key).vals;
+  return list.filter(([f])=>dkWizShown(key,f,vals)).filter(([f,p])=>f in own&&dcJson(own[f])!==dcJson(dkWizDef(f,p)??(f==="maskParts"?["head"]:f==="recordMask"?true:undefined))).map(([f,p])=>[f,p,own[f]]);
 }
 function dcRuleDiff(key){
   const o=(dc._tpl||[]).find(t=>t.key===key)?.o,own=dc.rv?.[key];if(!o?.ruleSchema||!own)return[];
@@ -830,7 +901,7 @@ function dcMaskRec(key,el){
   dcFormChanged(key);
 }
 function dcFieldsHtml(scope,key,schema,list,vals){
-  return`<div class="dc-form">${list.map(([f,p])=>sfFieldHtml(scope,key,f,p,vals[f],{desc:true,schema})).join("")}</div>`;
+  return`<div class="dc-form">${list.map(([f,p])=>sfFieldHtml(scope,key,f,p,vals[f],{desc:true,schema,err:scope==="dcf"?dc.fe?.[key]?.[f]:undefined,emptyLabel:scope==="dcf"?DK_ANY[f]:undefined,label:scope==="dcf"?dkWizLabel(key,f):undefined})).join("")}</div>`;
 }
 // Форма вида: ручные части (маскирование) и поля решённой схемы. Нет полей, которые назвал сервер, — текст
 function dcFormSecHtml(key){
@@ -841,7 +912,7 @@ function dcFormSecHtml(key){
     out.push(dwSec("Что закрывать маской",dcMaskChipsHtml(key,dcMaskItems(e.schema),t.vals.maskParts)+dwHelp("Сервер закрывает выбранные части тела у каждого человека в кадре.")));
     if(e.schema.properties.recordMask)out.push(`<section class="dw-sec"><div class="ln ln-sw"><div>${i18n("Записывать маску в архив")}</div><div class="sw ${t.vals.recordMask?"on":""}" role="switch" tabindex="0" aria-checked="${!!t.vals.recordMask}" ${onEv("click",["dcMaskRec",key,onEv.el])}></div></div></section>`);
   }
-  if(e.list.length)out.push(`<section class="dw-sec">${dcFieldsHtml("dcf",key,t.schema,e.list,t.vals)}</section>`);
+  if(e.list.length)out.push(`<section class="dw-sec">${dcFieldsHtml("dcf",key,t.schema,e.list.filter(([f])=>dkWizShown(key,f,t.vals)),t.vals)}${dkWizNote(e.schema)}</section>`);
   return out.join("")||`<section class="dw-sec"><p class="sub">${i18n("У этого вида нет свойств, кроме зоны.")}</p></section>`;
 }
 // Правило ONVIF Profile M: форма по ruleSchema, которую сообщило устройство (схема первой камеры с этим шаблоном)
@@ -963,9 +1034,9 @@ function renderDetCreate(){
   // консоль выбирает «Ничего не делать» и возвращает прежний выбор, когда событие появится
   // Пробел F126: детекторы без событий — пометка «Не поддерживается» у шага «Правило» и в плане (как isMacrosSupported в Axxon One)
   dc.noEv=plan.filter(p=>p.fit.length&&p.key.startsWith("a:")&&dcAkNoEv(p.key.slice(2))).map(p=>p.name);
-  dc.noRule=!!(dc.ready&&total&&!gs.length);
+  dc.noRule=!!(dc.ready&&total&&!gs.length&&!dcEvsNone());
   if(dc.noRule&&dcStepKey()==="rule"){dc.step--;if(dcStepKey()==="zones")dcZoneEnter()}
-  if(dc.ready&&total&&!gs.length&&dc.rule.mode!=="none"){dc.rule.was=dc.rule.mode;dc.rule.mode="none"}
+  if(dc.noRule&&dc.rule.mode!=="none"){dc.rule.was=dc.rule.mode;dc.rule.mode="none"}
   else if(gs.length&&dc.rule.was){dc.rule.mode=dc.rule.was;delete dc.rule.was}
   if(gs.length&&dc.rule.pick&&!dcRuleCands(gs).some(x=>x.id===dc.rule.pick))dc.rule.pick="";
   // Подходящих правил не осталось: варианта «Добавить к правилу» нет, выбранным остаётся то, что он и делал бы
@@ -1069,7 +1140,7 @@ function renderDetCreate(){
       ${same?`<p class="sub dc-note">${i18n("У камер разные кадры. Консоль поставит зону на то же место кадра, а не на тот же объект. Консоль не заменит зоны, нарисованные вручную.")}</p>`:""}
     </div>${dcGripHtml("v","Ширина кадра")}${dcSetHtml(r,rows,tpl)}</div></section>`;
   };
-  const secRule=()=>`<section class="cp-col"><div class="cp-scroll" data-cp-scroll="r">${dc.ready&&!gs.length?`<p class="sub"><b>${i18n("Не поддерживается")}.</b> ${i18n("Выбранные детекторы не поднимают событий для правил. Консоль не создаст правило.")}</p>`:dc.ready?dcRuleHtml(gs):`<p class="sub">${i18n("Читаю, что умеют камеры…")}</p>`}</div></section>`;
+  const secRule=()=>`<section class="cp-col"><div class="cp-scroll" data-cp-scroll="r">${dc.ready&&!gs.length&&!dcEvsNone()?`<p class="sub"><b>${i18n("Не поддерживается")}.</b> ${i18n("Выбранные детекторы не поднимают событий для правил. Консоль не создаст правило.")}</p>`:dc.ready?dcRuleHtml(gs):`<p class="sub">${i18n("Читаю, что умеют камеры…")}</p>`}</div></section>`;
   // Последний шаг и есть план: ничего ещё не записано, здесь видно всё, что произойдёт
   const secEnd=()=>{
     const rows=dcRowsOf(plan),noLine=rows.filter(dcNeedsLine).length;
@@ -1097,11 +1168,11 @@ function renderDetCreate(){
   // Подробное правило шире простого; «Проверка» после него того же размера: «Создать» встаёт на место «Далее»
   const fitKey=(st.k==="rule"||st.k==="end")&&dc.rule.adv?st.k+"-adv":st.k;
   const reach=i=>steps.slice(0,i).every(okStep);
-  const bar=wzBarHtml(steps,dc.step,reach,["dcStepGo"],true,i=>dc.noRule&&steps[i].k==="rule"?i18n("Выбранные детекторы не поднимают событий для правил"):"");
+  const bar=wzBarHtml(steps,dc.step,reach,["dcNext"],true,i=>dc.noRule&&steps[i].k==="rule"?i18n("Выбранные детекторы не поднимают событий для правил"):"");
   const skipN=plan.reduce((n,p)=>n+[...p.skip.values()].reduce((a,b)=>a+b,0),0);
   const sum=!dc.items.size?i18n("Выбрать, что создать"):!total?`${i18n("Выбрано видов")}: ${dc.items.size}. ${i18n("Выбрать камеры")}`:`${total} ${i18n(plural(total,"детектор|детектора|детекторов"))} ${i18n("на")} ${camsHit} ${i18n(plural(camsHit,"камере|камерах|камерах"))}${skipN?` · ${i18n("пропустим")} ${skipN}`:""}`;
   const go=last?`<button type="button" class="btn pri" ${total?"":"disabled"} ${onEv("click",["dcRun"])}>${total?`${i18n("Создать")} ${total} ${i18n(plural(total,"детектор|детектора|детекторов"))}${withRule?` ${dc.rule.mode==="new"?(gs.length>1?`${i18n("и")} ${gs.length} ${i18n(plural(gs.length,"правило|правила|правил"))}`:i18n("и правило")):i18n("и добавить к правилу")}`:""}`:i18n("Создать")}</button>`
-    :`<button type="button" class="btn pri" ${okStep(st)?"":"disabled"} ${onEv("click",["dcStepGo",`${dc.step+1}`])}>${i18n("Далее")}</button>`;
+    :`<button type="button" class="btn pri" ${okStep(st)?"":"disabled"} ${onEv("click",["dcNext",`${dc.step+1}`])}>${i18n("Далее")}</button>`;
   openBulkModal(`${lock?`${i18n("Добавить детекторы на камеру")} «${escHtml(locName(lock))}»`:i18n("Добавить детекторы")}<span class="dc-tools"><button type="button" class="dc-x" aria-label="${i18n("Закрыть")}" data-tip="${i18n("Закрыть: черновик сохранится")}" ${onEv("click",["dcMin"])}>${lu("x")}</button></span>`,
     `<div class="dc-step">${bar}<div class="dc-body${fitKey===dcFitAt?"":" dc-fade"}">${SEC[st.k]()}</div></div>`,
     `<button type="button" class="btn" ${onEv("click",["dcCancel"])}>${i18n("Отмена")}</button><span class="tfoot-gap"></span><span class="dc-sum">${sum}</span>${dc.step?`<button type="button" class="btn" ${onEv("click",["dcStepGo",`${dc.step-1}`])}>${i18n("Назад")}</button>`:""}${go}`,`bbox-wide bbox-copy dc-box dc-w-${fitKey}`);
@@ -1309,7 +1380,7 @@ const DC_SYN={
   "s:Движение":"motion активность","s:Пересечение линии":"line crossing tripwire забор периметр граница проход",
   "a:wrongDirection":"wrong direction встречное навстречу против обратное запрет","a:stoppedObject":"stopped остановка стоянка парковка стоит",
   "a:fight":"fight драка потасовка насилие агрессия","a:pose":"pose падение упал лежит руки стрелок","s:Скопление людей":"crowd толпа",
-  "a:queue":"queue очередь толпа касса","a:ppe":"ppe каска жилет сиз","a:humanTracker":"tracker трекер",
+  "a:queue":"queue очередь толпа касса","a:ppe":"ppe каска шлем жилет сиз перчатки нейросеть","a:humanTracker":"tracker трекер",
   "s:Оставленный предмет":"abandoned сумка бесхозный забытый","s:Исчезновение предмета":"disappeared кража пропажа унесли",
   "a:unattendedMoney":"money деньги касса","a:objectPresence":"classifier классификатор объект","a:floatingObjects":"floating вода мусор",
   "a:faceVA":"face лицо","a:faceVL":"face лицо","a:faceTV":"face лицо","s:Номер":"lpr anpr грз автомобиль машина авто",
@@ -1328,6 +1399,8 @@ const DC_DESC={
   "s:Исчезновение предмета":"Детектор сработает, когда предмет пропадёт из зоны.",
   "s:Скопление людей":"Детектор сработает, когда людей в зоне больше порога.",
   "s:Номер":"Детектор распознаёт номера автомобилей.",
+  "a:ppe":"Детектор сработает, когда на человеке нет каски, жилета или другого средства защиты. Свою нейросеть задают в окне детектора.",
+  "a:objectPresence":"Детектор сработает, когда нейросеть нашла в кадре объект своего класса. Свою нейросеть задают в окне детектора.",
   "s:Маскирование по людям":"Детектор скрывает людей на видео."};
 // Решение пользователя 2026-12-11 (D1): тревожные виды — действие по умолчанию «Записывать и поднять тревогу»
 const DC_ALARM=new Set(["a:fight","a:wrongDirection","s:Оставленный предмет","s:Исчезновение предмета","a:unattendedMoney","a:fireSmoke",
@@ -1408,15 +1481,16 @@ async function dcRuleAfter(gs,rule,custom,q){
 }
 
 // Реестр обработчиков: функции файла, которые зовут по имени-строкой. Пишет python3 tools/onreg.py --write
-onReg({dcAgain,dcAll,dcCamToggle,dcCancel,dcDock,dcEnabled,dcFacet,dcFacetClear,dcFacetMore,dcFrz,dcGeo,dcGoDet,
-  dcGripDown,dcGripKey,dcGripReset,dcGrpPick,dcItemToggle,dcMaskPart,dcMaskRec,dcMin,dcQ,dcRecLen,dcResume,dcRuleAdv,
-  dcRulePick,dcRuleSet,dcRun,dcSetReset,dcStepGo,dcStreamSet,dcWhatType,dcZoneClear,dcZoneClose,dcZoneCopy,dcZoneDir,
-  dcZoneMode,dcZoneNext,dcZonePick,detCreateOpen,dzFromSel,wzCancel,wzClose,wzDocks,wzResume});
+onReg({dcAgain,dcAll,dcCamToggle,dcCancel,dcDock,dcEnabled,dcEvPick,dcFacet,dcFacetClear,dcFacetMore,dcFrz,dcGeo,
+  dcGoDet,dcGripDown,dcGripKey,dcGripReset,dcGrpPick,dcItemToggle,dcMaskPart,dcMaskRec,dcMin,dcNext,dcQ,dcRecLen,
+  dcResume,dcRuleAdv,dcRulePick,dcRuleSet,dcRun,dcSetReset,dcStepGo,dcStreamSet,dcWhatType,dcZoneClear,dcZoneClose,
+  dcZoneCopy,dcZoneDir,dcZoneMode,dcZoneNext,dcZonePick,detCreateOpen,dzFromSel,wzCancel,wzClose,wzDocks,wzResume});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
 import {app,i18n,ic,locName,lu,onEv,onListen,onReg,open,rule,searchMatchCache,sel,treeAnchorSet,treeMatchCache,
   treeSel,typeFocused,typeLater,WIZ} from "./boot.js";
-import {API,cardFn,DET_AK,DET_AK_EV,DET_KIND_CODE,DET_KIND_RU,detAkClash,detAkClashText,detAkEvText,detAkOn,detSrvOf,
-  handCam,handOf,KINDS,LIM,propLabel,servers,sfEntries,sfFieldHtml,sfReadOnly,sfText} from "./data-kinds.js";
+import {API,can,cardFn,DET_AK,DET_AK_EV,DET_KIND_CODE,DET_KIND_RU,detAkClash,detAkClashText,detAkEvText,detAkOn,
+  detSrvOf,handCam,handOf,KINDS,LIM,propLabel,servers,sfEntries,sfErrText,sfFieldHtml,sfPointer,sfReadOnly,
+  sfText} from "./data-kinds.js";
 import {hwAddRow,hwEnsure,hwFullAll,problemText} from "./schema-forms.js";
 import {archKindName,foldersOfDevice,nodeDomainId,ruleRefCovers,rules} from "./system-model.js";
 import {autoVer,cam,DET_TYPES,domainOf,find,ruleBody,ruleHistLoad,ruleSave,srv,walkAll} from "./automation-server.js";
@@ -1432,6 +1506,8 @@ import {camDetectors,detNodeOf,zoneText} from "./folders.js";
 import {detFromCam,detKindPick,detNeedsLine,detOpen,detToCam,dl,DW_CODES,DW_SIZE,DW_SUBK,DW_ZMODE,dwArcHtml,dwC,
   dwChips,dwClone,dwDetProps,dwDiffRows,dwDirHtml,dwFineHtml,dwFromUnit,dwHas,dwHelp,dwKindOf,dwNoMax,dwNoMin,
   dwPwText,dwRuleSchemaOf,dwRuleVals,dwSec,dwSizeHtml,dwWhenList,facetHit,facetRowsHtml} from "./detectors.js";
+import {DK_ANY,dkWizDef,dkWizGuard,dkWizLabel,dkWizNote,dkWizRepaint,dkWizShown,dkWizSkip,
+  dkWizSort} from "./det-kinds.js";
 import {camStreams,liveFrameHtml,liveSync} from "./video.js";
 import {ACT_ADD,actDeclared,ACTION_KINDS,actionKind,actionLabel,addBarHtml,condRowHtml,ctlKind,detTrig,matchKey,
   refLabel,refMake,refParts,rnw,rnwSet,RULE_NEW_STEPS,RULE_STARTS,ruleActAdd,ruleArchOpts,ruleClone,ruleDiffLive,
@@ -1454,19 +1530,20 @@ import {CBX_MIN} from "./long-list.js";
 export {dc,DC_AK_OTHER,DC_ALARM,DC_COLS_KEY,DC_DESC,DC_FE,DC_FORM_SHAPE,DC_FORM_SKIP,DC_GRP,DC_KEY,DC_MASK_ORDER,
   DC_SET_K,DC_SHAPE_L,DC_STEPS,DC_SUB_SYN,DC_SYN,DC_V,dcActKey,dcActNew,dcAgain,dcAgainNote,dcAgainOn,dcAgainShown,
   dcAkEvs,dcAkNoEv,dcAlarmDefault,dcAlarmKey,dcAll,dcAreaBody,dcCamToggle,dcCancel,dcClash,dcClashTip,dcCols,
-  dcColsSave,dcColsStyle,dcCreateBody,dcCreateBody0,dcCustom,dcCustomRule,dcDims,dcDock,dcDrop,dcEnabled,dcFacet,
-  dcFacetClear,dcFacetMore,dcFieldsHtml,dcFiltered,dcFit,dcFitAt,dcFormChanged,dcFormDiff,dcFormInfo,dcFormSecHtml,
-  dcFormTarget,dcFresh,dcFrz,dcFrzApply,dcFrzHtml,dcFv,dcGeo,dcGoDet,dcGripDown,dcGripHtml,dcGripKey,dcGripReset,
-  dcGripSet,dcGrpHtml,dcGrpNavHtml,dcGrpOf,dcGrpPick,dcGs,dcHasWork,dcItemName,dcItemRow,dcItemToggle,dcJson,
-  dcKeyOfUnit,dcKindOfKey,dcLimit,dcLoad,dcMaskChipsHtml,dcMaskItems,dcMaskKey,dcMaskPart,dcMaskRec,dcMin,dcNeedsLine,
-  dcNoEvHtml,dcOneDet,dcOtherG,dcPeek,dcPickMiss,dcPlan,dcPrune,dcQ,dcQPaint,dcRecDefault,dcRecHtml,dcRecLen,dcResume,
-  dcRows,dcRowsOf,dcRuleAdd,dcRuleAdv,dcRuleAfter,dcRuleCands,dcRuleCreate,dcRuleDiff,dcRuleFits,dcRuleHtml,dcRuleOk,
-  dcRuleOwnCreate,dcRuleParams,dcRulePick,dcRuleSecHtml,dcRuleServer,dcRuleSet,dcRuleWhen,dcRuleWords,dcRun,dcRv,
-  dcSameN,dcSave,dcScopeCams,dcSet,dcSetBody,dcSetFtHtml,dcSetFtPaint,dcSetHtml,dcSetPlanHtml,dcSetReset,dcSetRows,
-  dcShapes,dcStemHit,dcStepGo,dcStepKey,dcSteps,dcStreamAt,dcStreamBody,dcStreamOpts,dcStreamSet,dcStreamText,
-  dcSubNote,dcSummary,dcTemplates,dcTrigs,dcUniverse,dcVirtBase,dcVirtHit,dcVirtModel,dcVirtNode,dcVirtRoot,
-  dcVirtSoon,dcWhatFilter,dcWhatOptsHtml,dcWhatType,dcWhenLabel,dcWhy,dcWhyAt,dcZoneClear,dcZoneClose,dcZoneCopy,
-  dcZoneDir,dcZoneDirOf,dcZoneEnter,dcZoneLabel,dcZoneMode,dcZoneNext,dcZoneOf,dcZonePick,dcZoneSet,dcZoneTargets,
-  dcZoneText,detCams,detCreateOpen,dz,dzEnd,dzFromSel,dzGo,dzOn,dzSet,dzStart,renderDetCreate,WZ_SECRET,WZ_SIZES,
-  wzBarHtml,wzCancel,wzCancelQuiet,wzClose,WZD,wzdAdd,wzDock,wzDockFlash,wzDocks,wzDrop,wzErrSum,wzFit,wzFitSt,
-  wzFootHtml,wzKey,wzMem,wzPack,wzPaintBm,wzPaintDr,wzPeek,wzResume,wzSave,wzSize,wzStart,wzToolsHtml};
+  dcColsSave,dcColsStyle,dcCreateBody,dcCreateBody0,dcCustom,dcCustomRule,dcDims,dcDock,dcDrop,dcEnabled,dcErrDrop,
+  dcEvListHtml,dcEvName,dcEvPick,dcEvsAvail,dcEvsNone,dcEvsOn,dcEvsSet,dcFacet,dcFacetClear,dcFacetMore,dcFieldsHtml,
+  dcFiltered,dcFit,dcFitAt,dcFormChanged,dcFormDiff,dcFormInfo,dcFormSecHtml,dcFormTarget,dcFresh,dcFrz,dcFrzApply,
+  dcFrzHtml,dcFv,dcGeo,dcGoDet,dcGripDown,dcGripHtml,dcGripKey,dcGripReset,dcGripSet,dcGrpHtml,dcGrpNavHtml,dcGrpOf,
+  dcGrpPick,dcGs,dcHasWork,dcItemName,dcItemRow,dcItemToggle,dcJson,dcKeyOfUnit,dcKindOfKey,dcLimit,dcLoad,
+  dcMaskChipsHtml,dcMaskItems,dcMaskKey,dcMaskPart,dcMaskRec,dcMin,dcNeedsLine,dcNext,dcNextBusy,dcNoEvHtml,dcOneDet,
+  dcOtherG,dcPeek,dcPickMiss,dcPlan,dcPrune,dcQ,dcQPaint,dcRecDefault,dcRecHtml,dcRecLen,dcResume,dcRows,dcRowsOf,
+  dcRuleAdd,dcRuleAdv,dcRuleAfter,dcRuleCands,dcRuleCreate,dcRuleDiff,dcRuleFits,dcRuleHtml,dcRuleOk,dcRuleOwnCreate,
+  dcRuleParams,dcRulePick,dcRuleSecHtml,dcRuleServer,dcRuleSet,dcRuleWhen,dcRuleWords,dcRun,dcRv,dcSameN,dcSave,
+  dcScopeCams,dcSet,dcSetBody,dcSetFtHtml,dcSetFtPaint,dcSetHtml,dcSetPlanHtml,dcSetReset,dcSetRows,dcShapes,
+  dcStemHit,dcStepGo,dcStepKey,dcSteps,dcStreamAt,dcStreamBody,dcStreamOpts,dcStreamSet,dcStreamText,dcSubNote,
+  dcSummary,dcTemplates,dcTrigs,dcUniverse,dcVirtBase,dcVirtHit,dcVirtModel,dcVirtNode,dcVirtRoot,dcVirtSoon,
+  dcWhatFilter,dcWhatOptsHtml,dcWhatType,dcWhenLabel,dcWhy,dcWhyAt,dcZoneClear,dcZoneClose,dcZoneCopy,dcZoneDir,
+  dcZoneDirOf,dcZoneEnter,dcZoneLabel,dcZoneMode,dcZoneNext,dcZoneOf,dcZonePick,dcZoneSet,dcZoneTargets,dcZoneText,
+  detCams,detCreateOpen,dz,dzEnd,dzFromSel,dzGo,dzOn,dzSet,dzStart,renderDetCreate,WZ_SECRET,WZ_SIZES,wzBarHtml,
+  wzCancel,wzCancelQuiet,wzClose,WZD,wzdAdd,wzDock,wzDockFlash,wzDocks,wzDrop,wzErrSum,wzFit,wzFitSt,wzFootHtml,wzKey,
+  wzMem,wzPack,wzPaintBm,wzPaintDr,wzPeek,wzResume,wzSave,wzSize,wzStart,wzToolsHtml};
