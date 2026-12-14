@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.82.0
+ * OpenAPI spec version: 0.83.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -5268,10 +5268,20 @@ export const ArchiveScanResultEnd = {
   failed: 'failed',
 } as const;
 
+/**
+ * С 0.83.0. Почему скан остановился до конца отрезка: max_events — набрал maxEvents зачтённых сработок. Нет или null — дошёл до конца. Незнакомое значение клиент показывает как «остановлен раньше»
+ */
+export type ArchiveScanResultStopReason = typeof ArchiveScanResultStopReason[keyof typeof ArchiveScanResultStopReason] | null;
+
+
+export const ArchiveScanResultStopReason = {
+  max_events: 'max_events',
+} as const;
+
 export interface ArchiveScanResult {
   end: ArchiveScanResultEnd;
   /**
-     * Секунд записи просмотрено
+     * Секунд записи просмотрено. Скан остановился по maxEvents — до момента последней зачтённой сработки
      * @minimum 0
      */
   covered: number;
@@ -5280,12 +5290,22 @@ export interface ArchiveScanResult {
      * @minimum 0
      */
   asked: number;
-  /** @minimum 0 */
+  /**
+     * Зачтённые сработки (maxEvents). С 0.83.0 явно: без отклонённых VLM, они — в rejected. У системы, которая отклонённые не записывает, число то же
+     * @minimum 0
+     */
   events: number;
   /** Что не дождались: том или кусок устройства */
   partial?: string[];
   /** Почему не вышло */
   why?: string;
+  /** С 0.83.0. Почему скан остановился до конца отрезка: max_events — набрал maxEvents зачтённых сработок. Нет или null — дошёл до конца. Незнакомое значение клиент показывает как «остановлен раньше» */
+  stopReason?: ArchiveScanResultStopReason;
+  /**
+     * С 0.83.0. Сколько сработок отклонила VLM — все, в том числе не записанные. Нет VLM — 0 или нет поля
+     * @minimum 0
+     */
+  rejected?: number;
 }
 
 export type ArchiveScanState = typeof ArchiveScanState[keyof typeof ArchiveScanState];
@@ -5296,6 +5316,11 @@ export const ArchiveScanState = {
   done: 'done',
   failed: 'failed',
 } as const;
+
+/**
+ * С 0.83.0. Полный снимок настроек детектора: свойства вида det по схеме GET /kinds (analyticsKind, sensitivity, zone, classes, neuralNet…), в том числе ещё не применённый черновик. С settings поля params и mask не передают: вместе — 422 VALIDATION_FAILED, field: settings, params.with — params или mask. Свойство, которого нет в схеме вида det или которое система на архиве не считает, — 422 VALIDATION_FAILED, field: settings, params.property — его код. Свойства показа и имени (name, enabled, showMask, showTracks, recordMask…) система пропускает молча
+ */
+export type ArchiveScanSettings = { [key: string]: unknown };
 
 /**
  * Скан архива: проверка детектором отрезка записи. Задача кончается, итог — result
@@ -5320,12 +5345,34 @@ export interface ArchiveScan {
   state: ArchiveScanState;
   /** Только чтение: итог, пока идёт — null */
   result: ArchiveScanResult | null;
+  /** С 0.83.0. Только уже записанный архив сервера: без досписи с устройства и без ожидания растущей записи */
+  localOnly?: boolean;
+  /**
+     * С 0.83.0. Остановить скан после N-й зачтённой сработки; 0 — без предела. Зачтённые — те, что дошли бы до оператора: подтверждённые VLM, без проверки VLM, skipped и error при on_error: mark. Отклонённые VLM в предел не входят. Остановился — result.stopReason: max_events, covered — до момента последней зачтённой сработки
+     * @minimum 0
+     */
+  maxEvents?: number;
+  /** С 0.83.0. Записывать в проходку сработки, которые отклонила VLM (counted: false). Пробный прогон «Проверить на архиве» ставит true; тревог такие сработки не поднимают. Записываются не больше maxEvents, при maxEvents 0 — не больше 500; сверх предела они только считаются в result.rejected. Сработки позже отсечки covered не записываются */
+  recordRejected?: boolean;
+  /** С 0.83.0. Полный снимок настроек детектора: свойства вида det по схеме GET /kinds (analyticsKind, sensitivity, zone, classes, neuralNet…), в том числе ещё не применённый черновик. С settings поля params и mask не передают: вместе — 422 VALIDATION_FAILED, field: settings, params.with — params или mask. Свойство, которого нет в схеме вида det или которое система на архиве не считает, — 422 VALIDATION_FAILED, field: settings, params.property — его код. Свойства показа и имени (name, enabled, showMask, showTracks, recordMask…) система пропускает молча */
+  settings?: ArchiveScanSettings;
+  /** С 0.83.0. uid детектора камеры, чьи настройки проверяют: для отбора проходок (GET /archive-passes?detectorUid). У ещё не созданного детектора нет. Настройки скан берёт из settings или params, а не по ссылке */
+  detectorUid?: string;
+  /** С 0.83.0. Проходка этого скана: его сработки и просмотренные куски (GET /archive-passes/{id}). Нет поля или null — система проходок не ведёт (нет listArchivePasses в capabilities.operations) */
+  passId?: string | null;
+  /** С 0.83.0. Кто запустил: логин, как actor журнала. Снять свой скан может автор с edit на камеру */
+  createdBy?: string;
   /**
      * Версия записи — непрозрачная метка: клиент сравнивает её только на равенство и возвращает в If-Match, не разбирая и не упорядочивая. Уходит в ETag (в кавычках). Сервер обязан: менять её при любом изменении того, что видно в записи (в том числе любой из частей, из которых запись собрана); никогда не возвращать прежнее значение той же записи; не менять её без изменений (чтение, связь, нагрузка). Символы — печатные ASCII без пробела и кавычек
      * @pattern ^[!#-~]+$
      */
   version: string;
 }
+
+/**
+ * С 0.83.0. Полный снимок настроек детектора: свойства вида det по схеме GET /kinds (analyticsKind, sensitivity, zone, classes, neuralNet…), в том числе ещё не применённый черновик. С settings поля params и mask не передают: вместе — 422 VALIDATION_FAILED, field: settings, params.with — params или mask. Свойство, которого нет в схеме вида det или которое система на архиве не считает, — 422 VALIDATION_FAILED, field: settings, params.property — его код. Свойства показа и имени (name, enabled, showMask, showTracks, recordMask…) система пропускает молча
+ */
+export type ArchiveScanCreateSettings = { [key: string]: unknown };
 
 /**
  * Новый скан
@@ -5346,6 +5393,291 @@ export interface ArchiveScanCreate {
   alarms?: string[];
   /** Где работает: метки серверов (examples у labels.items вида сервера) */
   labels?: string[];
+  /** С 0.83.0. Только уже записанный архив сервера: без досписи с устройства и без ожидания растущей записи */
+  localOnly?: boolean;
+  /**
+     * С 0.83.0. Остановить скан после N-й зачтённой сработки; 0 — без предела. Зачтённые — те, что дошли бы до оператора: подтверждённые VLM, без проверки VLM, skipped и error при on_error: mark. Отклонённые VLM в предел не входят. Остановился — result.stopReason: max_events, covered — до момента последней зачтённой сработки
+     * @minimum 0
+     */
+  maxEvents?: number;
+  /** С 0.83.0. Записывать в проходку сработки, которые отклонила VLM (counted: false). Пробный прогон «Проверить на архиве» ставит true; тревог такие сработки не поднимают. Записываются не больше maxEvents, при maxEvents 0 — не больше 500; сверх предела они только считаются в result.rejected. Сработки позже отсечки covered не записываются */
+  recordRejected?: boolean;
+  /** С 0.83.0. Полный снимок настроек детектора: свойства вида det по схеме GET /kinds (analyticsKind, sensitivity, zone, classes, neuralNet…), в том числе ещё не применённый черновик. С settings поля params и mask не передают: вместе — 422 VALIDATION_FAILED, field: settings, params.with — params или mask. Свойство, которого нет в схеме вида det или которое система на архиве не считает, — 422 VALIDATION_FAILED, field: settings, params.property — его код. Свойства показа и имени (name, enabled, showMask, showTracks, recordMask…) система пропускает молча */
+  settings?: ArchiveScanCreateSettings;
+  /** С 0.83.0. uid детектора камеры, чьи настройки проверяют: для отбора проходок (GET /archive-passes?detectorUid). У ещё не созданного детектора нет. Настройки скан берёт из settings или params, а не по ссылке */
+  detectorUid?: string;
+}
+
+/**
+ * Кто сделал: scan — скан архива, human — человек. Позже — watch (обход), import. Незнакомое значение клиент пропускает
+ */
+export type ArchivePassSource = typeof ArchivePassSource[keyof typeof ArchivePassSource];
+
+
+export const ArchivePassSource = {
+  scan: 'scan',
+  human: 'human',
+} as const;
+
+/**
+ * Снимок settings скана
+ */
+export type ArchivePassDetectorSettings = { [key: string]: unknown };
+
+/**
+ * Проходка детектора: с чем шёл прогон — снимок на старте. Через неделю видно, что именно прогоняли, хотя детектор уже правили
+ */
+export type ArchivePassDetector = {
+  /** Вид детектора: значение detectorKind из схемы вида det */
+  detectorKind: string;
+  /** Настройки модели одной строкой, как свойство params детектора */
+  params?: string;
+  /** Маска: зона в тех же долях кадра, что свойство zone детектора */
+  mask?: DetectorZone | null;
+  /** Снимок settings скана */
+  settings?: ArchivePassDetectorSettings;
+};
+
+/**
+ * cancelled — скан отменили: найденное до отмены остаётся. У проходки человека — всегда done
+ */
+export type ArchivePassState = typeof ArchivePassState[keyof typeof ArchivePassState];
+
+
+export const ArchivePassState = {
+  running: 'running',
+  done: 'done',
+  failed: 'failed',
+  cancelled: 'cancelled',
+} as const;
+
+/**
+ * Как result.stopReason скана: прогон остановился по maxEvents — прогноз на сутки грубый
+ */
+export type ArchivePassStopReason = typeof ArchivePassStopReason[keyof typeof ArchivePassStopReason] | null;
+
+
+export const ArchivePassStopReason = {
+  max_events: 'max_events',
+} as const;
+
+/**
+ * Счётчики. У проходки детектора — hits и rejected, растут во время прогона. У проходки человека — отметки: yes, no, skip только по зачтённым сработкам (counted: true), отметки отклонённых VLM — rejectedYes, rejectedNo. Прогноз ложных в сутки: p = no / (yes + no), ложных в сутки = p × hits / coveredSec × 86400 (hits и coveredSec — проходки детектора)
+ */
+export type ArchivePassCounts = {
+  /**
+     * Зачтённые сработки (counted: true), как result.events скана
+     * @minimum 0
+     */
+  hits?: number;
+  /**
+     * Отклонённые VLM — все, в том числе не записанные, как result.rejected
+     * @minimum 0
+     */
+  rejected?: number;
+  /** @minimum 0 */
+  yes?: number;
+  /** @minimum 0 */
+  no?: number;
+  /** @minimum 0 */
+  skip?: number;
+  /**
+     * Отклонённые VLM, которые человек отметил «Да»: VLM ошиблась
+     * @minimum 0
+     */
+  rejectedYes?: number;
+  /** @minimum 0 */
+  rejectedNo?: number;
+};
+
+/**
+ * С 0.83.0. Проходка — дорожка отметок над записью одной камеры: что и над каким отрезком просмотрено и что найдено. Проходка детектора (source: scan) — сработки скана; её создаёт скан, она остаётся, когда скан убрали. Проходка человека (source: human) — вердикты «да / нет / пропустить» на сработки одной проходки детектора (basedOn); у проходки детектора она одна, общая, у вердикта — автор. Создана, изменена, удалена — entity.created, entity.changed, entity.deleted с kind: archivePass; изменился вердикт — entity.changed с kind: archivePassVerdict, entityId — проходка человека, payload {hitId, verdict} (verdict null — снят)
+ */
+export interface ArchivePass {
+  id: string;
+  /** Камера */
+  deviceId: string;
+  archiveId?: string | null;
+  /** Кто сделал: scan — скан архива, human — человек. Позже — watch (обход), import. Незнакомое значение клиент пропускает */
+  source: ArchivePassSource;
+  /** source: scan — скан; скан убрали — null */
+  scanId?: string | null;
+  /** Детектор камеры, чьи настройки проверяли (ArchiveScanCreate.detectorUid) */
+  detectorUid?: string;
+  /** Проходка человека: какую проходку детектора она размечает */
+  basedOn?: string;
+  /** Проходка детектора: с чем шёл прогон — снимок на старте. Через неделю видно, что именно прогоняли, хотя детектор уже правили */
+  detector?: ArchivePassDetector;
+  name?: string;
+  from: string;
+  to: string;
+  /**
+     * Какие куски отрезка просмотрены на самом деле: [[from, to], …] по возрастанию, без пересечений. Растёт, пока идёт прогон
+     * @items.minItems 2
+     */
+  covered: string[][];
+  /**
+     * Сумма covered в секундах — знаменатель прогноза
+     * @minimum 0
+     */
+  coveredSec: number;
+  /** cancelled — скан отменили: найденное до отмены остаётся. У проходки человека — всегда done */
+  state: ArchivePassState;
+  /** Как result.stopReason скана: прогон остановился по maxEvents — прогноз на сутки грубый */
+  stopReason?: ArchivePassStopReason;
+  /** @minimum 0 */
+  maxEvents?: number;
+  /** Что не дождались: том или кусок устройства */
+  partial?: string[];
+  /** failed: почему не вышло */
+  why?: string;
+  /** Счётчики. У проходки детектора — hits и rejected, растут во время прогона. У проходки человека — отметки: yes, no, skip только по зачтённым сработкам (counted: true), отметки отклонённых VLM — rejectedYes, rejectedNo. Прогноз ложных в сутки: p = no / (yes + no), ложных в сутки = p × hits / coveredSec × 86400 (hits и coveredSec — проходки детектора) */
+  counts: ArchivePassCounts;
+  /** Логин автора. Снять проходку может автор с edit на камеру, чужую — admin */
+  createdBy: string;
+  createdAt: string;
+  /**
+     * Версия записи — непрозрачная метка: клиент сравнивает её только на равенство и возвращает в If-Match, не разбирая и не упорядочивая. Уходит в ETag (в кавычках). Сервер обязан: менять её при любом изменении того, что видно в записи (в том числе любой из частей, из которых запись собрана); никогда не возвращать прежнее значение той же записи; не менять её без изменений (чтение, связь, нагрузка). Символы — печатные ASCII без пробела и кавычек
+     * @pattern ^[!#-~]+$
+     */
+  version: string;
+}
+
+/**
+ * С 0.83.0. Проходка человека над проходкой детектора
+ */
+export interface ArchivePassCreate {
+  /** Проходка детектора (source: scan) */
+  basedOn: string;
+  name?: string;
+}
+
+export type ArchivePassHitObjectsItem = {
+  label: string;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  score?: number;
+  /**
+     * Ровно 4 числа: [x1, y1, x2, y2] в долях кадра
+     * @minItems 4
+     * @items.minimum 0
+     * @items.maximum 1
+     */
+  bbox: number[];
+};
+
+/**
+ * Ответ VLM. Нет поля — правило без проверки VLM
+ */
+export type ArchivePassHitVlmVerdict = typeof ArchivePassHitVlmVerdict[keyof typeof ArchivePassHitVlmVerdict];
+
+
+export const ArchivePassHitVlmVerdict = {
+  confirmed: 'confirmed',
+  rejected: 'rejected',
+  skipped: 'skipped',
+  error: 'error',
+} as const;
+
+/**
+ * С 0.83.0. Сработка проходки детектора
+ */
+export interface ArchivePassHit {
+  /** Номер в проходке */
+  id: string;
+  /** Момент записи */
+  at: string;
+  /** Конец, если сработка — отрезок */
+  to?: string;
+  /** Код события из описания вида (UnitKind.events) */
+  event: string;
+  /** Зачтена: входит в maxEvents, events и counts.hits. false — отклонила VLM */
+  counted: boolean;
+  /** Объекты на кадре. У детекторов без рамок (звук, смена сцены) поля нет */
+  objects?: ArchivePassHitObjectsItem[];
+  trackId?: string;
+  /** @minimum 0 */
+  dwellSec?: number;
+  /** Ответ VLM. Нет поля — правило без проверки VLM */
+  vlmVerdict?: ArchivePassHitVlmVerdict;
+  vlmReason?: string;
+  ruleLabel?: string;
+}
+
+/**
+ * Отметка «здесь детектор пропустил» (missed) — позже, шагом 2
+ */
+export type ArchivePassVerdictVerdict = typeof ArchivePassVerdictVerdict[keyof typeof ArchivePassVerdictVerdict];
+
+
+export const ArchivePassVerdictVerdict = {
+  yes: 'yes',
+  no: 'no',
+  skip: 'skip',
+} as const;
+
+/**
+ * С 0.83.0. Отметка человека на сработку. На сработку — одна отметка, новая заменяет прежнюю
+ */
+export interface ArchivePassVerdict {
+  /** Сработка проходки basedOn */
+  hitId: string;
+  /** Момент сработки */
+  at: string;
+  /** Как у сработки: false — отметка отклонённой VLM */
+  counted: boolean;
+  /** Отметка «здесь детектор пропустил» (missed) — позже, шагом 2 */
+  verdict: ArchivePassVerdictVerdict;
+  note?: string;
+  /** Логин того, кто поставил */
+  by: string;
+  markedAt: string;
+}
+
+export type ArchivePassVerdictPutVerdict = typeof ArchivePassVerdictPutVerdict[keyof typeof ArchivePassVerdictPutVerdict];
+
+
+export const ArchivePassVerdictPutVerdict = {
+  yes: 'yes',
+  no: 'no',
+  skip: 'skip',
+} as const;
+
+export interface ArchivePassVerdictPut {
+  verdict: ArchivePassVerdictPutVerdict;
+  note?: string;
+}
+
+export interface ArchivePassFrameLinks {
+  /**
+     * До 100 сработок: больше — 422 VALIDATION_FAILED, field: hitIds
+     * @minItems 1
+     */
+  hitIds: string[];
+}
+
+/**
+ * Кадра нет: запись на этот момент уже затёрта или её не было. Экран рисует плитку «Нет записи»
+ */
+export type ArchivePassFrameLinkCode = typeof ArchivePassFrameLinkCode[keyof typeof ArchivePassFrameLinkCode];
+
+
+export const ArchivePassFrameLinkCode = {
+  NO_RECORDING: 'NO_RECORDING',
+} as const;
+
+/**
+ * Ссылка на стоп-кадр сработки (JPEG) или отказ по этой сработке
+ */
+export interface ArchivePassFrameLink {
+  hitId: string;
+  /** Для <img src>: заголовка авторизации не требует */
+  url?: string;
+  expiresAt?: string;
+  /** Кадра нет: запись на этот момент уже затёрта или её не было. Экран рисует плитку «Нет записи» */
+  code?: ArchivePassFrameLinkCode;
 }
 
 /**
@@ -7657,6 +7989,105 @@ export type ListArchiveScans200 = {
      * @minimum 0
      */
   total?: number;
+};
+
+export type ListArchivePassesParams = {
+  /** Только этой камеры */
+  deviceId?: string;
+  /** Только этого вида */
+  source?: ListArchivePassesSource;
+  /** Проходки человека над этой проходкой детектора: разметка выбранного прогона */
+  basedOn?: string;
+  /** Проходка этого скана */
+  scanId?: string;
+  /** Проверки этого детектора камеры */
+  detectorUid?: string;
+  /**
+   * Сколько строк на странице, по умолчанию 200
+   * @minimum 1
+   * @maximum 1000
+   */
+  limit?: number;
+  /** nextCursor прошлой страницы как есть. Просроченный или чужой — 422 INVALID_CURSOR, читать с начала */
+  cursor?: string;
+};
+
+export type ListArchivePassesSource = typeof ListArchivePassesSource[keyof typeof ListArchivePassesSource];
+
+
+export const ListArchivePassesSource = {
+  scan: 'scan',
+  human: 'human',
+} as const;
+
+export type ListArchivePasses200 = {
+  items: ArchivePass[];
+  /** Есть — читать дальше. Нет — конец */
+  nextCursor?: string;
+  /** @minimum 0 */
+  total?: number;
+};
+
+export type ListArchivePassHitsParams = {
+  /** true — только зачтённые, false — только отклонённые VLM */
+  counted?: boolean;
+  /** Только с этим ответом VLM */
+  vlmVerdict?: ListArchivePassHitsVlmVerdict;
+  /**
+   * Случайная выборка из sample зачтённых сработок (counted: true), по времени. Постоянная для проходки: все инженеры получают одни и те же сработки, пока прогон не продолжили. С sample отборы counted и vlmVerdict не задают — 422 VALIDATION_FAILED, field: sample
+   * @minimum 1
+   * @maximum 200
+   */
+  sample?: number;
+  /**
+   * Сколько строк на странице, по умолчанию 200
+   * @minimum 1
+   * @maximum 1000
+   */
+  limit?: number;
+  /** nextCursor прошлой страницы как есть. Просроченный или чужой — 422 INVALID_CURSOR, читать с начала */
+  cursor?: string;
+};
+
+export type ListArchivePassHitsVlmVerdict = typeof ListArchivePassHitsVlmVerdict[keyof typeof ListArchivePassHitsVlmVerdict];
+
+
+export const ListArchivePassHitsVlmVerdict = {
+  confirmed: 'confirmed',
+  rejected: 'rejected',
+  skipped: 'skipped',
+  error: 'error',
+} as const;
+
+export type ListArchivePassHits200 = {
+  items: ArchivePassHit[];
+  /** Есть — читать дальше. Нет — конец */
+  nextCursor?: string;
+  /** @minimum 0 */
+  total?: number;
+};
+
+export type ListArchivePassVerdictsParams = {
+  /**
+   * Сколько строк на странице, по умолчанию 200
+   * @minimum 1
+   * @maximum 1000
+   */
+  limit?: number;
+  /** nextCursor прошлой страницы как есть. Просроченный или чужой — 422 INVALID_CURSOR, читать с начала */
+  cursor?: string;
+};
+
+export type ListArchivePassVerdicts200 = {
+  items: ArchivePassVerdict[];
+  /** Есть — читать дальше. Нет — конец */
+  nextCursor?: string;
+  /** @minimum 0 */
+  total?: number;
+};
+
+export type CreateArchivePassFrameLinks200 = {
+  items: ArchivePassFrameLink[];
 };
 
 export type ListRulePrompts200 = {

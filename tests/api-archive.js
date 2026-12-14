@@ -14,6 +14,7 @@
     ["Скан и обход", "video"],
     ["Обход архива", "video"],
     ["Скан архива", "video"],
+    ["Проходки", "video"],
     ["Запись камеры w2c: приёмник", "video"],
     ["Настройки: сроки", "mechanism"],
   ]);
@@ -707,6 +708,124 @@
     assert.ok((c.properties.extraArchives || []).some((x) => x.archiveId === extra), "архив снова у камеры");
     assert.ok(!("alarmArchiveId" in (await get(env, d.id)).properties), "архива тревог нет, тревоги в основной");
   }, { needs: ["patchUnit", "prop:camera.alarmArchiveId"], since: "1.9" });
+
+  // Проходки архива (0.83.0, запрос владельца 180324Z, ответы mockup и w2c): быстрый скан, сработки, разметка человека
+  const scanSpan = (c) => ({ deviceId: c.id, archiveId: c.archiveId, detectorKind: "motion", from: "2026-10-28T10:00:00Z", to: "2026-10-28T12:00:00Z" });
+  const scanCam = () => FX.devices.find((d) => d.type === "camera" && d.archiveId && d.online);
+  const scanDone = (env, id) => env.until(async () => {
+    const it = (await env.list(`/archive-scans?deviceId=${scanCam().id}`)).find((y) => y.id === id);
+    return it && it.state !== "running" && it;
+  }, "скан закончился");
+  test("Скан архива: быстрый режим (0.83.0) — maxEvents, stopReason, recordRejected, снимок settings, продолжение в ту же проходку; отказы", async () => {
+    const env = await makeEnv();
+    const c = scanCam();
+    field(await env.call("POST", "/archive-scans", { ...scanSpan(c), maxEvents: -1 }), "VALIDATION_FAILED", "maxEvents", "предел меньше 0");
+    const both = await env.call("POST", "/archive-scans", { ...scanSpan(c), params: "p", settings: { sensitivity: 5 } });
+    field(both, "VALIDATION_FAILED", "settings", "settings вместе с params");
+    assert.eq(both.body.params.with, "params", "с чем");
+    const unk = await env.call("POST", "/archive-scans", { ...scanSpan(c), settings: { нетТакого: 1 } });
+    field(unk, "VALIDATION_FAILED", "settings", "свойства нет у вида det");
+    assert.eq(unk.body.params.property, "нетТакого", "какое");
+    const x = await env.ok("POST", "/archive-scans", { ...scanSpan(c), localOnly: true, maxEvents: 3, recordRejected: true, alarms: [], settings: { sensitivity: 5, showMask: true } });
+    assert.eq([x.localOnly, x.maxEvents, x.recordRejected, x.settings.sensitivity], [true, 3, true, 5], "поля быстрого скана");
+    assert.ok(typeof x.passId === "string", "у скана проходка");
+    const done = await scanDone(env, x.id);
+    assert.eq([done.result.stopReason, done.result.events], ["max_events", 3], "остановился на третьей зачтённой");
+    assert.ok(done.result.covered < done.result.asked, "covered — до последней зачтённой");
+    let ps = await env.ok("GET", `/archive-passes/${x.passId}`);
+    assert.eq([ps.source, ps.scanId, ps.state, ps.stopReason, ps.counts.hits, ps.detector.settings.sensitivity], ["scan", x.id, "done", "max_events", 3, 5], "проходка скана");
+    const sum = ps.covered.reduce((s, [a, b]) => s + (Date.parse(b) - Date.parse(a)) / 1000, 0);
+    assert.eq(sum, ps.coveredSec, "coveredSec — сумма covered");
+    const counted = await env.list(`/archive-passes/${ps.id}/hits?counted=true`);
+    assert.eq(counted.length, 3, "зачтённых сработок — столько, сколько events");
+    assert.ok(counted.every((h) => h.counted && h.at && h.event), "поля сработки");
+    if (env.builtin) assert.ok((await env.list(`/archive-passes/${ps.id}/hits?counted=false`)).every((h) => h.vlmVerdict === "rejected"), "отклонённые VLM записаны с вердиктом");
+    const more = await env.ok("POST", `/archive-scans/${x.id}/continue`, {});
+    assert.eq([more.state, more.maxEvents, more.passId], ["running", 0, x.passId], "продолжение — в ту же проходку");
+    const all = await scanDone(env, x.id);
+    assert.ok(!all.result.stopReason && all.result.covered === all.result.asked, "досмотрел до конца");
+    ps = await env.ok("GET", `/archive-passes/${x.passId}`);
+    const again = await env.list(`/archive-passes/${ps.id}/hits?counted=true`);
+    assert.eq([again.length, ps.counts.hits], [all.result.events, all.result.events], "сработки — все, без повторов на стыке");
+    assert.eq(new Set(again.map((h) => h.id)).size, again.length, "номера не повторяются");
+    assert.ok(counted.every((h) => again.some((g) => g.id === h.id)), "прежние сработки на месте");
+    field(await env.call("POST", `/archive-scans/${x.id}/continue`, {}), "VALIDATION_FAILED", "stopReason", "дошёл до конца — продолжать нечего");
+    if (env.builtin) assert.eq(all.result.events, 12, "встроенный сервер: 1 зачтённая на 10 минут");
+  }, { needs: ["createArchiveScan", "getArchivePass", "listArchivePassHits", "continueArchiveScan"] });
+  test("Проходки: разметка человека — одна на прогон, отметка заменяет прежнюю, счётчики, выборка, кадры; снятый скан проходку не снимает", async () => {
+    const env = await makeEnv();
+    const c = scanCam();
+    const x = await env.ok("POST", "/archive-scans", { ...scanSpan(c), recordRejected: true, detectorUid: "det-test" });
+    await scanDone(env, x.id);
+    const base = await env.ok("GET", `/archive-passes/${x.passId}`);
+    const hits = await env.list(`/archive-passes/${base.id}/hits`);
+    assert.ok(hits.filter((h) => h.counted).length >= 2, "есть что размечать");
+    field(await env.call("POST", "/archive-passes", { basedOn: "00000000-0000-4000-8000-000000000000" }), "VALIDATION_FAILED", "basedOn", "нет проходки детектора");
+    const hp = await env.ok("POST", "/archive-passes", { basedOn: base.id, name: "Разметка" });
+    assert.eq([hp.source, hp.basedOn, hp.state, hp.coveredSec], ["human", base.id, "done", base.coveredSec], "проходка человека");
+    const twice = await env.call("POST", "/archive-passes", { basedOn: base.id });
+    field(twice, "VALIDATION_FAILED", "basedOn", "вторая разметка того же прогона");
+    assert.eq(twice.body.params.id, hp.id, "ссылка на первую");
+    assert.ok((await env.list(`/archive-passes?basedOn=${base.id}`)).map((p) => p.id).includes(hp.id), "отбор basedOn");
+    assert.ok((await env.list("/archive-passes?detectorUid=det-test")).some((p) => p.id === base.id), "отбор detectorUid");
+    const [h1, h2] = hits.filter((h) => h.counted);
+    const put = (h, verdict) => env.ok("PUT", `/archive-passes/${hp.id}/verdicts/${h.id}`, { verdict });
+    const v1 = await put(h1, "yes");
+    assert.eq([v1.hitId, v1.at, v1.counted, v1.verdict], [h1.id, h1.at, true, "yes"], "отметка");
+    assert.ok(v1.by && v1.markedAt, "автор и время");
+    await put(h2, "no");
+    await put(h1, "no");
+    const vs = await env.list(`/archive-passes/${hp.id}/verdicts`);
+    assert.eq(vs.map((y) => [y.hitId, y.verdict]), [[h1.id, "no"], [h2.id, "no"]], "одна отметка на сработку, новая заменяет прежнюю");
+    let now = await env.ok("GET", `/archive-passes/${hp.id}`);
+    assert.eq([now.counts.yes, now.counts.no], [0, 2], "счётчики");
+    const rej = hits.find((h) => !h.counted);
+    if (rej) {
+      await put(rej, "yes");
+      now = await env.ok("GET", `/archive-passes/${hp.id}`);
+      assert.eq([now.counts.yes, now.counts.rejectedYes], [0, 1], "отметка отклонённой VLM — отдельно");
+    }
+    assert.status(await env.call("DELETE", `/archive-passes/${hp.id}/verdicts/${h2.id}`), 204);
+    assert.status(await env.call("DELETE", `/archive-passes/${hp.id}/verdicts/${h2.id}`), 404, "NOT_FOUND");
+    assert.eq((await env.ok("GET", `/archive-passes/${hp.id}`)).counts.no, 1, "снята");
+    assert.status(await env.call("PUT", `/archive-passes/${hp.id}/verdicts/нет`, { verdict: "yes" }), 404, "NOT_FOUND");
+    field(await env.call("PUT", `/archive-passes/${base.id}/verdicts/${h1.id}`, { verdict: "yes" }), "VALIDATION_FAILED", "id", "отметки — только у проходки человека");
+    field(await env.call("GET", `/archive-passes/${hp.id}/hits`), "VALIDATION_FAILED", "id", "сработки — у проходки детектора");
+    const s1 = await env.list(`/archive-passes/${base.id}/hits?sample=3`);
+    const s2 = await env.list(`/archive-passes/${base.id}/hits?sample=3`);
+    assert.eq([s1.length, s1.map((h) => h.id)], [3, s2.map((h) => h.id)], "выборка постоянная");
+    assert.ok(s1.every((h) => h.counted), "выборка — из зачтённых");
+    field(await env.call("GET", `/archive-passes/${base.id}/hits?sample=3&counted=false`), "VALIDATION_FAILED", "sample", "выборка без отборов");
+    const fl = await env.ok("POST", `/archive-passes/${hp.id}/frame-links`, { hitIds: [h1.id, h2.id] });
+    assert.eq(fl.items.map((y) => y.hitId), [h1.id, h2.id], "ссылки по порядку");
+    assert.ok(fl.items.every((y) => (y.url && y.expiresAt) || y.code === "NO_RECORDING"), "ссылка со сроком или «нет записи»");
+    field(await env.call("POST", `/archive-passes/${base.id}/frame-links`, { hitIds: ["нет"] }), "VALIDATION_FAILED", "hitIds", "чужая сработка");
+    assert.status(await env.call("DELETE", `/archive-scans/${x.id}`), 204);
+    const kept = await env.ok("GET", `/archive-passes/${base.id}`);
+    assert.eq([kept.scanId, kept.counts.hits], [null, base.counts.hits], "скан убрали — проходка с находками осталась");
+    assert.status(await env.call("DELETE", `/archive-passes/${base.id}`), 204);
+    assert.status(await env.call("GET", `/archive-passes/${base.id}`), 404, "NOT_FOUND");
+    assert.eq((await env.ok("GET", `/archive-passes/${hp.id}`)).counts.no, 1, "разметка осталась с отметками");
+  }, { needs: ["createArchiveScan", "createArchivePass", "putArchivePassVerdict", "createArchivePassFrameLinks", "deleteArchivePass"] });
+
+  test("Проходки: снятие — автор или администратор камеры, идущий скан — 409 BUSY", async () => {
+    const env = await makeEnv();
+    const x = await env.ok("POST", "/archive-scans", scanSpan(scanCam()));
+    const busy = await env.call("DELETE", `/archive-passes/${x.passId}`);
+    if (busy.status === 409) assert.eq([busy.body.code, busy.body.params.targetId], ["BUSY", x.id], "скан идёт — какой скан");
+    await scanDone(env, x.id);
+    const feats = (u) => u.roleIds.concat(...FX.access.groups.filter((g) => g.memberIds.includes(u.id)).map((g) => g.roleIds)).flatMap((id) => { const r = FX.access.roles.find((y) => y.id === id); return r.global.unr ? ["ADMIN"] : r.global.feat; });
+    const reader = FX.access.users.find((u) => u.enabled && !feats(u).includes("ADMIN") && !feats(u).includes("DEVICES_SETUP"));
+    // Сменить пользователя на том же стенде: служебная операция необязательна (0.80.0)
+    if ((await env.call("POST", "/test/act-as", { login: reader.login })).status !== 200) return;
+    assert.status(await env.call("DELETE", `/archive-passes/${x.passId}`), 403, "PERMISSION_DENIED", "чужая проходка");
+    assert.status(await env.call("DELETE", `/archive-scans/${x.id}`), 403, "PERMISSION_DENIED", "чужой скан");
+    const mine = await env.ok("POST", "/archive-scans", scanSpan(scanCam()));
+    assert.eq(mine.createdBy, reader.login, "автор");
+    await scanDone(env, mine.id);
+    assert.status(await env.call("DELETE", `/archive-scans/${mine.id}`), 204, undefined, "свой скан снимает автор");
+    assert.status(await env.call("DELETE", `/archive-passes/${mine.passId}`), 204, undefined, "свою проходку — тоже");
+  }, { needs: ["createArchiveScan", "deleteArchivePass"] });
 
   ApiTest.loaded("api-archive.js");
 })();

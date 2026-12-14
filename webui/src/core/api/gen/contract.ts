@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.82.0
+ * OpenAPI spec version: 0.83.0
  */
 import type {
   Access,
@@ -16,6 +16,11 @@ import type {
   AccessUser,
   ArchiveFetchRequest,
   ArchiveFetchResult,
+  ArchivePass,
+  ArchivePassCreate,
+  ArchivePassFrameLinks,
+  ArchivePassVerdict,
+  ArchivePassVerdictPut,
   ArchiveScan,
   ArchiveScanCreate,
   ArchiveWatch,
@@ -29,6 +34,7 @@ import type {
   Catalog,
   CatalogSyncRequest,
   Creatable,
+  CreateArchivePassFrameLinks200,
   CreateOperationParams,
   CreateUnitsParams,
   DayGroup,
@@ -80,6 +86,12 @@ import type {
   ListAccessKeysParams,
   ListAccessUsers200,
   ListAccessUsersParams,
+  ListArchivePassHits200,
+  ListArchivePassHitsParams,
+  ListArchivePassVerdicts200,
+  ListArchivePassVerdictsParams,
+  ListArchivePasses200,
+  ListArchivePassesParams,
   ListArchiveScans200,
   ListArchiveScansParams,
   ListArchiveWatches200,
@@ -2669,7 +2681,7 @@ export const getCreateArchiveScanUrl = () => {
 }
 
 /**
- * Итог приходит событием entity.changed с kind: archiveScan. Архив не этой камеры — 422 VALIDATION_FAILED, field: archiveId; from не раньше to — field: to. У камеры archiveJobs: false — 422 NOT_SUPPORTED, field: deviceId
+ * Итог приходит событием entity.changed с kind: archiveScan. Архив не этой камеры — 422 VALIDATION_FAILED, field: archiveId; from не раньше to — field: to. У камеры archiveJobs: false — 422 NOT_SUPPORTED, field: deviceId. С 0.83.0: maxEvents меньше 0 — 422 VALIDATION_FAILED, field: maxEvents; settings вместе с params или mask, неизвестное свойство в settings — field: settings (ArchiveScanCreate.settings). Система ведёт проходки — скан сразу создаёт свою (passId)
  * @summary Запустить скан отрезка записи
  */
 export const createArchiveScan = async (archiveScanCreate: ArchiveScanCreate, options?: Parameters<typeof send>[1]): Promise<ArchiveScan> => {
@@ -2692,7 +2704,7 @@ export const getDeleteArchiveScanUrl = (id: string,) => {
 }
 
 /**
- * Создание требует edit на камеру, правка и снятие — admin: иначе 403 PERMISSION_DENIED
+ * Снять свой скан может автор (createdBy) с edit на камеру, чужой — admin: иначе 403 PERMISSION_DENIED (до 0.83.0 — только admin). Идущий скан отменяется: его проходка остаётся со state: cancelled и найденным до отмены. Снятый скан проходку не снимает: у неё scanId становится null
  * @summary Отменить скан или убрать его итог
  */
 export const deleteArchiveScan = async (id: string, options?: Parameters<typeof send>[1]): Promise<void> => {
@@ -2703,6 +2715,281 @@ export const deleteArchiveScan = async (id: string, options?: Parameters<typeof 
     method: 'DELETE'
 
 
+  }
+);}
+
+
+
+export const getContinueArchiveScanUrl = (id: string,) => {
+
+
+
+
+  return `/archive-scans/${encodeURIComponent(String(id))}/continue`
+}
+
+/**
+ * С 0.83.0. Скан остановился по maxEvents (result.stopReason: max_events) — досмотреть остаток отрезка в ту же проходку: maxEvents становится 0, state — running, найденные сработки и отметки человека на них остаются, сработки на стыке не повторяются. Скан не остановлен по пределу — 422 VALIDATION_FAILED, field: stopReason. Права — как у снятия
+ * @summary Продолжить скан без предела
+ */
+export const continueArchiveScan = async (id: string, options?: Parameters<typeof send>[1]): Promise<ArchiveScan> => {
+
+  return send<ArchiveScan>(getContinueArchiveScanUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getListArchivePassesUrl = (params?: ListArchivePassesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/archive-passes?${stringifiedParams}` : `/archive-passes`
+}
+
+/**
+ * С 0.83.0. Новые первыми. Общее правило страницы: limit, cursor, ответ {items, nextCursor?, total?}
+ * @summary Проходки архива
+ */
+export const listArchivePasses = async (params?: ListArchivePassesParams, options?: Parameters<typeof send>[1]): Promise<ListArchivePasses200> => {
+
+  return send<ListArchivePasses200>(getListArchivePassesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCreateArchivePassUrl = () => {
+
+
+
+
+  return `/archive-passes`
+}
+
+/**
+ * С 0.83.0. Проходка человека над проходкой детектора basedOn. Нужен edit на камеру. Нет такой проходки детектора — 422 VALIDATION_FAILED, field: basedOn. Разметка у неё уже есть — 422 VALIDATION_FAILED, field: basedOn, params.id — та разметка: два одновременных запроса не дают двух разметок. Проходки детектора создаёт скан
+ * @summary Начать разметку проходки детектора
+ */
+export const createArchivePass = async (archivePassCreate: ArchivePassCreate, options?: Parameters<typeof send>[1]): Promise<ArchivePass> => {
+
+  return send<ArchivePass>(getCreateArchivePassUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', archivePassCreate, options?.headers)
+  }
+);}
+
+
+
+export const getGetArchivePassUrl = (id: string,) => {
+
+
+
+
+  return `/archive-passes/${encodeURIComponent(String(id))}`
+}
+
+/**
+ * С 0.83.0
+ * @summary Проходка
+ */
+export const getArchivePass = async (id: string, options?: Parameters<typeof send>[1]): Promise<ArchivePass> => {
+
+  return send<ArchivePass>(getGetArchivePassUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getDeleteArchivePassUrl = (id: string,) => {
+
+
+
+
+  return `/archive-passes/${encodeURIComponent(String(id))}`
+}
+
+/**
+ * С 0.83.0. Свою убирает автор с edit на камеру, чужую — admin: иначе 403 PERMISSION_DENIED. Проходка идущего скана — 409 BUSY, params.targetId — скан: сначала отменить скан. Проходку детектора убрали — разметка над ней остаётся с отметками, а сработок и кадров больше нет. Снята камера — сняты и её проходки
+ * @summary Убрать проходку
+ */
+export const deleteArchivePass = async (id: string, options?: Parameters<typeof send>[1]): Promise<void> => {
+
+  return send<void>(getDeleteArchivePassUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getListArchivePassHitsUrl = (id: string,
+    params?: ListArchivePassHitsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/archive-passes/${encodeURIComponent(String(id))}/hits?${stringifiedParams}` : `/archive-passes/${encodeURIComponent(String(id))}/hits`
+}
+
+/**
+ * С 0.83.0. По времени at. У проходки человека — 422 VALIDATION_FAILED, field: id: сработки — у basedOn
+ * @summary Сработки проходки детектора
+ */
+export const listArchivePassHits = async (id: string,
+    params?: ListArchivePassHitsParams, options?: Parameters<typeof send>[1]): Promise<ListArchivePassHits200> => {
+
+  return send<ListArchivePassHits200>(getListArchivePassHitsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getListArchivePassVerdictsUrl = (id: string,
+    params?: ListArchivePassVerdictsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/archive-passes/${encodeURIComponent(String(id))}/verdicts?${stringifiedParams}` : `/archive-passes/${encodeURIComponent(String(id))}/verdicts`
+}
+
+/**
+ * С 0.83.0. По времени сработки. У проходки детектора — 422 VALIDATION_FAILED, field: id
+ * @summary Отметки проходки человека
+ */
+export const listArchivePassVerdicts = async (id: string,
+    params?: ListArchivePassVerdictsParams, options?: Parameters<typeof send>[1]): Promise<ListArchivePassVerdicts200> => {
+
+  return send<ListArchivePassVerdicts200>(getListArchivePassVerdictsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPutArchivePassVerdictUrl = (id: string,
+    hitId: string,) => {
+
+
+
+
+  return `/archive-passes/${encodeURIComponent(String(id))}/verdicts/${encodeURIComponent(String(hitId))}`
+}
+
+/**
+ * С 0.83.0. Отметка на сработку hitId проходки basedOn. Одна на сработку: новая заменяет прежнюю, by и markedAt — нового автора. Нужен edit на камеру. Проходка не человека — 422 VALIDATION_FAILED, field: id; нет такой сработки — 404
+ * @summary Отметить сработку
+ */
+export const putArchivePassVerdict = async (id: string,
+    hitId: string,
+    archivePassVerdictPut: ArchivePassVerdictPut, options?: Parameters<typeof send>[1]): Promise<ArchivePassVerdict> => {
+
+  return send<ArchivePassVerdict>(getPutArchivePassVerdictUrl(id,hitId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', archivePassVerdictPut, options?.headers)
+  }
+);}
+
+
+
+export const getDeleteArchivePassVerdictUrl = (id: string,
+    hitId: string,) => {
+
+
+
+
+  return `/archive-passes/${encodeURIComponent(String(id))}/verdicts/${encodeURIComponent(String(hitId))}`
+}
+
+/**
+ * С 0.83.0. Нужен edit на камеру. Отметки нет — 404
+ * @summary Снять отметку
+ */
+export const deleteArchivePassVerdict = async (id: string,
+    hitId: string, options?: Parameters<typeof send>[1]): Promise<void> => {
+
+  return send<void>(getDeleteArchivePassVerdictUrl(id,hitId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getCreateArchivePassFrameLinksUrl = (id: string,) => {
+
+
+
+
+  return `/archive-passes/${encodeURIComponent(String(id))}/frame-links`
+}
+
+/**
+ * С 0.83.0. Пачкой, до 100 сработок: кадр записи на момент at (ключевой кадр не позже at). Ссылка со сроком — для <img src>. Проходка человека — сработки её basedOn. Сработки нет в проходке — 422 VALIDATION_FAILED, field: hitIds, params.id. Записи на этот момент нет — строка с code: NO_RECORDING, остальные ссылки приходят
+ * @summary Ссылки на стоп-кадры сработок
+ */
+export const createArchivePassFrameLinks = async (id: string,
+    archivePassFrameLinks: ArchivePassFrameLinks, options?: Parameters<typeof send>[1]): Promise<CreateArchivePassFrameLinks200> => {
+
+  return send<CreateArchivePassFrameLinks200>(getCreateArchivePassFrameLinksUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', archivePassFrameLinks, options?.headers)
   }
 );}
 

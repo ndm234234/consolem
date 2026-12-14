@@ -53,7 +53,7 @@
   // Вид записи — первая цифра UUID (api/README.md, «Идентификаторы»): сервер продолжает номера набора
   const KIND = { operation: "0", domain: "1", server: "2", device: "3", folder: "4", archive: "5", volume: "6", rule: "7", fire: "d", history: "e",
     // «Автоматизация»: первая цифра «f», вид — во второй группе UUID
-    schedule: "f-0001", dayGroup: "f-0002", mode: "f-0003", window: "f-0004", ruleVersion: "f-0005", archiveWatch: "f-0006", archiveScan: "f-0007", prompt: "f-0008", journal: "c", bookmark: "f-0009", export: "f-000a" };
+    schedule: "f-0001", dayGroup: "f-0002", mode: "f-0003", window: "f-0004", ruleVersion: "f-0005", archiveWatch: "f-0006", archiveScan: "f-0007", prompt: "f-0008", journal: "c", bookmark: "f-0009", export: "f-000a", archivePass: "f-000b" };
   const TABLES = { domains: "domain", servers: "server", devices: "device", folders: "folder", archives: "archive", volumes: "volume", rules: "rule" };
   // Ответ на запрос с ключом повтора помнится 10 минут: повтор получает его же и ничего не выполняет снова
   const IDEMPOTENCY_MS = 10 * 60 * 1000;
@@ -661,6 +661,10 @@
       scanning = new Map();
       db.archiveWatches = db.archiveWatches || [];
       db.archiveScans = db.archiveScans || [];
+      // Проходки (0.83.0): сработки и отметки — по id проходки
+      db.archivePasses = db.archivePasses || [];
+      db.passHits = db.passHits || {};
+      db.passVerdicts = db.passVerdicts || {};
       db.accessKeys = db.accessKeys || [];
       db.stand = db.stand || {};
       // Склад — из units набора; старые разделы, если набор их принёс (fixturePatch тестов старых путей), заменяют объекты
@@ -1379,6 +1383,7 @@
       db.devices = db.devices.filter((d) => !gone.has(d.id));
       db.archiveWatches.filter((w) => gone.has(w.deviceId)).forEach(dropWatch);
       db.archiveScans.filter((x) => gone.has(x.deviceId)).forEach(dropScan);
+      db.archivePasses.filter((x) => gone.has(x.deviceId)).forEach(dropPass);
       rulesGone(names);
       db.folders.forEach((f) => {
         if (!f.deviceIds.some((x) => gone.has(x))) return;
@@ -1525,6 +1530,20 @@
       scanning.delete(x.id);
       db.archiveScans = db.archiveScans.filter((y) => y !== x);
       send("entity.deleted", { kind: "archiveScan", entityId: x.id });
+      // Проходка остаётся (0.83.0): идущий скан — отменён с найденным до отмены
+      const ps = passOf(x);
+      if (!ps) return;
+      if (ps.state === "running") ps.state = "cancelled";
+      ps.scanId = null;
+      bump(ps);
+      send("entity.changed", { kind: "archivePass", entityId: ps.id, version: ps.version });
+    }
+    function dropPass(ps) {
+      db.archivePasses = db.archivePasses.filter((y) => y !== ps);
+      delete db.passHits[ps.id];
+      delete db.passVerdicts[ps.id];
+      db.archiveScans.forEach((x) => { if (x.passId === ps.id) { x.passId = null; bump(x); } });
+      send("entity.deleted", { kind: "archivePass", entityId: ps.id });
     }
     /* ----- Обход и скан архива ----- */
 
@@ -1558,17 +1577,90 @@
       if (!cameraArchive(cam, b.archiveId)) return fieldBad("archiveId", "Архив не этой камеры");
       if (!kindKnown(b.detectorKind)) return fieldBad("detectorKind", "Нет такого вида детектора");
       if (!(Date.parse(b.from) < Date.parse(b.to))) return fieldBad("to", "Конец отрезка раньше начала");
-      return jobProblem(b);
+      if (b.maxEvents !== undefined && !(Number.isInteger(b.maxEvents) && b.maxEvents >= 0)) return fieldBad("maxEvents", "Предел — целое от 0");
+      return settingsProblem(b) || jobProblem(b);
     }
-    // Встроенный сервер записей не смотрит: итог считается от длины отрезка, камера без связи — неудача
+    // Снимок настроек скана (0.83.0): вместо params и mask; свойства — вида det, показ и имя пропускаются
+    const SETTINGS_SKIP = new Set(["name", "enabled", "showMask", "showTracks", "showTrackLifespan", "recordMask", "recordTracks"]);
+    function settingsProblem(b) {
+      if (b.settings === undefined) return null;
+      if (!b.settings || typeof b.settings !== "object" || Array.isArray(b.settings)) return fieldBad("settings", "Настройки — объект свойств детектора");
+      const w = ["params", "mask"].find((k) => b[k] !== undefined && b[k] !== null);
+      if (w) return problem(422, "VALIDATION_FAILED", "Настройки — либо settings, либо params и mask", { field: "settings", params: { with: w } });
+      const known = (((kinds.get("det") || {}).schema || {}).properties) || {};
+      const bad = Object.keys(b.settings).find((k) => !SETTINGS_SKIP.has(k) && !(k in known));
+      if (bad) return problem(422, "VALIDATION_FAILED", "Такого свойства у детектора нет", { field: "settings", params: { property: bad } });
+      if (b.settings.zone && zoneProblem(b.settings.zone)) return problem(422, "VALIDATION_FAILED", "Зона задана неверно", { field: "settings", params: { property: "zone" } });
+      return null;
+    }
+    const passOf = (x) => (x && x.passId && db.archivePasses.find((ps) => ps.id === x.passId)) || null;
+    const passById = (id) => db.archivePasses.find((ps) => ps.id === id) || null;
+    // Сработки, на которые смотрит проходка: своя — у детектора, basedOn — у человека
+    const passHitsOf = (ps) => db.passHits[ps.source === "human" ? ps.basedOn : ps.id] || [];
+    const mineOrAdmin = (x) => cameraAdmin() || (!!x.createdBy && x.createdBy === myLogin());
+    function recount(ps) {
+      const by = new Map(passHitsOf(ps).map((h) => [h.id, h]));
+      const c = { yes: 0, no: 0, skip: 0, rejectedYes: 0, rejectedNo: 0 };
+      Object.values(db.passVerdicts[ps.id] || {}).forEach((v) => {
+        const h = by.get(v.hitId);
+        if (h && !h.counted) { if (v.verdict === "yes") c.rejectedYes++; else if (v.verdict === "no") c.rejectedNo++; }
+        else c[v.verdict]++;
+      });
+      ps.counts = c;
+    }
+    // Постоянная выборка: порядок по хешу id проходки и сработки, затем по времени
+    const passSample = (ps, n) => passHitsOf(ps).filter((h) => h.counted).map((h) => [hashOf(ps.id + "/" + h.id), h]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    // Встроенный сервер записей не смотрит: итог считается от длины отрезка, камера без связи — неудача.
+    // Сработки (0.83.0): зачтённая — одна на 10 минут, в середине куска; у recordRejected ещё отклонённая VLM на каждом третьем
+    // куске, через 2 минуты после зачтённой. maxEvents — стоп на N-й зачтённой, covered — до неё. Продолжение — с конца covered
+    const PASS_HITS_MAX = 5000;
     function finishScan(x) {
-      const asked = (Date.parse(x.to) - Date.parse(x.from)) / 1000;
+      const from = Date.parse(x.from), to = Date.parse(x.to);
+      const asked = (to - from) / 1000;
       const cam = byId("devices", x.deviceId);
       const off = !cam || cam.online === false;
+      const ps = passOf(x);
+      const hits = ps ? db.passHits[ps.id] || (db.passHits[ps.id] = []) : [];
+      const covered = ps ? ps.covered.slice() : [];
+      const start = covered.length ? Date.parse(covered[covered.length - 1][1]) : from;
+      const prevHits = hits.filter((h) => h.counted).length, prevRejected = (ps && ps.counts.rejected) || 0;
+      let counted = prevHits, rejected = prevRejected, recorded = hits.filter((h) => !h.counted).length, end = to, stop = null;
+      const cap = x.maxEvents > 0 ? x.maxEvents : 0, rejCap = cap || 500;
+      const event = (x.alarms || [])[0] || "motion";
+      if (!off) {
+        for (let i = Math.floor((start - from) / 600000); from + i * 600000 + 300000 < to && hits.length < PASS_HITS_MAX; i++) {
+          const at = from + i * 600000 + 300000;
+          if (at > start) {
+            counted++;
+            const n = hits.length + 1;
+            hits.push(Object.assign({ id: `h${String(n).padStart(5, "0")}`, at: iso(at), event, counted: true,
+              objects: [{ label: "person", score: 0.6 + (i % 4) / 10, bbox: [0.1 + (i % 5) / 10, 0.2, 0.3 + (i % 5) / 10, 0.7] }], trackId: `t${i}`, dwellSec: 10 + (i % 7) },
+              x.recordRejected ? { vlmVerdict: "confirmed", vlmReason: "Человек в зоне без каски" } : {}));
+            if (cap && counted - prevHits >= cap) { end = at; stop = "max_events"; break; }
+          }
+          if (x.recordRejected && i % 3 === 2 && at + 120000 > start && at + 120000 < to) {
+            rejected++;
+            if (recorded < rejCap) {
+              recorded++;
+              hits.push({ id: `h${String(hits.length + 1).padStart(5, "0")}`, at: iso(at + 120000), event, counted: false,
+                objects: [{ label: "person", score: 0.45, bbox: [0.5, 0.2, 0.7, 0.8] }], trackId: `r${i}`, vlmVerdict: "rejected", vlmReason: "Каска на месте" });
+            }
+          }
+        }
+        if (start < end) covered.push([iso(start), iso(end)]);
+      }
+      const coveredSec = covered.reduce((s, c) => s + (Date.parse(c[1]) - Date.parse(c[0])) / 1000, 0);
       x.state = off ? "failed" : "done";
-      x.result = off ? { end: "failed", covered: 0, asked, events: 0, partial: [], why: "Камера без связи" } : { end: "done", covered: asked, asked, events: Math.floor(asked / 600), partial: [] };
+      x.result = off
+        ? { end: "failed", covered: coveredSec, asked, events: counted, partial: [], why: "Камера без связи" }
+        : Object.assign({ end: "done", covered: coveredSec, asked, events: counted, partial: [] }, stop ? { stopReason: stop } : {}, x.recordRejected ? { rejected } : {});
       bump(x);
       send("entity.changed", { kind: "archiveScan", entityId: x.id, version: x.version });
+      if (!ps) return;
+      Object.assign(ps, { covered, coveredSec, state: x.state, stopReason: stop, counts: Object.assign({ hits: counted }, x.recordRejected ? { rejected } : {}) });
+      if (off) ps.why = "Камера без связи";
+      bump(ps);
+      send("entity.changed", { kind: "archivePass", entityId: ps.id, version: ps.version });
     }
     // Запись с потомками по parentId: устройство — с дочерними, папка — с подпапками
     function subtree(table, id) {
@@ -6227,10 +6319,23 @@
         (p, q, body) => {
           const bad = scanProblem(body);
           if (bad) return bad;
-          const x = Object.assign({ alarms: [], labels: [] }, clone(body), { id: uuid("archiveScan"), state: "running", result: null, version: newVersion() });
+          const x = Object.assign({ alarms: [], labels: [] }, clone(body), { id: uuid("archiveScan"), state: "running", result: null, createdBy: myLogin() || J_SYSTEM, version: newVersion() });
+          // Проходка скана (0.83.0): снимок того, с чем шёл прогон
+          const ps = {
+            id: uuid("archivePass"), deviceId: x.deviceId, archiveId: x.archiveId, source: "scan", scanId: x.id,
+            detector: Object.assign({ detectorKind: x.detectorKind }, ...["params", "mask", "settings"].filter((k) => x[k] !== undefined).map((k) => ({ [k]: clone(x[k]) }))),
+            from: x.from, to: x.to, covered: [], coveredSec: 0, state: "running", stopReason: null, counts: { hits: 0 },
+            createdBy: x.createdBy, createdAt: iso(now()), version: newVersion(),
+          };
+          if (x.detectorUid) ps.detectorUid = x.detectorUid;
+          if (x.maxEvents !== undefined) ps.maxEvents = x.maxEvents;
+          x.passId = ps.id;
           db.archiveScans.push(x);
+          db.archivePasses.push(ps);
+          db.passHits[ps.id] = [];
           scanning.set(x.id, now() + SCAN_MS);
           send("entity.created", { kind: "archiveScan", entityId: x.id, version: x.version });
+          send("entity.created", { kind: "archivePass", entityId: ps.id, version: ps.version });
           return one(clone(x), 201);
         },
       ],
@@ -6240,9 +6345,146 @@
         (p) => {
           const x = byId("archiveScans", p.id);
           if (!x) return notFound("Скан");
-          if (!cameraAdmin()) return problem(403, "PERMISSION_DENIED", "Снимать может администратор камеры");
+          if (!mineOrAdmin(x)) return problem(403, "PERMISSION_DENIED", "Снимать чужой скан может администратор камеры");
           dropScan(x);
           return { status: 204, body: null };
+        },
+      ],
+      [
+        "POST",
+        "/archive-scans/{id}/continue",
+        (p) => {
+          const x = byId("archiveScans", p.id);
+          if (!x) return notFound("Скан");
+          if (!mineOrAdmin(x)) return problem(403, "PERMISSION_DENIED", "Продолжать чужой скан может администратор камеры");
+          if (x.state !== "done" || !x.result || x.result.stopReason !== "max_events") return fieldBad("stopReason", "Скан не остановлен по пределу: продолжать нечего");
+          Object.assign(x, { maxEvents: 0, state: "running", result: null });
+          bump(x);
+          const ps = passOf(x);
+          if (ps) {
+            Object.assign(ps, { maxEvents: 0, state: "running", stopReason: null });
+            bump(ps);
+            send("entity.changed", { kind: "archivePass", entityId: ps.id, version: ps.version });
+          }
+          scanning.set(x.id, now() + SCAN_MS);
+          send("entity.changed", { kind: "archiveScan", entityId: x.id, version: x.version });
+          return one(clone(x));
+        },
+      ],
+      // Проходки (0.83.0, x-layer video): новые первыми
+      ["GET", "/archive-passes", (p, q) => {
+        const rows = db.archivePasses.filter((ps) => (!q.deviceId || ps.deviceId === q.deviceId) && (!q.source || ps.source === q.source) && (!q.basedOn || ps.basedOn === q.basedOn)
+          && (!q.scanId || ps.scanId === q.scanId) && (!q.detectorUid || ps.detectorUid === q.detectorUid));
+        return pageList(q, "archive-passes", rows, (ps) => backRank(db.archivePasses, ps), clone);
+      }],
+      [
+        "POST",
+        "/archive-passes",
+        (p, q, body) => {
+          const base = passById(body.basedOn);
+          if (!base || base.source !== "scan") return fieldBad("basedOn", "Нет такой проходки детектора");
+          const was = db.archivePasses.find((ps) => ps.source === "human" && ps.basedOn === base.id);
+          if (was) return problem(422, "VALIDATION_FAILED", "Разметка этой проходки уже есть", { field: "basedOn", params: { id: was.id } });
+          const ps = {
+            id: uuid("archivePass"), deviceId: base.deviceId, archiveId: base.archiveId, source: "human", basedOn: base.id,
+            from: base.from, to: base.to, covered: clone(base.covered), coveredSec: base.coveredSec, state: "done",
+            counts: { yes: 0, no: 0, skip: 0, rejectedYes: 0, rejectedNo: 0 }, createdBy: myLogin() || J_SYSTEM, createdAt: iso(now()), version: newVersion(),
+          };
+          if (body.name !== undefined) ps.name = body.name;
+          if (base.detectorUid) ps.detectorUid = base.detectorUid;
+          db.archivePasses.push(ps);
+          db.passVerdicts[ps.id] = {};
+          send("entity.created", { kind: "archivePass", entityId: ps.id, version: ps.version });
+          return one(clone(ps), 201);
+        },
+      ],
+      ["GET", "/archive-passes/{id}", (p) => {
+        const ps = passById(p.id);
+        return ps ? one(clone(ps)) : notFound("Проходка");
+      }],
+      [
+        "DELETE",
+        "/archive-passes/{id}",
+        (p) => {
+          const ps = passById(p.id);
+          if (!ps) return notFound("Проходка");
+          if (!mineOrAdmin(ps)) return problem(403, "PERMISSION_DENIED", "Снимать чужую проходку может администратор камеры");
+          const run = ps.scanId && db.archiveScans.find((x) => x.id === ps.scanId && x.state === "running");
+          if (run) return problem(409, "BUSY", "Скан ещё идёт: сначала отменить его", { params: { targetId: run.id } });
+          dropPass(ps);
+          return { status: 204, body: null };
+        },
+      ],
+      ["GET", "/archive-passes/{id}/hits", (p, q) => {
+        const ps = passById(p.id);
+        if (!ps) return notFound("Проходка");
+        if (ps.source !== "scan") return fieldBad("id", "Сработки — у проходки детектора");
+        const key = (h) => h.at + "/" + h.id;
+        if (q.sample !== undefined) {
+          const n = Number(q.sample);
+          if (!(Number.isInteger(n) && n >= 1 && n <= 200) || q.counted !== undefined || q.vlmVerdict !== undefined) return fieldBad("sample", "Выборка — от 1 до 200, без отборов counted и vlmVerdict");
+          return pageList(q, "archive-pass-hits", passSample(ps, n), key, clone);
+        }
+        const c = q.counted === undefined ? null : String(q.counted) === "true";
+        const rows = passHitsOf(ps).filter((h) => (c === null || h.counted === c) && (!q.vlmVerdict || h.vlmVerdict === q.vlmVerdict));
+        return pageList(q, "archive-pass-hits", rows, key, clone);
+      }],
+      ["GET", "/archive-passes/{id}/verdicts", (p, q) => {
+        const ps = passById(p.id);
+        if (!ps) return notFound("Проходка");
+        if (ps.source !== "human") return fieldBad("id", "Отметки — у проходки человека");
+        return pageList(q, "archive-pass-verdicts", Object.values(db.passVerdicts[ps.id] || {}), (v) => v.at + "/" + v.hitId, clone);
+      }],
+      [
+        "PUT",
+        "/archive-passes/{id}/verdicts/{hitId}",
+        (p, q, body) => {
+          const ps = passById(p.id);
+          if (!ps) return notFound("Проходка");
+          if (ps.source !== "human") return fieldBad("id", "Отметки — у проходки человека");
+          const h = passHitsOf(ps).find((x) => x.id === p.hitId);
+          if (!h) return notFound("Сработка");
+          const v = { hitId: h.id, at: h.at, counted: h.counted, verdict: body.verdict, by: myLogin() || J_SYSTEM, markedAt: iso(now()) };
+          if (body.note !== undefined) v.note = body.note;
+          (db.passVerdicts[ps.id] || (db.passVerdicts[ps.id] = {}))[h.id] = v;
+          recount(ps);
+          bump(ps);
+          send("entity.changed", { kind: "archivePass", entityId: ps.id, version: ps.version });
+          send("entity.changed", { kind: "archivePassVerdict", entityId: ps.id, payload: { hitId: h.id, verdict: v.verdict } });
+          return { status: 200, body: clone(v) };
+        },
+      ],
+      [
+        "DELETE",
+        "/archive-passes/{id}/verdicts/{hitId}",
+        (p) => {
+          const ps = passById(p.id);
+          const all = ps && db.passVerdicts[ps.id];
+          if (!all || !all[p.hitId]) return notFound("Отметка");
+          delete all[p.hitId];
+          recount(ps);
+          bump(ps);
+          send("entity.changed", { kind: "archivePass", entityId: ps.id, version: ps.version });
+          send("entity.changed", { kind: "archivePassVerdict", entityId: ps.id, payload: { hitId: p.hitId, verdict: null } });
+          return { status: 204, body: null };
+        },
+      ],
+      [
+        "POST",
+        "/archive-passes/{id}/frame-links",
+        (p, q, body) => {
+          const ps = passById(p.id);
+          if (!ps) return notFound("Проходка");
+          if (body.hitIds.length > 100) return fieldBad("hitIds", "Не больше 100 сработок за раз");
+          const by = new Map(passHitsOf(ps).map((h) => [h.id, h]));
+          const miss = body.hitIds.find((id) => !by.has(id));
+          if (miss !== undefined) return problem(422, "VALIDATION_FAILED", "Такой сработки в проходке нет", { field: "hitIds", params: { id: miss } });
+          // Встроенный сервер кадров не хранит: запись старше 30 суток считается затёртой
+          const ttl = (((db.stand || {}).exportReference || {}).limits || {}).linkTtlSec || 300;
+          const items = body.hitIds.map((id) => (Date.parse(by.get(id).at) < now() - 30 * 86400000
+            ? { hitId: id, code: "NO_RECORDING" }
+            : { hitId: id, url: `stub://frame/${ps.basedOn || ps.id}/${id}.jpg?t=stub-${newVersion()}`, expiresAt: iso(now() + ttl * 1000) }));
+          return { status: 200, headers: { "Cache-Control": "no-store" }, body: { items } };
         },
       ],
       // Ключи доступа к потоку (0.53.0, x-layer video): своих прав у ключа нет — камеры пользователя. Шлюза потоков у встроенного

@@ -92,6 +92,7 @@
 | 0.80.0 | Служебные операции тестового стенда необязательны, кроме `POST /test/reset`: стенд без операции отвечает `404 NO_ROUTE`, тест — `SKIP` (запрос ngp 142914Z) | механизм | тег `test-support`, `testPutKind` — только описания; `tests/harness.js` |
 | 0.81.0 | `unavailable` у `GET /journal` и заголовок `X-Unavailable` у выгрузки: не все серверы домена отдали историю (запрос ngp 172612Z). Только добавление | механизм | ответы `listJournal`, `exportJournal`; `testPartial`; `tests/api-journal.js` |
 | 0.82.0 | `gaps` в `EdgeReplicationStatus` необязателен; отказ `stopDiscovery` `409 BUSY` с `reason: otherClient`; пустой `candidates` в ответе `startDiscovery` описан (запрос владельца 105200Z). Профили 1.5 и 1.2. | `vms.edge/1`; `vms.discovery/1` | `EdgeReplicationStatus`, `stopDiscovery`, `startDiscovery` |
+| 0.83.0 | Проходки архива (шаг 1): быстрый скан (`localOnly`, `maxEvents`, `recordRejected`, `settings`, `detectorUid`, `stopReason`, `rejected`), продолжение скана, проходки детектора и человека, сработки, отметки, выборка, стоп-кадры пачкой; снять свой скан может автор (запросы w2c 165526Z и владельца 180324Z). | `video` | `ArchiveScan*`, `ArchivePass*`, `/archive-scans/{id}/continue`, `/archive-passes…` |
 
 ## Как дополнять
 
