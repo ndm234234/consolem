@@ -9561,7 +9561,7 @@
           "test-support"
         ],
         "summary": "Стенд: частичный ответ списка объектов и дерева",
-        "description": "Только тестовый стенд (с 0.65.0, запрос w2c 110522Z). Пока список не пустой, ответы 200 на GET /units (и поиск q, и ids), GET /tree/children, GET /tree/paths и (с 0.81.0) GET /journal несут unavailable, а GET /journal/export — заголовок X-Unavailable — этот список, как бэкенд, у которого часть источников не ответила. Стенд объекты не прячет: items и total те же, что без пометки. GET /units/{uid} пометку не несёт. Пустой список и POST /test/reset — пометки нет. Без ключа служебных операций — 404 TEST_SUPPORT_OFF",
+        "description": "Только тестовый стенд (с 0.65.0, запрос w2c 110522Z). Пока список не пустой, ответы 200 на GET /units (и поиск q, и ids), GET /tree/children, GET /tree/paths и (с 0.81.0) GET /journal несут unavailable, а GET /journal/export — заголовок X-Unavailable — этот список, как бэкенд, у которого часть источников не ответила. Пометка заменяет настоящий список, а не дополняет его: источник, который у системы и так без связи, на время пометки не называется (запрос ngp 181909Z). Стенд объекты не прячет: items и total те же, что без пометки. GET /units/{uid} пометку не несёт. Пустой список и POST /test/reset — пометки нет. Без ключа служебных операций — 404 TEST_SUPPORT_OFF",
         "requestBody": {
           "required": true,
           "content": {

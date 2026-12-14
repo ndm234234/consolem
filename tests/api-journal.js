@@ -58,29 +58,33 @@
     assert.eq(bad.length, 0, `записи без автора: ${bad.slice(0, 3).map((e) => e.id).join(", ")}`);
   }, { needs: ["listJournal"] });
 
-  // С 0.81.0 (запрос ngp 172612Z): журнал собран из истории серверов, часть не ответила — 200 с unavailable, у выгрузки — X-Unavailable
-  test("Журнал: не все серверы ответили — unavailable у GET /journal на каждой странице, X-Unavailable у выгрузки; ответили все — нет", async () => {
+  // С 0.81.0 (запрос ngp 172612Z): журнал собран из истории серверов, часть не ответила — 200 с unavailable, у выгрузки — X-Unavailable.
+  // Запрос ngp 181909Z: у системы источники бывают без связи и до пометки (one-domain: серверы offline) — сравнение с исходным ответом;
+  // пометка стенда заменяет настоящий список; у выгрузки нет limit — базовый отбор category
+  test("Журнал: не все серверы ответили — unavailable у GET /journal на каждой странице, X-Unavailable у выгрузки; пометку сняли — как было", async () => {
     const env = await makeEnv();
     const header = (res) => Object.entries(res.headers || {}).find(([k]) => k.toLowerCase() === "x-unavailable")?.[1];
     const gone = [{ what: "server", id: "srv-x", reason: "Нет связи" }];
     const exports = (await env.ok("GET", "/reference")).capabilities.operations.includes("exportJournal");
-    assert.eq((await env.ok("GET", "/journal?limit=2")).unavailable, undefined, "без пометки поля нет");
+    const csv = async (msg) => {
+      const file = await env.call("GET", "/journal/export?category=audit");
+      assert.status(file, 200, null, msg);
+      return header(file);
+    };
+    const was = JSON.stringify((await env.ok("GET", "/journal?limit=2")).unavailable);
+    const wasHeader = exports ? await csv("выгрузка до пометки") : undefined;
     assert.status(await env.call("POST", "/test/partial", { unavailable: gone }), 204, null, "пометка включена");
     const first = await env.ok("GET", "/journal?limit=2");
-    assert.eq(JSON.stringify(first.unavailable), JSON.stringify(gone), "первая страница: что не ответило");
+    assert.eq(JSON.stringify(first.unavailable), JSON.stringify(gone), "первая страница: что не ответило — список пометки");
     assert.ok(first.items.length > 0, "записи, что пришли, есть");
     if (first.nextCursor) {
       const next = await env.ok("GET", `/journal?limit=2&cursor=${encodeURIComponent(first.nextCursor)}`);
       assert.eq(JSON.stringify(next.unavailable), JSON.stringify(gone), "следующая страница — тоже");
     }
-    if (exports) {
-      const file = await env.call("GET", "/journal/export?limit=5");
-      assert.status(file, 200);
-      assert.eq(header(file), "server:srv-x", "выгрузка: X-Unavailable — what:id");
-    }
+    if (exports) assert.eq(await csv("выгрузка с пометкой"), "server:srv-x", "выгрузка: X-Unavailable — what:id");
     assert.status(await env.call("POST", "/test/partial", { unavailable: [] }), 204, null, "пометка снята");
-    assert.eq((await env.ok("GET", "/journal?limit=2")).unavailable, undefined, "снова без пометки");
-    if (exports) assert.eq(header(await env.call("GET", "/journal/export?limit=5")), undefined, "выгрузка без заголовка");
+    assert.eq(JSON.stringify((await env.ok("GET", "/journal?limit=2")).unavailable), was, "снова как до пометки");
+    if (exports) assert.eq(await csv("выгрузка после пометки"), wasHeader, "выгрузка: заголовок как до пометки");
   }, { needs: ["listJournal", "testPartial"] });
 
   test("Журнал: автор — поле actor, отбор actor и actorNot", async () => {
@@ -216,8 +220,9 @@
 
   test("Журнал: выгрузка CSV — весь отбор, время со смещением пояса, «Кто», защита от формул (0.9.0)", async () => {
     const env = await makeEnv();
-    const list = await env.list("/journal?limit=1000&level=audit");
-    const res = await env.call("GET", "/journal/export?level=audit&tz=Asia/Tokyo&delimiter=%3B&lang=en");
+    // Базовый отбор category, а не level: выгрузка не зависит от journalSearch (запрос ngp 213953Z)
+    const list = await env.list("/journal?limit=1000&category=audit");
+    const res = await env.call("GET", "/journal/export?category=audit&tz=Asia/Tokyo&delimiter=%3B&lang=en");
     assert.eq(res.status, 200, "ответ 200");
     assert.ok(/text\/csv/.test(res.headers["content-type"] || ""), "тип text/csv");
     assert.ok(/attachment; filename="journal-\d{8}-\d{4}\.csv"/.test(res.headers["content-disposition"] || ""), "имя файла");
@@ -232,7 +237,7 @@
     const top = (await env.ok("GET", "/journal?limit=1")).items[0];
     assert.eq(top.kind, "jexport", "выгрузка — запись аудита");
     assert.eq((await env.call("GET", "/journal/export?tz=Mars/Base")).status, 422, "неизвестный пояс — 422");
-  }, { needs: ["feature:journalSearch", "exportJournal"] });
+  }, { needs: ["listJournal", "exportJournal"] });
 
   ApiTest.loaded("api-journal.js");
 })();
