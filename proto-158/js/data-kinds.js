@@ -1214,7 +1214,7 @@ const SF_OWNER_SCOPES=new Set(["card","xcard","drv"]);
 function sfFieldHtml(scope,owner,f,p,v,o={}){
   const at="data-"+SF_ATTR[scope],ev=(e)=>onEv(e,["sfInput",scope,owner,f,onEv.el]);
   const unit=p["x-ui-unit"]?` <span class="sub">${escHtml(i18n(p["x-ui-unit"]))}</span>`:"";
-  const lab=`<label>${escHtml(propLabel(p,f))}${o.req?" *":""}${unit}</label>`;
+  const lab=`<label>${escHtml(o.label||propLabel(p,f))}${o.req?" *":""}${unit}</label>`;
   const bad=o.err?` class="bad sf-bad" data-tip="${escHtml(o.err)}"`:"";
   const notes=[];
   if(o.err)notes.push(`<span class="bk-bad">${escHtml(o.err)}</span>`);
@@ -1299,7 +1299,7 @@ function sfChanged(scope,owner,f){
   else if(scope==="wiz")delete swd.errs[f];
   else if(scope==="mdl")modelChanged(f);
   else if(scope==="act")delete actd.errs[f];
-  else if(scope==="dcf"||scope==="dcr")dcFormChanged(owner);
+  else if(scope==="dcf"||scope==="dcr")dcFormChanged(owner,f);
   else if(scope==="dwr")dwSoon();
 }
 function sfInput(scope,owner,f,el){
@@ -1363,10 +1363,15 @@ function schemaHeadHtml(n,k){
 // Наблюдаемое состояние (status.observed): только просмотр, по ключам
 function schemaStateHtml(n){
   const st=n._st||{},obs=st.observed||{},rows=[];
-  if(st.link)rows.push([i18n("Связь"),i18n(st.link==="online"?"на связи":st.link==="offline"?"нет связи":st.link)]);
+  // Код связи сервер отдаёт как есть: «unknown» — связь ещё не проверяли
+  if(st.link)rows.push([i18n("Связь"),i18n(st.link==="online"?"на связи":st.link==="offline"?"нет связи":st.link==="unknown"?"нет данных":st.link)]);
   const ss=KINDS.get(nodeKind(n))?.statusSchema?.properties||{};
   Object.entries(obs).forEach(([k,v])=>rows.push([propLabel(ss[k],k),typeof v==="boolean"?(v?i18n("да"):i18n("нет")):typeof v==="object"?JSON.stringify(v):String(v)]));
-  (st.conditions||[]).forEach(c=>rows.push([c.type||c.code||"",c.message||c.status||""]));
+  // Условие Applied: сервер применил последнюю правку или ещё нет. Другие условия — как пришли
+  (st.conditions||[]).forEach(c=>{
+    if(c.type==="Applied"&&!c.message&&(c.status==="true"||c.status==="false"))rows.push([i18n("Настройки применены"),i18n(c.status==="true"?"да":"нет")]);
+    else rows.push([c.type||c.code||"",c.message||c.status||""]);
+  });
   if(!rows.length)return"";
   return`<div class="card" data-schema-state><div class="ch">${i18n("Состояние")}</div><div class="cb">${rows.map(([k,v])=>`<div class="ln"><span class="sub">${escHtml(k)}</span><b>${escHtml(v)}</b></div>`).join("")}</div></div>`;
 }

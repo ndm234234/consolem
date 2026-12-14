@@ -7,12 +7,13 @@
 const DAC_CP=["detectorKind","analyticsKind","builtin","template","serverId","enabled","trackedObjectsMax"];  // никогда не копируются
 // Группы окна «Применить к другим»: поля объекта, которые группа переносит; ok — когда группа есть у вида детектора
 const DAC_FACE=d=>DFX_FACE.includes(dfxAk(d))||dfxLpr(d)||dfxAk(d)==="vehicleRR";
-const DAC_NN=d=>DAC_FACE(d)||["neural","pose","neuralCounter","stoppedObject","tracker","meta"].includes(dfxAk(d));
+const DAC_NN=d=>DAC_FACE(d)||["neural","pose","neuralCounter","stoppedObject","tracker","meta"].includes(dfxAk(d))||["neuralNet","processor","ppeNets","waterNeural"].some(f=>dkWants(d,f));
 const DAC_GROUPS=[
-  ["cond","Условия и пороги",["sensitivity","confidence","classes","minDurationSec","minTriggers","crowdHoldSec","crowdMin","detectUnattendedObjects","direction","similarSearch","similarTrackSec","stillSec","stopTimeSec","stopWaitSec","metaQueries","metaThreshold","metaFrames","metaFps","metaSearch","metaSkipSimilar","metaDiff","alarmEndSec","abandonedSensitivity","objectSpeed","analysisFps","autoSensitivity","longTimeUnattended","longTimeIdleSec","indoorCount","indoorMax","indoorStart","params","ruleParams","cameraPosition","frameWidth","maskParts"],()=>true],
-  ["nn","Нейросеть и процессор",["neuralNet","neuralFilter","processor","decoder","externalRecognizer"],DAC_NN],
+  ["cond","Условия и пороги",["sensitivity","confidence","classes","minDurationSec","minTriggers","crowdHoldSec","crowdMin","detectUnattendedObjects","direction","similarSearch","similarTrackSec","stillSec","stopTimeSec","stopWaitSec","metaQueries","metaThreshold","metaFrames","metaFps","metaSearch","metaSkipSimilar","metaDiff","alarmEndSec","abandonedSensitivity","objectSpeed","analysisFps","autoSensitivity","longTimeUnattended","longTimeIdleSec","indoorCount","indoorMax","indoorStart","params","ruleParams","cameraPosition","frameWidth","maskParts","fireTarget","scanMode","ignoreMonochrome","confirmFrames","analysisSensitivity","alarmCount","countTrigger","recognitionThreshold","objectClasses","onePerItem","minPersonSize","trackingFps","repeatPauseSec","fightThreshold","distanceSensitivity","soundEvent","noiseShare","queueMax","reportSec","personSizePct","codeType","sceneChecks","sceneHoldSec","keyFramesOnly","lostFrames","gapFrames","minDetections","personAwaySec","colorThreshold","colorOnly","objectColor"],()=>true],
+  ["mask","Что закрывать маской",["maskParts"],()=>true],
+  ["nn","Нейросеть и процессор",["neuralNet","neuralFilter","processor","decoder","externalRecognizer","poseModel","ppeNets","waterNeural","sendFaceImages"],DAC_NN],
   ["faces","Лица и номера",["liveness","faceAttributes","repeatFilter","countries","vehicleAttributes","checkLists","lists","biometricData"],DAC_FACE],
-  ["arch","Архив и показ",["recordMask","recordTracks","showMask","showTracks","showTrackLifespan"],()=>true],
+  ["arch","Архив и показ",["recordMask","recordTracks","showMask","showTracks","showTrackLifespan","showObjects"],()=>true],
   ["stream","Поток",["stream"],()=>true],
   ["labels","Метки",["labels"],()=>true],
   ["alarm","Что считать тревогой",["alarmKinds"],()=>true],
@@ -54,9 +55,9 @@ const dacSchema=n=>detUnitSchema(n)?.properties||KINDS.get(nodeKind(n))?.schema?
 // (dwDiffRows, dfxDiffRows); «по умолчанию» — только когда значения нет нигде
 function dacRows(n,f,cur,next){
   const sch=dacSchema(n)[f],rows=[],add=(label,a,b)=>{if(String(a)!==String(b))rows.push({f,label:i18n(label),fromT:String(a),toT:String(b)})};
-  if(DFX_PROPS.includes(f)){
+  if(DFX_PROPS.includes(f)&&(!DFX_KIND_FIELDS.includes(f)||dkOn(n))){
     const get=(o,p)=>{const k=p.split(".")[1];return k?o?.[k]:o};
-    (f==="scanWindow"&&(!next||!cur)?[f]:dfxLeafs(f,next,cur)).forEach(p=>add(DFX_L[p]||p,dfxText(n,p,get(cur,p)),dfxText(n,p,get(next,p))));
+    (f==="scanWindow"&&(!next||!cur)?[f]:dfxLeafs(f,next,cur)).forEach(p=>add(dfxLbl(n,p),dfxText(n,p,get(cur,p)),dfxText(n,p,get(next,p))));
     return rows;
   }
   const arc=DW_ARC_F.find(x=>x[0]===f);
@@ -393,7 +394,9 @@ import {found} from "./tree-slices.js";
 import {plural} from "./pager.js";
 import {tctxWhy} from "./devices.js";
 import {detZoneText,DW_ARC_F,DW_CLS,dwChanged,dwCls,dwPwText,facetHit,scopeBlockHtml} from "./detectors.js";
-import {DFX_FACE,DFX_L,DFX_LAB,DFX_PROPS,dfxAk,dfxDirty,dfxLeafs,dfxLpr,dfxObj,dfxText} from "./det-fields.js";
+import {DFX_FACE,DFX_KIND_FIELDS,DFX_LAB,DFX_PROPS,dfxAk,dfxDirty,dfxLbl,dfxLeafs,dfxLpr,dfxObj,
+  dfxText} from "./det-fields.js";
+import {dkOn,dkWants} from "./det-kinds.js";
 import {EVENT_RU} from "./server-props.js";
 import {blockedId} from "./shell.js";
 import {bulkScopeFlip,bulkScopeSnap,closeBulkModal,mkOp,modelOf,openBulkModal,serverNameOf} from "./bulk-ops.js";

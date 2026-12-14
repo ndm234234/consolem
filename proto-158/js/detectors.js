@@ -166,13 +166,23 @@ function dwKindOf(d){
 // ── Зоны других видов: режим окна по analyticsKind (пробелы F129, F180, F226, F134, F135) ──
 // Вид окна у этих семейств other; какие зоны им рисовать, говорит режим. sec — заголовок раздела панели; ex — зоны игнорирования;
 // one — одна область, новая заменяет прежнюю; rect — прямоугольники: only — только прямоугольник, pick — прямоугольник или многоугольник
-// на выбор; line — линия A–B (zone) с направлением, область — extraZones in; area — зона называется «Область N», а не «Зона N» (ar у зоны)
+// на выбор; exOnly — только зоны игнорирования; noEx — зон игнорирования у вида нет; line — линия A–B (zone) с направлением, область — extraZones in; area — зона называется «Область N», а не «Зона N» (ar у зоны)
 const DW_ZMODE={
   pose:{sec:"Зоны детектирования",ex:true},
   stoppedObject:{sec:"Зоны детектирования",ex:true},
   fight:{sec:"Область детектирования",one:true,rect:"only",area:true},
   objectPresence:{sec:"Области детектирования",rect:"pick",area:true},
-  wrongDirection:{sec:"Линия и область",one:true,line:true,area:true}
+  wrongDirection:{sec:"Линия и область",one:true,line:true,area:true},
+  // Группа 7 (прототип 158): зоны видов аналитики. Тепловая карта — только зоны игнорирования (Object tracker, lexiro 486364)
+  fireSmoke:{sec:"Области детектирования",rect:"pick",area:true},
+  neuralCounter:{sec:"Зоны детектирования",ex:true},
+  ppe:{sec:"Зоны детектирования",noEx:true},
+  barcode:{sec:"Зоны детектирования",ex:true},
+  queue:{sec:"Зоны детектирования",ex:true},
+  unattendedMoney:{sec:"Зоны детектирования",ex:true},
+  floatingObjects:{sec:"Область детектирования",one:true,area:true,noEx:true},
+  humanTracker:{sec:"Зоны детектирования",ex:true},
+  heatmap:{sec:"Зоны игнорирования",ex:true,exOnly:true}
 };
 // Режим зон детектора d; нет режима или у схемы вида нет поля zone — зон окно не рисует
 function dwZm(d){return d&&DET_KIND_CODE[d.kind]==="other"&&dwHas(d,"zone")?DW_ZMODE[d.analyticsKind]||null:null}
@@ -2067,6 +2077,12 @@ function detSorted(rows){
 let detBackCam=null;
 // Запись из карточки детектора — только через эту функцию: карточка не присваивает let ядра
 function detBackSet(v){detBackCam=v}
+// Подпись переключателя нажимается, как и он сам: <label> не передаёт щелчок элементу span.
+// Фаза захвата: окна мастеров останавливают всплытие
+onListen(import.meta.url,document,"click",e=>{
+  const l=e.target.closest?.("label.dw-swl");
+  if(l&&!e.target.closest(".sw"))l.querySelector(".sw:not(.dis)")?.click();
+},true);
 // «Добавить на сервер…» из меню строки: сначала выбираем сервер, чтобы мастер взял его
 function detSrvAdd(id){if(sel!==id)pick(id);openW("detsrv")}
 function detOpen(id,back){
@@ -2125,7 +2141,7 @@ function detRowHtml(x){
 }
 function detListHtml(){
   // Внешний распознаватель и мультикамерный трекер заводят у сервера: отдельная кнопка рядом с детекторами (F63)
-  const addSrv=WIZ.detsrv&&handOf(find(sel)?.n,"server")?`<button type="button" class="btn" ${onEv("click",["openW","detsrv"])}>${lu("plus")}${i18n("Добавить на сервер")}</button>`:"";
+  const addSrv=WIZ.detsrv?`<button type="button" class="btn" ${onEv("click",["openW","detsrv"])}>${lu("plus")}${i18n("Добавить на сервер")}</button>`:"";
   const add=addSrv+`<button type="button" class="btn pri" ${onEv("click",["detCreateOpen"])}>${lu("plus")}${i18n(dc||dcPeek()?"Продолжить создание":"Добавить детекторы")}</button>`;
   const head=mainHd(bulkPeekCrumbHtml(),`${i18n("Детекторы")}${dl.kind?`<span class="dl-ti-k"> · ${escHtml(dl.kind)}</span>`:""}`,"","",add);
   if(detLoadState<2)return head+`<div class="sc sub">${i18n("Загрузка…")}</div>`;
@@ -2220,8 +2236,8 @@ onReg({detFacet,detFacetClear,detFacetMore,detFromCam,detInputsLoad,detKindPick,
   dwRodAdd,dwRodDel,dwRodH,dwRodPick,dwSet,dwShapeSet,dwSubBack,dwSubCreate,dwSubDel,dwSubMenu,dwSubOn,dwSubPick,
   dwSubTreeDel,dwSubTreeOn,dwWlLv,dwWlN,lstKindSet,lstPick});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
-import {app,DET_SRV_KINDS,detSrvObj,domainFilterSet,group,i18n,ic,locName,lu,onEv,onReg,onStart,open,searchMatchCache,
-  sel,selFolder,selSet,slice,sysSet,tabSet,treeAnchorSet,treeMatchCache,treeSel,TW_OPEN,TW_SHUT,WIZ,
+import {app,DET_SRV_KINDS,detSrvObj,domainFilterSet,group,i18n,ic,locName,lu,onEv,onListen,onReg,onStart,open,
+  searchMatchCache,sel,selFolder,selSet,slice,sysSet,tabSet,treeAnchorSet,treeMatchCache,treeSel,TW_OPEN,TW_SHUT,WIZ,
   WIZ_KIND_TEXT} from "./boot.js";
 import {API,can,cardFns,DET_AK_CLASH,DET_KIND_CODE,domains,handCam,handOf,hwApplySchema,hwVer,kindCan,kindHasProp,
   KINDS,kindToCreate,LIM,nodeKind,opItems,opTarget,profileKinds,propLabel,servers,sfFieldHtml,sfText,

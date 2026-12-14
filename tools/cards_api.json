@@ -335,6 +335,11 @@
     "dfxNnHtml",
     "dfxProcSecHtml",
     "dfxScanHtml",
-    "dfxSecsHtml"
+    "dfxSecsHtml",
+    "dkBodyHtml",
+    "dkFaceImagesHtml",
+    "dkOn",
+    "detSrvAdd",
+    "detSrvOf"
   ]
 }

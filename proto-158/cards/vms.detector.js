@@ -251,7 +251,7 @@ function dwAreasHtml(id,k,c){
   const emptyLine=ln&&!c.line?`<p class="sub">${i18n("Линия не нарисована: детектор не сработает. Нажать «Нарисовать линию» и протянуть линию A–B по кадру.")}</p>`:"";
   const emptyArea=zm?.rect==="pick"&&!c.areas.length?`<p class="sub">${i18n("Областей нет: детектор разбирает весь кадр.")}</p>`
     :(zm?.one||zm?.line)&&noArea?`<p class="sub">${i18n("Область не нарисована: детектор смотрит на весь кадр.")}</p>`
-    :noArea&&!ln?`<p class="sub">${i18n("Зоны нет: детектор смотрит на весь кадр.")}</p>`:"";
+    :zm?.exOnly&&c.areas.length?"":noArea&&!ln?`<p class="sub">${i18n("Зоны нет: детектор смотрит на весь кадр.")}</p>`:"";
   const empty=emptyLine+emptyArea;
   const on=(t,sh)=>dw.tool===t&&(!sh||dw.zsh===sh);
   const tb=(label,ev,pressed,plus)=>`<button type="button" class="btn s${pressed?" on":""}" aria-pressed="${!!pressed}" ${onEv("click",ev)}>${plus?lu("plus",14):""}${i18n(label)}</button>`;
@@ -259,7 +259,7 @@ function dwAreasHtml(id,k,c){
   if(zm?.rect==="only")btns=tb(noArea?"Нарисовать область":"Нарисовать область заново",["dwTool","in"],on("in"),false);
   else if(zm?.rect==="pick")btns=tb("Прямоугольник",["dwZTool","rect"],on("in","rect"),true)+tb("Многоугольник",["dwZTool","poly"],on("in","poly"),true);
   else if(zm?.line)btns=tb(c.line?"Нарисовать линию заново":"Нарисовать линию",["dwTool","line"],on("line"),!c.line)+(more?tb(noArea?"Область":"Нарисовать область заново",["dwTool","in"],on("in"),noArea):"");
-  else btns=(k!=="linecross"?tb("Зона",["dwTool","in"],on("in"),true):"")+(more?tb("Исключение",["dwTool","ex"],on("ex"),true):"")+(k==="linecross"?`<button type="button" class="btn s" ${onEv("click",["dwTool","line"])}>${c.line?i18n("Нарисовать линию заново"):lu("plus",14)+i18n("Нарисовать линию")}</button>`:"");
+  else btns=(k!=="linecross"&&!zm?.exOnly?tb(zm?.one?(noArea?"Нарисовать область":"Нарисовать область заново"):"Зона",["dwTool","in"],on("in"),!zm?.one):"")+(more&&!zm?.noEx?tb("Исключение",["dwTool","ex"],on("ex"),true):"")+(k==="linecross"?`<button type="button" class="btn s" ${onEv("click",["dwTool","line"])}>${c.line?i18n("Нарисовать линию заново"):lu("plus",14)+i18n("Нарисовать линию")}</button>`:"");
   const help=zm?.rect==="pick"?dwHelp("Прямоугольник: детектор разбирает только его. Многоугольник: детектор разбирает весь кадр, а часть вне многоугольников закрашивает чёрным."):"";
   const dir=zm?.line&&dwHas(d,"direction")?`<div class="dw-f"><label>${i18n("Направление")}</label>${dwDirHtml(id,c.dir,"dwDir","",c.line)}${dwHelp("Детектор сработает, когда объект пересечёт линию в этом направлении. Стрелки на кадре показывают направление.")}</div>`:"";
   return rows+line+dir+empty+`<div class="dw-row">${btns}</div>`+help;
@@ -539,7 +539,12 @@ function dwExtRecSecHtml(d){
   if(!l)return dwSec("Распознавание лиц",`<p class="sub">${i18n("Консоль читает внешние серверы распознавания…")}</p>`+dwBioHtml(d));
   const opts=[["",i18n("Встроенный распознаватель")],...l.map(r=>[r.id,r.name])];
   if(cur&&!l.some(r=>r.id===cur))opts.push([cur,recExtName(d,cur)]);
-  return dwSec("Распознавание лиц",`<div class="dw-f"${at}><label>${i18n(x.l)}</label><select ${onEv("change",["dwExtRecSet",`${d.id}`,onEv.value])}>${opts.map(([v,t])=>`<option value="${escHtml(v)}" ${v===cur?"selected":""}>${escHtml(t)}</option>`).join("")}</select>${dwHelp(l.length?"Лица сверяет сервер распознавания, а не детектор. «Внешний распознаватель» добавляют на сервере в срезе «Детекторы».":"На сервере нет внешнего распознавателя. Добавьте его на сервере в срезе «Детекторы», чтобы выбрать здесь.")}</div>${dwBioHtml(d)}`);
+  return dwSec("Распознавание лиц",`<div class="dw-f"${at}><label>${i18n(x.l)}</label><select ${onEv("change",["dwExtRecSet",`${d.id}`,onEv.value])}>${opts.map(([v,t])=>`<option value="${escHtml(v)}" ${v===cur?"selected":""}>${escHtml(t)}</option>`).join("")}</select>${dwHelp(l.length?"Лица сверяет сервер распознавания, а не детектор. «Внешний распознаватель» добавляют на сервере в срезе «Детекторы».":"На сервере нет внешнего распознавателя. Добавьте его на сервере в срезе «Детекторы», чтобы выбрать здесь.")}${dwRecAddHtml(d)}</div>${dkFaceImagesHtml(d)}${dwBioHtml(d)}`);
+}
+// Распознавателя нужного сервера ещё нет: мастер «Добавить на сервер» открывается с сервером этого детектора
+function dwRecAddHtml(d){
+  const s=detSrvOf(d);
+  return s&&WIZ.detsrv?`<button type="button" class="btn s dw-rec-add" style="margin-top:6px" ${onEv("click",["detSrvAdd",`${s}`])}>${lu("plus",14)}${i18n("Добавить распознаватель…")}</button>`:"";
 }
 function dwExtRecSet(id,v){const d=detNodeOf(id);if(!d||dwRoRefuse(id))return;dwFinePut(d,"externalRecognizer",v||null);gear()}
 function dwListsMode(id,m){const d=detNodeOf(id);if(!d)return;const lk=lstKindOfDet(d),first=lstOf(lk,nodeDomainId(d))[0]?.uid;dwFinePut(d,"lists",m==="all"?null:first?[first]:null);gear()}
@@ -582,10 +587,11 @@ function dwPanelHtml(cam,d,k,c){
   // Пункт F122: у лиц и серверных семейств (позы, СИЗ, штрихкод) своя вкладка «Детектор», а поддетекторы — как у трекера
   if(hasS&&ptab==="sub"&&(k==="face"||k==="other"))return head+(k==="face"?faceClashHtml(d):"")+tabs+`<section class="dw-sec dw-subs-tab">${dwSubsHtml(id,k,c)}</section>`;
   // Условия срабатывания у семейства other — поля, которые схема даёт только ему (остановившийся объект: время остановки и ожидания)
+  if(k==="other"&&dkOn(d)){const zm=dwZm(d);return head+tabs+(zm?dwSec(zm.sec,dwAreasHtml(id,k,c)):"")+dkBodyHtml(d,dkParamsHtml(cam,d))+dwFineHtml(d,k)}
   if(k==="other"){const zm=dwZm(d),wo=dwWhenList(cam,d,k,c);return head+tabs+(zm?dwSec(zm.sec,dwAreasHtml(id,k,c)):"")+(wo.length?dwSec("Условия срабатывания",wo.join("")):"")+dfxNnHtml(d)+dfxScanHtml(d)+dfxSecsHtml(d)+dwSec("Параметры",detFieldsHtml(cam,d,"Имя"))+dwFineHtml(d,k)}
   if(k==="meta")return head+tabs+metaPanelHtml(d)+`<details class="dw-adv"><summary>${i18n("Дополнительно")}</summary><div class="dw-adv-b">${detFieldsHtml(cam,d,"Имя",true)}${cam?detServerNoteHtml(cam,d):""}</div></details>`;
   if(k==="people")return head+tabs+dwSec("Область и направления",dwPcHtml(d,c))+dwSec("Детектор",detFieldsHtml(cam,d,"Имя",true,true))+dwAllCardHtml(d);
-  if(k==="water")return head+tabs+dwSec("Шкала и линии",dwWlHtml(d,c))+dwSec("Детектор",detFieldsHtml(cam,d,"Имя",true,true))+dwAllCardHtml(d);
+  if(k==="water")return head+tabs+dwSec("Шкала и линии",dwWlHtml(d,c))+(dkOn(d)?dkBodyHtml(d,dkParamsHtml(cam,d)):dwSec("Детектор",detFieldsHtml(cam,d,"Имя",true,true)))+dwAllCardHtml(d);
   if(k==="visitors")return head+tabs+dwSec("Области",dwVcAreasHtml(d,c))+dwSec("Счёт людей в помещении",dwVcCountHtml(d,c))+dwSec("Детектор",detFieldsHtml(cam,d,"Имя",false,true))+dwAllCardHtml(d);
   if(k==="face")return head+faceClashHtml(d)+tabs+dwSec("Зоны детектирования",dwAreasHtml(id,k,c))+dwListsSecHtml(d)+dwExtRecSecHtml(d)+dfxSecsHtml(d)+`<details class="dw-adv"><summary>${i18n("Дополнительно")}</summary><div class="dw-adv-b">${detFieldsHtml(cam,d,"Имя",true)}${cam?detServerNoteHtml(cam,d):""}</div></details>`;
   const what=(k==="linecross"||k==="neural")&&dwHas(d,"classes")?dwSec("Классы объектов",dwChips(id,["person","car","bike"],c.classes,"dwClass")+dwHelp("Детектор сработает только на объекты выбранных классов.")):"";
@@ -597,6 +603,7 @@ function dwPanelHtml(cam,d,k,c){
   // «Детектор»: имя, размещение, тип и чувствительность без ползунка — сразу, как было в «Дополнительно»
   const fine=dwSec("Детектор",detFieldsHtml(cam,d,"Имя",sensUi,true))+dwFineHtml(d,k)+dwAllCardHtml(d);
   const lstH=dwListsSecHtml(d);
+  if(dkOn(d)&&!hasS)return head+tabs+where+dkBodyHtml(d,dkParamsHtml(cam,d))+dwAllCardHtml(d);
   if(!hasS)return head+tabs+nnH+what+where+wh+dfxH+lstH+arcH+fine;
   // Вкладки: настройки детектора отдельно от поддетекторов, столбец короче
   return head+tabs+(ptab==="det"?nnH+what+where+wh+dfxH+lstH+arcH+fine:`<section class="dw-sec dw-subs-tab">${dwSubsHtml(id,k,c)}</section>`);
@@ -953,7 +960,7 @@ function detBackHtml(cam){
 // Параметры детектора: где работает, вид, чувствительность по диапазону шаблона, поток и настройки серверного
 // noSensFld — чувствительность показывает окно детектора своим ползунком: поля здесь нет
 // basic — только имя, размещение, тип и чувствительность: остальное в «Тонкой настройке» и «Все параметры»
-function detFieldsHtml(cam,d,nameLb,noSensFld,basic){
+function detFieldsHtml(cam,d,nameLb,noSensFld,basic,noStream){
   const opt=detOption(cam,d),draft=!hwVer.has(d.id),opts=cam?.detectorOptions||[];
   const place=draft&&opts.length?`<div><label>${i18n("Размещение")}</label><select ${onEv("change",["detPlace",`${cam.id}`,`${d.id}`,onEv.value])}><option value="" ${d.template?"":"selected"}>${i18n("Серверный")}</option>${opts.map(o=>`<option value="${escHtml(o.template)}" ${o.template===d.template?"selected":""}>${escHtml(i18n("Встроенный"))}: ${escHtml(o.name)}</option>`).join("")}</select></div>`
     :pfw(d,"builtin",fldRo("Размещение",i18n(d.builtin?"Встроенный":"Серверный")));
@@ -962,7 +969,7 @@ function detFieldsHtml(cam,d,nameLb,noSensFld,basic){
   const kind=d.builtin?fldRo("Тип",detKindText(d,cam)):d.kind&&!DET_TYPES.includes(d.kind)?fldRo("Тип",detKindText(d,cam)):sl("Тип",DET_TYPES,d.kind||DET_TYPES[0]);
   const noSens=!!opt&&opt.sensitivityMin==null;
   const sens=noSens||noSensFld?"":pfw(d,"sensitivity",fld(opt?`Чувствительность`:"Чувствительность",d.sens||""));
-  const streams=!d.builtin&&cam?pfw(d,"stream",sl("Поток",camStreams(cam).map(s=>s.id),d.stream||camStreams(cam)[0].id)):"";
+  const streams=!d.builtin&&!noStream&&cam?pfw(d,"stream",sl("Поток",camStreams(cam).map(s=>s.id),d.stream||camStreams(cam)[0].id)):"";
   if(basic)return`<div class="g">${fld(nameLb,locName(d))}${place}${kind}${sens}</div>
     ${opt&&!noSens&&!noSensFld?`<p class="sub">${i18n("Чувствительность")}: ${opt.sensitivityMin}–${opt.sensitivityMax}</p>`:""}${cam?detServerNoteHtml(cam,d):""}`;
   return`<div class="g">${fld(nameLb,locName(d))}${place}${kind}${sens}${streams}</div>
@@ -971,6 +978,8 @@ function detFieldsHtml(cam,d,nameLb,noSensFld,basic){
     <label class="sub" style="display:block;margin-top:10px">${i18n("Что считать тревогой")}</label>${chipsHtml(refEvents,d.alarmKinds,"listToggle",`${d.id}`,"alarmKinds")}
     <div class="ln ln-sw"${pfa(d,"enabled")}><div>${i18n("Включён")}</div><div class="sw ${d.enabled!==false?"on":""}" role="switch" aria-checked="${d.enabled!==false}" data-det-on="${escHtml(d.id)}" ${onEv("click",["detEnable",`${d.id}`])}></div></div>`;
 }
+// Раздел «Параметры» видов из таблицы det-kinds.js: без поля потока — оно стоит в «Потоке и нагрузке»
+function dkParamsHtml(cam,d){return dwSec("Параметры",detFieldsHtml(cam,d,"Имя",true,false,true))}
 function detEnable(id){
   const n=find(id)?.n;if(!n)return;
   const cl=n.enabled===false?detAkClash(n.analyticsKind,n.id):[];
@@ -1212,8 +1221,8 @@ onReg({detBack,detEnable,detPlace,dwAllGo,dwAreaDel,dwBioSw,dwCtx,dwDown,dwDrawO
   dwSubName,dwSubNewOpen,dwSubRMode,dwSubSel,dwSubSet,dwSubShow,dwSubSz,dwSubSzMode,dwSubWidth,dwSubZoneSel,dwTool,
   dwUnattOn,dwVcOn,dwVcSet,dwVcSwapBtn,dwZoneMeta,dwZTool,metaFix,metaQ,metaSet});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
-import {app,i18n,locName,lu,onEv,onListen,onReg,open,sel,slice,TW_OPEN,TW_SHUT} from "../js/boot.js";
-import {cardRegister,DET_AK,DET_KIND_RU,detAkClash,detAkClashText,hwVer,kindHasProp,kindProps,nodeKind,
+import {app,i18n,locName,lu,onEv,onListen,onReg,open,sel,slice,TW_OPEN,TW_SHUT,WIZ} from "../js/boot.js";
+import {cardRegister,DET_AK,DET_KIND_RU,detAkClash,detAkClashText,detSrvOf,hwVer,kindHasProp,kindProps,nodeKind,
   servers} from "../js/data-kinds.js";
 import {detUnitSchema,formAllSet,kindFieldOff,pfa,pfw} from "../js/schema-forms.js";
 import {detServerId,gpuId,nodeDomainId,serverGpu} from "../js/system-model.js";
@@ -1234,6 +1243,7 @@ import {detBackCam,detBackSet,detKindPick,detToCam,dl,dw,DW_FINE,DW_KINDS,DW_PMA
   dwSubUnits,dwSubX,dwSubXList,dwWhenList,dwWlHtml,dwXY,dwZm,dwZoneRaw,LST_T,lstCount,lstKindOfDet,lstNum,lstOf,
   lstStore,META_BASE,META_DEF,META_DRAFT,metaRebase,metaSaved,recExtList,recExtName} from "../js/detectors.js";
 import {dfxHasEvents,dfxNnHtml,dfxProcSecHtml,dfxScanHtml,dfxSecsHtml} from "../js/det-fields.js";
+import {dkBodyHtml,dkFaceImagesHtml,dkOn} from "../js/det-kinds.js";
 import {detCtx} from "../js/det-actions.js";
 import {dz} from "../js/detector-wizard.js";
 import {camStreams} from "../js/video.js";
@@ -1241,17 +1251,18 @@ import {chipsHtml} from "../js/server-props.js";
 import {ruleUsersOfId,ruleUsesCardHtml} from "../js/rules.js";
 import {accFlash,flashKeepFor} from "../js/access-roles.js";
 export {detBack,detBackHtml,detBackIsCam,detEnable,detFieldsHtml,detFormBase,detPlace,detServerNoteHtml,detWindowHtml,
-  DW_ALL_ONLY,DW_RW_KEY,dwAllCardHtml,dwAllGo,dwAreaDel,dwAreasHtml,dwArToggle,dwBioHtml,dwBioOn,dwBioSw,dwCalClose,
-  dwCalCopy,dwCapNote,dwCtx,dwDown,dwDrawOff,dwe,dweClose,dweCtx,dweDel,dweDown,dweDrag,dweDrop,dweFig,dweFigPts,
-  dweFigSvg,dweGeoSvg,dweHoverBind,dweHtml,dweIn,dweIns,dweKI,dweOut,dwePolyClick,dweRepaint,dweSt,dweUndo,
+  dkParamsHtml,DW_ALL_ONLY,DW_RW_KEY,dwAllCardHtml,dwAllGo,dwAreaDel,dwAreasHtml,dwArToggle,dwBioHtml,dwBioOn,dwBioSw,
+  dwCalClose,dwCalCopy,dwCapNote,dwCtx,dwDown,dwDrawOff,dwe,dweClose,dweCtx,dweDel,dweDown,dweDrag,dweDrop,dweFig,
+  dweFigPts,dweFigSvg,dweGeoSvg,dweHoverBind,dweHtml,dweIn,dweIns,dweKI,dweOut,dwePolyClick,dweRepaint,dweSt,dweUndo,
   dwExtRecSecHtml,dwExtRecSet,dwFocus,dwFocusHtml,dwFocusNav,dwFreeze,dwFreezeHtml,dwGripDown,dwGripKey,dwGripReset,
   dwHintSet,dwHintText,dwHover,dwHoverBind,dwLand,dwLay,dwLayHtml,dwLineMeta,dwListsFilter,dwListsMark,dwListsMode,
   dwListsPick,dwListsPickHtml,dwListsSecHtml,dwListsSw,dwLoop,dwLstHit,dwLstQ,dwNoPrev,dwPanelHtml,dwPolyClick,
-  dwPolyClose,dwPolyUndo,dwPtAdd,dwPtDel,dwPtDelBtn,dwPtIns,dwPtPick,dwPtSet,dwPtsHtml,dwRangeErr,dwRcSet,dwRwAria,
-  dwRwCss,dwRwNow,dwRwSet,dwSelect,dwSizeGo,dwSizeSec,dwStart,dwStubHtml,dwSubAdd,dwSubAreaDel,dwSubBodyHtml,dwSubCap,
-  dwSubClass,dwSubDir,dwSubExDel,dwSubExOk,dwSubExTool,dwSubFilter,dwSubGrp,dwSubHas,dwSubInTool,dwSubKey,dwSubKinds,
-  dwSubLim,dwSubLost,dwSubMax,dwSubMode,dwSubMultiHtml,dwSubName,dwSubNewHtml,dwSubNewOpen,dwSubPf,dwSubRMode,
-  dwSubSel,dwSubSet,dwSubShow,dwSubsHtml,dwSubSizeHtml,dwSubSz,dwSubSzMode,dwSubSzOk,dwSubWidth,dwSubXId,dwSubXMax,
-  dwSubZoneSel,dwSubZonesHtml,dwTagHtml,dwTool,dwToolsHtml,dwUnattOn,dwVcAreasHtml,dwVcCountHtml,dwVcNew,dwVcOn,
-  dwVcSet,dwVcSwap,dwVcSwapBtn,dwZKey,dwZoneFocus,dwZoneFormHtml,dwZoneMeta,dwZoneTitleSet,dwZTool,faceClashHtml,
-  META_LIM,metaEdit,metaFix,metaNonLatin,metaNum,metaOf,metaPanelHtml,metaQ,metaQPaint,metaRange,metaSet,metaSw};
+  dwPolyClose,dwPolyUndo,dwPtAdd,dwPtDel,dwPtDelBtn,dwPtIns,dwPtPick,dwPtSet,dwPtsHtml,dwRangeErr,dwRcSet,
+  dwRecAddHtml,dwRwAria,dwRwCss,dwRwNow,dwRwSet,dwSelect,dwSizeGo,dwSizeSec,dwStart,dwStubHtml,dwSubAdd,dwSubAreaDel,
+  dwSubBodyHtml,dwSubCap,dwSubClass,dwSubDir,dwSubExDel,dwSubExOk,dwSubExTool,dwSubFilter,dwSubGrp,dwSubHas,
+  dwSubInTool,dwSubKey,dwSubKinds,dwSubLim,dwSubLost,dwSubMax,dwSubMode,dwSubMultiHtml,dwSubName,dwSubNewHtml,
+  dwSubNewOpen,dwSubPf,dwSubRMode,dwSubSel,dwSubSet,dwSubShow,dwSubsHtml,dwSubSizeHtml,dwSubSz,dwSubSzMode,dwSubSzOk,
+  dwSubWidth,dwSubXId,dwSubXMax,dwSubZoneSel,dwSubZonesHtml,dwTagHtml,dwTool,dwToolsHtml,dwUnattOn,dwVcAreasHtml,
+  dwVcCountHtml,dwVcNew,dwVcOn,dwVcSet,dwVcSwap,dwVcSwapBtn,dwZKey,dwZoneFocus,dwZoneFormHtml,dwZoneMeta,
+  dwZoneTitleSet,dwZTool,faceClashHtml,META_LIM,metaEdit,metaFix,metaNonLatin,metaNum,metaOf,metaPanelHtml,metaQ,
+  metaQPaint,metaRange,metaSet,metaSw};
