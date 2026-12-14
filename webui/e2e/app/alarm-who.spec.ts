@@ -50,8 +50,7 @@ test("«Поднять тревогу»: кто увидит тревогу — 
     // При поиске роль сворачивают, следующая буква раскрывает снова
     await role("Старший охраны").click();
     await expect(role("Старший охраны")).toHaveAttribute("aria-expanded", "false");
-    await find.press("End");
-    await find.pressSequentially(".");
+    await find.fill("chief.");
     await expect(page.getByText("Показано 1 из 295")).toBeVisible();
     await expect(role("Старший охраны")).toHaveAttribute("aria-expanded", "true");
     await find.fill("chief");

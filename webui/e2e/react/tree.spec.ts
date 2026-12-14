@@ -54,6 +54,35 @@ test("дерево: ссылка на камеру раскрывает путь
   await expect(row).toContainText("1. Чужое имя");
 });
 
+test("дерево: путь к объекту ещё читается, а человек открыл другой — дерево его не возвращает", async ({
+  page,
+  openApp,
+}) => {
+  // Хранилище в «Папках» не стоит: дерево по ссылке к нему меняет раскладку, когда придёт путь
+  let release = () => {};
+  const gate = new Promise<void>((ok) => (release = ok));
+  const storage = "50000001-0000-4000-8000-000000000000";
+  let asked = 0;
+  await page.route(/\/tree\/paths\?/, async (route) => {
+    if (route.request().url().includes(storage)) asked++;
+    await gate;
+    await route.continue();
+  });
+  await openApp(`#node=${storage}&tab=cams`);
+  const main = page.getByRole("main");
+  await expect.poll(() => asked).toBe(1);
+  await main.getByRole("link", { name: "Главный вход" }).click();
+  await expect(main.getByRole("region", { name: "Подключение" })).toBeVisible();
+  const answer = page.waitForResponse((r) => r.url().includes("/tree/paths?") && r.url().includes(storage));
+  release();
+  await answer;
+  await expect(page.getByRole("treeitem", { selected: true })).toContainText("1. Главный вход");
+  // Дерево, которое не бросило поиск, спросило бы путь и в другой раскладке, а потом вернуло бы хранилище
+  await page.waitForTimeout(500);
+  expect(asked).toBe(1);
+  await expect(main.getByRole("region", { name: "Подключение" })).toBeVisible();
+});
+
 test("дерево: ссылка на объект не из папок выключает «Папки» и раскрывает путь по серверам", async ({
   page,
   openApp,

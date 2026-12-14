@@ -6,7 +6,7 @@ import type { TreeNode, TreePathStep } from "../core/api/gen/contract.schemas";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { groupsOf, layoutOf, type Grouping, type SliceId, type System } from "../core/kinds/system";
-import { useNav } from "../core/nav/nav";
+import { nav, useNav } from "../core/nav/nav";
 import { groupPlace } from "../core/units/group";
 import { unitQuery } from "../core/units/queries";
 import { refKey } from "./branchReader";
@@ -27,6 +27,13 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
 
   const show = useCallback(
     async (node: string, stay: boolean | "slice" = false) => {
+      // Пока сервер отвечал, человек ушёл с этого объекта или выбрал другой срез: его переход не отменять
+      const left = () => {
+        const now = nav.getState().place;
+        return (
+          now.node !== place.node || now.app !== place.app || now.slice !== place.slice || now.group !== place.group
+        );
+      };
       // Видеокарта стоит под своим сервером
       const own = groupPlace(node);
       const server = own?.group === "gpu" ? own.ownerId : null;
@@ -34,7 +41,9 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
       // Внешний распознаватель и мультикамерный трекер: строки у них только в «Детекторах» по видам, как в старой
       if (server === null && (await isServerDetector(client, system, id))) {
         const there = slice === "det" && group === "kind";
-        if (!there && stay !== "slice" && system.slices.includes("det")) go({ ...place, slice: "det", group: "kind" });
+        if (left()) return;
+        if (!there && stay !== "slice" && system.slices.includes("det"))
+          go({ ...nav.getState().place, slice: "det", group: "kind" });
         return;
       }
       // Строка тома — только в раскладках системы
@@ -72,10 +81,11 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
                 return shape.shows(stepNode(step, true), parent ? stepNode(parent, true) : null);
               }),
           );
+        if (left()) return;
         if (!chains.length) continue;
         const { open, pins } = waysTo(system, chains, layout);
         setOpen(`${at.slice}|${at.group}`, [...open, ...(server !== null ? [server] : [])], true);
-        if (at.slice !== slice || at.group !== group) go({ ...place, slice: at.slice, group: at.group });
+        if (at.slice !== slice || at.group !== group) go({ ...nav.getState().place, slice: at.slice, group: at.group });
         treeState.setState((s) => ({ pinned: pins, wish: s.wish + 1 }));
         return;
       }

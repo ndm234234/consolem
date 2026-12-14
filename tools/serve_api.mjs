@@ -82,10 +82,19 @@ function servePage(req, res) {
   // Страница без ?api= подняла бы свой встроенный сервер на демо-наборе. API — этот же сервер: адрес в разметке, как в
   // сборке для консоли VMS (<meta name="consolem-api">, index.html читает его, если ?api= нет). consolem-fixture — набор
   // запуска: самопроверка сбрасывает стенд на свои наборы, а в конце возвращает этот
-  if (path.extname(file) === ".html") data = data.toString("utf8").replace(/<head>/i, `<head><meta name="consolem-api" content="/"><meta name="consolem-fixture" content="${start}">`);
-  res.writeHead(200, { "Content-Type": TYPES[path.extname(file)], "Cache-Control": "no-store" });
-  res.end(data);
+  if (path.extname(file) === ".html") data = Buffer.from(data.toString("utf8").replace(/<head>/i, `<head><meta name="consolem-api" content="/"><meta name="consolem-fixture" content="${start}">`));
+  sendFile(req, res, data, { "Content-Type": TYPES[path.extname(file)], "Cache-Control": "no-store" });
   return true;
+}
+// Файл целиком или его часть. Safari читает видео только частями: на Range: bytes=… без ответа 206 <video> даёт ошибку
+function sendFile(req, res, data, headers) {
+  const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || "");
+  // Диапазон задом наперёд — неверный запрос: файл целиком (RFC 9110)
+  if (!m || (m[2] && +m[2] < +m[1])) return res.writeHead(200, { ...headers, "Accept-Ranges": "bytes" }).end(data);
+  const size = data.length, from = +m[1], to = m[2] ? Math.min(+m[2], size - 1) : size - 1;
+  if (from >= size) return res.writeHead(416, { "Content-Range": `bytes */${size}` }).end();
+  res.writeHead(206, { ...headers, "Accept-Ranges": "bytes", "Content-Range": `bytes ${from}-${to}/${size}`, "Content-Length": to - from + 1 });
+  res.end(data.subarray(from, to + 1));
 }
 
 // Файлы стенда под /backend/api/ (только --webui, настоящий бэкенд их не отдаёт): тестовая страница подсистемы
@@ -106,13 +115,12 @@ function serveFile(req, res) {
     res.writeHead(404).end();
     return true;
   }
-  res.writeHead(200, {
+  sendFile(req, res, fs.readFileSync(file), {
     "Content-Type": TYPES[path.extname(file)] || "application/octet-stream",
     "Content-Security-Policy": CSP,
     "Content-Security-Policy-Report-Only": `${CSP}; report-uri /__csp`,
     "Cache-Control": "no-store",
   });
-  res.end(fs.readFileSync(file));
   return true;
 }
 
