@@ -24,19 +24,19 @@ test("PTZ в области: подпись правила, «Состав», к
     ],
     "PTZ область",
   );
-  const head = await main(page)
-    .getByText(/^Если поворотная камера: пришла в пресет/)
-    .first()
-    .innerText();
-  const n = Number(/«Домен 1» \((\d+)\)/.exec(head)?.[1]);
   const { items } = (await (await fetch(`${stand.url}/units?domainId=${DOMAIN}&kind=camera&limit=1000`)).json()) as {
     items: { properties: { ptz?: boolean } }[];
   };
   const ptz = items.filter((u) => u.properties.ptz === true).length;
+  // Новая считает все поворотные камеры домена; старая — только те, что прочитало её дерево: в demo их две
+  // (docs/react-plan.md, раздел 10). Пока камеры читаются, числа нет или оно меньше: ждём последнее
+  const n = ui === "new" ? ptz : 2;
   expect(n).toBeGreaterThan(0);
   expect(n).toBeLessThan(items.length);
-  // Новая считает все поворотные камеры домена; старая — только те, что уже прочитало её дерево
-  if (ui === "new") expect(n).toBe(ptz);
+  const head = main(page)
+    .getByText(/^Если поворотная камера: пришла в пресет/)
+    .first();
+  await expect(head).toContainText(`«Домен 1» (${n})`);
   await expect(main(page).getByRole("button", { name: `Состав (${n})` })).toBeVisible();
   const pick = main(page).getByRole("button", { name: `любая камера домена «Домен 1» (${n})` });
   await pick.click();

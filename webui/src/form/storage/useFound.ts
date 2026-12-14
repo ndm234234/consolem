@@ -37,26 +37,27 @@ export function useFound(place: VolumePlace, path: string, nas: VolumeProps, on:
   const onNas = place.address === "nas";
   const { serverId } = place;
   const server = serverId === null ? {} : { serverId };
-  const asked = useDeferredValue(
-    onNas
-      ? { disk: str(nas["disk"]).trim(), login: str(nas["login"]).trim(), password: str(nas["password"]), ...server }
-      : { ...server, ...(byPath && { path: path.trim() }) },
-  );
+  const params = onNas
+    ? { disk: str(nas["disk"]).trim(), login: str(nas["login"]).trim(), password: str(nas["password"]), ...server }
+    : { ...server, ...(byPath && { path: path.trim() }) };
+  const asked = useDeferredValue(params);
   const key = JSON.stringify(asked);
+  // Отложенные параметры отстают от полей на одну отрисовку: ready уже по новым полям, а запрос ушёл бы со старыми
+  const settled = key === JSON.stringify(params);
   const ready = onNas ? on && nasProblem(nas) === null : serverId !== null && (!byPath || path.trim() !== "");
   const found = useQuery({
     queryKey: ["findVolumes", place.kind, key],
-    enabled: can && ready,
+    enabled: can && ready && settled,
     gcTime: 0,
     retry: false,
     queryFn: async () => (await runKind(place.kind, "findVolumes", { params: asked })).result["items"] as FoundVolume[],
   });
-  const all = ready ? (found.data ?? []) : [];
+  const all = ready && settled ? (found.data ?? []) : [];
   const type = place.object ? "object" : "block";
   return {
     ready,
-    searching: found.isFetching,
-    error: found.error,
+    searching: found.isFetching || (can && ready && !settled),
+    error: settled ? found.error : null,
     list: all.filter((f) => f.storage === type),
     /** Тома другого типа хранения: сюда их не подключить */
     other: all.filter((f) => f.storage !== type).length,

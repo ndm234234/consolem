@@ -358,7 +358,8 @@ test("сравнение ролей: только различия", async ({ pa
   await page.getByLabel("Вторая роль").selectOption({ label: "Охрана" });
   const rows = page.locator(".acc-cmp tbody tr:not(.acc-cmp-sec)");
   const diffs = page.locator(".acc-cmp tbody tr.diff");
-  await expect(diffs.first()).toBeVisible();
+  // Исключения на объекты дочитываются последними: до них различий меньше
+  await expect(page.locator(".acc-cmp-sec").filter({ hasText: "На объекты" })).toBeVisible();
   const n = await diffs.count();
   await expect(rows).toHaveCount(n);
   await page.getByLabel(/Только различия/).uncheck();
