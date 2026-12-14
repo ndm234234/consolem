@@ -2510,7 +2510,7 @@
     const mo = await addDet(env, camU, "Движение", { detectorKind: "motion", sensitivity: 10 });
     const sf = await env.ok("GET", U(face.uid) + "/schema"), sm = await env.ok("GET", U(mo.uid) + "/schema");
     assert.eq([!!sf.properties.biometricData["x-hidden"], !!sm.properties.biometricData["x-hidden"]], [false, true], "поле видно только детектору лиц");
-  }, { needs: ["createUnits", "patchUnit", "getUnitSchema", "kind:det", "prop:det.biometricData"], layer: "profile:vms.detector/1", since: "1.17" });
+  }, { needs: ["createUnits", "patchUnit", "getUnitSchema", "kind:det", "prop:det.analyticsKind", "prop:det.biometricData"], layer: "profile:vms.detector/1", since: "1.17" });
 
   // Пробел F57: источник событий под IP-сервером
   test("Текстовый источник под IP-сервером (F57): его заводит сервер по признаку модели hasTextEventSources; вручную под IP-сервер не создать", async () => {

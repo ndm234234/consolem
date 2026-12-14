@@ -13952,16 +13952,6 @@
       },
       "description": "С профиля vms.detector/1 1.10. Маскирование по людям (detectorKind: privacy): какие части тела закрывать, когда сервер нашёл человека. Нет поля — только голова. Запись recordMask — писать ли маску в архив. У другого вида детектора — 422 VALIDATION_FAILED, params.reason: notPrivacy"
      },
-     "biometricData": {
-      "x-label": {
-       "key": "field.biometricData",
-       "text": "Биометрические данные",
-       "lang": "ru"
-      },
-      "type": "boolean",
-      "description": "С профиля vms.detector/1 1.17. Только у детектора лиц (faceVA, faceTV, faceVL): детектор собирает признаки лиц для поиска лиц и для мультикамерного трекера. false — признаки не собирает: поиск по фото и мультикамерный трекер его не берут. Нет поля — true. Axxon One: «Биометрические данные» (Biometric data, recognitionEnable)",
-      "default": true
-     },
      "trackedObjectsMax": {
       "x-label": {
        "key": "field.trackedObjectsMax",
@@ -14208,15 +14198,6 @@
         "x-ui-order": 1090,
         "description": "Какие части тела закрывать."
        },
-       "biometricData": {
-        "x-ui-group": {
-         "key": "group.det.face",
-         "text": "Лица",
-         "lang": "ru"
-        },
-        "x-ui-order": 1062,
-        "description": "Собирать ли признаки лиц для поиска и мультикамерного трекера."
-       },
        "ruleParams": {
         "x-ui-group": {
          "key": "group.det.more",
@@ -14274,9 +14255,6 @@
         "maskParts": {
          "x-hidden": true
         },
-        "biometricData": {
-         "x-hidden": true
-        },
         "ruleParams": {
          "x-hidden": true
         }
@@ -14332,9 +14310,6 @@
         "maskParts": {
          "x-hidden": true
         },
-        "biometricData": {
-         "x-hidden": true
-        },
         "ruleParams": {
          "x-hidden": true
         }
@@ -14376,9 +14351,6 @@
          "x-hidden": true
         },
         "maskParts": {
-         "x-hidden": true
-        },
-        "biometricData": {
          "x-hidden": true
         },
         "ruleParams": {
@@ -14436,9 +14408,6 @@
         "maskParts": {
          "x-hidden": true
         },
-        "biometricData": {
-         "x-hidden": true
-        },
         "ruleParams": {
          "x-hidden": true
         }
@@ -14489,9 +14458,6 @@
          "x-hidden": true
         },
         "maskParts": {
-         "x-hidden": true
-        },
-        "biometricData": {
          "x-hidden": true
         },
         "ruleParams": {
@@ -14546,9 +14512,6 @@
         "maskParts": {
          "x-hidden": true
         },
-        "biometricData": {
-         "x-hidden": true
-        },
         "ruleParams": {
          "x-hidden": true
         }
@@ -14599,9 +14562,6 @@
          "x-hidden": true
         },
         "repeatFilter": {
-         "x-hidden": true
-        },
-        "biometricData": {
          "x-hidden": true
         },
         "ruleParams": {
@@ -16930,7 +16890,6 @@
     "vehicleAttributes",
     "repeatFilter",
     "maskParts",
-    "biometricData",
     "trackedObjectsMax",
     "ruleParams"
    ]
