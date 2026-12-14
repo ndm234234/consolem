@@ -3,7 +3,9 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { getDiscovery, startDiscovery, stopDiscovery } from "../../core/api/gen/contract";
 import type { Discovery, DiscoveryCandidateCategory, DiscoveryStart } from "../../core/api/gen/contract.schemas";
 import { ApiError } from "../../core/api/problem";
+import { useProblemText } from "../../core/i18n/useProblemText";
 import { useStreamMessages } from "../../core/units/Live";
+import { toast } from "../../ui/toasts";
 import { useAddKept } from "./store";
 
 const key = (domainId: string) => ["add", "discovery", domainId] as const;
@@ -77,7 +79,14 @@ export function useDiscovery(domainId: string, where: DiscoveryStart, onForeign?
     },
     onSettled: again,
   });
-  const stop = useMutation({ scope, mutationFn: () => stopDiscovery(domainId), onSettled: again });
+  const problem = useProblemText();
+  // Отказ остановки — словами: 409 BUSY reason otherClient — поиск продлевает другой клиент, он закончится сам (запрос ngp 115658Z)
+  const stop = useMutation({
+    scope,
+    mutationFn: () => stopDiscovery(domainId),
+    onError: (e) => toast(problem(e)),
+    onSettled: again,
+  });
   const { serverId, category } = where;
   // Вернулись на вкладку мастера: найденное на месте, снова не ищем
   const [sought, setSought] = useAddKept("net.sought", "");

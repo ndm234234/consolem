@@ -6171,6 +6171,7 @@
   "problem.ADDRESS_TAKEN": "A server with this address already exists",
   "problem.BUILTIN": "Built-in items cannot be changed",
   "problem.BUSY": "the console runs a bulk operation on this object",
+  "problem.BUSY.otherClient": "Another client continues the search. It stops on its own",
   "problem.CERTIFICATE_EXPIRED": "The certificate is not valid now",
   "problem.CERTIFICATE_INVALID": "The file is not in PEM format, or the key has a password",
   "problem.CONNECTION_FAILED": "Could not connect",

@@ -6171,6 +6171,7 @@
   "problem.ADDRESS_TAKEN": "Сервер с таким адресом уже есть",
   "problem.BUILTIN": "Встроенное не меняется",
   "problem.BUSY": "консоль выполняет групповую операцию над объектом",
+  "problem.BUSY.otherClient": "Поиск продолжает другой клиент. Он закончится сам",
   "problem.CERTIFICATE_EXPIRED": "Сертификат сейчас не действует",
   "problem.CERTIFICATE_INVALID": "Файл не в формате PEM, или у ключа есть пароль",
   "problem.CONNECTION_FAILED": "Не удалось подключиться",
