@@ -92,11 +92,11 @@ test("срез «Детекторы»: группа «Входы» — датч�
   const group = tree.getByText("Входы", { exact: true });
   // Группа стоит ниже детекторов, а список рисует только видимые строки: прокрутить до неё
   await tree.hover();
+  // Щелчок — в том же повторе: строки дочитываются после прокрутки и сдвигают группу
   await expect(async () => {
-    await page.mouse.wheel(0, 400);
-    await expect(group).toBeVisible({ timeout: 300 });
+    if (!(await group.isVisible())) await page.mouse.wheel(0, 400);
+    await group.click({ timeout: 500 });
   }).toPass();
-  await group.click();
   // Строка — камера или канал и датчик, по имени камеры
   const door = tree.getByText("Главный вход · Датчик двери");
   await expect(door).toBeVisible();
