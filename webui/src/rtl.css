@@ -1449,6 +1449,10 @@
 :where([dir="rtl"]) .ot-more {
   margin: 0 4px 0 0;
 }
+:where([dir="rtl"]) .dac-skip {
+  padding-left: 0;
+  padding-right: 18px;
+}
 :where([dir="rtl"]) .dw-seg button+button {
   border-left: 0;
   border-right: 1px solid var(--ln);

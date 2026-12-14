@@ -522,10 +522,6 @@
     },
     {
       "from": "cards/vms.detector.js",
-      "to": "detSrvOf"
-    },
-    {
-      "from": "cards/vms.detector.js",
       "to": "detTitle"
     },
     {
@@ -815,46 +811,6 @@
     {
       "from": "cards/vms.detector.js",
       "to": "metaSaved"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "nn"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "NN_FILES"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "NN_PROC"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "NN_STDK"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "nnBase"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "nnD"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "nnFile"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "nnProblem"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "nnProcName"
-    },
-    {
-      "from": "cards/vms.detector.js",
-      "to": "nnSlotOf"
     },
     {
       "from": "cards/vms.detector.js",

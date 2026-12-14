@@ -1472,19 +1472,19 @@ function apiOnEvent(m){
   if(m.kind==="rulePrompt"){promptEvent(m);return}
   if(m.type==="stream.hello"){
     // Поток уже держит список из запроса открытия. Браузер переподключается по старому адресу: разошёлся с актуальным — уйдёт PUT
-    streamClientSet(m.clientId);watchLastSet(watchOpened);watchSoon();
+    streamClientSet(m.clientId);watchLastSet(watchOpened);watchSoon();djStreamLost(false);
     if(watchMissed){watchMissedSet(false);apiReload()}
     return;
   }
   if(m.type==="tree.changed"){treeChanged(m);return}
-  if(m.type==="journal.event"){liveJournal(m.payload);return}
+  if(m.type==="journal.event"){djLive(m.payload);liveJournal(m.payload);return}
   if(m.kind==="hold"||m.kind==="bookmark"){viewEntity(m);return}
   // В модели kind события — вид объекта, а вид export — «Агент экспорта»: события выгрузки идут с kind exportJob
   if(m.kind==="exportJob"){expOnEvent(m);return}
   // Стенд сброшен — черновики и введённое в «Найденных» тоже; поток потерян — остаются
   if(m.type==="test.reset"){cardDraftSet(null);cardBaseSet(null);dirtySet(false);TAB_DRAFT.clear();try{sessionStorage.removeItem(DRAFT_KEY)}catch(e){}ruleDraftSet(null);AUTO_PEND.clear();Object.keys(found).forEach(k=>delete found[k]);foundSeededSet(false);discRead.clear()}
   if(m.type==="test.reset"){hwRowsDrop();promptsDrop()}
-  if(m.type==="stream.reset"||m.type==="test.reset"){if(lv?.feedOn)liveFeedRead(lv);kindsChanged();apiReload();return}
+  if(m.type==="stream.reset"||m.type==="test.reset"){djStreamLost(m.type==="test.reset");if(lv?.feedOn)liveFeedRead(lv);kindsChanged();apiReload();return}
   if(m.type==="kinds.changed"){kindsChanged(m);return}
   if(m.type==="replication.changed"){edgeOnEvent(m);return}
   if(m.kind==="scenarios"){if(SCEN.did===m.entityId&&SCEN.doc&&m.version!==SCEN.doc.version&&!SCEN.edit)scenLoad(m.entityId).catch(()=>{});return}
@@ -1675,6 +1675,7 @@ import {listBodyHtml,listCard,listFound,listQ} from "./tables.js";
 import {discLoad,discRead,drvEveryProps,drvGroupOf,drvOn,drvSolve,drvValText,ipsRgText,tctxWhy} from "./devices.js";
 import {detKindText,fl,flCntDrop,MOVE_LAND_MS} from "./folders.js";
 import {dw,DW_KINDS,dwKindOf,isSubdetKind} from "./detectors.js";
+import {djLive,djStreamLost} from "./det-journal.js";
 import {expOnEvent,ioKidKeep,liveFeedRead,liveJournal,lv,spkFilesCount,spkFilesDiffText,spkSrvVal,
   viewEntity} from "./video.js";
 import {ruleDraftSet,SCEN,scenLoad} from "./rules.js";
