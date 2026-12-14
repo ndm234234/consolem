@@ -1030,13 +1030,15 @@ function cardKeepAfter(k){
 // Прототип 124: база тронутого черновиком ключа не сдвигается — это значение, от которого начата правка. Значение с сервера
 // для такого ключа — в cardBase.srv: план покажет «было при правке · сейчас на сервере · станет» (запрос ngp 134154Z)
 function hwFresh(n,fresh,keep){
-  const own=draftOwn(n.id),base=own?.snap||null,kk=ioKidKeep(n);
+  const own=draftOwn(n.id),base=own?.snap||null,kk=ioKidKeep(n),kids=draftKidSnaps(n.id);
   new Set([...Object.keys(n),...Object.keys(fresh)]).forEach(k=>{
     // Вид узла (_kind) ставит сборщик узла по объекту, запись экрана его не несёт: без него вид плагина стал бы кодом экрана
     if(keep.has(k)||k==="_kind")return;
     const touched=!!base&&JSON.stringify(n[k])!==JSON.stringify(base[k]);
     const v=k in fresh?cardClone({v:fresh[k]}).v:undefined;
     if(touched){draftSrvSet(own,k,base[k],v);return}
+    // «Включён» входа и реле под каналом сводит ioKidKeep: каскад канала
+    if(!(kk&&k==="enabled")&&draftKidSet(kids,n,k,v))return;
     if(own?.srv)delete own.srv[k];
     if(base){if(v===undefined)delete base[k];else base[k]=cardClone({v}).v}
     if(v===undefined)delete n[k];else n[k]=v;
@@ -1045,12 +1047,34 @@ function hwFresh(n,fresh,keep){
   kk?.(fresh.enabled!==false);
 }
 // Прототип 124: строка дерева пишет поле так же, как hwFresh — правленое черновиком не трогает, значение с сервера — в srv
-function draftRowSet(n,k,v){
+function draftRowSet(n,k,v,kk){
   const own=draftOwn(n.id),b=own?.snap;
   if(b&&JSON.stringify(n[k])!==JSON.stringify(b[k])){draftSrvSet(own,k,b[k],v);return}
+  if(!kk&&draftKidSet(draftKidSnaps(n.id),n,k,v))return;
   if(own?.srv)delete own.srv[k];
   if(b){if(v===undefined)delete b[k];else b[k]=cardClone({v}).v}
   if(v===undefined)delete n[k];else n[k]=v;
+}
+// Объект лежит и в чужих снимках «до»: детектор — в снимке камеры с черновиком, камера и её детекторы — в снимке камер
+// хранилища (cardDraft.cams). Значение с сервера идёт и туда: иначе полная запись детектора, дочитанная после начала
+// правки, попадает в план и в операцию как правка человека
+function draftKidSnaps(id){
+  if(hwReloading||!cardBase&&!TAB_DRAFT.size)return[];
+  const at=(s,x)=>s.id===x?s:(s.devices||[]).reduce((r,d)=>r||at(d,x),null),out=[],add=s=>{const k=s&&at(s,id);if(k&&!out.includes(k))out.push(k)};
+  const up=[id];for(let a=find(id)?.p;a;a=find(a.id)?.p)up.push(a.id);
+  up.slice(1).forEach(x=>add(draftOwn(x)?.snap));
+  [cardDraft,...[...TAB_DRAFT.values()].map(r=>r.draft)].forEach(d=>{if(d?.cams)up.forEach(x=>add(d.cams.get(x)))});
+  return out;
+}
+// true — поле вложенного объекта правил человек: значение узла остаётся, план покажет «значение сервера → правка»
+function draftKidSet(snaps,n,k,v){
+  const edited=!CARD_SKIP.has(k)&&!k.startsWith("_")&&snaps.some(s=>JSON.stringify(n[k])!==JSON.stringify(s[k]));
+  snaps.forEach(s=>{if(v===undefined)delete s[k];else s[k]=cardClone({v}).v});
+  return edited;
+}
+// Служебные поля кэша — в снимках те же, что в узле: «Сбросить» вернёт узел с ними (без _f у камеры пропали бы кодек и разрешение)
+function draftKidMeta(n){
+  draftKidSnaps(n.id).forEach(s=>["_row","_f","_more","_nf","_nr","_schemaOwn"].forEach(k=>{if(n[k]===undefined)delete s[k];else s[k]=cardClone({v:n[k]}).v}));
 }
 // Значение с сервера для правленого ключа: совпало с базой — расхождения нет. {v} — значение может быть undefined
 function draftSrvSet(own,k,was,v){
@@ -1066,6 +1090,7 @@ function hwReparent(n,parentId,domainId){
   if(parentId){const p=find(parentId)?.n;if(!p)return hwReloadSoon();(p.devices||(p.devices=[])).push(n);delete DEVICE_DOMAIN[n.id]}
   else{devicePool.push(n);DEVICE_DOMAIN[n.id]=domainId}
   hwIdxDrop();
+  if(parentId)draftSnapKid(find(parentId).n,n);
   remakeAcfa();treeMatchCache.clear();searchMatchCache.clear();
 }
 function hwApplyDevice(r){
@@ -1076,6 +1101,7 @@ function hwApplyDevice(r){
   hwFresh(n,fresh,KEEP_ROW);
   hwFolderIds(r);
   Object.values(DEV_FLD).forEach(l=>{if(fresh._f&&l in fresh._f)(n._f||(n._f={}))[l]=fresh._f[l];else if(n._f)delete n._f[l]});
+  draftKidMeta(n);
   hwVer.set(r.id,r.version);
 }
 // Сервер по ответу: поля на месте; домен и «нераспределённый» — переезд между
@@ -1216,13 +1242,13 @@ function hwAddRow(u){
   if(was){
     const n=was.n;
     ["name","online"].forEach(k=>{if(k in r)draftRowSet(n,k,r[k])});
-    if(r.licenseExceeded)n.licenseExceeded=true;else delete n.licenseExceeded;
+    // Неисправность и лицензия — состояние с сервера, не правка: сдвигают и снимок «до»
+    draftRowSet(n,"licenseExceeded",r.licenseExceeded?true:undefined);draftRowSet(n,"err",r.fault||undefined);
     const kk=ioKidKeep(n);
     // «Включено» с черновиком — как имя: правка остаётся, значение с сервера — в srv (G6)
-    draftRowSet(n,"enabled",r.enabled===false?false:undefined);
+    draftRowSet(n,"enabled",r.enabled===false?false:undefined,kk);
     ioChFresh(n,r.enabled!==false);
     kk?.(r.enabled!==false);
-    if(r.fault)n.err=r.fault;else delete n.err;
     if(n._row)hwVer.set(r.id,r.version);
     if(r.hasChildren&&!(n.devices||[]).length)n._more=true;
     return n;
@@ -1661,7 +1687,7 @@ import {AUTO_KINDS,AUTO_PEND,autoEvent,autoLoad,cam,domainOf,find,hwIdxAdd,hwIdx
   walkAll} from "./automation-server.js";
 import {CARD_SKIP,cardBase,cardBaseSet,cardClone,cardDiff,cardDraft,cardDraftSet,cardFldVal,cardFolders,
   cardSetFolders,domainById,DRAFT_KEY,draftFor,draftGoneAfter,draftKeepAfter,draftKeepBefore,draftLive,draftOwn,
-  editVal,hwReloadingSet,TAB_DRAFT} from "./drafts.js";
+  editVal,hwReloading,hwReloadingSet,TAB_DRAFT} from "./drafts.js";
 import {ioChFresh} from "./net-poll.js";
 import {askConfirm,escHtml,jumpToNode,qval,toast} from "./nav-toasts.js";
 import {archEnsure,folderEnsure,fs,renderTreeFlush,renderTreeSoon,streamClientSet,treeChanged,treeNeed,treeReset,
@@ -1694,23 +1720,24 @@ export {actd,actdSet,apiOnEvent,apiReload,apiReloadSet,archAdd,archServerTouched
   baseHeadHtml,baseNameHtml,baseSchemaOf,baseTabs,cardFormAll,cardKeepAfter,cardKeepBefore,cardKeepNode,DET_SHEET_RO,
   detSheetLeadHtml,detUnitSchema,devicesCreate,devicesMutate,discAction,discAdd,discAddable,discAddBtn,discAll,
   discBody,discBusyTip,discFind,discFindBtn,discKey,discKid,discLanding,discMarked,discOff,discoverHtml,discPick,
-  discQKey,discReset,discRow,discSt,discSync,discText,discTok,draftRowSet,draftSnapKid,draftSrvSet,folderAdd,
-  folderChange,folderClear,folderRelocate,folderSetItems,FORM_ALL_KEY,FORM_BACK_WHY,formAllByKind,formAllCtxItem,
-  formAllSave,formAllSet,handScreenFields,hasAllForm,hasBaseForm,HW_EVENT_OLD,hwAddFound,hwAddQ,hwAddQSet,hwAddRow,
-  hwAddUnits,hwApplyArchive,hwApplyDevice,hwApplyDomain,hwApplyFolder,hwApplyServer,hwApplyVolume,hwCachedIds,hwDone,
-  hwEnsure,hwEventDevice,hwEventKind,hwFill,hwFolderIds,hwFresh,hwFull,hwFullAll,hwFullBusy,hwLoad,hwPending,hwPut,
-  hwRead,hwReadAt,hwReadAtSet,hwReload,hwReloadSoon,hwReloadT,hwRemoveDevice,hwRemoveFolder,hwReparent,hwRowsDrop,
-  hwRowsDropped,hwTotal,hwTouched,KEEP_ARCH,KEEP_NONE,KEEP_ROW,KEEP_SERVER,KEPT_WAIT,keptNote,KIND_PROFILES,kindAct,
-  kindActionsHtml,kindExtraProps,kindFieldAbsent,kindFieldOff,kindFieldOffCalc,kindHasBase,kindNewerProps,nodeCreate,
-  nodeExtraProps,nodeFieldOff,nodeNewerProps,ownDraftRows,permText,pfa,pfw,pluginAddOpen,pluginDomainOk,
-  pluginKindsUnder,pluginLoad,pluginPaint,pluginServersOf,pluginTitle,pluginWizServer,problemKept,problemText,
-  profHideApply,profHideCompute,profHideKey,profHidePass,profHideRefresh,profHideSet,PROFILE_ABSENT,
-  PROFILE_ABSENT_ANY,profileKnown,profileMissing,profileNewerProps,profileProps,profileScreenProps,profileServerNewer,
-  profileServerOlder,profileStatusProps,profileVer,profileVerCmp,profKnownMap,schemaAddBtn,schemaAddOpen,schemaCreate,
-  schemaDiff,schemaDiffX,schemaKindsUnder,schemaRootBtn,schemaSearchText,schemaValidate,schemaWizardHtml,
-  schemaWizKind,schemaWizName,schemaWizRepaint,screenCoverage,sfEmpty,swd,swdSchema,treeHidQ,treeHidQUp,treeKeepIds,
-  treeKeepQ,treeKeepSig,TRK_FACE,TRK_KIND,TRK_MAP,TRK_ST,TRK_TIP,trkCacheFor,trkCamOfSrc,trkCamsEnsure,trkCamStore,
-  trkCardId,trkDetProps,trkEvent,trkGone,trkLoading,trkMapCams,trkMapsEnsure,trkMapsHtml,trkMapsOf,trkMapStore,
-  trkMapText,trkMapToggle,trkRecog,trkRows,trkSourcesHtml,trkSrcLoad,trkSrcSet,trkSrcToggle,unitAbsentMeta,unitAct,
-  unitActConfirm,unitActDesc,unitActForm,unitActFormHtml,unitActionsHtml,unitActRun,unitActStart,unitActWho,
-  unitFieldAbsentOff,unitProps,volAdd,volFormatEnd,volFormatting,xpropsEnsure,xpropsServer,xpropsVals};
+  discQKey,discReset,discRow,discSt,discSync,discText,discTok,draftKidMeta,draftKidSet,draftKidSnaps,draftRowSet,
+  draftSnapKid,draftSrvSet,folderAdd,folderChange,folderClear,folderRelocate,folderSetItems,FORM_ALL_KEY,
+  FORM_BACK_WHY,formAllByKind,formAllCtxItem,formAllSave,formAllSet,handScreenFields,hasAllForm,hasBaseForm,
+  HW_EVENT_OLD,hwAddFound,hwAddQ,hwAddQSet,hwAddRow,hwAddUnits,hwApplyArchive,hwApplyDevice,hwApplyDomain,
+  hwApplyFolder,hwApplyServer,hwApplyVolume,hwCachedIds,hwDone,hwEnsure,hwEventDevice,hwEventKind,hwFill,hwFolderIds,
+  hwFresh,hwFull,hwFullAll,hwFullBusy,hwLoad,hwPending,hwPut,hwRead,hwReadAt,hwReadAtSet,hwReload,hwReloadSoon,
+  hwReloadT,hwRemoveDevice,hwRemoveFolder,hwReparent,hwRowsDrop,hwRowsDropped,hwTotal,hwTouched,KEEP_ARCH,KEEP_NONE,
+  KEEP_ROW,KEEP_SERVER,KEPT_WAIT,keptNote,KIND_PROFILES,kindAct,kindActionsHtml,kindExtraProps,kindFieldAbsent,
+  kindFieldOff,kindFieldOffCalc,kindHasBase,kindNewerProps,nodeCreate,nodeExtraProps,nodeFieldOff,nodeNewerProps,
+  ownDraftRows,permText,pfa,pfw,pluginAddOpen,pluginDomainOk,pluginKindsUnder,pluginLoad,pluginPaint,pluginServersOf,
+  pluginTitle,pluginWizServer,problemKept,problemText,profHideApply,profHideCompute,profHideKey,profHidePass,
+  profHideRefresh,profHideSet,PROFILE_ABSENT,PROFILE_ABSENT_ANY,profileKnown,profileMissing,profileNewerProps,
+  profileProps,profileScreenProps,profileServerNewer,profileServerOlder,profileStatusProps,profileVer,profileVerCmp,
+  profKnownMap,schemaAddBtn,schemaAddOpen,schemaCreate,schemaDiff,schemaDiffX,schemaKindsUnder,schemaRootBtn,
+  schemaSearchText,schemaValidate,schemaWizardHtml,schemaWizKind,schemaWizName,schemaWizRepaint,screenCoverage,
+  sfEmpty,swd,swdSchema,treeHidQ,treeHidQUp,treeKeepIds,treeKeepQ,treeKeepSig,TRK_FACE,TRK_KIND,TRK_MAP,TRK_ST,
+  TRK_TIP,trkCacheFor,trkCamOfSrc,trkCamsEnsure,trkCamStore,trkCardId,trkDetProps,trkEvent,trkGone,trkLoading,
+  trkMapCams,trkMapsEnsure,trkMapsHtml,trkMapsOf,trkMapStore,trkMapText,trkMapToggle,trkRecog,trkRows,trkSourcesHtml,
+  trkSrcLoad,trkSrcSet,trkSrcToggle,unitAbsentMeta,unitAct,unitActConfirm,unitActDesc,unitActForm,unitActFormHtml,
+  unitActionsHtml,unitActRun,unitActStart,unitActWho,unitFieldAbsentOff,unitProps,volAdd,volFormatEnd,volFormatting,
+  xpropsEnsure,xpropsServer,xpropsVals};

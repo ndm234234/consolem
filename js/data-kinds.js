@@ -891,14 +891,17 @@ function hwApplySchema(u){
   if((was.p?.id||null)!==(u.parentId||null))hwReparent(n,u.parentId,u.domainId);
   const fresh=schemaNode(u);
   // Свойства — по одному: тронутое черновиком остаётся, остальное берётся с сервера, снимок «до» — серверный
-  const own=draftOwn(n.id),base=own?.snap||null,np=n.props||{},bp=base?.props||{},fp=fresh.props||{},props={},nb={};
+  const own=draftOwn(n.id),base=own?.snap||null,np=n.props||{},bp=base?.props||{},fp=fresh.props||{},props={},nb={},kids=draftKidSnaps(n.id),J=JSON.stringify;
   // Прототип 124: база тронутого свойства остаётся, значение с сервера — в cardBase.srv["props.<поле>"]
   new Set([...Object.keys(np),...Object.keys(fp),...Object.keys(bp)]).forEach(f=>{
     const touched=!!base&&JSON.stringify(np[f])!==JSON.stringify(bp[f]);
     if(touched){if(f in np)props[f]=np[f];if(f in bp)nb[f]=bp[f];draftSrvSet(own,"props."+f,bp[f],fp[f])}
+    else if(kids.some(s=>J(s.props?.[f])!==J(np[f]))){if(f in np)props[f]=np[f];if(f in bp)nb[f]=bp[f]}
     else{if(f in fp){props[f]=cardClone({v:fp[f]}).v;nb[f]=cardClone({v:fp[f]}).v}if(own?.srv)delete own.srv["props."+f]}
   });
   if(base)base.props=nb;
+  // Снимки «до» чужих черновиков (камеры, хранилища) получают значения сервера, правка вложенного объекта остаётся в узле
+  kids.forEach(s=>{s.props=cardClone(fp)});
   n.props=props;
   hwFresh(n,fresh,KEEP_SCHEMA);
   hwFolderIds({id:u.uid,folderIds:u.folders||[]});
@@ -915,7 +918,7 @@ async function hwStreamsGet(id){
 function hasStreams(kind){return(KINDS.get(kind)?.children||[]).some(k=>handScreen(k)==="stream")}
 function hwSetStreams(id,list){
   const n=find(id)?.n;if(!n)return;
-  const base=draftOwn(id)?.snap||null;
+  const base=draftOwn(id)?.snap||null,kidEd=draftKidSet(draftKidSnaps(id),n,"streams",list.length?list:undefined);
   const touched=!!base&&JSON.stringify(n.streams)!==JSON.stringify(base.streams);
   if(touched){
     // Черновик потоков: тронутый поток остаётся как в черновике, нетронутый — как на сервере; поток, который добавили
@@ -930,7 +933,7 @@ function hwSetStreams(id,list){
     n.streams=live;
   }
   if(base){if(list.length)base.streams=cardClone({v:list}).v;else delete base.streams}
-  if(touched)return;
+  if(touched||kidEd)return;
   if(list.length)n.streams=list;else delete n.streams;
 }
 function hwStreamsRead(id){
@@ -952,7 +955,7 @@ function unitFullApply(u){
   if(u.kind==="det"&&u._schemaOwn)detSchemaGot.set(u.uid,{ver:u.version,s:u._schemaOwn});
   if(isSchemaNode(n)){hwApplySchema(u);if(u._schemaOwn)n._schemaOwn=u._schemaOwn}
   else{const r=unitRec(u);if(u._streams)r.streams=u._streams;else if(n.streams)r.streams=n.streams;hwApplyDevice(r)}
-  delete n._row;hwVer.set(u.uid,u.version);
+  delete n._row;draftKidMeta(n);hwVer.set(u.uid,u.version);
   return n;
 }
 // Перечень объектов по отбору — страницами, до конца
@@ -1406,10 +1409,10 @@ onReg({cardRegister,kindsRescreen,partNoteToggle,schemaName,schemaPluginOpen,sfI
 import {app,DET_SRV_KINDS,FIELD_LABELS,i18n,layoutsApply,LB,locName,lu,onEv,onReg,open,SEARCH_FIELDS,
   SEARCH_FIELDS_BASE,searchMatchCache,sel,SRV_SVC_TYPES,treeMatchCache,TYPE_FILTERS,TYPE_FILTERS_BASE,uiLang,WIZ,
   WIZ_KIND_TEXT} from "./boot.js";
-import {actd,discoverHtml,draftSrvSet,hwApplyArchive,hwApplyDevice,hwApplyDomain,hwApplyFolder,hwApplyServer,
-  hwApplyVolume,hwFolderIds,hwFresh,hwFull,hwReparent,KIND_PROFILES,kindActionsHtml,nodeCreate,pfw,problemText,
-  profHideRefresh,swd,swdSchema,TRK_KIND,trkSourcesHtml,unitAbsentMeta,unitActionsHtml,unitProps,
-  xpropsVals} from "./schema-forms.js";
+import {actd,discoverHtml,draftKidMeta,draftKidSet,draftKidSnaps,draftSrvSet,hwApplyArchive,hwApplyDevice,
+  hwApplyDomain,hwApplyFolder,hwApplyServer,hwApplyVolume,hwFolderIds,hwFresh,hwFull,hwReparent,KIND_PROFILES,
+  kindActionsHtml,nodeCreate,pfw,problemText,profHideRefresh,swd,swdSchema,TRK_KIND,trkSourcesHtml,unitAbsentMeta,
+  unitActionsHtml,unitProps,xpropsVals} from "./schema-forms.js";
 import {SUI_PROTO} from "./subsystem-pages.js";
 import {arch,CAPS_SECTIONSSet,clockText,nodeDomainId,refArchKindsSet,ruleThenAt,SERVER_GPU,
   sysOptsApply} from "./system-model.js";

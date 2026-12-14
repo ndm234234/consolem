@@ -494,7 +494,7 @@ async function dwSubsEnsure(id){
   dwBusy.add(id);
   try{
     const list=await unitsAll({parentId:id,implements:"vms.subdetector/1"});
-    list.forEach(u=>{const f=find(u.uid);if(f){hwApplySchema(u);delete f.n._row}else hwAddUnits([u])});
+    list.forEach(u=>{const f=find(u.uid);if(f){hwApplySchema(u);delete f.n._row;draftKidMeta(f.n)}else hwAddUnits([u])});
     if(!dwSubUnits(d).length)d._more=false;
   }catch(e){}
   dwLoaded.add(id);dwBusy.delete(id);
@@ -2242,8 +2242,8 @@ import {app,DET_SRV_KINDS,detSrvObj,domainFilterSet,group,i18n,ic,locName,lu,onE
 import {API,can,cardFns,DET_AK_CLASH,DET_KIND_CODE,domains,handCam,handOf,hwApplySchema,hwVer,kindCan,kindHasProp,
   KINDS,kindToCreate,LIM,nodeKind,opItems,opTarget,profileKinds,propLabel,servers,sfFieldHtml,sfText,
   unitsAll} from "./data-kinds.js";
-import {hwAddRow,hwAddUnits,hwEnsure,hwFullAll,KIND_PROFILES,kindFieldOff,nodeFieldOff,pfa,problemText,profHideSet,
-  profileVer,profileVerCmp,treeHidQUp} from "./schema-forms.js";
+import {draftKidMeta,hwAddRow,hwAddUnits,hwEnsure,hwFullAll,KIND_PROFILES,kindFieldOff,nodeFieldOff,pfa,problemText,
+  profHideSet,profileVer,profileVerCmp,treeHidQUp} from "./schema-forms.js";
 import {detServerId,DEVICE_DOMAIN,nodeDomainId,scopedDomains,treeFoldersOf} from "./system-model.js";
 import {cam,domainOf,find,kids,srv,walkAll} from "./automation-server.js";
 import {cardApply,cardDiff,cardDraft,cardFootRefresh,cardRestore} from "./drafts.js";
