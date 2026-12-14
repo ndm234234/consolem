@@ -182,9 +182,8 @@ UiCheck(async ({ ok, until, sleep }) => {
     await goPlan("Сбросить (");
     const after = await Promise.all([NEURAL, ...R].map(props));
     ok(after.slice(1).every((p) => p.classes === undefined || p.classes === null || same(p.classes, ["person"]) === false), "у получателей классы сброшены: " + JSON.stringify(after.slice(1).map((p) => p.classes)));
-    ok(after[1].sensitivity === was.sensitivity || after[1].sensitivity === 70, "чувствительность не меняется при сбросе (сохранена)");
+    ok(after.every((p, i) => p.sensitivity === before[i].sensitivity), "чувствительность у всех трёх прежняя: " + after.map((p) => p.sensitivity).join(", "));
     await undo(async () => (await Promise.all([NEURAL, ...R].map(props))).every((p, i) => same(p, before[i])), "сброс с такими же");
-    ok(true, "три объекта вернулись к прежним значениям");
   });
 
   // ── C16: применить к другим ──
@@ -258,11 +257,85 @@ UiCheck(async ({ ok, until, sleep }) => {
     const sbBefore = await props(sb), hgBefore = await props(hg);
     await goPlan("Применить (");
     const sbAfter = await props(sb), hgAfter = await props(hg);
+    const skips = reportRows().filter((x) => x.o.state === "skip");
+    ok(skips.some((x) => x.o.n.id === hg && /нейросеть/i.test(x.o.msg) && /декодер/i.test(x.o.msg)), "отчёт называет пропущенное у «Ангара» с причиной: " + skips.map((x) => x.o.msg).join(" || "));
+    ok(bq.fail === 0 && bq.ok === 2, "пропуск — не отказ: применено 2, не удалось 0");
     ok(sbAfter.neuralNet?.file === MODELS + "person_v3.ann" && sbAfter.neuralNet?.processor === "gpu" && sbAfter.decoder === "gpu", "«Цех»: файл, процессор и декодер перенесены: " + JSON.stringify([sbAfter.neuralNet, sbAfter.decoder]));
     ok(sbAfter.sensitivity === 33, "«Цех»: чувствительность (группа «Условия») перенесена");
     ok(!hgAfter.neuralNet?.file && hgAfter.decoder !== "gpu", "«Ангар»: нейросеть и декодер не перенесены (на сервере нет GPU): " + JSON.stringify([hgAfter.neuralNet, hgAfter.decoder]));
     ok(hgAfter.sensitivity === 33, "«Ангар»: остальное (чувствительность) перенесено");
     await undo(async () => same(await props(sb), sbBefore) && same(await props(hg), hgBefore), "перенос");
+  });
+
+  // ── C16: план и сервер говорят одно; черновик получателя и чужая правка (ревью прототипа 157) ──
+  await section("C16, ревью", async () => {
+    const [sb] = R, src0 = await props(NEURAL);
+    // Окно рисуется заново после каждой галочки: строку ищем каждый раз
+    const only = (f) => { for (let i = 0; i < modal().querySelectorAll(".cp-group input").length; i++) { const b = modal().querySelectorAll(".cp-group input")[i]; if (b.checked !== f(text(b.closest(".cp-group")))) b.click(); } };
+    const pickOne = async (re) => { [...modal().querySelectorAll(".cp-pick")].find((x) => re.test(x.textContent)).querySelector("input").click(); await until(() => /Выбрано: 1/.test(text(modal().querySelector(".dac-cnt")))); };
+    // Ключ, которого у источника нет, у получателя уходит: сервер сливает объекты
+    await patch(NEURAL, { neuralNet: { file: null, processor: "cpu" }, decoder: null, scanWindow: { width: 960, height: 540 } });
+    await patch(sb, { neuralNet: { file: MODELS + "person_v3.ann", processor: "gpu" }, scanWindow: { width: 800, height: 600, stepWidth: 100 } });
+    await sleep(400);
+    const src = await props(NEURAL), was = await props(sb);
+    // Неприменённый черновик получателя: порог поменяли в окне и ушли
+    await open(sb);
+    const rf = secOf("neuralFilter") || main(), sw = secOf("scanWindow");
+    ok(!!sw && !!rf, "у получателя есть сканирующее окно");
+    const st = main().querySelector('[data-dfx-sw="scanWindow.stepHeight"]');
+    st.value = "77"; st.dispatchEvent(new Event("input", { bubbles: true }));
+    ok(dfxDirty(detNodeOf(sb)), "у получателя есть неприменённая правка");
+    await open(NEURAL);
+    await viaMenu("Применить к другим");
+    ok(await until(() => modal().querySelectorAll(".cp-pick").length >= 2), "список получателей прочитан");
+    only((t) => /Нейросеть и процессор|Зоны и размеры/.test(t));
+    await pickOne(/Сброс: цех/);
+    btnIn(modal(), "Показать план").click();
+    ok(await until(() => btnIn(modal(), "Применить (")), "план открылся");
+    const plan = planRows();
+    ok(plan.some((x) => /Сканирующее окно/.test(x)), "в плане есть сканирующее окно: " + plan.join(" / "));
+    await goPlan("Применить (");
+    const now = await props(sb);
+    ok(now.scanWindow.width === 960 && !now.scanWindow.stepWidth, "лишний шаг получателя убран, как в плане: " + JSON.stringify(now.scanWindow));
+    ok(!now.neuralNet?.file, "свой файл получателя убран: у источника стандартная нейросеть: " + JSON.stringify(now.neuralNet));
+    ok(same(now.zone, src.zone), "зона получателя — как у источника");
+    ok(dfxCur(detNodeOf(sb)).scanWindow?.stepHeight === 77, "неприменённая правка получателя осталась в черновике: " + JSON.stringify(dfxCur(detNodeOf(sb)).scanWindow));
+    ok(dfxCur(detNodeOf(sb)).scanWindow?.width === 960, "остальные ключи черновика взяли новые значения сервера");
+    await undo(async () => same(await props(sb), was), "перенос объектов");
+    dfxDrop(sb);
+    // Правка, которая пришла после плана: сервер отклоняет операцию, а не затирает её
+    await open(NEURAL);
+    await viaMenu("Применить к другим");
+    ok(await until(() => modal().querySelectorAll(".cp-pick").length >= 2), "список получателей прочитан ещё раз");
+    only((t) => /Условия и пороги/.test(t));
+    await patch(NEURAL, { sensitivity: 34 });
+    await pickOne(/Сброс: цех/);
+    btnIn(modal(), "Показать план").click();
+    ok(await until(() => btnIn(modal(), "Применить (")), "второй план открылся");
+    await patch(sb, { sensitivity: 91 });
+    await sleep(400);
+    await goPlan("Применить (");
+    ok((await props(sb)).sensitivity === 91, "чужая правка после плана не затёрта: " + (await props(sb)).sensitivity);
+    ok(bq.fail > 0, "отчёт называет отказ");
+    closeBulkModal();
+    await patch(NEURAL, { scanWindow: null, decoder: src0.decoder, neuralNet: src0.neuralNet, sensitivity: src0.sensitivity });
+    await sleep(300);
+  });
+
+  // ── Черновик объекта: чужая правка другого ключа остаётся ──
+  await section("черновик по ключам", async () => {
+    const face = (await detOf("faceVA"))[0].uid, was = (await props(face)).liveness;
+    await patch(face, { liveness: { algorithm: "photo1", threshold: 30 } });
+    await sleep(300);
+    await open(face);
+    dfxSet(face, "liveness.threshold", 55);
+    await patch(face, { liveness: { algorithm: "photo2" } });
+    ok(await until(() => dfxCur(detNodeOf(face)).liveness?.algorithm === "photo2"), "алгоритм в черновике — новый с сервера");
+    const p = dfxPatch(detNodeOf(face)).liveness;
+    ok(same(p, { threshold: 55 }), "в правке только порог: " + JSON.stringify(p));
+    dfxDrop(face);
+    await patch(face, { liveness: was === undefined ? null : { algorithm: null, threshold: null, ...was } });
+    await sleep(200);
   });
 
   // ── C18: лица, номера, страны, фильтр повторов ──
@@ -426,7 +499,7 @@ UiCheck(async ({ ok, until, sleep }) => {
     const rows = await applyWin(meta);
     ok(rows.some((r) => /Режим/.test(r)), "строка плана «Режим»: " + rows.join(" / "));
     ok((await props(meta)).processor === other.value, "на сервере processor = " + other.value);
-    ok(!secOf("processor") || true, "раздел остаётся");
+    ok(!!secOf("processor"), "раздел остаётся");
   });
 
   // ── F144: вкладка «Автоматизация» только у детектора с событиями ──

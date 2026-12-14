@@ -870,7 +870,7 @@ function dwPrevHtml(d){
   if(pv==="live"){
     const gate=djGateHtml(d.id),last=gate?[]:djFeed(d.id);
     return`<div class="dw-prev-h">${tabs}<span class="sub">${i18n("Сработки детектора по журналу сервера за последний час. Новые сработки появляются слева.")}</span></div>
-      <div data-dw-strip="${last.length}">${gate||(last.length?djStripHtml(last,DJ_FEED):`<p class="sub">${i18n("За последний час детектор не сработал.")}</p>`)}</div>
+      <div data-dw-strip="${last.length}">${gate||(last.length?djStripHtml(last,DJ_FEED):`<p class="sub">${i18n("За последний час детектор не сработал.")}</p>`)}</div>${gate?"":djNoteHtml(d.id)}
       ${dwChanged(d)?`<div class="nt dw-nt">${i18n("Лента показывает применённые настройки. Детектор начнёт работать с новыми настройками после «Применить».")}</div>`:""}`;
   }
   const gate=djGateHtml(d.id);
@@ -878,7 +878,7 @@ function dwPrevHtml(d){
   if(gate)return`<div class="dw-prev-h">${tabs}</div>${gate}`;
   return`<div class="dw-prev-h">${tabs}<span class="dw-seg">${[5,10,15,30,60].map(v=>`<button type="button" class="${dw.per===v?"on":""}" ${onEv("click",["dwPer",v])}>${v} ${i18n("мин")}</button>`).join("")}</span></div>
     <div data-dw-cmp>${dwCmpHtml(d,C)}</div>
-    <div data-dw-cstrip="${C.strip.length}">${dwCmpStripHtml(d,C)}</div>`;
+    <div data-dw-cstrip="${C.strip.length}">${dwCmpStripHtml(d,C)}</div>${djNoteHtml(d.id)}`;
 }
 // «Сработки до и после новых настроек». Верхний ряд — сработки прежних настроек за период до «Применить»: эталон, он не
 // меняется. Нижний ряд заполняется сработками новых настроек с момента «Применить». Одна пара терминов во всей вкладке:
@@ -1257,11 +1257,16 @@ function dwApply(id){
   // js/queue.js): операция не прошла — правило не меняется (ревью прототипа 153: правило уходило до операции)
   ro.forEach(o=>o.late=true);
   // Момент «Применить» — начало секунды конца операции на сервере: записи журнала идут с точностью до секунды и по часам сервера,
-  // сработка той же секунды должна попасть в «после». Сервер времени не назвал — начало секунды часов консоли
-  let fin=Math.floor(Date.now()/1000)*1000;
+  // сработка той же секунды должна попасть в «после». Ответ на POST времени конца не знает: его даёт GET /operations/{id}, когда
+  // операция кончилась. До ответа — начало секунды часов консоли
+  const sec=t=>Math.floor(t/1000)*1000;
+  const apAt=()=>{
+    const a=dw.ap[id]={T:T0,prev,ms:sec(Date.now())},op=bq?.api;
+    if(op&&op!=="pending"&&can("getOperation"))API.get(`/operations/${op}`).then(o=>{const t=Date.parse(o?.finishedAt);if(Number.isFinite(t)&&dw.ap[id]===a){a.ms=sec(t);djPaint(id)}}).catch(()=>{});
+  };
   const k=rows.length+ro.length;
-  apiQueue([{label:`«${locName(n)}»: ${k} ${plural(k,"изменение|изменения|изменений")}`,ops:[...ops,...ro]}],`«${locName(n)}»`,{undo:true,afterOk:()=>{dw.ap[id]={T:T0,prev,ms:fin};dfxDrop(id);metaDrop(id)}},
-    bump=>API.post("/operations",{idempotencyKey:opKey(),items:st.items,expectedVersions:{...Object.fromEntries(targets.map(x=>[x,hwVer.get(x)])),...bump}}).then(r=>{const t=Date.parse(r?.finishedAt);if(Number.isFinite(t))fin=Math.floor(t/1000)*1000;return r}),ops);
+  apiQueue([{label:`«${locName(n)}»: ${k} ${plural(k,"изменение|изменения|изменений")}`,ops:[...ops,...ro]}],`«${locName(n)}»`,{undo:true,afterOk:()=>{apAt();dfxDrop(id);metaDrop(id)}},
+    bump=>API.post("/operations",{idempotencyKey:opKey(),items:st.items,expectedVersions:{...Object.fromEntries(targets.map(x=>[x,hwVer.get(x)])),...bump}}),ops);
   if(bq&&bq!==q0){dw.sent[id]={q:bq,draft,base:prev,made:st.made};
     // «Отменить» откатывает операцию детектора; правило возвращает свой обратный запрос
     if(ro.length)bq.afterUndo=()=>{if(ro[0].state==="ok")ro[0].undo?.()}}
@@ -2239,7 +2244,7 @@ import {pageLast,pageNo,pagerHtml,pageSize,pgAvg,plural} from "./pager.js";
 import {listCard,listQ,listSearchHtml} from "./tables.js";
 import {detKindText,detNodeOf,detOption,fl} from "./folders.js";
 import {dfxBlock,dfxDiffRows,dfxDrop,dfxPatch} from "./det-fields.js";
-import {DJ_FEED,djClock,djCmp,djFeed,djGateHtml,djIn,djState,djStripHtml} from "./det-journal.js";
+import {DJ_FEED,djClock,djCmp,djFeed,djGateHtml,djIn,djNoteHtml,djPaint,djState,djStripHtml} from "./det-journal.js";
 import {dc,DC_V,dcPeek,dcVirtBase,dcVirtModel,dcVirtRoot,dcVirtSoon} from "./detector-wizard.js";
 import {camStreams,expTimeText} from "./video.js";
 import {licGoAll,licPageOn} from "./server-props.js";

@@ -40,7 +40,15 @@ function dfxSavedOf(d){const m={};DFX_PROPS.forEach(f=>{m[f]=d[f]===null?undefin
 function dfxCur(d){
   const e=DFX[d.id];if(!e)return dfxSavedOf(d);
   const s=dfxSavedOf(d);
-  DFX_PROPS.forEach(f=>{if(dfxEq(e.cur[f],e.base[f]))e.cur[f]=s[f]});
+  DFX_PROPS.forEach(f=>{
+    const c=e.cur[f],b=e.base[f],v=s[f];
+    if(dfxEq(c,b)){e.cur[f]=v;return}
+    // Объект: ключ, который пользователь не трогал, тоже берёт значение сервера — чужая правка другого ключа остаётся
+    if(dfxObj(c)&&dfxObj(b)&&dfxObj(v))new Set([...Object.keys(b),...Object.keys(v)]).forEach(k=>{
+      if(!dfxEq(c[k],b[k]))return;
+      if(v[k]===undefined)delete c[k];else c[k]=dfxCopy(v[k]);
+    });
+  });
   e.base=s;return e.cur;
 }
 function dfxEdit(d){if(!DFX[d.id])DFX[d.id]={cur:dfxSavedOf(d),base:dfxSavedOf(d)};else dfxCur(d);return DFX[d.id].cur}
@@ -148,7 +156,7 @@ function dfxCListHtml(d){
   const first=DFX_ORD.set;
   const all=dfxCountries(),codes=[...new Set([...sel,...first])].filter(c=>!all.some(x=>x[0]===c)).map(c=>[c,`${c} — ${i18n("код вне списка ISO")}`]);
   const rows=[...codes,...all].filter(([c,n])=>!q||normText(n).includes(q)||c.toLowerCase().includes(q)).sort((a,b)=>(first.has(b[0])?1:0)-(first.has(a[0])?1:0)||a[1].localeCompare(b[1],"ru"));
-  return rows.map(([c,n])=>`<label class="dfx-c"><input type="checkbox" ${sel.has(c)?"checked":""} ${onEv("change",["dfxCountry",id,c,onEv.checked])}><span>${hlText(n,q)}</span><small>${c}</small></label>`).join("")
+  return rows.map(([c,n])=>`<label class="dfx-c"><input type="checkbox" ${sel.has(c)?"checked":""} ${onEv("change",["dfxCountry",id,c,onEv.checked])}><span>${hlText(n,q)}</span><small>${escHtml(c)}</small></label>`).join("")
     ||`<p class="sub">${i18n("Ничего не найдено")}</p>`;
 }
 function dfxCountriesHtml(d){
@@ -205,20 +213,23 @@ function dfxWinErr(sw){
   if(sw.stepHeight>sw.height)e.stepHeight="Шаг по высоте не больше высоты окна.";
   return e;
 }
+// Пределы размера и шага — из схемы объекта; схема молчит — пределы профиля vms.detector/1
+const dfxLim=(d,path)=>{const p=dfxSub(d,path);return[p?.minimum??1,p?.maximum??10000]};
 function dfxScanHtml(d){
   if(!dfxProp(d,"scanWindow"))return"";
-  const id=`${d.id}`,sw=dfxCur(d).scanWindow,on=!!sw,fr=dfxFrame(d),max=dfxSub(d,"scanWindow.width")?.maximum;
+  const id=`${d.id}`,sw=dfxCur(d).scanWindow,on=!!sw,fr=dfxFrame(d);
   let body=dfxSwHtml(id,"scanWindow","Смотреть кадр по частям",on,"Сервер разбирает кадр окнами этого размера. Так нейросеть находит мелкие и дальние объекты. Чем больше окон, тем выше нагрузка на сервер.",false,"dfxScanOn");
-  if(on)body+=dfxScanBody(d,sw,fr,max);
+  if(on)body+=dfxScanBody(d,sw,fr);
   return dwSec("Сканирующее окно",body,"",` data-dfx-sec="scanWindow"`);
 }
-function dfxScanIn(id,path,v,ph,err,label){
-  return`<label class="dfx-wl"><span>${i18n(label)}</span><span class="dw-in"><input type="number" min="1" max="10000" step="1" value="${v??""}" placeholder="${ph??""}" aria-label="${i18n(label)}"${err?` aria-invalid="true" class="dfx-bad"`:""} data-dfx-sw="${path}" ${onEv("input",["dfxWin",id,path,onEv.value])}><span>${i18n("пикс.")}</span></span>${err?`<small class="dfx-err" role="alert">${i18n(err)}</small>`:""}</label>`;
+function dfxScanIn(d,path,v,ph,err,label){
+  const id=`${d.id}`,[mn,mx]=dfxLim(d,path);
+  return`<label class="dfx-wl"><span>${i18n(label)}</span><span class="dw-in"><input type="number" min="${mn}" max="${mx}" step="1" value="${v??""}" placeholder="${ph??""}" aria-label="${i18n(label)}"${err?` aria-invalid="true" class="dfx-bad"`:""} data-dfx-sw="${path}" ${onEv("input",["dfxWin",id,path,onEv.value])}><span>${i18n("пикс.")}</span></span>${err?`<small class="dfx-err" role="alert">${i18n(err)}</small>`:""}</label>`;
 }
-function dfxScanBody(d,sw,fr,max){
+function dfxScanBody(d,sw,fr){
   const id=`${d.id}`,er=dfxWinErr(sw);
-  const size=`<div class="dfx-wp" data-dfx="scanWindow.size"><b>${i18n("Размер окна")}</b>${dfxScanIn(id,"scanWindow.width",sw.width,"",null,"Ширина")}${dfxScanIn(id,"scanWindow.height",sw.height,"",null,"Высота")}</div>`;
-  const step=`<div class="dfx-wp" data-dfx="scanWindow.step"><b>${i18n("Шаг окна")}</b>${dfxScanIn(id,"scanWindow.stepWidth",sw.stepWidth,sw.width,er.stepWidth,"По ширине")}${dfxScanIn(id,"scanWindow.stepHeight",sw.stepHeight,sw.height,er.stepHeight,"По высоте")}</div>
+  const size=`<div class="dfx-wp" data-dfx="scanWindow.size"><b>${i18n("Размер окна")}</b>${dfxScanIn(d,"scanWindow.width",sw.width,"",null,"Ширина")}${dfxScanIn(d,"scanWindow.height",sw.height,"",null,"Высота")}</div>`;
+  const step=`<div class="dfx-wp" data-dfx="scanWindow.step"><b>${i18n("Шаг окна")}</b>${dfxScanIn(d,"scanWindow.stepWidth",sw.stepWidth,sw.width,er.stepWidth,"По ширине")}${dfxScanIn(d,"scanWindow.stepHeight",sw.stepHeight,sw.height,er.stepHeight,"По высоте")}</div>
     ${dwHelp("Шаг не больше окна. Пустой шаг равен окну: окна лежат рядом без перекрытия.")}`;
   return size+step+`<div data-dfx-wc>${dfxWinCountHtml(d,sw,fr)}</div>`;
 }
@@ -232,7 +243,7 @@ function dfxWin(id,path,v){
   const d=detNodeOf(id);if(!d)return;
   const k=path.split(".")[1],n=Math.round(+v);
   if(v===""){if(k==="stepWidth"||k==="stepHeight"){dfxPut(id,path,undefined);dfxWinPaint(d)}return}
-  if(!Number.isFinite(n)||n<1||n>10000)return;
+  const[mn,mx]=dfxLim(d,path);if(!Number.isFinite(n)||n<mn||n>mx)return;
   dfxPut(id,path,n);dfxWinPaint(d);
 }
 function dfxWinPaint(d){
@@ -317,7 +328,7 @@ function dfxProcOpts(d,blk,e){
 }
 function dfxProcHtml(d,blk,e){
   const cur=dfxVal(d,`${blk}.processor`),o=dfxProcOpts(d,blk,e);
-  return`<div class="dw-f" data-dfx="${blk}.processor"><label>${i18n("Процессор")}</label><select ${onEv("change",["dfxSel",`${d.id}`,`${blk}.processor`,onEv.value])}>${o.map(([v,t,has])=>`<option value="${v}"${v===cur?" selected":""}${has?"":" disabled"}>${t}${has?"":` — ${escHtml(i18n("нет на сервере"))}`}</option>`).join("")}</select>
+  return`<div class="dw-f" data-dfx="${blk}.processor"><label>${i18n("Процессор")}</label><select ${onEv("change",["dfxSel",`${d.id}`,`${blk}.processor`,onEv.value])}>${o.map(([v,t,has])=>`<option value="${escHtml(v)}"${v===cur?" selected":""}${has?"":" disabled"}>${escHtml(t)}${has?"":` — ${escHtml(i18n("нет на сервере"))}`}</option>`).join("")}</select>
     ${dwHelp("Процессор выполняет нейросеть. Список берёт сервер детектора. На GPU NVIDIA детектор запускается несколько минут после «Применить».")}</div>`;
 }
 // Причина, по которой «Применить» не пустит: поле, её текст и кнопка исправления
@@ -342,7 +353,7 @@ function dfxNnProblems(d){
 }
 function dfxProblem(d){const p=dfxNnProblems(d)[0];return p?{t:p.raw?p.t:i18n(p.t)}:null}
 function dfxErrHtml(d,blk){
-  return dfxNnProblems(d).filter(p=>p.blk===blk).map(p=>`<div class="nt err nn-err" role="alert" data-dfx-err>${escHtml(p.raw?p.t:i18n(p.t))}${p.fix?` <button type="button" class="lk" ${onEv("click",["dfxSet",`${d.id}`,p.path,p.fix])}>${i18n("Выбрать")} ${DFX_LAB.processor[p.fix]||p.fix}</button>`:""}</div>`).join("");
+  return dfxNnProblems(d).filter(p=>p.blk===blk).map(p=>`<div class="nt err nn-err" role="alert" data-dfx-err>${escHtml(p.raw?p.t:i18n(p.t))}${p.fix?` <button type="button" class="lk" ${onEv("click",["dfxSet",`${d.id}`,p.path,p.fix])}>${i18n("Выбрать")} ${escHtml(DFX_LAB.processor[p.fix]||p.fix)}</button>`:""}</div>`).join("");
 }
 function dfxModelCardHtml(d,blk,e){
   const p=dfxCur(d)[blk]||{};
@@ -351,7 +362,7 @@ function dfxModelCardHtml(d,blk,e){
   const cls=(m.classes||[]).map(c=>i18n(DFX_CLS[c]||c)).join(", ");
   const dir=dfxDir(m.path);
   return`<div class="nn-card" data-dfx-card><div class="nn-card-h">${lu("file-text",14)}<b>${escHtml(m.name||dfxBase(m.path))}</b><span class="sub">${escHtml(dir)}</span></div>
-    <dl class="nn-dl">${cls?`<dt>${i18n("Объекты")}</dt><dd>${escHtml(cls)}</dd>`:""}${m.processors?`<dt>${i18n("Процессор")}</dt><dd>${m.processors.map(x=>DFX_LAB.processor[x]||x).join(", ")}</dd>`:""}${m.input?`<dt>${i18n("Вход нейросети")}</dt><dd>${escHtml(String(m.input).replace("x"," × "))}</dd>`:""}${m.size?`<dt>${i18n("Файл")}</dt><dd>${dfxMB(m.size)} ${i18n("МБ")}${m.modifiedAt?` · ${escHtml(new Date(m.modifiedAt).toLocaleDateString("ru-RU"))}`:""}</dd>`:""}</dl></div>`;
+    <dl class="nn-dl">${cls?`<dt>${i18n("Объекты")}</dt><dd>${escHtml(cls)}</dd>`:""}${m.processors?`<dt>${i18n("Процессор")}</dt><dd>${escHtml(m.processors.map(x=>DFX_LAB.processor[x]||x).join(", "))}</dd>`:""}${m.input?`<dt>${i18n("Вход нейросети")}</dt><dd>${escHtml(String(m.input).replace("x"," × "))}</dd>`:""}${m.size?`<dt>${i18n("Файл")}</dt><dd>${dfxMB(m.size)} ${i18n("МБ")}${m.modifiedAt?` · ${escHtml(new Date(m.modifiedAt).toLocaleDateString("ru-RU"))}`:""}</dd>`:""}</dl></div>`;
 }
 function dfxStdHtml(d){
   const s=dfxSub(d,"neuralNet.standard");if(!s)return"";
@@ -371,7 +382,7 @@ function dfxFileHtml(d,blk,e){
   const opts=(blk==="neuralNet"?`<option value="std"${cur==="std"?" selected":""}>${i18n("Стандартная нейросеть (подбирает сервер)")}</option>`:`<option value=""${cur?"":" selected"}>${i18n("Выбрать файл…")}</option>`)
     +(items.length?`<optgroup label="${escHtml(dir?`${i18n("Файлы в папке")} ${dir}`:i18n("Файлы на сервере"))}">${items.map(m=>`<option value="${escHtml(m.path)}"${cur===m.path?" selected":""}>${escHtml(m.name)}${m.classes?` — ${escHtml(m.classes.map(c=>i18n(DFX_CLS[c]||c)).join(", "))}`:""}</option>`).join("")}</optgroup>`:"")
     +`<option value="@path"${cur==="@path"?" selected":""}>${i18n("Указать путь вручную…")}</option>`;
-  const st2=e.models.state==="load"?i18n("Загрузка…"):e.models.state==="err"?"":items.length?`${i18n("Сервер нашёл файлов")}: ${items.length}${dir?` ${i18n("в папке")} ${escHtml(dir)}`:""}.`:i18n("Сервер не нашёл файлов *.ann в папке моделей.");
+  const st2=e.models.state==="load"?i18n("Загрузка…"):e.models.state==="err"?"":items.length?`${i18n("Сервер нашёл файлов")}: ${items.length}${dir?` ${i18n("в папке")} ${escHtml(dir)}`:""}.`:i18n(!can("runUnitAction")?"Нет права читать список файлов на сервере.":!e.cmd?"Сервер не отдаёт список файлов.":"Сервер не нашёл файлов *.ann в папке моделей.");
   const man=manual?`<div class="nn-path"><input type="text" class="dw-txt nn-path-in" spellcheck="false" placeholder="${escHtml(dir||"/path")}/model.ann" value="${escHtml(st.path??p.file??"")}" aria-label="${i18n("Путь к файлу на сервере")}" ${onEv("input",["dfxPath",id,blk,onEv.value])}>
     <button type="button" class="btn s" data-dfx-check ${onEv("click",["dfxCheck",id,blk])}>${i18n("Проверить файл")}</button></div>`:"";
   const chk=p.file&&st.chk[p.file];
@@ -406,7 +417,8 @@ async function dfxCheck(id,blk){
   const st=dfxSt(id),done=r=>{st.chk[p]=r;gear()};
   if(!p)return done({bad:i18n("Ввести путь к файлу на сервере.")});
   if(!/\.ann$/i.test(p))return done({bad:i18n("Файл должен быть в формате *.ann. Выбрать файл *.ann.")});
-  if(!e.cmd)return done({bad:i18n("Сервер не умеет проверять файлы. Выбрать файл из списка.")});
+  if(!can("runUnitAction"))return done({bad:i18n("Нет права проверять файлы на сервере.")});
+  if(!dfxNnCmd(e.kind,"neural.checkModel"))return done({bad:i18n("Сервер не умеет проверять файлы. Выбрать файл из списка.")});
   try{const m=await unitAction(e.id,"neural.checkModel",{path:p});done({ok:true,model:m?.path?m:m?.result||m})}
   catch(x){
     const rs=x?.problem?.params?.reason;
@@ -541,9 +553,9 @@ export {DFX,DFX_CLS,DFX_DEF,DFX_FACE,DFX_ISO,DFX_L,DFX_LAB,DFX_NO_EVENTS,DFX_ORD
   dfxAk,dfxBase,dfxBlock,dfxBrowsed,dfxCheck,dfxCListHtml,dfxCName,dfxCopy,dfxCountries,dfxCountriesClear,
   dfxCountriesHtml,dfxCountry,dfxCountryMemo,dfxCountryQ,dfxCur,dfxCurFile,dfxDef,dfxDevName,dfxDiffRows,dfxDir,
   dfxDirty,dfxDrop,dfxEdit,dfxEnumOpts,dfxEq,dfxErrHtml,dfxFaceAttrHtml,dfxFileHtml,dfxFileOk,dfxFix,dfxFolder,
-  dfxFrame,dfxHasEvents,dfxHints,dfxLab,dfxLeafs,dfxLiveHtml,dfxLpr,dfxMB,dfxModelAt,dfxModelCardHtml,dfxModelsLoad,
-  dfxModelsRefresh,dfxNnCmd,dfxNnHtml,dfxNnProblems,dfxNum,dfxNumHtml,dfxObj,dfxPaint,dfxPatch,dfxPath,dfxPick,
-  dfxPlateAttrHtml,dfxProblem,dfxProcHtml,dfxProcOpts,dfxProcSecHtml,dfxProp,dfxPut,dfxRepaint,dfxRepeatHtml,DFXS,
-  dfxSavedOf,dfxScanBody,dfxScanHtml,dfxScanIn,dfxScanOn,dfxScanProblem,dfxSecsHtml,dfxSel,dfxSelHtml,dfxSet,
+  dfxFrame,dfxHasEvents,dfxHints,dfxLab,dfxLeafs,dfxLim,dfxLiveHtml,dfxLpr,dfxMB,dfxModelAt,dfxModelCardHtml,
+  dfxModelsLoad,dfxModelsRefresh,dfxNnCmd,dfxNnHtml,dfxNnProblems,dfxNum,dfxNumHtml,dfxObj,dfxPaint,dfxPatch,dfxPath,
+  dfxPick,dfxPlateAttrHtml,dfxProblem,dfxProcHtml,dfxProcOpts,dfxProcSecHtml,dfxProp,dfxPut,dfxRepaint,dfxRepeatHtml,
+  DFXS,dfxSavedOf,dfxScanBody,dfxScanHtml,dfxScanIn,dfxScanOn,dfxScanProblem,dfxSecsHtml,dfxSel,dfxSelHtml,dfxSet,
   dfxSrvLoad,dfxSrvOf,dfxSt,dfxStdHtml,dfxSub,dfxSw,dfxSwHtml,dfxText,dfxVal,dfxWin,dfxWinCount,dfxWinCountHtml,
   dfxWinErr,dfxWinPaint,dfxWinPreset};

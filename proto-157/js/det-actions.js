@@ -21,7 +21,9 @@ const DAC_GROUPS=[
 const DAC_ON=["cond","nn","faces","arch","stream","labels","alarm"];   // «Зоны и размеры на кадре» есть, но не отмечена (ответ владельца)
 const DAC_MODES=[["all","Всё"],["visual","Только зоны и размеры на кадре"],["config","Только остальные настройки"]];
 let dac=null;   // состояние открытого окна
-const DAC_SRV=new Map();   // uid сервера → {os, devs, name}
+const DAC_SRV=new Map();   // uid сервера → чтение {os, devs, name}; окно начинает с пустого
+const DAC_STEP=16;         // сколько получателей план читает сразу
+const DAC_ROWS=300;        // сколько строк списка получателей рисует окно: дальше — поиск и уточнения
 const dacEq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const dacTpl=(k,v)=>Object.entries(v).reduce((t,[a,b])=>t.split(`{${a}}`).join(b),i18n(k));
 const dacGroupsFor=src=>DAC_GROUPS.filter(g=>g[3](src));
@@ -83,10 +85,7 @@ async function dacUnit(id){return API.get(`/units/${id}`)}
 // Устройства сервера детектора (для процессора получателя): сервер читается один раз на окно
 async function dacDevices(n){
   const sv=srv(detServerId(dacCam(n),n));if(!sv)return null;
-  if(!DAC_SRV.has(sv.id)){
-    try{const u=await API.get(`/units/${sv.id}`);DAC_SRV.set(sv.id,{id:sv.id,os:u.properties?.os||"",devs:(u.properties?.computeDevices||[]).map(x=>({id:x.id,kind:x.kind})),name:locName(sv)})}
-    catch(e){DAC_SRV.set(sv.id,null)}
-  }
+  if(!DAC_SRV.has(sv.id))DAC_SRV.set(sv.id,API.get(`/units/${sv.id}`).then(u=>({id:sv.id,os:u.properties?.os||"",devs:(u.properties?.computeDevices||[]).map(x=>({id:x.id,kind:x.kind})),name:locName(sv),files:new Map()})).catch(()=>null));
   return DAC_SRV.get(sv.id);
 }
 // Что мешает открыть окно
@@ -105,14 +104,15 @@ function detCtx(n,act,edit){
   edit.push(tctxItem(tctxWhy(i18n("Применить к другим…"),cWhy),act("detCopyOpen",id),`<span class="tctx-ic">${lu("copy",14)}</span>`,!!cWhy));
 }
 // ── Получатели: детекторы домена окно каждый раз читает с сервера страницами, потом отбор по виду ──
-function dacMatchKind(a,b){return a.id!==b.id&&b.type==="det"&&DET_KIND_CODE[a.kind]===DET_KIND_CODE[b.kind]&&(a.analyticsKind||"")===(b.analyticsKind||"")&&!!a.builtin===!!b.builtin}
 const dacCam=n=>find(n.id)?.p;
-function dacCandidates(src,uids){
-  const dom=nodeDomainId(src),sc=dacCam(src),out=[];
+// models: uid камеры → модель из ответа сервера: в строке дерева её нет
+function dacCandidates(src,uids,models){
+  const mine=models.get(dacCam(src)?.id)||"",out=[];
   uids.forEach(id=>{
-    const n=find(id)?.n,x={d:n,cam:n&&dacCam(n)};
-    if(!x.cam||!dacMatchKind(src,n)||nodeDomainId(n)!==dom||blockedId(n.id)||!hwVer.has(n.id))return;
-    if(src.builtin&&(!sc||modelOf(x.cam)!==modelOf(sc)))return;
+    const n=find(id)?.n,cam=n&&dacCam(n);
+    if(!cam||blockedId(id)||!hwVer.has(id))return;
+    const x={d:n,cam,model:models.get(cam.id)||""};
+    if(src.builtin&&(!mine||x.model!==mine))return;
     out.push(x);
   });
   return out;
@@ -120,22 +120,25 @@ function dacCandidates(src,uids){
 async function dacLoadItems(s){
   s.load="load";dacRender();
   try{
-    const rows=[];let cursor=null;
-    do{const r=await API.get("/units",{implements:"vms.detector/1",cursor,limit:LIM.pageMax});rows.push(...r.items);cursor=r.nextCursor||null}while(cursor&&dac===s);
+    const rows=[],me=await dacUnit(s.id);let cursor=null;
+    do{const r=await API.get("/units",{implements:"vms.detector/1",domainId:me.domainId,cursor,limit:LIM.pageMax});rows.push(...r.items);cursor=r.nextCursor||null}while(cursor&&dac===s);
     if(dac!==s)return;
-    const me=await dacUnit(s.id),pk=u=>JSON.stringify(["detectorKind","analyticsKind"].map(k=>u.properties?.[k]??null).concat(!!u.properties?.builtin));
+    const pk=u=>JSON.stringify(["detectorKind","analyticsKind"].map(k=>u.properties?.[k]??null).concat(!!u.properties?.builtin));
     const same=rows.filter(r=>r.uid!==s.id&&r.domainId===me.domainId&&pk(r)===pk(me)),cams=[...new Set(same.map(r=>r.parentId).filter(Boolean))];
-    await hwEnsure(cams);same.forEach(hwAddRow);
-    await hwFullAll([...new Set([...cams,dacCam(s.src)?.id].filter(Boolean)),...same.map(r=>r.uid)]);
-    s.items=dacCandidates(s.src,same.map(r=>r.uid));s.load="ok";
+    // Камеры — пачками по uid: список берёт модель из ответа. Полные записи план читает только у выбранных
+    const models=new Map(),need=[...new Set([...cams,me.parentId].filter(Boolean))];
+    for(let i=0;i<need.length&&dac===s;i+=LIM.idsMax)(await API.get("/units",{ids:need.slice(i,i+LIM.idsMax).join(",")})).items.forEach(c=>models.set(c.uid,modelOf(c.properties||{})));
+    if(dac!==s)return;
+    await hwEnsure(cams);same.forEach(r=>{if(!find(r.uid))hwAddRow(r)});
+    s.items=dacCandidates(s.src,same.map(r=>r.uid),models);s.load="ok";
   }catch(e){s.load="err"}
   if(dac===s)dacRender();
 }
-const DAC_DIMS=[["srv","серверы",x=>serverNameOf(x.d)],["model","модели камер",x=>x.cam?modelOf(x.cam):""]];
+const DAC_DIMS=[["srv","серверы",x=>serverNameOf(x.d)],["model","модели камер",x=>x.model||""]];
 const dacWhere=x=>[x.cam?locName(x.cam):"",serverNameOf(x.d)].filter(Boolean).join(" · ");
 function dacLists(){
   const q=(dac.q||"").trim().toLowerCase(),f=dac.f;
-  const found=dac.items.filter(x=>!q||`${locName(x.d)} ${dacWhere(x)} ${x.cam?modelOf(x.cam):""}`.toLowerCase().includes(q));
+  const found=dac.items.filter(x=>!q||`${locName(x.d)} ${dacWhere(x)} ${x.model||""}`.toLowerCase().includes(q));
   return{found,list:found.filter(x=>facetHit(DAC_DIMS,x,f))};
 }
 // Выбор получателей: уточнения, поиск, список с галочками (Shift — ряд), счётчик выбранных
@@ -144,12 +147,13 @@ function dacPickerHtml(s){
   if(s.load==="err")return`<div class="nt err" role="alert">${i18n("Консоль не прочитала детекторы домена.")} <button type="button" class="btn s" ${onEv("click",["dacRetry"])}>${i18n("Повторить")}</button></div>`;
   const{found,list}=dacLists(),allOn=list.length>0&&list.every(x=>s.picked.has(x.d.id));
   const scope=scopeBlockHtml({cls:"cp-scope",attr:'data-cp-scroll="f"',dims:DAC_DIMS,items:found,f:s.f,setFn:"dacFacet",more:s.more,moreFn:"dacFacetMore",clearFn:"dacFacetClear",max:4,total:found.length,shown:list.length,of:s.items.length,q:s.q.trim()});
-  const rows=list.map(x=>`<label class="cp-row cp-pick" ${onEv("pointerdown",["dacRowDown",`${x.d.id}`,onEv.event])}><input type="checkbox" ${s.picked.has(x.d.id)?"checked":""} ${onEv("change",["dacPick",`${x.d.id}`,onEv.checked])}><span class="cp-name">${treeIconHtml(x.d)}${escHtml(locName(x.d))}</span><span class="sub cp-meta">${escHtml(dacWhere(x))}</span></label>`).join("")
+  const rows=list.slice(0,DAC_ROWS).map(x=>`<label class="cp-row cp-pick" ${onEv("pointerdown",["dacRowDown",`${x.d.id}`,onEv.event])}><input type="checkbox" ${s.picked.has(x.d.id)?"checked":""} ${onEv("change",["dacPick",`${x.d.id}`,onEv.checked])}><span class="cp-name">${treeIconHtml(x.d)}${escHtml(locName(x.d))}</span><span class="sub cp-meta">${escHtml(dacWhere(x))}</span></label>`).join("")
     ||`<div class="empty">${i18n(s.items.length?"Ничего не найдено":"Других детекторов этого вида нет")}</div>`;
   return`${scope}<div class="sq lan-sq cp-sq dac-q"><input value="${escHtml(s.q)}" placeholder="${i18n("Имя, камера, сервер…")}" ${onEv("input",["dacQ",onEv.el])}></div>
     <label class="cp-row cp-all"><input type="checkbox" ${allOn?"checked":""} ${list.length?"":"disabled"} ${onEv("change",["dacPickAll",onEv.checked])}> <b>${i18n("Выбрать всех")} (${list.length})</b></label>
-    <div class="cp-scroll" data-cp-scroll="l">${rows}</div><p class="sub dac-cnt">${i18n("Выбрано")}: <b>${s.picked.size}</b></p>`;
+    <div class="cp-scroll" data-cp-scroll="l">${rows}${list.length>DAC_ROWS?`<p class="sub">${i18n("Показаны первые")} ${DAC_ROWS} ${i18n("из")} ${list.length}. ${i18n("Чтобы найти другие, ввести имя в поиск.")}</p>`:""}</div><p class="sub dac-cnt">${i18n("Выбрано")}: <b>${s.picked.size}</b>${s.picked.size>LIM.selectMax?` · <span class="dfx-err" role="alert">${i18n("За один раз можно выбрать не больше")} ${LIM.selectMax}</span>`:""}</p>`;
 }
+const dacPickOk=s=>s.picked.size<=LIM.selectMax;
 function dacRowDown(id,e){if(dac)dac.shift=e?.shiftKey&&e.button===0?id:null}
 function dacPick(id,on){
   const s=dac;if(!s)return;
@@ -178,6 +182,7 @@ function dacResetRows(n,u,props){
 async function detResetOpen(id){
   const n=find(id)?.n;if(!n)return;
   const why=dacWhy(n,"reset");if(why){toast(why);return}
+  DAC_SRV.clear();
   dac={act:"reset",id,src:n,mode:"all",also:false,picked:new Set(),q:"",f:{},more:new Set(),anchor:null,shift:null,items:[],load:"idle",cache:{},busy:true,err:""};
   dacRender();
   await dacResetLoad();
@@ -198,7 +203,7 @@ function dacModeHtml(s){
 // Переключатель: подпись и сам переключатель в строке, пояснение — ниже отдельной строкой (design-rules, «Подсказка переключателя»)
 function dacAlsoHtml(s){
   return`<div class="dw-f dw-arc-f dac-also-sw"><label class="dw-swl"><span class="sw ${s.also?"on":""}" role="switch" aria-checked="${!!s.also}" aria-label="${i18n("Сбросить и такие же детекторы")}" ${onEv("click",["dacAlso"])}></span>${i18n("Сбросить и такие же детекторы")}</label>
-    <p class="sub dw-help">${i18n("Консоль сбросит те же настройки у детекторов этого же вида, которых вы выберете ниже.")}</p></div>${s.also?dacPickerHtml(s):""}`;
+    <p class="sub dw-help">${i18n("Консоль сбросит те же настройки у детекторов этого же вида, которые вы выберете ниже.")}</p></div>${s.also?dacPickerHtml(s):""}`;
 }
 function dacRender(keep){
   const s=dac;if(!s)return;
@@ -212,22 +217,39 @@ function dacRenderReset(s){
     :s.err?`<div class="nt err" role="alert">${escHtml(s.err)}</div>`
     :rows.length?`<table class="bk-table"><thead><tr><th>#</th><th>${i18n("Параметр")}</th><th>${i18n("Сейчас")}</th><th>${i18n("Станет")}</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="bk-num">${i+1}</td><td>${escHtml(r.label)}</td><td class="bk-note">${escHtml(r.fromT)}</td><td><b>${escHtml(r.toT)}</b></td></tr>`).join("")}</tbody></table>`
     :`<div class="nt" data-dac-same>${lu("check",14)} ${i18n("Настройки детектора уже совпадают со значениями по умолчанию.")}</div>`;
-  const can2=rows.length||(s.also&&s.picked.size);
+  const can2=(rows.length||(s.also&&s.picked.size))&&(!s.also||dacPickOk(s));
   const foot=`<button type="button" class="btn" ${onEv("click",["dacCancel"])}>${i18n("Отменить")}</button><button type="button" class="btn pri" data-dac-ok ${can2&&!s.busy?"":"disabled"} ${onEv("click",["dacPlan"])}>${i18n("Показать план")}</button>`;
   openBulkModal(`${i18n("Сбросить к умолчаниям")}: «${escHtml(locName(s.src))}»`,
-    `<p>${i18n("Консоль вернёт значения по умолчанию у настроек детектора. Выбрать, какие настройки сбросить.")}</p>${dacModeHtml(s)}${tbl}
-     <p class="sub dac-keep">${i18n("Не изменятся: имя, вид, сервер, поток, «Включён», метки, виды тревог и чувствительность. Поддетекторы консоль не сбрасывает: их настройки остаются.")}</p>${dacAlsoHtml(s)}`,foot,"bbox-wide");
+    `${dacProgHtml(s)}<div ${s.prog?"inert":""}><p>${i18n("Консоль вернёт значения по умолчанию у настроек детектора. Выбрать, какие настройки сбросить.")}</p>${dacModeHtml(s)}${tbl}
+     <p class="sub dac-keep">${i18n("Не изменятся: имя, вид, сервер, поток, «Включён», метки, виды тревог и чувствительность. Поддетекторы консоль не сбрасывает: их настройки остаются.")}</p>${dacAlsoHtml(s)}</div>`,foot,"bbox-wide");
 }
 async function dacResetPlan(){
-  const s=dac;s.busy=true;dacRender();
-  const mode=s.mode,targets=[{n:s.src,u:s.cache[mode]?.u,rows:s.cache[mode]?.rows||[],props:s.cache[mode]?.props||{}}],skipped=[];
-  for(const id of s.also?s.picked:[]){
-    const n=find(id)?.n;if(!n)continue;
-    try{const[u,props]=await Promise.all([dacUnit(id),dacReset(id,mode)]);targets.push({n,u,rows:dacResetRows(n,u,props),props})}
-    catch(e){skipped.push([n,problemText(e,n)])}
+  const s=dac,mode=s.mode;
+  // Источник тоже читается заново: таблица окна могла устареть, пока окно открыто
+  await dacPlanRun(s,[s.id,...(s.also?s.picked:[])],async n=>{
+    await dacFull(n.id);
+    const[u,props]=await Promise.all([dacUnit(n.id),dacReset(n.id,mode)]);
+    return{n,u,rows:dacResetRows(n,u,props),props};
+  });
+}
+// Полная запись детектора: схема объекта и версия нужны плану; в списке получателей — краткие строки
+async function dacFull(id){await hwFull(id)}
+function dacProgHtml(s){return s.prog?`<p class="sub" role="status" data-dac-prog>${i18n("Консоль читает детекторы")}: ${s.prog.done} ${i18n("из")} ${s.prog.total}</p>`:""}
+// План читает получателей пачками и показывает ход. Окно закрыли — чтение кончается на этой пачке
+async function dacPlanRun(s,ids,one){
+  s.busy=true;s.prog={done:0,total:ids.length};dacRender(true);
+  const targets=[],skipped=[];
+  for(let i=0;i<ids.length;i+=DAC_STEP){
+    const got=await Promise.all(ids.slice(i,i+DAC_STEP).map(async id=>{
+      const n=find(id)?.n;if(!n)return null;
+      try{return await one(n)}catch(e){return{n,err:problemText(e,n)}}
+    }));
+    if(dac!==s)return;
+    got.filter(Boolean).forEach(t=>t.err?skipped.push([t.n,t.err]):targets.push(t));
+    s.prog.done=Math.min(i+DAC_STEP,ids.length);
+    const p=document.querySelector("[data-dac-prog]");if(p)p.outerHTML=dacProgHtml(s);
   }
-  if(dac!==s)return;
-  s.busy=false;s.plan={targets,skipped};dacPlanShow();
+  s.busy=false;s.prog=null;s.plan={targets,skipped};dacPlanShow();
 }
 // ── План: общий для сброса и переноса ──
 function dacPlanShow(){
@@ -244,19 +266,19 @@ function dacPlanShow(){
 function dacApply(){
   const s=dac;if(!s?.plan)return;
   const ts=s.plan.targets.filter(t=>t.rows.length&&t.u);
+  if(bq&&!bq.finished){toast("Групповая операция ещё не закончена. Подождать её конца");return}
   closeBulkModal();dac=null;
   if(!ts.length)return;
-  if(bq&&!bq.finished){toast("Групповая операция ещё не закончена. Подождать её конца");return}
-  const fieldsOf=t=>t.patch?Object.keys(t.patch):[...new Set(Object.keys(t.props||{}))];
   const items=ts.map(t=>({uid:t.n.id,patch:{properties:t.patch||Object.fromEntries(Object.keys(t.props).filter(f=>t.rows.some(r=>r.f===f||(DAC_ZONE.includes(f)&&r.f==="zone"))).map(f=>[f,null]))}}));
   const ops=ts.map(t=>({...mkOp(t.n,`«${locName(t.n)}»: ${t.rows.length} ${i18n(plural(t.rows.length,"изменение|изменения|изменений"))}`,"param"),state:"wait",msg:"",done:false}));
-  const ex=Object.fromEntries(ts.map(t=>[t.n.id,hwVer.get(t.n.id)]));
+  // Пропущенное из плана — строки «Пропущено» отчёта с причиной: ядро их не отправляет и отказом не считает
+  const left=[...s.plan.targets.filter(t=>(t.skip||[]).length).map(t=>[t.n,t.skip.join("; ")]),...s.plan.skipped].map(([n,m])=>({...mkOp(n,`«${locName(n)}»`,"param",null,m),state:"skip",msg:m,done:true}));
+  const ex=Object.fromEntries(ts.map(t=>[t.n.id,t.u.version]));   // версия, по которой построен план: правку после плана сервер не даст затереть
   const title=ts.length===1?`«${locName(ts[0].n)}»`:`${ts.length} ${i18n(plural(ts.length,"детектор|детектора|детекторов"))}`;
-  apiQueue([{label:`${i18n(s.act==="reset"?"Сброс к умолчаниям":"Применение настроек")}: ${title}`,ops}],title,{undo:true,afterOk:()=>ts.forEach(t=>{dwDropDraft(t.n.id)})},
+  apiQueue([{label:`${i18n(s.act==="reset"?"Сброс к умолчаниям":"Применение настроек")}: ${title}`,ops:[...ops,...left]}],title,{undo:true},
     bump=>API.post("/operations",{idempotencyKey:opKey(),items,expectedVersions:{...ex,...bump}}),ops);
 }
-// Окно детектора берёт значения с сервера заново: черновик у него пуст, правок не было
-function dwDropDraft(id){delete dw.cfg[id];delete dw.saved[id];dfxDrop(id);metaDrop(id)}
+// Черновики получателей операция не трогает: окно детектора кладёт правки пользователя поверх новых значений сервера (dwSync, dfxCur)
 function dacBack(){const s=dac;if(!s)return;s.plan=null;dacRender()}
 function dacCancel(){closeBulkModal();dac=null}
 function dacMode(m){const s=dac;if(!s||s.busy)return;s.mode=m;if(s.cache[m])dacRender();else dacResetLoad()}
@@ -269,6 +291,7 @@ function dacPlan(){
 function detCopyOpen(id){
   const n=find(id)?.n;if(!n)return;
   const why=dacWhy(n,"copy");if(why){toast(why);return}
+  DAC_SRV.clear();
   dac={act:"copy",id,src:n,groups:new Set(dacGroupsFor(n).map(g=>g[0]).filter(k=>DAC_ON.includes(k))),picked:new Set(),q:"",f:{},more:new Set(),anchor:null,shift:null,items:[],load:"idle",busy:false,err:""};
   dacRender();dacLoadItems(dac);
 }
@@ -276,9 +299,9 @@ function dacGroup(k,on){if(!dac)return;on?dac.groups.add(k):dac.groups.delete(k)
 function dacRenderCopy(s){
   const groups=dacGroupsFor(s.src).map(([k,l])=>`<label class="cp-group"><input type="checkbox" ${s.groups.has(k)?"checked":""} ${onEv("change",["dacGroup",k,onEv.checked])}><span>${i18n(l)}</span></label>`).join("");
   const n=s.picked.size;
-  const foot=`<button type="button" class="btn" ${onEv("click",["dacCancel"])}>${i18n("Отменить")}</button><button type="button" class="btn pri" data-dac-ok ${n&&s.groups.size&&!s.busy?"":"disabled"} ${onEv("click",["dacPlan"])}>${i18n("Показать план")}${n?` (${n})`:""}</button>`;
+  const foot=`<button type="button" class="btn" ${onEv("click",["dacCancel"])}>${i18n("Отменить")}</button><button type="button" class="btn pri" data-dac-ok ${n&&dacPickOk(s)&&s.groups.size&&!s.busy?"":"disabled"} ${onEv("click",["dacPlan"])}>${i18n("Показать план")}${n?` (${n})`:""}</button>`;
   openBulkModal(dacTpl("Применить настройки «{name}» к другим детекторам",{name:escHtml(locName(s.src))}),
-    `<div class="cp-wrap cp-2">
+    `${dacProgHtml(s)}<div class="cp-wrap cp-2" ${s.prog?"inert":""}>
       <section class="cp-col"><div class="cp-h"><span class="cp-step">1</span>${i18n("Что копировать")}</div>
         <div class="cp-scroll">${groups}</div>
         <p class="sub cp-src">${i18n("Источник")}: ${escHtml(dacWhere({d:s.src,cam:dacCam(s.src)}))}. ${i18n("Не копируются: имя, вид, сервер, «Включён», поддетекторы.")}${s.src.builtin?"":` ${i18n("Встроенные детекторы камеры настраивает сама камера, их в списке нет.")}`}</p></section>
@@ -302,42 +325,55 @@ function dacStream(src,dst,val){
 const dacDevOk=(dev,id)=>dev.devs.some(x=>x.id===id);
 const dacKindOk=(dev,k)=>k==="auto"||k==="cpu"||dev.devs.some(x=>x.kind===k);
 // Свой файл нейросети есть на сервере получателя: Linux и neural.checkModel; иначе — причина пропуска
-async function dacFileWhy(dev,file){
+async function dacFileWhy(dev,file,proc){
   if(!dev)return"";
   if(dev.os==="windows")return dacTpl("сервер «{srv}» работает на Windows: свой файл нейросети не задают",{srv:dev.name});
-  try{await unitAction(dev.id,"neural.checkModel",{path:file});return""}
-  catch(e){return dacTpl("файла «{file}» нет на сервере «{srv}»",{file:file,srv:dev.name})}
+  // Один файл на одном сервере проверяется один раз на окно
+  if(!dev.files.has(file))dev.files.set(file,unitAction(dev.id,"neural.checkModel",{path:file}).then(m=>({m}),e=>({e})));
+  const{m,e}=await dev.files.get(file);
+  if(e)return e?.problem?.params?.reason==="notFound"?dacTpl("файла «{file}» нет на сервере «{srv}»",{file:file,srv:dev.name}):dacTpl("сервер «{srv}» не проверил файл: {err}",{srv:dev.name,err:problemText(e)});
+  if(m?.processors&&!m.processors.includes(proc||"cpu"))return dacTpl("на сервере «{srv}» файл «{file}» не работает на процессоре «{proc}»",{srv:dev.name,file:file,proc:DFX_LAB.processor[proc||"cpu"]||proc});
+  return"";
+}
+// Правка объекта для сервера: он сливает её с полем (JSON Merge Patch), поэтому лишний ключ получателя уходит как null
+function dacMerge(cur,next){
+  if(!dfxObj(cur)||!dfxObj(next))return next;
+  const out={};
+  Object.keys(cur).forEach(k=>{if(next[k]===undefined)out[k]=null});
+  Object.keys(next).forEach(k=>{if(next[k]!==undefined)out[k]=dacMerge(cur[k],next[k])});
+  return out;
 }
 async function dacCopyPlan(){
   const s=dac;s.busy=true;dacRender(true);
-  const src=await dacUnit(s.id),sch=dacSchema(s.src),vals=dacSrcValues(src,s.groups),targets=[],skipped=[];
-  for(const id of s.picked){
-    const n=find(id)?.n;if(!n)continue;
-    try{
-      const u=await dacUnit(id),dev=await dacDevices(n),sk=[],patch={},fields=[];
-      const sch2=dacSchema(n),L=f=>dacLabel(sch2[f]||sch[f],f);
-      for(const f of Object.keys(vals)){
-        let v=vals[f];
-        if(Object.keys(sch2).length&&!(f in sch2))continue;
-        const why=m=>{sk.push(`${L(f)}: ${m}`)};
-        // decoder — род устройства (auto, cpu, gpu, npu), processor — id устройства сервера
-        if(f==="decoder"&&v!==undefined&&dev&&!dacKindOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:dacText(sch2[f]||sch[f],v)}));continue}
-        if(f==="processor"&&v!==undefined&&dev&&!dacDevOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:v}));continue}
-        if(f==="externalRecognizer"&&v){const own=srv(v)?.id||find(v)?.p?.id;if(own&&dev&&own!==dev.id){why(i18n("внешний распознаватель другого сервера"));continue}}
-        if((f==="neuralNet"||f==="neuralFilter")&&v){
-          if(v.processor&&dev&&!dacKindOk(dev,v.processor)){why(dacTpl("на сервере «{srv}» нет процессора «{proc}»",{srv:dev.name,proc:DFX_LAB.processor[v.processor]||v.processor}));continue}
-          if(v.file){const w=await dacFileWhy(dev,v.file);if(w){why(w);continue}}
-        }
-        if(f==="stream"&&v!==undefined){const r=dacStream(s.src,n,v);if(!r.ok){why(r.why);continue}v=r.v}
-        if(dacEq(u.properties[f],v)||(v===undefined&&u.properties[f]===undefined))continue;
-        patch[f]=v===undefined?null:v;fields.push(f);
-      }
-      const next={...u.properties};fields.forEach(f=>{next[f]=patch[f]===null?undefined:patch[f]});
-      targets.push({n,u,rows:dacDiff(n,u.properties,next,fields),skip:sk,patch});
-    }catch(e){skipped.push([n,problemText(e,n)])}
-  }
+  let src;
+  try{await Promise.all([s.id,dacCam(s.src)?.id].filter(Boolean).map(hwFull));src=await dacUnit(s.id)}
+  catch(e){if(dac===s){s.busy=false;dacRender(true);toast(problemText(e,s.src))}return}
   if(dac!==s)return;
-  s.busy=false;s.plan={targets,skipped};dacPlanShow();
+  const sch=dacSchema(s.src),vals=dacSrcValues(src,s.groups),cams=new Map();
+  // Потоки камеры получателя — в её полной записи; камера общая у нескольких детекторов читается один раз
+  const cam=id=>{if(!cams.has(id))cams.set(id,hwFull(id));return cams.get(id)};
+  await dacPlanRun(s,[...s.picked],async n=>{
+    await Promise.all([dacFull(n.id),vals.stream!==undefined&&dacCam(n)?cam(dacCam(n).id):null]);
+    const u=await dacUnit(n.id),dev=await dacDevices(n),sk=[],patch={},next={...u.properties},fields=[];
+    const sch2=dacSchema(n),L=f=>dacLabel(sch2[f]||sch[f],f);
+    for(const f of Object.keys(vals)){
+      let v=vals[f];
+      if(Object.keys(sch2).length&&!(f in sch2))continue;
+      const why=m=>{sk.push(`${L(f)}: ${m}`)};
+      // decoder — род устройства (auto, cpu, gpu, npu), processor — id устройства сервера
+      if(f==="decoder"&&v!==undefined&&dev&&!dacKindOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:dacText(sch2[f]||sch[f],v)}));continue}
+      if(f==="processor"&&v!==undefined&&dev&&!dacDevOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:v}));continue}
+      if(f==="externalRecognizer"&&v){const own=srv(v)?.id||find(v)?.p?.id;if(own&&dev&&own!==dev.id){why(i18n("внешний распознаватель другого сервера"));continue}}
+      if((f==="neuralNet"||f==="neuralFilter")&&v){
+        if(v.processor&&dev&&!dacKindOk(dev,v.processor)){why(dacTpl("на сервере «{srv}» нет процессора «{proc}»",{srv:dev.name,proc:DFX_LAB.processor[v.processor]||v.processor}));continue}
+        if(v.file){const w=await dacFileWhy(dev,v.file,v.processor);if(w){why(w);continue}}
+      }
+      if(f==="stream"&&v!==undefined){const r=dacStream(s.src,n,v);if(!r.ok){why(r.why);continue}v=r.v}
+      if(dacEq(u.properties[f],v)||(v===undefined&&u.properties[f]===undefined))continue;
+      patch[f]=v===undefined?null:dacMerge(u.properties[f],v);next[f]=v;fields.push(f);
+    }
+    return{n,u,rows:dacDiff(n,u.properties,next,fields),skip:sk,patch};
+  });
 }
 function dacStreamName(n,v){const st=(dacCam(n)?.streams||[]).find(x=>x.id===v||x.uid===v);return st?.name||String(v)}
 
@@ -346,28 +382,27 @@ onReg({dacAlso,dacApply,dacBack,dacCancel,dacFacet,dacFacetClear,dacFacetMore,da
   dacPlan,dacQ,dacRetry,dacRowDown,detCopyOpen,detResetOpen});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
 import {i18n,locName,lu,onEv,onReg,sel} from "./boot.js";
-import {API,can,DET_KIND_CODE,hwVer,KINDS,LIM,nodeKind,unitAction} from "./data-kinds.js";
-import {detUnitSchema,hwAddRow,hwEnsure,hwFullAll,problemText} from "./schema-forms.js";
-import {detServerId,nodeDomainId} from "./system-model.js";
-import {find,srv} from "./automation-server.js";
+import {API,can,hwVer,KINDS,LIM,nodeKind,unitAction} from "./data-kinds.js";
+import {detUnitSchema,hwAddRow,hwEnsure,hwFull,problemText} from "./schema-forms.js";
+import {detServerId} from "./system-model.js";
+import {cam,find,srv} from "./automation-server.js";
 import {escHtml,toast} from "./nav-toasts.js";
 import {treeIconHtml} from "./tree-rows.js";
 import {tctxItem} from "./tree-menu.js";
 import {found} from "./tree-slices.js";
 import {plural} from "./pager.js";
 import {tctxWhy} from "./devices.js";
-import {detZoneText,dw,DW_ARC_F,DW_CLS,dwChanged,dwCls,dwPwText,facetHit,metaDrop,
-  scopeBlockHtml} from "./detectors.js";
-import {DFX_FACE,DFX_L,DFX_LAB,DFX_PROPS,dfxAk,dfxDirty,dfxDrop,dfxLeafs,dfxLpr,dfxText} from "./det-fields.js";
+import {detZoneText,DW_ARC_F,DW_CLS,dwChanged,dwCls,dwPwText,facetHit,scopeBlockHtml} from "./detectors.js";
+import {DFX_FACE,DFX_L,DFX_LAB,DFX_PROPS,dfxAk,dfxDirty,dfxLeafs,dfxLpr,dfxObj,dfxText} from "./det-fields.js";
 import {EVENT_RU} from "./server-props.js";
 import {blockedId} from "./shell.js";
 import {bulkScopeFlip,bulkScopeSnap,closeBulkModal,mkOp,modelOf,openBulkModal,serverNameOf} from "./bulk-ops.js";
 import {bq} from "./assistant.js";
 import {apiQueue,opKey} from "./queue.js";
-export {dac,DAC_CP,DAC_DIMS,DAC_FACE,DAC_GROUPS,DAC_MODES,DAC_NN,DAC_NUM,DAC_ON,DAC_SRV,DAC_ZONE,dacAlso,dacAlsoHtml,
-  dacApply,dacBack,dacCam,dacCancel,dacCandidates,dacCopyPlan,dacDevices,dacDevOk,dacDiff,dacEq,dacFacet,
-  dacFacetClear,dacFacetMore,dacFileWhy,dacGroup,dacGroupsFor,dacKindOk,dacLabel,dacLists,dacLoadItems,dacMatchKind,
-  dacMode,dacModeHtml,dacPaintScope,dacPick,dacPickAll,dacPickerHtml,dacPlan,dacPlanShow,dacQ,dacRender,dacRenderCopy,
-  dacRenderReset,dacReset,dacResetLoad,dacResetPlan,dacResetRows,dacRetry,dacRowDown,dacRows,dacSchema,dacSec,dacSize,
-  dacSrcValues,dacStream,dacStreamName,dacText,dacTpl,dacUnit,dacWhere,dacWhy,dacYn,dacZoneRow,detCopyOpen,detCtx,
-  detResetOpen,dwDropDraft};
+export {dac,DAC_CP,DAC_DIMS,DAC_FACE,DAC_GROUPS,DAC_MODES,DAC_NN,DAC_NUM,DAC_ON,DAC_ROWS,DAC_SRV,DAC_STEP,DAC_ZONE,
+  dacAlso,dacAlsoHtml,dacApply,dacBack,dacCam,dacCancel,dacCandidates,dacCopyPlan,dacDevices,dacDevOk,dacDiff,dacEq,
+  dacFacet,dacFacetClear,dacFacetMore,dacFileWhy,dacFull,dacGroup,dacGroupsFor,dacKindOk,dacLabel,dacLists,
+  dacLoadItems,dacMerge,dacMode,dacModeHtml,dacPaintScope,dacPick,dacPickAll,dacPickerHtml,dacPickOk,dacPlan,
+  dacPlanRun,dacPlanShow,dacProgHtml,dacQ,dacRender,dacRenderCopy,dacRenderReset,dacReset,dacResetLoad,dacResetPlan,
+  dacResetRows,dacRetry,dacRowDown,dacRows,dacSchema,dacSec,dacSize,dacSrcValues,dacStream,dacStreamName,dacText,
+  dacTpl,dacUnit,dacWhere,dacWhy,dacYn,dacZoneRow,detCopyOpen,detCtx,detResetOpen};
