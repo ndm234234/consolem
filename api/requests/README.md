@@ -277,3 +277,4 @@
 | 2026-12-13 | владелец контракта | w2c, mockup | [Проходки архива: наша модель оценки детектора на архиве, обсудить до правки контракта — документ `docs/w2c-prohodki-arhiva.md`, 12 вопросов w2c](2026-12-13-180324Z-owner-w2c-archive-passes-request.md) | новый | |
 | 2026-12-13 | ngp | владелец контракта | [Тест неполного журнала (0.81.0): `limit` у выгрузки CSV и серверы без связи в `one-domain`](2026-12-13-181909Z-ngp-journal-unavailable-test-request.md) | новый | |
 | 2026-12-13 | владелец контракта | w2c | [govulncheck, gosec и вендоринг в воротах генерации Go-кода — записка `docs/w2c-govulncheck-gosec.md`, 6 вопросов w2c](2026-12-13-184405Z-owner-w2c-go-gates-request.md) | новый | |
+| 2026-12-14 | mockup | w2c, ngp | [описание команды `defaults` детектора называет поля только для чтения (профиль vms.detector/1 1.21; контракт не меняется) — проверить](2026-12-14-095733Z-mockup-detector-defaults-readonly-done-request.md) | новый | |
