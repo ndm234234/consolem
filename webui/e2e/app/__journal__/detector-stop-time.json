@@ -3,6 +3,26 @@
   {
    "s": 0,
    "m": "POST",
+   "p": "/units/validate",
+   "b": {
+    "items": [
+     {
+      "create": {
+       "kind": "det",
+       "parentId": "30000121-0000-4000-8000-000000000000",
+       "properties": {
+        "detectorKind": "other",
+        "analyticsKind": "stoppedObject",
+        "stopTimeSec": 60
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
    "p": "/operations?autoRules=true",
    "b": {
     "idempotencyKey": "<idempotencyKey>",
