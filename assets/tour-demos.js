@@ -245,7 +245,20 @@ Tour.add({
       // Уведомление живёт 10 с: на шаге его держит курсор (mouseenter ставит отсчёт на паузу)
       { say: "Полоса изменений исчезла: консоль применила настройки. В уведомлении есть кнопка «Отменить». Она вернёт прежние настройки целиком.", at: () => { const e = !dwFoot() && document.getElementById("ttu-undo"); if (e && !e._tourHold) { e._tourHold = 1; e.dispatchEvent(new MouseEvent("mouseenter")); } return e || null; } },
       { say: "Новые настройки только начали работать. Через несколько минут плитка с прогнозом сравнит их с текущими: она пишет, меньше или больше сработок, и показывает разницу числом.", // Время превью идёт ×1, выбора скорости в окне нет: показ сам двигает часы превью вперёд, по 3 мин за шаг
-        before: async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); await wait(700); for (let t = 0; t < 40 && !document.querySelector("#main .dw-k.fc:not(.off)"); t++) { dw.T += 180; dwRefresh(); await wait(25); } },
+        before: async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          await wait(700);
+          // Страница со сработками из журнала сервера (прототип 157): прогноз появляется через 30 с после «Применить», когда сервер уже записал сработки.
+          // Показ не ждёт: сдвигает «Применить» на минуту назад и кладёт в поток три сработки детектора последних секунд
+          if (typeof djLive === "function") {
+            const ap = dw.ap[TRK], cam = find(TRK)?.p?.id, now = Date.now();
+            if (ap) ap.ms -= 61000;
+            for (let i = 0; i < 3; i++) djLive({ id: `tour-${i}`, kind: "det.triggered", deviceId: TRK, cameraId: cam, text: "Сработка", at: new Date(now - (10 + i) * 1000).toISOString(), ms: now - (10 + i) * 1000 });
+            dwPv("cmp");
+            return;
+          }
+          for (let t = 0; t < 40 && !document.querySelector("#main .dw-k.fc:not(.off)"); t++) { dw.T += 180; dwRefresh(); await wait(25); }
+        },
         at: when(() => document.querySelector("#main .dw-k.fc:not(.off)"), q("#main .dw-k.fc")) },
       { say: "Итог: вы видите, как новые настройки меняют число сработок, и при необходимости возвращаете прежние одной кнопкой." },
     ];

@@ -1256,9 +1256,12 @@ function dwApply(id){
   // Шаг правила детектора — в той же строке очереди, после операции детектора и только когда она прошла (o.late,
   // js/queue.js): операция не прошла — правило не меняется (ревью прототипа 153: правило уходило до операции)
   ro.forEach(o=>o.late=true);
+  // Момент «Применить» — начало секунды конца операции на сервере: записи журнала идут с точностью до секунды и по часам сервера,
+  // сработка той же секунды должна попасть в «после». Сервер времени не назвал — начало секунды часов консоли
+  let fin=Math.floor(Date.now()/1000)*1000;
   const k=rows.length+ro.length;
-  apiQueue([{label:`«${locName(n)}»: ${k} ${plural(k,"изменение|изменения|изменений")}`,ops:[...ops,...ro]}],`«${locName(n)}»`,{undo:true,afterOk:()=>{dw.ap[id]={T:T0,prev,ms:Date.now()};dfxDrop(id);metaDrop(id)}},
-    bump=>API.post("/operations",{idempotencyKey:opKey(),items:st.items,expectedVersions:{...Object.fromEntries(targets.map(x=>[x,hwVer.get(x)])),...bump}}),ops);
+  apiQueue([{label:`«${locName(n)}»: ${k} ${plural(k,"изменение|изменения|изменений")}`,ops:[...ops,...ro]}],`«${locName(n)}»`,{undo:true,afterOk:()=>{dw.ap[id]={T:T0,prev,ms:fin};dfxDrop(id);metaDrop(id)}},
+    bump=>API.post("/operations",{idempotencyKey:opKey(),items:st.items,expectedVersions:{...Object.fromEntries(targets.map(x=>[x,hwVer.get(x)])),...bump}}).then(r=>{const t=Date.parse(r?.finishedAt);if(Number.isFinite(t))fin=Math.floor(t/1000)*1000;return r}),ops);
   if(bq&&bq!==q0){dw.sent[id]={q:bq,draft,base:prev,made:st.made};
     // «Отменить» откатывает операцию детектора; правило возвращает свой обратный запрос
     if(ro.length)bq.afterUndo=()=>{if(ro[0].state==="ok")ro[0].undo?.()}}

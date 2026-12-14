@@ -199,17 +199,29 @@ UiCheck(async ({ ok, until }) => {
   click(rows()[0]);
   ok(nin().value === names()[0] && !okBtn().disabled, "щелчок по файлу кладёт имя в поле «Имя файла»");
   okBtn().click();
-  ok(await until(() => nsec()?.querySelector(".nn-path input")?.value === nnD(NEU).net.file) && nnD(NEU).net.src === "path", "выбор — путь вручную в окне детектора: " + nnD(NEU).net.file);
-  ok(/Models\/.+\.ann$/.test(nnD(NEU).net.file), "файл нейросети в черновике: " + nnD(NEU).net.file);
+  // Страница с новым разделом «Нейросеть» (прототип 157): значения — в черновике окна и на сервере, проверка — neural.checkModel
+  const fx = typeof dfxNnHtml === "function";
+  const fileNow = () => (fx ? dfxCur(detNodeOf(NEU)).neuralNet?.file : nnD(NEU).net.file);
+  ok(await until(() => nsec()?.querySelector(".nn-path input")?.value === fileNow()) && (fx || nnD(NEU).net.src === "path"), "выбор — путь вручную в окне детектора: " + fileNow());
+  ok(/Models\/.+\.ann$/.test(fileNow()), "файл нейросети в черновике: " + fileNow());
   // Файл из окна проверяет сервер (neural.checkModel), а не список констант страницы
-  nnCheck(NEU, "net");
-  ok(await until(() => nn.chk[NEU]?.file === nnD(NEU).net.file), "проверка файла из окна завершилась");
-  ok(nn.chk[NEU].ok === true && !nnProblem(find(NEU).n, "neural"), "сервер нашёл файл из окна: " + JSON.stringify(nn.chk[NEU]) + " | " + JSON.stringify(nnProblem(find(NEU).n, "neural")));
-  const nnRowsNow = dwDiffRows(detNodeOf(NEU)).filter((r) => r.keys[0] === "nn");
-  ok(nnRowsNow.some((r) => /\.ann/.test(JSON.stringify(r))), "в плане строка «Файл нейросети» с файлом из окна: " + JSON.stringify(nnRowsNow).slice(0, 200));
-  nnPath(NEU, "net", "/opt/AxxonSoft/AxxonOne/Models/net-net-net.ann"); nnCheck(NEU, "net");
-  ok(await until(() => nn.chk[NEU]?.file === "/opt/AxxonSoft/AxxonOne/Models/net-net-net.ann"), "проверка несуществующего файла завершилась");
-  ok(nn.chk[NEU].bad && /не нашёл файл/.test(nn.chk[NEU].bad) && !!nnProblem(find(NEU).n, "neural"), "нет файла: сервер отказал, «Применить» закрыт: " + nn.chk[NEU].bad);
+  if (fx) {
+    ok(await until(() => dfxSt(NEU).chk[fileNow()]?.ok === true), "сервер нашёл файл из окна: " + JSON.stringify(dfxSt(NEU).chk[fileNow()]));
+    ok(!dfxNnProblems(detNodeOf(NEU)).some((p) => p.blk === "neuralNet" && !p.fix), "после проверки отказа нет");
+    const rowsNow = dwDiffRows(detNodeOf(NEU)).filter((r) => r.keys[0] === "dfx");
+    ok(rowsNow.some((r) => /\.ann/.test(JSON.stringify(r))), "в плане строка «Файл нейросети» с файлом из окна: " + JSON.stringify(rowsNow).slice(0, 200));
+    dfxPath(NEU, "neuralNet", "/opt/AxxonSoft/AxxonOne/Models/net-net-net.ann"); await dfxCheck(NEU, "neuralNet");
+    ok(!!dfxSt(NEU).chk["/opt/AxxonSoft/AxxonOne/Models/net-net-net.ann"]?.bad && /не нашёл файл/.test(dfxSt(NEU).chk["/opt/AxxonSoft/AxxonOne/Models/net-net-net.ann"].bad) && dfxNnProblems(detNodeOf(NEU)).length > 0, "нет файла: сервер отказал, «Применить» закрыт");
+  } else {
+    nnCheck(NEU, "net");
+    ok(await until(() => nn.chk[NEU]?.file === nnD(NEU).net.file), "проверка файла из окна завершилась");
+    ok(nn.chk[NEU].ok === true && !nnProblem(find(NEU).n, "neural"), "сервер нашёл файл из окна: " + JSON.stringify(nn.chk[NEU]) + " | " + JSON.stringify(nnProblem(find(NEU).n, "neural")));
+    const nnRowsNow = dwDiffRows(detNodeOf(NEU)).filter((r) => r.keys[0] === "nn");
+    ok(nnRowsNow.some((r) => /\.ann/.test(JSON.stringify(r))), "в плане строка «Файл нейросети» с файлом из окна: " + JSON.stringify(nnRowsNow).slice(0, 200));
+    nnPath(NEU, "net", "/opt/AxxonSoft/AxxonOne/Models/net-net-net.ann"); nnCheck(NEU, "net");
+    ok(await until(() => nn.chk[NEU]?.file === "/opt/AxxonSoft/AxxonOne/Models/net-net-net.ann"), "проверка несуществующего файла завершилась");
+    ok(nn.chk[NEU].bad && /не нашёл файл/.test(nn.chk[NEU].bad) && !!nnProblem(find(NEU).n, "neural"), "нет файла: сервер отказал, «Применить» закрыт: " + nn.chk[NEU].bad);
+  }
 
   // ── 5. Веб-сервер: сертификат — на компьютере или на сервере ───────────────────────────────────────────────
   await hwEnsure([S2]);

@@ -190,7 +190,7 @@ UiCheck(async ({ ok, until, sleep }) => {
   // ── C16: применить к другим ──
   let C = [];
   await section("C16", async () => {
-    await patch(NEURAL, { neuralNet: { file: MODELS + "person_v3.ann", processor: "gpu" }, decoder: "gpu", sensitivity: 33 });
+    await patch(NEURAL, { neuralNet: { file: MODELS + "person_v3.ann", processor: "gpu" }, decoder: "gpu", sensitivity: 33, alarmKinds: ["motion"] });
     await until(() => true); await sleep(300);
     const src = await props(NEURAL);
     ok(src.neuralNet?.file === MODELS + "person_v3.ann" && src.decoder === "gpu", "источник: нейросеть person_v3.ann на GPU и декодер GPU");
@@ -203,6 +203,7 @@ UiCheck(async ({ ok, until, sleep }) => {
     // Группы: у нейротрекера есть «Нейросеть и процессор», у движения её нет
     const groups = [...modal().querySelectorAll(".cp-group")].map((g) => text(g));
     ok(groups.includes("Нейросеть и процессор") && groups.includes("Условия и пороги"), "группы нейротрекера: " + groups.join(" | "));
+    ok(/Встроенные детекторы камеры настраивает сама камера, их в списке нет\./.test(text(modal().querySelector(".cp-src"))) && /поддетекторы/.test(text(modal().querySelector(".cp-src"))), "подпись источника: почему нет встроенных детекторов и что не копируется: " + text(modal().querySelector(".cp-src")));
     // Новый детектор, созданный после первого открытия окна, при следующем открытии есть в списке
     closeModal();
     ok(await until(() => !modal()), "окно закрыто");
@@ -248,6 +249,7 @@ UiCheck(async ({ ok, until, sleep }) => {
     const blocks = [...modal().querySelectorAll(".dac-h")].map((h) => text(h));
     ok(blocks.length === 3 || blocks.length === 2, "блоки плана: " + blocks.join(" | "));
     const planText = text(modal());
+    ok(/Что считать тревогой/.test(planText) && !/Виды тревог/.test(planText) && !/нет → motion|нет motion/.test(planText), "план: «Что считать тревогой» словами, а не кодом события: " + (planText.match(/Что считать тревогой[^|]{0,60}/) || [""])[0]);
     ok(/Пропущено/.test(planText), "в плане есть строка «Пропущено» с причиной");
     const hgBlock = [...modal().querySelectorAll(".dac-h")].find((h) => /ангар/i.test(h.textContent));
     const hgSkip = text(hgBlock?.parentElement.querySelector(".dac-skip") || hgBlock?.nextElementSibling?.nextElementSibling || "");
@@ -287,7 +289,7 @@ UiCheck(async ({ ok, until, sleep }) => {
     ok(rows2.some((r) => /Фильтр повторов/.test(r)), "строка плана «Фильтр повторов»: " + rows2.join(" / "));
     ok(!!(await props(face)).repeatFilter?.enabled === !rfBefore, "на сервере repeatFilter.enabled изменён");
     // Возраст и пол (switch) и подпись «Включён»
-    ok(/Включён/.test(text(secOf("repeatFilter").querySelector(".dw-swl"))), "переключатель фильтра повторов называется «Включён»");
+    ok(/Не повторять событие/.test(text(secOf("repeatFilter").querySelector(".dw-swl"))), "переключатель фильтра повторов называется по действию: «Не повторять событие»");
     ok(!!secOf("repeatFilter").querySelector(".dw-swl + .dw-help"), "подсказка переключателя — под ним, не в его строке");
 
     // Номера: страны
@@ -303,11 +305,14 @@ UiCheck(async ({ ok, until, sleep }) => {
     const dd = list().find((l) => text(l.querySelector("small")) === "DD");
     ok(!!dd && dd.querySelector("input").checked, "сохранённый DD показан отмеченным");
     ok(list()[0] === dd || list()[1] === dd || list().slice(0, 2).some((l) => l.querySelector("input").checked), "выбранные страны — вверху списка");
+    const order0 = codes().join();
     dd.querySelector("input").click();
     const de = list().find((l) => text(l.querySelector("small")) === "DE");
     de.querySelector("input").click();
     ok(await until(() => text(secOf("countries").querySelector("[data-dfx-cn]")) === "2"), "выбрано 2 (RU и DE)");
+    ok(codes().join() === order0, "щелчок по галочке порядок строк не меняет");
     const rows3 = await applyWin(lpr);
+    ok(codes().join() === order0, "после «Применить» порядок строк тот же");
     ok(rows3.some((r) => /Страны номеров/.test(r)), "строка плана «Страны номеров»: " + rows3.join(" / "));
     const cs = (await props(lpr)).countries;
     ok(Array.isArray(cs) && cs.includes("DE") && cs.includes("RU") && !cs.includes("DD"), "на сервере DE и RU, DD снят: " + JSON.stringify(cs));
@@ -396,7 +401,7 @@ UiCheck(async ({ ok, until, sleep }) => {
     step().value = ""; step().dispatchEvent(new Event("input", { bubbles: true }));
     ok(await until(() => !secOf("scanWindow").querySelector(".dfx-err")), "шаг очищен: ошибки нет");
     const rows = await applyWin(NEURAL);
-    ok(rows.some((r) => /Сканирующее окно/.test(r)), "строка плана «Сканирующее окно»: " + rows.join(" / "));
+    ok(rows.some((r) => /Сканирующее окно/.test(r) && /окон на кадре: \d+/.test(r)), "строка плана «Сканирующее окно» называет число окон на кадре: " + rows.join(" / "));
     const sw = (await props(NEURAL)).scanWindow;
     ok(sw?.width > 0 && sw?.height > 0 && !sw0, "на сервере scanWindow задан: " + JSON.stringify(sw));
     await open(NEURAL);
@@ -460,6 +465,7 @@ UiCheck(async ({ ok, until, sleep }) => {
     ok(await until(() => main().querySelector("[data-dw-cmp]")), "вкладка «до и после» открыта");
     ok(!!main().querySelector("[data-dw-cmp] .dw-k.b1.off"), "до «Применить»: плитка «Новые настройки» пуста");
     // Правка и «Применить»: ряд «после» растёт от событий сервера
+    await sleep(2100); // сработка до «Применить» должна быть секундой раньше: журнал сервера точен до секунды
     secOf("scanWindow").querySelector(".sw").click();
     await applyWin(DET);
     ok(await until(() => main().querySelector("[data-dw-cmp] .dw-k.b1:not(.off)") && /Сработки с новыми настройками/.test(text(main().querySelector("[data-dw-cstrip]"))), 6000), "после «Применить» ряд «Новые» показан: " + text(main().querySelector("[data-dw-cstrip]")).slice(0, 120));

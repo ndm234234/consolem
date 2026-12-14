@@ -22,6 +22,61 @@ UiCheck(async ({ ok, until }) => {
   goApp("hw");
   await hwEnsure([NEU, TRK]);
   openNode(NEU, { app: "hw" });
+  // Прототип 157: раздел читает файлы и процессоры с сервера (neural.listModels, neural.checkModel), заглушки nn.* нет.
+  // Значения на сервере и выбор из списка проверяет tests/ui-detektor-polya.js; здесь — то, чего там нет
+  if (typeof dfxNnHtml === "function") {
+    const MODELS = "/opt/AxxonSoft/AxxonOne/Models/";
+    const input = () => sec().querySelector(".nn-path input");
+    const props = async () => (await API.get(`/units/${NEU}`)).properties;
+    const fire = (el, v) => { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
+    const change = async (el, v) => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); await until(() => true); };
+    const foot = (t) => [...document.querySelectorAll("#cardFoot button")].find((b) => b.textContent.trim().startsWith(t));
+    const toastText = () => document.getElementById("tt")?.textContent || "";
+    ok(await until(() => sec() && sel()), "окно нейросетевого трекера: раздел «Нейросеть» со списком файлов сервера");
+    const v0 = (await API.get(`/units/${NEU}`)).version;
+    // Путь вручную: без проверки «Применить» не пропускает
+    await change(sel(), "@path");
+    ok(await until(() => input()), "«Указать путь вручную…» открывает поле пути");
+    fire(input(), "/opt/AxxonSoft/DetectorPack/NeuroSDK/parking_cars_v1.ann"); // пути нет в списке сервера: нужна проверка
+    ok(/Проверить файл/.test(dfxNnProblems(detNodeOf(NEU))[0]?.t || ""), "до проверки консоль просит нажать «Проверить файл»");
+    foot("Показать план").click();
+    ok(await until(() => document.querySelector("#bmodal.open .bk-table")), "план открылся");
+    document.querySelector("#bmodal.open .btn.pri").click();
+    ok(await until(() => /Проверить файл/.test(toastText())), "«Применить» непроверенный путь не пропускает: " + toastText());
+    ok((await API.get(`/units/${NEU}`)).version === v0, "объект на сервере не менялся");
+    // Не *.ann и несуществующий файл — ошибка у поля, «Применить» закрыт
+    fire(input(), "/opt/models/people.onnx");
+    btn("Проверить файл").click();
+    ok(await until(() => /формате \*\.ann/.test(err())), "файл не *.ann — ошибка с допустимым форматом: " + err());
+    fire(input(), "/opt/models/missing.ann");
+    btn("Проверить файл").click();
+    ok(await until(() => /не нашёл файл/.test(err()) && /сервере детектора/.test(err())), "файла нет — ошибка называет сервер детектора: " + err());
+    // Файл с сервера и процессор, который ему не подходит: ошибка и кнопка исправления
+    fire(input(), MODELS + "vehicle_v2.ann");
+    btn("Проверить файл").click();
+    ok(await until(() => /Сервер нашёл файл/.test(txt())), "файл есть — «Сервер нашёл файл» и карточка файла");
+    const proc = () => sec().querySelector('[data-dfx="neuralNet.processor"] select');
+    await change(proc(), "cpu");
+    ok(await until(() => /работает только на/.test(err())), "файл только для GPU или NPU на CPU — ошибка у поля: " + err());
+    const fix = [...sec().querySelectorAll(".nn-err button")].find((b) => /Выбрать/.test(b.textContent));
+    ok(!!fix, "у ошибки есть кнопка исправления процессора: " + fix?.textContent);
+    fix?.click();
+    ok(await until(() => !err()) && proc().value !== "cpu", "кнопка выбрала подходящий процессор, ошибка ушла: " + proc().value);
+    // «Сбросить» убирает неприменённый выбор
+    foot("Сбросить").click();
+    ok(await until(() => !input()), "«Сбросить» возвращает сохранённый выбор: поля пути нет");
+    // Английский текст раздела: русского нет, кроме данных (имена файлов, серверов)
+    await change(sel(), "@path");
+    fire(input(), "/opt/models/missing.ann"); btn("Проверить файл").click();
+    await until(() => /не нашёл файл/.test(err()));
+    setUiLang("en");
+    openNode(NEU, { app: "hw" });
+    await until(() => sec() && /Neural network/.test(txt()));
+    const left = (sec().innerText.match(/[А-Яа-яЁё][^\n]*/g) || []).filter((l) => !/Центр|Сервер —|Офис/.test(l));
+    ok(/Neural network/.test(txt()) && !left.length, `английский: русского текста в разделе нет${left.length ? ` (${left.slice(0, 3).join(" | ")})` : ""}`);
+    setUiLang("ru");
+    return;
+  }
   ok(await until(() => sec()), "окно нейросетевого трекера: раздел «Нейросеть»");
   ok(sec().querySelector("h4").textContent.startsWith("Нейросеть"), "заголовок раздела — «Нейросеть»");
   ok(sel().value === "std" && sel().options[0].textContent === "Стандартная нейросеть (подбирает сервер)", "первый пункт и выбор по умолчанию — стандартная нейросеть");

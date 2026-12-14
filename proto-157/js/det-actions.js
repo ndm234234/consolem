@@ -36,7 +36,7 @@ const DAC_NUM={confidence:["Уверенность нейросети не ни�
   crowdHoldSec:["Группа стоит дольше",v=>dacSec(v??10)],stillSec:["Предмет лежит дольше",v=>dacSec(v??60)],sensitivity:["Чувствительность",v=>v??i18n("по умолчанию")],
   objectSize:["Размер объекта",dacSize],plateWidth:["Ширина номера",v=>dwPwText({pw:[v?.min??0,v?.max??1]})],
   classes:["Классы объектов",v=>dwCls(v).map(c=>i18n(DW_CLS[c]||c)).join(", ")],
-  stream:["Поток",null],labels:["Метки",v=>Array.isArray(v)&&v.length?v.join(", "):i18n("нет")],alarmKinds:["Виды тревог",v=>Array.isArray(v)&&v.length?v.join(", "):i18n("нет")]};
+  stream:["Поток",null],labels:["Метки",v=>Array.isArray(v)&&v.length?v.join(", "):i18n("нет")],alarmKinds:["Что считать тревогой",v=>Array.isArray(v)&&v.length?v.map(x=>i18n(EVENT_RU[x]||x)).join(", "):i18n("нет")]};
 function dacText(p,v){
   if(v===undefined||v===null)return i18n("по умолчанию");
   if(typeof v==="boolean")return dacYn(v);
@@ -54,7 +54,7 @@ function dacRows(n,f,cur,next){
   const sch=dacSchema(n)[f],rows=[],add=(label,a,b)=>{if(String(a)!==String(b))rows.push({f,label:i18n(label),fromT:String(a),toT:String(b)})};
   if(DFX_PROPS.includes(f)){
     const get=(o,p)=>{const k=p.split(".")[1];return k?o?.[k]:o};
-    dfxLeafs(f,next,cur).forEach(p=>add(DFX_L[p]||p,dfxText(n,p,get(cur,p)),dfxText(n,p,get(next,p))));
+    (f==="scanWindow"&&(!next||!cur)?[f]:dfxLeafs(f,next,cur)).forEach(p=>add(DFX_L[p]||p,dfxText(n,p,get(cur,p)),dfxText(n,p,get(next,p))));
     return rows;
   }
   const arc=DW_ARC_F.find(x=>x[0]===f);
@@ -281,7 +281,7 @@ function dacRenderCopy(s){
     `<div class="cp-wrap cp-2">
       <section class="cp-col"><div class="cp-h"><span class="cp-step">1</span>${i18n("Что копировать")}</div>
         <div class="cp-scroll">${groups}</div>
-        <p class="sub cp-src">${i18n("Источник")}: ${escHtml(dacWhere({d:s.src,cam:dacCam(s.src)}))}. ${i18n("Не копируются: имя, вид, сервер, «Включён».")}</p></section>
+        <p class="sub cp-src">${i18n("Источник")}: ${escHtml(dacWhere({d:s.src,cam:dacCam(s.src)}))}. ${i18n("Не копируются: имя, вид, сервер, «Включён», поддетекторы.")}${s.src.builtin?"":` ${i18n("Встроенные детекторы камеры настраивает сама камера, их в списке нет.")}`}</p></section>
       <section class="cp-col cp-col-list"><div class="cp-h"><span class="cp-step">2</span>${i18n("Кому")}</div>
         ${dacPickerHtml(s)}
         <p class="sub">${i18n(s.src.builtin?"Получатели: встроенные детекторы того же вида у камер этой модели, в этом же домене.":"Получатели: детекторы того же вида в этом же домене.")}</p></section>
@@ -359,6 +359,7 @@ import {tctxWhy} from "./devices.js";
 import {detZoneText,dw,DW_ARC_F,DW_CLS,dwChanged,dwCls,dwPwText,facetHit,metaDrop,
   scopeBlockHtml} from "./detectors.js";
 import {DFX_FACE,DFX_L,DFX_LAB,DFX_PROPS,dfxAk,dfxDirty,dfxDrop,dfxLeafs,dfxLpr,dfxText} from "./det-fields.js";
+import {EVENT_RU} from "./server-props.js";
 import {blockedId} from "./shell.js";
 import {bulkScopeFlip,bulkScopeSnap,closeBulkModal,mkOp,modelOf,openBulkModal,serverNameOf} from "./bulk-ops.js";
 import {bq} from "./assistant.js";

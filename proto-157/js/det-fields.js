@@ -122,7 +122,7 @@ function dfxFaceAttrHtml(d){
 function dfxRepeatHtml(d){
   if(!dfxProp(d,"repeatFilter"))return"";
   const on=!!dfxVal(d,"repeatFilter.enabled"),plate=dfxLpr(d);
-  return dwSec("Фильтр повторов",dfxSwHtml(`${d.id}`,"repeatFilter.enabled","Включён",on,plate?"Детектор не создаёт новое событие, если тот же номер пришёл снова за этот период.":"Детектор не создаёт новое событие, если то же лицо пришло снова за этот период.")
+  return dwSec("Фильтр повторов",dfxSwHtml(`${d.id}`,"repeatFilter.enabled","Не повторять событие",on,plate?"Детектор не создаёт новое событие, если тот же номер пришёл снова за этот период.":"Детектор не создаёт новое событие, если то же лицо пришло снова за этот период.")
     +(on?(plate?"":dfxNumHtml(d,"repeatFilter.similarity","Сходство, %","%","Чем выше сходство, тем точнее лицо должно совпасть с прежним, чтобы считаться повтором."))+dfxNumHtml(d,"repeatFilter.periodSec","Период, с","с"):""),"",` data-dfx-sec="repeatFilter"`);
 }
 // ── C18: номера ──
@@ -130,6 +130,7 @@ function dfxRepeatHtml(d){
 // Список — действующие коды ISO 3166-1 alpha-2 (249); устаревшие коды (DD, VD, YD…) и не страны (EU, EZ, QO…) в него не входят
 const DFX_ISO="AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
 let dfxCountryMemo=null;
+const DFX_ORD={id:"",set:null};   // порядок списка стран: коды, выбранные на сервере к открытию окна
 function dfxCountries(){
   if(dfxCountryMemo)return dfxCountryMemo;
   let dn=null;try{dn=new Intl.DisplayNames([document.documentElement.lang||"ru"],{type:"region"})}catch(e){}
@@ -141,8 +142,12 @@ function dfxCountries(){
 const dfxCName=c=>dfxCountries().find(x=>x[0]===c)?.[1]||c;
 function dfxCListHtml(d){
   const id=`${d.id}`,sel=new Set(dfxVal(d,"countries")||[]),q=normText(dfxSt(id).q.trim());
-  const all=dfxCountries(),codes=[...sel].filter(c=>!all.some(x=>x[0]===c)).map(c=>[c,`${c} — ${i18n("код вне списка ISO")}`]);
-  const rows=[...codes,...all].filter(([c,n])=>!q||normText(n).includes(q)||c.toLowerCase().includes(q)).sort((a,b)=>(sel.has(b[0])?1:0)-(sel.has(a[0])?1:0)||a[1].localeCompare(b[1],"ru"));
+  // Порядок строк не меняется, пока раздел открыт: выбранные на сервере к моменту открытия — первыми, щелчок строки не двигает
+  if(DFX_ORD.id!==id){DFX_ORD.id=id;DFX_ORD.set=null}
+  if(!DFX_ORD.set)DFX_ORD.set=new Set(DFX[id]?DFX[id].base.countries||[]:dfxSavedOf(d).countries||[]);
+  const first=DFX_ORD.set;
+  const all=dfxCountries(),codes=[...new Set([...sel,...first])].filter(c=>!all.some(x=>x[0]===c)).map(c=>[c,`${c} — ${i18n("код вне списка ISO")}`]);
+  const rows=[...codes,...all].filter(([c,n])=>!q||normText(n).includes(q)||c.toLowerCase().includes(q)).sort((a,b)=>(first.has(b[0])?1:0)-(first.has(a[0])?1:0)||a[1].localeCompare(b[1],"ru"));
   return rows.map(([c,n])=>`<label class="dfx-c"><input type="checkbox" ${sel.has(c)?"checked":""} ${onEv("change",["dfxCountry",id,c,onEv.checked])}><span>${hlText(n,q)}</span><small>${c}</small></label>`).join("")
     ||`<p class="sub">${i18n("Ничего не найдено")}</p>`;
 }
@@ -203,7 +208,7 @@ function dfxWinErr(sw){
 function dfxScanHtml(d){
   if(!dfxProp(d,"scanWindow"))return"";
   const id=`${d.id}`,sw=dfxCur(d).scanWindow,on=!!sw,fr=dfxFrame(d),max=dfxSub(d,"scanWindow.width")?.maximum;
-  let body=dfxSwHtml(id,"scanWindow","Включено",on,"Сервер разбирает кадр окнами этого размера. Так нейросеть находит мелкие и дальние объекты. Чем больше окон, тем выше нагрузка на сервер.",false,"dfxScanOn");
+  let body=dfxSwHtml(id,"scanWindow","Смотреть кадр по частям",on,"Сервер разбирает кадр окнами этого размера. Так нейросеть находит мелкие и дальние объекты. Чем больше окон, тем выше нагрузка на сервер.",false,"dfxScanOn");
   if(on)body+=dfxScanBody(d,sw,fr,max);
   return dwSec("Сканирующее окно",body,"",` data-dfx-sec="scanWindow"`);
 }
@@ -371,7 +376,7 @@ function dfxFileHtml(d,blk,e){
     <button type="button" class="btn s" data-dfx-check ${onEv("click",["dfxCheck",id,blk])}>${i18n("Проверить файл")}</button></div>`:"";
   const chk=p.file&&st.chk[p.file];
   const res=chk?.ok?`<div class="nt ok nn-err" role="status">${i18n("Сервер нашёл файл.")}</div>`:chk?.bad?`<div class="nt err nn-err" role="alert" data-dfx-chk-bad>${escHtml(chk.bad)}</div>`:"";
-  return`<div class="dw-f" data-dfx="${blk}.file"><label>${i18n(label)}</label><div class="sp-inl"><select class="nn-sel" ${onEv("change",["dfxPick",id,blk,onEv.value])}>${opts}</select><button type="button" class="btn s" data-dfx-scan ${e.models.state==="load"?"disabled":""} ${onEv("click",["dfxModelsRefresh",id])}>${i18n("Обновить список")}</button></div>
+  return`<div class="dw-f" data-dfx="${blk}.file"><label>${i18n(label)}</label><div class="sp-inl"><select class="nn-sel" ${onEv("change",["dfxPick",id,blk,onEv.value])}>${opts}</select>${spBtn({mode:"file",sid:String(e.id),type:"ann",key:`dfx:${id}:${blk}`,onChoose:["dfxBrowsed",id,blk],cur:["dfxCurFile",id,blk]})}<button type="button" class="btn s" data-dfx-scan ${e.models.state==="load"?"disabled":""} ${onEv("click",["dfxModelsRefresh",id])}>${i18n("Обновить список")}</button></div>
     ${e.models.state==="err"?`<div class="nt err nn-err" role="alert" data-dfx-list-err>${escHtml(e.models.err)}</div>`:`<p class="sub dw-help">${st2}</p>`}${man}${res}</div>`;
 }
 function dfxPick(id,blk,v){
@@ -381,6 +386,12 @@ function dfxPick(id,blk,v){
   st.manual[blk]=false;
   dfxPut(id,`${blk}.file`,v==="std"||v===""?(blk==="neuralNet"?null:undefined):v);
   gear();
+}
+// «Обзор…»: файл с сервера детектора (боковое окно файлов, тип *.ann). Путь идёт как путь вручную, его проверяет сервер
+function dfxCurFile(id,blk){const d=detNodeOf(id);return d?dfxCur(d)[blk]?.file||"":""}
+function dfxBrowsed(id,blk,file){
+  const d=detNodeOf(id);if(!d)return;
+  dfxPick(id,blk,"@path");dfxPath(id,blk,file);gear();dfxCheck(id,blk);
 }
 // Путь вручную: черновик берёт путь, «Применить» ждёт проверки (neural.checkModel)
 function dfxPath(id,blk,v){
@@ -413,7 +424,7 @@ function dfxNnHtml(d){
   }
   if(nf){
     const on=!!dfxVal(d,"neuralFilter.enabled");
-    h+=dwSec("Нейрофильтр",`<div data-dfx-nn="neuralFilter">${dfxSwHtml(`${d.id}`,"neuralFilter.enabled","Включён",on,"Нейрофильтр проверяет каждый трек нейросетью и отбрасывает ложные: тени, листву, блики. Стандартного файла у нейрофильтра нет: нужен свой файл.")}${on?dfxFileHtml(d,"neuralFilter",e)+dfxErrHtml(d,"neuralFilter")+dfxModelCardHtml(d,"neuralFilter",e)+dfxProcHtml(d,"neuralFilter",e):""}</div>`,"",` data-nn-sec`);
+    h+=dwSec("Нейрофильтр",`<div data-dfx-nn="neuralFilter">${dfxSwHtml(`${d.id}`,"neuralFilter.enabled","Отсеивать лишние объекты нейросетью",on,"Нейрофильтр проверяет каждый трек нейросетью и отбрасывает ложные: тени, листву, блики. Стандартного файла у нейрофильтра нет: нужен свой файл.")}${on?dfxFileHtml(d,"neuralFilter",e)+dfxErrHtml(d,"neuralFilter")+dfxModelCardHtml(d,"neuralFilter",e)+dfxProcHtml(d,"neuralFilter",e):""}</div>`,"",` data-nn-sec`);
   }
   return h;
 }
@@ -442,7 +453,11 @@ function dfxText(d,path,v){
     const a=Array.isArray(v)?v:[];if(!a.length)return i18n("все страны");
     const n=a.map(dfxCName);return n.length>3?`${n.slice(0,3).join(", ")} ${i18n("и ещё")} ${n.length-3}`:n.join(", ");
   }
-  if(path==="scanWindow")return v?`${v.width} × ${v.height} ${i18n("пикс.")}`:i18n("выключено");
+  if(path==="scanWindow"){
+    if(!v)return i18n("выключено");
+    const fr=dfxFrame(d),n=dfxWinCount(v,fr);
+    return`${v.width} × ${v.height} ${i18n("пикс.")}${n!=null?`, ${i18n("окон на кадре")}: ${n}`:""}${v.stepWidth||v.stepHeight?`, ${i18n("шаг")} ${v.stepWidth||v.width} × ${v.stepHeight||v.height} ${i18n("пикс.")}`:""}`;
+  }
   if(v===undefined||v===null){
     if(path.endsWith(".file"))return path.startsWith("neuralNet")?i18n("стандартная нейросеть"):"—";
     const df=dfxDef(d,path);if(df===undefined)return path.startsWith("scanWindow.step")?i18n("равен окну"):"—";v=df;
@@ -506,8 +521,8 @@ function dfxHasEvents(d){
 }
 
 // Реестр обработчиков: функции файла, которые зовут по имени-строкой. Пишет python3 tools/onreg.py --write
-onReg({dfxCheck,dfxCountriesClear,dfxCountry,dfxCountryQ,dfxFix,dfxModelsRefresh,dfxNum,dfxPath,dfxPick,dfxScanOn,
-  dfxSel,dfxSet,dfxSw,dfxWin,dfxWinPreset});
+onReg({dfxBrowsed,dfxCheck,dfxCountriesClear,dfxCountry,dfxCountryQ,dfxCurFile,dfxFix,dfxModelsRefresh,dfxNum,dfxPath,
+  dfxPick,dfxScanOn,dfxSel,dfxSet,dfxSw,dfxWin,dfxWinPreset});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
 import {i18n,lu,onEv,onReg,sel} from "./boot.js";
 import {API,can,DET_KIND_CODE,detSrvOf,kindProps,KINDS,nodeKind,unitAction} from "./data-kinds.js";
@@ -521,12 +536,14 @@ import {detNodeOf} from "./folders.js";
 import {dwHelp,dwRoot,dwRoRefuse,dwSec,dwStateHtml,nn} from "./detectors.js";
 import {camStreams} from "./video.js";
 import {ruleUsersOfId} from "./rules.js";
-export {DFX,DFX_CLS,DFX_DEF,DFX_FACE,DFX_ISO,DFX_L,DFX_LAB,DFX_NO_EVENTS,DFX_PROPS,DFX_SRV,DFX_WHO,DFX_WIN,dfxAk,
-  dfxBase,dfxBlock,dfxCheck,dfxCListHtml,dfxCName,dfxCopy,dfxCountries,dfxCountriesClear,dfxCountriesHtml,dfxCountry,
-  dfxCountryMemo,dfxCountryQ,dfxCur,dfxDef,dfxDevName,dfxDiffRows,dfxDir,dfxDirty,dfxDrop,dfxEdit,dfxEnumOpts,dfxEq,
-  dfxErrHtml,dfxFaceAttrHtml,dfxFileHtml,dfxFileOk,dfxFix,dfxFolder,dfxFrame,dfxHasEvents,dfxHints,dfxLab,dfxLeafs,
-  dfxLiveHtml,dfxLpr,dfxMB,dfxModelAt,dfxModelCardHtml,dfxModelsLoad,dfxModelsRefresh,dfxNnCmd,dfxNnHtml,
-  dfxNnProblems,dfxNum,dfxNumHtml,dfxObj,dfxPaint,dfxPatch,dfxPath,dfxPick,dfxPlateAttrHtml,dfxProblem,dfxProcHtml,
-  dfxProcOpts,dfxProcSecHtml,dfxProp,dfxPut,dfxRepaint,dfxRepeatHtml,DFXS,dfxSavedOf,dfxScanBody,dfxScanHtml,
-  dfxScanIn,dfxScanOn,dfxScanProblem,dfxSecsHtml,dfxSel,dfxSelHtml,dfxSet,dfxSrvLoad,dfxSrvOf,dfxSt,dfxStdHtml,dfxSub,
-  dfxSw,dfxSwHtml,dfxText,dfxVal,dfxWin,dfxWinCount,dfxWinCountHtml,dfxWinErr,dfxWinPaint,dfxWinPreset};
+import {spBtn} from "./storage.js";
+export {DFX,DFX_CLS,DFX_DEF,DFX_FACE,DFX_ISO,DFX_L,DFX_LAB,DFX_NO_EVENTS,DFX_ORD,DFX_PROPS,DFX_SRV,DFX_WHO,DFX_WIN,
+  dfxAk,dfxBase,dfxBlock,dfxBrowsed,dfxCheck,dfxCListHtml,dfxCName,dfxCopy,dfxCountries,dfxCountriesClear,
+  dfxCountriesHtml,dfxCountry,dfxCountryMemo,dfxCountryQ,dfxCur,dfxCurFile,dfxDef,dfxDevName,dfxDiffRows,dfxDir,
+  dfxDirty,dfxDrop,dfxEdit,dfxEnumOpts,dfxEq,dfxErrHtml,dfxFaceAttrHtml,dfxFileHtml,dfxFileOk,dfxFix,dfxFolder,
+  dfxFrame,dfxHasEvents,dfxHints,dfxLab,dfxLeafs,dfxLiveHtml,dfxLpr,dfxMB,dfxModelAt,dfxModelCardHtml,dfxModelsLoad,
+  dfxModelsRefresh,dfxNnCmd,dfxNnHtml,dfxNnProblems,dfxNum,dfxNumHtml,dfxObj,dfxPaint,dfxPatch,dfxPath,dfxPick,
+  dfxPlateAttrHtml,dfxProblem,dfxProcHtml,dfxProcOpts,dfxProcSecHtml,dfxProp,dfxPut,dfxRepaint,dfxRepeatHtml,DFXS,
+  dfxSavedOf,dfxScanBody,dfxScanHtml,dfxScanIn,dfxScanOn,dfxScanProblem,dfxSecsHtml,dfxSel,dfxSelHtml,dfxSet,
+  dfxSrvLoad,dfxSrvOf,dfxSt,dfxStdHtml,dfxSub,dfxSw,dfxSwHtml,dfxText,dfxVal,dfxWin,dfxWinCount,dfxWinCountHtml,
+  dfxWinErr,dfxWinPaint,dfxWinPreset};

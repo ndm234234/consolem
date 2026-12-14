@@ -29,7 +29,8 @@ UiCheck(async ({ ok, until, sleep }) => {
   ok(qs()[0].value === "Fallen human" && qs()[2].value === "", "запросы из объекта: два заполнены, третий пуст");
   ok(/2 из 3/.test(R().querySelector("[data-meta-n]").textContent), "счётчик «2 из 3»");
   ok(R().querySelector("[data-meta-none]").hidden, "с запросом предупреждения нет");
-  ok(/на любом языке/.test(R().textContent), "подсказка: запрос на любом языке");
+  // Прототип 157: модель Florence-2 понимает английский, подсказка просит писать запрос на английском
+  ok(/на любом языке/.test(R().textContent) || (typeof dfxNnHtml === "function" && /на английском языке/.test(R().textContent)), "подсказка: запрос на любом языке (на странице с запросами на английском — на английском)");
   qs().forEach((el) => input(el, ""));
   ok(!R().querySelector("[data-meta-none]").hidden && /0 из 3/.test(R().querySelector("[data-meta-n]").textContent), "без запроса — «0 из 3» и предупреждение");
   const q0 = qs()[0];
