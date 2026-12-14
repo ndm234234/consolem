@@ -93,7 +93,7 @@ PARTS = re.compile(r"^// check_ui: частей (\d+)", re.M)
 
 
 def jobs_auto():
-    """(число сценариев сразу, строка-пояснение): считается заново при каждом запуске — добавили память или ядра, станет больше."""
+    """(число сценариев сразу, строка-пояснение, память на прогоны в ГБ или None): считается заново при каждом запуске — добавили память или ядра, станет больше."""
     cores = os.cpu_count() or 1
     free = None
     try:
@@ -102,7 +102,7 @@ def jobs_auto():
     except (OSError, AttributeError):
         pass
     if free is None:  # не Linux: память не узнать — по одному, как раньше
-        return 1, f"память не узнать, ядер {cores}"
+        return 1, f"память не узнать, ядер {cores}", None
     n = max(1, cores // 2)
     return n, f"до {n}, память {max(free - JOB_SPARE_GB, 0):.1f} ГБ: свободно {free:.1f} ГБ, ядер {cores}", free - JOB_SPARE_GB
 
