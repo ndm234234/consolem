@@ -223,3 +223,44 @@ test("«Автоматизация» — только у детектора со
   await openApp(`#node=${MOTION}`);
   await expect(tabs(page).filter({ hasText: "Автоматизация" })).toHaveCount(1, { timeout: 15_000 });
 });
+
+test("«Лента сработок» и «Сработки до и после новых настроек» — по журналу сервера и потоку", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  test.setTimeout(60_000);
+  const fire = () =>
+    fetch(`${stand.url}/test/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "unit.event", deviceId: NEURAL, eventId: "det.triggered" }),
+    });
+  await openApp(`#node=${NEURAL}`);
+  const prev = main(page).locator(".dw-prev");
+  const tab = (name: RegExp) => prev.locator(".dw-seg button").filter({ hasText: name });
+  await tab(/^Лента сработок$/).click();
+  await expect(prev).toContainText("Сработки детектора по журналу сервера за последний час.", { timeout: 15_000 });
+  await expect(prev).not.toContainText("Загрузка…");
+  const thumbs = prev.locator(".dw-strip .dw-th");
+  const n0 = await thumbs.count();
+  expect((await fire()).status).toBe(200);
+  await expect(thumbs).toHaveCount(Math.min(n0 + 1, 14));
+  await expect(prev).toContainText("Заглушка: картинку кадра рисует консоль. Время и вид сработки — с сервера.");
+  // До «Применить» плитка «Новые настройки» пуста
+  await tab(/до и после/).click();
+  await expect(prev.locator(".dw-k.b1.off")).toHaveCount(1);
+  await expect(prev).toContainText("Нажать «Применить», чтобы сравнить сработки текущих и новых настроек.");
+  // Сработка до «Применить» — секундой раньше: журнал сервера точен до секунды
+  await page.waitForTimeout(2100);
+  await sec(page, "Сканирующее окно").getByRole("switch", { name: "Смотреть кадр по частям" }).click();
+  await apply(page);
+  const strip = prev.locator("section.dw-cs");
+  await expect(strip).toContainText("Сработки с новыми настройками", { timeout: 10_000 });
+  await expect(prev.locator(".dw-k.b1:not(.off)")).toHaveCount(1);
+  await expect(strip.locator(".dw-th")).toHaveCount(0);
+  await fire();
+  await fire();
+  await expect(strip.locator(".dw-th")).toHaveCount(2, { timeout: 6000 });
+  await expect(prev.locator(".dw-k.b1 .dw-k-v b")).toHaveText("2");
+});

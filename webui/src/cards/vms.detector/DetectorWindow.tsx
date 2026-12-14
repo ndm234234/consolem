@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import type { Unit } from "../../core/api/gen/contract.schemas";
+import { useDrafts } from "../../core/draft/drafts";
 import { useDraftProblem } from "../../core/draft/problems";
 import { useT } from "../../core/i18n/I18n";
 import { useKept } from "../../core/kept";
@@ -21,6 +22,7 @@ import { ColumnGrip } from "../../ui/ColumnGrip";
 import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
 import { Drawing, Focus, FreezeButton, PlayLine } from "./FrameHead";
+import { Fires } from "./Fires";
 import { useFieldErrors } from "./kinds/useKind";
 import { Panel, type PanelTab } from "./Panel";
 import { subProblem } from "./subProblem";
@@ -60,6 +62,7 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
   // Ошибки полей поддетекторов не пускают «Применить»: сервер ответил бы 422 (старая dwSubProblem)
   // Ошибки полей окна (номера классов, файл нейросети, шаг окна) — тоже
   const fieldError = useFieldErrors(unit.uid);
+  const changed = useDrafts((s) => (s.drafts[unit.uid]?.edits.length ?? 0) > 0);
   useDraftProblem(unit.uid, subProblem(list.subs, settings.values["trackedObjectsMax"], t) ?? fieldError);
 
   const open = list.subs.find((s) => s.id === sub);
@@ -147,6 +150,7 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
           />
           <p className="sub dw-hint">{t(hintOf(settings, frame, marks.selected, onSub && open !== undefined))}</p>
           {camera && camera.status?.link !== "offline" && <PlayLine frozen={frozen} />}
+          <Fires unit={unit} plain={plain && !list.subs.length} changed={changed} />
         </div>
         <ColumnGrip
           label={t("det.width.settings")}
