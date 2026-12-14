@@ -206,7 +206,7 @@ test("мастер: одноимённые папки разных домено�
     .getByRole("button", { name: /^Детекторы/ })
     .click();
   const all = page.locator("main .bk-scope-h .stchip").first();
-  await expect(all).toHaveText(/36/);
+  await expect(all).toHaveText(/47/);
   await page.locator("main").getByRole("button", { name: "Добавить детекторы" }).click();
   await kindRadio(page, "Пересечение линии").check();
   await next(page);
@@ -223,5 +223,5 @@ test("мастер: одноимённые папки разных домено�
   const n = Number(/\d+/.exec((await create.textContent()) ?? "")?.[0]);
   await create.click();
   await expect(page.getByText("Правило создано: «Пересечение линии — записывать»")).toBeVisible();
-  await expect(all).toHaveText(new RegExp(String(36 + n)));
+  await expect(all).toHaveText(new RegExp(String(47 + n)));
 });

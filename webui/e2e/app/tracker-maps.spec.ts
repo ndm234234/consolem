@@ -90,7 +90,12 @@ test("срез «Детекторы»: группа «Входы» — датч�
   await openApp(`#node=${TRACKER}&tab=gen&slice=det`);
   const tree = page.getByRole("complementary");
   const group = tree.getByText("Входы", { exact: true });
-  await expect(group).toBeVisible();
+  // Группа стоит ниже детекторов, а список рисует только видимые строки: прокрутить до неё
+  await tree.getByRole("treeitem").first().hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 400);
+    await expect(group).toBeVisible({ timeout: 300 });
+  }).toPass();
   await group.click();
   // Строка — камера или канал и датчик, по имени камеры
   const door = tree.getByText("Главный вход · Датчик двери");

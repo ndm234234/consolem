@@ -289,11 +289,11 @@ test("свойства вида — формой по схеме семейст�
   await field(set, "Неподвижность").fill("30");
   await expect(set.locator(".dc-set-ft")).toContainText("Изменено: 1");
 });
-test("свойства вида: сервер не назвал свойства дыма и огня", async ({ page, openApp }) => {
+test("свойства вида: детектор дыма и огня — форма семейства", async ({ page, openApp }) => {
   const set = await setup(page, openApp, "Детектор дыма и огня");
-  await expect(set).toContainText(
-    "Сервер не назвал свойства этого вида. Свойства задают в окне детектора после создания.",
-  );
+  await expect(set.locator(".dc-form > div").first()).toBeVisible();
+  await expect(set).toContainText("Что искать");
+  await expect(set).not.toContainText("Сервер не назвал свойства этого вида");
 });
 test("свойства вида: распознавание ТС RR — форма семейства", async ({ page, openApp }) => {
   const set = await setup(page, openApp, "Распознавание ТС RR");

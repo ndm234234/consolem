@@ -218,13 +218,53 @@ UiCheck(async ({ ok, until }) => {
   ok(Object.keys(dcSetBody(dKey)).length === 1, "изменённое поле уходит в тело создания: " + JSON.stringify(dcSetBody(dKey)));
   ok(/Изменено: \d+/.test(box().querySelector(".dc-set-ft")?.textContent || "") || (numIn && +numIn.value === +numIn.defaultValue), "итог показывает число правок");
 
-  // F146: семейство, для которого сервер не назвал свойства, — текст
+  // F388: у дыма и огня — форма семейства (профиль vms.detector/1 1.23)
+  await reopen();
+  await pickKind("Детектор дыма и огня");
+  dcStepGo(1); await wait(50); camRow(detCams().find((c) => !dcWhy(c, "a:fireSmoke"))).querySelector("input").click(); await wait(50);
+  dcStepGo(2); await wait(150);
+  ok(/Что искать/.test(box().querySelector(".dc-set .dc-form")?.textContent || ""), "у «Детектора дыма и огня» форма по схеме семейства");
+
+  // Прототип 158: «Что искать: Дым» — правило только на дым; предел вида называет сервер до создания
+  if (typeof dcNext === "function") {
+    const ft = box().querySelector(`[data-sx="fireTarget"]`); ft.value = "smoke"; ft.dispatchEvent(new Event("change", { bubbles: true })); await wait(50);
+    const gs = dcGs().map((g) => g.kind);
+    ok(gs.length === 1 && gs[0] === "smoke", "«Дым»: событие правила одно — " + gs.join(", "));
+    typeIn(box().querySelector('[data-sx="confirmFrames"]'), "2"); await wait(50);
+    await dcNext(3);
+    ok(dcStepKey() === "zones" && /не меньше 5/.test(box().querySelector(".dc-set .bk-bad")?.textContent || ""), "предел вида: сервер отказал, шаг не сменился: " + (box().querySelector(".dc-set .bk-bad")?.textContent || "нет текста"));
+    typeIn(box().querySelector('[data-sx="confirmFrames"]'), "8"); await wait(50);
+    ok(!box().querySelector(".dc-set .bk-bad"), "правка поля сняла ошибку");
+    await dcNext(3);
+    ok(dcStepKey() !== "zones", "верное значение: мастер идёт дальше — " + dcStepKey());
+    // Решение владельца 2026-12-14: правила — только на отмеченные события; одно событие — списка нет
+    dcStepGo(dcSteps().findIndex((x) => x.k === "rule")); await wait(80);
+    ok(!box().querySelector("[data-dc-evs]"), "«Дым»: событие одно — списка событий нет");
+    dcFv("a:fireSmoke").fireTarget = undefined; delete dc.fv["a:fireSmoke"].fireTarget; renderDetCreate(); await wait(80);
+    const evs = () => [...box().querySelectorAll("[data-dc-evs] input")].map((x) => [x.value, x.checked, x.disabled]);
+    ok(JSON.stringify(evs()) === JSON.stringify([["fire", true, false], ["smoke", false, false]]), "дым и огонь: отмечено главное событие — " + JSON.stringify(evs()));
+    box().querySelector('[data-dc-evs] input[value="fire"]').click(); await wait(80);
+    ok(dcStepKey() === "rule" && !!box().querySelector("[data-dc-evs-none]") && !dcRuleOk(dcGs()), "сняли все — шаг на месте, дальше нельзя, причина видна");
+    box().querySelector('[data-dc-evs] input[value="fire"]').click(); await wait(80);
+    box().querySelector('[data-dc-evs] input[value="smoke"]').click(); await wait(80);
+    ok(dcGs().map((g) => g.kind).join() === "fire,smoke", "отметили второе событие — правил два: " + dcGs().map((g) => g.kind).join());
+    box().querySelector('[data-dc-evs] input[value="fire"]').click(); await wait(80);
+    ok(dcGs().map((g) => g.kind).join() === "smoke", "сняли первое — правило только на дым");
+    dcStepGo(dcSteps().length - 1); await wait(80);
+    ok(/дым/i.test(box().textContent) && dcGs().length === 1, "«Проверка» называет отмеченное событие");
+  }
+
+  // F146: семейство, для которого сервер не назвал свойства, — текст. В наборе demo такого вида нет: схему без ветки вида отдаёт сценарий
+  const detSch = KINDS.get("det").schema, allOf0 = detSch.allOf;
+  detSch.allOf = allOf0.filter((a) => a.if?.properties?.analyticsKind?.const !== "fireSmoke");
+  try {
   await reopen();
   await pickKind("Детектор дыма и огня");
   const fcam = detCams().find((c) => !dcWhy(c, "a:fireSmoke"));
   dcStepGo(1); await wait(50); camRow(fcam).querySelector("input").click(); await wait(50);
   dcStepGo(2); await wait(150);
-  ok(/Сервер не назвал свойства этого вида\. Свойства задают в окне детектора после создания\./.test(box().querySelector(".dc-set")?.textContent || ""), "дым и огонь: «Сервер не назвал свойства этого вида…»");
+  ok(/Сервер не назвал свойства этого вида\. Свойства задают в окне детектора после создания\./.test(box().querySelector(".dc-set")?.textContent || ""), "вид без своих полей: «Сервер не назвал свойства этого вида…»");
+  } finally { detSch.allOf = allOf0; }
 
   // F152: распознавание ТС RR — форма семейства
   await reopen();
