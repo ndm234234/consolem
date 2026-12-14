@@ -103,7 +103,8 @@ function dfxFix(id,path,el){
   if(el.value===""&&DFX_KIND_FIELDS.includes(path)&&dfxDef(d,path)===undefined)return;
   if(el.value===""||!Number.isFinite(n)){const o=dfxVal(d,path);n=o===undefined?(s.minimum??1):o}
   n=Math.min(s.maximum??n,Math.max(s.minimum??n,n));el.value=n;
-  if(dfxPut(id,path,n))gear();
+  // Без перерисовки окна: иначе щелчок, которым ушли из поля, теряется — переключатель под мышью уже другой
+  if(dfxPut(id,path,n))dfxPaint(d);
 }
 // Ввод числа не перерисовывает окно: курсор остаётся в поле, меняются строка состояния и подвал
 function dfxPaint(d){
