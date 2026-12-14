@@ -143,7 +143,6 @@ const DK_UNIT={recognitionThreshold:"%",noiseShare:"%",fightThreshold:"%",person
 // Подсказки: что делает поле. Тексты — по docs/TEXTS.md
 const DK_HELP={
   maskParts:"Сервер находит людей и закрывает маской выбранные части тела. Одна часть должна быть выбрана.",
-  sceneChecks:"Какие проверки делает детектор. Если ничего не снимать, он делает все пять.",
   fireTarget:"Детектор ищет только выбранное. «Дым и огонь» ищет и то и другое.",
   analysisSensitivity:"Чем выше чувствительность, тем слабее признак, на который реагирует детектор. Ложных сработок становится больше.",
   confirmFrames:"Детектор сработает, когда признак подтвердят столько измерений подряд. Больше измерений — меньше ложных сработок.",
@@ -232,7 +231,7 @@ function dkClassesParse(p,raw){
 }
 function dkClassesHtml(d,f,lab,help){
   const st=dfxSt(d.id),raw=st.cls?.[f],err=raw?.err,cur=raw?raw.text:(dfxVal(d,f)||[]).join(", ");
-  return`<div class="dw-f" data-dfx="${f}"><label for="dk-${f}">${i18n(lab)}</label><input id="dk-${f}" type="text" class="dw-txt" spellcheck="false" placeholder="1, 10" value="${escHtml(cur)}"${err?` aria-invalid="true" class="dw-txt dfx-bad"`:""} ${onEv("input",["dkClasses",`${d.id}`,f,onEv.value,onEv.el])}>${err?`<small class="dfx-err" role="alert">${escHtml(err)}</small>`:""}${help?dwHelp(help):""}</div>`;
+  return`<div class="dw-f" data-dfx="${f}"><label for="dk-${f}">${i18n(lab)}</label><input id="dk-${f}" type="text" class="dw-txt${err?" dfx-bad":""}" spellcheck="false" placeholder="1, 10" value="${escHtml(cur)}"${err?` aria-invalid="true"`:""} ${onEv("input",["dkClasses",`${d.id}`,f,onEv.value,onEv.el])}>${err?`<small class="dfx-err" role="alert">${escHtml(err)}</small>`:""}${help?dwHelp(help):""}</div>`;
 }
 function dkClasses(id,f,v,el){
   const d=detNodeOf(id),p=d&&dfxProp(d,f);if(!p)return;
@@ -469,6 +468,8 @@ async function dkPpeCheck(id,key){
     done({bad:rs==="notFound"?`${i18n("Сервер")} «${e.name||""}» ${i18n("не нашёл файл. Проверить путь. Файл должен лежать на сервере детектора, а не на этом компьютере.")}`:rs==="badFormat"?i18n("Файл должен быть в формате *.ann. Выбрать файл *.ann."):problemText(x,d)});
   }
 }
+// Пути файлов из значения ppeNets: сегментация (строка или {file}) и файлы классификации
+const dkPpePaths=v=>[v?.segmentation?.file??v?.segmentation,...(v?.classification||[]).map(c=>c?.file)].filter(x=>typeof x==="string"&&x);
 // Файлы ppeNets в порядке окна: путь, номер строки
 function dkPpeFiles(d){
   const c=dkPpeCur(d),out=[];
@@ -578,6 +579,9 @@ function dkWizNote(schema){
   const names=DK_WIZ_SKIP.filter(f=>schema.properties?.[f]&&!schema.properties[f]["x-hidden"]).map(f=>"«"+i18n(propLabel(schema.properties[f],f))+"»");
   return names.length?`<p class="sub dc-skip">${names.join(", ")} ${i18n("задают в окне детектора после создания.")}</p>`:"";
 }
+// Реестр обработчиков: функции файла, которые зовут по имени-строкой. Пишет python3 tools/onreg.py --write
+onReg({dkChip,dkClasses,dkPpeAdd,dkPpeBrowsed,dkPpeCheck,dkPpeCurFile,dkPpeDel,dkPpeInv,dkPpePath,dkPpePick,dkSize,
+  recWizInput,recWizSw});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
 import {i18n,lu,onEv,onReg} from "./boot.js";
 import {can,DET_KIND_CODE,KINDS,propLabel,sfEntries,sfErrText,sfPointer,sfType,textOf,unitAction,
@@ -599,12 +603,9 @@ export {DK,DK_ANY,DK_CHIPS_ALL,DK_CHIPS_DEF,DK_HELP,DK_KIND_LABEL,DK_LABEL,DK_PA
   DK_PPE_MAX,DK_UNIT,DK_VERB,DK_WIZ_DEP,DK_WIZ_SKIP,dkBodyHtml,dkChip,dkChipsCur,dkChipsHtml,dkChipsOrder,dkClasses,
   dkClassesHtml,dkClassesParse,dkErrPaint,dkFaceImagesHtml,dkFieldHtml,dkFieldsHtml,dkFloat,dkKey,dkLabel,dkLoadHtml,
   dkMaskHtml,dkNnHtml,dkNnProblems,dkOn,dkPathLabel,dkPc,dkPpeAdd,dkPpeBrowsed,dkPpeCardHtml,dkPpeCheck,dkPpeCls,
-  dkPpeCur,dkPpeCurFile,dkPpeDel,dkPpeErrHtml,dkPpeFileOk,dkPpeFiles,dkPpeHtml,dkPpeInv,dkPpePath,dkPpePick,dkPpePut,
-  dkPpeRepaint,dkPpeSeg,dkPpeSegFile,dkPpeSegNote,dkPpeSegObj,dkPpeSetFile,dkPpeSlotHtml,dkPpeStdHtml,dkProblem,
-  dkProcHtml,dkShowHtml,dkShown,dkSize,dkSizeHtml,dkText,dkUnit,dkWants,dkWhenHtml,dkWizDef,dkWizGuard,dkWizLabel,
-  dkWizNote,dkWizPrev,dkWizRepaint,dkWizShown,dkWizSkip,dkWizSort,REC_KIND,recWizCheck,recWizFieldHtml,
-  recWizFieldsHtml,recWizFocus,recWizHeadHtml,recWizInput,recWizKey,recWizOn,recWizProps,recWizSchema,recWizServerErr,
-  recWizSw,recWizVal};
-// Реестр обработчиков: функции файла, которые зовут по имени-строкой. Пишет python3 tools/onreg.py --write
-onReg({dkChip,dkClasses,dkPpeAdd,dkPpeBrowsed,dkPpeCheck,dkPpeCurFile,dkPpeDel,dkPpeInv,dkPpePath,dkPpePick,dkSize,
-  recWizInput,recWizSw});
+  dkPpeCur,dkPpeCurFile,dkPpeDel,dkPpeErrHtml,dkPpeFileOk,dkPpeFiles,dkPpeHtml,dkPpeInv,dkPpePath,dkPpePaths,
+  dkPpePick,dkPpePut,dkPpeRepaint,dkPpeSeg,dkPpeSegFile,dkPpeSegNote,dkPpeSegObj,dkPpeSetFile,dkPpeSlotHtml,
+  dkPpeStdHtml,dkProblem,dkProcHtml,dkShowHtml,dkShown,dkSize,dkSizeHtml,dkText,dkUnit,dkWants,dkWhenHtml,dkWizDef,
+  dkWizGuard,dkWizLabel,dkWizNote,dkWizPrev,dkWizRepaint,dkWizShown,dkWizSkip,dkWizSort,REC_KIND,recWizCheck,
+  recWizFieldHtml,recWizFieldsHtml,recWizFocus,recWizHeadHtml,recWizInput,recWizKey,recWizOn,recWizProps,recWizSchema,
+  recWizServerErr,recWizSw,recWizVal};

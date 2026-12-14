@@ -825,7 +825,7 @@ function dcErrDrop(key,f){
 let dcNextBusy=false;
 async function dcNext(i){
   i=+i;
-  const w=dc,keys=Object.keys(dc.fv||{}).filter(k=>/^[as]:/.test(k)&&dc.items.has(k)&&dcFormDiff(k).length);
+  const w=dc,at=dc.step,keys=Object.keys(dc.fv||{}).filter(k=>/^[as]:/.test(k)&&dc.items.has(k)&&dcFormDiff(k).length);
   if(dcStepKey()!=="zones"||i<=dc.step||!keys.length||!can("validateUnits")){dcStepGo(i);return}
   if(dcNextBusy)return;
   const rows=dcRows(),list=keys.map(k=>({k,cam:rows.find(r=>r.key===k)?.cam})).filter(x=>x.cam);
@@ -834,7 +834,7 @@ async function dcNext(i){
   try{
     const items=list.map(({k,cam})=>({create:{kind:"det",parentId:cam.id,properties:{...(k.startsWith("a:")?{detectorKind:"other",analyticsKind:k.slice(2)}:{detectorKind:DET_KIND_CODE[k.slice(2)]||"other"}),...dcSetBody(k)}}}));
     const r=await API.post("/units/validate",{items});
-    if(dc!==w)return;
+    if(dc!==w||dc.step!==at)return;   // за время проверки оператор закрыл мастер или ушёл на другой шаг
     const fe={};
     (r?.items||[]).forEach((x,n)=>{
       const k=list[n]?.k,own=dcFv(k),sc=dcFormInfo(k)?.schema;

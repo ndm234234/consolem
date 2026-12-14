@@ -507,7 +507,7 @@ function dfxDiffRows(d,row){
   if(!DFX[d.id])return;
   const c=dfxCur(d),s=dfxSavedOf(d);
   DFX_PROPS.forEach(f=>{
-    if(!dfxProp(d,f)||dfxEq(c[f],s[f]))return;
+    if(!dfxProp(d,f)||dfxEq(c[f],s[f])||!dkShown(d,f))return;   // скрытое зависимое поле в план и запрос не идёт
     // Сканирующее окно: «выключено» ↔ размер, остальное — по полям
     const leafs=f==="scanWindow"&&(!c[f]||!s[f])?[f]:dfxLeafs(f,c[f],s[f]);
     leafs.forEach(p=>{
@@ -521,7 +521,7 @@ function dfxPatch(d){
   if(!DFX[d.id])return{};
   const c=dfxCur(d),s=dfxSavedOf(d),out={};
   DFX_PROPS.forEach(f=>{
-    if(!dfxProp(d,f)||dfxEq(c[f],s[f]))return;
+    if(!dfxProp(d,f)||dfxEq(c[f],s[f])||!dkShown(d,f))return;   // скрытое зависимое поле в план и запрос не идёт
     const a=c[f],b=s[f];
     if(a===undefined){out[f]=null;return}
     if(dfxObj(a)&&dfxObj(b)&&f!=="scanWindow"||dfxObj(a)&&dfxObj(b)&&f==="scanWindow"){
@@ -564,7 +564,7 @@ import {gear} from "./card-tabs.js";
 import {plural} from "./pager.js";
 import {detNodeOf} from "./folders.js";
 import {dwHelp,dwRoot,dwRoRefuse,dwSec,dwStateHtml,nn} from "./detectors.js";
-import {dkFloat,dkNnProblems,dkOn,dkPathLabel,dkProblem,dkText,dkWants} from "./det-kinds.js";
+import {dkFloat,dkNnProblems,dkOn,dkPathLabel,dkProblem,dkShown,dkText,dkWants} from "./det-kinds.js";
 import {camStreams} from "./video.js";
 import {ruleUsersOfId} from "./rules.js";
 import {spBtn} from "./storage.js";

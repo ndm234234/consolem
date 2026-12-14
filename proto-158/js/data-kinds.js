@@ -1237,7 +1237,7 @@ function sfFieldHtml(scope,owner,f,p,v,o={}){
   if(w==="switch")return`<div class="ln ln-sw"><div>${escHtml(propLabel(p,f))}${hint}</div><div class="sw ${v?"on":""}" role="switch" tabindex="0" aria-checked="${v?"true":"false"}" ${at}="${escHtml(f)}" ${onEv("click",["sfToggle",scope,owner,f])}></div></div>`;
   if(w==="select"||(w==="ref"&&t!=="array")||w==="schedule"){
     const opts=w==="ref"?sfRefOpts(p,v,SF_OWNER_SCOPES.has(scope)?find(owner)?.n:null):w==="schedule"?SCHEDS.map(s=>[s.id,s.name]):(p.enum||[]).map(x=>[x,sfEnumText(p,x)]);
-    const none=w!=="select"||sfNullable(p)||v==null?`<option value="" ${v==null||v===""?"selected":""}>${o.emptyLabel?escHtml(i18n(o.emptyLabel)):"—"}</option>`:"";
+    const none=w!=="select"||sfNullable(p)||v==null||o.emptyLabel?`<option value="" ${v==null||v===""?"selected":""}>${o.emptyLabel?escHtml(i18n(o.emptyLabel)):"—"}</option>`:"";
     return`<div>${lab}<select ${at}="${escHtml(f)}"${bad} ${ev("change")}>${none}${opts.map(([x,l])=>`<option value="${escHtml(x)}" ${x===v?"selected":""}>${escHtml(l)}</option>`).join("")}</select>${hint}</div>`;
   }
   if(w==="ref"){
@@ -1269,6 +1269,7 @@ function sfParse(p,el){
   const s=el.value;
   if(w==="password")return s===""?undefined:s;
   if(s===""&&(sfNullable(p)||w==="ref"||w==="schedule"||t==="integer"||t==="number"))return sfNullable(p)||w==="ref"||w==="schedule"?null:undefined;
+  if(s===""&&w==="select"&&!(p.enum||[]).includes(""))return undefined;
   if(t==="integer"||t==="number")return Number(s);
   if(SF_JSON.has(w)||t==="array"||t==="object")return s.trim()===""?undefined:JSON.parse(s);
   return s;
