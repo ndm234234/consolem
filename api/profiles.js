@@ -2152,18 +2152,19 @@
   //   (файл из перечня сервера: neural.listModels; о файле вне перечня сервер ничего не знает и не судит);
   // - свой файл на сервере Windows: 422 NOT_SUPPORTED, /properties/<блок>/file, params.reason os.
   // Сервер детектора — свой serverId или сервер камеры. {code, field, params, text} или null
-  const NEURAL_BLOCKS = [["neuralNet", "neural"], ["neuralFilter", "tracker"]];
+  // С профиля 1.22: neuralNet — и у детектора поз (pose; standard он не учитывает), нейросчётчика (neuralCounter) и остановившегося объекта (stoppedObject); neuralFilter — и у нейросетевого трекера, и у детектора поз
+  const NEURAL_BLOCKS = [["neuralNet", ["neural", "pose", "neuralCounter", "stoppedObject"]], ["neuralFilter", ["tracker", "neural", "pose"]]];
   const neuralServer = (spec, cam, fresh, ctx) => {
     const sid = detServerId(Object.assign({}, spec, { serverId: spec.serverId || (fresh && (fresh.properties || {}).serverId) || undefined }), cam, ctx);
     return sid ? ctx.byId("servers", sid) : null;
   };
   const neuralErr = (whole, set, srv, ctx) => {
-    for (const [name, ak] of NEURAL_BLOCKS) {
+    for (const [name, kinds] of NEURAL_BLOCKS) {
       const blk = whole[name], asked = set[name] && typeof set[name] === "object" ? set[name] : null;
       if (!blk || typeof blk !== "object") continue;
       const at = `/properties/${name}`;
       if (asked && typeof asked.file === "string" && asked.file && srv && srv.os === "windows") return { code: "NOT_SUPPORTED", field: `${at}/file`, params: { reason: "os" }, text: "Свой файл нейросети есть только у сервера Linux" };
-      if (whole.detectorKind !== "other" || whole.builtin || whole.analyticsKind !== ak || !(asked || set.analyticsKind != null)) continue;
+      if (whole.detectorKind !== "other" || whole.builtin || !kinds.includes(whole.analyticsKind) || !(asked || set.analyticsKind != null)) continue;
       if (name === "neuralFilter" && blk.enabled === true && !blk.file) return { code: "VALIDATION_FAILED", field: `${at}/file`, params: { reason: "required" }, text: "Включённому нейрофильтру нужен файл" };
       const m = blk.file ? modelAt(blk.file, ctx) : null;
       if (m && m.processors && !m.processors.includes(blk.processor || "cpu")) return { code: "VALIDATION_FAILED", field: `${at}/processor`, params: { reason: "processor", processors: m.processors.slice() }, text: "Файл не работает на этом процессоре" };

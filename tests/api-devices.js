@@ -1347,6 +1347,81 @@
     }
   }, { needs: ["createUnits", "patchUnit", "runUnitAction", "kind:det", "prop:det.analyticsKind", "kind:server", "prop:det.neuralNet", "prop:det.neuralFilter"], layer: "profile:vms.detector/1", since: "1.9" });
 
+  // С профиля vms.detector/1 1.22 (пробел CX2): neuralNet — и у детектора поз, нейросчётчика и остановившегося объекта, neuralFilter — и у нейросетевого трекера и детектора поз
+  const NEURAL_122 = { needs: ["createUnits", "patchUnit", "runUnitAction", "getUnitSchema", "kind:det", "prop:det.analyticsKind", "kind:server", "prop:det.neuralNet", "prop:det.neuralFilter"], layer: "profile:vms.detector/1", since: "1.22" };
+  const linuxServer = (servers) => servers.find((s) => s.status.link === "online" && s.properties.os !== "windows" && s.properties.allocated !== false);
+  // Файл из перечня сервера, который работает на GPU и не работает на CPU
+  const gpuModel = async (env) => {
+    const files = (await env.ok("POST", `/units/${linuxServer(await env.list("/units?kind=server")).uid}/actions/neural.listModels`, { params: {} })).result.items;
+    const f = files.find((x) => x.processors && x.processors.includes("gpu") && !x.processors.includes("cpu"));
+    assert.ok(f, "в перечне есть файл без CPU");
+    return f;
+  };
+  const NEURAL_FIELDS = { neuralNet: ["pose", "neuralCounter", "stoppedObject"], neuralFilter: ["neural", "pose"] };
+  Object.entries(NEURAL_FIELDS).forEach(([name, kinds]) => kinds.forEach((ak) => test(`Файл нейросети (1.22): ${name} у ${ak} — отказ, когда файл не работает на процессоре${name === "neuralFilter" ? ", нейрофильтр включён без файла" : ""} или сервер Windows; поля нет — отказа нет`, async () => {
+    const env = await makeEnv(), gpuOnly = await gpuModel(env);
+    const windows = (await env.list("/units?kind=server")).find((s) => s.properties.os === "windows" && s.status.link === "online");
+    const on = name === "neuralFilter" ? { enabled: true } : {}, at = P(name), kind = { detectorKind: "other", analyticsKind: ak };
+    // Детектор без поля: создаётся и правится, сервер поле не добавляет
+    const d = await addDet(env, camU, `${ak} без поля`, kind);
+    let r = await props(env, d, { sensitivity: 40 });
+    assert.status(r, 200, null, "правка другого поля");
+    assert.eq(name in r.body.properties, false, "поля нет");
+    assert.ok(!(await env.ok("GET", `/units/${d.uid}/schema`)).properties[name]["x-hidden"], "в схеме объекта поле не скрыто");
+    // Свой файл
+    r = await props(env, r.body, { [name]: { ...on, file: gpuOnly.path, processor: "gpu" } });
+    assert.status(r, 200, null, "файл на своём процессоре");
+    assert.eq(r.body.properties[name], { ...on, file: gpuOnly.path, processor: "gpu" }, "значение записано");
+    const bad = await props(env, r.body, { [name]: { processor: "cpu" } });
+    field(bad, "VALIDATION_FAILED", `${at}/processor`, "файл без CPU на CPU");
+    assert.eq([bad.body.params.reason, bad.body.params.processors], ["processor", gpuOnly.processors], "params.processors — процессоры файла");
+    assert.eq(await failedOf(env, det(camU, "Не тот процессор", { ...kind, [name]: { ...on, file: gpuOnly.path, processor: "cpu" } })), [["VALIDATION_FAILED", `${at}/processor`]], "и при создании");
+    if (name === "neuralFilter") {
+      field(await props(env, await env.ok("GET", U(d.uid)), { neuralFilter: { file: null } }), "VALIDATION_FAILED", `${at}/file`, "включён, а файл сняли");
+      assert.eq(await failedOf(env, det(camU, "Без файла", { ...kind, neuralFilter: { enabled: true } })), [["VALIDATION_FAILED", `${at}/file`]], "включён без файла при создании");
+    }
+    if (windows) {
+      const w = await addDet(env, camU, `${ak} Windows`, { ...kind, serverId: windows.uid });
+      const no = await props(env, w, { [name]: { ...on, file: gpuOnly.path, processor: "gpu" } });
+      field(no, "NOT_SUPPORTED", `${at}/file`, "свой файл на сервере Windows");
+      assert.eq(no.body.params.reason, "os", "reason os");
+    }
+  }, NEURAL_122)));
+
+  // Виды вне списка: поле хранится без проверок файла и процессора, как до 1.22
+  test("Файл нейросети: вид, который поле не использует, — отказа нет (neuralNet у tracker, neuralFilter без файла у neuralCounter)", async () => {
+    const env = await makeEnv(), gpuOnly = await gpuModel(env);
+    const net = { file: gpuOnly.path, processor: "cpu" };
+    const trk = await addDet(env, camU, "Трекер", { detectorKind: "other", analyticsKind: "tracker", neuralNet: net });
+    assert.eq(trk.properties.neuralNet, net, "tracker создан с neuralNet");
+    const cnt = await addDet(env, camU, "Нейросчётчик", { detectorKind: "other", analyticsKind: "neuralCounter" });
+    const r = await props(env, cnt, { neuralFilter: { enabled: true } });
+    assert.status(r, 200, null, "neuralCounter: нейрофильтр без файла");
+    assert.eq(r.body.properties.neuralFilter, { enabled: true }, "значение записано");
+  }, NEURAL_122);
+
+  test("Файл нейросети (1.22): смена вида на pose с хранимым neuralNet, файл которого не работает на процессоре, — отказ; правка другого поля — нет", async () => {
+    const env = await makeEnv(), gpuOnly = await gpuModel(env);
+    const trk = await addDet(env, camU, "Трекер", { detectorKind: "other", analyticsKind: "tracker", neuralNet: { file: gpuOnly.path, processor: "cpu" } });
+    const r = await props(env, trk, { analyticsKind: "pose" });
+    field(r, "VALIDATION_FAILED", P("neuralNet/processor"), "смена вида на pose");
+    assert.eq([r.body.params.reason, r.body.params.processors], ["processor", gpuOnly.processors], "reason и процессоры файла");
+    const same = await get(env, trk.uid);
+    assert.eq(same.properties.analyticsKind, "tracker", "вид прежний");
+    assert.status(await props(env, same, { sensitivity: 40 }), 200, null, "хранимое значение другой правке не мешает");
+  }, NEURAL_122);
+
+  test("Файл нейросети (1.22): схема объекта скрывает поле, которое вид не использует; у pose описание neuralNet называет standard", async () => {
+    const env = await makeEnv();
+    const want = { neural: [false, false], pose: [false, false], neuralCounter: [false, true], stoppedObject: [false, true], tracker: [true, false] };
+    for (const [ak, hidden] of Object.entries(want)) {
+      const d = await addDet(env, camU, `Схема ${ak}`, { detectorKind: "other", analyticsKind: ak });
+      const sp = (await env.ok("GET", `/units/${d.uid}/schema`)).properties;
+      assert.eq([!!sp.neuralNet["x-hidden"], !!sp.neuralFilter["x-hidden"]], hidden, `${ak}: скрыты ли neuralNet и neuralFilter`);
+      if (ak === "pose") assert.ok(/standard/.test(sp.neuralNet.description), "pose: описание говорит о standard");
+    }
+  }, NEURAL_122);
+
   test("Поддетектор 0.15.0: stripe — линия или ломаная; свой objectSize; диапазон multi; lostObjectType; свои extraZones; direction у a2a", async () => {
     const env = await makeEnv();
     const t = await addDet(env, camU, "Трекер 0.15", { detectorKind: "other", analyticsKind: "tracker" });
@@ -2251,6 +2326,32 @@
     const cam = await env.ok("GET", `/journal?deviceId=${camU.uid}&kind=det.triggered&limit=50`);
     assert.ok(cam.items.length >= 3, "в журнале камеры (related) сработки её детекторов видны");
   }, { needs: ["createUnits", "testEvent", "listJournal", "listJournalKinds", "feature:journalSearch", "kind:det", "kind:camera"], layer: "profile:vms.detector/1", since: "1.10" });
+
+  // Записи набора (пробел C22): у детектора есть сработки за последний час. Время записей стенд сдвигает к «сейчас»
+  test("События детектора в наборе: GET /journal по детектору за последний час — все его сработки с камерой и событием своего вида, новые первыми", async () => {
+    const mine = FX.journal.filter((e) => e.kind === "det.triggered"), dets = [...new Set(mine.map((e) => e.deviceId))];
+    // Своего набора у системы это не требует: записи есть там, где есть детектор «Нейросетевой трекер» эталонного набора
+    if (!dets.length && !FX.devices.some((x) => x.id === "30000027-0002-4000-8000-000000000000")) return "в наборе нет детекторов эталонного набора";
+    assert.ok(dets.length, "в наборе есть сработки детекторов");
+    const env = await makeEnv();
+    // Точка отсчёта — самая новая запись набора на стенде: часы стенда и страницы могут расходиться
+    const at = (e) => Date.parse(e.occurredAt || e.at);
+    const first = (await env.ok("GET", `/journal?deviceId=${dets.join(",")}&deviceMatch=exact&kind=det.triggered&limit=1`)).items[0];
+    const from = new Date(at(first) - 3600000).toISOString();
+    const camEv = (await env.ok("GET", "/kinds/camera")).events.map((e) => e.id);
+    const byKind = (await env.ok("GET", "/kinds/det")).schema.properties.analyticsKind?.["x-events"] || {};
+    for (const uid of dets) {
+      const want = mine.filter((e) => e.deviceId === uid), u = await env.ok("GET", U(uid));
+      const got = (await env.ok("GET", `/journal?deviceId=${uid}&deviceMatch=exact&kind=det.triggered&from=${from}&limit=50`)).items;
+      assert.eq(got.map((e) => e.id), want.map((e) => e.id), `${u.name}: все сработки набора за последний час`);
+      assert.ok(got.every((e) => e.deviceId === uid && e.cameraId === u.parentId && e.source === "det"), `${u.name}: детектор и его камера`);
+      // У вида other события называет x-events, у остальных (lpr) — вид камеры
+      const own = u.properties.detectorKind === "other" ? byKind[u.properties.analyticsKind] || [] : camEv;
+      assert.eq([...new Set(got.map((e) => e.fields.event))].filter((x) => !own.includes(x) || !camEv.includes(x)), [], `${u.name}: событие своего вида`);
+      assert.eq(got.map(at), got.map(at).sort((a, b) => b - a), `${u.name}: новые первыми`);
+    }
+    return `детекторов ${dets.length}, сработок ${mine.length}`;
+  }, { needs: ["listJournal", "feature:journalSearch", "kind:det", "kind:camera"], layer: "profile:vms.detector/1", since: "1.22" });
 
   // С профиля vms.detector/1 1.10 (пробелы D3, F230): каталог событий детекторов; x-events у семейств
   test("Каталог событий детекторов (1.10): события камеры из каталога Axxon One, парные — ends; object.attributes у нейротрекера; x-events по семействам", async () => {

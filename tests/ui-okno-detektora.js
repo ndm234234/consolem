@@ -41,7 +41,8 @@ UiCheck(async ({ ok, until, sleep, confirmWith }) => {
   ok(dwKindOf(trk) === "tracker", "вид окна — трекер: detectorKind other + analyticsKind tracker");
   ok(dwKindOf(find(MOTION).n) === "motion", "вид окна у движения — motion");
   const tabs = [...main().querySelectorAll("[data-dw-ptab]")].map((e) => e.dataset.dwPtab);
-  ok(tabs.join() === "det,sub,rules", "вкладки: детектор, поддетекторы, автоматизация");
+  // Пробел F144 (прототип 157): у трекера объектов своих событий нет — «Автоматизации» там нет, вкладку открывает нейросетевой трекер
+  ok(tabs.join() === "det,sub,rules" || (typeof dfxHasEvents === "function" && tabs.join() === "det,sub"), "вкладки: детектор, поддетекторы, автоматизация");
   ok(dwC(trk).subs.length === 2 && dwC(trk).subs.map((s) => s.kind).sort().join() === "dwell,line", "в окне два поддетектора с сервера");
   ok(dwC(trk).min.join() === "0.03,0.06" && dwC(trk).max.join() === "0.5,0.6", "размер объекта — с сервера");
   ok(dwDiffRows(trk).length === 0, "без правок плана нет");
@@ -53,9 +54,11 @@ UiCheck(async ({ ok, until, sleep, confirmWith }) => {
   ok(!main().querySelector("[data-dw-size-sec]"), "на вкладке поддетекторов размера детектора нет");
   tab("det");
   ok(await until(() => main().querySelector("[data-dw-size-sec]")), "вкладка «Детектор»: раздел «Размер объекта»");
+  if (!tabs.includes("rules")) await show("30000027-0002-4000-8000-000000000000");
   tab("rules");
   ok(await until(() => main().querySelector(".dw-rules")), "вкладка «Автоматизация»");
   tab("det");
+  if (!tabs.includes("rules")) await show(TRK);
 
   // Размер: правка → строка плана → одна операция → objectSize на сервере, остальные поля не тронуты
   const zoneBefore = JSON.stringify((await uiRec(TRK)).zone);

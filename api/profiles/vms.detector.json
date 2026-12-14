@@ -1,6 +1,6 @@
 {
  "id": "vms.detector/1",
- "version": "1.21",
+ "version": "1.22",
  "label": "Детектор",
  "owner": "mockup",
  "reviewers": [
@@ -409,7 +409,7 @@
      "maxLength": 200
     }
    },
-   "meaning": "С 0.17.0. Мета-детектор: текстовые описания сцены на любом языке. Без непустого запроса мета-детектор не создаёт событий",
+   "meaning": "С 0.17.0. Мета-детектор: текстовые описания сцены на английском: модель понимает только его. Сервер язык не проверяет. Без непустого запроса мета-детектор не создаёт событий",
    "since": "1.0",
    "absent": "unsupported"
   },
@@ -838,7 +838,7 @@
      }
     }
    },
-   "meaning": "«Нейросеть»: С профиля 1.9. Нейросетевой трекер (analyticsKind: neural): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла. Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше",
+   "meaning": "«Нейросеть»: С профиля 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла. Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше. У детектора поз сервер `standard` не учитывает: без `file` работает стандартная нейросеть поз.",
    "since": "1.9",
    "absent": "unsupported"
   },
@@ -868,7 +868,7 @@
      }
     }
    },
-   "meaning": "«Нейрофильтр»: С профиля 1.9. Трекер объектов (analyticsKind: tracker): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). Включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. Нет поля — нейрофильтра нет",
+   "meaning": "«Нейрофильтр»: С профиля 1.9. Трекер объектов, нейросетевой трекер и детектор поз (analyticsKind: tracker, neural, pose; neural и pose — с профиля 1.22): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). Включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. Нет поля — нейрофильтра нет",
    "since": "1.9",
    "absent": "unsupported"
   },
@@ -1247,6 +1247,10 @@
   }
  },
  "changes": [
+  {
+   "version": "1.22",
+   "what": "Пробел CX2 отчёта против Axxon One (прототип 157): `neuralNet` — и у детектора поз (pose), и у нейросчётчика (neuralCounter), и у детектора остановившегося объекта (stoppedObject), `neuralFilter` — и у нейросетевого трекера (neural), и у детектора поз. Отказы те же, что с 1.9: нейрофильтр включён без файла, файл не работает на процессоре, свой файл на сервере Windows. Сервер судит поле, которое задаёт запрос, и смену вида аналитики; хранимые значения других правок не ломают. Детектор поз `standard` не учитывает: без файла у него работает стандартная нейросеть поз. Схема объекта: `neuralFilter` у нейросетевого трекера и `neuralNet` у stoppedObject больше не скрыты (`x-hidden`), `neuralFilter` у нейросчётчика скрыт. Описание `metaQueries`: запросы пишут на английском, сервер язык не проверяет. Поля и типы не менялись, контракт не меняется"
+  },
   {
    "version": "1.21",
    "what": "Замечание владельца контракта (ответ на 120311Z, п. 3): описание результата команды defaults называет и поля только для чтения (readOnly в схеме вида) — они не сбрасываются, например trackedObjectsMax. Поведение сервера прежнее, контракт не меняется"

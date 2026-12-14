@@ -17571,7 +17571,7 @@
        "type": "string",
        "maxLength": 200
       },
-      "description": "С 0.17.0. meta: до трёх текстовых описаний сцены, каждое до 200 знаков. Сервер принимает запрос на любом языке. Мета-детектор без непустого запроса не создаёт событий"
+      "description": "С 0.17.0. meta: до трёх текстовых описаний сцены, каждое до 200 знаков. Запросы пишут на английском: модель понимает только его. Сервер язык не проверяет. Мета-детектор без непустого запроса не создаёт событий"
      },
      "metaThreshold": {
       "x-label": {
@@ -17867,7 +17867,7 @@
           "lang": "ru"
          }
         },
-        "description": "Что ищет стандартная нейросеть. Файл сервер подбирает по процессору. Действует, когда file не задан"
+        "description": "Что ищет стандартная нейросеть. Файл сервер подбирает по процессору. Действует, когда file не задан. У детектора поз (pose) не учитывается"
        },
        "file": {
         "type": [
@@ -17906,7 +17906,7 @@
         "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла"
        }
       },
-      "description": "С профиля vms.detector/1 1.9. Нейросетевой трекер (analyticsKind: neural): какую нейросеть использовать — стандартную (standard) или свой файл (file) — и на каком процессоре. Нет поля — детектор работает как раньше"
+      "description": "С профиля vms.detector/1 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): какую нейросеть использовать — стандартную (standard) или свой файл (file) — и на каком процессоре. Нет поля — детектор работает как раньше. У детектора поз сервер standard не учитывает: без file работает стандартная нейросеть поз."
      },
      "neuralFilter": {
       "x-label": {
@@ -17959,7 +17959,7 @@
         "description": "Процессор нейрофильтра. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralFilter/processor, params.processors — процессоры файла"
        }
       },
-      "description": "С профиля vms.detector/1 1.9. Трекер объектов (analyticsKind: tracker): нейрофильтр отсеивает ложные объекты по нейросети. Нет поля — нейрофильтра нет"
+      "description": "С профиля vms.detector/1 1.9. Трекер объектов, нейросетевой трекер и детектор поз (analyticsKind: tracker, neural, pose; neural и pose — с профиля 1.22): нейрофильтр отсеивает ложные объекты по нейросети. Нет поля — нейрофильтра нет"
      },
      "objectCalibration": {
       "x-label": {
@@ -20495,9 +20495,6 @@
         "indoorStart": {
          "x-hidden": true
         },
-        "neuralFilter": {
-         "x-hidden": true
-        },
         "liveness": {
          "x-hidden": true
         },
@@ -21920,9 +21917,6 @@
         "indoorStart": {
          "x-hidden": true
         },
-        "neuralNet": {
-         "x-hidden": true
-        },
         "neuralFilter": {
          "x-hidden": true
         },
@@ -21985,6 +21979,52 @@
         },
         "cameraPosition": {
          "x-hidden": false
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "neuralCounter"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "neuralFilter": {
+         "x-hidden": true
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "pose"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "neuralNet": {
+         "description": "Свой файл нейросети поз и процессор. Без своего файла работает стандартная нейросеть поз; поле standard сервер у детектора поз не учитывает."
         }
        }
       }
@@ -29307,7 +29347,7 @@
     "text": "Детектор",
     "lang": "ru"
    },
-   "version": "1.21",
+   "version": "1.22",
    "uses": [
     {
      "id": "vms.camera/1",
@@ -73840,6 +73880,454 @@
   }
  ],
  "journal": [
+  {
+   "id": "c0000053-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:57:42Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:57:42Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000052-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:55:10Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:55:10Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000051-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:54:08Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Номера",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:54:08Z",
+   "deviceId": "30000013-0073-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "plate.recognized"
+   }
+  },
+  {
+   "id": "c0000050-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:53:31Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:53:31Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000049-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:52:20Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Лица VA",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:52:20Z",
+   "deviceId": "30000013-0072-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "face.detected"
+   }
+  },
+  {
+   "id": "c0000048-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:50:04Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:50:04Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000047-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:47:26Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:47:26Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "object.attributes"
+   }
+  },
+  {
+   "id": "c0000046-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:46:51Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Номера",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:46:51Z",
+   "deviceId": "30000013-0073-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "plate.recognized"
+   }
+  },
+  {
+   "id": "c0000045-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:44:37Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Лица VA",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:44:37Z",
+   "deviceId": "30000013-0072-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "face.detected"
+   }
+  },
+  {
+   "id": "c0000044-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:43:58Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:43:58Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000043-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:41:15Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:41:15Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000042-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:37:40Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:37:40Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000041-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:35:29Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Номера",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:35:29Z",
+   "deviceId": "30000013-0073-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "plate.unknown"
+   }
+  },
+  {
+   "id": "c0000040-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:34:09Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:34:09Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000039-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:33:12Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Лица VA",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:33:12Z",
+   "deviceId": "30000013-0072-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "face.mask"
+   }
+  },
+  {
+   "id": "c0000038-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:31:52Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:31:52Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "object.attributes"
+   }
+  },
+  {
+   "id": "c0000037-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:27:33Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:27:33Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000036-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:24:18Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:24:18Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000035-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:21:55Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Лица VA",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:21:55Z",
+   "deviceId": "30000013-0072-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "face.detected"
+   }
+  },
+  {
+   "id": "c0000034-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:20:47Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:20:47Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000033-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:19:03Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Номера",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:19:03Z",
+   "deviceId": "30000013-0073-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "plate.recognized"
+   }
+  },
+  {
+   "id": "c0000032-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:17:05Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:17:05Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000031-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:13:36Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:13:36Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "object.attributes"
+   }
+  },
+  {
+   "id": "c0000030-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:11:17Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Номера",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:11:17Z",
+   "deviceId": "30000013-0073-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "plate.recognized"
+   }
+  },
+  {
+   "id": "c0000029-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:10:22Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:10:22Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000028-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:08:40Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Лица VA",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:08:40Z",
+   "deviceId": "30000013-0072-4000-8000-000000000002",
+   "cameraId": "30000013-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "face.detected"
+   }
+  },
+  {
+   "id": "c0000027-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:07:49Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:07:49Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
+  {
+   "id": "c0000026-0000-4000-8000-000000000000",
+   "at": "2026-10-29T08:04:14Z",
+   "actor": "система",
+   "category": "info",
+   "level": "info",
+   "text": "Детектор сработал: Нейросетевой трекер",
+   "source": "det",
+   "kind": "det.triggered",
+   "occurredAt": "2026-10-29T08:04:14Z",
+   "deviceId": "30000027-0002-4000-8000-000000000000",
+   "cameraId": "30000041-0000-4000-8000-000000000000",
+   "fields": {
+    "event": "neural.triggered"
+   }
+  },
   {
    "id": "c0000001-0000-4000-8000-000000000000",
    "at": "2026-10-28T18:56:00Z",

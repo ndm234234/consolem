@@ -991,7 +991,7 @@ export const VmsDetector1PropertiesNeuralNetProcessor = {
 } as const;
 
 /**
- * «Нейросеть»: С профиля 1.9. Нейросетевой трекер (analyticsKind: neural): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла. Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше
+ * «Нейросеть»: С профиля 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла. Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше. У детектора поз сервер `standard` не учитывает: без `file` работает стандартная нейросеть поз.
  */
 export type VmsDetector1PropertiesNeuralNet = {
   standard?: VmsDetector1PropertiesNeuralNetStandard;
@@ -1013,7 +1013,7 @@ export const VmsDetector1PropertiesNeuralFilterProcessor = {
 } as const;
 
 /**
- * «Нейрофильтр»: С профиля 1.9. Трекер объектов (analyticsKind: tracker): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). Включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. Нет поля — нейрофильтра нет
+ * «Нейрофильтр»: С профиля 1.9. Трекер объектов, нейросетевой трекер и детектор поз (analyticsKind: tracker, neural, pose; neural и pose — с профиля 1.22): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). Включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. Нет поля — нейрофильтра нет
  */
 export type VmsDetector1PropertiesNeuralFilter = {
   enabled?: boolean;
@@ -1325,7 +1325,7 @@ export interface VmsDetector1Properties {
      */
   metaFrames?: number;
   /**
-     * С 0.17.0. Мета-детектор: текстовые описания сцены на любом языке. Без непустого запроса мета-детектор не создаёт событий
+     * С 0.17.0. Мета-детектор: текстовые описания сцены на английском: модель понимает только его. Сервер язык не проверяет. Без непустого запроса мета-детектор не создаёт событий
      * @maxItems 3
      * @items.maxLength 200
      */
@@ -1418,9 +1418,9 @@ export interface VmsDetector1Properties {
   longTimeUnattended?: boolean;
   /** «Область 2»: С профиля 1.8. Счётчик посетителей (analyticsKind: visitorsCounter): второй сектор, многоугольник; зона `zone` (rect или polygon) — область 1. Из области 1 в область 2 — «Выход» (visitor.out), из области 2 в область 1 — «Вход» (visitor.in). Области — два отдельных многоугольника: сервер не проверяет, что они касаются и не пересекаются. Поменять секторы местами — поменять точки `zone` и `zoneTo`. У другого семейства — 422 VALIDATION_FAILED, field /properties/zoneTo, params.reason: notCounter; `zone` линией — field /properties/zone, params.reason: shape. Запрос без `zoneTo` его не судит: смена семейства хранимое значение не трогает */
   zoneTo?: VmsDetector1PropertiesZoneTo;
-  /** «Нейросеть»: С профиля 1.9. Нейросетевой трекер (analyticsKind: neural): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла. Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше */
+  /** «Нейросеть»: С профиля 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла. Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше. У детектора поз сервер `standard` не учитывает: без `file` работает стандартная нейросеть поз. */
   neuralNet?: VmsDetector1PropertiesNeuralNet;
-  /** «Нейрофильтр»: С профиля 1.9. Трекер объектов (analyticsKind: tracker): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). Включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. Нет поля — нейрофильтра нет */
+  /** «Нейрофильтр»: С профиля 1.9. Трекер объектов, нейросетевой трекер и детектор поз (analyticsKind: tracker, neural, pose; neural и pose — с профиля 1.22): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). Включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. Нет поля — нейрофильтра нет */
   neuralFilter?: VmsDetector1PropertiesNeuralFilter;
   /** «Калибровать объекты»: С профиля 1.10. Размеры объектов считать по нивелирным рейкам levelingRods, а не по рамкам objectSize. Нужны не меньше трёх реек, иначе детектор не работает (в Axxon One он не ведёт треки). Нет поля — false */
   objectCalibration?: boolean;

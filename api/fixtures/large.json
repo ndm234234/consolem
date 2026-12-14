@@ -13599,7 +13599,7 @@
           "lang": "ru"
          }
         },
-        "description": "Что ищет стандартная нейросеть. Файл сервер подбирает по процессору. Действует, когда file не задан"
+        "description": "Что ищет стандартная нейросеть. Файл сервер подбирает по процессору. Действует, когда file не задан. У детектора поз (pose) не учитывается"
        },
        "file": {
         "type": [
@@ -13638,7 +13638,7 @@
         "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла"
        }
       },
-      "description": "С профиля vms.detector/1 1.9. Нейросетевой трекер (analyticsKind: neural): какую нейросеть использовать — стандартную (standard) или свой файл (file) — и на каком процессоре. Нет поля — детектор работает как раньше"
+      "description": "С профиля vms.detector/1 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): какую нейросеть использовать — стандартную (standard) или свой файл (file) — и на каком процессоре. Нет поля — детектор работает как раньше. У детектора поз сервер standard не учитывает: без file работает стандартная нейросеть поз."
      },
      "neuralFilter": {
       "x-label": {
@@ -13691,7 +13691,7 @@
         "description": "Процессор нейрофильтра. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralFilter/processor, params.processors — процессоры файла"
        }
       },
-      "description": "С профиля vms.detector/1 1.9. Трекер объектов (analyticsKind: tracker): нейрофильтр отсеивает ложные объекты по нейросети. Нет поля — нейрофильтра нет"
+      "description": "С профиля vms.detector/1 1.9. Трекер объектов, нейросетевой трекер и детектор поз (analyticsKind: tracker, neural, pose; neural и pose — с профиля 1.22): нейрофильтр отсеивает ложные объекты по нейросети. Нет поля — нейрофильтра нет"
      },
      "objectCalibration": {
       "x-label": {
@@ -16855,7 +16855,7 @@
     "text": "Детектор",
     "lang": "ru"
    },
-   "version": "1.21",
+   "version": "1.22",
    "uses": [
     {
      "id": "vms.camera/1",
