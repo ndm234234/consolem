@@ -13,9 +13,16 @@ export type Raw = (
   headers?: Record<string, string>,
 ) => Promise<RawResponse>;
 
+/** Чтение ждёт повтора после 503: через сколько секунд и запускается ли бэкенд (params.reason: starting) */
+export interface Waiting {
+  sec: number;
+  starting: boolean;
+}
+
 interface RequestHooks {
   lang(): string;
-  starting(sec: number | null): void;
+  /** Ждём повтора; null — дождались или бросили */
+  starting(wait: Waiting | null): void;
   /** Прочитаны объекты или дерево: кто из источников не ответил, null — ответили все */
   partial(gone: SourceUnavailable[] | null): void;
   wait(ms: number): Promise<void>;
@@ -47,7 +54,7 @@ export function createRequest(raw: Raw, hooks: RequestHooks) {
       const sec = method === "GET" && res.status === 503 ? retryAfter(res) : 0;
       if (sec > 0 && waited + sec * 1000 <= STARTING_LIMIT_MS) {
         waited += sec * 1000;
-        hooks.starting(sec);
+        hooks.starting({ sec, starting: asProblem(res.body)?.params?.["reason"] === "starting" });
         await hooks.wait(sec * 1000);
         continue;
       }

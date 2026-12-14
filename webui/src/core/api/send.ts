@@ -4,8 +4,10 @@ import { apiStatus } from "./status";
 
 export const request = createRequest((...args) => connection().raw(...args), {
   lang: () => apiStatus.getState().lang,
-  starting: (startingSec) => {
-    apiStatus.setState({ startingSec });
+  starting: (wait) => {
+    // Новый номер на каждый повтор: оболочка показывает ожидание заново, даже если секунд столько же
+    const n = (apiStatus.getState().waiting?.n ?? 0) + 1;
+    apiStatus.setState({ waiting: wait && { ...wait, n } });
   },
   partial: (unavailable) => {
     // Тот же список — не новость: плашку не перерисовываем

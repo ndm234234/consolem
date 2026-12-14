@@ -4,8 +4,8 @@ import type { SourceUnavailable } from "./gen/contract.schemas";
 interface ApiStatus {
   /** 401: сессии нет */
   loggedOut: boolean;
-  /** Бэкенд запускается, следующая попытка через столько секунд */
-  startingSec: number | null;
+  /** Чтение ждёт повтора после 503: через сколько секунд, запускается ли бэкенд; n — номер ожидания, растёт с каждым повтором */
+  waiting: { sec: number; starting: boolean; n: number } | null;
   /** Источники, которые не ответили последнему чтению объектов или дерева */
   unavailable: SourceUnavailable[] | null;
   /** Язык подписей сервера (Accept-Language) */
@@ -15,7 +15,7 @@ interface ApiStatus {
 /** Состояние связи с сервером: пишет клиент, показывает оболочка. */
 export const apiStatus = createStore<ApiStatus>(() => ({
   loggedOut: false,
-  startingSec: null,
+  waiting: null,
   unavailable: null,
   lang: "ru",
 }));

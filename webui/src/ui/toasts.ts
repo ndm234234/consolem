@@ -24,3 +24,9 @@ export function toast(text: string, action?: Toast["action"]) {
   if (!action) setTimeout(() => hideToast(id), SHOW_MS);
   return id;
 }
+/** Уведомление, которое держится, пока его не снимут (hideToast): состояние, а не событие. */
+export function note(text: string) {
+  const id = crypto.randomUUID();
+  toasts.setState(({ list }) => ({ list: [...list.filter((t) => t.text !== text), { id, text, count: 1 }] }));
+  return id;
+}

@@ -53,7 +53,13 @@ describe("бэкенд запускается (503 и Retry-After)", () => {
     const { hooks, request } = setup(answer(503, null, { "retry-after": "5" }), answer(200, "ок"));
     expect((await request("GET", "/kinds")).body).toBe("ок");
     expect(hooks.wait).toHaveBeenCalledWith(5000);
-    expect(hooks.starting.mock.calls).toEqual([[5], [null]]);
+    expect(hooks.starting.mock.calls).toEqual([[{ sec: 5, starting: false }], [null]]);
+  });
+  test("«запускается» — только при params.reason: starting (запрос ngp 172800Z, п. 3)", async () => {
+    const body = { code: "UPSTREAM_UNAVAILABLE", message: "", params: { reason: "starting", retryAfter: 3 } };
+    const { hooks, request } = setup(answer(503, body), answer(200));
+    await request("GET", "/journal");
+    expect(hooks.starting.mock.calls).toEqual([[{ sec: 3, starting: true }], [null]]);
   });
   test("секунды — из params, если заголовка не видно", async () => {
     const body = { code: "UPSTREAM_UNAVAILABLE", message: "", params: { retryAfter: 2 } };

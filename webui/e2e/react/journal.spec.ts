@@ -141,3 +141,34 @@ test("не все серверы ответили: плашка над журн�
   await download;
   await expect(page.getByText(/в файле могут быть не все события/)).toBeVisible();
 });
+
+// Запрос ngp 172800Z: отбор сменился, а журнал отвечает 503 — на месте списка «повторяет запрос», а не записи прежнего отбора;
+// уведомление держится всё ожидание; без params.reason: starting — «сервер недоступен»
+test("сервер не ответил при смене отбора: записей прежнего отбора нет, уведомление всё ожидание", async ({
+  page,
+  openApp,
+}) => {
+  await openApp("#log");
+  await expect(page.locator(rows).first()).toBeVisible();
+  let down = true;
+  await page.route(/\/journal\?/, async (route) => {
+    if (!down || route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({
+      status: 503,
+      headers: { "Retry-After": "1", "Content-Type": "application/problem+json" },
+      body: JSON.stringify({ code: "UPSTREAM_UNAVAILABLE", message: "Сервер домена не ответил" }),
+    });
+  });
+  await page.getByRole("group", { name: "Категория" }).getByText("Информация").click();
+  await expect(page.getByText("Сервер не ответил. Консоль повторяет запрос…")).toBeVisible();
+  await expect(page.locator(rows)).toHaveCount(0);
+  const toast = page.getByText("Сервер недоступен, повторяем через 1 с");
+  await expect(toast).toBeVisible();
+  // После третьего повтора уведомление всё ещё на экране
+  await page.waitForTimeout(3500);
+  await expect(toast).toBeVisible();
+  await expect(page.getByText(/Бэкенд запускается/)).toHaveCount(0);
+  down = false;
+  await expect(page.locator(rows).first()).toBeVisible();
+  await expect(toast).toHaveCount(0);
+});

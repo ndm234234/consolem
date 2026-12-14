@@ -1,5 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useIntl } from "react-intl";
+import { useStore } from "zustand";
+import { apiStatus } from "../../core/api/status";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -64,13 +66,15 @@ function Events() {
   const names = useNames();
   const page = usePage();
   const { conditions, event } = useJournal((s) => s);
-  const items = page.data?.items ?? [];
+  // Отбор сменился, а чтение ждёт повтора после 503: записи прежнего отбора не показываем (запрос ngp 172800Z)
+  const waiting = useStore(apiStatus, (s) => s.waiting !== null) && page.isPlaceholderData;
+  const items = (!waiting && page.data?.items) || [];
   const open = useEvent(event, items);
   useLiveJournal([...new Set(items.flatMap((e) => e.deviceId ?? []))]);
-  if (!page.data)
+  if (!page.data || waiting)
     return (
       <div className="pj pj-nohd">
-        <p className="pj-mu">{page.error ? problem(page.error) : t("log.reading")}</p>
+        <p className="pj-mu">{page.error ? problem(page.error) : t(waiting ? "log.waitServer" : "log.reading")}</p>
       </div>
     );
   return (

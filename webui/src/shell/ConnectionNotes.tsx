@@ -3,13 +3,13 @@ import { useStore } from "zustand";
 import { loginPage } from "../core/api/loginPage";
 import { apiStatus } from "../core/api/status";
 import { useT } from "../core/i18n/I18n";
-import { hideToast, toast } from "../ui/toasts";
+import { hideToast, note, toast } from "../ui/toasts";
 
 /** Сессия кончилась или бэкенд запускается. */
 export function ConnectionNotes() {
   const t = useT();
   const loggedOut = useStore(apiStatus, (s) => s.loggedOut);
-  const starting = useStore(apiStatus, (s) => s.startingSec);
+  const waiting = useStore(apiStatus, (s) => s.waiting);
   const leave = useEffectEvent(() => {
     const page = loginPage();
     if (page === null) toast(t("head.loggedOut"));
@@ -18,14 +18,17 @@ export function ConnectionNotes() {
   useEffect(() => {
     if (loggedOut) leave();
   }, [loggedOut]);
-  const tell = useEffectEvent((n: number) => toast(t("head.starting", { n })));
-  // Новое число сменяет прежнее
+  // «Запускается» — только по params.reason: starting (BACKEND.md, 503), иначе — «сервер недоступен»
+  const tell = useEffectEvent((w: { sec: number; starting: boolean }) =>
+    note(t(w.starting ? "head.starting" : "head.unavailable", { n: w.sec })),
+  );
+  // Уведомление держится всё ожидание; каждый повтор (новый n) сменяет его
   useEffect(() => {
-    if (starting === null) return;
-    const id = tell(starting);
+    if (waiting === null) return;
+    const id = tell(waiting);
     return () => {
       hideToast(id);
     };
-  }, [starting]);
+  }, [waiting]);
   return null;
 }
