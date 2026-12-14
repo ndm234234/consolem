@@ -1,11 +1,14 @@
+import type { ReactNode } from "react";
 import { FormattedMessage } from "react-intl";
 import { useT } from "../../core/i18n/I18n";
 import { NumberRow, RangeRow, Section, SwitchRow } from "./rows";
 import { type Props } from "./sections";
 
-const EXAMPLES = ["det.meta.example1", "det.meta.example2", "det.meta.example3"] as const;
-/** Мета-детектор: ищет на кадре то, что описали словами. */
-export function MetaSections({ settings: { values, set, locked, label } }: Props) {
+const EXAMPLES = ["det.meta.exampleEn1", "det.meta.exampleEn2", "det.meta.exampleEn3"] as const;
+/** Запрос не латиницей: нейросеть понимает только английский (модель Florence-2). */
+const notLatin = (q: string) => /[^ -~]/.test(q);
+/** Мета-детектор: ищет на кадре то, что описали словами. mode — «Режим» между условиями и поиском. */
+export function MetaSections({ settings: { values, set, locked, label }, mode }: Props & { mode?: ReactNode }) {
   const t = useT();
   const saved = Array.isArray(values["metaQueries"]) ? values["metaQueries"].map(String) : [];
   const count = saved.filter((q) => q.trim()).length;
@@ -16,7 +19,7 @@ export function MetaSections({ settings: { values, set, locked, label } }: Props
     <>
       <Section title={t("det.meta.what")}>
         <p className="sub">{t("det.meta.lead")}</p>
-        {EXAMPLES.map((example, i) => (
+        {EXAMPLES.map((example, i) => [
           <div className="mq-row" key={example}>
             <span className="mq-n">{i + 1}</span>
             <input
@@ -32,11 +35,17 @@ export function MetaSections({ settings: { values, set, locked, label } }: Props
                 set("metaQueries", next.slice(0, next.findLastIndex((q) => q !== "") + 1));
               }}
             />
-          </div>
-        ))}
+          </div>,
+          notLatin(saved[i] ?? "") && (
+            <p className="sub mq-ru" role="status" key={`${example}-ru`}>
+              {t("det.meta.notEnglish")}
+            </p>
+          ),
+        ])}
         <p className="sub mq-cnt">
           <FormattedMessage id="det.meta.count" values={{ n: count, b: (p) => <b>{p}</b> }} />
         </p>
+        <p className="sub mq-ex">{t("det.meta.examplesRu")}</p>
         {!count && <div className="nt">{t("det.meta.none")}</div>}
         <details className="mq-tip">
           <summary>{t("det.meta.how")}</summary>
@@ -48,6 +57,23 @@ export function MetaSections({ settings: { values, set, locked, label } }: Props
           </ol>
           <p className="sub">
             <FormattedMessage id="det.meta.howExample" values={{ i: (p) => <i>{p}</i> }} />
+          </p>
+          <p className="sub">
+            <FormattedMessage
+              id="det.meta.model"
+              values={{
+                a: (p) => (
+                  <a
+                    className="lk"
+                    href="https://huggingface.co/microsoft/Florence-2-large"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    {p}
+                  </a>
+                ),
+              }}
+            />
           </p>
         </details>
       </Section>
@@ -84,6 +110,7 @@ export function MetaSections({ settings: { values, set, locked, label } }: Props
           onChange={(v) => set("metaFps", v, 1)}
         />
       </Section>
+      {mode}
       <Section title={t("det.meta.search")}>
         <SwitchRow
           label={label("metaSearch")}

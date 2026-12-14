@@ -127,7 +127,7 @@ test("поддетектор удаляют шагом плана; уведом�
 
 test("нейрофильтр: правка видна, план называет файл", async ({ page, openApp, stand }) => {
   await openApp(`#node=${TRACKER}`);
-  const on = page.getByRole("switch", { name: "Включить нейрофильтр" });
+  const on = page.getByRole("switch", { name: "Отсеивать лишние объекты нейросетью" });
   await on.click();
   await expect(on).toHaveAttribute("aria-checked", "true");
   await on.click();
@@ -145,11 +145,13 @@ test("нейрофильтр: правка видна, план называет
 test("нейросеть: файл не для этого процессора — консоль предлагает другой", async ({ page, openApp }) => {
   await openApp(`#node=${id("30000027-0002")}`);
   const plan = page.getByRole("button", { name: /^Показать план/ });
-  await page.getByRole("button", { name: "GPU NVIDIA" }).click();
+  // Процессор — список, как в старой (правки Максима 2026-12-14)
+  const proc = page.getByLabel("Процессор", { exact: true });
+  await proc.selectOption("gpu");
   await expect(plan).toBeVisible();
-  await page.getByRole("button", { name: "CPU", exact: true }).click();
+  await proc.selectOption("cpu");
   await expect(plan).toBeHidden();
-  await page.getByLabel("Файл нейросети").selectOption({ label: "vehicle_v2.ann — car, truck, bus, motorcycle" });
+  await page.getByLabel("Файл нейросети").selectOption("/opt/AxxonSoft/AxxonOne/Models/vehicle_v2.ann");
   const problem = page.getByRole("alert").filter({ hasText: "работает только на GPU NVIDIA, NPU Intel" });
   await problem.getByRole("button", { name: "Выбрать GPU NVIDIA" }).click();
   await expect(problem).toBeHidden();

@@ -1,0 +1,221 @@
+{
+ "«Автоматизация» — только у детектора со своими событиями": [],
+ "дым и огонь: вместо сканирующего окна — поиск мелких объектов; число, затем переключатель": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000038-0085-4000-8000-000000000001",
+      "patch": {
+       "properties": {
+        "scanMode": true,
+        "analysisSensitivity": 34
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000038-0085-4000-8000-000000000001": "<version>"
+    }
+   }
+  }
+ ],
+ "лица: живость, атрибуты и фильтр повторов; стран нет": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000013-0072-4000-8000-000000000002",
+      "patch": {
+       "properties": {
+        "liveness": {
+         "algorithm": "photo1"
+        }
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000013-0072-4000-8000-000000000002": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000013-0072-4000-8000-000000000002",
+      "patch": {
+       "properties": {
+        "repeatFilter": {
+         "enabled": true
+        }
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000013-0072-4000-8000-000000000002": "<version>"
+    }
+   }
+  }
+ ],
+ "мета-детектор: «Режим» — устройство сервера": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000044-0072-4000-8000-000000000001",
+      "patch": {
+       "properties": {
+        "processor": "gpu0"
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000044-0072-4000-8000-000000000001": "<version>"
+    }
+   }
+  }
+ ],
+ "нейросеть и нейрофильтр: у каких видов есть; файл и процессор с сервера; фильтр без файла": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000027-0002-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "neuralNet": {
+         "file": "/opt/AxxonSoft/AxxonOne/Models/vehicle_v2.ann",
+         "processor": "gpu"
+        }
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000027-0002-4000-8000-000000000000": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000027-0002-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "neuralFilter": {
+         "enabled": true,
+         "file": "/opt/AxxonSoft/AxxonOne/Models/neurofilter_lite.ann"
+        }
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000027-0002-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ],
+ "номера: страны с поиском, порядок строк не меняется от галочки": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000013-0073-4000-8000-000000000002",
+      "patch": {
+       "properties": {
+        "countries": [
+         "DE",
+         "RU"
+        ]
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000013-0073-4000-8000-000000000002": "<version>"
+    }
+   }
+  }
+ ],
+ "сканирующее окно: окна на кадре, шаг больше окна не пускает, выключение снимает окно": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000027-0002-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "scanWindow": {
+         "width": 640,
+         "height": 540
+        }
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000027-0002-4000-8000-000000000000": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000027-0002-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "scanWindow": null
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000027-0002-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ]
+}

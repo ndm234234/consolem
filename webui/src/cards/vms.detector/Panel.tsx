@@ -29,6 +29,11 @@ import { ClashNote, useClash } from "./Clash";
 import { LicenseNote, useDetectorLicense } from "./License";
 import { MainFields } from "./MainFields";
 import { NeuralSection } from "./NeuralSection";
+import { FaceFields } from "./kinds/FaceFields";
+import { KindBody } from "./kinds/KindBody";
+import { ModeSection } from "./kinds/Processor";
+import { ScanWindow } from "./kinds/ScanWindow";
+import { useKind } from "./kinds/useKind";
 import { planLines } from "./planLines";
 import { Recognition } from "./Recognition";
 import { RulesTab, useDetectorRules } from "./RulesTab";
@@ -62,7 +67,9 @@ export function Panel(props: Props) {
   const clash = useClash(unit, schema, camera);
   const tabs: { id: PanelTab; label: string; n?: number }[] = [{ id: "det", label: t("det.tab.det") }];
   if (list.kinds.length || list.subs.length) tabs.push({ id: "sub", label: t("det.tab.sub"), n: list.subs.length });
-  if (apps.some((a) => a.id === "rules"))
+  // Детектор без своих событий: вкладки нет, пока его не называет ни одно правило (действие с камерой — не в счёт)
+  const named = rules.det.some(({ rule }) => JSON.stringify(rule).includes(`"${unit.uid}"`));
+  if (apps.some((a) => a.id === "rules") && (!rules.silent || rules.own !== null || named))
     tabs.push({ id: "rules", label: t("rail.automation"), n: (rules.own ? 1 : 0) + rules.det.length });
   return (
     <>
@@ -186,6 +193,17 @@ function DetectorTab(props: Props) {
   const type = useTypeText()(unit);
   const { family, builtin } = settings;
   const fields = { unit, schema, camera, settings };
+  const kind = useKind(unit, schema, settings);
+  const body = <KindBody kind={kind} {...fields} />;
+  // Нейросеть и нейрофильтр, сканирующее окно, поля лиц и номеров — у видов вне таблицы видов аналитики
+  const nets = (
+    <>
+      {kind.prop("neuralNet") && <NeuralSection {...fields} name="neuralNet" />}
+      {kind.prop("neuralFilter") && <NeuralSection {...fields} name="neuralFilter" />}
+    </>
+  );
+  const scan = <ScanWindow kind={kind} camera={camera} />;
+  const faces = <FaceFields kind={kind} />;
   // Схема прячет чужие поля — значит, у этого вида она своя
   const own = Object.values(schema.properties ?? {}).some((p) => p["x-hidden"]);
   const all = (
@@ -206,9 +224,18 @@ function DetectorTab(props: Props) {
     return (
       <>
         {zoneModeOf(settings) && <ZoneSection settings={settings} frame={frame} shapes={shapes} />}
-        <Conditions settings={settings} />
+        {kind.key ? (
+          body
+        ) : (
+          <>
+            <Conditions settings={settings} />
+            {nets}
+            {scan}
+            {faces}
+          </>
+        )}
         <Section title={t("det.params")}>
-          <MainFields {...fields} full />
+          <MainFields {...fields} full noStream={kind.key !== ""} />
         </Section>
         <ProfileM settings={settings} />
         {all}
@@ -216,12 +243,22 @@ function DetectorTab(props: Props) {
     );
   if (family === "people" || family === "water") {
     const Mark = family === "people" ? PeopleSection : WaterSection;
+    // Уровень воды из таблицы видов: свои разделы после шкалы, как в старой
     return (
       <>
         <Mark settings={settings} marks={marks} />
-        <Section title={t("det.main")}>
-          <MainFields {...fields} noSensitivity />
-        </Section>
+        {kind.key ? (
+          <>
+            {body}
+            <Section title={t("det.params")}>
+              <MainFields {...fields} full noStream />
+            </Section>
+          </>
+        ) : (
+          <Section title={t("det.main")}>
+            <MainFields {...fields} noSensitivity />
+          </Section>
+        )}
         {all}
       </>
     );
@@ -238,7 +275,7 @@ function DetectorTab(props: Props) {
   if (family === "meta")
     return (
       <>
-        <MetaSections settings={settings} />
+        <MetaSections settings={settings} mode={<ModeSection kind={kind} unit={unit} camera={camera} />} />
         {more}
       </>
     );
@@ -249,12 +286,13 @@ function DetectorTab(props: Props) {
         {zones}
         <ListSection settings={settings} />
         <Recognition unit={unit} camera={camera} settings={settings} />
+        {faces}
         {more}
       </>
     );
   return (
     <>
-      {(family === "neural" || family === "tracker") && <NeuralSection {...fields} />}
+      {nets}
       <ClassSection settings={settings} />
       {zones}
       {family === "visitors" && <IndoorCount settings={settings} />}
@@ -262,6 +300,8 @@ function DetectorTab(props: Props) {
       <RodSection settings={settings} marks={marks} />
       <HumanSection settings={settings} marks={marks} />
       <Conditions settings={settings} />
+      {scan}
+      {faces}
       <ListSection settings={settings} />
       <ArchiveSection settings={settings} />
       <Section title={t("det.main")}>

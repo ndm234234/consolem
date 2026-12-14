@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { FormattedMessage, useIntl } from "react-intl";
+import { useId, useState, type ReactNode } from "react";
+import { useIntl } from "react-intl";
 import { runUnitAction } from "../../core/api/gen/contract";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import type { Settings } from "../../form/detectors/family";
-import { Help, Section, SegRow } from "../../form/detectors/rows";
+import { Help, Section } from "../../form/detectors/rows";
 import { useFieldError } from "../../form/errorText";
 import { Switch } from "../../form/Field";
 import { BrowseButton } from "../../form/files/BrowseButton";
@@ -15,13 +15,16 @@ import { useNames } from "../../form/RefField";
 import type { FieldSchema } from "../../form/schema";
 import { useSizeText } from "../../form/storage/size";
 import { useFieldText } from "../../form/useFieldText";
+import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { serverOf } from "./MainFields";
 import { NeuralPath } from "./NeuralPath";
 import { NeuralProblem } from "./NeuralProblem";
+import { useDevices } from "./kinds/Processor";
+import { useFieldError as useOwnError } from "./kinds/useKind";
 
 /** Файл нейросети на сервере. */
-interface Model {
+export interface Model {
   path: string;
   name: string;
   size: number;
@@ -30,7 +33,7 @@ interface Model {
   classes?: string[];
   input?: string;
 }
-function useModels(server: string | null, on: boolean) {
+export function useModels(server: string | null, on: boolean) {
   const { kinds, can } = useSystem();
   const able = kinds.get("server")?.actions?.some((a) => a.id === "neural.listModels") === true;
   return useQuery({
@@ -48,26 +51,41 @@ function useModels(server: string | null, on: boolean) {
   });
 }
 
-const PROCESSORS = ["cpu", "gpu", "npu"] as const;
-const NAMES = { cpu: "CPU", gpu: "GPU NVIDIA", npu: "NPU Intel" } as const;
+export const PROCESSORS = ["cpu", "gpu", "npu"] as const;
+export const NAMES = { cpu: "CPU", gpu: "GPU NVIDIA", npu: "NPU Intel" } as const;
 const INITIAL: Record<string, string> = { processor: "cpu", standard: "person" };
 // Не путь: пункт списка «Указать путь вручную…»
 const MANUAL = "@path";
-const FILES = { label: "det.nn.fileType", extensions: [".ann"] } as const;
+export const FILES = { label: "det.nn.fileType", extensions: [".ann"] } as const;
 
 interface Props {
   unit: Unit;
   schema: FieldSchema;
   camera: Unit | null;
   settings: Settings;
+  /** Нейросеть или нейрофильтр; без него — как решает семейство: у трекера объектов нейрофильтр */
+  name?: "neuralNet" | "neuralFilter";
+  /** Поля вида до файла: «Нейросеть поз», «Искать мелкие объекты по частям кадра» */
+  pre?: ReactNode;
 }
-/** Нейросеть трекера или нейрофильтр. */
-export function NeuralSection({ unit, schema, camera, settings }: Props) {
+const CLASSES = ["person", "car", "truck", "bus", "motorcycle", "fire", "smoke", "helmet"] as const;
+const isClass = (c: string): c is (typeof CLASSES)[number] => CLASSES.some((x) => x === c);
+/** Класс объектов файла нейросети словами: сервер отдаёт код. */
+export function useClassName() {
+  const t = useT();
+  return (c: string) => (isClass(c) ? t(`det.k.cls.${c}`) : c);
+}
+/** Нейросеть или нейрофильтр детектора: стандартная или свой файл с сервера, процессор. */
+export function NeuralSection({ unit, schema, camera, settings, name: asked, pre }: Props) {
   const t = useT();
   const fieldText = useFieldText();
-  const filter = settings.family === "tracker";
-  const name = filter ? "neuralFilter" : "neuralNet";
-  const fields = schema.properties?.[name]?.properties;
+  const ids = useId();
+  const name = asked ?? (settings.family === "tracker" ? "neuralFilter" : "neuralNet");
+  const filter = name === "neuralFilter";
+  const section = schema.properties?.[name];
+  const fields = section && !section["x-hidden"] ? section.properties : undefined;
+  const { devices } = useDevices(unit, camera);
+  const className = useClassName();
   const server = serverOf(unit, camera);
   const own = fields?.["file"] !== undefined;
   const edits = useDrafts((s) => s.drafts[unit.uid])?.edits ?? [];
@@ -81,12 +99,32 @@ export function NeuralSection({ unit, schema, camera, settings }: Props) {
     processor?: string;
   };
   const on = !filter || value.enabled === true;
-  const { data: models = [], refetch } = useModels(server, own && on);
+  const { data: models = [], refetch, isFetching } = useModels(server, own && on);
   const serverName = useNames(server === null ? [] : [server]).get(server ?? "") ?? "";
   const errorText = useFieldError();
   const bad = useDrafts((s) => s.errors[unit.uid])?.find((e) => e.field?.startsWith(`/properties/${name}`));
   const [manual, setManual] = useState(false);
+  const file = value.file ?? "";
+  const model = models.find((m) => m.path === file);
+  const misfit = model?.processors?.includes(value.processor ?? "cpu") === false;
+  // Сервер отказал бы: нейрофильтр без файла, файл не работает на процессоре
+  const problem =
+    !fields || !on
+      ? null
+      : filter && !file
+        ? t("det.k.nn.filterNoFile")
+        : misfit
+          ? t("det.nn.only", {
+              file: model.name,
+              list: PROCESSORS.filter((p) => model.processors?.includes(p))
+                .map((p) => NAMES[p])
+                .join(", "),
+            })
+          : null;
+  useOwnError(unit.uid, name, problem);
   if (!fields) return null;
+  const has = (p: string) =>
+    p === "cpu" || devices.length === 0 || devices.some((d) => d.id === p || d.id.startsWith(p));
   const { locked } = settings;
   const saved = unit.properties[name] as Record<string, unknown> | null | undefined;
   // Поля на сервере нет: вернуться к умолчанию — снять правку, а не записать его
@@ -94,20 +132,17 @@ export function NeuralSection({ unit, schema, camera, settings }: Props) {
     const initial = saved?.[field] === undefined && INITIAL[field] === v;
     editUnit(unit, ["properties", name, field], initial ? undefined : v);
   };
-  const file = value.file ?? "";
-  const model = models.find((m) => m.path === file);
-  const misfit = model?.processors?.includes(value.processor ?? "cpu") === false;
   const dir = models[0]?.path.slice(0, -(models[0].name.length + 1));
   const standard = fields["standard"] ?? {};
   const found = value.standard ?? "person";
-  const what = fieldText.value(standard, found);
   return (
     <Section title={t(filter ? "det.neuralFilter" : "det.neuralNet")}>
+      {pre}
       {filter && (
         <div className="dw-f nn-sw">
           <label className="dw-swl">
-            <Switch on={on} labelId="nnOn" disabled={locked} onChange={() => set("enabled", !on)} />
-            <span id="nnOn">{t("det.nn.on")}</span>
+            <Switch on={on} labelId={`${ids}on`} disabled={locked} onChange={() => set("enabled", !on)} />
+            <span id={`${ids}on`}>{t("det.nn.on")}</span>
           </label>
           <Help>{t("det.nn.filterHelp")}</Help>
         </div>
@@ -115,10 +150,10 @@ export function NeuralSection({ unit, schema, camera, settings }: Props) {
       {on && (
         <>
           <div className="dw-f">
-            <label htmlFor="nnFile">{t(filter ? "det.nn.filterFile" : "det.nn.file")}</label>
+            <label htmlFor={`${ids}file`}>{t(filter ? "det.nn.filterFile" : "det.nn.file")}</label>
             <div className="sp-inl">
               <select
-                id="nnFile"
+                id={`${ids}file`}
                 className="nn-sel"
                 value={manual ? MANUAL : file}
                 disabled={locked}
@@ -129,10 +164,10 @@ export function NeuralSection({ unit, schema, camera, settings }: Props) {
               >
                 <option value="">{t(filter ? "det.nn.pick" : "det.nn.std")}</option>
                 {own && (
-                  <optgroup label={t("det.nn.group", { name: serverName })}>
+                  <optgroup label={dir ? t("det.nn.groupIn", { dir }) : t("det.nn.group", { name: serverName })}>
                     {models.map((m) => (
                       <option key={m.path} value={m.path}>
-                        {[m.name, m.classes?.join(", ")].filter(Boolean).join(" — ")}
+                        {[m.name, m.classes?.map(className).join(", ")].filter(Boolean).join(" — ")}
                       </option>
                     ))}
                   </optgroup>
@@ -152,6 +187,11 @@ export function NeuralSection({ unit, schema, camera, settings }: Props) {
                   }}
                 />
               )}
+              {own && (
+                <Button small busy={isFetching} onClick={() => void refetch()}>
+                  {t("det.k.ppe.refresh")}
+                </Button>
+              )}
             </div>
             {manual && (
               <NeuralPath
@@ -164,21 +204,11 @@ export function NeuralSection({ unit, schema, camera, settings }: Props) {
               />
             )}
             <p className="sub dw-help nn-scan" hidden={manual}>
-              {own ? (
-                <FormattedMessage
-                  id={dir ? "det.nn.scanIn" : "det.nn.scan"}
-                  values={{
-                    dir: dir ?? "",
-                    a: (p) => (
-                      <button type="button" className="lk" onClick={() => void refetch()}>
-                        {p}
-                      </button>
-                    ),
-                  }}
-                />
-              ) : (
-                t("det.nn.linux")
-              )}
+              {own
+                ? dir
+                  ? t("det.nn.foundIn", { n: models.length, dir })
+                  : t("det.nn.found", { n: models.length })
+                : t("det.nn.linux")}
             </p>
           </div>
           {misfit && (
@@ -193,54 +223,61 @@ export function NeuralSection({ unit, schema, camera, settings }: Props) {
               {errorText(bad)}
             </div>
           )}
-          {model && <ModelCard model={model} />}
-          {!filter && !file && (
-            <div className="nn-card">
-              <div className="nn-card-h">
-                <Icon name="server" />
-                <b>{t("det.nn.stdShort")}</b>
-              </div>
-              <div className="dw-f">
-                <label htmlFor="nnWhat">{t("det.nn.what")}</label>
-                <select id="nnWhat" value={found} disabled={locked} onChange={(e) => set("standard", e.target.value)}>
-                  {(standard.enum ?? []).map((k) => (
-                    <option key={String(k)} value={String(k)}>
-                      {fieldText.value(standard, String(k))}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <dl className="nn-dl">
-                <dt>{t("det.nn.fileWord")}</dt>
-                <dd>
-                  <span className="sub">{t("det.nn.bySrv")}</span>
-                </dd>
-                <dt>{t("det.nn.objects")}</dt>
-                <dd>{what}</dd>
-              </dl>
+          {filter && !file && (
+            <div className="nt err nn-err" role="alert">
+              {t("det.k.nn.filterNoFile")}
             </div>
           )}
-          <SegRow
-            label={t("det.nn.proc")}
-            help={t("det.nn.procHelp")}
-            disabled={locked}
-            value={PROCESSORS.find((p) => p === value.processor) ?? "cpu"}
-            options={PROCESSORS.map((p) => [p, NAMES[p]] as const)}
-            onChange={(p) => set("processor", p)}
-          />
+          {model && <ModelCard model={model} className={className} />}
+          {!filter && !file && fields["standard"] && settings.values["analyticsKind"] !== "pose" && (
+            <div className="dw-f">
+              <label htmlFor={`${ids}what`}>{t("det.nn.what")}</label>
+              <select
+                id={`${ids}what`}
+                value={found}
+                disabled={locked}
+                onChange={(e) => set("standard", e.target.value)}
+              >
+                {(standard.enum ?? []).map((k) => (
+                  <option key={String(k)} value={String(k)}>
+                    {fieldText.value(standard, String(k))}
+                  </option>
+                ))}
+              </select>
+              <Help>{t("det.nn.stdHelp")}</Help>
+            </div>
+          )}
+          {fields["processor"] && (
+            <div className="dw-f">
+              <label htmlFor={`${ids}proc`}>{t("det.nn.proc")}</label>
+              <select
+                id={`${ids}proc`}
+                value={PROCESSORS.find((p) => p === value.processor) ?? "cpu"}
+                disabled={locked}
+                onChange={(e) => set("processor", e.target.value)}
+              >
+                {PROCESSORS.map((p) => (
+                  <option key={p} value={p} disabled={!has(p)}>
+                    {has(p) ? NAMES[p] : t("det.k.nn.absent", { name: NAMES[p] })}
+                  </option>
+                ))}
+              </select>
+              <Help>{t("det.nn.procHelp")}</Help>
+            </div>
+          )}
         </>
       )}
     </Section>
   );
 }
 
-function ModelCard({ model }: { model: Model }) {
+function ModelCard({ model, className }: { model: Model; className: (c: string) => string }) {
   const t = useT();
   const intl = useIntl();
   const size = useSizeText();
   const { name, path, classes, processors, input } = model;
   const rows = [
-    { id: "objects", label: t("det.nn.objects"), value: classes?.join(", ") },
+    { id: "objects", label: t("det.nn.objects"), value: classes?.map(className).join(", ") },
     {
       id: "proc",
       label: t("det.nn.proc"),

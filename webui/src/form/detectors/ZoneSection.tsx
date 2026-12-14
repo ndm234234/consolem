@@ -136,7 +136,7 @@ function ModeSection({ settings, frame, shapes, mode }: Props & { mode: ZoneMode
       {mode.line && !line && <p className="sub">{t("det.zone.noLine")}</p>}
       {mode.rect === "pick" && !areas.length && <p className="sub">{t("det.zm.noAreas")}</p>}
       {(mode.one || mode.line) && noArea && <p className="sub">{t("det.zm.noArea")}</p>}
-      {!mode.rect && !mode.line && !mode.one && noArea && <p className="sub">{t("det.zone.none")}</p>}
+      {!mode.rect && !mode.line && !mode.one && !mode.exOnly && noArea && <p className="sub">{t("det.zone.none")}</p>}
       {!locked && (
         <div className="dw-row">
           {mode.rect === "only" && (
@@ -161,8 +161,8 @@ function ModeSection({ settings, frame, shapes, mode }: Props & { mode: ZoneMode
           )}
           {!mode.rect && !mode.line && (
             <>
-              <DrawButton frame={frame} what="in" label={t("det.zone.addIn")} />
-              {has("extraZones") && <DrawButton frame={frame} what="ex" label={t("det.zone.addEx")} />}
+              {!mode.exOnly && <DrawButton frame={frame} what="in" label={t("det.zone.addIn")} />}
+              {!mode.noEx && has("extraZones") && <DrawButton frame={frame} what="ex" label={t("det.zone.addEx")} />}
             </>
           )}
         </div>

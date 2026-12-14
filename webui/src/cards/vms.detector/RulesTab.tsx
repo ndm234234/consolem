@@ -25,19 +25,28 @@ const ICONS = { on: "circle-play", logOnly: "eye", off: "circle-pause", error: "
 export function useDetectorRules(
   unit: Unit,
   camera: Unit | null,
-): DetRuleLists & { events: ReturnType<typeof eventsOf> } {
+): DetRuleLists & { events: ReturnType<typeof eventsOf>; silent: boolean } {
   const { can, kinds } = useSystem();
   const { data } = useQuery({ ...rulesQuery, enabled: can("listRules") });
   const at = usePlaces(camera ?? unit);
   const own = usePlaces(unit);
-  const events = eventsOf(unit.properties, asEvents(asFields(kinds.get(unit.kind)?.schema)));
+  const byKind = asEvents(asFields(kinds.get(unit.kind)?.schema));
+  const events = eventsOf(unit.properties, byKind);
   const lists = detRuleLists(
     data ?? [],
     { uid: unit.uid, kind: kinds.get(unit.kind), places: own },
     camera ? { uid: camera.uid, kind: kinds.get(camera.kind), places: at } : null,
     events,
   );
-  return { ...lists, events };
+  return { ...lists, events, silent: silentOf(unit, byKind) };
+}
+
+/** Вид аналитики без своих событий (x-events пуст; трекер — и без схемы): вкладке «Автоматизация» нечего настраивать. */
+function silentOf(unit: Unit, byKind: ReturnType<typeof asEvents>): boolean {
+  const { detectorKind, analyticsKind, builtin } = unit.properties;
+  if (builtin === true || detectorKind !== "other" || typeof analyticsKind !== "string") return false;
+  const list = byKind[analyticsKind];
+  return list ? list.length === 0 : analyticsKind === "tracker";
 }
 
 interface Props {

@@ -3,7 +3,7 @@ import type { Settings } from "./family";
 /** Зоны других видов: какие фигуры рисуют детектору вида other (пробелы F129, F180, F226, F134, F135). */
 export interface ZoneMode {
   /** Заголовок раздела */
-  title: "det.zm.zones" | "det.zm.area" | "det.zm.areas" | "det.zm.lineArea";
+  title: "det.zm.zones" | "det.zm.area" | "det.zm.areas" | "det.zm.lineArea" | "det.zm.ignore";
   /** Одна область: новая заменяет прежнюю */
   one?: true;
   /** Прямоугольники: only — только прямоугольник, pick — прямоугольник или многоугольник на выбор */
@@ -12,6 +12,10 @@ export interface ZoneMode {
   line?: true;
   /** Зона зовётся «Область N», а не «Зона N» */
   area?: true;
+  /** Исключений у вида нет */
+  noEx?: true;
+  /** Только зоны игнорирования (исключения) */
+  exOnly?: true;
 }
 const MODES: Readonly<Record<string, ZoneMode>> = {
   pose: { title: "det.zm.zones" },
@@ -19,6 +23,16 @@ const MODES: Readonly<Record<string, ZoneMode>> = {
   fight: { title: "det.zm.area", one: true, rect: "only", area: true },
   objectPresence: { title: "det.zm.areas", rect: "pick", area: true },
   wrongDirection: { title: "det.zm.lineArea", one: true, line: true, area: true },
+  // Виды аналитики (прототип 158, старая DW_ZMODE). Тепловая карта — только зоны игнорирования
+  fireSmoke: { title: "det.zm.areas", rect: "pick", area: true },
+  neuralCounter: { title: "det.zm.zones" },
+  ppe: { title: "det.zm.zones", noEx: true },
+  barcode: { title: "det.zm.zones" },
+  queue: { title: "det.zm.zones" },
+  unattendedMoney: { title: "det.zm.zones" },
+  floatingObjects: { title: "det.zm.area", one: true, area: true, noEx: true },
+  humanTracker: { title: "det.zm.zones" },
+  heatmap: { title: "det.zm.ignore", exOnly: true },
 };
 /** Режим зон детектора; нет режима или у схемы вида нет поля zone — зон окно не рисует. */
 export function zoneModeOf({ family, values, has }: Pick<Settings, "family" | "values" | "has">): ZoneMode | null {

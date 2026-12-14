@@ -3,6 +3,39 @@ import { planLines } from "./planLines";
 import { planWords } from "./planWords";
 import { PlanNote } from "./PlanNote";
 import { lazyPart } from "../../ui/lazyPart";
+import { PlanCountries, PlanProcessor, PlanScan } from "./kinds/PlanValues";
+import type { MessageKey } from "../../core/i18n/languages";
+
+// Как в старой (DFX_L): строки плана о полях внутри свойств вида — «Живость лица: алгоритм»
+const NESTED: Readonly<Record<string, MessageKey>> = {
+  "liveness.algorithm": "det.plan.f.liveness.algorithm",
+  "liveness.threshold": "det.plan.f.liveness.threshold",
+  "faceAttributes.ageGender": "det.plan.f.faceAttributes.ageGender",
+  "faceAttributes.algorithm": "det.plan.f.faceAttributes.algorithm",
+  "repeatFilter.enabled": "det.plan.f.repeatFilter.enabled",
+  "repeatFilter.similarity": "det.plan.f.repeatFilter.similarity",
+  "repeatFilter.periodSec": "det.plan.f.repeatFilter.periodSec",
+  "scanWindow.width": "det.plan.f.scanWindow.width",
+  "scanWindow.height": "det.plan.f.scanWindow.height",
+  "scanWindow.stepWidth": "det.plan.f.scanWindow.stepWidth",
+  "scanWindow.stepHeight": "det.plan.f.scanWindow.stepHeight",
+  "neuralNet.standard": "det.plan.f.neuralNet.standard",
+  "neuralNet.file": "det.plan.f.neuralNet.file",
+  "neuralNet.processor": "det.plan.processor",
+  "neuralFilter.enabled": "det.neuralFilter",
+  "neuralFilter.file": "det.nn.filterFile",
+  "neuralFilter.processor": "det.plan.f.neuralFilter.processor",
+};
+const VALUES: Readonly<Record<string, Readonly<Record<string, MessageKey>>>> = {
+  "liveness.algorithm": {
+    none: "det.k.none",
+    photo1: "det.k.liveness.photo1",
+    photo2: "det.k.liveness.photo2",
+    photo3: "det.k.liveness.photo3",
+    complex: "det.k.liveness.complex",
+  },
+  "faceAttributes.algorithm": { none: "det.k.none", fast: "det.k.attr.fast", accurate: "det.k.attr.accurate" },
+};
 
 const tabs: ProfileCard["tabs"] = () => [{ id: "gen", label: "card.main" }];
 
@@ -20,7 +53,11 @@ export const detectorCard: ProfileCard = {
     crowdMin: "det.crowdMin",
     crowdHoldSec: "det.plan.crowdHold",
     stillSec: "det.plan.still",
+    countries: "det.plan.f.countries",
+    scanWindow: "det.plan.f.scanWindow",
+    processor: "det.plan.f.processor",
   },
+  planValues: { countries: PlanCountries, scanWindow: PlanScan, processor: PlanProcessor },
   planDropped: "det.dropped",
   // Как в старой: «Было» у свойства, которого нет, — значение по описанию профиля
   planAbsent: { recordMask: true, recordTracks: true, showMask: true, showTracks: false, showTrackLifespan: false },
@@ -29,11 +66,15 @@ export const detectorCard: ProfileCard = {
   planFoot: "det.plan.foot",
   PlanNote,
   planText: ([, name, field], _, t) => {
-    if (name !== "neuralFilter" && name !== "neuralNet") return {};
-    if (field === "processor") return { label: { text: t("det.plan.processor") } };
-    if (name === "neuralNet") return {};
-    if (field === "enabled") return { label: { text: t("det.neuralFilter") } };
-    return field === "file" ? { label: { text: t("det.nn.filterFile") } } : {};
+    const at = `${String(name)}.${String(field)}`;
+    const key = NESTED[at];
+    if (!key) return {};
+    const words = VALUES[at];
+    if (!words) return { label: { text: t(key) } };
+    return {
+      label: { text: t(key) },
+      values: Object.fromEntries(Object.entries(words).map(([v, k]) => [v, { text: t(k) }])),
+    };
   },
   Card: lazyPart(async () => (await import("./DetectorCard")).DetectorCard),
   AllCard: lazyPart(async () => (await import("./DetectorAll")).DetectorAllCard),

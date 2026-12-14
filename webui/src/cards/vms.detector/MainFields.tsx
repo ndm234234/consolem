@@ -29,10 +29,12 @@ interface Props {
   /** Под полями — где детектор считается */
   server?: boolean;
   noSensitivity?: boolean;
+  /** Поток — в разделе «Поток и нагрузка» вида аналитики */
+  noStream?: boolean;
 }
 /** Поля детектора: имя, размещение, вид, чувствительность. */
 export function MainFields(props: Props) {
-  const { unit, schema, camera, settings, full = false, server = !full, noSensitivity } = props;
+  const { unit, schema, camera, settings, full = false, server = !full, noSensitivity, noStream = false } = props;
   const t = useT();
   const system = useSystem();
   const type = useTypeText()(unit);
@@ -84,7 +86,7 @@ export function MainFields(props: Props) {
             }}
           />
         )}
-        {full && !builtin && streams.length > 0 && (
+        {full && !noStream && !builtin && streams.length > 0 && (
           <Choice
             label="det.stream"
             value={typeof values["stream"] === "string" ? values["stream"] : (streams[0]?.id ?? "")}

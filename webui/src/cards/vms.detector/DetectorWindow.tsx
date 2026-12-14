@@ -21,6 +21,7 @@ import { ColumnGrip } from "../../ui/ColumnGrip";
 import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
 import { Drawing, Focus, FreezeButton, PlayLine } from "./FrameHead";
+import { useFieldErrors } from "./kinds/useKind";
 import { Panel, type PanelTab } from "./Panel";
 import { subProblem } from "./subProblem";
 import { useSubType } from "./SubTab";
@@ -57,7 +58,9 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
   const [hovered, setHovered] = useState<string | null>(null);
   const typeOf = useSubType(list);
   // Ошибки полей поддетекторов не пускают «Применить»: сервер ответил бы 422 (старая dwSubProblem)
-  useDraftProblem(unit.uid, subProblem(list.subs, settings.values["trackedObjectsMax"], t));
+  // Ошибки полей окна (номера классов, файл нейросети, шаг окна) — тоже
+  const fieldError = useFieldErrors(unit.uid);
+  useDraftProblem(unit.uid, subProblem(list.subs, settings.values["trackedObjectsMax"], t) ?? fieldError);
 
   const open = list.subs.find((s) => s.id === sub);
   const removing = list.subs.find((s) => s.id === list.removing);
