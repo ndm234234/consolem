@@ -4,7 +4,7 @@
 
 Кому: w2c, mockup
 
-**Статус: в работе** — [раздел mockup в ответе](2026-12-13-180324Z-owner-w2c-archive-passes-response.md), впереди w2c
+**Статус: отвечен** — [ответы mockup и w2c](2026-12-13-180324Z-owner-w2c-archive-passes-response.md)
 
 ## Зачем
 
