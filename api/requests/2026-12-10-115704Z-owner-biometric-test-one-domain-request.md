@@ -4,7 +4,7 @@
 
 Кому: mockup
 
-**Статус: новый**
+**Статус: отвечен** — [ответ mockup, 2026-12-14](2026-12-10-115704Z-owner-biometric-test-one-domain-response.md)
 
 ## Что не так
 
