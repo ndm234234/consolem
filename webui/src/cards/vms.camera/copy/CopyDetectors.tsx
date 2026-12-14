@@ -1,20 +1,26 @@
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { optionsOf } from "../../../form/detectors/family";
+import { useTypeText } from "../../../form/detectors/useTypeText";
 import { StepTitle } from "./StepTitle";
-import { useDetectorKinds } from "../rec/JobFields";
 
 interface Props {
+  /** Камера-источник: имена её встроенных детекторов */
+  camera: Unit;
   all: Unit[];
   value: Unit[];
   onChange: (next: Unit[]) => void;
 }
 /** Детекторы — поштучно. */
-export function CopyDetectors({ all, value, onChange }: Props) {
+export function CopyDetectors({ camera, all, value, onChange }: Props) {
   const t = useT();
-  const kinds = useDetectorKinds();
+  const typeText = useTypeText();
   const uids = new Set(value.map((d) => d.uid));
   const every = value.length === all.length;
   const isBuiltin = (d: Unit) => d.properties["builtin"] === true;
+  // Вид — как в старой (detKindText): встроенный — именем шаблона камеры, аналитика — её видом
+  const kindOf = (d: Unit) =>
+    (isBuiltin(d) && optionsOf(camera).find((o) => o.template === d.properties["template"])?.name) || typeText(d);
   return (
     <section className="cp-col">
       <StepTitle n={2}>
@@ -35,7 +41,7 @@ export function CopyDetectors({ all, value, onChange }: Props) {
       </label>
       <div className="cp-det-list">
         {all.map((d) => {
-          const { detectorKind, sensitivity } = d.properties;
+          const { sensitivity } = d.properties;
           return (
             <label key={d.uid} className="cp-det">
               <input
@@ -46,10 +52,7 @@ export function CopyDetectors({ all, value, onChange }: Props) {
               <span className="cp-det-nm">
                 {d.name}
                 <small>
-                  {[
-                    typeof detectorKind === "string" && kinds.label(detectorKind),
-                    typeof sensitivity === "number" && t("copy.sensitivity", { n: sensitivity }),
-                  ]
+                  {[kindOf(d), typeof sensitivity === "number" && t("copy.sensitivity", { n: sensitivity })]
                     .filter(Boolean)
                     .join(" · ")}
                 </small>
@@ -60,7 +63,7 @@ export function CopyDetectors({ all, value, onChange }: Props) {
         })}
       </div>
       <p className="sub cp-src">
-        {t("copy.noZones")} <Tag /> {t("copy.anyModel")}
+        {t("copy.det.notCopied")} <Tag /> {t("copy.anyModel")}
         {all.some(isBuiltin) && (
           <>
             , <Tag builtin /> {t("copy.ownModel")}

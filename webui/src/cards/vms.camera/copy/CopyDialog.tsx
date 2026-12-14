@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { isOf } from "../../../core/kinds/abilities";
 import { useCardRequest } from "../../../core/kinds/cardRequest";
 import { useSystem } from "../../../core/kinds/SystemProvider";
-import { allUnits } from "../../../core/units/lists";
 import { modelOf } from "../../../core/units/modelOf";
 import { unitQuery } from "../../../core/units/queries";
 import { CopyPlan, type CopyRow } from "./CopyPlan";
@@ -21,6 +20,7 @@ import { changeOf, getsAny, missedBy, type Choice, type Group } from "./copy";
 import { CopyDetectors } from "./CopyDetectors";
 import { useCopyGroups } from "./useCopyGroups";
 import { useCopySteps } from "./useCopySteps";
+import { useDetectorCopy, type DetectorPart } from "./useDetectorCopy";
 import { useAskedFree, useQueueFree } from "../../../form/useQueueFree";
 
 const NONE: readonly Group[] = [];
@@ -80,6 +80,14 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
   const server = (u: Unit) => owners.serverOf(u)?.name ?? t("copy.noServer");
   const what = useCopyGroups(source, archive, server(source));
   const stepsOf = useCopySteps(source);
+  const planDetectors = useDetectorCopy(source, owners.serverOf);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const canGet = (u: Unit) => getsAny(choice, u);
   const targets = [...picked.values()].filter(canGet);
   const title = t("copy.title", { name: source.name });
@@ -100,26 +108,28 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
   const prepare = async () => {
     setBusy(true);
     try {
-      const has = detectors.length ? await detectorsOf(targets) : [];
+      // Настройки детекторов, камеры и серверы получателей — с сервера. Окно закрыли — плана нет
+      const parts = detectors.length
+        ? await planDetectors(detectors, targets, () => open.current)
+        : new Map<string, DetectorPart>();
+      if (!open.current) return;
       const rows = targets.map((to): CopyRow => {
-        const { items, missed } = changeOf(
-          choice,
-          to,
-          has.filter((d) => d.parentId === to.uid),
-        );
+        const { items, missed } = changeOf(choice, to);
+        const part = parts.get(to.uid);
         return {
           to,
-          items,
-          gets: stepsOf(items, to.folders ?? []),
+          items: [...items, ...(part?.items ?? [])],
+          gets: [...stepsOf(items, to.folders ?? []), ...(part?.steps ?? [])],
           misses: missed.map((m) => t(`copy.missed.${m}`)),
         };
       });
-      if (rows.some((r) => r.items.length)) setPlan(rows);
+      // Шаг с пропуском — тоже план: он называет причину, применять может быть нечего (как в старой)
+      if (rows.some((r) => r.gets.length)) setPlan(rows);
       else toast(t(rows.some((r) => r.misses.length) ? "copy.unfit" : "copy.same"));
     } catch (e) {
-      toast(problemText(e));
+      if (open.current) toast(problemText(e));
     } finally {
-      setBusy(false);
+      if (open.current) setBusy(false);
     }
   };
   return (
@@ -129,6 +139,7 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
       what={groups.size + detectors.length}
       whom={targets.length}
       busy={busy}
+      reading={busy && detectors.length > 0}
       warn={warning(choice, targets, t)}
       onPlan={() => void prepare()}
       onClose={onClose}
@@ -139,7 +150,7 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
         value={groups}
         onChange={setGroups}
       />
-      {own.length > 0 && <CopyDetectors all={own} value={detectors} onChange={setDetectors} />}
+      {own.length > 0 && <CopyDetectors camera={source} all={own} value={detectors} onChange={setDetectors} />}
       <Recipients
         step={own.length ? 3 : 2}
         candidates={candidates}
@@ -178,12 +189,4 @@ function warning(choice: Choice, targets: readonly Unit[], t: ReturnType<typeof 
   ]
     .filter(Boolean)
     .join("; ");
-}
-
-/** Детекторы камер. Все детекторы системы ради них не читаем. */
-async function detectorsOf(cameras: readonly Unit[]): Promise<Unit[]> {
-  const lists = cameras
-    .filter((c) => c.hasChildren !== false)
-    .map((c) => allUnits({ parentId: c.uid, implements: "vms.detector/1" }));
-  return (await Promise.all(lists)).flat();
 }

@@ -15,12 +15,11 @@ export interface Choice {
   groups: ReadonlySet<Group>;
   detectors: Unit[];
 }
-/** Что изменится у одной камеры. */
+/** Что изменится у одной камеры; детекторы — отдельно (detectorCopy.ts): их план читает сервер. */
 interface Change {
   to: Unit;
   items: OperationItemRequest[];
   groups: Group[];
-  detectors: Unit[];
   missed: Missed[];
 }
 
@@ -56,7 +55,7 @@ export function getsAny(choice: Choice, to: Unit): boolean {
 }
 
 /** Шаги операции для одной камеры: только то, что у неё другое. */
-export function changeOf(choice: Choice, to: Unit, has: Unit[]): Change {
+export function changeOf(choice: Choice, to: Unit): Change {
   const { source, groups } = choice;
   const missed = missedBy(choice, to);
   const from = source.properties;
@@ -93,11 +92,6 @@ export function changeOf(choice: Choice, to: Unit, has: Unit[]): Change {
   const folders = takes("folders") ? [...new Set([...mine, ...(source.folders ?? [])])] : mine;
   if (folders.length > mine.length) changed.push("folders");
 
-  const detectors = choice.detectors.filter(
-    (d) =>
-      !(missed.includes("detectors") && d.properties["builtin"] === true) &&
-      !has.some((h) => h.name === d.name && h.properties["detectorKind"] === d.properties["detectorKind"]),
-  );
   const patch = {
     ...(Object.keys(properties).length > 0 && { properties }),
     ...(folders.length > mine.length && { folders }),
@@ -106,16 +100,6 @@ export function changeOf(choice: Choice, to: Unit, has: Unit[]): Change {
     to,
     missed,
     groups: changed,
-    detectors,
-    items: [
-      ...(Object.keys(patch).length ? [{ uid: to.uid, patch }] : []),
-      ...detectors.map((d) => ({ uid: to.uid, createUnit: detectorFor(d, to) })),
-    ],
+    items: Object.keys(patch).length ? [{ uid: to.uid, patch }] : [],
   };
-}
-
-// Зону рисуют по кадру каждой камеры: она не копируется
-function detectorFor({ kind, name, properties }: Unit, to: Unit) {
-  const taken = ["detectorKind", "sensitivity", "builtin", "template"].filter((p) => properties[p] !== undefined);
-  return { kind, name, parentId: to.uid, properties: Object.fromEntries(taken.map((p) => [p, properties[p]])) };
 }

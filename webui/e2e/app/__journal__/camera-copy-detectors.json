@@ -1,0 +1,60 @@
+{
+ "камера: «Применить к другим…» — детектор переходит с видом и настройками, пропущенное названо": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/units/20000001-0000-4000-8000-000000000000/actions/neural.checkModel",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "path": "/opt/AxxonSoft/AxxonOne/Models/fire_smoke_v1.ann"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "<uid1>",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "detectorKind": "other",
+        "analyticsKind": "fireSmoke",
+        "fireTarget": "smoke",
+        "ignoreMonochrome": true,
+        "confirmFrames": 9,
+        "neuralNet": {
+         "file": "/opt/AxxonSoft/AxxonOne/Models/fire_smoke_v1.ann"
+        }
+       },
+       "name": "Только дым"
+      }
+     },
+     {
+      "uid": "<uid2>",
+      "createUnit": {
+       "kind": "det",
+       "properties": {
+        "detectorKind": "other",
+        "analyticsKind": "fireSmoke",
+        "fireTarget": "smoke",
+        "ignoreMonochrome": true,
+        "confirmFrames": 9
+       },
+       "name": "Только дым"
+      }
+     }
+    ],
+    "expectedVersions": {
+     "<uid1>": "<version>",
+     "<uid2>": "<version>"
+    }
+   }
+  }
+ ]
+}

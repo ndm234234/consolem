@@ -5,20 +5,24 @@ import { modelOf } from "../../../core/units/modelOf";
 import { useNames } from "../../../form/RefField";
 import { asFields } from "../../../form/schema";
 import { useValueText } from "../../../form/useValueText";
-import { useDetectorKinds } from "../rec/JobFields";
 import { useFolderNames } from "./useOwners";
 
 /** Шаг плана словами и что ещё произойдёт. */
 export interface CopyStep {
   text: string;
   after: string;
+  /** Объект этот шаг не получит: причина. План считает его в «из», отчёт — пропущенным */
+  skip?: string;
+  /** Детекторы этого вида с другим именем у объекта */
+  also?: string;
+  /** Шаг только из пропусков («Не перейдут настройки детектора»): примечание — кому и почему */
+  cut?: true;
 }
 /** Шаги копирования словами, как в плане выборки: «Режим записи «Всегда»», «Видео: разрешение, к/с». */
 export function useCopySteps(source: Unit) {
   const t = useT();
   const { kinds } = useSystem();
   const valueText = useValueText();
-  const detectorKinds = useDetectorKinds();
   const folderName = useFolderNames();
   const { archiveId } = source.properties;
   const names = useNames(typeof archiveId === "string" ? [archiveId] : []);
@@ -27,17 +31,10 @@ export function useCopySteps(source: Unit) {
   return (items: readonly OperationItemRequest[], mine: readonly string[]): CopyStep[] => {
     const out: CopyStep[] = [];
     const step = (text: string, after = "") => out.push({ text, after });
-    for (const { patch, createUnit } of items) {
-      if (createUnit) {
-        const { detectorKind, builtin } = createUnit.properties;
-        const kind = typeof detectorKind === "string" ? detectorKinds.label(detectorKind) : "";
-        step(
-          t("copy.step.detector", { name: createUnit.name ?? "", kind }),
-          `${builtin === true ? t("copy.after.builtin", { model }) : t("copy.after.server")}; ${t("bulk.after.zones")}`,
-        );
-        continue;
-      }
-      const p = patch?.properties ?? {};
+    // Детекторы — шаги useDetectorCopy
+    for (const { patch } of items) {
+      if (!patch) continue;
+      const p = patch.properties ?? {};
       if (p["archiveId"] !== undefined)
         step(
           typeof p["archiveId"] === "string"
@@ -60,7 +57,7 @@ export function useCopySteps(source: Unit) {
           t("copy.after.overlay"),
         );
       if (p["enabled"] !== undefined) step(t(p["enabled"] === false ? "bulk.disable" : "bulk.enable"));
-      for (const folder of (patch?.folders ?? []).filter((f) => !mine.includes(f)))
+      for (const folder of (patch.folders ?? []).filter((f) => !mine.includes(f)))
         step(t("bulk.step.addTo", { name: folderName(folder) }));
       if (p["login"] !== undefined) step(t("bulk.access"), t("bulk.after.reconnect"));
     }

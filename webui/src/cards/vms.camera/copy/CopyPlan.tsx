@@ -43,19 +43,55 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
     return createAction<OperationRequest, Operation>((body) => createOperation(body, params));
   }, [system]);
   const items = rows.flatMap((c) => c.items);
-  const steps = byText(rows, (r) => r.gets.map((s) => s.text));
+  const steps = stepsOf(rows);
   const after = new Map(rows.flatMap((r) => r.gets.map((s) => [s.text, s.after] as const)));
   const skips = byText(rows, (r) => r.misses);
-  const ops = [...steps.values()].reduce((sum, list) => sum + list.length, 0);
+  const ops = [...steps.values()].reduce((sum, list) => sum + list.filter((x) => x.step.skip === undefined).length, 0);
+  const skipped = [...steps.values()].reduce(
+    (sum, list) => sum + list.filter((x) => x.step.skip !== undefined).length,
+    0,
+  );
+  /** Примечание шага: что ещё произойдёт, у кого такой детектор уже есть, кого пропустим и почему (как в старой) */
+  const noteOf = (text: string, list: readonly Got[]) => {
+    const who = (part: readonly Got[], of: (s: CopyStep) => string) =>
+      part
+        .slice(0, 3)
+        .map(({ to, step }) => `«${to.name}» — ${of(step)}`)
+        .join("; ") + (part.length > 3 ? `; ${t("copy.det.more", { n: part.length - 3 })}` : "");
+    const off = list.filter((x) => x.step.skip !== undefined);
+    if (list.some((x) => x.step.cut)) return who(off, (s) => s.skip ?? "");
+    const also = list.filter((x) => x.step.skip === undefined && x.step.also);
+    return [
+      after.get(text),
+      also.length && t("copy.det.also", { list: who(also, (s) => s.also ?? "") }),
+      off.length && t("copy.det.skipped", { list: who(off, (s) => s.skip ?? "") }),
+    ]
+      .filter(Boolean)
+      .join(". ");
+  };
 
   const apply = async () => {
     // Пока смотрели план, началась другая операция — отказ очереди, как в старой (startQueue)
     if (!free("queue.busy")) return;
     setBusy(true);
     let item = 0;
-    const report = rows.flatMap(({ to, items: own, gets }): JobRow[] =>
-      own.map(() => ({ uid: to.uid, name: to.name, step: gets.map((s) => s.text).join(", "), item: item++ })),
-    );
+    const report = rows.flatMap(({ to, items: own, gets }): JobRow[] => [
+      ...own.map(() => ({
+        uid: to.uid,
+        name: to.name,
+        step: gets
+          .filter((s) => s.skip === undefined)
+          .map((s) => s.text)
+          .join(", "),
+        item: item++,
+      })),
+      // Пропуски — в отчёте с причиной, как в старой
+      ...gets.flatMap((s) =>
+        s.skip === undefined
+          ? []
+          : [{ uid: to.uid, name: to.name, step: s.text, left: { state: "skip" as const, reason: s.skip } }],
+      ),
+    ]);
     const send = async (named: string) => {
       const started = await run({
         items,
@@ -80,7 +116,7 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
       foot={
         <>
           <Button onClick={onBack}>{t("common.back")}</Button>
-          <Button primary busy={busy} onClick={() => void apply()}>
+          <Button primary busy={busy} disabled={!ops} onClick={() => void apply()}>
             {t("plan.apply", { n: ops })}
           </Button>
         </>
@@ -97,17 +133,27 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
           </tr>
         </thead>
         <tbody>
-          {[...steps].map(([step, list], i) => (
-            <tr key={step}>
-              <td className="bk-num">{i + 1}</td>
-              <td>{step}</td>
-              <td className="bk-num">{list.length}</td>
-              <td>{[...new Set(list.map(server))].join(", ")}</td>
-              <td className="bk-note">{after.get(step)}</td>
-            </tr>
-          ))}
+          {[...steps].map(([step, list], i) => {
+            const done = list.filter((x) => x.step.skip === undefined).map((x) => x.to);
+            return (
+              <tr key={step}>
+                <td className="bk-num">{i + 1}</td>
+                <td>{step}</td>
+                <td className="bk-num">
+                  {done.length < list.length ? `${done.length} / ${list.length}` : list.length}
+                </td>
+                <td>{[...new Set(done.map(server))].join(", ") || "—"}</td>
+                <td className="bk-note">{noteOf(step, list)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+      {skipped > 0 && (
+        <div className="nt bk-warn">
+          <Icon name="triangle-alert" /> {t("copy.det.skippedOps", { n: skipped })}
+        </div>
+      )}
       {[...skips].map(([reason, list]) => (
         <div className="nt bk-warn" key={reason}>
           <Icon name="triangle-alert" /> {t("bulk.skipped", { n: list.length, reason, names: namesOf(list) })}
@@ -118,6 +164,17 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
       </p>
     </Dialog>
   );
+}
+interface Got {
+  to: Unit;
+  step: CopyStep;
+}
+/** Шаги плана по тексту: кому и как (пропуск, «ещё один такой»). */
+function stepsOf(rows: readonly CopyRow[]) {
+  const out = new Map<string, Got[]>();
+  for (const { to, gets } of rows)
+    for (const step of gets) out.set(step.text, [...(out.get(step.text) ?? []), { to, step }]);
+  return out;
 }
 /** Кому относится каждая строка: «Видео» → камеры. */
 function byText(rows: readonly CopyRow[], of: (row: CopyRow) => readonly string[]) {

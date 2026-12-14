@@ -13,6 +13,8 @@ interface WindowProps {
   what: number;
   whom: number;
   busy?: boolean;
+  /** Консоль читает настройки детекторов для плана: окно ждёт */
+  reading?: boolean;
   warn?: string;
   onPlan: () => void;
   onClose: () => void;
@@ -25,6 +27,7 @@ export function CopyWindow({
   what,
   whom,
   busy = false,
+  reading = false,
   warn,
   onPlan,
   onClose,
@@ -57,7 +60,14 @@ export function CopyWindow({
         </>
       }
     >
-      <div className={three ? "cp-wrap cp-3" : "cp-wrap"}>{children}</div>
+      {reading && (
+        <p className="sub" role="status">
+          {t("copy.det.reading")}
+        </p>
+      )}
+      <div className={three ? "cp-wrap cp-3" : "cp-wrap"} inert={reading}>
+        {children}
+      </div>
     </Dialog>
   );
 }
