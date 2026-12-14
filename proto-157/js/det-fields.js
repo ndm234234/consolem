@@ -492,6 +492,19 @@ function dfxPatch(d){
 const dfxDirty=d=>!!DFX[d.id]&&Object.keys(dfxPatch(d)).length>0;
 // Причина, по которой «Применить» не пустит: нейросеть, шаг окна
 function dfxBlock(d){return dfxProblem(d)||dfxScanProblem(d)&&{t:i18n(dfxScanProblem(d).t)}}
+// ── F144: вкладка «Автоматизация» только у детектора с собственными событиями ──
+// Данные вида: x-events у analyticsKind — события детектора. Пустой список (тепловая карта, контроль оператора, трекер людей)
+// значит «событий нет»; нет ключа значит «сервер не говорит» — вкладка остаётся (остановившийся объект и запрещённое
+// направление срабатывают и без ключа). Исключение — трекер объектов: ключа у него нет, но событий он не создаёт сам, их
+// создают поддетекторы (DFX_NO_EVENTS). Правило с этим детектором уже есть — вкладка остаётся, чтобы его можно было открыть
+const DFX_NO_EVENTS=new Set(["tracker"]);
+function dfxHasEvents(d){
+  if(!d||d.builtin||DET_KIND_CODE[d.kind]!=="other"||!d.analyticsKind)return true;
+  const xe=KINDS.get(nodeKind(d)||"det")?.schema?.properties?.analyticsKind?.["x-events"]?.[d.analyticsKind];
+  const none=Array.isArray(xe)?xe.length===0:DFX_NO_EVENTS.has(d.analyticsKind);
+  return!none||ruleUsersOfId(d.id).length>0;
+}
+
 // Реестр обработчиков: функции файла, которые зовут по имени-строкой. Пишет python3 tools/onreg.py --write
 onReg({dfxCheck,dfxCountriesClear,dfxCountry,dfxCountryQ,dfxFix,dfxModelsRefresh,dfxNum,dfxPath,dfxPick,dfxScanOn,
   dfxSel,dfxSet,dfxSw,dfxWin,dfxWinPreset});
@@ -517,16 +530,3 @@ export {DFX,DFX_CLS,DFX_DEF,DFX_FACE,DFX_ISO,DFX_L,DFX_LAB,DFX_NO_EVENTS,DFX_PRO
   dfxProcOpts,dfxProcSecHtml,dfxProp,dfxPut,dfxRepaint,dfxRepeatHtml,DFXS,dfxSavedOf,dfxScanBody,dfxScanHtml,
   dfxScanIn,dfxScanOn,dfxScanProblem,dfxSecsHtml,dfxSel,dfxSelHtml,dfxSet,dfxSrvLoad,dfxSrvOf,dfxSt,dfxStdHtml,dfxSub,
   dfxSw,dfxSwHtml,dfxText,dfxVal,dfxWin,dfxWinCount,dfxWinCountHtml,dfxWinErr,dfxWinPaint,dfxWinPreset};
-
-// ── F144: вкладка «Автоматизация» только у детектора с собственными событиями ──
-// Данные вида: x-events у analyticsKind — события детектора. Пустой список (тепловая карта, контроль оператора, трекер людей)
-// значит «событий нет»; нет ключа значит «сервер не говорит» — вкладка остаётся (остановившийся объект и запрещённое
-// направление срабатывают и без ключа). Исключение — трекер объектов: ключа у него нет, но событий он не создаёт сам, их
-// создают поддетекторы (DFX_NO_EVENTS). Правило с этим детектором уже есть — вкладка остаётся, чтобы его можно было открыть
-const DFX_NO_EVENTS=new Set(["tracker"]);
-function dfxHasEvents(d){
-  if(!d||d.builtin||DET_KIND_CODE[d.kind]!=="other"||!d.analyticsKind)return true;
-  const xe=KINDS.get(nodeKind(d)||"det")?.schema?.properties?.analyticsKind?.["x-events"]?.[d.analyticsKind];
-  const none=Array.isArray(xe)?xe.length===0:DFX_NO_EVENTS.has(d.analyticsKind);
-  return!none||ruleUsersOfId(d.id).length>0;
-}
