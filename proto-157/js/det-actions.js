@@ -82,7 +82,7 @@ function dacDiff(n,cur,next,fields){
 async function dacUnit(id){return API.get(`/units/${id}`)}
 // Устройства сервера детектора (для процессора получателя): сервер читается один раз на окно
 async function dacDevices(n){
-  const sv=srv(n.id);if(!sv)return null;
+  const sv=srv(detServerId(dacCam(n),n));if(!sv)return null;
   if(!DAC_SRV.has(sv.id)){
     try{const u=await API.get(`/units/${sv.id}`);DAC_SRV.set(sv.id,{id:sv.id,os:u.properties?.os||"",devs:(u.properties?.computeDevices||[]).map(x=>({id:x.id,kind:x.kind})),name:locName(sv)})}
     catch(e){DAC_SRV.set(sv.id,null)}
@@ -104,13 +104,13 @@ function detCtx(n,act,edit){
   edit.push(tctxItem(tctxWhy(i18n("Сбросить к умолчаниям…"),rWhy),act("detResetOpen",id),`<span class="tctx-ic">${lu("rotate-ccw",14)}</span>`,!!rWhy));
   edit.push(tctxItem(tctxWhy(i18n("Применить к другим…"),cWhy),act("detCopyOpen",id),`<span class="tctx-ic">${lu("copy",14)}</span>`,!!cWhy));
 }
-// ── Получатели: детекторы домена читает сервер страницами (detLoad), потом отбор по виду ──
+// ── Получатели: детекторы домена окно каждый раз читает с сервера страницами, потом отбор по виду ──
 function dacMatchKind(a,b){return a.id!==b.id&&b.type==="det"&&DET_KIND_CODE[a.kind]===DET_KIND_CODE[b.kind]&&(a.analyticsKind||"")===(b.analyticsKind||"")&&!!a.builtin===!!b.builtin}
 const dacCam=n=>find(n.id)?.p;
-function dacCandidates(src){
+function dacCandidates(src,uids){
   const dom=nodeDomainId(src),sc=dacCam(src),out=[];
-  detRows().forEach(x=>{
-    const n=x.d;
+  uids.forEach(id=>{
+    const n=find(id)?.n,x={d:n,cam:n&&dacCam(n)};
     if(!x.cam||!dacMatchKind(src,n)||nodeDomainId(n)!==dom||blockedId(n.id)||!hwVer.has(n.id))return;
     if(src.builtin&&(!sc||modelOf(x.cam)!==modelOf(sc)))return;
     out.push(x);
@@ -120,10 +120,14 @@ function dacCandidates(src){
 async function dacLoadItems(s){
   s.load="load";dacRender();
   try{
-    for(let i=0;i<150&&detLoadState===1;i++)await new Promise(r=>setTimeout(r,100));
-    if(detLoadState!==2)await detLoad();
-    if(detLoadState!==2)throw new Error("load");
-    s.items=dacCandidates(s.src);s.load="ok";
+    const rows=[];let cursor=null;
+    do{const r=await API.get("/units",{implements:"vms.detector/1",cursor,limit:LIM.pageMax});rows.push(...r.items);cursor=r.nextCursor||null}while(cursor&&dac===s);
+    if(dac!==s)return;
+    const me=await dacUnit(s.id),pk=u=>JSON.stringify(["detectorKind","analyticsKind"].map(k=>u.properties?.[k]??null).concat(!!u.properties?.builtin));
+    const same=rows.filter(r=>r.uid!==s.id&&r.domainId===me.domainId&&pk(r)===pk(me)),cams=[...new Set(same.map(r=>r.parentId).filter(Boolean))];
+    await hwEnsure(cams);same.forEach(hwAddRow);
+    await hwFullAll([...new Set([...cams,dacCam(s.src)?.id].filter(Boolean)),...same.map(r=>r.uid)]);
+    s.items=dacCandidates(s.src,same.map(r=>r.uid));s.load="ok";
   }catch(e){s.load="err"}
   if(dac===s)dacRender();
 }
@@ -296,7 +300,7 @@ function dacStream(src,dst,val){
   return{ok:true,v:dv.uid||dv.id};
 }
 const dacDevOk=(dev,id)=>dev.devs.some(x=>x.id===id);
-const dacKindOk=(dev,k)=>dev.devs.some(x=>x.kind===k||(k==="npu"&&x.kind==="intel"));
+const dacKindOk=(dev,k)=>k==="auto"||k==="cpu"||dev.devs.some(x=>x.kind===k);
 // Свой файл нейросети есть на сервере получателя: Linux и neural.checkModel; иначе — причина пропуска
 async function dacFileWhy(dev,file){
   if(!dev)return"";
@@ -316,10 +320,12 @@ async function dacCopyPlan(){
         let v=vals[f];
         if(Object.keys(sch2).length&&!(f in sch2))continue;
         const why=m=>{sk.push(`${L(f)}: ${m}`)};
-        if((f==="processor"||f==="decoder")&&v!==undefined&&dev&&!dacDevOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:v}));continue}
+        // decoder — род устройства (auto, cpu, gpu, npu), processor — id устройства сервера
+        if(f==="decoder"&&v!==undefined&&dev&&!dacKindOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:dacText(sch2[f]||sch[f],v)}));continue}
+        if(f==="processor"&&v!==undefined&&dev&&!dacDevOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:v}));continue}
         if(f==="externalRecognizer"&&v){const own=srv(v)?.id||find(v)?.p?.id;if(own&&dev&&own!==dev.id){why(i18n("внешний распознаватель другого сервера"));continue}}
         if((f==="neuralNet"||f==="neuralFilter")&&v){
-          if(v.processor&&dev&&!dacKindOk(dev,v.processor)){why(dacTpl("на сервере «{srv}» нет процессора «{proc}»",{srv:dev.name,proc:v.processor}));continue}
+          if(v.processor&&dev&&!dacKindOk(dev,v.processor)){why(dacTpl("на сервере «{srv}» нет процессора «{proc}»",{srv:dev.name,proc:DFX_LAB.processor[v.processor]||v.processor}));continue}
           if(v.file){const w=await dacFileWhy(dev,v.file);if(w){why(w);continue}}
         }
         if(f==="stream"&&v!==undefined){const r=dacStream(s.src,n,v);if(!r.ok){why(r.why);continue}v=r.v}
@@ -340,9 +346,9 @@ onReg({dacAlso,dacApply,dacBack,dacCancel,dacFacet,dacFacetClear,dacFacetMore,da
   dacPlan,dacQ,dacRetry,dacRowDown,detCopyOpen,detResetOpen});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
 import {i18n,locName,lu,onEv,onReg,sel} from "./boot.js";
-import {API,can,DET_KIND_CODE,hwVer,KINDS,nodeKind,unitAction} from "./data-kinds.js";
-import {detUnitSchema,problemText} from "./schema-forms.js";
-import {nodeDomainId} from "./system-model.js";
+import {API,can,DET_KIND_CODE,hwVer,KINDS,LIM,nodeKind,unitAction} from "./data-kinds.js";
+import {detUnitSchema,hwAddRow,hwEnsure,hwFullAll,problemText} from "./schema-forms.js";
+import {detServerId,nodeDomainId} from "./system-model.js";
 import {find,srv} from "./automation-server.js";
 import {escHtml,toast} from "./nav-toasts.js";
 import {treeIconHtml} from "./tree-rows.js";
@@ -350,9 +356,9 @@ import {tctxItem} from "./tree-menu.js";
 import {found} from "./tree-slices.js";
 import {plural} from "./pager.js";
 import {tctxWhy} from "./devices.js";
-import {detLoad,detLoadState,detRows,detZoneText,dw,DW_ARC_F,DW_CLS,dwChanged,dwCls,dwPwText,facetHit,metaDrop,
+import {detZoneText,dw,DW_ARC_F,DW_CLS,dwChanged,dwCls,dwPwText,facetHit,metaDrop,
   scopeBlockHtml} from "./detectors.js";
-import {DFX_FACE,DFX_L,DFX_PROPS,dfxAk,dfxDirty,dfxDrop,dfxLeafs,dfxLpr,dfxText} from "./det-fields.js";
+import {DFX_FACE,DFX_L,DFX_LAB,DFX_PROPS,dfxAk,dfxDirty,dfxDrop,dfxLeafs,dfxLpr,dfxText} from "./det-fields.js";
 import {blockedId} from "./shell.js";
 import {bulkScopeFlip,bulkScopeSnap,closeBulkModal,mkOp,modelOf,openBulkModal,serverNameOf} from "./bulk-ops.js";
 import {bq} from "./assistant.js";
