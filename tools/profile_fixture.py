@@ -88,6 +88,8 @@ DROP_PROPS = {"det": ["analyticsKind", "extraZones", "direction", "objectSize", 
   "metaQueries", "metaThreshold", "metaFrames", "metaFps", "metaSearch", "metaSkipSimilar", "metaDiff",
   # Профиль vms.detector/1 1.4: параметры детектора по семействам (пункт C1)
   "alarmEndSec", "analysisFps", "frameWidth", "abandonedSensitivity", "objectSpeed",
+  # Профиль vms.detector/1 1.23: свойства видов аналитики (группа 7)
+  "fireTarget", "scanMode", "ignoreMonochrome", "confirmFrames", "analysisSensitivity", "poseModel", "alarmCount", "countTrigger", "recognitionThreshold", "objectClasses", "showObjects", "onePerItem", "minPersonSize", "trackingFps", "repeatPauseSec", "fightThreshold", "distanceSensitivity", "soundEvent", "noiseShare", "queueMax", "reportSec", "personSizePct", "codeType", "waterNeural", "sceneChecks", "sceneHoldSec", "keyFramesOnly", "lostFrames", "gapFrames", "minDetections", "personAwaySec", "colorThreshold", "colorOnly", "objectColor", "sendFaceImages", "ppeNets",
   # Профиль vms.detector/1 1.5: сверка со списками лиц и номеров (пункт C17)
   "checkLists", "lists",
   # Профиль vms.detector/1 1.6: трекер для поддетектора «Оставленный предмет» (замечания det-760, det-761)

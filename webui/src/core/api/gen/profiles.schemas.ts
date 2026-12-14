@@ -691,7 +691,7 @@ export interface VmsCamera1Status {
 }
 
 /**
- * С 0.12.0. Вид детектора вне перечня `detectorKind`; действует только при `detectorKind: other`. С 0.17.0: `meta` — мета-детектор, `faceVA`, `faceVL`, `faceTV` — детекторы лиц из пакетов распознавания лиц; `faceTV` — старый DetectorPack, с 3.11.1 его заменил детектор лиц VA. С 0.30.0 (версия профиля 1.1): несовместимые на одном сервере значения — расширение `x-conflicts {значение: [значения]}` у этого свойства в схеме вида; связь двусторонняя, достаточно строки у одного из значений. Клиент, который не знает `x-conflicts`, его пропускает. Прежнее место — `reference.analyticsConflicts` — снято в 0.32.0: несовместимые значения есть только в `x-conflicts` у `analyticsKind`. С 0.40.0: серверные семейства Axxon One — neuralCounter, pose, ppe, fight, fireSmoke, audio, queue, waterLevel, barcode, heatmap, sceneChange, unattendedMoney, floatingObjects, operatorControl. Какие события камеры поднимает детектор этого вида сверх other — расширение `x-events {значение: [коды событий камеры]}` у этого свойства; значения нет в x-events — только other. operatorControl принимает поддетекторы dwell, enter, line (vms.subdetector/1). С профиля 1.7: humanTracker — трекер людей (в Axxon One — Human tracker VL): ведёт только людей и принимает поддетекторы (vms.subdetector/1 1.3); событий сверх other не поднимает. С профиля 1.8: visitorsCounter — счётчик посетителей (секторы zone и zoneTo, события visitor.in, visitor.out, indoor.over) С профиля 1.10 x-events у neural, meta, faceTV, faceVA, faceVL, pose, ppe, audio получили события из каталога Axxon One. С профиля 1.15: peopleCounter — счётчик людей (прямоугольник с секторами peopleZone, события visitor.in, visitor.out). С профиля 1.16: vehicleRR — распознавание ТС RR (в Axxon One — Vehicle recognition RR, категория Vehicle; поток основной или второй, «Записывать треки объектов»): поля stream, recordTracks, direction, countries, speedCalibArea; событие vehicle.recognized. С профиля 1.18: objectPresence — нейроклассификатор (в Axxon One — Neural classifier, ObjectPresenceDetector), событие object.presence; stoppedObject — детектор остановившегося объекта; wrongDirection — движение в запрещённом направлении VI (Movement in prohibited direction VI). Зоны у этих видов и у pose, fight: pose и stoppedObject — `zone` и `extraZones` (`in` — зоны детектирования, `ex` — зоны игнорирования), весь кадр, если зон нет; fight — одна область, прямоугольник (`zone` с `shape: rect`; в Axxon One у драки только прямоугольник — подсказка клиенту, сервер многоугольник по-прежнему принимает); objectPresence — `zone` и `extraZones` `in`, прямоугольники и многоугольники (прямоугольник в `extraZones` — `shape: rect`, 4 точки по осям); wrongDirection — `zone` — линия A–B (`shape: line`), `direction` (ab, ba, both) — запрещённое направление, область — одна `extraZones` `in`. Новые виды событий камеры, кроме object.presence, не поднимают — только other.
+ * С 0.12.0. Вид детектора вне перечня `detectorKind`; действует только при `detectorKind: other`. С 0.17.0: `meta` — мета-детектор, `faceVA`, `faceVL`, `faceTV` — детекторы лиц из пакетов распознавания лиц; `faceTV` — старый DetectorPack, с 3.11.1 его заменил детектор лиц VA. С 0.30.0 (версия профиля 1.1): несовместимые на одном сервере значения — расширение `x-conflicts {значение: [значения]}` у этого свойства в схеме вида; связь двусторонняя, достаточно строки у одного из значений. Клиент, который не знает `x-conflicts`, его пропускает. Прежнее место — `reference.analyticsConflicts` — снято в 0.32.0: несовместимые значения есть только в `x-conflicts` у `analyticsKind`. С 0.40.0: серверные семейства Axxon One — neuralCounter, pose, ppe, fight, fireSmoke, audio, queue, waterLevel, barcode, heatmap, sceneChange, unattendedMoney, floatingObjects, operatorControl. Какие события камеры поднимает детектор этого вида сверх other — расширение `x-events {значение: [коды событий камеры]}` у этого свойства; значения нет в x-events — только other. С профиля 1.23 порядок в строке значим: первое событие — главное событие вида, интерфейс отмечает его заранее, когда предлагает события для правила. operatorControl принимает поддетекторы dwell, enter, line (vms.subdetector/1). С профиля 1.7: humanTracker — трекер людей (в Axxon One — Human tracker VL): ведёт только людей и принимает поддетекторы (vms.subdetector/1 1.3); событий сверх other не поднимает. С профиля 1.8: visitorsCounter — счётчик посетителей (секторы zone и zoneTo, события visitor.in, visitor.out, indoor.over) С профиля 1.10 x-events у neural, meta, faceTV, faceVA, faceVL, pose, ppe, audio получили события из каталога Axxon One. С профиля 1.15: peopleCounter — счётчик людей (прямоугольник с секторами peopleZone, события visitor.in, visitor.out). С профиля 1.16: vehicleRR — распознавание ТС RR (в Axxon One — Vehicle recognition RR, категория Vehicle; поток основной или второй, «Записывать треки объектов»): поля stream, recordTracks, direction, countries, speedCalibArea; событие vehicle.recognized. С профиля 1.18: objectPresence — нейроклассификатор (в Axxon One — Neural classifier, ObjectPresenceDetector), событие object.presence; stoppedObject — детектор остановившегося объекта; wrongDirection — движение в запрещённом направлении VI (Movement in prohibited direction VI). Зоны у этих видов и у pose, fight: pose и stoppedObject — `zone` и `extraZones` (`in` — зоны детектирования, `ex` — зоны игнорирования), весь кадр, если зон нет; fight — одна область, прямоугольник (`zone` с `shape: rect`; в Axxon One у драки только прямоугольник — подсказка клиенту, сервер многоугольник по-прежнему принимает); objectPresence — `zone` и `extraZones` `in`, прямоугольники и многоугольники (прямоугольник в `extraZones` — `shape: rect`, 4 точки по осям); wrongDirection — `zone` — линия A–B (`shape: line`), `direction` (ab, ba, both) — запрещённое направление, область — одна `extraZones` `in`. Новые виды событий камеры, кроме object.presence, не поднимают — только other.
  */
 export type VmsDetector1PropertiesAnalyticsKind = typeof VmsDetector1PropertiesAnalyticsKind[keyof typeof VmsDetector1PropertiesAnalyticsKind];
 
@@ -825,7 +825,7 @@ export type VmsDetector1PropertiesExtraZonesItem = {
 };
 
 /**
- * «Сжатие кадра»: С профиля 1.4. Детектор движения и трекеры: ширина кадра в пикселях, до которой сервер сжимает кадр перед анализом; высота — по пропорции кадра. 0 — без сжатия. Нет поля — 1280
+ * «Сжатие кадра»: С профиля 1.4. Детектор движения и трекеры: ширина кадра в пикселях, до которой сервер сжимает кадр перед анализом; высота — по пропорции кадра. 0 — без сжатия. Нет поля — 1280. С профиля 1.23 ещё 960, 2560, 3840, 5120, 7680, 15360 — у очереди, уровня воды и трекера людей; у движения, трекеров и нейросетевого трекера список прежний
  */
 export type VmsDetector1PropertiesFrameWidth = typeof VmsDetector1PropertiesFrameWidth[keyof typeof VmsDetector1PropertiesFrameWidth];
 
@@ -833,8 +833,14 @@ export type VmsDetector1PropertiesFrameWidth = typeof VmsDetector1PropertiesFram
 export const VmsDetector1PropertiesFrameWidth = {
   NUMBER_0: 0,
   NUMBER_640: 640,
+  NUMBER_960: 960,
   NUMBER_1280: 1280,
   NUMBER_1920: 1920,
+  NUMBER_2560: 2560,
+  NUMBER_3840: 3840,
+  NUMBER_5120: 5120,
+  NUMBER_7680: 7680,
+  NUMBER_15360: 15360,
 } as const;
 
 /**
@@ -979,6 +985,12 @@ export const VmsDetector1PropertiesNeuralNetStandard = {
   personTop: 'personTop',
   vehicle: 'vehicle',
   personVehicle: 'personVehicle',
+  personTopNano: 'personTopNano',
+  personTopMedium: 'personTopMedium',
+  personTopLarge: 'personTopLarge',
+  personVehicleNano: 'personVehicleNano',
+  personVehicleMedium: 'personVehicleMedium',
+  personVehicleLarge: 'personVehicleLarge',
 } as const;
 
 export type VmsDetector1PropertiesNeuralNetProcessor = typeof VmsDetector1PropertiesNeuralNetProcessor[keyof typeof VmsDetector1PropertiesNeuralNetProcessor];
@@ -991,7 +1003,7 @@ export const VmsDetector1PropertiesNeuralNetProcessor = {
 } as const;
 
 /**
- * «Нейросеть»: С профиля 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла. Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше. У детектора поз сервер `standard` не учитывает: без `file` работает стандартная нейросеть поз.
+ * «Нейросеть»: С профиля 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, у нейросетевого трекера — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла; у остальных видов сервер процессор файла не судит, предупреждает интерфейс (отказ 1.22 снят в 1.23). Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше. У детектора поз сервер `standard` не учитывает: без `file` работает стандартная нейросеть поз. С профиля 1.23 нейросеть (file, processor) есть и у дыма и огня, штрихкодов, уровня воды, нейроклассификатора, оставленных денег и маскирования по людям; у нейросетевого трекера и нейросчётчика standard принимает ещё personTop и personVehicle размеров Nano, Medium, Large
  */
 export type VmsDetector1PropertiesNeuralNet = {
   standard?: VmsDetector1PropertiesNeuralNetStandard;
@@ -1013,7 +1025,7 @@ export const VmsDetector1PropertiesNeuralFilterProcessor = {
 } as const;
 
 /**
- * «Нейрофильтр»: С профиля 1.9. Трекер объектов, нейросетевой трекер и детектор поз (analyticsKind: tracker, neural, pose; neural и pose — с профиля 1.22): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). Включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. Нет поля — нейрофильтра нет
+ * «Нейрофильтр»: С профиля 1.9. Трекер объектов, нейросетевой трекер и детектор поз (analyticsKind: tracker, neural, pose; neural и pose — с профиля 1.22): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). У трекера объектов включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. У neural и pose сервер этого не судит, предупреждает интерфейс (отказы 1.22 сняты в 1.23). Нет поля — нейрофильтра нет
  */
 export type VmsDetector1PropertiesNeuralFilter = {
   enabled?: boolean;
@@ -1212,6 +1224,138 @@ export type VmsDetector1PropertiesWaterGauge = {
 export type VmsDetector1PropertiesRuleParams = { [key: string]: unknown };
 
 /**
+ * «Что искать»: С профиля 1.23. Детектор дыма и огня (analyticsKind: fireSmoke): что искать — дым и огонь, только огонь или только дым. Нет поля — both (оба, как до 1.23)
+ */
+export type VmsDetector1PropertiesFireTarget = typeof VmsDetector1PropertiesFireTarget[keyof typeof VmsDetector1PropertiesFireTarget];
+
+
+export const VmsDetector1PropertiesFireTarget = {
+  both: 'both',
+  fire: 'fire',
+  smoke: 'smoke',
+} as const;
+
+/**
+ * «Нейросеть поз»: С профиля 1.23. Детектор поз (analyticsKind: pose): размер стандартной нейросети поз. Нет поля — base
+ */
+export type VmsDetector1PropertiesPoseModel = typeof VmsDetector1PropertiesPoseModel[keyof typeof VmsDetector1PropertiesPoseModel];
+
+
+export const VmsDetector1PropertiesPoseModel = {
+  base: 'base',
+  nano: 'nano',
+  middle: 'middle',
+  large: 'large',
+} as const;
+
+/**
+ * «Когда срабатывать»: С профиля 1.23. Нейросчётчик: условие срабатывания относительно alarmCount: gte — не меньше, lte — не больше, change — число объектов изменилось. Нет поля — gte
+ */
+export type VmsDetector1PropertiesCountTrigger = typeof VmsDetector1PropertiesCountTrigger[keyof typeof VmsDetector1PropertiesCountTrigger];
+
+
+export const VmsDetector1PropertiesCountTrigger = {
+  gte: 'gte',
+  lte: 'lte',
+  change: 'change',
+} as const;
+
+/**
+ * «Что слушать»: С профиля 1.23. Детектор звука (analyticsKind: audio): какое событие звука ловить. Нет поля — все события, как до 1.23
+ */
+export type VmsDetector1PropertiesSoundEvent = typeof VmsDetector1PropertiesSoundEvent[keyof typeof VmsDetector1PropertiesSoundEvent];
+
+
+export const VmsDetector1PropertiesSoundEvent = {
+  lost: 'lost',
+  signal: 'signal',
+  noise: 'noise',
+} as const;
+
+/**
+ * «Тип кода»: С профиля 1.23. Распознавание штрихкодов (analyticsKind: barcode): тип кода, на который детектор создаёт события. Умолчание макета qr: в документации Axxon One (292349) его нет. Нет поля — qr
+ */
+export type VmsDetector1PropertiesCodeType = typeof VmsDetector1PropertiesCodeType[keyof typeof VmsDetector1PropertiesCodeType];
+
+
+export const VmsDetector1PropertiesCodeType = {
+  aztec: 'aztec',
+  dataMatrix: 'dataMatrix',
+  pdf417: 'pdf417',
+  qr: 'qr',
+  linear: 'linear',
+} as const;
+
+export type VmsDetector1PropertiesSceneChecksItem = typeof VmsDetector1PropertiesSceneChecksItem[keyof typeof VmsDetector1PropertiesSceneChecksItem];
+
+
+export const VmsDetector1PropertiesSceneChecksItem = {
+  blur: 'blur',
+  artifacts: 'artifacts',
+  noise: 'noise',
+  degraded: 'degraded',
+  scene: 'scene',
+} as const;
+
+/**
+ * «Цвет объекта»: С профиля 1.23. Детектор дрейфующих объектов: цвет искомого объекта; none — цвет не задан. Нет поля — none
+ */
+export type VmsDetector1PropertiesObjectColor = typeof VmsDetector1PropertiesObjectColor[keyof typeof VmsDetector1PropertiesObjectColor];
+
+
+export const VmsDetector1PropertiesObjectColor = {
+  none: 'none',
+  white: 'white',
+  gray: 'gray',
+  black: 'black',
+  red: 'red',
+  yellow: 'yellow',
+  green: 'green',
+  blue: 'blue',
+  purple: 'purple',
+} as const;
+
+export type VmsDetector1PropertiesPpeNetsClassificationItem = {
+  /** @maxLength 1000 */
+  file: string;
+  invert?: boolean;
+};
+
+export type VmsDetector1PropertiesPpeNetsStandardInvert = typeof VmsDetector1PropertiesPpeNetsStandardInvert[keyof typeof VmsDetector1PropertiesPpeNetsStandardInvert];
+
+
+export const VmsDetector1PropertiesPpeNetsStandardInvert = {
+  none: 'none',
+  helmet: 'helmet',
+  vest: 'vest',
+  all: 'all',
+} as const;
+
+export type VmsDetector1PropertiesPpeNetsProcessor = typeof VmsDetector1PropertiesPpeNetsProcessor[keyof typeof VmsDetector1PropertiesPpeNetsProcessor];
+
+
+export const VmsDetector1PropertiesPpeNetsProcessor = {
+  cpu: 'cpu',
+  gpu: 'gpu',
+  npu: 'npu',
+} as const;
+
+/**
+ * «Нейросети средств защиты»: С профиля vms.detector/1 1.23. Детектор средств защиты (analyticsKind: ppe): файл сегментации, до пяти файлов классификации и процессор. Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/ppeNets/processor, params.processors; свой файл на сервере Windows — 422 NOT_SUPPORTED, field /properties/ppeNets/segmentation или /classification/<n>/file, params.reason os. Нет поля — стандартные нейросети
+ */
+export type VmsDetector1PropertiesPpeNets = {
+  /**
+     * @maxLength 1000
+     * @nullable
+     */
+  segmentation?: string | null;
+  /** @maxItems 5 */
+  classification?: VmsDetector1PropertiesPpeNetsClassificationItem[];
+  standardInvert?: VmsDetector1PropertiesPpeNetsStandardInvert;
+  processor?: VmsDetector1PropertiesPpeNetsProcessor;
+};
+
+/**
  * Детектор: vms.detector/1
  */
 export interface VmsDetector1Properties {
@@ -1230,12 +1374,12 @@ export interface VmsDetector1Properties {
   /** «Тревожные виды»: Что считать тревогой у камеры и детектора: коды событий видов (UnitKind.events). Это о классе события, а не о жизни тревоги */
   alarmKinds?: string[];
   /**
-     * «Кадров в секунду»: С профиля 1.4. Детектор движения и трекеры: сколько кадров в секунду детектор разбирает. Больше — точнее для быстрых объектов, но нагрузка на сервер растёт. Нет поля — умолчание детектора: 12 у детектора движения и трекера объектов, 6 у нейросетевого трекера
-     * @minimum 0.1
+     * «Кадров в секунду»: С профиля 1.4. Детектор движения и трекеры: сколько кадров в секунду детектор разбирает. Больше — точнее для быстрых объектов, но нагрузка на сервер растёт. Нет поля — умолчание детектора: 12 у детектора движения и трекера объектов, 6 у нейросетевого трекера. С профиля 1.23 нижний предел 0,016 вместо 0,1: у дыма и огня и нейроклассификатора умолчание 0,1; у остальных видов нового набора умолчание в схеме объекта
+     * @minimum 0.016
      * @maximum 100
      */
   analysisFps?: number;
-  /** С 0.12.0. Вид детектора вне перечня `detectorKind`; действует только при `detectorKind: other`. С 0.17.0: `meta` — мета-детектор, `faceVA`, `faceVL`, `faceTV` — детекторы лиц из пакетов распознавания лиц; `faceTV` — старый DetectorPack, с 3.11.1 его заменил детектор лиц VA. С 0.30.0 (версия профиля 1.1): несовместимые на одном сервере значения — расширение `x-conflicts {значение: [значения]}` у этого свойства в схеме вида; связь двусторонняя, достаточно строки у одного из значений. Клиент, который не знает `x-conflicts`, его пропускает. Прежнее место — `reference.analyticsConflicts` — снято в 0.32.0: несовместимые значения есть только в `x-conflicts` у `analyticsKind`. С 0.40.0: серверные семейства Axxon One — neuralCounter, pose, ppe, fight, fireSmoke, audio, queue, waterLevel, barcode, heatmap, sceneChange, unattendedMoney, floatingObjects, operatorControl. Какие события камеры поднимает детектор этого вида сверх other — расширение `x-events {значение: [коды событий камеры]}` у этого свойства; значения нет в x-events — только other. operatorControl принимает поддетекторы dwell, enter, line (vms.subdetector/1). С профиля 1.7: humanTracker — трекер людей (в Axxon One — Human tracker VL): ведёт только людей и принимает поддетекторы (vms.subdetector/1 1.3); событий сверх other не поднимает. С профиля 1.8: visitorsCounter — счётчик посетителей (секторы zone и zoneTo, события visitor.in, visitor.out, indoor.over) С профиля 1.10 x-events у neural, meta, faceTV, faceVA, faceVL, pose, ppe, audio получили события из каталога Axxon One. С профиля 1.15: peopleCounter — счётчик людей (прямоугольник с секторами peopleZone, события visitor.in, visitor.out). С профиля 1.16: vehicleRR — распознавание ТС RR (в Axxon One — Vehicle recognition RR, категория Vehicle; поток основной или второй, «Записывать треки объектов»): поля stream, recordTracks, direction, countries, speedCalibArea; событие vehicle.recognized. С профиля 1.18: objectPresence — нейроклассификатор (в Axxon One — Neural classifier, ObjectPresenceDetector), событие object.presence; stoppedObject — детектор остановившегося объекта; wrongDirection — движение в запрещённом направлении VI (Movement in prohibited direction VI). Зоны у этих видов и у pose, fight: pose и stoppedObject — `zone` и `extraZones` (`in` — зоны детектирования, `ex` — зоны игнорирования), весь кадр, если зон нет; fight — одна область, прямоугольник (`zone` с `shape: rect`; в Axxon One у драки только прямоугольник — подсказка клиенту, сервер многоугольник по-прежнему принимает); objectPresence — `zone` и `extraZones` `in`, прямоугольники и многоугольники (прямоугольник в `extraZones` — `shape: rect`, 4 точки по осям); wrongDirection — `zone` — линия A–B (`shape: line`), `direction` (ab, ba, both) — запрещённое направление, область — одна `extraZones` `in`. Новые виды событий камеры, кроме object.presence, не поднимают — только other. */
+  /** С 0.12.0. Вид детектора вне перечня `detectorKind`; действует только при `detectorKind: other`. С 0.17.0: `meta` — мета-детектор, `faceVA`, `faceVL`, `faceTV` — детекторы лиц из пакетов распознавания лиц; `faceTV` — старый DetectorPack, с 3.11.1 его заменил детектор лиц VA. С 0.30.0 (версия профиля 1.1): несовместимые на одном сервере значения — расширение `x-conflicts {значение: [значения]}` у этого свойства в схеме вида; связь двусторонняя, достаточно строки у одного из значений. Клиент, который не знает `x-conflicts`, его пропускает. Прежнее место — `reference.analyticsConflicts` — снято в 0.32.0: несовместимые значения есть только в `x-conflicts` у `analyticsKind`. С 0.40.0: серверные семейства Axxon One — neuralCounter, pose, ppe, fight, fireSmoke, audio, queue, waterLevel, barcode, heatmap, sceneChange, unattendedMoney, floatingObjects, operatorControl. Какие события камеры поднимает детектор этого вида сверх other — расширение `x-events {значение: [коды событий камеры]}` у этого свойства; значения нет в x-events — только other. С профиля 1.23 порядок в строке значим: первое событие — главное событие вида, интерфейс отмечает его заранее, когда предлагает события для правила. operatorControl принимает поддетекторы dwell, enter, line (vms.subdetector/1). С профиля 1.7: humanTracker — трекер людей (в Axxon One — Human tracker VL): ведёт только людей и принимает поддетекторы (vms.subdetector/1 1.3); событий сверх other не поднимает. С профиля 1.8: visitorsCounter — счётчик посетителей (секторы zone и zoneTo, события visitor.in, visitor.out, indoor.over) С профиля 1.10 x-events у neural, meta, faceTV, faceVA, faceVL, pose, ppe, audio получили события из каталога Axxon One. С профиля 1.15: peopleCounter — счётчик людей (прямоугольник с секторами peopleZone, события visitor.in, visitor.out). С профиля 1.16: vehicleRR — распознавание ТС RR (в Axxon One — Vehicle recognition RR, категория Vehicle; поток основной или второй, «Записывать треки объектов»): поля stream, recordTracks, direction, countries, speedCalibArea; событие vehicle.recognized. С профиля 1.18: objectPresence — нейроклассификатор (в Axxon One — Neural classifier, ObjectPresenceDetector), событие object.presence; stoppedObject — детектор остановившегося объекта; wrongDirection — движение в запрещённом направлении VI (Movement in prohibited direction VI). Зоны у этих видов и у pose, fight: pose и stoppedObject — `zone` и `extraZones` (`in` — зоны детектирования, `ex` — зоны игнорирования), весь кадр, если зон нет; fight — одна область, прямоугольник (`zone` с `shape: rect`; в Axxon One у драки только прямоугольник — подсказка клиенту, сервер многоугольник по-прежнему принимает); objectPresence — `zone` и `extraZones` `in`, прямоугольники и многоугольники (прямоугольник в `extraZones` — `shape: rect`, 4 точки по осям); wrongDirection — `zone` — линия A–B (`shape: line`), `direction` (ab, ba, both) — запрещённое направление, область — одна `extraZones` `in`. Новые виды событий камеры, кроме object.presence, не поднимают — только other. */
   analyticsKind?: VmsDetector1PropertiesAnalyticsKind;
   /** Детектор работает на камере. Заводит оператор, потока на сервер не требует */
   builtin?: boolean;
@@ -1279,7 +1423,7 @@ export interface VmsDetector1Properties {
      * @maxItems 16
      */
   extraZones?: VmsDetector1PropertiesExtraZonesItem[];
-  /** «Сжатие кадра»: С профиля 1.4. Детектор движения и трекеры: ширина кадра в пикселях, до которой сервер сжимает кадр перед анализом; высота — по пропорции кадра. 0 — без сжатия. Нет поля — 1280 */
+  /** «Сжатие кадра»: С профиля 1.4. Детектор движения и трекеры: ширина кадра в пикселях, до которой сервер сжимает кадр перед анализом; высота — по пропорции кадра. 0 — без сжатия. Нет поля — 1280. С профиля 1.23 ещё 960, 2560, 3840, 5120, 7680, 15360 — у очереди, уровня воды и трекера людей; у движения, трекеров и нейросетевого трекера список прежний */
   frameWidth?: VmsDetector1PropertiesFrameWidth;
   /**
      * С 0.15.0. Размер среднего человека для калибровки. Нет поля — без калибровки
@@ -1418,9 +1562,9 @@ export interface VmsDetector1Properties {
   longTimeUnattended?: boolean;
   /** «Область 2»: С профиля 1.8. Счётчик посетителей (analyticsKind: visitorsCounter): второй сектор, многоугольник; зона `zone` (rect или polygon) — область 1. Из области 1 в область 2 — «Выход» (visitor.out), из области 2 в область 1 — «Вход» (visitor.in). Области — два отдельных многоугольника: сервер не проверяет, что они касаются и не пересекаются. Поменять секторы местами — поменять точки `zone` и `zoneTo`. У другого семейства — 422 VALIDATION_FAILED, field /properties/zoneTo, params.reason: notCounter; `zone` линией — field /properties/zone, params.reason: shape. Запрос без `zoneTo` его не судит: смена семейства хранимое значение не трогает */
   zoneTo?: VmsDetector1PropertiesZoneTo;
-  /** «Нейросеть»: С профиля 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла. Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше. У детектора поз сервер `standard` не учитывает: без `file` работает стандартная нейросеть поз. */
+  /** «Нейросеть»: С профиля 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): `standard` (person, personTop, vehicle, personVehicle; нет поля — person), `file` (свой файл *.ann на сервере детектора; null или нет поля — стандартная нейросеть; только на сервере Linux — на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED), `processor` (cpu, gpu, npu; нет поля — cpu). Файл, который не работает на процессоре, у нейросетевого трекера — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла; у остальных видов сервер процессор файла не судит, предупреждает интерфейс (отказ 1.22 снят в 1.23). Файлы и проверку пути даёт сервер: команды вида server neural.listModels и neural.checkModel. Нет поля — детектор работает как раньше. У детектора поз сервер `standard` не учитывает: без `file` работает стандартная нейросеть поз. С профиля 1.23 нейросеть (file, processor) есть и у дыма и огня, штрихкодов, уровня воды, нейроклассификатора, оставленных денег и маскирования по людям; у нейросетевого трекера и нейросчётчика standard принимает ещё personTop и personVehicle размеров Nano, Medium, Large */
   neuralNet?: VmsDetector1PropertiesNeuralNet;
-  /** «Нейрофильтр»: С профиля 1.9. Трекер объектов, нейросетевой трекер и детектор поз (analyticsKind: tracker, neural, pose; neural и pose — с профиля 1.22): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). Включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. Нет поля — нейрофильтра нет */
+  /** «Нейрофильтр»: С профиля 1.9. Трекер объектов, нейросетевой трекер и детектор поз (analyticsKind: tracker, neural, pose; neural и pose — с профиля 1.22): `enabled`, `file` (свой файл *.ann: стандартного файла у нейрофильтра нет; только на сервере Linux), `processor` (как у neuralNet). У трекера объектов включённый нейрофильтр без файла — 422 VALIDATION_FAILED, field /properties/neuralFilter/file; файл и процессор, как у neuralNet, — field /properties/neuralFilter/processor. У neural и pose сервер этого не судит, предупреждает интерфейс (отказы 1.22 сняты в 1.23). Нет поля — нейрофильтра нет */
   neuralFilter?: VmsDetector1PropertiesNeuralFilter;
   /** «Калибровать объекты»: С профиля 1.10. Размеры объектов считать по нивелирным рейкам levelingRods, а не по рамкам objectSize. Нужны не меньше трёх реек, иначе детектор не работает (в Axxon One он не ведёт треки). Нет поля — false */
   objectCalibration?: boolean;
@@ -1485,6 +1629,161 @@ export interface VmsDetector1Properties {
      * @maximum 60
      */
   stopWaitSec?: number;
+  /** «Что искать»: С профиля 1.23. Детектор дыма и огня (analyticsKind: fireSmoke): что искать — дым и огонь, только огонь или только дым. Нет поля — both (оба, как до 1.23) */
+  fireTarget?: VmsDetector1PropertiesFireTarget;
+  /** «Искать мелкие объекты по частям кадра»: С профиля 1.23. Детектор дыма и огня, нейроклассификатор: сервер разбирает кадр по частям, чтобы найти мелкие объекты; нагрузка растёт. У дыма и огня заменяет сканирующее окно scanWindow. Нет поля — false */
+  scanMode?: boolean;
+  /** «Не реагировать на чёрно-белое изображение»: С профиля 1.23. Детектор дыма и огня: не считать чёрно-белое изображение (ночной режим камеры). Нет поля — false */
+  ignoreMonochrome?: boolean;
+  /**
+     * «Измерений подряд до сработки»: С профиля 1.23. Сколько измерений подряд должны подтвердить событие, прежде чем детектор сработает. Пределы и умолчание — в схеме объекта: 5–20 (5) у дыма и огня и нейроклассификатора, 1–20 (3) у остальных
+     * @minimum 1
+     * @maximum 20
+     */
+  confirmFrames?: number;
+  /**
+     * «Чувствительность»: С профиля 1.23. Чувствительность анализа. Пределы и умолчание — в схеме объекта: 1–99 (33) у дыма и огня и нейроклассификатора, 0–100 (50) у изменения сцены, 0,01–1 (0,5) у очереди. Прежнее sensitivity у этих видов скрыто, но запись принимается
+     * @minimum 0
+     * @maximum 100
+     */
+  analysisSensitivity?: number;
+  /** «Нейросеть поз»: С профиля 1.23. Детектор поз (analyticsKind: pose): размер стандартной нейросети поз. Нет поля — base */
+  poseModel?: VmsDetector1PropertiesPoseModel;
+  /**
+     * «Объектов для сработки»: С профиля 1.23. Нейросчётчик (analyticsKind: neuralCounter): число объектов, по которому детектор срабатывает (с условием countTrigger). Нет поля — 5
+     * @minimum 0
+     * @maximum 100
+     */
+  alarmCount?: number;
+  /** «Когда срабатывать»: С профиля 1.23. Нейросчётчик: условие срабатывания относительно alarmCount: gte — не меньше, lte — не больше, change — число объектов изменилось. Нет поля — gte */
+  countTrigger?: VmsDetector1PropertiesCountTrigger;
+  /**
+     * «Порог распознавания»: С профиля 1.23. Порог уверенности нейросети, %. Пределы и умолчание — в схеме объекта: 0,05–100 (30) у нейросчётчика, 1–100 у остальных (30 у оставленных денег, 60 у трекера людей, 20 у дрейфующих объектов). У детектора драки умолчания нет: нет поля — порог выбирает нейросеть
+     * @minimum 0.01
+     * @maximum 100
+     */
+  recognitionThreshold?: number;
+  /**
+     * «Номера классов»: С профиля 1.23. Номера классов нейросети, которые детектор считает. Предел макета: 32 номера, каждый 0–9999. Нет поля или пусто — все классы
+     * @maxItems 32
+     * @items.minimum 0
+     * @items.maximum 9999
+     */
+  objectClasses?: number[];
+  /** «Показывать найденные объекты»: С профиля 1.23. Нейросчётчик, оставленные деньги: рамки найденных объектов на кадре. Нет поля — false */
+  showObjects?: boolean;
+  /** «Одно событие на каждое средство защиты»: С профиля 1.23. Детектор средств защиты (analyticsKind: ppe): одно событие на каждое средство защиты, пока человек в кадре; false — событие на каждое новое нарушение. Нет поля — true */
+  onePerItem?: boolean;
+  /**
+     * «Наименьший размер человека»: С профиля 1.23. Детектор средств защиты: [ширина, высота] наименьшего человека в долях кадра; меньших детектор пропускает. Нет поля — [0.01, 0.01]
+     * @minItems 2
+     * @maxItems 2
+     * @items.minimum 0
+     * @items.maximum 1
+     */
+  minPersonSize?: number[];
+  /**
+     * «Слежение, кадров в секунду»: С профиля 1.23. Детектор драки (analyticsKind: fight): сколько кадров в секунду идёт слежение за людьми. Нет поля — 4
+     * @minimum 1
+     * @maximum 50
+     */
+  trackingFps?: number;
+  /**
+     * «Пауза между повторами события»: С профиля 1.23. Сколько секунд после события то же событие не повторяется. Умолчание в схеме объекта: 30 у детектора драки, 5 у оставленных денег. Предел макета: 9999 с
+     * @minimum 0
+     * @maximum 9999
+     */
+  repeatPauseSec?: number;
+  /**
+     * «Порог драки»: С профиля 1.23. Детектор драки: оценка, с которой сцена считается дракой. Нет поля — 50
+     * @minimum 1
+     * @maximum 100
+     */
+  fightThreshold?: number;
+  /**
+     * «Чувствительность к расстоянию между людьми»: С профиля 1.23. Детектор драки: чем выше, тем дальше друг от друга люди, которых детектор связывает в одну сцену. Предел 0–100 — предел макета: в документации Axxon One предела нет. Нет поля — 30
+     * @minimum 0
+     * @maximum 100
+     */
+  distanceSensitivity?: number;
+  /** «Что слушать»: С профиля 1.23. Детектор звука (analyticsKind: audio): какое событие звука ловить. Нет поля — все события, как до 1.23 */
+  soundEvent?: VmsDetector1PropertiesSoundEvent;
+  /**
+     * «Доля шума»: С профиля 1.23. Детектор звука: доля шума в сигнале, %. Действует при soundEvent signal, noise и без soundEvent; у lost не действует. Нет поля — 2
+     * @minimum 0
+     * @maximum 100
+     */
+  noiseShare?: number;
+  /**
+     * «Людей в очереди»: С профиля 1.23. Детектор очереди (analyticsKind: queue): сколько человек считается очередью. Нет поля — 5
+     * @minimum 2
+     * @maximum 20
+     */
+  queueMax?: number;
+  /**
+     * «Период отчёта»: С профиля 1.23. Детектор очереди: как часто детектор шлёт отчёт о длине очереди; 0 — отчётов нет. Предел 600 с — предел макета. Нет поля — 0
+     * @minimum 0
+     * @maximum 600
+     */
+  reportSec?: number;
+  /**
+     * «Размер человека в кадре»: С профиля 1.23. Детектор очереди: размер человека в кадре, % кадра. Нет поля — 10
+     * @minimum 0.25
+     * @maximum 10
+     */
+  personSizePct?: number;
+  /** «Тип кода»: С профиля 1.23. Распознавание штрихкодов (analyticsKind: barcode): тип кода, на который детектор создаёт события. Умолчание макета qr: в документации Axxon One (292349) его нет. Нет поля — qr */
+  codeType?: VmsDetector1PropertiesCodeType;
+  /** «Искать уровень нейросетью»: С профиля 1.23. Детектор уровня воды: искать уровень нейросетью. Выключен — детектор считает алгоритмом без нейросети, а файл neuralNet.file не действует. Умолчание макета true: в таблице Axxon One (292320) выделено «Yes», умолчание прямо не названо. Нет поля — true */
+  waterNeural?: boolean;
+  /** «Что проверять»: С профиля 1.23. Детектор изменения сцены (analyticsKind: sceneChange): какие нарушения изображения проверять. Нет поля — все пять */
+  sceneChecks?: VmsDetector1PropertiesSceneChecksItem[];
+  /**
+     * «Нарушение длится не меньше»: С профиля 1.23. Детектор изменения сцены: сколько секунд нарушение должно длиться, чтобы детектор сработал. Нет поля — 20
+     * @minimum 5
+     * @maximum 1200
+     */
+  sceneHoldSec?: number;
+  /** «Разбирать только ключевые кадры»: С профиля 1.23. Детектор изменения сцены: разбирать только ключевые кадры потока; нагрузка ниже. Нет поля — true */
+  keyFramesOnly?: boolean;
+  /**
+     * «Кадров без обнаружения»: С профиля 1.23. Трекер людей (analyticsKind: humanTracker): сколько кадров без обнаружения, прежде чем трек считается потерянным. Предел 10000 — предел макета. Нет поля — 18
+     * @minimum 1
+     * @maximum 10000
+     */
+  lostFrames?: number;
+  /**
+     * «Кадров между обнаружениями»: С профиля 1.23. Трекер людей: наибольший разрыв в кадрах между обнаружениями одного трека. Предел 10000 — предел макета. Нет поля — 7
+     * @minimum 1
+     * @maximum 10000
+     */
+  gapFrames?: number;
+  /**
+     * «Обнаружений до трека»: С профиля 1.23. Трекер людей: сколько обнаружений нужно, чтобы завести трек. Предел 10000 — предел макета. Нет поля — 1
+     * @minimum 1
+     * @maximum 10000
+     */
+  minDetections?: number;
+  /**
+     * «Человек вне кадра дольше»: С профиля 1.23. Детектор оставленных денег (analyticsKind: unattendedMoney): сколько секунд человека нет рядом, прежде чем деньги считаются оставленными. Предел 3600 с — предел макета. Нет поля — 5
+     * @minimum 0
+     * @maximum 3600
+     */
+  personAwaySec?: number;
+  /**
+     * «Порог цвета»: С профиля 1.23. Детектор дрейфующих объектов (analyticsKind: floatingObjects): порог совпадения цвета, %. Действует при objectColor не none. Нет поля — 30
+     * @minimum 1
+     * @maximum 100
+     */
+  colorThreshold?: number;
+  /** «Искать только по цвету»: С профиля 1.23. Детектор дрейфующих объектов: искать объекты только по цвету, без нейросети. Действует при objectColor не none. Нет поля — false */
+  colorOnly?: boolean;
+  /** «Цвет объекта»: С профиля 1.23. Детектор дрейфующих объектов: цвет искомого объекта; none — цвет не задан. Нет поля — none */
+  objectColor?: VmsDetector1PropertiesObjectColor;
+  /** «Отправлять изображения лиц»: С профиля 1.23. Детектор лиц: отправлять внешнему распознавателю (externalRecognizer) изображения лиц. Без externalRecognizer сервер значение хранит, но оно не действует. Нет поля — false (Axxon One, FaceCube+ 574568, шаг 7) */
+  sendFaceImages?: boolean;
+  /** «Нейросети средств защиты»: С профиля vms.detector/1 1.23. Детектор средств защиты (analyticsKind: ppe): файл сегментации, до пяти файлов классификации и процессор. Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/ppeNets/processor, params.processors; свой файл на сервере Windows — 422 NOT_SUPPORTED, field /properties/ppeNets/segmentation или /classification/<n>/file, params.reason os. Нет поля — стандартные нейросети */
+  ppeNets?: VmsDetector1PropertiesPpeNets;
 }
 
 export interface VmsDetector1Status { [key: string]: unknown }

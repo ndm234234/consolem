@@ -16846,8 +16846,8 @@
         "indoor.over"
        ],
        "neural": [
-        "object.attributes",
         "neural.triggered",
+        "object.attributes",
         "neural.similar",
         "object.presence"
        ],
@@ -17659,10 +17659,16 @@
       "enum": [
        0,
        640,
+       960,
        1280,
-       1920
+       1920,
+       2560,
+       3840,
+       5120,
+       7680,
+       15360
       ],
-      "description": "С профиля vms.detector/1 1.4. Детектор движения и трекеры: ширина кадра в пикселях, до которой сервер сжимает кадр перед анализом; высота — по пропорции кадра. 0 — без сжатия. Нет поля — 1280"
+      "description": "С профиля vms.detector/1 1.4. Детектор движения и трекеры: ширина кадра в пикселях, до которой сервер сжимает кадр перед анализом; высота — по пропорции кадра. 0 — без сжатия. Нет поля — 1280. С профиля 1.23 у очереди, уровня воды и трекера людей ещё 960, 2560, 3840, 5120, 7680, 15360; у движения, трекеров и нейросетевого трекера список прежний: 0, 640, 1280, 1920"
      },
      "abandonedSensitivity": {
       "x-label": {
@@ -17704,10 +17710,10 @@
        "lang": "ru"
       },
       "type": "number",
-      "minimum": 0.1,
+      "minimum": 0.016,
       "maximum": 100,
       "x-ui-unit": "кадр/с",
-      "description": "С профиля vms.detector/1 1.4. Детектор движения и трекеры: сколько кадров в секунду детектор разбирает. Больше — точнее для быстрых объектов, но нагрузка на сервер растёт. Нет поля — умолчание детектора: 12 у детектора движения и трекера объектов, 6 у нейросетевого трекера"
+      "description": "С профиля vms.detector/1 1.4. Детектор движения и трекеры: сколько кадров в секунду детектор разбирает. Больше — точнее для быстрых объектов, но нагрузка на сервер растёт. Нет поля — умолчание детектора: 12 у детектора движения и трекера объектов, 6 у нейросетевого трекера. С профиля 1.23 нижний предел 0,016 (один кадр в минуту): у дыма и огня и нейроклассификатора умолчание 0,1; прежний предел 0,1 снят. У движения, трекеров и нейросетевого трекера нижний предел прежний — 0,1: в схеме объекта и в отказе правки"
      },
      "checkLists": {
       "x-label": {
@@ -17842,7 +17848,13 @@
          "person",
          "personTop",
          "vehicle",
-         "personVehicle"
+         "personVehicle",
+         "personTopNano",
+         "personTopMedium",
+         "personTopLarge",
+         "personVehicleNano",
+         "personVehicleMedium",
+         "personVehicleLarge"
         ],
         "default": "person",
         "x-enum-labels": {
@@ -17865,9 +17877,39 @@
           "key": "enum.neuralStandard.personVehicle",
           "text": "Человек и машина",
           "lang": "ru"
+         },
+         "personTopNano": {
+          "key": "enum.neuralStandard.personTopNano",
+          "text": "Человек сверху, Nano",
+          "lang": "ru"
+         },
+         "personTopMedium": {
+          "key": "enum.neuralStandard.personTopMedium",
+          "text": "Человек сверху, Medium",
+          "lang": "ru"
+         },
+         "personTopLarge": {
+          "key": "enum.neuralStandard.personTopLarge",
+          "text": "Человек сверху, Large",
+          "lang": "ru"
+         },
+         "personVehicleNano": {
+          "key": "enum.neuralStandard.personVehicleNano",
+          "text": "Человек и машина, Nano",
+          "lang": "ru"
+         },
+         "personVehicleMedium": {
+          "key": "enum.neuralStandard.personVehicleMedium",
+          "text": "Человек и машина, Medium",
+          "lang": "ru"
+         },
+         "personVehicleLarge": {
+          "key": "enum.neuralStandard.personVehicleLarge",
+          "text": "Человек и машина, Large",
+          "lang": "ru"
          }
         },
-        "description": "Что ищет стандартная нейросеть. Файл сервер подбирает по процессору. Действует, когда file не задан. У детектора поз (pose) не учитывается"
+        "description": "Что ищет стандартная нейросеть. Файл сервер подбирает по процессору. Действует, когда file не задан. У детектора поз (pose) не учитывается. С профиля 1.23 у нейросетевого трекера и нейросчётчика — ещё personTop и personVehicle размеров Nano, Medium, Large; у остальных видов поле standard не учитывается"
        },
        "file": {
         "type": [
@@ -17906,7 +17948,7 @@
         "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла"
        }
       },
-      "description": "С профиля vms.detector/1 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): какую нейросеть использовать — стандартную (standard) или свой файл (file) — и на каком процессоре. Нет поля — детектор работает как раньше. У детектора поз сервер standard не учитывает: без file работает стандартная нейросеть поз."
+      "description": "С профиля vms.detector/1 1.9. Нейросетевой трекер, детектор поз, нейросчётчик и детектор остановившегося объекта (analyticsKind: neural, pose, neuralCounter, stoppedObject; кроме neural — с профиля 1.22): какую нейросеть использовать — стандартную (standard) или свой файл (file) — и на каком процессоре. Нет поля — детектор работает как раньше. У детектора поз сервер standard не учитывает: без file работает стандартная нейросеть поз. С профиля 1.23 нейросеть есть и у дыма и огня, штрихкодов, уровня воды, нейроклассификатора, оставленных денег и маскирования по людям: у них только file и processor."
      },
      "neuralFilter": {
       "x-label": {
@@ -18420,6 +18462,738 @@
       "default": 3,
       "x-ui-unit": "с",
       "description": "С профиля vms.detector/1 1.20. Детектор остановившегося объекта (analyticsKind: stoppedObject): сколько секунд детектор ждёт, что пропавший остановившийся объект появится снова. Нет поля — 3"
+     },
+     "fireTarget": {
+      "x-label": {
+       "key": "field.fireTarget",
+       "text": "Что искать",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "both",
+       "fire",
+       "smoke"
+      ],
+      "x-enum-labels": {
+       "both": {
+        "key": "enum.fireTarget.both",
+        "text": "Дым и огонь",
+        "lang": "ru"
+       },
+       "fire": {
+        "key": "enum.fireTarget.fire",
+        "text": "Огонь",
+        "lang": "ru"
+       },
+       "smoke": {
+        "key": "enum.fireTarget.smoke",
+        "text": "Дым",
+        "lang": "ru"
+       }
+      },
+      "default": "both",
+      "description": "С профиля vms.detector/1 1.23. Детектор дыма и огня (analyticsKind: fireSmoke): что искать — дым и огонь, только огонь или только дым. Нет поля — both (оба, как до 1.23)"
+     },
+     "scanMode": {
+      "x-label": {
+       "key": "field.scanMode",
+       "text": "Искать мелкие объекты по частям кадра",
+       "lang": "ru"
+      },
+      "type": "boolean",
+      "default": false,
+      "description": "С профиля vms.detector/1 1.23. Детектор дыма и огня, нейроклассификатор: сервер разбирает кадр по частям, чтобы найти мелкие объекты; нагрузка растёт. У дыма и огня заменяет сканирующее окно scanWindow. Нет поля — false"
+     },
+     "ignoreMonochrome": {
+      "x-label": {
+       "key": "field.ignoreMonochrome",
+       "text": "Не реагировать на чёрно-белое изображение",
+       "lang": "ru"
+      },
+      "type": "boolean",
+      "default": false,
+      "description": "С профиля vms.detector/1 1.23. Детектор дыма и огня: не считать чёрно-белое изображение (ночной режим камеры). Нет поля — false"
+     },
+     "confirmFrames": {
+      "x-label": {
+       "key": "field.confirmFrames",
+       "text": "Измерений подряд до сработки",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 3,
+      "description": "С профиля vms.detector/1 1.23. Сколько измерений подряд должны подтвердить событие, прежде чем детектор сработает. Пределы и умолчание — в схеме объекта: 5–20 (5) у дыма и огня и нейроклассификатора, 1–20 (3) у остальных"
+     },
+     "analysisSensitivity": {
+      "x-label": {
+       "key": "field.analysisSensitivity",
+       "text": "Чувствительность",
+       "lang": "ru"
+      },
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "С профиля vms.detector/1 1.23. Чувствительность анализа. Пределы и умолчание — в схеме объекта: 1–99 (33) у дыма и огня и нейроклассификатора, 0–100 (50) у изменения сцены, 0,01–1 (0,5) у очереди. Прежнее sensitivity у этих видов скрыто, но запись принимается"
+     },
+     "poseModel": {
+      "x-label": {
+       "key": "field.poseModel",
+       "text": "Нейросеть поз",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "base",
+       "nano",
+       "middle",
+       "large"
+      ],
+      "x-enum-labels": {
+       "base": {
+        "key": "enum.poseModel.base",
+        "text": "Стандартная",
+        "lang": "ru"
+       },
+       "nano": {
+        "key": "enum.poseModel.nano",
+        "text": "Nano",
+        "lang": "ru"
+       },
+       "middle": {
+        "key": "enum.poseModel.middle",
+        "text": "Средняя",
+        "lang": "ru"
+       },
+       "large": {
+        "key": "enum.poseModel.large",
+        "text": "Большая",
+        "lang": "ru"
+       }
+      },
+      "default": "base",
+      "description": "С профиля vms.detector/1 1.23. Детектор поз (analyticsKind: pose): размер стандартной нейросети поз. Нет поля — base"
+     },
+     "alarmCount": {
+      "x-label": {
+       "key": "field.alarmCount",
+       "text": "Объектов для сработки",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 5,
+      "description": "С профиля vms.detector/1 1.23. Нейросчётчик (analyticsKind: neuralCounter): число объектов, по которому детектор срабатывает (с условием countTrigger). Нет поля — 5"
+     },
+     "countTrigger": {
+      "x-label": {
+       "key": "field.countTrigger",
+       "text": "Когда срабатывать",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "gte",
+       "lte",
+       "change"
+      ],
+      "x-enum-labels": {
+       "gte": {
+        "key": "enum.countTrigger.gte",
+        "text": "Объектов не меньше порога",
+        "lang": "ru"
+       },
+       "lte": {
+        "key": "enum.countTrigger.lte",
+        "text": "Объектов не больше порога",
+        "lang": "ru"
+       },
+       "change": {
+        "key": "enum.countTrigger.change",
+        "text": "Число изменилось",
+        "lang": "ru"
+       }
+      },
+      "default": "gte",
+      "description": "С профиля vms.detector/1 1.23. Нейросчётчик: условие срабатывания относительно alarmCount: gte — не меньше, lte — не больше, change — число объектов изменилось. Нет поля — gte"
+     },
+     "recognitionThreshold": {
+      "x-label": {
+       "key": "field.recognitionThreshold",
+       "text": "Порог распознавания",
+       "lang": "ru"
+      },
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 100,
+      "x-ui-unit": "%",
+      "description": "С профиля vms.detector/1 1.23. Порог уверенности нейросети, %. Пределы и умолчание — в схеме объекта: 0,05–100 (30) у нейросчётчика, 1–100 у остальных (30 у оставленных денег, 60 у трекера людей, 20 у дрейфующих объектов). У детектора драки умолчания нет: нет поля — порог выбирает нейросеть"
+     },
+     "objectClasses": {
+      "x-label": {
+       "key": "field.objectClasses",
+       "text": "Номера классов",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9999
+      },
+      "description": "С профиля vms.detector/1 1.23. Номера классов нейросети, которые детектор считает. Предел макета: 32 номера, каждый 0–9999. Нет поля или пусто — все классы"
+     },
+     "showObjects": {
+      "x-label": {
+       "key": "field.showObjects",
+       "text": "Показывать найденные объекты",
+       "lang": "ru"
+      },
+      "type": "boolean",
+      "default": false,
+      "description": "С профиля vms.detector/1 1.23. Нейросчётчик, оставленные деньги: рамки найденных объектов на кадре. Нет поля — false"
+     },
+     "onePerItem": {
+      "x-label": {
+       "key": "field.onePerItem",
+       "text": "Одно событие на каждое средство защиты",
+       "lang": "ru"
+      },
+      "type": "boolean",
+      "default": true,
+      "description": "С профиля vms.detector/1 1.23. Детектор средств защиты (analyticsKind: ppe): одно событие на каждое средство защиты, пока человек в кадре; false — событие на каждое новое нарушение. Нет поля — true"
+     },
+     "minPersonSize": {
+      "x-label": {
+       "key": "field.minPersonSize",
+       "text": "Наименьший размер человека",
+       "lang": "ru"
+      },
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "description": "С профиля vms.detector/1 1.23. Детектор средств защиты: [ширина, высота] наименьшего человека в долях кадра; меньших детектор пропускает. Нет поля — [0.01, 0.01]"
+     },
+     "trackingFps": {
+      "x-label": {
+       "key": "field.trackingFps",
+       "text": "Слежение, кадров в секунду",
+       "lang": "ru"
+      },
+      "type": "number",
+      "minimum": 1,
+      "maximum": 50,
+      "x-ui-unit": "кадр/с",
+      "default": 4,
+      "description": "С профиля vms.detector/1 1.23. Детектор драки (analyticsKind: fight): сколько кадров в секунду идёт слежение за людьми. Нет поля — 4"
+     },
+     "repeatPauseSec": {
+      "x-label": {
+       "key": "field.repeatPauseSec",
+       "text": "Пауза между повторами события",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999,
+      "x-ui-unit": "с",
+      "default": 30,
+      "description": "С профиля vms.detector/1 1.23. Сколько секунд после события то же событие не повторяется. Умолчание в схеме объекта: 30 у детектора драки, 5 у оставленных денег. Предел макета: 9999 с"
+     },
+     "fightThreshold": {
+      "x-label": {
+       "key": "field.fightThreshold",
+       "text": "Порог драки",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "x-ui-unit": "%",
+      "default": 50,
+      "description": "С профиля vms.detector/1 1.23. Детектор драки: оценка, с которой сцена считается дракой. Нет поля — 50"
+     },
+     "distanceSensitivity": {
+      "x-label": {
+       "key": "field.distanceSensitivity",
+       "text": "Чувствительность к расстоянию между людьми",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 30,
+      "description": "С профиля vms.detector/1 1.23. Детектор драки: чем выше, тем дальше друг от друга люди, которых детектор связывает в одну сцену. Предел 0–100 — предел макета: в документации Axxon One предела нет. Нет поля — 30"
+     },
+     "soundEvent": {
+      "x-label": {
+       "key": "field.soundEvent",
+       "text": "Что слушать",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "lost",
+       "signal",
+       "noise"
+      ],
+      "x-enum-labels": {
+       "lost": {
+        "key": "enum.soundEvent.lost",
+        "text": "Звук пропал",
+        "lang": "ru"
+       },
+       "signal": {
+        "key": "enum.soundEvent.signal",
+        "text": "Звук есть",
+        "lang": "ru"
+       },
+       "noise": {
+        "key": "enum.soundEvent.noise",
+        "text": "Шум",
+        "lang": "ru"
+       }
+      },
+      "description": "С профиля vms.detector/1 1.23. Детектор звука (analyticsKind: audio): какое событие звука ловить. Нет поля — все события, как до 1.23"
+     },
+     "noiseShare": {
+      "x-label": {
+       "key": "field.noiseShare",
+       "text": "Доля шума",
+       "lang": "ru"
+      },
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "x-ui-unit": "%",
+      "default": 2,
+      "description": "С профиля vms.detector/1 1.23. Детектор звука: доля шума в сигнале, %. Действует при soundEvent signal, noise и без soundEvent; у lost не действует. Нет поля — 2"
+     },
+     "queueMax": {
+      "x-label": {
+       "key": "field.queueMax",
+       "text": "Людей в очереди",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 20,
+      "default": 5,
+      "description": "С профиля vms.detector/1 1.23. Детектор очереди (analyticsKind: queue): сколько человек считается очередью. Нет поля — 5"
+     },
+     "reportSec": {
+      "x-label": {
+       "key": "field.reportSec",
+       "text": "Период отчёта",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600,
+      "x-ui-unit": "с",
+      "default": 0,
+      "description": "С профиля vms.detector/1 1.23. Детектор очереди: как часто детектор шлёт отчёт о длине очереди; 0 — отчётов нет. Предел 600 с — предел макета. Нет поля — 0"
+     },
+     "personSizePct": {
+      "x-label": {
+       "key": "field.personSizePct",
+       "text": "Размер человека в кадре",
+       "lang": "ru"
+      },
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 10,
+      "x-ui-unit": "%",
+      "default": 10,
+      "description": "С профиля vms.detector/1 1.23. Детектор очереди: размер человека в кадре, % кадра. Нет поля — 10"
+     },
+     "codeType": {
+      "x-label": {
+       "key": "field.codeType",
+       "text": "Тип кода",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "aztec",
+       "dataMatrix",
+       "pdf417",
+       "qr",
+       "linear"
+      ],
+      "x-enum-labels": {
+       "aztec": {
+        "key": "enum.codeType.aztec",
+        "text": "Aztec",
+        "lang": "ru"
+       },
+       "dataMatrix": {
+        "key": "enum.codeType.dataMatrix",
+        "text": "DataMatrix",
+        "lang": "ru"
+       },
+       "pdf417": {
+        "key": "enum.codeType.pdf417",
+        "text": "PDF417",
+        "lang": "ru"
+       },
+       "qr": {
+        "key": "enum.codeType.qr",
+        "text": "QR-код",
+        "lang": "ru"
+       },
+       "linear": {
+        "key": "enum.codeType.linear",
+        "text": "Линейный",
+        "lang": "ru"
+       }
+      },
+      "default": "qr",
+      "description": "С профиля vms.detector/1 1.23. Распознавание штрихкодов (analyticsKind: barcode): тип кода, на который детектор создаёт события. Умолчание макета qr: в документации Axxon One (292349) его нет. Нет поля — qr"
+     },
+     "waterNeural": {
+      "x-label": {
+       "key": "field.waterNeural",
+       "text": "Искать уровень нейросетью",
+       "lang": "ru"
+      },
+      "type": "boolean",
+      "default": true,
+      "description": "С профиля vms.detector/1 1.23. Детектор уровня воды: искать уровень нейросетью. Выключен — детектор считает алгоритмом без нейросети, а файл neuralNet.file не действует. Умолчание макета true: в документации Axxon One (292320) в таблице выделено «Yes», умолчание прямо не названо. Нет поля — true"
+     },
+     "sceneChecks": {
+      "x-label": {
+       "key": "field.sceneChecks",
+       "text": "Что проверять",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "blur",
+        "artifacts",
+        "noise",
+        "degraded",
+        "scene"
+       ],
+       "x-enum-labels": {
+        "blur": {
+         "key": "enum.sceneChecks.blur",
+         "text": "Размытие",
+         "lang": "ru"
+        },
+        "artifacts": {
+         "key": "enum.sceneChecks.artifacts",
+         "text": "Артефакты сжатия",
+         "lang": "ru"
+        },
+        "noise": {
+         "key": "enum.sceneChecks.noise",
+         "text": "Шум",
+         "lang": "ru"
+        },
+        "degraded": {
+         "key": "enum.sceneChecks.degraded",
+         "text": "Ухудшение качества",
+         "lang": "ru"
+        },
+        "scene": {
+         "key": "enum.sceneChecks.scene",
+         "text": "Смена сцены",
+         "lang": "ru"
+        }
+       }
+      },
+      "description": "С профиля vms.detector/1 1.23. Детектор изменения сцены (analyticsKind: sceneChange): какие нарушения изображения проверять. Нет поля — все пять"
+     },
+     "sceneHoldSec": {
+      "x-label": {
+       "key": "field.sceneHoldSec",
+       "text": "Нарушение длится не меньше",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 1200,
+      "x-ui-unit": "с",
+      "default": 20,
+      "description": "С профиля vms.detector/1 1.23. Детектор изменения сцены: сколько секунд нарушение должно длиться, чтобы детектор сработал. Нет поля — 20"
+     },
+     "keyFramesOnly": {
+      "x-label": {
+       "key": "field.keyFramesOnly",
+       "text": "Разбирать только ключевые кадры",
+       "lang": "ru"
+      },
+      "type": "boolean",
+      "default": true,
+      "description": "С профиля vms.detector/1 1.23. Детектор изменения сцены: разбирать только ключевые кадры потока; нагрузка ниже. Нет поля — true"
+     },
+     "lostFrames": {
+      "x-label": {
+       "key": "field.lostFrames",
+       "text": "Кадров без обнаружения",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000,
+      "default": 18,
+      "description": "С профиля vms.detector/1 1.23. Трекер людей (analyticsKind: humanTracker): сколько кадров без обнаружения, прежде чем трек считается потерянным. Предел 10000 — предел макета. Нет поля — 18"
+     },
+     "gapFrames": {
+      "x-label": {
+       "key": "field.gapFrames",
+       "text": "Кадров между обнаружениями",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000,
+      "default": 7,
+      "description": "С профиля vms.detector/1 1.23. Трекер людей: наибольший разрыв в кадрах между обнаружениями одного трека. Предел 10000 — предел макета. Нет поля — 7"
+     },
+     "minDetections": {
+      "x-label": {
+       "key": "field.minDetections",
+       "text": "Обнаружений до трека",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000,
+      "default": 1,
+      "description": "С профиля vms.detector/1 1.23. Трекер людей: сколько обнаружений нужно, чтобы завести трек. Предел 10000 — предел макета. Нет поля — 1"
+     },
+     "personAwaySec": {
+      "x-label": {
+       "key": "field.personAwaySec",
+       "text": "Человек вне кадра дольше",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600,
+      "x-ui-unit": "с",
+      "default": 5,
+      "description": "С профиля vms.detector/1 1.23. Детектор оставленных денег (analyticsKind: unattendedMoney): сколько секунд человека нет рядом, прежде чем деньги считаются оставленными. Предел 3600 с — предел макета. Нет поля — 5"
+     },
+     "colorThreshold": {
+      "x-label": {
+       "key": "field.colorThreshold",
+       "text": "Порог цвета",
+       "lang": "ru"
+      },
+      "type": "number",
+      "minimum": 1,
+      "maximum": 100,
+      "x-ui-unit": "%",
+      "default": 30,
+      "description": "С профиля vms.detector/1 1.23. Детектор дрейфующих объектов (analyticsKind: floatingObjects): порог совпадения цвета, %. Действует при objectColor не none. Нет поля — 30"
+     },
+     "colorOnly": {
+      "x-label": {
+       "key": "field.colorOnly",
+       "text": "Искать только по цвету",
+       "lang": "ru"
+      },
+      "type": "boolean",
+      "default": false,
+      "description": "С профиля vms.detector/1 1.23. Детектор дрейфующих объектов: искать объекты только по цвету, без нейросети. Действует при objectColor не none. Нет поля — false"
+     },
+     "objectColor": {
+      "x-label": {
+       "key": "field.objectColor",
+       "text": "Цвет объекта",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "none",
+       "white",
+       "gray",
+       "black",
+       "red",
+       "yellow",
+       "green",
+       "blue",
+       "purple"
+      ],
+      "x-enum-labels": {
+       "none": {
+        "key": "enum.objectColor.none",
+        "text": "Нет",
+        "lang": "ru"
+       },
+       "white": {
+        "key": "enum.objectColor.white",
+        "text": "Белый",
+        "lang": "ru"
+       },
+       "gray": {
+        "key": "enum.objectColor.gray",
+        "text": "Серый",
+        "lang": "ru"
+       },
+       "black": {
+        "key": "enum.objectColor.black",
+        "text": "Чёрный",
+        "lang": "ru"
+       },
+       "red": {
+        "key": "enum.objectColor.red",
+        "text": "Красный",
+        "lang": "ru"
+       },
+       "yellow": {
+        "key": "enum.objectColor.yellow",
+        "text": "Жёлтый",
+        "lang": "ru"
+       },
+       "green": {
+        "key": "enum.objectColor.green",
+        "text": "Зелёный",
+        "lang": "ru"
+       },
+       "blue": {
+        "key": "enum.objectColor.blue",
+        "text": "Синий",
+        "lang": "ru"
+       },
+       "purple": {
+        "key": "enum.objectColor.purple",
+        "text": "Фиолетовый",
+        "lang": "ru"
+       }
+      },
+      "default": "none",
+      "description": "С профиля vms.detector/1 1.23. Детектор дрейфующих объектов: цвет искомого объекта; none — цвет не задан. Нет поля — none"
+     },
+     "sendFaceImages": {
+      "x-label": {
+       "key": "field.sendFaceImages",
+       "text": "Отправлять изображения лиц",
+       "lang": "ru"
+      },
+      "type": "boolean",
+      "default": false,
+      "description": "С профиля vms.detector/1 1.23. Детектор лиц: отправлять внешнему распознавателю (externalRecognizer) изображения лиц. Без externalRecognizer сервер значение хранит, но оно не действует. Нет поля — false (Axxon One, FaceCube+ 574568, шаг 7)"
+     },
+     "ppeNets": {
+      "x-label": {
+       "key": "field.ppeNets",
+       "text": "Нейросети средств защиты",
+       "lang": "ru"
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "segmentation": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "format": "server-file",
+        "maxLength": 1000,
+        "description": "Файл нейросети сегментации *.ann на сервере детектора. null или нет поля — стандартная. Только на сервере Linux: на сервере Windows поля нет в схеме объекта, запись — 422 NOT_SUPPORTED"
+       },
+       "classification": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "file"
+         ],
+         "properties": {
+          "file": {
+           "type": "string",
+           "format": "server-file",
+           "maxLength": 1000,
+           "description": "Файл нейросети классификации *.ann на сервере детектора"
+          },
+          "invert": {
+           "type": "boolean",
+           "default": false,
+           "description": "Сообщать, когда средство надето, а не когда его нет. Поле есть у первых четырёх файлов; у пятого оно не действует"
+          }
+         }
+        },
+        "description": "Файлы классификации, до пяти"
+       },
+       "standardInvert": {
+        "type": "string",
+        "enum": [
+         "none",
+         "helmet",
+         "vest",
+         "all"
+        ],
+        "default": "none",
+        "x-enum-labels": {
+         "none": {
+          "key": "enum.ppeStandardInvert.none",
+          "text": "Нет",
+          "lang": "ru"
+         },
+         "helmet": {
+          "key": "enum.ppeStandardInvert.helmet",
+          "text": "Каска",
+          "lang": "ru"
+         },
+         "vest": {
+          "key": "enum.ppeStandardInvert.vest",
+          "text": "Жилет",
+          "lang": "ru"
+         },
+         "all": {
+          "key": "enum.ppeStandardInvert.all",
+          "text": "Все",
+          "lang": "ru"
+         }
+        },
+        "description": "О каких средствах защиты стандартной нейросети сообщать, когда они надеты"
+       },
+       "processor": {
+        "type": "string",
+        "enum": [
+         "cpu",
+         "gpu",
+         "npu"
+        ],
+        "default": "cpu",
+        "x-enum-labels": {
+         "cpu": {
+          "key": "enum.neuralProcessor.cpu",
+          "text": "CPU",
+          "lang": "ru"
+         },
+         "gpu": {
+          "key": "enum.neuralProcessor.gpu",
+          "text": "GPU NVIDIA",
+          "lang": "ru"
+         },
+         "npu": {
+          "key": "enum.neuralProcessor.npu",
+          "text": "NPU Intel",
+          "lang": "ru"
+         }
+        },
+        "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/ppeNets/processor, params.processors — процессоры файла"
+       }
+      },
+      "description": "С профиля vms.detector/1 1.23. Детектор средств защиты (analyticsKind: ppe): файл сегментации, до пяти файлов классификации и процессор. Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/ppeNets/processor, params.processors; свой файл на сервере Windows — 422 NOT_SUPPORTED, field /properties/ppeNets/segmentation или /classification/<n>/file, params.reason os. Нет поля — стандартные нейросети"
      }
     },
     "allOf": [
@@ -19114,6 +19888,330 @@
         },
         "x-ui-order": 233,
         "description": ""
+       },
+       "fireTarget": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 234,
+        "description": ""
+       },
+       "scanMode": {
+        "x-ui-group": {
+         "key": "group.det.frame",
+         "text": "Обработка кадра",
+         "lang": "ru"
+        },
+        "x-ui-order": 447,
+        "description": ""
+       },
+       "ignoreMonochrome": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 235,
+        "description": ""
+       },
+       "confirmFrames": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 236,
+        "description": ""
+       },
+       "analysisSensitivity": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 237,
+        "description": ""
+       },
+       "poseModel": {
+        "x-ui-group": {
+         "key": "group.det.neural",
+         "text": "Нейросеть",
+         "lang": "ru"
+        },
+        "x-ui-order": 962,
+        "description": ""
+       },
+       "alarmCount": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 238,
+        "description": ""
+       },
+       "countTrigger": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 239,
+        "description": ""
+       },
+       "recognitionThreshold": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 240,
+        "description": ""
+       },
+       "objectClasses": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 241,
+        "description": ""
+       },
+       "showObjects": {
+        "x-ui-group": {
+         "key": "group.det.show",
+         "text": "Показ и запись",
+         "lang": "ru"
+        },
+        "x-ui-order": 755,
+        "description": ""
+       },
+       "onePerItem": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 242,
+        "description": ""
+       },
+       "minPersonSize": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 243,
+        "description": ""
+       },
+       "trackingFps": {
+        "x-ui-group": {
+         "key": "group.det.frame",
+         "text": "Обработка кадра",
+         "lang": "ru"
+        },
+        "x-ui-order": 448,
+        "description": ""
+       },
+       "repeatPauseSec": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 244,
+        "description": ""
+       },
+       "fightThreshold": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 245,
+        "description": ""
+       },
+       "distanceSensitivity": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 246,
+        "description": ""
+       },
+       "soundEvent": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 247,
+        "description": ""
+       },
+       "noiseShare": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 248,
+        "description": ""
+       },
+       "queueMax": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 249,
+        "description": ""
+       },
+       "reportSec": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 250,
+        "description": ""
+       },
+       "personSizePct": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 251,
+        "description": ""
+       },
+       "codeType": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 252,
+        "description": ""
+       },
+       "waterNeural": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 253,
+        "description": ""
+       },
+       "sceneChecks": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 254,
+        "description": ""
+       },
+       "sceneHoldSec": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 255,
+        "description": ""
+       },
+       "keyFramesOnly": {
+        "x-ui-group": {
+         "key": "group.det.frame",
+         "text": "Обработка кадра",
+         "lang": "ru"
+        },
+        "x-ui-order": 449,
+        "description": ""
+       },
+       "lostFrames": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 256,
+        "description": ""
+       },
+       "gapFrames": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 257,
+        "description": ""
+       },
+       "minDetections": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 258,
+        "description": ""
+       },
+       "personAwaySec": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 259,
+        "description": ""
+       },
+       "colorThreshold": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 260,
+        "description": ""
+       },
+       "colorOnly": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 261,
+        "description": ""
+       },
+       "objectColor": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 262,
+        "description": ""
+       },
+       "sendFaceImages": {
+        "x-ui-group": {
+         "key": "group.det.face",
+         "text": "Лица",
+         "lang": "ru"
+        },
+        "x-ui-order": 1063,
+        "description": ""
+       },
+       "ppeNets": {
+        "x-ui-group": {
+         "key": "group.det.neural",
+         "text": "Нейросеть",
+         "lang": "ru"
+        },
+        "x-ui-order": 964,
+        "description": ""
        }
       }
      },
@@ -19285,7 +20383,116 @@
         },
         "stopWaitSec": {
          "x-hidden": true
-        }
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "frameWidth": {}
        }
       }
      },
@@ -19475,6 +20682,114 @@
         },
         "stopWaitSec": {
          "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
         }
        }
       }
@@ -19652,6 +20967,114 @@
          "x-hidden": true
         },
         "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
          "x-hidden": true
         }
        }
@@ -19849,6 +21272,114 @@
         },
         "stopWaitSec": {
          "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
         }
        }
       }
@@ -20041,6 +21572,114 @@
          "x-hidden": true
         },
         "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
          "x-hidden": true
         }
        }
@@ -20235,6 +21874,114 @@
         },
         "stopWaitSec": {
          "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
         }
        }
       }
@@ -20384,7 +22131,116 @@
         },
         "stopWaitSec": {
          "x-hidden": true
-        }
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "frameWidth": {}
        }
       }
      },
@@ -20533,7 +22389,116 @@
         },
         "stopWaitSec": {
          "x-hidden": true
-        }
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "frameWidth": {}
        }
       }
      },
@@ -20718,6 +22683,114 @@
         },
         "stopWaitSec": {
          "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
         }
        }
       }
@@ -20897,6 +22970,111 @@
          "x-hidden": true
         },
         "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "ppeNets": {
          "x-hidden": true
         }
        }
@@ -21101,6 +23279,114 @@
         },
         "stopWaitSec": {
          "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
         }
        }
       }
@@ -21292,6 +23578,114 @@
         },
         "stopWaitSec": {
          "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
         }
        }
       }
@@ -21439,7 +23833,46 @@
          "x-hidden": true
         },
         "neuralNet": {
-         "x-hidden": true
+         "properties": {
+          "file": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "format": "server-file",
+           "maxLength": 1000,
+           "description": "Путь к своему файлу *.ann на сервере детектора: файл из neural.listModels или путь вручную после neural.checkModel. null или нет поля — стандартная нейросеть. Только на сервере Linux: на сервере Windows поля нет в схеме объекта (GET /units/{uid}/schema), запись — 422 NOT_SUPPORTED"
+          },
+          "processor": {
+           "type": "string",
+           "enum": [
+            "cpu",
+            "gpu",
+            "npu"
+           ],
+           "default": "cpu",
+           "x-enum-labels": {
+            "cpu": {
+             "key": "enum.neuralProcessor.cpu",
+             "text": "CPU",
+             "lang": "ru"
+            },
+            "gpu": {
+             "key": "enum.neuralProcessor.gpu",
+             "text": "GPU NVIDIA",
+             "lang": "ru"
+            },
+            "npu": {
+             "key": "enum.neuralProcessor.npu",
+             "text": "NPU Intel",
+             "lang": "ru"
+            }
+           },
+           "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла"
+          }
+         },
+         "additionalProperties": true,
+         "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard сервер у маскирования по людям не учитывает"
         },
         "neuralFilter": {
          "x-hidden": true
@@ -21485,6 +23918,123 @@
         },
         "stopWaitSec": {
          "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "default": 3,
+         "description": "Маскирование по людям: от 1 до 20, по умолчанию 3"
+        },
+        "analysisFps": {
+         "default": 1,
+         "description": "Маскирование по людям: по умолчанию 1"
+        },
+        "recordMask": {
+         "default": true,
+         "description": "Маскирование по людям: по умолчанию включено"
         }
        }
       }
@@ -21531,6 +24081,114 @@
          "x-hidden": true
         },
         "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
          "x-hidden": true
         }
        }
@@ -21579,6 +24237,315 @@
         },
         "stopWaitSec": {
          "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "analysisFps": {
+         "default": 10,
+         "description": "Детектор уровня воды: по умолчанию 10"
+        },
+        "frameWidth": {
+         "default": 1920,
+         "description": "Детектор уровня воды: по умолчанию 1920"
+        },
+        "recordMask": {
+         "default": true,
+         "description": "Детектор уровня воды: по умолчанию включено"
+        },
+        "neuralNet": {
+         "properties": {
+          "file": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "format": "server-file",
+           "maxLength": 1000,
+           "description": "Путь к своему файлу *.ann на сервере детектора: файл из neural.listModels или путь вручную после neural.checkModel. null или нет поля — стандартная нейросеть. Только на сервере Linux: на сервере Windows поля нет в схеме объекта (GET /units/{uid}/schema), запись — 422 NOT_SUPPORTED"
+          },
+          "processor": {
+           "type": "string",
+           "enum": [
+            "cpu",
+            "gpu",
+            "npu"
+           ],
+           "default": "cpu",
+           "x-enum-labels": {
+            "cpu": {
+             "key": "enum.neuralProcessor.cpu",
+             "text": "CPU",
+             "lang": "ru"
+            },
+            "gpu": {
+             "key": "enum.neuralProcessor.gpu",
+             "text": "GPU NVIDIA",
+             "lang": "ru"
+            },
+            "npu": {
+             "key": "enum.neuralProcessor.npu",
+             "text": "NPU Intel",
+             "lang": "ru"
+            }
+           },
+           "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла"
+          }
+         },
+         "additionalProperties": true,
+         "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard у этого вида сервер не учитывает"
+        },
+        "waterNeural": {
+         "description": "Искать уровень воды нейросетью. Если выключить, свой файл нейросети не действует. По умолчанию включено: это умолчание макета"
         }
        }
       }
@@ -21769,6 +24736,114 @@
          "x-hidden": true
         },
         "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
          "x-hidden": true
         }
        }
@@ -21979,6 +25054,114 @@
         },
         "cameraPosition": {
          "x-hidden": false
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
         }
        }
       }
@@ -22002,6 +25185,282 @@
        "properties": {
         "neuralFilter": {
          "x-hidden": true
+        },
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "default": 30,
+         "description": "Нейросчётчик: от 0,05 до 100, по умолчанию 30"
+        },
+        "confirmFrames": {
+         "default": 3,
+         "description": "Нейросчётчик: от 1 до 20, по умолчанию 3"
+        },
+        "analysisFps": {
+         "default": 1,
+         "description": "Нейросчётчик: по умолчанию 1"
         }
        }
       }
@@ -22025,6 +25484,4282 @@
        "properties": {
         "neuralNet": {
          "description": "Свой файл нейросети поз и процессор. Без своего файла работает стандартная нейросеть поз; поле standard сервер у детектора поз не учитывает."
+        },
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "analysisFps": {
+         "default": 3,
+         "description": "Детектор поз: по умолчанию 3"
+        },
+        "recordTracks": {
+         "default": true,
+         "description": "Детектор поз: по умолчанию включено"
+        },
+        "showTrackLifespan": {
+         "default": false,
+         "description": "Детектор поз: по умолчанию выключено"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "fireSmoke"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "default": 5,
+         "description": "Детектор дыма и огня: от 5 до 20, по умолчанию 5"
+        },
+        "analysisSensitivity": {
+         "default": 33,
+         "description": "Детектор дыма и огня: от 1 до 99, по умолчанию 33"
+        },
+        "analysisFps": {
+         "default": 0.1,
+         "description": "Детектор дыма и огня: по умолчанию 0,1"
+        },
+        "recordMask": {
+         "default": true,
+         "description": "Детектор дыма и огня: по умолчанию включено"
+        },
+        "neuralNet": {
+         "properties": {
+          "file": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "format": "server-file",
+           "maxLength": 1000,
+           "description": "Путь к своему файлу *.ann на сервере детектора: файл из neural.listModels или путь вручную после neural.checkModel. null или нет поля — стандартная нейросеть. Только на сервере Linux: на сервере Windows поля нет в схеме объекта (GET /units/{uid}/schema), запись — 422 NOT_SUPPORTED"
+          },
+          "processor": {
+           "type": "string",
+           "enum": [
+            "cpu",
+            "gpu",
+            "npu"
+           ],
+           "default": "cpu",
+           "x-enum-labels": {
+            "cpu": {
+             "key": "enum.neuralProcessor.cpu",
+             "text": "CPU",
+             "lang": "ru"
+            },
+            "gpu": {
+             "key": "enum.neuralProcessor.gpu",
+             "text": "GPU NVIDIA",
+             "lang": "ru"
+            },
+            "npu": {
+             "key": "enum.neuralProcessor.npu",
+             "text": "NPU Intel",
+             "lang": "ru"
+            }
+           },
+           "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла"
+          }
+         },
+         "additionalProperties": true,
+         "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard у этого вида сервер не учитывает"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "ppe"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "neuralNet": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "default": [
+          0.01,
+          0.01
+         ],
+         "description": "Детектор средств защиты: доля кадра, по умолчанию ширина 0,01 и высота 0,01"
+        },
+        "confirmFrames": {
+         "default": 3,
+         "description": "Детектор средств защиты: от 1 до 20, по умолчанию 3"
+        },
+        "analysisFps": {
+         "default": 1,
+         "description": "Детектор средств защиты: по умолчанию 1"
+        },
+        "recordMask": {
+         "default": true,
+         "description": "Детектор средств защиты: по умолчанию включено"
+        },
+        "showMask": {
+         "default": false,
+         "description": "Детектор средств защиты: по умолчанию выключено"
+        },
+        "recordTracks": {
+         "default": true,
+         "description": "Детектор средств защиты: по умолчанию включено"
+        },
+        "showTrackLifespan": {
+         "default": false,
+         "description": "Детектор средств защиты: по умолчанию выключено"
+        },
+        "decoder": {
+         "default": "cpu",
+         "description": "Детектор средств защиты: по умолчанию CPU"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "fight"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "neuralNet": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "default": 30,
+         "description": "Детектор драки: от 0 до 9999, по умолчанию 30"
+        },
+        "recognitionThreshold": {
+         "description": "Детектор драки: от 1 до 100, без умолчания"
+        },
+        "analysisFps": {
+         "default": 1,
+         "description": "Детектор драки: по умолчанию 1",
+         "x-label": {
+          "key": "field.analysisFps.fight",
+          "text": "Оценка драки, кадров в секунду",
+          "lang": "ru"
+         }
+        },
+        "recordTracks": {
+         "default": true,
+         "description": "Детектор драки: по умолчанию включено"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "audio"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "stream": {
+         "x-hidden": true
+        },
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "analysisFps": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "neuralNet": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "decoder": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "default": 10,
+         "description": "Детектор звука: тревога кончается через столько секунд после конца звука, по умолчанию 10"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "queue"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "neuralNet": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "default": 0.5,
+         "description": "Детектор очереди: от 0,01 до 1, по умолчанию 0,5"
+        },
+        "analysisFps": {
+         "default": 1,
+         "description": "Детектор очереди: по умолчанию 1"
+        },
+        "frameWidth": {
+         "default": 1920,
+         "description": "Детектор очереди: по умолчанию 1920"
+        },
+        "showMask": {
+         "default": false,
+         "description": "Детектор очереди: по умолчанию выключено"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "barcode"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "analysisFps": {
+         "default": 10,
+         "description": "Распознавание штрихкодов: по умолчанию 10"
+        },
+        "recordTracks": {
+         "default": true,
+         "description": "Распознавание штрихкодов: по умолчанию включено"
+        },
+        "showTrackLifespan": {
+         "default": false,
+         "description": "Распознавание штрихкодов: по умолчанию выключено"
+        },
+        "neuralNet": {
+         "properties": {
+          "file": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "format": "server-file",
+           "maxLength": 1000,
+           "description": "Путь к своему файлу *.ann на сервере детектора: файл из neural.listModels или путь вручную после neural.checkModel. null или нет поля — стандартная нейросеть. Только на сервере Linux: на сервере Windows поля нет в схеме объекта (GET /units/{uid}/schema), запись — 422 NOT_SUPPORTED"
+          },
+          "processor": {
+           "type": "string",
+           "enum": [
+            "cpu",
+            "gpu",
+            "npu"
+           ],
+           "default": "cpu",
+           "x-enum-labels": {
+            "cpu": {
+             "key": "enum.neuralProcessor.cpu",
+             "text": "CPU",
+             "lang": "ru"
+            },
+            "gpu": {
+             "key": "enum.neuralProcessor.gpu",
+             "text": "GPU NVIDIA",
+             "lang": "ru"
+            },
+            "npu": {
+             "key": "enum.neuralProcessor.npu",
+             "text": "NPU Intel",
+             "lang": "ru"
+            }
+           },
+           "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла"
+          }
+         },
+         "additionalProperties": true,
+         "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard у этого вида сервер не учитывает"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "sceneChange"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "neuralNet": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "default": 50,
+         "description": "Детектор изменения сцены: от 0 до 100, по умолчанию 50"
+        },
+        "analysisFps": {
+         "default": 25,
+         "description": "Детектор изменения сцены: по умолчанию 25"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "humanTracker"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "neuralNet": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "default": 60,
+         "description": "Трекер людей: от 1 до 100, по умолчанию 60"
+        },
+        "frameWidth": {
+         "default": 640,
+         "description": "Трекер людей: по умолчанию 640. Axxon One 0 не предлагает, сервер принимает для совместимости"
+        },
+        "recordTracks": {
+         "default": true,
+         "description": "Трекер людей: по умолчанию включено"
+        },
+        "showTrackLifespan": {
+         "default": false,
+         "description": "Трекер людей: по умолчанию выключено"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "heatmap"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zone": {
+         "x-hidden": true
+        },
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "neuralNet": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "unattendedMoney"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "default": 5,
+         "description": "Детектор оставленных денег: от 0 до 9999, по умолчанию 5"
+        },
+        "recognitionThreshold": {
+         "default": 30,
+         "description": "Детектор оставленных денег: от 1 до 100, по умолчанию 30"
+        },
+        "analysisFps": {
+         "default": 1,
+         "description": "Детектор оставленных денег: по умолчанию 1"
+        },
+        "showMask": {
+         "default": false,
+         "description": "Детектор оставленных денег: по умолчанию выключено"
+        },
+        "neuralNet": {
+         "properties": {
+          "file": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "format": "server-file",
+           "maxLength": 1000,
+           "description": "Путь к своему файлу *.ann на сервере детектора: файл из neural.listModels или путь вручную после neural.checkModel. null или нет поля — стандартная нейросеть. Только на сервере Linux: на сервере Windows поля нет в схеме объекта (GET /units/{uid}/schema), запись — 422 NOT_SUPPORTED"
+          },
+          "processor": {
+           "type": "string",
+           "enum": [
+            "cpu",
+            "gpu",
+            "npu"
+           ],
+           "default": "cpu",
+           "x-enum-labels": {
+            "cpu": {
+             "key": "enum.neuralProcessor.cpu",
+             "text": "CPU",
+             "lang": "ru"
+            },
+            "gpu": {
+             "key": "enum.neuralProcessor.gpu",
+             "text": "GPU NVIDIA",
+             "lang": "ru"
+            },
+            "npu": {
+             "key": "enum.neuralProcessor.npu",
+             "text": "NPU Intel",
+             "lang": "ru"
+            }
+           },
+           "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла"
+          }
+         },
+         "additionalProperties": true,
+         "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard у этого вида сервер не учитывает"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "floatingObjects"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "neuralNet": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "default": 20,
+         "description": "Детектор дрейфующих объектов: от 1 до 100, по умолчанию 20"
+        },
+        "analysisFps": {
+         "default": 20,
+         "description": "Детектор дрейфующих объектов: по умолчанию 20"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "objectPresence"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "confidence": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "default": 5,
+         "description": "Нейроклассификатор: от 5 до 20, по умолчанию 5"
+        },
+        "analysisSensitivity": {
+         "default": 33,
+         "description": "Нейроклассификатор: от 1 до 99, по умолчанию 33"
+        },
+        "analysisFps": {
+         "default": 0.1,
+         "description": "Нейроклассификатор: по умолчанию 0,1"
+        },
+        "recordMask": {
+         "default": true,
+         "description": "Нейроклассификатор: по умолчанию включено"
+        },
+        "neuralNet": {
+         "properties": {
+          "file": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "format": "server-file",
+           "maxLength": 1000,
+           "description": "Путь к своему файлу *.ann на сервере детектора: файл из neural.listModels или путь вручную после neural.checkModel. null или нет поля — стандартная нейросеть. Только на сервере Linux: на сервере Windows поля нет в схеме объекта (GET /units/{uid}/schema), запись — 422 NOT_SUPPORTED"
+          },
+          "processor": {
+           "type": "string",
+           "enum": [
+            "cpu",
+            "gpu",
+            "npu"
+           ],
+           "default": "cpu",
+           "x-enum-labels": {
+            "cpu": {
+             "key": "enum.neuralProcessor.cpu",
+             "text": "CPU",
+             "lang": "ru"
+            },
+            "gpu": {
+             "key": "enum.neuralProcessor.gpu",
+             "text": "GPU NVIDIA",
+             "lang": "ru"
+            },
+            "npu": {
+             "key": "enum.neuralProcessor.npu",
+             "text": "NPU Intel",
+             "lang": "ru"
+            }
+           },
+           "description": "Процессор нейросети. Файл, который на нём не работает, — 422 VALIDATION_FAILED, field /properties/neuralNet/processor, params.processors — процессоры файла"
+          }
+         },
+         "additionalProperties": true,
+         "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard у этого вида сервер не учитывает"
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "wrongDirection"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
         }
        }
       }
@@ -29347,7 +37082,7 @@
     "text": "Детектор",
     "lang": "ru"
    },
-   "version": "1.22",
+   "version": "1.23",
    "uses": [
     {
      "id": "vms.camera/1",
@@ -29438,7 +37173,43 @@
     "waterGauge",
     "ruleParams",
     "stopTimeSec",
-    "stopWaitSec"
+    "stopWaitSec",
+    "fireTarget",
+    "scanMode",
+    "ignoreMonochrome",
+    "confirmFrames",
+    "analysisSensitivity",
+    "poseModel",
+    "alarmCount",
+    "countTrigger",
+    "recognitionThreshold",
+    "objectClasses",
+    "showObjects",
+    "onePerItem",
+    "minPersonSize",
+    "trackingFps",
+    "repeatPauseSec",
+    "fightThreshold",
+    "distanceSensitivity",
+    "soundEvent",
+    "noiseShare",
+    "queueMax",
+    "reportSec",
+    "personSizePct",
+    "codeType",
+    "waterNeural",
+    "sceneChecks",
+    "sceneHoldSec",
+    "keyFramesOnly",
+    "lostFrames",
+    "gapFrames",
+    "minDetections",
+    "personAwaySec",
+    "colorThreshold",
+    "colorOnly",
+    "objectColor",
+    "sendFaceImages",
+    "ppeNets"
    ]
   },
   {
@@ -52379,6 +60150,333 @@
     "detectorKind": "other",
     "enabled": true,
     "analyticsKind": "wrongDirection"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000038-0085-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000038-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Дым и огонь",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "fireSmoke",
+    "zone": {
+     "shape": "rect",
+     "points": [
+      [
+       0.1,
+       0.2
+      ],
+      [
+       0.9,
+       0.85
+      ]
+     ]
+    }
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000044-0086-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000044-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Средства защиты",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "ppe",
+    "zone": {
+     "shape": "rect",
+     "points": [
+      [
+       0.1,
+       0.2
+      ],
+      [
+       0.9,
+       0.85
+      ]
+     ]
+    }
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000041-0087-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000041-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Звук",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "audio"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000041-0088-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000041-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Нейросчётчик",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "neuralCounter",
+    "zone": {
+     "shape": "rect",
+     "points": [
+      [
+       0.1,
+       0.2
+      ],
+      [
+       0.9,
+       0.85
+      ]
+     ]
+    }
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000043-0089-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000043-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Очередь",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "queue",
+    "zone": {
+     "shape": "rect",
+     "points": [
+      [
+       0.1,
+       0.2
+      ],
+      [
+       0.9,
+       0.85
+      ]
+     ]
+    }
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000038-0090-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000038-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Штрихкод",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "barcode",
+    "zone": {
+     "shape": "rect",
+     "points": [
+      [
+       0.1,
+       0.2
+      ],
+      [
+       0.9,
+       0.85
+      ]
+     ]
+    }
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000044-0091-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000044-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Изменение сцены",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "sceneChange",
+    "zone": {
+     "shape": "rect",
+     "points": [
+      [
+       0.1,
+       0.2
+      ],
+      [
+       0.9,
+       0.85
+      ]
+     ]
+    }
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000041-0092-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000041-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Трекер людей",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "humanTracker",
+    "zone": {
+     "shape": "rect",
+     "points": [
+      [
+       0.1,
+       0.2
+      ],
+      [
+       0.9,
+       0.85
+      ]
+     ]
+    }
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000043-0093-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000043-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Оставленные деньги",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "unattendedMoney",
+    "zone": {
+     "shape": "rect",
+     "points": [
+      [
+       0.1,
+       0.2
+      ],
+      [
+       0.9,
+       0.85
+      ]
+     ]
+    }
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000038-0094-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000038-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Дрейфующие объекты",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "floatingObjects",
+    "zone": {
+     "shape": "rect",
+     "points": [
+      [
+       0.1,
+       0.2
+      ],
+      [
+       0.9,
+       0.85
+      ]
+     ]
+    }
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000044-0095-4000-8000-000000000001",
+   "kind": "det",
+   "parentId": "30000044-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Тепловая карта",
+   "version": "1",
+   "properties": {
+    "builtin": false,
+    "detectorKind": "other",
+    "enabled": true,
+    "analyticsKind": "heatmap",
+    "extraZones": [
+     {
+      "type": "ex",
+      "points": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.3,
+        0.0
+       ],
+       [
+        0.3,
+        0.3
+       ],
+       [
+        0.0,
+        0.3
+       ]
+      ]
+     }
+    ]
    },
    "status": {
     "link": "online"

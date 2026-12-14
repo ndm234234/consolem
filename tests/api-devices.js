@@ -1282,7 +1282,7 @@
     const env = await makeEnv();
     const kind = await env.ok("GET", "/kinds/det");
     const nn = kind.schema.properties.neuralNet.properties, nf = kind.schema.properties.neuralFilter.properties;
-    assert.eq([nn.standard.enum, nn.processor.enum, nf.enabled.type], [["person", "personTop", "vehicle", "personVehicle"], ["cpu", "gpu", "npu"], "boolean"], "схема вида");
+    assert.eq([nn.standard.enum.slice(0, 4), nn.processor.enum, nf.enabled.type], [["person", "personTop", "vehicle", "personVehicle"], ["cpu", "gpu", "npu"], "boolean"], "схема вида");
     const servers = await env.list("/units?kind=server");
     const linux = servers.find((s) => s.status.link === "online" && s.properties.os !== "windows" && s.properties.allocated !== false);
     const windows = servers.find((s) => s.properties.os === "windows" && s.status.link === "online");
@@ -1358,7 +1358,7 @@
     return f;
   };
   const NEURAL_FIELDS = { neuralNet: ["pose", "neuralCounter", "stoppedObject"], neuralFilter: ["neural", "pose"] };
-  Object.entries(NEURAL_FIELDS).forEach(([name, kinds]) => kinds.forEach((ak) => test(`Файл нейросети (1.22): ${name} у ${ak} — отказ, когда файл не работает на процессоре${name === "neuralFilter" ? ", нейрофильтр включён без файла" : ""} или сервер Windows; поля нет — отказа нет`, async () => {
+  Object.entries(NEURAL_FIELDS).forEach(([name, kinds]) => kinds.forEach((ak) => test(`Файл нейросети (1.22): ${name} у ${ak} — прежние запросы отвечают 200: файл не на этом процессоре${name === "neuralFilter" ? ", нейрофильтр включён без файла" : ""}; отказ — только свой файл на сервере Windows`, async () => {
     const env = await makeEnv(), gpuOnly = await gpuModel(env);
     const windows = (await env.list("/units?kind=server")).find((s) => s.properties.os === "windows" && s.status.link === "online");
     const on = name === "neuralFilter" ? { enabled: true } : {}, at = P(name), kind = { detectorKind: "other", analyticsKind: ak };
@@ -1372,13 +1372,14 @@
     r = await props(env, r.body, { [name]: { ...on, file: gpuOnly.path, processor: "gpu" } });
     assert.status(r, 200, null, "файл на своём процессоре");
     assert.eq(r.body.properties[name], { ...on, file: gpuOnly.path, processor: "gpu" }, "значение записано");
-    const bad = await props(env, r.body, { [name]: { processor: "cpu" } });
-    field(bad, "VALIDATION_FAILED", `${at}/processor`, "файл без CPU на CPU");
-    assert.eq([bad.body.params.reason, bad.body.params.processors], ["processor", gpuOnly.processors], "params.processors — процессоры файла");
-    assert.eq(await failedOf(env, det(camU, "Не тот процессор", { ...kind, [name]: { ...on, file: gpuOnly.path, processor: "cpu" } })), [["VALIDATION_FAILED", `${at}/processor`]], "и при создании");
+    // Прежний запрос отвечает, как до 1.22: процессор файла сервер у этого вида не судит (отказ 1.22 снят в 1.23)
+    r = await props(env, r.body, { [name]: { processor: "cpu" } });
+    assert.status(r, 200, null, "файл без CPU на CPU — отказа нет");
+    assert.eq(r.body.properties[name], { ...on, file: gpuOnly.path, processor: "cpu" }, "значение записано");
+    assert.eq(await failedOf(env, det(camU, "Не тот процессор", { ...kind, [name]: { ...on, file: gpuOnly.path, processor: "cpu" } })), [], "и при создании");
     if (name === "neuralFilter") {
-      field(await props(env, await env.ok("GET", U(d.uid)), { neuralFilter: { file: null } }), "VALIDATION_FAILED", `${at}/file`, "включён, а файл сняли");
-      assert.eq(await failedOf(env, det(camU, "Без файла", { ...kind, neuralFilter: { enabled: true } })), [["VALIDATION_FAILED", `${at}/file`]], "включён без файла при создании");
+      assert.status(await props(env, await env.ok("GET", U(d.uid)), { neuralFilter: { file: null } }), 200, null, "включён, а файл сняли — отказа нет");
+      assert.eq(await failedOf(env, det(camU, "Без файла", { ...kind, neuralFilter: { enabled: true } })), [], "включён без файла при создании");
     }
     if (windows) {
       const w = await addDet(env, camU, `${ak} Windows`, { ...kind, serverId: windows.uid });
@@ -1400,15 +1401,13 @@
     assert.eq(r.body.properties.neuralFilter, { enabled: true }, "значение записано");
   }, NEURAL_122);
 
-  test("Файл нейросети (1.22): смена вида на pose с хранимым neuralNet, файл которого не работает на процессоре, — отказ; правка другого поля — нет", async () => {
+  test("Файл нейросети (1.22): смена вида на pose с хранимым neuralNet, файл которого не работает на процессоре, — 200, как до 1.22", async () => {
     const env = await makeEnv(), gpuOnly = await gpuModel(env);
     const trk = await addDet(env, camU, "Трекер", { detectorKind: "other", analyticsKind: "tracker", neuralNet: { file: gpuOnly.path, processor: "cpu" } });
     const r = await props(env, trk, { analyticsKind: "pose" });
-    field(r, "VALIDATION_FAILED", P("neuralNet/processor"), "смена вида на pose");
-    assert.eq([r.body.params.reason, r.body.params.processors], ["processor", gpuOnly.processors], "reason и процессоры файла");
-    const same = await get(env, trk.uid);
-    assert.eq(same.properties.analyticsKind, "tracker", "вид прежний");
-    assert.status(await props(env, same, { sensitivity: 40 }), 200, null, "хранимое значение другой правке не мешает");
+    assert.status(r, 200, null, "смена вида на pose");
+    assert.eq(r.body.properties.analyticsKind, "pose", "вид новый");
+    assert.status(await props(env, r.body, { sensitivity: 40 }), 200, null, "хранимое значение другой правке не мешает");
   }, NEURAL_122);
 
   test("Файл нейросети (1.22): схема объекта скрывает поле, которое вид не использует; у pose описание neuralNet называет standard", async () => {
@@ -1421,6 +1420,268 @@
       if (ak === "pose") assert.ok(/standard/.test(sp.neuralNet.description), "pose: описание говорит о standard");
     }
   }, NEURAL_122);
+
+  // С профиля vms.detector/1 1.23 (группа 7 отчёта против Axxon One): свойства видов аналитики — запись, пределы ветки схемы, чужой вид
+  const KIND_123 = { needs: ["createUnits", "patchUnit", "getUnitSchema", "kind:det", "prop:det.analyticsKind", "prop:det.confirmFrames"], layer: "profile:vms.detector/1", since: "1.23" };
+  const kindOf123 = (ak) => (ak === "privacy" ? { detectorKind: "privacy" } : { detectorKind: "other", analyticsKind: ak });
+  test("x-events (1.23): первое событие вида — главное: у нейросетевого трекера neural.triggered, у средств защиты ppe", async () => {
+    const env = await makeEnv(), xe = (await env.ok("GET", "/kinds/det")).schema.properties.analyticsKind["x-events"];
+    assert.eq([xe.neural[0], xe.ppe[0]], ["neural.triggered", "ppe"], "первые события");
+  }, KIND_123);
+
+  // [вид, поле, годное значение, [негодные значения]] — пределы вида из схемы объекта (ветка), не только базы
+  const FIELDS_123 = [
+    ["fireSmoke", "fireTarget", "fire", ["both2", 1]], ["fireSmoke", "scanMode", true, ["да"]], ["fireSmoke", "ignoreMonochrome", true, [1]],
+    ["fireSmoke", "confirmFrames", 7, [4, 21]], ["fireSmoke", "analysisSensitivity", 50, [0, 100]],
+    ["pose", "poseModel", "nano", ["huge"]],
+    ["neuralCounter", "alarmCount", 12, [-1, 101]], ["neuralCounter", "countTrigger", "lte", ["eq"]], ["neuralCounter", "recognitionThreshold", 0.05, [0.04, 101]],
+    ["neuralCounter", "objectClasses", [1, 10], [[10000], [-1], Array.from({ length: 33 }, (_, i) => i)]], ["neuralCounter", "showObjects", true, ["да"]], ["neuralCounter", "confirmFrames", 1, [0, 21]],
+    ["ppe", "onePerItem", false, ["нет"]], ["ppe", "minPersonSize", [0.05, 0.1], [[2, 0.1], [0.1]]], ["ppe", "ppeNets", { standardInvert: "vest" }, [{ standardInvert: "all2" }]], ["ppe", "confirmFrames", 2, [0]],
+    ["fight", "trackingFps", 10.5, [0.5, 51]], ["fight", "repeatPauseSec", 60, [10000, -1]], ["fight", "fightThreshold", 70, [0, 101]], ["fight", "distanceSensitivity", 40, [-1, 101]], ["fight", "recognitionThreshold", 50, [0.5, 101]],
+    ["audio", "soundEvent", "signal", ["loud"]], ["audio", "noiseShare", 5.5, [-1, 101]],
+    ["queue", "queueMax", 8, [1, 21]], ["queue", "reportSec", 60, [601]], ["queue", "personSizePct", 5.5, [0.2, 11]], ["queue", "analysisSensitivity", 0.75, [0, 1.5]],
+    ["barcode", "codeType", "qr", ["ean13"]], ["waterLevel", "waterNeural", false, ["нет"]],
+    ["sceneChange", "sceneChecks", ["blur", "noise"], [["mist"]]], ["sceneChange", "sceneHoldSec", 30, [4, 1201]], ["sceneChange", "keyFramesOnly", false, ["да"]], ["sceneChange", "analysisSensitivity", 100, [101]],
+    ["humanTracker", "lostFrames", 20, [0, 10001]], ["humanTracker", "gapFrames", 8, [0]], ["humanTracker", "minDetections", 2, [0]], ["humanTracker", "recognitionThreshold", 70, [0.5]],
+    ["unattendedMoney", "personAwaySec", 10, [3601, -1]], ["unattendedMoney", "repeatPauseSec", 6, [10000]], ["unattendedMoney", "showObjects", true, ["да"]], ["unattendedMoney", "recognitionThreshold", 40, [0.5]],
+    ["floatingObjects", "colorThreshold", 40.5, [0.5, 101]], ["floatingObjects", "colorOnly", true, ["да"]], ["floatingObjects", "objectColor", "red", ["pink"]], ["floatingObjects", "recognitionThreshold", 25, [0.5]],
+    ["objectPresence", "scanMode", true, ["да"]], ["objectPresence", "confirmFrames", 6, [4]], ["objectPresence", "analysisSensitivity", 40, [100]], ["objectPresence", "objectClasses", [5], [[10000]]],
+    ["privacy", "confirmFrames", 4, [21]], ["faceVA", "sendFaceImages", true, ["да"]]];
+  const refused123 = (res, name, msg) => {
+    assert.status(res, 422, "VALIDATION_FAILED", msg);
+    assert.ok(res.body.field.startsWith(P(name)), `${msg}: поле ${res.body.field}`);
+  };
+  test("Свойства видов (1.23): новое поле у своего вида — записывается и читается; значение вне пределов вида — 422 по этому полю", async () => {
+    const env = await makeEnv(), made = {};
+    for (const [ak, name, ok, bad] of FIELDS_123) {
+      made[ak] = made[ak] || await addDet(env, camU, `Поля ${ak}`, kindOf123(ak));
+      let u = await get(env, made[ak].uid);
+      const r = await props(env, u, { [name]: ok });
+      assert.status(r, 200, null, `${ak}.${name}: годное значение`);
+      assert.eq(r.body.properties[name], ok, `${ak}.${name}: записано`);
+      for (const v of bad) {
+        u = await get(env, made[ak].uid);
+        refused123(await props(env, u, { [name]: v }), name, `${ak}.${name} = ${JSON.stringify(v)}`);
+      }
+      assert.eq((await get(env, made[ak].uid)).properties[name], ok, `${ak}.${name}: после отказа прежнее значение`);
+    }
+  }, KIND_123);
+
+  test("Свойства видов (1.23): поле чужого вида — 422 reason notThisKind; null (сброс) — можно; при создании тоже", async () => {
+    const env = await makeEnv();
+    const trk = await addDet(env, camU, "Трекер 1.23", { detectorKind: "other", analyticsKind: "tracker" });
+    const names = [...new Set(FIELDS_123.map((r) => r[1]))];
+    for (const name of names) {
+      const row = FIELDS_123.find((r) => r[1] === name), u = await get(env, trk.uid);
+      const r = await props(env, u, { [name]: row[2] });
+      refused123(r, name, `${name} у трекера`);
+      assert.eq(r.body.params.reason, "notThisKind", `${name}: reason`);
+      assert.status(await props(env, await get(env, trk.uid), { [name]: null }), 200, null, `${name}: null у чужого вида`);
+    }
+    // Чужой вид из списка: поле дыма и огня у детектора поз; confirmFrames у очереди
+    const pose = await addDet(env, camU, "Поза 1.23", kindOf123("pose"));
+    assert.eq((await props(env, pose, { fireTarget: "smoke" })).body.params.reason, "notThisKind", "fireTarget у pose");
+    assert.eq(await failedOf(env, det(camU, "Лишнее", { ...kindOf123("queue"), confirmFrames: 3 })), [["VALIDATION_FAILED", P("confirmFrames")]], "при создании");
+    assert.eq(await failedOf(env, det(camU, "Лица", { ...kindOf123("faceVA"), sendFaceImages: true })), [], "sendFaceImages при создании детектора лиц");
+  }, KIND_123);
+
+  test("Свойства видов (1.23): старые запросы отвечают как раньше — sensitivity 100, confidence и analysisFps у дыма и огня; neuralNet.standard у вида без него; frameWidth по виду", async () => {
+    const env = await makeEnv();
+    const fire = await addDet(env, camU, "Дым 1.23", kindOf123("fireSmoke"));
+    for (const body of [{ sensitivity: 100 }, { confidence: 80 }, { analysisFps: 12 }, { analysisFps: 0.016 }, { frameWidth: 1280 }, { neuralNet: { standard: "person" } }]) {
+      const r = await props(env, await get(env, fire.uid), body);
+      assert.status(r, 200, null, `fireSmoke: ${JSON.stringify(body)}`);
+    }
+    refused123(await props(env, await get(env, fire.uid), { analysisFps: 0.01 }), "analysisFps", "ниже 0,016");
+    // frameWidth: новые значения — у очереди, воды и трекера людей; у движения и трекеров список прежний
+    const q = await addDet(env, camU, "Очередь 1.23", kindOf123("queue"));
+    for (const w of [960, 2560, 15360]) assert.status(await props(env, await get(env, q.uid), { frameWidth: w }), 200, null, `queue ${w}`);
+    const mot = await addDet(env, camU, "Движение 1.23", { detectorKind: "motion" });
+    refused123(await props(env, mot, { frameWidth: 2560 }), "frameWidth", "motion 2560");
+    assert.status(await props(env, await get(env, mot.uid), { frameWidth: 1920 }), 200, null, "motion 1920");
+    const ht = await addDet(env, camU, "Трекер людей 1.23", kindOf123("humanTracker"));
+    // 0 Axxon One у трекера людей не предлагает, но запрос с 0 до 1.23 отвечал 200: сервер принимает
+    assert.status(await props(env, ht, { frameWidth: 0 }), 200, null, "humanTracker 0");
+    assert.status(await props(env, await get(env, ht.uid), { frameWidth: 640 }), 200, null, "humanTracker 640");
+    // neuralNet.standard — новые значения у нейросетевого трекера и нейросчётчика
+    for (const ak of ["neural", "neuralCounter"]) {
+      const d = await addDet(env, camU, `Сеть ${ak}`, kindOf123(ak));
+      assert.status(await props(env, d, { neuralNet: { standard: "personTopNano" } }), 200, null, `${ak}: personTopNano`);
+    }
+  }, KIND_123);
+
+  test("Свойства видов (1.23): схема объекта — виду видны свои поля, чужие скрыты; пределы, умолчания и список нейросети — по ветке вида", async () => {
+    const env = await makeEnv(), news = [...new Set(FIELDS_123.map((r) => r[1]))];
+    const sch = async (ak) => (await env.ok("GET", `/units/${(await addDet(env, camU, `Схема ${ak}`, kindOf123(ak))).uid}/schema`)).properties;
+    const kinds = ["fireSmoke", "pose", "neuralCounter", "ppe", "fight", "audio", "queue", "barcode", "waterLevel", "sceneChange", "humanTracker", "unattendedMoney", "floatingObjects", "objectPresence", "privacy", "faceVA", "tracker", "neural", "stoppedObject", "peopleCounter", "wrongDirection"];
+    const sp = {};
+    for (const ak of kinds) sp[ak] = await sch(ak);
+    for (const ak of kinds) {
+      for (const name of news) {
+        const own = FIELDS_123.some((r) => r[1] === name && r[0] === ak);
+        assert.eq(!sp[ak][name]["x-hidden"], own, `${ak}.${name}: виден только своему виду`);
+      }
+    }
+    const f = sp.fireSmoke, q = sp.queue, h = sp.humanTracker, fi = sp.fight;
+    assert.eq([f.confirmFrames.minimum, f.confirmFrames.default, f.analysisSensitivity.maximum, f.analysisFps.default, f.recordMask.default], [5, 5, 99, 0.1, true], "дым и огонь: пределы и умолчания ветки");
+    assert.eq([q.analysisSensitivity.minimum, q.analysisSensitivity.maximum, q.analysisSensitivity.default, q.frameWidth.default], [0.01, 1, 0.5, 1920], "очередь");
+    assert.eq([h.frameWidth.enum.includes(0), h.frameWidth.default, h.recognitionThreshold.default], [true, 640, 60], "трекер людей");
+    assert.eq([fi.recognitionThreshold.default, fi.recognitionThreshold.minimum, !!fi.processor["x-hidden"]], [undefined, 1, false], "драка: порога умолчания нет, процессор виден");
+    assert.eq(!!sp.audio.stream["x-hidden"] && !!sp.audio.decoder["x-hidden"] && !!sp.audio.analysisFps["x-hidden"], true, "звук: потока, декодера и кадров в секунду нет");
+    assert.eq([!!f.scanWindow["x-hidden"], !!sp.pose.scanWindow["x-hidden"], !!sp.neuralCounter.scanWindow["x-hidden"]], [false, false, false], "сканирующее окно: у дыма и огня пока виден рядом со scanMode");
+    assert.eq(sp.fireSmoke.neuralNet.properties.standard, undefined, "дым и огонь: у нейросети нет standard");
+    assert.ok(sp.neuralCounter.neuralNet.properties.standard.enum.includes("personVehicleLarge"), "нейросчётчик: новые значения standard");
+    assert.eq(sp.tracker.frameWidth.enum, [0, 640, 1280, 1920], "трекер: список сжатия прежний");
+    assert.eq([sp.tracker.analysisFps.minimum, sp.fireSmoke.analysisFps.minimum], [0.1, 0.016], "кадров в секунду: у трекера прежний минимум");
+    assert.eq(["pose", "humanTracker"].map((ak) => ["levelingRods", "objectCalibration", "showTracks"].map((n) => !!sp[ak][n]["x-hidden"])), [[false, false, false], [false, false, false]], "калибровка и треки открыты у pose и трекера людей");
+    for (const ak of ["ppe", "barcode"]) assert.eq(!!sp[ak].showTracks["x-hidden"], false, `${ak}: showTracks виден рядом с showTrackLifespan`);
+    assert.eq([sp.neuralCounter.neuralNet.properties.standard.enum.length, sp.pose.neuralNet.properties.standard.enum.length], [10, 4], "standard: у нейросчётчика десять, у детектора поз прежние четыре");
+    assert.eq([sp.faceVA.sendFaceImages["x-hidden"], sp.privacy.neuralNet["x-hidden"], sp.privacy.confirmFrames.default], [undefined, undefined, 3], "лица и маскирование по людям");
+    // Новых значений нет там, где вид их не знал: сжатие кадра и standard
+    for (const ak of ["privacy", "peopleCounter", "wrongDirection", "tracker", "neural"]) assert.eq(sp[ak].frameWidth.enum, [0, 640, 1280, 1920], `${ak}: сжатие кадра прежнее`);
+    for (const ak of ["stoppedObject", "peopleCounter", "wrongDirection", "pose"]) assert.eq(sp[ak].neuralNet.properties.standard.enum, ["person", "personTop", "vehicle", "personVehicle"], `${ak}: standard прежний`);
+    for (const ak of ["queue", "waterLevel"]) assert.ok(sp[ak].frameWidth.enum.includes(15360), `${ak}: сжатие кадра — новые значения`);
+  }, KIND_123);
+
+  const NEURAL_123 = { ...NEURAL_122, since: "1.23", needs: [...NEURAL_122.needs, "prop:det.confirmFrames"] };
+  // Прежние виды, у которых neuralNet появился в схеме с 1.23: запрос, на который отвечало 200, отвечает 200 — и файл без CPU, и явный processor, и смена вида.
+  // Отказ только там, где был: свой файл на сервере Windows (NOT_SUPPORTED — у любого вида, как до 1.23)
+  ["fireSmoke", "barcode", "waterLevel", "objectPresence", "unattendedMoney", "privacy"].forEach((ak) => test(`Файл нейросети (1.23): neuralNet у ${ak} — файл без CPU и явный processor не дают отказа ни при создании, ни при правке, ни при смене вида; Windows — как раньше`, async () => {
+    const env = await makeEnv(), gpuOnly = await gpuModel(env);
+    const windows = (await env.list("/units?kind=server")).find((s) => s.properties.os === "windows" && s.status.link === "online");
+    const kind = kindOf123(ak), at = P("neuralNet");
+    for (const nn of [{ file: gpuOnly.path }, { file: gpuOnly.path, processor: "cpu" }]) {
+      assert.eq(await failedOf(env, det(camU, `${ak} создание`, { ...kind, neuralNet: nn })), [], `создание с ${JSON.stringify(nn)}`);
+      const d = await addDet(env, camU, `${ak} правка`, kind);
+      const r = await props(env, d, { neuralNet: nn });
+      assert.status(r, 200, null, `правка: ${JSON.stringify(nn)}`);
+      assert.eq(r.body.properties.neuralNet, nn, "значение записано");
+      // Смена вида при хранимом neuralNet
+      const q = await addDet(env, camU, `${ak} из очереди`, { detectorKind: "other", analyticsKind: "queue", neuralNet: nn });
+      const sw = await props(env, q, ak === "privacy" ? { detectorKind: "privacy", analyticsKind: null } : { analyticsKind: ak });
+      assert.status(sw, 200, null, `смена вида на ${ak}`);
+    }
+    if (windows) {
+      const w = await addDet(env, camU, `${ak} Windows`, { ...kind, serverId: windows.uid });
+      const no = await props(env, w, { neuralNet: { file: gpuOnly.path, processor: "gpu" } });
+      field(no, "NOT_SUPPORTED", `${at}/file`, "свой файл на сервере Windows");
+      assert.eq(no.body.params.reason, "os", "reason os");
+    }
+  }, NEURAL_123));
+
+  test("Файл нейросети (1.23): ppeNets — файл сегментации и до пяти файлов классификации; те же проверки процессора и сервера Windows для каждого файла", async () => {
+    const env = await makeEnv(), gpuOnly = await gpuModel(env);
+    const windows = (await env.list("/units?kind=server")).find((s) => s.properties.os === "windows" && s.status.link === "online");
+    const kind = kindOf123("ppe"), at = P("ppeNets");
+    const d = await addDet(env, camU, "СИЗ", kind);
+    const nets = { segmentation: gpuOnly.path, classification: [{ file: gpuOnly.path, invert: true }, { file: gpuOnly.path }], standardInvert: "helmet", processor: "gpu" };
+    let r = await props(env, d, { ppeNets: nets });
+    assert.status(r, 200, null, "файлы на своём процессоре");
+    assert.eq(r.body.properties.ppeNets, nets, "значение записано");
+    let bad = await props(env, r.body, { ppeNets: { processor: "cpu" } });
+    field(bad, "VALIDATION_FAILED", `${at}/processor`, "файл без CPU на CPU");
+    assert.eq(bad.body.params.reason, "processor", "reason processor");
+    // Файл классификации проверяется так же, как файл сегментации
+    const only = await addDet(env, camU, "СИЗ, только классификация", kind);
+    bad = await props(env, only, { ppeNets: { classification: [{ file: gpuOnly.path }], processor: "cpu" } });
+    field(bad, "VALIDATION_FAILED", `${at}/processor`, "файл классификации без CPU");
+    assert.eq(await failedOf(env, det(camU, "Не тот процессор", { ...kind, ppeNets: { segmentation: gpuOnly.path, processor: "cpu" } })), [["VALIDATION_FAILED", `${at}/processor`]], "и при создании");
+    refused123(await props(env, await get(env, d.uid), { ppeNets: { classification: Array.from({ length: 6 }, () => ({ file: gpuOnly.path })), processor: "gpu" } }), "ppeNets", "шесть файлов классификации");
+    assert.status(await props(env, await get(env, d.uid), { ppeNets: { standardInvert: "all", classification: [] } }), 200, null, "без своих файлов");
+    if (windows) {
+      const w = await addDet(env, camU, "СИЗ Windows", { ...kind, serverId: windows.uid });
+      let no = await props(env, w, { ppeNets: { segmentation: gpuOnly.path } });
+      field(no, "NOT_SUPPORTED", `${at}/segmentation`, "сегментация на сервере Windows");
+      no = await props(env, w, { ppeNets: { classification: [{ file: gpuOnly.path }] } });
+      field(no, "NOT_SUPPORTED", `${at}/classification/0/file`, "классификация на сервере Windows");
+      assert.eq(no.body.params.reason, "os", "reason os");
+      const sp = (await env.ok("GET", `/units/${w.uid}/schema`)).properties.ppeNets.properties;
+      assert.eq([sp.segmentation, sp.classification, !!sp.standardInvert], [undefined, undefined, true], "в схеме объекта на Windows файлов нет");
+    }
+  }, { ...NEURAL_123, needs: [...NEURAL_123.needs, "prop:det.ppeNets"] });
+
+  // S1 ревью: смена вида при хранимых полях другого вида не даёт отказа по полю, которого нет в запросе
+  const MOVES_123 = [
+    ["fireSmoke", "analysisSensitivity", 50, ["queue"]], ["objectPresence", "analysisSensitivity", 40, ["queue"]],
+    ["queue", "analysisSensitivity", 0.75, ["fireSmoke", "objectPresence"]], ["sceneChange", "analysisSensitivity", 0, ["fireSmoke", "objectPresence", "queue"]],
+    ["ppe", "confirmFrames", 2, ["fireSmoke", "objectPresence"]],
+    ["neuralCounter", "recognitionThreshold", 0.05, ["fight", "unattendedMoney", "floatingObjects", "humanTracker"]],
+    ["queue", "frameWidth", 2560, ["tracker", "neural", "motion", "privacy"]], ["waterLevel", "frameWidth", 3840, ["tracker", "neural", "motion", "peopleCounter"]],
+    ["humanTracker", "frameWidth", 15360, ["tracker", "neural", "motion"]]];
+  test("Свойства видов (1.23): смена вида при хранимом значении другого вида — 200, значение остаётся, правка другого поля потом тоже 200; в запросе то же значение — отказ", async () => {
+    const env = await makeEnv();
+    for (const [from, name, value, tos] of MOVES_123) for (const to of tos) {
+      const d = await addDet(env, camU, `${from} → ${to} ${name}`, kindOf123(from));
+      let r = await props(env, d, { [name]: value });
+      assert.status(r, 200, null, `${from}.${name} = ${value}`);
+      r = await patch(env, r.body, { properties: to === "motion" ? { detectorKind: "motion", analyticsKind: null } : to === "privacy" ? { detectorKind: "privacy", analyticsKind: null } : { analyticsKind: to } });
+      assert.status(r, 200, null, `${from} → ${to}: смена вида при хранимом ${name}`);
+      assert.eq(r.body.properties[name], value, `${from} → ${to}: ${name} хранится`);
+      assert.status(await props(env, r.body, { sensitivity: 40 }), 200, null, `${from} → ${to}: правка другого поля`);
+    }
+  }, KIND_123);
+
+  test("Свойства видов (1.23): пределы вида судят только заданное запросом поле — в схеме объекта они есть, в описании вида ветки пределов нет", async () => {
+    const env = await makeEnv();
+    const kd = (await env.ok("GET", "/kinds/det")).schema, narrowed = [];
+    for (const part of kd.allOf.slice(1)) for (const [n, v] of Object.entries(part.then.properties)) if ("minimum" in v || "maximum" in v || "enum" in v) narrowed.push(n);
+    assert.eq(narrowed, [], "ветки описания вида не сужают пределы");
+    const q = await addDet(env, camU, "Очередь пределы", kindOf123("queue"));
+    refused123(await props(env, q, { analysisSensitivity: 1.5 }), "analysisSensitivity", "очередь: 1,5");
+    const m = await addDet(env, camU, "Движение пределы", { detectorKind: "motion" });
+    refused123(await props(env, m, { analysisFps: 0.05 }), "analysisFps", "движение: прежний минимум 0,1");
+    assert.status(await props(env, await get(env, m.uid), { analysisFps: 0.1 }), 200, null, "движение: 0,1");
+  }, KIND_123);
+
+  test("Свойства видов (1.23): сброс null у своего вида при непустом значении; defaults со всеми новыми полями", async () => {
+    const env = await makeEnv();
+    const d = await addDet(env, camU, "Сброс 1.23", kindOf123("fireSmoke"));
+    const set = { fireTarget: "fire", scanMode: true, ignoreMonochrome: true, confirmFrames: 9, analysisSensitivity: 60 };
+    let r = await props(env, d, set);
+    assert.status(r, 200, null, "значения записаны");
+    r = await props(env, r.body, { confirmFrames: null });
+    assert.status(r, 200, null, "null у своего поля");
+    assert.eq("confirmFrames" in r.body.properties, false, "поле снято");
+    assert.eq(r.body.properties.fireTarget, "fire", "остальные на месте");
+    const res = await env.ok("POST", `/units/${d.uid}/actions/defaults`, { params: { mode: "all" } });
+    for (const n of ["fireTarget", "scanMode", "ignoreMonochrome", "analysisSensitivity"]) assert.eq(res.result.properties[n], null, `defaults: ${n} сбрасывается`);
+    const done = await props(env, await get(env, d.uid), res.result.properties);
+    assert.status(done, 200, null, "сброс одной правкой");
+    for (const n of Object.keys(set)) assert.eq(n in done.body.properties, false, `после сброса ${n} нет`);
+  }, KIND_123);
+
+  test("Файл нейросети (1.23): смена вида на fireSmoke и privacy при хранимом neuralNet с файлом не на этом процессоре — 200, как до 1.23", async () => {
+    const env = await makeEnv(), gpuOnly = await gpuModel(env);
+    const bad = { file: gpuOnly.path, processor: "cpu" };
+    const trk = await addDet(env, camU, "Трекер → дым", { detectorKind: "other", analyticsKind: "tracker", neuralNet: bad });
+    assert.status(await props(env, trk, { analyticsKind: "fireSmoke" }), 200, null, "смена вида на fireSmoke");
+    const lpr = await addDet(env, camU, "Номера → маскирование", { detectorKind: "lpr", neuralNet: bad });
+    assert.status(await props(env, lpr, { detectorKind: "privacy" }), 200, null, "смена detectorKind на privacy");
+  }, NEURAL_123);
+
+  test("Файл нейросети (1.23): ppeNets.classification — invert у пятого файла принимается и хранится (в Axxon One он у первых четырёх, у пятого не действует)", async () => {
+    const env = await makeEnv(), gpuOnly = await gpuModel(env);
+    const d = await addDet(env, camU, "СИЗ invert", kindOf123("ppe"));
+    const five = Array.from({ length: 5 }, () => ({ file: gpuOnly.path, invert: true }));
+    const r = await props(env, d, { ppeNets: { classification: five, processor: "gpu" } });
+    assert.status(r, 200, null, "пять файлов с invert");
+    assert.eq(r.body.properties.ppeNets.classification[4], { file: gpuOnly.path, invert: true }, "invert пятого хранится");
+  }, { ...NEURAL_123, needs: [...NEURAL_123.needs, "prop:det.ppeNets"] });
+
+  // Записи набора: у каждого нового вида есть детектор (группа 7)
+  test("Свойства видов (1.23): в наборе есть по детектору каждого вида группы 7", async () => {
+    const want = {
+      fireSmoke: "30000038-0085-4000-8000-000000000001", ppe: "30000044-0086-4000-8000-000000000001", audio: "30000041-0087-4000-8000-000000000001",
+      neuralCounter: "30000041-0088-4000-8000-000000000001", queue: "30000043-0089-4000-8000-000000000001", barcode: "30000038-0090-4000-8000-000000000001",
+      sceneChange: "30000044-0091-4000-8000-000000000001", humanTracker: "30000041-0092-4000-8000-000000000001", unattendedMoney: "30000043-0093-4000-8000-000000000001",
+      floatingObjects: "30000038-0094-4000-8000-000000000001", heatmap: "30000044-0095-4000-8000-000000000001" };
+    if (!FX.devices.some((x) => x.id === want.fireSmoke)) return "в наборе нет детекторов эталонного набора";
+    const env = await makeEnv();
+    for (const [ak, uid] of Object.entries(want)) {
+      const u = await get(env, uid);
+      assert.eq([u.kind, u.properties.detectorKind, u.properties.analyticsKind], ["det", "other", ak], `${ak}: детектор набора`);
+    }
+  }, KIND_123);
 
   test("Поддетектор 0.15.0: stripe — линия или ломаная; свой objectSize; диапазон multi; lostObjectType; свои extraZones; direction у a2a", async () => {
     const env = await makeEnv();
@@ -2551,6 +2812,21 @@
     assert.status(await env.call("DELETE", U(dets[0].uid), undefined, v(await get(env, dets[0].uid))), 204, null, "детектор удалён");
     assert.eq((await get(env, tr.uid)).properties.sources, [], "удалённый детектор ушёл из источников");
   }, { needs: ["createUnits", "patchUnit", "deleteUnit", "getKind", "kind:recognizer.ext", "kind:tracker.global", "kind:det"], layer: "mechanism" });
+
+  // Связь внешнего распознавателя (F63): включённый с адресом — online, выключенный — unknown; меняется только status
+  test("Внешний распознаватель (F63): созданный выключенным — связь unknown, включённый — online, снова выключенный или без адреса — unknown", async () => {
+    const env = await makeEnv();
+    const rec = (await made(env, { kind: "recognizer.ext", name: "FaceCube+ связь", parentId: server1.id, properties: { address: "10.0.0.5", enabled: false } }))[0];
+    assert.eq((await get(env, rec.uid)).status.link, "unknown", "создан выключенным");
+    let r = await props(env, await get(env, rec.uid), { enabled: true });
+    assert.status(r, 200, null, "включён");
+    assert.eq((await get(env, rec.uid)).status.link, "online", "включённый с адресом");
+    assert.eq((await get(env, rec.uid)).properties.address, "10.0.0.5", "свойства прежние");
+    r = await props(env, await get(env, rec.uid), { enabled: false });
+    assert.eq((await get(env, rec.uid)).status.link, "unknown", "снова выключен");
+    const on = (await made(env, { kind: "recognizer.ext", name: "FaceCube+ сразу включён", parentId: server1.id, properties: { enabled: true, address: "10.0.0.6" } }))[0];
+    assert.eq((await get(env, on.uid)).status.link, "online", "создан включённым");
+  }, { needs: ["createUnits", "patchUnit", "kind:recognizer.ext"], layer: "mechanism" });
 
   // С профиля vms.detector/1 1.12 (пробел F63): externalRecognizer — внешний сервер распознавания у детектора лиц
   test("Внешний сервер распознавания у детектора лиц (1.12): ссылка на recognizer.ext, null — встроенный; у другого семейства — 422", async () => {

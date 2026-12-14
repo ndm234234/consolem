@@ -295,6 +295,8 @@
     { name: "person_vehicle_v4.ann", size: 48234496, modifiedAt: "2026-07-03T12:30:00Z", processors: ["cpu", "gpu", "npu"], classes: ["person", "car", "truck", "bus"], input: "640x640" },
     { name: "vehicle_v2.ann", size: 33554432, modifiedAt: "2026-03-21T08:15:00Z", processors: ["gpu", "npu"], classes: ["car", "truck", "bus", "motorcycle"], input: "960x544" },
     { name: "neurofilter_lite.ann", size: 8388608, modifiedAt: "2026-08-30T17:45:00Z", processors: ["cpu"], classes: ["person", "car"], input: "320x320" },
+    { name: "fire_smoke_v1.ann", size: 29360128, modifiedAt: "2026-09-18T10:20:00Z", processors: ["cpu", "gpu"], classes: ["fire", "smoke"], input: "640x640" },
+    { name: "helmet_v1.ann", size: 12582912, modifiedAt: "2026-10-02T14:05:00Z", processors: ["cpu", "gpu"], classes: ["helmet"], input: "224x224" },
   ].map((m) => Object.assign({ path: `${MODELS}/${m.name}` }, m));
   const modelsOf = (ctx) => (ctx.db.stand && ctx.db.stand.neuralModels) || NEURAL_MODELS;
   const modelAt = (path, ctx) => modelsOf(ctx).find((m) => m.path === path) || null;
@@ -2150,10 +2152,18 @@
   // - включённый нейрофильтр без файла: 422 VALIDATION_FAILED, /properties/neuralFilter/file;
   // - файл не работает на процессоре: 422 VALIDATION_FAILED, /properties/<блок>/processor, params.processors — процессоры файла
   //   (файл из перечня сервера: neural.listModels; о файле вне перечня сервер ничего не знает и не судит);
-  // - свой файл на сервере Windows: 422 NOT_SUPPORTED, /properties/<блок>/file, params.reason os.
+  // - свой файл на сервере Windows: 422 NOT_SUPPORTED, /properties/<блок>/file (у ppeNets — /segmentation или /classification/<n>/file), params.reason os.
   // Сервер детектора — свой serverId или сервер камеры. {code, field, params, text} или null
-  // С профиля 1.22: neuralNet — и у детектора поз (pose; standard он не учитывает), нейросчётчика (neuralCounter) и остановившегося объекта (stoppedObject); neuralFilter — и у нейросетевого трекера, и у детектора поз
-  const NEURAL_BLOCKS = [["neuralNet", ["neural", "pose", "neuralCounter", "stoppedObject"]], ["neuralFilter", ["tracker", "neural", "pose"]]];
+  // Первые два отказа у neuralNet и neuralFilter — только у видов профиля 1.9 (neural и tracker). 1.22 добавил их детектору поз, нейросчётчику,
+  // остановившемуся объекту и нейрофильтру нейросетевого трекера; 1.23 снял: новый отказ на прежнем запросе ломает клиента. Предупреждает интерфейс
+  // С профиля 1.23: ppeNets — у детектора средств защиты, те же проверки процессора и сервера Windows для каждого его файла
+  const NEURAL_BLOCKS = [["neuralNet", ["neural"]], ["neuralFilter", ["tracker"]], ["ppeNets", ["ppe"]]];
+  // Вид аналитики серверного детектора для сверки со списками видов: privacy — свой detectorKind, other — analyticsKind, встроенный и прочие — null
+  const famOf = (p) => (p.detectorKind === "privacy" ? "privacy" : p.detectorKind === "other" && !p.builtin ? p.analyticsKind : null);
+  // Файлы блока: [путь после /properties/<блок>, файл]. У ppeNets — файл сегментации и файлы классификации
+  const blockFiles = (name, blk) => (name === "ppeNets"
+    ? [["segmentation", blk.segmentation]].concat((Array.isArray(blk.classification) ? blk.classification : []).map((c, i) => [`classification/${i}/file`, c && c.file]))
+    : [["file", blk.file]]);
   const neuralServer = (spec, cam, fresh, ctx) => {
     const sid = detServerId(Object.assign({}, spec, { serverId: spec.serverId || (fresh && (fresh.properties || {}).serverId) || undefined }), cam, ctx);
     return sid ? ctx.byId("servers", sid) : null;
@@ -2163,11 +2173,14 @@
       const blk = whole[name], asked = set[name] && typeof set[name] === "object" ? set[name] : null;
       if (!blk || typeof blk !== "object") continue;
       const at = `/properties/${name}`;
-      if (asked && typeof asked.file === "string" && asked.file && srv && srv.os === "windows") return { code: "NOT_SUPPORTED", field: `${at}/file`, params: { reason: "os" }, text: "Свой файл нейросети есть только у сервера Linux" };
-      if (whole.detectorKind !== "other" || whole.builtin || !kinds.includes(whole.analyticsKind) || !(asked || set.analyticsKind != null)) continue;
+      const own = asked ? blockFiles(name, asked).find(([, f]) => typeof f === "string" && f) : null;
+      if (own && srv && srv.os === "windows") return { code: "NOT_SUPPORTED", field: `${at}/${own[0]}`, params: { reason: "os" }, text: "Свой файл нейросети есть только у сервера Linux" };
+      if (!kinds.includes(famOf(whole)) || !(asked || set.analyticsKind != null)) continue;
       if (name === "neuralFilter" && blk.enabled === true && !blk.file) return { code: "VALIDATION_FAILED", field: `${at}/file`, params: { reason: "required" }, text: "Включённому нейрофильтру нужен файл" };
-      const m = blk.file ? modelAt(blk.file, ctx) : null;
-      if (m && m.processors && !m.processors.includes(blk.processor || "cpu")) return { code: "VALIDATION_FAILED", field: `${at}/processor`, params: { reason: "processor", processors: m.processors.slice() }, text: "Файл не работает на этом процессоре" };
+      for (const [, file] of blockFiles(name, blk)) {
+        const m = file ? modelAt(file, ctx) : null;
+        if (m && m.processors && !m.processors.includes(blk.processor || "cpu")) return { code: "VALIDATION_FAILED", field: `${at}/processor`, params: { reason: "processor", processors: m.processors.slice() }, text: "Файл не работает на этом процессоре" };
+      }
     }
     return null;
   };
@@ -2187,6 +2200,7 @@
     noDevice: "У сервера детектора нет такого устройства для декодера", unknownDevice: "У сервера детектора нет такого устройства",
     notFace: "Это поле есть только у детектора лиц", notPlate: "Это поле есть только у детектора номеров", notRepeat: "Фильтр повторов есть только у детекторов лиц и номеров",
     notPrivacy: "Это поле есть только у маскирования по людям", unknownRecognizer: "Такого внешнего распознавателя нет на сервере детектора",
+    notThisKind: "Это поле есть только у другого вида детектора", range: "Значение вне пределов, которые у этого вида детектора",
     notPeopleCounter: "Прямоугольник с секторами есть только у счётчика людей", emptyRect: "У прямоугольника счётчика нет ширины или высоты",
     notWater: "Шкала и линии есть только у детектора уровня воды", notProfileM: "Настройки правила есть только у встроенного детектора с правилом ONVIF Profile M", minAboveMax: "Наименьшее значение шкалы не меньше наибольшего",
     visibleAboveMax: "Видимый низ шкалы выше видимого верха", sameRays: "Лучи секторов совпадают: секторов нет" };
@@ -2215,8 +2229,45 @@
     }
     return null;
   };
+  // С профиля 1.23: пределы полей по виду детектора. Схема объекта (GET /units/{uid}/schema) отдаёт их интерфейсу (хук unitSchema), сервер судит их
+  // только когда запрос задаёт поле (detB2Err): хранимое значение другого вида смене вида и правке других полей не мешает. В описании вида (ветки
+  // allOf) пределов по виду нет: описание судит объект целиком, и значение, записанное до смены вида, давало бы отказ по полю, которого в запросе нет
+  const FW4 = [0, 640, 1280, 1920], STD4 = ["person", "personTop", "vehicle", "personVehicle"];
+  const FW_OLD = { frameWidth: { enum: FW4 } };
+  const BRANCH_LIMITS = {
+    motion: Object.assign({ analysisFps: { minimum: 0.1 } }, FW_OLD), tracker: Object.assign({ analysisFps: { minimum: 0.1 } }, FW_OLD), neural: Object.assign({ analysisFps: { minimum: 0.1 } }, FW_OLD),
+    privacy: FW_OLD, peopleCounter: Object.assign({ "neuralNet.standard": { enum: STD4 } }, FW_OLD), wrongDirection: Object.assign({ "neuralNet.standard": { enum: STD4 } }, FW_OLD),
+    pose: { "neuralNet.standard": { enum: STD4 } }, stoppedObject: { "neuralNet.standard": { enum: STD4 } },
+    fireSmoke: { confirmFrames: { minimum: 5 }, analysisSensitivity: { minimum: 1, maximum: 99 } }, objectPresence: { confirmFrames: { minimum: 5 }, analysisSensitivity: { minimum: 1, maximum: 99 } },
+    neuralCounter: { recognitionThreshold: { minimum: 0.05 } }, fight: { recognitionThreshold: { minimum: 1 } }, humanTracker: { recognitionThreshold: { minimum: 1 } },
+    unattendedMoney: { recognitionThreshold: { minimum: 1 } }, floatingObjects: { recognitionThreshold: { minimum: 1 } }, queue: { analysisSensitivity: { minimum: 0.01, maximum: 1 } } };
+  const limFam = (p) => (p.detectorKind !== "other" ? p.detectorKind : p.builtin ? null : p.analyticsKind);
+  // neuralNet.standard в схеме объекта сужается, но запись не судится: до 1.23 значение вне прежних четырёх было отказом, теперь его принимают
+  const limitErr = (whole, set) => {
+    const lim = BRANCH_LIMITS[limFam(whole)] || {};
+    for (const [k, l] of Object.entries(lim)) {
+      const v = set[k];
+      if (k.includes(".") || v == null) continue;
+      const bad = l.enum ? !l.enum.includes(v) && "enum" : l.minimum != null && v < l.minimum ? "minimum" : l.maximum != null && v > l.maximum && "maximum";
+      // keyword и limit — как у отказа по схеме: клиент называет предел теми же словами
+      if (bad) return b2(k, "range", bad === "enum" ? { keyword: bad, allowed: l.enum } : { keyword: bad, limit: l[bad] });
+    }
+    return null;
+  };
+  // С профиля 1.23: поля видов аналитики — только у своего вида. Судим, когда запрос задаёт поле (null — сброс — не задаёт)
+  const NEW_KINDS = {
+    fireTarget: ["fireSmoke"], scanMode: ["fireSmoke", "objectPresence"], ignoreMonochrome: ["fireSmoke"], confirmFrames: ["fireSmoke", "objectPresence", "neuralCounter", "ppe", "privacy"],
+    analysisSensitivity: ["fireSmoke", "objectPresence", "sceneChange", "queue"], poseModel: ["pose"], alarmCount: ["neuralCounter"], countTrigger: ["neuralCounter"],
+    recognitionThreshold: ["neuralCounter", "unattendedMoney", "humanTracker", "fight", "floatingObjects"], objectClasses: ["neuralCounter", "objectPresence"], showObjects: ["neuralCounter", "unattendedMoney"],
+    onePerItem: ["ppe"], ppeNets: ["ppe"], minPersonSize: ["ppe"], trackingFps: ["fight"], repeatPauseSec: ["fight", "unattendedMoney"], fightThreshold: ["fight"], distanceSensitivity: ["fight"],
+    soundEvent: ["audio"], noiseShare: ["audio"], queueMax: ["queue"], reportSec: ["queue"], personSizePct: ["queue"], codeType: ["barcode"], waterNeural: ["waterLevel"],
+    sceneChecks: ["sceneChange"], sceneHoldSec: ["sceneChange"], keyFramesOnly: ["sceneChange"], lostFrames: ["humanTracker"], gapFrames: ["humanTracker"], minDetections: ["humanTracker"],
+    personAwaySec: ["unattendedMoney"], colorThreshold: ["floatingObjects"], colorOnly: ["floatingObjects"], objectColor: ["floatingObjects"], sendFaceImages: FACE_KINDS };
   const detB2Err = (whole, set, srv, ctx, cam) => {
     const asked = (k) => set[k] != null;
+    for (const [k, kinds] of Object.entries(NEW_KINDS)) if (asked(k) && !kinds.includes(isFaceDet(whole) ? whole.analyticsKind : famOf(whole))) return b2(k, "notThisKind");
+    const lim = limitErr(whole, set);
+    if (lim) return lim;
     if (asked("ruleParams")) {
       const bad = ruleParamsErr(whole, set, detOption(whole, cam || null, ctx));
       if (bad) return bad;
@@ -2404,10 +2455,22 @@
     unitSchema(u, schema, ctx) {
       const srv = neuralServer({ serverId: props(u).serverId, parentId: u.parentId }, null, null, ctx), devs = computeServerDevices(srv, ctx);
       const win = !!srv && srv.os === "windows", pr = schema.properties && schema.properties.processor;
-      if (!win && !(devs && pr)) return schema;
+      // С профиля 1.23: пределы по виду (BRANCH_LIMITS) — в схему объекта; в описании вида (GET /kinds/det) их нет
+      const lim = BRANCH_LIMITS[limFam(props(u))] || {};
+      if (!win && !(devs && pr) && !Object.keys(lim).length) return schema;
       const out = clone(schema);
+      for (const [path, l] of Object.entries(lim)) {
+        const [a, b] = path.split(".");
+        const sp = out.properties && out.properties[a] && (b ? out.properties[a].properties && out.properties[a].properties[b] : out.properties[a]);
+        if (sp) Object.assign(sp, clone(l));
+      }
       if (devs && pr) out.properties.processor.enum = devs.map((d) => d.id);
-      if (win) NEURAL_BLOCKS.forEach(([name]) => out.properties && out.properties[name] && out.properties[name].properties && delete out.properties[name].properties.file);
+      if (win) NEURAL_BLOCKS.forEach(([name]) => {
+        const blk = out.properties && out.properties[name] && out.properties[name].properties;
+        if (!blk) return;
+        // ppeNets (с 1.23): файлы сегментации и классификации; у остальных блоков — file
+        if (name === "ppeNets") { delete blk.segmentation; delete blk.classification; } else delete blk.file;
+      });
       return out;
     },
     // С профиля 1.10 (пробел C15): сброс настроек детектора к умолчаниям. Как camera defaults, команда ничего не меняет: отдаёт поля,
@@ -3678,7 +3741,14 @@
     },
   };
   // Хуки видов стенда без профиля — по коду вида (демо-плагины набора): сервер зовёт их после хуков профилей вида
-  const KINDS = { "demo_gateway/GATEWAY": gateway };
+  // Внешний распознаватель (recognizer.ext, F63; профиля нет): связь в status.link — online у включённого с адресом, иначе unknown.
+  // Нет поля address — умолчание схемы вида (127.0.0.1). Меняется только status, ответы на запросы свойств прежние
+  const recognizerLink = (u) => {
+    const p = props(u);
+    statusOf(u).link = p.enabled === true && (p.address === undefined || (typeof p.address === "string" && p.address.trim() !== "")) ? "online" : "unknown";
+  };
+  const recognizer = { beforeCreate(u) { recognizerLink(u); return null; }, afterSet(u) { recognizerLink(u); } };
+  const KINDS = { "demo_gateway/GATEWAY": gateway, "recognizer.ext": recognizer };
 
   const HOOKS = {
     "vms.domain.storage/1": {}, "vms.domain.ptz/1": {}, "vms.domain.time/1": {}, "vms.domain.video/1": {},
