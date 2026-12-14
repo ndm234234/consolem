@@ -42,6 +42,7 @@
     ["Счётчик посетителей", "profile:vms.detector/1"],
     ["Файл нейросети", "profile:vms.detector/1"],
     ["Источник:", "profile:vms.pos/1"],
+    ["Источник событий", "profile:vms.pos/1"],
     ["Правило: событие text", "profile:vms.pos/1"],
     ["Единица СКУД", "profile:vms.acs/1"],
     ["Реле: в СКУД", "profile:vms.acs/1"],

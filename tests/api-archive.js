@@ -356,7 +356,7 @@
     ], expectedVersions: { [c.uid]: c.version } });
     assert.eq(op.ok, 3, "план выполнен");
     assert.eq((await get(env, c.uid)).properties.replicaFrom, a.id, "источник на месте");
-  }, needs);
+  }, { needs: [...needs.needs, "listJournal", "createOperation"] });
 
   test("replica по запросу (профиль 1.14, B13, F110): replicaOnDemand true — запись ждёт команды, отставания нет; без поля — как раньше; при другом режиме поле не мешает; replicateFrom забирает записи камеры", async () => {
     const env = await makeEnv();
@@ -511,7 +511,7 @@
     const obs = (now.status || {}).observed || {};
     assert.eq([obs.recordState, /Расписание снято/.test(obs.recordReason)], ["waiting", true], "запись ждёт, причина словами");
     assert.status(await put(env, now, { preRecordSec: 3 }), 200, null, "прочие правки идут");
-  }, { needs: ["patchUnit", "kind:camera"] });
+  }, { needs: ["patchUnit", "getSchedule", "deleteSchedule", "kind:camera"] });
 
   test("Срок и глубина: у записи свои, глубина больше срока — отказ; срок архива их не трогает", async () => {
     const env = await makeEnv();
@@ -574,6 +574,7 @@
   test("Микрофон записи: запись mic этой камеры, null — первый", async () => {
     const env = await makeEnv();
     const c = FX.devices.find((d) => d.type === "camera" && FX.devices.filter((x) => x.type === "mic" && x.parentId === d.id).length > 1);
+    if (!c) ApiTest.skip("нужна камера с двумя микрофонами");
     const fresh = await get(env, c.id);
     const mics = FX.devices.filter((x) => x.type === "mic" && x.parentId === c.id);
     assert.eq(fresh.properties.audioDeviceId, mics[1].id, "в наборе — второй");
@@ -581,7 +582,7 @@
     assert.eq(res.properties.audioDeviceId, mics[0].id, "выбран");
     field(await put(env, res, { audioDeviceId: FX.devices.find((x) => x.type === "mic" && x.parentId !== c.id).id }), "VALIDATION_FAILED", P("audioDeviceId"), "чужой микрофон");
     assert.ok(!("audioDeviceId" in (await set(env, res, { audioDeviceId: null })).properties), "null — поля нет, первый");
-  }, needs);
+  }, { needs: ["patchUnit", "kind:camera"] });
 
   test("Настройки: сроки событий и тревог", async () => {
     const env = await makeEnv();

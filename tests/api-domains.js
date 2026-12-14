@@ -1112,7 +1112,7 @@
     assert.status(renamed, 200, undefined, "правка имени группу не проверяет");
   }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.maps/1", since: "1.0" });
 
-  test("Опции домена: шаблон экспорта (B20) — ориентация, шрифт, цвет, водяной знак; область — 422 area; файлы фона и знака — id из POST /files, тип и наличие проверяются", async () => {
+  test("Опции домена: шаблон экспорта (B20) — ориентация, шрифт, цвет, водяной знак; область — 422 area; неизвестный файл фона — отказ", async () => {
     const env = await makeEnv();
     const res = await domPatch(env, { export: { orientation: "landscape", font: "Arial", fontSize: 36, color: "#1A2B3C", watermarkOpacity: 40, watermarkArea: { left: 10, top: 10, right: 90, bottom: 60 } } });
     assert.status(res, 200);
@@ -1121,7 +1121,10 @@
     await optField(env, { export: { fontSize: 5 } }, "/properties/export/fontSize");
     await optField(env, { export: { color: "red" } }, "/properties/export/color");
     await optField(env, { export: { backgroundFileId: "нет-такого" } }, "/properties/export/backgroundFileId");
-    if (!ApiTest.can("uploadFile")) return;
+  }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.export/1", since: "1.0" });
+
+  test("Опции домена: шаблон экспорта (B20) — файлы фона и водяного знака: id из POST /files, тип и срок проверяются", async () => {
+    const env = await makeEnv();
     const png = await env.ok("POST", "/files?name=fon.png", new Blob(["PNG"], { type: "image/png" }), { "Content-Type": "image/png" });
     const txt = await env.ok("POST", "/files?name=fon.txt", new Blob(["TXT"], { type: "text/plain" }), { "Content-Type": "text/plain" });
     await optField(env, { export: { backgroundFileId: txt.id } }, "/properties/export/backgroundFileId", "fileType");
@@ -1133,7 +1136,7 @@
       assert.status(await domPatch(env, { export: { backgroundFileId: png.id } }), 200, undefined, "срок прошёл, но сервер забрал файл себе");
       assert.status(await domPatch(env, { export: { watermarkFileId: txt.id } }), 410, "FILE_EXPIRED", "срок файла, который никто не забрал, вышел");
     }
-  }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.export/1", since: "1.0" });
+  }, { needs: ["getUnit", "patchUnit", "uploadFile"], layer: "profile:vms.domain.export/1", since: "1.0" });
 
   test("Опции домена: шаблон экспорта (B20) — начертание шрифта и места трёх блоков PDF (комментарий, кадр, дата и время); блок с левой границей не меньше правой — 422 area", async () => {
     const env = await makeEnv();
@@ -1148,7 +1151,7 @@
   }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.export/1", since: "1.0" });
 
   // С 1.1 (прототип 130): места блоков по умолчанию в схеме вида и шрифты сервера — status.observed.exportFonts домена
-  test("Шаблон экспорта 1.1: умолчание мест блоков — три блока в схеме вида, каждый внутри страницы; шрифты сервера — список строк; BMP годится для водяного знака", async () => {
+  test("Шаблон экспорта 1.1: умолчание мест блоков — три блока в схеме вида, каждый внутри страницы; шрифты сервера — список строк", async () => {
     const env = await makeEnv();
     const blocks = (await env.ok("GET", "/kinds/domain")).schema.properties.export.properties.blocks;
     assert.eq(Object.keys(blocks.default || {}).sort(), ["comment", "frame", "time"], "умолчание мест — три блока");
@@ -1157,10 +1160,13 @@
     // Поле необязательное: нет его — консоль даёт ввести имя шрифта текстом
     const fonts = ((await env.ok("GET", U(d1.id))).status.observed || {}).exportFonts;
     if (fonts !== undefined) assert.ok(Array.isArray(fonts) && fonts.every((f) => typeof f === "string" && f.length > 0), "шрифты сервера — список непустых строк");
-    if (!ApiTest.can("uploadFile")) return;
+  }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.export/1", since: "1.1" });
+
+  test("Шаблон экспорта 1.1: файл BMP годится для водяного знака", async () => {
+    const env = await makeEnv();
     const bmp = await env.ok("POST", "/files?name=znak.bmp", new Blob(["BM"], { type: "image/bmp" }), { "Content-Type": "image/bmp" });
     assert.status(await domPatch(env, { export: { watermarkFileId: bmp.id } }), 200, undefined, "водяной знак BMP");
-  }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.export/1", since: "1.1" });
+  }, { needs: ["getUnit", "patchUnit", "uploadFile"], layer: "profile:vms.domain.export/1", since: "1.1" });
 
   test("Файлы 0.63.0: ссылка на свой загруженный файл — url, срок, имя, тип, размер; неизвестный — 404; срок вышел — 410 FILE_EXPIRED", async () => {
     const env = await makeEnv();

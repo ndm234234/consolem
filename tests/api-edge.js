@@ -396,7 +396,7 @@
     assert.status(only, 200, null, "edgeOnly");
     assert.eq([only.body.accepted, only.body.refused, only.body.edgeOrdered], [0, [], 1], "квота исчерпана, пропуск всё равно заказан");
     assert.eq(st(await get(env, S.off)).state, "running", "и забор идёт сразу");
-  }, { needs: [...needs, "kind:ipsrv"] });
+  }, { needs: [...needs, "fetchUnitArchive", "kind:ipsrv"] });
 
   test("Забор начинается сразу: пропуск, заказ, правка — остаток правдив после /test/clock; носитель и Profile G: waiting и отказ", async () => {
     const env = await makeEnv();

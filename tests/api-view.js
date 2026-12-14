@@ -66,7 +66,8 @@
     const all = await env.ok("GET", `/units/${cam.id}/timeline`);
     assert.ok(all.items.length > 10, "записи есть");
     assert.ok(all.items.every((s) => s.spanId && s.recordingId && s.archiveId && Date.parse(s.end) > Date.parse(s.start)), "поля спана");
-    assert.ok(all.items.some((s) => s.fenced) && all.items.some((s) => s.backupOnly) && all.items.some((s) => s.source === "device") && all.items.some((s) => s.source === "backfill"), "виды спанов");
+    // Виды кусков (fenced, backupOnly, device, backfill) — данные набора, а не умение системы: система без отсечённых эпох отдаёт fenced: false (запрос 103900Z, п. 1)
+    assert.ok(all.items.every((s) => typeof s.fenced === "boolean" && typeof s.backupOnly === "boolean" && ["live", "backfill", "device"].includes(s.source) && (s.epoch === undefined || (Number.isInteger(s.epoch) && s.epoch >= 1))), "типы полей спана");
     assert.eq(new Set(all.items.map((s) => s.spanId)).size, all.items.length, "spanId уникален");
     const s = all.items[5];
     const w = await env.ok("GET", `/units/${cam.id}/timeline?from=${encodeURIComponent(s.start)}&to=${encodeURIComponent(s.end)}`);
@@ -83,14 +84,27 @@
   test("Кусок: по spanId и по моменту; 60 с; неотсечённый над моментом; нет записи — 404", async () => {
     const env = await makeEnv();
     const all = (await env.ok("GET", `/units/${cam.id}/timeline`)).items;
-    const fen = all.find((s) => s.fenced), twin = all.find((s) => !s.fenced && s.start === fen.start);
-    const at = iso(Date.parse(fen.start) + 90000);
-    const p = await env.ok("GET", `/units/${cam.id}/playback?at=${encodeURIComponent(at)}`);
-    assert.eq(p.spanId, twin.spanId, "неотсечённая эпоха");
-    assert.eq(Date.parse(p.to) - Date.parse(p.from), 60000, "кусок 60 с");
-    assert.eq(Date.parse(p.from), Date.parse(fen.start) + 60000, "начало куска");
-    assert.ok(p.url && Date.parse(p.expiresAt) > 0, "адрес, срок");
-    assert.eq((await env.ok("GET", `/units/${cam.id}/playback?at=${encodeURIComponent(at)}&spanId=${encodeURIComponent(fen.spanId)}`)).spanId, fen.spanId, "выбранный сам");
+    const fen = all.find((s) => s.fenced), twin = fen && all.find((s) => !s.fenced && s.start === fen.start);
+    let at;
+    if (fen) {
+      at = iso(Date.parse(fen.start) + 90000);
+      const p = await env.ok("GET", `/units/${cam.id}/playback?at=${encodeURIComponent(at)}`);
+      assert.eq(p.spanId, twin.spanId, "неотсечённая эпоха");
+      assert.eq(Date.parse(p.to) - Date.parse(p.from), 60000, "кусок 60 с");
+      assert.eq(Date.parse(p.from), Date.parse(fen.start) + 60000, "начало куска");
+      assert.ok(p.url && Date.parse(p.expiresAt) > 0, "адрес, срок");
+      assert.eq((await env.ok("GET", `/units/${cam.id}/playback?at=${encodeURIComponent(at)}&spanId=${encodeURIComponent(fen.spanId)}`)).spanId, fen.spanId, "выбранный сам");
+    } else {
+      // Нет отсечённого куска — часть про fenced пропускаем (запрос 103900Z, п. 1)
+      const s = all.find((x) => Date.parse(x.end) - Date.parse(x.start) > 120000);
+      assert.ok(s, "кусок длиннее 2 мин");
+      at = iso(Date.parse(s.start) + 90000);
+      const p = await env.ok("GET", `/units/${cam.id}/playback?at=${encodeURIComponent(at)}&spanId=${encodeURIComponent(s.spanId)}`);
+      assert.eq(p.spanId, s.spanId, "выбранный сам");
+      assert.eq(Date.parse(p.to) - Date.parse(p.from), 60000, "кусок 60 с");
+      assert.ok(Date.parse(p.from) <= Date.parse(at) && Date.parse(at) < Date.parse(p.to), "момент внутри куска");
+      assert.ok(p.url && Date.parse(p.expiresAt) > 0, "адрес, срок");
+    }
     assert.status(await env.call("GET", `/units/${cam.id}/playback?at=${encodeURIComponent(at)}&spanId=нет`), 404, "NOT_FOUND");
     assert.status(await env.call("GET", `/units/${cam.id}/playback?at=2000-01-01T00:00:00Z`), 404, "NOT_FOUND");
     assert.status(await env.call("GET", `/units/${cam.id}/playback`), 422, "VALIDATION_FAILED");
