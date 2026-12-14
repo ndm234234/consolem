@@ -888,7 +888,7 @@ function renderCopyDialog(noFocus){
   const foot=cpFootNote();
   const unit=cam?i18n("к другим камерам"):`${i18n("к другим")}: ${i18n(LB[src.type]||src.type).toLowerCase()}`;
   openBulkModal(`${i18n("Применить настройки")} «${escHtml(locName(src))}» ${unit}`,
-    `<div class="cp-wrap ${hasDets?"cp-3":""}">
+    `${cp.busy?`<p class="sub" role="status">${i18n("Консоль читает настройки детекторов…")}</p>`:""}<div class="cp-wrap ${hasDets?"cp-3":""}" ${cp.busy?"inert":""}>
       <section class="cp-col"><div class="cp-h"><span class="cp-step">1</span>${i18n("Что копировать")}</div>
         <div class="cp-scroll" data-cp-scroll="g">${groups}</div>
         <p class="sub cp-src">${i18n("Источник")}: ${escHtml(cam?(modelOf(src)||"—"):(LB[src.type]||src.type))}, ${escHtml(serverNameOf(src))}.${cam?" "+i18n("Привязать к хранилищу сервера можно только камеры этого сервера. Консоль пропустит другие камеры и укажет причину."):" "+i18n("Получить настройки могут только устройства того же типа.")}</p></section>
@@ -900,7 +900,7 @@ function renderCopyDialog(noFocus){
         <div class="cp-list" data-cp-scroll="l">${rows}</div>
         <p class="sub cp-hint">${i18n("Чтобы отметить строки подряд, нажать первую строку, затем последнюю с клавишей Shift")}</p></section>
     </div>`,
-    `<button type="button" class="btn" ${onEv("click",["cpCancel"])}>${i18n("Отмена")}</button>${foot?`<span class="cp-foot-note">${lu("triangle-alert")} ${foot}</span>`:""}<span class="tfoot-gap"></span><button type="button" class="btn pri" ${onEv("click",["cpShowPlan"])} ${picked.length&&what?"":"disabled"} data-tip="${what?"":i18n("Отметить, что копировать")}">${i18n("Показать план")} (${picked.length})</button>`,"bbox-wide bbox-copy");
+    `<button type="button" class="btn" ${onEv("click",["cpCancel"])}>${i18n("Отмена")}</button>${foot?`<span class="cp-foot-note">${lu("triangle-alert")} ${foot}</span>`:""}<span class="tfoot-gap"></span><button type="button" class="btn pri" ${onEv("click",["cpShowPlan"])} ${picked.length&&what&&!cp.busy?"":"disabled"} data-tip="${what?"":i18n("Отметить, что копировать")}">${i18n("Показать план")} (${picked.length})</button>`,"bbox-wide bbox-copy");
   // Прокрутку возвращаем сразу: плавность чипов (cpPaintScope) меряет их новые места после этой строки
   const back=()=>document.querySelectorAll("#bmBody [data-cp-scroll]").forEach(el=>{if(keep[el.dataset.cpScroll])el.scrollTop=keep[el.dataset.cpScroll]});
   back();
@@ -935,13 +935,13 @@ function cpModelLoss(){
 function cpDetsColHtml(src,dets){
   const k=dets.filter(d=>cp.dets.has(d.id)).length,bi=dets.filter(d=>d.builtin).length;
   const rows=dets.map(d=>`<label class="cp-det"><input type="checkbox" ${cp.dets.has(d.id)?"checked":""} ${onEv("change",["cpToggleDet",`${d.id}`,onEv.checked])}>
-      <span class="cp-det-nm">${escHtml(detTitle(d))}<small>${escHtml(i18n(d.kind||DET_TYPES[0]))} · ${i18n("чувствительность")} ${escHtml(String(d.sens||"12"))}</small></span>
+      <span class="cp-det-nm">${escHtml(detTitle(d))}<small>${escHtml(detKindText(d,src))}${d.sens?` · ${i18n("чувствительность")} ${escHtml(String(d.sens))}`:""}</small></span>
       ${d.builtin?`<span class="cp-det-tag bi" data-tip="${i18n("Детектор работает в камере. Перенести его можно только на ту же модель")}">${i18n("в камере")}</span>`
         :`<span class="cp-det-tag" data-tip="${i18n("Детектор работает на сервере. Он подходит для камеры любой модели")}">${i18n("на сервере")}</span>`}</label>`).join("");
   return`<section class="cp-col"><div class="cp-h"><span class="cp-step">2</span>${i18n("Детекторы")}<span class="cp-h-cnt">${k} ${i18n("из")} ${dets.length}</span></div>
     <label class="cp-tools cp-all"><input type="checkbox" class="cp-dets-all" ${k===dets.length?"checked":""} data-part="${k&&k<dets.length?1:0}" ${onEv("change",["cpAllDets",onEv.checked])}><span>${k===dets.length?i18n("Снять все"):i18n("Все детекторы")}</span></label>
     <div class="cp-det-list" data-cp-scroll="d">${rows}</div>
-    <p class="sub cp-src">${i18n("Без зон.")} <span class="cp-det-tag">${i18n("на сервере")}</span> ${i18n("— на камеру любой модели")}${bi?`, <span class="cp-det-tag bi">${i18n("в камере")}</span> ${i18n("— только на ту же модель")}`:""}.</p></section>`;
+    <p class="sub cp-src">${i18n("Не копируются: зоны и размеры на кадре, поддетекторы, «Включён». Новый детектор включён.")} <span class="cp-det-tag">${i18n("на сервере")}</span> ${i18n("— на камеру любой модели")}${bi?`, <span class="cp-det-tag bi">${i18n("в камере")}</span> ${i18n("— только на ту же модель")}`:""}.</p></section>`;
 }
 function cpToggleDet(id,on){if(!cp)return;on?cp.dets.add(id):cp.dets.delete(id);renderCopyDialog()}
 function cpAllDets(on){if(!cp)return;cp.dets.clear();if(on)camDetectors(cp.src).forEach(d=>cp.dets.add(d.id));renderCopyDialog()}
@@ -965,8 +965,8 @@ function cpPickAll(on){if(!cp)return;cpFiltered().forEach(n=>on?cp.picked.add(n.
 // план, та же очередь и тот же отчёт, что у карточки выборки.
 // Остальные устройства в выборку дерева не попадают (у служб нет галочек),
 // поэтому для них план собирается здесь же и идёт в ту же очередь.
-function cpShowPlan(){
-  if(!cp||!cpPickedIds().length)return;
+async function cpShowPlan(){
+  if(!cp||cp.busy||!cpPickedIds().length)return;
   if(!handCam(cp.src)){cpShowPlanGeneric();return}
   const src=cp.src,g=cp.groups,d={};
   if(g.has("arch")&&src.arch)d.arch=src.arch;
@@ -976,10 +976,20 @@ function cpShowPlan(){
   if(g.has("creds")){d.user=src.user||"admin";d.pass="********";d.passCopied=true}
   if(g.has("video")){if(src._f?.["Разрешение"])d.res=src._f["Разрешение"];if(src._f?.["к/с"])d.fps=String(src._f["к/с"])}
   const dets=camDetectors(src).filter(x=>cp.dets.has(x.id));
-  if(dets.length){d.copyDets=dets.map(x=>({name:locName(x),kind:x.kind||DET_TYPES[0],sens:x.sens||"12",builtin:!!x.builtin,template:x.template}));d.detModel=modelOf(src)}
   if(g.has("video"))d.onlyModel=modelOf(src);
   if(g.has("osd")){const o=cardOp(src,"osd");if(o)d.osdCopy=o.of(src).map(o.wire)}
   const ids=cpPickedIds();
+  if(dets.length){
+    const bad=dets.map(x=>[x,dacWhy(x,"copy")]).find(x=>x[1]);
+    if(bad){toast(`«${locName(bad[0])}»: ${i18n(bad[1])}`);return}
+    // Настройки источника, детекторы и сервер каждой камеры — с сервера. Окно закрыли — план не появится
+    const s=cp,alive=()=>cp===s&&!!document.querySelector("#bmodal.open .cp-wrap");
+    s.busy=true;renderCopyDialog(true);
+    try{d.copyDets=await dacCamPlan(src,dets,ids.map(id=>find(id)?.n).filter(Boolean),alive)}
+    catch(e){s.busy=false;if(alive()){renderCopyDialog(true);toast(problemText(e,src))}return}
+    s.busy=false;
+    if(!alive())return;
+  }
   cp=null;closeBulkModal();
   treeSel.clear();ids.forEach(id=>treeSel.add(id));
   selModeSet(true);bulkPeekSet(false);bulkDraftSet(d);
@@ -1038,7 +1048,7 @@ import {hwAddUnits,hwReload,hwTouched,keptNote,nodeCreate,problemKept,problemTex
 import {bridgeApiItems,bridgeT,suiQueueDone} from "./subsystem-pages.js";
 import {arch,archById,archCameras,archDomain,archServer,devicePool,folderAddDevice,folderById,folderPathName,folders,
   foldersOfDevice,isRecording,lnkOnEvent,nodeDomainId,sizeTb,walkFolders} from "./system-model.js";
-import {cam,DET_TYPES,find,ipsrvOwnerNode,path,srv,walk,walkAll} from "./automation-server.js";
+import {cam,find,ipsrvOwnerNode,path,srv,walk,walkAll} from "./automation-server.js";
 import {cardDraft,draftCount,draftDelNote,volSrvRefresh} from "./drafts.js";
 import {hasNoSignal} from "./net-poll.js";
 import {aside,askConfirm,closeTreeCtx,crumbTitle,escHtml,setD,toast} from "./nav-toasts.js";
@@ -1049,8 +1059,9 @@ import {treeRenameDraftSet} from "./tree-menu.js";
 import {found} from "./tree-slices.js";
 import {gear,tabOpen} from "./card-tabs.js";
 import {plural} from "./pager.js";
-import {camDetectors,detTitle,fl,kindLabel} from "./folders.js";
+import {camDetectors,detKindText,detTitle,fl,kindLabel} from "./folders.js";
 import {dw,facetHit,scopeBlockHtml} from "./detectors.js";
+import {dacCamPlan,dacWhy} from "./det-actions.js";
 import {expRepaint} from "./video.js";
 import {POS_PROTO_KEYS,posProtoSet} from "./server-props.js";
 import {ruleIdxDrop,ruleUsersOf} from "./rules.js";

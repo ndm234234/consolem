@@ -541,15 +541,17 @@ function bulkChanges(draft,nodesIn){
       (n.devices||(n.devices=[])).push({id:"det"+Date.now()+Math.random().toString(36).slice(2,6),type:"det",name:i18n(kind),kind,sens:"12",online:true,devices:[]});hwIdxDrop();
     },sameModel(n)?null:`${i18n("другая модель")}: ${modelOf(n)||"—"}`)),i18n("зону детекции задают на каждой камере отдельно")+(d.onlyModel?`; ${i18n("только для модели")} ${d.onlyModel}`:""));
   });
-  // Копия конкретных детекторов камеры: программный — на любую модель,
-  // встроенный в камеру — только на ту же. У кого такой уже есть, не трогаем.
+  // Копия детекторов камеры: что получит каждая камера, посчитал dacCamPlan (js/det-actions.js). Пропущенные настройки —
+  // отдельный шаг без операций: план и отчёт называют причину
   (d.copyDets||[]).forEach((x,i)=>{
-    const has=n=>camDetectors(n).some(y=>(y.kind||DET_TYPES[0])===x.kind&&locName(y)===x.name);
-    const ops=nodes.filter(n=>handCam(n)&&!has(n)).map(n=>mkOp(n,`Детектор «${x.name}»`,"det",()=>{
-      (n.devices||(n.devices=[])).push({id:"det"+Date.now()+Math.random().toString(36).slice(2,6),type:"det",name:x.name,kind:x.kind,sens:x.sens,...(x.template&&detOption(n,x)?{builtin:true,template:x.template}:{}),online:true,devices:[]});hwIdxDrop();
-    },x.builtin&&modelOf(n)!==d.detModel?`${i18n("встроенный детектор, другая модель")}: ${modelOf(n)||"—"}`:null));
-    step("copyDet:"+i,`Детектор «${x.name}» (${i18n(x.kind)})`,ops,
-      (x.builtin?`${i18n("встроен в камеру, только для модели")} ${d.detModel}`:i18n("работает на сервере, для любой модели"))+`; ${i18n("зону детекции задают на каждой камере отдельно")}`);
+    const label=`${i18n("Детектор")} «${x.name}» (${x.label})`,cams=nodes.filter(handCam),at=n=>x.per[n.id]||{skip:[],refuse:i18n("камеру добавили в выбор после плана. Открыть «Применить к другим…» ещё раз")};
+    const who=(list,f)=>list.slice(0,3).map(n=>`«${locName(n)}» — ${f(n)}`).join("; ")+(list.length>3?`; ${i18n("и ещё")} ${list.length-3}`:"");
+    const also=cams.filter(n=>!at(n).refuse&&at(n).also?.length),off=cams.filter(n=>at(n).refuse),cut=cams.filter(n=>!at(n).refuse&&at(n).skip.length);
+    step("copyDet:"+i,label,cams.map(n=>Object.assign(mkOp(n,label,"det",()=>{},at(n).refuse||null),{api:{create:at(n).create}})),
+      [x.set.length?`${i18n("Перейдут настройки")}: ${x.set.join("; ")}`:i18n("Настройки — по умолчанию, как у источника"),i18n("Зоны и размеры на кадре задают на каждой камере отдельно"),
+        also.length?`${i18n("Детектор этого вида с другим именем уже есть, появится ещё один")}: ${who(also,n=>at(n).also.join(", "))}`:"",
+        off.length?`${i18n("Пропущено")}: ${who(off,n=>at(n).refuse)}`:""].filter(Boolean).join(". "));
+    step("copyDetCut:"+i,`${i18n("Не перейдут настройки детектора")} «${x.name}»`,cut.map(n=>mkOp(n,label,"det",null,at(n).skip.join("; "))),who(cut,n=>at(n).skip.join("; ")));
   });
   // Надписи на кадре: копия надписей камеры-образца заменяет надписи получателя (свойство overlayTexts, шаг patch)
   if(d.osdCopy){
@@ -725,7 +727,7 @@ import {bdg,card,fullCardBtn} from "./export-template.js";
 import {gear} from "./card-tabs.js";
 import {plural} from "./pager.js";
 import {listCard} from "./tables.js";
-import {camDetectors,detOption,kindLabel} from "./folders.js";
+import {camDetectors,kindLabel} from "./folders.js";
 import {DW_ARC_F,DW_ARC_K,dwArcHas,dwArcOf,dwKindOf} from "./detectors.js";
 import {dc,renderDetCreate} from "./detector-wizard.js";
 import {accFlash,ME_SERVER} from "./access-roles.js";

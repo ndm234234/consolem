@@ -6721,5 +6721,17 @@ window.I18N_EN={
 "Только визуальные элементы":"Visual elements only",
 "Только конфигурация":"Configuration only",
 "Выключить детектор":"Turn off the detector",
-"Включить детектор":"Turn on the detector"
+"Включить детектор":"Turn on the detector",
+// Копия детекторов камеры на другие камеры
+"у камеры уже есть такой детектор. Его настройки меняет «Применить к другим…» в меню детектора":"the camera already has this detector. To change its settings, use “Apply to others…” in the detector menu",
+"встроенный детектор, другая модель":"built-in detector, different model",
+"списки другого домена":"the lists are in another domain",
+"камеру добавили в выбор после плана. Открыть «Применить к другим…» ещё раз":"the camera was added to the selection after the plan. Open “Apply to others…” again",
+"Перейдут настройки":"Settings to copy",
+"Настройки — по умолчанию, как у источника":"Default settings, as on the source",
+"Зоны и размеры на кадре задают на каждой камере отдельно":"Set the zones and the sizes in the frame on each camera",
+"Детектор этого вида с другим именем уже есть, появится ещё один":"A detector of this kind with another name already exists, one more will be added",
+"Не перейдут настройки детектора":"Settings that will not be copied for the detector",
+"Консоль читает настройки детекторов…":"The console is reading the detector settings…",
+"Не копируются: зоны и размеры на кадре, поддетекторы, «Включён». Новый детектор включён.":"Not copied: zones and sizes in the frame, subdetectors, “Enabled”. The new detector is on."
 };

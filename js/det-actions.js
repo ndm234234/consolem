@@ -87,8 +87,8 @@ function dacDiff(n,cur,next,fields){
 }
 async function dacUnit(id){return API.get(`/units/${id}`)}
 // Устройства сервера детектора (для процессора получателя): сервер читается один раз на окно
-async function dacDevices(n){
-  const sv=srv(detServerId(dacCam(n),n));if(!sv)return null;
+async function dacDevices(n,at){
+  const sv=at||srv(detServerId(dacCam(n),n));if(!sv)return null;
   if(!DAC_SRV.has(sv.id))DAC_SRV.set(sv.id,API.get(`/units/${sv.id}`).then(u=>({id:sv.id,os:u.properties?.os||"",devs:(u.properties?.computeDevices||[]).map(x=>({id:x.id,kind:x.kind})),name:locName(sv),files:new Map()})).catch(()=>null));
   return DAC_SRV.get(sv.id);
 }
@@ -321,7 +321,7 @@ function dacSrcValues(u,groups){
 }
 // Поток источника по роли или имени у камеры получателя; нет такого потока — пропуск с причиной
 function dacStream(src,dst,val){
-  const sv=(dacCam(src)?.streams||[]).find(x=>x.id===val||x.uid===val),dv=sv?(dacCam(dst)?.streams||[]).find(x=>(sv.role&&x.role===sv.role)||x.name===sv.name):null;
+  const sv=(src?.streams||[]).find(x=>x.id===val||x.uid===val),dv=sv?(dst?.streams||[]).find(x=>(sv.role&&x.role===sv.role)||x.name===sv.name):null;
   if(!sv)return{ok:true,v:val};
   if(!dv)return{ok:false,why:dacTpl("у камеры нет потока «{name}»",{name:sv.name})};
   return{ok:true,v:dv.uid||dv.id};
@@ -347,6 +347,25 @@ function dacMerge(cur,next){
   Object.keys(next).forEach(k=>{if(next[k]!==undefined)out[k]=dacMerge(cur[k],next[k])});
   return out;
 }
+// Одно поле источника для одного получателя: {v} — перейдёт значение v, {why} — не перейдёт и почему, null — поле не этого
+// вида. sch, sch2 — схемы источника и получателя, src, dst — их камеры, dev — устройства сервера получателя
+async function dacPass(f,v,{sch,sch2,src,dst,dev}){
+  // Поле чужого вида аналитики: сервер хранит его после смены вида, но запись отклоняет (notThisKind). Другие скрытые
+  // поля не пропускаем: чувствительность нейротрекера схема прячет, а окно показывает
+  if(dacOwnOnly(f)&&(sch[f]?.["x-hidden"]||sch2[f]?.["x-hidden"]))return null;
+  const no=(k,o)=>({why:dacTpl(k,o||{})});
+  // decoder — род устройства (auto, cpu, gpu, npu), processor — id устройства сервера
+  if(f==="decoder"&&v!==undefined&&dev&&!dacKindOk(dev,v))return no("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:dacText(sch2[f]||sch[f],v)});
+  if(f==="processor"&&v!==undefined&&dev&&!dacDevOk(dev,v))return no("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:v});
+  if(f==="externalRecognizer"&&v){const own=srv(v)?.id||find(v)?.p?.id;if(own&&dev&&own!==dev.id)return no("внешний распознаватель другого сервера")}
+  if((f==="neuralNet"||f==="neuralFilter"||f==="ppeNets")&&v){
+    if(v.processor&&dev&&!dacKindOk(dev,v.processor))return no("на сервере «{srv}» нет процессора «{proc}»",{srv:dev.name,proc:DFX_LAB.processor[v.processor]||v.processor});
+    // У ppeNets файлов несколько: первый негодный — причина пропуска
+    for(const file of f==="ppeNets"?dkPpePaths(v):[v.file]){const why=file?await dacFileWhy(dev,file,v.processor):"";if(why)return{why}}
+  }
+  if(f==="stream"&&v!==undefined){const r=dacStream(src,dst,v);return r.ok?{v:r.v}:{why:r.why}}
+  return{v};
+}
 async function dacCopyPlan(){
   const s=dac;s.busy=true;dacRender(true);
   let src;
@@ -359,26 +378,14 @@ async function dacCopyPlan(){
   await dacPlanRun(s,[...s.picked],async n=>{
     await Promise.all([dacFull(n.id),vals.stream!==undefined&&dacCam(n)?cam(dacCam(n).id):null]);
     const u=await dacUnit(n.id),dev=await dacDevices(n),sk=[],patch={},next={...u.properties},fields=[];
-    const sch2=dacSchema(n),L=f=>dacLabel(sch2[f]||sch[f],f);
+    const sch2=dacSchema(n);
     for(const f of Object.keys(vals)){
       let v=vals[f];
       if(Object.keys(sch2).length&&!(f in sch2))continue;
-      // Поле чужого вида аналитики: сервер хранит его после смены вида, но запись отклоняет (notThisKind). Другие скрытые
-      // поля не пропускаем: чувствительность нейротрекера схема прячет, а окно показывает
-      if(dacOwnOnly(f)&&(sch[f]?.["x-hidden"]||sch2[f]?.["x-hidden"]))continue;
-      const why=m=>{sk.push(`${L(f)}: ${m}`)};
-      // decoder — род устройства (auto, cpu, gpu, npu), processor — id устройства сервера
-      if(f==="decoder"&&v!==undefined&&dev&&!dacKindOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:dacText(sch2[f]||sch[f],v)}));continue}
-      if(f==="processor"&&v!==undefined&&dev&&!dacDevOk(dev,v)){why(dacTpl("на сервере «{srv}» нет устройства «{dev}»",{srv:dev.name,dev:v}));continue}
-      if(f==="externalRecognizer"&&v){const own=srv(v)?.id||find(v)?.p?.id;if(own&&dev&&own!==dev.id){why(i18n("внешний распознаватель другого сервера"));continue}}
-      if((f==="neuralNet"||f==="neuralFilter"||f==="ppeNets")&&v){
-        if(v.processor&&dev&&!dacKindOk(dev,v.processor)){why(dacTpl("на сервере «{srv}» нет процессора «{proc}»",{srv:dev.name,proc:DFX_LAB.processor[v.processor]||v.processor}));continue}
-        // У ppeNets файлов несколько: первый негодный — причина пропуска
-        let w="";
-        for(const file of f==="ppeNets"?dkPpePaths(v):[v.file])if(file&&!w)w=await dacFileWhy(dev,file,v.processor);
-        if(w){why(w);continue}
-      }
-      if(f==="stream"&&v!==undefined){const r=dacStream(s.src,n,v);if(!r.ok){why(r.why);continue}v=r.v}
+      const r=await dacPass(f,v,{sch,sch2,src:dacCam(s.src),dst:dacCam(n),dev});
+      if(!r)continue;
+      if(r.why){sk.push(`${dacLabel(sch2[f]||sch[f],f)}: ${r.why}`);continue}
+      v=r.v;
       if(dacEq(u.properties[f],v)||(v===undefined&&u.properties[f]===undefined))continue;
       patch[f]=v===undefined?null:dacMerge(u.properties[f],v);next[f]=v;fields.push(f);
     }
@@ -386,35 +393,82 @@ async function dacCopyPlan(){
   });
 }
 function dacStreamName(n,v){const st=(dacCam(n)?.streams||[]).find(x=>x.id===v||x.uid===v);return st?.name||String(v)}
+// ── Копия детекторов камеры на другие камеры («Применить к другим…» камеры, js/queue.js) ──
+// Новый детектор получает вид источника и его настройки, кроме зон, размеров на кадре, поддетекторов и «Включён» (он включён). Что не подходит камере или
+// серверу получателя, пропускается по тем же правилам, что у переноса между детекторами (dacPass). Детектор того же вида
+// и имени у получателя не меняется. Ответ — строки черновика выборки (copyDets): что перейдёт и что получит каждая камера
+async function dacCamPlan(src,dets,cams,alive){
+  DAC_SRV.clear();
+  await Promise.all([src.id,...dets.map(d=>d.id)].map(hwFull));
+  const pairOf=p=>JSON.stringify([p.detectorKind??null,p.analyticsKind??null]);
+  const list=await Promise.all(dets.map(async d=>{
+    const n=find(d.id)?.n||d,p=(await dacUnit(d.id)).properties,sch=dacSchema(n);
+    const vals=dacSrcValues({properties:p},new Set(dacGroupsFor(n).map(g=>g[0]).filter(k=>DAC_ON.includes(k))));
+    const rows=Object.keys(vals).filter(f=>vals[f]!==undefined&&!(dacOwnOnly(f)&&sch[f]?.["x-hidden"])).flatMap(f=>dacRows(n,f,undefined,vals[f]));
+    return{n,p,sch,vals,name:locName(n),label:detKindText(n,src),builtin:!!p.builtin,set:rows.map(r=>`${r.label}: ${r.toT}`),per:{}};
+  }));
+  for(let i=0;i<cams.length&&alive();i+=DAC_STEP)await Promise.all(cams.slice(i,i+DAC_STEP).map(async c=>{
+    const at=srv(c.id);
+    try{
+      const[cam,own,dev]=await Promise.all([hwFull(c.id),API.get("/units",{parentId:c.id,implements:"vms.detector/1",limit:LIM.pageMax}),at?dacDevices(null,at):null]);
+      for(const x of list)x.per[c.id]=await dacCamOne(x,src,cam||c,own.items,dev,pairOf);
+    }catch(e){list.forEach(x=>{x.per[c.id]={refuse:problemText(e,c),skip:[]}})}
+  }));
+  return list.map(({name,label,builtin,set,per})=>({name,label,builtin,set,per}));
+}
+async function dacCamOne(x,src,cam,own,dev,pairOf){
+  const same=own.filter(u=>pairOf(u.properties||{})===pairOf(x.p)),skip=[];
+  if(same.some(u=>textOf(u.name)===x.name))return{skip,refuse:i18n("у камеры уже есть такой детектор. Его настройки меняет «Применить к другим…» в меню детектора")};
+  const create={type:"det",name:x.name,detectorKind:x.p.detectorKind};
+  if(x.p.analyticsKind!==undefined)create.analyticsKind=x.p.analyticsKind;
+  if(x.builtin){
+    if(modelOf(cam)!==modelOf(src))return{skip,refuse:`${i18n("встроенный детектор, другая модель")}: ${modelOf(cam)||"—"}`};
+    Object.assign(create,{builtin:true,template:x.p.template});
+  }
+  // Чем камера не подходит виду — та же причина, что в мастере «Добавить детекторы» (повтор вида разрешён)
+  const why=dcWhy(cam,x.builtin?"t:"+x.p.template:x.p.analyticsKind&&x.p.detectorKind==="other"?"a:"+x.p.analyticsKind:"s:"+(x.n.kind||DET_TYPES[0]),true,true);
+  if(why)return{skip,refuse:why};
+  for(const f of Object.keys(x.vals)){
+    if(x.vals[f]===undefined||(Object.keys(x.sch).length&&!(f in x.sch)))continue;
+    // Списки лиц и номеров — объекты домена
+    const r=f==="lists"&&nodeDomainId(cam)!==nodeDomainId(src)?{why:i18n("списки другого домена")}:await dacPass(f,x.vals[f],{sch:x.sch,sch2:x.sch,src,dst:cam,dev});
+    if(r?.why)skip.push(`${dacLabel(x.sch[f],f)}: ${r.why}`);
+    else if(r)create[f]=r.v;
+  }
+  return{create,skip,also:same.map(u=>textOf(u.name))};
+}
 
 // Реестр обработчиков: функции файла, которые зовут по имени-строкой. Пишет python3 tools/onreg.py --write
 onReg({dacAlso,dacApply,dacBack,dacCancel,dacFacet,dacFacetClear,dacFacetMore,dacGroup,dacMode,dacPick,dacPickAll,
   dacPlan,dacQ,dacRetry,dacRowDown,detCopyOpen,detResetOpen});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
 import {i18n,locName,lu,onEv,onReg,sel} from "./boot.js";
-import {API,can,hwVer,KINDS,LIM,nodeKind,unitAction} from "./data-kinds.js";
+import {API,can,hwVer,KINDS,LIM,nodeKind,textOf,unitAction} from "./data-kinds.js";
 import {detUnitSchema,hwAddRow,hwEnsure,hwFull,problemText} from "./schema-forms.js";
-import {detServerId} from "./system-model.js";
-import {cam,find,srv} from "./automation-server.js";
+import {detServerId,nodeDomainId} from "./system-model.js";
+import {cam,DET_TYPES,find,srv} from "./automation-server.js";
 import {escHtml,toast} from "./nav-toasts.js";
 import {treeIconHtml} from "./tree-rows.js";
 import {tctxItem} from "./tree-menu.js";
 import {found} from "./tree-slices.js";
 import {plural} from "./pager.js";
 import {tctxWhy} from "./devices.js";
+import {detKindText} from "./folders.js";
 import {detZoneText,DW_ARC_F,DW_CLS,dwChanged,dwCls,dwPwText,facetHit,scopeBlockHtml} from "./detectors.js";
 import {DFX_FACE,DFX_KIND_FIELDS,DFX_LAB,DFX_PROPS,dfxAk,dfxDirty,dfxLbl,dfxLeafs,dfxLpr,dfxObj,
   dfxText} from "./det-fields.js";
 import {dkOn,dkPpePaths,dkWants} from "./det-kinds.js";
+import {dcWhy} from "./detector-wizard.js";
 import {EVENT_RU} from "./server-props.js";
 import {blockedId} from "./shell.js";
 import {bulkScopeFlip,bulkScopeSnap,closeBulkModal,mkOp,modelOf,openBulkModal,serverNameOf} from "./bulk-ops.js";
 import {bq} from "./assistant.js";
 import {apiQueue,opKey} from "./queue.js";
 export {dac,DAC_CP,DAC_DIMS,DAC_FACE,DAC_GROUPS,DAC_MODES,DAC_NN,DAC_NUM,DAC_ON,DAC_ROWS,DAC_SHARED,DAC_SRV,DAC_STEP,
-  DAC_ZONE,dacAlso,dacAlsoHtml,dacApply,dacBack,dacCam,dacCancel,dacCandidates,dacCopyPlan,dacDevices,dacDevOk,
-  dacDiff,dacEq,dacFacet,dacFacetClear,dacFacetMore,dacFileWhy,dacFull,dacGroup,dacGroupsFor,dacKindOk,dacLabel,
-  dacLists,dacLoadItems,dacMerge,dacMode,dacModeHtml,dacOwnOnly,dacPaintScope,dacPick,dacPickAll,dacPickerHtml,
-  dacPickOk,dacPlan,dacPlanRun,dacPlanShow,dacProgHtml,dacQ,dacRender,dacRenderCopy,dacRenderReset,dacReset,
-  dacResetLoad,dacResetPlan,dacResetRows,dacRetry,dacRowDown,dacRows,dacSchema,dacSec,dacSize,dacSrcValues,dacStream,
-  dacStreamName,dacText,dacTpl,dacUnit,dacWhere,dacWhy,dacYn,dacZoneRow,detCopyOpen,detCtx,detResetOpen};
+  DAC_ZONE,dacAlso,dacAlsoHtml,dacApply,dacBack,dacCam,dacCamOne,dacCamPlan,dacCancel,dacCandidates,dacCopyPlan,
+  dacDevices,dacDevOk,dacDiff,dacEq,dacFacet,dacFacetClear,dacFacetMore,dacFileWhy,dacFull,dacGroup,dacGroupsFor,
+  dacKindOk,dacLabel,dacLists,dacLoadItems,dacMerge,dacMode,dacModeHtml,dacOwnOnly,dacPaintScope,dacPass,dacPick,
+  dacPickAll,dacPickerHtml,dacPickOk,dacPlan,dacPlanRun,dacPlanShow,dacProgHtml,dacQ,dacRender,dacRenderCopy,
+  dacRenderReset,dacReset,dacResetLoad,dacResetPlan,dacResetRows,dacRetry,dacRowDown,dacRows,dacSchema,dacSec,dacSize,
+  dacSrcValues,dacStream,dacStreamName,dacText,dacTpl,dacUnit,dacWhere,dacWhy,dacYn,dacZoneRow,detCopyOpen,detCtx,
+  detResetOpen};

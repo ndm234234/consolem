@@ -383,9 +383,10 @@ function dcClash(cam,key,own){
 }
 function dcClashTip(c){return i18n("Встроенный детектор «{name}» на этой камере не работает вместе с этим детектором. Выключите один из них на вкладке «Детекторы» камеры.").replace("{name}",c.builtin)}
 // Чем камера не подходит: null — подходит. again — повтор разрешён (по умолчанию его включил человек)
-function dcWhy(cam,key,again){return dcWhyAt(cam,key,again)?.t||null}
+// on — новый детектор включён: по умолчанию как в открытом мастере
+function dcWhy(cam,key,again,on){return dcWhyAt(cam,key,again,on)?.t||null}
 // Причина и детектор, который мешает: строка вида даёт открыть его (проход за человека, 2026-12-10)
-function dcWhyAt(cam,key,again=dcAgainOn()){
+function dcWhyAt(cam,key,again=dcAgainOn(),on=dc?.on!==false){
   const own=camDetectors(cam),sv=srv(cam.id),r=(t,det)=>({t,det:det||null});
   if(sv&&hasNoSignal(sv))return r(i18n("сервер без связи"));
   const tp=key.startsWith("t:")?key.slice(2):"",o=tp&&(cam.detectorOptions||[]).find(x=>x.template===tp);
@@ -406,7 +407,7 @@ function dcWhyAt(cam,key,again=dcAgainOn()){
     if(clash)return r(`${i18n("мешает")} «${locName(clash)}»`,clash);
   }
   // Выключенный при создании детектор сервер с серверным не сравнивает
-  const c=dc?.on===false?null:dcClash(cam,key,own);
+  const c=!on?null:dcClash(cam,key,own);
   // Сервер не пускает только включённые вместе: причина называет и действие (проход за человека, F387)
   return c?r(`${i18n("мешает")} «${c.who}» — ${i18n("выключите его")}`,c.det):null;
 }
