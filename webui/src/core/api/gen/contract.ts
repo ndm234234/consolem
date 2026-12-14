@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.83.0
+ * OpenAPI spec version: 0.84.0
  */
 import type {
   Access,
@@ -17,8 +17,11 @@ import type {
   ArchiveFetchRequest,
   ArchiveFetchResult,
   ArchivePass,
+  ArchivePassCompare,
   ArchivePassCreate,
   ArchivePassFrameLinks,
+  ArchivePassMiss,
+  ArchivePassMissCreate,
   ArchivePassVerdict,
   ArchivePassVerdictPut,
   ArchiveScan,
@@ -33,6 +36,7 @@ import type {
   BookmarkPage,
   Catalog,
   CatalogSyncRequest,
+  CompareArchivePassesParams,
   Creatable,
   CreateArchivePassFrameLinks200,
   CreateOperationParams,
@@ -88,6 +92,8 @@ import type {
   ListAccessUsersParams,
   ListArchivePassHits200,
   ListArchivePassHitsParams,
+  ListArchivePassMisses200,
+  ListArchivePassMissesParams,
   ListArchivePassVerdicts200,
   ListArchivePassVerdictsParams,
   ListArchivePasses200,
@@ -2271,7 +2277,7 @@ export const getAssistTurnUrl = () => {
 }
 
 /**
- * Ответ — поток text/event-stream: на сообщение строка data: (AssistEvent), без event: и без id:. Ход длится от десятков секунд до нескольких минут. Закрыть поток — отменить ход. Оборванный поток не продолжается: клиент повторяет запрос. Поток без завершающего сообщения — обрыв, UPSTREAM_UNAVAILABLE. «Применить» — групповая операция POST /operations шагами {uid, patch} плана с version плана в expectedVersions (объект изменился — 412 VERSION_MISMATCH, ничего не записано) или PATCH /units/{uid} с If-Match: version: так делает форма, план настройки идёт черновиком групповой карточки. Без него ничего не пишется. Что это за реплика — настройка объектов, правило автоматизации или вопрос о системе, — бэкенд решает сам по каждой реплике, поля типа в запросе и в событиях нет: в одном разговоре бывают и вопрос, и правка, и правило. Вопрос о системе — конечное событие answer, плана нет. Отбор («дай список», «покажи», «выведи», команда над объектами) — конечное событие found: отбирает бэкенд по объектам и описаниям видов, форма показывает отобранное в дереве; ничего не пишет и не выполняет. Объекты любых видов, в том числе незнакомых, — по их описанию: подписи (x-label, x-enum-labels), перечни, x-search, команды. План правил — поле rules, «Применить» — двери из описания AssistRuleEdit сессией человека. План выгрузки («выгрузи», «экспорт», «кадр с камеры») — поле export: форма открывает окно выгрузки с этим заказом и зовёт POST /exports/check, пароль и супервизора вводит человек, создаёт заказ POST /exports по кнопке; без createExport такого плана нет.
+ * Ответ — поток text/event-stream: на сообщение строка data: (AssistEvent), без event: и без id:. Ход длится от десятков секунд до нескольких минут. Закрыть поток — отменить ход. Оборванный поток не продолжается: клиент повторяет запрос. Поток без завершающего сообщения — обрыв, UPSTREAM_UNAVAILABLE. «Применить» — групповая операция POST /operations шагами {uid, patch} плана с version плана в expectedVersions (объект изменился — 412 VERSION_MISMATCH, ничего не записано) или PATCH /units/{uid} с If-Match: version: так делает форма, план настройки идёт черновиком групповой карточки. Без него ничего не пишется. Что это за реплика — настройка объектов, правило автоматизации или вопрос о системе, — бэкенд решает сам по каждой реплике, поля типа в запросе и в событиях нет: в одном разговоре бывают и вопрос, и правка, и правило. Вопрос о системе — конечное событие answer, плана нет. Отбор («дай список», «покажи», «выведи», команда над объектами) — конечное событие found: отбирает бэкенд по объектам и описаниям видов, форма показывает отобранное в дереве; ничего не пишет и не выполняет. Объекты любых видов, в том числе незнакомых, — по их описанию: подписи (x-label, x-enum-labels), перечни, x-search, команды. План правил — поле rules, «Применить» — двери из описания AssistRuleEdit сессией человека. План выгрузки («выгрузи», «экспорт», «кадр с камеры») — поле export: форма открывает окно выгрузки с этим заказом и зовёт POST /exports/check, пароль и супервизора вводит человек, создаёт заказ POST /exports по кнопке; без createExport такого плана нет. С 0.84.0 — passIds: проходки архива, по которым человек уточняет правило («Уточнить правило»): служба читает их сама.
  * @summary Ход разговора с ассистентом (SSE)
  */
 export const assistTurn = async (assistTurnRequest: NonReadonly<AssistTurnRequest>, options?: Parameters<typeof send>[1] & { retryDelay?: number; maxRetryDelay?: number; reconnect?: boolean }): Promise<AsyncIterable<AssistEvent>> => {
@@ -2786,7 +2792,7 @@ export const getCreateArchivePassUrl = () => {
 }
 
 /**
- * С 0.83.0. Проходка человека над проходкой детектора basedOn. Нужен edit на камеру. Нет такой проходки детектора — 422 VALIDATION_FAILED, field: basedOn. Разметка у неё уже есть — 422 VALIDATION_FAILED, field: basedOn, params.id — та разметка: два одновременных запроса не дают двух разметок. Проходки детектора создаёт скан
+ * С 0.83.0. Проходка человека над проходкой детектора basedOn. Нужен edit на камеру. Нет такой проходки детектора — 422 VALIDATION_FAILED, field: basedOn. Разметка у неё уже есть — 422 VALIDATION_FAILED, field: basedOn, params.id — та разметка: два одновременных запроса не дают двух разметок. Проходки детектора создаёт скан. С 0.84.0 — carryFrom: перенести отметки прежней разметки на совпавшие сработки (ArchivePassCreate.carryFrom)
  * @summary Начать разметку проходки детектора
  */
 export const createArchivePass = async (archivePassCreate: ArchivePassCreate, options?: Parameters<typeof send>[1]): Promise<ArchivePass> => {
@@ -2990,6 +2996,125 @@ export const createArchivePassFrameLinks = async (id: string,
   {
     ...options,
     ...jsonRequestOptions('POST', archivePassFrameLinks, options?.headers)
+  }
+);}
+
+
+
+export const getListArchivePassMissesUrl = (id: string,
+    params?: ListArchivePassMissesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/archive-passes/${encodeURIComponent(String(id))}/misses?${stringifiedParams}` : `/archive-passes/${encodeURIComponent(String(id))}/misses`
+}
+
+/**
+ * С 0.84.0. По времени. У проходки детектора — 422 VALIDATION_FAILED, field: id
+ * @summary Пропуски детектора в разметке
+ */
+export const listArchivePassMisses = async (id: string,
+    params?: ListArchivePassMissesParams, options?: Parameters<typeof send>[1]): Promise<ListArchivePassMisses200> => {
+
+  return send<ListArchivePassMisses200>(getListArchivePassMissesUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCreateArchivePassMissUrl = (id: string,) => {
+
+
+
+
+  return `/archive-passes/${encodeURIComponent(String(id))}/misses`
+}
+
+/**
+ * С 0.84.0. Нужен edit на камеру. Проходка не разметка — 422 VALIDATION_FAILED, field: id. at вне просмотренных кусков (covered) — 422, field: at: там детектор не смотрел, пропуска нет. to раньше at — 422, field: to
+ * @summary Отметить «здесь детектор пропустил»
+ */
+export const createArchivePassMiss = async (id: string,
+    archivePassMissCreate: ArchivePassMissCreate, options?: Parameters<typeof send>[1]): Promise<ArchivePassMiss> => {
+
+  return send<ArchivePassMiss>(getCreateArchivePassMissUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', archivePassMissCreate, options?.headers)
+  }
+);}
+
+
+
+export const getDeleteArchivePassMissUrl = (id: string,
+    missId: string,) => {
+
+
+
+
+  return `/archive-passes/${encodeURIComponent(String(id))}/misses/${encodeURIComponent(String(missId))}`
+}
+
+/**
+ * С 0.84.0. Нужен edit на камеру. Нет такого — 404
+ * @summary Снять пропуск
+ */
+export const deleteArchivePassMiss = async (id: string,
+    missId: string, options?: Parameters<typeof send>[1]): Promise<void> => {
+
+  return send<void>(getDeleteArchivePassMissUrl(id,missId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getCompareArchivePassesUrl = (id: string,
+    params: CompareArchivePassesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/archive-passes/${encodeURIComponent(String(id))}/compare?${stringifiedParams}` : `/archive-passes/${encodeURIComponent(String(id))}/compare`
+}
+
+/**
+ * С 0.84.0. Что нашли оба прогона, что только этот, что только with — на общих просмотренных кусках. Правило совпадения (0.84.0): сработки двух проходок одной камеры — одна сработка, если моменты at отличаются не больше чем на 2 с и, когда рамки есть у обеих, у объектов с одной меткой label перекрытие рамок IoU не меньше 0,5. Пары — один к одному, первыми ближайшие по времени. Сравниваются только зачтённые сработки (counted: true) внутри общих просмотренных кусков. Отметки разметок обеих проходок — в строках (verdict, withVerdict): видно, какие ложные новый прогон убрал. Не проходка детектора, другая камера или та же проходка — 422 VALIDATION_FAILED, field: with (у самой проходки — field: id). Идущий прогон сравнивается по тому, что уже просмотрено
+ * @summary Сравнить две проходки детектора
+ */
+export const compareArchivePasses = async (id: string,
+    params: CompareArchivePassesParams, options?: Parameters<typeof send>[1]): Promise<ArchivePassCompare> => {
+
+  return send<ArchivePassCompare>(getCompareArchivePassesUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

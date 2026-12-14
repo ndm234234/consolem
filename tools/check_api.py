@@ -342,6 +342,7 @@ BRIDGE_CLOSED = {
     "continueArchiveScan": _STORAGE, "listArchivePasses": _STORAGE, "createArchivePass": _STORAGE, "getArchivePass": _STORAGE,
     "deleteArchivePass": _STORAGE, "listArchivePassHits": _STORAGE, "listArchivePassVerdicts": _STORAGE, "putArchivePassVerdict": _STORAGE,
     "deleteArchivePassVerdict": _STORAGE, "createArchivePassFrameLinks": _STORAGE,
+    "listArchivePassMisses": _STORAGE, "createArchivePassMiss": _STORAGE, "deleteArchivePassMiss": _STORAGE, "compareArchivePasses": _STORAGE,
     "stream": "поток — вместо него сообщение subscribe", "putStreamWatch": "поток — вместо него сообщение subscribe",
     "assistTurn": "ассистент — служебное",
     "testReset": _TEST, "testClock": _TEST, "testEvent": _TEST, "testStreamElsewhere": _TEST, "testPutKind": _TEST,
@@ -1186,7 +1187,7 @@ def check_server(rep, spec):
 
 # Перечни таблицы контракта: у каждого limit и cursor, ответ {items, nextCursor?, total?} — и так же ведёт себя сервер.
 # Перечни объектов — /units, предметные API — по uid
-PAGED = ["/units", "/journal", "/operations", "/rules/{ruleId}/fires", "/archive-watches", "/archive-scans", "/archive-passes", "/archive-passes/{id}/hits", "/archive-passes/{id}/verdicts",
+PAGED = ["/units", "/journal", "/operations", "/rules/{ruleId}/fires", "/archive-watches", "/archive-scans", "/archive-passes", "/archive-passes/{id}/hits", "/archive-passes/{id}/verdicts", "/archive-passes/{id}/misses", "/archive-passes/{id}/compare",
          "/access/users", "/access/groups", "/access/history", "/access/cell-history", "/access/roles/{roleId}/objects", "/tree/children", "/units/{uid}/discovery",
          "/units/{uid}/timeline", "/units/{uid}/holds", "/units/{uid}/bookmarks", "/units/{uid}/entries"]
 

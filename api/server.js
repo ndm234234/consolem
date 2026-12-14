@@ -665,6 +665,7 @@
       db.archivePasses = db.archivePasses || [];
       db.passHits = db.passHits || {};
       db.passVerdicts = db.passVerdicts || {};
+      db.passMisses = db.passMisses || {};
       db.accessKeys = db.accessKeys || [];
       db.stand = db.stand || {};
       // Склад — из units набора; старые разделы, если набор их принёс (fixturePatch тестов старых путей), заменяют объекты
@@ -1542,6 +1543,7 @@
       db.archivePasses = db.archivePasses.filter((y) => y !== ps);
       delete db.passHits[ps.id];
       delete db.passVerdicts[ps.id];
+      delete db.passMisses[ps.id];
       db.archiveScans.forEach((x) => { if (x.passId === ps.id) { x.passId = null; bump(x); } });
       send("entity.deleted", { kind: "archivePass", entityId: ps.id });
     }
@@ -1601,11 +1603,16 @@
     function recount(ps) {
       const by = new Map(passHitsOf(ps).map((h) => [h.id, h]));
       const c = { yes: 0, no: 0, skip: 0, rejectedYes: 0, rejectedNo: 0 };
+      const misses = db.passMisses[ps.id] || [];
+      let carried = misses.filter((m) => m.carried).length;
       Object.values(db.passVerdicts[ps.id] || {}).forEach((v) => {
         const h = by.get(v.hitId);
+        if (v.carried) carried++;
         if (h && !h.counted) { if (v.verdict === "yes") c.rejectedYes++; else if (v.verdict === "no") c.rejectedNo++; }
         else c[v.verdict]++;
       });
+      c.missed = misses.length;
+      if (ps.carryFrom) c.carried = carried;
       ps.counts = c;
     }
     // Постоянная выборка: порядок по хешу id проходки и сработки, затем по времени
@@ -1614,6 +1621,64 @@
     // Сработки (0.83.0): зачтённая — одна на 10 минут, в середине куска; у recordRejected ещё отклонённая VLM на каждом третьем
     // куске, через 2 минуты после зачтённой. maxEvents — стоп на N-й зачтённой, covered — до неё. Продолжение — с конца covered
     const PASS_HITS_MAX = 5000;
+    // Сравнение проходок (0.84.0): одна сработка — |Δat| ≤ 2 с и, если рамки есть у обеих, IoU ≥ 0,5 у объектов с одной меткой
+    const MATCH_MS = 2000, MATCH_IOU = 0.5;
+    function iouOf(a, b) {
+      const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+      if (w <= 0 || h <= 0) return 0;
+      const i = w * h, u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i;
+      return u > 0 ? i / u : 0;
+    }
+    // Лучшее перекрытие: null — рамок нет у одной из сторон (совпадение по времени), 0 — рамки есть, но меток общих нет
+    function boxesIou(a, b) {
+      const oa = (a || []).filter((o) => o.bbox), ob = (b || []).filter((o) => o.bbox);
+      if (!oa.length || !ob.length) return null;
+      let best = 0;
+      // Метки нет у одной стороны (пропуск без label) — рамка сравнивается с любой
+      oa.forEach((x) => ob.forEach((y) => { if (!x.label || !y.label || x.label === y.label) best = Math.max(best, iouOf(x.bbox, y.bbox)); }));
+      return best;
+    }
+    const spans = (cov) => cov.map((c) => [Date.parse(c[0]), Date.parse(c[1])]);
+    const inSpans = (sp, t) => sp.some((c) => t >= c[0] && t <= c[1]);
+    function spansCross(a, b) {
+      const out = [];
+      a.forEach((x) => b.forEach((y) => { const f = Math.max(x[0], y[0]), e = Math.min(x[1], y[1]); if (f < e) out.push([f, e]); }));
+      return out.sort((x, y) => x[0] - y[0]);
+    }
+    // Пары один к одному, первыми ближайшие по времени; a, b — [{at: ms, objects, ref}]
+    function matchPairs(a, b) {
+      const cand = [];
+      a.forEach((x, i) => b.forEach((y, j) => {
+        const dt = y.at - x.at;
+        if (Math.abs(dt) > MATCH_MS) return;
+        const iou = boxesIou(x.objects, y.objects);
+        if (iou !== null && iou < MATCH_IOU) return;
+        cand.push({ i, j, dt, iou });
+      }));
+      cand.sort((p, q) => Math.abs(p.dt) - Math.abs(q.dt) || p.i - q.i || p.j - q.j);
+      const ua = new Set(), ub = new Set(), pairs = [];
+      cand.forEach((c) => { if (!ua.has(c.i) && !ub.has(c.j)) { ua.add(c.i); ub.add(c.j); pairs.push(c); } });
+      return pairs;
+    }
+    const hitPoints = (ps, sp) => passHitsOf(ps).filter((h) => h.counted && inSpans(sp, Date.parse(h.at))).map((h) => ({ at: Date.parse(h.at), objects: h.objects, h }));
+    // Перенос разметки (0.84.0): отметки — на совпавшие сработки; пропуск, который новый прогон нашёл, — отметка «да»
+    function carryMarks(from, ps, base) {
+      const sp = spans(base.covered);
+      const oldBy = new Map(passHitsOf(from).map((h) => [h.id, h]));
+      const olds = Object.values(db.passVerdicts[from.id] || {}).filter((v) => v.counted && oldBy.has(v.hitId))
+        .map((v) => ({ at: Date.parse(v.at), objects: oldBy.get(v.hitId).objects, v }));
+      const news = hitPoints(base, sp);
+      const marks = db.passVerdicts[ps.id];
+      const keep = (v, h) => { marks[h.id] = Object.assign({ hitId: h.id, at: h.at, counted: true, verdict: v.verdict }, v.note !== undefined ? { note: v.note } : {}, { by: v.by, markedAt: v.markedAt, carried: true }); };
+      matchPairs(olds, news).forEach((c) => keep(olds[c.i].v, news[c.j].h));
+      const free = news.filter((n) => !marks[n.h.id]);
+      const misses = (db.passMisses[from.id] || []).filter((m) => inSpans(sp, Date.parse(m.at)));
+      const found = new Set();
+      matchPairs(misses.map((m) => ({ at: Date.parse(m.at), objects: m.bbox ? [{ label: m.label, bbox: m.bbox }] : [] })), free)
+        .forEach((c) => { const m = misses[c.i]; found.add(m.id); keep({ verdict: "yes", note: m.note, by: m.by, markedAt: m.markedAt }, free[c.j].h); });
+      db.passMisses[ps.id] = misses.filter((m) => !found.has(m.id)).map((m) => Object.assign(clone(m), { carried: true }));
+    }
+    const humanOf = (ps) => db.archivePasses.find((x) => x.source === "human" && x.basedOn === ps.id) || null;
     function finishScan(x) {
       const from = Date.parse(x.from), to = Date.parse(x.to);
       const asked = (to - from) / 1000;
@@ -1627,10 +1692,12 @@
       let counted = prevHits, rejected = prevRejected, recorded = hits.filter((h) => !h.counted).length, end = to, stop = null;
       const cap = x.maxEvents > 0 ? x.maxEvents : 0, rejCap = cap || 500;
       const event = (x.alarms || [])[0] || "motion";
+      const conf = Number((x.settings || {}).confidence) || 0;
       if (!off) {
         for (let i = Math.floor((start - from) / 600000); from + i * 600000 + 300000 < to && hits.length < PASS_HITS_MAX; i++) {
           const at = from + i * 600000 + 300000;
-          if (at > start) {
+          // Порог settings.confidence (0.84.0): сработки с уверенностью ниже порога детектор не находит
+          if (at > start && !(conf && (6 + (i % 4)) * 10 < conf)) {
             counted++;
             const n = hits.length + 1;
             hits.push(Object.assign({ id: `h${String(n).padStart(5, "0")}`, at: iso(at), event, counted: true,
@@ -6385,6 +6452,9 @@
           if (!base || base.source !== "scan") return fieldBad("basedOn", "Нет такой проходки детектора");
           const was = db.archivePasses.find((ps) => ps.source === "human" && ps.basedOn === base.id);
           if (was) return problem(422, "VALIDATION_FAILED", "Разметка этой проходки уже есть", { field: "basedOn", params: { id: was.id } });
+          const from = body.carryFrom === undefined ? null : passById(body.carryFrom);
+          if (body.carryFrom !== undefined && (!from || from.source !== "human" || from.deviceId !== base.deviceId || from.basedOn === base.id))
+            return fieldBad("carryFrom", "Перенести можно разметку другой проходки этой камеры");
           const ps = {
             id: uuid("archivePass"), deviceId: base.deviceId, archiveId: base.archiveId, source: "human", basedOn: base.id,
             from: base.from, to: base.to, covered: clone(base.covered), coveredSec: base.coveredSec, state: "done",
@@ -6394,6 +6464,12 @@
           if (base.detectorUid) ps.detectorUid = base.detectorUid;
           db.archivePasses.push(ps);
           db.passVerdicts[ps.id] = {};
+          db.passMisses[ps.id] = [];
+          if (from) {
+            ps.carryFrom = from.id;
+            carryMarks(from, ps, base);
+            recount(ps);
+          }
           send("entity.created", { kind: "archivePass", entityId: ps.id, version: ps.version });
           return one(clone(ps), 201);
         },
@@ -6487,6 +6563,78 @@
           return { status: 200, headers: { "Cache-Control": "no-store" }, body: { items } };
         },
       ],
+      // Пропуски детектора (0.84.0): отметки разметки вне сработок, только в просмотренных кусках
+      ["GET", "/archive-passes/{id}/misses", (p, q) => {
+        const ps = passById(p.id);
+        if (!ps) return notFound("Проходка");
+        if (ps.source !== "human") return fieldBad("id", "Пропуски — у разметки");
+        return pageList(q, "archive-pass-misses/" + ps.id, db.passMisses[ps.id] || [], (m) => m.at + "/" + m.id, clone);
+      }],
+      [
+        "POST",
+        "/archive-passes/{id}/misses",
+        (p, q, body) => {
+          const ps = passById(p.id);
+          if (!ps) return notFound("Проходка");
+          if (ps.source !== "human") return fieldBad("id", "Пропуски — у разметки");
+          const at = Date.parse(body.at);
+          if (!inSpans(spans(ps.covered), at)) return fieldBad("at", "Детектор здесь не смотрел: пропуска нет");
+          if (body.to !== undefined && !(Date.parse(body.to) >= at)) return fieldBad("to", "Конец раньше начала");
+          const all = db.passMisses[ps.id] || (db.passMisses[ps.id] = []);
+          db.passMissSeq = (db.passMissSeq || 0) + 1;
+          const m = Object.assign({ id: `m${String(db.passMissSeq).padStart(5, "0")}`, at: iso(at) },
+            ...["to", "label", "bbox", "note"].filter((k) => body[k] !== undefined).map((k) => ({ [k]: k === "to" ? iso(Date.parse(body.to)) : clone(body[k]) })),
+            { by: myLogin() || J_SYSTEM, markedAt: iso(now()) });
+          all.push(m);
+          all.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+          recount(ps);
+          bump(ps);
+          send("entity.changed", { kind: "archivePass", entityId: ps.id, version: ps.version });
+          send("entity.changed", { kind: "archivePassMiss", entityId: ps.id, payload: { missId: m.id, removed: false } });
+          return { status: 201, body: clone(m) };
+        },
+      ],
+      [
+        "DELETE",
+        "/archive-passes/{id}/misses/{missId}",
+        (p) => {
+          const ps = passById(p.id);
+          const all = ps && db.passMisses[ps.id];
+          if (!all || !all.some((m) => m.id === p.missId)) return notFound("Пропуск");
+          db.passMisses[ps.id] = all.filter((m) => m.id !== p.missId);
+          recount(ps);
+          bump(ps);
+          send("entity.changed", { kind: "archivePass", entityId: ps.id, version: ps.version });
+          send("entity.changed", { kind: "archivePassMiss", entityId: ps.id, payload: { missId: p.missId, removed: true } });
+          return { status: 204, body: null };
+        },
+      ],
+      // Сравнение двух проходок детектора (0.84.0): на общих просмотренных кусках, правило — matchPairs
+      ["GET", "/archive-passes/{id}/compare", (p, q) => {
+        const a = passById(p.id);
+        if (!a) return notFound("Проходка");
+        if (a.source !== "scan") return fieldBad("id", "Сравниваются проходки детектора");
+        const b = passById(q.with);
+        if (!b || b.source !== "scan" || b.deviceId !== a.deviceId || b.id === a.id) return fieldBad("with", "Нужна другая проходка детектора этой камеры");
+        const common = spansCross(spans(a.covered), spans(b.covered));
+        const ha = hitPoints(a, common), hb = hitPoints(b, common);
+        const va = (humanOf(a) && db.passVerdicts[humanOf(a).id]) || {}, vb = (humanOf(b) && db.passVerdicts[humanOf(b).id]) || {};
+        const pairs = matchPairs(ha, hb);
+        const ua = new Set(pairs.map((c) => c.i)), ub = new Set(pairs.map((c) => c.j));
+        const row = (kind, x, y, c) => Object.assign({ kind, at: (x || y).h.at }, x ? { hitId: x.h.id } : {}, y ? { withHitId: y.h.id } : {},
+          c ? { dtSec: c.dt / 1000 } : {}, c && c.iou !== null ? { iou: Math.round(c.iou * 1000) / 1000 } : {},
+          x && va[x.h.id] ? { verdict: va[x.h.id].verdict } : {}, y && vb[y.h.id] ? { withVerdict: vb[y.h.id].verdict } : {});
+        const rows = pairs.map((c) => row("both", ha[c.i], hb[c.j], c))
+          .concat(ha.filter((x, i) => !ua.has(i)).map((x) => row("here", x, null, null)))
+          .concat(hb.filter((y, j) => !ub.has(j)).map((y) => row("there", null, y, null)));
+        const counts = { both: pairs.length, here: ha.length - pairs.length, there: hb.length - pairs.length,
+          hereNo: rows.filter((r) => r.kind === "here" && r.verdict === "no").length, thereNo: rows.filter((r) => r.kind === "there" && r.withVerdict === "no").length };
+        const commonIso = common.map((c) => [iso(c[0]), iso(c[1])]);
+        const commonSec = common.reduce((s, c) => s + (c[1] - c[0]) / 1000, 0);
+        const shown = rows.filter((r) => !q.kind || r.kind === q.kind);
+        return pageList(q, "archive-pass-compare/" + a.id, shown, (r) => r.at + "/" + (r.hitId || "") + "/" + (r.withHitId || ""), (r) => r,
+          { id: a.id, with: b.id, common: commonIso, commonSec, counts });
+      }],
       // Ключи доступа к потоку (0.53.0, x-layer video): своих прав у ключа нет — камеры пользователя. Шлюза потоков у встроенного
       // сервера нет: lastUsedAt — из набора, сеансов нет. Отозванный ключ уходит из списка; ключи удалённого пользователя — тоже
       ["GET", "/access/keys", (p, q) => {
@@ -6537,7 +6685,8 @@
       // клиент отдаёт их по одному, петля пишет строками data:
       ["POST", "/files", (p, q, body, headers) => fileUpload(q, body, headers)],
       ["GET", "/files/{fileId}/link", (p) => fileLink(p.fileId)],
-      ["POST", "/assist/turns", (p, q, body) => fileIdsProblem(body.fileIds) || { status: 200, body: assistStub(body), headers: { "Content-Type": "text/event-stream" } }],
+      ["POST", "/assist/turns", (p, q, body) => fileIdsProblem(body.fileIds) || passIdsProblem(body.passIds)
+        || { status: 200, body: body.passIds && body.passIds.length ? assistPassesStub(body) : assistStub(body), headers: { "Content-Type": "text/event-stream" } }],
       // Поток встроенного сервера — subscribe(); по HTTP его отдаёт петля (tests/loopback-sw.js) или бэкенд
       ["PUT", "/stream/{clientId}/watch", (p, q, body) => {
         const c = clients.get(p.clientId);
@@ -7352,6 +7501,25 @@
     // Что меняется: слова профиля (ASSIST_PHRASES), «включи/выключи» — свойство с подписью «Включено», «смени <поле> на
     // <значение>» — свойство по x-label. Кого: виды по подписи и имена объектов. Каждый шаг сверен со схемой вида, как PATCH:
     // не подходит — отказ с указателем. Частичных планов нет
+    // Проходки в ходе ассистента (0.84.0, П-К7): служба читает их сама. Заглушка отвечает сводкой: что нашёл прогон, что отметил человек
+    const PASSES_PER_TURN = 10;
+    function passIdsProblem(ids) {
+      if (ids === undefined) return null;
+      if (ids.length > PASSES_PER_TURN) return problem(422, "VALIDATION_FAILED", `Проходок в ходе больше ${PASSES_PER_TURN}`, { field: "passIds", params: { limit: PASSES_PER_TURN } });
+      const miss = ids.find((id) => !passById(id));
+      return miss === undefined ? null : problem(422, "VALIDATION_FAILED", "Нет такой проходки", { field: "passIds", params: { id: miss } });
+    }
+    function assistPassesStub(body) {
+      const at = iso(now()), said = `${(body.context || "").replace(/^stub:/, "")} ${body.text}`.trim();
+      const lines = body.passIds.map((id) => {
+        const ps = passById(id), c = ps.counts || {}, hours = Math.round((ps.coveredSec / 3600) * 10) / 10;
+        if (ps.source === "scan") return `Прогон ${ps.name || ps.id}: ${c.hits || 0} сработок за ${hours} ч просмотра.`;
+        const base = passById(ps.basedOn), judged = (c.yes || 0) + (c.no || 0);
+        const perDay = base && judged && base.coveredSec ? Math.round(((c.no || 0) / judged) * (base.counts.hits || 0) / base.coveredSec * 86400) : null;
+        return `Разметка ${ps.name || ps.id}: да ${c.yes || 0}, нет ${c.no || 0}, пропущено детектором ${c.missed || 0}` + (perDay === null ? "." : `; ложных в сутки около ${perDay}.`);
+      });
+      return [{ type: "progress", at, text: "читаю проходки" }, { type: "answer", at, text: lines.join(" "), context: `stub:${said}` }];
+    }
     function assistStub(body) {
       const said = `${(body.context || "").replace(/^stub:/, "")} ${body.text}`.trim();
       const learn = assistLearnStub(said, `stub:${said}`, iso(now()));

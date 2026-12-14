@@ -93,6 +93,7 @@
 | 0.81.0 | `unavailable` у `GET /journal` и заголовок `X-Unavailable` у выгрузки: не все серверы домена отдали историю (запрос ngp 172612Z). Только добавление | механизм | ответы `listJournal`, `exportJournal`; `testPartial`; `tests/api-journal.js` |
 | 0.82.0 | `gaps` в `EdgeReplicationStatus` необязателен; отказ `stopDiscovery` `409 BUSY` с `reason: otherClient`; пустой `candidates` в ответе `startDiscovery` описан (запрос владельца 105200Z). Профили 1.5 и 1.2. | `vms.edge/1`; `vms.discovery/1` | `EdgeReplicationStatus`, `stopDiscovery`, `startDiscovery` |
 | 0.83.0 | Проходки архива (шаг 1): быстрый скан (`localOnly`, `maxEvents`, `recordRejected`, `settings`, `detectorUid`, `stopReason`, `rejected`), продолжение скана, проходки детектора и человека, сработки, отметки, выборка, стоп-кадры пачкой; снять свой скан может автор (запросы w2c 165526Z и владельца 180324Z). | `video` | `ArchiveScan*`, `ArchivePass*`, `/archive-scans/{id}/continue`, `/archive-passes…` |
+| 0.84.0 | Проходки архива (шаг 2): пропуски детектора, сравнение двух прогонов по правилу ±2 с и IoU от 0,5, перенос разметки `carryFrom`, `passIds` в ходе ассистента (П-К7, запрос w2c 165526Z). | `video` | `ArchivePassMiss*`, `ArchivePassMatch`, `ArchivePassCompare`, `ArchivePassCreate.carryFrom`, `AssistTurnRequest.passIds`, `/archive-passes/{id}/misses…`, `/archive-passes/{id}/compare` |
 
 ## Как дополнять
 

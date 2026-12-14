@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.83.0
+ * OpenAPI spec version: 0.84.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -4549,6 +4549,8 @@ export interface AssistTurnRequest {
   world?: AssistWorld;
   /** Файлы хода: id из POST /files. Не больше reference.limits.filesPerTurnMax, иначе 422 VALIDATION_FAILED, field: fileIds. id неизвестен или файл загрузил другой человек — 422, field: fileIds. Срок файла вышел — 410 FILE_EXPIRED, field: fileIds. Файл не входит в context: клиент присылает fileIds в каждом ходе, где файл нужен */
   fileIds?: string[];
+  /** С 0.84.0. Проходки архива, о которых ход (П-К7): служба сама читает их сработки, отметки, пропуски и снимок настроек, клиент их не пересказывает. Не больше 10, иначе 422 VALIDATION_FAILED, field: passIds; нет такой проходки — 422, field: passIds, params.id. Как fileIds — в каждом ходе, где нужны */
+  passIds?: string[];
 }
 
 export interface AssistChange {
@@ -5462,7 +5464,7 @@ export const ArchivePassStopReason = {
 } as const;
 
 /**
- * Счётчики. У проходки детектора — hits и rejected, растут во время прогона. У проходки человека — отметки: yes, no, skip только по зачтённым сработкам (counted: true), отметки отклонённых VLM — rejectedYes, rejectedNo. Прогноз ложных в сутки: p = no / (yes + no), ложных в сутки = p × hits / coveredSec × 86400 (hits и coveredSec — проходки детектора)
+ * Счётчики. У проходки детектора — hits и rejected, растут во время прогона. У проходки человека — отметки: yes, no, skip только по зачтённым сработкам (counted: true), отметки отклонённых VLM — rejectedYes, rejectedNo. Прогноз ложных в сутки: p = no / (yes + no), ложных в сутки = p × hits / coveredSec × 86400 (hits и coveredSec — проходки детектора). С 0.84.0 у разметки ещё missed и carried; пропусков на 1 ч просмотра: missed / coveredSec × 3600
  */
 export type ArchivePassCounts = {
   /**
@@ -5488,10 +5490,20 @@ export type ArchivePassCounts = {
   rejectedYes?: number;
   /** @minimum 0 */
   rejectedNo?: number;
+  /**
+     * С 0.84.0. Разметка: отметки «здесь детектор пропустил» (/misses)
+     * @minimum 0
+     */
+  missed?: number;
+  /**
+     * С 0.84.0. Разметка: сколько отметок и пропусков перенесено из carryFrom
+     * @minimum 0
+     */
+  carried?: number;
 };
 
 /**
- * С 0.83.0. Проходка — дорожка отметок над записью одной камеры: что и над каким отрезком просмотрено и что найдено. Проходка детектора (source: scan) — сработки скана; её создаёт скан, она остаётся, когда скан убрали. Проходка человека (source: human) — вердикты «да / нет / пропустить» на сработки одной проходки детектора (basedOn); у проходки детектора она одна, общая, у вердикта — автор. Создана, изменена, удалена — entity.created, entity.changed, entity.deleted с kind: archivePass; изменился вердикт — entity.changed с kind: archivePassVerdict, entityId — проходка человека, payload {hitId, verdict} (verdict null — снят)
+ * С 0.83.0. Проходка — дорожка отметок над записью одной камеры: что и над каким отрезком просмотрено и что найдено. Проходка детектора (source: scan) — сработки скана; её создаёт скан, она остаётся, когда скан убрали. Проходка человека (source: human) — вердикты «да / нет / пропустить» на сработки одной проходки детектора (basedOn); у проходки детектора она одна, общая, у вердикта — автор. Создана, изменена, удалена — entity.created, entity.changed, entity.deleted с kind: archivePass; изменился вердикт — entity.changed с kind: archivePassVerdict, entityId — проходка человека, payload {hitId, verdict} (verdict null — снят). С 0.84.0: пропуск добавлен или снят — entity.changed с kind: archivePassMiss, entityId — разметка, payload {missId, removed} (removed: true — снят)
  */
 export interface ArchivePass {
   id: string;
@@ -5508,6 +5520,8 @@ export interface ArchivePass {
   basedOn?: string;
   /** Проходка детектора: с чем шёл прогон — снимок на старте. Через неделю видно, что именно прогоняли, хотя детектор уже правили */
   detector?: ArchivePassDetector;
+  /** С 0.84.0. Разметка: из какой разметки перенесены отметки (ArchivePassCreate.carryFrom) */
+  carryFrom?: string;
   name?: string;
   from: string;
   to: string;
@@ -5531,7 +5545,7 @@ export interface ArchivePass {
   partial?: string[];
   /** failed: почему не вышло */
   why?: string;
-  /** Счётчики. У проходки детектора — hits и rejected, растут во время прогона. У проходки человека — отметки: yes, no, skip только по зачтённым сработкам (counted: true), отметки отклонённых VLM — rejectedYes, rejectedNo. Прогноз ложных в сутки: p = no / (yes + no), ложных в сутки = p × hits / coveredSec × 86400 (hits и coveredSec — проходки детектора) */
+  /** Счётчики. У проходки детектора — hits и rejected, растут во время прогона. У проходки человека — отметки: yes, no, skip только по зачтённым сработкам (counted: true), отметки отклонённых VLM — rejectedYes, rejectedNo. Прогноз ложных в сутки: p = no / (yes + no), ложных в сутки = p × hits / coveredSec × 86400 (hits и coveredSec — проходки детектора). С 0.84.0 у разметки ещё missed и carried; пропусков на 1 ч просмотра: missed / coveredSec × 3600 */
   counts: ArchivePassCounts;
   /** Логин автора. Снять проходку может автор с edit на камеру, чужую — admin */
   createdBy: string;
@@ -5550,6 +5564,8 @@ export interface ArchivePassCreate {
   /** Проходка детектора (source: scan) */
   basedOn: string;
   name?: string;
+  /** С 0.84.0. Разметка (source: human) другой проходки детектора той же камеры: перенести её отметки. Отметка переносится на сработку basedOn, которая совпала с размеченной (правило — ArchivePassCompare), с прежними verdict, note, by и markedAt и carried: true. Пропуск переносится, если он в просмотренных кусках basedOn; новая сработка, совпавшая с пропуском (|Δat| ≤ 2 с, рамки — как у сработок), получает отметку «да» с carried: true, а пропуск не переносится — детектор его теперь находит. Остальные сработки остаются без отметки: их и размечают. Не разметка или другая камера — 422 VALIDATION_FAILED, field: carryFrom */
+  carryFrom?: string;
 }
 
 export type ArchivePassHitObjectsItem = {
@@ -5607,7 +5623,7 @@ export interface ArchivePassHit {
 }
 
 /**
- * Отметка «здесь детектор пропустил» (missed) — позже, шагом 2
+ * Отметка «здесь детектор пропустил» — не вердикт сработки, а свой список: /archive-passes/{id}/misses (0.84.0)
  */
 export type ArchivePassVerdictVerdict = typeof ArchivePassVerdictVerdict[keyof typeof ArchivePassVerdictVerdict];
 
@@ -5628,12 +5644,14 @@ export interface ArchivePassVerdict {
   at: string;
   /** Как у сработки: false — отметка отклонённой VLM */
   counted: boolean;
-  /** Отметка «здесь детектор пропустил» (missed) — позже, шагом 2 */
+  /** Отметка «здесь детектор пропустил» — не вердикт сработки, а свой список: /archive-passes/{id}/misses (0.84.0) */
   verdict: ArchivePassVerdictVerdict;
   note?: string;
   /** Логин того, кто поставил */
   by: string;
   markedAt: string;
+  /** С 0.84.0. Отметка перенесена из разметки carryFrom: by и markedAt — того, кто ставил её там. Новая отметка на ту же сработку снимает признак */
+  carried?: boolean;
 }
 
 export type ArchivePassVerdictPutVerdict = typeof ArchivePassVerdictPutVerdict[keyof typeof ArchivePassVerdictPutVerdict];
@@ -5678,6 +5696,145 @@ export interface ArchivePassFrameLink {
   expiresAt?: string;
   /** Кадра нет: запись на этот момент уже затёрта или её не было. Экран рисует плитку «Нет записи» */
   code?: ArchivePassFrameLinkCode;
+}
+
+/**
+ * С 0.84.0. Отметка человека «здесь детектор пропустил»: событие было, сработки нет. Только в просмотренных кусках (covered) проходки
+ */
+export interface ArchivePassMiss {
+  id: string;
+  /** Когда началось пропущенное событие */
+  at: string;
+  /** Когда кончилось. Нет — мгновенное */
+  to?: string;
+  /** Что пропущено: метка объекта, как objects[].label сработки */
+  label?: string;
+  /**
+     * Ровно 4 числа: [x1, y1, x2, y2] в долях кадра, как bbox сработки
+     * @minItems 4
+     * @items.minimum 0
+     * @items.maximum 1
+     */
+  bbox?: number[];
+  note?: string;
+  /** Логин того, кто отметил */
+  by: string;
+  markedAt: string;
+  /** Перенесена из разметки carryFrom, by и markedAt — прежние */
+  carried?: boolean;
+}
+
+export interface ArchivePassMissCreate {
+  at: string;
+  to?: string;
+  label?: string;
+  /**
+     * Ровно 4 числа: [x1, y1, x2, y2] в долях кадра, как bbox сработки
+     * @minItems 4
+     * @items.minimum 0
+     * @items.maximum 1
+     */
+  bbox?: number[];
+  note?: string;
+}
+
+export type ArchivePassMatchKind = typeof ArchivePassMatchKind[keyof typeof ArchivePassMatchKind];
+
+
+export const ArchivePassMatchKind = {
+  both: 'both',
+  here: 'here',
+  there: 'there',
+} as const;
+
+/**
+ * Отметка разметки этой проходки на hitId, если она есть
+ */
+export type ArchivePassMatchVerdict = typeof ArchivePassMatchVerdict[keyof typeof ArchivePassMatchVerdict];
+
+
+export const ArchivePassMatchVerdict = {
+  yes: 'yes',
+  no: 'no',
+  skip: 'skip',
+} as const;
+
+/**
+ * Отметка разметки проходки with на withHitId
+ */
+export type ArchivePassMatchWithVerdict = typeof ArchivePassMatchWithVerdict[keyof typeof ArchivePassMatchWithVerdict];
+
+
+export const ArchivePassMatchWithVerdict = {
+  yes: 'yes',
+  no: 'no',
+  skip: 'skip',
+} as const;
+
+/**
+ * С 0.84.0. Строка сравнения: сработка нашлась в обеих проходках (both), только в этой (here) или только в with (there)
+ */
+export interface ArchivePassMatch {
+  kind: ArchivePassMatchKind;
+  /** Момент сработки: этой проходки, у there — проходки with */
+  at: string;
+  /** Сработка этой проходки. Нет у there */
+  hitId?: string;
+  /** Сработка проходки with. Нет у here */
+  withHitId?: string;
+  /** both: насколько with позже (меньше 0 — раньше), в секундах */
+  dtSec?: number;
+  /**
+     * both: перекрытие рамок; нет — рамок нет у одной из сработок
+     * @minimum 0
+     * @maximum 1
+     */
+  iou?: number;
+  /** Отметка разметки этой проходки на hitId, если она есть */
+  verdict?: ArchivePassMatchVerdict;
+  /** Отметка разметки проходки with на withHitId */
+  withVerdict?: ArchivePassMatchWithVerdict;
+}
+
+export type ArchivePassCompareCounts = {
+  /** @minimum 0 */
+  both: number;
+  /** @minimum 0 */
+  here: number;
+  /** @minimum 0 */
+  there: number;
+  /**
+     * Из here — с отметкой «нет» разметки этой проходки: ложные, которые with убрала
+     * @minimum 0
+     */
+  hereNo?: number;
+  /**
+     * Из there — с отметкой «нет» разметки with
+     * @minimum 0
+     */
+  thereNo?: number;
+};
+
+/**
+ * С 0.84.0. Сравнение двух проходок детектора одной камеры. Правило совпадения (0.84.0): сработки двух проходок одной камеры — одна сработка, если моменты at отличаются не больше чем на 2 с и, когда рамки есть у обеих, у объектов с одной меткой label перекрытие рамок IoU не меньше 0,5. Пары — один к одному, первыми ближайшие по времени. Сравниваются только зачтённые сработки (counted: true) внутри общих просмотренных кусков
+ */
+export interface ArchivePassCompare {
+  id: string;
+  with: string;
+  /**
+     * Общие просмотренные куски обеих проходок; вне них сработки не сравниваются
+     * @items.minItems 2
+     */
+  common: string[][];
+  /** @minimum 0 */
+  commonSec: number;
+  counts: ArchivePassCompareCounts;
+  /** По времени. Страница, как у списков */
+  items: ArchivePassMatch[];
+  /** Есть — читать дальше. Нет — конец */
+  nextCursor?: string;
+  /** @minimum 0 */
+  total?: number;
 }
 
 /**
@@ -8089,6 +8246,49 @@ export type ListArchivePassVerdicts200 = {
 export type CreateArchivePassFrameLinks200 = {
   items: ArchivePassFrameLink[];
 };
+
+export type ListArchivePassMissesParams = {
+  /**
+   * Сколько строк на странице, по умолчанию 200
+   * @minimum 1
+   * @maximum 1000
+   */
+  limit?: number;
+  /** nextCursor прошлой страницы как есть. Просроченный или чужой — 422 INVALID_CURSOR, читать с начала */
+  cursor?: string;
+};
+
+export type ListArchivePassMisses200 = {
+  items: ArchivePassMiss[];
+  /** Есть — читать дальше. Нет — конец */
+  nextCursor?: string;
+  /** @minimum 0 */
+  total?: number;
+};
+
+export type CompareArchivePassesParams = {
+  /** Вторая проходка детектора */
+  with: string;
+  /** Только строки этого вида; counts — всегда по всем */
+  kind?: CompareArchivePassesKind;
+  /**
+   * Сколько строк на странице, по умолчанию 200
+   * @minimum 1
+   * @maximum 1000
+   */
+  limit?: number;
+  /** nextCursor прошлой страницы как есть. Просроченный или чужой — 422 INVALID_CURSOR, читать с начала */
+  cursor?: string;
+};
+
+export type CompareArchivePassesKind = typeof CompareArchivePassesKind[keyof typeof CompareArchivePassesKind];
+
+
+export const CompareArchivePassesKind = {
+  both: 'both',
+  here: 'here',
+  there: 'there',
+} as const;
 
 export type ListRulePrompts200 = {
   items: RulePrompt[];

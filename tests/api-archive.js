@@ -827,5 +827,104 @@
     assert.status(await env.call("DELETE", `/archive-passes/${mine.passId}`), 204, undefined, "свою проходку — тоже");
   }, { needs: ["createArchiveScan", "deleteArchivePass"] });
 
+  // Шаг 2 проходок (0.84.0): сравнение прогонов, пропуски детектора, перенос разметки, проходки в ходе ассистента.
+  // Порог settings.confidence встроенный сервер считает: сработки с уверенностью ниже порога прогон не находит
+  // Свойства confidence у вида det нет (набор без него) — второй прогон без порога: сравнение то же, только всё совпадает
+  async function scanStrict(env, c) {
+    const r = await env.call("POST", "/archive-scans", { ...scanSpan(c), settings: { confidence: 75 } });
+    if (r.status === 201) return { x: r.body, thr: true };
+    return { x: await env.ok("POST", "/archive-scans", scanSpan(c)), thr: false };
+  }
+  test("Проходки: сравнение двух прогонов (0.84.0) — общие куски, совпадение ±2 с, отметки разметки в строках; отказы", async () => {
+    const env = await makeEnv();
+    const c = scanCam();
+    const a = await env.ok("POST", "/archive-scans", scanSpan(c));
+    const { x: b, thr } = await scanStrict(env, c);
+    await scanDone(env, a.id);
+    await scanDone(env, b.id);
+    const cmp = await env.ok("GET", `/archive-passes/${a.passId}/compare?with=${b.passId}&limit=1000`);
+    assert.eq([cmp.id, cmp.with], [a.passId, b.passId], "что с чем");
+    const n = cmp.counts;
+    assert.eq(cmp.items.length, n.both + n.here + n.there, "строк столько, сколько в счётчиках");
+    const hitsA = (await env.list(`/archive-passes/${a.passId}/hits?counted=true`)).map((h) => h.id);
+    assert.ok(cmp.items.filter((r) => r.kind !== "there").every((r) => hitsA.includes(r.hitId)), "hitId — сработки этой проходки");
+    assert.ok(cmp.items.filter((r) => r.kind === "both").every((r) => r.withHitId && Math.abs(r.dtSec) <= 2), "both — пара не дальше 2 с");
+    assert.ok(cmp.items.filter((r) => r.kind === "here").every((r) => !r.withHitId), "here — без пары");
+    assert.ok(cmp.commonSec > 0 && cmp.common.length >= 1, "общие куски");
+    if (env.builtin) assert.eq([n.both, n.here, n.there], thr ? [6, 6, 0] : [12, 0, 0], "встроенный сервер: порог 75 убирает половину сработок");
+    const hp = await env.ok("POST", "/archive-passes", { basedOn: a.passId });
+    const here = cmp.items.filter((r) => r.kind === "here");
+    for (const r of here.slice(0, 2)) await env.ok("PUT", `/archive-passes/${hp.id}/verdicts/${r.hitId}`, { verdict: "no" });
+    const marked = await env.ok("GET", `/archive-passes/${a.passId}/compare?with=${b.passId}&kind=here`);
+    assert.ok(marked.items.every((r) => r.kind === "here"), "отбор kind");
+    assert.eq([marked.counts.both, marked.counts.hereNo], [n.both, Math.min(2, here.length)], "счётчики — по всем строкам; ложные, которые новый прогон убрал");
+    assert.eq(marked.items.filter((r) => r.verdict === "no").length, Math.min(2, here.length), "отметка разметки в строке");
+    if (n.both + n.here > 2) {
+      const p1 = await env.ok("GET", `/archive-passes/${a.passId}/compare?with=${b.passId}&limit=2`);
+      assert.ok(p1.nextCursor && p1.items.length === 2, "страница");
+      const p2 = await env.ok("GET", `/archive-passes/${a.passId}/compare?with=${b.passId}&limit=2&cursor=${encodeURIComponent(p1.nextCursor)}`);
+      assert.ok(p2.items[0].at >= p1.items[1].at, "вторая страница — дальше по времени");
+    }
+    field(await env.call("GET", `/archive-passes/${a.passId}/compare?with=${a.passId}`), "VALIDATION_FAILED", "with", "сама с собой");
+    field(await env.call("GET", `/archive-passes/${a.passId}/compare?with=${hp.id}`), "VALIDATION_FAILED", "with", "with — разметка");
+    field(await env.call("GET", `/archive-passes/${a.passId}/compare?with=00000000-0000-4000-8000-000000000000`), "VALIDATION_FAILED", "with", "нет такой");
+    field(await env.call("GET", `/archive-passes/${hp.id}/compare?with=${b.passId}`), "VALIDATION_FAILED", "id", "сравнивают проходки детектора");
+  }, { needs: ["createArchiveScan", "compareArchivePasses", "createArchivePass", "putArchivePassVerdict"] });
+
+  test("Проходки: пропуски детектора и перенос разметки на новый прогон (0.84.0) — отметки на совпавшие сработки, найденный пропуск — «да»", async () => {
+    const env = await makeEnv();
+    const c = scanCam();
+    const { x: old, thr } = await scanStrict(env, c);
+    await scanDone(env, old.id);
+    const ho = await env.ok("POST", "/archive-passes", { basedOn: old.passId, name: "Порог 75" });
+    const oh = await env.list(`/archive-passes/${old.passId}/hits?counted=true`);
+    assert.ok(oh.length >= 2, "есть что размечать");
+    await env.ok("PUT", `/archive-passes/${ho.id}/verdicts/${oh[0].id}`, { verdict: "yes", note: "без каски" });
+    await env.ok("PUT", `/archive-passes/${ho.id}/verdicts/${oh[1].id}`, { verdict: "no" });
+    // Пропуск — первая сработка прогона без порога (10:05, рамка как у неё); без порога там уже сработка — пропуск между ними
+    const miss = { at: thr ? "2026-10-28T10:05:00Z" : "2026-10-28T10:30:00Z", label: "person", bbox: [0.1, 0.2, 0.3, 0.7], note: "детектор не увидел" };
+    field(await env.call("POST", `/archive-passes/${ho.id}/misses`, { at: "2026-10-28T13:00:00Z" }), "VALIDATION_FAILED", "at", "вне просмотренного");
+    field(await env.call("POST", `/archive-passes/${ho.id}/misses`, { at: miss.at, to: "2026-10-28T10:00:00Z" }), "VALIDATION_FAILED", "to", "конец раньше начала");
+    field(await env.call("POST", `/archive-passes/${old.passId}/misses`, miss), "VALIDATION_FAILED", "id", "пропуски — у разметки");
+    const extra = await env.ok("POST", `/archive-passes/${ho.id}/misses`, { at: "2026-10-28T11:59:00Z" });
+    assert.status(await env.call("DELETE", `/archive-passes/${ho.id}/misses/${extra.id}`), 204);
+    assert.status(await env.call("DELETE", `/archive-passes/${ho.id}/misses/${extra.id}`), 404, "NOT_FOUND");
+    const m = await env.ok("POST", `/archive-passes/${ho.id}/misses`, miss);
+    assert.eq([m.at, m.label, m.note, !!m.by, !!m.markedAt], [miss.at, "person", miss.note, true, true], "пропуск");
+    assert.eq((await env.list(`/archive-passes/${ho.id}/misses`)).map((x) => x.id), [m.id], "список пропусков");
+    assert.eq((await env.ok("GET", `/archive-passes/${ho.id}`)).counts.missed, 1, "счётчик пропусков");
+    const neu = await env.ok("POST", "/archive-scans", scanSpan(c));
+    await scanDone(env, neu.id);
+    field(await env.call("POST", "/archive-passes", { basedOn: neu.passId, carryFrom: old.passId }), "VALIDATION_FAILED", "carryFrom", "переносят разметку, а не прогон");
+    const hn = await env.ok("POST", "/archive-passes", { basedOn: neu.passId, carryFrom: ho.id });
+    assert.eq(hn.carryFrom, ho.id, "откуда перенесено");
+    const vs = await env.list(`/archive-passes/${hn.id}/verdicts`);
+    const nh = await env.list(`/archive-passes/${neu.passId}/hits?counted=true`);
+    assert.ok(vs.length >= 1 && vs.every((v) => v.carried && nh.some((h) => h.id === v.hitId)), "перенесены на сработки нового прогона");
+    const kept = vs.find((v) => v.note === "без каски");
+    assert.ok(kept && kept.verdict === "yes" && kept.markedAt, "отметка с прежней заметкой и временем");
+    const left = await env.list(`/archive-passes/${hn.id}/misses`);
+    const found = vs.find((v) => v.note === miss.note);
+    assert.ok(found ? found.verdict === "yes" && left.length === 0 : left.length === 1 && left[0].carried, "пропуск: новый прогон нашёл — «да», нет — пропуск перенесён");
+    if (env.builtin && thr) assert.eq([vs.length, (await env.ok("GET", `/archive-passes/${hn.id}`)).counts.carried, !!found], [3, 3, true], "встроенный сервер: две отметки и найденный пропуск");
+    const re = await env.ok("PUT", `/archive-passes/${hn.id}/verdicts/${vs[0].hitId}`, { verdict: "skip" });
+    assert.ok(!re.carried, "новая отметка — уже не перенесённая");
+    assert.status(await env.call("DELETE", `/archive-passes/${ho.id}`), 204);
+    assert.status(await env.call("GET", `/archive-passes/${ho.id}/misses`), 404, "NOT_FOUND");
+  }, { needs: ["createArchiveScan", "createArchivePass", "putArchivePassVerdict", "createArchivePassMiss", "deleteArchivePassMiss"] });
+
+  test("Проходки в ходе ассистента (0.84.0, П-К7): passIds — номера, служба читает сама; отказы", async () => {
+    const env = await makeEnv();
+    const x = await env.ok("POST", "/archive-scans", scanSpan(scanCam()));
+    await scanDone(env, x.id);
+    const hp = await env.ok("POST", "/archive-passes", { basedOn: x.passId });
+    const got = await env.stream("/assist/turns", { text: "уточни правило: много ложных", passIds: [x.passId, hp.id] });
+    const end = got[got.length - 1];
+    assert.ok(["answer", "plan", "question", "refused"].includes(end.type), "ход закончился ответом");
+    if (env.builtin) assert.ok(/сработ/.test(end.text) && /Разметка/.test(end.text), "встроенный сервер: сводка прогона и разметки");
+    field(await env.call("POST", "/assist/turns", { text: "уточни", passIds: ["00000000-0000-4000-8000-000000000000"] }), "VALIDATION_FAILED", "passIds", "нет такой проходки");
+    field(await env.call("POST", "/assist/turns", { text: "уточни", passIds: Array(11).fill(x.passId) }), "VALIDATION_FAILED", "passIds", "больше 10");
+  }, { needs: ["createArchiveScan", "createArchivePass", "assistTurn"] });
+
   ApiTest.loaded("api-archive.js");
 })();
