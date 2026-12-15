@@ -177,7 +177,7 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
           )}
           {/* Скрыт, а не убран: счёт «после» идёт с момента «Применить», пока окно открыто */}
           <div hidden={checking !== null}>
-            <Fires unit={unit} plain={plain && !list.subs.length} changed={changed} />
+            <Fires camera={camera} unit={unit} plain={plain && !list.subs.length} changed={changed} />
           </div>
         </div>
         <ColumnGrip

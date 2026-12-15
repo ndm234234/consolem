@@ -243,6 +243,8 @@ test("сработки на камере: после «Применить» пр
     .click();
   await expect(live(page)).toContainText("Прежние настройки");
   await expect(live(page)).toContainText("Новые настройки");
+  // Камеру набора выключило правило: ноль сработок с причиной
+  await expect(live(page)).toContainText("Камера выключена. Новых сработок не будет");
   await expect(live(page)).toContainText(/Применили в \d\d:\d\d/);
   await row(page).getByRole("button", { name: "Проверить на архиве" }).click();
   await expect(live(page)).toBeHidden();

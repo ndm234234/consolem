@@ -93,13 +93,14 @@ function useApplied(unit: Unit, now: number): number | null {
 
 interface Props {
   unit: Unit;
+  camera: Unit | null;
   /** Вид без кадра: превью нет */
   plain: boolean;
   /** В черновике есть правки детектора */
   changed: boolean;
 }
 /** Под кадром окна детектора: сработки живой камеры за период, после «Применить» — рядом с прежними. */
-export function Fires({ unit, plain, changed }: Props) {
+export function Fires({ unit, camera, plain, changed }: Props) {
   const t = useT();
   const [per, setPer] = useState<number>(15);
   const now = useNow(1000);
@@ -116,6 +117,13 @@ export function Fires({ unit, plain, changed }: Props) {
         <p className="sub">{t("det.fire.noPrev")}</p>
       </section>
     );
+  // Ноль без причины читают как «настройки слишком строгие»
+  const off =
+    camera?.properties["enabled"] === false
+      ? "fire.offCamera"
+      : unit.properties["enabled"] === false
+        ? "fire.offDetector"
+        : null;
   const note = [
     log.more && t("det.fire.partial", { n: PAGES * 200 }),
     log.hidden > 0 && t("det.fire.hidden", { n: log.hidden }),
@@ -141,7 +149,7 @@ export function Fires({ unit, plain, changed }: Props) {
       </div>
       {log.state === "ok" ? (
         <>
-          <Compare items={log.items} per={per} applied={applied} now={now} changed={changed} />
+          <Compare items={log.items} per={per} applied={applied} now={now} changed={changed} off={off} />
           {note && (
             <p className="sub" role="status">
               {note}
@@ -211,9 +219,11 @@ interface CompareProps {
   applied: number | null;
   now: number;
   changed: boolean;
+  /** Почему новых сработок не будет */
+  off: "fire.offCamera" | "fire.offDetector" | null;
 }
 /** Верхний ряд — сработки за период до «Применить», нижний — с момента «Применить». До него место нижнего держит текст. */
-function Compare({ items, per, applied, now, changed }: CompareProps) {
+function Compare({ items, per, applied, now, changed, off }: CompareProps) {
   const t = useT();
   const time = useTime();
   const P = per * 60_000;
@@ -263,12 +273,14 @@ function Compare({ items, per, applied, now, changed }: CompareProps) {
         )}
       </div>
       <p className="sub fr-sum" role="status">
-        {applied !== null &&
-          (left > 0
-            ? t("fire.wait", { time: dur(Math.ceil(left / 1000) * 1000) })
-            : elapsed < P && !after.length
-              ? `${t("det.fire.noNew")}.`
-              : t(elapsed < P ? "fire.expect" : "fire.done", { time: whole, n: expected, delta }))}{" "}
+        {off
+          ? t(off)
+          : applied !== null &&
+            (left > 0
+              ? t("fire.wait", { time: dur(Math.ceil(left / 1000) * 1000) })
+              : elapsed < P && !after.length
+                ? `${t("det.fire.noNew")}.`
+                : t(elapsed < P ? "fire.expect" : "fire.done", { time: whole, n: expected, delta }))}{" "}
         {t("fire.all")}
       </p>
     </div>
