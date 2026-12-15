@@ -221,8 +221,12 @@
   test("Журнал: выгрузка CSV — весь отбор, время со смещением пояса, «Кто», защита от формул (0.9.0)", async () => {
     const env = await makeEnv();
     // Базовый отбор category, а не level: выгрузка не зависит от journalSearch (запрос ngp 213953Z)
-    const list = await env.list("/journal?limit=1000&category=audit");
-    const res = await env.call("GET", "/journal/export?category=audit&tz=Asia/Tokyo&delimiter=%3B&lang=en");
+    // Живой журнал растёт между чтениями: список и выгрузку держит одно окно to — время последней записи, по часам
+    // сервера (запрос ngp 105945Z, п. 4)
+    const last = (await env.ok("GET", "/journal?limit=1&category=audit")).items[0];
+    const win = `category=audit&to=${encodeURIComponent(last.occurredAt || last.at)}`;
+    const list = await env.list(`/journal?limit=1000&${win}`);
+    const res = await env.call("GET", `/journal/export?${win}&tz=Asia/Tokyo&delimiter=%3B&lang=en`);
     assert.eq(res.status, 200, "ответ 200");
     assert.ok(/text\/csv/.test(res.headers["content-type"] || ""), "тип text/csv");
     assert.ok(/attachment; filename="journal-\d{8}-\d{4}\.csv"/.test(res.headers["content-disposition"] || ""), "имя файла");
@@ -232,10 +236,13 @@
     const row = lines[1].split(";");
     assert.eq(row[0], list[0].id, "новые первыми");
     assert.ok(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+09:00$/.test(row[1]), `время со смещением tz: ${row[1]}`);
-    assert.eq(Date.parse(row[1]), Date.parse(list[0].occurredAt || list[0].at), "то же мгновение");
+    // В CSV — целые секунды, в JSON могут быть доли: доли отброшены, а не округлены (п. 2)
+    assert.eq(Date.parse(row[1]), Math.floor(Date.parse(list[0].occurredAt || list[0].at) / 1000) * 1000, "та же секунда");
     assert.ok(lines.slice(1).every((l) => !/^[=+@-]/.test(l.split(";").pop())), "описание не начинается с формулы");
-    const top = (await env.ok("GET", "/journal?limit=1")).items[0];
-    assert.eq(top.kind, "jexport", "выгрузка — запись аудита");
+    // Запись есть, когда ответ выгрузки дочитан; на живом журнале она не обязательно первая (пп. 3, 4)
+    const known = new Set(list.map((e) => e.id));
+    const fresh = (await env.ok("GET", "/journal?limit=200&category=audit")).items.filter((e) => !known.has(e.id));
+    assert.ok(fresh.some((e) => e.kind === "jexport"), "выгрузка — запись аудита, видна сразу после ответа");
     assert.eq((await env.call("GET", "/journal/export?tz=Mars/Base")).status, 422, "неизвестный пояс — 422");
   }, { needs: ["listJournal", "exportJournal"] });
 

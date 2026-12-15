@@ -12,9 +12,11 @@ import { sameSettings, useKindFields } from "./check/useCheck";
 import "./check/check.css";
 
 // Сработки детектора с сервера (правки Максима 2026-12-14, прототип 157: C22): записи журнала det.triggered этого
-// детектора (deviceMatch=exact), новые — из потока journal.event. Консоль сработки не считает: счёт и прогноз — по
+// детектора (deviceMatch=exact), новые — из потока journal.event. Система без journalSearch вид и точный объект не
+// отбирает (запрос ngp 105945Z): консоль читает записи об объекте и отбирает сработки сама. Консоль сработки не считает: счёт и прогноз — по
 // записям сервера. Картинки архива нет: кадр сработки — заглушка консоли
 const HOUR = 3_600_000;
+const FIRED = "det.triggered";
 /** Страниц по 200 записей на одно чтение: за час хватает с запасом */
 const PAGES = 8;
 /** Кадров в ряду до и после отметки «Применили»: новые не вытесняют её */
@@ -31,10 +33,12 @@ interface Read {
 }
 /** Журнал сработок детектора с from; записи потока — сверху, без повторов. */
 function useFireLog(uid: string, from: number) {
-  const { can } = useSystem();
+  const { can, feature } = useSystem();
   const allowed = can("listJournal");
+  const search = feature("journalSearch");
+  const isFire = (e: JournalEvent) => e.kind === FIRED && e.deviceId === uid;
   const read = useQuery({
-    queryKey: ["detFires", uid, from],
+    queryKey: ["detFires", uid, from, search],
     enabled: allowed,
     gcTime: 0,
     queryFn: async (): Promise<Read> => {
@@ -45,13 +49,12 @@ function useFireLog(uid: string, from: number) {
       for (let i = 0; i < PAGES; i++) {
         const page = await listJournal({
           deviceId: uid,
-          deviceMatch: "exact",
-          kind: "det.triggered",
+          ...(search && { deviceMatch: "exact", kind: FIRED }),
           from: new Date(from).toISOString(),
           limit: 200,
           ...(cursor && { cursor }),
         });
-        items.push(...page.items);
+        items.push(...page.items.filter(isFire));
         hidden += page.withheldCount ?? 0;
         cursor = page.nextCursor ?? undefined;
         more = cursor !== undefined && i === PAGES - 1;
@@ -65,7 +68,7 @@ function useFireLog(uid: string, from: number) {
     if (m.type === "stream.reset") setFresh([]);
     if (m.type !== "journal.event") return;
     const e = m.payload as unknown as JournalEvent;
-    if (e.kind === "det.triggered" && e.deviceId === uid) setFresh((was) => [e, ...was]);
+    if (isFire(e)) setFresh((was) => [e, ...was]);
   });
   const byId = new Map([...(read.data?.items ?? []), ...fresh].map((e) => [e.id, e]));
   return {
