@@ -29,6 +29,8 @@ export type Item = RunItem | LoopItem | { c: Jump };
 
 export interface Scenario {
   id: string;
+  /** Код, который задали новому сценарию; у остальных код — id */
+  code?: string;
   name: string;
   about: string;
   enabled: boolean;
@@ -364,20 +366,45 @@ function scenariosOf(state: DataState): Scenario[] {
 }
 
 interface Drafts {
+  /** Сценарии, которые создали кнопкой «+» */
+  created: readonly Scenario[];
   scenarios: Readonly<Record<string, Scenario>>;
   saved: Readonly<Record<string, Scenario>>;
   parts: Readonly<Record<string, Part>>;
   savedParts: Readonly<Record<string, Part>>;
 }
 /** Правки живут до перезагрузки: сервера у прототипа нет */
-export const drafts = createStore<Drafts>(() => ({ scenarios: {}, saved: {}, parts: {}, savedParts: {} }));
+export const drafts = createStore<Drafts>(() => ({ created: [], scenarios: {}, saved: {}, parts: {}, savedParts: {} }));
 export function useWork() {
   const state = useProto((s) => s.data);
-  const { saved, savedParts } = useStore(drafts);
-  const scenarios = scenariosOf(state).map((s) => saved[s.id] ?? s);
+  const { created, saved, savedParts } = useStore(drafts);
+  const scenarios = [...scenariosOf(state), ...created].map((s) => saved[s.id] ?? s);
   const parts = partsOf(state).map((p) => savedParts[p.id] ?? p);
   const runs = state === "empty" ? [] : RUNS;
   return { scenarios, parts, runs, partName: (id: string) => parts.find((p) => p.id === id)?.name ?? id };
+}
+/** Создан, но ещё не применён */
+export const isFresh = (id: string, d: Drafts) => d.created.some((s) => s.id === id) && !d.saved[id];
+/** Новый сценарий: выключен и без шагов. Если один уже начат, открывает его. */
+export function createScenario(name: string): string {
+  const d = drafts.getState();
+  const begun = d.created.find((s) => isFresh(s.id, d));
+  if (begun) return begun.id;
+  const id = `new-${d.created.length + 1}`;
+  const blank: Scenario = {
+    id,
+    code: "",
+    name,
+    about: "",
+    enabled: false,
+    stops: "none",
+    maxTimeMin: 60,
+    maxTokensK: 1000,
+    inputs: [],
+    items: [],
+  };
+  drafts.setState({ created: [...d.created, blank] });
+  return id;
 }
 export const useDraft = <T>(get: (s: Drafts) => T) => useStore(drafts, get);
 

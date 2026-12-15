@@ -4,9 +4,8 @@ import { Chevron } from "../../../ui/Chevron";
 import { Icon } from "../../../ui/Icon";
 import { Marked } from "../../../ui/Marked";
 import { matches } from "../../../ui/pages";
-import { toast } from "../../../ui/toasts";
 import { usePage } from "../view";
-import { nowOf, usedBy, useWork } from "./data";
+import { createScenario, isFresh, nowOf, usedBy, useDraft, useWork } from "./data";
 import { useNouns, useProto } from "./names";
 import "./work.css";
 
@@ -156,6 +155,8 @@ export function LibraryRows({ found, q }: { found: Found; q: string }) {
 /** Группа сценариев под правилами; в варианте А за ней — группа частей. */
 export function WorkGroups({ found, q }: { found: Found; q: string }) {
   const { whole, part } = useNouns();
+  const { open } = usePage();
+  const all = useDraft((d) => d);
   return (
     <>
       {found.group && (
@@ -163,7 +164,10 @@ export function WorkGroups({ found, q }: { found: Found; q: string }) {
           <GroupHead
             name={whole.many}
             count={found.scenarios.length}
-            add={{ label: `Создать ${whole.acc}`, run: () => toast("Прототип: создания нет") }}
+            add={{
+              label: `Создать ${whole.acc}`,
+              run: () => open({ type: "scenario", id: createScenario(`${whole.one} без имени`) }),
+            }}
           />
           {found.scenarios.map((s) => {
             const runs = found.all.runs.filter((r) => r.scenario === s.id);
@@ -177,7 +181,13 @@ export function WorkGroups({ found, q }: { found: Found; q: string }) {
                 label={<Marked text={s.name} q={q} />}
                 title={[s.name, s.id, s.about, now.length && `Идут сейчас: ${at.length}`].filter(Boolean).join("\n")}
                 count={runs.length}
-                mark={now.length > 0 && <span className="wk-live">идут: {now.length}</span>}
+                mark={
+                  isFresh(s.id, all) ? (
+                    <span className="sub wk-new">не создан</span>
+                  ) : (
+                    now.length > 0 && <span className="wk-live">идут: {now.length}</span>
+                  )
+                }
               />
             );
           })}

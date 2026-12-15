@@ -256,6 +256,7 @@ export function FlowScheme({ items }: { items: readonly Item[] }) {
   const { open } = usePage();
   return (
     <ol className="wk-sch">
+      {!items.length && <li className="sub">Шагов пока нет</li>}
       {items.map((x, i) => (
         <li key={i}>
           {x.c === "run" ? (
@@ -299,18 +300,27 @@ export function FlowScheme({ items }: { items: readonly Item[] }) {
 }
 
 /** Подвал правки: сервера у прототипа нет, «Применить» держит правку до перезагрузки. */
-export function WorkFoot({ what, onReset, onApply }: { what: string; onReset: () => void; onApply: () => void }) {
+interface FootProps {
+  what: string;
+  /** Чего не хватает, чтобы применить */
+  need?: string;
+  fresh?: boolean;
+  onReset: () => void;
+  onApply: () => void;
+}
+export function WorkFoot({ what, need = "", fresh = false, onReset, onApply }: FootProps) {
   return (
     <div className="main-actions bk-foot card-foot">
       <span className="sub bk-foot-text">
         Не применено: <b>{what}</b>
+        {need && `. Заполнить: ${need}`}
       </span>
       <span className="tfoot-gap" />
       <Button small onClick={onReset}>
-        Сбросить
+        {fresh ? "Не создавать" : "Сбросить"}
       </Button>
-      <Button small primary onClick={onApply}>
-        Применить
+      <Button small primary disabled={need !== ""} onClick={onApply}>
+        {fresh ? "Создать" : "Применить"}
       </Button>
     </div>
   );

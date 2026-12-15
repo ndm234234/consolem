@@ -6,7 +6,7 @@ import { Sections } from "../../../ui/Sections";
 import { toast } from "../../../ui/toasts";
 import { NumberInput, PageHead, Segment } from "../parts";
 import { usePage } from "../view";
-import { drafts, partsIn, useDraft, useWork, type Scenario } from "./data";
+import { drafts, isFresh, partsIn, useDraft, useWork, type Scenario } from "./data";
 import { FlowList, FlowScheme, useSay, WorkFoot } from "./flow";
 import { useNouns } from "./names";
 import { RunsTab } from "./RunsTab";
@@ -21,16 +21,33 @@ export function ScenarioPage({ id }: { id: string }) {
   const [look, setLook] = useState<"list" | "scheme">(() =>
     new URLSearchParams(window.location.search).get("look") === "scheme" ? "scheme" : "list",
   );
-  const { tab, openTab } = usePage();
+  const { tab, open, openTab } = usePage();
   const say = useSay();
   const draft = useDraft((s) => s.scenarios[id]);
+  const fresh = useDraft((d) => isFresh(id, d));
   const was = scenarios.find((s) => s.id === id);
   if (!was) return <Gone />;
   const s = draft ?? was;
   const mine = runs.filter((r) => r.scenario === id);
   const live = mine.filter((r) => r.state === "now").length;
   const edit = (next: Scenario) => drafts.setState((d) => ({ scenarios: { ...d.scenarios, [id]: next } }));
-  const reset = () => drafts.setState((d) => ({ scenarios: without(d.scenarios, id) }));
+  const reset = () => {
+    drafts.setState((d) => ({
+      scenarios: without(d.scenarios, id),
+      ...(fresh && { created: d.created.filter((x) => x.id !== id) }),
+    }));
+    if (fresh) open({ type: "overview" });
+  };
+  const code = s.code?.trim();
+  const taken = fresh && scenarios.some((x) => x.id !== id && (x.code ?? x.id) === code);
+  const need = [
+    !s.name.trim() && "имя",
+    fresh && !code && "код",
+    taken && "другой код (этот уже занят)",
+    fresh && !s.items.length && "хотя бы один шаг",
+  ]
+    .filter(Boolean)
+    .join(", ");
   const changed = [
     s.items !== was.items && "ход сценария",
     (s.name !== was.name || s.about !== was.about || s.enabled !== was.enabled) && "основное",
@@ -49,9 +66,13 @@ export function ScenarioPage({ id }: { id: string }) {
             {s.name}
           </span>
         }
-        sub={say(s.items)}
+        sub={say(s.items) || "Шагов пока нет"}
         actions={
-          <Button small disabled={!s.enabled || changed.length > 0} onClick={() => toast("Прототип: запуска нет")}>
+          <Button
+            small
+            disabled={fresh || !s.enabled || changed.length > 0}
+            onClick={() => toast("Прототип: запуска нет")}
+          >
             Запустить…
           </Button>
         }
@@ -84,7 +105,7 @@ export function ScenarioPage({ id }: { id: string }) {
                 id: "main",
                 title: whole.one,
                 sum: s.enabled ? "включён" : "выключен",
-                body: <Main s={s} onChange={edit} />,
+                body: <Main s={s} fresh={fresh} onChange={edit} />,
               },
               {
                 id: "flow",
@@ -113,9 +134,11 @@ export function ScenarioPage({ id }: { id: string }) {
           />
         )}
       </div>
-      {changed.length > 0 && (
+      {(fresh || changed.length > 0) && (
         <WorkFoot
-          what={changed.join(", ")}
+          what={fresh ? `новый ${whole.one.toLowerCase()}` : changed.join(", ")}
+          need={need}
+          fresh={fresh}
           onReset={reset}
           onApply={() => {
             drafts.setState((d) => ({ saved: { ...d.saved, [id]: s }, scenarios: without(d.scenarios, id) }));
@@ -145,20 +168,33 @@ interface PartProps {
   s: Scenario;
   onChange: (s: Scenario) => void;
 }
-function Main({ s, onChange }: PartProps) {
+function Main({ s, fresh, onChange }: PartProps & { fresh: boolean }) {
   const id = useId();
   return (
     <>
       <div className="wk-on">
         <Switch on={s.enabled} labelId={`${id}e`} onChange={() => onChange({ ...s, enabled: !s.enabled })} />
         <span id={`${id}e`}>Включён</span>
-        <span className="sub wk-code">{s.id}</span>
+        {!fresh && <span className="sub wk-code">{s.code ?? s.id}</span>}
       </div>
       <div className="g">
         <div>
           <label htmlFor={`${id}n`}>Имя</label>
           <input id={`${id}n`} type="text" value={s.name} onChange={(e) => onChange({ ...s, name: e.target.value })} />
         </div>
+        {fresh && (
+          <div>
+            <label htmlFor={`${id}c`}>Код</label>
+            <input
+              id={`${id}c`}
+              type="text"
+              value={s.code}
+              placeholder="agt.review"
+              onChange={(e) => onChange({ ...s, code: e.target.value })}
+            />
+            <p className="sub">Код потом не изменить</p>
+          </div>
+        )}
         <div>
           <label htmlFor={`${id}a`}>Описание</label>
           <input
@@ -223,6 +259,7 @@ function Limits({ s, onChange }: PartProps) {
       </div>
       <div className="wk-in">
         <span className="sub">Задают при запуске:</span>
+        {!s.inputs.length && <span>ничего</span>}
         {s.inputs.map((f) => (
           <span key={f.name} className="wk-field" title={`${f.name}: ${f.type}`}>
             {f.name}
