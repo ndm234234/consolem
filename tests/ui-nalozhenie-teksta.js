@@ -206,7 +206,8 @@ UiCheck(async ({ ok, until }) => {
   ok(/цвет — \S+ → жёлтый/.test(planT()) && planT().includes("обводка — вкл. → выкл.") && planT().includes("текст — «Главный вход» → «Въезд»"), "план называет изменённые поля со значениями");
   cardApply();
   ok(await until(() => bq && bq.finished), "план выполнен: не ок " + bq?.fail);
-  { const r = unitProps.get(CAM).overlayTexts; ok(r.length === 1 && r[0].text === "Въезд" && r[0].color === "#ffd60a" && r[0].outline === false && !("id" in r[0]), "на сервере — одна надпись с новым видом, без id"); }
+  // Запись в кэше страницы — после перечитывания с сервера: по сети позже конца операции
+  ok(await until(() => { const r = unitProps.get(CAM).overlayTexts; return r.length === 1 && r[0].text === "Въезд" && r[0].color === "#ffd60a" && r[0].outline === false && !("id" in r[0]); }), "на сервере — одна надпись с новым видом, без id");
   ok(await until(() => stage() && list().length === 1 && list()[0].text === "Въезд" && !cardDiff().length), "после «Применить» блок показывает значение сервера, плана нет");
   // Список равен серверному после снятия всех надписей — на сервер уходит пустой список
   otDel(CAM, list()[0].id);
@@ -273,7 +274,7 @@ UiCheck(async ({ ok, until }) => {
     ok(/Надписи на кадре: 1/.test(st.label), "подпись шага — «Надписи на кадре: 1»"); }
   closeBulkModal(); bulkApply();
   ok(await until(() => bq && bq.finished), "операция копирования выполнена: не ок " + bq?.fail);
-  ok((unitProps.get(CAM2).overlayTexts || [])[0]?.text === name0 && unitProps.get(CAM2).overlayTexts[0].size === otOf(find(CAM).n)[0].size, "на сервере у получателя — надписи образца");
+  ok(await until(() => (unitProps.get(CAM2).overlayTexts || [])[0]?.text === name0 && unitProps.get(CAM2).overlayTexts[0].size === otOf(find(CAM).n)[0].size), "на сервере у получателя — надписи образца");
   ok(bulkChanges({ osdCopy: otOf(find(CAM).n).map(otWire) }, [find(CAM2).n]).length === 0, "получателю с теми же надписями шаг не нужен");
   // Английский: строки блока переведены
   const was = uiLang; uiLang = "en";

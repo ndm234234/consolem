@@ -4,7 +4,8 @@
    «Сбросить к умолчаниям…» и «Применить к другим…» из меню «Ещё». Все действия — щелчками по элементам страницы и
    событием change у полей; значения проверяются на сервере (GET /units/{uid}). Служебные операции стенда
    (POST /test/events) у встроенного сервера страницы выключены: сценарий подставляет клиенту свой стенд с testSupport,
-   как tests/ui-server-v-domen.js. На странице без этих функций проверять нечего.
+   как tests/ui-server-v-domen.js. Страница работает со стендом по сети (check_webui.py, check_stand.py) — служебные операции
+   есть у него самого, подмены нет. На странице без этих функций проверять нечего.
    Запуск: python3 tools/check_ui.py --page index_157_okno-detektora-polya.html tests/ui-detektor-polya.js */
 with (appScope) {
 UiCheck(async ({ ok, until, sleep }) => {
@@ -37,7 +38,8 @@ UiCheck(async ({ ok, until, sleep }) => {
   const open = async (uid) => {
     goApp("hw"); await hwEnsure([uid]); pick(uid);
     ok(await until(() => main().querySelector(`[data-dw="${uid}"]`)), `окно детектора ${uid.slice(0, 13)} открыто`);
-    await until(() => !dwBusy.has(uid) && dwLoaded.has(uid));
+    // Поддетекторы есть не у всех: без них окно ничего не дочитывает, и dwLoaded не наступит
+    await until(() => !dwHasSubs(find(uid).n) || (!dwBusy.has(uid) && dwLoaded.has(uid)));
     await sleep(150);
   };
   // Меню «Ещё» и его пункт — настоящими щелчками
@@ -68,7 +70,8 @@ UiCheck(async ({ ok, until, sleep }) => {
     ok(u, `${what}: в уведомлении есть «Отменить»`);
     document.querySelector("#ttu-undo .ttu-act")?.click();
     ok(await untilA(check, 12000), `${what}: «Отменить» вернул прежние значения на сервере`);
-    await until(() => bq && bq.finished);
+    // Отмена дошла до конца: очередь пуста (bq — null)
+    ok(await until(() => !bq), `${what}: после «Отменить» очередь пуста`);
     await sleep(200);
   };
   // Правка в окне детектора: «Показать план (N)» в подвале карточки → «Применить» в окне плана
@@ -89,11 +92,15 @@ UiCheck(async ({ ok, until, sleep }) => {
   const section = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name}: исключение ${e.message || JSON.stringify(e)} ${(e.stack || "").split("\n")[1]}`); } };
 
   // Служебные операции стенда нужны для C22: встроенный сервер страницы их не имеет, клиент временно говорит со вторым
-  // сервером того же набора; события его потока идут в страницу (как в tests/ui-server-v-domen.js)
-  const stand = ConsolemApi.create({ server: ConsolemServer.create({ fixture: window.CONSOLEM_FIXTURE, fixtures: window.CONSOLEM_FIXTURES, openapi: window.CONSOLEM_OPENAPI, testSupport: true }) });
+  // сервером того же набора; события его потока идут в страницу (как в tests/ui-server-v-domen.js). У стенда по сети
+  // они есть (пустое событие он отклоняет сам, а не словами TEST_SUPPORT_OFF) — сценарий идёт против него
+  const onStand = (await API.raw("POST", "/test/events", {})).body?.code !== "TEST_SUPPORT_OFF";
+  const stand = onStand ? null : ConsolemApi.create({ server: ConsolemServer.create({ fixture: window.CONSOLEM_FIXTURE, fixtures: window.CONSOLEM_FIXTURES, openapi: window.CONSOLEM_OPENAPI, testSupport: true }) });
   const apiKeys = ["raw", "get", "post", "put", "patch", "del", "subscribe"], apiOrig = {};
-  apiKeys.forEach((k) => { apiOrig[k] = API[k]; API[k] = stand[k]; });
-  stand.subscribe((m) => apiOnEvent(m), apiReload);
+  if (stand) {
+    apiKeys.forEach((k) => { apiOrig[k] = API[k]; API[k] = stand[k]; });
+    stand.subscribe((m) => apiOnEvent(m), apiReload);
+  }
   goApp("hw");
   await hwEnsure([NEURAL, TRK]);
 
@@ -551,6 +558,6 @@ UiCheck(async ({ ok, until, sleep }) => {
     ok(await until(() => tile() === tile0 + 2, 6000), "плитка «Новые настройки» растёт вместе с рядом: " + tile());
   });
 
-  apiKeys.forEach((k) => { API[k] = apiOrig[k]; });
+  if (stand) apiKeys.forEach((k) => { API[k] = apiOrig[k]; });
 });
 }

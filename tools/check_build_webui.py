@@ -48,7 +48,7 @@ def rd(path):
 
 with tempfile.TemporaryDirectory(prefix="check-build-", dir=TMP) as tmp:
     whole, split = os.path.join(tmp, "whole"), os.path.join(tmp, "split")
-    shutil.copytree(ROOT, whole, ignore=shutil.ignore_patterns(".git", "build", "index_*.html", ".superpowers"))
+    shutil.copytree(ROOT, whole, ignore=shutil.ignore_patterns(".git", "build", "index_*.html", ".superpowers", "node_modules"))
     shutil.copytree(whole, split)
     # обе раскладки при любом index.html ветки: цельный текст (склейка) и набор (tools/testcopy.py)
     try:
@@ -92,6 +92,14 @@ with tempfile.TemporaryDirectory(prefix="check-build-", dir=TMP) as tmp:
             ok('<script type="module" src="js/boot.js?v=' in built and "importmap" not in built and "app.js" not in names
                and "js/boot.js" in names and "cards/vms.camera.js" in names,
                "настоящий набор модулей: теги type=\"module\", файлы js/ и cards/ в MANIFEST.json, app.js и import map нет")
+            # Профили, которые знает интерфейс, — те же, что в макете; данных набора в файле нет
+            known = rd(os.path.join(tmp, "out-real", "known-profiles.js")) if "known-profiles.js" in names else ""
+            got = re.search(r"^window\.CONSOLEM_FIXTURES=(.*);$", known, re.M)
+            demo = __import__("json").loads(rd(os.path.join(real, "api", "fixtures", "demo.json")))
+            absent = re.search(r"^window\.CONSOLEM_PROFILE_ABSENT=.*;$", rd(os.path.join(real, "api", "fixture.js")), re.M)
+            ok(got and __import__("json").loads(got.group(1)) == {"demo": {"profiles": demo["profiles"]}} and absent and absent.group(0) in known
+               and built.count('<script src="known-profiles.js?v=') == 1 and built.index("known-profiles.js") < built.index("js/boot.js"),
+               "known-profiles.js: профили набора demo и метки absent, как в api/fixture.js; других данных набора нет, тег — до модулей")
 
 # ── страница ES-модулей: файлы как есть, метка сборки в import, без import map; под CSP — один экземпляр ──
 import json as _json  # noqa: E402

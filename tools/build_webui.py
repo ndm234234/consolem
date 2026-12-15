@@ -9,6 +9,8 @@ api/requests/2026-10-29-184430Z-w2c-webui-csp-request.md): код — тольк
     (с его @import) → app.css;
   - обычная страница работает без встроенного сервера и наборов (api/server.js, fixture.js, contract.js, rule-engine.js):
     они лежат в demo/ и грузятся только в учебном режиме раздела «Обучение» (?demo, assets/tour.js);
+    из api/fixture.js странице нужны только профили, которые она знает, и их метки absent: они идут в known-profiles.js
+    (без них интерфейс не прячет поля, которых у сервера нет, и не отмечает поля нового профиля);
     интерфейс работает с бэкендом консоли по адресу из <meta name="consolem-api" content="api">
     (относительно страницы: страница /backend/, API /backend/api/…), по 401 уходит на
     <meta name="consolem-login" content="../">;
@@ -46,6 +48,7 @@ if __name__ == "__main__" and any(a in ("-h", "--help") for a in sys.argv[1:]):
     sys.exit(0)
 
 import cli_paths  # noqa: E402
+import profile_files  # noqa: E402
 import page_set  # noqa: E402
 
 API = cli_paths.opt("api", "api")
@@ -56,7 +59,24 @@ DEFAULT_OUT = os.path.join(ROOT, "build", "webui")
 API_URL = "api"
 LOGIN_URL = "../"
 
-# Подключаемые скрипты index.html: что из них идёт в сборку и под каким именем
+
+
+def known_profiles():
+    """Из api/fixture.js странице без встроенного сервера нужно одно: какие профили и какой версии она знает
+    (js/schema-forms.js, profileKnown) и метки absent (PROFILE_ABSENT). Данных набора здесь нет."""
+    demo = f"{API}/fixtures/demo.json"
+    if not os.path.isfile(os.path.join(ROOT, demo)):
+        sys.exit(f"Нет {demo}: из него сборка берёт профили, которые знает интерфейс (known-profiles.js)")
+    profiles = json.loads(read(demo)).get("profiles")
+    if not profiles:
+        sys.exit(f"{demo}: нет раздела profiles (python3 tools/build_api.py)")
+    return ("/* Собрано tools/build_webui.py: профили, которые знает интерфейс, и их метки absent — руками не править */\n"
+            f"window.CONSOLEM_FIXTURES={json.dumps({'demo': {'profiles': profiles}}, ensure_ascii=False, separators=(',', ':'))};\n"
+            + profile_files.profile_absent_js(profile_files.load_profiles(os.path.join(ROOT, API))))
+
+
+# Подключаемые скрипты index.html: что из них идёт в сборку и под каким именем. Третий элемент — функция, которая
+# собирает текст файла; без неё файл идёт как есть
 SCRIPTS = {
     "assets/load-guard.js": ("load-guard.js", "сообщение, если модули интерфейса не загрузились"),
     "assets/i18n-en.js": ("i18n-en.js", "английские подписи интерфейса"),
@@ -64,8 +84,8 @@ SCRIPTS = {
     f"{API}/openapi.js": ("openapi.js", "контракт API: интерфейс берёт из него, какие поля записи можно менять и какую операцию требует каждая кнопка"),
     f"{API}/client.js": ("client.js", "клиент API: запросы, If-Match, поток событий SSE, 401 → вход"),
     f"{API}/whep-stub.js": ("whep-stub.js", "подставной WHEP стенда: отвечает только на адрес stub://, настоящий бэкенд такого адреса не выдаёт"),
-    # только для макета: встроенный тестовый сервер и его данные
-    f"{API}/fixture.js": None,
+    f"{API}/fixture.js": ("known-profiles.js", "профили, которые знает интерфейс: версии, поля, метки absent; данных набора нет", known_profiles),
+    # только для макета: встроенный тестовый сервер
     f"{API}/contract.js": None,
     f"{API}/rule-engine.js": None,
     f"{API}/server.js": None,
@@ -285,8 +305,8 @@ def build(out, learn=True):
                 continue
             sys.exit(f"{PAGE}: не нашли {tag}")
         if target:
-            name, why = target
-            files[name] = (read(src).encode("utf-8"), why)
+            name, why, *made = target
+            files[name] = ((made[0]() if made else read(src)).encode("utf-8"), why)
             head_scripts.append(name)
     demo_files = []
     files["learn-catalog.json"] = (learn_catalog("tour.js" in files), "каталог учебных глав для бэкенда VMS: ID тем и глав, название, цель, язык, учебный набор, отпечаток; без обучения — available:false")
@@ -323,7 +343,7 @@ def build(out, learn=True):
 
     if os.path.isdir(out):
         shutil.rmtree(out)
-    order = ["index.html"] + (list(mod_files) if modules else ["app.js"]) + ["app.css", "client.js", "whep-stub.js", "openapi.js", "load-guard.js", "i18n-en.js", "app-scope.js", "assets/stub-piece.mp4"] + sorted(n for n in files if n.startswith("fonts/"))
+    order = ["index.html"] + (list(mod_files) if modules else ["app.js"]) + ["app.css", "client.js", "whep-stub.js", "openapi.js", "known-profiles.js", "load-guard.js", "i18n-en.js", "app-scope.js", "assets/stub-piece.mp4"] + sorted(n for n in files if n.startswith("fonts/"))
     order += [n for n in ("tour.js", "tour-demos.js") if n in files] + ["learn-catalog.json"] + demo_files
     assert sorted(order) == sorted(files), (order, sorted(files))
     manifest = []

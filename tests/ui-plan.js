@@ -906,7 +906,7 @@ UiCheck(async ({ ok, until, confirmWith }) => {
   planEdit(s3Pid, "ip", "10.8.1.3");
   planSend(addPlan.rows.slice(), false);
   await until(() => !addPlan.applying && !addPlan.rows.length);
-  ok(!addPlan.rows.length, "файл: план применён целиком");
+  ok(!addPlan.rows.length, "файл: план применён целиком" + (addPlan.rows.length ? `: идёт — ${addPlan.applying}, остались ` + JSON.stringify(addPlan.rows.map((x) => [x.r.ip, x.state, x.code, x.field])) : ""));
   const s3Got = addPlan.added.find((x) => x.ip === "10.8.1.2"), s3Made = s3Got && (await uiRec(s3Got.id));
   ok(s3Made && s3Made.vendor === "Bosch", "на сервере производитель из файла, регистр поправлен — " + (s3Made && s3Made.vendor));
 
@@ -1350,7 +1350,11 @@ UiCheck(async ({ ok, until, confirmWith }) => {
     ok(cardDiff().some((r) => r.node === c3 && r.key === "rec"), "«Не пишет» — строка плана");
     cardApply();
     await until(() => bq && bq.finished, 15000);
-    ok(!bq.fail && !isRecording(c2) && !isRecording(c3), "«Не пишет» применено: камеры не пишут, отказов нет — " + bq.fail);
+    const u5 = await API.get(`/units/${c2.id}`), u6 = await API.get(`/units/${c3.id}`);
+    ok(!bq.fail && [u5, u6].every((u) => !u.properties?.recordMode || u.properties.recordMode === "none"), "«Не пишет»: сервер записал обе камеры, отказов нет — " + JSON.stringify([bq.fail, u5.properties?.recordMode, u6.properties?.recordMode]));
+    // По сети конец операции приходит раньше, чем страница перечитает камеры
+    await until(() => !isRecording(c2) && !isRecording(c3), 10000);
+    ok(!isRecording(c2) && !isRecording(c3), "«Не пишет» применено: камеры на странице не пишут — " + JSON.stringify([c2.rec, c3.rec]));
     lanSetChip("all");
     goTab("gen");
   }

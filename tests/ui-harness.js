@@ -116,6 +116,15 @@ with (appScope) {
   window.applyDraft = applyDraft;
   window.UiCheck = (fn) =>
     (window.UI_CHECK_STARTED = true) && window.appWait()
+      // Самопроверка: раскрытие дерева хранится в localStorage, а он у страниц сценариев общий. Без сброса сценарий начинал бы
+      // с ветками, которые раскрыл прежний, и они попадали бы в наблюдение потока (watchIds). Хранилище не трогаем: в нём
+      // раскрытие человека
+      .then(() => {
+        if (window.parent === window || typeof treeOpenBy === "undefined") return;
+        treeOpenBy.clear();
+        treeOpenRestore();
+        return Promise.resolve(treeNeed()).then(() => renderTree());
+      })
       .then(() => (window.UI_RAW_CACHE ? null : window.uiCacheAll()))
       // Черновики мастеров лежат в localStorage: чужой сценарий самопроверки не должен оставить свой этому
       .then(() => { if (typeof WZD !== "undefined") { Object.keys(WZD).forEach(wzDrop); dcDrop(); } })

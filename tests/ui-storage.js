@@ -203,7 +203,8 @@ UiCheck(async ({ ok, until, confirmWith }) => {
   ok(await until(() => !volById(v2.id), 30000), "том удалён по истечении отсчёта");
   ok((await API.raw("GET", "/units/" + v2.id)).status === 404, "на сервере — нет");
   ok(sent.some(([m, p]) => m === "DELETE" && p === `/units/${v2.id}?keepFiles=true`), "DELETE тома с «Оставить» несёт keepFiles=true: " + JSON.stringify(sent.map((x) => x[1])));
-  ok(/оставила/.test(toastText()), "тост называет оставленные файлы: " + toastText());
+  // Список теряет том по событию потока, а тост консоль показывает после перечитывания: по сети это позже
+  ok(await until(() => /оставила/.test(toastText())), "тост называет оставленные файлы: " + toastText());
   // Удалить хранилище, в которое пишут камеры. Сервер хранилища — со связью: без неё удаление — 409 SERVER_OFFLINE
   const busy = arch.find((x) => archCameras(x.id).length >= 2 && servers.find((v) => v.id === x.server)?.online !== false);
   const cams = archCameras(busy.id).map((c) => c.id);
@@ -212,7 +213,7 @@ UiCheck(async ({ ok, until, confirmWith }) => {
   await confirmWith(1);
   ok(await until(() => !archById(busy.id), 30000), "хранилище удалено");
   ok(sent.some(([m, p]) => m === "DELETE" && p === `/units/${busy.id}?keepFiles=false`), "DELETE хранилища с «Удалить» несёт keepFiles=false: " + JSON.stringify(sent.map((x) => x[1])));
-  ok(/удалила/.test(toastText()), "тост называет удалённые файлы: " + toastText());
+  ok(await until(() => /удалила/.test(toastText())), "тост называет удалённые файлы: " + toastText());
   const c = find(cams[0])?.n;
   ok(c && c.arch !== busy.id && (c.arch || c.rec === "none"), "камера осталась, запись: " + (c?.arch || c?.rec));
   ok((await uiRec(cams[0])).archiveId !== busy.id, "на сервере камера не ссылается на удалённое");

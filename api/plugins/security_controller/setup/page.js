@@ -295,8 +295,8 @@
   const SENSOR = "security_controller/SENSOR";
   const DISCOVERY = ["discovery.progress", "discovery.finished"];
   const FOUND_MAX = 8;
-  // ctrl — контроллер клавиатуры, domainId — её домен, drafted — шаги моста в черновике consolem: step → {op, uid?, name?}
-  const B = { ctrl: null, domainId: null, cams: [], kids: [], found: null, drafted: new Map(), steps: [], unsub: null, foundWait: null, wantApplied: null };
+  // loading — первая загрузка блоков, ctrl — контроллер клавиатуры, domainId — её домен, drafted — шаги моста в черновике consolem: step → {op, uid?, name?}
+  const B = { loading: null, ctrl: null, domainId: null, cams: [], kids: [], found: null, drafted: new Map(), steps: [], unsub: null, foundWait: null, wantApplied: null };
   const fill = (text, vars) => String(text).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? String(vars[k]) : m));
   function node(tag, cls, text) {
     const el = document.createElement(tag);
@@ -554,6 +554,13 @@
     return { me, c, ids, cams, kids, found };
   }
 
+  // Блоки загружены: первая загрузка (start) дошла до конца. B.ctrl появляется раньше, чем readKids рисует список и
+  // кнопку «Добавить», поэтому прогон ждёт саму загрузку, а не B.ctrl
+  async function bridgeReady() {
+    await B.loading;
+    if (!B.ctrl) await loadBridge();
+  }
+
   // ── Прогоны стенда: #run=<имя> — страница проходит шаги сама и шлёт x-run ──
   // Только по правилу стенда (SETUP-UI.md, «Адрес и рамка»): страница с диска или с непрозрачным происхождением
   const STAND = location.protocol === "file:" || window.origin === "null";
@@ -583,9 +590,10 @@
       step("blocks", !$("bridge").hidden && $("cams").querySelectorAll("button").length === B.cams.length);
     },
     async discovery(step) {
-      if (!B.ctrl) await loadBridge();
+      await bridgeReady();
       const r = await readFound();
       step("read", r.ok && !!B.found, r.ok ? `${B.found.state} ${(B.found.candidates || []).length}` : said(r));
+      step("start-on", !$("found-start").disabled);
       const done = new Promise((res) => { B.foundWait = (m) => { if (m.type === "discovery.finished") res(true); }; });
       const s = await startFound();
       step("subscribe", s.sub);
@@ -599,9 +607,10 @@
       step("unsubscribed", !B.unsub);
     },
     async draft(step) {
-      if (!B.ctrl) await loadBridge();
+      await bridgeReady();
       const r = await readKids();
       step("children", r.ok && B.kids.length > 0, B.kids.length);
+      step("add-on", !$("kid-add").disabled);
       const a = await addKid();
       step("add", a.status === 202 && !!a.body && a.body.drafted === true, said(a));
       const last = B.kids[B.kids.length - 1];
@@ -612,14 +621,15 @@
       B.wantApplied = "draft";
     },
     async confirm(step) {
-      if (!B.ctrl) await loadBridge();
+      await bridgeReady();
+      step("arm-on", !$("cmd-arm").disabled);
       const x = await arm(true);
       step("confirm", x.confirmed === true);
       step("act", !!(x.r && x.r.ok && x.r.status === 200), x.r && said(x.r));
       step("state", !!(B.ctrl.status && B.ctrl.status.observed && B.ctrl.status.observed.armed), $("cmd-state").textContent);
     },
     async navigate(step) {
-      if (!B.cams.length) await loadBridge();
+      await bridgeReady();
       const first = $("cams").querySelector("button");
       step("cameras", !!first, B.cams.length);
       step("navigate", !!first, first && first.getAttribute("data-uid"));
@@ -634,9 +644,10 @@
       step("change", !!session.draft && session.draft.display_text === "Без моста", JSON.stringify(session.draft));
     },
     async denied(step) {
-      if (!B.ctrl) await loadBridge();
+      await bridgeReady();
       step("readonly", session.readOnly && session.can("createUnits") === null && session.can("runUnitAction") === "act");
-      step("add-off", $("kid-add").disabled);
+      // Список датчиков нарисован: выключила кнопку страница, а не разметка
+      step("add-off", !!$("kids").querySelector("[data-uid]") && $("kid-add").disabled);
       const x = await arm(false);
       step("act", !!x.r && x.r.status === 403 && codeOf(x.r) === "PERMISSION_DENIED", said(x.r));
       step("act-text", $("blk-cmd").querySelector(".msg").textContent === T.p_PERMISSION_DENIED);
@@ -686,7 +697,7 @@
       $("found-start").addEventListener("click", startFound);
       $("found-stop").addEventListener("click", stopFound);
       $("cmd-arm").addEventListener("click", () => arm(true));
-      loadBridge();
+      B.loading = loadBridge();
     }
     // Прогоны стенда. В проверке 13 (tools/check_setup_bridge.js) у окна нет addEventListener: прогонов там нет
     if (typeof window.addEventListener === "function") {

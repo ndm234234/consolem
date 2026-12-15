@@ -189,8 +189,10 @@ UiCheck(async ({ ok, until, confirmWith }) => {
   updateManual("model", "P3245-LV");
   ok(!document.querySelector(".dev-manual .dev-warn-ic"), "другая модель: значка нет");
 
-  // Найденное в сети: кандидат Axis «General Device» из набора
-  ok(CONSOLEM_FIXTURE.network.some((x) => x.vendor === "Axis" && x.model === "General Device" && x.support === "manual"), "набор: кандидат Axis General Device (support manual) есть");
+  // Найденное в сети: кандидат Axis «General Device». С сервера, а не из набора страницы: в сборке WebUI набора нет.
+  // Итог прошлого поиска есть у «Домена 2» набора demo
+  const netFound = (await API.get("/units/10000002-0000-4000-8000-000000000000/discovery")).candidates;
+  ok(netFound.some((x) => x.vendor === "Axis" && x.model === "General Device" && x.support === "manual"), "найденное на сервере: кандидат Axis General Device (support manual) есть, всего " + netFound.length);
   ok(modelWarnHtml({ type: "camera", vendor: "Axis", model: "General Device" }).includes("dev-warn-ic"), "значок для найденного устройства строится из ветки");
 
   // Окно «Применить план»: строка с числом общих драйверов, окно открывается из-за неё

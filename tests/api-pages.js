@@ -479,8 +479,13 @@
     await ApiTest.settle();
     const dev = seen.filter((m) => m.type === "entity.changed").map((m) => m.entityId);
     assert.ok(dev.includes(cam.id) && !dev.includes(other.id), "только наблюдаемое");
-    const tree = seen.filter((m) => m.type === "tree.changed");
-    assert.ok(tree.some((m) => m.layout === "servers" && m.parentIds.includes(other.serverId)), "ветка вне наблюдения — tree.changed");
+    // tree.changed копится и уходит не чаще раза в секунду (BACKEND.md), стенд отправляет накопленное по запросу:
+    // при идущих часах ждать его, а не одного ответа. Каждый круг — запрос GET /me
+    await env.until(async () => {
+      await env.ok("GET", "/me");
+      await ApiTest.settle();
+      return seen.some((m) => m.type === "tree.changed" && m.layout === "servers" && m.parentIds.includes(other.serverId));
+    }, "ветка вне наблюдения — tree.changed", 10);
     // PUT наблюдения может прийти на другой экземпляр бэкенда — тогда 404 NOT_FOUND (BACKEND.md, «Поток»): клиент переоткрывает
     // поток со списком в запросе. Предел watchMax на PUT проверяется, только если PUT дошёл до своего экземпляра
     const big = await env.call("PUT", `/stream/${hello.clientId}/watch`, { ids: Array.from({ length: 201 }, (x, i) => String(i)) });

@@ -37,7 +37,9 @@ API = cli_paths.opt("api", "api")
 TESTS = cli_paths.opt("tests", "tests")
 PAGE = cli_paths.opt("page", "index.html")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WAIT_SEC = 900
+# Срок одной страницы. 2026-12-15: самопроверка против стенда — 62 сценария по одному — шла 1065 с и вся прошла, а срок
+# 900 с обрывал её. Зависший сценарий сам становится отказом через 240 с (LIMIT_SEC в tests/selftest.js)
+WAIT_SEC = 1800
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_ui  # noqa: E402
 from check_ui import selftest_missing  # noqa: E402

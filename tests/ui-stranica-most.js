@@ -881,7 +881,21 @@ UiCheck(async ({ ok, until, sleep, confirmWith }) => {
     }));
     // Отсчёт сообщений — до сброса: по http событие test.reset приходит раньше ответа, и consolem открывает рамку заново ещё до него
     const sentR = sent.length;
-    const rs = await realRaw("POST", "/test/reset", { fixture: "demo", freezeClock: false, actAs: "elena", fixturePatch: { access: { roles: patched } } });
+    // Отказ называет, что с рамкой: объект не тот, рамка не открылась (why) или ещё с прежним правом
+    const suiSays = () => (sel === SUI_UNIT && suiFrame?.ready && !suiFrame.readOnly ? "" : ": " + JSON.stringify({ sel, state: suiFrame?.state, why: suiFrame?.why, ready: suiFrame?.ready, readOnly: suiFrame?.readOnly }));
+    // По событию test.reset consolem перечитывает всё заново: кэш пуст, выбор уходит на первый домен, рамка закрывается. По
+    // http событие бывает и после ответа. Рамку открываем, когда перечитывание кончилось, иначе оно закроет её посреди прогона
+    const resetStand = async (body) => {
+      const reload = apiReload;
+      let begun = 0, busy = 0;
+      apiReload = () => { begun++; busy++; return reload().finally(() => busy--); };
+      try {
+        const r = await realRaw("POST", "/test/reset", body);
+        if (r.status === 200) ok(await until(() => begun > 0 && !busy && !kindsBusy, 15000), "consolem перечитал данные после test.reset");
+        return r;
+      } finally { apiReload = reload; }
+    };
+    const rs = await resetStand({ fixture: "demo", freezeClock: false, actAs: "elena", fixturePatch: { access: { roles: patched } } });
     const onStand = rs.status === 200;
     resetBack = onStand;
     let restoreDenied = null;
@@ -921,12 +935,12 @@ UiCheck(async ({ ok, until, sleep, confirmWith }) => {
       "createUnits — PERMISSION_DENIED моста со status 0, без запроса и без строки черновика: " + drf.detail);
     if (restoreDenied) { restoreDenied(); restoreHost = null; }
     if (onStand) {
-      ok((await realRaw("POST", "/test/reset", { fixture: "demo", freezeClock: false })).status === 200, "набор demo с прежним входом");
+      ok((await resetStand({ fixture: "demo", freezeClock: false })).status === 200, "набор demo с прежним входом");
       resetBack = false;
     }
     suiRetry();
     pick(SUI_UNIT, { force: true, tab: "gen" });
-    ok(await until(() => sel === SUI_UNIT && suiFrame?.ready && !suiFrame.readOnly, 15000), "страница стенда снова с правом правки");
+    ok(await until(() => sel === SUI_UNIT && suiFrame?.ready && !suiFrame.readOnly, 15000), "страница стенда снова с правом правки" + suiSays());
 
     // Все ответы — по схеме
     const results = sent.filter((m) => m.type === "result");
