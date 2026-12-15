@@ -19,11 +19,25 @@ export interface Item {
   /** Проверка, которая её нашла: у неё же стоит отметка и кадр. Общая — у новой */
   side: "before" | "after";
 }
+/** Все страницы списка: за неделю сработок больше, чем помещается на одной. */
+async function everyPage<P extends { items: unknown[]; nextCursor?: string }>(
+  read: (page: { limit: number; cursor?: string }) => Promise<P>,
+) {
+  const first = await read({ limit: 1000 });
+  const items: P["items"][number][] = [...first.items];
+  let cursor = first.nextCursor;
+  while (cursor) {
+    const page = await read({ limit: 1000, cursor });
+    items.push(...page.items);
+    cursor = page.nextCursor;
+  }
+  return { first, items };
+}
 async function readPair({ before, after }: Pair) {
   const [cmp, was, now] = await Promise.all([
-    compareArchivePasses(after.id, { with: before.id, limit: 1000 }),
-    listArchivePassHits(before.id, { counted: true, limit: 1000 }),
-    listArchivePassHits(after.id, { counted: true, limit: 1000 }),
+    everyPage((page) => compareArchivePasses(after.id, { with: before.id, ...page })),
+    everyPage((page) => listArchivePassHits(before.id, { counted: true, ...page })),
+    everyPage((page) => listArchivePassHits(after.id, { counted: true, ...page })),
   ]);
   const byId = (list: readonly ArchivePassHit[]) => new Map(list.map((h) => [h.id, h]));
   const [old, fresh] = [byId(was.items), byId(now.items)];
@@ -33,7 +47,7 @@ async function readPair({ before, after }: Pair) {
     const group = KIND[m.kind];
     return hit && group ? [{ id: `${side}/${hit.id}`, group, at: Date.parse(hit.at), hit, side }] : [];
   });
-  return { common: cmp.common, sec: cmp.commonSec, items: items.toSorted((a, b) => a.at - b.at) };
+  return { common: cmp.first.common, sec: cmp.first.commonSec, items: items.toSorted((a, b) => a.at - b.at) };
 }
 
 /** Сравнение двух проверок и отметки на нём: их читают и строка под кадром, и сам экран. */

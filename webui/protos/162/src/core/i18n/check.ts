@@ -159,6 +159,10 @@ export const CHECK_RU = {
   "cmp.range": "от {low, number} до {high, number}",
   "cmp.marked": "Отмечено {n} из {all}.",
   "cmp.better": "Больше отметок — точнее итог.",
+  "cmp.next":
+    "Итог устраивает — «Показать план» внизу и «Применить». Не устраивает — «К настройкам»: измените и проверьте снова, отметки останутся.",
+  "cmp.nextApplied":
+    "Детектор уже работает с этими настройками. Итог не устраивает — «К настройкам»: измените и проверьте снова, отметки останутся.",
   "cmp.howTitle": "Как посчитан итог",
   "cmp.how":
     "Сервер проверил одну запись два раза: {time}. Сработка одна и та же, если время отличается не больше чем на 2 секунды и рамки совпадают. Консоль сама выбирает, о какой сработке спросить, и переносит долю ваших ответов на остальные.",
@@ -357,6 +361,10 @@ export const CHECK_EN: Record<keyof typeof CHECK_RU, string> = {
   "cmp.range": "{low, number} to {high, number}",
   "cmp.marked": "Marked {n} of {all}.",
   "cmp.better": "More marks make the result more accurate.",
+  "cmp.next":
+    "If the result is good, use “Show plan” at the bottom, then “Apply”. If not, go back to the settings, change them and test again: the marks stay.",
+  "cmp.nextApplied":
+    "The detector already works with these settings. If the result is not good, go back to the settings, change them and test again: the marks stay.",
   "cmp.howTitle": "How the result is made",
   "cmp.how":
     "The server tested the same recording two times: {time}. Two detections are the same if the time differs by 2 seconds or less and the boxes match. The console selects the detection to ask about and applies the share of your answers to the others.",

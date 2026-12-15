@@ -263,7 +263,11 @@ function Running({ passes, check }: { passes: readonly ArchivePass[]; check: Che
       {list.map((pass) => (
         <div key={pass.id} className="ck-run-1">
           {list.length > 1 && <span>{name(pass)}</span>}
-          <progress aria-label={name(pass)} max={askedOf(pass)} value={pass.coveredSec} />
+          <progress
+            aria-label={list.length > 1 ? name(pass) : t("check.running")}
+            max={askedOf(pass)}
+            value={pass.coveredSec}
+          />
           <p className="sub" role="status">
             {t("check.progress", { done: span(pass.coveredSec), all: span(askedOf(pass)) })} ·{" "}
             {t("check.found", { n: pass.counts.hits ?? 0 })}

@@ -31,7 +31,7 @@ export function Tracks({ pair, check, review, settings, edits }: Props) {
   }, []);
   const { compared, current, choose } = review;
   if (!current) return null;
-  const { items, marks, tallies } = compared;
+  const { items, marks } = compared;
   const nameOf = (side: "before" | "after") => {
     const role = check.roleOf(pair[side]);
     return t(role === "current" ? "cmp.t.current" : role === "draft" ? "cmp.t.draft" : `cmp.t.${side}`);
@@ -114,9 +114,9 @@ export function Tracks({ pair, check, review, settings, edits }: Props) {
             )}
           </section>
           <Result compared={compared} />
-          {tallies.gone.found + tallies.added.found > 0 && marks.size === changes.length && !check.outdated && (
+          {changes.length > 0 && compared.need === 0 && !check.outdated && (
             <div className="nt ok ck-note" role="status">
-              {t(edits ? "check.ready" : "check.readyApplied")}
+              {t(edits ? "cmp.next" : "cmp.nextApplied")}
             </div>
           )}
         </div>

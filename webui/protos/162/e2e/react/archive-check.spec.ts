@@ -13,6 +13,8 @@ const live = (page: Page) => page.getByRole("region", { name: "Сработки 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
 const netFor = (page: Page) => page.locator(".dw-right select").filter({ hasText: "Человек сверху" }).first();
 
+const both = (page: Page) => page.getByRole("checkbox", { name: "Проверить и нынешние настройки" });
+
 interface Pass {
   id: string;
   state: string;
@@ -46,7 +48,9 @@ test("путь до прогноза: запрос с черновиком, от
   await netFor(page).selectOption({ label: "Человек сверху" });
   await expect(row(page)).toContainText("В проверку войдёт 1 неприменённое изменение");
   const sent = page.waitForRequest((r) => r.method() === "POST" && /\/archive-scans$/.test(r.url()));
-  await run(page);
+  await row(page).getByRole("button", { name: "Проверить на архиве" }).click();
+  await both(page).uncheck();
+  await button(page, "Начать проверку").click();
   const body = (await sent).postDataJSON() as Record<string, unknown>;
   expect(body).toMatchObject({
     deviceId: CAMERA,
@@ -276,4 +280,143 @@ test("сработки сразу после «Применить» — уже �
   });
   expect(fired.status).toBe(200);
   await expect(live(page).locator(".fr-n.new b")).toHaveText("1");
+});
+
+// Сравнение двух проверок. Встроенный сервер меняет сработки только от «Уверенности»: 60 — все, 75 — половина
+const threshold = (page: Page, n: number) => page.locator(".dw-right input[type=range]").first().fill(String(n));
+const scale = (page: Page) => page.getByRole("region", { name: "Сработки двух проверок по времени" });
+const result = (page: Page) => page.getByRole("region", { name: "Было и станет" });
+const ask = (page: Page) => page.getByRole("region", { name: "Эта сработка вам нужна?" });
+interface Scan {
+  from: string;
+  to: string;
+  settings: { confidence: number };
+}
+function scansOf(page: Page) {
+  const sent: Scan[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /\/archive-scans$/.test(r.url())) sent.push(r.postDataJSON() as Scan);
+  });
+  return sent;
+}
+/** Ответить клавишами: «Лишняя» — столько-то раз, остальные — «Нужна». */
+async function answer(page: Page, n: number, extra: number, all = 72) {
+  for (let i = 1; i <= n; i++) {
+    await page.keyboard.press(i <= extra ? "2" : "1");
+    await expect(result(page)).toContainText(`Отмечено ${String(i)} из ${String(all)}.`);
+  }
+}
+
+test("сравнение с нынешними настройками: две проверки одной записи, отметки, итог; вторая проба помнит отметки", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const sent = scansOf(page);
+  await openApp(`#node=${TRACKER}`);
+  await threshold(page, 75);
+  await row(page).getByRole("button", { name: "Проверить на архиве" }).click();
+  await expect(both(page)).toBeChecked();
+  await button(page, "Начать проверку").click();
+  await expect(page.getByRole("progressbar")).toHaveCount(2);
+  await expect(scale(page)).toContainText("Сейчас144 сработки");
+  await expect(scale(page)).toContainText("С новыми72 сработки");
+  expect(sent.map((s) => s.settings.confidence)).toEqual([60, 75]);
+  expect([sent[1]?.from, sent[1]?.to]).toEqual([sent[0]?.from, sent[0]?.to]);
+
+  // Спрашивают о сработке, которой с новыми настройками нет
+  await expect(ask(page)).toContainText(/Сейчас\s*сработка есть\s*С новыми\s*сработки нет/);
+  await expect(result(page)).toContainText("Отметить ещё 10 сработок");
+  await answer(page, 10, 7);
+  await expect(result(page)).toContainText("Уйдут лишние, но пропадут и нужные");
+  await expect(result(page)).toContainText(/из них лишних\s*≈ 50/);
+  await expect(page.getByText("Не устраивает — «К настройкам»")).toBeVisible();
+
+  // Отметки — у проверки, которая эти сработки нашла
+  const list = await passes(stand.url, `detectorUid=${TRACKER}&source=scan`);
+  const old = list.find((p) => p.detector.settings["confidence"] === 60);
+  const [human] = await passes(stand.url, `basedOn=${old?.id ?? ""}&source=human`);
+  expect(human?.counts).toMatchObject({ yes: 3, no: 7 });
+
+  await button(page, "К настройкам").click();
+  await expect(row(page)).toContainText("Уйдёт лишних: ≈ 50, нужных: ≈ 22.");
+
+  // Время отметки и проверки сервер хранит до секунды: человек за секунду новую проверку не начнёт
+  await page.waitForTimeout(1100);
+  await threshold(page, 85);
+  await expect(row(page)).toContainText("Прежний итог");
+  await button(page, "Проверить снова").click();
+  await expect(page.getByText("Нынешние настройки на этой записи уже проверены")).toBeVisible();
+  await expect(both(page)).toHaveCount(0);
+  await button(page, "Начать проверку").click();
+  await expect(result(page)).toContainText("Отмечено 10 из 108.");
+  await expect(result(page)).toContainText("Отметок из прошлых проверок: 10.");
+  expect(sent.map((s) => s.settings.confidence)).toEqual([60, 75, 85]);
+  expect(sent[2]?.from).toBe(sent[0]?.from);
+});
+
+test("галочка снята: сравнение с прошлой проверкой, новые сработки — на нижней дорожке", async ({ page, openApp }) => {
+  const sent = scansOf(page);
+  await openApp(`#node=${TRACKER}`);
+  await threshold(page, 75);
+  await row(page).getByRole("button", { name: "Проверить на архиве" }).click();
+  await both(page).uncheck();
+  await button(page, "Начать проверку").click();
+  await expect(page.locator(".ck-hits")).toBeVisible();
+  await expect(scale(page)).toHaveCount(0);
+  await button(page, "К настройкам").click();
+
+  await threshold(page, 65);
+  await button(page, "Проверить снова").click();
+  await both(page).uncheck();
+  await button(page, "Начать проверку").click();
+  await expect(scale(page)).toContainText("Было72 сработки");
+  expect(sent.map((s) => s.settings.confidence)).toEqual([75, 65]);
+  await expect(ask(page)).toContainText(/Было\s*сработки нет\s*С новыми\s*сработка есть/);
+  await expect(result(page)).toContainText(/Появ[ия]тся \d+ сработ/);
+
+  await page.getByRole("combobox", { name: "Сравнить с" }).selectOption({ label: "Не сравнивать" });
+  await expect(scale(page)).toHaveCount(0);
+  await expect(page.getByText("Детектор сработал верно?")).toBeVisible();
+});
+
+test("сработки одни и те же: разницы нет, вопросов нет", async ({ page, openApp }) => {
+  await openApp(`#node=${TRACKER}`);
+  await netFor(page).selectOption({ label: "Человек сверху" });
+  await run(page);
+  await expect(result(page)).toContainText("Разницы нет: сработки одни и те же");
+  await expect(ask(page)).toContainText("Отмечать не нужно");
+  await expect(button(page, /^Нужна/)).toHaveCount(0);
+});
+
+test("больше тысячи сработок: сравнение читает все страницы", async ({ page, openApp }) => {
+  await openApp(`#node=${TRACKER}`);
+  await threshold(page, 75);
+  // Страница — сто строк: так она кончается и на суточной записи
+  await page.route(/\/archive-passes\/[^/]+\/(compare|hits)\?/, (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("limit")) url.searchParams.set("limit", "100");
+    return route.continue({ url: url.href });
+  });
+  await run(page);
+  await expect(scale(page)).toContainText("Сейчас144 сработки");
+  await expect(result(page)).toContainText("Пропадут 72 сработки");
+});
+
+test("система не умеет сравнивать: одна проверка и прежний экран", async ({ page, openApp }) => {
+  await page.route("**/reference*", async (route) => {
+    const res = await route.fetch();
+    const all = (await res.json()) as { capabilities: { operations: string[] } };
+    const operations = all.capabilities.operations.filter((o) => o !== "compareArchivePasses");
+    await route.fulfill({ response: res, json: { ...all, capabilities: { ...all.capabilities, operations } } });
+  });
+  const sent = scansOf(page);
+  await openApp(`#node=${TRACKER}`);
+  await threshold(page, 75);
+  await row(page).getByRole("button", { name: "Проверить на архиве" }).click();
+  await expect(both(page)).toHaveCount(0);
+  await button(page, "Начать проверку").click();
+  await expect(page.getByText("Детектор сработал верно?")).toBeVisible();
+  await expect(scale(page)).toHaveCount(0);
+  expect(sent.map((s) => s.settings.confidence)).toEqual([75]);
 });
