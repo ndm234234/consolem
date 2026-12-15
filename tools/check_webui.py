@@ -28,6 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WAIT_SEC = 1500  # 2026-12-04: на машине с малой памятью самопроверка шла 895 с и не укладывалась в 900
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cli_paths  # noqa: E402
+import headless  # noqa: E402
 
 # --api / --tests / --page уходят и в сборку, и в стенд
 PATHS = [cli_paths.opt("api", "api"), cli_paths.opt("tests", "tests"), cli_paths.opt("page", "index.html")]
@@ -63,7 +64,7 @@ def main():
     url = f"http://127.0.0.1:{port}/backend/?selftest&report=/__report"
     chrome = shutil.which("google-chrome") or shutil.which("chromium") or "google-chrome"
     browser = subprocess.Popen(
-        [chrome, "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={tmp}/profile",
+        [chrome, "--headless=new", headless.NO_CLONE, "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={tmp}/profile",
          "--window-size=1600,1000", "--remote-debugging-port=0", "--enable-logging=stderr", url],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
     log = []

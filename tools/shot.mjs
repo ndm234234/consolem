@@ -49,7 +49,8 @@ fs.mkdirSync(outDir, { recursive: true });
 const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PORT = 9800 + (process.pid % 150);
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), "consolem-shot-"));
-const proc = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", `--user-data-dir=${prof}`, "--window-size=1920,1080", "--hide-scrollbars", `--remote-debugging-port=${PORT}`, "about:blank"], { stdio: "ignore" });
+// MacAppCodeSignClone — без клона Chrome на каждый запуск (tools/headless.py, NO_CLONE)
+const proc = spawn(chrome, ["--headless=new", "--disable-features=MacAppCodeSignClone", "--disable-gpu", "--no-first-run", "--no-sandbox", `--user-data-dir=${prof}`, "--window-size=1920,1080", "--hide-scrollbars", `--remote-debugging-port=${PORT}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const done = (code) => { proc.kill(); try { fs.rmSync(prof, { recursive: true, force: true }); } catch (e) {} process.exit(code); };
 const kill = setTimeout(() => { console.log("TIMEOUT: 10 мин"); done(2); }, 10 * 60 * 1000);

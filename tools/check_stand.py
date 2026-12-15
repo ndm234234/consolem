@@ -31,6 +31,7 @@ import time
 import urllib.parse
 
 import cli_paths  # noqa: E402
+import headless  # noqa: E402
 
 API = cli_paths.opt("api", "api")
 TESTS = cli_paths.opt("tests", "tests")
@@ -91,7 +92,7 @@ def run_page(page, stand, report):
     profile = tempfile.mkdtemp(prefix="consolem-stand-")
     chrome = shutil.which("google-chrome") or shutil.which("chromium") or "google-chrome"
     browser = subprocess.Popen(
-        [chrome, "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--allow-file-access-from-files",
+        [chrome, "--headless=new", headless.NO_CLONE, "--disable-gpu", "--no-sandbox", "--no-first-run", "--allow-file-access-from-files",
          f"--user-data-dir={profile}", "--window-size=1600,1000", "--remote-debugging-port=0", "--enable-logging=stderr", url],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
     log = []

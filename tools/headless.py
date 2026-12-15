@@ -21,6 +21,10 @@ import subprocess
 import sys
 import tempfile
 
+# Chrome на macOS при запуске клонирует свой пакет в $TMPDIR/../X/com.google.Chrome.code_sign_clone и убирает клон только при
+# обычном выходе. Инструмент снимает Chrome сигналом, и клоны копятся (2026-12-14: 35 штук за день). С ключом клона нет.
+NO_CLONE = "--disable-features=MacAppCodeSignClone"
+
 _scope_ok = None
 
 
@@ -43,9 +47,10 @@ def _mem_prefix():
 def run(args, timeout, env=None):
     """subprocess.run(args, capture_output=True, text=True, timeout=…) без ожидания чужих процессов.
     При сроке — subprocess.TimeoutExpired, в .stderr — то, что Chrome успел написать (str)."""
+    args = [args[0], NO_CLONE, *args[1:]]
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         read = lambda f: (f.seek(0), f.read().decode("utf-8", errors="replace"))[1]
-        p = subprocess.Popen(_mem_prefix() + list(args), stdin=subprocess.DEVNULL, stdout=out, stderr=err, env=env,
+        p = subprocess.Popen(_mem_prefix() + args, stdin=subprocess.DEVNULL, stdout=out, stderr=err, env=env,
                              start_new_session=True)
         try:
             code = p.wait(timeout=timeout)

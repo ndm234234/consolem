@@ -22,6 +22,7 @@ import threading
 import time
 
 import cli_paths  # noqa: E402
+import headless  # noqa: E402
 
 TESTS = cli_paths.opt("tests", "tests")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -52,7 +53,7 @@ def main():
     profile = tempfile.mkdtemp(prefix="consolem-loopback-")
     chrome = shutil.which("google-chrome") or shutil.which("chromium") or "google-chrome"
     browser = subprocess.Popen(
-        [chrome, "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={profile}", "--remote-debugging-port=0", url],
+        [chrome, "--headless=new", headless.NO_CLONE, "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={profile}", "--remote-debugging-port=0", url],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     started = time.time()
     try:

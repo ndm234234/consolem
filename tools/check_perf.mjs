@@ -586,7 +586,8 @@ class Trip extends Error {}
 let current = null; // открытая сессия: закрыть при любом выходе
 async function launch() {
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), "consolem-perf-"));
-  const args = ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--allow-file-access-from-files", "--window-size=1600,1000",
+  // MacAppCodeSignClone — без клона Chrome на каждый запуск (tools/headless.py, NO_CLONE)
+  const args = ["--headless=new", "--disable-features=MacAppCodeSignClone", "--disable-gpu", "--no-sandbox", "--no-first-run", "--allow-file-access-from-files", "--window-size=1600,1000",
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
     `--user-data-dir=${prof}`, "--remote-debugging-port=0", "about:blank"];
   // Своя группа процессов: закрываем Chrome по своему PID вместе с его детьми, ничего чужого
