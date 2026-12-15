@@ -1,7 +1,7 @@
 import type { Rule, RuleAction, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
-import { allSteps, isControl } from "../model";
+import { allSteps, hasBranches, isControl, type ControlStep } from "../model";
 import { useProto, type DataState } from "./names";
 
 // ── ЗАГЛУШКА до правки контракта по запросу api/requests/2026-12-14-131854Z: core.task/1, core.step/1, ход ──
@@ -32,8 +32,17 @@ export interface ActItem {
   step: RuleAction;
   on?: Partial<Record<Outcome, Item[]>>;
 }
+/** Ход выполнения, как в правиле: ждать, спросить, проверить… Ветки — пункты сценария, у самого шага они пустые */
+export interface CtlItem {
+  c: "ctl";
+  step: ControlStep;
+  yes?: Item[];
+  no?: Item[];
+}
 export type Jump = "continue" | "break" | "abort";
-export type Item = RunItem | ActItem | LoopItem | { c: Jump };
+type JumpItem = { c: Jump };
+export type Item = RunItem | ActItem | CtlItem | LoopItem | JumpItem;
+export const isJump = (x: Item): x is JumpItem => x.c === "continue" || x.c === "break" || x.c === "abort";
 
 export interface Scenario {
   id: string;
@@ -218,7 +227,24 @@ const SCENARIOS: Scenario[] = [
     maxTimeMin: 120,
     maxTokensK: 900,
     inputs: [{ name: "Описание ошибки", type: "строка", required: true }],
-    items: [run("agt.tool-fix"), run("agt.tool-test", { rejected: [run("agt.architect-triage")] }), run("agt.merge")],
+    items: [
+      run("agt.tool-fix"),
+      run("agt.tool-test", { rejected: [run("agt.architect-triage")] }),
+      {
+        c: "ctl",
+        step: {
+          control: "ask",
+          text: "Опубликовать правку инструмента?",
+          roleId: "80000001-0000-4000-8000-000000000000",
+          sec: 3600,
+          default: "no",
+          yes: [],
+          no: [],
+        },
+        yes: [run("agt.merge")],
+        no: [{ c: "abort" }],
+      },
+    ],
   },
   {
     id: "agt.research",
@@ -456,6 +482,9 @@ export function partsIn(items: readonly Item[]): string[] {
       if (x.c === "run" || x.c === "act") {
         if (x.c === "run") out.add(x.part);
         for (const branch of Object.values(x.on ?? {})) walk(branch);
+      } else if (x.c === "ctl") {
+        walk(x.yes ?? []);
+        walk(x.no ?? []);
       } else if (x.c === "loop") {
         walk(x.items);
         walk(x.out);
@@ -467,15 +496,28 @@ export function partsIn(items: readonly Item[]): string[] {
 }
 export const usedBy = (id: string, scenarios: readonly Scenario[]) =>
   scenarios.filter((s) => partsIn(s.items).includes(id));
-/** Действия и задания хода вместе с вложенными */
-export function worksIn(items: readonly Item[]): (RunItem | ActItem)[] {
+/** Действия, задания и ход выполнения вместе с вложенными; без повторов и остановок */
+export function worksIn(items: readonly Item[]): (RunItem | ActItem | CtlItem)[] {
   return items.flatMap((x) =>
     x.c === "run" || x.c === "act"
       ? [x, ...Object.values(x.on ?? {}).flatMap(worksIn)]
       : x.c === "loop"
         ? [...worksIn(x.items), ...worksIn(x.out)]
-        : [],
+        : x.c === "ctl"
+          ? [x, ...worksIn(x.yes ?? []), ...worksIn(x.no ?? [])]
+          : [],
   );
+}
+/** Сценарий шагами правила: так его читают и проверяют. Ветки «да» и «нет» остаются ветками */
+export function stepsOf(items: readonly Item[]): RuleStep[] {
+  return items.flatMap((x): RuleStep[] => {
+    if (x.c === "loop") return [...stepsOf(x.items), ...stepsOf(x.out)];
+    if (isJump(x)) return [];
+    if (x.c === "ctl")
+      return [hasBranches(x.step) ? { ...x.step, yes: stepsOf(x.yes ?? []), no: stepsOf(x.no ?? []) } : x.step];
+    const own = x.c === "run" ? taskStep(x.part) : x.step;
+    return [own, ...Object.values(x.on ?? {}).flatMap(stepsOf)];
+  });
 }
 /** Задание в правиле — действие системы rule.runtask: источник «rule» в контракте уже есть, новый только код */
 export const taskStep = (id: string) => ({ source: "rule", action: "runtask", task: id }) as RuleAction;
