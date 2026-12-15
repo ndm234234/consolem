@@ -25,14 +25,18 @@ export type Tasks = ReadonlyMap<string, Task>;
 export function taskOf({ uid, name, properties: p }: Pick<Unit, "uid" | "name" | "properties">): Task {
   const declared = Array.isArray(p["outcomes"]) ? (p["outcomes"] as unknown[]) : [];
   const schema: FieldSchema = p["paramsSchema"] ? asFields(p["paramsSchema"] as Record<string, unknown>) : {};
+  const all = Object.entries(schema.properties ?? {});
+  const drawn = new Set(entries(schema).map(([x]) => x));
+  const order = ([, p]: Entry) => p["x-ui-order"] ?? Infinity;
   return {
     uid,
     name,
     code: typeof p["code"] === "string" ? p["code"] : "",
     // Нет поля или пусто — все четыре
     outcomes: declared.length ? OUTCOMES.filter((o) => declared.includes(o)) : OUTCOMES,
-    fields: entries(schema),
-    all: Object.entries(schema.properties ?? {}),
+    // В том порядке, в каком поля составил человек
+    fields: all.filter(([x]) => drawn.has(x)).toSorted((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b))),
+    all,
     required: schema.required ?? [],
     timeoutSec: typeof p["timeoutSec"] === "number" ? p["timeoutSec"] : null,
   };

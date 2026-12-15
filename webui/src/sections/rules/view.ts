@@ -29,6 +29,8 @@ type RuleDialog =
   | { type: "new" | "check" | "newTask" }
   | { type: "mute" | "delete"; ids: readonly string[] }
   | { type: "turnOn"; id: string }
+  /** Запустить сценарий: id — правило с его ходом */
+  | { type: "launch"; id: string }
   /** Задание или сценарий, у которого нет хода */
   | { type: "deleteUnit"; what: NewWorkKind; uid: string }
   | { type: "state"; ids: readonly string[]; mode: "off" | "watch" | "work" };

@@ -5,6 +5,7 @@ import { newRule, type RuleSeed } from "../../../core/nav/newRule";
 import { Confirm } from "../../../ui/Confirm";
 import { openDialog, useView, view } from "../view";
 import { DeleteUnitDialog } from "../work/DeleteUnitDialog";
+import { LaunchDialog } from "../work/LaunchDialog";
 import { NewTaskDialog } from "../work/NewTaskDialog";
 import { CheckDialog } from "./CheckDialog";
 import { DeleteDialog } from "./DeleteDialog";
@@ -73,6 +74,8 @@ function Opened() {
       return <NewTaskDialog onClose={close} />;
     case "deleteUnit":
       return <DeleteUnitDialog what={dialog.what} uid={dialog.uid} onClose={close} />;
+    case "launch":
+      return <LaunchDialog id={dialog.id} onClose={close} />;
     case "turnOn":
       return <TurnOnDialog id={dialog.id} onClose={close} />;
     case "state":

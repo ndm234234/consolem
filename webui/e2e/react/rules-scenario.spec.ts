@@ -41,9 +41,8 @@ test("сценарий задачи: своя группа, все ветки в
   if (process.env["SHOT"]) await page.screenshot({ path: process.env["SHOT"] + "2.png", fullPage: true });
 
   await page.getByRole("tab", { name: /Запуски/ }).click();
-  const fire = page.getByRole("row", { name: /По задаче/ });
-  await expect(fire).toContainText("выполняется");
-  await fire.click();
-  await expect(page.getByText("раунд 1 из 3")).toBeVisible();
+  const run = page.getByRole("button", { name: /Фильтр.*Раунд 1 из 3/ });
+  await run.click();
+  await expect(page.getByRole("region", { name: "Фильтр", exact: true })).toContainText("Раунд 1 из 3");
   if (process.env["SHOT"]) await page.screenshot({ path: process.env["SHOT"] + "3.png", fullPage: true });
 });

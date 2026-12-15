@@ -23,7 +23,7 @@ import { HistoryTab } from "./HistoryTab";
 import { differs } from "./changes";
 import { contentOf, isScenario } from "./model";
 import { editUnit } from "../../core/draft/drafts";
-import { PageHead } from "./parts";
+import { PageHead, PageTabs } from "./parts";
 import { PassportTab } from "./PassportTab";
 import { firesQuery, useAct, versionsQuery } from "./queries";
 import { Problems } from "./Problems";
@@ -33,18 +33,21 @@ import { asTree, RuleIcon, useRuleMenu } from "./RuleRow";
 import { StatusBand } from "./StatusBand";
 import { useNow } from "../../core/now";
 import { useSave } from "./editor/useSave";
-import { askDraft, dropDraft, usePage, useView, view } from "./view";
+import { askDraft, dropDraft, openDialog, usePage, useView, view } from "./view";
 import { useMayRun } from "./runRight";
 import { useRuleWords } from "./words";
 import { useObjectEdits, useScenarios } from "./work/objects";
+import { RunsTab } from "./work/RunsTab";
 import { ScenarioConfig } from "./work/ScenarioConfig";
+import { launchKind, launchWhy, useRuns } from "./work/useRuns";
 
 const TABS = ["cfg", "runs", "pass", "hist"] as const;
 
 /** Карточка правила. */
 export function RulePage({ rule }: { rule: Rule }) {
   const t = useT();
-  const { can } = useSystem();
+  const system = useSystem();
+  const { can } = system;
   const { tab: wanted, openTab } = usePage();
   const tab = TABS.find((x) => x === wanted) ?? "cfg";
   const now = useNow(30_000);
@@ -86,6 +89,10 @@ export function RulePage({ rule }: { rule: Rule }) {
   const pending = usePending(rule.id);
   const fires = useQuery({ ...firesQuery(rule.id), enabled: can("listRuleFires") });
   const versions = useQuery({ ...versionsQuery(rule.id), enabled: can("listRuleVersions") });
+  // Сценарий запускает работа: ждущие работы хода ещё не имеют, поэтому его запуски — не только журнал
+  const runs = useRuns(unit, fires);
+  const going = runs.runs?.filter((r) => r.state === "now").length ?? 0;
+  const count = { runs: (runs.known ? runs.runs : fires.data)?.length ?? 0, hist: versions.data?.length ?? 0 };
 
   const edit = (next: RuleContent) => {
     clearError();
@@ -183,6 +190,7 @@ export function RulePage({ rule }: { rule: Rule }) {
         : dirty
           ? t("rules.why.dirty")
           : null;
+  const whyNoLaunch = launchWhy(rule, { pending: !!pending, broken, dirty, now });
   return (
     <>
       <PageHead
@@ -215,6 +223,16 @@ export function RulePage({ rule }: { rule: Rule }) {
                 {t("rules.run")}
               </Button>
             )}
+            {unit && launchKind(system) && (
+              <Button
+                small
+                title={whyNoLaunch ? t(whyNoLaunch) : t("work.run.hint")}
+                disabled={whyNoLaunch !== null}
+                onClick={() => openDialog({ type: "launch", id: rule.id })}
+              >
+                {t("work.run.launch")}
+              </Button>
+            )}
             {menu.more.length > 0 && (
               <Menu
                 align="end"
@@ -230,41 +248,32 @@ export function RulePage({ rule }: { rule: Rule }) {
           </>
         }
       >
-        <div
-          className="tabs"
-          role="tablist"
-          onKeyDown={(e) => {
-            const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-            if (!by || !(e.target instanceof HTMLElement)) return;
-            e.preventDefault();
-            const tabs = [...e.currentTarget.children];
-            const next = tabs.at((tabs.findIndex((x) => x === e.target) + by) % tabs.length);
-            if (!(next instanceof HTMLElement)) return;
-            next.focus();
-            next.click();
-          }}
-        >
-          {TABS.filter((x) => x !== "runs" || can("listRuleFires"))
+        <PageTabs
+          tabs={TABS.filter((x) => x !== "runs" || can("listRuleFires") || runs.known)
             .filter((x) => x !== "hist" || can("listRuleVersions"))
-            .map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={id === tab}
-                className={id === tab ? "tab on" : "tab"}
-                onClick={() => openTab({ type: "rule", id: rule.id }, id)}
-              >
-                {t(`rules.tab.${id}`)}
-                {(id === "runs" || id === "hist") && (
-                  <>
-                    {" "}
-                    <span className="acc-tabcnt">{(id === "runs" ? fires : versions).data?.length ?? 0}</span>
-                  </>
-                )}
-              </button>
-            ))}
-        </div>
+            .map((id) => ({
+              id,
+              label: (
+                <>
+                  {t(`rules.tab.${id}`)}
+                  {(id === "runs" || id === "hist") && (
+                    <>
+                      {" "}
+                      <span className="acc-tabcnt">{count[id]}</span>
+                    </>
+                  )}
+                  {id === "runs" && going > 0 && (
+                    <>
+                      {" "}
+                      <span className="wk-live">{t("work.run.live", { n: going })}</span>
+                    </>
+                  )}
+                </>
+              ),
+            }))}
+          value={tab}
+          onChange={(id) => openTab({ type: "rule", id: rule.id }, id)}
+        />
       </PageHead>
       <div className="sc">
         {pending && (
@@ -306,7 +315,17 @@ export function RulePage({ rule }: { rule: Rule }) {
             onChange={edit}
           />
         )}
-        {tab === "runs" && (
+        {tab === "runs" && unit && runs.known && (
+          <RunsTab
+            key={unit.uid}
+            scenario={unit}
+            rule={rule}
+            {...runs}
+            words={words}
+            whyNoRetry={whyNoRun ?? (rule.logOnly ? t("rules.why.watch") : null)}
+          />
+        )}
+        {tab === "runs" && !runs.known && (!reading || scenarios.failed) && (
           <FiresTab
             rule={rule}
             fires={fires.data ?? []}

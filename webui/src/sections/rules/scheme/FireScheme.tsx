@@ -76,8 +76,13 @@ export function FireScheme({ fire, text, words, fill, steps }: Props) {
 
   const tree = fireTree(fire.steps, {
     label: (s) => text.bare(s, fill),
-    device: (s) => (s.deviceId ? nameOf(s.deviceId) : goneName(s)),
-    why: (s) => [text.message(s.reason), text.message(s.note)].filter(Boolean).join(". "),
+    // Работа задания зовётся так же, как само задание: второй раз имя не нужно
+    device: (s) => (s.label?.code === "ctl.runWork" ? "" : s.deviceId ? nameOf(s.deviceId) : goneName(s)),
+    // Пропущенное задание не выполнялось: исход в записи — только предположение
+    why: (s) =>
+      [text.message(s.reason), s.state === "skip" && s.label?.code === "ctl.runWork" ? "" : text.message(s.note)]
+        .filter(Boolean)
+        .join(". "),
     state: (s) => t(`rules.trace.st.${s}`),
     letter: (b) => t(`rules.branch.letter.${b}`),
     branch: (path, control, key) => {

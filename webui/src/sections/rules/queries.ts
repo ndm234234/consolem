@@ -21,6 +21,12 @@ export const firesQuery = (id: string) =>
     queryKey: ["ruleFires", id],
     queryFn: async () => (await listRuleFires(id)).items,
   });
+/** Ход запуска по его корневой работе: запись, которой в последних уже нет. Нет и здесь — null */
+export const workFireQuery = (id: string, workId: string) =>
+  queryOptions({
+    queryKey: ["ruleFires", id, "work", workId],
+    queryFn: async () => (await listRuleFires(id, { workId })).items.find((f) => f.by === "work") ?? null,
+  });
 export const versionsQuery = (id: string) =>
   queryOptions({
     // Версия появляется с каждым сохранением: ключ «rules», чтобы событие правила перечитало и её

@@ -17,6 +17,7 @@ import { useManyMenu } from "./useManyMenu";
 import { useIdleNote, useTill } from "./idle";
 import { useRuleActions } from "./useRuleActions";
 import { creatable } from "./work/create";
+import { launchKind, launchWhy } from "./work/useRuns";
 import { openDialog, toggleMark, usePage, useView } from "./view";
 
 const MODE_ICON: Record<RuleMode, IconName> = { off: "circle-pause", watch: "eye", work: "circle-play" };
@@ -40,7 +41,11 @@ export function RuleIcon({ rule, issues, size }: IconProps) {
 }
 
 /** Пункты меню правила: у строки списка и у кнопки «Ещё» карточки. */
-export function useRuleMenu(rule: Rule, now: number, broken: boolean): { state: MenuEntry[]; more: MenuEntry[] } {
+export function useRuleMenu(
+  rule: Rule,
+  now: number,
+  broken: boolean,
+): { launch: MenuEntry[]; state: MenuEntry[]; more: MenuEntry[] } {
   const t = useT();
   const system = useSystem();
   const { can } = system;
@@ -103,7 +108,21 @@ export function useRuleMenu(rule: Rule, now: number, broken: boolean): { state: 
         ]
       : []),
   ];
-  return { state, more };
+  const pending = usePending(rule.id) !== undefined;
+  const whyNot = launchWhy(rule, { pending, broken, dirty: drafted, now });
+  const launch: MenuEntry[] =
+    start === "work" && launchKind(system)
+      ? [
+          {
+            id: "launch",
+            label: t("work.run.launch"),
+            disabled: whyNot !== null,
+            ...(whyNot && { hint: t(whyNot) }),
+            onPick: () => openDialog({ type: "launch", id: rule.id }),
+          },
+        ]
+      : [];
+  return { launch, state, more };
 }
 
 /** Подпись пункта с местом под значок, как в меню дерева. */
@@ -203,6 +222,7 @@ export function RuleRow({ rule, issues, fires, now, title, q }: Props) {
           { id: "open", label: t("rules.open"), main: true, onPick: openRule },
           { id: "gap0", gap: true as const },
         ]),
+    ...menu.launch,
     ...menu.state,
     ...menu.more,
   ];

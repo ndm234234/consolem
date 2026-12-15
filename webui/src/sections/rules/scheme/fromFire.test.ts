@@ -77,15 +77,31 @@ test("один шаг над двумя устройствами — один у
   ]);
 });
 
+test("раунд с двумя устройствами: сбой одного виден, пока раунд последний", () => {
+  const rows = (...states: [number, RuleFireStepsItem["state"]][]) =>
+    fireTree(
+      [
+        step("0", "Повторять", { control: true }),
+        ...states.map(([round, state]) => step("0.steps.0", "Включить", { deviceId: "К1", round, state })),
+      ],
+      say,
+    );
+  const look = (tree: Item[]) => node(node(tree[0]).exits?.[0]?.list?.[0]).look;
+  expect(look(rows([1, "fail"], [1, "ok"]))).toBe("fail");
+  expect(look(rows([1, "fail"], [1, "ok"], [2, "ok"], [2, "ok"]))).toBe("ok");
+});
+
 test("раунды цикла сценария: один узел, раунды строками, номер — как в списке", () => {
   const tree = fireTree(
     [
       step("0", "Повторять", { control: true }),
       step("0.steps.0", "Работа", { control: true, round: 1 }),
-      step("0.steps.0", "Работа", { control: true, round: 2 }),
+      step("0.steps.0", "Работа", { control: true, round: 2, state: "waiting" }),
     ],
     say,
   );
+  // Состояние узла — от последнего раунда
+  expect(node(node(tree[0]).exits?.[0]?.list?.[0])).toMatchObject({ look: "waiting", state: { look: "waiting" } });
   expect(node(tree[0]).exits).toMatchObject([
     { key: "steps", list: [{ num: "1.1", lines: [{ text: "раунд 1 — Работа" }, { text: "раунд 2 — Работа" }] }] },
   ]);
