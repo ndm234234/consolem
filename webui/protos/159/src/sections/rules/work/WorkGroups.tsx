@@ -6,29 +6,26 @@ import { Marked } from "../../../ui/Marked";
 import { matches } from "../../../ui/pages";
 import { usePage } from "../view";
 import { createScenario, isFresh, nowOf, usedBy, useDraft, useWork } from "./data";
-import { useNouns, useProto } from "./names";
+import { useNouns } from "./names";
 import "./work.css";
 
 /** Сценарии и библиотека, которые остались по запросу поиска. */
 export function useWorkFound(q: string) {
   const { scenarios, parts, runs } = useWork();
   const { whole, part } = useNouns();
-  const panel = useProto((s) => s.panel);
   const { page } = usePage();
   const [shown, setShown] = useState<boolean | null>(null);
   const self = matches(q, part.many);
   const foundParts = parts.filter((p) => self || matches(q, p.name, p.id));
   const foundScenarios = scenarios.filter((s) => matches(q, whole.many) || matches(q, s.name, s.id));
-  const open = q !== "" || (shown ?? (page.type === "part" && panel === "b"));
+  const open = q !== "" || (shown ?? page.type === "part");
   const library = self || foundParts.length > 0;
-  const rows = panel === "a" || (panel === "b" && open) || (panel === "c" && q !== "");
   const places = [
     ...foundScenarios.map(({ id }) => pageOption({ type: "scenario", id })),
-    ...(rows ? foundParts.map(({ id }) => pageOption({ type: "part", id })) : []),
-    ...(library && panel !== "a" ? ["library"] : []),
+    ...(open ? foundParts.map(({ id }) => pageOption({ type: "part", id })) : []),
+    ...(library ? ["library"] : []),
   ];
   return {
-    panel,
     open,
     library,
     parts: foundParts,
@@ -133,11 +130,10 @@ function GroupHead({ name, count, add }: HeadProps) {
   );
 }
 
-/** Варианты Б и В: библиотека — строкой рядом с «Расписаниями». */
+/** Библиотека — строкой рядом с «Расписаниями», раскрывается. */
 export function LibraryRows({ found, q }: { found: Found; q: string }) {
   const { part } = useNouns();
-  if (!found.library || found.panel === "a") return null;
-  const tree = found.panel === "b";
+  if (!found.library) return null;
   return (
     <>
       <Row
@@ -146,15 +142,15 @@ export function LibraryRows({ found, q }: { found: Found; q: string }) {
         label={<Marked text={part.many} q={q} />}
         title={`${part.many}: что запускают сценарии`}
         count={found.all.parts.length}
-        {...(tree && found.all.parts.length > 0 && { open: found.open, onToggle: found.onToggle })}
+        {...(found.all.parts.length > 0 && { open: found.open, onToggle: found.onToggle })}
       />
-      {(tree ? found.open : q !== "") && <PartRows found={found} q={q} level={1} />}
+      {found.open && <PartRows found={found} q={q} level={1} />}
     </>
   );
 }
-/** Группа сценариев под правилами; в варианте А за ней — группа частей. */
+/** Группа сценариев над правилами. */
 export function WorkGroups({ found, q }: { found: Found; q: string }) {
-  const { whole, part } = useNouns();
+  const { whole } = useNouns();
   const { open } = usePage();
   const all = useDraft((d) => d);
   return (
@@ -191,12 +187,6 @@ export function WorkGroups({ found, q }: { found: Found; q: string }) {
               />
             );
           })}
-        </div>
-      )}
-      {found.panel === "a" && found.parts.length > 0 && (
-        <div role="group" aria-label={part.many}>
-          <GroupHead name={part.many} count={found.parts.length} />
-          <PartRows found={found} q={q} />
         </div>
       )}
     </>

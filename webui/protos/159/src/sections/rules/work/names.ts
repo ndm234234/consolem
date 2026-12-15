@@ -1,7 +1,7 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
-// ── Прототип 159: варианты панели, слов и состояний ──
+// ── Прототип 159: варианты слов и состояний ──
 // Тексты прототипа — здесь и в файлах рядом, а не в словаре lang/: в консоль они попадут ключами.
 
 export interface Noun {
@@ -30,10 +30,8 @@ export const PART = {
   operation: { one: "Операция", many: "Операции", acc: "операцию", genMany: "операций", inMany: "операциях" },
 } satisfies Record<string, Noun>;
 
-export type Panel = "a" | "b" | "c";
 export type DataState = "usual" | "empty" | "many" | "long";
 interface Proto {
-  panel: Panel;
   whole: keyof typeof WHOLE;
   part: keyof typeof PART;
   data: DataState;
@@ -42,7 +40,6 @@ const query = new URLSearchParams(window.location.search);
 const pick = <T extends string>(name: string, allowed: readonly T[], def: T): T =>
   allowed.find((x) => x === query.get(name)) ?? def;
 export const proto = createStore<Proto>(() => ({
-  panel: pick("v", ["a", "b", "c"], "b"),
   whole: pick("whole", Object.keys(WHOLE) as (keyof typeof WHOLE)[], "scenario"),
   part: pick("part", Object.keys(PART) as (keyof typeof PART)[], "job"),
   data: pick("state", ["usual", "empty", "many", "long"], "usual"),

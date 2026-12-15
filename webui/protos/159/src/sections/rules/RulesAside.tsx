@@ -64,7 +64,7 @@ export function RulesAside() {
         <div className="tree" id="tree" role="tree" aria-label={t("rail.automation")}>
           <SpecialRows found={special} q={q} />
           <LibraryRows found={work} q={q} />
-          {work.panel !== "a" && <WorkGroups found={work} q={q} />}
+          <WorkGroups found={work} q={q} />
           {STARTS.map((start) => {
             const list = shown.filter((r) => r.start === start);
             const added = fresh?.start === start ? fresh : undefined;
@@ -96,7 +96,6 @@ export function RulesAside() {
               </div>
             );
           })}
-          {work.panel === "a" && <WorkGroups found={work} q={q} />}
           {!shown.length && !fresh && !work.places.length && (
             <div className="sub rl-none">{t(rules.length ? "common.nothing" : "rules.empty")}</div>
           )}

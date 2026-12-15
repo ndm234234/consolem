@@ -1,12 +1,7 @@
 import { useState } from "react";
-import { PART, proto, useProto, WHOLE, type DataState, type Panel } from "./names";
+import { PART, proto, useProto, WHOLE, type DataState } from "./names";
 
 // ── Переключатель вариантов: только прототип ──
-const PANELS: Record<Panel, string> = {
-  a: "А. Две группы под правилами",
-  b: "Б. Библиотека в списке",
-  c: "В. Библиотека — страница",
-};
 const DATA: Record<DataState, string> = {
   usual: "Обычные",
   empty: "Пусто",
@@ -26,16 +21,6 @@ export function ProtoBar() {
   return (
     <div className="wk-bar" role="group" aria-label="Варианты прототипа">
       <b>Прототип 159</b>
-      <label>
-        Панель{" "}
-        <select value={s.panel} onChange={(e) => proto.setState({ panel: e.target.value as Panel })}>
-          {entries(PANELS).map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
       <label>
         Целое{" "}
         <select value={s.whole} onChange={(e) => proto.setState({ whole: e.target.value as typeof s.whole })}>
