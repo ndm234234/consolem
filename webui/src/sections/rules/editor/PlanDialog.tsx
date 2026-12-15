@@ -11,6 +11,7 @@ import { allSteps, isControl, modeOf } from "../model";
 import { same } from "../rebase";
 import { usePage } from "../view";
 import { widest, wideSteps } from "../wide";
+import { hasNotChosen } from "../work/flow";
 import type { RuleWords } from "../words";
 
 interface Props {
@@ -36,7 +37,10 @@ export function PlanDialog({ was, content, changes, words, problems, crosses, on
   const mode = modeOf(content);
   const toWork = mode === "work" && (!was || modeOf(was) !== "work");
   const error = problems.join("; ");
-  const block = error !== "" && content.enabled;
+  // Правило с ошибкой применяют выключенным. Незаконченную ветку сценария — нет: на сервере ей не место
+  const unfinished = hasNotChosen(content.steps);
+  const mustFix = content.enabled || unfinished;
+  const block = error !== "" && mustFix;
   // Галочка — за новое или изменённое широкое действие и за переход в «Работает»
   const wide = mode === "work" ? wideSteps(content, words) : [];
   const asked = wide.filter((x) => toWork || !was || !allSteps(was.steps).some((s) => same(s, x.step)));
@@ -77,7 +81,9 @@ export function PlanDialog({ was, content, changes, words, problems, crosses, on
               </button>{" "}
             </>
           )}
-          <Icon name="triangle-alert" /> {t(content.enabled ? "rules.plan.errOn" : "rules.plan.errOff")}: {error}
+          <Icon name="triangle-alert" />{" "}
+          {t(unfinished ? "rules.plan.unfinished" : content.enabled ? "rules.plan.errOn" : "rules.plan.errOff")}:{" "}
+          {error}
         </div>
       )}
       {was && modeOf(was) === "watch" && mode === "work" && (

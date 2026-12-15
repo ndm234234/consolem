@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { Confirm } from "../../../ui/Confirm";
-import { DEPTH_MAX, FROM_EVENT, hasBranches, isControl, isUnitStep, moved, nestedCount, sourceFits } from "../model";
+import { DEPTH_MAX, FROM_EVENT, hasBranches, isControl, isUnitStep, nestedCount, sourceFits } from "../model";
 import { IconButton } from "../parts";
 import { useReference } from "../queries";
 import { Row } from "../scheme/Row";
@@ -10,6 +10,7 @@ import type { StepContext } from "./context";
 import { StepFields } from "./StepFields";
 import { GroupedSelect } from "./GroupedSelect";
 import { StepKind, useStepOptions } from "./StepKind";
+import { useMoves } from "./useMoves";
 
 interface Props extends StepContext {
   steps: RuleStep[];
@@ -23,17 +24,12 @@ interface Asking {
   n: number;
   run: () => void;
 }
-/** Куда встаёт фокус: к новому пункту и за пунктом, который двигают. take новый на каждый раз. */
-interface Focus {
-  index: number;
-  part: "kind" | "up" | "down";
-  take: (el: HTMLElement | null) => void;
-}
 /** Шаги правила или ветки, по порядку. */
 export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Props) {
   const t = useT();
   const depthMax = useReference()?.limits.ruleDepth ?? DEPTH_MAX;
   const options = useStepOptions(ctx.content, depth);
+  const { said, move, focusOn, taker } = useMoves(steps, prefix, onChange);
   // Пункт выбирают из списка «Добавить действие…», а не ставят запись наугад, как в старой
   const addStep = (id: string) => {
     const option = options.find((o) => o.id === id);
@@ -47,21 +43,6 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
       sourceFits(ctx.content, option.kinds, ctx.words.eventKinds);
     focusOn(steps.length, "kind");
     onChange([...steps, fromEvent ? { ...made, target: FROM_EVENT } : made]);
-  };
-  const [focus, setFocus] = useState<Focus | null>(null);
-  const focusOn = (index: number, part: Focus["part"]) =>
-    setFocus({ index, part, take: (el) => el?.focus({ preventScroll: part !== "kind" }) });
-  const taker = (index: number, part: Focus["part"]) =>
-    focus?.index === index && focus.part === part ? focus.take : undefined;
-  // Куда встал пункт — для чтеца экрана, как в старой
-  const [said, setSaid] = useState("");
-  const move = (i: number, by: 1 | -1) => {
-    const to = i + by;
-    // Пункт встал с краю: на прежней кнопке фокусу места нет
-    const edge = to === 0 || to === steps.length - 1;
-    focusOn(to, by > 0 === edge ? "up" : "down");
-    setSaid(t("rules.stepMoved", { n: `${prefix}${to + 1}` }));
-    onChange(moved(steps, i, by));
   };
   // Шаг с ветками убирают или меняют с вопросом: вместе с ним пропадёт вложенное
   const [asking, setAsking] = useState<Asking | null>(null);

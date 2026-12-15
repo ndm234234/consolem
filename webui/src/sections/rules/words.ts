@@ -273,7 +273,7 @@ export function useRuleWords(
       case "after":
         return t("rules.ctl.afterText", { n: s.sec });
       case "runWork":
-        return t("rules.ctl.runWorkText", { name: unit(s.kind) });
+        return s.kind ? t("rules.ctl.runWorkText", { name: unit(s.kind) }) : t("rules.work.notChosen");
       case "loop":
         return t("rules.ctl.loopText", { n: s.maxRounds });
       default:

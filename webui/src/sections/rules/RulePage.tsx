@@ -25,7 +25,7 @@ import { PageHead } from "./parts";
 import { PassportTab } from "./PassportTab";
 import { firesQuery, useAct, versionsQuery } from "./queries";
 import { Problems } from "./Problems";
-import { rebase } from "./rebase";
+import { rebase, same } from "./rebase";
 import { useProblems, useServerWord } from "./ruleIssue";
 import { asTree, RuleIcon, useRuleMenu } from "./RuleRow";
 import { StatusBand } from "./StatusBand";
@@ -78,7 +78,7 @@ export function RulePage({ rule }: { rule: Rule }) {
   };
   const restore = (v: RuleVersion) => {
     const back = contentOf(v.rule);
-    if (JSON.stringify(back) === JSON.stringify(was)) {
+    if (same(back, was)) {
       toast(t("rules.history.same"));
       return;
     }
@@ -94,7 +94,7 @@ export function RulePage({ rule }: { rule: Rule }) {
   };
   const submit = async () => {
     const version = versions.data?.find((v) => v.number === draft?.restored);
-    const edited = version && JSON.stringify(contentOf(version.rule)) !== JSON.stringify(content);
+    const edited = version && !same(contentOf(version.rule), content);
     const body: RuleWrite = {
       ...content,
       ...(version && { historyNote: { code: "restore", params: { number: version.number, edited: !!edited } } }),

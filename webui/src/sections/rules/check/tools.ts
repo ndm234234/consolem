@@ -12,6 +12,7 @@ import type { useText } from "../../../core/i18n/useText";
 import type { useWord } from "../../../core/i18n/useWord";
 import type { RuleWords } from "../words";
 import { isEmptyTarget } from "../model";
+import type { Tasks } from "../work/tasks";
 import { isGroup } from "../targetWords";
 
 /** Что проверка знает о правиле и системе. */
@@ -29,6 +30,8 @@ export interface Tools {
   serverDomain: (uid: string) => string | undefined;
   /** Оповещатели почты; null — ещё не прочитаны или система их не знает */
   notifiers: readonly string[] | null;
+  /** Задания сценариев; null — ещё не прочитаны */
+  tasks: Tasks | null;
   words: Pick<
     RuleWords,
     | "actionHead"

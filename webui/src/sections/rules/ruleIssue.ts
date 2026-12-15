@@ -9,11 +9,12 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { crossStep } from "./check/domains";
 import { itemProblems, ruleProblem, type ItemProblems } from "./check/problem";
 import type { Tools } from "./check/tools";
-import { allSteps, goneNames, isBroken, isSystemStep, lostTargets } from "./model";
+import { allSteps, goneNames, isBroken, isScenario, isSystemStep, lostTargets } from "./model";
 import { ruleServersQuery } from "./PassportTab";
 import { useLists, useReference, useRoles } from "./queries";
 import { useView } from "./view";
 import { useStatusText, type RuleWords } from "./words";
+import { useTasks } from "./work/tasks";
 
 /** Правило ссылается на то, чего больше нет. */
 function useGoneTexts(words?: RuleWords) {
@@ -59,10 +60,11 @@ export function useProblems(words: RuleWords, contents: readonly RuleContent[]) 
   const servers = useQuery(ruleServersQuery).data;
   const mails = contents.some((c) => allSteps(c.steps).some((s) => isSystemStep(s) && s.action === "email"));
   const notifiers = useNotifiers(mails);
+  const tasks = useTasks(contents.some(isScenario));
   const goneTexts = useGoneTexts(words);
   const serverDomain = (uid: string) => servers?.find((s) => s.uid === uid)?.domainId ?? undefined;
   const own = { t, text, word, kinds, reference, rules, schedules, groups, roles, words };
-  const tools: Tools = { ...own, notifiers, serverDomain };
+  const tools: Tools = { ...own, notifiers, tasks, serverDomain };
   return {
     of: (c: RuleContent, self: string | null): string[] =>
       loading ? [] : [...new Set([ruleProblem(c, self, tools), ...goneTexts(c)])].filter((x) => x !== ""),

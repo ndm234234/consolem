@@ -46,7 +46,8 @@ export function SchemeCard({ content, rule, words, errors }: Props) {
         <div className="rch">
           <Scheme items={items} />
         </div>
-        <p className="sub rch-note">{t(isScenario(content) ? "rules.scenarioHint" : "rules.flow.note")}</p>
+        {isScenario(content) && <p className="sub rch-note">{t("rules.work.hint")}</p>}
+        <p className="sub rch-note">{t(isScenario(content) ? "rules.work.note" : "rules.flow.note")}</p>
       </div>
     </section>
   );

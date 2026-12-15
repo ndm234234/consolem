@@ -5,6 +5,8 @@ import { systemKey } from "../catalog";
 import { bare } from "../changes";
 import type { ItemProblems } from "../check/problem";
 import { allSteps, branchesOf, isControl, isScenario, isSystemStep, isUnitStep, type ControlStep } from "../model";
+import { textOf } from "../rebase";
+import { isJump, isLoop, isTask, OUTCOMES } from "../work/flow";
 import type { RuleWords } from "../words";
 import { stepNumber, type Item, type Line, type Node } from "./types";
 
@@ -43,10 +45,10 @@ const CONTROL_ICONS: Readonly<Record<ControlStep["control"], IconName>> = {
   escalate: "bell",
   check: "search",
   abort: "x",
-  runWork: "play",
-  loop: "rotate-cw",
-  break: "x",
-  continue: "rotate-cw",
+  runWork: "puzzle",
+  loop: "refresh-cw",
+  break: "check",
+  continue: "rotate-ccw",
 };
 
 export interface SchemeTools {
@@ -65,16 +67,16 @@ export interface SchemeTools {
   modes?: readonly ObjectMode[];
 }
 
-const text = JSON.stringify;
 /** Что изменил черновик. Перестановка — не изменение. */
 function marksOf(c: RuleContent, was: RuleContent | null | undefined, changed: string) {
   if (!was) return { item: () => undefined, step: () => undefined, fields: () => undefined };
-  const items = new Set<string>([...was.triggers, ...was.conditions].map((x) => text(x)));
-  const steps = new Set(allSteps(was.steps).map((s) => text(bare(s))));
+  const items = new Set<string>([...was.triggers, ...was.conditions].map((x) => textOf(x)));
+  const steps = new Set(allSteps(was.steps).map((s) => textOf(bare(s))));
   return {
-    item: (x: object) => (items.has(text(x)) ? undefined : changed),
-    step: (s: RuleStep) => (steps.has(text(bare(s))) ? undefined : changed),
-    fields: (...names: (keyof RuleContent)[]) => (names.some((n) => text(c[n]) !== text(was[n])) ? changed : undefined),
+    item: (x: object) => (items.has(textOf(x)) ? undefined : changed),
+    step: (s: RuleStep) => (steps.has(textOf(bare(s))) ? undefined : changed),
+    fields: (...names: (keyof RuleContent)[]) =>
+      names.some((n) => textOf(c[n]) !== textOf(was[n])) ? changed : undefined,
   };
 }
 
@@ -175,8 +177,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     const base = {
       num,
       tag: marks.step(s),
-      // Шаги сценария задачи в списке — только текст: открывать в нём нечего
-      row: num && !isScenario(c) ? `then:${num}` : undefined,
+      row: num ? `then:${num}` : undefined,
     };
     const problem = problems?.steps.get(s);
     if (!isControl(s)) {
@@ -215,17 +216,36 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
         ],
       };
     }
+    if (isLoop(s))
+      return {
+        ...base,
+        icon,
+        ...trouble(problem, false),
+        head: words.step(s),
+        list: s.steps.length
+          ? steps(s.steps, `${path}.steps.`)
+          : [{ icon: "triangle-alert", text: problem ?? t("rules.work.empty"), look: "bad" }],
+        foot: [
+          {
+            label: words.branchName(s, "onExhausted"),
+            text: t(s.onExhausted ? "rules.work.go" : "rules.work.fail"),
+            list: s.onExhausted && steps(s.onExhausted, `${path}.onExhausted.`),
+          },
+        ],
+      };
     const target = s.control === "check" ? words.target(s.target, words.checkKinds(s.what)) : "";
+    // Исходы задания — в том же порядке, что в списке
+    const branches = isTask(s) ? OUTCOMES.flatMap((o) => branchesOf(s).filter(([key]) => key === o)) : branchesOf(s);
     const silent = s.control === "ask" ? s.default : undefined;
     return {
       ...base,
       icon,
       text: [words.step(s), target].filter(Boolean).join(" · "),
-      exits: branchesOf(s).map(([key, list]) => {
+      exits: branches.map(([key, list]) => {
         const label = words.branchName(s, key);
         return {
           label: key === silent ? t("rules.flow.orSilent", { label }) : label,
-          text: t("rules.doNothing"),
+          text: t(isScenario(c) ? "rules.work.go" : "rules.doNothing"),
           list: steps(list, `${path}.${key}.`),
         };
       }),
@@ -239,6 +259,8 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     const end = list.findIndex((s) => isControl(s) && s.control === "abort");
     return list.map((s, i) => {
       const x = step(s, `${prefix}${i}`);
+      // Переход, один в исходе, в списке — выбор в строке исхода: номера у него нет
+      if ("jump" in x && isJump(s) && list.length === 1 && !prefix.endsWith(".steps.")) return { ...x, num: "" };
       if (end < 0 || i <= end) return x;
       const tag = t("rules.flow.never");
       return "jump" in x ? { ...x, tag } : { ...x, tag, look: [x.look, "off"].filter(Boolean).join(" ") };

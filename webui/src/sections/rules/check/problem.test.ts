@@ -9,6 +9,8 @@ import type {
 } from "../../../core/api/gen/contract.schemas";
 import type { EventOption } from "../catalog";
 import { emptyRule, FROM_EVENT, lostTargets, NO_TARGET } from "../model";
+import { NOT_CHOSEN } from "../work/flow";
+import { taskOf } from "../work/tasks";
 import { ruleProblem } from "./problem";
 import type { Tools } from "./tools";
 
@@ -61,6 +63,7 @@ const tools: Tools = {
   roles: [{ id: "guard" } as RoleRow],
   serverDomain: () => "d1",
   notifiers: ["mail"],
+  tasks: null,
   words: {
     actionHead: (s) => s.action,
     actionKinds: () => ["camera"],
@@ -218,4 +221,58 @@ test("удалённые области и устройства", () => {
   expect(lost(inside("gone"))).toEqual({ areas: ["folder"], device: false });
   expect(lost(on("gone"))).toEqual({ areas: [], device: true });
   expect(lost(on("cam1"))).toEqual({ areas: [], device: false });
+});
+
+describe("ход сценария", () => {
+  const judge = taskOf({
+    uid: "judge",
+    name: "Проверка",
+    properties: {
+      outcomes: ["ok", "failed"],
+      paramsSchema: { required: ["spec"], properties: { spec: { type: "string", title: "Спецификация" } } },
+    },
+  });
+  const work = ref({
+    ruleStarts: ["work"],
+    ruleControls: ["runWork", "loop", "continue", "break"].map((control) => ({ control, branches: [] })),
+    limits: { ruleDepth: 1 },
+  });
+  const flow = (steps: RuleStep[], more: Partial<Tools> = { tasks: new Map([["judge", judge]]) }) =>
+    problem({ start: "work", triggers: [], windowSec: 0, steps }, { ...work, ...more });
+  const run = (more: object = {}): RuleStep => ({
+    control: "runWork",
+    kind: "judge",
+    params: { spec: "x" },
+    ...more,
+  });
+  const loop = (steps: RuleStep[], maxRounds = 3): RuleStep => ({ control: "loop", maxRounds, steps });
+
+  test("пустой ход, пустой повтор, не выбрано, что выполнить", () => {
+    expect(flow([run()])).toBe("");
+    expect(flow([])).toBe("flowEmpty");
+    expect(flow([run(), loop([])])).toBe("loopEmpty");
+    expect(flow([run({ on: { ok: [NOT_CHOSEN] } })])).toBe("notChosen");
+    expect(flow([loop([run()], 33)])).toBe("rules.issue.loop.rounds");
+  });
+  test("задание: удалено, исхода нет, поля не заполнены или лишние, срок", () => {
+    expect(flow([run({ kind: "old" })])).toBe("taskGone old");
+    // Задания ещё не прочитаны — не «удалено»
+    expect(flow([run({ kind: "old" })], { tasks: null })).toBe("");
+    expect(flow([run({ on: { rejected: [] } })])).toBe("taskOutcome Проверка rules.outcome.rejected");
+    expect(flow([run({ params: {} })])).toBe("field Проверка Спецификация");
+    expect(flow([run({ params: { spec: "x", old: 1 } })])).toBe("taskStale Проверка old");
+    expect(flow([run({ params: { spec: 5 } })])).toBe("taskValue Проверка Спецификация");
+    expect(flow([run({ timeoutSec: 2_592_001 })])).toBe("taskWait Проверка");
+  });
+  test("повтор в повторе и переход вне повтора: пришли с сервера — причина видна", () => {
+    const deep: Partial<Tools> = { ...ref({ ...work.reference, limits: { ruleDepth: 5 } }), tasks: null };
+    expect(flow([loop([run({ on: { ok: [loop([run()])] } })])], deep)).toBe("rules.issue.loop.nested");
+    expect(flow([loop([run({ on: { ok: [{ control: "break" }] } })])], deep)).toBe("");
+    expect(flow([run({ on: { ok: [{ control: "break" }] } })], deep)).toBe("rules.issue.control.outsideLoop");
+    const after: RuleStep = { control: "loop", maxRounds: 2, steps: [run()], onExhausted: [{ control: "continue" }] };
+    expect(flow([after], deep)).toBe("rules.issue.control.outsideLoop");
+  });
+  test("глубже предела системы — с её числом", () => {
+    expect(flow([loop([run({ on: { ok: [run()] } })])])).toBe("deep 1");
+  });
 });

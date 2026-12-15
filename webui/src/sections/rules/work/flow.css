@@ -1,0 +1,82 @@
+/* Ход сценария: список (из прототипа 159) */
+.wk-gap {
+  flex: 1 1 auto;
+}
+.wk-loop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.wk-loop input {
+  width: 64px;
+}
+.rl-f.wk-kind {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+}
+.wk-kind select {
+  field-sizing: content;
+  max-width: 420px;
+  text-overflow: ellipsis;
+}
+.wk-outs {
+  margin-block-end: 8px;
+  margin-inline-start: 42px;
+  display: grid;
+  gap: 4px;
+}
+.wk-out-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wk-out-line .wk-badge {
+  min-width: 104px;
+  text-align: center;
+}
+.wk-out-line select {
+  field-sizing: content;
+  width: auto;
+  max-width: 100%;
+}
+.wk-outs .rl-br {
+  margin-inline-start: 52px;
+}
+.wk-badge {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  border: 1px solid var(--one-border);
+  border-radius: var(--one-radius-pill);
+  padding: 0 8px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--one-fg);
+  background: var(--one-surface-muted);
+  white-space: nowrap;
+}
+.wk-badge.ok {
+  border-color: var(--one-success-icon);
+}
+.wk-badge.rejected,
+.wk-badge.stagnation {
+  border-color: var(--one-warning-icon);
+}
+.wk-badge.failed {
+  border-color: var(--one-danger);
+}
+.wk-badge.now {
+  border-color: var(--one-accent);
+}
+.rl-br.wk-body {
+  border-inline-start-color: var(--one-accent);
+}
+.wk-call {
+  order: 9;
+  flex: 1 1 100%;
+  margin-inline-start: 36px;
+  padding-block-end: 4px;
+}

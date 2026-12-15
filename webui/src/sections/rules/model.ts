@@ -55,7 +55,7 @@ export function branchesOf(s: RuleStep): [key: BranchKey, steps: RuleStep[]][] {
   if (s.control !== "loop") return [];
   return [["steps", s.steps], ...(s.onExhausted ? [["onExhausted", s.onExhausted] as [BranchKey, RuleStep[]]] : [])];
 }
-/** Сценарий задачи (с 0.85.0): консоль его показывает, но пока не правит */
+/** Сценарий задачи (с 0.85.0): свой ход — папка work/ */
 export const isScenario = (r: Pick<RuleContent, "start">) => r.start === "work";
 
 /** Вложенность веток, когда система её не назвала (reference.limits.ruleDepth) */
@@ -157,7 +157,7 @@ function fieldUnits(values: Readonly<Record<string, unknown>>): string[] {
 }
 function controlUnits(s: ControlStep): string[] {
   if (s.control === "waitEvent") return fieldUnits(s.event.match);
-  if (s.control === "runWork") return [s.kind];
+  if (s.control === "runWork") return s.kind ? [s.kind] : [];
   return s.control === "check" ? fieldUnits(s.params ?? {}) : [];
 }
 /** Объекты, которые правило называет: их имена читают с сервера. */

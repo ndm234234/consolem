@@ -1,7 +1,7 @@
 import type { RuleContent, RuleStep } from "../../core/api/gen/contract.schemas";
 import type { MessageKey } from "../../core/i18n/languages";
-import { allSteps, branchesOf, isControl, type BranchKey } from "./model";
-import { same } from "./rebase";
+import { allSteps, branchesOf, isControl, isScenario, type BranchKey } from "./model";
+import { same, textOf } from "./rebase";
 
 export interface Change {
   label: string;
@@ -67,7 +67,7 @@ export function changesOf(was: RuleContent, now: RuleContent, show: Show): Chang
         after: show.content(field, now),
       }));
   const items = <T extends object>(label: MessageKey, a: readonly T[], b: readonly T[], text: (x: T) => string) =>
-    listOps(a, b, JSON.stringify).flatMap((op) => {
+    listOps(a, b, textOf).flatMap((op) => {
       const n = (op.to ?? op.from ?? 0) + 1;
       return change(show.label(label, n), op, at(a, op.from), at(b, op.to), text, show);
     });
@@ -77,6 +77,8 @@ export function changesOf(was: RuleContent, now: RuleContent, show: Show): Chang
     ...items("rules.f.conditionN", was.conditions.filter(shown), now.conditions.filter(shown), show.condition),
     ...stepChanges(was.steps, now.steps, "", {
       ...show,
+      // В ходе сценария всё — пункты: слова «шаг» там нет
+      labelOf: (s) => (isScenario(now) ? "rules.work.item" : isControl(s) ? "rules.c.controlN" : "rules.f.stepN"),
       stepOf: (s) => show.step(s, allSteps(now.steps).includes(s) ? now : was),
     }),
     ...fields(PASSPORT),
@@ -90,14 +92,14 @@ function stepChanges(
   was: readonly RuleStep[],
   now: readonly RuleStep[],
   path: string,
-  show: Show & { stepOf: (s: RuleStep) => string },
+  show: Show & { stepOf: (s: RuleStep) => string; labelOf: (s: RuleStep) => MessageKey },
 ): Change[] {
-  return listOps(was, now, (s) => JSON.stringify(bare(s))).flatMap((op) => {
+  return listOps(was, now, (s) => textOf(bare(s))).flatMap((op) => {
     const a = at(was, op.from);
     const b = at(now, op.to);
     const one = b ?? a;
     if (!one) return [];
-    const label = path + show.label(isControl(one) ? "rules.c.controlN" : "rules.f.stepN", (op.to ?? op.from ?? 0) + 1);
+    const label = path + show.label(show.labelOf(one), (op.to ?? op.from ?? 0) + 1);
     const own = change(label, op, a, b, show.stepOf, show);
     if (!a || !b) return own;
     const keys = new Set([b, a].flatMap((s) => branchesOf(s).map(([key]) => key)));

@@ -9,10 +9,10 @@ import { useReference } from "../queries";
 import { RuleLook } from "../scheme/Look";
 import { SchemeCard } from "../scheme/SchemeCard";
 import { useView } from "../view";
+import { FlowCard } from "../work/FlowCard";
 import type { RuleWords } from "../words";
 import { ConditionsCard } from "./ConditionsCard";
 import { RunAtCard } from "./RunAtCard";
-import { ScenarioSteps } from "./ScenarioSteps";
 import { ServerLine } from "./ServerLine";
 import { StepList } from "./StepList";
 import { TriggersCard } from "./TriggersCard";
@@ -39,6 +39,7 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
   const look = useView((s) => s.look);
   const example = useExample(rule, content, words);
   const at = (place: SaveError["place"]) => (error?.place === place ? error.text : undefined);
+  const ctx = { content, words, selfId: rule?.id ?? null, example, checks: NO_CHECKS };
   return (
     <>
       <fieldset disabled={locked} style={{ display: "contents" }}>
@@ -60,22 +61,14 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
             <RunAtCard content={content} error={at("triggers")} onChange={onChange} />
           )}
           <ConditionsCard content={content} rule={rule} words={words} error={at("conditions")} onChange={onChange} />
-          <Card title={t("rules.then")} error={at("steps")}>
-            {isScenario(content) ? (
-              <ScenarioSteps steps={content.steps} words={words} />
-            ) : (
-              <StepList
-                steps={content.steps}
-                content={content}
-                words={words}
-                selfId={rule?.id ?? null}
-                example={example}
-                checks={NO_CHECKS}
-                onChange={(steps) => onChange({ ...content, steps })}
-              />
-            )}
-            <p className="sub">{t(isScenario(content) ? "rules.scenarioHint" : "rules.thenHint")}</p>
-          </Card>
+          {isScenario(content) ? (
+            <FlowCard {...ctx} error={at("steps")} onChange={onChange} />
+          ) : (
+            <Card title={t("rules.then")} error={at("steps")}>
+              <StepList {...ctx} steps={content.steps} onChange={(steps) => onChange({ ...content, steps })} />
+              <p className="sub">{t("rules.thenHint")}</p>
+            </Card>
+          )}
         </fieldset>
       )}
     </>

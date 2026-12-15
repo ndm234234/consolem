@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { RuleContent, RuleTarget } from "../../core/api/gen/contract.schemas";
+import type { RuleContent, RuleStep, RuleTarget } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useWord } from "../../core/i18n/useWord";
 import { changesOf, type Show } from "./changes";
@@ -8,12 +8,14 @@ import { ruleServersQuery } from "./PassportTab";
 import { same } from "./rebase";
 import { useTimeCondition } from "./useTimeCondition";
 import type { RuleWords } from "./words";
+import { useWorkHint } from "./work/useWorkHint";
 
 /** Разница двух содержимых правила словами. */
 export function useChanges(words: RuleWords) {
   const t = useT();
   const word = useWord();
   const time = useTimeCondition(words);
+  const workHint = useWorkHint();
   // Сервер правила — по имени, как в списке «Выполняется на сервере»
   const servers = useQuery(ruleServersQuery).data;
   const server = (uid: string) => servers?.find((s) => s.uid === uid)?.name ?? words.unit(uid);
@@ -49,6 +51,8 @@ export function useChanges(words: RuleWords) {
     branch: words.branchName,
     moved: (from, to) => t("rules.c.moved", { from, to }),
     hint: (x, other) => {
+      const work = "control" in x && "control" in other ? workHint(x as RuleStep, other as RuleStep) : null;
+      if (work !== null) return work;
       const was = new Map(Object.entries(other));
       return Object.entries(x)
         .filter(([k, v]) => !["yes", "no", "on", "steps", "onExhausted"].includes(k) && !same(v, was.get(k)))
