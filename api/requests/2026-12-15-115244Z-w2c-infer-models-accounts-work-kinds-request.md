@@ -4,7 +4,7 @@
 
 Кому: владелец контракта, mockup
 
-**Статус: в работе** — [раздел mockup, 2026-12-15](2026-12-15-115244Z-w2c-infer-models-accounts-work-kinds-response.md)
+**Статус: в работе** — [разделы mockup и владельца контракта, 2026-12-15](2026-12-15-115244Z-w2c-infer-models-accounts-work-kinds-response.md)
 
 ## Зачем
 
