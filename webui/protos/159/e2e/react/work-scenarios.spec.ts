@@ -121,6 +121,89 @@ test("поле запуска в теме письма принято; «Сбр�
   await expect(list).toHaveValue("Обычная, Высокая");
 });
 
+const packRow = (page: Page, name: string, version: string) =>
+  page.getByRole("row").filter({ hasText: new RegExp(`^${name}${version}`.replaceAll(".", "\\.")) });
+const commandOf = (page: Page) => page.getByRole("combobox", { name: "Команда пакета" });
+
+test("пакет: занятый не удалить, его задания — по ссылке; свободный удалён вместе с командами", async ({
+  page,
+  openApp,
+}) => {
+  await openApp("#auto=part|agt.author");
+  await expect(commandOf(page).locator('optgroup[label="agt-code-tools 0.0.9"]')).toHaveCount(1);
+  await page.getByRole("treeitem", { name: /Задания/ }).click();
+  await page.getByRole("radio", { name: "Пакеты · 5" }).click();
+  await expect(page.getByRole("button", { name: "Удалить agt-code-tools 0.1.0" })).toBeDisabled();
+  await page.getByRole("button", { name: "Удалить agt-code-tools 0.0.9" }).click();
+  const ok = page.getByRole("dialog").getByRole("button", { name: "Удалить", exact: true });
+  await expect(ok).toBeDisabled();
+  await page.getByRole("dialog").getByRole("textbox").fill("1");
+  await ok.click();
+  await expect(page.getByRole("radio", { name: "Пакеты · 4" })).toBeVisible();
+  await expect(packRow(page, "agt-code-tools", "0.0.9")).toHaveCount(0);
+  await page.getByRole("button", { name: "Задания пакета agt-research 0.2.0: 3" }).click();
+  await expect(page.getByRole("row")).toHaveCount(4);
+  await page.getByRole("button", { name: "Отчёт", exact: true }).click();
+  await expect(commandOf(page).locator('optgroup[label="agt-code-tools 0.1.0"]')).toHaveCount(1);
+  await expect(commandOf(page).locator('optgroup[label="agt-code-tools 0.0.9"]')).toHaveCount(0);
+});
+
+test("новая версия пакета: в списке со средами; после перевода задания прежняя версия свободна", async ({
+  page,
+  openApp,
+}) => {
+  await openApp("#auto=library&tab=packs");
+  await page.getByRole("button", { name: "Установить пакет…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Архив пакета").setInputFiles({
+    name: "agt-research-0.3.0.tar.gz",
+    mimeType: "application/gzip",
+    buffer: Buffer.from("пакет"),
+  });
+  await dialog.getByRole("checkbox", { name: "Постоянный стенд" }).check();
+  await dialog.getByRole("button", { name: "Установить", exact: true }).click();
+  await expect(packRow(page, "agt-research", "0.3.0")).toContainText("Узел управления, Постоянный стенд");
+  for (const name of ["Сбор источников", "Проверка утверждений", "Отчёт"]) {
+    await page.getByRole("button", { name: /^Задания пакета agt-research 0\.2\.0/ }).click();
+    await page.getByRole("button", { name, exact: true }).click();
+    await commandOf(page).selectOption({ index: await indexIn(commandOf(page), "agt-research 0.3.0") });
+    await bar(page).getByRole("button", { name: "Применить" }).click();
+    await page.getByRole("treeitem", { name: /Задания/ }).click();
+    await page.getByRole("radio", { name: /^Пакеты/ }).click();
+  }
+  await expect(page.getByRole("button", { name: "Удалить agt-research 0.2.0" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Удалить agt-research 0.3.0" })).toBeDisabled();
+});
+test("задания пакета по ссылке — с первой страницы, хотя список помнит вторую", async ({ page, openApp }) => {
+  await openApp("?state=many#auto=library");
+  await page.getByRole("button", { name: "2", exact: true }).click();
+  await expect(page.getByText("Показано: 11–20 из 100")).toBeVisible();
+  await page.getByRole("radio", { name: /^Пакеты/ }).click();
+  await page.getByRole("button", { name: "Задания пакета agt-code-tools 0.1.0: 95" }).click();
+  await expect(page.getByText("Показано: 1–10 из 95")).toBeVisible();
+});
+/** Первая команда группы: в двух версиях пакета имена команд одинаковы */
+const indexIn = (list: Locator, group: string) =>
+  list.evaluate(
+    (el, name) => [...el.querySelectorAll("option")].findIndex((o) => o.closest("optgroup")?.label === name),
+    group,
+  );
+
+for (const [state, count] of [
+  ["empty", 0],
+  ["many", 45],
+  ["long", 6],
+] as const)
+  test(`состояние ${state}: список пакетов`, async ({ page, openApp }) => {
+    await openApp(`?state=${state}#auto=library&tab=packs`);
+    await expect(page.getByRole("radio", { name: `Пакеты · ${count}` })).toBeVisible();
+    if (count) {
+      await page.getByPlaceholder("Имя, версия или среда").fill("нет такого");
+      await expect(page.getByText("Ничего не найдено")).toBeVisible();
+    } else await expect(page.getByText("Здесь пусто. Установить пакет")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
 for (const state of ["empty", "many", "long"])
   test(`состояние ${state}: раздел, библиотека и карточка открыты без ошибок`, async ({ page, openApp }) => {
     const errors: string[] = [];

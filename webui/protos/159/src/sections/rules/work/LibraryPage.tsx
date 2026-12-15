@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { keep } from "../../../core/kept";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { matches } from "../../../ui/pages";
@@ -13,6 +14,7 @@ import { ask, rulesWith, usedBy, useWork, type Part } from "./data";
 import { useNouns } from "./names";
 
 const PACKS = "packs";
+const PARTS_LIST = "work:library";
 /** Библиотека: задания и пакеты, из которых они берут команды. */
 export function LibraryPage() {
   const { parts, packs } = useWork();
@@ -23,6 +25,8 @@ export function LibraryPage() {
   const look = tab === PACKS ? PACKS : "parts";
   const show = (next: typeof look, find = "") => {
     setQ(find);
+    // Список помнит страницу: найденное показать с первой
+    if (find) keep(`${PARTS_LIST}.page`, 1);
     openTab({ type: "library" }, next === PACKS ? PACKS : "cfg");
   };
   const many = part.many.toLowerCase();
@@ -78,7 +82,7 @@ function Parts({ q, onSearch }: ListProps) {
   const { open } = usePage();
   const { rules } = useLists();
   const found = parts.filter((p) => matches(q, p.name, p.id, p.pack, p.version));
-  const pages = usePages(found, "work:library");
+  const pages = usePages(found, PARTS_LIST);
   return (
     <List
       title={part.many}
