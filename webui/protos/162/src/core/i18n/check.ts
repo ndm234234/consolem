@@ -71,7 +71,7 @@ export const CHECK_RU = {
   "check.f.all": "Все",
   "check.f.todo": "Без отметки",
   "check.f.no": "Ложные",
-  "check.f.rejected": "Отклонила модель",
+  "check.f.rejected": "Отклонено",
   "check.rejectedAbout":
     "Эти сработки отклонила проверяющая модель (VLM). Оператор их не увидит, в прогноз они не входят. Если здесь есть верные, модель ошибается.",
   "check.f.empty": "Таких сработок нет",
@@ -173,7 +173,7 @@ export const CHECK_EN: Record<keyof typeof CHECK_RU, string> = {
   "check.f.all": "All",
   "check.f.todo": "Not marked",
   "check.f.no": "False",
-  "check.f.rejected": "Rejected by the model",
+  "check.f.rejected": "Rejected",
   "check.rejectedAbout":
     "The verification model (VLM) rejected these detections. The operator does not see them, and the estimate does not include them. If some are correct, the model is wrong.",
   "check.f.empty": "No such detections",

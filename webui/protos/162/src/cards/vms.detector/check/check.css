@@ -199,14 +199,14 @@
   border-radius: var(--one-radius-container);
 }
 .ck-one > .ck-cap {
-  min-height: 36px;
+  min-height: 20px;
   align-content: start;
   font-size: 14px;
 }
 /* Низкое окно: кадр уже, вопрос и кнопки остаются на экране */
 .ck-stage {
   position: relative;
-  width: min(100%, max(320px, (100dvh - 580px) * 16 / 9));
+  width: min(100%, max(300px, (100dvh - 600px) * 16 / 9));
   margin-inline: auto;
 }
 .ck-nav {
@@ -361,4 +361,21 @@
   .ck-form {
     transition: none;
   }
+}
+
+/* Вопрос и кнопки держатся у нижнего края блока: в низком окне за ними не надо прокручивать */
+.ck-ask {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  padding-block: 8px;
+  background: var(--p);
+}
+.ck-words {
+  min-height: 32px;
+}
+.ck-bar .dw-seg {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
 }

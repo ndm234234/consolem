@@ -218,7 +218,6 @@ function One({ hit, n, list, review, shapes, onMark, onStep, onPick }: OneProps)
     <div className="ck-one" tabIndex={0} role="group" aria-label={title}>
       <div className="ck-cap">
         <b aria-live="polite">{title}</b>
-        <span className="sub">{words(hit).join(" · ")}</span>
       </div>
       <div className="ck-stage">
         <HitFrame hit={hit} link={review.frames?.get(hit.id)} shapes={shapes} large />
@@ -247,6 +246,7 @@ function One({ hit, n, list, review, shapes, onMark, onStep, onPick }: OneProps)
         <b>{t("check.q")}</b>
         <Marks hit={hit} review={review} keys onMark={onMark} />
       </div>
+      <p className="sub ck-words">{words(hit).join(" · ")}</p>
       <div className="ck-strip" ref={strip}>
         {list.map((h) => {
           const own = review.marks.get(h.id)?.verdict;
