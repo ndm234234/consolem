@@ -5,7 +5,7 @@ import { branchesOf, isControl } from "../model";
 import { useStamps } from "../stamps";
 import { goneName, isModeCheck, traceUnits, type TraceText } from "../useTraceText";
 import { shownSteps } from "../useFires";
-import { useUnits, type RuleWords } from "../words";
+import { useUnits } from "../words";
 import { fireTree } from "./fromFire";
 import { Scheme } from "./Scheme";
 import type { Item, Node } from "./types";
@@ -22,13 +22,12 @@ function stepAt(steps: readonly RuleStep[], path: string): RuleStep | undefined 
 interface Props {
   fire: RuleFire;
   text: TraceText;
-  words: RuleWords;
   fill: (text: string) => string;
   /** Шаги правила, какими они есть сейчас: подпись ветки, о которой запись молчит */
   steps: readonly RuleStep[];
 }
 /** Разбор запуска схемой. */
-export function FireScheme({ fire, text, words, fill, steps }: Props) {
+export function FireScheme({ fire, text, fill, steps }: Props) {
   const t = useT();
   const word = useWord();
   const { clock } = useStamps();
@@ -37,7 +36,7 @@ export function FireScheme({ fire, text, words, fill, steps }: Props) {
 
   const events = fire.events.map((e): Node => ({
     icon: "zap",
-    text: [words.event(e), e.deviceId && nameOf(e.deviceId)].filter(Boolean).join(" · "),
+    text: [text.event(e), e.deviceId && nameOf(e.deviceId)].filter(Boolean).join(" · "),
     lines: [{ text: clock(e.at) }],
   }));
   const start: Item =

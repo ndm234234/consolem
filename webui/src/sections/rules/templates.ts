@@ -212,12 +212,12 @@ export function startWith(
     };
   if (from === "output") return { steps: [{ ...pulse(1000), target }] };
   if (from === "io.input") {
-    const input = eventOptions(kinds).find((o) => o.event.id === from);
+    const input = eventOf(eventOptions(kinds), { event: from });
     return input ? { triggers: [{ ...newTrigger(input), target, match: { value: "active" } }] } : {};
   }
   // Событие камеры: движение или событие детектора с уточнением
   const options = eventOptions(kinds);
-  const event = options.find((o) => o.event.id === from) ?? options.find((o) => o.event.id === "motion");
+  const event = eventOf(options, { event: from }) ?? eventOf(options, { event: "motion" });
   return event ? { triggers: [{ ...newTrigger(event), target, match: { ...match } }] } : {};
 }
 
@@ -231,7 +231,7 @@ export function useTemplates(): Template[] {
     const events = eventOptions(kinds);
     const on = (event: string, match: Record<string, unknown> = {}): RuleTrigger => ({
       source: "unit",
-      kinds: events.find((o) => o.event.id === event)?.kinds ?? [],
+      kinds: eventOf(events, { event })?.kinds ?? [],
       event,
       target: null,
       match,

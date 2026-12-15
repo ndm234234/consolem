@@ -5,7 +5,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { containsOf, phraseOf } from "../../form/rules/contains";
 import { unitLabel } from "../../form/useValueText";
-import { eventOf, type EventOption } from "./catalog";
+import { eventName, eventOf, type EventOption } from "./catalog";
 import { eventFields, isLeave, isSet, rangeError, rangeOf, type EventField } from "./eventFields";
 import { plain } from "./model";
 import { useReference } from "./queries";
@@ -51,7 +51,7 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   const canLeave = features.includes("matchOutside");
   const hasRange = (m: Match) => Object.values(m).some((v) => isRecord(v) && ("min" in v || "max" in v));
   /** Что не так с полями события */
-  const problem = (x: Pick<RuleTrigger, "event" | "match">): string => {
+  const problem = (x: Pick<RuleTrigger, "event" | "kinds" | "match">): string => {
     const o = eventOf(events, x);
     if (!features.includes("matchRange") && hasRange(x.match)) return t("rules.mf.noRange");
     if (!canLeave && Object.values(x.match).some((v) => isRecord(v) && "outside" in v)) return t("rules.mf.noOutside");
@@ -59,7 +59,7 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
       return t("rules.mf.noText");
     const bad = eventFields(o, x.match).map((f) => error(f, x.match));
     const first = bad.find((e) => e !== "");
-    return first && o ? t("rules.mf.bad", { name: text(o.event.label), error: first }) : "";
+    return first && o ? t("rules.mf.bad", { name: eventName(o, text), error: first }) : "";
   };
 
   const numbers = (f: EventField, v: unknown): string => {
@@ -89,7 +89,7 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
     return f.name === "word" ? plain(v) : plain(v) && `${field} ${plain(v)}`;
   };
   /** Уточнения события */
-  const matched = (x: Pick<RuleTrigger, "event" | "match">): string => {
+  const matched = (x: Pick<RuleTrigger, "event" | "kinds" | "match">): string => {
     const set = eventFields(eventOf(events, x), x.match).filter((f) => isSet(x.match[f.name]));
     // Порог нагрузки сам говорит направление
     const load = set.some((f) => f.load);
@@ -107,7 +107,7 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   const find = (o: EventOption): string => {
     const fields = eventFields(o, {});
     const names = fields.some((f) => f.type === "sched") ? schedules : [];
-    const listed = o.key === "other" ? [] : fields.filter((f) => f.type === "enum");
+    const listed = o.event.id === "other" ? [] : fields.filter((f) => f.type === "enum");
     const words = listed.flatMap((f) => Object.values(named(f.name, f.schema)["x-enum-labels"] ?? {}).map(text));
     return [...new Set([...words, ...names].filter((w) => w.length > 1))].join("|");
   };

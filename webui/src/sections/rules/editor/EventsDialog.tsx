@@ -95,7 +95,15 @@ export function EventsDialog({ content: c, words, onChange, onClose }: Props) {
       ),
     [words.events, t, text],
   );
-  const inRule = new Set(c.triggers.map((x) => x.event));
+  const inRule = new Set(
+    words.events
+      .filter((o) =>
+        c.triggers.some(
+          (x) => x.event === o.event.id && (!x.kinds?.length || x.kinds.some((k) => o.kinds.includes(k))),
+        ),
+      )
+      .map((o) => o.key),
+  );
   // «Где»: домен целиком, если система его объявила
   const map = useDevices([]);
   const domains = reference?.ruleTargets.areas.includes("domain") ? (map?.domains ?? []) : [];
@@ -111,7 +119,7 @@ export function EventsDialog({ content: c, words, onChange, onClose }: Props) {
   const probes = where && can("listUnits") ? picked : [];
   const found = useQueries({
     queries: probes.map((o) => {
-      const marked = markedKinds(o.key, o.kinds);
+      const marked = markedKinds(o.event.id, o.kinds);
       const kinds = realKinds(marked);
       const ptz = ptzOnly(marked);
       return {

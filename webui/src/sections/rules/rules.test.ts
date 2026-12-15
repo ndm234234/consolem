@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Rule, RuleContent, RuleStep, UnitKind } from "../../core/api/gen/contract.schemas";
 import { findings, loops, sharing, type Plant } from "./audit";
-import { actionOptions, eventOf, eventOptions } from "./catalog";
+import { actionOptions, eventName, eventOf, strayKind, eventOptions } from "./catalog";
 import { changesOf, listOps, type Show } from "./changes";
 import { serverParts } from "./serverParts";
 import {
@@ -58,6 +58,28 @@ describe("каталог из видов", () => {
       ["io", ["in"]],
     ]);
     expect(eventOf(list, { event: "io" })?.kinds).toEqual(["in"]);
+  });
+  test("один код, а имена разные — пункт на каждое имя; событие о всех видах — со всеми именами", () => {
+    const failed = (code: string) => {
+      const k = kind(code, [], []);
+      return { ...k, events: [{ id: "failed", label: label(`${code}: сбой`) }] };
+    };
+    const list = eventOptions(new Map(["pipe", "agent"].map((code) => [code, failed(code)])));
+    expect(list.map((o) => [eventName(o, (l) => l.text), o.kinds])).toEqual([
+      ["pipe: сбой", ["pipe"]],
+      ["agent: сбой", ["agent"]],
+    ]);
+    expect(new Set(list.map((o) => o.key)).size).toBe(2);
+    expect(eventOf(list, { event: "failed", kinds: ["agent"] })).toBe(list[1]);
+    const both = eventOf(list, { event: "failed" });
+    expect(both && [eventName(both, (l) => l.text), both.kinds, both.key]).toEqual([
+      "pipe: сбой, agent: сбой",
+      ["pipe", "agent"],
+      "",
+    ]);
+    // Вид, у которого события нет: система откажет, пункт выбирают заново
+    expect(strayKind(list, { event: "failed", kinds: ["agent", "gone"] })).toBe("gone");
+    expect(eventOf(list, { event: "failed", kinds: ["agent", "gone"] })?.key).toBe("");
   });
   test("команда с одним кодом — один пункт с подписями всех видов", () => {
     expect(actionOptions(kinds).map((o) => [o.id, o.labels.length, o.kinds])).toEqual([["off", 2, ["cam", "in"]]]);

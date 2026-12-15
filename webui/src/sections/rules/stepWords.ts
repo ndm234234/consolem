@@ -5,7 +5,7 @@ import { useWord } from "../../core/i18n/useWord";
 import { localInput } from "../../core/zone";
 import { asFields } from "../../form/schema";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { actionFields, eventOf, systemKey, type EventOption } from "./catalog";
+import { actionFields, eventName, eventOf, systemKey, type EventOption } from "./catalog";
 import { isUnitStep, type SystemStep, type UnitStep } from "./model";
 import { useReference } from "./queries";
 import { isUntil, relayState, STEPS } from "./stepTable";
@@ -64,12 +64,15 @@ export function useStepWords({ events, unit, role, rule }: Names) {
   const endsWord = (c: RuleContent | undefined) => {
     const trigger = c?.start === "event" ? c.triggers.find((x) => eventOf(events, x)?.event.ends) : undefined;
     const option = trigger && eventOf(events, trigger);
-    return option ? word(`rules.ends.${option.key}`, text(option.event.label).toLowerCase()) : t("rules.ends.other");
+    return option
+      ? word(`rules.ends.${option.event.id}`, eventName(option, text).toLowerCase())
+      : t("rules.ends.other");
   };
   const endEvents = (v: unknown) =>
     (Array.isArray(v) ? (v as { event: string; deviceId?: string }[]) : [])
       .map((e) => {
-        const label = text(eventOf(events, e)?.event.label) || e.event;
+        const own = eventOf(events, e);
+        const label = own ? eventName(own, text) : e.event;
         return e.deviceId
           ? t("rules.rest.endOf", { event: label, name: unit(e.deviceId) })
           : t("rules.rest.end", { event: label });

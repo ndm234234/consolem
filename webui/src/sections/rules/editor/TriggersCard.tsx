@@ -27,7 +27,7 @@ function sameDomain(c: RuleContent, o: EventOption): RuleTrigger {
     }),
   );
   const [uid] = [...areas];
-  if (areas.size !== 1 || !uid || ptzOnly(markedKinds(o.key, o.kinds))) return made;
+  if (areas.size !== 1 || !uid || ptzOnly(markedKinds(o.event.id, o.kinds))) return made;
   return { ...made, target: { include: [{ area: "domain", uid }], exclude: [], gone: [], fromEvent: false } };
 }
 
@@ -77,7 +77,8 @@ export function TriggersCard({ content: c, rule, words, error, onChange }: Props
           <EventSelect
             label={t("rules.addEvent")}
             value=""
-            unknown={t("rules.addEventPick")}
+            first={t("rules.addEventPick")}
+            unknown=""
             words={words}
             onPick={add}
           />

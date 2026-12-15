@@ -11,6 +11,8 @@ interface Props {
   label: string;
   value: string;
   unknown: string;
+  /** Пустой первый пункт: «Добавить событие…» */
+  first?: string;
   words: RuleWords;
   onPick: (o: EventOption) => void;
 }
@@ -49,7 +51,7 @@ export function useEventFind(words: RuleWords) {
     return [...new Set([words.fields.find(o), ...said].filter((w) => w.length > 1))].join("|");
   };
   const aliasOf = (o: EventOption) => {
-    return (ALIAS[o.key.split(".")[0] ?? ""] ?? []).map((w) => t(`rules.findAlias.${w}`)).join("|");
+    return (ALIAS[o.event.id.split(".")[0] ?? ""] ?? []).map((w) => t(`rules.findAlias.${w}`)).join("|");
   };
   return { findOf, aliasOf };
 }

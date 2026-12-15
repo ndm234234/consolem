@@ -15,7 +15,7 @@ export function isIdle(s: Schedule, groups: readonly DayGroup[], from: Date): bo
 }
 
 const triggerProblem = (x: RuleContent["triggers"][number], tools: Tools): string =>
-  targetProblem(tools, tools.words.event({ event: x.event, match: {} }), x.target, tools.words.eventKinds(x)) ||
+  targetProblem(tools, tools.words.event({ ...x, match: {} }), x.target, tools.words.eventKinds(x)) ||
   tools.words.fields.problem(x);
 function startProblem(c: RuleContent, tools: Tools): string {
   const { t } = tools;

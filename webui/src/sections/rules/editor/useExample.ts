@@ -37,7 +37,7 @@ export function useFill(fire: RuleFire | undefined, ruleName: string, words: Rul
     ? [
         camera ?? t("rules.noCamera"),
         device?.name ?? "—",
-        event ? words.event(event) : t(`rules.by.${fire.by}`),
+        event ? words.event({ ...event, ...(device && { kinds: [device.kind] }) }) : t(`rules.by.${fire.by}`),
         intl.formatTime(fire.at),
         ruleName,
       ]

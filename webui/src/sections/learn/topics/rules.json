@@ -95,14 +95,15 @@
   "rules.condition": {
     "steps": [
       {
-        "ru": "Движение днём — норма, а ночью — повод насторожиться. Блок «При условии» стоит между «Если» и «То». Добавляем условие.",
-        "en": "Motion in the daytime is normal, but at night it needs attention. The “Conditions” block is between “If” and “Then”. Add a condition.",
-        "at": "css:#main > button Добавить условие",
-        "do": "click"
+        "ru": "Движение днём — норма, а ночью — повод насторожиться. Блок «При условии» стоит между «Если» и «То». В списке «Добавить условие…» выбираем «Время».",
+        "en": "Motion in the daytime is normal, but at night it needs attention. The “Conditions” block is between “If” and “Then”. In the “Add condition…” list, select “Time”.",
+        "at": "css:#main > select Добавить условие",
+        "do": "choose",
+        "text": "Время"
       },
       {
-        "ru": "Вид условия задаёт, что проверить: время, охрану, запись или связь с устройством. Оставляем время.",
-        "en": "The condition type sets what to check: time, arming, recording or device connection. Keep the time.",
+        "ru": "Вид условия задаёт, что проверить: время, охрану, запись или связь с устройством. Его можно сменить в этом списке.",
+        "en": "The condition type sets what to check: time, arming, recording or device connection. You can change it in this list.",
         "at": "css:#main > select Вид условия 1"
       },
       {
@@ -359,16 +360,18 @@
         "do": "click"
       },
       {
-        "ru": "Условия блока «При условии» тоже можно связать по-разному. Добавляем первое условие.",
-        "en": "You can also link the conditions of the “On condition” block in different ways. Add the first condition.",
-        "at": "css:#main > button Добавить условие",
-        "do": "click"
+        "ru": "Условия блока «При условии» тоже можно связать по-разному. В списке «Добавить условие…» выбираем первое условие.",
+        "en": "You can also link the conditions of the “On condition” block in different ways. In the “Add condition…” list, select the first condition.",
+        "at": "css:#main > select Добавить условие",
+        "do": "choose",
+        "text": "Время"
       },
       {
-        "ru": "Добавляем второе условие.",
-        "en": "Add the second condition.",
-        "at": "css:#main > button Добавить условие",
-        "do": "click"
+        "ru": "В том же списке выбираем второе условие.",
+        "en": "In the same list, select the second condition.",
+        "at": "css:#main > select Добавить условие",
+        "do": "choose",
+        "text": "Устройство на связи"
       },
       {
         "ru": "По умолчанию условия идут через «и»: должны выполниться все. Выбираем «любое условие».",

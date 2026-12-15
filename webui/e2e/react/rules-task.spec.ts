@@ -264,3 +264,119 @@ test("«Запустить правило»: сценария в списке н
   const target = page.getByRole("combobox", { name: "Правило", exact: true });
   await expect(target.locator("option")).toHaveText([/.*/, "Агент упал — разобрать сбой"]);
 });
+
+/** Список открыт окном с поиском: сколько бы пунктов в нём ни было */
+async function finder(page: Page, label: string) {
+  await page.getByLabel(label, { exact: true }).last().click();
+  await expect(page.getByPlaceholder("Поиск в списке…")).toBeFocused();
+  return page.locator(".cbx");
+}
+
+test("события, условия и действия выбирают из одинакового списка: поиск и категории слева", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#rule=${EVENT_RULE}`, "agents");
+  for (const [label, cats, option] of [
+    ["Добавить событие", ["Все4", "Конвейер2", "Агент2"], "Агент: сбой"],
+    ["Добавить условие", ["Все2", "Время1", "Устройства1"], "Устройство на связи"],
+    ["Добавить действие", ["Все", "Задания"], "Новое задание…"],
+  ] as const) {
+    const list = await finder(page, label);
+    for (const cat of cats) await expect(list.locator(".cbx-cat", { hasText: cat })).toBeVisible();
+    await expect(list.getByRole("option", { name: option, exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+  }
+});
+
+test("«Агент: сбой» и «Конвейер: сбой» — разные события, хотя код один", async ({ page, openApp, stand }) => {
+  await openApp(`#rule=${EVENT_RULE}`, "agents");
+  // Правило набора ждёт сбоя агента: раньше поле называло его «Конвейер: сбой»
+  const kind = page.getByLabel("Вид события 1", { exact: true });
+  await expect(kind.locator("option:checked")).toHaveText("Агент: сбой");
+  const list = await finder(page, "Добавить событие");
+  await list.getByRole("option", { name: "Конвейер: сбой", exact: true }).click();
+  await expect(page.getByLabel("Вид события 2", { exact: true }).locator("option:checked")).toHaveText(
+    "Конвейер: сбой",
+  );
+  await apply(page);
+  const rule = (await ruleOf(stand.url, EVENT_RULE)) as Rule & { triggers: { event: string; kinds: string[] }[] };
+  expect(rule.triggers.map((x) => [x.event, x.kinds])).toEqual([
+    ["failed", ["agent.agent"]],
+    ["failed", ["agent.pipeline"]],
+  ]);
+});
+
+test("условие выбирают сразу, а не ставят «Время» наугад", async ({ page, openApp }) => {
+  await openApp(`#rule=${EVENT_RULE}`, "agents");
+  const list = await finder(page, "Добавить условие");
+  await list.getByRole("option", { name: "Устройство на связи", exact: true }).click();
+  await expect(page.getByLabel("Вид условия 1", { exact: true })).toHaveValue("online");
+});
+
+test("«Новое задание…» в списке действий: задание создают, и оно сразу стоит в правиле", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#rule=${EVENT_RULE}`, "agents");
+  const list = await finder(page, "Добавить действие");
+  await list.getByRole("option", { name: "Новое задание…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Новое задание" });
+  await dialog.getByLabel(/^Имя/).fill("Собрать материалы");
+  await dialog.getByLabel(/^Код/).fill("agt.collect");
+  await dialog.getByRole("button", { name: "Создать", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel("Вид пункта 2", { exact: true }).locator("option:checked")).toHaveText(
+    "Задание «Собрать материалы»",
+  );
+  await expect(page.getByLabel("Вид пункта 2", { exact: true })).toBeFocused();
+  await apply(page);
+  expect((await ruleOf(stand.url, EVENT_RULE))?.steps[1]?.control).toBe("runWork");
+});
+
+test("окно нового задания закрыли, пока шёл запрос: черновик правила остаётся как есть", async ({ page, openApp }) => {
+  await openApp(`#rule=${EVENT_RULE}`, "agents");
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  await page.route(/\/units(\?|$)/, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  const list = await finder(page, "Добавить действие");
+  await list.getByRole("option", { name: "Новое задание…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Новое задание" });
+  await dialog.getByLabel(/^Имя/).fill("Собрать материалы");
+  await dialog.getByLabel(/^Код/).fill("agt.collect");
+  const sent = page.waitForRequest((r) => r.method() === "POST" && /\/units(\?|$)/.test(r.url()));
+  await dialog.getByRole("button", { name: "Создать", exact: true }).click();
+  await sent;
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await page.getByLabel("Название").fill("Правка после отмены");
+  answer();
+  await expect(page.locator("option", { hasText: "Собрать материалы" }).first()).toBeAttached();
+  await expect(page.getByLabel("Название")).toHaveValue("Правка после отмены");
+  await expect(page.getByLabel("Вид пункта 2", { exact: true })).toHaveCount(0);
+});
+
+test("правило о двух видах: в поле — оба имени", async ({ page, openApp }) => {
+  await page.route(/\/rules(\?|$)/, async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { items: { id: string; triggers: { kinds: string[] }[] }[] };
+    const trigger = body.items.find((r) => r.id === EVENT_RULE)?.triggers[0];
+    if (trigger) trigger.kinds = ["agent.pipeline", "agent.agent"];
+    await route.fulfill({ response: res, json: body });
+  });
+  await openApp(`#rule=${EVENT_RULE}`, "agents");
+  await expect(page.getByLabel("Вид события 1", { exact: true }).locator("option:checked")).toHaveText(
+    "Конвейер: сбой, Агент: сбой",
+  );
+});
+
+test("система не запускает задания из правил: «Новое задание…» в списке действий нет", async ({ page, openApp }) => {
+  await starts(page, undefined);
+  await openApp(`#rule=${EVENT_RULE}`, "agents");
+  const list = await finder(page, "Добавить действие");
+  await expect(list.getByRole("option", { name: /адание/ })).toHaveCount(0);
+});

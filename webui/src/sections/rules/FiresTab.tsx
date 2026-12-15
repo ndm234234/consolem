@@ -34,7 +34,7 @@ export function FiresTab({ rule, fires, words, whyNot }: Props) {
   const resultText = useResultText();
   const units = useUnits(traceUnits(fires));
   const nameOf = (uid: string) => units.get(uid)?.name ?? words.unit(uid);
-  const text = useTraceText(words, nameOf, rule);
+  const text = useTraceText(words, units, rule);
   const open = useView((s) => s.openFires);
   const filter = useView((s) => s.trace);
   useEffect(() => () => view.setState({ trace: "all" }), []);

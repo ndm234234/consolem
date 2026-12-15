@@ -2,7 +2,7 @@ import type { RuleContent, RuleStep, RuleTarget, RuleTrigger } from "../../../co
 import { isRecord } from "../../../core/draft/draft";
 import { containsOf } from "../../../form/rules/contains";
 import { asFields, solve, type FieldSchema } from "../../../form/schema";
-import { eventOf, systemKey } from "../catalog";
+import { eventOf, strayKind, systemKey } from "../catalog";
 import { allSteps, isControl, isUnitStep, type SystemStep, type UnitStep } from "../model";
 import { STEPS } from "../stepTable";
 import { isBlank, type Tools } from "./tools";
@@ -21,8 +21,8 @@ export function catalogProblem(c: RuleContent, tools: Tools): string {
     const area = x?.include.find((i) => i.area !== undefined && !ref.ruleTargets.areas.includes(i.area));
     return area?.area === undefined ? "" : off(words.area(area.area, area.uid));
   };
-  const event = (x: Pick<RuleTrigger, "event">) =>
-    eventOf(words.events, x) ? "" : off(words.event({ ...x, match: {} }));
+  const event = (x: Pick<RuleTrigger, "event" | "kinds">) =>
+    eventOf(words.events, x) && strayKind(words.events, x) === undefined ? "" : off(words.event({ ...x, match: {} }));
   const start = () => {
     if (!ref.ruleStarts.includes(c.start)) return off(t(`rules.start.${c.start}`));
     if (c.whenLogic === "any" && c.triggers.length > 1 && !has("whenAny")) return off(t("rules.bad.whenAny"));

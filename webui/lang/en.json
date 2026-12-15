@@ -7317,6 +7317,8 @@
   "rules.cond.mode": "site mode",
   "rules.cond.more": "The “Time” condition uses a schedule from “Schedules”. That schedule includes holidays and special days. To set a time for this rule only, select “Set only here…”.",
   "rules.cond.none": "There are no conditions. The rule does the actions at each start",
+  "rules.cond.ofDevice": "Devices",
+  "rules.cond.ofTime": "Time",
   "rules.cond.online": "The device is online",
   "rules.cond.online.is.no": "offline",
   "rules.cond.online.is.yes": "online",

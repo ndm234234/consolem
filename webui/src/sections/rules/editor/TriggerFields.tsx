@@ -1,8 +1,9 @@
 import type { RuleTrigger } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { useText } from "../../../core/i18n/useText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { containsOf } from "../../../form/rules/contains";
-import { eventOf, isPlainEvent, newTrigger } from "../catalog";
+import { eventName, eventOf, isPlainEvent, newTrigger, strayKind } from "../catalog";
 import { eventFields, isNumber, isSet, putField, type EventField } from "../eventFields";
 import { markedKinds } from "../kindMarks";
 import { useReference } from "../queries";
@@ -27,6 +28,7 @@ interface Props {
 /** Событие: вид, объект, уточнения. */
 export function TriggerFields({ label, trigger, words, fromEvent = false, onChange }: Props) {
   const t = useT();
+  const text = useText();
   const { can } = useSystem();
   const { match } = trigger;
   const option = eventOf(words.events, trigger);
@@ -70,7 +72,13 @@ export function TriggerFields({ label, trigger, words, fromEvent = false, onChan
         <EventSelect
           label={label}
           value={option?.key ?? ""}
-          unknown={trigger.event}
+          unknown={
+            !option
+              ? trigger.event
+              : strayKind(words.events, trigger) === undefined
+                ? eventName(option, text)
+                : t("rules.absent", { name: eventName(option, text) })
+          }
           words={words}
           onPick={(o) =>
             onChange({ ...newTrigger(o), target: words.suits(trigger.target, o.kinds) ? trigger.target : null })

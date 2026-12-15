@@ -94,7 +94,7 @@ export function FireTrace({ fire, text, words, ruleName, steps, onLeave }: Props
           <ul className="rl-tl">
             {fire.events.map((e, i) => (
               <Line key={i} icon="zap" label={t("rules.trace.event")}>
-                {words.event(e)} · {e.deviceId ? device(e.deviceId, e.at) : "—"} ·{" "}
+                {text.event(e)} · {e.deviceId ? device(e.deviceId, e.at) : "—"} ·{" "}
                 <span className="sub">{clock(e.at)}</span>
               </Line>
             ))}
@@ -160,7 +160,7 @@ export function FireTrace({ fire, text, words, ruleName, steps, onLeave }: Props
     <div className="rl-tr">
       {fire.logOnly && fire.by !== "test" && <p className="sub">{t("rules.trace.watched")}</p>}
       <TraceLook />
-      {look === "scheme" ? <FireScheme fire={fire} text={text} words={words} fill={fill} steps={steps} /> : list()}
+      {look === "scheme" ? <FireScheme fire={fire} text={text} fill={fill} steps={steps} /> : list()}
     </div>
   );
 }

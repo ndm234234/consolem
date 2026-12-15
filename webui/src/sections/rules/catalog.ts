@@ -15,10 +15,16 @@ import { STEPS } from "./stepTable";
 
 type Kinds = ReadonlyMap<string, UnitKind>;
 
-/** Событие, которое запускает правило: одно на все виды, у которых оно есть под этим именем. */
+/**
+ * Событие, которое запускает правило: одно на все виды, у которых оно есть под этим именем. Имена у видов разные
+ * («Конвейер: сбой», «Агент: сбой») — это разные пункты, хотя код один.
+ */
 export interface EventOption {
+  /** Пункт списка. Код события — event.id: у второго имени того же кода key другой */
   key: string;
   event: EventDescriptor;
+  /** Имена: у пункта списка — одно, у события правила о разных видах — несколько */
+  labels: Text[];
   kinds: string[];
   group: Text;
 }
@@ -105,19 +111,23 @@ export const healthOf = (o: EventOption): (typeof HEALTH_GROUPS)[number] | null 
 
 export function eventOptions(kinds: Kinds): EventOption[] {
   const found = new Map<string, EventOption>();
+  const taken = new Set<string>();
   for (const k of kinds.values())
     for (const event of k.events ?? []) {
       if (event.rule === false) continue;
-      const was = found.get(event.id);
+      const label = EVENTS.includes(event.id) ? { ...event.label, key: `rules.ev.${event.id}` } : event.label;
+      const id = EVENTS.includes(event.id) ? event.id : `${event.id}@${label.text}`;
+      const was = found.get(id);
       if (was) {
         was.kinds.push(k.kind);
         continue;
       }
-      const label = EVENTS.includes(event.id) ? { ...event.label, key: `rules.ev.${event.id}` } : event.label;
-      found.set(event.id, { key: event.id, event: { ...event, label }, kinds: [k.kind], group: { text: "" } });
+      const key = taken.has(event.id) ? `${event.id}@${k.kind}` : event.id;
+      taken.add(event.id);
+      found.set(id, { key, event: { ...event, label }, labels: [label], kinds: [k.kind], group: { text: "" } });
     }
   const list = [...found.values()];
-  for (const o of list) o.group = eventGroup(o.key, o.kinds, kinds);
+  for (const o of list) o.group = eventGroup(o.event.id, o.kinds, kinds);
   // Группы незнакомых видов — после известных, в порядке появления
   const seen = [...new Set(list.map((o) => o.group.key ?? o.group.text))];
   return list
@@ -126,8 +136,26 @@ export function eventOptions(kinds: Kinds): EventOption[] {
     .map((x) => x.o);
 }
 
-export const eventOf = (options: readonly EventOption[], t: Pick<RuleTrigger, "event">) =>
-  options.find((o) => o.key === t.event);
+/** Вид, у которого этого события нет: система такое правило не примет */
+export const strayKind = (options: readonly EventOption[], { event, kinds }: Pick<RuleTrigger, "event" | "kinds">) =>
+  kinds?.find((k) => !options.some((o) => o.event.id === event && o.kinds.includes(k)));
+/**
+ * Событие правила. Под его код и виды подходят несколько пунктов — одно событие со всеми их именами, без пункта.
+ * Есть вид без этого события — тоже без пункта: событие выбирают заново.
+ */
+export function eventOf(
+  options: readonly EventOption[],
+  { event, kinds }: Pick<RuleTrigger, "event" | "kinds">,
+): EventOption | undefined {
+  const all = options.filter((o) => o.event.id === event);
+  const own = all.filter((o) => kinds?.some((k) => o.kinds.includes(k)));
+  const fit = own.length ? own : all;
+  const [first] = fit;
+  if (!first || (fit.length === 1 && !kinds?.some((k) => !own.some((o) => o.kinds.includes(k))))) return first;
+  return { ...first, key: "", labels: fit.flatMap((o) => o.labels), kinds: fit.flatMap((o) => o.kinds) };
+}
+/** «Конвейер: сбой, Агент: сбой» */
+export const eventName = (o: EventOption, text: (label: Text) => string) => o.labels.map(text).join(", ");
 
 /** Команды видов: сначала те, что консоль знает, в её порядке. */
 export function actionOptions(kinds: Kinds): ActionOption[] {

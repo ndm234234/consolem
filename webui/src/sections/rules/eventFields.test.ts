@@ -6,6 +6,7 @@ import { boundsOf, eventFields, putField, rangeError, sampleMatch, withBound } f
 const option = (key: string, params: object): EventOption => ({
   key,
   event: { id: key, label: { key, text: key }, params } as EventOption["event"],
+  labels: [{ key, text: key }],
   kinds: ["server"],
   group: { key: "g", text: "g" },
 });

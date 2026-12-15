@@ -21,11 +21,18 @@ interface Props {
   ref?: Ref<HTMLSelectElement> | undefined;
   onChange: (id: string) => void;
 }
-/** Список с группами. Значение, которого система больше не объявляет, остаётся видно. */
+/** Список с группами и поиском, сколько бы пунктов в нём ни было (LongSelect). Значение, которого система больше не объявляет, остаётся видно. */
 export function GroupedSelect({ label, className, value, unknown, first, options, ref, onChange }: Props) {
   const groups = [...new Set(options.map((o) => o.group))];
   return (
-    <select ref={ref} aria-label={label} className={className} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select
+      ref={ref}
+      data-finder
+      aria-label={label}
+      className={className}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
       {first !== undefined && <option value="">{first}</option>}
       {first === undefined && !options.some((o) => o.id === value) && <option value={value}>{unknown}</option>}
       {groups.map((group) => (

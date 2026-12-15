@@ -53,18 +53,18 @@ function fieldType(p: FieldSchema): FieldType {
 export function eventFields(o: EventOption | undefined, match: Match): EventField[] {
   if (!o) return [];
   const schema = solve(asFields(o.event.params), match);
-  const own = isPlainEvent(o.key);
+  const own = isPlainEvent(o.event.id);
   const list: Entry[] = own
     ? entries(schema)
     : Object.entries(schema.properties ?? {}).filter(([, p]) => !p["x-hidden"] && !p["x-transient"]);
   return list.map(([name, p]) => {
     const entry = name === "entryId" && "listId" in (schema.properties ?? {});
-    const type = isLine(o.key, name, p) ? "contains" : entry || (own && !p.enum) ? "other" : fieldType(p);
+    const type = isLine(o.event.id, name, p) ? "contains" : entry || (own && !p.enum) ? "other" : fieldType(p);
     return {
       name,
       schema: p,
       type,
-      load: o.key === "load.high" && name === "percent" && isNumber(type),
+      load: o.event.id === "load.high" && name === "percent" && isNumber(type),
       plain: own,
     };
   });

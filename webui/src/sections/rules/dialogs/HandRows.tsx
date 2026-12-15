@@ -24,19 +24,20 @@ interface Props {
 export function HandRows({ rows, triggers, any, words, deviceOf, onChange }: Props) {
   const t = useT();
   const text = useText();
+  const shown = (x: RuleTrigger) => eventOf(words.events, x);
   return rows.map((row, i) => (
     <div key={i} className="rl-row">
       <div className="rl-n">{t(i === 0 ? "rules.if" : any ? "rules.sum.or" : "rules.sum.and")}</div>
       <div className="rl-f">
         <GroupedSelect
           label={t("rules.eventN", { n: i + 1 })}
-          value={eventOf(words.events, row)?.key ?? ""}
-          unknown={row.event}
+          value={shown(row)?.key ?? ""}
+          unknown={words.event({ ...row, match: {} })}
           options={words.events.map((o) => ({ id: o.key, label: text(o.event.label), group: text(o.group) }))}
           onChange={(key) => {
             const o = words.events.find((x) => x.key === key);
             const own = triggers[i];
-            const match = own?.event === key ? sampleMatch(o, own.match) : {};
+            const match = own && shown(own)?.key === key ? sampleMatch(o, own.match) : {};
             if (o) onChange(rows.with(i, { ...newTrigger(o), match, target: null, device: undefined }));
           }}
         />

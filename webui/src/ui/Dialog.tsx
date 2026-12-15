@@ -17,6 +17,8 @@ interface Props {
   firm?: boolean;
   /** Куда встаёт фокус; нет — на первый элемент окна */
   focus?: RefObject<HTMLElement | null>;
+  /** Фокус после закрытия: true — туда, где он был; false — его уже переставили */
+  back?: () => boolean;
   /** Enter не на кнопке */
   onEnter?: () => void;
   foot: ReactNode;
@@ -24,7 +26,7 @@ interface Props {
 }
 /** Окно по центру. Esc и щелчок мимо закрывают его, фокус не уходит наружу и возвращается назад. */
 export function Dialog(props: Props) {
-  const { title, wide = false, className = "", onClose, firm = false, focus, onEnter, foot, children } = props;
+  const { title, wide = false, className = "", onClose, firm = false, focus, back, onEnter, foot, children } = props;
   const t = useT();
   const full = wide === "full";
   useEffect(() => {
@@ -55,6 +57,7 @@ export function Dialog(props: Props) {
               if (e.key === "Enter" && !e.repeat && !at) onEnter?.();
             }}
             {...(focus && { initialFocus: focus })}
+            {...(back && { finalFocus: back })}
           >
             {full ? (
               // Как в старой: шапка с крестиком, тело без отступов окна, низ — полоса действий

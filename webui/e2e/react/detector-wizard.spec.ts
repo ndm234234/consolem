@@ -80,7 +80,7 @@ test("мастер: многоугольник и правило, настрое
   await expect(page.getByText("Зона: Полигон, 3 точки")).toBeVisible();
   await next(page);
   await page.getByRole("button", { name: /^Настроить подробно/ }).click();
-  await page.getByRole("button", { name: "Добавить условие" }).click();
+  await page.getByLabel("Добавить условие").selectOption({ label: "Время" });
   await page.getByText("Сначала «Только журнал»").click();
   await page.getByRole("button", { name: "Вернуться к простому виду" }).click();
   await expect(page.getByRole("radio", { name: /^Своё правило/ })).toBeChecked();

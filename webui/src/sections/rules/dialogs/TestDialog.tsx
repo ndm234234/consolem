@@ -53,7 +53,7 @@ export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) 
     content.triggers.map((x) => ({ ...x, match: sampleMatch(eventOf(words.events, x), x.match), device: undefined })),
   );
   const units = useUnits(traceUnits(result ? [...past, result] : past));
-  const text = useTraceText(words, (uid) => units.get(uid)?.name ?? words.unit(uid), content);
+  const text = useTraceText(words, units, content);
   const fill = useFill(
     fires.find((f) => f.by !== "test"),
     content.name,

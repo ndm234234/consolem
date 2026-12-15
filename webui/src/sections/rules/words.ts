@@ -16,7 +16,7 @@ import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { asFields, type FieldSchema } from "../../form/schema";
 import type { Slot } from "./areas";
-import { actionOptions, eventOf, eventOptions, kindsWith } from "./catalog";
+import { actionOptions, eventName, eventOf, eventOptions, kindsWith } from "./catalog";
 import { useEventWords } from "./eventWords";
 import { markedKinds } from "./kindMarks";
 import {
@@ -145,7 +145,8 @@ export function useRuleWords(
   const all = useMemo(() => [...kinds.values()].filter((k) => k.events?.length).map((k) => k.kind), [kinds]);
 
   // У событий PTZ — с меткой «только поворотные камеры» (kindMarks.ts)
-  const eventKinds = (x: Pick<RuleTrigger, "event">) => markedKinds(x.event, eventOf(events, x)?.kinds ?? all);
+  const eventKinds = (x: Pick<RuleTrigger, "event" | "kinds">) =>
+    markedKinds(x.event, eventOf(events, x)?.kinds ?? all);
   const actionKinds = (id: string) => actions.find((a) => a.id === id)?.kinds ?? all;
   const conditionKinds = (kind: string) =>
     kindsWith(kinds, reference?.ruleConditions.find((c) => c.kind === kind)?.implements) ?? all;
@@ -186,9 +187,9 @@ export function useRuleWords(
     );
   const joined = (parts: readonly (string | undefined)[]) => parts.filter(Boolean).join(" · ");
 
-  const eventLabel = (x: Pick<RuleTrigger, "event">) => {
+  const eventLabel = (x: Pick<RuleTrigger, "event" | "kinds">) => {
     const option = eventOf(events, x);
-    return option ? text(option.event.label) : `unit/${x.event}`;
+    return option ? eventName(option, text) : `unit/${x.event}`;
   };
   const fields = useEventWords({
     events,
@@ -199,7 +200,7 @@ export function useRuleWords(
   });
   const { matched } = fields;
   /** Событие без устройства */
-  const event = (x: Pick<RuleTrigger, "event" | "match">): string => joined([eventLabel(x), matched(x)]);
+  const event = (x: Pick<RuleTrigger, "event" | "kinds" | "match">): string => joined([eventLabel(x), matched(x)]);
   const trigger = (x: RuleTrigger) => joined([eventLabel(x), target(x.target, eventKinds(x), "when"), matched(x)]);
 
   const condition = (c: RuleCondition): string => {

@@ -26,7 +26,7 @@ export function useTrial(rule: Rule, words: RuleWords) {
       }),
   });
   const units = useUnits(data ? traceUnits([data]) : []);
-  const text = useTraceText(words, (uid) => units.get(uid)?.name ?? words.unit(uid));
+  const text = useTraceText(words, units);
   /** Проверка без слова «Условие» */
   const tail = (c: RuleFireChecksItem) => text.check(c).replace(/^[^:«»]+:\s*/, "");
   const unmet = (data?.checks ?? [])

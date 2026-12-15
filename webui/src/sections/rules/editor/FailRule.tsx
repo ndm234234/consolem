@@ -32,7 +32,7 @@ export function FailRule({ to, source, words, selfId, content }: Props) {
   const { can } = useSystem();
   const { open } = usePage();
   const saved = useQuery(rulesQuery).data?.find((r) => r.id === selfId);
-  if (!words.events.some((o) => o.key === FAILED)) return null;
+  if (!words.events.some((o) => o.event.id === FAILED)) return null;
   const applied = !!saved && !differs(contentOf(saved), content);
   const why = !can("createRule")
     ? t("rules.hc.failNoRight")

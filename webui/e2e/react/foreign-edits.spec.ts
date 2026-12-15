@@ -172,7 +172,7 @@ test("новое правило: расписание правят в окне, 
   await page.getByRole("radio", { name: /Открыть шлагбаум/ }).click();
   await page.getByRole("button", { name: "Создать правило" }).click();
   await page.getByLabel("Название").fill("Въезд ночью");
-  await page.getByRole("button", { name: "Добавить условие" }).click();
+  await page.getByLabel("Добавить условие").selectOption({ label: "Время" });
   await page.getByLabel("Расписание условия 1", { exact: true }).selectOption({ label: "Рабочие дни" });
   await page.getByRole("button", { name: "Изменить…" }).click();
   const dialog = page.getByRole("dialog");

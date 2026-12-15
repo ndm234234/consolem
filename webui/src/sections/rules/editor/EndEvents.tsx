@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
-import { Button } from "../../../ui/Button";
+import { eventName, eventOf } from "../catalog";
 import { NO_TARGET } from "../model";
 import { IconButton } from "../parts";
 import { useUnits, type RuleWords } from "../words";
@@ -32,6 +32,11 @@ export function EndEvents({ value, words, until, onChange }: Props) {
   const set = (next: EndEvent[]) => onChange(next.length ? next : undefined);
   const picked = picking === null ? undefined : list[picking];
   const full = list.length >= MAX;
+  // Правило помнит только код события: имена разных видов — одним пунктом
+  const options = [...new Set(words.events.map((o) => o.event.id))].flatMap((event) => {
+    const o = eventOf(words.events, { event });
+    return o ? [{ id: event, label: eventName(o, text), group: text(o.group) }] : [];
+  });
   const objectLabel = (e: EndEvent) => {
     if (e.deviceId) return names.get(e.deviceId)?.name ?? t("rules.goneShort");
     return t(needsObject(e) ? "rules.end.pick" : "rules.end.own");
@@ -47,7 +52,7 @@ export function EndEvents({ value, words, until, onChange }: Props) {
             label={t("rules.endEventN", { n: i + 1 })}
             value={e.event}
             unknown={e.event}
-            options={words.events.map((o) => ({ id: o.key, label: text(o.event.label), group: text(o.group) }))}
+            options={options}
             onChange={(event) => set(list.with(i, { event }))}
           />
           <button
@@ -78,9 +83,16 @@ export function EndEvents({ value, words, until, onChange }: Props) {
         </div>
       ))}
       <div className="rl-end-foot">
-        <Button small disabled={full} onClick={() => set([...list, { event: words.events[0]?.key ?? "" }])}>
-          {t("rules.end.add")}
-        </Button>
+        {!full && (
+          <GroupedSelect
+            label={t("rules.end.add")}
+            value=""
+            first={`${t("rules.end.add")}…`}
+            unknown=""
+            options={options}
+            onChange={(event) => set([...list, { event }])}
+          />
+        )}
         <span className="sub">
           {t(until ? "rules.end.hint" : "rules.end.hintOr")} {full && t("rules.end.max")}
         </span>

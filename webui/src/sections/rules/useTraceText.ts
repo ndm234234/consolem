@@ -9,6 +9,7 @@ import type {
   RuleFireStepsItem,
   RuleMessage,
   RuleTrigger,
+  Unit,
 } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
@@ -60,7 +61,12 @@ function idsOf(p: Params | undefined): string[] {
 }
 
 /** Трасса запуска словами: сервер шлёт коды и параметры. Текст кода — в словаре «rules.trace.…». */
-export function useTraceText(words: RuleWords, unitName: (uid: string) => string, content?: RuleContent) {
+export function useTraceText(
+  words: RuleWords,
+  units: ReadonlyMap<string, Pick<Unit, "name" | "kind">>,
+  content?: RuleContent,
+) {
+  const unitName = (uid: string) => units.get(uid)?.name ?? words.unit(uid);
   const t = useT();
   const word = useWord();
   const intl = useIntl();
@@ -150,11 +156,13 @@ export function useTraceText(words: RuleWords, unitName: (uid: string) => string
     const condition = asCondition(c.params["condition"]);
     // Пришедшее событие — без своего устройства: устройство названо после точки
     const trigger = asTrigger(c.params["trigger"]);
-    if (c.code === "event.came" && trigger)
+    if (c.code === "event.came" && trigger) {
+      const uid = typeof c.params["deviceId"] === "string" ? c.params["deviceId"] : null;
       return t("rules.trace.check.event.came", {
-        trigger: words.event(trigger),
-        deviceId: typeof c.params["deviceId"] === "string" ? unitName(c.params["deviceId"]) : t("rules.trace.noDevice"),
+        trigger: event({ ...trigger, deviceId: uid }),
+        deviceId: uid ? unitName(uid) : t("rules.trace.noDevice"),
       });
+    }
     if (c.code === "cond" && condition?.kind === "time")
       return t("rules.trace.check.time", { x: time(condition.scheduleId) });
     return phrase(`check.${c.code}`, c.params);
@@ -169,13 +177,18 @@ export function useTraceText(words: RuleWords, unitName: (uid: string) => string
   /** Шаг без устройства: оно рядом ссылкой */
   const bare = (s: RuleFireStepsItem, fill: (text: string) => string): string =>
     s.action ? words.stepBare(s.action, fill, content) : fill(message(s.label) || "—");
+  /** Событие — именем своего вида: «Агент: сбой», а не «Конвейер: сбой» с тем же кодом */
+  const event = (e: Pick<RuleTrigger, "event" | "kinds" | "match"> & { deviceId: string | null }): string => {
+    const kind = e.deviceId && units.get(e.deviceId)?.kind;
+    return words.event(kind ? { ...e, kinds: [kind] } : e);
+  };
   const eventsOf = (f: RuleFire): string =>
-    f.events.map((e) => [words.event(e), e.deviceId && unitName(e.deviceId)].filter(Boolean).join(" · ")).join(" + ");
+    f.events.map((e) => [event(e), e.deviceId && unitName(e.deviceId)].filter(Boolean).join(" · ")).join(" + ");
   const started = (f: RuleFire): string => {
     const events = eventsOf(f);
     const by = t(`rules.by.${f.by}`);
     return f.by === "event" && events ? events : [by, events].filter(Boolean).join(": ");
   };
-  return { message, check, step, bare, started, eventsOf };
+  return { message, check, step, bare, started, event, eventsOf };
 }
 export type TraceText = ReturnType<typeof useTraceText>;

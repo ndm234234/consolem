@@ -1,4 +1,4 @@
-import type { RuleContent, RuleRunWork } from "../../core/api/gen/contract.schemas";
+import type { RuleContent, RuleRunWork, RuleTrigger } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useWord } from "../../core/i18n/useWord";
@@ -13,9 +13,9 @@ export function useAutoName(words: RuleWords) {
   const word = useWord();
   const text = useText();
   /** Группа события для имени: подгруппы «Работоспособности» — одна группа */
-  const groupOf = (event: string) => {
-    const o = eventOf(words.events, { event });
-    if (!o) return event;
+  const groupOf = (x: RuleTrigger) => {
+    const o = eventOf(words.events, x);
+    if (!o) return x.event;
     return healthOf(o) ? t("rules.evg.health") : text(o.group);
   };
   return (c: RuleContent): string => {
@@ -36,8 +36,8 @@ export function useAutoName(words: RuleWords) {
       event &&
       (event.event === "io.input" && typeof input === "string"
         ? words.event(event).split(" · ").at(-1)
-        : word(`rules.auto.${event.event}`, words.event({ event: event.event, match: {} })));
-    const groups = new Set(many ? c.triggers.map((x) => groupOf(x.event)) : []);
+        : word(`rules.auto.${event.event}`, words.event({ ...event, match: {} })));
+    const groups = new Set(many ? c.triggers.map((x) => groupOf(x)) : []);
     const head = many
       ? groups.size === 1
         ? `${[...groups][0]} (${c.triggers.length})`

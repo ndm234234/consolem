@@ -28,9 +28,9 @@ const isLong = (el: EventTarget | null): el is HTMLSelectElement =>
   !el.multiple &&
   !el.matches(":disabled") &&
   !matchMedia("(pointer: coarse)").matches &&
-  [...el.options].filter((o) => o.value !== "").length >= LONG;
+  (el.dataset["finder"] !== undefined || [...el.options].filter((o) => o.value !== "").length >= LONG);
 
-/** Список <select> из восьми пунктов и больше открывается с поиском. Сам <select> остаётся на месте и хранит выбор. */
+/** Список <select> из восьми пунктов и больше, а с data-finder — любой, открывается с поиском. Сам <select> остаётся на месте и хранит выбор. */
 export function LongSelects() {
   const [opened, setOpened] = useState<Opened | null>(null);
   useEffect(() => {

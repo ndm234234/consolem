@@ -13,6 +13,7 @@ import { ScheduleSelect } from "../schedule/ScheduleSelect";
 import { useScheduleText } from "../schedule/useScheduleText";
 import { Row } from "../scheme/Row";
 import type { RuleWords } from "../words";
+import { GroupedSelect } from "./GroupedSelect";
 import { ModeFlags } from "./ModeFlags";
 import { TargetButton } from "./TargetButton";
 
@@ -46,6 +47,11 @@ export function ConditionRows({ content: c, rule, words, onChange }: Omit<Props,
   const reference = useReference();
   // Условие «режим» устарело: вместо него режим сам выключает правила
   const catalog = (reference?.ruleConditions ?? []).filter((x) => x.kind !== "mode");
+  const options = catalog.map(({ kind, target }) => ({
+    id: kind,
+    label: word(`rules.cond.${kind}`, kind),
+    group: t(kind === "time" ? "rules.cond.ofTime" : target ? "rules.cond.ofDevice" : "rules.stepg.other"),
+  }));
   const many = c.conditions.length > 1;
   const any = many && c.condLogic === "any";
   const set = (conditions: RuleCondition[]) => onChange({ ...c, conditions });
@@ -60,25 +66,18 @@ export function ConditionRows({ content: c, rule, words, onChange }: Omit<Props,
         <Row at={`cond:${i}`} className="rl-row" key={i} {...(x.kind === "mode" && { style: { display: "none" } })}>
           <div className="rl-n">{t(i === 0 ? "rules.if" : any ? "rules.sum.or" : "rules.sum.and")}</div>
           <div className="rl-f">
-            <select
-              aria-label={t("rules.aria.condKind", { n: i + 1 })}
+            <GroupedSelect
+              label={t("rules.aria.condKind", { n: i + 1 })}
               value={x.kind}
-              onChange={(e) => {
-                const next = fresh(e.target.value);
+              unknown={t("rules.absent", { name: word(`rules.cond.${x.kind}`, x.kind) })}
+              options={options}
+              onChange={(kind) => {
+                const next = fresh(kind);
                 // Устройство подходит и новому условию — остаётся, как в старой
                 const keep = "target" in next && words.suits(x.target ?? null, words.conditionKinds(next.kind));
                 set(c.conditions.with(i, keep ? { ...next, target: x.target ?? null } : next));
               }}
-            >
-              {!catalog.some((k) => k.kind === x.kind) && (
-                <option value={x.kind}>{t("rules.absent", { name: word(`rules.cond.${x.kind}`, x.kind) })}</option>
-              )}
-              {catalog.map(({ kind }) => (
-                <option key={kind} value={kind}>
-                  {word(`rules.cond.${kind}`, kind)}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           {x.kind === "time" ? (
             <TimeFields
@@ -116,9 +115,16 @@ export function ConditionRows({ content: c, rule, words, onChange }: Omit<Props,
       {!c.conditions.length && <p className="sub">{t("rules.cond.none")}</p>}
       <div className="rl-foot">
         {catalog[0] && (
-          <Button small onClick={() => set([...c.conditions, fresh(catalog[0]?.kind ?? "time")])}>
-            {t("rules.addCond")}
-          </Button>
+          <div className="rl-addev">
+            <GroupedSelect
+              label={t("rules.addCond")}
+              value=""
+              first={`${t("rules.addCond")}…`}
+              unknown=""
+              options={options}
+              onChange={(kind) => set([...c.conditions, fresh(kind)])}
+            />
+          </div>
         )}
         {many && reference?.ruleFeatures?.includes("condAny") && (
           <LogicChips

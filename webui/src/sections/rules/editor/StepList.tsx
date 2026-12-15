@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Confirm } from "../../../ui/Confirm";
 import { DEPTH_MAX, FROM_EVENT, hasBranches, isControl, isUnitStep, nestedCount, sourceFits } from "../model";
 import { IconButton } from "../parts";
@@ -10,7 +11,13 @@ import type { StepContext } from "./context";
 import { StepFields } from "./StepFields";
 import { GroupedSelect } from "./GroupedSelect";
 import { StepKind, useStepOptions } from "./StepKind";
+import { creatable } from "../work/create";
+import { NewTaskDialog } from "../work/NewTaskDialog";
+import { runsTasks } from "../work/runs";
+import { runTask } from "../work/tasks";
 import { useMoves } from "./useMoves";
+
+const NEW_TASK = "new:task";
 
 interface Props extends StepContext {
   steps: RuleStep[];
@@ -27,11 +34,32 @@ interface Asking {
 /** Шаги правила или ветки, по порядку. */
 export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Props) {
   const t = useT();
-  const depthMax = useReference()?.limits.ruleDepth ?? DEPTH_MAX;
+  const reference = useReference();
+  const depthMax = reference?.limits.ruleDepth ?? DEPTH_MAX;
   const options = useStepOptions(ctx.content, depth);
+  // Нужного задания ещё нет: его создают отсюда же, и оно сразу встаёт в правило
+  const system = useSystem();
+  const canCreate = runsTasks(reference, ctx.content.start) && creatable(system).length > 0;
+  const [creating, setCreating] = useState(false);
+  const toAdd = canCreate
+    ? options.toSpliced(options.findLastIndex((o) => o.id.startsWith("w:")) + 1 || options.length, 0, {
+        id: NEW_TASK,
+        label: `${t("work.new.task")}…`,
+        group: t("rules.work.tasks"),
+        make: () => null,
+      })
+    : options;
   const { said, move, focusOn, taker } = useMoves(steps, prefix, onChange);
   // Пункт выбирают из списка «Добавить действие…», а не ставят запись наугад, как в старой
+  const append = (made: RuleStep) => {
+    focusOn(steps.length, "kind");
+    onChange([...steps, made]);
+  };
   const addStep = (id: string) => {
+    if (id === NEW_TASK) {
+      setCreating(true);
+      return;
+    }
     const option = options.find((o) => o.id === id);
     const made = option?.make();
     if (!made) return;
@@ -41,8 +69,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
       made.target === null &&
       !!option?.kinds &&
       sourceFits(ctx.content, option.kinds, ctx.words.eventKinds);
-    focusOn(steps.length, "kind");
-    onChange([...steps, fromEvent ? { ...made, target: FROM_EVENT } : made]);
+    append(fromEvent ? { ...made, target: FROM_EVENT } : made);
   };
   // Шаг с ветками убирают или меняют с вопросом: вместе с ним пропадёт вложенное
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -126,19 +153,20 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
         );
       })}
       <div className="rl-foot">
-        {options[0] && (
+        {toAdd[0] && (
           <div className="rl-addev">
             <GroupedSelect
               label={t("rules.then.add")}
               value=""
               first={`${t("rules.then.add")}…`}
               unknown=""
-              options={options}
+              options={toAdd}
               onChange={addStep}
             />
           </div>
         )}
       </div>
+      {creating && <NewTaskDialog onCreated={(task) => append(runTask(task))} onClose={() => setCreating(false)} />}
       {asking && (
         <Confirm
           title={t(`rules.${asking.what}`)}
