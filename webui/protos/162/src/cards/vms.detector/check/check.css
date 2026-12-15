@@ -1,0 +1,364 @@
+/* Прототип 162: проверка детектора на архиве. Стоит вместо кадра в .dw-left */
+.ck {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  container: ck / inline-size;
+}
+.ck p {
+  margin: 0;
+}
+.ck-head,
+.ck-bar,
+.ck-ask,
+.ck-acts,
+.ck-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ck-head-r {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.ck .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ck-start,
+.ck-run,
+.ck-none {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+}
+.ck-none {
+  align-items: center;
+  padding: 24px;
+  text-align: center;
+}
+.ck-draft {
+  color: var(--one-warning-text);
+}
+.ck-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 240px));
+  gap: 12px;
+  width: 100%;
+}
+.ck-form select,
+.ck-form input {
+  width: 100%;
+}
+.ck-form {
+  transition: opacity 0.2s;
+}
+.ck-form.off {
+  visibility: hidden;
+  opacity: 0;
+}
+.ck-run progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--one-accent);
+}
+.ck .nt {
+  margin: 0;
+}
+.ck .nt.warn {
+  background: var(--one-warning-bg);
+  border-color: var(--one-warning-icon);
+  color: var(--one-warning-text);
+}
+.ck-note > span {
+  flex: 1 1 240px;
+}
+.ck-nt {
+  margin-block-end: 8px !important;
+}
+.ck-kpi {
+  margin: 0;
+}
+.ck-kpi .ck-good {
+  --c: var(--gn);
+}
+.ck-kpi .dw-k-s {
+  min-height: 32px;
+}
+.ck .sub {
+  font-size: 12px;
+  line-height: 16px;
+}
+.ck-hits {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ck-bar {
+  justify-content: space-between;
+}
+.ck-n {
+  margin-inline-start: 6px;
+  color: var(--mu);
+  font-variant-numeric: tabular-nums;
+}
+
+.ck-fr {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #080b10;
+  border-radius: var(--one-radius-control);
+}
+.ck-fr.lg {
+  border-radius: var(--one-radius-container);
+}
+.ck-fr > img,
+.ck-fr > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.ck-fr .dw-a,
+.ck-fr .dw-l {
+  cursor: inherit;
+  pointer-events: none;
+}
+.ck-lost {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #dfe5ec;
+  font-size: 12px;
+}
+.ck-box rect {
+  fill: none;
+  stroke: #fde047;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2px;
+}
+.ck-box text {
+  fill: #fde047;
+  font-size: 4px;
+}
+.ck-sc .sky {
+  fill: #3b4754;
+}
+.ck-sc .wall {
+  fill: #566372;
+}
+.ck-sc .road {
+  fill: #2c343d;
+}
+.ck-sc .lane {
+  fill: none;
+  stroke: #6b7886;
+  stroke-width: 0.5;
+}
+.ck-sc .man {
+  fill: #c5ced8;
+}
+.ck-sc.night .sky {
+  fill: #11161c;
+}
+.ck-sc.night .wall {
+  fill: #1c242d;
+}
+.ck-sc.night .road {
+  fill: #0c1014;
+}
+.ck-sc.night .lane {
+  stroke: #333d48;
+}
+.ck-sc.night .man {
+  fill: #7d8a98;
+}
+
+.ck-cap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ck-one {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: var(--one-radius-container);
+}
+.ck-one > .ck-cap {
+  min-height: 36px;
+  align-content: start;
+  font-size: 14px;
+}
+/* Низкое окно: кадр уже, вопрос и кнопки остаются на экране */
+.ck-stage {
+  position: relative;
+  width: min(100%, max(320px, (100dvh - 580px) * 16 / 9));
+  margin-inline: auto;
+}
+.ck-nav {
+  position: absolute;
+  inset-block: 0;
+  width: 48px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+  opacity: 0.7;
+  filter: drop-shadow(0 0 2px #000);
+}
+.ck-nav:hover:not(:disabled) {
+  opacity: 1;
+  background: #0005;
+}
+.ck-nav:disabled {
+  opacity: 0.2;
+  cursor: default;
+}
+.ck-nav.prev {
+  inset-inline-start: 0;
+}
+.ck-nav.next {
+  inset-inline-end: 0;
+}
+.ck-nav:focus-visible {
+  outline: 2px solid var(--one-focus-ring);
+  outline-offset: -2px;
+}
+.ck-ask {
+  justify-content: center;
+  gap: 12px;
+}
+.ck-marks {
+  display: flex;
+  gap: 4px;
+}
+.ck-marks.lg {
+  gap: 8px;
+}
+.ck-marks.lg .btn {
+  min-width: 104px;
+  justify-content: center;
+}
+.ck-marks kbd {
+  padding: 0 5px;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-control);
+  color: var(--mu);
+  font: inherit;
+  font-size: 11px;
+}
+.ck .ck-marks .ck-yes.on {
+  border-color: var(--one-success-icon);
+  background: var(--one-success-bg);
+  color: var(--one-success-text);
+}
+.ck .ck-marks .ck-no.on {
+  border-color: var(--one-danger);
+  background: var(--one-danger-bg);
+  color: var(--one-danger-text);
+}
+.ck-strip {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-gutter: stable;
+  padding: 3px;
+}
+.ck-th {
+  position: relative;
+  flex: none;
+  width: 80px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--one-radius-control);
+  cursor: pointer;
+}
+.ck-th[aria-current] {
+  outline: 2px solid var(--one-accent);
+  outline-offset: 1px;
+}
+.ck-badge {
+  position: absolute;
+  inset-block-end: 3px;
+  inset-inline-end: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--one-control-bg);
+  color: var(--tx);
+}
+.ck-badge.yes {
+  background: var(--one-success-bg);
+  color: var(--one-success-text);
+}
+.ck-badge.no {
+  background: var(--one-danger-bg);
+  color: var(--one-danger-text);
+}
+
+.ck-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ck-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p2);
+}
+.ck-tile.yes {
+  border-color: var(--one-success-icon);
+}
+.ck-tile.no {
+  border-color: var(--one-danger);
+}
+.ck-tile.skip {
+  opacity: 0.7;
+}
+.ck-tile .ck-cap {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+.ck-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  border-radius: var(--one-radius-control);
+}
+.ck-tile .ck-marks .btn:not(.ck-skip) {
+  flex: 1;
+  justify-content: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ck-form {
+    transition: none;
+  }
+}

@@ -25,6 +25,7 @@ import type { FieldSchema } from "../../form/schema";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
+import type { Check } from "./check/useCheck";
 import { ClashNote, useClash } from "./Clash";
 import { LicenseNote, useDetectorLicense } from "./License";
 import { MainFields } from "./MainFields";
@@ -57,6 +58,9 @@ interface Props {
   onSizes: (shown: boolean) => void;
   onTab: (tab: PanelTab, sub?: string | null) => void;
   onAll: () => void;
+  check: Check;
+  checking: boolean;
+  onCheck: () => void;
 }
 /** Столбец настроек. */
 export function Panel(props: Props) {
@@ -73,7 +77,14 @@ export function Panel(props: Props) {
     tabs.push({ id: "rules", label: t("rail.automation"), n: (rules.own ? 1 : 0) + rules.det.length });
   return (
     <>
-      <Head unit={unit} camera={camera} settings={settings} list={list} blocked={clash.blocked} />
+      <Head
+        unit={unit}
+        camera={camera}
+        settings={settings}
+        list={list}
+        blocked={clash.blocked}
+        {...{ check: props.check, checking: props.checking, onCheck: props.onCheck }}
+      />
       <ClashNote unit={unit} clash={clash} />
       {tabs.length > 1 && (
         <div className="tabs dw-ptabs" role="tablist">
@@ -102,8 +113,10 @@ export function Panel(props: Props) {
 const CARD_FIELDS = new Set(["enabled", "detectorKind", "analyticsKind", "stream", "params", "labels", "alarmKinds"]);
 const isCardField = (path: Path) => path[0] === "name" || (path[0] === "properties" && CARD_FIELDS.has(path[1] ?? ""));
 
-type HeadProps = Pick<Props, "unit" | "camera" | "settings" | "list"> & { blocked: boolean };
-function Head({ unit, camera, settings, list, blocked }: HeadProps) {
+type HeadProps = Pick<Props, "unit" | "camera" | "settings" | "list" | "check" | "checking" | "onCheck"> & {
+  blocked: boolean;
+};
+function Head({ unit, camera, settings, list, blocked, check, checking, onCheck }: HeadProps) {
   const t = useT();
   const type = useTypeText()(unit);
   const ids = [unit.uid, ...list.subs.map((s) => s.id)];
@@ -157,6 +170,14 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
           </span>
         ) : (
           !license?.lacks && <span className="sub">{t("det.works")}</span>
+        )}
+        {check.offered && !checking && (
+          <span className="ck-go" data-tip={check.refusal ? t(`check.no.${check.refusal}`) : undefined}>
+            <Button small disabled={check.refusal !== null} onClick={onCheck}>
+              <Icon name="archive" />
+              {t("check.open")}
+            </Button>
+          </span>
         )}
       </div>
     </section>

@@ -2,8 +2,9 @@ import type ru from "../../../lang/ru.json";
 import enFile from "../../../lang/en.json?url";
 import serverFile from "../../../lang/server/en.json?url";
 import ruFile from "../../../lang/ru.json?url";
+import { CHECK_EN, CHECK_RU } from "./check";
 
-export type MessageKey = keyof typeof ru;
+export type MessageKey = keyof typeof ru | keyof typeof CHECK_RU;
 export type Messages = Partial<Record<MessageKey, string>>;
 
 export interface Language {
@@ -16,8 +17,8 @@ export interface Language {
 
 /** Новый язык — файл в lang/ и строка здесь. Русский и английский полные, остальные могут быть неполными. */
 export const LANGUAGES: Language[] = [
-  { code: "ru", name: "Русский", dir: "ltr", load: () => read(ruFile) },
-  { code: "en", name: "English", dir: "ltr", load: () => read(enFile) },
+  { code: "ru", name: "Русский", dir: "ltr", load: async () => ({ ...(await read(ruFile)), ...CHECK_RU }) },
+  { code: "en", name: "English", dir: "ltr", load: async () => ({ ...(await read(enFile)), ...CHECK_EN }) },
 ];
 // Учебный язык справа налево — только в сборке для проверок (vite --mode e2e)
 if (__TEST_LANGUAGES__) {

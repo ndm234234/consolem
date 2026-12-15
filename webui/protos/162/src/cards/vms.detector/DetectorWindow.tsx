@@ -21,6 +21,8 @@ import { Button } from "../../ui/Button";
 import { ColumnGrip } from "../../ui/ColumnGrip";
 import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
+import { CheckPanel } from "./check/CheckPanel";
+import { useCheck } from "./check/useCheck";
 import { Drawing, Focus, FreezeButton, PlayLine } from "./FrameHead";
 import { Fires } from "./Fires";
 import { useFieldErrors } from "./kinds/useKind";
@@ -59,6 +61,9 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
   const [frozen, setFrozen] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const typeOf = useSubType(list);
+  const check = useCheck(unit, camera, settings);
+  const [checking, setChecking] = useState(false);
+  const edits = useDrafts((d) => d.drafts[unit.uid]?.edits.length ?? 0);
   // Ошибки полей поддетекторов не пускают «Применить»: сервер ответил бы 422 (старая dwSubProblem)
   // Ошибки полей окна (номера классов, файл нейросети, шаг окна) — тоже
   const fieldError = useFieldErrors(unit.uid);
@@ -102,55 +107,67 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
     <div className="dw">
       <div className="dw-grid" style={width ? ({ "--dw-rw": width } as CSSProperties) : undefined}>
         <div className="dw-left">
-          {list.subs.length > 0 && (
-            <Focus
-              name={unit.name}
-              subs={list.subs}
-              current={onSub ? current : undefined}
-              typeOf={typeOf}
-              onHover={setHovered}
-              onPick={(s) => show(s ? "sub" : "det", s?.id)}
+          {checking ? (
+            <CheckPanel
+              check={check}
+              settings={settings}
+              edits={edits}
+              hasSubs={list.subs.length > 0}
+              onBack={() => setChecking(false)}
             />
+          ) : (
+            <>
+              {list.subs.length > 0 && (
+                <Focus
+                  name={unit.name}
+                  subs={list.subs}
+                  current={onSub ? current : undefined}
+                  typeOf={typeOf}
+                  onHover={setHovered}
+                  onPick={(s) => show(s ? "sub" : "det", s?.id)}
+                />
+              )}
+              <div className="dw-tools">
+                {frame.draw && <Drawing frame={frame} />}
+                {!plain && (
+                  <span className="dw-lay">
+                    <span className="sub dw-tools-l">{t("det.show")}</span>
+                    <Button
+                      small
+                      className={zones ? "on" : ""}
+                      aria-pressed={zones}
+                      title={t("det.showZones")}
+                      onClick={() => setZones(!zones)}
+                    >
+                      {t("det.zonesShort")}
+                    </Button>
+                    {camera && <FreezeButton frozen={frozen} onToggle={() => setFrozen(!frozen)} />}
+                  </span>
+                )}
+              </div>
+              <ZoneFrame
+                camera={camera}
+                frame={frame}
+                pale={rest.flatMap((d) => d.shapes)}
+                size={sizes && hasSize(settings) ? sizeOf(settings.values["objectSize"]) : null}
+                onSize={(size) => settings.set("objectSize", isWhole(size) ? undefined : size)}
+                frozen={frozen}
+                hovered={hovered}
+                opened={onSub ? (current?.id ?? null) : null}
+                hidden={!zones}
+                marks={{ drawn: marks, settings }}
+                locked={settings.locked}
+                onTap={(key) => {
+                  if (settings.family !== "visitors" || !key.startsWith("visit:") || own.shapes.length < 2) return;
+                  swapAreas(settings);
+                  toast(t("det.visit.swapped"));
+                }}
+              />
+              <p className="sub dw-hint">{t(hintOf(settings, frame, marks.selected, onSub && open !== undefined))}</p>
+              {camera && camera.status?.link !== "offline" && <PlayLine frozen={frozen} />}
+              <Fires unit={unit} plain={plain && !list.subs.length} changed={changed} />
+            </>
           )}
-          <div className="dw-tools">
-            {frame.draw && <Drawing frame={frame} />}
-            {!plain && (
-              <span className="dw-lay">
-                <span className="sub dw-tools-l">{t("det.show")}</span>
-                <Button
-                  small
-                  className={zones ? "on" : ""}
-                  aria-pressed={zones}
-                  title={t("det.showZones")}
-                  onClick={() => setZones(!zones)}
-                >
-                  {t("det.zonesShort")}
-                </Button>
-                {camera && <FreezeButton frozen={frozen} onToggle={() => setFrozen(!frozen)} />}
-              </span>
-            )}
-          </div>
-          <ZoneFrame
-            camera={camera}
-            frame={frame}
-            pale={rest.flatMap((d) => d.shapes)}
-            size={sizes && hasSize(settings) ? sizeOf(settings.values["objectSize"]) : null}
-            onSize={(size) => settings.set("objectSize", isWhole(size) ? undefined : size)}
-            frozen={frozen}
-            hovered={hovered}
-            opened={onSub ? (current?.id ?? null) : null}
-            hidden={!zones}
-            marks={{ drawn: marks, settings }}
-            locked={settings.locked}
-            onTap={(key) => {
-              if (settings.family !== "visitors" || !key.startsWith("visit:") || own.shapes.length < 2) return;
-              swapAreas(settings);
-              toast(t("det.visit.swapped"));
-            }}
-          />
-          <p className="sub dw-hint">{t(hintOf(settings, frame, marks.selected, onSub && open !== undefined))}</p>
-          {camera && camera.status?.link !== "offline" && <PlayLine frozen={frozen} />}
-          <Fires unit={unit} plain={plain && !list.subs.length} changed={changed} />
         </div>
         <ColumnGrip
           label={t("det.width.settings")}
@@ -174,6 +191,9 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
             onSizes={setSizes}
             onTab={show}
             onAll={onAll}
+            check={check}
+            checking={checking}
+            onCheck={() => setChecking(true)}
           />
         </div>
       </div>
