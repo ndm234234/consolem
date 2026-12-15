@@ -1645,6 +1645,27 @@
   padding-left: 0;
   padding-right: 22px;
 }
+:where([dir="rtl"]) .rch-sch>li:not(:last-child)::after {
+  left: auto;
+  right: 24px;
+  border-left: 0;
+  border-right: 2px solid var(--one-border);
+}
+:where([dir="rtl"]) .rch-node {
+  text-align: right;
+}
+@container rch (max-width:700px) {
+:where([dir="rtl"]) .rch-row>.rch-exits {
+  margin-left: 0;
+  margin-right: 24px;
+}
+}
+@container rch (max-width:1100px) {
+:where([dir="rtl"]) .rch-exits .rch-exits {
+  margin-left: 0;
+  margin-right: 24px;
+}
+}
 html:where([dir="rtl"])[data-theme] .dr {
   border-left-color: currentcolor;
   border-right-color: var(--one-border);
