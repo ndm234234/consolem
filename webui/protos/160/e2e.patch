@@ -524,6 +524,19 @@ index 9716e9e..f87a761 100644
    await expect(page.getByText(/Не применено: 1 изменение — Имя/)).toBeVisible();
    await page.getByRole("button", { name: /^Показать план/ }).click();
    await expect(page.locator(".toast-i").filter({ hasText: "Укажите имя" })).toBeVisible();
+diff --git a/webui/e2e/react/form.spec.ts b/webui/e2e/react/form.spec.ts
+index df87851..1bfb6d9 100644
+--- a/webui/e2e/react/form.spec.ts
++++ b/webui/e2e/react/form.spec.ts
+@@ -25,6 +25,8 @@ test("форма по схеме: изменить, показать план, 
+   await expect(page.getByText(/^Применено: .*: 1 изменение/)).toBeVisible();
+   expect((await read()).properties["ip_address"]).toBe("192.168.7.7");
+ 
++  // Изменение применено: у блока «Отменить» больше нет, остаётся кнопка уведомления
++  await expect(page.locator(".blk-plan")).toHaveCount(0);
+   await page.getByRole("button", { name: "Отменить" }).click();
+   await expect(page.getByText(/^Возвращено: \d/)).toBeVisible();
+   await expect(ip).toHaveValue(String(was));
 diff --git a/webui/e2e/react/ngp-switch.spec.ts b/webui/e2e/react/ngp-switch.spec.ts
 index c0bb942..315ad7d 100644
 --- a/webui/e2e/react/ngp-switch.spec.ts
@@ -539,10 +552,10 @@ index c0bb942..315ad7d 100644
    await expect(main.getByText("Кодек", { exact: true })).toBeVisible();
 diff --git a/webui/e2e/react/p160.spec.ts b/webui/e2e/react/p160.spec.ts
 new file mode 100644
-index 0000000..3a6b92b
+index 0000000..5f7f799
 --- /dev/null
 +++ b/webui/e2e/react/p160.spec.ts
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,83 @@
 +import { expect, test } from "../stand.ts";
 +test.use({ ui: "new" });
 +const CAMERA = "30000121-0000-4000-8000-000000000000";
@@ -578,7 +591,8 @@ index 0000000..3a6b92b
 +  await page.getByRole("dialog").getByRole("button", { name: /^Применить/ }).click();
 +  await expect(mask.getByRole("button", { name: "Отменить", exact: true })).toHaveCount(0);
 +  await streams.getByLabel("Имя потока").first().focus();
-+  await frame.scrollIntoViewIfNeeded();
++  // Блок маски после «Применить» рисуется заново
++  await expect(() => frame.scrollIntoViewIfNeeded({ timeout: 1000 })).toPass();
 +  await streams.getByLabel("Имя потока").first().evaluate((x: HTMLElement) => x.focus({ preventScroll: true }));
 +  const box = await frame.boundingBox();
 +  if (!box) throw new Error("кадра нет");
