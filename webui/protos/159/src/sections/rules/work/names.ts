@@ -44,7 +44,7 @@ const pick = <T extends string>(name: string, allowed: readonly T[], def: T): T 
 export const proto = createStore<Proto>(() => ({
   panel: pick("v", ["a", "b", "c"], "b"),
   whole: pick("whole", Object.keys(WHOLE) as (keyof typeof WHOLE)[], "scenario"),
-  part: pick("part", Object.keys(PART) as (keyof typeof PART)[], "module"),
+  part: pick("part", Object.keys(PART) as (keyof typeof PART)[], "job"),
   data: pick("state", ["usual", "empty", "many", "long"], "usual"),
 }));
 export const useProto = <T>(get: (s: Proto) => T) => useStore(proto, get);
