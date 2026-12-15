@@ -591,6 +591,7 @@
       workStart: (u) => workStart(u),
       workCancel: (u) => workCancel(u),
       tasksOf: (ruleId) => tasksOf(ruleId),
+      launchIssue: (r, task) => (r.enabled ? engine.launchIssue(r, { task }) : null),
       rulesWithStep: (uid) => rulesWithStep(uid),
       usedByRule: (x) => usedByRule(x),
       workParamBad: (schema, params) => engine.workParamBad(schema, params),
@@ -657,6 +658,7 @@
       (db.modes.items || []).forEach(modeNorm);
       me = db.me.userId;
       ruleRuns = [];
+      workLimits.clear();
       prompts = [];
       secrets = new Map();
       pwdUsed = new Map();
@@ -1984,7 +1986,7 @@
       if (!hit) walk(c.steps);
       return hit;
     }
-    function ruleProblem(c) {
+    function ruleProblem(c, ruleId) {
       if (!String(c.name || "").trim()) return problem(422, "NAME_REQUIRED", "Укажите название правила", { field: "name" });
       const det = detectorProblem(c) || listProblem(c) || rangeProblem(c);
       if (det) return det;
@@ -2012,7 +2014,7 @@
         if (cross) return problem(422, "NOT_SUPPORTED", "Правило с целями из нескольких доменов этого не исполняет", { field: "steps", params: { issue: cross } });
         const home = c.serverId ? byId("servers", c.serverId) : null, doms = engine.domainsOf(c);
         if (home && doms.length === 1 && doms[0] !== home.domainId) return problem(422, "VALIDATION_FAILED", "Цели правила — в другом домене, чем его сервер", { field: "serverId" });
-        const why = engine.issue(Object.assign({ id: null }, c));
+        const why = engine.issue(Object.assign({ id: null }, c), { ruleId });
         if (why) return problem(422, "RULE_INVALID", "Правило с ошибкой нельзя включить: исправьте ошибку или выключите правило", { params: { issue: why } });
       }
       return null;
@@ -2024,6 +2026,8 @@
        считается заново тем же движком с записанными исходами, запись обновляется. Настоящий бэкенд держит
        это в строке запуска и переживает перезапуск; здесь — в памяти до /test/reset */
     let ruleRuns = [], prompts = [];
+    // Срок работы, которую запустило обычное правило (с 0.86.0): uid → {until, sec}
+    const workLimits = new Map();
     const runRec = (run) => db.ruleFires.find((x) => x.id === run.fireId);
     // Память о закрытом вопросе: имя запуска живёт в done, потом — 404 вместо 409. Срок стенда условный: в нормах это
     // вытеснение из done, а не часы
@@ -2086,7 +2090,7 @@
     }
     function runGo(run) {
       const rec = runRec(run);
-      const f = engine.fire(run.rule, { via: run.via, by: rec.by, at: run.at, now: true, i: 0, live: true, br: run.br, who: run.who, works: run.works, why: run.why, workId: run.workId, events: run.events, src: run.src, checks: rec.checks, watch: rec.logOnly });
+      const f = engine.fire(run.rule, { via: run.via, by: rec.by, at: run.at, now: true, i: 0, live: true, br: run.br, who: run.who, works: run.works, why: run.why, workMake, workId: run.workId, events: run.events, src: run.src, checks: rec.checks, watch: rec.logOnly });
       Object.assign(rec, { at: f.at, steps: f.steps, result: f.result });
       ["round", "maxRounds"].forEach((k) => (f[k] === undefined ? delete rec[k] : (rec[k] = f[k])));
       send("entity.changed", { kind: "ruleFire", entityId: rec.id, payload: { ruleId: rec.ruleId } });
@@ -2114,12 +2118,12 @@
     // сценария, с которой стартовала (с 0.85.0)
     const runsStop = (ruleId) => ruleRuns.filter((x) => x.ruleId === ruleId && !x.workId).forEach(runStop);
     function runDue() {
-      return ruleRuns.filter((x) => x.pause).flatMap((x) => [...(x.pause.until == null ? [] : [x.pause.until]), ...(x.pause.levels || []).slice(x.pause.reached).map((l) => l.at)]);
+      return [...workLimits.values()].map((x) => x.until).concat(ruleRuns.filter((x) => x.pause).flatMap((x) => [...(x.pause.until == null ? [] : [x.pause.until]), ...(x.pause.levels || []).slice(x.pause.reached).map((l) => l.at)]));
     }
     function runTick() {
       ruleRuns.slice().forEach((run) => {
         const p = run.pause;
-        if (!p) return;
+        if (!p || !ruleRuns.includes(run)) return;
         if (p.levels) runLevels(run);
         if (p.until == null || now() < p.until) return;
         // Срок дочерней работы вышел: исход failed, причина — срок
@@ -2127,6 +2131,7 @@
         promptsClose(run, "expired");
         runDecide(run, "none", p.levels ? { level: p.levels.length, at: iso(now()) } : null);
       });
+      [...workLimits].forEach(([uid, x]) => now() >= x.until && workFinish(uid, "failed", { code: "work.timeout", params: { sec: x.sec } }));
     }
     // Новый запуск: repeat судит идущий, запуск встаёт на первом ожидании (V/07.4)
     function ruleStart(r, o) {
@@ -2134,11 +2139,11 @@
       const over = rp === "queue" && busy.length >= RUNS_MAX, queued = !!busy.length && rp === "queue" && !over;
       if (busy.length && rp === "restart") busy.forEach(runStop);
       const rule = clone(r), at = now();
-      const br = {};   // исходы шагов запуска: ответы людей и проверки check, судимые один раз
-      const f = engine.fire(rule, Object.assign({ at, now: true, i: 0, live: true, br, busy: !!busy.length, busyAs: over ? "skip" : undefined, queued }, o));
+      const br = {}, works = {}, why = {};   // исходы шагов запуска: ответы людей и проверки check, судимые один раз; работы шагов runWork
+      const f = engine.fire(rule, Object.assign({ at, now: true, i: 0, live: true, br, works, why, workMake, busy: !!busy.length, busyAs: over ? "skip" : undefined, queued }, o));
       const rec = storeFire(f);
       if (!queued && !f.pause) return rec;
-      const run = { ruleId: r.id, fireId: rec.id, rule, via: o.via, at, events: rec.events, src: rec.sourceDeviceIds, br, who: {}, pause: null, queued };
+      const run = { ruleId: r.id, fireId: rec.id, rule, via: o.via, at, events: rec.events, src: rec.sourceDeviceIds, br, works, why, who: {}, pause: null, queued };
       ruleRuns.push(run);
       if (f.pause) runPause(run, f.pause);
       return rec;
@@ -2146,7 +2151,7 @@
     /* ----- Сценарий задачи (start: work, с 0.85.0): профили core.task/1, core.step/1, core.work/1 -----
        Корневая работа (объект core.work/1 без родителя) запускает сценарий своей задачи — запуск RuleFire с workId. Шаг runWork
        заводит дочернюю работу (parentId — корневая) и ждёт её исхода. Исход сообщает исполнитель: на стенде — POST /test/events
-       work.outcome. Настоящий бэкенд держит ход в базе и переживает перезапуск; здесь — в памяти до /test/reset */
+       work.outcome. С 0.86.0 шаг сценария запускает и другую задачу: её работа ведёт свой сценарий, у него свой запуск. Настоящий бэкенд держит ход в базе и переживает перезапуск; здесь — в памяти до /test/reset */
     const isWork = (u) => !!u && kinds.profileOf(u.kind, "core.work/1");
     const tasksOf = (ruleId) => kinds.implementers("core.task/1").flatMap((k) => store.byKind(k)).filter((t) => props(t).scenarioId === ruleId);
     const callsStep = (steps, uid) => (steps || []).some((a) => (a.control === "runWork" && a.kind === uid) || callsStep(subSteps(a), uid));
@@ -2158,13 +2163,39 @@
       st.observed = Object.assign({}, st.observed, observed);
       send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
     }
-    // Корневую работу создали: сценарий есть и включён — запуск. Нет сценария или он выключен — работа ждёт (queued)
+    // Параметры работы: постоянные (params) и те, что сервер берёт при запуске (paramsFrom, с 0.86.0). Источник пуст — поля нет.
+    // bad — поле не по paramsSchema
+    function workParams(what, c, read) {
+      const params = clone(c.params || {});
+      Object.entries(c.paramsFrom || {}).forEach(([field, source]) => {
+        const v = read(source);
+        if (v != null && v !== "") params[field] = clone(v);
+      });
+      return { params, bad: engine.workParamBad(props(what).paramsSchema, params) };
+    }
+    // О чём работа (core.work/1 subject, с 0.86.0) — если вид это поле объявил
+    const workSubject = (kind, uid) => (uid && (((kinds.get(kind) || {}).schema || {}).properties || {}).subject ? { subject: uid } : {});
+    // Шаг runWork обычного правила (с 0.86.0): корневая работа по шагу или задаче, её конца правило не ждёт. {uid} или {reason}
+    function workMake(c, o) {
+      const what = engine.stepUnit(c.kind) || engine.taskUnit(c.kind), kind = kinds.implementers("core.work/1")[0];
+      if (!what || !kind) return { reason: { code: "work.gone", params: {} } };
+      const v = engine.tplValues(o.rule, { sourceDeviceIds: o.src || [], events: o.events || [], at: iso(now()) });
+      const { params, bad } = workParams(what, c, (name) => v[name]);
+      if (bad) return { reason: { code: "work.params", params: { field: bad } } };
+      const [w] = unitMake({ kind, name: what.name, domainId: what.domainId, properties: Object.assign({ kind: what.uid, params }, workSubject(kind, (o.src || [])[0])) }, null);
+      const sec = engine.workSec(c);
+      if (sec && ["queued", "running"].includes(w.status.observed.state)) workLimits.set(w.uid, { until: now() + sec * 1000, sec });
+      return { uid: w.uid };
+    }
+    // Работу задачи создали: сценарий есть и включён — запуск. Нет сценария или он выключен — работа ждёт (queued).
+    // Корневая работа по шагу (её создаёт обычное правило) сразу идёт: сценария у неё нет
     function workStart(u) {
       workSet(u, { state: "queued", outcome: null, reason: null });
+      if (engine.stepUnit(props(u).kind)) return workSet(u, { state: "running" });
       const task = store.get(props(u).kind), r = task ? byId("rules", props(task).scenarioId) : null;
       if (!r || !r.enabled || r.start !== "work" || engine.undeclared(r, db.reference) || engine.issue(r)) return;
       const at = now(), rule = clone(r), run = { ruleId: r.id, workId: u.uid, rule, via: "work", at, events: [], src: [], br: {}, who: {}, works: {}, why: {}, did: new Set(), pause: null, queued: false };
-      const f = engine.fire(rule, { via: "work", at, now: true, i: 0, live: true, br: run.br, works: run.works, why: run.why, workId: u.uid, events: [], src: [] });
+      const f = engine.fire(rule, { via: "work", at, now: true, i: 0, live: true, br: run.br, works: run.works, why: run.why, workMake, workId: u.uid, events: [], src: [] });
       const rec = storeFire(f);
       run.fireId = rec.id;
       // «Только журнал» работу не ведёт: она остаётся в очереди
@@ -2185,53 +2216,64 @@
     }
     // Запуск встал на runWork: дочерняя работа под корневой, срок — шага сценария или шага задачи
     function workStep(run) {
-      const p = run.pause, c = p.control, root = store.get(run.workId), step = engine.stepUnit(c.kind), sec = engine.workSec(c);
+      const p = run.pause, c = p.control, root = store.get(run.workId), nested = engine.taskUnit(c.kind), step = engine.stepUnit(c.kind) || nested, sec = engine.workSec(c);
       // Шага или корневой работы больше нет: ждать нечего
       if (!root || !step) {
         run.why[p.key] = { code: "work.gone", params: {} };
         return runDecide(run, "failed");
       }
-      const [w] = unitMake({ kind: root.kind, name: step.name, properties: { kind: step.uid, params: clone(c.params || {}) } }, root);
+      const { params, bad } = workParams(step, c, (field) => (props(root).params || {})[field]);
+      if (bad && c.paramsFrom) {
+        run.why[p.key] = { code: "work.params", params: { field: bad } };
+        return runDecide(run, "failed");
+      }
+      const [w] = unitMake({ kind: root.kind, name: step.name, properties: Object.assign({ kind: step.uid, params }, workSubject(root.kind, props(root).subject)) }, root);
       run.works[p.key] = w.uid;
       Object.assign(p, { workUid: w.uid, sec, until: sec ? now() + sec * 1000 : null });
       const rec = runRec(run), s = rec.steps.find((x) => x.state === "waiting" && x.path === p.path);
       if (s) s.deviceId = w.uid;
-      workSet(w, { state: "running", outcome: null, reason: null });
+      if (!nested) workSet(w, { state: "running", outcome: null, reason: null });
+      send("entity.changed", { kind: "ruleFire", entityId: rec.id, payload: { ruleId: rec.ruleId } });
+      // Вложенный сценарий может кончиться сразу и сдвинуть этот запуск: после workStart здесь ничего не делать
+      if (nested) workStart(w);
+    }
+    // Снять сценарий, который ведёт работа uid, и всё, что он запустил, до самого низа. result — итог запуска
+    function workHalt(uid, why, result) {
+      const run = ruleRuns.find((x) => x.workId === uid);
+      if (!run) return;
+      const rec = runRec(run), child = run.pause && run.pause.workUid ? store.get(run.pause.workUid) : null;
+      promptsClose(run, "stopped");
+      ruleRuns = ruleRuns.filter((x) => x !== run);
+      if (child) {
+        workHalt(child.uid, why, result);
+        workSet(child, { state: "cancelled", outcome: null, reason: why });
+      }
+      rec.steps = rec.steps.map((s) => (s.state === "waiting" ? Object.assign({}, s, { state: "skip", reason: clone(why) }) : s));
+      rec.result = result;
       send("entity.changed", { kind: "ruleFire", entityId: rec.id, payload: { ruleId: rec.ruleId } });
     }
-    // Исход дочерней работы: ход идёт дальше. state — done или cancelled (отменил человек: для сценария это failed)
+    // Работа кончилась: сценарий, который её ждёт, идёт дальше. state — done или cancelled (отменил человек: для сценария это
+    // failed). Кончилась не сама (срок, отмена, бюджет) — её собственный сценарий снимается
     function workFinish(uid, outcome, reason, state) {
       const u = store.get(uid);
+      workLimits.delete(uid);
+      workHalt(uid, reason || null, state === "cancelled" ? "cancelled" : "fail");
       if (u) workSet(u, { state: state || "done", outcome, reason: reason || null });
       const run = ruleRuns.find((x) => x.pause && x.pause.workUid === uid);
       if (!run) return;
       if (reason) run.why[run.pause.key] = reason;
       runDecide(run, outcome);
     }
-    // Сценарий дошёл до конца: исход корневой работы — по итогу запуска
+    // Сценарий дошёл до конца: исход его работы — по итогу запуска
     function workEnd(run, rec) {
-      const root = store.get(run.workId);
-      if (root) workSet(root, rec.result === "fail" || rec.result === "skip" ? { state: "done", outcome: "failed", reason: { code: "work.scenario", params: { fireId: rec.id } } } : { state: "done", outcome: "ok", reason: null });
+      const bad = rec.result === "fail" || rec.result === "skip";
+      workFinish(run.workId, bad ? "failed" : "ok", bad ? { code: "work.scenario", params: { fireId: rec.id } } : null);
     }
     // Отмена работы (команда cancel): дочерняя — исход failed, корневая — снимает активный шаг и весь запуск (cancelled)
     function workCancel(u) {
       const state = ((u.status || {}).observed || {}).state, why = { code: "work.cancelled", params: { login: myLogin() } };
       if (state !== "running" && state !== "queued") return problem(409, "NOT_RUNNABLE", "Работа уже закончена", { params: { reason: { code: "over", params: {} } } });
-      if (u.parentId) {
-        workFinish(u.uid, "failed", why, "cancelled");
-        return { result: {} };
-      }
-      const run = ruleRuns.find((x) => x.workId === u.uid);
-      if (run) {
-        const rec = runRec(run), child = run.pause && run.pause.workUid ? store.get(run.pause.workUid) : null;
-        promptsClose(run, "stopped");
-        ruleRuns = ruleRuns.filter((x) => x !== run);
-        if (child) workSet(child, { state: "cancelled", outcome: null, reason: why });
-        rec.steps = rec.steps.map((s) => (s.state === "waiting" ? Object.assign({}, s, { state: "skip", reason: clone(why) }) : s));
-        rec.result = "cancelled";
-        send("entity.changed", { kind: "ruleFire", entityId: rec.id, payload: { ruleId: rec.ruleId } });
-      }
-      workSet(u, { state: "cancelled", outcome: null, reason: why });
+      workFinish(u.uid, u.parentId ? "failed" : null, why, "cancelled");
       return { result: {} };
     }
     // Правило, к которому привязана задача (start: work), нельзя удалить и нельзя сменить ему запуск: 409 IN_USE
@@ -4260,6 +4302,21 @@
       return [];
     }
 
+    // Отбор цели ссылки по свойству (x-ref.where, с 0.86.0): заданная ссылка ведёт на объект, у которого свойство такое. only —
+    // свойства, которые трогает запрос
+    function refWhereErrs(kind, properties, at, only) {
+      if (!kinds.whereRefs(kind)) return [];
+      return kinds.refsOf({ kind, properties }).filter((x) => x.ref.where && (!only || x.name in only) && !Kinds.refFits(x.ref, store.get(x.uid)))
+        .map((x) => err("VALIDATION_FAILED", `${at}/properties/${x.at}`, { keyword: "x-ref" }));
+    }
+    // Объект после правки перестал подходить ссылкам, которые на него ведут: 409 IN_USE, кто держит — в usedBy
+    function refHeldErrs(u, whole) {
+      if (!kinds.whereRefs()) return [];
+      const next = { properties: whole };
+      const held = store.byRef(u.uid).filter((x) => kinds.whereRefs(x.kind) && kinds.refsOf(x).some((f) => f.uid === u.uid && f.ref.where && Kinds.refFits(f.ref, u) && !Kinds.refFits(f.ref, next)));
+      return held.length ? [Object.assign(err("IN_USE", undefined, { usedBy: held.map(usedByUnit) }), { status: 409 })] : [];
+    }
+
     // Правка (UnitPatch: name, folders, properties — JSON Merge Patch) против описания вида. У документа (shape: document)
     // properties — запись целиком: проверяется как новое целое, а не как правка
     function unitPatchErrs(u, patch) {
@@ -4279,7 +4336,7 @@
         const errs = isDocument(u.kind) ? kinds.validate(u.kind, patch.properties, {}) : kinds.validate(u.kind, patch.properties, { partial: true, old: props(u), secrets: Object.keys(u.secrets || {}) });
         if (errs.length) return errs;
         whole = isDocument(u.kind) ? patch.properties : Kinds.mergePatch(props(u), patch.properties);
-        const uniq = uniqueErrs(u.kind, u.parentId, whole, u.uid, "");
+        const uniq = uniqueErrs(u.kind, u.parentId, whole, u.uid, "").concat(refWhereErrs(u.kind, whole, "", patch.properties), refHeldErrs(u, whole));
         if (uniq.length) return uniq;
       }
       // Смысл профиля: хук может привести правку к виду записи (обрезать имя) — patch у зовущего копия
@@ -4430,7 +4487,7 @@
       out.push(...kinds.validate(spec.kind, spec.properties || {}).map((e) => Object.assign({}, e, { field: at + e.field })));
       // Дочерние строки одного нового родителя сверяются и между собой (par.rows — уже проверенные соседи): x-unique здесь,
       // смысл профиля (второй том того же хранилища на том же диске — DISK_TAKEN) — у хука, родитель строки несёт rows
-      if (!out.length) out.push(...uniqueErrs(spec.kind, par && !par.fresh ? par.uid : null, spec.properties || {}, null, at, par && par.fresh ? par.rows : null));
+      if (!out.length) out.push(...uniqueErrs(spec.kind, par && !par.fresh ? par.uid : null, spec.properties || {}, null, at, par && par.fresh ? par.rows : null), ...refWhereErrs(spec.kind, spec.properties || {}, at));
       if (out.length) return out;
       // Смысл профиля: хук смотрит будущий объект (имя, адрес сервера, диск тома…)
       const draft = unitDraft(spec, par, domainId);
@@ -5893,7 +5950,7 @@
         (p, q, body, headers) => {
           const r = byId("rules", p.id);
           if (!r) return notFound("Правило");
-          const bad = precondition(r, headers) || ruleRightProblem(body) || (r.start === "work" && body.start !== "work" ? scenarioHeld(r) : null) || ruleProblem(body);
+          const bad = precondition(r, headers) || ruleRightProblem(body) || (r.start === "work" && body.start !== "work" ? scenarioHeld(r) : null) || ruleProblem(body, r.id);
           if (bad) return bad;
           const was = ruleMeta(r);
           runsStop(r.id);
@@ -7119,14 +7176,24 @@
             send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
             return { status: 200, body: { applied: true } };
           }
-          // С 0.85.0: исполнитель сообщил исход дочерней работы (core.work/1 под корневой)
+          // С 0.85.0: исполнитель сообщил исход работы по шагу (core.work/1): дочерней, с 0.86.0 — и корневой, которую запустило правило
           if (body.type === "work.outcome") {
             const u = store.get(body.deviceId);
             if (!u) return notFound("Объект");
-            if (!isWork(u) || !u.parentId) return problem(422, "NOT_SUPPORTED", "Исход сообщают дочерней работе: вид с core.work/1 под корневой работой", { field: "/kind", params: { kind: u.kind, profile: "core.work/1" } });
+            if (!isWork(u) || engine.taskUnit(props(u).kind) || (!u.parentId && !engine.stepUnit(props(u).kind))) return problem(422, "NOT_SUPPORTED", "Исход сообщают работе по шагу: вид с core.work/1, чей kind — шаг", { field: "/kind", params: { kind: u.kind, profile: "core.work/1" } });
             if (!Engine.WORK_OUTCOMES.includes(body.outcome)) return problem(422, "VALIDATION_FAILED", "Нужно outcome", { field: "outcome" });
             if (((u.status || {}).observed || {}).state !== "running") return problem(409, "NOT_RUNNABLE", "Работа уже закончена", { params: { reason: { code: "over", params: {} } } });
             workFinish(u.uid, body.outcome);
+            return { status: 200, body: { applied: true } };
+          }
+          // С 0.86.0: у корневой работы кончился бюджет времени или токенов
+          if (body.type === "work.budget") {
+            const u = store.get(body.deviceId);
+            if (!u) return notFound("Объект");
+            if (!isWork(u) || u.parentId) return problem(422, "NOT_SUPPORTED", "Бюджет — у корневой работы: вид с core.work/1 без родителя", { field: "/kind", params: { kind: u.kind, profile: "core.work/1" } });
+            if (!["time", "tokens"].includes(body.budget)) return problem(422, "VALIDATION_FAILED", "Нужно budget", { field: "budget" });
+            if (((u.status || {}).observed || {}).state !== "running") return problem(409, "NOT_RUNNABLE", "Работа уже закончена", { params: { reason: { code: "over", params: {} } } });
+            workFinish(u.uid, "failed", { code: `budget_${body.budget}_exceeded`, params: {} });
             return { status: 200, body: { applied: true } };
           }
           if (body.type === "scenario.outcome") {

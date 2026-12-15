@@ -50,9 +50,9 @@ export function useTasks(needed = true): Tasks | null {
 }
 
 const blank = (v: unknown) => v === undefined || v === null || v === "";
-/** Обязательные поля, которые не заполнены */
-export const lackOf = (task: Task, params: RuleRunWork["params"] = {}): Entry[] =>
-  task.all.filter(([name]) => task.required.includes(name) && blank(params[name]));
+/** Обязательные поля, которые не заполнены. from — поля, значения которых система возьмёт при запуске (paramsFrom) */
+export const lackOf = (task: Task, params: RuleRunWork["params"] = {}, from: RuleRunWork["paramsFrom"] = {}): Entry[] =>
+  task.all.filter(([name]) => task.required.includes(name) && blank(params[name]) && !(name in from));
 /** Значения полей, которых у задания больше нет: система их не примет */
 export const staleOf = (task: Task, params: RuleRunWork["params"] = {}): string[] =>
   Object.keys(params).filter((name) => !task.all.some(([x]) => x === name));

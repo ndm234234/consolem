@@ -32,8 +32,8 @@ UiCheck(async ({ ok, until }) => {
   ok(layoutDeclared("folders") && !layoutDeclared("servers") && layoutDeclared("agent.models"), "layoutDeclared — по объявленным раскладкам");
   ok(slicesFor(TREE_LAYOUTS).join() === "all,lay:agent.pipelines,lay:agent.models", "срезы набора agents: " + slicesFor(TREE_LAYOUTS).join());
 
-  // Сценарий задачи (start: work, 0.85.0) консоль пропускает, остальные правила читает: раньше на нём падала вся загрузка
-  const served = (await API.get("/rules")).items, work = served.filter((r) => r.start === "work");
+  // Сценарий задачи (start: work, 0.85.0) консоль пропускает, остальные правила читает: раньше на нём падала вся загрузка. С 0.86.0 — и правило, которое запускает работу
+  const served = (await API.get("/rules")).items, work = served.filter((r) => r.start === "work" || r.steps.some((s) => s.control === "runWork"));
   ok(work.length > 0 && rules.length === served.length - work.length && !rules.some((r) => work.some((w) => w.id === r.id)), "сценарии задач пропущены, правил: " + rules.length + " из " + served.length);
 
   goApp("hw");

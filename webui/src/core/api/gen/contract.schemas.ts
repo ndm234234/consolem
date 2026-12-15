@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.85.0
+ * OpenAPI spec version: 0.86.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -129,7 +129,7 @@ export const ProblemCode = {
   FILE_TOO_LARGE: 'FILE_TOO_LARGE',
   FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED',
   FILE_EXPIRED: 'FILE_EXPIRED',
-  /** Удалить или сменить нельзя: этим пользуются (409). params.usedBy — [{kind, id, name}], кто держит: объект со ссылкой x-ref onDelete: refuse, правило, чей сценарий зовёт шаг (kind: rule), задача, к которой привязан сценарий. В POST \/objects\/delete — код строки в failed, без params. С 0.85.0 */
+  /** Удалить или сменить нельзя: этим пользуются (409). params.usedBy — [{kind, id, name}], кто держит: объект со ссылкой x-ref onDelete: refuse, правило, которое зовёт шаг или задачу (kind: rule), задача, к которой привязан сценарий. В POST \/objects\/delete — код строки в failed, без params. С 0.85.0 */
   IN_USE: 'IN_USE',
 } as const;
 
@@ -648,12 +648,17 @@ export const RuleRunWorkControl = {
 } as const;
 
 /**
- * Параметры дочерней работы по paramsSchema шага. Не по схеме — 422 RULE_INVALID, control.params, params.field
+ * Параметры работы по paramsSchema шага или задачи. Не по схеме — 422 RULE_INVALID, control.params, params.field
  */
 export type RuleRunWorkParams = { [key: string]: unknown };
 
 /**
- * Ветки по исходу. Исход с веткой — шаги ветки, затем следующий шаг; пустая ветка — сразу следующий шаг. Исход без ветки: ok — следующий шаг, остальные — сценарий кончается ошибкой (RuleFire.result: fail). Ветка исхода, которого нет в outcomes шага, — 422 RULE_INVALID, control.on, params.outcome
+ * С 0.86.0. Параметры, значения которых сервер берёт при запуске: {поле paramsSchema: источник}. В сценарии источник — поле запуска: имя в paramsSchema задачи, к которой сценарий привязан; значение — из params работы, которую ведёт сценарий, тип сохраняется. В обычном правиле источник — имя переменной reference.templateVars (без скобок), значение — текст, поэтому поле должно быть строкой. Источник пуст — работа поля не получает. Не подходит — 422 RULE_INVALID, control.paramsFrom, params: field, source, reason — noField (поля нет в paramsSchema), both (поле есть и в params), noSource (нет такого поля запуска), type (типы разные), optional (поле обязательное, а поле запуска — нет); незнакомая переменная — control.unknownVar. Поля запуска сверяются, когда сценарий привязан к задаче: при записи правила и при правке scenarioId и paramsSchema задачи
+ */
+export type RuleRunWorkParamsFrom = {[key: string]: string};
+
+/**
+ * Ветки по исходу, только в сценарии: в обычном правиле on — 422 RULE_INVALID, control.noWait. Исход с веткой — шаги ветки, затем следующий шаг; пустая ветка — сразу следующий шаг. Исход без ветки: ok — следующий шаг, остальные — сценарий кончается ошибкой (RuleFire.result: fail). Ветка исхода, которого нет в outcomes шага, — 422 RULE_INVALID, control.on, params.outcome
  */
 export type RuleRunWorkOn = {
   /** Работа выполнена */
@@ -667,21 +672,23 @@ export type RuleRunWorkOn = {
 };
 
 /**
- * С 0.85.0. Создать дочернюю работу (parentId — корневая работа, свойство kind — этот шаг) и ждать её исхода. Только в сценарии задачи (start: work), иначе 422 RULE_INVALID, control.workOnly. Ход переживает перезапуск сервера
+ * С 0.85.0. В сценарии задачи (start: work) — создать дочернюю работу (parentId — работа, которую ведёт сценарий, свойство kind — это задание) и ждать её исхода; ход переживает перезапуск сервера. С 0.86.0 — и в обычном правиле (event, schedule, manual), если система назвала его start в reference.ruleControls[].starts: правило создаёт корневую работу (parentId: null) и не ждёт её — шаг сделан, когда работа создана. Не назвала — 422 RULE_INVALID, control.workOnly. Создать не вышло — шаг fail, причина в RuleFire.steps[].reason (work.params, work.gone), правило идёт дальше. Пробный запуск и «Только журнал» работ не создают
  */
 export interface RuleRunWork {
   control: RuleRunWorkControl;
-  /** uid шага — объекта с профилем core.step/1. Нет такого — у включённого правила 422 RULE_INVALID, control.noWork */
+  /** uid шага — объекта с профилем core.step/1. С 0.86.0 — и задачи (core.task/1), то есть её сценария: в обычном правиле — всегда, в сценарии — если система объявила reference.limits.workNesting; итог вложенного сценария — ok или failed. Нет такого — у включённого правила 422 RULE_INVALID, control.noWork. Сценарии запускают друг друга по кругу — scenario.cycle (params.taskId), глубже предела — scenario.tooDeep (params.max); судится при записи правила и при привязке сценария к задаче */
   kind: string;
-  /** Параметры дочерней работы по paramsSchema шага. Не по схеме — 422 RULE_INVALID, control.params, params.field */
+  /** Параметры работы по paramsSchema шага или задачи. Не по схеме — 422 RULE_INVALID, control.params, params.field */
   params?: RuleRunWorkParams;
+  /** С 0.86.0. Параметры, значения которых сервер берёт при запуске: {поле paramsSchema: источник}. В сценарии источник — поле запуска: имя в paramsSchema задачи, к которой сценарий привязан; значение — из params работы, которую ведёт сценарий, тип сохраняется. В обычном правиле источник — имя переменной reference.templateVars (без скобок), значение — текст, поэтому поле должно быть строкой. Источник пуст — работа поля не получает. Не подходит — 422 RULE_INVALID, control.paramsFrom, params: field, source, reason — noField (поля нет в paramsSchema), both (поле есть и в params), noSource (нет такого поля запуска), type (типы разные), optional (поле обязательное, а поле запуска — нет); незнакомая переменная — control.unknownVar. Поля запуска сверяются, когда сценарий привязан к задаче: при записи правила и при правке scenarioId и paramsSchema задачи */
+  paramsFrom?: RuleRunWorkParamsFrom;
   /**
-     * Сколько ждать исхода, 1…2592000 (30 суток), иначе control.sec. Нет поля или null — timeoutSec шага; нет и его — без срока. Срок вышел — исход failed, причина work.timeout в RuleFire.steps[].reason
+     * Сколько ждать исхода (в обычном правиле — срок всей работы), 1…2592000 (30 суток), иначе control.sec. Нет поля или null — timeoutSec шага; нет и его — без срока. Срок вышел — исход failed, причина work.timeout в RuleFire.steps[].reason
      * @minimum 0
      * @nullable
      */
   timeoutSec?: number | null;
-  /** Ветки по исходу. Исход с веткой — шаги ветки, затем следующий шаг; пустая ветка — сразу следующий шаг. Исход без ветки: ok — следующий шаг, остальные — сценарий кончается ошибкой (RuleFire.result: fail). Ветка исхода, которого нет в outcomes шага, — 422 RULE_INVALID, control.on, params.outcome */
+  /** Ветки по исходу, только в сценарии: в обычном правиле on — 422 RULE_INVALID, control.noWait. Исход с веткой — шаги ветки, затем следующий шаг; пустая ветка — сразу следующий шаг. Исход без ветки: ok — следующий шаг, остальные — сценарий кончается ошибкой (RuleFire.result: fail). Ветка исхода, которого нет в outcomes шага, — 422 RULE_INVALID, control.on, params.outcome */
   on?: RuleRunWorkOn;
 }
 
@@ -930,7 +937,7 @@ export type RuleFireStepsItem = {
   /** Путь шага в steps правила: «0», «2.no.1», «1.steps.0.rejected.0»; пусто — шаги запущенного правила */
   path: string;
   /**
-     * uid объекта шага. У шага runWork (с 0.85.0) — uid дочерней работы; исход — note: {code: runWork.outcome, params: {outcome}}, пока ждёт — runWork.waiting
+     * uid объекта шага. У шага runWork (с 0.85.0) — uid дочерней работы; исход — note: {code: runWork.outcome, params: {outcome}}, пока ждёт — runWork.waiting. В обычном правиле (с 0.86.0) — uid созданной корневой работы, note: runWork.started или runWork.notStarted
      * @nullable
      */
   deviceId: string | null;
@@ -941,7 +948,7 @@ export type RuleFireStepsItem = {
   control: boolean;
   skip: boolean;
   state: RuleFireStepsItemState;
-  /** Почему шаг не выполнен. У runWork причина исхода failed: work.timeout (params.sec) — вышел срок, work.cancelled (params.login) — шаг отменил человек; runWork.noBranch — у исхода нет ветки */
+  /** Почему шаг не выполнен. У runWork причина исхода failed: work.timeout (params.sec) — вышел срок, work.cancelled (params.login) — шаг отменил человек; runWork.noBranch — у исхода нет ветки. С 0.86.0: work.scenario (params.fireId) — ошибкой кончился вложенный сценарий, work.params (params.field) — параметр из paramsFrom не по paramsSchema, work.gone — шага или задачи уже нет, budget_time_exceeded и budget_tokens_exceeded — кончился бюджет корневой работы */
   reason: RuleMessage | null;
   /** Пояснение к шагу кодом или null. С 0.78.0 код fire.noTrace — система не сообщает ход выполнения (правило исполняет VMS без трассы): шаг остаётся state: waiting, клиент пишет «ход выполнения не известен», а не «ждёт» */
   note: RuleMessage | null;
@@ -955,7 +962,7 @@ export type RuleFireStepsItem = {
 };
 
 /**
- * ok, part, fail, skip, watch — итог. waiting — запуск стоит на шаге ожидания или в очереди repeat: queue; когда пойдёт дальше, запись меняется, entity.changed с kind ruleFire. Правка, выключение, удаление правила снимают идущий запуск. cancelled (с 0.85.0) — корневую работу отменили: активная дочерняя отменена, следующих шагов не будет. Запуски сценариев задач правка и выключение правила не снимают: начатая работа доходит по той версии сценария, с которой стартовала
+ * ok, part, fail, skip, watch — итог. waiting — запуск стоит на шаге ожидания или в очереди repeat: queue; когда пойдёт дальше, запись меняется, entity.changed с kind ruleFire. Правка, выключение, удаление правила снимают идущий запуск. cancelled (с 0.85.0) — корневую работу отменили: активная дочерняя отменена, следующих шагов не будет. Кончился бюджет корневой работы (с 0.86.0) — fail: активная дочерняя отменена, ветки failed и onExhausted не выполняются. Запуски сценариев задач правка и выключение правила не снимают: начатая работа доходит по той версии сценария, с которой стартовала
  */
 export type RuleFireResult = typeof RuleFireResult[keyof typeof RuleFireResult];
 
@@ -983,7 +990,7 @@ export interface RuleFire {
   at: string;
   /** Что запустило: событие, расписание, «Запустить» (и повтор), пробный запуск, work (с 0.85.0) — создание корневой работы */
   by: RuleFireBy;
-  /** С 0.85.0. uid корневой работы (core.work/1), по которой идёт сценарий задачи. У каждой живой работы свой запуск, предела 16 запусков и repeat у них нет. Дочерние работы — GET /units?parentId=<workId> */
+  /** С 0.85.0. uid работы (core.work/1), по которой идёт сценарий задачи: корневой, с 0.86.0 — и дочерней, если её запустил другой сценарий. У каждой живой работы свой запуск, предела 16 запусков и repeat у них нет. Дочерние работы — GET /units?parentId=<workId> */
   workId?: string;
   /**
      * С 0.85.0. Раунд цикла, на котором запуск стоит сейчас. Нет поля — запуск вне цикла или закончен
@@ -1001,7 +1008,7 @@ export interface RuleFire {
   events: RuleFireEventsItem[];
   checks: RuleFireChecksItem[];
   steps: RuleFireStepsItem[];
-  /** ok, part, fail, skip, watch — итог. waiting — запуск стоит на шаге ожидания или в очереди repeat: queue; когда пойдёт дальше, запись меняется, entity.changed с kind ruleFire. Правка, выключение, удаление правила снимают идущий запуск. cancelled (с 0.85.0) — корневую работу отменили: активная дочерняя отменена, следующих шагов не будет. Запуски сценариев задач правка и выключение правила не снимают: начатая работа доходит по той версии сценария, с которой стартовала */
+  /** ok, part, fail, skip, watch — итог. waiting — запуск стоит на шаге ожидания или в очереди repeat: queue; когда пойдёт дальше, запись меняется, entity.changed с kind ruleFire. Правка, выключение, удаление правила снимают идущий запуск. cancelled (с 0.85.0) — корневую работу отменили: активная дочерняя отменена, следующих шагов не будет. Кончился бюджет корневой работы (с 0.86.0) — fail: активная дочерняя отменена, ветки failed и onExhausted не выполняются. Запуски сценариев задач правка и выключение правила не снимают: начатая работа доходит по той версии сценария, с которой стартовала */
   result: RuleFireResult;
 }
 
@@ -1669,7 +1676,7 @@ export interface JournalEvent {
 }
 
 /**
- * JSON Schema 2020-12 (подмножество): type, enum, const, minimum/maximum, exclusiveMinimum, minLength/maxLength, pattern, format (у строки: uuid, date, date-time — сервер проверяет запись; ещё server-folder — путь папки на сервере объекта и server-file — путь файла на сервере объекта: форма ставит у поля кнопку выбора из папок сервера (команда files.list сервера объекта; нет команды — кнопки нет), сервер по ним не проверяет; с 0.85.0 file в ActionDescriptor.params — файл: форма ставит кнопку загрузки, шлёт его в POST /files и кладёт в поле id ответа; сервер проверяет, что файл есть и срок не вышел: 422 VALIDATION_FAILED, keyword format, или 410 FILE_EXPIRED; незнакомое значение format клиент и сервер пропускают — поле остаётся обычным текстом), items, minItems/maxItems, required, default, readOnly, writeOnly (секрет), if/then/else, allOf (независимые условия: каждая часть — своё if/then/else), dependentSchemas, description, title, examples (с 0.30.0: подсказки значений — форма предлагает их и принимает ввод руками; сервер по ним не проверяет), deprecated (аннотация: поле устарело, в описании — чем заменить; сервер принимает его как раньше). Расширения: x-hidden (форма поле не рисует; сервер отдаёт поле в properties, PATCH без поля его не меняет), x-search (поле участвует в поиске q), x-immutable (нельзя менять после создания), x-inherit {merge} (значение наследуется: объект → домен → умолчание), x-unique (уникально среди объектов; судит только сервер), x-ref {kinds, implements, scope, onDelete: clear | keep | refuse} (ссылка на объект: uid или массив uid; onDelete — что с ней, когда цель удалили: clear, по умолчанию, — ссылка снимается, keep — остаётся висеть, её состояние считает профиль, refuse (с 0.85.0) — цель не удалить, пока на неё ссылаются: 409 IN_USE, params.usedBy), x-bound-to (смена этого поля требует заново задать указанный секрет), x-rights {scope: group | cluster} (правка требует прав шире объекта), x-enum-labels {значение: Text}, x-label (Text), x-ui-group, x-ui-tab, x-ui-order, x-ui-unit, x-ui-widget (text, textarea, number, switch, select, multiselect, ref, password, file, polygon, line, mask, point, schedule), x-ui-filter, x-ui-advanced. Ещё у поля: x-transient (только проверка и разовый выбор: значение идёт в запросе, сервер его судит, но не хранит и не отдаёт — confirmShrinkBytes тома, configMode и templateId камеры при добавлении; без него поле хранилось бы как обычное), x-template (строка — шаблон с подстановками {…} события правила: интерфейс предлагает подстановки; без него — простая строка), x-dev (параметр самого устройства, например драйвера камеры: бэкенд записывает его в устройство, только когда объект передаёт свои настройки устройству; иначе значение сообщает устройство, и интерфейс показывает поле только для чтения; без него — поле консоли, правится всегда), x-ui-manual (с 0.43.0, boolean: поле надо задать вручную — пока значения нет, интерфейс отмечает поле «Не задано» и называет его над формой; сервер по нему не проверяет и правку без поля не отклоняет, в отличие от required; обычно стоит в ветке схемы объекта, GET /units/{uid}/schema). Незнакомое ключевое слово или x-* клиент пропускает; поле незнакомого типа показывает только для чтения
+ * JSON Schema 2020-12 (подмножество): type, enum, const, minimum/maximum, exclusiveMinimum, minLength/maxLength, pattern, format (у строки: uuid, date, date-time — сервер проверяет запись; ещё server-folder — путь папки на сервере объекта и server-file — путь файла на сервере объекта: форма ставит у поля кнопку выбора из папок сервера (команда files.list сервера объекта; нет команды — кнопки нет), сервер по ним не проверяет; с 0.85.0 file в ActionDescriptor.params — файл: форма ставит кнопку загрузки, шлёт его в POST /files и кладёт в поле id ответа; сервер проверяет, что файл есть и срок не вышел: 422 VALIDATION_FAILED, keyword format, или 410 FILE_EXPIRED; незнакомое значение format клиент и сервер пропускают — поле остаётся обычным текстом), items, minItems/maxItems, required, default, readOnly, writeOnly (секрет), if/then/else, allOf (независимые условия: каждая часть — своё if/then/else), dependentSchemas, description, title, examples (с 0.30.0: подсказки значений — форма предлагает их и принимает ввод руками; сервер по ним не проверяет), deprecated (аннотация: поле устарело, в описании — чем заменить; сервер принимает его как раньше). Расширения: x-hidden (форма поле не рисует; сервер отдаёт поле в properties, PATCH без поля его не меняет), x-search (поле участвует в поиске q), x-immutable (нельзя менять после создания), x-inherit {merge} (значение наследуется: объект → домен → умолчание), x-unique (уникально среди объектов; судит только сервер), x-ref {kinds, implements, scope, where, onDelete: clear | keep | refuse} (ссылка на объект: uid или массив uid; where {property, equals} (с 0.86.0) — годятся только объекты с таким значением свойства, нет свойства — как false: форма показывает только подходящие, сервер на другой отвечает 422 VALIDATION_FAILED, keyword x-ref, а правка объекта, после которой он перестаёт подходить ссылкам на него, — 409 IN_USE, params.usedBy; onDelete — что с ней, когда цель удалили: clear, по умолчанию, — ссылка снимается, keep — остаётся висеть, её состояние считает профиль, refuse (с 0.85.0) — цель не удалить, пока на неё ссылаются: 409 IN_USE, params.usedBy), x-bound-to (смена этого поля требует заново задать указанный секрет), x-rights {scope: group | cluster} (правка требует прав шире объекта), x-enum-labels {значение: Text}, x-label (Text), x-ui-group, x-ui-tab, x-ui-order, x-ui-unit, x-ui-widget (text, textarea, number, switch, select, multiselect, ref, password, file, polygon, line, mask, point, schedule), x-ui-filter, x-ui-advanced. Ещё у поля: x-transient (только проверка и разовый выбор: значение идёт в запросе, сервер его судит, но не хранит и не отдаёт — confirmShrinkBytes тома, configMode и templateId камеры при добавлении; без него поле хранилось бы как обычное), x-template (строка — шаблон с подстановками {…} события правила: интерфейс предлагает подстановки; без него — простая строка), x-dev (параметр самого устройства, например драйвера камеры: бэкенд записывает его в устройство, только когда объект передаёт свои настройки устройству; иначе значение сообщает устройство, и интерфейс показывает поле только для чтения; без него — поле консоли, правится всегда), x-ui-manual (с 0.43.0, boolean: поле надо задать вручную — пока значения нет, интерфейс отмечает поле «Не задано» и называет его над формой; сервер по нему не проверяет и правку без поля не отклоняет, в отличие от required; обычно стоит в ветке схемы объекта, GET /units/{uid}/schema). Незнакомое ключевое слово или x-* клиент пропускает; поле незнакомого типа показывает только для чтения
  */
 export interface JsonSchema { [key: string]: unknown }
 
@@ -1794,6 +1801,12 @@ export type ReferenceLimits = {
      * @maximum 16
      */
   ruleDepth?: number;
+  /**
+     * С 0.86.0. Сколько сценариев можно вложить: 1 — сценарий запускает задачу, чей сценарий задач уже не запускает. Нет поля — шаг runWork сценария запускает только шаги, а не задачи, как в 0.85.0. Глубже — 422 RULE_INVALID, scenario.tooDeep, params.max
+     * @minimum 1
+     * @maximum 16
+     */
+  workNesting?: number;
 };
 
 export type ReferenceRuleConditionsItem = {
@@ -1804,9 +1817,21 @@ export type ReferenceRuleConditionsItem = {
   target?: boolean;
 };
 
+export type ReferenceRuleControlsItemStartsItem = typeof ReferenceRuleControlsItemStartsItem[keyof typeof ReferenceRuleControlsItemStartsItem];
+
+
+export const ReferenceRuleControlsItemStartsItem = {
+  event: 'event',
+  schedule: 'schedule',
+  manual: 'manual',
+  work: 'work',
+} as const;
+
 export type ReferenceRuleControlsItem = {
   control: string;
   branches: string[];
+  /** С 0.86.0. У runWork: в правилах с каким запуском (Rule.start) система исполняет этот шаг. Нет поля — только work, как в 0.85.0 */
+  starts?: ReferenceRuleControlsItemStartsItem[];
 };
 
 export type ReferenceRuleFeaturesItem = typeof ReferenceRuleFeaturesItem[keyof typeof ReferenceRuleFeaturesItem];
@@ -2041,7 +2066,7 @@ export interface Reference {
   capabilities: Capabilities;
   /** Условия, которые исполняет система. Что не объявлено, форма не предлагает; как судится — описание ruleActions */
   ruleConditions: ReferenceRuleConditionsItem[];
-  /** Шаги хода выполнения, которые исполняет система. Что не объявлено, форма не предлагает; как судится — описание ruleActions. check (ветки yes, no), after и abort (веток нет) — с 0.3.0: система, которая их не объявила, не получает их от формы, включённое правило с ними — 422 NOT_SUPPORTED, control.notDeclared. runWork (ветки ok, rejected, stagnation, failed), loop (ветки steps, onExhausted), continue и break — с 0.85.0, только в сценарии задачи (start: work) */
+  /** Шаги хода выполнения, которые исполняет система. Что не объявлено, форма не предлагает; как судится — описание ruleActions. check (ветки yes, no), after и abort (веток нет) — с 0.3.0: система, которая их не объявила, не получает их от формы, включённое правило с ними — 422 NOT_SUPPORTED, control.notDeclared. runWork (ветки ok, rejected, stagnation, failed), loop (ветки steps, onExhausted), continue и break — с 0.85.0, только в сценарии задачи (start: work); runWork с 0.86.0 — и в правилах из starts. abort в сценарии кончает его досрочно и успешно: исход работы — ok, если до этого не было ошибок */
   ruleControls: ReferenceRuleControlsItem[];
   /** Что из логики и расписания правила исполняет система: whenAny — Rule.whenLogic: any, condAny — Rule.condLogic: any, every — Rule.runAt.everyMin и randomShift, matchRange (с 0.58.0) — диапазон {min, max} в RuleTrigger.match (и в событии шага waitEvent). matchOutside (с 0.71.0) — диапазон с outside: true («вне диапазона»), только вместе с matchRange. matchText (с 0.73.0) — «содержит» {contains: ["<слово>", …]} у строкового поля в RuleTrigger.match (и в событии шага waitEvent). Чего нет в списке, того форма не предлагает; включённое правило с этим — 422 NOT_SUPPORTED, params.issue.code rule.featureNotDeclared, params.issue.params.feature. Нет поля — ничего из перечисленного не исполняется */
   ruleFeatures?: ReferenceRuleFeaturesItem[];
@@ -2189,7 +2214,7 @@ export interface TestClockResponse {
 }
 
 /**
- * device.signal — пропало или вернулось соединение с устройством (online), device.fault — причина без связи, device.found — устройство назвало новую запись под deviceId (found), device.lost — запись deviceId пропала, device.parent — у записи сменился родитель (parentId), io.input — сигнал входа deviceId (value): active запускает включённые правила по этому событию, normal кончает событие: эскалация с stop: reset останавливается, journal.event — новая запись журнала об устройстве deviceId (event): уходит в поток, unit.event — событие объекта deviceId из описания его вида (eventId, match): запускает включённые правила по этому событию, их шаги unitAction выполняются, pos.raw — касса источника событий deviceId передала сырую строку (text, необязательно at): сервер добавляет её к последним строкам, их отдаёт GET /units/{uid}/pos/raw; вид без vms.pos/1 — 422 NOT_SUPPORTED, clear: true очищает список; пустой text или длиннее 1000 символов — 422 VALIDATION_FAILED, field: text. edge.gap — встроенное хранилище (deviceId — uid хранилища) получило пропуск: cameraId (у регистратора), from, to, result (queued по умолчанию, lost или done); edge.check — mediaOk и profileG хранилища; edge.fail — серверу не удалось забрать записи: reason (no_link, media, archive, space), cameraId. unit.link (с 0.62.0) — у сервера deviceId (вид с профилем vms.server/1) пропала или вернулась связь (online): Unit.status.link — offline или online, версия не растёт. Шаг move с waitLink, который ждал связи этого сервера, выполняется на следующем такте. Объект другого вида — 422 NOT_SUPPORTED, field /kind: связь устройства меняет device.signal. work.outcome (с 0.85.0) — исполнитель сообщил исход (outcome) дочерней работы deviceId (профиль core.work/1): сценарий идёт дальше. Корневая работа или другой вид — 422 NOT_SUPPORTED, законченная — 409 NOT_RUNNABLE
+ * device.signal — пропало или вернулось соединение с устройством (online), device.fault — причина без связи, device.found — устройство назвало новую запись под deviceId (found), device.lost — запись deviceId пропала, device.parent — у записи сменился родитель (parentId), io.input — сигнал входа deviceId (value): active запускает включённые правила по этому событию, normal кончает событие: эскалация с stop: reset останавливается, journal.event — новая запись журнала об устройстве deviceId (event): уходит в поток, unit.event — событие объекта deviceId из описания его вида (eventId, match): запускает включённые правила по этому событию, их шаги unitAction выполняются, pos.raw — касса источника событий deviceId передала сырую строку (text, необязательно at): сервер добавляет её к последним строкам, их отдаёт GET /units/{uid}/pos/raw; вид без vms.pos/1 — 422 NOT_SUPPORTED, clear: true очищает список; пустой text или длиннее 1000 символов — 422 VALIDATION_FAILED, field: text. edge.gap — встроенное хранилище (deviceId — uid хранилища) получило пропуск: cameraId (у регистратора), from, to, result (queued по умолчанию, lost или done); edge.check — mediaOk и profileG хранилища; edge.fail — серверу не удалось забрать записи: reason (no_link, media, archive, space), cameraId. unit.link (с 0.62.0) — у сервера deviceId (вид с профилем vms.server/1) пропала или вернулась связь (online): Unit.status.link — offline или online, версия не растёт. Шаг move с waitLink, который ждал связи этого сервера, выполняется на следующем такте. Объект другого вида — 422 NOT_SUPPORTED, field /kind: связь устройства меняет device.signal. work.outcome (с 0.85.0) — исполнитель сообщил исход (outcome) дочерней работы deviceId (профиль core.work/1): сценарий идёт дальше. С 0.86.0 — и корневой работы, которую обычное правило запустило по шагу. Работа задачи (её исход даёт сценарий) или другой вид — 422 NOT_SUPPORTED, законченная — 409 NOT_RUNNABLE. work.budget (с 0.86.0) — у корневой работы deviceId кончился бюджет (budget)
  */
 export type TestEventRequestType = typeof TestEventRequestType[keyof typeof TestEventRequestType];
 
@@ -2211,6 +2236,7 @@ export const TestEventRequestType = {
   edgefail: 'edge.fail',
   unitlink: 'unit.link',
   workoutcome: 'work.outcome',
+  workbudget: 'work.budget',
 } as const;
 
 /**
@@ -2295,6 +2321,17 @@ export const TestEventRequestOutcome = {
   failed: 'failed',
 } as const;
 
+/**
+ * work.budget: что кончилось. Причина — budget_time_exceeded или budget_tokens_exceeded
+ */
+export type TestEventRequestBudget = typeof TestEventRequestBudget[keyof typeof TestEventRequestBudget];
+
+
+export const TestEventRequestBudget = {
+  time: 'time',
+  tokens: 'tokens',
+} as const;
+
 export type ScenarioStatusPhase = typeof ScenarioStatusPhase[keyof typeof ScenarioStatusPhase];
 
 
@@ -2334,7 +2371,7 @@ export interface ScenarioStatus {
  * Событие «пришло извне»
  */
 export interface TestEventRequest {
-  /** device.signal — пропало или вернулось соединение с устройством (online), device.fault — причина без связи, device.found — устройство назвало новую запись под deviceId (found), device.lost — запись deviceId пропала, device.parent — у записи сменился родитель (parentId), io.input — сигнал входа deviceId (value): active запускает включённые правила по этому событию, normal кончает событие: эскалация с stop: reset останавливается, journal.event — новая запись журнала об устройстве deviceId (event): уходит в поток, unit.event — событие объекта deviceId из описания его вида (eventId, match): запускает включённые правила по этому событию, их шаги unitAction выполняются, pos.raw — касса источника событий deviceId передала сырую строку (text, необязательно at): сервер добавляет её к последним строкам, их отдаёт GET /units/{uid}/pos/raw; вид без vms.pos/1 — 422 NOT_SUPPORTED, clear: true очищает список; пустой text или длиннее 1000 символов — 422 VALIDATION_FAILED, field: text. edge.gap — встроенное хранилище (deviceId — uid хранилища) получило пропуск: cameraId (у регистратора), from, to, result (queued по умолчанию, lost или done); edge.check — mediaOk и profileG хранилища; edge.fail — серверу не удалось забрать записи: reason (no_link, media, archive, space), cameraId. unit.link (с 0.62.0) — у сервера deviceId (вид с профилем vms.server/1) пропала или вернулась связь (online): Unit.status.link — offline или online, версия не растёт. Шаг move с waitLink, который ждал связи этого сервера, выполняется на следующем такте. Объект другого вида — 422 NOT_SUPPORTED, field /kind: связь устройства меняет device.signal. work.outcome (с 0.85.0) — исполнитель сообщил исход (outcome) дочерней работы deviceId (профиль core.work/1): сценарий идёт дальше. Корневая работа или другой вид — 422 NOT_SUPPORTED, законченная — 409 NOT_RUNNABLE */
+  /** device.signal — пропало или вернулось соединение с устройством (online), device.fault — причина без связи, device.found — устройство назвало новую запись под deviceId (found), device.lost — запись deviceId пропала, device.parent — у записи сменился родитель (parentId), io.input — сигнал входа deviceId (value): active запускает включённые правила по этому событию, normal кончает событие: эскалация с stop: reset останавливается, journal.event — новая запись журнала об устройстве deviceId (event): уходит в поток, unit.event — событие объекта deviceId из описания его вида (eventId, match): запускает включённые правила по этому событию, их шаги unitAction выполняются, pos.raw — касса источника событий deviceId передала сырую строку (text, необязательно at): сервер добавляет её к последним строкам, их отдаёт GET /units/{uid}/pos/raw; вид без vms.pos/1 — 422 NOT_SUPPORTED, clear: true очищает список; пустой text или длиннее 1000 символов — 422 VALIDATION_FAILED, field: text. edge.gap — встроенное хранилище (deviceId — uid хранилища) получило пропуск: cameraId (у регистратора), from, to, result (queued по умолчанию, lost или done); edge.check — mediaOk и profileG хранилища; edge.fail — серверу не удалось забрать записи: reason (no_link, media, archive, space), cameraId. unit.link (с 0.62.0) — у сервера deviceId (вид с профилем vms.server/1) пропала или вернулась связь (online): Unit.status.link — offline или online, версия не растёт. Шаг move с waitLink, который ждал связи этого сервера, выполняется на следующем такте. Объект другого вида — 422 NOT_SUPPORTED, field /kind: связь устройства меняет device.signal. work.outcome (с 0.85.0) — исполнитель сообщил исход (outcome) дочерней работы deviceId (профиль core.work/1): сценарий идёт дальше. С 0.86.0 — и корневой работы, которую обычное правило запустило по шагу. Работа задачи (её исход даёт сценарий) или другой вид — 422 NOT_SUPPORTED, законченная — 409 NOT_RUNNABLE. work.budget (с 0.86.0) — у корневой работы deviceId кончился бюджет (budget) */
   type: TestEventRequestType;
   deviceId?: string;
   online?: boolean;
@@ -2382,6 +2419,8 @@ export interface TestEventRequest {
   reason?: TestEventRequestReason;
   /** work.outcome: исход работы */
   outcome?: TestEventRequestOutcome;
+  /** work.budget: что кончилось. Причина — budget_time_exceeded или budget_tokens_exceeded */
+  budget?: TestEventRequestBudget;
 }
 
 export interface TestEventResponse {

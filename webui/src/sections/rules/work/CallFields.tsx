@@ -19,7 +19,9 @@ export function CallFields({ step, task, onChange }: Props) {
   const [open, setOpen] = useState<boolean | null>(null);
   const stale = staleOf(task, params);
   // Чего-то не хватает — поля видны сразу
-  const shown = open ?? (stale.length > 0 || lackOf(task, params).length > 0 || wrongOf(task, params) !== undefined);
+  const shown =
+    open ??
+    (stale.length > 0 || lackOf(task, params, step.paramsFrom).length > 0 || wrongOf(task, params) !== undefined);
   const n = Object.keys(params).length + (step.timeoutSec ? 1 : 0);
   const change = (next: RuleRunWork) => {
     setOpen(true);

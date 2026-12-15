@@ -28,7 +28,7 @@ test("слева — группы: сворачиваются, после пер
   await page.getByRole("tab", { name: "Автоматизация" }).click();
   const group = row(page, /^Сценарии/);
   await expect(group).toHaveAttribute("aria-expanded", "true");
-  await expect(row(page, /^Задания/)).toContainText("3");
+  await expect(row(page, /^Задания/)).toContainText("5");
   await expect(row(page, /^Исследование/)).toContainText("нет хода");
   await group.click();
   await expect(row(page, /Код по спецификации/)).toHaveCount(0);
@@ -124,7 +124,7 @@ test("все задания: поиск по пакету и переход", as
   await page.getByRole("tab", { name: "Автоматизация" }).click();
   await row(page, /^Задания/).click();
   const table = page.getByRole("table");
-  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(table.getByRole("row")).toHaveCount(6);
   await page.getByPlaceholder("Имя, код или пакет").fill("codegen");
   await expect(table.getByRole("row")).toHaveCount(2);
   await table.getByRole("button", { name: "Написать код" }).click();

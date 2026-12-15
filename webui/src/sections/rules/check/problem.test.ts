@@ -6,6 +6,7 @@ import type {
   RuleStep,
   RuleTarget,
   Schedule,
+  UnitKind,
 } from "../../../core/api/gen/contract.schemas";
 import type { EventOption } from "../catalog";
 import { emptyRule, FROM_EVENT, lostTargets, NO_TARGET } from "../model";
@@ -263,6 +264,14 @@ describe("ход сценария", () => {
     expect(flow([run({ params: { spec: "x", old: 1 } })])).toBe("taskStale Проверка old");
     expect(flow([run({ params: { spec: 5 } })])).toBe("taskValue Проверка Спецификация");
     expect(flow([run({ timeoutSec: 2_592_001 })])).toBe("taskWait Проверка");
+  });
+  test("поле берёт значение при запуске — не пустое; вместо задания — другой сценарий", () => {
+    expect(flow([run({ params: {}, paramsFrom: { spec: "subject" } })])).toBe("");
+    const kinds: Tools["kinds"] = new Map([["task", { kind: "task", implements: ["core.task/1"] } as UnitKind]]);
+    const known = { ...tools.words, units: new Map([["other", unit("task", "d1")]]) };
+    const more = { kinds, tasks: new Map([["judge", judge]]) };
+    expect(flow([run({ kind: "other" })], { ...more, words: known })).toBe("");
+    expect(flow([run({ kind: "other" })], more)).toBe("taskGone other");
   });
   test("повтор в повторе и переход вне повтора: пришли с сервера — причина видна", () => {
     const deep: Partial<Tools> = { ...ref({ ...work.reference, limits: { ruleDepth: 5 } }), tasks: null };

@@ -1,7 +1,7 @@
 <!-- Собрано tools/build_api.py из api/profiles/core.work.json — руками не править -->
 # `core.work/1` — Работа
 
-Версия 1.0 · ведёт: владелец контракта · смотрят правку: w2c, ngp
+Версия 1.1 · ведёт: владелец контракта · смотрят правку: w2c, ngp
 
 Использует: `core.task/1` с 1.0, `core.step/1` с 1.0
 
@@ -11,8 +11,10 @@
 
 | Свойство | Тип | Смысл | С версии |
 |---|---|---|---|
-| `kind` | string — uid (`core.task/1`, `core.step/1`) | uid задачи (у корневой) или шага (у дочерней), после создания не меняется | 1.0 |
+| `kind` | string — uid (`core.task/1`, `core.step/1`) | uid задачи или шага, после создания не меняется. У корневой — задача; с 1.1 — и шаг, если работу создало обычное правило. У дочерней — шаг; с 1.1 — и задача, если сценарий запустил другой сценарий | 1.0 |
 | `params` | object | Параметры по paramsSchema задачи или шага | 1.0 |
+| `basedOnWorkId` | string \| null — uid (`core.work/1`) | uid законченной корневой работы, на основе которой начата эта: её итоги — вход новой, сама она не перезапускается. Только у корневой, после создания не меняется (x-immutable). Не подходит — 422 VALIDATION_FAILED, params.reason: noWork, notRoot, notOver | 1.1 |
+| `subject` | string \| null | uid объекта, о котором работа: у запущенной правилом по событию — объект события, у расписания и ручного запуска — нет. Пишет сервер (readOnly в схеме вида); дочерняя наследует от своей корневой | 1.1 |
 
 ## Состояние (`status.observed`)
 
@@ -20,10 +22,11 @@
 |---|---|---|---|
 | `state` | string: `queued`, `running`, `done`, `cancelled` | queued — ждёт (у задачи нет сценария, он выключен или «Только журнал»), running — идёт, done — закончена, исход в outcome, cancelled — отменена | 1.0 |
 | `outcome` | string \| null: `ok`, `rejected`, `stagnation`, `failed`, `null` | Исход законченной работы. У корневой — ok или failed: по итогу сценария | 1.0 |
-| `reason` | object \| null | Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId) | 1.0 |
+| `reason` | object \| null | Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId). С 1.1: work.params (params.field), work.gone, budget_time_exceeded и budget_tokens_exceeded — у корневой работы кончилось время или токены: outcome failed, текущая дочерняя отменена сразу, ветки failed и onExhausted не выполняются. Время ожидания человека в бюджет не входит. Сам бюджет — поля вида | 1.0 |
 
 ## Изменения
 
 | Версия | Что |
 |---|---|
+| 1.1 | Контракт 0.86.0 (запрос w2c 131854Z): basedOnWorkId, subject, причины бюджета; корневая работа по шагу (runWork обычного правила), дочерняя работа по задаче (вложенный сценарий) — у неё свой запуск RuleFire с workId этой работы |
 | 1.0 | Профиль механизма, контракт 0.85.0 (запрос w2c 131854Z). Живая работа: корневая (parentId: null) — задача, дочерняя (parentId — корневая) — шаг сценария. Корневую создаёт POST /units или сама система, дочернюю — только сервер (runWork). Отменить — команда cancel вида: у корневой снимает активный шаг и запуск (RuleFire.result: cancelled), у дочерней — исход failed. В раскладках дерева работам место none |

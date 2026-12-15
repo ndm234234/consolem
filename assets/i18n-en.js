@@ -187,6 +187,7 @@ window.I18N_EN={
 "Домен → папки → объекты":"Domain → folders → objects","Рабочее пространство":"Workspace",
 "Конвейер":"Pipeline","Агент":"Agent","Инструмент":"Tool",
 "Пакет":"Package","Задача":"Task","Шаг задачи":"Task step","Работа":"Work",
+"Локальная модель ИИ":"Local AI model","Облачная модель ИИ":"Cloud AI model","Вариант модели":"Model variant",
 "Шаги":"Steps","Модели":"Models","Инструменты":"Tools","Задание":"Task","Запустить":"Run","Поставщик":"Provider",
 "Окно, токены":"Window, tokens","Область системы":"System area",
 "Агент: закончил":"Agent: finished","Агент: сбой":"Agent: failed","Конвейер: закончил":"Pipeline: finished","Конвейер: сбой":"Pipeline: failed",

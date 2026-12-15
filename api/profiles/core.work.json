@@ -1,6 +1,6 @@
 {
  "id": "core.work/1",
- "version": "1.0",
+ "version": "1.1",
  "label": "Работа",
  "owner": "владелец контракта",
  "reviewers": [
@@ -29,7 +29,7 @@
      "onDelete": "keep"
     }
    },
-   "meaning": "uid задачи (у корневой) или шага (у дочерней), после создания не меняется",
+   "meaning": "uid задачи или шага, после создания не меняется. У корневой — задача; с 1.1 — и шаг, если работу создало обычное правило. У дочерней — шаг; с 1.1 — и задача, если сценарий запустил другой сценарий",
    "since": "1.0"
   },
   "params": {
@@ -39,6 +39,32 @@
    },
    "meaning": "Параметры по paramsSchema задачи или шага",
    "since": "1.0"
+  },
+  "basedOnWorkId": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "x-ref": {
+     "implements": [
+      "core.work/1"
+     ],
+     "onDelete": "keep"
+    }
+   },
+   "meaning": "uid законченной корневой работы, на основе которой начата эта: её итоги — вход новой, сама она не перезапускается. Только у корневой, после создания не меняется (x-immutable). Не подходит — 422 VALIDATION_FAILED, params.reason: noWork, notRoot, notOver",
+   "since": "1.1"
+  },
+  "subject": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "uid объекта, о котором работа: у запущенной правилом по событию — объект события, у расписания и ручного запуска — нет. Пишет сервер (readOnly в схеме вида); дочерняя наследует от своей корневой",
+   "since": "1.1"
   }
  },
  "status": {
@@ -80,11 +106,15 @@
     ],
     "additionalProperties": true
    },
-   "meaning": "Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId)",
+   "meaning": "Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId). С 1.1: work.params (params.field), work.gone, budget_time_exceeded и budget_tokens_exceeded — у корневой работы кончилось время или токены: outcome failed, текущая дочерняя отменена сразу, ветки failed и onExhausted не выполняются. Время ожидания человека в бюджет не входит. Сам бюджет — поля вида",
    "since": "1.0"
   }
  },
  "changes": [
+  {
+   "version": "1.1",
+   "what": "Контракт 0.86.0 (запрос w2c 131854Z): basedOnWorkId, subject, причины бюджета; корневая работа по шагу (runWork обычного правила), дочерняя работа по задаче (вложенный сценарий) — у неё свой запуск RuleFire с workId этой работы"
+  },
   {
    "version": "1.0",
    "what": "Профиль механизма, контракт 0.85.0 (запрос w2c 131854Z). Живая работа: корневая (parentId: null) — задача, дочерняя (parentId — корневая) — шаг сценария. Корневую создаёт POST /units или сама система, дочернюю — только сервер (runWork). Отменить — команда cancel вида: у корневой снимает активный шаг и запуск (RuleFire.result: cancelled), у дочерней — исход failed. В раскладках дерева работам место none"

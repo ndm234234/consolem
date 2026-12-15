@@ -277,8 +277,12 @@ function ruleBody(n){
     repeat:n.repeat||"skip",triggers:(n.when||[]).map(trigBody),conditions:cs,steps:(n.then||[]).map(stepBody),
     owner:n.owner||"",purpose:n.purpose||"",serverId:n.server||null,runAsRoleId:n.runAs&&n.runAs!=="system"?n.runAs:null,allowChain:n.chain!==false,validForSec:+n.validFor||30,...(n.labels?.length?{labels:n.labels}:{})};
 }
-// Сценарии задач (start: work, с 0.85.0) эта консоль не показывает: их шагов она не знает. Их экран — в React
-function ruleKnown(r){return r.start!=="work"}
+// Сценарии задач (start: work, с 0.85.0) эта консоль не показывает: их шагов она не знает. Их экран — в React.
+// С 0.86.0 — и правила, чей шаг runWork запускает такую работу: без него правило здесь не прочитать и не сохранить
+function ruleKnown(r){
+  const runs=l=>Array.isArray(l)&&l.some(a=>a.control==="runWork"||runs(a.yes)||runs(a.no));
+  return r.start!=="work"&&!runs(r.steps);
+}
 // Ответ сервера → правило в кэше. Открыт черновик этого правила — нетронутые поля берут новое значение,
 // правки пользователя остаются поверх (как у карточки «Оборудования»)
 function ruleSave(x,oldId){

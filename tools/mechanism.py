@@ -32,7 +32,7 @@ LAYOUT_PATHS = ("/tree/children", "/tree/paths")
 # списки — REFERENCE_KEYS и LIMIT_KEYS в tests/api-read.js (тест «Справочник механизма…»): меняя один, поменять и другой
 REFERENCE_KEYS = ("ruleActions", "ruleConditions", "ruleChecks", "ruleControls", "ruleFeatures", "ruleStoredOnly", "ruleStarts", "ruleTargets",
                   "ruleCrossDomainActions", "templateVars", "access", "limits", "capabilities")
-LIMIT_KEYS = ("pageMax", "idsMax", "selectMax", "watchMax", "scanPartsMax", "fileMaxBytes", "filesPerTurnMax", "fileTypes", "ruleDepth")
+LIMIT_KEYS = ("pageMax", "idsMax", "selectMax", "watchMax", "scanPartsMax", "fileMaxBytes", "filesPerTurnMax", "fileTypes", "ruleDepth", "workNesting")
 
 
 # ── раскладки дерева в наборе ──

@@ -717,6 +717,232 @@
    ]
   },
   {
+   "kind": "ai.local",
+   "label": {
+    "key": "kind.ai.local",
+    "text": "Локальная модель ИИ",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.ai.local.plural",
+    "text": "Локальные модели ИИ",
+    "lang": "ru"
+   },
+   "icon": "agent",
+   "parents": [
+    null
+   ],
+   "createParents": [
+    null
+   ],
+   "implements": [
+    "core.model/1",
+    "core.placed/1"
+   ],
+   "capabilities": [
+    "create",
+    "rename",
+    "delete",
+    "restore"
+   ],
+   "access": {
+    "class": "agent",
+    "label": {
+     "key": "access.agent",
+     "text": "Агенты",
+     "lang": "ru"
+    },
+    "levels": [
+     "view",
+     "run",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "vision": {
+      "x-label": {
+       "key": "field.ai.vision",
+       "text": "Понимает изображение",
+       "lang": "ru"
+      },
+      "type": "boolean"
+     },
+     "labels": {
+      "x-label": {
+       "key": "field.ai.labels",
+       "text": "Метки сервера",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "serverId": {
+      "x-label": {
+       "key": "field.ai.serverId",
+       "text": "Сейчас на сервере",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "kind": "ai.cloud",
+   "label": {
+    "key": "kind.ai.cloud",
+    "text": "Облачная модель ИИ",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.ai.cloud.plural",
+    "text": "Облачные модели ИИ",
+    "lang": "ru"
+   },
+   "icon": "agent",
+   "parents": [
+    null
+   ],
+   "createParents": [
+    null
+   ],
+   "implements": [
+    "core.placed/1"
+   ],
+   "capabilities": [
+    "create",
+    "rename",
+    "delete",
+    "restore"
+   ],
+   "access": {
+    "class": "agent",
+    "label": {
+     "key": "access.agent",
+     "text": "Агенты",
+     "lang": "ru"
+    },
+    "levels": [
+     "view",
+     "run",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "vendor": {
+      "x-label": {
+       "key": "field.ai.vendor",
+       "text": "Поставщик",
+       "lang": "ru"
+      },
+      "type": "string"
+     },
+     "labels": {
+      "x-label": {
+       "key": "field.ai.labels",
+       "text": "Метки сервера",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "serverId": {
+      "x-label": {
+       "key": "field.ai.serverId",
+       "text": "Сейчас на сервере",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   },
+   "children": [
+    "ai.variant"
+   ]
+  },
+  {
+   "kind": "ai.variant",
+   "label": {
+    "key": "kind.ai.variant",
+    "text": "Вариант модели",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.ai.variant.plural",
+    "text": "Варианты модели",
+    "lang": "ru"
+   },
+   "icon": "agent",
+   "parents": [
+    "ai.cloud"
+   ],
+   "createParents": [
+    "ai.cloud"
+   ],
+   "implements": [
+    "core.model/1"
+   ],
+   "capabilities": [
+    "create",
+    "rename",
+    "delete",
+    "restore"
+   ],
+   "access": {
+    "class": "agent",
+    "label": {
+     "key": "access.agent",
+     "text": "Агенты",
+     "lang": "ru"
+    },
+    "levels": [
+     "view",
+     "run",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "vision": {
+      "x-label": {
+       "key": "field.ai.vision",
+       "text": "Понимает изображение",
+       "lang": "ru"
+      },
+      "type": "boolean"
+     }
+    }
+   }
+  },
+  {
    "kind": "work.task",
    "label": {
     "key": "kind.work.task",
@@ -931,6 +1157,44 @@
        ],
        "onDelete": "refuse"
       }
+     },
+     "primaryModel": {
+      "x-label": {
+       "key": "field.work.primaryModel",
+       "text": "Основная модель",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "x-ref": {
+       "implements": [
+        "core.model/1"
+       ],
+       "onDelete": "refuse"
+      }
+     },
+     "visionModel": {
+      "x-label": {
+       "key": "field.work.visionModel",
+       "text": "Модель для изображений",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "x-ref": {
+       "implements": [
+        "core.model/1"
+       ],
+       "where": {
+        "property": "vision",
+        "equals": true
+       },
+       "onDelete": "refuse"
+      }
      }
     }
    },
@@ -1022,6 +1286,36 @@
       "type": "object",
       "additionalProperties": true,
       "x-immutable": true
+     },
+     "basedOnWorkId": {
+      "x-label": {
+       "key": "field.work.basedOnWorkId",
+       "text": "На основе работы",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "x-immutable": true,
+      "x-ref": {
+       "implements": [
+        "core.work/1"
+       ],
+       "onDelete": "keep"
+      }
+     },
+     "subject": {
+      "x-label": {
+       "key": "field.work.subject",
+       "text": "О чём работа",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "readOnly": true
      }
     }
    },
@@ -1115,6 +1409,33 @@
    "properties": []
   },
   {
+   "id": "core.model/1",
+   "label": {
+    "key": "profile.core.model/1",
+    "text": "Модель ИИ",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "properties": [
+    "vision"
+   ]
+  },
+  {
+   "id": "core.placed/1",
+   "label": {
+    "key": "profile.core.placed/1",
+    "text": "Размещаемый объект",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "properties": [
+    "labels"
+   ],
+   "status": [
+    "serverId"
+   ]
+  },
+  {
    "id": "core.step/1",
    "label": {
     "key": "profile.core.step/1",
@@ -1140,7 +1461,7 @@
     "text": "Задача",
     "lang": "ru"
    },
-   "version": "1.0",
+   "version": "1.1",
    "properties": [
     "code",
     "description",
@@ -1155,7 +1476,7 @@
     "text": "Работа",
     "lang": "ru"
    },
-   "version": "1.0",
+   "version": "1.1",
    "uses": [
     {
      "id": "core.task/1",
@@ -1168,7 +1489,9 @@
    ],
    "properties": [
     "kind",
-    "params"
+    "params",
+    "basedOnWorkId",
+    "subject"
    ],
    "status": [
     "state",
@@ -1544,6 +1867,66 @@
    }
   },
   {
+   "uid": "ai-local",
+   "kind": "ai.local",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Своя модель",
+   "version": "1",
+   "properties": {
+    "vision": false,
+    "labels": [
+     "gpu"
+    ]
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "serverId": null
+    }
+   }
+  },
+  {
+   "uid": "ai-cloud",
+   "kind": "ai.cloud",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Облако",
+   "version": "1",
+   "properties": {
+    "vendor": "cloud",
+    "labels": [
+     "internet"
+    ]
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "serverId": null
+    }
+   }
+  },
+  {
+   "uid": "ai-cloud-high",
+   "kind": "ai.variant",
+   "parentId": "ai-cloud",
+   "domainId": "orchestrator",
+   "name": "Облако: высокий",
+   "version": "1",
+   "properties": {
+    "vision": true
+   }
+  },
+  {
+   "uid": "ai-cloud-low",
+   "kind": "ai.variant",
+   "parentId": "ai-cloud",
+   "domainId": "orchestrator",
+   "name": "Облако: быстрый",
+   "version": "1",
+   "properties": {}
+  },
+  {
    "uid": "work-step-write",
    "kind": "work.step",
    "parentId": null,
@@ -1627,6 +2010,74 @@
    }
   },
   {
+   "uid": "work-step-inspect",
+   "kind": "work.step",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Найти причину сбоя",
+   "version": "1",
+   "properties": {
+    "code": "agt.inspect",
+    "description": "Разобрать журнал агента",
+    "outcomes": [
+     "ok",
+     "rejected",
+     "failed"
+    ],
+    "primaryModel": "ai-local"
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "usedBy": [
+      "work-task-recover"
+     ]
+    }
+   }
+  },
+  {
+   "uid": "work-step-fix",
+   "kind": "work.step",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Исправить настройку",
+   "version": "1",
+   "properties": {
+    "code": "agt.fix",
+    "description": "Исправить настройку агента",
+    "outcomes": [
+     "ok",
+     "failed"
+    ],
+    "primaryModel": "ai-cloud-low",
+    "visionModel": "ai-cloud-high",
+    "paramsSchema": {
+     "type": "object",
+     "required": [
+      "subject"
+     ],
+     "properties": {
+      "subject": {
+       "type": "string",
+       "title": "Предмет"
+      },
+      "strict": {
+       "type": "boolean",
+       "title": "Строгая проверка"
+      }
+     }
+    }
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "usedBy": [
+      "work-task-fix"
+     ]
+    }
+   }
+  },
+  {
    "uid": "work-task-codegen",
    "kind": "work.task",
    "parentId": null,
@@ -1650,6 +2101,64 @@
       "strict": {
        "type": "boolean",
        "title": "Строгая проверка"
+      }
+     }
+    }
+   }
+  },
+  {
+   "uid": "work-task-fix",
+   "kind": "work.task",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Исправление",
+   "version": "1",
+   "properties": {
+    "code": "agt.fixing",
+    "description": "Исправить и закончить",
+    "scenarioId": "70000005-0000-4000-8000-000000000000",
+    "paramsSchema": {
+     "type": "object",
+     "required": [
+      "subject"
+     ],
+     "properties": {
+      "subject": {
+       "type": "string",
+       "title": "Предмет"
+      },
+      "strict": {
+       "type": "boolean",
+       "title": "Строгая проверка"
+      }
+     }
+    }
+   }
+  },
+  {
+   "uid": "work-task-recover",
+   "kind": "work.task",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Разбор сбоя",
+   "version": "1",
+   "properties": {
+    "code": "agt.recover",
+    "description": "Разобрать сбой агента и исправить",
+    "scenarioId": "70000003-0000-4000-8000-000000000000",
+    "paramsSchema": {
+     "type": "object",
+     "required": [
+      "subject"
+     ],
+     "properties": {
+      "subject": {
+       "type": "string",
+       "title": "Предмет"
+      },
+      "event": {
+       "type": "string",
+       "title": "Событие"
       }
      }
     }
@@ -1860,6 +2369,151 @@
    "changedBy": "admin",
    "mute": null,
    "order": 2,
+   "version": "1"
+  },
+  {
+   "id": "70000003-0000-4000-8000-000000000000",
+   "name": "Разбор сбоя",
+   "enabled": true,
+   "logOnly": false,
+   "logOnlySince": null,
+   "start": "work",
+   "runMode": "always",
+   "operatorMenu": false,
+   "ratePerMinute": 6,
+   "windowSec": 0,
+   "runAt": null,
+   "repeat": "skip",
+   "triggers": [],
+   "conditions": [],
+   "steps": [
+    {
+     "control": "runWork",
+     "kind": "work-step-inspect",
+     "on": {
+      "rejected": [
+       {
+        "control": "abort"
+       }
+      ]
+     }
+    },
+    {
+     "control": "runWork",
+     "kind": "work-task-fix",
+     "paramsFrom": {
+      "subject": "subject"
+     }
+    }
+   ],
+   "owner": "admin",
+   "purpose": "Разобрать сбой, исправить отдельным сценарием",
+   "serverId": null,
+   "runAsRoleId": null,
+   "allowChain": true,
+   "createdAt": "2026-10-20T09:00:00Z",
+   "createdBy": "admin",
+   "changedAt": "2026-10-20T09:00:00Z",
+   "changedBy": "admin",
+   "mute": null,
+   "order": 3,
+   "version": "1"
+  },
+  {
+   "id": "70000004-0000-4000-8000-000000000000",
+   "name": "Агент упал — разобрать сбой",
+   "enabled": false,
+   "logOnly": false,
+   "logOnlySince": null,
+   "start": "event",
+   "runMode": "always",
+   "operatorMenu": false,
+   "ratePerMinute": 6,
+   "windowSec": 0,
+   "runAt": null,
+   "repeat": "skip",
+   "triggers": [
+    {
+     "source": "unit",
+     "kinds": [
+      "agent.agent"
+     ],
+     "event": "failed",
+     "target": {
+      "include": [
+       {
+        "area": "domain",
+        "uid": "orchestrator"
+       }
+      ],
+      "exclude": [],
+      "gone": [],
+      "fromEvent": false
+     },
+     "match": {}
+    }
+   ],
+   "conditions": [],
+   "steps": [
+    {
+     "control": "runWork",
+     "kind": "work-task-recover",
+     "paramsFrom": {
+      "subject": "правило",
+      "event": "событие"
+     },
+     "timeoutSec": 7200
+    }
+   ],
+   "owner": "admin",
+   "purpose": "Запускает сценарий и не ждёт его",
+   "serverId": null,
+   "runAsRoleId": null,
+   "allowChain": true,
+   "createdAt": "2026-10-20T09:00:00Z",
+   "createdBy": "admin",
+   "changedAt": "2026-10-20T09:00:00Z",
+   "changedBy": "admin",
+   "mute": null,
+   "order": 4,
+   "version": "1"
+  },
+  {
+   "id": "70000005-0000-4000-8000-000000000000",
+   "name": "Исправление",
+   "enabled": true,
+   "logOnly": false,
+   "logOnlySince": null,
+   "start": "work",
+   "runMode": "always",
+   "operatorMenu": false,
+   "ratePerMinute": 6,
+   "windowSec": 0,
+   "runAt": null,
+   "repeat": "skip",
+   "triggers": [],
+   "conditions": [],
+   "steps": [
+    {
+     "control": "runWork",
+     "kind": "work-step-fix",
+     "paramsFrom": {
+      "subject": "subject",
+      "strict": "strict"
+     }
+    }
+   ],
+   "owner": "admin",
+   "purpose": "Его запускает сценарий «Разбор сбоя»",
+   "serverId": null,
+   "runAsRoleId": null,
+   "allowChain": true,
+   "createdAt": "2026-10-20T09:00:00Z",
+   "createdBy": "admin",
+   "changedAt": "2026-10-20T09:00:00Z",
+   "changedBy": "admin",
+   "mute": null,
+   "order": 5,
    "version": "1"
   }
  ],
@@ -3087,6 +3741,11 @@
      "rejected",
      "stagnation",
      "failed"
+    ],
+    "starts": [
+     "event",
+     "manual",
+     "work"
     ]
    },
    {
@@ -3102,6 +3761,10 @@
    },
    {
     "control": "break",
+    "branches": []
+   },
+   {
+    "control": "abort",
     "branches": []
    }
   ],
@@ -3205,7 +3868,8 @@
     "application/json",
     "application/zip"
    ],
-   "ruleDepth": 5
+   "ruleDepth": 5,
+   "workNesting": 3
   },
   "capabilities": {
    "operations": [
@@ -3336,7 +4000,41 @@
    "areaLayouts": {
     "folder": "folders"
    }
-  }
+  },
+  "templateVars": [
+   {
+    "name": "устройство",
+    "label": {
+     "key": "templateVar.устройство",
+     "text": "Идентификатор объекта события",
+     "lang": "ru"
+    }
+   },
+   {
+    "name": "событие",
+    "label": {
+     "key": "templateVar.событие",
+     "text": "Код события",
+     "lang": "ru"
+    }
+   },
+   {
+    "name": "время",
+    "label": {
+     "key": "templateVar.время",
+     "text": "Время запуска правила",
+     "lang": "ru"
+    }
+   },
+   {
+    "name": "правило",
+    "label": {
+     "key": "templateVar.правило",
+     "text": "Название правила",
+     "lang": "ru"
+    }
+   }
+  ]
  },
  "archiveWatches": [],
  "archiveScans": [],

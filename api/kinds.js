@@ -46,7 +46,9 @@
       const names = (flag) => Object.keys(p).filter((n) => p[n] && p[n][flag]);
       // Ссылка — x-ref у свойства, у элемента массива или у свойства строки массива (extraArchives[].archiveId)
       const hasRef = (s) => !!s && (!!s["x-ref"] || hasRef(s.items) || Object.values(s.properties || {}).some(hasRef));
+      const hasWhere = (s) => !!s && (!!(s["x-ref"] || {}).where || hasWhere(s.items) || Object.values(s.properties || {}).some(hasWhere));
       const d = {
+        where: Object.values(p).some(hasWhere),
         search: names("x-search").filter((n) => !p[n].writeOnly),
         secrets: names("writeOnly"),
         brief: Object.keys(p).filter((n) => p[n] && (p[n]["x-search"] || p[n]["x-ui-filter"]) && !p[n].writeOnly),
@@ -58,19 +60,20 @@
       return d;
     }
 
-    // Ссылки объекта: [{uid, ref, name}] — значение, x-ref и имя свойства верхнего уровня. Идёт только по заданному
+    // Ссылки объекта: [{uid, ref, name, at}] — значение, x-ref, имя свойства верхнего уровня и путь от properties (JSON Pointer). Идёт только по заданному
     function refsOf(unit) {
       const out = [];
       const k = map.get(unit.kind);
       if (!k || !unit.properties) return out;
       const p = props(unit.kind), refs = derived(unit.kind).refs;
-      const walk = (schema, value, name) => {
+      const esc = (key) => String(key).replace(/~/g, "~0").replace(/\//g, "~1");
+      const walk = (schema, value, name, at) => {
         if (!schema || value == null) return;
-        if (schema["x-ref"] && typeof value === "string") out.push({ uid: value, ref: schema["x-ref"], name });
-        else if (Array.isArray(value)) value.forEach((x) => walk(schema.items, x, name));
-        else if (typeof value === "object") Object.keys(value).forEach((key) => walk((schema.properties || {})[key], value[key], name));
+        if (schema["x-ref"] && typeof value === "string") out.push({ uid: value, ref: schema["x-ref"], name, at });
+        else if (Array.isArray(value)) value.forEach((x, i) => walk(schema.items, x, name, `${at}/${i}`));
+        else if (typeof value === "object") Object.keys(value).forEach((key) => walk((schema.properties || {})[key], value[key], name, `${at}/${esc(key)}`));
       };
-      refs.forEach((name) => walk(p[name], unit.properties[name], name));
+      refs.forEach((name) => walk(p[name], unit.properties[name], name, esc(name)));
       return out;
     }
 
@@ -169,6 +172,8 @@
       refNames: (kind) => derived(kind).refs,
       searchNames: (kind) => derived(kind).search,
       secretNames: (kind) => derived(kind).secrets,
+      // Есть ли у вида ссылки с отбором x-ref.where; без вида — есть ли такие виды вообще
+      whereRefs: (kind) => (kind ? derived(kind).where : [...map.keys()].some((k) => derived(k).where)),
       briefNames: (kind) => derived(kind).brief,
       inheritNames: (kind) => derived(kind).inherit,
       uniqueNames: (kind) => derived(kind).unique,
@@ -178,7 +183,9 @@
     };
   }
 
-  const api = { create, mergePatch };
+  // Подходит ли объект под отбор ссылки x-ref.where {property, equals} (с 0.86.0): нет свойства — false. Отбора нет — любой
+  const refFits = (ref, unit) => !ref.where || (!!unit && ((unit.properties || {})[ref.where.property] ?? false) === ref.where.equals);
+  const api = { create, mergePatch, refFits };
   if (typeof window !== "undefined") window.ConsolemKinds = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

@@ -18,6 +18,32 @@ export interface CoreFolder1Properties { [key: string]: unknown }
 
 export interface CoreFolder1Status { [key: string]: unknown }
 
+/**
+ * Модель ИИ: core.model/1
+ */
+export interface CoreModel1Properties {
+  /** Понимает изображение. Нет поля — false. Пишет система или человек — решает вид (readOnly в его схеме). По нему отбирает x-ref.where */
+  vision?: boolean;
+}
+
+export interface CoreModel1Status { [key: string]: unknown }
+
+/**
+ * Размещаемый объект: core.placed/1
+ */
+export interface CorePlaced1Properties {
+  /** Метки сервера, на котором объект может работать, как у vms.detector/1. Пусто или нет поля — любой сервер. У закреплённого объекта не действует: он стоит под сервером (parentId) */
+  labels?: string[];
+}
+
+export interface CorePlaced1Status {
+  /**
+     * uid сервера, где объект работает сейчас; null — не размещён. По нему же — отбор GET /units?serverId=
+     * @nullable
+     */
+  serverId?: string | null;
+}
+
 export type CoreStep1PropertiesOutcomesItem = typeof CoreStep1PropertiesOutcomesItem[keyof typeof CoreStep1PropertiesOutcomesItem];
 
 
@@ -60,7 +86,7 @@ export interface CoreStep1Status {
 }
 
 /**
- * Поля корневой работы (core.work/1 params): плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет
+ * Поля корневой работы (core.work/1 params): плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет. С 1.1 эти поля берут шаги сценария (RuleRunWork.paramsFrom): правка, которая убирает занятое поле или меняет его тип, — 422 RULE_INVALID, params.issue
  */
 export type CoreTask1PropertiesParamsSchema = { [key: string]: unknown };
 
@@ -73,11 +99,11 @@ export interface CoreTask1Properties {
   /** Зачем задача */
   description?: string;
   /**
-     * id правила со start: work — сценарий задачи. Не x-ref: правило — не объект склада. Правила нет, запуск другой или сценарий уже у другой задачи — 422 VALIDATION_FAILED, params.reason: noRule, notWork, taken. null — сценария нет, работы задачи ждут
+     * id правила со start: work — сценарий задачи. Не x-ref: правило — не объект склада. Правила нет, запуск другой или сценарий уже у другой задачи — 422 VALIDATION_FAILED, params.reason: noRule, notWork, taken. null — сценария нет, работы задачи ждут. С 1.1: шагам сценария не хватает поля запуска (paramsFrom) или сценарии вложены по кругу либо глубже предела — 422 RULE_INVALID, params.issue
      * @nullable
      */
   scenarioId?: string | null;
-  /** Поля корневой работы (core.work/1 params): плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет */
+  /** Поля корневой работы (core.work/1 params): плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет. С 1.1 эти поля берут шаги сценария (RuleRunWork.paramsFrom): правка, которая убирает занятое поле или меняет его тип, — 422 RULE_INVALID, params.issue */
   paramsSchema?: CoreTask1PropertiesParamsSchema;
 }
 
@@ -92,10 +118,20 @@ export type CoreWork1PropertiesParams = { [key: string]: unknown };
  * Работа: core.work/1
  */
 export interface CoreWork1Properties {
-  /** uid задачи (у корневой) или шага (у дочерней), после создания не меняется */
+  /** uid задачи или шага, после создания не меняется. У корневой — задача; с 1.1 — и шаг, если работу создало обычное правило. У дочерней — шаг; с 1.1 — и задача, если сценарий запустил другой сценарий */
   kind?: string;
   /** Параметры по paramsSchema задачи или шага */
   params?: CoreWork1PropertiesParams;
+  /**
+     * uid законченной корневой работы, на основе которой начата эта: её итоги — вход новой, сама она не перезапускается. Только у корневой, после создания не меняется (x-immutable). Не подходит — 422 VALIDATION_FAILED, params.reason: noWork, notRoot, notOver
+     * @nullable
+     */
+  basedOnWorkId?: string | null;
+  /**
+     * uid объекта, о котором работа: у запущенной правилом по событию — объект события, у расписания и ручного запуска — нет. Пишет сервер (readOnly в схеме вида); дочерняя наследует от своей корневой
+     * @nullable
+     */
+  subject?: string | null;
 }
 
 /**
@@ -126,7 +162,7 @@ export const CoreWork1StatusOutcome = {
 } as const;
 
 /**
- * Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId)
+ * Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId). С 1.1: work.params (params.field), work.gone, budget_time_exceeded и budget_tokens_exceeded — у корневой работы кончилось время или токены: outcome failed, текущая дочерняя отменена сразу, ветки failed и onExhausted не выполняются. Время ожидания человека в бюджет не входит. Сам бюджет — поля вида
  * @nullable
  */
 export type CoreWork1StatusReason = { [key: string]: unknown } | null;
@@ -140,7 +176,7 @@ export interface CoreWork1Status {
      */
   outcome?: CoreWork1StatusOutcome;
   /**
-     * Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId)
+     * Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId). С 1.1: work.params (params.field), work.gone, budget_time_exceeded и budget_tokens_exceeded — у корневой работы кончилось время или токены: outcome failed, текущая дочерняя отменена сразу, ветки failed и onExhausted не выполняются. Время ожидания человека в бюджет не входит. Сам бюджет — поля вида
      * @nullable
      */
   reason?: CoreWork1StatusReason;
@@ -3974,6 +4010,8 @@ export interface VmsWebserver1Status {
 export interface ProfileProperties {
   'core.domain/1': CoreDomain1Properties;
   'core.folder/1': CoreFolder1Properties;
+  'core.model/1': CoreModel1Properties;
+  'core.placed/1': CorePlaced1Properties;
   'core.step/1': CoreStep1Properties;
   'core.task/1': CoreTask1Properties;
   'core.work/1': CoreWork1Properties;
@@ -4008,6 +4046,8 @@ export interface ProfileProperties {
 export interface ProfileStatus {
   'core.domain/1': CoreDomain1Status;
   'core.folder/1': CoreFolder1Status;
+  'core.model/1': CoreModel1Status;
+  'core.placed/1': CorePlaced1Status;
   'core.step/1': CoreStep1Status;
   'core.task/1': CoreTask1Status;
   'core.work/1': CoreWork1Status;

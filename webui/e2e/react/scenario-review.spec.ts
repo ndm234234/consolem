@@ -77,10 +77,10 @@ test("1. «Запустить правило»: сценария в списке
     .getByRole("combobox", { name: /Добавить/ })
     .last()
     .selectOption({ label: "Запустить правило" });
-  // Само это правило и сценарий не подходят: выбрать пока нечего
+  // Само это правило и сценарии не подходят: остаётся другое обычное правило
   const target = page.getByRole("combobox", { name: "Правило", exact: true });
   await expect(target).toBeVisible();
-  await expect(target.locator("option")).toHaveCount(1);
+  await expect(target.locator("option")).toHaveText([/.*/, "Агент упал — разобрать сбой"]);
 });
 
 test("2. «Только журнал» и «Приглушить» для нескольких: сценарий пропущен, причина названа", async ({
@@ -296,7 +296,7 @@ test("9. Связь пропала сразу после хода: повтор 
   await main.getByLabel(/^Имя/).fill("Разбор обращений");
   await apply(page);
   await expect(page.getByRole("heading", { level: 1 }).filter({ hasText: /Разбор обращений$/ })).toBeVisible();
-  const made = (await rules(stand.url)).filter((r) => r.name.startsWith("Разбор"));
+  const made = (await rules(stand.url)).filter((r) => /^Разбор (жалоб|обращений)$/.test(r.name));
   expect(made.map((r) => r.name)).toEqual(["Разбор обращений"]);
   const { items } = await read<{ items: Unit[] }>(`${stand.url}/units?kind=work.task`);
   expect(items.filter((u) => u.properties["scenarioId"] === made[0]?.id).map((u) => u.name)).toEqual([

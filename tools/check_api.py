@@ -770,10 +770,13 @@ def kind_schema_problems(spec, node, where, kinds, profiles, out):
                 text(v, f"{where}/x-enum-labels/{k}")
     if "x-ref" in node:
         ref = node["x-ref"]
-        if not isinstance(ref, dict) or set(ref) - {"kinds", "implements", "scope", "onDelete"} or not (ref.get("kinds") or ref.get("implements")):
-            out.append(f"{where}: x-ref — нужно {{kinds?, implements?, scope?, onDelete?}}, хотя бы одно из kinds и implements")
+        if not isinstance(ref, dict) or set(ref) - {"kinds", "implements", "scope", "where", "onDelete"} or not (ref.get("kinds") or ref.get("implements")):
+            out.append(f"{where}: x-ref — нужно {{kinds?, implements?, scope?, where?, onDelete?}}, хотя бы одно из kinds и implements")
         elif ref.get("onDelete", "clear") not in ("clear", "keep", "refuse"):
             out.append(f"{where}: x-ref onDelete — clear, keep или refuse")
+        elif "where" in ref and not (isinstance(ref["where"], dict) and set(ref["where"]) == {"property", "equals"} and isinstance(ref["where"]["property"], str)
+                                     and (ref["where"]["equals"] is None or isinstance(ref["where"]["equals"], (str, int, float, bool)))):
+            out.append(f"{where}: x-ref where — нужно {{property, equals}}, equals — простое значение")
         else:
             out.extend(f"{where}: x-ref на вид {k} — нет такого вида" for k in ref.get("kinds", []) if k not in kinds)
             out.extend(f"{where}: x-ref на профиль {p} — нет такого профиля" for p in ref.get("implements", []) if p not in profiles)
@@ -809,6 +812,8 @@ def unit_refs(schema, value, where, units, implements, out):
                 out.append(f"{at}: нет объекта {uid}")
             elif not (target["kind"] in ref.get("kinds", []) or set(ref.get("implements", [])) & implements.get(target["kind"], set())):
                 out.append(f"{at}: {uid} вида {target['kind']} — не из x-ref {ref}")
+            elif "where" in ref and (target.get("properties") or {}).get(ref["where"]["property"], False) != ref["where"]["equals"]:
+                out.append(f"{at}: {uid} не подходит под x-ref where {ref['where']}")
         return
     if isinstance(value, dict):
         for name, v in value.items():
@@ -1036,7 +1041,7 @@ def check_agents_mechanism(rep, spec, fx):
             if method in ("get", "post", "put", "patch", "delete") and "test-support" not in o.get("tags", []):
                 op_layer[o["operationId"]] = layers.layer_of_path(spec, path)
     problems = [f"agents: операция {op} — слоя {op_layer[op]}" for op in fx["reference"]["capabilities"]["operations"] if op_layer.get(op) is not None]
-    allowed = {"core.domain/1", "core.folder/1", "core.task/1", "core.step/1", "core.work/1"}
+    allowed = {"core.domain/1", "core.folder/1", "core.task/1", "core.step/1", "core.work/1", "core.model/1", "core.placed/1"}
     problems += [f"agents: вид {k['kind']} объявляет профиль {p}" for k in fx.get("kinds", []) for p in k.get("implements") or [] if p not in allowed]
     # Устаревшие справочники VMS в Reference (с 0.30.0 необязательны): у системы без VMS их нет
     ref_props = spec["components"]["schemas"]["Reference"]["properties"]

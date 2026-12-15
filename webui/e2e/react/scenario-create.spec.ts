@@ -158,7 +158,7 @@ test("«Дублировать»: имя с «(копия)», код пусто�
 });
 
 test("удалить сценарий: нет ни объекта, ни хода, задания остались", async ({ page, openApp, stand }) => {
-  const steps = 3;
+  const steps = 5;
   await openApp(`#rule=${RULE}`, "agents");
   await page.getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("menuitem", { name: "Удалить…" }).click();
@@ -169,7 +169,7 @@ test("удалить сценарий: нет ни объекта, ни хода
   await expect(section(page, "Сценарий").getByLabel("Описание")).toBeDisabled();
   await expect(row(page, /Код по спецификации/)).toHaveCount(0, { timeout: 15_000 });
   expect((await units(stand.url, "work.task")).map((u) => u.uid)).not.toContain("work-task-codegen");
-  expect(await rules(stand.url)).toEqual([]);
+  expect((await rules(stand.url)).map((r) => r.id)).not.toContain(RULE);
   expect(await units(stand.url, "work.step")).toHaveLength(steps);
 });
 

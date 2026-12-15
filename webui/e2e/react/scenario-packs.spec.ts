@@ -38,7 +38,7 @@ test("установить пакет: битый архив, чужое сод�
 }) => {
   await openApp("", "agents");
   await openTasks(page);
-  await expect(look(page, /^Задания · 3/)).toBeChecked();
+  await expect(look(page, /^Задания · 5/)).toBeChecked();
   await page.getByRole("button", { name: "Установить пакет…" }).click();
   const dialog = page.getByRole("dialog");
   await expect(install(page)).toBeDisabled();
