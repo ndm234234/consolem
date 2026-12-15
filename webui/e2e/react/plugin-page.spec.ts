@@ -105,7 +105,7 @@ test("мост: добавить и удалить датчик — шагами
   await codeLength(page).fill("8");
   await page.getByRole("button", { name: "Показать план (3)" }).click();
   const plan = page.getByRole("dialog");
-  await expect(plan.getByRole("cell", { name: "Удалить «Датчик окна»" })).toBeVisible();
+  await expect(plan.getByRole("cell", { name: "Удалить «Датчик окна»", exact: true })).toBeVisible();
   await plan.getByRole("button", { name: "Применить (3)" }).click();
   await expect(page.getByText(/^Применено: .*: 3 изменения/)).toBeVisible();
   const now = await sensors(stand.url);
