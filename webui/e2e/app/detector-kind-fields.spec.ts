@@ -228,6 +228,7 @@ test("«Лента сработок» и «Сработки до и после �
   page,
   openApp,
   stand,
+  ui,
 }) => {
   test.setTimeout(60_000);
   const fire = () =>
@@ -237,6 +238,25 @@ test("«Лента сработок» и «Сработки до и после �
       body: JSON.stringify({ type: "unit.event", deviceId: NEURAL, eventId: "det.triggered" }),
     });
   await openApp(`#node=${NEURAL}`);
+  // В новой консоли вкладок нет: один блок «Сработки на камере» (прототип 162, docs/react-decisions.md)
+  if (ui === "new") {
+    const live = page.getByRole("region", { name: "Сработки на камере" });
+    await expect(live).toContainText("Текущие настройки", { timeout: 15_000 });
+    const frames = live.locator("[data-fires]");
+    const had = Number(await frames.getAttribute("data-fires"));
+    expect((await fire()).status).toBe(200);
+    await expect(frames).toHaveAttribute("data-fires", String(had + 1));
+    await expect(live).toContainText("Заглушка: картинку кадра рисует консоль. Время и вид сработки — с сервера.");
+    // Сработка до «Применить» — секундой раньше: журнал сервера точен до секунды
+    await page.waitForTimeout(2100);
+    await sec(page, "Сканирующее окно").getByRole("switch", { name: "Смотреть кадр по частям" }).click();
+    await apply(page);
+    await expect(live.locator(".fr-n.new b")).toHaveText("0", { timeout: 10_000 });
+    await fire();
+    await fire();
+    await expect(live.locator(".fr-n.new b")).toHaveText("2", { timeout: 6000 });
+    return;
+  }
   const prev = main(page).locator(".dw-prev");
   const tab = (name: RegExp) => prev.locator(".dw-seg button").filter({ hasText: name });
   await tab(/^Лента сработок$/).click();
