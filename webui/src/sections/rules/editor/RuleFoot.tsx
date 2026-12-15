@@ -25,7 +25,7 @@ interface Props {
   onApply: () => Promise<void>;
   creating?: boolean;
   /** Сценарий: его объект меняют тем же планом */
-  object?: Pick<ObjectEdits, "name" | "changes" | "blocks"> | undefined;
+  object?: (Pick<ObjectEdits, "name" | "changes" | "blocks"> & { created?: string; note?: string }) | undefined;
 }
 const SHOWN = 2;
 const NONE: readonly string[] = [];
@@ -48,11 +48,11 @@ export function RuleFoot({
   const created: Change = {
     label: t("rules.c.created"),
     before: "—",
-    after: t("rules.c.willCreate", { name: content.name }),
+    after: object?.created ?? t("rules.c.willCreate", { name: content.name }),
   };
   const name = t("rules.f.name");
   const own = object ? [...object.changes, ...diff.filter((c) => c.label !== name)] : diff;
-  const changes = creating ? [created, ...diff.filter((c) => c.label !== name)] : own;
+  const changes = creating ? [created, ...own.filter((c) => c.label !== name)] : own;
   const title = object?.name ?? content.name;
   const n = changes.length;
   const unapplied = JSON.stringify({ name: title, changes });
@@ -91,6 +91,7 @@ export function RuleFoot({
           words={words}
           problems={problems}
           crosses={crosses}
+          note={object?.note}
           onClose={() => onOpen(false)}
           onApply={onApply}
         />

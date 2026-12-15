@@ -1,3 +1,4 @@
+import { useAsked } from "../work/asked";
 import { useState, type ReactNode } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
@@ -35,6 +36,7 @@ export function ModesPage() {
     const added = { id, name: label, scheduleId: null, color, off: { all: false, ruleIds: [] } };
     if (await save((was) => [...was, added], t("rules.mode.added", { name: label }))) setFresh(id);
   };
+  useAsked("modes", () => void add());
   const backLink = until && can("setModeCurrent") && (
     <button type="button" className="lk lk-act" onClick={() => void toSchedule()}>
       {t("rules.mode.toSchedule")}

@@ -5,8 +5,10 @@ import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { wallDate } from "../../core/zone";
 import { Chevron } from "../../ui/Chevron";
+import { ContextMenu } from "../../ui/ContextMenu";
 import { Icon } from "../../ui/Icon";
 import { Marked } from "../../ui/Marked";
+import { Menu, type MenuEntry } from "../../ui/Menu";
 import { matches } from "../../ui/pages";
 import { useLists } from "./queries";
 import { isActive } from "./schedule/math";
@@ -15,6 +17,7 @@ import { useNow } from "../../core/now";
 import { pageOption, type Page } from "../../core/nav/rulesPage";
 import { useScheduleText } from "./schedule/useScheduleText";
 import { usePage, useView } from "./view";
+import { useRowMenu } from "./work/create";
 
 interface RowProps {
   page: Page;
@@ -31,6 +34,10 @@ interface RowProps {
   /** Среди правил: место под их галочку */
   inRules?: boolean;
   onToggle?: () => void;
+  /** Имя объекта: для кнопки меню */
+  name?: string;
+  /** Меню самого объекта */
+  own?: readonly MenuEntry[];
 }
 export function Row({
   page,
@@ -45,11 +52,15 @@ export function Row({
   ownPage = false,
   inRules = false,
   onToggle,
+  name = "",
+  own,
 }: RowProps) {
+  const t = useT();
   const at = usePage();
+  const menu = useRowMenu(page, own);
   // Раскрытая строка «Расписания» ведёт на первое расписание: выбрано оно, а не строка
   const current = (ownPage || !open) && pageOption(at.page) === pageOption(page);
-  return (
+  const row = (
     <div
       className={["n", current && "on", pending && "pending"].filter(Boolean).join(" ")}
       style={{ "--l": level } as CSSProperties}
@@ -60,6 +71,7 @@ export function Row({
       tabIndex={0}
       onClick={() => at.open(page)}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter") at.open(page);
         if (onToggle && e.key === (open ? "ArrowLeft" : "ArrowRight")) onToggle();
       }}
@@ -82,10 +94,24 @@ export function Row({
         <span className="n-cnt">{count === 0 ? null : count}</span>
         <span className="n-tail" />
         <span className="n-fav" />
-        <span className="n-menu" />
+        {own?.length ? (
+          <span style={{ display: "contents" }} onClick={(e) => e.stopPropagation()}>
+            <Menu
+              items={menu}
+              button={
+                <button type="button" className="n-menu" aria-label={t("rules.actions", { name })}>
+                  <Icon name="ellipsis-vertical" size={16} />
+                </button>
+              }
+            />
+          </span>
+        ) : (
+          <span className="n-menu" />
+        )}
       </span>
     </div>
   );
+  return menu.length ? <ContextMenu items={menu} area={row} /> : row;
 }
 
 /** Какие из строк над правилами остались по запросу. */

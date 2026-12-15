@@ -1,8 +1,11 @@
 import type { RuleStart } from "../api/gen/contract.schemas";
 import type { Place } from "./link";
 
-/** Что создают в консоли. Сценарий задачи (work) — пока нет */
+/** Как запускают новое правило. Сценарий (work) создают своей страницей: newWork */
 export type NewStart = Exclude<RuleStart, "work">;
+
+/** Что создают для сценариев: сценарий или задание. from — uid копируемого объекта */
+export type NewWorkKind = "scenario" | "task";
 
 /** Страница раздела «Автоматизация»: правило, новое правило, обзор, режимы, расписание… */
 export type Page =
@@ -14,6 +17,7 @@ export type Page =
    * from — шаблон или копируемое правило, unit — объект, который сразу встаёт в правило,
    * seed — его событие или действие (motion, io.input, output, record), когда выбран шаблон
    */
+  | { type: "newWork"; what: NewWorkKind; from: string }
   | { type: "new"; start: NewStart; from: string; unit?: string; seed?: string };
 
 const SIMPLE = ["overview", "modes", "days", "between", "newSchedule", "tasks"] as const;
@@ -28,6 +32,7 @@ export function parsePage(option: string | undefined): Page {
   if (named && a) return { type: named, id: a };
   if (type === "new" && (a === "event" || a === "schedule" || a === "manual"))
     return { type, start: a, from: b, ...(unit && { unit }), ...(unit && seed && { seed }) };
+  if (type === "newWork" && (a === "scenario" || a === "task")) return { type, what: a, from: b };
   return { type: "overview" };
 }
 export function pageOption(p: Page): string {
@@ -37,6 +42,8 @@ export function pageOption(p: Page): string {
     case "task":
     case "scenario":
       return `${p.type}|${p.id}`;
+    case "newWork":
+      return `newWork|${p.what}|${p.from}`;
     case "new":
       return `new|${p.start}|${p.from}${p.unit ? `|${p.unit}${p.seed ? `|${p.seed}` : ""}` : ""}`;
     default:

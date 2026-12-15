@@ -9,13 +9,9 @@ import { useExample } from "../editor/useExample";
 import type { SaveError } from "../editor/useSave";
 import { modeOf, modeSet } from "../model";
 import { SwitchLine } from "../parts";
-import { FlowLook } from "../scheme/Look";
-import { SchemeBody } from "../scheme/SchemeCard";
-import { useView } from "../view";
 import type { RuleWords } from "../words";
-import { worksIn } from "./flow";
-import { FlowBody } from "./FlowCard";
 import { MainFields, useObjectSections } from "./ObjectFields";
+import { useFlowSection } from "./useFlowSection";
 import { SCENARIO_OWN, useLaunchSection } from "./useLaunchSection";
 
 interface Props {
@@ -31,24 +27,31 @@ interface Props {
   live: number;
   onChange: (content: RuleContent) => void;
 }
-const NO_CHECKS: readonly string[] = [];
 const NO_FIELDS: FieldSchema = {};
 
 /** Вкладка «Настройка» сценария: поля его объекта по схеме вида и ход из правила. */
 export function ScenarioConfig(props: Props) {
   const { unit, content: c, rule, words, error, locked, dirty, live, onChange } = props;
   const t = useT();
-  const look = useView((s) => s.look);
   const schema = useUnitSchema(unit) ?? NO_FIELDS;
   const { main, groups } = useObjectSections(unit, schema, SCENARIO_OWN);
   const launch = useLaunchSection(unit, schema);
   const example = useExample(rule, c, words);
   const mode = modeOf(c);
   const { status } = rule;
-  const at = (place: SaveError["place"]) => error?.place === place && error.text;
+  const at = (place: SaveError["place"]) => (error?.place === place ? error.text : "");
   // У сценария нет ни событий, ни времени запуска: их отказ показать больше негде
   const stray = at("triggers") || (!c.conditions.length && at("conditions"));
-  const ctx = { content: c, words, selfId: rule.id, example, checks: NO_CHECKS };
+  const flow = useFlowSection({
+    content: c,
+    rule,
+    words,
+    selfId: rule.id,
+    example,
+    error: at("steps"),
+    locked,
+    onChange,
+  });
   return (
     <>
       {stray && (
@@ -114,25 +117,7 @@ export function ScenarioConfig(props: Props) {
                 },
               ]
             : []),
-          {
-            id: "flow",
-            title: t("rules.work"),
-            sum: t("work.points", { n: worksIn(c.steps) }),
-            actions: <FlowLook />,
-            body:
-              look === "scheme" ? (
-                <SchemeBody content={c} rule={rule} words={words} errors={at("steps") ? [error?.text ?? ""] : []} />
-              ) : (
-                <fieldset disabled={locked} style={{ display: "contents" }}>
-                  {at("steps") && (
-                    <div className="nt err" role="alert">
-                      {at("steps")}
-                    </div>
-                  )}
-                  <FlowBody {...ctx} onChange={onChange} />
-                </fieldset>
-              ),
-          },
+          flow,
           ...groups,
           ...launch,
         ]}

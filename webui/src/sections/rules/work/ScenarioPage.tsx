@@ -6,7 +6,7 @@ import { Icon } from "../../../ui/Icon";
 import { Sections } from "../../../ui/Sections";
 import { PageHead } from "../parts";
 import { usePage } from "../view";
-import { MainFields, ObjectFoot, useObjectSections } from "./ObjectFields";
+import { MainFields, ObjectFoot, ObjectMore, PendingBand, useObjectSections } from "./ObjectFields";
 import { useScenarios } from "./objects";
 import { SCENARIO_OWN, useLaunchSection } from "./useLaunchSection";
 
@@ -33,8 +33,10 @@ export function ScenarioPage({ unit }: { unit: Unit }) {
             {unit.name}
           </span>
         }
+        actions={<ObjectMore what="scenario" unit={unit} />}
       />
       <div className="sc">
+        <PendingBand uid={unit.uid} />
         <Sections
           page="work.scenario"
           items={[

@@ -10,16 +10,21 @@ import type {
   RulesUpdateResult,
 } from "../../core/api/gen/contract.schemas";
 import { scheduleDelete } from "../../core/deletion/deletion";
+import { dropEdits } from "../../core/draft/drafts";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { unitsQuery } from "../../core/units/lists";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { nav } from "../../core/nav/nav";
 import { rulesQuery, undoNote } from "../../core/rules";
 import { toast } from "../../ui/toasts";
 import { useTill } from "./idle";
-import { modeOf, modeSet, type RuleMode } from "./model";
+import { kindsWith } from "./catalog";
+import { isScenario, modeOf, modeSet, type RuleMode } from "./model";
 import { useAct } from "./queries";
-import { pageOption, pagePlace } from "../../core/nav/rulesPage";
+import { pagePlace, parsePage } from "../../core/nav/rulesPage";
 import { clearMarks } from "./view";
+import { flowOf, PROFILE } from "./work/objects";
 
 const update = createAction<RulesUpdateRequest, RulesUpdateResult>((body) => updateRules(body));
 const remove = createAction<ObjectsDeleteRequest, ObjectsDeleteResult>((body) => deleteObjects(body));
@@ -33,6 +38,7 @@ export function useRuleActions() {
   const act = useAct();
   const problemText = useProblemText();
   const till = useTill();
+  const system = useSystem();
 
   // Версии — из кэша: они свежие и сразу после прошлой записи
   const known = () => client.getQueryData<Rule[]>(rulesQuery.queryKey) ?? [];
@@ -90,20 +96,51 @@ export function useRuleActions() {
     if (await commitDelete([id])) toast(t("rules.undone"));
   };
 
+  /**
+   * Что удалить: правила и объекты сценариев и заданий. Сценарий — и то, и другое. Объект — раньше: правило, на
+   * которое он ссылается, сервер не отдаст. Ход общий с другим сценарием — правило остаётся ему.
+   */
+  const doomed = async (ids: readonly string[]) => {
+    const rules = known().filter((r) => ids.includes(r.id));
+    const own = kindsWith(system.kinds, Object.values(PROFILE)) ?? [];
+    const needed = rules.length < ids.length || rules.some(isScenario);
+    const units =
+      needed && own.length && system.can("listUnits") ? await client.query(unitsQuery({ kind: own.join(",") })) : [];
+    const named = units.filter((u) => ids.includes(u.uid));
+    // Объект назвали сами — второй сценарий с тем же ходом не трогать
+    const byFlow = ids.flatMap((id) =>
+      named.some((u) => flowOf(u) === id) ? [] : (units.find((u) => flowOf(u) === id) ?? []),
+    );
+    const gone = [...new Set([...named, ...byFlow])];
+    const left = rules.filter((r) => !units.some((u) => flowOf(u) === r.id && !gone.includes(u)));
+    return [
+      ...gone.map(({ uid, version }) => ({ id: uid, version })),
+      ...left.map(({ id, version }) => ({ id, version })),
+    ];
+  };
   const commitDelete = async (ids: readonly string[], label?: string): Promise<boolean> => {
-    const items = known()
-      .filter((r) => ids.includes(r.id))
-      .map(({ id, version }) => ({ id, version }));
-    const res = await act(["rules", "schedules", "modes"], () => remove({ items }));
+    const { selectMax } = system.limits;
+    const res = await act(["rules", "schedules", "modes", "units"], async () => {
+      const items = await doomed(ids);
+      const all: ObjectsDeleteResult = { done: [], failed: [] };
+      // За раз сервер берёт не больше предела; объекты сценариев стоят раньше правил
+      for (let i = 0; i < items.length; i += selectMax) {
+        const part = await remove({ items: items.slice(i, i + selectMax) });
+        all.done.push(...part.done);
+        all.failed.push(...part.failed);
+      }
+      return all;
+    });
     if (!res) return false;
-    const { failed } = res.value;
+    const { done, failed } = res.value;
+    done.forEach(dropEdits);
     if (failed[0]) toast(t("delete.failed", { n: failed.length, reason: problemText({ code: failed[0].code }) }));
     else if (label !== undefined) toast(t("delete.done", { label }));
     const { place, go } = nav.getState();
-    const gone = ids.filter((id) => !failed.some((f) => f.id === id));
-    if (gone.some((id) => place.app === "rules" && place.option === pageOption({ type: "rule", id })))
-      go(pagePlace({ type: "overview" }));
-    return gone.length > 0;
+    const page = parsePage(place.option);
+    if (place.app === "rules" && "id" in page && done.includes(page.id))
+      go(pagePlace({ type: page.type === "task" ? "tasks" : "overview" }));
+    return done.length > 0;
   };
   const deleteLater = (ids: readonly string[], label: string) => {
     clearMarks();

@@ -1,18 +1,25 @@
 import type { Unit } from "../../../core/api/gen/contract.schemas";
+import { useIsPending, usePending } from "../../../core/deletion/deletion";
 import { useDrafts } from "../../../core/draft/drafts";
+import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import type { NewWorkKind } from "../../../core/nav/rulesPage";
 import { useObjectFoot } from "../../../core/objectFoot";
 import { BaseName } from "../../../form/BaseName";
 import { NameField } from "../../../form/NameField";
 import { entries, tabsOf, type Entry, type FieldSchema } from "../../../form/schema";
 import { SchemaFields } from "../../../form/SchemaFields";
+import { ButtonChevron } from "../../../ui/Chevron";
+import { Menu } from "../../../ui/Menu";
 import type { Section } from "../../../ui/Sections";
+import { useObjectMenu } from "./create";
 
-/** Править объект нельзя: система этого не умеет. */
+/** Править объект нельзя: система этого не умеет или объект удаляется. */
 export function useObjectLocked(unit: Unit): boolean {
   const { kinds, can } = useSystem();
-  return !kinds.has(unit.kind) || !can("patchUnit");
+  const pending = useIsPending(unit.uid);
+  return pending || !kinds.has(unit.kind) || !can("patchUnit");
 }
 
 interface Props {
@@ -58,6 +65,38 @@ export function useObjectSections(unit: Unit, schema: FieldSchema, own: readonly
         });
     }
   return { main, groups };
+}
+
+/** «Ещё» карточки объекта: копия и удаление. */
+export function ObjectMore({ what, unit }: { what: NewWorkKind; unit: Unit }) {
+  const t = useT();
+  const pending = useIsPending(unit.uid);
+  const items = useObjectMenu()(what, unit);
+  if (!items.length) return null;
+  return (
+    <Menu
+      align="end"
+      items={items}
+      button={
+        <button type="button" className="btn s" disabled={pending}>
+          {t("common.more")}
+          <ButtonChevron />
+        </button>
+      }
+    />
+  );
+}
+/** Объект удаляется: отсчёт и как отменить. */
+export function PendingBand({ uid }: { uid: string }) {
+  const t = useT();
+  const pending = usePending(uid);
+  return (
+    pending && (
+      <div className="nt" role="status">
+        {t("work.pendingBand", { n: Math.ceil(pending.leftMs / 1000) })}
+      </div>
+    )
+  );
 }
 
 /** Под карточкой объекта — тот же план, что в «Оборудовании». */

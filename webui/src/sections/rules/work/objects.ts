@@ -1,3 +1,4 @@
+import type { NewWorkKind } from "../../../core/nav/rulesPage";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { getUnit, patchUnit, validateUnits } from "../../../core/api/gen/contract";
@@ -23,22 +24,23 @@ import { kindsWith } from "../catalog";
 import type { Change } from "../changes";
 import { allSteps, isScenario } from "../model";
 import { useLists } from "../queries";
-import { isTask } from "./flow";
+import { isTask, OUTCOMES } from "./flow";
 
 const NONE: readonly Unit[] = [];
 
 /** Объекты профиля. units: null — ещё не прочитаны, failed — и не прочитались. Нет такого вида — пусто. */
-function useUnitsOf(profile: string): { units: readonly Unit[] | null; failed: boolean } {
+export function useUnitsOf(profile: string): { units: readonly Unit[] | null; failed: boolean } {
   const { kinds, can } = useSystem();
   const own = kindsWith(kinds, [profile]) ?? [];
   const known = own.length > 0 && can("listUnits");
   const { data, isError } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: known });
   return { units: known ? (data ?? null) : NONE, failed: isError };
 }
+export const PROFILE = { scenario: "core.task/1", task: "core.step/1" } as const;
 export const useTaskUnits = () => useUnitsOf("core.step/1");
 
 /** Правило, в котором записан ход сценария */
-const flowOf = (unit: Unit) => {
+export const flowOf = (unit: Unit) => {
   const id = unit.properties["scenarioId"];
   return typeof id === "string" ? id : "";
 };
@@ -88,25 +90,15 @@ interface Ready {
   unit?: Unit;
   rows: readonly PlanRow[];
 }
-/** Правки объекта сценария: словами — для плана, запись — вместе с ходом. */
-export function useObjectEdits(listed: Unit | undefined) {
+const server = (r: PlanRow) => (r.theirs ? r.theirs.value : r.from);
+/** Правки полей объекта словами: для плана и отказа сервера. */
+export function useRowWords(schema: FieldSchema, rows: readonly PlanRow[], what: NewWorkKind = "scenario") {
   const t = useT();
   const text = useText();
-  const client = useQueryClient();
-  const { kinds, can } = useSystem();
-  const problemText = useProblemText();
-  const errorText = useFieldError();
   const fieldText = useFieldText();
   const valueText = useValueText();
-  const uid = listed?.uid ?? "";
-  // Список перечитывается позже объекта: поле на миг показало бы прежнее
-  const unit = useQuery({ ...unitQuery(uid), enabled: uid !== "" }).data ?? listed;
-  const draft = useDrafts((s) => s.drafts[uid]);
-  const rows = unit && draft ? plan(draft, unit) : NO_ROWS;
-  const schema = asFields(unit && kinds.get(unit.kind)?.schema);
   const at = (path: PlanRow["path"]) =>
     path.slice(1).reduce<FieldSchema>((s, key) => s.properties?.[key] ?? {}, schema);
-  const server = (r: PlanRow) => (r.theirs ? r.theirs.value : r.from);
   const names = useNames(
     rows.filter((r) => refOf(at(r.path))).flatMap((r) => [server(r), r.to].flat().filter((v) => typeof v === "string")),
   );
@@ -119,14 +111,44 @@ export function useObjectEdits(listed: Unit | undefined) {
   };
   const say = (path: PlanRow["path"], v: unknown): string => {
     if (path[1] === "timeoutSec") return limitText(v, t);
+    if (path[1] === "outcomes" && Array.isArray(v))
+      return OUTCOMES.filter((o) => v.includes(o))
+        .map((o) => t(`rules.outcome.${o}`))
+        .join(", ");
     const field = at(path);
     const named = (x: unknown) => (typeof x === "string" ? (names.get(x) ?? x) : x);
     return valueText(field, refOf(field) ? (Array.isArray(v) ? v.map(named) : named(v)) : v);
   };
   const changes = rows.flatMap((r): Change[] =>
     r.path[1] === "paramsSchema" && r.path.length === 2
-      ? launchLines(server(r), r.to, t).map((x) => ({ label: x.label, before: x.from, after: x.to }))
+      ? launchLines(server(r), r.to, t, what === "task" ? "work.paramOne" : "work.launch.one").map((x) => ({
+          label: x.label,
+          before: x.from,
+          after: x.to,
+        }))
       : [{ label: label(r.path), before: say(r.path, server(r)), after: say(r.path, r.to) }],
+  );
+  return { label, changes };
+}
+/** Списки среди полей запуска, в которых нечего выбрать: с ними план не применить. */
+export const emptyChoices = (value: unknown) =>
+  launchFields(value).filter((f) => f.type === "choice" && !f.options.length);
+
+/** Правки объекта сценария: словами — для плана, запись — вместе с ходом. */
+export function useObjectEdits(listed: Unit | undefined) {
+  const t = useT();
+  const client = useQueryClient();
+  const { kinds, can } = useSystem();
+  const problemText = useProblemText();
+  const errorText = useFieldError();
+  const uid = listed?.uid ?? "";
+  // Список перечитывается позже объекта: поле на миг показало бы прежнее
+  const unit = useQuery({ ...unitQuery(uid), enabled: uid !== "" }).data ?? listed;
+  const draft = useDrafts((s) => s.drafts[uid]);
+  const rows = unit && draft ? plan(draft, unit) : NO_ROWS;
+  const { label, changes } = useRowWords(
+    useMemo(() => asFields(unit && kinds.get(unit.kind)?.schema), [unit, kinds]),
+    rows,
   );
   const launch = rows.find((r) => r.path[1] === "paramsSchema");
   const named = draft?.edits.find((e) => e.path[0] === "name");
@@ -152,11 +174,7 @@ export function useObjectEdits(listed: Unit | undefined) {
     name: typeof named?.value === "string" ? named.value : (unit?.name ?? ""),
     renamed: named !== undefined,
     /** С этим план не применить, даже выключенным */
-    blocks: launch
-      ? launchFields(launch.to)
-          .filter((f) => f.type === "choice" && !f.options.length)
-          .map((f) => t("work.launch.noOptions", { name: f.title || f.code }))
-      : [],
+    blocks: launch ? emptyChoices(launch.to).map((f) => t("work.launch.noOptions", { name: f.title || f.code })) : [],
     /** Имя можно менять: система умеет, вид разрешает */
     canRename: unit !== undefined && can("patchUnit") && !!kinds.get(unit.kind)?.capabilities?.includes("rename"),
     /** Свежий объект и правки к нему, если сервер их примет: спросить до записи хода, чтобы не сохранить половину.

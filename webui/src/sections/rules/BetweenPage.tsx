@@ -16,6 +16,7 @@ import { toast } from "../../ui/toasts";
 import { Card, PageHead } from "./parts";
 import { ScenarioForm } from "./ScenarioForm";
 import { useUnits } from "./words";
+import { useAsked } from "./work/asked";
 
 /** «Между камерами»: сценарии домена. Документ пишется целиком. */
 export function BetweenPage() {
@@ -126,6 +127,9 @@ function Scenarios({ domainId, doc }: { domainId: string; doc: ScenarioDoc }) {
     then: { deviceId: "", action: "preset", n: 1 },
     enabled: true,
   };
+  useAsked("between", () => {
+    if (editable && doc.items.length < doc.maxItems) setEdit({ was: null, row: blank, base: doc });
+  });
   return (
     <>
       {conflict && (

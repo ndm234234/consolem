@@ -16,6 +16,7 @@ import { isMuted, modeOf, type RuleMode } from "./model";
 import { useManyMenu } from "./useManyMenu";
 import { useIdleNote, useTill } from "./idle";
 import { useRuleActions } from "./useRuleActions";
+import { creatable } from "./work/create";
 import { openDialog, toggleMark, usePage, useView } from "./view";
 
 const MODE_ICON: Record<RuleMode, IconName> = { off: "circle-pause", watch: "eye", work: "circle-play" };
@@ -41,7 +42,8 @@ export function RuleIcon({ rule, issues, size }: IconProps) {
 /** Пункты меню правила: у строки списка и у кнопки «Ещё» карточки. */
 export function useRuleMenu(rule: Rule, now: number, broken: boolean): { state: MenuEntry[]; more: MenuEntry[] } {
   const t = useT();
-  const { can } = useSystem();
+  const system = useSystem();
+  const { can } = system;
   const { setMode, unmute } = useRuleActions();
   const { open } = usePage();
   const drafted = useView((s) => s.draft?.id === rule.id);
@@ -75,12 +77,17 @@ export function useRuleMenu(rule: Rule, now: number, broken: boolean): { state: 
             : { id: "mute", label: t("rules.mute"), onPick: () => openDialog({ type: "mute", ids: [rule.id] }) },
         ]
       : []),
-    ...(can("createRule") && start !== "work"
+    ...((start === "work" ? creatable(system, "scenario").length > 0 : can("createRule"))
       ? [
           {
             id: "copy",
             label: t("rules.duplicate"),
-            onPick: () => open({ type: "new", start, from: rule.id }),
+            onPick: () =>
+              open(
+                start === "work"
+                  ? { type: "newWork", what: "scenario", from: rule.id }
+                  : { type: "new", start, from: rule.id },
+              ),
           },
         ]
       : []),

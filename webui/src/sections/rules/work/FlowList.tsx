@@ -3,6 +3,7 @@ import { Row } from "../scheme/Row";
 import type { RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { Confirm } from "../../../ui/Confirm";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
 import type { StepContext } from "../editor/context";
 import { GroupedSelect } from "../editor/GroupedSelect";
@@ -32,6 +33,8 @@ import {
   worksUnder,
 } from "./flow";
 import { usePage } from "../view";
+import { creatable } from "./create";
+import { NewTaskDialog } from "./NewTaskDialog";
 import { runTask, type Tasks } from "./tasks";
 
 interface Context extends StepContext {
@@ -47,6 +50,8 @@ interface ListProps extends Context {
   /** Вынести пункт из повтора: есть только у списка самого повтора */
   onOut?: (i: number) => void;
 }
+/** Задания ещё нет: завести его, не уходя со сценария */
+const NEW_TASK = "new";
 const useDeepest = () => useReference()?.limits.ruleDepth ?? DEPTH_MAX;
 
 /** Правка уберёт вложенные пункты: сначала вопрос. */
@@ -120,6 +125,17 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
   const { open } = usePage();
   const deepest = useDeepest();
   const options = useItemOptions(ctx);
+  const [creating, setCreating] = useState(false);
+  const canCreate = creatable(useSystem(), "task").length > 0;
+  const tasksEnd = options.findLastIndex((o) => o.id.startsWith("w:")) + 1;
+  const toAdd = canCreate
+    ? options.toSpliced(tasksEnd, 0, {
+        id: NEW_TASK,
+        label: `${t("work.new.task")}…`,
+        group: t("rules.work.tasks"),
+        make: () => null,
+      })
+    : options;
   const { said, say, move, focusOn, taker } = useMoves(steps, prefix, onChange);
   const { question, ask } = useDropQuestion();
   // Исходы открыли: пока в них ничего не выбрали, это не правка
@@ -130,11 +146,17 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
     setOpened((was) => was.map((x) => (x === step ? next : x)));
     onChange(steps.with(i, next));
   };
-  const add = (id: string) => {
-    const made = options.find((o) => o.id === id)?.make();
-    if (!made) return;
+  const append = (made: RuleStep) => {
     focusOn(steps.length, "kind");
     onChange([...steps, made]);
+  };
+  const add = (id: string) => {
+    if (id === NEW_TASK) {
+      setCreating(true);
+      return;
+    }
+    const made = options.find((o) => o.id === id)?.make();
+    if (made) append(made);
   };
   const replace = (i: number, step: RuleStep, id: string) => {
     const option = options.find((o) => o.id === id);
@@ -292,12 +314,13 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
             value=""
             first={`${t("rules.work.add")}…`}
             unknown=""
-            options={options}
+            options={toAdd}
             onChange={add}
           />
         </div>
       </div>
       {question}
+      {creating && <NewTaskDialog onCreated={(task) => append(runTask(task))} onClose={() => setCreating(false)} />}
     </>
   );
 }

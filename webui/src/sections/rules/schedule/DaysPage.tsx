@@ -1,3 +1,4 @@
+import { useAsked } from "../work/asked";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createDayGroup, deleteDayGroup, putDayGroup } from "../../../core/api/gen/contract";
@@ -40,6 +41,7 @@ export function DaysPage() {
     };
     toast(t("rules.days.added", { name }), { label: t("common.undo"), run: () => void undo() });
   };
+  useAsked("days", () => void add());
   return (
     <>
       <PageHead under={t("rules.schedules")} title={t("rules.days")} sub={t("rules.days.sub")} />

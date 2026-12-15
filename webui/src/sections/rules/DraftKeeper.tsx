@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { nav, useNav } from "../../core/nav/nav";
+import { parsePage } from "../../core/nav/rulesPage";
 import { rulesQuery } from "../../core/rules";
 import { Confirm } from "../../ui/Confirm";
 import { lazyPart } from "../../ui/lazyPart";
@@ -27,6 +28,7 @@ function DraftKeeper() {
   const t = useT();
   const held = useNav((s) => s.heldDraft);
   const id = useView((s) => s.draft?.id);
+  const isNew = useView((s) => parsePage(s.draft?.option).type === "newWork");
   const { name, changes } = useView((s) => s.unapplied);
   const { data: rules } = useQuery({ ...rulesQuery, enabled: !!id });
   // Правило удалили: применять правку некуда
@@ -50,7 +52,7 @@ function DraftKeeper() {
       }}
       onClose={() => nav.setState({ heldDraft: null })}
     >
-      <p>{t("rules.leave.rule", { name, n: changes.length })}</p>
+      <p>{t(isNew ? "work.leave" : "rules.leave.rule", { name, n: changes.length })}</p>
       <ul className="bk-del">
         {changes.slice(0, LISTED).map((c, i) => (
           <ChangeItem key={i} change={c} />

@@ -10,7 +10,7 @@ import type { RuleSeed } from "../../core/nav/newRule";
 import type { Change } from "./changes";
 import type { RuleFilter } from "./model";
 import type { Place } from "../../core/nav/link";
-import { pagePlace, parsePage, type NewStart, type Page } from "../../core/nav/rulesPage";
+import { pagePlace, parsePage, type NewStart, type NewWorkKind, type Page } from "../../core/nav/rulesPage";
 
 export function usePage() {
   const option = useNav((s) => (s.place.app === "rules" ? s.place.option : undefined));
@@ -26,9 +26,11 @@ export function usePage() {
 
 // ── Список слева ──
 type RuleDialog =
-  | { type: "new" | "check" }
+  | { type: "new" | "check" | "newTask" }
   | { type: "mute" | "delete"; ids: readonly string[] }
   | { type: "turnOn"; id: string }
+  /** Задание или сценарий, у которого нет хода */
+  | { type: "deleteUnit"; what: NewWorkKind; uid: string }
   | { type: "state"; ids: readonly string[]; mode: "off" | "watch" | "work" };
 interface View {
   filter: RuleFilter;
@@ -44,9 +46,15 @@ interface View {
     option: string;
     rule?: Rule;
     /** Объект сценария: его правки — часть этой */ unit?: string;
+    /** Имя нового задания: правила у него нет */
+    task?: string;
   } | null;
   /** Сама правка: ждёт и тогда, когда со страницы правила ушли */
   kept: Kept | null;
+  /** Новый сценарий или новое задание: на сервере его ещё нет */
+  newWork: NewWork | null;
+  /** Страница, которую открыли, чтобы сразу создать */
+  asked: AskedPage | null;
   /** Что не применено: для вопроса */
   unapplied: { name: string; changes: readonly Change[] };
   /** Какое по счёту новое правило: у каждого своя страница с нуля */
@@ -71,6 +79,17 @@ interface View {
   ownSchedules: readonly string[];
 }
 export type Look = "list" | "scheme";
+export type AskedPage = "modes" | "days" | "between";
+export interface NewWork {
+  /** Страница, на которой его заполняют */
+  option: string;
+  kind: string;
+  domainId: string;
+  name: string;
+  properties: Readonly<Record<string, unknown>>;
+  /** Ход сценария; у задания его нет */
+  content: RuleContent | null;
+}
 export interface Kept {
   /** Страница правила */
   option: string;
@@ -100,6 +119,8 @@ export const view = createStore<View>(() => ({
   openFires: new Set(),
   draft: null,
   kept: null,
+  newWork: null,
+  asked: null,
   unapplied: { name: "", changes: [] },
   newRun: 0,
   newRule: (readStored(NEW_RULE) as Partial<NewRule> | null) ?? {},
@@ -124,7 +145,7 @@ drafts.subscribe(({ drafts: left }) => {
 export function dropDraft() {
   const unit = view.getState().draft?.unit;
   if (unit !== undefined) dropEdits(unit);
-  view.setState({ draft: null, kept: null, ownSchedules: [] });
+  view.setState({ draft: null, kept: null, newWork: null, ownSchedules: [] });
 }
 /** Действие бросит черновик правила: сначала спросить. */
 export function askDraft(run: () => void) {
@@ -139,7 +160,7 @@ export function askDraft(run: () => void) {
     },
   });
 }
-const isRule = (option: string | undefined) => ["rule", "new"].includes(parsePage(option).type);
+const isRule = (option: string | undefined) => ["rule", "new", "newWork"].includes(parsePage(option).type);
 /** Черновик у консоли один: его теряет только переход к другому правилу. */
 export function losesDraft(to: Place): boolean {
   const { draft } = view.getState();

@@ -206,3 +206,16 @@ export function passes(r: Rule, filter: RuleFilter, fired: boolean, now: number,
       return modeOf(r) === filter;
   }
 }
+
+/** Черновик как правило: его показывают значок, список слева и вкладки. */
+export const draftRule = (content: RuleContent, by: string, at: string): Rule => ({
+  ...content,
+  id: "",
+  version: "",
+  order: 0,
+  mute: null,
+  createdAt: at,
+  changedAt: at,
+  createdBy: by,
+  changedBy: by,
+});

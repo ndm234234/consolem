@@ -21,19 +21,47 @@ import { useObjectLocked } from "./ObjectFields";
 
 const PATH = ["properties", "paramsSchema"];
 
-/** «Что задают при запуске»: поля, которые заполняет тот, кто запускает сценарий. */
+/** «Что задают при запуске» сценария: правка — в черновике объекта. */
 export function LaunchFields({ unit }: { unit: Unit }) {
   const t = useT();
   const errorText = useFieldError();
-  const locked = useObjectLocked(unit);
-  // Строка остаётся собой, когда меняют код поля: новый код → код, с которым её добавили
-  const [ids, setIds] = useState<Readonly<Record<string, string>>>({});
   const value = useDrafts((s) => shown(unit, s.drafts[unit.uid], PATH));
   const error = useDrafts((s) => s.errors[unit.uid])?.find((e) => covers(e, PATH));
+  const saved = valueAt(unit, PATH);
+  return (
+    <LaunchEditor
+      value={value}
+      saved={saved}
+      locked={useObjectLocked(unit)}
+      error={error && errorText(error)}
+      empty={t("work.launch.empty")}
+      hint={t("work.launch.hint")}
+      onChange={(next) => editUnit(unit, PATH, next)}
+    />
+  );
+}
+
+interface EditorProps {
+  /** paramsSchema */
+  value: unknown;
+  /** То же на сервере; у нового объекта — нет */
+  saved?: unknown;
+  locked?: boolean;
+  error?: string | undefined;
+  empty: string;
+  hint: string;
+  /** undefined — полей нет и не было */
+  onChange: (value: unknown) => void;
+}
+/** Поля, которые заполняет тот, кто запускает. */
+export function LaunchEditor({ value, saved, locked = false, error, empty, hint, onChange }: EditorProps) {
+  const t = useT();
+  // Строка остаётся собой, когда меняют код поля: новый код → код, с которым её добавили
+  const [ids, setIds] = useState<Readonly<Record<string, string>>>({});
   const fields = launchFields(value);
-  const kept = new Set(launchFields(valueAt(unit, PATH)).map((f) => f.code));
+  const kept = new Set(launchFields(saved).map((f) => f.code));
   const set = (next: readonly LaunchField[]) =>
-    editUnit(unit, PATH, !next.length && valueAt(unit, PATH) === undefined ? undefined : launchSchema(value, next));
+    onChange(!next.length && saved === undefined ? undefined : launchSchema(value, next));
   const add = () => {
     let n = fields.length + 1;
     const used = new Set([...fields.map((f) => f.code), ...kept, ...Object.values(ids)]);
@@ -45,10 +73,10 @@ export function LaunchFields({ unit }: { unit: Unit }) {
     <fieldset disabled={locked} style={{ display: "contents" }}>
       {error && (
         <div className="nt err" role="alert">
-          {errorText(error)}
+          {error}
         </div>
       )}
-      {!fields.length && <p className="sub">{t("work.launch.empty")}</p>}
+      {!fields.length && <p className="sub">{empty}</p>}
       {fields.map((f, i) => (
         <FieldRow
           key={ids[f.code] ?? f.code}
@@ -69,7 +97,7 @@ export function LaunchFields({ unit }: { unit: Unit }) {
           <Icon name="plus" /> {t("work.launch.add")}
         </Button>
       </div>
-      <p className="sub">{t("work.launch.hint")}</p>
+      <p className="sub">{hint}</p>
     </fieldset>
   );
 }

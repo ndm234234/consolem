@@ -20,6 +20,9 @@ import { fired, useFires } from "./useFires";
 import { useNow } from "../../core/now";
 import { clearMarks, openDialog, usePage, useView, view } from "./view";
 import { useRuleWords } from "./words";
+import { useDeletions } from "../../core/deletion/deletion";
+import { useCreate, useObjectMenu, usePlaceMenu } from "./work/create";
+import { CreateBar } from "./work/CreateBar";
 import { Group } from "./work/Group";
 import { useScenarios } from "./work/objects";
 import { TaskRows, useFoundTasks } from "./work/TaskRows";
@@ -27,10 +30,15 @@ import { TaskRows, useFoundTasks } from "./work/TaskRows";
 const STARTS = ["event", "schedule", "manual", "work"] as const;
 const ICONS = { event: "zap", schedule: "calendar-days", manual: "play", work: "list-tree" } as const;
 
+/** Меню группы: создать правило с тем же запуском. */
+const groupMenu = (start: (typeof STARTS)[number], creates: ReturnType<typeof useCreate>) => {
+  const one = creates?.[start === "work" ? "scenario" : (`rule.${start}` as const)];
+  return one?.can ? [menuItem("new", one.action, one.run, { icon: "plus" })] : [];
+};
+
 /** Список слева: обзор, режимы, расписания и правила. */
 export function RulesAside() {
   const t = useT();
-  const { can } = useSystem();
   const lists = useLists();
   const scenarios = useScenarios();
   // У сценария имя одно: его объекта
@@ -70,14 +78,12 @@ export function RulesAside() {
     ...alone.map(({ uid }) => pageOption({ type: "scenario", id: uid })),
   ];
   useFoundHere(places.length + (fresh ? 1 : 0), places);
-  const create = [
-    ...(can("createRule")
-      ? [menuItem("new", t("rules.new"), () => openDialog({ type: "new" }), { icon: "plus" as const })]
-      : []),
-    menuItem("check", t("rules.checkAll", { n: 0 }), () => openDialog({ type: "check" })),
-  ];
+  const objectMenu = useObjectMenu();
+  const deletions = useDeletions();
+  const placeMenu = usePlaceMenu();
+  const creates = useCreate();
   return (
-    <PlaceMenu items={create}>
+    <PlaceMenu items={placeMenu}>
       <aside id="aside" data-chrome="">
         <Head rules={all} now={now} fires={fires} issues={issues} />
         <div className="tree" id="tree" role="tree" aria-label={t("rail.automation")}>
@@ -96,8 +102,9 @@ export function RulesAside() {
                 icon={ICONS[start]}
                 count={list.length + bare.length + (added ? 1 : 0)}
                 forced={q !== ""}
+                menu={groupMenu(start, creates)}
                 inside={
-                  page.type === "new"
+                  page.type === "new" || page.type === "newWork"
                     ? added !== undefined
                     : list.some((r) => r.id === opened) ||
                       bare.some((u) => page.type === "scenario" && u.uid === page.id)
@@ -118,6 +125,9 @@ export function RulesAside() {
                   <Row
                     key={u.uid}
                     page={{ type: "scenario", id: u.uid }}
+                    name={u.name}
+                    own={objectMenu("scenario", u)}
+                    pending={deletions.some((d) => d.ids.includes(u.uid))}
                     icon={<Icon name="circle-pause" size={18} />}
                     inRules
                     label={<Marked text={u.name} q={q} />}
@@ -147,15 +157,20 @@ interface HeadProps {
 function Head({ rules, now, fires, issues }: HeadProps) {
   const t = useT();
   const { can } = useSystem();
+  const create = useCreate();
   const filter = useView((s) => s.filter);
   const found = useAudit().found.length + (issues.get("")?.length ?? 0);
   return (
     <div className="box">
-      {can("createRule") && (
-        <Button small className="w" style={{ marginBlockStart: 6 }} onClick={() => openDialog({ type: "new" })}>
-          <Icon name="plus" />
-          {t("rules.add")}
-        </Button>
+      {create ? (
+        <CreateBar create={create} />
+      ) : (
+        can("createRule") && (
+          <Button small className="w" style={{ marginBlockStart: 6 }} onClick={() => openDialog({ type: "new" })}>
+            <Icon name="plus" />
+            {t("rules.add")}
+          </Button>
+        )
       )}
       <Button small className="w" style={{ marginBlockStart: 6 }} onClick={() => openDialog({ type: "check" })}>
         {t("rules.checkAll", { n: found })}

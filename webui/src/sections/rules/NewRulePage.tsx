@@ -11,7 +11,7 @@ import { TestDialog } from "./dialogs/TestDialog";
 import { ConfigTab } from "./editor/ConfigTab";
 import { RuleFoot } from "./editor/RuleFoot";
 import { useSave } from "./editor/useSave";
-import { emptyRule } from "./model";
+import { draftRule, emptyRule } from "./model";
 import { PageHead } from "./parts";
 import { Problems } from "./Problems";
 import { useProblems } from "./ruleIssue";
@@ -246,16 +246,3 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
 const TABS = ["cfg", "runs", "pass", "hist"] as const;
 // Копия правила сама не запускается, пока его не включат
 const OFF = { enabled: false, logOnly: false, logOnlySince: null };
-
-/** Черновик как правило: его показывают значок, список слева и вкладки. */
-const draftRule = (content: RuleContent, by: string, at: string): Rule => ({
-  ...content,
-  id: "",
-  version: "",
-  order: 0,
-  mute: null,
-  createdAt: at,
-  changedAt: at,
-  createdBy: by,
-  changedBy: by,
-});

@@ -12,20 +12,26 @@ import { RulePage } from "./RulePage";
 import { DaysPage } from "./schedule/DaysPage";
 import { SchedulePage } from "./schedule/SchedulePage";
 import { pageOption, type Page } from "../../core/nav/rulesPage";
-import { usePage, useView } from "./view";
+import { usePage, useView, view } from "./view";
 import { useScenarios, useTaskUnits } from "./work/objects";
+import { NewWorkPage } from "./work/NewWorkPage";
 import { ScenarioPage } from "./work/ScenarioPage";
 import { TaskPage } from "./work/TaskPage";
 import { TasksPage } from "./work/TasksPage";
 import { useQuery } from "@tanstack/react-query";
 import { unitQuery } from "../../core/units/queries";
 import type { Unit } from "../../core/api/gen/contract.schemas";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 /** Содержимое раздела «Автоматизация». */
 export function RulesMain() {
   const { page } = usePage();
   const run = useView((s) => s.newRun);
+  // Страница, которую просили сразу создать, не открылась: позже она сама создавать не должна
+  useEffect(() => {
+    const { asked } = view.getState();
+    if (asked && asked !== page.type) view.setState({ asked: null });
+  }, [page.type]);
   return (
     <>
       <PageBody key={page.type === "new" ? `${pageOption(page)}#${run}` : pageOption(page)} page={page} />
@@ -71,6 +77,8 @@ function PageBody({ page }: { page: Page }) {
         />
       );
     }
+    case "newWork":
+      return <NewWorkPage what={page.what} from={page.from} gone={gone} />;
     case "schedule": {
       const schedule = schedules.find((s) => s.id === page.id);
       return schedule ? <SchedulePage schedule={schedule} /> : gone;

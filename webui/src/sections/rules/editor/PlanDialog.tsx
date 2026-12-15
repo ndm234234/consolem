@@ -27,11 +27,14 @@ interface Props {
   blocks: readonly string[];
   /** Цели из нескольких доменов: для этого есть сценарий между камерами */
   crosses: boolean;
+  /** Что будет после «Применить», если не то, что у правила */
+  note?: string | undefined;
   onClose: () => void;
   onApply: () => Promise<void>;
 }
 /** План: что изменится и на что смотреть. */
-export function PlanDialog({ was, content, name, changes, words, problems, blocks, crosses, onClose, onApply }: Props) {
+export function PlanDialog(props: Props) {
+  const { was, content, name, changes, words, problems, blocks, crosses, note, onClose, onApply } = props;
   const t = useT();
   const { can } = useSystem();
   const { open } = usePage();
@@ -114,7 +117,7 @@ export function PlanDialog({ was, content, name, changes, words, problems, block
         </label>
       )}
       <p className="sub" style={{ marginBlock: "10px 0" }}>
-        {t(!was ? NEW[mode] : `${isScenario(content) ? "work" : "rules"}.plan.${mode}`)}
+        {note ?? t(!was ? NEW[mode] : `${isScenario(content) ? "work" : "rules"}.plan.${mode}`)}
       </p>
     </Dialog>
   );

@@ -12,7 +12,7 @@ import { Icon } from "../../../ui/Icon";
 import { Sections } from "../../../ui/Sections";
 import { PageHead } from "../parts";
 import { usePage } from "../view";
-import { MainFields, ObjectFoot, useObjectLocked, useObjectSections } from "./ObjectFields";
+import { MainFields, ObjectFoot, ObjectMore, PendingBand, useObjectLocked, useObjectSections } from "./ObjectFields";
 import { useTaskUses } from "./objects";
 import { taskOf } from "./tasks";
 import "./flow.css";
@@ -44,8 +44,10 @@ export function TaskPage({ unit }: { unit: Unit }) {
             {unit.name}
           </span>
         }
+        actions={<ObjectMore what="task" unit={unit} />}
       />
       <div className="sc">
+        <PendingBand uid={unit.uid} />
         <Sections
           page="work.task"
           items={[
