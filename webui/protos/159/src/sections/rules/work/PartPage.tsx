@@ -6,9 +6,9 @@ import { Sections } from "../../../ui/Sections";
 import { toast } from "../../../ui/toasts";
 import { NumberInput, PageHead } from "../parts";
 import { usePage } from "../view";
-import { drafts, OUTCOME_TEXT, OUTCOMES, usedBy, useDraft, useWork, type Part } from "./data";
+import { drafts, isFreshPart, OUTCOME_TEXT, OUTCOMES, usedBy, useDraft, useWork, type Part } from "./data";
 import { WorkFoot } from "./flow";
-import { useNouns } from "./names";
+import { newOf, useNouns } from "./names";
 import { Gone } from "./ScenarioPage";
 
 const PLACES = ["Узел управления", "Постоянный стенд", "Одноразовая ВМ без сети"];
@@ -22,12 +22,37 @@ export function PartPage({ id }: { id: string }) {
   const { whole, part } = useNouns();
   const { open } = usePage();
   const draft = useDraft((s) => s.parts[id]);
+  const fresh = useDraft((d) => isFreshPart(id, d));
   const was = parts.find((p) => p.id === id);
   if (!was) return <Gone />;
   const p = draft ?? was;
   const uses = usedBy(id, scenarios);
   const edit = (more: Partial<Part>) => drafts.setState((d) => ({ parts: { ...d.parts, [id]: { ...p, ...more } } }));
-  const reset = () => drafts.setState((d) => ({ parts: without(d.parts, id) }));
+  const reset = () => {
+    drafts.setState((d) => ({
+      parts: without(d.parts, id),
+      ...(fresh && { createdParts: d.createdParts.filter((x) => x.id !== id) }),
+    }));
+    if (fresh) open({ type: "library" });
+  };
+  const code = p.code?.trim();
+  const taken = fresh && parts.some((x) => x.id !== id && (x.code ?? x.id) === code);
+  const need = [
+    !p.name.trim() && "имя",
+    fresh && !code && "код",
+    taken && "другой код (этот уже занят)",
+    !p.command && "команда пакета",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  // Новое задание берёт команду любого пакета, готовое — только своего
+  const commands = fresh ? parts.filter((x) => x.command && x.id !== id) : parts.filter((x) => x.pack === p.pack);
+  const setCommand = (command: string) => {
+    const from = commands.find((x) => x.command === command);
+    if (!fresh) edit({ command });
+    else if (from) edit({ command, pack: from.pack, version: from.version, sha: from.sha, outcomes: from.outcomes });
+    else edit({ command: "", pack: "", version: "", sha: "", outcomes: [] });
+  };
   const dirty = JSON.stringify(p) !== JSON.stringify(was);
   const why = uses.length ? `Сначала убрать из сценариев: ${uses.map((s) => s.name).join(", ")}` : undefined;
   return (
@@ -44,9 +69,11 @@ export function PartPage({ id }: { id: string }) {
         }
         sub={p.about}
         actions={
-          <Button small danger disabled={uses.length > 0} title={why} onClick={() => toast("Прототип: удаления нет")}>
-            Удалить…
-          </Button>
+          !fresh && (
+            <Button small danger disabled={uses.length > 0} title={why} onClick={() => toast("Прототип: удаления нет")}>
+              Удалить…
+            </Button>
+          )
         }
       />
       <div className="sc">
@@ -56,7 +83,7 @@ export function PartPage({ id }: { id: string }) {
             {
               id: "what",
               title: "Что запускает",
-              sum: p.command,
+              sum: p.command || "команда не выбрана",
               actions: (
                 <Button small onClick={() => toast("Прототип: установки нет")}>
                   Установить пакет…
@@ -66,24 +93,37 @@ export function PartPage({ id }: { id: string }) {
                 <>
                   <div className="g">
                     <Text label="Имя" value={p.name} onChange={(name) => edit({ name })} />
-                    <Text label="Код" value={p.id} />
+                    {fresh ? (
+                      <Text
+                        label="Код"
+                        value={p.code ?? ""}
+                        placeholder="agt.review"
+                        hint="Код потом не изменить"
+                        onChange={(next) => edit({ code: next })}
+                      />
+                    ) : (
+                      <Text label="Код" value={p.code ?? p.id} />
+                    )}
                     <Text label="Описание" value={p.about} onChange={(about) => edit({ about })} />
                     <Pick
                       label="Команда пакета"
                       value={p.command}
-                      options={[...new Set(parts.filter((x) => x.pack === p.pack).map((x) => x.command))]}
-                      onChange={(command) => edit({ command })}
-                      hint={`${p.pack} ${p.version} · sha256 ${p.sha}…`}
+                      options={[...new Set(commands.map((x) => x.command))]}
+                      {...(fresh && { empty: "Выбрать команду" })}
+                      onChange={setCommand}
+                      hint={p.pack && `${p.pack} ${p.version} · sha256 ${p.sha}…`}
                     />
                   </div>
-                  <div className="wk-in">
-                    <span className="sub">Чем может закончиться:</span>
-                    {OUTCOMES.filter((o) => p.outcomes.includes(o)).map((o) => (
-                      <span key={o} className={`wk-badge ${o}`}>
-                        {OUTCOME_TEXT[o]}
-                      </span>
-                    ))}
-                  </div>
+                  {p.outcomes.length > 0 && (
+                    <div className="wk-in">
+                      <span className="sub">Чем может закончиться:</span>
+                      {OUTCOMES.filter((o) => p.outcomes.includes(o)).map((o) => (
+                        <span key={o} className={`wk-badge ${o}`}>
+                          {OUTCOME_TEXT[o]}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </>
               ),
             },
@@ -140,9 +180,11 @@ export function PartPage({ id }: { id: string }) {
           ]}
         />
       </div>
-      {dirty && (
+      {(fresh || dirty) && (
         <WorkFoot
-          what={part.one.toLowerCase()}
+          what={fresh ? newOf(part.one).toLowerCase() : part.one.toLowerCase()}
+          need={need}
+          fresh={fresh}
           onReset={reset}
           onApply={() => {
             drafts.setState((d) => ({ savedParts: { ...d.savedParts, [id]: p }, parts: without(d.parts, id) }));
@@ -195,12 +237,27 @@ function ModelPart({ p, onChange }: { p: Part; onChange: (more: Partial<Part>) =
   );
 }
 
-function Text({ label, value, onChange }: { label: string; value: string; onChange?: (v: string) => void }) {
+interface TextProps {
+  label: string;
+  value: string;
+  placeholder?: string;
+  hint?: string;
+  onChange?: (v: string) => void;
+}
+function Text({ label, value, placeholder, hint, onChange }: TextProps) {
   const id = useId();
   return (
     <div>
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="text" value={value} readOnly={!onChange} onChange={(e) => onChange?.(e.target.value)} />
+      <input
+        id={id}
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        readOnly={!onChange}
+        onChange={(e) => onChange?.(e.target.value)}
+      />
+      {hint && <p className="sub">{hint}</p>}
     </div>
   );
 }

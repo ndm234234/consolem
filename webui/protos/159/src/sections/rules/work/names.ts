@@ -57,3 +57,6 @@ export function plural(n: number, one: string, few: string, many: string): strin
   if (d === 1 && h !== 11) return one;
   return d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
 }
+/** «Новый сценарий», «Новое задание», «Новая работа» */
+export const newOf = (one: string) =>
+  `${/[ая]$/.test(one) ? "Новая" : one.endsWith("е") ? "Новое" : "Новый"} ${one.toLowerCase()}`;

@@ -43,6 +43,8 @@ export interface Scenario {
 }
 export interface Part {
   id: string;
+  /** Код, который задали новому заданию; у остальных код — id */
+  code?: string;
   name: string;
   about: string;
   pack: string;
@@ -372,14 +374,22 @@ interface Drafts {
   saved: Readonly<Record<string, Scenario>>;
   parts: Readonly<Record<string, Part>>;
   savedParts: Readonly<Record<string, Part>>;
+  createdParts: readonly Part[];
 }
 /** Правки живут до перезагрузки: сервера у прототипа нет */
-export const drafts = createStore<Drafts>(() => ({ created: [], scenarios: {}, saved: {}, parts: {}, savedParts: {} }));
+export const drafts = createStore<Drafts>(() => ({
+  created: [],
+  scenarios: {},
+  saved: {},
+  parts: {},
+  savedParts: {},
+  createdParts: [],
+}));
 export function useWork() {
   const state = useProto((s) => s.data);
-  const { created, saved, savedParts } = useStore(drafts);
+  const { created, saved, savedParts, createdParts } = useStore(drafts);
   const scenarios = [...scenariosOf(state), ...created].map((s) => saved[s.id] ?? s);
-  const parts = partsOf(state).map((p) => savedParts[p.id] ?? p);
+  const parts = [...partsOf(state), ...createdParts].map((p) => savedParts[p.id] ?? p);
   const runs = state === "empty" ? [] : RUNS;
   return { scenarios, parts, runs, partName: (id: string) => parts.find((p) => p.id === id)?.name ?? id };
 }
@@ -404,6 +414,17 @@ export function createScenario(name: string): string {
     items: [],
   };
   drafts.setState({ created: [...d.created, blank] });
+  return id;
+}
+export const isFreshPart = (id: string, d: Drafts) => d.createdParts.some((p) => p.id === id) && !d.savedParts[id];
+/** Новое задание: команду выбирают на его странице. Если одно уже начато, открывает его. */
+export function createPart(name: string): string {
+  const d = drafts.getState();
+  const begun = d.createdParts.find((p) => isFreshPart(p.id, d));
+  if (begun) return begun.id;
+  const id = `new-part-${d.createdParts.length + 1}`;
+  const blank = part(id, name, "", "", { code: "", pack: "", version: "", sha: "", outcomes: [] });
+  drafts.setState({ createdParts: [...d.createdParts, blank] });
   return id;
 }
 export const useDraft = <T>(get: (s: Drafts) => T) => useStore(drafts, get);

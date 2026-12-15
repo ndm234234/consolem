@@ -1,11 +1,13 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { pageOption, type Page } from "../../../core/nav/rulesPage";
 import { Chevron } from "../../../ui/Chevron";
+import { ContextMenu } from "../../../ui/ContextMenu";
 import { Icon } from "../../../ui/Icon";
 import { Marked } from "../../../ui/Marked";
 import { matches } from "../../../ui/pages";
 import { usePage } from "../view";
-import { isFresh, nowOf, usedBy, useDraft, useWork } from "./data";
+import { isFresh, isFreshPart, nowOf, usedBy, useDraft, useWork } from "./data";
+import { useCreate, useRowMenu } from "./create";
 import { useNouns } from "./names";
 import { Group } from "./Group";
 import "./work.css";
@@ -53,44 +55,51 @@ interface RowProps {
 function Row({ page, icon, label, title, count, level = 0, mark, open, onToggle }: RowProps) {
   const at = usePage();
   const current = pageOption(at.page) === pageOption(page);
+  const menu = useRowMenu(page, level > 0);
   return (
-    <div
-      className={current ? "n on" : "n"}
-      style={{ "--l": level } as CSSProperties}
-      role="treeitem"
-      title={title}
-      aria-selected={current}
-      {...(onToggle && { "aria-expanded": open })}
-      tabIndex={0}
-      onClick={() => at.open(page)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") at.open(page);
-        if (onToggle && e.key === (open ? "ArrowLeft" : "ArrowRight")) onToggle();
-      }}
-    >
-      <span
-        className="tw"
-        onClick={(e) => {
-          if (!onToggle) return;
-          e.stopPropagation();
-          onToggle();
-        }}
-      >
-        {onToggle && <Chevron open={open ?? false} />}
-      </span>
-      <span className="ici">{icon}</span>
-      <span className="nm">{label}</span>
-      {mark}
-      <span className="n-meta">
-        <span className="n-cnt">{count === 0 ? null : count}</span>
-        <span className="n-tail" />
-        <span className="n-fav" />
-        <span className="n-menu" />
-      </span>
-    </div>
+    <ContextMenu
+      items={menu}
+      area={
+        <div
+          className={current ? "n on" : "n"}
+          style={{ "--l": level } as CSSProperties}
+          role="treeitem"
+          title={title}
+          aria-selected={current}
+          {...(onToggle && { "aria-expanded": open })}
+          tabIndex={0}
+          onClick={() => at.open(page)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") at.open(page);
+            if (onToggle && e.key === (open ? "ArrowLeft" : "ArrowRight")) onToggle();
+          }}
+        >
+          <span
+            className="tw"
+            onClick={(e) => {
+              if (!onToggle) return;
+              e.stopPropagation();
+              onToggle();
+            }}
+          >
+            {onToggle && <Chevron open={open ?? false} />}
+          </span>
+          <span className="ici">{icon}</span>
+          <span className="nm">{label}</span>
+          {mark}
+          <span className="n-meta">
+            <span className="n-cnt">{count === 0 ? null : count}</span>
+            <span className="n-tail" />
+            <span className="n-fav" />
+            <span className="n-menu" />
+          </span>
+        </div>
+      }
+    />
   );
 }
 function PartRows({ found, q, level = 0 }: { found: Found; q: string; level?: number }) {
+  const all = useDraft((d) => d);
   return found.parts.map((p) => {
     const uses = usedBy(p.id, found.all.scenarios);
     return (
@@ -102,6 +111,7 @@ function PartRows({ found, q, level = 0 }: { found: Found; q: string; level?: nu
         label={<Marked text={p.name} q={q} />}
         title={`${p.name}\n${p.id}\n${uses.length ? `Используют: ${uses.map((s) => s.name).join(", ")}` : "Не используется"}`}
         count={uses.length}
+        mark={isFreshPart(p.id, all) && <span className="sub wk-new">не создано</span>}
       />
     );
   });
@@ -128,6 +138,7 @@ export function LibraryRows({ found, q }: { found: Found; q: string }) {
 export function WorkGroups({ found, q }: { found: Found; q: string }) {
   const { whole } = useNouns();
   const { page } = usePage();
+  const create = useCreate().scenario;
   const all = useDraft((d) => d);
   return (
     <>
@@ -139,6 +150,7 @@ export function WorkGroups({ found, q }: { found: Found; q: string }) {
           count={found.scenarios.length}
           forced={q !== ""}
           inside={page.type === "scenario"}
+          create={create}
         >
           {found.scenarios.map((s) => {
             const runs = found.all.runs.filter((r) => r.scenario === s.id);

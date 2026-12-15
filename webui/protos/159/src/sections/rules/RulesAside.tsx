@@ -3,7 +3,6 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import type { Rule, RuleFire } from "../../core/api/gen/contract.schemas";
 import { useTreeFilter } from "../../tree/filter";
 import { useFoundHere } from "../../tree/foundCount";
-import { menuItem } from "../../tree/menuItems";
 import { Button } from "../../ui/Button";
 import { PlaceMenu } from "../../ui/ContextMenu";
 import { matches } from "../../ui/pages";
@@ -18,6 +17,7 @@ import { fired, useFires } from "./useFires";
 import { useNow } from "../../core/now";
 import { clearMarks, openDialog, usePage, useView, view } from "./view";
 import { useRuleWords } from "./words";
+import { useCreate, usePlaceMenu } from "./work/create";
 import { CreateBar } from "./work/CreateBar";
 import { Group } from "./work/Group";
 import { LibraryRows, useWorkFound, WorkGroups } from "./work/WorkGroups";
@@ -28,7 +28,6 @@ const ICONS = { event: "zap", schedule: "calendar-days", manual: "play" } as con
 /** Список слева: обзор, режимы, расписания и правила. */
 export function RulesAside() {
   const t = useT();
-  const { can } = useSystem();
   const { rules } = useLists();
   const filter = useView((s) => s.filter);
   const q = useTreeFilter((s) => s.q);
@@ -53,14 +52,10 @@ export function RulesAside() {
   const work = useWorkFound(q);
   const places = [...special.places, ...work.places, ...shown.map(({ id }) => pageOption({ type: "rule", id }))];
   useFoundHere(places.length + (fresh ? 1 : 0), places);
-  const create = [
-    ...(can("createRule")
-      ? [menuItem("new", t("rules.new"), () => openDialog({ type: "new" }), { icon: "plus" as const })]
-      : []),
-    menuItem("check", t("rules.checkAll", { n: 0 }), () => openDialog({ type: "check" })),
-  ];
+  const create = useCreate();
+  const placeMenu = usePlaceMenu();
   return (
-    <PlaceMenu items={create}>
+    <PlaceMenu items={placeMenu}>
       <aside id="aside" data-chrome="">
         <Head rules={all} now={now} fires={fires} issues={issues} />
         <div className="tree" id="tree" role="tree" aria-label={t("rail.automation")}>
@@ -79,6 +74,7 @@ export function RulesAside() {
                 icon={ICONS[start]}
                 count={list.length + (added ? 1 : 0)}
                 forced={q !== ""}
+                create={create[`rule.${start}`]}
                 inside={page.type === "new" ? added !== undefined : list.some((r) => r.id === opened)}
               >
                 {list.map((r) => (

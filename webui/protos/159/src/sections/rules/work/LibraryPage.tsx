@@ -8,6 +8,7 @@ import { toast } from "../../../ui/toasts";
 import { usePages } from "../../../ui/usePages";
 import { Card, PageHead } from "../parts";
 import { usePage } from "../view";
+import { useCreate } from "./create";
 import { usedBy, useWork } from "./data";
 import { useNouns } from "./names";
 
@@ -16,6 +17,7 @@ export function LibraryPage() {
   const { parts, scenarios } = useWork();
   const { whole, part } = useNouns();
   const { open } = usePage();
+  const create = useCreate().part;
   const [q, setQ] = useState("");
   const found = parts.filter((p) => matches(q, p.name, p.id, p.pack));
   const pages = usePages(found, "work:library");
@@ -29,7 +31,7 @@ export function LibraryPage() {
             <Button small onClick={() => toast("Прототип: установки нет")}>
               Установить пакет…
             </Button>
-            <Button small onClick={() => toast("Прототип: создания нет")}>
+            <Button small onClick={create.run}>
               <Icon name="plus" /> {part.one}
             </Button>
           </>
