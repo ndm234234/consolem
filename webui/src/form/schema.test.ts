@@ -7,6 +7,8 @@ test("виджет: объявленный, иначе по типу; незна
   expect(widgetOf({ type: ["string", "null"], "x-ui-widget": "schedule" })).toBe("schedule");
   expect(isReadOnly({ type: "string", "x-ui-widget": "file" })).toBe(false);
   expect(widgetOf({ type: "string", writeOnly: true })).toBe("password");
+  expect(widgetOf({ type: "string", format: "file" })).toBe("upload");
+  expect(widgetOf({ type: "string", format: "server-file" })).toBe("text");
   expect(widgetOf({ type: "array", items: { "x-ref": { implements: ["a/1"] } } })).toBe("refs");
   expect(widgetOf({ type: "object", properties: { a: { type: "string" } } })).toBe("group");
   expect(isReadOnly({ type: "string", "x-ui-widget": "из-будущего" })).toBe(true);

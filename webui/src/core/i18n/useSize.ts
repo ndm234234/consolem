@@ -1,5 +1,5 @@
 import { useIntl } from "react-intl";
-import { useT } from "../core/i18n/I18n";
+import { useT } from "./I18n";
 
 const MB = 1024 * 1024;
 

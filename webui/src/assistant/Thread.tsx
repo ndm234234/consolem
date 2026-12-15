@@ -11,7 +11,7 @@ import { useRuleParts } from "./ruleParts";
 import { RulesEntry } from "./RulesEntry";
 import { ServiceNote } from "./ServiceNote";
 import { useAssist } from "./store";
-import { useSize } from "./useSize";
+import { useSize } from "../core/i18n/useSize";
 import { useTurn } from "./useTurn";
 
 const NEAR_END = 40;

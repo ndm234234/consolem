@@ -9,6 +9,7 @@ import { useFieldText } from "./useFieldText";
 import { unitLabel, useValueText } from "./useValueText";
 import { JsonInput } from "./JsonInput";
 import { Notes } from "./FieldNotes";
+import { UploadField } from "./UploadField";
 
 export interface FieldProps {
   name: string;
@@ -173,6 +174,8 @@ export function Field(props: FieldProps) {
     }
     case "schedule":
       return box(<ScheduleField id={id} bad={bad} value={string} onChange={onChange} />);
+    case "upload":
+      return box(<UploadField id={id} bad={bad} value={string} onChange={onChange} />, true);
     case "textarea":
       return box(
         <textarea

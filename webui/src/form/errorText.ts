@@ -32,6 +32,8 @@ export function useFieldError() {
           return t("field.required");
         case "enum":
           return t("field.enum");
+        case "format":
+          return params["format"] === "file" ? t("tpl.fileExpired") : problemText(error);
         case "type":
           return t("field.type");
         default:

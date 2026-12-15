@@ -23,6 +23,7 @@ import { Dialog } from "../ui/Dialog";
 import { toast } from "../ui/toasts";
 import { ParamsForm } from "./ParamsForm";
 import { asFields, defaults, entries } from "./schema";
+import { useUploading } from "./upload";
 import { useFieldText } from "./useFieldText";
 import { useValueText } from "./useValueText";
 
@@ -143,7 +144,8 @@ export function CommandDialog({ unit, action, run, start: filled, onClose, child
   const [errors, setErrors] = useState<readonly ProblemError[]>([]);
   const [count, setCount] = useState("");
   const [busy, setBusy] = useState(false);
-  const locked = action.confirm?.typeCount === true && count !== "1";
+  const uploading = useUploading();
+  const locked = uploading || (action.confirm?.typeCount === true && count !== "1");
   const name = text(action.label) || action.id;
   const start = async () => {
     setBusy(true);

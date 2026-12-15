@@ -8,7 +8,7 @@ import { FootActions } from "./FootActions";
 import { useMode } from "./service";
 import { editChat, keepChats } from "./store";
 import { useMic } from "./useMic";
-import { useSize } from "./useSize";
+import { useSize } from "../core/i18n/useSize";
 import { useTurn } from "./useTurn";
 
 interface Props {

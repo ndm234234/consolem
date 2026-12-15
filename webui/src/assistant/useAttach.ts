@@ -4,7 +4,7 @@ import { toast } from "../ui/toasts";
 import type { Chat } from "./chat";
 import { useMode } from "./service";
 import { editChat } from "./store";
-import { useSize } from "./useSize";
+import { useSize } from "../core/i18n/useSize";
 
 /** Приложить файлы к реплике. null — система файлов не берёт; у службы демо-страницы загрузки нет. */
 export function useAttach(chat: Chat | null): ((files: readonly File[]) => void) | null {
