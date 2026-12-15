@@ -671,6 +671,7 @@
       profileState = {};
       schedSeen.clear();
       scanning = new Map();
+      rankNo = new Map();
       db.archiveWatches = db.archiveWatches || [];
       db.archiveScans = db.archiveScans || [];
       // Проходки (0.83.0): сработки и отметки — по id проходки
@@ -3207,8 +3208,13 @@
       if (k === undefined) partKeys.set(id, (k = `${String(partOf(id)).padStart(4, "0")}:${id}`));
       return k;
     };
-    // Новые первыми, место не зависит от того, что появится потом: номер записи с конца списка
-    const backRank = (list, rec) => String(9999999 - (list.length - 1 - list.indexOf(rec))).padStart(8, "0");
+    // Новые первыми. Новая запись стоит в начале списка (unshift). Номер у записи постоянный: ни вставка, ни удаление других
+    // записей ключ страницы не меняют. Номера раздаются от старых к новым, когда встретилась запись без номера
+    let rankNo = new Map();
+    const backRank = (list, rec) => {
+      if (!rankNo.has(rec.id)) for (let i = list.length - 1; i >= 0; i--) if (!rankNo.has(list[i].id)) rankNo.set(list[i].id, rankNo.size);
+      return String(9999999 - rankNo.get(rec.id)).padStart(8, "0");
+    };
     const backTime = (at) => String(9e15 - Date.parse(at)).padStart(17, "0");
     // Поиск по складу проверяет сотни тысяч полей подряд: «ё» заменяется, только если она есть, а запрос нормализуется один раз
     const normText = (v) => { const t = String(v).toLowerCase(); return t.includes("ё") ? t.replace(/ё/g, "е") : t; };
@@ -6592,7 +6598,7 @@
           if (x.maxEvents !== undefined) ps.maxEvents = x.maxEvents;
           x.passId = ps.id;
           db.archiveScans.push(x);
-          db.archivePasses.push(ps);
+          db.archivePasses.unshift(ps);
           db.passHits[ps.id] = [];
           scanning.set(x.id, now() + SCAN_MS);
           send("entity.created", { kind: "archiveScan", entityId: x.id, version: x.version });
@@ -6656,7 +6662,7 @@
           };
           if (body.name !== undefined) ps.name = body.name;
           if (base.detectorUid) ps.detectorUid = base.detectorUid;
-          db.archivePasses.push(ps);
+          db.archivePasses.unshift(ps);
           db.passVerdicts[ps.id] = {};
           db.passMisses[ps.id] = [];
           if (from) {

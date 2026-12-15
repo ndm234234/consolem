@@ -607,6 +607,17 @@
     assert.status(await env.call("DELETE", `/access/keys/${mine.id}`), 204, undefined, "свой ключ отзывает");
   }, { needs: KEY_OPS.concat(["testActAs"]) });
 
+  test("Ключи доступа: удалили ключ между страницами — строки не теряются и не повторяются", async () => {
+    const u = keyUser(), env = await makeEnv();
+    for (const k of await keysOf(env, u.id)) await env.ok("DELETE", `/access/keys/${k.id}`);
+    for (let i = 1; i <= 4; i++) await env.ok("POST", `/access/users/${u.id}/keys`, { name: `Страница ${i}` });
+    const all = (await keysOf(env, u.id)).map((k) => k.id);
+    const page = async (cursor) => env.ok("GET", `/access/keys?userId=${u.id}&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    const first = await page();
+    await env.ok("DELETE", `/access/keys/${all[3]}`);
+    assert.eq([first, await page(first.nextCursor)].map((r) => r.items.map((k) => k.id)), [all.slice(0, 2), [all[2]]], "вторая страница — с третьего ключа");
+  }, { needs: KEY_OPS });
+
   test("Ключи доступа: предел maxPerUser — 422 LIMIT_EXCEEDED; срок прошёл — expired, ключ в списке; пользователь отключён — userDisabled", async () => {
     const u = keyUser();
     const env = await makeEnv();

@@ -808,6 +808,29 @@
     assert.eq((await env.ok("GET", `/archive-passes/${hp.id}`)).counts.no, 1, "разметка осталась с отметками");
   }, { needs: ["createArchiveScan", "createArchivePass", "putArchivePassVerdict", "createArchivePassFrameLinks", "deleteArchivePass"] });
 
+  test("Проходки: новые первыми; между страницами создали новую и удалили старую — строки не теряются и не повторяются", async () => {
+    const env = await makeEnv();
+    const c = scanCam(), uid = "det-order";
+    const scan = async () => {
+      const x = await env.ok("POST", "/archive-scans", { ...scanSpan(c), detectorUid: uid });
+      await scanDone(env, x.id);
+      return x.passId;
+    };
+    const made = [];
+    for (let i = 0; i < 5; i++) made.unshift(await scan());
+    const page = (cursor) => env.ok("GET", `/archive-passes?detectorUid=${uid}&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    const ids = (r) => r.items.map((p) => p.id);
+    assert.eq(ids(await env.ok("GET", `/archive-passes?detectorUid=${uid}`)), made, "новые первыми");
+    const first = await page();
+    assert.eq(ids(first), made.slice(0, 2), "первая страница — две новые");
+    const late = await scan();
+    assert.eq(ids(await page(first.nextCursor)), made.slice(2, 4), "новая проходка страницу не сдвинула");
+    assert.status(await env.call("DELETE", `/archive-passes/${made[4]}`), 204);
+    assert.eq(ids(await page(first.nextCursor)), made.slice(2, 4), "удаление старой страницу не сдвинуло");
+    const human = await env.ok("POST", "/archive-passes", { basedOn: made[3] });
+    assert.eq(ids(await env.ok("GET", `/archive-passes?detectorUid=${uid}`)), [human.id, late, ...made.slice(0, 4)], "разметка человека — тоже первой");
+  }, { needs: ["createArchiveScan", "createArchivePass", "listArchivePasses", "deleteArchivePass"] });
+
   test("Проходки: снятие — автор или администратор камеры, идущий скан — 409 BUSY", async () => {
     const env = await makeEnv();
     const x = await env.ok("POST", "/archive-scans", scanSpan(scanCam()));
