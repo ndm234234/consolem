@@ -36,6 +36,14 @@ type RuleDialog =
   /** Пакет одной версии */
   | { type: "deletePack"; uid: string }
   | { type: "state"; ids: readonly string[]; mode: "off" | "watch" | "work" };
+/** Правило этого черновика, которое уже есть на сервере или могло там появиться */
+export interface LeftRule {
+  content: RuleContent;
+  /** Правила до запроса. null — не знаем: чужое правило за своё не примем */
+  known: ReadonlySet<string> | null;
+  /** Правило точно создано, но осталось без объекта */
+  id?: string;
+}
 interface View {
   filter: RuleFilter;
   marked: ReadonlySet<string>;
@@ -57,6 +65,8 @@ interface View {
   kept: Kept | null;
   /** Новый сценарий или новое задание: на сервере его ещё нет */
   newWork: NewWork | null;
+  /** Правило черновика, создание которого оборвалось */
+  left: LeftRule | null;
   /** Страница, которую открыли, чтобы сразу создать */
   asked: AskedPage | null;
   /** Что не применено: для вопроса */
@@ -93,6 +103,8 @@ export interface NewWork {
   properties: Readonly<Record<string, unknown>>;
   /** Ход сценария; у задания его нет */
   content: RuleContent | null;
+  /** Секретные поля, которые заданы у копируемого: значений сервер не отдаёт */
+  secrets: readonly string[];
 }
 export interface Kept {
   /** Страница правила */
@@ -124,6 +136,7 @@ export const view = createStore<View>(() => ({
   draft: null,
   kept: null,
   newWork: null,
+  left: null,
   asked: null,
   unapplied: { name: "", changes: [] },
   newRun: 0,
@@ -149,7 +162,7 @@ drafts.subscribe(({ drafts: left }) => {
 export function dropDraft() {
   const unit = view.getState().draft?.unit;
   if (unit !== undefined) dropEdits(unit);
-  view.setState({ draft: null, kept: null, newWork: null, ownSchedules: [] });
+  view.setState({ draft: null, kept: null, newWork: null, left: null, ownSchedules: [] });
 }
 /** Действие бросит черновик правила: сначала спросить. */
 export function askDraft(run: () => void) {

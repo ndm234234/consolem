@@ -8,7 +8,7 @@ import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
 import { asFields } from "../../../form/schema";
 import { takesRecords } from "../../../form/storage/archive";
 import { actionFields, eventOf, systemKey } from "../catalog";
-import { isUnitStep, without } from "../model";
+import { isScenario, isUnitStep, without } from "../model";
 import { useLists, useReference } from "../queries";
 import { dropHidden, NUMBERS, relayState, STEPS, withRelayState, type RelayState, type StepField } from "../stepTable";
 import { stepKey, type Action } from "../stepWords";
@@ -81,7 +81,13 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
       return <RoleSelect label={name} value={str(value) || null} empty={t("rules.pick")} onChange={set} />;
     case "rule":
       return choice(
-        [["", t("rules.pick")], ...rules.filter((r) => r.id !== selfId).map((r): Option => [r.id, r.name])],
+        [
+          ["", t("rules.pick")],
+          // Сценарий запускает только задача. Уже выбранный виден: о нём скажет проверка
+          ...rules
+            .filter((r) => r.id !== selfId && (!isScenario(r) || r.id === value))
+            .map((r): Option => [r.id, r.name]),
+        ],
         false,
       );
     case "archive":

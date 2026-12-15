@@ -174,3 +174,11 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+.wk-lines {
+  width: 100%;
+  max-width: 420px;
+  padding: 6px 8px;
+  font-size: inherit;
+  line-height: 20px;
+  resize: vertical;
+}

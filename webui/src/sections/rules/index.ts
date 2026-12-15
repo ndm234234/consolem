@@ -1,6 +1,6 @@
 import type { SectionScreen } from "../../core/kinds/section";
 import { pagePlace } from "../../core/nav/rulesPage";
-import { rulesQuery } from "../../core/rules";
+import { readNamedRules } from "../../core/rules";
 import { lazyPart } from "../../ui/lazyPart";
 import { lastPlace } from "./view";
 
@@ -10,8 +10,8 @@ export const rulesSection: SectionScreen = {
   filters: true,
   Background: lazyPart(async () => (await import("./DraftKeeper")).RulesBackground),
   home: lastPlace,
-  finds: (_, t, client) =>
-    (client.getQueryData(rulesQuery.queryKey) ?? []).map(({ id, name, enabled, logOnly }) => ({
+  finds: (system, t, client) =>
+    readNamedRules(client, system).map(({ id, name, enabled, logOnly }) => ({
       mark: t("search.mark.rule"),
       title: name,
       sub: t(!enabled ? "search.rule.off" : logOnly ? "search.rule.watch" : "search.rule.work"),

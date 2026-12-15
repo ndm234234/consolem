@@ -84,10 +84,15 @@ export function launchSchema(was: unknown, fields: Fields): FieldSchema {
 export const CODE = /^[A-Za-z_]\w*$/;
 
 type T = ReturnType<typeof useT>;
+/** Запятая внутри значения: без кавычек одно выглядит как два */
+const whole = (option: string) => (option.includes(",") ? `«${option}»` : option);
 /** Поле словами: «список: малая, большая; обязательное». */
 export function launchText(f: LaunchField, t: T): string {
   const type = f.type ? t(`work.launch.type.${f.type}`) : t("work.launch.type.other");
-  return [f.options.length ? `${type}: ${f.options.join(", ")}` : type, f.required && t("work.launch.requiredShort")]
+  return [
+    f.options.length ? `${type}: ${f.options.map(whole).join(", ")}` : type,
+    f.required && t("work.launch.requiredShort"),
+  ]
     .filter(Boolean)
     .join("; ");
 }

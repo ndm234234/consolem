@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Rule, Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
@@ -7,7 +6,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { askNewRule } from "../../core/nav/newRule";
 import { pagePlace } from "../../core/nav/rulesPage";
-import { rulesQuery } from "../../core/rules";
+import { useNamedRules } from "../../core/rules";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Icon } from "../../ui/Icon";
@@ -36,7 +35,7 @@ export function RulesCard({ unit }: { unit: Unit }) {
   const { can, kinds, apps } = system;
   const go = useNav((s) => s.go);
   const [adding, setAdding] = useState(false);
-  const { data } = useQuery({ ...rulesQuery, enabled: can("listRules") });
+  const { data } = useNamedRules();
   const places = usePlaces(unit);
   const kind = kinds.get(unit.kind);
   const list = (kind ? (data ?? []) : [])

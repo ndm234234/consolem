@@ -237,5 +237,6 @@ function systemProblem(s: SystemStep, self: string | null, { t, notifiers, rules
   if (s.ruleId === self) return t("rules.issue.chain.self");
   const run = rules.find((r) => r.id === s.ruleId);
   if (!run) return t("rules.bad.runGone");
+  if (isScenario(run)) return t("rules.issue.chain.work");
   return run.allowChain ? "" : t("rules.bad.chain", { name: run.name });
 }

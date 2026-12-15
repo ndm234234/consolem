@@ -122,7 +122,7 @@ export function TaskPage({ unit }: { unit: Unit }) {
 function Timeout({ unit }: { unit: Unit }) {
   const t = useT();
   const errorText = useFieldError();
-  const locked = useObjectLocked(unit);
+  const locked = useObjectLocked(unit, "timeoutSec");
   const value = useDrafts((s) => shown(unit, s.drafts[unit.uid], TIMEOUT));
   const error = useDrafts((s) => s.errors[unit.uid])?.find((e) => covers(e, TIMEOUT));
   return (

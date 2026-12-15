@@ -3,6 +3,7 @@ import { useIsPending, usePending } from "../../../core/deletion/deletion";
 import { useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
+import { isWritable } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { NewWorkKind } from "../../../core/nav/rulesPage";
 import { useObjectFoot } from "../../../core/objectFoot";
@@ -15,11 +16,11 @@ import { Menu } from "../../../ui/Menu";
 import type { Section } from "../../../ui/Sections";
 import { useObjectMenu } from "./create";
 
-/** Править объект нельзя: система этого не умеет или объект удаляется. */
-export function useObjectLocked(unit: Unit): boolean {
+/** Править нельзя: система этого не умеет, объект удаляется или сервер закрыл само поле (Unit.writable). */
+export function useObjectLocked(unit: Unit, field?: string): boolean {
   const { kinds, can } = useSystem();
   const pending = useIsPending(unit.uid);
-  return pending || !kinds.has(unit.kind) || !can("patchUnit");
+  return pending || !kinds.has(unit.kind) || !can("patchUnit") || (field !== undefined && !isWritable(unit, field));
 }
 
 interface Props {

@@ -9,7 +9,7 @@ import {
 } from "../../core/api/gen/contract";
 import type { RoleRow } from "../../core/api/gen/contract.schemas";
 import { useProblemText } from "../../core/i18n/useProblemText";
-import { rulesQuery } from "../../core/rules";
+import { useNamedRules } from "../../core/rules";
 import { schedulesQuery } from "../../core/schedules";
 import { referenceQuery } from "../../core/kinds/queries";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -46,7 +46,7 @@ export const SCHEDULE_KEYS = ["schedules", "modes", "modeCurrent", "rules"];
 /** Списки раздела; чего система не умеет — пусто. */
 export function useLists() {
   const { can } = useSystem();
-  const rules = useQuery({ ...rulesQuery, enabled: can("listRules") });
+  const rules = useNamedRules();
   const schedules = useQuery({ ...schedulesQuery, enabled: can("listSchedules") });
   const groups = useQuery({ ...dayGroupsQuery, enabled: can("listDayGroups") });
   const modes = useQuery({ ...modesQuery, enabled: can("getModes") });

@@ -17,6 +17,7 @@ import { useManyMenu } from "./useManyMenu";
 import { useIdleNote, useTill } from "./idle";
 import { useRuleActions } from "./useRuleActions";
 import { creatable } from "./work/create";
+import { useDeletable } from "./work/objects";
 import { launchKind, launchWhy } from "./work/useRuns";
 import { openDialog, toggleMark, usePage, useView } from "./view";
 
@@ -52,6 +53,7 @@ export function useRuleMenu(
   const { setMode, unmute } = useRuleActions();
   const { open } = usePage();
   const drafted = useView((s) => s.draft?.id === rule.id);
+  const deletable = useDeletable(rule.start === "work");
   const mode = modeOf(rule);
   const { start } = rule;
   const to = (m: RuleMode, label: string): MenuEntry => ({
@@ -96,7 +98,7 @@ export function useRuleMenu(
           },
         ]
       : []),
-    ...(can("deleteObjects")
+    ...(can("deleteObjects") && deletable(rule)
       ? [
           { id: "gap", gap: true as const },
           {

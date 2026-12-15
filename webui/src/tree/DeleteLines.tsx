@@ -5,7 +5,7 @@ import { useText } from "../core/i18n/useText";
 import { isOf } from "../core/kinds/abilities";
 import { hasProfile } from "../core/kinds/system";
 import { useSystem } from "../core/kinds/SystemProvider";
-import { rulesQuery } from "../core/rules";
+import { rulesQuery, useNamedRules } from "../core/rules";
 import { findUnits, unitsQuery } from "../core/units/lists";
 import { isDetRule } from "../form/detectors/detRule";
 
@@ -92,7 +92,7 @@ export function DeleteLines({ units, lost, skipped }: Props) {
   const { all, withKids } = useGoneDetectors(units);
   const detRules = useGoneDetRules(units);
   const dropped = new Set([...detRules.own, ...detRules.cascade].map((r) => r.id));
-  const { data: rules = [] } = useQuery({ ...rulesQuery, enabled: system.can("listRules") });
+  const { data: rules = [] } = useNamedRules();
   // Письмо без notifier уходит через первый оповещатель: правило ломается, только когда уходят все (контракт, RuleAction.notifier)
   const mailing = units.some((u) => u.kind === NOTIFIER);
   const { data: notifiers = [] } = useQuery({ ...unitsQuery({ kind: NOTIFIER }), enabled: mailing });

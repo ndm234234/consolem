@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createAction } from "../../../core/api/action";
-import { createRule, createUnits, deleteObjects, validateUnits } from "../../../core/api/gen/contract";
+import { createUnits, deleteObjects, validateUnits } from "../../../core/api/gen/contract";
 import type {
   ObjectsDeleteRequest,
   ObjectsDeleteResult,
@@ -17,11 +17,12 @@ import { pointerPath, type Path } from "../../../core/draft/draft";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { flowOf, rulesQuery } from "../../../core/rules";
 import { allUnits } from "../../../core/units/lists";
 import { useFieldError } from "../../../form/errorText";
 import { toast } from "../../../ui/toasts";
+import { createRuleOnce, leftRule } from "../createRuleOnce";
 import { useSave } from "../editor/useSave";
-import { flowOf } from "./objects";
 
 const create = createAction<UnitsCreateRequest, UnitsCreateResult>((body) => createUnits(body));
 const remove = createAction<ObjectsDeleteRequest, ObjectsDeleteResult>((body) => deleteObjects(body));
@@ -92,7 +93,7 @@ export function useCreateWork(label: (path: Path) => string) {
         return null;
       }
     }
-    const rule = content && (await save(() => createRule(content)));
+    const rule = content && (await save(() => createRuleOnce(content, client.getQueryData(rulesQuery.queryKey))));
     if (content && !rule) return null;
     const made = await makeUnit(rule ? { ...item, properties: { ...item.properties, scenarioId: rule.id } } : item);
     if ("unit" in made) return { id: rule?.id ?? made.unit.uid };
@@ -102,6 +103,8 @@ export function useCreateWork(label: (path: Path) => string) {
     const clean = !rule || (await dropRule(rule));
     // Правило не удалилось, потому что объект всё же есть
     if (!clean && (await find())) return { id: rule.id };
+    // Ход остался без объекта: повтор возьмёт его же
+    if (!clean) leftRule.set({ content, known: null, id: rule.id });
     toast(clean ? made.why : t("work.createdHalf", { name: rule.name, why: made.why }));
     return null;
   };

@@ -56,7 +56,7 @@ test("сценарий: поля объекта и ход сохраняет о�
   await expect(dialog).toContainText("Поле запуска «Размер»: добавить значения списка");
   await expect(dialog.getByRole("button", { name: /^Применить/ })).toBeDisabled();
   await page.keyboard.press("Escape");
-  await field(page, 3).getByLabel("Значения списка").fill("малый, большой");
+  await field(page, 3).getByLabel("Значения списка").fill("малый\nбольшой");
   await field(page, 2)
     .getByRole("button", { name: /Убрать поле/ })
     .click();
@@ -195,7 +195,7 @@ test("сценарий без хода: список без значений н�
   await plan(page).click();
   await expect(page.getByText(/с типом «список» нет значений/)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await field(page, 1).getByLabel("Значения списка").fill("да, нет");
+  await field(page, 1).getByLabel("Значения списка").fill("да\nнет");
   await apply(page);
   const { properties } = await read<Saved>(`${stand.url}/units/work-task-research`);
   expect(properties["paramsSchema"]).toMatchObject({ properties: { field_1: { enum: ["да", "нет"] } } });

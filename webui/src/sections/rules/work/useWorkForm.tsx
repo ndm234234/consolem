@@ -19,6 +19,7 @@ import { creatable } from "./create";
 import { OUTCOMES } from "./flow";
 import { LaunchEditor } from "./LaunchFields";
 import { emptyChoices, PROFILE, useRowWords, useUnitsOf } from "./objects";
+import { ofKind } from "./ofKind";
 import { useCreateWork } from "./useCreateWork";
 
 // Имя и код — первыми; ход ставит сам сервер; остальное из этого форма рисует по-своему
@@ -41,7 +42,7 @@ export function useWorkStart(what: NewWorkKind) {
   };
 }
 
-export type WorkDraft = Omit<NewWork, "option" | "content">;
+export type WorkDraft = Omit<NewWork, "option" | "content" | "secrets">;
 interface Props<T extends WorkDraft> {
   what: NewWorkKind;
   work: T;
@@ -154,7 +155,7 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
       {kinds.length > 1 && (
         <div>
           <label htmlFor={ids.kind}>{t("card.kindField")}</label>
-          <select id={ids.kind} value={work.kind} onChange={(e) => edit({ kind: e.target.value })}>
+          <select id={ids.kind} value={work.kind} onChange={(e) => edit(ofKind(kinds, work, e.target.value))}>
             {kinds.map((k) => (
               <option key={k.kind} value={k.kind}>
                 {text(k.label) || k.kind}

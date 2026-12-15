@@ -17,7 +17,7 @@ import { unitsQuery } from "../../core/units/lists";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { nav } from "../../core/nav/nav";
-import { rulesQuery, undoNote } from "../../core/rules";
+import { flowOf, readNamedRules, rulesQuery, undoNote } from "../../core/rules";
 import { toast } from "../../ui/toasts";
 import { useTill } from "./idle";
 import { kindsWith } from "./catalog";
@@ -25,7 +25,7 @@ import { isScenario, modeOf, modeSet, type RuleMode } from "./model";
 import { useAct } from "./queries";
 import { pagePlace, parsePage } from "../../core/nav/rulesPage";
 import { clearMarks } from "./view";
-import { flowOf, PROFILE } from "./work/objects";
+import { PROFILE } from "./work/objects";
 
 const update = createAction<RulesUpdateRequest, RulesUpdateResult>((body) => updateRules(body));
 const remove = createAction<ObjectsDeleteRequest, ObjectsDeleteResult>((body) => deleteObjects(body));
@@ -81,7 +81,8 @@ export function useRuleActions() {
     const done = (await write(ids.map((id) => ({ id, set: { mute: to } }))))?.done ?? [];
     const [first] = done;
     if (!first) return;
-    const what = { n: done.length, name: first.name };
+    const name = readNamedRules(client, system).find((r) => r.id === first.id)?.name ?? first.name;
+    const what = { n: done.length, name };
     toast(to ? t("rules.muted", { ...what, till: till(to.until) }) : t("rules.unmuted", what), {
       label: t("common.undo"),
       run: () => void back(before.filter((b) => done.some((r) => r.id === b.id))),

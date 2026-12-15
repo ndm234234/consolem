@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createRule, putSchedule } from "../../core/api/gen/contract";
+import { putSchedule } from "../../core/api/gen/contract";
 import type { Rule, RuleContent } from "../../core/api/gen/contract.schemas";
 import { ifMatch } from "../../core/api/request";
 import { useT } from "../../core/i18n/I18n";
@@ -23,6 +23,7 @@ import { HistoryTab } from "./HistoryTab";
 import { NewActions } from "./NewActions";
 import { PassportTab, ruleServersQuery } from "./PassportTab";
 import { rulesQuery } from "../../core/rules";
+import { createRuleOnce } from "./createRuleOnce";
 import { schedulesQuery } from "../../core/schedules";
 import { SCHEDULE_KEYS, useAct } from "./queries";
 import { writeOf } from "./schedule/math";
@@ -137,7 +138,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
         );
   };
   const submit = async () => {
-    const saved = await save(() => createRule(content));
+    const saved = await save(() => createRuleOnce(content, client.getQueryData(rulesQuery.queryKey)));
     setPlan(false);
     if (!saved) return;
     client.setQueryData(rulesQuery.queryKey, (list) => list && [...list.filter((r) => r.id !== saved.id), saved]);

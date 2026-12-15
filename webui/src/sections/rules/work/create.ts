@@ -11,11 +11,12 @@ import { askPage } from "./asked";
 import { PROFILE, useTaskUses } from "./objects";
 import { installKind, PACKS } from "./packages";
 
-type Can = Pick<System, "kinds" | "can">;
+type Can = Pick<System, "kinds" | "can" | "control">;
 /** Виды, объекты которых консоль может завести: сами по себе, без родителя. */
 export function creatable(system: Can, what: NewWorkKind) {
-  const { kinds, can } = system;
-  if (!can("createUnits") || (what === "scenario" && !can("createRule"))) return [];
+  const { kinds, can, control } = system;
+  // Сценарий без заданий ничего не выполняет
+  if (!can("createUnits") || (what === "scenario" && !(can("createRule") && control("runWork")))) return [];
   return [...kinds.values()].filter(
     (k) =>
       isOf(system, k.kind, PROFILE[what]) && hasAbility(system, k.kind, "create") && k.createParents?.includes(null),

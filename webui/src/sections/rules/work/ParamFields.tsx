@@ -1,9 +1,9 @@
-import { useId, useState } from "react";
-import { useT } from "../../../core/i18n/I18n";
+import { useId } from "react";
 import { Field } from "../../../form/Field";
 import { typeOf, type FieldSchema } from "../../../form/schema";
 import { useFieldText } from "../../../form/useFieldText";
 import { without } from "../model";
+import { LinesInput } from "./LinesInput";
 import type { Task } from "./tasks";
 
 type Params = Readonly<Record<string, unknown>>;
@@ -31,11 +31,6 @@ export function ParamFields({ task, params, onChange, bad }: Props) {
   });
 }
 
-const split = (text: string) =>
-  text
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean);
 interface LinesProps {
   name: string;
   schema: FieldSchema;
@@ -44,12 +39,10 @@ interface LinesProps {
   error: string | undefined;
   onChange: (value: string[] | undefined) => void;
 }
-/** Несколько строк через запятую: набранное живёт здесь, чтобы запятая не пропадала. */
+/** Несколько строк. */
 function Lines({ name, schema, value, required, error, onChange }: LinesProps) {
-  const t = useT();
   const id = useId();
   const { label } = useFieldText();
-  const [typed, setTyped] = useState<string | null>(null);
   const list = Array.isArray(value) ? value.map(String) : [];
   return (
     <div>
@@ -57,20 +50,7 @@ function Lines({ name, schema, value, required, error, onChange }: LinesProps) {
         {label(name, schema)}
         {required && " *"}
       </label>
-      <input
-        id={id}
-        type="text"
-        className={error ? "bad sf-bad" : undefined}
-        aria-invalid={error ? true : undefined}
-        placeholder={t("rules.work.lines")}
-        value={typed ?? list.join(", ")}
-        onBlur={() => setTyped(null)}
-        onChange={(e) => {
-          setTyped(e.target.value);
-          const next = split(e.target.value);
-          onChange(next.length ? next : undefined);
-        }}
-      />
+      <LinesInput id={id} value={list} bad={!!error} onChange={(next) => onChange(next.length ? next : undefined)} />
       {error && (
         <small className="sub">
           <span className="bk-bad">{error}</span>

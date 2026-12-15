@@ -53,6 +53,7 @@ interface ListProps extends Context {
 }
 /** Задания ещё нет: завести его, не уходя со сценария */
 const NEW_TASK = "new";
+const JUMPS = ["continue", "break"] as const;
 const useDeepest = () => useReference()?.limits.ruleDepth ?? DEPTH_MAX;
 
 /** Правка уберёт вложенные пункты: сначала вопрос. */
@@ -82,15 +83,15 @@ function useDropQuestion() {
 function useItemOptions({ content, tasks, depth = 0, inLoop = false }: Context): StepOption[] {
   const t = useT();
   const deepest = useDeepest();
-  const declared = useReference()?.ruleControls.map((c) => c.control) ?? [];
+  const { control } = useSystem();
   // Следующий пункт и так ждёт конца прежнего. Чем кончится сценарий после «Прервать», контракт ещё не сказал
   const own = useStepOptions(content, depth).filter((o) => o.id !== "c:after" && o.id !== "c:abort");
   const flow = t("rules.ctl");
-  const jumps = (["continue", "break"] as const).map((control): StepOption => ({
-    id: `c:${control}`,
-    label: t(`rules.ctl.${control}`),
+  const jumps = JUMPS.filter(control).map((jump): StepOption => ({
+    id: `c:${jump}`,
+    label: t(`rules.ctl.${jump}`),
     group: flow,
-    make: () => ({ control }),
+    make: () => ({ control: jump }),
   }));
   const loop: StepOption = {
     id: "c:loop",
@@ -100,7 +101,7 @@ function useItemOptions({ content, tasks, depth = 0, inLoop = false }: Context):
     make: () => newLoop(),
   };
   return [
-    ...(declared.includes("runWork") ? [...(tasks?.values() ?? [])] : []).map((task): StepOption => ({
+    ...(control("runWork") ? [...(tasks?.values() ?? [])] : []).map((task): StepOption => ({
       id: `w:${task.uid}`,
       label: task.name,
       group: t("rules.work.tasks"),
@@ -109,8 +110,8 @@ function useItemOptions({ content, tasks, depth = 0, inLoop = false }: Context):
     })),
     ...own.map((o): StepOption => ({ ...o, make: () => withoutEvent(o.make(), t("rules.work.ask")) })),
     // Повтора внутри повтора не бывает: запуск называет один раунд
-    ...(declared.includes("loop") && !inLoop && depth < deepest ? [loop] : []),
-    ...(inLoop ? jumps.filter((o) => declared.some((c) => `c:${c}` === o.id)) : []),
+    ...(control("loop") && !inLoop && depth < deepest ? [loop] : []),
+    ...(inLoop ? jumps : []),
   ];
 }
 /** События у сценария нет: «устройство из события» и «{камера}» в вопросе ему не подходят */
@@ -127,7 +128,8 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
   const deepest = useDeepest();
   const options = useItemOptions(ctx);
   const [creating, setCreating] = useState(false);
-  const canCreate = creatable(useSystem(), "task").length > 0;
+  const system = useSystem();
+  const canCreate = system.control("runWork") && creatable(system, "task").length > 0;
   const tasksEnd = options.findLastIndex((o) => o.id.startsWith("w:")) + 1;
   const toAdd = canCreate
     ? options.toSpliced(tasksEnd, 0, {
@@ -239,7 +241,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                   {t("rules.work.outcomes")}
                 </button>
               )}
-              {!inLoop && canRepeat(step, depth, deepest) && (
+              {system.control("loop") && !inLoop && canRepeat(step, depth, deepest) && (
                 <button
                   type="button"
                   className="lk lk-act"
@@ -435,6 +437,7 @@ function Exit({ badge, label, absent, steps, prefix, onChange, ...ctx }: ExitPro
   const t = useT();
   const { depth = 0, inLoop = false } = ctx;
   const deepest = useDeepest();
+  const { control } = useSystem();
   const { question, ask } = useDropQuestion();
   // Один переход бывает и выбором в строке, и пунктом своего списка
   const [own, setOwn] = useState(false);
@@ -464,8 +467,13 @@ function Exit({ badge, label, absent, steps, prefix, onChange, ...ctx }: ExitPro
           {/* Переход — тоже вложенный пункт: глубже предела его не поставить */}
           {depth < deepest && (
             <>
-              {inLoop && <option value="continue">{t("rules.ctl.continue")}</option>}
-              {inLoop && <option value="break">{t("rules.ctl.break")}</option>}
+              {/* Уже выбранный переход виден, даже если система его больше не объявляет */}
+              {inLoop &&
+                JUMPS.filter((x) => control(x) || x === value).map((x) => (
+                  <option key={x} value={x}>
+                    {t(`rules.ctl.${x}`)}
+                  </option>
+                ))}
               <option value="steps">{t("rules.work.steps")}</option>
             </>
           )}

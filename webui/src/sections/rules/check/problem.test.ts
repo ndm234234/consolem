@@ -272,6 +272,16 @@ describe("ход сценария", () => {
     const after: RuleStep = { control: "loop", maxRounds: 2, steps: [run()], onExhausted: [{ control: "continue" }] };
     expect(flow([after], deep)).toBe("rules.issue.control.outsideLoop");
   });
+  test("«Запустить правило» со сценарием: сервер его так не запускает", () => {
+    const start: RuleStep = { source: "rule", action: "runrule", ruleId: "r2" };
+    const target = (more: Partial<RuleContent>) => ({
+      rules: [{ ...emptyRule("manual", "Второе"), id: "r2", allowChain: true, ...more }] as unknown as Tools["rules"],
+    });
+    const of = (more: Partial<RuleContent>) => problem({ start: "manual", steps: [start] }, target(more));
+    expect(of({})).toBe("");
+    expect(of({ start: "work" })).toBe("rules.issue.chain.work");
+    expect(of({ start: "work", allowChain: false })).toBe("rules.issue.chain.work");
+  });
   test("глубже предела системы — с её числом", () => {
     expect(flow([loop([run({ on: { ok: [run()] } })])])).toBe("deep 1");
   });

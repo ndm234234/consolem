@@ -17,6 +17,7 @@ import {
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { IconButton } from "../parts";
+import { LinesInput } from "./LinesInput";
 import { useObjectLocked } from "./ObjectFields";
 
 const PATH = ["properties", "paramsSchema"];
@@ -32,7 +33,7 @@ export function LaunchFields({ unit }: { unit: Unit }) {
     <LaunchEditor
       value={value}
       saved={saved}
-      locked={useObjectLocked(unit)}
+      locked={useObjectLocked(unit, "paramsSchema")}
       error={error && errorText(error)}
       empty={t("work.launch.empty")}
       hint={t("work.launch.hint")}
@@ -214,36 +215,12 @@ function Code({
   );
 }
 
-const split = (text: string) => [
-  ...new Set(
-    text
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean),
-  ),
-];
-/** Значения списка через запятую: набранное живёт здесь, чтобы запятая не пропадала. */
+/** Значения списка. */
 function Choices({ value, onChange }: { value: readonly string[]; onChange: (options: string[]) => void }) {
   const t = useT();
-  const [typed, setTyped] = useState(value.join(", "));
-  // «Сбросить» меняет значения снаружи: тогда верен список, а не набранное
-  const text = split(typed).join() === value.join() ? typed : value.join(", ");
   return (
     <Labeled label={t("work.launch.options")}>
-      {(id) => (
-        <input
-          id={id}
-          type="text"
-          className={value.length ? undefined : "bad sf-bad"}
-          aria-invalid={!value.length || undefined}
-          placeholder={t("work.launch.optionsHint")}
-          value={text}
-          onChange={(e) => {
-            setTyped(e.target.value);
-            onChange(split(e.target.value));
-          }}
-        />
-      )}
+      {(id) => <LinesInput id={id} value={value} bad={!value.length} unique onChange={onChange} />}
     </Labeled>
   );
 }

@@ -6,7 +6,8 @@ import { meQuery } from "../../../core/kinds/queries";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { nav } from "../../../core/nav/nav";
 import { pageOption, pagePlace, type NewWorkKind, type Page } from "../../../core/nav/rulesPage";
-import { asFields, defaults, entries, isReadOnly } from "../../../form/schema";
+import { asFields, defaults, solve } from "../../../form/schema";
+import { useFieldText } from "../../../form/useFieldText";
 import { Icon } from "../../../ui/Icon";
 import { Sections } from "../../../ui/Sections";
 import { toast } from "../../../ui/toasts";
@@ -54,9 +55,10 @@ export function NewWorkPage({ what, from, gone }: { what: NewWorkKind; from: str
   const kind = kinds.find((k) => k.kind === source?.kind) ?? kinds[0];
   if (!kind) return gone;
   const schema = asFields(kind.schema);
-  const copied = entries(schema).flatMap(([name, p]) => {
+  // И то, что форма не рисует: словарь, список объектов. Пропал бы — копия работала бы иначе
+  const copied = Object.entries(solve(schema, source?.properties ?? {}).properties ?? {}).flatMap(([name, p]) => {
     const value = source?.properties[name];
-    return isReadOnly(p, true) && name !== "paramsSchema" ? [] : value === undefined ? [] : [[name, value] as const];
+    return p.readOnly || p["x-future"] || value === undefined ? [] : [[name, value] as const];
   });
   const name = source?.name ?? flow?.name;
   const first: NewWork = {
@@ -66,6 +68,7 @@ export function NewWorkPage({ what, from, gone }: { what: NewWorkKind; from: str
     name: name === undefined ? "" : t("rules.copyName", { name }),
     // Код у каждого свой: копия его не берёт
     properties: { ...defaults(schema), ...Object.fromEntries(copied), code: "", scenarioId: undefined },
+    secrets: Object.keys(source?.secrets ?? {}),
     content: what === "task" ? null : { ...(flow ? contentOf(flow) : emptyRule("work", "")), ...OFF, owner: "" },
   };
   return <Form what={what} first={first} kinds={kinds} units={units} />;
@@ -88,6 +91,7 @@ interface Props {
 }
 function Form({ what, first: given, kinds, units }: Props) {
   const t = useT();
+  const fieldText = useFieldText();
   const system = useSystem();
   const { rules } = useLists();
   const me = useQuery(meQuery).data?.login ?? "";
@@ -153,6 +157,11 @@ function Form({ what, first: given, kinds, units }: Props) {
   };
 
   const { blocks } = form;
+  const fields = asFields(kinds.find((k) => k.kind === work.kind)?.schema).properties ?? {};
+  // Ввели заново — говорить не о чем
+  const secrets = work.secrets
+    .filter((key) => fields[key] && !work.properties[key])
+    .map((key) => `«${fieldText.label(key, fields[key] ?? {})}»`);
   const example = useExample(null, content, words);
   const flow = useFlowSection({
     content,
@@ -222,7 +231,10 @@ function Form({ what, first: given, kinds, units }: Props) {
           changes: form.changes,
           blocks: [...blocks.fields, ...(isScenario && bare ? [t("work.need.flow")] : []), ...blocks.launch],
           created: t(isScenario ? "work.willCreate" : "work.willCreateTask", { name: title }),
-          note: t(!isScenario ? "work.plan.newTask" : content.enabled ? "work.plan.newOn" : "work.plan.newOff"),
+          note: [
+            t(!isScenario ? "work.plan.newTask" : content.enabled ? "work.plan.newOn" : "work.plan.newOff"),
+            ...(secrets.length ? [t("work.plan.secrets", { list: secrets.join(", ") })] : []),
+          ].join(" "),
         }}
       />
     </>

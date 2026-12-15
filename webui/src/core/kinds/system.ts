@@ -32,6 +32,8 @@ export interface System {
   can: (operation: string) => boolean;
   feature: (code: string) => boolean;
   limits: ReferenceLimits;
+  /** Управляющий шаг хода правила: reference.ruleControls */
+  control: (code: string) => boolean;
   kinds: ReadonlyMap<string, UnitKind>;
   layouts: TreeLayout[];
   apps: App[];
@@ -48,10 +50,14 @@ const SECTIONS = new Map<string, { app: KnownApp; needs: string[] }>([
   ["journal", { app: "log", needs: ["listJournal", "listOperations"] }],
 ]);
 
-export function buildSystem(reference: Pick<Reference, "capabilities" | "limits">, list: KindsList): System {
+export function buildSystem(
+  reference: Pick<Reference, "capabilities" | "limits" | "ruleControls">,
+  list: KindsList,
+): System {
   const { capabilities } = reference;
   const operations = new Set(capabilities.operations);
   const features = new Set<string>(capabilities.features);
+  const controls = new Set<string>(reference.ruleControls.map((c) => c.control));
   const kinds = new Map(list.items.map((k) => [k.kind, k]));
   const can = (operation: string) => operations.has(operation);
   return {
@@ -59,6 +65,7 @@ export function buildSystem(reference: Pick<Reference, "capabilities" | "limits"
     feature: (code) => features.has(code),
     // Предел меньше 1 — не предел: по нему делят выбор на части
     limits: { ...reference.limits, selectMax: Math.max(1, reference.limits.selectMax) },
+    control: (code) => controls.has(code),
     kinds,
     layouts: list.layouts,
     apps: [...appsOf(capabilities, can), ...learnApp(kinds)],

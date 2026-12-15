@@ -41,11 +41,7 @@ export function RulesAside() {
   const t = useT();
   const lists = useLists();
   const scenarios = useScenarios();
-  // У сценария имя одно: его объекта
-  const rules = lists.rules.map((r) => {
-    const own = scenarios.of(r.id);
-    return own ? { ...r, name: own.name } : r;
-  });
+  const { rules } = lists;
   const filter = useView((s) => s.filter);
   const q = useTreeFilter((s) => s.q);
   const draft = useView((s) => s.draft?.rule);

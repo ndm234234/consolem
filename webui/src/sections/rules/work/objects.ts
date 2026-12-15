@@ -10,7 +10,9 @@ import { dropEdits, setErrors, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useText } from "../../../core/i18n/useText";
+import { hasAbility, isWritable } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { flowOf, scenarioKinds } from "../../../core/rules";
 import { unitsQuery } from "../../../core/units/lists";
 import { unitKey, unitQuery } from "../../../core/units/queries";
 import { useFieldError } from "../../../form/errorText";
@@ -29,21 +31,16 @@ import { isTask, OUTCOMES } from "./flow";
 const NONE: readonly Unit[] = [];
 
 /** Объекты профиля. units: null — ещё не прочитаны, failed — и не прочитались. Нет такого вида — пусто. */
-export function useUnitsOf(profile: string): { units: readonly Unit[] | null; failed: boolean } {
+export function useUnitsOf(profile: string, enabled = true): { units: readonly Unit[] | null; failed: boolean } {
   const { kinds, can } = useSystem();
   const own = kindsWith(kinds, [profile]) ?? [];
   const known = own.length > 0 && can("listUnits");
-  const { data, isError } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: known });
+  const { data, isError } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: known && enabled });
   return { units: known ? (data ?? null) : NONE, failed: isError };
 }
 export const PROFILE = { scenario: "core.task/1", task: "core.step/1" } as const;
 export const useTaskUnits = () => useUnitsOf("core.step/1");
 
-/** Правило, в котором записан ход сценария */
-export const flowOf = (unit: Unit) => {
-  const id = unit.properties["scenarioId"];
-  return typeof id === "string" ? id : "";
-};
 /** Сценарий — объект (core.task/1) и правило с его ходом. Открывают его по правилу, а без хода — по объекту. */
 export function useScenarios() {
   const { units, failed } = useUnitsOf("core.task/1");
@@ -69,6 +66,18 @@ export function useScenarios() {
   }, [units, failed, rules]);
 }
 
+/** Можно ли удалить правило: сценарий уходит вместе с объектом, и вид объекта должен это разрешать. */
+export function useDeletable(enabled = true): (rule: Pick<Rule, "id" | "start">) => boolean {
+  const system = useSystem();
+  const { units } = useUnitsOf(PROFILE.scenario, enabled);
+  // Объекты не прочитаны — судим по видам: запрещает хоть один — не обещаем
+  const all = scenarioKinds(system).every((kind) => hasAbility(system, kind, "delete"));
+  return (rule) =>
+    !isScenario(rule) ||
+    all ||
+    (units?.every((u) => flowOf(u) !== rule.id || hasAbility(system, u.kind, "delete")) ?? false);
+}
+
 interface Use {
   ruleId: string;
   name: string;
@@ -76,12 +85,8 @@ interface Use {
 /** В каких сценариях стоит задание. */
 export function useTaskUses(): (uid: string) => Use[] {
   const { rules } = useLists();
-  const scenarios = useScenarios();
   const stands = (r: Rule, uid: string) => allSteps(r.steps).some((s) => isTask(s) && s.kind === uid);
-  return (uid) =>
-    rules
-      .filter((r) => isScenario(r) && stands(r, uid))
-      .map((r) => ({ ruleId: r.id, name: scenarios.of(r.id)?.name ?? r.name }));
+  return (uid) => rules.filter((r) => isScenario(r) && stands(r, uid)).map((r) => ({ ruleId: r.id, name: r.name }));
 }
 
 const NO_ROWS: readonly PlanRow[] = [];
@@ -176,7 +181,11 @@ export function useObjectEdits(listed: Unit | undefined) {
     /** С этим план не применить, даже выключенным */
     blocks: launch ? emptyChoices(launch.to).map((f) => t("work.launch.noOptions", { name: f.title || f.code })) : [],
     /** Имя можно менять: система умеет, вид разрешает */
-    canRename: unit !== undefined && can("patchUnit") && !!kinds.get(unit.kind)?.capabilities?.includes("rename"),
+    canRename:
+      unit !== undefined &&
+      can("patchUnit") &&
+      !!kinds.get(unit.kind)?.capabilities?.includes("rename") &&
+      isWritable(unit, "name"),
     /** Свежий объект и правки к нему, если сервер их примет: спросить до записи хода, чтобы не сохранить половину.
      * null — применять нельзя, причину сказали */
     check: async (): Promise<Ready | null> => {
