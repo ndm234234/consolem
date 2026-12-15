@@ -5,7 +5,7 @@
 Коммит контракта: eb337fed
 Кому: w2c, ngp
 
-**Статус: в работе** — [раздел w2c в ответе](2026-12-14-102327Z-mockup-edge-gaps-discovery-busy-done-response.md), впереди ngp
+**Статус: отвечен** — [ответы w2c и ngp](2026-12-14-102327Z-mockup-edge-gaps-discovery-busy-done-response.md)
 
 ## Что мы сделали
 
