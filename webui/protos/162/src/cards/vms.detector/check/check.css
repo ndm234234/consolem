@@ -1,4 +1,4 @@
-/* Прототип 162: проверка детектора на архиве. Стоит вместо кадра в .dw-left */
+/* Прототип 162: проверка детектора на архиве. Занимает всё окно детектора */
 .ck {
   display: flex;
   flex-direction: column;
@@ -10,7 +10,6 @@
 }
 .ck-head,
 .ck-bar,
-.ck-ask,
 .ck-acts,
 .ck-note {
   display: flex;
@@ -81,31 +80,9 @@
 .ck-nt {
   margin-block-end: 8px !important;
 }
-.ck-kpi {
-  margin: 0;
-}
-.ck-kpi .ck-good {
-  --c: var(--gn);
-}
-.ck-kpi .dw-k-s {
-  min-height: 32px;
-}
 .ck .sub {
   font-size: 12px;
   line-height: 16px;
-}
-.ck-hits {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.ck-bar {
-  justify-content: space-between;
-}
-.ck-n {
-  margin-inline-start: 6px;
-  color: var(--mu);
-  font-variant-numeric: tabular-nums;
 }
 
 .ck-fr {
@@ -192,26 +169,10 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.ck-one {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-radius: var(--one-radius-container);
-}
-.ck-one > .ck-cap {
-  min-height: 20px;
-  align-content: start;
-  font-size: 14px;
-}
-/* Низкое окно: кадр уже, вопрос и кнопки остаются на экране */
-.ck-stage {
-  position: relative;
-  width: min(100%, max(300px, (100dvh - 600px) * 16 / 9));
-  margin-inline: auto;
-}
 .ck-nav {
   position: absolute;
-  inset-block: 0;
+  top: 0;
+  bottom: 30px;
   width: 48px;
   display: grid;
   place-items: center;
@@ -240,20 +201,9 @@
   outline: 2px solid var(--one-focus-ring);
   outline-offset: -2px;
 }
-.ck-ask {
-  justify-content: center;
-  gap: 12px;
-}
 .ck-marks {
   display: flex;
   gap: 4px;
-}
-.ck-marks.lg {
-  gap: 8px;
-}
-.ck-marks.lg .btn {
-  min-width: 104px;
-  justify-content: center;
 }
 .ck-marks kbd {
   padding: 0 5px;
@@ -363,19 +313,139 @@
   }
 }
 
-/* Вопрос и кнопки держатся у нижнего края блока: в низком окне за ними не надо прокручивать */
+/* Настройки на время проверки скрыты, а не убраны: вкладка и прокрутка на месте после возврата */
+.dw-grid.ck-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dw-grid.ck-wide > .dw-grip,
+.dw-grid.ck-wide > .dw-right {
+  display: none;
+}
+
+/* Слева — сработка, справа — вопрос и прогноз. Раскладка по ширине блока, не экрана */
+.ck-hits {
+  display: grid;
+  grid-template: "main" "rail" "strip" / minmax(0, 1fr);
+  gap: 16px 24px;
+}
+.ck-hits:focus {
+  outline: none;
+}
+.ck-main {
+  display: flex;
+  grid-area: main;
+  flex-direction: column;
+  gap: 12px;
+}
+.ck-rail {
+  display: flex;
+  grid-area: rail;
+  flex-direction: column;
+  gap: 24px;
+}
+.ck-strip {
+  grid-area: strip;
+}
+.ck-hits.tiles {
+  grid-template: "rail" "main" / minmax(0, 1fr);
+}
+@container ck (min-width: 680px) {
+  .ck-hits {
+    grid-template: "main rail" auto "strip rail" 1fr / minmax(0, 1fr) 240px;
+  }
+  .ck-hits.tiles {
+    grid-template: "main rail" / minmax(0, 1fr) 240px;
+  }
+}
+.ck-bar {
+  justify-content: space-between;
+}
+.ck-show {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ck-stage {
+  position: relative;
+  width: min(100%, max(320px, (100dvh - 420px) * 16 / 9));
+}
+.ck-stage > .ck-nav {
+  aspect-ratio: auto;
+}
+.ck-stage > .ck-cap {
+  justify-content: space-between;
+  margin-block-start: 8px;
+  font-size: 14px;
+}
 .ck-ask {
-  position: sticky;
-  z-index: 1;
-  bottom: 0;
-  padding-block: 8px;
-  background: var(--p);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-.ck-words {
-  min-height: 32px;
+.ck-ask > .sub {
+  min-height: 48px;
 }
-.ck-bar .dw-seg {
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  max-width: 100%;
+.ck-marks.lg .btn {
+  flex: 1 1 auto;
+  min-height: 36px;
+}
+.ck-marks.lg kbd {
+  margin-inline-start: auto;
+}
+.ck-fc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--ln);
+}
+.ck-fc-v {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  line-height: 36px;
+}
+.ck-fc-v.off {
+  color: var(--mu);
+}
+.ck-fc dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 12px 0 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ck-fc dt {
+  color: var(--mu);
+}
+.ck-fc dd {
+  margin: 0;
+}
+.ck-fc progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--one-accent);
+}
+.ck-fc details {
+  margin-block-start: 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.ck-fc summary {
+  color: var(--x-link);
+  cursor: pointer;
+}
+.ck-fc details p {
+  margin-block-start: 8px;
+  color: var(--mu);
+}
+.ck-fc:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+@container ck (min-width: 680px) {
+  .ck-marks.lg {
+    flex-direction: column;
+    gap: 8px;
+  }
 }

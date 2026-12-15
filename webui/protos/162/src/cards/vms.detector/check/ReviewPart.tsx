@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ArchivePass } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import type { Settings } from "../../../form/detectors/family";
@@ -54,12 +55,6 @@ export function ReviewPart({ pass, check, settings, edits, onAgain }: Props) {
       ) : (
         found > 0 && pass.coveredSec < FEW_HOURS && <div className="nt warn ck-note">{t("check.short", { done })}</div>
       )}
-      {found > 0 && <Summary pass={pass} review={review} marked={marked} />}
-      {complete && !check.outdated && (
-        <div className="nt ok ck-note" role="status">
-          {t(edits ? "check.ready" : "check.readyApplied")}
-        </div>
-      )}
       {found === 0 && !review.rejected.length ? (
         <div className="ck-none">
           <b>{t("check.none")}</b>
@@ -80,14 +75,21 @@ export function ReviewPart({ pass, check, settings, edits, onAgain }: Props) {
           {t("check.loading")}
         </p>
       ) : (
-        <Hits review={review} shapes={shapes} />
+        <Hits review={review} shapes={shapes}>
+          <Forecast pass={pass} review={review} marked={marked}>
+            <p>
+              {t("check.sum", { n: found, done, all })}{" "}
+              {found > review.hits.length && t("check.sampled", { sample: review.hits.length })}
+            </p>
+          </Forecast>
+          {/* Под прогнозом: сообщение не сдвигает кадр и кнопки */}
+          {complete && !check.outdated && (
+            <div className="nt ok ck-note" role="status">
+              {t(edits ? "check.ready" : "check.readyApplied")}
+            </div>
+          )}
+        </Hits>
       )}
-      {/* Пояснения — под сработками: вопрос и кнопки видны без прокрутки */}
-      <p className="sub ck-sum">
-        {t("check.sum", { n: found, done, all })}{" "}
-        {found > review.hits.length && review.hits.length > 0 && t("check.sampled", { sample: review.hits.length })}
-      </p>
-      {found > 0 && <p className="sub ck-sum">{t("check.missed")}</p>}
     </>
   );
 }
@@ -95,8 +97,15 @@ export function ReviewPart({ pass, check, settings, edits, onAgain }: Props) {
 // Десятые нужны только там, где целое скрыло бы всё число
 const round = (n: number) => (n >= 1 || n === 0 ? Math.round(n) : Math.round(n * 10) / 10);
 
-/** Три числа. Высота плиток одна при любых подписях. */
-function Summary({ pass, review, marked }: { pass: ArchivePass; review: Review; marked: number }) {
+interface ForecastProps {
+  pass: ArchivePass;
+  review: Review;
+  marked: number;
+  /** Что просмотрел сервер: первая строка пояснения */
+  children: ReactNode;
+}
+/** Прогноз: одно главное число, остальное — строками под ним. Высота не зависит от числа отметок. */
+function Forecast({ pass, review, marked, children }: ForecastProps) {
   const t = useT();
   const { yes, no, skip } = review.counts;
   const judged = yes + no;
@@ -105,44 +114,36 @@ function Summary({ pass, review, marked }: { pass: ArchivePass; review: Review; 
   const need = Math.max(0, Math.min(ENOUGH, total) - judged);
   const enough = judged > 0 && (need === 0 || marked === total);
   const f = enough ? forecast({ yes, no }, pass.counts.hits ?? 0, pass.coveredSec) : null;
-  const wait = t("check.k.wait", { n: need });
   return (
-    <>
-      <div className="dw-kpi ck-kpi">
-        <div className="dw-k b0">
-          <span className="dw-k-l">{t("check.k.marked", { all: total })}</span>
-          <span className="dw-k-v">
-            <b>{marked}</b>
-          </span>
-          <span className="dw-k-s">{t("check.k.markedSub", { yes, no, skip })}</span>
-        </div>
-        <div className={f ? "dw-k ck-good" : "dw-k ck-good off"}>
-          <span className="dw-k-l">{t("check.k.right")}</span>
-          <span className="dw-k-v">
-            <b>{f ? `${Math.round(f.right * 100)} %` : "—"}</b>
-          </span>
-          <span className="dw-k-s">{f ? t("check.k.rightSub", { yes, all: judged }) : wait}</span>
-        </div>
-        <div className={f ? "dw-k b1" : "dw-k b1 off"} aria-live="polite">
-          <span className="dw-k-l">{t("check.k.daily")}</span>
-          <span className="dw-k-v">
-            <b>
-              {!f
-                ? "—"
-                : no
-                  ? t("check.k.dailyAbout", { n: round(f.perDay) })
-                  : t("check.k.dailyZero", { high: Math.max(1, Math.ceil(f.high)) })}
-            </b>
-          </span>
-          <span className="dw-k-s">
-            {!f
-              ? wait
-              : no
-                ? t("check.k.dailySub", { low: round(f.low), high: round(f.high) })
-                : t("check.k.dailyZeroSub")}
-          </span>
-        </div>
-      </div>
-    </>
+    <section className="ck-fc" aria-label={t("check.k.daily")}>
+      <span className="ck-fc-l">{t("check.k.daily")}</span>
+      <b className={f ? "ck-fc-v" : "ck-fc-v off"} aria-live="polite">
+        {!f
+          ? "—"
+          : no
+            ? t("check.k.dailyAbout", { n: round(f.perDay) })
+            : t("check.k.dailyZero", { high: Math.max(1, Math.ceil(f.high)) })}
+      </b>
+      <span className="sub">
+        {!f
+          ? t("check.k.wait", { n: need })
+          : no
+            ? t("check.k.dailySub", { low: round(f.low), high: round(f.high) })
+            : t("check.k.dailyZeroSub")}
+      </span>
+      <dl>
+        <dt>{t("check.k.right")}</dt>
+        <dd>{f ? `${Math.round(f.right * 100)} %` : "—"}</dd>
+        <dt>{t("check.k.marked")}</dt>
+        <dd>{t("check.k.of", { n: marked, all: total })}</dd>
+      </dl>
+      <progress aria-label={t("check.k.marked")} max={total} value={marked} />
+      <details>
+        <summary>{t("check.how")}</summary>
+        <p>{t("check.howText", { yes, no, skip })}</p>
+        {children}
+        <p>{t("check.missed")}</p>
+      </details>
+    </section>
   );
 }

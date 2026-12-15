@@ -34,7 +34,7 @@ interface Props {
   hasSubs: boolean;
   onBack: () => void;
 }
-/** Проверка детектора на архиве: вместо кадра, настройки остаются рядом. */
+/** Проверка детектора на архиве: занимает всё окно, к настройкам возвращает кнопка. */
 export function CheckPanel({ check, settings, edits, hasSubs, onBack }: Props) {
   const t = useT();
   const time = useTime();

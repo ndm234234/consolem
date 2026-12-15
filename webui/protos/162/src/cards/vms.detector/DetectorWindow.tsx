@@ -105,7 +105,10 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
   const width = share !== null && `clamp(320px, ${(share * 100).toFixed(1)}%, calc(100% - 400px))`;
   return (
     <div className="dw">
-      <div className="dw-grid" style={width ? ({ "--dw-rw": width } as CSSProperties) : undefined}>
+      <div
+        className={checking ? "dw-grid ck-wide" : "dw-grid"}
+        style={width ? ({ "--dw-rw": width } as CSSProperties) : undefined}
+      >
         <div className="dw-left">
           {checking ? (
             <CheckPanel

@@ -2,13 +2,13 @@
 export const CHECK_RU = {
   "check.open": "Проверить на архиве",
   "check.title": "Проверка на архиве",
-  "check.back": "К кадру",
+  "check.back": "К настройкам",
   "check.no.builtin": "Этот детектор работает в камере. Сервер не может проверить его на архиве",
   "check.no.noArchive": "У камеры нет архива. Сначала включить запись камеры",
   "check.no.otherCluster": "Записи этой камеры хранятся в другом кластере. Проверка на архиве недоступна",
   "check.new": "Новая проверка",
   "check.about":
-    "Сервер проверит запись камеры с настройками из этого окна. Камера продолжит работать с прежними настройками. Проверка не создаёт тревог.",
+    "Сервер проверит запись камеры с настройками этого детектора. Камера продолжит работать с прежними настройками. Проверка не создаёт тревог.",
   "check.draft":
     "{n, plural, one {В проверку войдёт # неприменённое изменение.} few {В проверку войдут # неприменённых изменения.} many {В проверку войдут # неприменённых изменений.} other {В проверку войдёт # неприменённого изменения.}}",
   "check.subs": "Поддетекторы в проверку не входят: сервер принимает настройки только самого детектора.",
@@ -38,7 +38,7 @@ export const CHECK_RU = {
     "{n, plural, =0 {Сработок нет.} one {Найдена # сработка.} few {Найдено # сработки.} many {Найдено # сработок.} other {Найдено # сработки.}} Просмотрено записи: {done} из {all}.",
   "check.sampled": "Показаны {sample} случайных сработок.",
   "check.outdated":
-    "Настройки в окне изменились после этой проверки. Отметки и прогноз относятся к прежним настройкам.",
+    "Настройки детектора изменились после этой проверки. Отметки и прогноз относятся к прежним настройкам.",
   "check.capped":
     "Сервер нашёл {limit} сработок и остановился. Он просмотрел только начало периода: {done} из {all}. Прогноз на сутки грубый: в другие часы ложных может быть больше или меньше.",
   "check.cappedDay":
@@ -48,18 +48,20 @@ export const CHECK_RU = {
   "check.short": "Просмотрено меньше 6 часов записи: {done}. Прогноз на сутки грубый.",
   "check.none": "Детектор не нашёл сработок в этой записи",
   "check.noneHint":
-    "Если в записи есть нужные события, настройки слишком строгие. Изменить настройки справа и проверить снова.",
-  "check.k.marked": "Отмечено из {all}",
-  "check.k.markedSub": "да {yes} · нет {no} · пропущено {skip}",
+    "Если в записи есть нужные события, настройки слишком строгие. Вернуться к настройкам, изменить их и проверить снова.",
+  "check.k.marked": "Отмечено",
+  "check.k.of": "{n} из {all}",
+  "check.how": "Как посчитан прогноз",
+  "check.howText":
+    "Доля ответов «Нет» умножена на число сработок в сутки. Ответы: да — {yes}, нет — {no}. Пропущено: {skip}, в расчёт они не входят.",
   "check.k.right": "Верных сработок",
-  "check.k.rightSub": "{yes} из {all}",
   "check.k.daily": "Ложных в сутки",
   "check.k.dailyAbout": "≈ {n, number}",
   "check.k.dailySub": "вероятно от {low, number} до {high, number}",
   "check.k.dailyZero": "меньше {high}",
   "check.k.dailyZeroSub": "ложных среди отмеченных нет",
   "check.k.wait":
-    "{n, plural, one {Отметить ещё # сработку} few {Отметить ещё # сработки} many {Отметить ещё # сработок} other {Отметить ещё # сработки}}",
+    "{n, plural, one {Отметить ещё # сработку, чтобы увидеть прогноз} few {Отметить ещё # сработки, чтобы увидеть прогноз} many {Отметить ещё # сработок, чтобы увидеть прогноз} other {Отметить ещё # сработки, чтобы увидеть прогноз}}",
   "check.missed": "Прогноз не учитывает события, которые детектор пропустил: здесь видны только найденные сработки.",
   "check.ready":
     "Все сработки отмечены. Настройки ещё в черновике, камера работает с прежними. Применить — кнопкой «Показать план» внизу.",
@@ -79,11 +81,8 @@ export const CHECK_RU = {
   "check.yes": "Да",
   "check.no": "Нет",
   "check.skip": "Пропустить",
-  "check.skipped": "Пропущена",
-  "check.prev": "Предыдущая сработка",
-  "check.next": "Следующая сработка",
-  "check.keys":
-    "Клавиши: 1 — да, 2 — нет, 3 — пропустить, стрелки — соседняя сработка. Клавиши работают, когда фокус в этом блоке.",
+  "check.prev": "Предыдущая сработка (←)",
+  "check.next": "Следующая сработка (→)",
   "check.hit": "Сработка {n} из {all}, {time}",
   "check.openHit": "Открыть крупно",
   "check.score": "уверенность {n} %",
@@ -93,7 +92,7 @@ export const CHECK_RU = {
   "check.vlm.skipped": "модель не проверяла",
   "check.vlm.error": "ошибка модели",
   "check.noRecord": "Записи уже нет",
-  "check.stub": "Кадр — рисунок: учебный сервер не хранит записей. Время, рамки и зона — с сервера.",
+  "check.stub": "Кадр — рисунок: учебный сервер не хранит записей.",
   "check.err": "Консоль не прочитала сработки.",
   "check.retry": "Повторить",
   "check.loading": "Консоль читает сработки…",
@@ -105,13 +104,13 @@ export const CHECK_RU = {
 export const CHECK_EN: Record<keyof typeof CHECK_RU, string> = {
   "check.open": "Test on archive",
   "check.title": "Archive test",
-  "check.back": "Back to frame",
+  "check.back": "Back to settings",
   "check.no.builtin": "This detector runs in the camera. The server cannot test it on the archive",
   "check.no.noArchive": "The camera has no archive. Turn on recording for the camera first",
   "check.no.otherCluster": "Recordings of this camera are in another cluster. The archive test is not available",
   "check.new": "New test",
   "check.about":
-    "The server will test the recording with the settings from this window. The camera continues to work with the previous settings. The test does not create alarms.",
+    "The server will test the recording with the settings of this detector. The camera continues to work with the previous settings. The test does not create alarms.",
   "check.draft":
     "{n, plural, one {The test includes # change that is not applied.} other {The test includes # changes that are not applied.}}",
   "check.subs": "The test does not include subdetectors: the server accepts only the settings of the detector.",
@@ -140,7 +139,7 @@ export const CHECK_EN: Record<keyof typeof CHECK_RU, string> = {
     "{n, plural, =0 {No detections.} one {# detection found.} other {# detections found.}} Recording viewed: {done} of {all}.",
   "check.sampled": "{sample} random detections are shown.",
   "check.outdated":
-    "The settings in the window changed after this test. The marks and the estimate are for the previous settings.",
+    "The detector settings changed after this test. The marks and the estimate are for the previous settings.",
   "check.capped":
     "The server found {limit} detections and stopped. It viewed only the start of the period: {done} of {all}. The daily estimate is rough: other hours can have more or fewer false detections.",
   "check.cappedDay":
@@ -150,17 +149,20 @@ export const CHECK_EN: Record<keyof typeof CHECK_RU, string> = {
   "check.short": "Less than 6 hours of recording viewed: {done}. The daily estimate is rough.",
   "check.none": "The detector found no detections in this recording",
   "check.noneHint":
-    "If the recording has the necessary events, the settings are too strict. Change the settings on the right and test again.",
-  "check.k.marked": "Marked of {all}",
-  "check.k.markedSub": "yes {yes} · no {no} · skipped {skip}",
+    "If the recording has the necessary events, the settings are too strict. Go back to the settings, change them and test again.",
+  "check.k.marked": "Marked",
+  "check.k.of": "{n} of {all}",
+  "check.how": "How the estimate is made",
+  "check.howText":
+    "The share of “No” answers is multiplied by the number of detections per day. Answers: yes {yes}, no {no}. Skipped: {skip}, they are not included.",
   "check.k.right": "Correct detections",
-  "check.k.rightSub": "{yes} of {all}",
   "check.k.daily": "False per day",
   "check.k.dailyAbout": "≈ {n, number}",
   "check.k.dailySub": "probably {low, number} to {high, number}",
   "check.k.dailyZero": "less than {high}",
   "check.k.dailyZeroSub": "no false ones among the marked",
-  "check.k.wait": "{n, plural, one {Mark # more detection} other {Mark # more detections}}",
+  "check.k.wait":
+    "{n, plural, one {Mark # more detection to see the estimate} other {Mark # more detections to see the estimate}}",
   "check.missed":
     "The estimate does not include events that the detector missed: only found detections are shown here.",
   "check.ready":
@@ -181,11 +183,8 @@ export const CHECK_EN: Record<keyof typeof CHECK_RU, string> = {
   "check.yes": "Yes",
   "check.no": "No",
   "check.skip": "Skip",
-  "check.skipped": "Skipped",
-  "check.prev": "Previous detection",
-  "check.next": "Next detection",
-  "check.keys":
-    "Keys: 1 is yes, 2 is no, 3 is skip, arrows go to the next one. The keys work when the focus is in this block.",
+  "check.prev": "Previous detection (←)",
+  "check.next": "Next detection (→)",
   "check.hit": "Detection {n} of {all}, {time}",
   "check.openHit": "Open large",
   "check.score": "confidence {n}%",
@@ -195,8 +194,7 @@ export const CHECK_EN: Record<keyof typeof CHECK_RU, string> = {
   "check.vlm.skipped": "not checked by the model",
   "check.vlm.error": "model error",
   "check.noRecord": "No recording",
-  "check.stub":
-    "The frame is a drawing: the demo server keeps no recordings. The time, boxes and zone come from the server.",
+  "check.stub": "The frame is a drawing: the demo server keeps no recordings.",
   "check.err": "The console did not read the detections.",
   "check.retry": "Try again",
   "check.loading": "The console reads the detections…",
