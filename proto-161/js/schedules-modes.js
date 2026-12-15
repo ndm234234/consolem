@@ -279,8 +279,17 @@ function ruleSrvToggle(id,btn){
   ruleSrvOpen=open?id:"";
   btn.setAttribute("aria-expanded",String(open));btn.textContent=i18n(open?"Свернуть":"Показать все");
 }
+// Причина кодом («rule.targetGone») — не слова для человека. Саму ошибку называет плашка карточки над формой,
+// строка сервера говорит, что из неё следует; кода, которому нет слов в консоли, не прячем (проход 2026-12-15)
+function ruleSrvCodeText(r,code){
+  if(ruleIssues(r).length)return i18n("Правило не запускается, пока ошибка не исправлена.");
+  if(ruleDraft&&ruleDraft.id===r.id&&ruleDiff().length)return i18n("Сервер проверит правило ещё раз после «Применить».");
+  return`${i18n("Код причины")}: ${code}.`;
+}
 function ruleSrvStatusHtml(r){
   const s=r.status;if(!s||s.state==="off")return"";   // «выключено режимом» уже сказано полосой «Сейчас не действует»
+  if(s.state==="refused"&&/^[a-z]+(\.[a-zA-Z]+)+$/.test(s.reason||""))
+    return`<p class="sub" data-rule-status="refused">${i18n("Сервер")}: ${i18n(RULE_SRV_STATUS.refused)}. ${escHtml(ruleSrvCodeText(r,s.reason))}</p>`;
   // «Не проверено» говорит, что делать: правило работает, сервер проверит устройства на связи (Rule.status в контракте)
   const todo=s.state==="unchecked"?` ${i18n("Правило работает. Сервер проверит устройства, когда связь с ними появится.")}`:"";
   const parts=ruleSrvParts(s),head=`${i18n("Сервер")}: ${i18n(RULE_SRV_STATUS[s.state]||s.state)}`;
@@ -1785,11 +1794,11 @@ import {listQ} from "./tables.js";
 import {dw} from "./detectors.js";
 import {chipsHtml,listToggled} from "./server-props.js";
 import {actionKind,actionLabelBare,ctlKind,curRule,raTrig,refBroken,refName,refNodes,RULE_DAYS,RULE_IC,RULE_WIDE,
-  ruleActSteps,ruleAsideSync,ruleClone,ruleCntOf,ruleDaysText,ruleDiffLive,ruleDiffOf,ruleDraft,ruleDraftSet,ruleEdit,
-  ruleFeat,ruleFilt,ruleFiltOk,ruleFiltSet,ruleFireIn,ruleFlashLanding,ruleGuard,ruleIdxDrop,ruleIssues,ruleMuteIc,
-  ruleMuteNow,ruleMuteOpen,ruleMuteTill,ruleNewId,ruleNewOpen,ruleNow,ruleOpen,ruleOrd,rulePlan,ruleRestore,
-  ruleSearchFields,ruleSlotKind,ruleState,ruleStateName,ruleStepGood,ruleSummary,ruleTraceFiltSet,ruleTraceKeepSet,
-  ruleTraceKey,ruleTraceOpen,selHtml} from "./rules.js";
+  ruleActSteps,ruleAsideSync,ruleClone,ruleCntOf,ruleDaysText,ruleDiff,ruleDiffLive,ruleDiffOf,ruleDraft,ruleDraftSet,
+  ruleEdit,ruleFeat,ruleFilt,ruleFiltOk,ruleFiltSet,ruleFireIn,ruleFlashLanding,ruleGuard,ruleIdxDrop,ruleIssues,
+  ruleMuteIc,ruleMuteNow,ruleMuteOpen,ruleMuteTill,ruleNewId,ruleNewOpen,ruleNow,ruleOpen,ruleOrd,rulePlan,
+  ruleRestore,ruleSearchFields,ruleSlotKind,ruleState,ruleStateName,ruleStepGood,ruleSummary,ruleTraceFiltSet,
+  ruleTraceKeepSet,ruleTraceKey,ruleTraceOpen,selHtml} from "./rules.js";
 import {ACC_LV,ACC_ME,accFlash,accJumpDef,accJumpObj,accNewId,accRoleLevel,accRoles,
   accUsers} from "./access-roles.js";
 import {addSplitMenu} from "./add-wizard.js";
@@ -1808,25 +1817,25 @@ export {DAY_GROUPS,grpAdd,grpById,grpDelAsk,grpDelRun,grpEdit,grpHit,grpName,grp
   ruleLiveMsg,ruleLiveMsgSet,ruleLiveTake,ruleLk,ruleMaintNow,ruleMenuHtml,ruleModesHtml,ruleModesUI,ruleModeSwitch,
   ruleMore,ruleMuteOpenSel,ruleOpenSch,ruleOverviewUI,ruleOvFails,ruleOvFilt,rulePassportBody,rulePendingIds,rulePl,
   rulePresetFor,ruleQuiet,ruleRateSkips,ruleRtVars,ruleRunAsName,ruleRunners,ruleRunnersHtml,ruleRunNow,ruleSchedAt,
-  ruleSchedBody,ruleSchedDay,ruleSel,ruleSelBarHtml,ruleSelClear,ruleSelToggle,ruleServerName,ruleSetMode,ruleSrvOpen,
-  ruleSrvOpenSet,ruleSrvParts,ruleSrvStatusHtml,ruleSrvToggle,ruleStatusBand,ruleSumHtml,ruleSumOpen,ruleSumToggle,
-  ruleTabKey,ruleTabPick,ruleTabsHtml,ruleToggleChain,ruleToggleMenu,ruleToggleOne,ruleUndoSeq,ruleUndoSeqSet,
-  ruleWideActs,ruleWideGate,ruleWideGo,ruleWideList,ruleWideRun,ruleWindowNow,rwApplyGate,SCH_DAY_FULL,SCH_DOW_G,
-  SCH_KINDS,SCH_MON_SHORT,SCH_MONTHS,SCH_MONTHS_GEN,SCH_NAME_MAX,SCH_NTH,SCH_TPL,schActive,schAdd,schAstro,schAstroIv,
-  schBarDown,schBarHtml,schBase,schBaseText,schBlank,schById,schCalCard,schCalMonth,schCalNav,schCalPick,
-  schCancelPage,schCarry,schCopyAll,schCopyGo,schCopyHtml,schCopyLayer,schCopyOpen,schCopyTick,schCrumb,schCycleDay,
-  schCycLen,schCycStart,schDate,schDateAdd,schDateDel,schDateSet,schDateShort,schDateText,schDay,schDaysUI,schDelAsk,
-  schDelFinish,schDelRun,schDirty,schDlg,schDlgCancel,schDlgHide,schDlgIsOpen,schDlgOpen,schDlgPaint,schDlgSeen,
-  schDlgToLib,schDow,schDrag,schDup,schDur,schE,schEd,schEditorHtml,schEdNew,SCHEDS,schEmpty,schErase,schErasing,
-  schErr,schFill,schGoDays,schGoGroup,schGroups,schGuard,schHM,schIso,schIvAdd,schIvDel,schIvList,schIvOut,schIvSet,
-  schIvText,schKindBody,schLast,schLastSet,schLen,schListHtml,schListText,schLsAdd,schLsAll,schLsDay,schLsDel,
-  schLsPendDrop,schLsTime,schMainCard,schMin,schMiniHtml,schMinText,schMonthHtml,schMore,schMut,schName,schNb,schNew,
-  schNorm,schNotesHtml,schOvrCard,schOvrIv,schOvrMove,schOvrPick,schOvrSet,schOvrShadow,schOvrText,schOwn,
-  schOwnerBind,schOwnerPut,schOwnText,schPageId,schPageUI,schPc,schPickHtml,schRaw,schRedo,schRepaint,schRO,
-  schRowHtml,schRulerHtml,schSame,schSave,schSeq,schSetKind,schSetMode,schSetName,schSetView,schShare,schSun,
-  schSunDay,schText,schToday,schTpl,schTreeHtml,schTreeIsOpen,schTreeOpen,schTreeToggle,schUndo,schUndoHtml,schUnion,
-  schUseGo,schUses,schUsesHtml,schValid,schValidCard,schValidText,schW,schWeekText,schWhenText,schWhyLines,UM_PALETTE,
-  umActive,umById,umColor,umCur,umCurrent,umCurSet,umDlg,umDlgAll,umDlgCk,umDlgKind,umDlgMeta,umDlgPaint,umDlgQ,
-  umDlgSave,umDlgVis,umEndT,umHits,umHM,umList,umManNow,umName,umNowText,UMODES,umOff,umOffText,umOverlapNow,
-  umOverlapProblem,umOverlapText,umPostBack,umReady,umReadySet,umRemindPlan,umRemindT,umRules,umRulesOpen,umSchedAt,
-  umSetMan};
+  ruleSchedBody,ruleSchedDay,ruleSel,ruleSelBarHtml,ruleSelClear,ruleSelToggle,ruleServerName,ruleSetMode,
+  ruleSrvCodeText,ruleSrvOpen,ruleSrvOpenSet,ruleSrvParts,ruleSrvStatusHtml,ruleSrvToggle,ruleStatusBand,ruleSumHtml,
+  ruleSumOpen,ruleSumToggle,ruleTabKey,ruleTabPick,ruleTabsHtml,ruleToggleChain,ruleToggleMenu,ruleToggleOne,
+  ruleUndoSeq,ruleUndoSeqSet,ruleWideActs,ruleWideGate,ruleWideGo,ruleWideList,ruleWideRun,ruleWindowNow,rwApplyGate,
+  SCH_DAY_FULL,SCH_DOW_G,SCH_KINDS,SCH_MON_SHORT,SCH_MONTHS,SCH_MONTHS_GEN,SCH_NAME_MAX,SCH_NTH,SCH_TPL,schActive,
+  schAdd,schAstro,schAstroIv,schBarDown,schBarHtml,schBase,schBaseText,schBlank,schById,schCalCard,schCalMonth,
+  schCalNav,schCalPick,schCancelPage,schCarry,schCopyAll,schCopyGo,schCopyHtml,schCopyLayer,schCopyOpen,schCopyTick,
+  schCrumb,schCycleDay,schCycLen,schCycStart,schDate,schDateAdd,schDateDel,schDateSet,schDateShort,schDateText,schDay,
+  schDaysUI,schDelAsk,schDelFinish,schDelRun,schDirty,schDlg,schDlgCancel,schDlgHide,schDlgIsOpen,schDlgOpen,
+  schDlgPaint,schDlgSeen,schDlgToLib,schDow,schDrag,schDup,schDur,schE,schEd,schEditorHtml,schEdNew,SCHEDS,schEmpty,
+  schErase,schErasing,schErr,schFill,schGoDays,schGoGroup,schGroups,schGuard,schHM,schIso,schIvAdd,schIvDel,schIvList,
+  schIvOut,schIvSet,schIvText,schKindBody,schLast,schLastSet,schLen,schListHtml,schListText,schLsAdd,schLsAll,
+  schLsDay,schLsDel,schLsPendDrop,schLsTime,schMainCard,schMin,schMiniHtml,schMinText,schMonthHtml,schMore,schMut,
+  schName,schNb,schNew,schNorm,schNotesHtml,schOvrCard,schOvrIv,schOvrMove,schOvrPick,schOvrSet,schOvrShadow,
+  schOvrText,schOwn,schOwnerBind,schOwnerPut,schOwnText,schPageId,schPageUI,schPc,schPickHtml,schRaw,schRedo,
+  schRepaint,schRO,schRowHtml,schRulerHtml,schSame,schSave,schSeq,schSetKind,schSetMode,schSetName,schSetView,
+  schShare,schSun,schSunDay,schText,schToday,schTpl,schTreeHtml,schTreeIsOpen,schTreeOpen,schTreeToggle,schUndo,
+  schUndoHtml,schUnion,schUseGo,schUses,schUsesHtml,schValid,schValidCard,schValidText,schW,schWeekText,schWhenText,
+  schWhyLines,UM_PALETTE,umActive,umById,umColor,umCur,umCurrent,umCurSet,umDlg,umDlgAll,umDlgCk,umDlgKind,umDlgMeta,
+  umDlgPaint,umDlgQ,umDlgSave,umDlgVis,umEndT,umHits,umHM,umList,umManNow,umName,umNowText,UMODES,umOff,umOffText,
+  umOverlapNow,umOverlapProblem,umOverlapText,umPostBack,umReady,umReadySet,umRemindPlan,umRemindT,umRules,
+  umRulesOpen,umSchedAt,umSetMan};

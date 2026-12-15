@@ -2,9 +2,11 @@
    1) Автоимя правила с несколькими событиями — группа и число событий, а не обрезанная область первого события
       («весь домен «Домен 1» (32 тома): Архив: ош… +9»).
    2) «Сервер: не проверено» о многих устройствах — число, первые три имени и «Показать все», а не абзац на 15 имён.
+   3) Проход 2026-12-15 (схема хода правила): правило с удалённым устройством можно проверить пробным запуском, причина
+      «Сервер: отказано» — словами, мастер говорит, что новое правило сразу начнёт работать.
    Запуск: python3 tools/check_ui.py tests/ui-tupiki-pravil.js */
 with (appScope) {
-UiCheck(async ({ ok }) => {
+UiCheck(async ({ ok, until }) => {
   if (typeof ruleSrvParts !== "function") { ok(true, "на этой странице нет короткой причины «не проверено»: проверять нечего"); return; }
   goApp("rules");
   ruleNewOpen(); rnw.tpl = ""; ruleNewCreate();
@@ -53,5 +55,31 @@ UiCheck(async ({ ok }) => {
   show({ state: "unchecked", reason: "нет связи с сервером; лицензия истекла; повторите позже; обратитесь к администратору" });
   ok(box.textContent.includes("повторите позже; обратитесь") && !box.querySelector("button"), "причина другого сервера, не по устройствам, — как есть");
   ok(rulePl(21, "{n} устройство|{n} устройства|{n} устройств") === "21 устройство", "русский: 21 устройство");
+  // ── Проход 2026-12-15 ──
+  let fresh = false;
+  try { fresh = typeof ruleSrvCodeText === "function"; } catch (e) { fresh = false; }
+  if (!fresh) return;
+  const q = (s) => document.querySelector(s), bad = rules.find((r) => ruleBroken(r).length && !ruleProblem(r));
+  ruleOpen(bad.id, true); ruleTabPick("cfg");
+  await until(() => curRule()?.id === bad.id && q('#main [data-fk="check"]'));
+  ok(!q('#main [data-fk="check"]').disabled && q('#main [data-fk="run"]').disabled, "удалённое устройство: «Пробный запуск» доступен, «Запустить сейчас» — нет");
+  ok(/«Пробный запуск» покажет, какие шаги не выполнятся/.test(q("#main .nt.err").textContent), "плашка ошибки говорит, что можно сделать");
+  const line = q('#main [data-rule-status="refused"]').textContent;
+  ok(!/[a-z]\.[a-z]/i.test(line) && /Правило не запускается, пока ошибка не исправлена/.test(line), "причина отказа сервера — словами, без кода: " + line);
+  q('#main [data-fk="check"]').click();
+  ok(/Шаги с ними не выполнятся/.test(q("#bmodal").textContent), "окно пробного запуска предупреждает об удалённом устройстве");
+  q('#bmodal [data-needs="testRule"]').click();
+  ok(await until(() => /устройство удалено/.test(q("#bmodal").textContent)), "результат: шаг с удалённым устройством не выполнился бы, причина названа");
+  closeBulkModal();
+  ruleEdit((x) => { x.when = []; });
+  ok(await until(() => q('#main [data-fk="check"]').disabled) && /когда ошибка исправлена/.test(q("#main .nt.err").textContent), "в правиле нет события: «Пробный запуск» закрыт, причина видна без наведения");
+  ruleRestore(); paint();
+  box.innerHTML = ruleSrvStatusHtml({ ...ruleClone(rules.find((r) => !ruleIssues(r).length)), status: { state: "refused", reason: "rule.unknownCode" } });
+  ok(/Код причины: rule\.unknownCode/.test(box.textContent), "код, для которого нет слов, не пропадает");
+  ruleNewOpen(); rnw.tpl = "mrec"; ruleNewGo(1);
+  ok(/сразу начнёт работать/.test(q("#bmodal").textContent) && !/создаёт правило выключенным/.test(q("#bmodal").textContent), "мастер говорит, что правило сразу начнёт работать");
+  ruleNewCreate();
+  ok(curRule()._new && curRule().on, "новое правило — в состоянии «Работает», как сказано");
+  ruleRestore(); paint();
 });
 }

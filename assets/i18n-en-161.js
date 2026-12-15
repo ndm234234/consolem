@@ -31,5 +31,12 @@ Object.assign(window.I18N_EN,{
 "Запуск пропущен":"The run was skipped",
 "Что сделает правило":"What the rule will do",
 "Правило пустое. Схема появится, когда в правиле будет действие.":"The rule is empty. The diagram appears when the rule has an action.",
-"Устройства и значения можно выбрать в карточке правила.":"You can select devices and values in the rule card."
+"Устройства и значения можно выбрать в карточке правила.":"You can select devices and values in the rule card.",
+"Пробный запуск и запуск будут доступны, когда ошибка исправлена.":"The trial run and the run become available when the error is corrected.",
+"Правило сейчас не запускается. «Пробный запуск» покажет, какие шаги не выполнятся.":"The rule does not run now. “Trial run” shows which steps will not be done.",
+"В правиле есть удалённое устройство или удалённая область. Шаги с ними не выполнятся. Само правило не запустится, пока их не заменят.":"The rule contains a deleted device or a deleted area. The steps with them will not be done. The rule itself does not run until you replace them.",
+"Правило появится в списке после «Применить» и сразу начнёт работать. Чтобы правило не работало сразу, выбрать в карточке «Выключено» или «Только журнал».":"The rule appears in the list after “Apply” and starts to work at once. If the rule must not work at once, select “Off” or “Log only” in the card.",
+"Правило не запускается, пока ошибка не исправлена.":"The rule does not run until the error is corrected.",
+"Сервер проверит правило ещё раз после «Применить».":"The server checks the rule again after “Apply”.",
+"Код причины":"Reason code"
 });

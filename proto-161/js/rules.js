@@ -1439,7 +1439,7 @@ function ruleNewRender(){
   wzPaintBm("rule",st.k,st.k==="tpl"?"l wz-rule":"m wz-rule",i18n("Новое правило"),wzBarHtml(steps,rnw.step,()=>true,["ruleNewGo"]),
     st.k==="start"?`${pre}<div class="rl-opts" data-rnw>${starts}</div>`
       :`${pre}<div class="rch-two"><div>${tplCount>=CBX_MIN?`<input type="text" class="rl-tpl-q" placeholder="${i18n("Найти шаблон…")}" aria-label="${i18n("Найти шаблон")}" autocomplete="off" value="${escHtml(rnw.q||"")}" ${onEv("input",["ruleTplType",onEv.value])}>`:""}<div class="rl-opts rl-opts-2" data-rnw>${tpls}<p class="sub rl-tpl-none" hidden>${i18n("Ничего не найдено")}</p></div></div>${rsTplHtml(rnw.start,rnw.tpl,m)}</div>
-     <p class="sub">${i18n("Консоль создаёт правило выключенным. Правило появится в списке после «Применить». Чтобы включить правило, открыть его карточку.")}</p>`,
+     <p class="sub">${i18n("Правило появится в списке после «Применить» и сразу начнёт работать. Чтобы правило не работало сразу, выбрать в карточке «Выключено» или «Только журнал».")}</p>`,
     wzFootHtml({cancel:["wzCancel","rule"],sum:[i18n(startName),rnw.step?i18n(tplName):""].filter(Boolean).join(" · "),back:rnw.step?(rnw.back?["wzCancel","rule"]:["ruleNewGo",0]):null,next:{label:i18n(last?"Создать правило":"Далее"),on:last?["ruleNewCreate"]:["ruleNewGo",1]}}));
   if(rnw.q&&st.k==="tpl"&&tplCount>=CBX_MIN)ruleTplFilter(rnw.q);
   // Мастер открыт с готовым шаблоном — прокрутить к нему, иначе выбор скрыт под прокруткой
@@ -2612,7 +2612,9 @@ function rulesUI(){
   const unapplied=ruleDraft&&ruleDraft.id===r.id&&ruleDiffLive().length>0;
   const pend=rulePendingIds().has(r.id),left=pend?[...pendingDel.values()].filter(p=>p.rules&&p.rules.includes(r.id)).map(pendingLeft)[0]:0;
   const runWhy=pend?"Консоль удалит правило после отсчёта":why.length?"Правило с ошибкой нельзя запустить":!r.on?"Правило выключено":unapplied?"Сначала применить изменения":"";
-  const chkWhy=pend?"Консоль удалит правило после отсчёта":why.length?"Правило с ошибкой нельзя проверить":"";
+  // Удалённое устройство пробному запуску не мешает: сервер считает правило и показывает, какие шаги не выполнятся
+  const prob=why.length?ruleProblem(r):null,chkWhy=pend?"Консоль удалит правило после отсчёта":prob?"Правило с ошибкой нельзя проверить":"";
+  const whyDo=prob?"Пробный запуск и запуск будут доступны, когда ошибка исправлена.":"Правило сейчас не запускается. «Пробный запуск» покажет, какие шаги не выполнятся.";
   // В шапке две главные кнопки; остальное — в «Ещё ▾» (то же меню, что по правой кнопке на строке дерева).
   const act=`<button type="button" class="btn s" data-fk="check" ${chkWhy?"disabled":""} data-tip="${chkWhy?i18n(chkWhy):i18n("Посмотреть, что сделало бы правило. Правило не выполнит действия")}" ${onEv("click",["ruleCheckOpen"])}>${i18n("Пробный запуск")}…</button>`+
     `<button type="button" class="btn s" data-fk="run" data-needs="runRule" ${runWhy?"disabled":""} data-tip="${runWhy?i18n(runWhy):i18n("Выполнить действия правила сейчас")}" ${onEv("click",["ruleRunNow"])}>${i18n("Запустить сейчас")}</button>`+
@@ -2622,7 +2624,7 @@ function rulesUI(){
     `<div class="sc"><div class="rl-sr" role="status" aria-live="polite">${escHtml(ruleLiveTake())}</div>
       ${pend?`<div class="nt" role="status">${i18n("Консоль удалит правило через")} ${left} ${i18n("с")}. ${i18n("Чтобы отменить, нажать «Отменить» в уведомлении внизу.")}</div>`:""}
       ${ruleStatusBand(r)}
-      ${why.length?`<div class="nt err" role="status">${why.map(x=>escHtml(i18n(x))).join("<br>")}</div>`:""}
+      ${why.length?`<div class="nt err" role="status">${why.map(x=>escHtml(i18n(x))).join("<br>")}${pend?"":`<br>${i18n(whyDo)}`}</div>`:""}
       ${ruleTab==="hist"?ruleHistCard(r):ruleTab==="runs"?ruleFiresCard(r,fires):ruleTab==="pass"?card("Паспорт правила",rulePassportBody(r)):`${card("Правило",`<div class="g">
           <div><label>${i18n("Название")}</label><input type="text" value="${escHtml(r.name)}" ${onEv("change",["setRuleField","name",onEv.value])}></div>
           <div><label>${i18n("Лимит")}</label><div class="rl-rate">${i18n("Не больше")} <input type="number" min="1" max="600" value="${r.rate}" aria-label="${i18n("Не больше запусков в минуту")}" ${onEv("change",["setRuleField","rate",onEv.value])}> ${i18n("запусков в минуту")}</div></div>
@@ -2819,7 +2821,7 @@ function ruleCheckDevs(k){
 }
 function ruleCheckOpen(){
   const r=curRule();
-  if(!r||ruleIssues(r).length||rulePendingIds().has(r.id))return;
+  if(!r||ruleProblem(r)||rulePendingIds().has(r.id))return;
   // Время — в часовом поясе системы, как время событий журнала (localStamp), а не браузера
   const tm=localStamp(new Date().toISOString()).slice(11);
   const cands=r.start==="event"?ruleCheckCands(r):[];
@@ -2880,7 +2882,8 @@ function ruleCheckTime(v){if(!rck||(v||rck.nowTime)===rck.time)return;if(v)rck.t
 function ruleCheckRender(){
   const r=curRule();if(!r||!rck)return;
   const drafted=ruleDraft&&ruleDraft.id===r.id&&ruleDiffLive().length>0;
-  const note=drafted?`<div class="nt">${i18n("Консоль проверяет черновик. Изменения ещё не применены")}</div>`:"";
+  const note=(drafted?`<div class="nt">${i18n("Консоль проверяет черновик. Изменения ещё не применены")}</div>`:"")+
+    (ruleBroken(r).length?`<div class="nt bk-warn">${lu("triangle-alert")} ${i18n("В правиле есть удалённое устройство или удалённая область. Шаги с ними не выполнятся. Само правило не запустится, пока их не заменят.")}</div>`:"");
   const title=`${i18n("Пробный запуск правила")} «${escHtml(r.name)}»`;
   if(rck.rec){
     openBulkModal(title,`${note}<p class="sub">${i18n("Что правило сделало бы в")} ${escHtml(rck.time)}</p>${ruleTraceHtml(rck.rec,true,r)}
