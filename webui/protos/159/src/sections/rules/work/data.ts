@@ -602,24 +602,21 @@ export function useWork() {
       (c): [string, Command] => [commandId(c), commandOf(c)],
     ),
   );
-  const packs = [...Map.groupBy(commands.values(), packId)]
-    .flatMap(([id, [first, ...rest]]): Pack[] => {
-      if (!first) return [];
-      const { pack, version, sha } = first;
-      const at = (p: Part | undefined) => p !== undefined && p.command !== "" && packId(p) === id;
-      return [
-        {
-          id,
-          pack,
-          version,
-          sha,
-          places: d.places[id] ?? PLACES_OF[id] ?? PLACES.slice(0, 1),
-          commands: rest.length + 1,
-          parts: parts.filter((p) => at(p) || at(d.parts[p.id])),
-        },
-      ];
-    })
-    .sort(byPack);
+  const made = new Map<string, Pack>();
+  for (const c of commands.values()) {
+    const id = packId(c);
+    const at = (p: Part | undefined) => p !== undefined && p.command !== "" && packId(p) === id;
+    made.set(id, {
+      id,
+      pack: c.pack,
+      version: c.version,
+      sha: c.sha,
+      places: d.places[id] ?? PLACES_OF[id] ?? PLACES.slice(0, 1),
+      commands: (made.get(id)?.commands ?? 0) + 1,
+      parts: parts.filter((p) => at(p) || at(d.parts[p.id])),
+    });
+  }
+  const packs = [...made.values()].sort(byPack);
   return {
     scenarios,
     parts,
