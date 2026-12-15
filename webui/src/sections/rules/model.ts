@@ -7,6 +7,10 @@ import type {
   RuleCheck,
   RuleContent,
   RuleEscalate,
+  RuleLoop,
+  RuleLoopJump,
+  RuleRunWork,
+  RuleRunWorkOn,
   RuleStep,
   RuleTarget,
   RuleTrigger,
@@ -19,7 +23,17 @@ export { contentOf, emptyRule } from "../../core/ruleContent";
 
 export type UnitStep = Extract<RuleAction, { type: "unitAction" }>;
 export type SystemStep = Extract<RuleAction, { source: string }>;
-export type ControlStep = RuleWait | RuleWaitEvent | RuleAsk | RuleEscalate | RuleCheck | RuleAfter | RuleAbort;
+export type ControlStep =
+  | RuleWait
+  | RuleWaitEvent
+  | RuleAsk
+  | RuleEscalate
+  | RuleCheck
+  | RuleAfter
+  | RuleAbort
+  | RuleRunWork
+  | RuleLoop
+  | RuleLoopJump;
 type BranchStep = RuleWaitEvent | RuleAsk | RuleCheck;
 
 export const isControl = (s: RuleStep): s is ControlStep => "control" in s;
@@ -27,6 +41,24 @@ export const isUnitStep = (s: RuleStep): s is UnitStep => "type" in s && s.type 
 export const isSystemStep = (s: RuleStep): s is SystemStep => !isControl(s) && !isUnitStep(s);
 export const hasBranches = (s: RuleStep): s is BranchStep => isControl(s) && "yes" in s;
 
+/** Ветка шага: ответ, исход работы, тело цикла */
+export type BranchKey = "yes" | "no" | keyof RuleRunWorkOn | "steps" | "onExhausted";
+/** Ветки шага по порядку, со вложенными шагами. */
+export function branchesOf(s: RuleStep): [key: BranchKey, steps: RuleStep[]][] {
+  if (hasBranches(s))
+    return [
+      ["yes", s.yes],
+      ["no", s.no],
+    ];
+  if (!isControl(s)) return [];
+  if (s.control === "runWork") return Object.entries(s.on ?? {}) as [keyof RuleRunWorkOn, RuleStep[]][];
+  if (s.control !== "loop") return [];
+  return [["steps", s.steps], ...(s.onExhausted ? [["onExhausted", s.onExhausted] as [BranchKey, RuleStep[]]] : [])];
+}
+/** Сценарий задачи (с 0.85.0): консоль его показывает, но пока не правит */
+export const isScenario = (r: Pick<RuleContent, "start">) => r.start === "work";
+
+/** Вложенность веток, когда система её не назвала (reference.limits.ruleDepth) */
 export const DEPTH_MAX = 2;
 /** Действие над большим числом устройств — с предупреждением */
 export const WIDE = 20;
@@ -69,7 +101,7 @@ export function withMatch(match: RuleTrigger["match"], name: string, value: unkn
 
 /** Все шаги правила подряд, со вложенными. */
 export function allSteps(steps: readonly RuleStep[]): RuleStep[] {
-  return steps.flatMap((s) => (hasBranches(s) ? [s, ...allSteps(s.yes), ...allSteps(s.no)] : [s]));
+  return steps.flatMap((s) => [s, ...branchesOf(s).flatMap(([, inner]) => allSteps(inner))]);
 }
 /** Сколько шагов пропадёт вместе с этим. */
 export const nestedCount = (s: RuleStep) => allSteps([s]).length - 1;
@@ -125,6 +157,7 @@ function fieldUnits(values: Readonly<Record<string, unknown>>): string[] {
 }
 function controlUnits(s: ControlStep): string[] {
   if (s.control === "waitEvent") return fieldUnits(s.event.match);
+  if (s.control === "runWork") return [s.kind];
   return s.control === "check" ? fieldUnits(s.params ?? {}) : [];
 }
 /** Объекты, которые правило называет: их имена читают с сервера. */
@@ -150,7 +183,7 @@ export function errorPlace(field: string | undefined, issue: string): ErrorPlace
   if (where === "serverId" || where === "runAsRoleId" || where === "labels") return "passport";
   if (/^(trigger\.|rule\.(noTrigger|noWindow|extraWindow|noRunAt|noEvery))/.test(issue)) return "triggers";
   if (issue.startsWith("cond.")) return "conditions";
-  if (/^(action|control|chain|escalate)\.|^rule\.(noAction|tooDeep|crossDomain)/.test(issue)) return "steps";
+  if (/^(action|control|chain|escalate|loop)\.|^rule\.(noAction|tooDeep|crossDomain)/.test(issue)) return "steps";
   return "rule";
 }
 

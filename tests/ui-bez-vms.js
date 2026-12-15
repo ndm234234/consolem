@@ -32,6 +32,10 @@ UiCheck(async ({ ok, until }) => {
   ok(layoutDeclared("folders") && !layoutDeclared("servers") && layoutDeclared("agent.models"), "layoutDeclared — по объявленным раскладкам");
   ok(slicesFor(TREE_LAYOUTS).join() === "all,lay:agent.pipelines,lay:agent.models", "срезы набора agents: " + slicesFor(TREE_LAYOUTS).join());
 
+  // Сценарий задачи (start: work, 0.85.0) консоль пропускает, остальные правила читает: раньше на нём падала вся загрузка
+  const served = (await API.get("/rules")).items, work = served.filter((r) => r.start === "work");
+  ok(work.length > 0 && rules.length === served.length - work.length && !rules.some((r) => work.some((w) => w.id === r.id)), "сценарии задач пропущены, правил: " + rules.length + " из " + served.length);
+
   goApp("hw");
   await until(() => chip("all"));
   const chips = [...document.querySelectorAll(".ph-choice[data-slice]")].map((b) => b.textContent).join(" | ");

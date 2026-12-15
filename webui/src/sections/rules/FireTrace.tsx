@@ -25,12 +25,14 @@ const RESULT_ICON: Record<RuleFire["result"], IconName> = {
   skip: "minus",
   watch: "eye",
   waiting: "clock",
+  cancelled: "x",
 };
 /** Итог запуска словами. */
 export function useResultText() {
   const t = useT();
   return (fire: RuleFire) => {
     const { ok, all } = doneOf(fire);
+    if (fire.by === "work" && fire.result === "waiting") return t("rules.result.running");
     return t(`rules.result.${fire.result}`, {
       ok,
       all,

@@ -190,5 +190,185 @@
     assert.ok(at.has(`nomodel:${ag.domainId}`), `tree.changed ${L}: новое место агента — ${[...at].join(", ")}`);
   }, { needs: [AGENT, MODEL, "listKinds", "deleteUnit", "getTreeChildren"] });
 
+  /* ----- Сценарии задач (0.85.0): core.task/1, core.step/1, core.work/1 ----- */
+  const WORK = { needs: ["kind:work.run", "kind:work.task", "kind:work.step", "createUnits", "getUnit", "listRuleFires", "testEvent"] };
+  const scenario = () => FX.rules.find((r) => r.start === "work");
+  const taskOf = () => FX.units.find((u) => u.kind === "work.task" && u.properties.scenarioId === scenario().id);
+  const stepOf = (code) => FX.units.find((u) => u.kind === "work.step" && u.properties.code === code);
+  const obs = (u) => u.status.observed;
+  const newWork = (env, params, task) => env.call("POST", "/units", { items: [{ kind: "work.run", domainId: taskOf().domainId, name: "Правка", properties: { kind: (task || taskOf()).uid, params: params || { subject: "Спецификация" } } }], idempotencyKey: key() });
+  const made = (r) => { assert.status(r, 200); assert.eq(r.body.failed, [], "работа создана"); return r.body.done[0].units[0].uid; };
+  const startWork = async (env) => {
+    const r = await newWork(env);
+    const uid = made(r);
+    return { uid, fire: async () => (await env.list(`/rules/${scenario().id}/fires?workId=${uid}`))[0], root: () => env.ok("GET", U(uid)) };
+  };
+  // Исход дочерней работы, на которой стоит запуск
+  const outcome = async (env, w, value) => {
+    const s = (await w.fire()).steps.find((x) => x.state === "waiting" && x.deviceId);
+    assert.status(await env.call("POST", "/test/events", { type: "work.outcome", deviceId: s.deviceId, outcome: value }), 200, undefined, `исход ${value}`);
+    return s.deviceId;
+  };
+  const RULE = ["createRule", "putRule"];
+  const workRule = (steps, over) => body(scenario(), Object.assign({ name: "Другой сценарий", steps }, over));
+  const issueOf = async (env, steps, over) => {
+    const r = await env.call("POST", "/rules", workRule(steps, over));
+    assert.status(r, 422, "RULE_INVALID");
+    return r.body.params.issue.code;
+  };
+
+  test("Сценарий задачи (0.85.0): корневая работа запускает сценарий, доработка идёт раундами, break кончает цикл", async () => {
+    const env = await makeEnv();
+    const w = await startWork(env);
+    let f = await w.fire();
+    assert.eq([f.by, f.workId, f.result, obs(await w.root()).state], ["work", w.uid, "waiting", "running"], "запуск стоит на первом шаге");
+    const child = await env.ok("GET", U(f.steps[0].deviceId));
+    assert.eq([child.parentId, child.properties.kind, obs(child).state], [w.uid, stepOf("agt.write").uid, "running"], "дочерняя работа под корневой");
+    await outcome(env, w, "ok");
+    f = await w.fire();
+    assert.eq([f.round, f.maxRounds], [1, 3], "первый раунд проверки");
+    await outcome(env, w, "rejected");
+    assert.eq((await w.fire()).steps.find((s) => s.state === "waiting" && s.deviceId).path, "1.steps.0.rejected.0", "доработка — в ветке rejected");
+    await outcome(env, w, "ok");
+    assert.eq((await w.fire()).round, 2, "второй раунд");
+    await outcome(env, w, "stagnation");
+    await outcome(env, w, "ok");
+    assert.eq((await w.fire()).round, 3, "continue — третий раунд");
+    assert.eq((await env.list(`/rules/${scenario().id}/fires?active=true`)).map((x) => x.workId), [w.uid], "идущие");
+    await outcome(env, w, "ok");
+    f = await w.fire();
+    assert.eq([f.result, "round" in f], ["ok", false], "break — сценарий закончен");
+    const judged = f.steps.filter((s) => s.path === "1.steps.0");
+    assert.eq(judged.map((s) => [s.round, s.note.params.outcome]), [[1, "rejected"], [2, "stagnation"], [3, "ok"]], "исходы раундов");
+    assert.eq([obs(await w.root()).state, obs(await w.root()).outcome], ["done", "ok"], "корневая работа закончена");
+    assert.eq((await env.list(`/units?parentId=${w.uid}&limit=100`)).length, 6, "дочерние работы — по одной на шаг");
+    assert.eq((await env.list(`/rules/${scenario().id}/fires?active=true`)).length, 0, "идущих нет");
+  }, WORK);
+
+  test("Сценарий задачи (0.85.0): раунды кончились — onExhausted; исход без ветки — ошибка сценария", async () => {
+    const env = await makeEnv();
+    const w = await startWork(env);
+    await outcome(env, w, "ok");
+    for (let n = 0; n < 3; n++) { await outcome(env, w, "rejected"); await outcome(env, w, "ok"); }
+    const f = await w.fire();
+    assert.eq(f.steps.find((s) => s.state === "waiting" && s.deviceId).path, "1.onExhausted.0", "шаг после всех раундов");
+    assert.ok(!("round" in f), "цикл пройден — раунда нет");
+    await outcome(env, w, "failed");
+    const end = await w.fire();
+    assert.eq([end.result, end.steps[end.steps.length - 1].reason.code], ["fail", "runWork.noBranch"], "ветки failed нет");
+    assert.eq(obs(await w.root()).outcome, "failed", "корневая — failed");
+  }, WORK);
+
+  test("Сценарий задачи (0.85.0): срок шага — failed с причиной, отмена шага и отмена корневой работы", async () => {
+    const env = await makeEnv();
+    const w = await startWork(env);
+    await env.advance(3601);
+    let f = await w.fire();
+    assert.eq([f.result, f.steps[0].reason], ["fail", { code: "work.timeout", params: { sec: 3600 } }], "срок шага вышел");
+    const c = await startWork(env), child = (await c.fire()).steps[0].deviceId;
+    await env.ok("POST", `${U(child)}/actions/cancel`, {});
+    f = await c.fire();
+    assert.eq([f.result, f.steps[0].reason.code, obs(await env.ok("GET", U(child))).state], ["fail", "work.cancelled", "cancelled"], "шаг отменил человек");
+    const d = await startWork(env), last = (await d.fire()).steps[0].deviceId;
+    await env.ok("POST", `${U(d.uid)}/actions/cancel`, {});
+    assert.eq([(await d.fire()).result, obs(await d.root()).state, obs(await env.ok("GET", U(last))).state], ["cancelled", "cancelled", "cancelled"], "корневая снимает всё");
+    assert.status(await env.call("POST", "/test/events", { type: "work.outcome", deviceId: last, outcome: "ok" }), 409, "NOT_RUNNABLE", "поздний исход");
+  }, { needs: [...WORK.needs, "runUnitAction", "testClock"] });
+
+  test("Сценарий задачи (0.85.0): правка сценария идущую работу не снимает, «Запустить» не работает", async () => {
+    const env = await makeEnv();
+    const w = await startWork(env), r = await env.ok("GET", `/rules/${scenario().id}`);
+    await env.ok("PUT", `/rules/${r.id}`, body(r, { steps: [{ control: "runWork", kind: stepOf("agt.triage").uid }] }), etag(r));
+    await outcome(env, w, "ok");
+    assert.eq([(await w.fire()).result, (await w.fire()).round], ["waiting", 1], "работа идёт по прежней версии");
+    const next = await startWork(env);
+    await outcome(env, next, "ok");
+    assert.eq((await next.fire()).result, "ok", "новая — по новой");
+    const run = await env.call("POST", `/rules/${r.id}/run`, { idempotencyKey: key() });
+    assert.status(run, 409, "NOT_RUNNABLE");
+    assert.eq(run.body.params.reason.code, "rule.needsWork", "нужна работа");
+  }, { needs: [...WORK.needs, "putRule", "runRule"] });
+
+  test("Сценарий задачи (0.85.0): проверка шагов — исходы, параметры, цикл, глубина", async () => {
+    const env = await makeEnv();
+    const judge = stepOf("agt.judge").uid, write = stepOf("agt.write").uid, go = (o) => Object.assign({ control: "runWork", kind: judge }, o);
+    const loop = (steps, o) => Object.assign({ control: "loop", maxRounds: 2, steps }, o);
+    assert.eq(await issueOf(env, [go({ kind: "нет" })]), "control.noWork", "шага нет");
+    assert.eq(await issueOf(env, [go({ kind: write, on: { rejected: [] } })]), "control.on", "исхода нет у шага");
+    assert.eq(await issueOf(env, [go({ params: { level: 9 } })]), "control.params", "параметр вне предела");
+    assert.eq(await issueOf(env, [go({ params: { other: 1 } })]), "control.params", "незнакомый параметр");
+    assert.eq(await issueOf(env, [go(), { control: "break" }]), "control.outsideLoop", "break вне цикла");
+    assert.eq(await issueOf(env, [loop([loop([go()])])]), "loop.nested", "цикл в цикле");
+    assert.eq(await issueOf(env, [loop([go()], { maxRounds: 0 })]), "loop.rounds", "предел раундов");
+    assert.eq(await issueOf(env, [go(), loop([])]), "loop.empty", "пустое тело");
+    assert.eq(await issueOf(env, [go()], { start: "manual" }), "control.workOnly", "только у start: work");
+    const max = (await env.ok("GET", "/reference")).limits.ruleDepth;
+    let deep = go();
+    for (let n = 0; n < max; n++) deep = go({ on: { ok: [deep] } });
+    assert.status(await env.call("POST", "/rules", workRule([deep])), 201, undefined, `глубина ${max}`);
+    assert.eq(await issueOf(env, [go({ on: { ok: [deep] } })]), "rule.tooDeep", "глубже предела");
+  }, { needs: [...WORK.needs, "createRule", "getReference"] });
+
+  test("Сценарий задачи (0.85.0): задача — сценарий свой и только с work, параметры работы по paramsSchema, дочернюю руками не создать", async () => {
+    const env = await makeEnv();
+    const free = FX.units.find((u) => u.kind === "work.task" && !u.properties.scenarioId);
+    const set = (id) => env.call("PATCH", U(free.uid), { properties: { scenarioId: id } }, etag(free));
+    const taken = await set(scenario().id);
+    assert.status(taken, 422, "VALIDATION_FAILED");
+    assert.eq([taken.body.field, taken.body.params.reason], ["/properties/scenarioId", "taken"], "сценарий занят");
+    assert.eq((await set(agentRule().id)).body.params.reason, "notWork", "правило по событию");
+    assert.eq((await set("70000009-0000-4000-8000-000000000000")).body.params.reason, "noRule", "правила нет");
+    const bad = await newWork(env, { strict: true });
+    assert.ok(JSON.stringify(bad.body).includes("/properties/params"), "обязательный предмет не задан");
+    const idle = await newWork(env, {}, free), uid = made(idle);
+    assert.eq(obs(await env.ok("GET", U(uid))).state, "queued", "сценария нет — работа ждёт");
+    const hand = await env.call("POST", "/units", { items: [{ kind: "work.run", parentId: uid, name: "Шаг", properties: { kind: stepOf("agt.write").uid } }], idempotencyKey: key() });
+    assert.ok(JSON.stringify(hand.body).includes("NOT_SUPPORTED"), "дочернюю создаёт только сервер");
+  }, { needs: [...WORK.needs, "patchUnit"] });
+
+  test("Сценарий задачи (0.85.0): IN_USE — шаг в сценарии, сценарий задачи, объект по ссылке refuse; usedBy", async () => {
+    const env = await makeEnv();
+    const s = await env.ok("GET", U(stepOf("agt.write").uid)), r = await env.ok("GET", `/rules/${scenario().id}`);
+    assert.eq(obs(s).usedBy, [taskOf().uid], "где используется");
+    const del = await env.call("DELETE", U(s.uid), undefined, etag(s));
+    assert.status(del, 409, "IN_USE");
+    assert.eq(del.body.params.usedBy, [{ kind: "rule", id: r.id, name: r.name }], "кто держит шаг");
+    const put = await env.call("PUT", `/rules/${r.id}`, body(r, { start: "manual", steps: [], enabled: false }), etag(r));
+    assert.status(put, 409, "IN_USE");
+    assert.eq(put.body.params.usedBy.map((x) => x.id), [taskOf().uid], "кто держит сценарий");
+    const gone = await env.ok("POST", "/objects/delete", { idempotencyKey: key(), items: [{ id: r.id, version: r.version }] });
+    assert.eq(gone.failed, [{ id: r.id, code: "IN_USE" }], "и группой не удалить");
+    const p = await env.ok("GET", U(s.properties.packageId));
+    const held = await env.call("DELETE", U(p.uid), undefined, etag(p));
+    assert.status(held, 409, "IN_USE");
+    assert.eq(held.body.params.usedBy.map((x) => x.id), [s.uid], "пакет держит шаг");
+    const free = await env.ok("PATCH", U(s.uid), { properties: { packageId: null } }, etag(s));
+    assert.ok(free.version !== s.version, "ссылку сняли");
+    assert.status(await env.call("DELETE", U(p.uid), undefined, etag(p)), 204);
+  }, { needs: [...WORK.needs, "patchUnit", "deleteUnit", "deleteObjects", "putRule", "kind:agent.package"] });
+
+  test("Пробный запуск сценария задачи (0.85.0): исходы — в branches, раунд — через @, работ не создаёт", async () => {
+    const env = await makeEnv();
+    const r = scenario(), n = (await ofKind(env, "work.run")).length;
+    const f = await env.ok("POST", "/rules/test", { ruleId: r.id, rule: body(r), events: [], at: null, branches: { "1.steps.0@1": "rejected" }, log: false });
+    assert.eq(f.steps.filter((s) => s.path === "1.steps.0").map((s) => s.note.params.outcome), ["rejected", "ok"], "второй раунд — ok");
+    assert.eq((await ofKind(env, "work.run")).length, n, "работ не прибавилось");
+  }, { needs: [...WORK.needs, "testRule"] });
+
+  test("Команда вида с файлом (0.85.0): format file — загруженный файл, битый архив и чужое содержимое версии — причина в params", async () => {
+    const env = await makeEnv();
+    const file = async (name, text) => (await env.ok("POST", `/files?name=${encodeURIComponent(name)}`, new Blob([text], { type: "application/zip" }), { "Content-Type": "application/zip" })).id;
+    const install = async (fileId) => env.call("POST", "/kinds/agent.package/actions/install", { params: { fileId }, idempotencyKey: key() });
+    const none = await install("нет-файла");
+    assert.status(none, 422, "VALIDATION_FAILED");
+    assert.eq([none.body.field, none.body.params.keyword], ["/params/fileId", "format"], "файла нет");
+    const done = async (id) => { const op = (await install(id)).body; await env.advance(60); return (await env.ok("GET", `/operations/${op.id}`)).items[0]; };
+    const ok = await done(await file("review-2.1.zip", "abc"));
+    assert.eq([ok.state, ok.result.version], ["ok", "2.1"], "установлен");
+    assert.eq((await env.ok("GET", U(ok.result.uid))).name, "review", "пакет на складе");
+    assert.eq((await done(await file("review-2.1.zip", "другое"))).params.reason, "hashConflict", "та же версия, другое содержимое");
+    assert.eq((await done(await file("битый", "x"))).params.reason, "badArchive", "битый архив");
+  }, { needs: ["kind:agent.package", "runKindAction", "uploadFile", "getOperation", "testClock"] });
+
   ApiTest.loaded("api-agents.js");
 })();

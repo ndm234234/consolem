@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { isScenario } from "../model";
 import { Card, NumberInput } from "../parts";
 import { useReference } from "../queries";
 import { DAYS } from "../schedule/days";
@@ -19,7 +20,7 @@ export function RunAtCard({ content: c, error, onChange }: Props) {
   if (c.start === "manual" || !at)
     return (
       <Card title={t("rules.start")} error={error}>
-        <p>{t("rules.start.manualHint")}</p>
+        <p>{t(isScenario(c) ? "rules.start.workHint" : "rules.start.manualHint")}</p>
       </Card>
     );
   const set = (next: Partial<typeof at>) => onChange({ ...c, runAt: { ...at, ...next } });

@@ -32,6 +32,7 @@ const reference = {
     { source: "ntf", action: "email", fields: ["to", "subject"].map((id) => ({ id })) },
     { source: "rule", action: "runrule", fields: [{ id: "ruleId" }] },
   ],
+  limits: {},
   templateVars: [{ name: "итог", label: { text: "" }, checks: ["armed"] }],
 } as unknown as Reference;
 

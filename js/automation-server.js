@@ -277,6 +277,8 @@ function ruleBody(n){
     repeat:n.repeat||"skip",triggers:(n.when||[]).map(trigBody),conditions:cs,steps:(n.then||[]).map(stepBody),
     owner:n.owner||"",purpose:n.purpose||"",serverId:n.server||null,runAsRoleId:n.runAs&&n.runAs!=="system"?n.runAs:null,allowChain:n.chain!==false,validForSec:+n.validFor||30,...(n.labels?.length?{labels:n.labels}:{})};
 }
+// Сценарии задач (start: work, с 0.85.0) эта консоль не показывает: их шагов она не знает. Их экран — в React
+function ruleKnown(r){return r.start!=="work"}
 // Ответ сервера → правило в кэше. Открыт черновик этого правила — нетронутые поля берут новое значение,
 // правки пользователя остаются поверх (как у карточки «Оборудования»)
 function ruleSave(x,oldId){
@@ -496,7 +498,7 @@ async function autoLoad(){
   SCHEDS.length=0;sc.items.forEach(x=>schSet(x));
   // Черновик правила переживает перечитывание: «до» — запись сервера, правки — поверх
   const dr=ruleDraft&&rules.find(r=>r.id===ruleDraft.id),drLive=dr?ruleClone(dr):null;
-  rules.length=0;rl.items.forEach(x=>ruleSave(x));
+  rules.length=0;rl.items.filter(ruleKnown).forEach(x=>ruleSave(x));
   if(drLive&&ruleDraft){
     const r=rules.find(x=>x.id===drLive.id);
     if(!r){if(drLive._new)rules.push(drLive);else ruleDraftSet(null)}
@@ -545,8 +547,8 @@ async function autoFlush(){
   try{
     for(const k of d){
       if(k.startsWith("rule:")){const id=k.slice(5);if(!rules.some(r=>r.id===id))continue;ruleSave(await API.get(`/rules/${id}`));await ruleHistLoad(id)}
-      else if(k.startsWith("fires:"))await firesLoad(k.slice(6));
-      else if(k==="rule"){const l=await API.get("/rules");const keep=new Set(l.items.map(x=>x.id));rules.filter(r=>!r._new&&!keep.has(r.id)).map(r=>r.id).forEach(ruleDrop);l.items.forEach(x=>{if(autoVer.get(x.id)!==x.version)ruleSave(x)})}
+      else if(k.startsWith("fires:")){if(rules.some(r=>r.id===k.slice(6)))await firesLoad(k.slice(6))}
+      else if(k==="rule"){const l=await API.get("/rules");const keep=new Set(l.items.map(x=>x.id));rules.filter(r=>!r._new&&!keep.has(r.id)).map(r=>r.id).forEach(ruleDrop);l.items.filter(ruleKnown).forEach(x=>{if(autoVer.get(x.id)!==x.version)ruleSave(x)})}
       else if(k==="schedule"){const l=await API.get("/schedules");SCHEDS.length=0;l.items.forEach(x=>schSet(x))}
       else if(k==="dayGroup"){const l=await API.get("/day-groups");DAY_GROUPS.length=0;l.items.forEach(grpSet)}
       else if(k==="modes"){modesApply(await API.get("/modes"));await modeCurLoad()}
@@ -1003,8 +1005,8 @@ export {ACFA_NODE_IDS,ACT_IN,ACT_NUM,ACT_OUT,actCatFields,addToDomain,ARCH_STORA
   isUnallocated,ivCopy,kids,markAcfa,modeBody,modeCurApply,modeCurLoad,modesApply,modesVer,norecId,norecList,
   norecNode,OWN_CFG,ownCfgSum,ownCfgWord,path,pendKeep,placeInDomain,refDetKinds,refDetKindsSet,refEnumName,refEvents,
   refEventsSet,refFieldOpts,refLabels,refOf,refRuleCross,refRuleCrossSet,refStorage,refStorageSet,remakeAcfa,
-  resetUnallocDisplay,ruleBody,ruleContentNode,ruleDrop,ruleHistLoad,ruleNode,ruleSave,rulesUpdate,SCH_OWN_PEND,
-  schBody,schNode,schOwnerBody,schSet,serverById,serverlessDevices,serversAssign,serversAssignRun,SESSION_WARN,
-  sessionClosedByExclude,showTreeIdTag,srv,srvName,STEP_WHY,stepBody,stepNode,stepUnitBody,stepUnitNode,sysParts,
-  takeServer,targetOf,trigBody,trigCat,trigNode,unallocDisplayCache,unallocDisplayList,unallocDomainOf,unallocId,
-  unallocList,unallocNode,unallocRowFrom,verNote,walk,walkAll,withFind};
+  resetUnallocDisplay,ruleBody,ruleContentNode,ruleDrop,ruleHistLoad,ruleKnown,ruleNode,ruleSave,rulesUpdate,
+  SCH_OWN_PEND,schBody,schNode,schOwnerBody,schSet,serverById,serverlessDevices,serversAssign,serversAssignRun,
+  SESSION_WARN,sessionClosedByExclude,showTreeIdTag,srv,srvName,STEP_WHY,stepBody,stepNode,stepUnitBody,stepUnitNode,
+  sysParts,takeServer,targetOf,trigBody,trigCat,trigNode,unallocDisplayCache,unallocDisplayList,unallocDomainOf,
+  unallocId,unallocList,unallocNode,unallocRowFrom,verNote,walk,walkAll,withFind};

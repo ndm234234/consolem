@@ -1,3 +1,4 @@
+import type { NewStart } from "../../core/nav/rulesPage";
 import { useMemo } from "react";
 import type { Reference, RuleContent, RuleStep, RuleTrigger, UnitKind } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
@@ -51,7 +52,7 @@ export interface Template {
   group: Group | null;
   name: string;
   sub: string;
-  start: RuleContent["start"];
+  start: NewStart;
   content: Partial<RuleContent>;
 }
 type Mail = "aconf" | "ptzml" | "off" | "tamp" | "vol" | "srv" | "norec";
@@ -193,7 +194,7 @@ export function startWith(
   from: string,
   kinds: ReadonlyMap<string, UnitKind>,
   uid: string,
-  start: RuleContent["start"] = "event",
+  start: NewStart = "event",
   match: Record<string, string> = {},
 ): Partial<RuleContent> {
   const target = onlyUnit(uid);
@@ -244,7 +245,7 @@ export function useTemplates(): Template[] {
     const night = [{ kind: "time", scheduleId: dark?.id ?? "" }];
     return IDS.map((id): Template => {
       const content = MAKE[id]({ on, mail, night, rec: (afterSec) => recordWhile(kinds, afterSec) });
-      const start = content.start ?? (content.runAt ? "schedule" : "event");
+      const start = content.start === "manual" ? "manual" : content.runAt ? "schedule" : "event";
       return {
         id,
         group: groupOf(id),

@@ -1,6 +1,6 @@
 import type { RuleContent, RuleStep } from "../../core/api/gen/contract.schemas";
 import type { MessageKey } from "../../core/i18n/languages";
-import { allSteps, hasBranches, isControl } from "./model";
+import { allSteps, branchesOf, isControl, type BranchKey } from "./model";
 import { same } from "./rebase";
 
 export interface Change {
@@ -15,7 +15,7 @@ export interface Show {
   trigger: (x: RuleContent["triggers"][number]) => string;
   condition: (x: RuleContent["conditions"][number]) => string;
   step: (x: RuleStep, content: RuleContent) => string;
-  branch: (x: RuleStep, branch: "yes" | "no") => string;
+  branch: (x: RuleStep, branch: BranchKey) => string;
   moved: (from: number, to: number) => string;
   /** Чем пункт отличается от другого, когда слова одинаковые */
   hint: (x: object, other: object) => string;
@@ -99,16 +99,21 @@ function stepChanges(
     if (!one) return [];
     const label = path + show.label(isControl(one) ? "rules.c.controlN" : "rules.f.stepN", (op.to ?? op.from ?? 0) + 1);
     const own = change(label, op, a, b, show.stepOf, show);
-    const holder = [b, a].find((s) => s && hasBranches(s));
-    if (!a || !b || !holder) return own;
-    const inside = (["yes", "no"] as const).flatMap((br) =>
+    if (!a || !b) return own;
+    const keys = new Set([b, a].flatMap((s) => branchesOf(s).map(([key]) => key)));
+    const holder = branchesOf(b).length ? b : a;
+    const inside = [...keys].flatMap((br) =>
       stepChanges(branchOf(a, br), branchOf(b, br), `${label} › ${show.branch(holder, br)} › `, show),
     );
     return [...own, ...inside];
   });
 }
-const branchOf = (s: RuleStep, b: "yes" | "no") => (hasBranches(s) ? s[b] : []);
-const bare = (s: RuleStep) => (hasBranches(s) ? { ...s, yes: [], no: [] } : s);
+const branchOf = (s: RuleStep, b: BranchKey) => branchesOf(s).find(([key]) => key === b)?.[1] ?? [];
+/** Шаг без вложенных шагов: остаётся, какие у него ветки */
+const bare = (s: RuleStep) => {
+  const empty = Object.fromEntries(branchesOf(s).map(([key]) => [key, []]));
+  return "on" in s ? { ...s, on: empty } : { ...s, ...empty };
+};
 const at = <T>(list: readonly T[], i: number | undefined) => (i === undefined ? undefined : list[i]);
 
 function change<T extends object>(

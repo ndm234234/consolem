@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
-import type { Rule, RuleContent, UnitKind } from "../../core/api/gen/contract.schemas";
+import type { Rule, RuleContent, RuleStep, UnitKind } from "../../core/api/gen/contract.schemas";
 import { findings, loops, sharing, type Plant } from "./audit";
 import { actionOptions, eventOf, eventOptions } from "./catalog";
 import { changesOf, listOps, type Show } from "./changes";
 import { serverParts } from "./serverParts";
 import {
   allSteps,
+  branchesOf,
   emptyRule,
   errorPlace,
   moved,
@@ -202,5 +203,20 @@ describe("«Сервер: не проверено» коротко", () => {
     expect(serverParts({ state: "unchecked", reason: reason(3) })).toBeNull();
     expect(serverParts({ state: "unchecked", reason: "нет связи с сервером; повтор через минуту; a; b" })).toBeNull();
     expect(serverParts({ state: "unfit", reason: reason(5) })).toBeNull();
+  });
+});
+
+describe("сценарий задачи (0.85.0)", () => {
+  const abort: RuleStep = { control: "abort" };
+  const work: RuleStep = { control: "runWork", kind: "step-1", on: { ok: [{ control: "break" }], rejected: [abort] } };
+  const loop: RuleStep = { control: "loop", maxRounds: 3, steps: [work], onExhausted: [abort] };
+
+  test("обходит шаги веток исхода и тела цикла", () => {
+    expect(branchesOf(loop).map(([key]) => key)).toEqual(["steps", "onExhausted"]);
+    expect(allSteps([loop])).toEqual([loop, work, { control: "break" }, abort, abort]);
+    expect(nestedCount(loop)).toBe(4);
+  });
+  test("называет шаги работ, чтобы прочитать их имена", () => {
+    expect(unitIds([{ ...emptyRule("work", "Сценарий"), steps: [loop] }])).toEqual(["step-1"]);
   });
 });

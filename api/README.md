@@ -294,6 +294,23 @@
 - **Набор `demo`.** У строк `network` — `serverIds` (какие серверы видят устройство; нет — все серверы области) и `category`. Новые находки: два контроллера СКУД (домены 1 и 2) и кассовый терминал — источник текстовых событий (домен 1).
 - **Тест** «Поиск в сети: сервер и категория в теле…» (`tests/api-devices.js`, слой `profile:vms.discovery/1`). Тест «Поиск в сети: найденное по одному…» ждёт без тела только IP-устройства.
 
+## Что добавлено в 0.85.0
+
+Сценарии задач: правило ведёт многошаговую работу — запускает дочерние работы, ждёт их исхода, ветвится и повторяет раунды. По запросам w2c [`2026-12-14-131854Z`](requests/2026-12-14-131854Z-w2c-work-scenarios-tasks-steps-response.md) и [`2026-12-14-201400Z`](requests/2026-12-14-201400Z-w2c-work-steps-tasks-llm-accounts-response.md). Слой — механизм. Делает владелец контракта. Только добавление: система без `work` в `reference.ruleStarts` работает как раньше.
+
+- **Профили механизма** `core.task/1` (задача — шаблон, `scenarioId` — её сценарий), `core.step/1` (шаг — самостоятельный объект, `outcomes`, `paramsSchema`, `timeoutSec`; `status.observed.usedBy` — задачи, где он стоит), `core.work/1` (живая работа: корневая — задача, дочерняя — шаг; `state`, `outcome`, `reason` в `status.observed`). Своих путей у них нет: всё через `/units`.
+- **`Rule.start: work`** (и в `reference.ruleStarts`): сценарий запускает создание корневой работы его задачи. Один сценарий — одна задача. Кнопкой «Запустить» — `409 NOT_RUNNABLE`, `rule.needsWork`.
+- **Шаги** (`reference.ruleControls`), только у `start: work`: `runWork` — дочерняя работа и ветки `on` по исходу (`ok`, `rejected`, `stagnation`, `failed`); `loop` — до `maxRounds` раундов (1…32), `onExhausted` — когда раунды кончились; `continue` и `break`. Исход без ветки, кроме `ok`, и цикл, который кончился без `onExhausted`, завершают сценарий ошибкой. Цикла в теле цикла не бывает.
+- **`reference.limits.ruleDepth`** — вложенность шагов, которую исполняет система. Нет поля — 2, как раньше.
+- **Запуск:** `RuleFire.by: work`, `workId`, `round`, `maxRounds`, `steps[].round`, итог `cancelled`. Отбор `GET /rules/{ruleId}/fires?workId=&active=true`. Путь шага в ветке — `1.steps.0.rejected.0`.
+- **Срок и отмена.** Вышел срок шага или шаг отменил человек — исход `failed`, причина в `steps[].reason` (`work.timeout`, `work.cancelled`). Отменили корневую работу — запуск кончается в `cancelled`.
+- **Правка сценария** идущие работы не снимает: они доходят по версии, с которой стартовали.
+- **`409 IN_USE`** с `params.usedBy` (`[{kind, id, name}]`): удалить шаг, который стоит в сценарии; удалить сценарий задачи или сменить ему `start`; удалить объект, на который ссылаются свойством с `x-ref.onDelete: refuse` (новое значение рядом с `clear` и `keep`).
+- **`format: file`** у строки в `ActionDescriptor.params`: форма ставит кнопку загрузки, в поле — `id` из `POST /files`. Так работает команда вида «Установить пакет…».
+- **Стенд:** `POST /test/events` `work.outcome` — исход дочерней работы. Набор `agents`: виды `work.task`, `work.step`, `work.run`, `agent.package`.
+- **Коды `params.issue`** у `422 RULE_INVALID`: `control.workOnly`, `control.noWork`, `control.on`, `control.outsideLoop`, `loop.rounds`, `loop.empty`, `loop.nested`, `chain.work`; у `rule.tooDeep` — `params.max`.
+- **Консоли.** React показывает сценарий, его шаги и ход запуска, но шаги пока не правит: экран — прототип 159. `index.html` сценарии задач не показывает.
+
 ## Что добавлено в 0.84.0
 
 Шаг 2 проходок архива ([`docs/w2c-prohodki-arhiva.md`](../docs/w2c-prohodki-arhiva.md), раздел 10) по запросу w2c [`2026-12-13-165526Z`](requests/2026-12-13-165526Z-w2c-detector-archive-eval-request.md) (П-К7) и ответу w2c на запрос владельца [`2026-12-13-180324Z`](requests/2026-12-13-180324Z-owner-w2c-archive-passes-response.md): пропуски — шаг 2, правило совпадения «±2 с и IoU от 0,5» — разумная основа. Слой — `video`. Делает владелец контракта. Только добавление.

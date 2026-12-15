@@ -99,7 +99,7 @@ export function OffDialog({ mode, onSave, onClose }: Props) {
             </span>
           </div>
           <div className="um-list">
-            {(["event", "schedule", "manual"] as const).map((start) => {
+            {(["event", "schedule", "manual", "work"] as const).map((start) => {
               const list = found.filter((r) => r.start === start);
               return (
                 list.length > 0 && (

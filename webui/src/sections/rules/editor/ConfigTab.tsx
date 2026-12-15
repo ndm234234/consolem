@@ -3,12 +3,13 @@ import { useIntl } from "react-intl";
 import type { Rule, RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { todayIso } from "../../../core/zone";
-import { modeOf, modeSet, type RuleMode } from "../model";
+import { isScenario, modeOf, modeSet, type RuleMode } from "../model";
 import { Card, NumberInput, Segment, SwitchLine } from "../parts";
 import { useReference } from "../queries";
 import type { RuleWords } from "../words";
 import { ConditionsCard } from "./ConditionsCard";
 import { RunAtCard } from "./RunAtCard";
+import { ScenarioSteps } from "./ScenarioSteps";
 import { ServerLine } from "./ServerLine";
 import { StepList } from "./StepList";
 import { TriggersCard } from "./TriggersCard";
@@ -37,16 +38,20 @@ export function ConfigTab({ content, rule, words, error, onChange }: EditProps &
       )}
       <ConditionsCard content={content} rule={rule} words={words} error={at("conditions")} onChange={onChange} />
       <Card title={t("rules.then")} error={at("steps")}>
-        <StepList
-          steps={content.steps}
-          content={content}
-          words={words}
-          selfId={rule?.id ?? null}
-          example={example}
-          checks={NO_CHECKS}
-          onChange={(steps) => onChange({ ...content, steps })}
-        />
-        <p className="sub">{t("rules.thenHint")}</p>
+        {isScenario(content) ? (
+          <ScenarioSteps steps={content.steps} words={words} />
+        ) : (
+          <StepList
+            steps={content.steps}
+            content={content}
+            words={words}
+            selfId={rule?.id ?? null}
+            example={example}
+            checks={NO_CHECKS}
+            onChange={(steps) => onChange({ ...content, steps })}
+          />
+        )}
+        <p className="sub">{t(isScenario(content) ? "rules.scenarioHint" : "rules.thenHint")}</p>
       </Card>
     </>
   );
@@ -147,20 +152,25 @@ function MainCard({ content: c, rule, words, onChange }: Omit<EditProps, "error"
         </p>
       </div>
       {status && status.state !== "off" && <ServerLine status={{ ...status, state: status.state }} watched={watched} />}
-      <SwitchLine
-        label={t("rules.f.menu")}
-        hint={t("rules.menuHint")}
-        title={t(c.operatorMenu ? "rules.menu.remove" : "rules.menu.add")}
-        on={c.operatorMenu}
-        onChange={(operatorMenu) => onChange({ ...c, operatorMenu })}
-      />
-      <SwitchLine
-        label={t("rules.f.chain")}
-        hint={t("rules.chainHint")}
-        title={t(c.allowChain ? "rules.chain.forbid" : "rules.chain.allow")}
-        on={c.allowChain}
-        onChange={(allowChain) => onChange({ ...c, allowChain })}
-      />
+      {/* Сценарий не запускают ни кнопкой, ни другим правилом */}
+      {!isScenario(c) && (
+        <>
+          <SwitchLine
+            label={t("rules.f.menu")}
+            hint={t("rules.menuHint")}
+            title={t(c.operatorMenu ? "rules.menu.remove" : "rules.menu.add")}
+            on={c.operatorMenu}
+            onChange={(operatorMenu) => onChange({ ...c, operatorMenu })}
+          />
+          <SwitchLine
+            label={t("rules.f.chain")}
+            hint={t("rules.chainHint")}
+            title={t(c.allowChain ? "rules.chain.forbid" : "rules.chain.allow")}
+            on={c.allowChain}
+            onChange={(allowChain) => onChange({ ...c, allowChain })}
+          />
+        </>
+      )}
     </Card>
   );
 }

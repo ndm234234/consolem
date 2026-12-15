@@ -22,7 +22,12 @@
    Чего в world нет — того нет: без hooks условия и проверки профилей не выполняются. */
 (() => {
   const RULE_CHAIN_MAX = 5;
+  // Вложенность шагов: верхний уровень — 0. Предел системы — reference.limits.ruleDepth (с 0.85.0), нет поля — 2
   const RULE_DEPTH = 2;
+  // Сценарий задачи (start: work, с 0.85.0): исходы шага runWork, предел раундов цикла, предел срока шага — 30 суток
+  const WORK_OUTCOMES = ["ok", "rejected", "stagnation", "failed"];
+  const LOOP_MAX = 32;
+  const WORK_SEC_MAX = 2592000;
   const RULE_ESC_MAX = 5;
   const TPL_VARS = ["камера", "устройство", "событие", "время", "правило"];
   // Справочники кодами: события и действия не про объекты (событий таких пока нет), условия, шаги хода выполнения.
@@ -52,13 +57,22 @@
     { control: "check", branches: ["yes", "no"] },
     { control: "after", branches: [] },
     { control: "abort", branches: [] },
+    { control: "runWork", branches: WORK_OUTCOMES },
+    { control: "loop", branches: ["steps", "onExhausted"] },
+    { control: "continue", branches: [] },
+    { control: "break", branches: [] },
   ];
+  const WORK_CONTROLS = ["runWork", "loop", "continue", "break"];
   // Что проверяет шаг check: механизм — связь объекта (online). Что исполняет система — каталог reference.ruleChecks
   // (обязательно с 0.32.0): необъявленную проверку движок не исполняет; проверки профилей судят хуки ruleCheck профилей объекта
   const CHECKS = [{ what: "online" }];
   const UNIT_ACTION = "unitAction";
   const isUnitAction = (a) => !!a && a.type === UNIT_ACTION;
   const branchesOf = (c) => (CONTROLS.find((k) => k.control === c.control) || CONTROLS[0]).branches;
+  // Ветка шага: у runWork — в on, у остальных — поле шага
+  const branchOf = (a, b) => (a.control === "runWork" ? (a.on || {})[b] : a[b]) || [];
+  // Все вложенные шаги одним списком — для обходов правила на сервере
+  const subSteps = (a) => (!a ? [] : [a.yes, a.no, a.steps, a.onExhausted].concat(Object.values(a.on || {})).filter(Array.isArray).flat());
   const msg = (code, params) => ({ code, params: params || {} });
   // Вид без класса доступа — класс = код вида, уровни view < edit < admin
   const LEVELS_DEFAULT = ["view", "edit", "admin"];
@@ -520,7 +534,7 @@
       const walk = (list, pre) => list.forEach((a, i) => {
         const path = [...pre, i];
         out.push({ it: a, path });
-        branchesOf(a).forEach((b) => walk(a[b] || [], [...path, b]));
+        branchesOf(a).forEach((b) => walk(branchOf(a, b), [...path, b]));
       });
       walk(r.steps, []);
       return out;
@@ -533,10 +547,29 @@
         const st = list[path[k]];
         if (!st) break;
         if (st.control === "check" && (path[k + 1] === "yes" || path[k + 1] === "no")) out.push(st.what);
-        list = st[path[k + 1]] || [];
+        list = branchOf(st, path[k + 1]);
       }
       return out;
     }
+    // Сколько циклов охватывает шаг по пути path: только тело цикла (steps), ветка onExhausted — уже вне его
+    function loopsAbove(r, path) {
+      let n = 0, list = r.steps;
+      for (let k = 0; k + 1 < path.length; k += 2) {
+        const st = list[path[k]];
+        if (!st) break;
+        if (st.control === "loop" && path[k + 1] === "steps") n++;
+        list = branchOf(st, path[k + 1]);
+      }
+      return n;
+    }
+    // Шаг задачи (профиль core.step/1) по uid или null
+    const stepUnit = (id) => {
+      const u = id ? store().get(id) : null;
+      return u && implementers(["core.step/1"]).includes(u.kind) ? u : null;
+    };
+    // Исходы, которые объявил шаг; не объявил — все четыре
+    const outcomesOf = (u) => { const l = ((u && u.properties) || {}).outcomes; return Array.isArray(l) && l.length ? l : WORK_OUTCOMES; };
+    const depthMax = () => ((world.reference() || {}).limits || {}).ruleDepth || RULE_DEPTH;
     // Переменные шаблона — каталог системы reference.templateVars (с 0.45.0, пункт DX1); нет каталога — имена не проверяются (с 0.68.0).
     // У даты формат в имени: {dateTime@%Y-%m-%d@} — имя до «@»
     // С 0.64.0 переменная с checks есть только в ветках yes и no шага check с этой проверкой: chk — коды проверок над шагом
@@ -595,10 +628,15 @@
         }
       }
       const all = items(r);
-      if (!all.some((x) => x.it.action)) return msg("rule.noAction");
+      if (!all.some((x) => x.it.action || x.it.control === "runWork")) return msg("rule.noAction");
       for (const { it: a, path } of all) {
-        if ((path.length - 1) / 2 > RULE_DEPTH) return msg("rule.tooDeep");
+        if ((path.length - 1) / 2 > depthMax()) return msg("rule.tooDeep", { max: depthMax() });
         if (a.control) {
+          if (WORK_CONTROLS.includes(a.control)) {
+            const w = workIssue(a, r, loopsAbove(r, path));
+            if (w) return w;
+            continue;
+          }
           const p = controlIssue(a, r, checksAbove(r, path));
           if (p) return p;
           continue;
@@ -630,6 +668,7 @@
           if (a.ruleId === r.id) return msg("chain.self");
           const t = ruleById(a.ruleId);
           if (!t) return msg("chain.ruleGone");
+          if (t.start === "work") return msg("chain.work", { ruleId: t.id });
           if (t.allowChain === false) return msg("chain.forbidden", { ruleId: t.id });
         }
         const chk = checksAbove(r, path);
@@ -661,6 +700,33 @@
         if ((ks.length || im.length) && !ks.includes(u.kind) && !implementers(im).includes(u.kind)) return false;
       }
       return true;
+    }
+    // Шаги сценария задачи (с 0.85.0): только у start: work. Цикл в цикле не бывает: RuleFire называет один раунд
+    function workIssue(c, r, loops) {
+      if (r.start !== "work") return msg("control.workOnly", { control: c.control });
+      if (c.control === "continue" || c.control === "break") return loops ? null : msg("control.outsideLoop", { control: c.control });
+      if (c.control === "loop") {
+        if (loops) return msg("loop.nested");
+        if (!(c.maxRounds >= 1 && c.maxRounds <= LOOP_MAX)) return msg("loop.rounds", { max: LOOP_MAX });
+        return (c.steps || []).length ? null : msg("loop.empty");
+      }
+      const u = stepUnit(c.kind);
+      if (!u) return msg("control.noWork", { control: c.control });
+      const stray = Object.keys(c.on || {}).find((b) => !outcomesOf(u).includes(b));
+      if (stray) return msg("control.on", { control: c.control, outcome: stray });
+      if (c.timeoutSec != null && !(c.timeoutSec >= 1 && c.timeoutSec <= WORK_SEC_MAX)) return msg("control.sec", { control: c.control });
+      const bad = workParamBad((u.properties || {}).paramsSchema, c.params);
+      return bad ? msg("control.params", { control: c.control, field: bad }) : null;
+    }
+    // Первый параметр не по paramsSchema задачи или шага (плоский объект: обязательные, тип, enum, пределы) или null.
+    // Схемы нет — параметров нет
+    function workParamBad(schema, params) {
+      const pr = (schema || {}).properties || {}, v = params || {}, empty = (x) => x == null || x === "";
+      const list = (sc, x) => sc.type === "array" ? Array.isArray(x) && x.every((y) => paramOk(sc.items, y)) : paramOk(sc, x);
+      const extra = Object.keys(v).find((k) => !pr[k]);
+      if (extra) return extra;
+      return ((schema || {}).required || []).find((k) => empty(v[k])) ||
+        Object.keys(pr).find((k) => !empty(v[k]) && (!list(pr[k], v[k]) || v[k] < pr[k].minimum || v[k] > pr[k].maximum)) || null;
     }
     function controlIssue(c, r, chk) {
       const sec = (x) => x.sec >= 1 && x.sec <= 3600;
@@ -892,11 +958,25 @@
       if (any && out.some((x) => x.ok)) return out.filter((x) => x.ok);
       return out;
     }
+    // Срок дочерней работы: шаг сценария главнее шага задачи; нет ни там, ни там — null, ждать без срока
+    const workSec = (c) => c.timeoutSec || ((stepUnit(c.kind) || {}).properties || {}).timeoutSec || null;
     function controlRun(c, o) {
       const i = o.i || 0;
       if (c.control === "wait") return { label: msg("ctl.wait", { sec: c.sec }) };
       if (c.control === "after") return { label: msg("ctl.after", { sec: c.sec }), note: msg("after.ended") };
       if (c.control === "abort") return { label: msg("ctl.abort"), abort: true, note: msg("abort.stop") };
+      if (c.control === "continue" || c.control === "break") return { label: msg("ctl." + c.control), jump: c.control };
+      // Дочерняя работа: исход — из br (пробный запуск — и по пути без раунда); идущий запуск без исхода стоит. works — uid
+      // созданных работ, why — причина исхода failed (срок, отмена). «Только журнал» и пробный запуск работ не создают
+      if (c.control === "runWork") {
+        const u = stepUnit(c.kind), label = msg("ctl.runWork", { kind: c.kind, name: u ? u.name : null }), can = outcomesOf(u);
+        const given = o.br && (o.br[o.key] || o.br[o.path]);
+        const id = (o.works && o.works[o.key]) || null;
+        if (o.live && !o.watch && !given) return { label, deviceId: id, pause: true, note: msg("runWork.waiting", { timeoutSec: workSec(c) }) };
+        const pick = given || (can.includes("ok") ? "ok" : can[0]), why = (o.why && o.why[o.key]) || null;
+        const lost = pick !== "ok" && !(c.on || {})[pick];
+        return { label, deviceId: id, pick, named: Object.keys(c.on || {}), fail: lost, reason: why || (lost ? msg("runWork.noBranch", { outcome: pick }) : null), note: msg("runWork.outcome", { outcome: pick }) };
+      }
       if (c.control === "check") {
         const kinds = checkKinds(c);
         const ns = c.target && c.target.fromEvent ? (o.src || []).map(devById).filter((n) => n && kinds.includes(n.type)) : c.target && !broken(c.target) ? nodes(c.target, kinds) : [];
@@ -956,27 +1036,58 @@
       return [single(a.target)].filter(Boolean);
     }
     function stepsFor(r, o) {
-      const out = [], stop = { abort: false };
+      // stop: abort — запуск идёт к концу; fail — сценарий кончился ошибкой (исход шага без своей ветки, цикл без break и без
+      // onExhausted); jump — continue или break, его снимает охватывающий цикл. cur — раунд цикла
+      const out = [], stop = { abort: false, fail: false, jump: null };
+      let cur = null;
+      const row = (x) => { const y = cur ? Object.assign(x, { round: cur.round }) : x; out.push(y); return y; };
+      const halted = () => (o.halt && o.halt.at) || stop.abort || stop.jump;
       const walk = (list, pre, depth) => list.forEach((a, i) => {
-        if ((o.halt && o.halt.at) || stop.abort) return;
-        const path = [...pre, i], key = path.join(".");
+        if (halted()) return;
+        // key — путь с раундом («0.steps.1@2»): исход шага в каждом раунде свой
+        const path = [...pre, i], at = path.join("."), key = cur ? `${at}@${cur.round}` : at;
+        if (a.control === "loop") {
+          const head = row({ path: at, deviceId: null, action: null, label: msg("ctl.loop", { maxRounds: a.maxRounds }), control: true, skip: false, state: o.watch ? "would" : "ok", reason: null, note: null, depth });
+          let left = false;
+          for (let n = 1; n <= a.maxRounds && !left; n++) {
+            cur = { round: n, max: a.maxRounds };
+            head.note = msg("loop.round", { round: n, maxRounds: a.maxRounds });
+            walk(a.steps || [], [...path, "steps"], depth + 1);
+            if ((o.halt && o.halt.at) || stop.abort) {
+              if (o.halt && o.halt.at) head.state = "waiting";
+              return;
+            }
+            left = stop.jump === "break";
+            stop.jump = null;
+          }
+          const rounds = cur ? cur.round : 0;
+          cur = null;
+          if (left) return void (head.note = msg("loop.done", { round: rounds, maxRounds: a.maxRounds }));
+          head.note = msg("loop.exhausted", { maxRounds: a.maxRounds });
+          if (a.onExhausted) return walk(a.onExhausted, [...path, "onExhausted"], depth + 1);
+          Object.assign(head, { state: o.watch ? "would" : "fail", reason: msg("loop.exhausted", { maxRounds: a.maxRounds }) });
+          stop.abort = stop.fail = true;
+          return;
+        }
         if (a.control) {
-          const res = controlRun(a, Object.assign({}, o, { key })), st = res.pause ? "waiting" : o.watch ? "would" : "ok";
-          out.push({ path: key, deviceId: res.deviceId || null, action: null, label: res.label, control: true, skip: false, state: st, reason: null, note: res.note || null, depth });
+          const res = controlRun(a, Object.assign({}, o, { key, path: at })), st = res.pause ? "waiting" : res.fail && !o.watch ? "fail" : o.watch ? "would" : "ok";
+          row({ path: at, deviceId: res.deviceId || null, action: null, label: res.label, control: true, skip: false, state: st, reason: res.reason || null, note: res.note || null, depth });
           // abort: запуск идёт к концу, шаги после него не выполняются
-          if (res.abort) {
+          if (res.abort || res.fail) {
             stop.abort = true;
+            if (res.fail) stop.fail = true;
             return;
           }
+          if (res.jump) return void (stop.jump = res.jump);
           // Запуск встал на вопросе: дальше — когда ответят или выйдет срок
           if (res.pause) {
-            o.halt.at = { key, control: a };
+            o.halt.at = { key, path: at, control: a, round: cur ? cur.round : null, maxRounds: cur ? cur.max : null };
             return;
           }
-          (res.subs || []).forEach((x) => out.push({ path: key, deviceId: null, action: null, label: x.label, control: true, skip: !!x.skip, state: x.skip ? "skip" : st, reason: null, note: x.note || null, depth: depth + 1 }));
-          branchesOf(a).forEach((b) => {
-            if (b === res.pick) walk(a[b] || [], [...path, b], depth + 1);
-            else out.push({ path: key + "." + b, deviceId: null, action: null, label: msg("branch", { branch: b, control: a.control, test: !!o.test }), control: true, skip: true, state: "skip", reason: null, note: null, depth: depth + 1 });
+          (res.subs || []).forEach((x) => row({ path: at, deviceId: null, action: null, label: x.label, control: true, skip: !!x.skip, state: x.skip ? "skip" : st, reason: null, note: x.note || null, depth: depth + 1 }));
+          (res.named || branchesOf(a)).forEach((b) => {
+            if (b === res.pick) walk(branchOf(a, b), [...path, b], depth + 1);
+            else row({ path: at + "." + b, deviceId: null, action: null, label: msg("branch", { branch: b, control: a.control, test: !!o.test }), control: true, skip: true, state: "skip", reason: null, note: null, depth: depth + 1 });
           });
           return;
         }
@@ -987,12 +1098,12 @@
           const ev = r.triggers.find(ends);
           note = msg("record.untilEnd", { trigger: ev ? { source: ev.source, event: ev.event } : null, at: instant(o.endAt), afterSec: p.afterSec || 0 });
         }
-        const mk = (id, why) => out.push({ path: key, deviceId: id, action: JSON.parse(JSON.stringify(a)), label: null, control: false, skip: false,
+        const mk = (id, why) => row({ path: at, deviceId: id, action: JSON.parse(JSON.stringify(a)), label: null, control: false, skip: false,
           state: why ? "fail" : o.watch ? "would" : "ok", reason: why || null, note, depth });
         // «Запустить правило»: шаги запущенного правила идут следом вложенными строками и в итог этого запуска не входят
         if (a.action === "runrule") {
           const t = ruleById(a.ruleId), lvl = (o.chain || 1) + 1;
-          let why = !t ? msg("chain.ruleGone") : t.allowChain === false ? msg("chain.forbidden", { ruleId: t.id }) : lvl > RULE_CHAIN_MAX ? msg("chain.max", { max: RULE_CHAIN_MAX }) : !t.enabled ? msg("chain.ruleOff") : null;
+          let why = !t ? msg("chain.ruleGone") : t.start === "work" ? msg("chain.work", { ruleId: t.id }) : t.allowChain === false ? msg("chain.forbidden", { ruleId: t.id }) : lvl > RULE_CHAIN_MAX ? msg("chain.max", { max: RULE_CHAIN_MAX }) : !t.enabled ? msg("chain.ruleOff") : null;
           if (t && !why) {
             if (issue(t)) why = msg("chain.invalid", { ruleId: t.id });
             else {
@@ -1004,7 +1115,7 @@
           mk(null, why);
           if (t && !why)
             stepsFor(t, { src: o.src, watch: o.watch || t.logOnly, date: o.date, at: o.at, now: o.now, i: o.i, test: o.test, via: "chain", chain: lvl, noHuman: o.live })
-              .forEach((x) => out.push(Object.assign({}, x, { control: true, path: "", depth: x.depth + depth + 1 })));
+              .steps.forEach((x) => row(Object.assign({}, x, { control: true, path: "", depth: x.depth + depth + 1 })));
           return;
         }
         // Удалённые части цели — отдельные отказавшие шаги: остальные объекты выполняются
@@ -1017,7 +1128,7 @@
         devs.forEach((n) => mk(n.id, devDown(n, keep, fromWall(o.at), !o.now, !!via) || (a.action === "scan" && !hasRecord(n, p.archive) ? msg("target.noRecord", { deviceId: n.id }) : null) || (unit && r.runAsRoleId && !roleAllows(r.runAsRoleId, n, stepRight(a, n)) ? msg("role.denied", { roleId: r.runAsRoleId, deviceId: n.id }) : null) || (o.flaky && o.flaky(key) ? msg("relay.timeout") : null)));
       });
       walk(r.steps, [], 0);
-      return out;
+      return { steps: out, failed: stop.fail };
     }
     /* Запуск правила r: что пришло, что проверено, что выполнено на каких устройствах. o: via — event | sched |
        manual | test; at — момент (мс); now — запуск сейчас (иначе — запись истории); i — номер запуска (исходы
@@ -1026,7 +1137,8 @@
        flaky — демо-история набора (tools/fixture_fires.js).
        Ход с людьми: live — шаг ask, escalate без исхода в br останавливает запуск: result waiting, в невидимом
        поле pause — { key, control }; who — кто и когда решил шаг по ключу пути; checks — проверки уже идущего
-       запуска; queued — запуск встал в очередь; busyAs — как судить занятость вместо r.repeat */
+       запуска; queued — запуск встал в очередь; busyAs — как судить занятость вместо r.repeat.
+       Сценарий задачи (start: work): workId — корневая работа, works — uid дочерних по ключу шага, why — причина исхода */
     function fire(r, o) {
       const at = o.at, d = wall(at), via = o.via || (r.start === "schedule" ? "sched" : r.start), i = o.i || 0, watch = o.watch !== undefined ? o.watch : !!r.logOnly;
       let ev = o.events;
@@ -1048,10 +1160,13 @@
       const skip = checks.some((c) => !c.ok);
       const endAt = addSec(d, 25 + ((i * 13) % 40));
       const halt = {}, live = !!o.live && !skip;
-      let steps = o.queued ? [] : stepsFor(r, { src, watch, only: o.only, flaky: o.flaky, at: d, date: d, now: o.now, i, br: o.br, test: o.by === "test", via, endAt, live, halt, who: o.who });
+      const ran = o.queued ? { steps: [], failed: false } : stepsFor(r, { src, watch, only: o.only, flaky: o.flaky, at: d, date: d, now: o.now, i, br: o.br, test: o.by === "test", via, endAt, live, halt, who: o.who, works: o.works, why: o.why });
+      let steps = ran.steps;
       if (skip) steps = steps.map((s) => Object.assign({}, s, { state: "skip", reason: msg("skipped") }));
-      const result = skip ? "skip" : halt.at || o.queued ? "waiting" : outcome(steps, watch);
+      const result = skip ? "skip" : halt.at || o.queued ? "waiting" : ran.failed && !watch ? "fail" : outcome(steps, watch);
       const out = { ruleId: r.id, at: instant(d), by: o.by || via, logOnly: watch, sourceDeviceIds: src, events: ev, checks, steps, result };
+      if (o.workId) out.workId = o.workId;
+      if (halt.at && halt.at.round) Object.assign(out, { round: halt.at.round, maxRounds: halt.at.maxRounds });
       if (halt.at) Object.defineProperty(out, "pause", { value: halt.at });
       return out;
     }
@@ -1129,7 +1244,7 @@
       return unchecked.length ? { state: "unchecked", reason: [...new Set(unchecked)].join("; ") } : { state: "watching", reason: "" };
     }
 
-    return { fire, retry, retryable, outcome, fillText, hears, isRange, isContains, containsWords, same, issue, undeclared, status, forbidden, domainsOf, crossDomain, eventChecks, rightOf, roleAllows: (id, uid, right) => { const n = devById(uid); return !!n && roleAllows(id, n, right); }, schActive: (id, ms) => schActive(id, wall(ms)), modeNow, modeNext, modeById, modeOffs, stamp: (ms) => stamp(wall(ms)), clock: (ms) => clock(wall(ms)), wall, fromWall };
+    return { fire, retry, retryable, outcome, fillText, hears, isRange, isContains, stepUnit, workSec, workParamBad, containsWords, same, issue, undeclared, status, forbidden, domainsOf, crossDomain, eventChecks, rightOf, roleAllows: (id, uid, right) => { const n = devById(uid); return !!n && roleAllows(id, n, right); }, schActive: (id, ms) => schActive(id, wall(ms)), modeNow, modeNext, modeById, modeOffs, stamp: (ms) => stamp(wall(ms)), clock: (ms) => clock(wall(ms)), wall, fromWall };
   }
 
   // world поверх данных в виде набора (api/fixtures/demo.json): db() отдаёт их текущее состояние. Склад объектов
@@ -1157,7 +1272,7 @@
       reference: () => db().reference, hooks, ruleActions: () => (P ? P.RULE_ACTIONS : []),
     });
   }
-  const api = { create, forDb, TRIGGERS, CONDITIONS, ACTIONS, CONTROLS, CHECKS };
+  const api = { create, forDb, TRIGGERS, CONDITIONS, ACTIONS, CONTROLS, CHECKS, subSteps, WORK_OUTCOMES };
   if (typeof window !== "undefined") window.ConsolemRuleEngine = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

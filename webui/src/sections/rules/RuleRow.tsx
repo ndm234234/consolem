@@ -64,6 +64,7 @@ export function useRuleMenu(rule: Rule, now: number, broken: boolean): { state: 
         ...(mode !== "watch" ? [to("watch", t("rules.toWatch"))] : []),
       ]
     : [];
+  const { start } = rule;
   const more: MenuEntry[] = [
     ...(can("updateRules")
       ? [
@@ -72,12 +73,12 @@ export function useRuleMenu(rule: Rule, now: number, broken: boolean): { state: 
             : { id: "mute", label: t("rules.mute"), onPick: () => openDialog({ type: "mute", ids: [rule.id] }) },
         ]
       : []),
-    ...(can("createRule")
+    ...(can("createRule") && start !== "work"
       ? [
           {
             id: "copy",
             label: t("rules.duplicate"),
-            onPick: () => open({ type: "new", start: rule.start, from: rule.id }),
+            onPick: () => open({ type: "new", start, from: rule.id }),
           },
         ]
       : []),

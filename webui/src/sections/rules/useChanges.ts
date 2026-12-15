@@ -3,7 +3,7 @@ import type { RuleContent, RuleTarget } from "../../core/api/gen/contract.schema
 import { useT } from "../../core/i18n/I18n";
 import { useWord } from "../../core/i18n/useWord";
 import { changesOf, type Show } from "./changes";
-import { hasBranches, isUnitStep, modeOf, plain } from "./model";
+import { branchesOf, isUnitStep, modeOf, plain } from "./model";
 import { ruleServersQuery } from "./PassportTab";
 import { same } from "./rebase";
 import { useTimeCondition } from "./useTimeCondition";
@@ -43,15 +43,15 @@ export function useChanges(words: RuleWords) {
     step: (s, content) => {
       const said = words.step(s, { content });
       const text = isUnitStep(s) ? noted(said, s.target, words.actionKinds(s.action)) : said;
-      const n = hasBranches(s) ? s.yes.length + s.no.length : 0;
+      const n = branchesOf(s).reduce((sum, [, list]) => sum + list.length, 0);
       return n ? t("rules.c.nested", { step: text, n }) : text;
     },
-    branch: (s, b) => (hasBranches(s) ? t(`rules.branch.${s.control}.${b}`) : ""),
+    branch: words.branchName,
     moved: (from, to) => t("rules.c.moved", { from, to }),
     hint: (x, other) => {
       const was = new Map(Object.entries(other));
       return Object.entries(x)
-        .filter(([k, v]) => !["yes", "no"].includes(k) && !same(v, was.get(k)))
+        .filter(([k, v]) => !["yes", "no", "on", "steps", "onExhausted"].includes(k) && !same(v, was.get(k)))
         .map(([k, v]: [string, unknown]) => `${word(`rules.hint.${k}`, k)} ${plain(v) || JSON.stringify(v)}`)
         .join(", ");
     },

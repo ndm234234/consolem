@@ -11,7 +11,7 @@ import { WizardWindow } from "../../../ui/WizardWindow";
 import type { RuleContent, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { RuleSeed } from "../../../core/nav/newRule";
-import { seedOf } from "../../../core/nav/rulesPage";
+import { seedOf, type NewStart } from "../../../core/nav/rulesPage";
 import { emptyRule, isUnitStep } from "../model";
 import { COPIES, edgeSeed, seedInto, startWith, useTemplates, withSource, type SeedNote } from "../templates";
 import { useRuleWords } from "../words";
@@ -47,7 +47,7 @@ const ACTS = ["output", "record"];
 /** Что консоль сделает с событием или действием объекта: ««Дверь» подставлено в событие 1», «… добавлено как 2-е». */
 function useSeedNotes(
   seed: RuleSeed | null,
-  start: RuleContent["start"],
+  start: NewStart,
   template: Partial<RuleContent> | undefined,
   /** Шаблон репликации, с которым пришли со встроенного хранилища */
   edge: Partial<RuleContent> | undefined,

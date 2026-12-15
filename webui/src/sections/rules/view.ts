@@ -9,7 +9,7 @@ import type { RuleSeed } from "../../core/nav/newRule";
 import type { Change } from "./changes";
 import type { RuleFilter } from "./model";
 import type { Place } from "../../core/nav/link";
-import { pagePlace, parsePage, type Page } from "../../core/nav/rulesPage";
+import { pagePlace, parsePage, type NewStart, type Page } from "../../core/nav/rulesPage";
 
 export function usePage() {
   const option = useNav((s) => (s.place.app === "rules" ? s.place.option : undefined));
@@ -71,7 +71,7 @@ export interface Kept {
 }
 export interface NewRule {
   step: "start" | "template";
-  start: RuleContent["start"];
+  start: NewStart;
   template: string;
   q: string;
   /** С чем пришли из карточки объекта */

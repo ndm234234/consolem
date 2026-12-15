@@ -59,6 +59,8 @@
   const IDEMPOTENCY_MS = 10 * 60 * 1000;
   // Движок «Автоматизации» (api/rule-engine.js): расписания, режим объекта, запуски правил
   const Engine = typeof window !== "undefined" && window.ConsolemRuleEngine ? window.ConsolemRuleEngine : require("./rule-engine.js");
+  // Вложенные шаги шага правила: ветки, исходы runWork, тело цикла
+  const subSteps = Engine.subSteps;
   // Реестр описаний видов (api/kinds.js) и склад объектов (api/units.js)
   const Kinds = typeof window !== "undefined" && window.ConsolemKinds ? window.ConsolemKinds : require("./kinds.js");
   const Units = typeof window !== "undefined" && window.ConsolemUnits ? window.ConsolemUnits : require("./units.js");
@@ -585,6 +587,14 @@
       },
       // С 0.63.0 файл, который забрало свойство объекта, отдаёт и ссылка GET /files/{fileId}/link (shown): его видит каждый,
       // кто читает объект. Файл ключа лицензии сервер забирает сам (keyCreate) — по этой ссылке его нет
+      // Сценарии задач (с 0.85.0): запуск и отмена работы, кто зовёт шаг, чей сценарий, проверка параметров по paramsSchema
+      workStart: (u) => workStart(u),
+      workCancel: (u) => workCancel(u),
+      tasksOf: (ruleId) => tasksOf(ruleId),
+      rulesWithStep: (uid) => rulesWithStep(uid),
+      usedByRule: (x) => usedByRule(x),
+      workParamBad: (schema, params) => engine.workParamBad(schema, params),
+      unitMake: (spec, parent) => unitMake(spec, parent),
       fileClaim: (id) => { const x = files.get(id); if (x) Object.assign(x, { claimed: true, shown: true }); },
     };
     // Хуки вида — по его профилям (implements), только те, что сервер знает. У устройств (таблица devices) первыми — общие
@@ -1313,7 +1323,7 @@
         const d = !x.area ? byId("devices", x.uid) : null;
         return !!d && d.type === "relay" && isUnit(d);
       });
-      const walk = (l) => l.some((a) => (a.type === "unitAction" && a.action === "output" && hit(a.target)) || walk(a.yes || []) || walk(a.no || []));
+      const walk = (l) => l.some((a) => (a.type === "unitAction" && a.action === "output" && hit(a.target)) || walk(subSteps(a)));
       return walk(c.steps) ? problem(422, "NOT_SUPPORTED", "Реле двери управляется операцией единицы", { field: "steps" }) : null;
     }
 
@@ -1772,8 +1782,7 @@
       const walk = (l) => l.forEach((a) => {
         if ("target" in a) a.target = fn(a.target);
         if (a.event) a.event.target = fn(a.event.target);
-        walk(a.yes || []);
-        walk(a.no || []);
+        walk(subSteps(a));
       });
       walk(c.steps);
     }
@@ -1807,7 +1816,7 @@
       const byDetector = (t) => { byRef(t, ["detector"]); byRef(t, ["listId", "entryId"]); };
       const eachEvent = (c) => {
         c.triggers.forEach(byDetector);
-        const walk = (l) => l.forEach((a) => { if (a.event) byDetector(a.event); walk(a.yes || []); walk(a.no || []); });
+        const walk = (l) => l.forEach((a) => { if (a.event) byDetector(a.event); walk(subSteps(a)); });
         walk(c.steps || []);
       };
       db.rules.forEach((r) => {
@@ -1849,7 +1858,7 @@
       });
       if (c.triggers.some((t) => t.event === "io.input" && t.match.port != null && off(t.target, t.match.port))) return "trigger.portMismatch";
       const port = (a) => (a.type === "unitAction" && a.action === "output" && a.params && a.params.port != null ? a.params.port : null);
-      const walk = (l) => l.some((a) => (port(a) != null && off(a.target, port(a))) || walk(a.yes || []) || walk(a.no || []));
+      const walk = (l) => l.some((a) => (port(a) != null && off(a.target, port(a))) || walk(subSteps(a)));
       return walk(c.steps) ? "action.portMismatch" : null;
     }
     // Живые роли человека: личные и через группы
@@ -1886,7 +1895,7 @@
       const bad = (a) => a.type === "unitAction" ? Object.entries(a.params || {}).find(([n, v]) => { const l = props(a, n); return l.length && !l.some((x) => typeOk(x, v)); })
         : !!a.source && !!a.action && Object.entries(a).find(([n, v]) => { const l = v == null || v === "" ? [] : sysProp(a, n); return l.length && !l.some((x) => typeOk(x, v)); });
       let hit = null;
-      const walk = (l) => l.some((a) => (hit = bad(a)) || walk(a.yes || []) || walk(a.no || []));
+      const walk = (l) => l.some((a) => (hit = bad(a)) || walk(subSteps(a)));
       return walk(c.steps) ? problem(422, "VALIDATION_FAILED", `Поле ${hit[0]} — не того типа, что в описании команды`, { field: "steps", params: { keyword: "type", param: hit[0] } }) : null;
     }
     // С 0.23.0: match.detector события правила — объект профиля vms.detector/1; цель события — одна камера, тогда детектор — её.
@@ -1905,7 +1914,7 @@
       };
       let hit = null;
       (c.triggers || []).some((t) => (hit = check(t)));
-      const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(a.yes) || walk(a.no));
+      const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(subSteps(a)));
       if (!hit) walk(c.steps);
       return hit;
     }
@@ -1941,7 +1950,7 @@
       };
       let hit = null;
       (c.triggers || []).some((t) => (hit = check(t)));
-      const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(a.yes) || walk(a.no));
+      const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(subSteps(a)));
       if (!hit) walk(c.steps);
       return hit;
     }
@@ -1971,7 +1980,7 @@
       };
       let hit = null;
       (c.triggers || []).some((t) => (hit = check(t)));
-      const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(a.yes) || walk(a.no));
+      const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(subSteps(a)));
       if (!hit) walk(c.steps);
       return hit;
     }
@@ -1982,7 +1991,7 @@
       if (c.runAsRoleId && !db.access.roles.some((x) => x.id === c.runAsRoleId)) return problem(422, "VALIDATION_FAILED", `Роли ${c.runAsRoleId} нет`, { field: "runAsRoleId" });
       // С 0.54.0 вариант «действие системы» открыт: шаг с control или type — не действие системы, source и action ему не дают
       // пройти мимо своей схемы (шаг управления, команда объекта)
-      const mixed = (l) => (l || []).find((a) => (a && a.source !== undefined && (a.control !== undefined || a.type !== undefined)) || (a && (mixed(a.yes) || mixed(a.no))));
+      const mixed = (l) => (l || []).find((a) => (a && a.source !== undefined && (a.control !== undefined || a.type !== undefined)) || (a && mixed(subSteps(a))));
       if (mixed(c.steps)) return problem(422, "VALIDATION_FAILED", "Шаг с control или type — не действие системы: поле source ему не описано", { field: "steps", params: { keyword: "additionalProperties", param: "source" } });
       const typed = stepTypeProblem(c);
       if (typed) return typed;
@@ -1990,7 +1999,7 @@
       // история уходят в ответы GET /rules
       const isDirect = (a) => a.type === "unitAction" && kinds.list().some((k) => (k.actions || []).some((x) => x.id === a.action && x.direct));
       let direct = null;
-      const walkDirect = (l) => (l || []).some((a) => (isDirect(a) && (direct = a)) || walkDirect(a.yes) || walkDirect(a.no));
+      const walkDirect = (l) => (l || []).some((a) => (isDirect(a) && (direct = a)) || walkDirect(subSteps(a)));
       if (walkDirect(c.steps)) return problem(422, "NOT_SUPPORTED", `Команду ${direct.action} дают только прямым вызовом POST /units/{uid}/actions/${direct.action}`, { field: "steps", params: { reason: "direct" } });
       const door = doorRelayIssue(c);
       if (door) return door;
@@ -2028,7 +2037,7 @@
     const promptView = (p) => ({ id: p.id, ruleId: p.ruleId, fireId: p.fireId, step: p.step, kind: p.kind, text: p.text, roleId: p.roleId, level: p.level,
       openedAt: p.openedAt, until: p.until, canAnswer: mayAnswer(p) });
     function promptOpen(run, f) {
-      const p = Object.assign({ id: uuid("prompt"), ruleId: run.ruleId, fireId: run.fireId, step: run.pause.key, openedAt: iso(now()), until: iso(run.pause.until), closed: null }, f);
+      const p = Object.assign({ id: uuid("prompt"), ruleId: run.ruleId, fireId: run.fireId, step: run.pause.path, openedAt: iso(now()), until: iso(run.pause.until), closed: null }, f);
       prompts.push(p);
       send("prompt.opened", { kind: "rulePrompt", entityId: p.id, payload: { ruleId: p.ruleId, fireId: p.fireId, step: p.step, roleId: p.roleId, level: p.level } });
     }
@@ -2041,7 +2050,8 @@
     }
     function runPause(run, pause) {
       const c = pause.control, t = now();
-      run.pause = { key: pause.key, control: c };
+      run.pause = { key: pause.key, path: pause.path, control: c };
+      if (c.control === "runWork") return workStep(run);
       // «Только журнал» никого не трогает: срок идёт, вопроса нет, ask кончается веткой default, escalate — последним уровнем
       const silent = runRec(run).logOnly;
       if (c.control === "ask") {
@@ -2076,11 +2086,14 @@
     }
     function runGo(run) {
       const rec = runRec(run);
-      const f = engine.fire(run.rule, { via: run.via, by: rec.by, at: run.at, now: true, i: 0, live: true, br: run.br, who: run.who, events: run.events, src: run.src, checks: rec.checks, watch: rec.logOnly });
+      const f = engine.fire(run.rule, { via: run.via, by: rec.by, at: run.at, now: true, i: 0, live: true, br: run.br, who: run.who, works: run.works, why: run.why, workId: run.workId, events: run.events, src: run.src, checks: rec.checks, watch: rec.logOnly });
       Object.assign(rec, { at: f.at, steps: f.steps, result: f.result });
+      ["round", "maxRounds"].forEach((k) => (f[k] === undefined ? delete rec[k] : (rec[k] = f[k])));
       send("entity.changed", { kind: "ruleFire", entityId: rec.id, payload: { ruleId: rec.ruleId } });
+      if (run.workId) workDo(run, rec);
       if (f.pause) return runPause(run, f.pause);
       ruleRuns = ruleRuns.filter((x) => x !== run);
+      if (run.workId) return workEnd(run, rec);
       const next = ruleRuns.find((x) => x.ruleId === run.ruleId && x.queued);
       if (next && !ruleRuns.some((x) => x.ruleId === run.ruleId && !x.queued)) {
         next.queued = false;
@@ -2097,16 +2110,20 @@
       rec.result = run.queued ? "skip" : engine.outcome(rec.steps, rec.logOnly);
       send("entity.changed", { kind: "ruleFire", entityId: rec.id, payload: { ruleId: rec.ruleId } });
     }
-    const runsStop = (ruleId) => ruleRuns.filter((x) => x.ruleId === ruleId).forEach(runStop);
+    // Правка и выключение снимают идущие запуски, кроме сценариев задач (workId): начатая работа доходит по той версии
+    // сценария, с которой стартовала (с 0.85.0)
+    const runsStop = (ruleId) => ruleRuns.filter((x) => x.ruleId === ruleId && !x.workId).forEach(runStop);
     function runDue() {
-      return ruleRuns.filter((x) => x.pause).flatMap((x) => [x.pause.until, ...(x.pause.levels || []).slice(x.pause.reached).map((l) => l.at)]);
+      return ruleRuns.filter((x) => x.pause).flatMap((x) => [...(x.pause.until == null ? [] : [x.pause.until]), ...(x.pause.levels || []).slice(x.pause.reached).map((l) => l.at)]);
     }
     function runTick() {
       ruleRuns.slice().forEach((run) => {
         const p = run.pause;
         if (!p) return;
         if (p.levels) runLevels(run);
-        if (now() < p.until) return;
+        if (p.until == null || now() < p.until) return;
+        // Срок дочерней работы вышел: исход failed, причина — срок
+        if (p.workUid) return workFinish(p.workUid, "failed", { code: "work.timeout", params: { sec: p.sec } });
         promptsClose(run, "expired");
         runDecide(run, "none", p.levels ? { level: p.levels.length, at: iso(now()) } : null);
       });
@@ -2126,6 +2143,103 @@
       if (f.pause) runPause(run, f.pause);
       return rec;
     }
+    /* ----- Сценарий задачи (start: work, с 0.85.0): профили core.task/1, core.step/1, core.work/1 -----
+       Корневая работа (объект core.work/1 без родителя) запускает сценарий своей задачи — запуск RuleFire с workId. Шаг runWork
+       заводит дочернюю работу (parentId — корневая) и ждёт её исхода. Исход сообщает исполнитель: на стенде — POST /test/events
+       work.outcome. Настоящий бэкенд держит ход в базе и переживает перезапуск; здесь — в памяти до /test/reset */
+    const isWork = (u) => !!u && kinds.profileOf(u.kind, "core.work/1");
+    const tasksOf = (ruleId) => kinds.implementers("core.task/1").flatMap((k) => store.byKind(k)).filter((t) => props(t).scenarioId === ruleId);
+    const callsStep = (steps, uid) => (steps || []).some((a) => (a.control === "runWork" && a.kind === uid) || callsStep(subSteps(a), uid));
+    const rulesWithStep = (uid) => db.rules.filter((x) => callsStep(x.steps, uid));
+    const usedByRule = (x) => ({ kind: "rule", id: x.id, name: x.name });
+    const usedByUnit = (u) => ({ kind: u.kind, id: u.uid, name: u.name });
+    function workSet(u, observed) {
+      const st = u.status || (u.status = {});
+      st.observed = Object.assign({}, st.observed, observed);
+      send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
+    }
+    // Корневую работу создали: сценарий есть и включён — запуск. Нет сценария или он выключен — работа ждёт (queued)
+    function workStart(u) {
+      workSet(u, { state: "queued", outcome: null, reason: null });
+      const task = store.get(props(u).kind), r = task ? byId("rules", props(task).scenarioId) : null;
+      if (!r || !r.enabled || r.start !== "work" || engine.undeclared(r, db.reference) || engine.issue(r)) return;
+      const at = now(), rule = clone(r), run = { ruleId: r.id, workId: u.uid, rule, via: "work", at, events: [], src: [], br: {}, who: {}, works: {}, why: {}, did: new Set(), pause: null, queued: false };
+      const f = engine.fire(rule, { via: "work", at, now: true, i: 0, live: true, br: run.br, works: run.works, why: run.why, workId: u.uid, events: [], src: [] });
+      const rec = storeFire(f);
+      run.fireId = rec.id;
+      // «Только журнал» работу не ведёт: она остаётся в очереди
+      if (rec.logOnly) return;
+      workDo(run, rec);
+      if (!f.pause) return workEnd(run, rec);
+      ruleRuns.push(run);
+      workSet(u, { state: "running" });
+      runPause(run, f.pause);
+    }
+    // Команды объектам из сценария: запуск считается заново после каждого шага, поэтому каждая — один раз
+    function workDo(run, rec) {
+      const fresh = rec.steps.filter((x) => !x.control && x.state === "ok").filter((x) => {
+        const key = `${x.path}@${x.round || 0}:${x.deviceId}`;
+        return !run.did.has(key) && run.did.add(key);
+      });
+      fireDo({ logOnly: rec.logOnly, steps: fresh });
+    }
+    // Запуск встал на runWork: дочерняя работа под корневой, срок — шага сценария или шага задачи
+    function workStep(run) {
+      const p = run.pause, c = p.control, root = store.get(run.workId), step = engine.stepUnit(c.kind), sec = engine.workSec(c);
+      // Шага или корневой работы больше нет: ждать нечего
+      if (!root || !step) {
+        run.why[p.key] = { code: "work.gone", params: {} };
+        return runDecide(run, "failed");
+      }
+      const [w] = unitMake({ kind: root.kind, name: step.name, properties: { kind: step.uid, params: clone(c.params || {}) } }, root);
+      run.works[p.key] = w.uid;
+      Object.assign(p, { workUid: w.uid, sec, until: sec ? now() + sec * 1000 : null });
+      const rec = runRec(run), s = rec.steps.find((x) => x.state === "waiting" && x.path === p.path);
+      if (s) s.deviceId = w.uid;
+      workSet(w, { state: "running", outcome: null, reason: null });
+      send("entity.changed", { kind: "ruleFire", entityId: rec.id, payload: { ruleId: rec.ruleId } });
+    }
+    // Исход дочерней работы: ход идёт дальше. state — done или cancelled (отменил человек: для сценария это failed)
+    function workFinish(uid, outcome, reason, state) {
+      const u = store.get(uid);
+      if (u) workSet(u, { state: state || "done", outcome, reason: reason || null });
+      const run = ruleRuns.find((x) => x.pause && x.pause.workUid === uid);
+      if (!run) return;
+      if (reason) run.why[run.pause.key] = reason;
+      runDecide(run, outcome);
+    }
+    // Сценарий дошёл до конца: исход корневой работы — по итогу запуска
+    function workEnd(run, rec) {
+      const root = store.get(run.workId);
+      if (root) workSet(root, rec.result === "fail" || rec.result === "skip" ? { state: "done", outcome: "failed", reason: { code: "work.scenario", params: { fireId: rec.id } } } : { state: "done", outcome: "ok", reason: null });
+    }
+    // Отмена работы (команда cancel): дочерняя — исход failed, корневая — снимает активный шаг и весь запуск (cancelled)
+    function workCancel(u) {
+      const state = ((u.status || {}).observed || {}).state, why = { code: "work.cancelled", params: { login: myLogin() } };
+      if (state !== "running" && state !== "queued") return problem(409, "NOT_RUNNABLE", "Работа уже закончена", { params: { reason: { code: "over", params: {} } } });
+      if (u.parentId) {
+        workFinish(u.uid, "failed", why, "cancelled");
+        return { result: {} };
+      }
+      const run = ruleRuns.find((x) => x.workId === u.uid);
+      if (run) {
+        const rec = runRec(run), child = run.pause && run.pause.workUid ? store.get(run.pause.workUid) : null;
+        promptsClose(run, "stopped");
+        ruleRuns = ruleRuns.filter((x) => x !== run);
+        if (child) workSet(child, { state: "cancelled", outcome: null, reason: why });
+        rec.steps = rec.steps.map((s) => (s.state === "waiting" ? Object.assign({}, s, { state: "skip", reason: clone(why) }) : s));
+        rec.result = "cancelled";
+        send("entity.changed", { kind: "ruleFire", entityId: rec.id, payload: { ruleId: rec.ruleId } });
+      }
+      workSet(u, { state: "cancelled", outcome: null, reason: why });
+      return { result: {} };
+    }
+    // Правило, к которому привязана задача (start: work), нельзя удалить и нельзя сменить ему запуск: 409 IN_USE
+    function scenarioHeld(r) {
+      const held = tasksOf(r.id).map(usedByUnit);
+      return held.length ? problem(409, "IN_USE", "Сценарий привязан к задаче: сначала смените сценарий задачи", { params: { usedBy: held } }) : null;
+    }
+
     /* Событие объекта, которое сервер заметил сам (репликация встроенного хранилища: replication.done, failed, segment.lost
        камеры): запись журнала (journal.event) и запуск включённых правил с этим событием, как POST /test/events unit.event.
        У хранилища камеры в записи — камера, у хранилища регистратора — камера из fields.cameraId, иначе регистратор */
@@ -2165,7 +2279,7 @@
     // Правило-расписание с командой replicate, цель которого называет камеру: когда оно запустится в следующий раз
     function nextReplication(cam) {
       const hit = (t) => !!t && !t.fromEvent && (t.include || []).some((x) => (x.area ? areaHas(x, cam) : x.uid === cam.uid)) && !(t.exclude || []).includes(cam.uid);
-      const steps = (l) => l.flatMap((a) => [a].concat(steps(a.yes || []), steps(a.no || [])));
+      const steps = (l) => l.flatMap((a) => [a].concat(steps(subSteps(a))));
       let best = null;
       db.rules.forEach((r) => {
         // Только то, что сервер запустит сам (schedOn): правило-расписание без everyMin он не запускает, времени у него нет
@@ -4524,6 +4638,12 @@
       if (!capOf(u.kind, "delete")) return [err("NOT_SUPPORTED", "/kind", { kind: u.kind, capability: "delete" })];
       const locked = lockedProblem(unitSubtree(u).map((x) => x.uid), heldNow || held);
       if (locked) return [Object.assign(err("BUSY", undefined, locked.body.params), { status: 409 })];
+      // С 0.85.0: на объект (или его потомка) ссылаются свойством с x-ref onDelete: refuse — удалить нельзя, кто держит — в usedBy
+      const tree = new Set(unitSubtree(u).map((x) => x.uid)), holders = new Map();
+      tree.forEach((id) => store.byRef(id).forEach((x) => {
+        if (!tree.has(x.uid) && kinds.refsOf(x).some((f) => f.uid === id && f.ref.onDelete === "refuse")) holders.set(x.uid, usedByUnit(x));
+      }));
+      if (holders.size) return [Object.assign(err("IN_USE", undefined, { usedBy: [...holders.values()] }), { status: 409 })];
       const bad = hooksProblem(u.kind, "beforeDelete", [u, params || {}]);
       if (bad) return [hookErr(bad, "", undefined, u.kind)];
       if (hookOf(u.kind, "remove")) return [];
@@ -4638,7 +4758,18 @@
     }
     function actionParamErrs(desc, params) {
       const C = typeof window !== "undefined" ? window.ConsolemContract : null;
-      if (desc.params) return C ? C.validate(desc.params, params, "/params", { dir: "write" }).map((e) => err(e.code, e.field, e.params)) : [];
+      if (desc.params) {
+        const errs = C ? C.validate(desc.params, params, "/params", { dir: "write" }).map((e) => err(e.code, e.field, e.params)) : [];
+        if (errs.length) return errs;
+        // С 0.85.0: строка с format: file — id своего файла из POST /files
+        for (const [n, sc] of Object.entries(desc.params.properties || {})) {
+          if (sc.format !== "file" || params[n] == null) continue;
+          const f = pctx.fileOf(params[n]);
+          if (!f) return [err("VALIDATION_FAILED", `/params/${esc(n)}`, { keyword: "format", format: "file" })];
+          if (f.expired) return [Object.assign(err("FILE_EXPIRED", `/params/${esc(n)}`, { id: f.id }), { status: 410 })];
+        }
+        return [];
+      }
       return Object.keys(params).map((n) => err("VALIDATION_FAILED", `/params/${esc(n)}`, { keyword: "additionalProperties" }));
     }
     // Итог по ActionDescriptor.result: у встроенного сервера — постоянные значения по типу
@@ -5727,7 +5858,7 @@
                 }
                 if (!later.length) return deferred.push(x);
               }
-              if (errs.length) return failed.push({ id: x.id, code: ["BUSY", "LAST_VOLUME"].includes(errs[0].code) ? errs[0].code : "NOT_SUPPORTED" });
+              if (errs.length) return failed.push({ id: x.id, code: ["BUSY", "LAST_VOLUME", "IN_USE"].includes(errs[0].code) ? errs[0].code : "NOT_SUPPORTED" });
               const rem = hookOf(u.kind, "remove");
               if (rem) {
                 if (hookRemove(rem, u, opt.options).record) steps.push({ targetId: u.uid, version: u.version, before: { deleted: true }, req: { uid: u.uid, delete: true } });
@@ -5745,6 +5876,7 @@
             if (!rule) return done.includes(x.id) || wasRemoved.has(x.id) ? done.push(x.id) : failed.push({ id: x.id, code: "NOT_FOUND" });
             if (rule.version !== x.version) return failed.push({ id: x.id, code: "VERSION_MISMATCH" });
             if (lockedProblem(touchedBy("rules", rule), held)) return failed.push({ id: x.id, code: "BUSY" });
+            if (scenarioHeld(rule)) return failed.push({ id: x.id, code: "IN_USE" });
             removeRule(rule);
             done.push(x.id);
           };
@@ -5761,7 +5893,7 @@
         (p, q, body, headers) => {
           const r = byId("rules", p.id);
           if (!r) return notFound("Правило");
-          const bad = precondition(r, headers) || ruleRightProblem(body) || ruleProblem(body);
+          const bad = precondition(r, headers) || ruleRightProblem(body) || (r.start === "work" && body.start !== "work" ? scenarioHeld(r) : null) || ruleProblem(body);
           if (bad) return bad;
           const was = ruleMeta(r);
           runsStop(r.id);
@@ -5957,7 +6089,7 @@
       [
         "GET",
         "/rules/{id}/fires",
-        (p, q) => (byId("rules", p.id) ? pageList(q, `fires:${p.id}`, db.ruleFires.filter((f) => f.ruleId === p.id), (f) => backTime(f.at) + f.id, clone) : notFound("Правило")),
+        (p, q) => (byId("rules", p.id) ? pageList(q, `fires:${p.id}`, db.ruleFires.filter((f) => f.ruleId === p.id && (q.workId === undefined || f.workId === q.workId) && (q.active !== "true" || f.result === "waiting")), (f) => backTime(f.at) + f.id, clone) : notFound("Правило")),
       ],
       [
         "POST",
@@ -6026,7 +6158,7 @@
           if (body.ruleId && !saved) return notFound("Правило");
           if (body.log && !saved) return problem(422, "VALIDATION_FAILED", "Записать в журнал можно проверку сохранённого правила", { field: "log" });
           const r = Object.assign({ id: body.ruleId || null, mute: saved ? saved.mute : null, order: saved ? saved.order : 0 }, clone(body.rule));
-          const noTarget = (l) => l.some((a) => (a.control === "check" && !a.target) || noTarget(a.yes || []) || noTarget(a.no || []));
+          const noTarget = (l) => l.some((a) => (a.control === "check" && !a.target) || noTarget(subSteps(a)));
           if (noTarget(r.steps || [])) return problem(422, "RULE_INVALID", "У шага «Проверить» не выбрана цель", { params: { issue: { code: "control.noTarget", params: { control: "check" } } } });
           const at = body.at ? Date.parse(body.at) : now();
           const pre = r.enabled ? [] : [{ code: "testOff", params: {}, ok: true, reason: null }];
@@ -6049,7 +6181,8 @@
           const denied = ruleRunProblem(r);
           if (denied) return denied;
           const out = engine.undeclared(r, db.reference);
-          const why = !r.enabled ? { code: "off" } : out ? out.issue : engine.issue(r);
+          // Сценарий задачи запускает только корневая работа (с 0.85.0)
+          const why = !r.enabled ? { code: "off" } : r.start === "work" ? { code: "rule.needsWork", params: {} } : out ? out.issue : engine.issue(r);
           if (why) return problem(409, "NOT_RUNNABLE", "Правило сейчас не запустить", { params: { reason: why } });
           return { status: 201, body: clone(ruleStart(r, { via: "manual" })) };
         },
@@ -6984,6 +7117,16 @@
             if (typeof body.online !== "boolean") return problem(422, "VALIDATION_FAILED", "Нужно online", { field: "online" });
             (u.status || (u.status = {})).link = body.online ? "online" : "offline";
             send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
+            return { status: 200, body: { applied: true } };
+          }
+          // С 0.85.0: исполнитель сообщил исход дочерней работы (core.work/1 под корневой)
+          if (body.type === "work.outcome") {
+            const u = store.get(body.deviceId);
+            if (!u) return notFound("Объект");
+            if (!isWork(u) || !u.parentId) return problem(422, "NOT_SUPPORTED", "Исход сообщают дочерней работе: вид с core.work/1 под корневой работой", { field: "/kind", params: { kind: u.kind, profile: "core.work/1" } });
+            if (!Engine.WORK_OUTCOMES.includes(body.outcome)) return problem(422, "VALIDATION_FAILED", "Нужно outcome", { field: "outcome" });
+            if (((u.status || {}).observed || {}).state !== "running") return problem(409, "NOT_RUNNABLE", "Работа уже закончена", { params: { reason: { code: "over", params: {} } } });
+            workFinish(u.uid, body.outcome);
             return { status: 200, body: { applied: true } };
           }
           if (body.type === "scenario.outcome") {

@@ -597,6 +597,500 @@
      }
     }
    }
+  },
+  {
+   "kind": "agent.package",
+   "label": {
+    "key": "kind.agent.package",
+    "text": "Пакет",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.agent.package.plural",
+    "text": "Пакеты",
+    "lang": "ru"
+   },
+   "icon": "package",
+   "parents": [
+    null
+   ],
+   "createParents": [],
+   "implements": [],
+   "capabilities": [
+    "delete",
+    "restore"
+   ],
+   "access": {
+    "class": "agent",
+    "label": {
+     "key": "access.agent",
+     "text": "Агенты",
+     "lang": "ru"
+    },
+    "levels": [
+     "view",
+     "run",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {
+     "version": {
+      "x-label": {
+       "key": "field.work.version",
+       "text": "Версия",
+       "lang": "ru"
+      },
+      "type": "string",
+      "readOnly": true
+     },
+     "sha256": {
+      "x-label": {
+       "key": "field.work.sha256",
+       "text": "Контрольная сумма",
+       "lang": "ru"
+      },
+      "type": "string",
+      "readOnly": true
+     }
+    }
+   },
+   "actions": [
+    {
+     "id": "install",
+     "label": {
+      "key": "action.agent.install",
+      "text": "Установить пакет…",
+      "lang": "ru"
+     },
+     "execution": "longRunning",
+     "scope": [
+      "kind"
+     ],
+     "right": {
+      "level": "edit"
+     },
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "fileId"
+      ],
+      "properties": {
+       "fileId": {
+        "x-label": {
+         "key": "field.work.fileId",
+         "text": "Архив",
+         "lang": "ru"
+        },
+        "type": "string",
+        "format": "file"
+       }
+      }
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "uid": {
+        "x-label": {
+         "key": "field.work.uid",
+         "text": "Пакет",
+         "lang": "ru"
+        },
+        "type": "string"
+       },
+       "version": {
+        "x-label": {
+         "key": "field.work.version",
+         "text": "Версия",
+         "lang": "ru"
+        },
+        "type": "string"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "work.task",
+   "label": {
+    "key": "kind.work.task",
+    "text": "Задача",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.work.task.plural",
+    "text": "Задачи",
+    "lang": "ru"
+   },
+   "icon": "pipeline",
+   "parents": [
+    null
+   ],
+   "createParents": [
+    null
+   ],
+   "implements": [
+    "core.task/1"
+   ],
+   "capabilities": [
+    "create",
+    "rename",
+    "delete",
+    "restore"
+   ],
+   "access": {
+    "class": "agent",
+    "label": {
+     "key": "access.agent",
+     "text": "Агенты",
+     "lang": "ru"
+    },
+    "levels": [
+     "view",
+     "run",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "code"
+    ],
+    "properties": {
+     "code": {
+      "x-label": {
+       "key": "field.work.code",
+       "text": "Код",
+       "lang": "ru"
+      },
+      "type": "string",
+      "minLength": 1,
+      "x-immutable": true,
+      "x-search": true
+     },
+     "description": {
+      "x-label": {
+       "key": "field.work.description",
+       "text": "Описание",
+       "lang": "ru"
+      },
+      "type": "string",
+      "x-search": true
+     },
+     "scenarioId": {
+      "x-label": {
+       "key": "field.work.scenarioId",
+       "text": "Сценарий",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid"
+     },
+     "paramsSchema": {
+      "x-label": {
+       "key": "field.work.paramsSchema",
+       "text": "Поля",
+       "lang": "ru"
+      },
+      "type": "object",
+      "additionalProperties": true
+     }
+    }
+   }
+  },
+  {
+   "kind": "work.step",
+   "label": {
+    "key": "kind.work.step",
+    "text": "Шаг задачи",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.work.step.plural",
+    "text": "Шаги задач",
+    "lang": "ru"
+   },
+   "icon": "step",
+   "parents": [
+    null
+   ],
+   "createParents": [
+    null
+   ],
+   "implements": [
+    "core.step/1"
+   ],
+   "capabilities": [
+    "create",
+    "rename",
+    "delete",
+    "restore"
+   ],
+   "access": {
+    "class": "agent",
+    "label": {
+     "key": "access.agent",
+     "text": "Агенты",
+     "lang": "ru"
+    },
+    "levels": [
+     "view",
+     "run",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "code"
+    ],
+    "properties": {
+     "code": {
+      "x-label": {
+       "key": "field.work.code",
+       "text": "Код",
+       "lang": "ru"
+      },
+      "type": "string",
+      "minLength": 1,
+      "x-immutable": true,
+      "x-search": true
+     },
+     "description": {
+      "x-label": {
+       "key": "field.work.description",
+       "text": "Описание",
+       "lang": "ru"
+      },
+      "type": "string",
+      "x-search": true
+     },
+     "outcomes": {
+      "x-label": {
+       "key": "field.work.outcomes",
+       "text": "Исходы",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "ok",
+        "rejected",
+        "stagnation",
+        "failed"
+       ]
+      }
+     },
+     "paramsSchema": {
+      "x-label": {
+       "key": "field.work.paramsSchema",
+       "text": "Поля",
+       "lang": "ru"
+      },
+      "type": "object",
+      "additionalProperties": true
+     },
+     "timeoutSec": {
+      "x-label": {
+       "key": "field.work.timeoutSec",
+       "text": "Срок, с",
+       "lang": "ru"
+      },
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1,
+      "maximum": 2592000
+     },
+     "packageId": {
+      "x-label": {
+       "key": "field.work.packageId",
+       "text": "Пакет",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "x-ref": {
+       "kinds": [
+        "agent.package"
+       ],
+       "onDelete": "refuse"
+      }
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "usedBy": {
+      "x-label": {
+       "key": "field.work.usedBy",
+       "text": "Где используется",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  {
+   "kind": "work.run",
+   "label": {
+    "key": "kind.work.run",
+    "text": "Работа",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.work.run.plural",
+    "text": "Работы",
+    "lang": "ru"
+   },
+   "icon": "pipeline",
+   "parents": [
+    null,
+    "work.run"
+   ],
+   "createParents": [
+    null
+   ],
+   "implements": [
+    "core.work/1"
+   ],
+   "capabilities": [
+    "create"
+   ],
+   "access": {
+    "class": "agent",
+    "label": {
+     "key": "access.agent",
+     "text": "Агенты",
+     "lang": "ru"
+    },
+    "levels": [
+     "view",
+     "run",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "kind"
+    ],
+    "properties": {
+     "kind": {
+      "x-label": {
+       "key": "field.work.kind",
+       "text": "Задача или шаг",
+       "lang": "ru"
+      },
+      "type": "string",
+      "x-immutable": true,
+      "x-ref": {
+       "implements": [
+        "core.task/1",
+        "core.step/1"
+       ],
+       "onDelete": "keep"
+      }
+     },
+     "params": {
+      "x-label": {
+       "key": "field.work.params",
+       "text": "Параметры",
+       "lang": "ru"
+      },
+      "type": "object",
+      "additionalProperties": true,
+      "x-immutable": true
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "state": {
+      "x-label": {
+       "key": "field.work.state",
+       "text": "Состояние",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "done",
+       "cancelled"
+      ]
+     },
+     "outcome": {
+      "x-label": {
+       "key": "field.work.outcome",
+       "text": "Исход",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "ok",
+       "rejected",
+       "stagnation",
+       "failed",
+       null
+      ]
+     },
+     "reason": {
+      "x-label": {
+       "key": "field.work.reason",
+       "text": "Причина",
+       "lang": "ru"
+      },
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": true
+     }
+    }
+   },
+   "actions": [
+    {
+     "id": "cancel",
+     "label": {
+      "key": "action.work.cancel",
+      "text": "Отменить",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "right": {
+      "level": "run"
+     }
+    }
+   ],
+   "children": [
+    "work.run"
+   ]
   }
  ],
  "profiles": [
@@ -619,6 +1113,68 @@
    },
    "version": "1.0",
    "properties": []
+  },
+  {
+   "id": "core.step/1",
+   "label": {
+    "key": "profile.core.step/1",
+    "text": "Шаг задачи",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "properties": [
+    "code",
+    "description",
+    "outcomes",
+    "paramsSchema",
+    "timeoutSec"
+   ],
+   "status": [
+    "usedBy"
+   ]
+  },
+  {
+   "id": "core.task/1",
+   "label": {
+    "key": "profile.core.task/1",
+    "text": "Задача",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "properties": [
+    "code",
+    "description",
+    "scenarioId",
+    "paramsSchema"
+   ]
+  },
+  {
+   "id": "core.work/1",
+   "label": {
+    "key": "profile.core.work/1",
+    "text": "Работа",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "uses": [
+    {
+     "id": "core.task/1",
+     "version": "1.0"
+    },
+    {
+     "id": "core.step/1",
+     "version": "1.0"
+    }
+   ],
+   "properties": [
+    "kind",
+    "params"
+   ],
+   "status": [
+    "state",
+    "outcome",
+    "reason"
+   ]
   }
  ],
  "layouts": [
@@ -636,6 +1192,14 @@
    },
    "icon": "folder",
    "place": [
+    {
+     "what": {
+      "implements": [
+       "core.work/1"
+      ]
+     },
+     "by": "none"
+    },
     {
      "what": {
       "implements": [
@@ -966,6 +1530,195 @@
     "order": 3,
     "agentId": "agent-Support_1"
    }
+  },
+  {
+   "uid": "package-codegen",
+   "kind": "agent.package",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "codegen",
+   "version": "1",
+   "properties": {
+    "version": "1.0",
+    "sha256": "size:1024"
+   }
+  },
+  {
+   "uid": "work-step-write",
+   "kind": "work.step",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Написать код",
+   "version": "1",
+   "properties": {
+    "code": "agt.write",
+    "description": "Сделать правку по спецификации",
+    "outcomes": [
+     "ok",
+     "failed"
+    ],
+    "timeoutSec": 3600,
+    "packageId": "package-codegen"
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "usedBy": [
+      "work-task-codegen"
+     ]
+    }
+   }
+  },
+  {
+   "uid": "work-step-judge",
+   "kind": "work.step",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Проверить правку",
+   "version": "1",
+   "properties": {
+    "code": "agt.judge",
+    "description": "Сверить правку со спецификацией",
+    "outcomes": [
+     "ok",
+     "rejected",
+     "stagnation",
+     "failed"
+    ],
+    "paramsSchema": {
+     "type": "object",
+     "properties": {
+      "level": {
+       "type": "integer",
+       "title": "Уровень",
+       "minimum": 1,
+       "maximum": 3
+      }
+     }
+    }
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "usedBy": [
+      "work-task-codegen"
+     ]
+    }
+   }
+  },
+  {
+   "uid": "work-step-triage",
+   "kind": "work.step",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Разобрать затык",
+   "version": "1",
+   "properties": {
+    "code": "agt.triage",
+    "description": "Решить, продолжать ли"
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "usedBy": [
+      "work-task-codegen"
+     ]
+    }
+   }
+  },
+  {
+   "uid": "work-task-codegen",
+   "kind": "work.task",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Код по спецификации",
+   "version": "1",
+   "properties": {
+    "code": "agt.codegen",
+    "description": "Написать и проверить правку",
+    "scenarioId": "70000002-0000-4000-8000-000000000000",
+    "paramsSchema": {
+     "type": "object",
+     "required": [
+      "subject"
+     ],
+     "properties": {
+      "subject": {
+       "type": "string",
+       "title": "Предмет"
+      },
+      "strict": {
+       "type": "boolean",
+       "title": "Строгая проверка"
+      }
+     }
+    }
+   }
+  },
+  {
+   "uid": "work-task-research",
+   "kind": "work.task",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Исследование",
+   "version": "1",
+   "properties": {
+    "code": "agt.research",
+    "description": "Сценария пока нет",
+    "scenarioId": null
+   }
+  },
+  {
+   "uid": "work-run-1",
+   "kind": "work.run",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Импорт отчётов",
+   "version": "1",
+   "properties": {
+    "kind": "work-task-codegen",
+    "params": {
+     "subject": "Импорт отчётов"
+    }
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "state": "done",
+     "outcome": "failed",
+     "reason": {
+      "code": "work.timeout",
+      "params": {
+       "sec": 3600
+      }
+     }
+    }
+   }
+  },
+  {
+   "uid": "work-run-1-write",
+   "kind": "work.run",
+   "parentId": "work-run-1",
+   "domainId": "orchestrator",
+   "name": "Написать код",
+   "version": "1",
+   "properties": {
+    "kind": "work-step-write",
+    "params": {}
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "state": "done",
+     "outcome": "failed",
+     "reason": {
+      "code": "work.timeout",
+      "params": {
+       "sec": 3600
+      }
+     }
+    }
+   }
   }
  ],
  "rules": [
@@ -1028,6 +1781,85 @@
    "changedBy": "admin",
    "mute": null,
    "order": 1,
+   "version": "1"
+  },
+  {
+   "id": "70000002-0000-4000-8000-000000000000",
+   "name": "Код по спецификации",
+   "enabled": true,
+   "logOnly": false,
+   "logOnlySince": null,
+   "start": "work",
+   "runMode": "always",
+   "operatorMenu": false,
+   "ratePerMinute": 6,
+   "windowSec": 0,
+   "runAt": null,
+   "repeat": "skip",
+   "triggers": [],
+   "conditions": [],
+   "steps": [
+    {
+     "control": "runWork",
+     "kind": "work-step-write"
+    },
+    {
+     "control": "loop",
+     "maxRounds": 3,
+     "steps": [
+      {
+       "control": "runWork",
+       "kind": "work-step-judge",
+       "params": {
+        "level": 2
+       },
+       "on": {
+        "ok": [
+         {
+          "control": "break"
+         }
+        ],
+        "rejected": [
+         {
+          "control": "runWork",
+          "kind": "work-step-write"
+         }
+        ],
+        "stagnation": [
+         {
+          "control": "runWork",
+          "kind": "work-step-triage",
+          "on": {
+           "ok": [
+            {
+             "control": "continue"
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "onExhausted": [
+      {
+       "control": "runWork",
+       "kind": "work-step-triage"
+      }
+     ]
+    }
+   ],
+   "owner": "admin",
+   "purpose": "Ведёт задачу: написать, проверить, доработать",
+   "serverId": null,
+   "runAsRoleId": null,
+   "allowChain": true,
+   "createdAt": "2026-10-20T09:00:00Z",
+   "createdBy": "admin",
+   "changedAt": "2026-10-20T09:00:00Z",
+   "changedBy": "admin",
+   "mute": null,
+   "order": 2,
    "version": "1"
   }
  ],
@@ -2247,6 +3079,30 @@
      "yes",
      "no"
     ]
+   },
+   {
+    "control": "runWork",
+    "branches": [
+     "ok",
+     "rejected",
+     "stagnation",
+     "failed"
+    ]
+   },
+   {
+    "control": "loop",
+    "branches": [
+     "steps",
+     "onExhausted"
+    ]
+   },
+   {
+    "control": "continue",
+    "branches": []
+   },
+   {
+    "control": "break",
+    "branches": []
    }
   ],
   "ruleFeatures": [],
@@ -2346,8 +3202,10 @@
     "application/pdf",
     "text/plain",
     "text/csv",
-    "application/json"
-   ]
+    "application/json",
+    "application/zip"
+   ],
+   "ruleDepth": 5
   },
   "capabilities": {
    "operations": [
@@ -2466,7 +3324,8 @@
   },
   "ruleStarts": [
    "event",
-   "manual"
+   "manual",
+   "work"
   ],
   "ruleTargets": {
    "areas": [

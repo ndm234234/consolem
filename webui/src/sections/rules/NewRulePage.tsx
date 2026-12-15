@@ -28,7 +28,7 @@ import { SCHEDULE_KEYS, useAct } from "./queries";
 import { writeOf } from "./schedule/math";
 import { Summary } from "./RulePage";
 import { COPIES, edgeSeed, forUnit, seedInto, startWith, useTemplates, withSource } from "./templates";
-import { pageOption, pagePlace, parseSeed } from "../../core/nav/rulesPage";
+import { pageOption, pagePlace, parseSeed, type NewStart } from "../../core/nav/rulesPage";
 import { useRuleActions } from "./useRuleActions";
 import { dropDraft, view } from "./view";
 import { useRuleWords } from "./words";
@@ -46,7 +46,7 @@ function useFailedName(failed: { to: string; source: string } | null) {
 }
 
 interface Props {
-  start: RuleContent["start"];
+  start: NewStart;
   template: string;
   /** Правило, которое дублируют */
   copy: RuleContent | undefined;

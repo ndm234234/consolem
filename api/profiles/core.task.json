@@ -1,0 +1,52 @@
+{
+ "id": "core.task/1",
+ "version": "1.0",
+ "label": "Задача",
+ "owner": "владелец контракта",
+ "reviewers": [
+  "w2c",
+  "ngp"
+ ],
+ "uses": [],
+ "properties": {
+  "code": {
+   "schema": {
+    "type": "string"
+   },
+   "meaning": "Код вида задачи (agt.codegen), после создания не меняется (x-immutable). Имя для людей — Unit.name",
+   "since": "1.0"
+  },
+  "description": {
+   "schema": {
+    "type": "string"
+   },
+   "meaning": "Зачем задача",
+   "since": "1.0"
+  },
+  "scenarioId": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "format": "uuid"
+   },
+   "meaning": "id правила со start: work — сценарий задачи. Не x-ref: правило — не объект склада. Правила нет, запуск другой или сценарий уже у другой задачи — 422 VALIDATION_FAILED, params.reason: noRule, notWork, taken. null — сценария нет, работы задачи ждут",
+   "since": "1.0"
+  },
+  "paramsSchema": {
+   "schema": {
+    "type": "object",
+    "additionalProperties": true
+   },
+   "meaning": "Поля корневой работы (core.work/1 params): плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Профиль механизма, контракт 0.85.0 (запросы w2c 131854Z и 201400Z). Вид задачи — шаблон: что за работа и какой сценарий её ведёт. Остальные поля вида (пределы, бюджет) — его свойства вне профиля"
+  }
+ ]
+}

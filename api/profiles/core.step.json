@@ -1,0 +1,81 @@
+{
+ "id": "core.step/1",
+ "version": "1.0",
+ "label": "Шаг задачи",
+ "owner": "владелец контракта",
+ "reviewers": [
+  "w2c",
+  "ngp"
+ ],
+ "uses": [],
+ "properties": {
+  "code": {
+   "schema": {
+    "type": "string"
+   },
+   "meaning": "Код шага (agt.judge-modular), после создания не меняется (x-immutable)",
+   "since": "1.0"
+  },
+  "description": {
+   "schema": {
+    "type": "string"
+   },
+   "meaning": "Что делает шаг",
+   "since": "1.0"
+  },
+  "outcomes": {
+   "schema": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "ok",
+      "rejected",
+      "stagnation",
+      "failed"
+     ]
+    }
+   },
+   "meaning": "Какими исходами шаг может кончиться. Нет поля или пусто — все четыре. Срок и отмена дают failed и тогда, когда его здесь нет",
+   "since": "1.0"
+  },
+  "paramsSchema": {
+   "schema": {
+    "type": "object",
+    "additionalProperties": true
+   },
+   "meaning": "Поля шага: RuleRunWork.params: плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет",
+   "since": "1.0"
+  },
+  "timeoutSec": {
+   "schema": {
+    "type": [
+     "integer",
+     "null"
+    ],
+    "minimum": 1,
+    "maximum": 2592000
+   },
+   "meaning": "Срок шага; RuleRunWork.timeoutSec главнее. Нет — без срока",
+   "since": "1.0"
+  }
+ },
+ "status": {
+  "usedBy": {
+   "schema": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "meaning": "uid задач, чьи сценарии зовут этот шаг: считает сервер. Шаг, который стоит в сценарии, не удалить — 409 IN_USE",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Профиль механизма, контракт 0.85.0 (запросы w2c 131854Z и 201400Z). Шаг — самостоятельный объект: его зовёт шаг runWork сценария, один шаг берут несколько задач. Остальные поля вида (команда пакета, среда, модель) — его свойства вне профиля"
+  }
+ ]
+}

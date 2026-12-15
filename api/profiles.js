@@ -3740,6 +3740,61 @@
       },
     },
   };
+  /* ===== core.task/1, core.step/1, core.work/1 — сценарии задач (с 0.85.0) ===== */
+
+  // Сценарий задачи: правило есть, запуск — work, другой задаче не принадлежит
+  function scenarioProblem(id, uid, ctx) {
+    if (id == null) return null;
+    const r = ctx.byId("rules", id), bad = (reason, text, more) => ctx.problem(422, "VALIDATION_FAILED", text, { field: "scenarioId", params: Object.assign({ reason }, more || {}) });
+    if (!r) return bad("noRule", "Такого сценария нет");
+    if (r.start !== "work") return bad("notWork", "У сценария задачи запуск — work");
+    const other = ctx.tasksOf(id).find((t) => t.uid !== uid);
+    return other ? bad("taken", `Сценарий уже у задачи «${other.name}»`, { uid: other.uid }) : null;
+  }
+  const task = {
+    beforeCreate: (u, parent, ctx) => scenarioProblem(props(u).scenarioId, null, ctx),
+    beforeSet: (u, patch, whole, ctx) => (patch.properties && "scenarioId" in patch.properties ? scenarioProblem(patch.properties.scenarioId, u.uid, ctx) : null),
+  };
+  const step = {
+    // Шаг стоит в сценарии — удалить нельзя, даже если сценарий выключен
+    beforeDelete(u, params, ctx) {
+      const held = ctx.rulesWithStep(u.uid).map(ctx.usedByRule);
+      return held.length ? ctx.problem(409, "IN_USE", "Шаг стоит в сценарии", { params: { usedBy: held } }) : null;
+    },
+    // Задачи, чьи сценарии зовут шаг
+    view(out, ctx) {
+      const uids = ctx.rulesWithStep(out.uid).flatMap((r) => ctx.tasksOf(r.id)).map((t) => t.uid);
+      const st = out.status || (out.status = {});
+      st.observed = Object.assign({}, st.observed, { usedBy: [...new Set(uids)] });
+    },
+  };
+  const work = {
+    beforeCreate(u, parent, ctx) {
+      const t = ctx.units.get(props(u).kind), want = u.parentId || (parent && parent.fresh) ? "core.step/1" : "core.task/1";
+      if (!t || !ctx.kinds.profileOf(t.kind, want)) return ctx.problem(422, "VALIDATION_FAILED", want === "core.task/1" ? "Корневую работу создают по задаче" : "Дочернюю работу создают по шагу", { field: "kind", params: { keyword: "x-ref", profile: want } });
+      const bad = ctx.workParamBad(props(t).paramsSchema, props(u).params);
+      return bad ? ctx.problem(422, "VALIDATION_FAILED", `Поле ${bad} не подходит под paramsSchema`, { field: "params", params: { param: bad } }) : null;
+    },
+    afterSet(u, before, ctx) { if (!before && !u.parentId) ctx.workStart(u); },
+    actions: { cancel: (u, params, ctx) => ctx.workCancel(u) },
+  };
+
+  /* ===== Установка пакета (вид стенда agent.package, без профиля): долгая команда вида с файлом ===== */
+
+  // Имя архива — «имя-версия.zip»; sha256 стенд заменяет размером файла. Та же версия с другим содержимым — отказ
+  const agentPackage = {
+    actions: {
+      install(u, params, ctx) {
+        const f = ctx.fileOf(params.fileId), m = /^(.+)-(\d+(?:\.\d+)*)\.zip$/.exec(f.name);
+        if (!m) return ctx.problem(422, "VALIDATION_FAILED", "Имя архива — «имя-версия.zip»", { field: "fileId", params: { reason: "badArchive" } });
+        const hash = `size:${f.size}`, same = ctx.units.byKind(u.kind).find((x) => x.name === m[1] && props(x).version === m[2]);
+        if (same && props(same).sha256 !== hash) return ctx.problem(422, "VALIDATION_FAILED", "Эта версия уже стоит с другим содержимым", { field: "fileId", params: { reason: "hashConflict", uid: same.uid } });
+        ctx.fileClaim(f.id);
+        const p = same || ctx.unitMake({ kind: u.kind, name: m[1], domainId: ctx.db.domains[0].id, properties: { version: m[2], sha256: hash } }, null)[0];
+        return { result: { uid: p.uid, version: m[2] } };
+      },
+    },
+  };
   // Хуки видов стенда без профиля — по коду вида (демо-плагины набора): сервер зовёт их после хуков профилей вида
   // Внешний распознаватель (recognizer.ext, F63; профиля нет): связь в status.link — online у включённого с адресом, иначе unknown.
   // Нет поля address — умолчание схемы вида (127.0.0.1). Меняется только status, ответы на запросы свойств прежние
@@ -3748,13 +3803,13 @@
     statusOf(u).link = p.enabled === true && (p.address === undefined || (typeof p.address === "string" && p.address.trim() !== "")) ? "online" : "unknown";
   };
   const recognizer = { beforeCreate(u) { recognizerLink(u); return null; }, afterSet(u) { recognizerLink(u); } };
-  const KINDS = { "demo_gateway/GATEWAY": gateway, "recognizer.ext": recognizer };
+  const KINDS = { "demo_gateway/GATEWAY": gateway, "recognizer.ext": recognizer, "agent.package": agentPackage };
 
   const HOOKS = {
     "vms.domain.storage/1": {}, "vms.domain.ptz/1": {}, "vms.domain.time/1": {}, "vms.domain.video/1": {},
     "vms.domain.alarms/1": domainAlarms, "vms.domain.maps/1": domainMaps, "vms.domain.export/1": domainExport,
     "vms.discovery/1": discovery, "vms.scenarios/1": scenarios, "vms.relays/1": relays,
-    "core.domain/1": domain, "vms.server/1": server, "core.folder/1": folder, "vms.archive/1": archive, "vms.volume/1": volume,
+    "core.domain/1": domain, "core.task/1": task, "core.step/1": step, "core.work/1": work, "vms.server/1": server, "core.folder/1": folder, "vms.archive/1": archive, "vms.volume/1": volume,
     "vms.camera/1": camera, "vms.stream/1": stream, "vms.detector/1": detector, "vms.subdetector/1": subdetector, "vms.acs/1": acs,
     "vms.live/1": live, "vms.ptz/1": ptz, "vms.talk/1": talk, "vms.timeline/1": timeline, "vms.pos/1": pos, "vms.edge/1": edge,
     "vms.webserver/1": webserver, "vms.input/1": input,

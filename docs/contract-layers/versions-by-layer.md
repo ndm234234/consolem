@@ -94,6 +94,7 @@
 | 0.82.0 | `gaps` в `EdgeReplicationStatus` необязателен; отказ `stopDiscovery` `409 BUSY` с `reason: otherClient`; пустой `candidates` в ответе `startDiscovery` описан (запрос владельца 105200Z). Профили 1.5 и 1.2. | `vms.edge/1`; `vms.discovery/1` | `EdgeReplicationStatus`, `stopDiscovery`, `startDiscovery` |
 | 0.83.0 | Проходки архива (шаг 1): быстрый скан (`localOnly`, `maxEvents`, `recordRejected`, `settings`, `detectorUid`, `stopReason`, `rejected`), продолжение скана, проходки детектора и человека, сработки, отметки, выборка, стоп-кадры пачкой; снять свой скан может автор (запросы w2c 165526Z и владельца 180324Z). | `video` | `ArchiveScan*`, `ArchivePass*`, `/archive-scans/{id}/continue`, `/archive-passes…` |
 | 0.84.0 | Проходки архива (шаг 2): пропуски детектора, сравнение двух прогонов по правилу ±2 с и IoU от 0,5, перенос разметки `carryFrom`, `passIds` в ходе ассистента (П-К7, запрос w2c 165526Z). | `video` | `ArchivePassMiss*`, `ArchivePassMatch`, `ArchivePassCompare`, `ArchivePassCreate.carryFrom`, `AssistTurnRequest.passIds`, `/archive-passes/{id}/misses…`, `/archive-passes/{id}/compare` |
+| 0.85.0 | Сценарии задач: `start: work`, шаги `runWork`, `loop`, `continue`, `break`, предел `ruleDepth`, `IN_USE`, `onDelete: refuse`, `format: file` (запросы w2c 131854Z и 201400Z). | механизм | `core.task/1`, `core.step/1`, `core.work/1`, `RuleRunWork`, `RuleLoop`, `RuleLoopJump`, `RuleFire.workId`, `Reference.limits.ruleDepth`, `ProblemCode.IN_USE` |
 
 ## Как дополнять
 

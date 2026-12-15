@@ -8,7 +8,7 @@ import { Confirm } from "../../../ui/Confirm";
 import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
 import { useExample } from "../editor/useExample";
-import { hasBranches, isControl, isMuted, isUnitStep } from "../model";
+import { branchesOf, isControl, isMuted, isUnitStep } from "../model";
 import { useAct } from "../queries";
 import { doneOf } from "../useFires";
 import { showFire, usePage } from "../view";
@@ -17,10 +17,7 @@ import { useTrial } from "./useTrial";
 
 const NAMES = 4;
 const flat = (steps: readonly RuleStep[], depth = 0): { step: RuleStep; depth: number }[] =>
-  steps.flatMap((step) => [
-    { step, depth },
-    ...(hasBranches(step) ? [...flat(step.yes, depth + 1), ...flat(step.no, depth + 1)] : []),
-  ]);
+  steps.flatMap((step) => [{ step, depth }, ...branchesOf(step).flatMap(([, list]) => flat(list, depth + 1))]);
 
 /** «Запустить сейчас»: действия — на живых устройствах, поэтому сначала видно, какие и выполнятся ли. */
 export function RunDialog({ rule, words, onClose }: { rule: Rule; words: RuleWords; onClose: () => void }) {

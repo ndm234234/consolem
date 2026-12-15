@@ -4,6 +4,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { Confirm } from "../../../ui/Confirm";
 import { DEPTH_MAX, FROM_EVENT, hasBranches, isControl, isUnitStep, moved, nestedCount, sourceFits } from "../model";
 import { IconButton } from "../parts";
+import { useReference } from "../queries";
 import type { StepContext } from "./context";
 import { StepFields } from "./StepFields";
 import { GroupedSelect } from "./GroupedSelect";
@@ -30,6 +31,7 @@ interface Focus {
 /** Шаги правила или ветки, по порядку. */
 export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Props) {
   const t = useT();
+  const depthMax = useReference()?.limits.ruleDepth ?? DEPTH_MAX;
   const options = useStepOptions(ctx.content, depth);
   // Пункт выбирают из списка «Добавить действие…», а не ставят запись наугад, как в старой
   const addStep = (id: string) => {
@@ -126,7 +128,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
                 <div className="rl-br" key={b} role="group" aria-label={t(`rules.branch.${step.control}.${b}`)}>
                   <div className="rl-brh">{t(`rules.branch.${step.control}.${b}`)}</div>
                   {!step[b].length && <p className="sub rl-nothing">{t("rules.doNothing")}</p>}
-                  {depth < DEPTH_MAX && (
+                  {depth < depthMax && (
                     <StepList
                       {...ctx}
                       checks={checks}

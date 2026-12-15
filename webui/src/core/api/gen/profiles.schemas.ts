@@ -18,6 +18,134 @@ export interface CoreFolder1Properties { [key: string]: unknown }
 
 export interface CoreFolder1Status { [key: string]: unknown }
 
+export type CoreStep1PropertiesOutcomesItem = typeof CoreStep1PropertiesOutcomesItem[keyof typeof CoreStep1PropertiesOutcomesItem];
+
+
+export const CoreStep1PropertiesOutcomesItem = {
+  ok: 'ok',
+  rejected: 'rejected',
+  stagnation: 'stagnation',
+  failed: 'failed',
+} as const;
+
+/**
+ * Поля шага: RuleRunWork.params: плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет
+ */
+export type CoreStep1PropertiesParamsSchema = { [key: string]: unknown };
+
+/**
+ * Шаг задачи: core.step/1
+ */
+export interface CoreStep1Properties {
+  /** Код шага (agt.judge-modular), после создания не меняется (x-immutable) */
+  code?: string;
+  /** Что делает шаг */
+  description?: string;
+  /** Какими исходами шаг может кончиться. Нет поля или пусто — все четыре. Срок и отмена дают failed и тогда, когда его здесь нет */
+  outcomes?: CoreStep1PropertiesOutcomesItem[];
+  /** Поля шага: RuleRunWork.params: плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет */
+  paramsSchema?: CoreStep1PropertiesParamsSchema;
+  /**
+     * Срок шага; RuleRunWork.timeoutSec главнее. Нет — без срока
+     * @minimum 1
+     * @maximum 2592000
+     * @nullable
+     */
+  timeoutSec?: number | null;
+}
+
+export interface CoreStep1Status {
+  /** uid задач, чьи сценарии зовут этот шаг: считает сервер. Шаг, который стоит в сценарии, не удалить — 409 IN_USE */
+  usedBy?: string[];
+}
+
+/**
+ * Поля корневой работы (core.work/1 params): плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет
+ */
+export type CoreTask1PropertiesParamsSchema = { [key: string]: unknown };
+
+/**
+ * Задача: core.task/1
+ */
+export interface CoreTask1Properties {
+  /** Код вида задачи (agt.codegen), после создания не меняется (x-immutable). Имя для людей — Unit.name */
+  code?: string;
+  /** Зачем задача */
+  description?: string;
+  /**
+     * id правила со start: work — сценарий задачи. Не x-ref: правило — не объект склада. Правила нет, запуск другой или сценарий уже у другой задачи — 422 VALIDATION_FAILED, params.reason: noRule, notWork, taken. null — сценария нет, работы задачи ждут
+     * @nullable
+     */
+  scenarioId?: string | null;
+  /** Поля корневой работы (core.work/1 params): плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет */
+  paramsSchema?: CoreTask1PropertiesParamsSchema;
+}
+
+export interface CoreTask1Status { [key: string]: unknown }
+
+/**
+ * Параметры по paramsSchema задачи или шага
+ */
+export type CoreWork1PropertiesParams = { [key: string]: unknown };
+
+/**
+ * Работа: core.work/1
+ */
+export interface CoreWork1Properties {
+  /** uid задачи (у корневой) или шага (у дочерней), после создания не меняется */
+  kind?: string;
+  /** Параметры по paramsSchema задачи или шага */
+  params?: CoreWork1PropertiesParams;
+}
+
+/**
+ * queued — ждёт (у задачи нет сценария, он выключен или «Только журнал»), running — идёт, done — закончена, исход в outcome, cancelled — отменена
+ */
+export type CoreWork1StatusState = typeof CoreWork1StatusState[keyof typeof CoreWork1StatusState];
+
+
+export const CoreWork1StatusState = {
+  queued: 'queued',
+  running: 'running',
+  done: 'done',
+  cancelled: 'cancelled',
+} as const;
+
+/**
+ * Исход законченной работы. У корневой — ok или failed: по итогу сценария
+ * @nullable
+ */
+export type CoreWork1StatusOutcome = typeof CoreWork1StatusOutcome[keyof typeof CoreWork1StatusOutcome] | null;
+
+
+export const CoreWork1StatusOutcome = {
+  ok: 'ok',
+  rejected: 'rejected',
+  stagnation: 'stagnation',
+  failed: 'failed',
+} as const;
+
+/**
+ * Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId)
+ * @nullable
+ */
+export type CoreWork1StatusReason = { [key: string]: unknown } | null;
+
+export interface CoreWork1Status {
+  /** queued — ждёт (у задачи нет сценария, он выключен или «Только журнал»), running — идёт, done — закончена, исход в outcome, cancelled — отменена */
+  state?: CoreWork1StatusState;
+  /**
+     * Исход законченной работы. У корневой — ok или failed: по итогу сценария
+     * @nullable
+     */
+  outcome?: CoreWork1StatusOutcome;
+  /**
+     * Причина кодом {code, params} (RuleMessage): work.timeout, work.cancelled, work.scenario (params.fireId)
+     * @nullable
+     */
+  reason?: CoreWork1StatusReason;
+}
+
 /**
  * Настройки единицы СКУД: ключи — из unitOptions
  */
@@ -3846,6 +3974,9 @@ export interface VmsWebserver1Status {
 export interface ProfileProperties {
   'core.domain/1': CoreDomain1Properties;
   'core.folder/1': CoreFolder1Properties;
+  'core.step/1': CoreStep1Properties;
+  'core.task/1': CoreTask1Properties;
+  'core.work/1': CoreWork1Properties;
   'vms.acs/1': VmsAcs1Properties;
   'vms.archive/1': VmsArchive1Properties;
   'vms.camera/1': VmsCamera1Properties;
@@ -3877,6 +4008,9 @@ export interface ProfileProperties {
 export interface ProfileStatus {
   'core.domain/1': CoreDomain1Status;
   'core.folder/1': CoreFolder1Status;
+  'core.step/1': CoreStep1Status;
+  'core.task/1': CoreTask1Status;
+  'core.work/1': CoreWork1Status;
   'vms.acs/1': VmsAcs1Status;
   'vms.archive/1': VmsArchive1Status;
   'vms.camera/1': VmsCamera1Status;

@@ -424,7 +424,8 @@ def fixture_profile_problems(fixture_profiles, docs, whole):
             if extra:
                 out.append(f"профиль {pid} набора: в {key} лишнее {', '.join(extra)}, в файле этого нет")
     if whole:
-        for pid in sorted(set(by_id) - ids):
+        # Профили механизма (core.*) эталон вправе не объявлять: сценарии задач — в наборе agents
+        for pid in sorted(p for p in set(by_id) - ids if not p.startswith("core.")):
             out.append(f"профиль {pid} есть в файлах, а в эталоне его нет")
     return out
 

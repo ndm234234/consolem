@@ -20,7 +20,7 @@ import { useNow } from "../../core/now";
 import { clearMarks, openDialog, usePage, useView, view } from "./view";
 import { useRuleWords } from "./words";
 
-const STARTS = ["event", "schedule", "manual"] as const;
+const STARTS = ["event", "schedule", "manual", "work"] as const;
 
 /** Список слева: обзор, режимы, расписания и правила. */
 export function RulesAside() {

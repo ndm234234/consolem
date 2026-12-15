@@ -40,14 +40,14 @@ def compact(rel):
 
 def render_fixture_profiles(name):
     """Текст набора из PROFILE_FIXTURES: файл как есть, раздел profiles — из api/profiles/*.json (profile_wire).
-    У demo — все профили; у остальных — только те, которые называют виды набора в implements, а uses — только из них."""
+    У demo — все профили, кроме профилей механизма core.*, которых нет у его видов (сценарии задач: они в agents); у остальных — только те, которые называют виды набора в implements, а uses — только из них."""
     path = os.path.join(ROOT, f"{API}/fixtures/{name}.json")
     with open(path, encoding="utf-8") as f:
         fx = json.load(f)
     docs = profile_files.load_profiles(os.path.join(ROOT, API))
-    if docs and name != "demo":
-        used = {p for k in fx.get("kinds") or [] for p in k.get("implements") or []}
-        docs = [d for d in docs if d["id"] in used]
+    used = {p for k in fx.get("kinds") or [] for p in k.get("implements") or []}
+    if docs:
+        docs = [d for d in docs if d["id"] in used or (name == "demo" and not d["id"].startswith("core."))]
     if docs or name != "demo":
         wires = [profile_files.profile_wire(d) for d in docs]
         present = {w["id"] for w in wires}

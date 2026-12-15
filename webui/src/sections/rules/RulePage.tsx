@@ -19,7 +19,7 @@ import { RuleFoot } from "./editor/RuleFoot";
 import { FiresTab } from "./FiresTab";
 import { HistoryTab } from "./HistoryTab";
 import { differs } from "./changes";
-import { contentOf } from "./model";
+import { contentOf, isScenario } from "./model";
 import { PageHead } from "./parts";
 import { PassportTab } from "./PassportTab";
 import { firesQuery, useAct, versionsQuery } from "./queries";
@@ -141,7 +141,7 @@ export function RulePage({ rule }: { rule: Rule }) {
                 {t("rules.test")}
               </Button>
             )}
-            {can("runRule") && mayRun && (
+            {can("runRule") && mayRun && !isScenario(rule) && (
               <Button
                 small
                 title={whyNoRun ?? t("rules.run.hint")}

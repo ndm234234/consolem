@@ -3,8 +3,8 @@ import { asFields } from "../../../form/schema";
 import { actionFields, eventOf, MAIN_VARS, systemKey } from "../catalog";
 import {
   allSteps,
+  branchesOf,
   DEPTH_MAX,
-  hasBranches,
   isControl,
   isEmptyTarget,
   isUnitStep,
@@ -36,7 +36,7 @@ interface Placed {
 const placed = (steps: readonly RuleStep[], depth = 0, checks: readonly string[] = []): Placed[] =>
   steps.flatMap((step) => {
     const inner = isControl(step) && step.control === "check" ? [...checks, step.what] : checks;
-    const branches = hasBranches(step) ? placed([...step.yes, ...step.no], depth + 1, inner) : [];
+    const branches = branchesOf(step).flatMap(([, list]) => placed(list, depth + 1, inner));
     return [{ step, depth, checks }, ...branches];
   });
 
@@ -46,9 +46,9 @@ export const stepName = (s: Action, { word, words }: Pick<Tools, "word" | "words
   word(`rules.step.${keyOf(s)}`, words.actionHead(s));
 
 export function stepsProblem(c: RuleContent, self: string | null, tools: Tools): string {
-  if (allSteps(c.steps).every(isControl)) return tools.t("rules.bad.noAction");
+  if (allSteps(c.steps).every((s) => isControl(s) && s.control !== "runWork")) return tools.t("rules.bad.noAction");
   return first(placed(c.steps), ({ step, depth, checks }) => {
-    if (depth > DEPTH_MAX) return tools.t("rules.bad.deep");
+    if (depth > (tools.reference?.limits.ruleDepth ?? DEPTH_MAX)) return tools.t("rules.bad.deep");
     return isControl(step) ? controlProblem(c, step, checks, tools) : actionProblem(c, step, self, checks, tools);
   });
 }
@@ -94,6 +94,9 @@ function controlProblem(c: RuleContent, s: ControlStep, checks: readonly string[
       if (s.levels.some((l) => !isRole(l.roleId))) return t("rules.bad.levelRole", { name });
       if (s.levels.slice(0, -1).some((l) => !within(l.waitMin, 1, 120))) return t("rules.bad.wait", { name });
       return s.stop === "reset" && !hasEnd(c, tools) ? t("rules.bad.noEnd", { name }) : "";
+    // Шаги сценария задачи проверяет сервер
+    case "runWork":
+      return "";
     case "check":
       return checkProblem(c, s, name, tools);
   }

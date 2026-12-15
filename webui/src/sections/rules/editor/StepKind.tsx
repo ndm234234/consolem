@@ -54,6 +54,8 @@ const FIND_WORDS: Readonly<Record<string, readonly FindWord[]>> = {
   replicate: ["copying", "copy"],
   output: ["output"],
 };
+/** Шаги, которые бывают только в сценарии задачи: в правило их не поставить */
+const SCENARIO: readonly string[] = ["runWork", "loop", "continue", "break"];
 const KNOWN = Object.keys(STEPS);
 const keyOf = (o: StepOption) => o.id.slice(2);
 /** Место пункта в списке: известные — в порядке консоли, потом команды видов */
@@ -101,7 +103,12 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
       alias: alias(o.id),
     }));
     const controls = (reference?.ruleControls ?? [])
-      .filter((c) => !c.branches.length || (depth < DEPTH_MAX && (c.control !== "waitEvent" || event)))
+      .filter((c) => !SCENARIO.includes(c.control))
+      .filter(
+        (c) =>
+          !c.branches.length ||
+          (depth < (reference?.limits.ruleDepth ?? DEPTH_MAX) && (c.control !== "waitEvent" || event)),
+      )
       .map((c): StepOption => ({
         id: `c:${c.control}`,
         label: word(`rules.ctl.${c.control}`, c.control),

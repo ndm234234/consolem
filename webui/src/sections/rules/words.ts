@@ -19,7 +19,19 @@ import type { Slot } from "./areas";
 import { actionOptions, eventOf, eventOptions, kindsWith } from "./catalog";
 import { useEventWords } from "./eventWords";
 import { markedKinds } from "./kindMarks";
-import { allSteps, hasBranches, isControl, isEmptyTarget, isUnitStep, plain, unitIds, type ControlStep } from "./model";
+import {
+  allSteps,
+  branchesOf,
+  type BranchKey,
+  hasBranches,
+  isControl,
+  isEmptyTarget,
+  isScenario,
+  isUnitStep,
+  plain,
+  unitIds,
+  type ControlStep,
+} from "./model";
 import { useLists, useReference, useRoles } from "./queries";
 import { useStepWords } from "./stepWords";
 import { isGroup, useTargetWords } from "./targetWords";
@@ -260,13 +272,26 @@ export function useRuleWords(
       }
       case "after":
         return t("rules.ctl.afterText", { n: s.sec });
+      case "runWork":
+        return t("rules.ctl.runWorkText", { name: unit(s.kind) });
+      case "loop":
+        return t("rules.ctl.loopText", { n: s.maxRounds });
       default:
-        return t("rules.ctl.abort");
+        return t(`rules.ctl.${s.control}`);
     }
   };
+  /** «если да», «отклонена», «в каждом раунде» */
+  const branchName = (s: RuleStep, key: BranchKey): string =>
+    isControl(s) ? word(`rules.branch.${s.control}.${key}`, key) : key;
   /** Шаг вместе с ветками */
   const stepWithBranches = (s: RuleStep, o: Said): string => {
-    if (!hasBranches(s)) return step(s, o);
+    if (!hasBranches(s)) {
+      const inside = branchesOf(s).map(([key, list]) => {
+        const said = list.map((x) => stepWithBranches(x, o)).join(", ") || t("rules.sum.acts", { n: 0 });
+        return `${branchName(s, key)}: ${o.full ? said : t("rules.sum.acts", { n: allSteps(list).length })}`;
+      });
+      return inside.length ? `${step(s, o)} (${inside.join("; ")})` : step(s, o);
+    }
     const branch = (b: "yes" | "no") => {
       const inside = s[b].map((x) => stepWithBranches(x, o)).join(", ") || t("rules.sum.acts", { n: 0 });
       return o.full
@@ -301,7 +326,7 @@ export function useRuleWords(
           })
         : c.start === "schedule"
           ? t("rules.sum.whenTime", { at: runAt(c) })
-          : t("rules.sum.whenHand");
+          : t(isScenario(c) ? "rules.start.work" : "rules.sum.whenHand");
     const conditions = c.conditions.filter((x) => x.kind !== "mode").map(condition);
     const cond = conditions.join(c.condLogic === "any" ? ` ${t("rules.sum.or")} ` : "; ");
     const then = c.steps.map((s) => stepWithBranches(s, { content: c, full })).join(", ") || t("rules.sum.noSteps");
@@ -325,6 +350,7 @@ export function useRuleWords(
     condition,
     step,
     stepBare,
+    branchName,
     actionHead: steps.head,
     valueOf: steps.valueOf,
     absent,

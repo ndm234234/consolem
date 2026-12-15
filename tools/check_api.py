@@ -589,8 +589,10 @@ def check_fixture(rep, spec, fx, label="Эталонный набор"):
         for a in lst:
             if a.get("control") == "waitEvent":
                 target(a["event"]["target"], w)
-            for k in ("yes", "no"):
+            for k in ("yes", "no", "steps", "onExhausted"):
                 step_refs(a.get(k, []), w)
+            for branch in (a.get("on") or {}).values():
+                step_refs(branch, w)
             for lv in a.get("levels", []):
                 must(roles, lv["roleId"], w, "роли")
             target(a.get("target"), w)
@@ -770,8 +772,8 @@ def kind_schema_problems(spec, node, where, kinds, profiles, out):
         ref = node["x-ref"]
         if not isinstance(ref, dict) or set(ref) - {"kinds", "implements", "scope", "onDelete"} or not (ref.get("kinds") or ref.get("implements")):
             out.append(f"{where}: x-ref — нужно {{kinds?, implements?, scope?, onDelete?}}, хотя бы одно из kinds и implements")
-        elif ref.get("onDelete", "clear") not in ("clear", "keep"):
-            out.append(f"{where}: x-ref onDelete — clear или keep")
+        elif ref.get("onDelete", "clear") not in ("clear", "keep", "refuse"):
+            out.append(f"{where}: x-ref onDelete — clear, keep или refuse")
         else:
             out.extend(f"{where}: x-ref на вид {k} — нет такого вида" for k in ref.get("kinds", []) if k not in kinds)
             out.extend(f"{where}: x-ref на профиль {p} — нет такого профиля" for p in ref.get("implements", []) if p not in profiles)
@@ -1027,14 +1029,14 @@ def check_rule_catalog(rep, spec, fixtures):
 
 def check_agents_mechanism(rep, spec, fx):
     """Набор agents (система не из мира VMS): объявлены только операции механизма — пути без x-layer; виды — без профилей слоёв,
-    кроме профилей механизма core.domain/1 (область) и core.folder/1 (папка)."""
+    кроме профилей механизма core.*: область, папка, задача, шаг, работа."""
     op_layer = {}
     for path, item in spec["paths"].items():
         for method, o in item.items():
             if method in ("get", "post", "put", "patch", "delete") and "test-support" not in o.get("tags", []):
                 op_layer[o["operationId"]] = layers.layer_of_path(spec, path)
     problems = [f"agents: операция {op} — слоя {op_layer[op]}" for op in fx["reference"]["capabilities"]["operations"] if op_layer.get(op) is not None]
-    allowed = {"core.domain/1", "core.folder/1"}
+    allowed = {"core.domain/1", "core.folder/1", "core.task/1", "core.step/1", "core.work/1"}
     problems += [f"agents: вид {k['kind']} объявляет профиль {p}" for k in fx.get("kinds", []) for p in k.get("implements") or [] if p not in allowed]
     # Устаревшие справочники VMS в Reference (с 0.30.0 необязательны): у системы без VMS их нет
     ref_props = spec["components"]["schemas"]["Reference"]["properties"]

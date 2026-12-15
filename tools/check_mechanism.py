@@ -144,9 +144,9 @@ s = dup(spec); s["components"]["schemas"]["Reference"]["properties"]["recordMode
 ok(any("Reference.recordModes" in p and "B3" in p for p in border_problems(s)), "B3: Reference.recordModes")
 s = dup(spec); s["components"]["schemas"]["Reference"]["properties"]["limits"]["properties"]["ipScanMax"] = {"type": "integer"}
 ok(any("Reference.limits.ipScanMax" in p and "B4" in p for p in border_problems(s)), "B4: Reference.limits.ipScanMax")
-ok(REFERENCE_KEYS == ("ruleActions", "ruleConditions", "ruleChecks", "ruleControls", "ruleFeatures", "ruleStarts", "ruleTargets",
+ok(REFERENCE_KEYS == ("ruleActions", "ruleConditions", "ruleChecks", "ruleControls", "ruleFeatures", "ruleStoredOnly", "ruleStarts", "ruleTargets",
                       "ruleCrossDomainActions", "templateVars", "access", "limits", "capabilities"), "B3: ключи Reference механизма")
-ok(LIMIT_KEYS == ("pageMax", "idsMax", "selectMax", "watchMax", "scanPartsMax", "fileMaxBytes", "filesPerTurnMax", "fileTypes"), "B4: ключи Reference.limits механизма")
+ok(LIMIT_KEYS == ("pageMax", "idsMax", "selectMax", "watchMax", "scanPartsMax", "fileMaxBytes", "filesPerTurnMax", "fileTypes", "ruleDepth"), "B4: ключи Reference.limits механизма")
 
 got = border_problems(spec)
 ok(got == [], "живой контракт: граница цела (B1–B5)" + ("" if not got else ": " + "; ".join(got)))
