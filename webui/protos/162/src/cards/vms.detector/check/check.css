@@ -450,3 +450,133 @@
     gap: 8px;
   }
 }
+
+/* Под кадром: «Проверка на архиве» и «Сработки на камере» — два блока с разными величинами */
+.ck-row,
+.fr-live {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--ln);
+}
+.ck-row p,
+.fr-live p {
+  margin: 0;
+}
+.ck-row .sub,
+.fr-live .sub {
+  font-size: 12px;
+  line-height: 16px;
+}
+.ck-row-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 28px;
+}
+.ck-row-h .sub {
+  margin: 0;
+}
+.ck-row-act {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.ck-row-h > select {
+  width: auto;
+}
+.ck-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ck-row-1 {
+  display: flex;
+  align-items: center;
+  min-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+/* Место на две строки: длинный итог не сдвигает блок ниже */
+.ck-row-1 + .sub {
+  min-height: 32px;
+}
+.ck-row-old {
+  color: var(--mu);
+}
+.ck-row progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--one-accent);
+}
+.fr-rows {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-auto-rows: 44px;
+  gap: 4px 12px;
+  align-items: center;
+  margin-block-end: 4px;
+}
+.fr-n {
+  display: flex;
+  flex-direction: column;
+  padding-inline-start: 8px;
+  border-inline-start: 4px solid var(--mu);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fr-n.new {
+  border-color: var(--rd);
+}
+.fr-n b {
+  font-size: 18px;
+  line-height: 20px;
+}
+.fr-next {
+  grid-column: 1 / -1;
+}
+/* Место на две строки: «Применить» не сдвигает кадры */
+.fr-live .fr-sum {
+  min-height: 32px;
+}
+.fr-rows line {
+  stroke: var(--mu);
+  stroke-width: 2px;
+}
+.fr-rows line.new {
+  stroke: var(--rd);
+}
+.fr-rest {
+  fill: var(--one-canvas);
+}
+.fr-frames {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-block-start: 8px;
+}
+.fr-mark {
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 80px;
+  border-inline: 2px solid var(--one-accent);
+  font-size: 12px;
+  text-align: center;
+}
+.ck-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--x-link);
+  font: inherit;
+  cursor: pointer;
+}
+.ck-link:hover {
+  text-decoration: underline;
+}

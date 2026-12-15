@@ -32,13 +32,15 @@ interface Props {
   /** Неприменённых изменений в окне */
   edits: number;
   hasSubs: boolean;
+  /** Сразу к запуску новой проверки */
+  startNew: boolean;
   onBack: () => void;
 }
 /** Проверка детектора на архиве: занимает всё окно, к настройкам возвращает кнопка. */
-export function CheckPanel({ check, settings, edits, hasSubs, onBack }: Props) {
+export function CheckPanel({ check, settings, edits, hasSubs, startNew, onBack }: Props) {
   const t = useT();
   const time = useTime();
-  const [fresh, setFresh] = useState(false);
+  const [fresh, setFresh] = useState(startNew);
   const { pass, passes } = check;
   const starting = fresh || !pass;
   return (

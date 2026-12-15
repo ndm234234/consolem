@@ -8,6 +8,8 @@ import { useNow } from "../../core/now";
 import { useStreamMessages } from "../../core/units/Live";
 import { useTime } from "../../form/frame/time";
 import { Button } from "../../ui/Button";
+import { sameSettings } from "./check/useCheck";
+import "./check/check.css";
 
 // Сработки детектора с сервера (правки Максима 2026-12-14, прототип 157: C22): записи журнала det.triggered этого
 // детектора (deviceMatch=exact), новые — из потока journal.event. Консоль сработки не считает: счёт и прогноз — по
@@ -15,8 +17,8 @@ import { Button } from "../../ui/Button";
 const HOUR = 3_600_000;
 /** Страниц по 200 записей на одно чтение: за час хватает с запасом */
 const PAGES = 8;
-/** Сколько сработок показывает лента */
-const FEED = 14;
+/** Кадров в ряду до и после отметки «Применили»: новые не вытесняют её */
+const FEED = 8;
 const PERIODS = [5, 10, 15, 30, 60] as const;
 
 const msOf = (e: JournalEvent) => Date.parse(e.occurredAt ?? e.at);
@@ -75,10 +77,16 @@ function useFireLog(uid: string, from: number) {
   } as const;
 }
 
-/** Когда окно применило настройки детектора: версия объекта сменилась, пока окно открыто. now — часы окна. */
+/** Когда окно применило настройки детектора: они сменились на сервере, пока окно открыто. Имя и показ сработок не
+ * меняют. now — часы окна. */
 function useApplied(unit: Unit, now: number): number | null {
-  const [seen, setSeen] = useState({ version: unit.version, at: null as number | null });
-  if (unit.version !== seen.version) setSeen({ version: unit.version, at: now });
+  const [seen, setSeen] = useState({ version: unit.version, of: unit.properties, at: null as number | null });
+  if (unit.version !== seen.version)
+    setSeen({
+      version: unit.version,
+      of: unit.properties,
+      at: sameSettings(seen.of, unit.properties) ? seen.at : now,
+    });
   return seen.at;
 }
 
@@ -89,10 +97,9 @@ interface Props {
   /** В черновике есть правки детектора */
   changed: boolean;
 }
-/** Под кадром окна детектора: «Сработки до и после новых настроек» и «Лента сработок». */
+/** Под кадром окна детектора: сработки живой камеры за период, после «Применить» — рядом с прежними. */
 export function Fires({ unit, plain, changed }: Props) {
   const t = useT();
-  const [tab, setTab] = useState<"cmp" | "live">("cmp");
   const [per, setPer] = useState<number>(15);
   const now = useNow(1000);
   const applied = useApplied(unit, now);
@@ -101,38 +108,12 @@ export function Fires({ unit, plain, changed }: Props) {
   const log = useFireLog(unit.uid, applied === null ? from : Math.min(from, applied - HOUR));
   if (plain)
     return (
-      <div className="dw-prev">
-        <div className="dw-prev-h">
-          <b>{t("det.fire.title")}</b>
+      <section className="fr-live">
+        <div className="ck-row-h">
+          <b>{t("fire.title")}</b>
         </div>
         <p className="sub">{t("det.fire.noPrev")}</p>
-      </div>
-    );
-  const tabs = (
-    <span className="dw-seg dw-pv">
-      {(["cmp", "live"] as const).map((v) => (
-        <button key={v} type="button" className={tab === v ? "on" : ""} onClick={() => setTab(v)}>
-          {t(v === "cmp" ? "det.fire.cmp" : "det.fire.live")}
-        </button>
-      ))}
-    </span>
-  );
-  const gate =
-    log.state === "ok" ? null : log.state === "deny" ? (
-      <p className="sub" role="status">
-        {t("det.fire.deny")}
-      </p>
-    ) : log.state === "err" ? (
-      <p className="sub" role="alert">
-        {t("det.fire.err")}{" "}
-        <Button small onClick={log.retry}>
-          {t("det.fire.retry")}
-        </Button>
-      </p>
-    ) : (
-      <p className="sub" role="status">
-        {t("det.fire.loading")}
-      </p>
+      </section>
     );
   const note = [
     log.more && t("det.fire.partial", { n: PAGES * 200 }),
@@ -140,135 +121,98 @@ export function Fires({ unit, plain, changed }: Props) {
   ]
     .filter(Boolean)
     .join(" ");
-  const notes = !gate && note && (
-    <p className="sub" role="status">
-      {note}
-    </p>
-  );
-  if (tab === "live") {
-    const last = log.items.filter((e) => msOf(e) >= now - HOUR);
-    return (
-      <div className="dw-prev">
-        <div className="dw-prev-h">
-          {tabs}
-          <span className="sub">{t("det.fire.liveHelp")}</span>
-        </div>
-        <div data-fires={last.length}>
-          {gate ?? (last.length ? <Strip list={last} max={FEED} /> : <p className="sub">{t("det.fire.liveEmpty")}</p>)}
-        </div>
-        {notes}
-        {changed && <div className="nt dw-nt">{t("det.fire.liveDraft")}</div>}
-      </div>
-    );
-  }
   return (
-    <div className="dw-prev">
-      <div className="dw-prev-h">
-        {tabs}
-        {!gate && (
-          <span className="dw-seg">
-            {PERIODS.map((v) => (
-              <button key={v} type="button" className={per === v ? "on" : ""} onClick={() => setPer(v)}>
-                {t("det.fire.min", { n: v })}
-              </button>
-            ))}
-          </span>
-        )}
+    <section className="fr-live" aria-label={t("fire.title")}>
+      <div className="ck-row-h">
+        <b>{t("fire.title")}</b>
+        <select
+          className="ck-row-act"
+          aria-label={t("fire.period")}
+          value={per}
+          onChange={(e) => setPer(Number(e.target.value))}
+        >
+          {PERIODS.map((v) => (
+            <option key={v} value={v}>
+              {t("det.fire.min", { n: v })}
+            </option>
+          ))}
+        </select>
       </div>
-      {gate ?? <Compare items={log.items} per={per} applied={applied} now={now} />}
-      {notes}
-    </div>
+      {log.state === "ok" ? (
+        <>
+          <Compare items={log.items} per={per} applied={applied} now={now} changed={changed} />
+          {note && (
+            <p className="sub" role="status">
+              {note}
+            </p>
+          )}
+          <Frames items={log.items.filter((e) => msOf(e) >= now - HOUR)} applied={applied} />
+        </>
+      ) : log.state === "err" ? (
+        <p className="sub" role="alert">
+          {t("det.fire.err")}{" "}
+          <Button small onClick={log.retry}>
+            {t("det.fire.retry")}
+          </Button>
+        </p>
+      ) : (
+        <p className="sub" role="status">
+          {t(log.state === "deny" ? "det.fire.deny" : "det.fire.loading")}
+        </p>
+      )}
+    </section>
   );
 }
 
-/** Ряд кадров сработок, новые первыми. */
-function Strip({ list, max }: { list: readonly JournalEvent[]; max: number }) {
+/** Кадры последнего часа, новые первыми; между новыми и прежними — когда применили настройки. */
+function Frames({ items, applied }: { items: readonly JournalEvent[]; applied: number | null }) {
   const t = useT();
   const time = useTime();
-  return (
+  const part = (list: readonly JournalEvent[]) => (
     <>
-      <div className="dw-strip">
-        {list.slice(0, max).map((e) => (
-          <div key={e.id} className="dw-th">
-            <svg viewBox="0 0 160 90" aria-hidden="true" />
-            <span>
-              <b>{time.clock(msOf(e))}</b>
-              {e.text || t("det.fire.triggered")}
-            </span>
-          </div>
-        ))}
-        {list.length > max && <span className="sub dw-more">{t("det.fire.more", { n: list.length - max })}</span>}
-      </div>
-      {list.length > 0 && <p className="sub">{t("det.fire.stub")}</p>}
+      {list.slice(0, FEED).map((e) => (
+        <div key={e.id} className="dw-th">
+          <svg viewBox="0 0 160 90" aria-hidden="true" />
+          <span>
+            <b>{time.clock(msOf(e))}</b>
+            {e.text || t("det.fire.triggered")}
+          </span>
+        </div>
+      ))}
+      {list.length > FEED && <span className="sub dw-more">{t("det.fire.more", { n: list.length - FEED })}</span>}
     </>
   );
-}
-
-const GHOST_S = ["det.fire.same", "det.fire.up", "det.fire.down", "det.fire.afterApply", "det.fire.applyHint"] as const;
-
-interface Tile {
-  cls: string;
-  label: string;
-  n: string;
-  sub: string;
-  delta?: { n: number; cls: string };
-}
-/** Плитка «до и после»: невидимые подписи всех состояний держат одну высоту плиток. */
-function KpiTile({ cls, label, n, sub, delta, per }: Tile & { per: number }) {
-  const t = useT();
-  const ghosts = [
-    t("det.fire.prevSet"),
-    t("det.fire.curSet"),
-    t("det.fire.newSet"),
-    t("det.fire.forecast", { n: per }),
-    t("det.fire.total", { n: per }),
-  ];
+  const fresh = applied === null ? [] : items.filter((e) => msOf(e) >= applied);
   return (
-    <div className={`dw-k ${cls}`}>
-      <span className="dw-k-l">
-        <span>{label}</span>
-        {ghosts.map((g) => (
-          <span key={g} className="dw-k-gh" aria-hidden="true">
-            {g}
-          </span>
-        ))}
-      </span>
-      <span className="dw-k-v">
-        <b>{n}</b>
-        {delta ? (
-          <span className={`dw-dl ${delta.cls}`}>
-            {t(delta.n > 0 ? "det.fire.dUp" : delta.n < 0 ? "det.fire.dDown" : "det.fire.d0", { n: Math.abs(delta.n) })}
-          </span>
-        ) : (
-          <span className="dw-dl dw-k-gh" aria-hidden="true">
-            {t("det.fire.d0", { n: 0 })}
-          </span>
-        )}
-      </span>
-      <span className="dw-k-s">
-        <span>{sub}</span>
-        {[...GHOST_S.map((k) => t(k)), t("det.fire.in", { n: 30 })].map((g) => (
-          <span key={g} className="dw-k-gh" aria-hidden="true">
-            {g}
-          </span>
-        ))}
-      </span>
+    <div className="fr-frames" data-fires={items.length}>
+      <p className="sub">
+        {t("fire.hour")}, {t("det.fire.newLeft")}
+      </p>
+      {items.length || applied !== null ? (
+        <>
+          <div className="dw-strip">
+            {part(fresh)}
+            {applied !== null && <span className="fr-mark">{t("fire.applied", { time: time.time(applied) })}</span>}
+            {part(applied === null ? items : items.filter((e) => msOf(e) < applied))}
+          </div>
+          <p className="sub">{t("det.fire.stub")}</p>
+        </>
+      ) : (
+        <p className="sub">{t("det.fire.liveEmpty")}</p>
+      )}
     </div>
   );
 }
 
-/** Верхний ряд — сработки прежних настроек за период до «Применить», нижний — новых с момента «Применить». */
-function Compare({
-  items,
-  per,
-  applied,
-  now,
-}: {
+interface CompareProps {
   items: readonly JournalEvent[];
   per: number;
   applied: number | null;
   now: number;
-}) {
+  changed: boolean;
+}
+/** Верхний ряд — сработки за период до «Применить», нижний — с момента «Применить». До него место нижнего держит текст. */
+function Compare({ items, per, applied, now, changed }: CompareProps) {
   const t = useT();
   const time = useTime();
   const P = per * 60_000;
@@ -277,151 +221,55 @@ function Compare({
   const before = within(start - P, start);
   const after = applied === null ? [] : within(applied, applied + P);
   const elapsed = applied === null ? 0 : Math.min(P, Math.max(0, now - applied));
-  // Прогноз — по записям сервера: число сработок на прошедшее время
-  const forecast =
-    applied === null
-      ? null
-      : elapsed >= P
-        ? after.length
-        : elapsed >= 30_000 && after.length
-          ? Math.round((after.length / elapsed) * P)
-          : null;
   const dur = (ms: number) => {
     const s = Math.floor(ms / 1000);
     if (s < 60) return t("det.fire.sec", { n: s });
     return s % 60 ? t("det.fire.minSec", { m: Math.floor(s / 60), s: s % 60 }) : t("det.fire.min", { n: s / 60 });
   };
-  const nb = before.length;
-  const delta = forecast === null ? null : forecast - nb;
-  const fcLabel = t(elapsed < P ? "det.fire.forecast" : "det.fire.total", { n: per });
-  const tiles: Tile[] = [
-    {
-      cls: "b0",
-      label: t(applied === null ? "det.fire.curSet" : "det.fire.prevSet"),
-      n: String(nb),
-      sub: t("det.fire.count", { n: nb, time: t("det.fire.min", { n: per }) }),
-    },
-    applied === null
-      ? { cls: "b1 off", label: t("det.fire.newSet"), n: "—", sub: t("det.fire.applyHint") }
-      : {
-          cls: "b1",
-          label: t("det.fire.newSet"),
-          n: String(after.length),
-          sub: t("det.fire.count", { n: after.length, time: dur(elapsed) }),
-        },
-    applied === null
-      ? { cls: "fc off", label: t("det.fire.forecast", { n: per }), n: "—", sub: t("det.fire.afterApply") }
-      : forecast === null || delta === null
-        ? {
-            cls: "fc off",
-            label: fcLabel,
-            n: elapsed >= 30_000 ? "—" : "…",
-            sub:
-              elapsed >= 30_000 ? t("det.fire.noNew") : t("det.fire.in", { n: Math.ceil((30_000 - elapsed) / 1000) }),
-          }
-        : {
-            cls: "fc",
-            label: fcLabel,
-            n: elapsed < P ? t("det.fire.approx", { n: forecast }) : String(forecast),
-            sub: t(delta < 0 ? "det.fire.down" : delta > 0 ? "det.fire.up" : "det.fire.same"),
-            delta: { n: delta, cls: delta < 0 ? "dn" : delta > 0 ? "up" : "" },
-          },
-  ];
-  const x = (ms: number, a: number) => `${(((ms - a) / P) * 100).toFixed(2)}%`;
-  const ticks = (list: readonly JournalEvent[], a: number, color: string) =>
-    list.map((e) => (
-      <line key={e.id} x1={x(msOf(e), a)} x2={x(msOf(e), a)} y1="4" y2="28" stroke={color} strokeWidth="2" />
-    ));
-  const span = (a: number) => `${time.time(a)}–${time.time(a + P)}`;
-  const nowX = applied !== null && elapsed < P ? (elapsed / P) * 100 : null;
-  const strip = [...(applied === null ? before : after)].sort(newest);
-  return (
+  const whole = t("det.fire.min", { n: per });
+  const left = P / 3 - elapsed;
+  // Ожидаемое число — не раньше трети периода: одна сработка за первые секунды дала бы десятки
+  const expected = elapsed >= P ? after.length : Math.round((after.length / Math.max(elapsed, 1)) * P);
+  const more = expected - before.length;
+  const delta = t(more > 0 ? "fire.up" : more < 0 ? "fire.down" : "fire.same", { n: Math.abs(more) });
+  const row = (cls: string, name: string, list: readonly JournalEvent[], from: number, over: number) => (
     <>
-      <div data-fires-cmp="">
-        <div className="dw-kpi">
-          {tiles.map((tile) => (
-            <KpiTile key={tile.cls} {...tile} per={per} />
-          ))}
-        </div>
-        <div className="dw-rows">
-          <div className="dw-rl b0">
-            <b>{t(applied === null ? "det.fire.rowCur" : "det.fire.rowPrev")}</b>
-            <span>{span(start - P)}</span>
-          </div>
-          <div className="dw-rt">
-            <svg width="100%" height="32" preserveAspectRatio="none" aria-hidden="true">
-              {ticks(before, start - P, "var(--mu)")}
-            </svg>
-          </div>
-          <div className="dw-rl b1">
-            <b>{t("det.fire.rowNew")}</b>
-            <span>{applied === null ? "—" : span(applied)}</span>
-          </div>
-          <div className={applied === null ? "dw-rt off" : "dw-rt"}>
-            <svg width="100%" height="32" preserveAspectRatio="none" aria-hidden="true">
-              <defs>
-                <pattern id="dwFc" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                  <rect width="2" height="6" fill="var(--rd)" opacity=".28" />
-                </pattern>
-              </defs>
-              {applied !== null && ticks(after, applied, "var(--rd)")}
-              {nowX !== null && (
-                <>
-                  <rect
-                    x={`${nowX.toFixed(2)}%`}
-                    width={`${(100 - nowX).toFixed(2)}%`}
-                    y="0"
-                    height="32"
-                    fill="url(#dwFc)"
-                  />
-                  <line
-                    x1={`${nowX.toFixed(2)}%`}
-                    x2={`${nowX.toFixed(2)}%`}
-                    y1="0"
-                    y2="32"
-                    stroke="var(--tx)"
-                    strokeWidth="2"
-                  />
-                </>
-              )}
-            </svg>
-          </div>
-          <span />
-          <div className="dw-tl-x">
-            {[0, 0.25, 0.5, 0.75, 1].map((p) => (
-              <span key={p}>{p ? t("det.fire.plus", { n: Math.round(p * per) }) : "0"}</span>
-            ))}
-          </div>
-        </div>
-        <div className="dw-lg">
-          <span>
-            <i className="b0" />
-            {t(applied === null ? "det.fire.lgCur" : "det.fire.lgPrev")}
-          </span>
-          <span>
-            <i className="b1" />
-            {t("det.fire.lgNew")}
-          </span>
-          {nowX !== null && (
-            <span>
-              <i className="fc" />
-              {t("det.fire.lgFc")}
-            </span>
-          )}
-          {applied === null && <span className="sub">{t("det.fire.lgHint")}</span>}
-        </div>
+      <div className={`fr-n ${cls}`}>
+        <span>
+          <b>{list.length}</b> {t("fire.per", { n: list.length, time: dur(over) })}
+        </span>
+        <span className="sub">{name}</span>
       </div>
-      <section className="dw-cs" data-fires-strip={strip.length}>
-        <h4 className="dw-cs-h">
-          {applied === null ? t("det.fire.stripLast", { n: per }) : t("det.fire.stripNew")}
-          <span className="sub">{t("det.fire.newLeft")}</span>
-        </h4>
-        {strip.length ? (
-          <Strip list={strip} max={20} />
-        ) : (
-          <p className="sub">{t(applied === null ? "det.fire.noneP" : "det.fire.noneNew")}</p>
-        )}
-      </section>
+      <div className="dw-rt" title={`${time.time(from)}–${time.time(from + P)}`}>
+        <svg width="100%" height="32" preserveAspectRatio="none" aria-hidden="true">
+          {over < P && <rect x={`${((over / P) * 100).toFixed(2)}%`} width="100%" height="32" className="fr-rest" />}
+          {list.map((e) => {
+            const x = `${(((msOf(e) - from) / P) * 100).toFixed(2)}%`;
+            return <line key={e.id} x1={x} x2={x} y1="4" y2="28" className={cls} />;
+          })}
+        </svg>
+      </div>
     </>
+  );
+  return (
+    <div data-fires-cmp="">
+      <div className="fr-rows">
+        {row("was", t(applied === null ? "det.fire.curSet" : "det.fire.prevSet"), before, start - P, P)}
+        {applied === null ? (
+          <p className="sub fr-next">{t(changed ? "fire.draft" : "fire.next")}</p>
+        ) : (
+          row("new", t("det.fire.newSet"), after, applied, elapsed)
+        )}
+      </div>
+      <p className="sub fr-sum" role="status">
+        {applied !== null &&
+          (left > 0
+            ? t("fire.wait", { time: dur(Math.ceil(left / 1000) * 1000) })
+            : elapsed < P && !after.length
+              ? `${t("det.fire.noNew")}.`
+              : t(elapsed < P ? "fire.expect" : "fire.done", { time: whole, n: expected, delta }))}{" "}
+        {t("fire.all")}
+      </p>
+    </div>
   );
 }

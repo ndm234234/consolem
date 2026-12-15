@@ -22,7 +22,9 @@ import { ColumnGrip } from "../../ui/ColumnGrip";
 import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
 import { CheckPanel } from "./check/CheckPanel";
+import { CheckRow } from "./check/CheckRow";
 import { useCheck } from "./check/useCheck";
+import { usePending } from "./check/usePending";
 import { Drawing, Focus, FreezeButton, PlayLine } from "./FrameHead";
 import { Fires } from "./Fires";
 import { useFieldErrors } from "./kinds/useKind";
@@ -62,8 +64,9 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
   const [hovered, setHovered] = useState<string | null>(null);
   const typeOf = useSubType(list);
   const check = useCheck(unit, camera, settings);
-  const [checking, setChecking] = useState(false);
-  const edits = useDrafts((d) => d.drafts[unit.uid]?.edits.length ?? 0);
+  // last — открыть последнюю проверку, new — сразу к запуску новой
+  const [checking, setChecking] = useState<"last" | "new" | null>(null);
+  const pending = usePending(unit, list);
   // Ошибки полей поддетекторов не пускают «Применить»: сервер ответил бы 422 (старая dwSubProblem)
   // Ошибки полей окна (номера классов, файл нейросети, шаг окна) — тоже
   const fieldError = useFieldErrors(unit.uid);
@@ -114,9 +117,10 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
             <CheckPanel
               check={check}
               settings={settings}
-              edits={edits}
+              edits={pending.own}
               hasSubs={list.subs.length > 0}
-              onBack={() => setChecking(false)}
+              startNew={checking === "new"}
+              onBack={() => setChecking(null)}
             />
           ) : (
             <>
@@ -168,9 +172,13 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
               />
               <p className="sub dw-hint">{t(hintOf(settings, frame, marks.selected, onSub && open !== undefined))}</p>
               {camera && camera.status?.link !== "offline" && <PlayLine frozen={frozen} />}
-              <Fires unit={unit} plain={plain && !list.subs.length} changed={changed} />
+              <CheckRow check={check} pending={pending} onOpen={setChecking} />
             </>
           )}
+          {/* Скрыт, а не убран: счёт «после» идёт с момента «Применить», пока окно открыто */}
+          <div hidden={checking !== null}>
+            <Fires unit={unit} plain={plain && !list.subs.length} changed={changed} />
+          </div>
         </div>
         <ColumnGrip
           label={t("det.width.settings")}
@@ -194,9 +202,6 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
             onSizes={setSizes}
             onTab={show}
             onAll={onAll}
-            check={check}
-            checking={checking}
-            onCheck={() => setChecking(true)}
           />
         </div>
       </div>

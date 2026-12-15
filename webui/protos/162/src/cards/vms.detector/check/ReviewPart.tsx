@@ -5,7 +5,7 @@ import type { Settings } from "../../../form/detectors/family";
 import { detectorShapes } from "../../../form/detectors/shapes";
 import { Button } from "../../../ui/Button";
 import { useSpan } from "./CheckPanel";
-import { ENOUGH, forecast } from "./forecast";
+import { outcome, round } from "./forecast";
 import { Hits } from "./Hits";
 import { LIMIT, useReview, type Check, type Review } from "./useCheck";
 
@@ -94,9 +94,6 @@ export function ReviewPart({ pass, check, settings, edits, onAgain }: Props) {
   );
 }
 
-// Десятые нужны только там, где целое скрыло бы всё число
-const round = (n: number) => (n >= 1 || n === 0 ? Math.round(n) : Math.round(n * 10) / 10);
-
 interface ForecastProps {
   pass: ArchivePass;
   review: Review;
@@ -108,12 +105,11 @@ interface ForecastProps {
 function Forecast({ pass, review, marked, children }: ForecastProps) {
   const t = useT();
   const { yes, no, skip } = review.counts;
-  const judged = yes + no;
   const total = review.hits.length;
-  // Мало сработок — ждать десяти нельзя: хватит всех
-  const need = Math.max(0, Math.min(ENOUGH, total) - judged);
-  const enough = judged > 0 && (need === 0 || marked === total);
-  const f = enough ? forecast({ yes, no }, pass.counts.hits ?? 0, pass.coveredSec) : null;
+  const { forecast: f, need } = outcome(review.counts, total, {
+    hits: pass.counts.hits ?? 0,
+    coveredSec: pass.coveredSec,
+  });
   return (
     <section className="ck-fc" aria-label={t("check.k.daily")}>
       <span className="ck-fc-l">{t("check.k.daily")}</span>
@@ -133,7 +129,7 @@ function Forecast({ pass, review, marked, children }: ForecastProps) {
       </span>
       <dl>
         <dt>{t("check.k.right")}</dt>
-        <dd>{f ? `${Math.round(f.right * 100)} %` : "—"}</dd>
+        <dd>{f ? t("check.k.rightOf", { n: round(f.rightPerDay), share: Math.round(f.right * 100) }) : "—"}</dd>
         <dt>{t("check.k.marked")}</dt>
         <dd>{t("check.k.of", { n: marked, all: total })}</dd>
       </dl>
@@ -142,8 +138,8 @@ function Forecast({ pass, review, marked, children }: ForecastProps) {
         <summary>{t("check.how")}</summary>
         <p>{t("check.howText", { yes, no, skip })}</p>
         {children}
-        <p>{t("check.missed")}</p>
       </details>
+      <p className="sub">{t("check.missed")}</p>
     </section>
   );
 }

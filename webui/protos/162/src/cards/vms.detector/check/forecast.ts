@@ -17,6 +17,8 @@ export const ENOUGH = 10;
 export interface Forecast {
   /** Доля верных среди «да» и «нет» */
   right: number;
+  /** Верных в сутки */
+  rightPerDay: number;
   /** Ложных в сутки и границы */
   perDay: number;
   low: number;
@@ -32,5 +34,37 @@ export function forecast({ yes, no }: Marks, hits: number, coveredSec: number): 
   if (!judged || !coveredSec) return null;
   const daily = (hits / coveredSec) * DAY;
   const { low, high } = wilson(no, judged);
-  return { right: yes / judged, perDay: (no / judged) * daily, low: low * daily, high: high * daily };
+  return {
+    right: yes / judged,
+    rightPerDay: (yes / judged) * daily,
+    perDay: (no / judged) * daily,
+    low: low * daily,
+    high: high * daily,
+  };
 }
+
+/** Прогноз прогона или сколько отметок до него не хватает. total — сколько сработок в выборке. */
+export function outcome(
+  { yes, no, skip }: Marks & { skip: number },
+  total: number,
+  pass: { hits: number; coveredSec: number },
+): { forecast: Forecast | null; need: number } {
+  const judged = yes + no;
+  // Мало сработок — ждать десяти нельзя: хватит всех
+  const need = Math.max(0, Math.min(ENOUGH, total) - judged);
+  const enough = judged > 0 && (need === 0 || judged + skip >= total);
+  return { forecast: enough ? forecast({ yes, no }, pass.hits, pass.coveredSec) : null, need };
+}
+
+/** Десятые нужны только там, где целое скрыло бы всё число. */
+export const round = (n: number) => (n >= 1 || n === 0 ? Math.round(n) : Math.round(n * 10) / 10);
+
+const HOUR = 3600;
+interface Seen {
+  coveredSec: number;
+  state: string;
+  stopReason?: string | null;
+}
+/** Прогноз на сутки грубый: записи мало или сервер не досмотрел до полных суток. */
+export const isRough = ({ coveredSec, state, stopReason }: Seen) =>
+  coveredSec < 6 * HOUR || (coveredSec < DAY && (state === "cancelled" || stopReason === "max_events"));

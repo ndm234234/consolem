@@ -14,7 +14,8 @@ import {
 } from "../../../core/api/gen/contract";
 import type { ArchivePass, ArchivePassVerdictPut, Unit } from "../../../core/api/gen/contract.schemas";
 import { ApiError } from "../../../core/api/problem";
-import { same } from "../../../core/draft/draft";
+import { isRecord, same, withValue } from "../../../core/draft/draft";
+import { useDrafts } from "../../../core/draft/drafts";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useStreamMessages } from "../../../core/units/Live";
@@ -29,11 +30,21 @@ const KEY = "archivePasses";
 export type Verdict = ArchivePassVerdictPut["verdict"];
 type Values = Record<string, unknown>;
 
-/** Снимок настроек для прогона: то, что сейчас в окне, вместе с черновиком. Только свойства вида: чужое — 422. */
-function useSnapshot(unit: Unit, values: Settings["values"]): Values {
+/** Без снятых полей: в черновике они null, а в полном снимке их просто нет. */
+function bare(v: unknown): unknown {
+  if (!isRecord(v)) return v;
+  return Object.fromEntries(
+    Object.entries(v).flatMap(([k, x]) => (x === undefined || x === null ? [] : [[k, bare(x)]])),
+  );
+}
+/** Снимок настроек для прогона: объект со всеми правками черновика, в том числе вложенными (neuralNet.standard).
+ * Только свойства вида: чужое — 422. */
+function useSnapshot(unit: Unit): Values {
   const system = useSystem();
+  const draft = useDrafts((s) => s.drafts[unit.uid]);
+  const full = (draft?.edits ?? []).reduce((u, e) => withValue(u, e.path, e.value), unit);
   const own = asFields(system.kinds.get(unit.kind)?.schema).properties ?? {};
-  return Object.fromEntries(Object.entries(values).filter(([name, v]) => name in own && v !== undefined && v !== null));
+  return Object.fromEntries(Object.entries(bare(full.properties) as Values).filter(([name]) => name in own));
 }
 
 /** Хранилища с записью камеры: основное первым. */
@@ -55,7 +66,7 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
   const [busy, setBusy] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const offered = can("createArchiveScan") && can("listArchivePasses") && can("listArchivePassHits");
-  const snapshot = useSnapshot(unit, settings.values);
+  const snapshot = useSnapshot(unit);
   const list = useQuery({
     queryKey: [KEY, "of", unit.uid],
     enabled: offered,
@@ -132,10 +143,27 @@ export type Check = ReturnType<typeof useCheck>;
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 // Показ и имя на сработки не влияют: их правка прогон не старит (список — settings в контракте)
-const LOOKS = new Set(["enabled", "showMask", "showTracks", "showTrackLifespan", "recordMask", "recordTracks"]);
-function sameSettings(a: Values, b: Values): boolean {
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => LOOKS.has(k) || same(a[k], b[k]));
+export const LOOKS: ReadonlySet<string> = new Set([
+  "enabled",
+  "showMask",
+  "showTracks",
+  "showTrackLifespan",
+  "recordMask",
+  "recordTracks",
+]);
+export function sameSettings(a: Values, b: Values): boolean {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(
+    (k) => LOOKS.has(k) || same(bare(a[k]), bare(b[k])),
+  );
 }
+
+/** Разметка прогона, которую сделали люди: одна на прогон. */
+export const useHuman = (passId: string | undefined) =>
+  useQuery({
+    queryKey: [KEY, "human", passId],
+    enabled: passId !== undefined,
+    queryFn: async () => (await listArchivePasses({ basedOn: passId ?? "", source: "human" })).items[0] ?? null,
+  });
 
 /** Выборка прогона и отметки людей: одна разметка на прогон, общая. */
 export function useReview(pass: ArchivePass) {
@@ -154,10 +182,7 @@ export function useReview(pass: ArchivePass) {
     enabled: ready && (pass.counts.rejected ?? 0) > 0,
     queryFn: async () => (await listArchivePassHits(pass.id, { counted: false, limit: SAMPLE })).items,
   });
-  const human = useQuery({
-    queryKey: [KEY, "human", pass.id],
-    queryFn: async () => (await listArchivePasses({ basedOn: pass.id, source: "human" })).items[0] ?? null,
-  });
+  const human = useHuman(pass.id);
   const markId = human.data?.id;
   const verdictsOf = (id: string) => ({
     queryKey: [KEY, "verdicts", id],
