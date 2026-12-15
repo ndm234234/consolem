@@ -26,8 +26,10 @@ test("прогноз — с десяти «да» и «нет»; мало сра
   expect(outcome({ yes: 7, no: 2, skip: 5 }, 50, day)).toEqual({ forecast: null, need: 1 });
   expect(outcome({ yes: 8, no: 2, skip: 0 }, 50, day).forecast?.rightPerDay).toBeCloseTo(115.2);
   expect(outcome({ yes: 2, no: 1, skip: 1 }, 4, { hits: 4, coveredSec: 86_400 }).forecast?.perDay).toBeCloseTo(4 / 3);
-  // Все пропущены — судить не по чему
-  expect(outcome({ yes: 0, no: 0, skip: 4 }, 4, day).forecast).toBeNull();
+  // Все пропущены — судить не по чему, хватит одной
+  expect(outcome({ yes: 0, no: 0, skip: 4 }, 4, day)).toEqual({ forecast: null, need: 1 });
+  // Пропущенные не ждём: осталась одна
+  expect(outcome({ yes: 1, no: 0, skip: 2 }, 4, day)).toEqual({ forecast: null, need: 1 });
 });
 test("прогноз грубый: мало записи или не досмотрели до суток", () => {
   expect(isRough({ coveredSec: 5 * 3600, state: "done" })).toBe(true);

@@ -62,7 +62,12 @@ export function CheckPanel({ check, settings, edits, hasSubs, startNew, onBack }
                 ))}
               </select>
             )}
-            <Button small disabled={pass.state === "running"} onClick={() => setFresh(true)}>
+            <Button
+              small
+              disabled={pass.state === "running" || check.blocked}
+              title={check.refusal ? t(`check.no.${check.refusal}`) : undefined}
+              onClick={() => setFresh(true)}
+            >
               <Icon name="plus" />
               {t("check.new")}
             </Button>
@@ -93,7 +98,7 @@ export function CheckPanel({ check, settings, edits, hasSubs, startNew, onBack }
       ) : pass.state === "failed" ? (
         <div className="nt err" role="alert">
           <p className="ck-nt">{pass.why ? t("check.failed", { why: pass.why }) : t("check.failedNoWhy")}</p>
-          <Button small onClick={() => setFresh(true)}>
+          <Button small disabled={check.blocked} onClick={() => setFresh(true)}>
             {t("check.again")}
           </Button>
         </div>
@@ -213,11 +218,13 @@ function Running({ pass, check }: { pass: ArchivePass; check: Check }) {
         {t("check.progress", { done: span(pass.coveredSec), all: span(asked) })} ·{" "}
         {t("check.found", { n: pass.counts.hits ?? 0 })}
       </p>
-      <div className="ck-acts">
-        <Button small busy={check.busy} title={t("check.stopHint")} onClick={() => check.stop(pass)}>
-          {t("check.stop")}
-        </Button>
-      </div>
+      {check.canStop && (
+        <div className="ck-acts">
+          <Button small busy={check.busy} title={t("check.stopHint")} onClick={() => check.stop(pass)}>
+            {t("check.stop")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

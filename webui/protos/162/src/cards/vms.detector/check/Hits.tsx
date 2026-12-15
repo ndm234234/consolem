@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ArchivePassFrameLink, ArchivePassHit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { useKept } from "../../../core/kept";
 import type { Shape } from "../../../form/detectors/useFrame";
 import { useTime } from "../../../form/frame/time";
 import { Icon } from "../../../ui/Icon";
@@ -26,7 +25,7 @@ interface Props {
 /** Сработки выборки: по одной крупно или плиткой. */
 export function Hits({ review, shapes, children }: Props) {
   const t = useT();
-  const [grid, setGrid] = useKept("det.check.grid", false);
+  const [grid, setGrid] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [at, setAt] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -268,10 +267,11 @@ interface StripProps {
 function Strip({ hit, list, review, onPick }: StripProps) {
   const time = useTime();
   const strip = useRef<HTMLDivElement>(null);
+  const open = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // Лента держит открытую сработку на виду, страница не двигается
     const box = strip.current;
-    const on = box?.querySelector<HTMLElement>("[aria-current]");
+    const on = open.current;
     if (box && on) box.scrollLeft = on.offsetLeft - box.offsetLeft - box.clientWidth / 2 + on.clientWidth / 2;
   }, [hit.id]);
   return (
@@ -284,6 +284,7 @@ function Strip({ hit, list, review, onPick }: StripProps) {
             key={h.id}
             type="button"
             className={`ck-th ${own ?? ""}`}
+            ref={h.id === hit.id ? open : null}
             aria-current={h.id === hit.id ? "true" : undefined}
             aria-label={time.full(Date.parse(h.at))}
             onClick={() => onPick(h.id)}

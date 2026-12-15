@@ -5,13 +5,9 @@ import type { Settings } from "../../../form/detectors/family";
 import { detectorShapes } from "../../../form/detectors/shapes";
 import { Button } from "../../../ui/Button";
 import { useSpan } from "./CheckPanel";
-import { outcome, round } from "./forecast";
+import { isRough, outcome, round } from "./forecast";
 import { Hits } from "./Hits";
 import { LIMIT, useReview, type Check, type Review } from "./useCheck";
-
-const FEW_HOURS = 6 * 3600;
-// Полные сутки — есть и день, и ночь: прогноз на сутки не смещён началом периода
-const DAY = 24 * 3600;
 
 interface Props {
   pass: ArchivePass;
@@ -30,6 +26,8 @@ export function ReviewPart({ pass, check, settings, edits, onAgain }: Props) {
   const all = span((Date.parse(pass.to) - Date.parse(pass.from)) / 1000);
   // Зоны — те, с которыми шёл прогон, а не те, что сейчас в окне
   const { shapes } = detectorShapes({ ...settings, values: pass.detector?.settings ?? {} }, t);
+  // Одно правило со строкой под кадром
+  const rough = isRough(pass);
   const capped = pass.stopReason === "max_events";
   const marked = review.hits.filter((h) => review.marks.has(h.id)).length;
   const complete = review.hits.length > 0 && marked === review.hits.length;
@@ -38,28 +36,32 @@ export function ReviewPart({ pass, check, settings, edits, onAgain }: Props) {
       {check.outdated && (
         <div className="nt ck-note">
           <span>{t("check.outdated")}</span>
-          <Button small onClick={onAgain}>
+          <Button small disabled={check.blocked} onClick={onAgain}>
             {t("check.again")}
           </Button>
         </div>
       )}
       {capped ? (
-        <div className={pass.coveredSec < DAY ? "nt warn ck-note" : "nt ck-note"}>
-          <span>{t(pass.coveredSec < DAY ? "check.capped" : "check.cappedDay", { limit: LIMIT, done, all })}</span>
-          <Button small busy={check.busy} onClick={() => check.goOn(pass)}>
-            {t("check.goOn")}
-          </Button>
+        <div className={rough ? "nt warn ck-note" : "nt ck-note"}>
+          <span>{t(rough ? "check.capped" : "check.cappedDay", { limit: LIMIT, done, all })}</span>
+          {check.canGoOn && pass.scanId && (
+            <Button small busy={check.busy} title={t("check.goOnHint")} onClick={() => check.goOn(pass)}>
+              {t("check.goOn")}
+            </Button>
+          )}
         </div>
       ) : pass.state === "cancelled" ? (
-        <div className="nt warn ck-note">{t("check.cancelled", { done, all })}</div>
+        <div className={rough ? "nt warn ck-note" : "nt ck-note"}>
+          {t(rough ? "check.cancelled" : "check.cancelledDay", { done, all })}
+        </div>
       ) : (
-        found > 0 && pass.coveredSec < FEW_HOURS && <div className="nt warn ck-note">{t("check.short", { done })}</div>
+        found > 0 && rough && <div className="nt warn ck-note">{t("check.short", { done })}</div>
       )}
       {found === 0 && !review.rejected.length ? (
         <div className="ck-none">
           <b>{t("check.none")}</b>
           <p className="sub">{t("check.noneHint")}</p>
-          <Button small onClick={onAgain}>
+          <Button small disabled={check.blocked} onClick={onAgain}>
             {t("check.again")}
           </Button>
         </div>

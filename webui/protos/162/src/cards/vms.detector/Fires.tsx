@@ -8,7 +8,7 @@ import { useNow } from "../../core/now";
 import { useStreamMessages } from "../../core/units/Live";
 import { useTime } from "../../form/frame/time";
 import { Button } from "../../ui/Button";
-import { sameSettings } from "./check/useCheck";
+import { sameSettings, useKindFields } from "./check/useCheck";
 import "./check/check.css";
 
 // Сработки детектора с сервера (правки Максима 2026-12-14, прототип 157: C22): записи журнала det.triggered этого
@@ -80,12 +80,13 @@ function useFireLog(uid: string, from: number) {
 /** Когда окно применило настройки детектора: они сменились на сервере, пока окно открыто. Имя и показ сработок не
  * меняют. now — часы окна. */
 function useApplied(unit: Unit, now: number): number | null {
+  const fields = useKindFields(unit);
   const [seen, setSeen] = useState({ version: unit.version, of: unit.properties, at: null as number | null });
   if (unit.version !== seen.version)
     setSeen({
       version: unit.version,
       of: unit.properties,
-      at: sameSettings(seen.of, unit.properties) ? seen.at : now,
+      at: sameSettings(seen.of, unit.properties, fields) ? seen.at : now,
     });
   return seen.at;
 }

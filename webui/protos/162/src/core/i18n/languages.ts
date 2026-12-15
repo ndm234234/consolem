@@ -26,7 +26,7 @@ if (__TEST_LANGUAGES__) {
     code: "ar-XB",
     name: "Учебный",
     dir: "rtl",
-    load: async () => (await import("./pseudo")).pseudoRtl(await read(enFile)),
+    load: async () => (await import("./pseudo")).pseudoRtl({ ...(await read(enFile)), ...CHECK_EN }),
   });
 }
 

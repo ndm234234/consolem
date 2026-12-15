@@ -51,8 +51,10 @@ export function outcome(
 ): { forecast: Forecast | null; need: number } {
   const judged = yes + no;
   // Мало сработок — ждать десяти нельзя: хватит всех
-  const need = Math.max(0, Math.min(ENOUGH, total) - judged);
-  const enough = judged > 0 && (need === 0 || judged + skip >= total);
+  const left = total - judged - skip;
+  const enough = judged > 0 && (judged >= ENOUGH || left <= 0);
+  // Все пропущены — хватит одной, которую рассудят
+  const need = enough ? 0 : Math.max(1, Math.min(ENOUGH - judged, left));
   return { forecast: enough ? forecast({ yes, no }, pass.hits, pass.coveredSec) : null, need };
 }
 

@@ -5,7 +5,7 @@ import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { useSpan } from "./CheckPanel";
 import { isRough, outcome, round, type Forecast } from "./forecast";
-import { SAMPLE, useHuman, type Check } from "./useCheck";
+import { useMarks, type Check } from "./useCheck";
 import type { Pending } from "./usePending";
 import "./check.css";
 
@@ -20,14 +20,14 @@ export function CheckRow({ check, pending, onOpen }: Props) {
   const time = useTime();
   const span = useSpan();
   const { pass, refusal, outdated } = check;
-  const human = useHuman(pass && pass.state !== "running" ? pass.id : undefined);
+  const marks = useMarks(pass);
   if (!check.offered) return null;
 
   const row = (first: ReactNode, second: ReactNode, act?: ReactNode) => (
     <section className="ck-row" aria-label={t("check.title")}>
       <div className="ck-row-h">
         <b>{t("check.title")}</b>
-        {pass && !refusal && <span className="sub">{time.short(Date.parse(pass.createdAt))}</span>}
+        {pass && refusal !== "builtin" && <span className="sub">{time.short(Date.parse(pass.createdAt))}</span>}
         <span className="ck-row-act">{act}</span>
       </div>
       <p className="ck-row-1">{first}</p>
@@ -35,28 +35,29 @@ export function CheckRow({ check, pending, onOpen }: Props) {
     </section>
   );
   const start = (
-    <Button small disabled={refusal !== null} onClick={() => onOpen("new")}>
+    <Button small disabled={check.blocked} onClick={() => onOpen("new")}>
       <Icon name="archive" />
       {t("check.open")}
     </Button>
   );
+  const why = refusal && t(`check.no.${refusal}`);
   // Запись включить можно, поэтому кнопка стоит неактивной; встроенному детектору включать нечего — кнопки нет
-  if (refusal) return row(t(`check.no.${refusal}`), null, refusal === "noArchive" && start);
-  if (check.failed)
+  if (refusal === "builtin") return row(why, null);
+  if (check.failed || marks.failed)
     return row(
       t("check.err"),
       null,
-      <Button small onClick={check.retry}>
+      <Button small onClick={check.failed ? check.retry : marks.retry}>
         {t("check.retry")}
       </Button>,
     );
-  if (check.loading || human.isLoading) return row(t("check.loading"), null);
+  if (check.loading || marks.loading) return row(t("check.loading"), null);
 
   // Что войдёт в новую проверку: поддетекторы сервер не принимает
   const draft = [pending.own > 0 && t("check.draft", { n: pending.own }), pending.subs && t("check.row.subs")]
     .filter(Boolean)
     .join(" ");
-  if (!pass) return row(t("check.row.why"), draft, start);
+  if (!pass) return why ? row(why, null, refusal === "noArchive" && start) : row(t("check.row.why"), draft, start);
 
   const open = (
     <Button small onClick={() => onOpen("last")}>
@@ -72,11 +73,8 @@ export function CheckRow({ check, pending, onOpen }: Props) {
       open,
     );
   }
-  const { yes = 0, no = 0, skip = 0 } = human.data?.counts ?? {};
-  const { forecast: f, need } = outcome({ yes, no, skip }, Math.min(SAMPLE, hits), {
-    hits,
-    coveredSec: pass.coveredSec,
-  });
+  const { no } = marks.counts;
+  const { forecast: f, need } = outcome(marks.counts, marks.hits.length, { hits, coveredSec: pass.coveredSec });
   const numbers = (x: Forecast) => ({
     no: no
       ? t("check.k.dailyAbout", { n: round(x.perDay) })
@@ -90,21 +88,22 @@ export function CheckRow({ check, pending, onOpen }: Props) {
         <button type="button" className="ck-link" onClick={() => onOpen("last")}>
           {t(f ? "check.row.last" : "check.row.lastNo")}
         </button>
-        {f ? t("check.row.old", numbers(f)) : t("check.row.oldNo")}
+        <span>{f ? t("check.row.old", numbers(f)) : t("check.row.oldNo")}</span>
       </span>,
-      draft || t("check.row.changed"),
-      <Button small onClick={() => onOpen("new")}>
+      why ?? (draft || t("check.row.changed")),
+      <Button small disabled={check.blocked} onClick={() => onOpen("new")}>
         <Icon name="archive" />
         {t("check.again")}
       </Button>,
     );
   if (pass.state === "failed")
-    return row(pass.why ? t("check.failed", { why: pass.why }) : t("check.failedNoWhy"), draft, open);
-  if (!hits) return row(t("check.none"), draft, open);
+    return row(pass.why ? t("check.failed", { why: pass.why }) : t("check.failedNoWhy"), why ?? draft, open);
+  if (!hits) return row(t("check.none"), why ?? draft, open);
   if (!f) return row(t("check.row.found", { n: hits }), t("check.k.wait", { n: need }), open);
   return row(
     <b>{t("check.row.result", numbers(f))}</b>,
     [
+      why && `${why}.`,
       isRough(pass)
         ? t("check.row.rough", { done: span(pass.coveredSec) })
         : no > 0 && t("check.row.range", { low: round(f.low), high: round(f.high) }),
