@@ -4,7 +4,7 @@
 
 Кому: mockup, ngp, w2c
 
-**Статус: в работе**
+**Статус: в работе** — [раздел mockup](2026-12-14-192440Z-owner-rule-pipeline-profile-response.md), впереди w2c и ngp
 
 ## Зачем
 
