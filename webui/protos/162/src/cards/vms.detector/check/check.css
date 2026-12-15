@@ -345,6 +345,7 @@
 }
 .ck-strip {
   grid-area: strip;
+  align-self: start;
 }
 .ck-hits.tiles {
   grid-template: "rail" "main" / minmax(0, 1fr);
