@@ -18,7 +18,7 @@ test("«Добавить службу» с карточки службы: мас
   await expect(wizard).toBeHidden();
   await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(wizard.getByLabel("Имя", { exact: true })).toHaveValue("SMS — смена 3");
-  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/units"));
+  const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/units");
   await wizard.getByRole("button", { name: "Добавить", exact: true }).click();
   expect((await sent).postDataJSON()).toMatchObject({ items: [{ kind: "sms", name: "SMS — смена 3" }] });
   await expect(wizard).toBeHidden();

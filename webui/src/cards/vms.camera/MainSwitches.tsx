@@ -4,6 +4,7 @@ import { shown, type Path } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
+import { isWritable } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { ChangedAt } from "../../form/ChangedMark";
 import { Switch } from "../../form/Field";
@@ -120,10 +121,11 @@ function Cell({
   on = true,
   off = false,
   start,
-  editing,
+  editing: open,
   className = "",
   onToggle,
 }: CellProps) {
+  const editing = open && isWritable(unit, name);
   const t = useT();
   const id = useId();
   const draft = useDrafts((s) => s.drafts[unit.uid]);
@@ -146,7 +148,8 @@ function Cell({
 }
 
 /** Микрофонный или линейный вход. */
-function InputType({ mic, schema, editing }: { mic: Unit; schema: FieldSchema; editing: boolean }) {
+function InputType({ mic, schema, editing: open }: { mic: Unit; schema: FieldSchema; editing: boolean }) {
+  const editing = open && isWritable(mic, "inputType");
   const fieldText = useFieldText();
   const id = useId();
   const draft = useDrafts((s) => s.drafts[mic.uid]);

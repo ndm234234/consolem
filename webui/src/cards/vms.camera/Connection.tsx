@@ -6,6 +6,7 @@ import { same, shown } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { isWritable } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { modelsOf, vendorsOf } from "../../form/add/device";
@@ -87,7 +88,8 @@ export function ConnectionForm({ unit, schema, fields }: Props) {
   return (
     <div className="g cam-conn">
       {fields.map(([name, p]) => {
-        if (name === "vendor")
+        const own = isWritable(unit, name);
+        if (name === "vendor" && own)
           return (
             <div key={name}>
               <label htmlFor={id + name}>
@@ -97,7 +99,7 @@ export function ConnectionForm({ unit, schema, fields }: Props) {
               {suggest(name, vendorsOf(system, unit.kind), setVendor)}
             </div>
           );
-        if (name === "model")
+        if (name === "model" && own)
           return (
             <div key={name}>
               <label htmlFor={id + name}>
@@ -114,7 +116,7 @@ export function ConnectionForm({ unit, schema, fields }: Props) {
               </div>
             </div>
           );
-        if (name === "password")
+        if (name === "password" && own)
           return (
             <div key={name}>
               <label htmlFor={id + name}>

@@ -1,6 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
-import type { BlockRef } from "./draft";
+import { samePath, type BlockRef } from "./draft";
 import { covers, drafts, useDrafts } from "./drafts";
 
 export const keyOf = ({ owner, tab, id }: BlockRef) => `${owner}|${tab}|${id}`;
@@ -46,10 +46,20 @@ export const useUndone = (block: BlockRef | null) =>
 const again = (key: string) => undone.setState((s) => ({ [key]: (s[key] ?? 0) + 1 }));
 /** План изменили не в блоке: очистили или вернули. */
 export const renewBlocks = () => again(ALL);
-/** Блоки, чьи правки из was в плане больше не те: их применили или убрали. Остальные не трогаем: в них работают. */
+/** Блоки, чьих правок из was в плане больше нет: их применили или убрали. Остальные не трогаем: в них работают —
+ * правка того же поля с новым значением осталась правкой. */
 export function renewSince(was: State) {
-  const now = new Set<object>(everything(drafts.getState()));
-  const keys = everything(was).flatMap((x) => (x.block && !now.has(x) ? [keyOf(x.block)] : []));
+  const now = drafts.getState();
+  const steps = new Set(Object.values(now.steps).flat());
+  const gone = [
+    ...Object.entries(was.drafts).flatMap(([uid, d]) =>
+      d.edits.filter((e) => !now.drafts[uid]?.edits.some((x) => samePath(x.path, e.path))),
+    ),
+    ...Object.values(was.steps)
+      .flat()
+      .filter((s) => !steps.has(s)),
+  ];
+  const keys = gone.flatMap(({ block }) => (block ? [keyOf(block)] : []));
   for (const key of new Set(keys)) again(key);
 }
 

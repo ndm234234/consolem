@@ -4,7 +4,7 @@ import type { Unit } from "../core/api/gen/contract.schemas";
 import { shown } from "../core/draft/draft";
 import { editUnit, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
-import { isOf } from "../core/kinds/abilities";
+import { isOf, isWritable } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { ChangedMark } from "./ChangedMark";
 import { domainNameError, domainsQuery } from "./domainName";
@@ -45,6 +45,7 @@ export function NameField({ unit }: { unit: Unit }) {
         aria-describedby={error ? `${id}e` : undefined}
         maxLength={maxLength}
         value={name}
+        disabled={!isWritable(unit, "name")}
         onChange={(e) => editUnit(unit, ["name"], e.target.value)}
       />
       {error && (

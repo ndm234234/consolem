@@ -22,7 +22,7 @@ import { ifMatch } from "../api/request";
 import { unitKey } from "../units/queries";
 import type { System } from "../kinds/system";
 import { plan, samePath, toPatch, valueAt, type Draft, type PlanRow } from "./draft";
-import { dropDraft, dropEdits, dropPaths, dropSteps, setErrors, type DraftStep, type Undo } from "./drafts";
+import { dropApplied, dropDraft, dropEdits, dropSteps, setErrors, type DraftStep, type Undo } from "./drafts";
 
 export interface UnitPlan {
   unit: Unit;
@@ -160,10 +160,7 @@ export function createApply(
       // Сначала новое значение, потом снять правку: иначе поле на миг показывает старое
       await client.invalidateQueries({ queryKey: unitKey(at.unit.uid) });
       if (error === null) {
-        dropPaths(
-          at.unit.uid,
-          at.rows.map((r) => r.path),
-        );
+        dropApplied(at.unit.uid, at.rows);
         out.ok.push(at);
       } else out.failed.push({ unit: at.unit, error });
     };

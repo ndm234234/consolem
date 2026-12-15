@@ -1,7 +1,18 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { OperationItemRequest, ProblemError, Unit } from "../api/gen/contract.schemas";
-import { edit, pointerPath, samePath, withValue, type BlockRef, type Draft, type Edit, type Path } from "./draft";
+import {
+  edit,
+  pointerPath,
+  same,
+  samePath,
+  withValue,
+  type BlockRef,
+  type Draft,
+  type Edit,
+  type Path,
+  type PlanRow,
+} from "./draft";
 import { working } from "./working";
 
 /** Шаг, который своя страница подсистемы положила в черновик своего объекта (api/SETUP-UI.md, шаг 2). */
@@ -98,6 +109,16 @@ export function dropPaths(uid: string, paths: readonly Path[]) {
   const edits = was?.edits.filter((e) => !paths.some((p) => samePath(p, e.path))) ?? [];
   if (!was || !edits.length) dropEdits(uid);
   else drafts.setState((s) => ({ drafts: { ...s.drafts, [uid]: { ...was, edits } } }));
+}
+/** Строки применены: их правок больше нет. Поле успели изменить ещё раз — новая правка ждёт, уже против применённого. */
+export function dropApplied(uid: string, rows: readonly PlanRow[]) {
+  const edits = drafts.getState().drafts[uid]?.edits ?? [];
+  const isNewer = ({ path, to }: PlanRow) => edits.some((e) => samePath(e.path, path) && !same(e.value, to));
+  for (const { path, to } of rows.filter(isNewer)) keepMine(uid, path, to);
+  dropPaths(
+    uid,
+    rows.filter((r) => !isNewer(r)).map((r) => r.path),
+  );
 }
 /** «Оставить моё»: правка теперь — против того, что на сервере. */
 export function keepMine(uid: string, path: Path, server: unknown) {

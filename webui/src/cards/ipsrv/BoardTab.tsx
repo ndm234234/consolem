@@ -2,7 +2,7 @@ import { Held } from "../../ui/Held";
 import { useId, useState } from "react";
 import { useIntl } from "react-intl";
 import type { Unit } from "../../core/api/gen/contract.schemas";
-import { shown, type Path } from "../../core/draft/draft";
+import { shown, valueAt, type Path } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
@@ -203,12 +203,15 @@ function RangeCell({ unit, channel, dimension, limits, locked, bad, onBad }: Cel
   const list = asRanges(useDrafts((s) => shown(unit, s.drafts[unit.uid], PATH)));
   const no = Number(channelNo(channel));
   const saved = list.find((x) => x.channel === no)?.[dimension];
-  const typed = bad ?? { min: String(saved?.min ?? ""), max: String(saved?.max ?? "") };
+  const typedOf = (r: Range | undefined): Typed => ({ min: String(r?.min ?? ""), max: String(r?.max ?? "") });
+  const onServer = typedOf(asRanges(valueAt(unit, PATH)).find((x) => x.channel === no)?.[dimension]);
+  const typed = bad ?? typedOf(saved);
   const error = rangeError(typed, limits);
   const change = (next: Typed) => {
     const wrong = rangeError(next, limits) !== null;
     onBad(wrong ? next : undefined);
-    if (!wrong) editUnit(unit, PATH, withRange(list, no, dimension, next));
+    // С ошибкой — допуск с сервера: начало набора уже в плане, уйти оно не должно
+    editUnit(unit, PATH, withRange(list, no, dimension, wrong ? onServer : next));
   };
   const input = (side: keyof Range) => (
     <input

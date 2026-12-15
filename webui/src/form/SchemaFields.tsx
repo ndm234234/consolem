@@ -2,8 +2,9 @@ import { Held } from "../ui/Held";
 import { useState, type ReactNode } from "react";
 import type { ProblemError, Unit } from "../core/api/gen/contract.schemas";
 import { same, shown, valueAt, type Path } from "../core/draft/draft";
-import { covers, editUnit, useDrafts } from "../core/draft/drafts";
+import { covers, dropPaths, editUnit, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
+import { isWritable } from "../core/kinds/abilities";
 import { useFieldError } from "./errorText";
 import { Field } from "./Field";
 import { useFieldText } from "./useFieldText";
@@ -44,7 +45,7 @@ export function UnitField({
   defaults?: boolean | undefined;
   /** Сколько знаков после точки показать у числа с сервера (пока его не правят), как в старой: 55.751800 */
   fixed?: number;
-  /** Число вне пределов схемы в черновик не идёт: ошибка под полем, прежнее значение остаётся. «filled» — и пустое */
+  /** Число вне пределов схемы в черновик не идёт: ошибка под полем, а правки этого поля в плане нет. «filled» — и пустое */
   keepRange?: boolean | "filled";
   /** Что действует, когда значения нет на сервере (по описанию профиля): его и показать */
   absent?: unknown;
@@ -107,7 +108,7 @@ export function UnitField({
       unitAfter={unitAfter}
       schema={schema}
       value={held ? held.v : value === undefined ? (absent ?? (byDefault ? schema.default : undefined)) : value}
-      readOnly={locked || isReadOnly(schema) || (unit.writable !== undefined && !unit.writable.includes(top))}
+      readOnly={locked || isReadOnly(schema) || !isWritable(unit, top)}
       required={parent.required?.includes(name) ?? false}
       error={error && t("field.error", { label: label ?? fieldText.label(name, schema), why: errorText(error) })}
       secretSet={unit.secrets?.[name] === true}
@@ -124,12 +125,14 @@ export function UnitField({
         const empty = keepRange === "filled" && (next === undefined || next === null);
         if (keepRange && (outside || empty)) {
           setHeld({ v: typeof next === "number" ? next : undefined });
+          // Начало набора («15» от «150») уже в плане: уйти оно не должно
+          dropPaths(unit.uid, [path]);
           return;
         }
         setHeld(null);
-        // На сервере значения нет, вернули умолчание — правки нет
+        // На сервере значения нет, вернули умолчание или стёрли набранное — правки нет
         const own = valueAt(unit, path);
-        const back = own === undefined && schema.default !== undefined && same(next, schema.default);
+        const back = own === undefined && (next === "" || (schema.default !== undefined && same(next, schema.default)));
         editUnit(unit, path, back ? own : next);
       }}
     />

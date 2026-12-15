@@ -40,6 +40,15 @@ test("другой поменял то же поле — план говорит
   expect(plan(d, unit({ port: 90 }, "2"))).toEqual([{ path: port, from: 80, to: 81, theirs: { value: 90 } }]);
 });
 
+test("другой поменял поле, которого ещё не правили, — правят то, что на экране", () => {
+  const d = must(edit(undefined, unit({ port: 80, ip: "a" }), ["name"], "Новое"));
+  const now = unit({ port: 90, ip: "a" }, "2");
+  const back = must(edit(d, now, port, 80));
+  expect(shown(now, back, port)).toBe(80);
+  expect(plan(back, now).find((r) => r.path === port)).toEqual({ path: port, from: 90, to: 80 });
+  expect(must(edit(back, now, port, 90)).edits).toHaveLength(1);
+});
+
 test("другой записал то же самое — менять нечего", () => {
   const d = must(edit(undefined, unit({ port: 80 }), port, 81));
   expect(plan(d, unit({ port: 81 }, "2"))).toEqual([]);

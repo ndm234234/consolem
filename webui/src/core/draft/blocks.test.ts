@@ -2,8 +2,8 @@ import { beforeEach, expect, test } from "vitest";
 import type { Unit } from "../api/gen/contract.schemas";
 import { undoBlock } from "./blocks";
 import { clearPlan } from "./clear";
-import type { BlockRef } from "./draft";
-import { addSteps, drafts, editUnit, setErrors, type DraftStep } from "./drafts";
+import { draftRows, type BlockRef } from "./draft";
+import { addSteps, drafts, dropApplied, editUnit, setErrors, type DraftStep } from "./drafts";
 import { workedIn, workIn, working } from "./working";
 
 const unit = (uid: string, parentId: string | null = null): Unit => ({
@@ -128,4 +128,17 @@ test("ответ пришёл позже — правка принадлежит
   expect(edits("cam")).toEqual([["port", 81]]);
   undoBlock(conn);
   expect(edits("cam")).toBeUndefined();
+});
+
+test("поле изменили ещё раз, пока план применяли: новая правка ждёт, уже против применённого", () => {
+  editUnit(unit("cam"), port, 81);
+  editUnit(unit("cam"), ip, "b");
+  editUnit(unit("cam"), port, 82);
+  dropApplied("cam", [
+    { path: port, from: 80, to: 81 },
+    { path: ip, from: "a", to: "b" },
+  ]);
+  expect(edits("cam")).toEqual([["port", 82]]);
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && draftRows(draft)).toEqual([{ path: port, from: 81, to: 82 }]);
 });

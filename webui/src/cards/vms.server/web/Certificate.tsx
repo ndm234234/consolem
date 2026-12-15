@@ -6,8 +6,10 @@ import { BrowseButton } from "../../../form/files/BrowseButton";
 import { asFields } from "../../../form/schema";
 import { Button } from "../../../ui/Button";
 import { Card } from "../../../ui/Card";
+import { Held } from "../../../ui/Held";
 import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
+import { useBlock } from "../../../ui/useBlock";
 import { CertificateInfo } from "./CertificateInfo";
 import { PARTS, useCertificate, type Part, type Source } from "./useCertificate";
 import { SET } from "./web";
@@ -22,7 +24,8 @@ const TYPES = {
 export function Certificate({ unit }: { unit: Unit }) {
   const t = useT();
   const { kinds, can } = useSystem();
-  const cert = useCertificate(unit);
+  const { undone } = useBlock(t("web.cert"));
+  const cert = useCertificate(unit, undone);
   const { files, stored, info } = cert;
   const kind = kinds.get(unit.kind);
   const set = can("runUnitAction") && kind ? unitActions(kind).find((a) => a.id === SET) : undefined;
@@ -39,6 +42,7 @@ export function Certificate({ unit }: { unit: Unit }) {
         )
       }
     >
+      {cert.held && <Held />}
       {!picked && !stored && <div className="nt">{t(cert.dropping ? "web.certDrop" : "web.certNone")}</div>}
       {set && (
         <>

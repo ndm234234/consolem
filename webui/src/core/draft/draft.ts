@@ -54,6 +54,14 @@ export function withValue<T>(of: T, [key, ...rest]: Path, value: unknown): T {
   return { ...at, [key]: withValue(at[key], rest, value) } as T;
 }
 
+/** База правки. Поле ещё не правили, а на сервере оно уже другое — правят то, что видят на экране. */
+function baseOf(draft: Draft | undefined, unit: Unit, path: Path): Unit {
+  if (!draft) return unit;
+  const now = valueAt(unit, path);
+  const near = draft.edits.some((e) => e.path.every((key, i) => i >= path.length || key === path[i]));
+  return near || same(valueAt(draft.base, path), now) ? draft.base : withValue(draft.base, path, now);
+}
+
 /** Правка поля. Вернули прежнее значение — правки нет; правок не осталось — черновика нет. */
 export function edit(
   draft: Draft | undefined,
@@ -62,7 +70,7 @@ export function edit(
   value: unknown,
   block: BlockRef | null = null,
 ): Draft | null {
-  const base = draft?.base ?? unit;
+  const base = baseOf(draft, unit, path);
   const rest = draft?.edits.filter((e) => !samePath(e.path, path)) ?? [];
   const edits = same(valueAt(base, path), value) ? rest : [...rest, { path, value, ...(block && { block }) }];
   return edits.length ? { ...draft, base, edits } : null;

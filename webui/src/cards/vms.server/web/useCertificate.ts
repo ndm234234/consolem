@@ -49,7 +49,7 @@ const subjectOf = (cert: unknown) => (isRecord(cert) && typeof cert["subject"] =
  * Сертификат HTTPS: пара файлов, которую сервер проверил, ждёт «Применить» шагом черновика.
  * Ключ живёт только в памяти: шаг уходит отдельным запросом, мимо операции.
  */
-export function useCertificate(unit: Unit) {
+export function useCertificate(unit: Unit, undone: number) {
   const t = useT();
   const errorsOf = useCertErrors();
   const step = useCertStep(unit.uid);
@@ -57,6 +57,13 @@ export function useCertificate(unit: Unit) {
   const [local, setLocal] = useState<Files | null>(null);
   const [keyName, setKeyName] = useState("");
   const [checked, setChecked] = useState<{ info?: WebCertificate; errors?: Errors } | null>(null);
+  // Блок отменили, план очистили или применили — выбранных файлов больше нет, а итог проверки в план не идёт
+  const [seen, setSeen] = useState(undone);
+  if (seen !== undone) {
+    setSeen(undone);
+    setLocal(null);
+    setChecked(null);
+  }
   const stored = certificateOf(unit);
   const dropping = step?.item.action === REMOVE;
   const planned = step && !dropping ? filesOf({ ...step.item.params, privateKeyName: keyName }) : null;
@@ -107,6 +114,8 @@ export function useCertificate(unit: Unit) {
   if (files.privateKey && !files.certificate) errors.certificate = t("web.certNoCert");
   return {
     files,
+    /** Файлы выбраны, а в план не пошли */
+    held: local !== null,
     dropping: dropping && !local,
     /** Сертификат сервера, пока его не меняют */
     stored: picked || dropping ? null : stored,

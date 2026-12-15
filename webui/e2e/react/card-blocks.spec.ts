@@ -1,6 +1,32 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../stand.ts";
 test.use({ ui: "new" });
 const CAMERA = "30000121-0000-4000-8000-000000000000";
+
+/** Применить план; операция идёт, пока не позовут ответ: стенд кончает её сразу, а человек успевает печатать. */
+async function applyHeld(page: Page): Promise<() => void> {
+  let free = () => {};
+  const wait = new Promise<void>((go) => (free = go));
+  await page.route(
+    (url) => url.pathname === "/operations",
+    async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const answer = await route.fetch();
+      return route.fulfill({ response: answer, json: { ...((await answer.json()) as object), state: "running" } });
+    },
+  );
+  await page.route("**/operations/*", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Применить/ })
+    .click();
+  await expect(page.locator(".modal")).toHaveCount(0);
+  return () => free();
+}
 
 // Строка плана «к/с, битрейт» — одна; крестик убирает обе правки
 test("крестик сводной строки потока убирает все её правки", async ({ page, openApp }) => {
@@ -53,18 +79,7 @@ test("маску тянут с фокусом в другом блоке: «От
 test("«Применить» не перерисовывает блок, в котором печатают", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=gen`);
   await page.getByRole("region", { name: "Подключение" }).getByLabel("IP-адрес", { exact: true }).fill("192.168.2.99");
-  let free = () => {};
-  const wait = new Promise<void>((go) => (free = go));
-  await page.route("**/operations/*", async (route) => {
-    await wait;
-    await route.continue();
-  });
-  await page.getByRole("button", { name: /^Показать план/ }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /^Применить/ })
-    .click();
-  await expect(page.locator(".modal")).toHaveCount(0);
+  const free = await applyHeld(page);
   const field = page.getByRole("region", { name: "Идентификация объекта" }).getByRole("textbox").first();
   await field.focus();
   const node = await field.elementHandle();
@@ -86,4 +101,112 @@ test("регистратор: негодный адрес — у блока «О
   await conn.getByRole("button", { name: "Отменить", exact: true }).click();
   await expect(address).toHaveValue(was);
   await expect(conn.getByRole("button", { name: "Отменить", exact: true })).toHaveCount(0);
+});
+
+test("поле изменили ещё раз, пока план применяют: новое значение остаётся в плане", async ({ page, openApp }) => {
+  await openApp(`#node=${CAMERA}&tab=gen`);
+  const ip = page.getByRole("region", { name: "Подключение" }).getByLabel(/^IP-адрес/);
+  await ip.fill("192.168.2.99");
+  const free = await applyHeld(page);
+  await ip.fill("192.168.2.100");
+  free();
+  await expect(page.getByText(/^Применено/)).toBeVisible();
+  await expect(ip).toHaveValue("192.168.2.100");
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await expect(page.getByRole("dialog").locator("tbody tr")).toContainText(["192.168.2.99"]);
+  await expect(page.getByRole("dialog").locator("tbody tr")).toContainText(["192.168.2.100"]);
+});
+
+test("имя допечатывают, пока применяют план другой камеры: фокус остаётся в поле", async ({ page, openApp }) => {
+  const other = "30000122-0000-4000-8000-000000000000";
+  await openApp(`#node=${CAMERA}&tab=gen`);
+  const name = page.getByRole("region", { name: "Идентификация объекта" }).getByLabel(/^Имя/);
+  await name.fill("Ворота");
+  await page.evaluate(`location.hash = "#node=${other}&tab=gen"`);
+  await expect(name).not.toHaveValue("Ворота");
+  await page
+    .getByRole("region", { name: "Подключение" })
+    .getByLabel(/^IP-адрес/)
+    .fill("192.168.2.98");
+  const free = await applyHeld(page);
+  await page.evaluate(`location.hash = "#node=${CAMERA}&tab=gen"`);
+  await expect(name).toHaveValue("Ворота");
+  await name.press("End");
+  await page.keyboard.type(" се");
+  free();
+  await expect(page.getByText(/^Применено/)).toBeVisible();
+  await page.keyboard.type("вер");
+  await expect(name).toHaveValue("Ворота север");
+});
+
+test("число вне пределов: начало набора в план не уходит", async ({ page, openApp }) => {
+  await openApp("#node=30000327-0000-4000-8000-000000000000");
+  const volume = page.locator("main").getByRole("spinbutton", { name: /^Громкость/ });
+  await volume.press("ControlOrMeta+a");
+  await page.keyboard.type("15");
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toBeVisible();
+  await page.keyboard.type("0");
+  await expect(volume).toHaveValue("150");
+  await expect(page.locator("main").getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
+});
+
+test("поля, которые сервер менять не даёт (Unit.writable), закрыты", async ({ page, openApp }) => {
+  await page.route(
+    (url) => url.pathname.endsWith(`/units/${CAMERA}`),
+    async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({
+        response: answer,
+        json: { ...((await answer.json()) as object), writable: ["ip", "short"] },
+      });
+    },
+  );
+  await openApp(`#node=${CAMERA}&tab=gen`);
+  const conn = page.getByRole("region", { name: "Подключение" });
+  await expect(conn.getByLabel(/^IP-адрес/)).toBeEnabled();
+  await expect(conn.locator("input:enabled")).toHaveCount(1);
+  const ident = page.getByRole("region", { name: "Идентификация объекта" });
+  // Микрофон и динамик — другие объекты, их сервер не закрыл
+  await expect(ident.getByLabel(/^Имя/)).toBeDisabled();
+  await expect(ident.getByRole("switch", { name: /^Включён/ })).toHaveAttribute("aria-disabled", "true");
+});
+
+test("имя потока: стёртое и чужое новое имя набор не портят", async ({ page, openApp }) => {
+  await openApp(`#node=${CAMERA}&tab=vid`);
+  const name = page.getByRole("region", { name: "Параметры потоков" }).getByLabel("Имя потока").nth(1);
+  await name.fill("Мой поток");
+  await page.evaluate(async () => {
+    const path = "/units/30000121-0002-4000-8000-000000000000";
+    const { version } = (await (await fetch(path)).json()) as { version: string };
+    await fetch(path, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${version}"` },
+      body: JSON.stringify({ name: "Чужое" }),
+    });
+  });
+  await expect(page.getByRole("group", { name: "Чужое" })).toBeVisible();
+  await expect(name).toHaveValue("Мой поток");
+  await expect(name).toBeFocused();
+});
+
+test("сертификат: негодные файлы можно отменить, в план они не идут", async ({ page, openApp }) => {
+  await openApp("#node=20000001-0000-4000-8000-000000000000&tab=web");
+  const card = page.getByRole("region", { name: "Сертификат HTTPS" });
+  const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from("не сертификат") });
+  await card.getByLabel("Файл сертификата").last().setInputFiles(file("плохой.pem"));
+  await expect(card).toContainText("плохой.pem");
+  await card.getByRole("button", { name: "Отменить", exact: true }).click();
+  await expect(card).not.toContainText("плохой.pem");
+  await expect(card.getByRole("button", { name: "Отменить", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
+});
+
+test("«Имя пользователя» набрали и стёрли — правки нет", async ({ page, openApp }) => {
+  await openApp(`#node=${CAMERA}&tab=gen`);
+  const login = page.getByRole("region", { name: "Подключение" }).getByLabel(/^(Имя пользователя|Логин|Пользователь)/);
+  await login.fill("а");
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toBeVisible();
+  await login.fill("");
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
 });

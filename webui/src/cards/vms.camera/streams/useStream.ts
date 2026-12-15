@@ -1,5 +1,5 @@
 import type { Unit } from "../../../core/api/gen/contract.schemas";
-import { shown } from "../../../core/draft/draft";
+import { same, shown } from "../../../core/draft/draft";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
 
 export type Get = (name: string) => unknown;
@@ -56,8 +56,11 @@ export function useStream(camera: Unit, stream: Unit, main: boolean, declared: D
   const own: Get = (name) => shown(stream, draft, name === "name" ? ["name"] : ["properties", name]);
   const defaults = streamDefaults(camera, main, own, declared);
   const get: Get = (name) => own(name) ?? defaults[name];
+  // На сервере значения нет, вернули то, что и так показано, — правки нет
+  const isBack = (name: string, value: unknown) =>
+    stream.properties[name] === undefined && same(value, defaults[name] ?? null);
   const set = (name: string, value: unknown) =>
-    editUnit(stream, ["properties", name], value === "" ? undefined : value);
+    editUnit(stream, ["properties", name], value === "" || isBack(name, value) ? undefined : value);
   return { get, set };
 }
 

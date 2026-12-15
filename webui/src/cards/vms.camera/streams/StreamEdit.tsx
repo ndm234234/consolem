@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { useIntl } from "react-intl";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { isWritable } from "../../../core/kinds/abilities";
 import type { MessageKey } from "../../../core/i18n/languages";
 import type { FieldSchema } from "../../../form/schema";
 import { NumberDone } from "../../../ui/NumberDone";
@@ -29,7 +30,7 @@ export function StreamEdit({ stream, streams, schema, get, set, url, send }: Pro
   const intl = useIntl();
   const has = (name: string) => schema.properties?.[name] !== undefined;
   // Поле только для чтения — текстом: сервер правку не примет
-  const can = (name: string) => has(name) && schema.properties?.[name]?.readOnly !== true;
+  const can = (name: string) => has(name) && schema.properties?.[name]?.readOnly !== true && isWritable(stream, name);
   const profiles = optionsOf(get, "deviceProfileOptions");
   const resolutions = optionsOf(get, "resOptions").map(String);
   const gop = Number(get("gopFrames"));
@@ -63,6 +64,7 @@ export function StreamEdit({ stream, streams, schema, get, set, url, send }: Pro
       {url}
       {check("enabled", "cam.stream.enabled", "cam.stream.enabledHint")}
       {profiles.length > 0 &&
+        can("deviceProfile") &&
         select("deviceProfile", "cam.stream.profile", [
           ["", t("cam.stream.byDriver")],
           ...[...new Set([...profiles.map(String), plain(get("deviceProfile"))])].filter(Boolean).map(same),
@@ -138,7 +140,7 @@ function NumberOfStream({ stream, streams, get, set }: Pick<Props, "stream" | "s
   const id = useId();
   const now = get("streamingId");
   const list = optionsOf(get, "streamingIdOptions").map(Number);
-  if (!list.length) return null;
+  if (!list.length || !isWritable(stream, "streamingId")) return null;
   const options = [...new Set([...list, ...(typeof now === "number" ? [now] : [])])].sort((a, b) => a - b);
   const busy =
     now !== undefined &&

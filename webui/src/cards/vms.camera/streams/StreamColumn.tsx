@@ -1,9 +1,9 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { usePending } from "../../../core/deletion/deletion";
 import { editUnit } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
-import { canDelete, canRename } from "../../../core/kinds/abilities";
+import { canDelete, canRename, isWritable } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useUnitSchema } from "../../../form/useUnitSchema";
 import { Button } from "../../../ui/Button";
@@ -36,13 +36,15 @@ export function StreamColumn({ camera, stream, streams, main, cameraUrl, rtsp, e
   const declared = declaredIn(schema?.properties);
   const { get, set } = useStream(camera, stream, main, declared);
   const pending = usePending(stream.uid);
+  // Имя набирают: в план оно идёт по выходу из поля, а чужое новое имя набор не стирает
+  const [typed, setTyped] = useState<string | null>(null);
   if (!schema) return null;
   const state = get("enabled") === false ? "off" : stream.status?.link === "offline" ? "bad" : "ok";
   const name = plain(get("name"));
   const hasUrl = rtsp || cameraUrl !== "" || streams.some((s) => s.properties["rtspUrl"]);
   const url =
     hasUrl &&
-    (main || !editing ? (
+    (main || !editing || !isWritable(stream, "rtspUrl") ? (
       <Value label={t("cam.stream.url")} wide>
         {main ? cameraUrl || "—" : plain(get("rtspUrl")) || t("cam.stream.cameraUrl")}
       </Value>
@@ -65,15 +67,14 @@ export function StreamColumn({ camera, stream, streams, main, cameraUrl, rtsp, e
       <div className="cv-col-h">
         {editing && canRename(system, stream) ? (
           <input
-            // Имя сменили не здесь — поле показывает новое
-            key={name}
             className="cv-name"
-            defaultValue={name}
+            value={typed ?? name}
             aria-label={t("cam.stream.nameLabel")}
-            onBlur={(e) => {
-              const value = e.target.value.trim();
-              if (!value) e.target.value = name;
-              else if (value !== name) editUnit(stream, ["name"], value);
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={() => {
+              const value = typed?.trim();
+              setTyped(null);
+              if (value && value !== name) editUnit(stream, ["name"], value);
             }}
           />
         ) : (

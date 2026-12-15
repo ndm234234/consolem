@@ -7,6 +7,8 @@ export const hasAbility = ({ kinds }: Can, kind: string, ability: string) =>
 export const isOf = ({ kinds }: Can, kind: string, profile: string) =>
   kinds.get(kind)?.implements?.includes(profile) === true;
 
+/** Поле этого объекта правится: сервер может разрешить меньше, чем схема вида (Unit.writable). */
+export const isWritable = ({ writable }: Pick<Unit, "writable">, name: string) => writable?.includes(name) ?? true;
 /** Имя этого объекта меняется. */
 export function canRename(system: Can, { kind, writable }: Pick<Unit, "kind" | "writable">): boolean {
   if (!system.can("patchUnit") && !system.can("createOperation")) return false;
