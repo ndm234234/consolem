@@ -64,7 +64,7 @@ export interface Scenario {
   name: string;
   about: string;
   enabled: boolean;
-  stops: "none" | "end" | "both";
+  stops: "none" | "start" | "end" | "both";
   maxTimeMin: number;
   maxTokensK: number;
   /** Что задают при запуске */

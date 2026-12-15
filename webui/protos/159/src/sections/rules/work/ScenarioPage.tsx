@@ -219,6 +219,7 @@ export function Gone() {
 
 const STOPS = [
   { id: "none", label: "Без остановок" },
+  { id: "start", label: "В начале" },
   { id: "end", label: "В конце" },
   { id: "both", label: "В начале и в конце" },
 ] as const;
