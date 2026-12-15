@@ -3,20 +3,19 @@ import { useState } from "react";
 import { FormattedMessage } from "react-intl";
 import type { ReactNode } from "react";
 import { draftRows, type Draft } from "../core/draft/draft";
-import { cardUids, dropDraft, dropSteps, pageSteps, useDrafts } from "../core/draft/drafts";
-import { renewBlocks } from "../core/draft/blocks";
+import { cardUids, pageSteps, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
 import { unitQuery } from "../core/units/queries";
 import { nodePlace } from "../core/nav/usualTab";
-import { busyOf, hush, isDone, useQueue } from "../core/ops/queue";
+import { busyOf, isDone, useQueue } from "../core/ops/queue";
 import { usePageInvalid } from "../subsystem/openPage";
 import { Button } from "../ui/Button";
-import { toast } from "../ui/toasts";
 import { planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
 import { PlanDialog } from "./PlanDialog";
+import { useClearPlan } from "./useClearPlan";
 import { usePlanSteps } from "./usePlanSteps";
 import { useFieldName, usePlanLines } from "./useRowText";
 
@@ -39,6 +38,7 @@ export function CardFoot({ uid }: { uid: string }) {
       if (d.base.uid === uid || own?.whole) return field;
       return row.path[0] === "folders" ? t("plan.innerFolders", { name }) : t("plan.inner", { name, field });
     });
+  const clear = useClearPlan();
   const invalid = usePageInvalid();
   const job = useQueue((s) => s.job);
   const [plan, setPlan] = useState<"own" | "all" | null>(null);
@@ -80,15 +80,8 @@ export function CardFoot({ uid }: { uid: string }) {
           <Button
             small
             onClick={() => {
-              // Набранное в полях блоков верно только для этого черновика: блоки рисуются заново
-              for (const id of [uid, ...own]) {
-                dropDraft(id);
-                renewBlocks(id);
-              }
-              dropSteps(mine);
-              hush(uid);
               const base = page ?? drafts[uid]?.base;
-              toast(t((base && planCardFor(system, base, CARDS)?.planDropped) || "card.dropped"));
+              clear(uid, t((base && planCardFor(system, base, CARDS)?.planDropped) || "card.dropped"));
             }}
           >
             {t("common.reset")}

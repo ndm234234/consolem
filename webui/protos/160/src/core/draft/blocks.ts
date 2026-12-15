@@ -21,13 +21,14 @@ export function useChangedTabs(owner: string): (tab: string) => boolean {
 const ownOf = (s: State, owner: string) =>
   everything(s).flatMap(({ block }) => (block?.owner === owner ? [block] : []));
 
-/** Сколько раз правки блока или всей карточки сбросили: поля со своим состоянием рисуются заново. */
+/** Сколько раз правки блока или весь план меняли не в полях: поля со своим состоянием рисуются заново. */
+const ALL = "*";
 const undone = createStore<Readonly<Record<string, number>>>(() => ({}));
 export const useUndone = (block: BlockRef | null) =>
-  useStore(undone, (s) => (block ? (s[keyOf(block)] ?? 0) + (s[block.owner] ?? 0) : 0));
+  useStore(undone, (s) => (block ? (s[keyOf(block)] ?? 0) + (s[ALL] ?? 0) : 0));
 const again = (key: string) => undone.setState((s) => ({ [key]: (s[key] ?? 0) + 1 }));
-/** Правок карточки в плане больше нет: сбросили или применили. */
-export const renewBlocks = (owner: string) => again(owner);
+/** План изменили не в блоке: очистили, вернули, применили, убрали строку. */
+export const renewBlocks = () => again(ALL);
 
 /** «Отменить» в блоке: убрать его правки из плана. */
 export function undoBlock(block: BlockRef) {

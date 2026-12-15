@@ -16,6 +16,8 @@ export interface Language {
 
 // Прототип 160: правки блока. При переносе строки идут в lang/ru.json и lang/en.json
 const NEW = {
+  "plan.cut": "Убрать из плана",
+  "plan.cutOf": "Убрать из плана: {name}",
   "block.inPlan": "В плане",
   "block.undoHint": "Консоль уберёт изменения блока из плана и вернёт значения с сервера",
 };
@@ -24,6 +26,8 @@ const RU: Messages = {
   "sections.unfinished": "На этой вкладке есть изменения",
 };
 const EN: Messages = {
+  "plan.cut": "Remove from plan",
+  "plan.cutOf": "Remove from plan: {name}",
   "block.inPlan": "In plan",
   "block.undoHint":
     "The console will remove the changes of the block from the plan and restore the values from the server",
