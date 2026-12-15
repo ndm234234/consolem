@@ -4,7 +4,8 @@ import { createStore } from "zustand/vanilla";
 import { allSteps, hasBranches, isControl, type ControlStep } from "../model";
 import { useProto, type DataState } from "./names";
 
-// ── ЗАГЛУШКА до правки контракта по запросу api/requests/2026-12-14-131854Z: core.task/1, core.step/1, ход ──
+// ── ЗАГЛУШКА данных. Сверено с контрактом 0.85.0: сценарий — core.task/1 и правило start: work, задание — core.step/1,
+//    запуск — core.work/1, пункты — runWork, loop, continue, break, abort и действия правил ──
 
 export const OUTCOMES = ["ok", "rejected", "stagnation", "failed"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
@@ -17,7 +18,7 @@ export const OUTCOME_TEXT: Record<Outcome, string> = {
 /** Что задают при запуске: у сценария — при его запуске, у задания — в пункте, который его запускает */
 export interface Input {
   name: string;
-  type: "строка" | "число" | "список";
+  type: "строка" | "целое" | "число" | "да/нет" | "список" | "несколько строк";
   required: boolean;
   /** Значения списка */
   options?: readonly string[];
@@ -36,14 +37,13 @@ export interface LoopItem {
   c: "loop";
   max: number;
   items: Item[];
-  /** Раунды кончились */
-  out: Item[];
+  /** Раунды кончились. Нет поля — сценарий заканчивается со сбоем, пустой список — идёт дальше */
+  out?: Item[];
 }
-/** Действие правила в ходе сценария: те же команды и те же поля */
+/** Действие правила в ходе сценария: те же команды и те же поля. Веток по исходу у действия нет */
 export interface ActItem {
   c: "act";
   step: RuleAction;
-  on?: Partial<Record<Outcome, Item[]>>;
 }
 /** Ход выполнения, как в правиле: ждать, спросить, проверить… Ветки — пункты сценария, у самого шага они пустые */
 export interface CtlItem {
@@ -242,7 +242,7 @@ const SCENARIOS: Scenario[] = [
             stagnation: [run("agt.architect-triage", { ok: [{ c: "continue" }] })],
           }),
         ],
-        out: [run("agt.architect-triage"), { c: "abort" }],
+        out: [run("agt.architect-triage", { ok: [{ c: "abort" }] })],
       },
       run("agt.merge"),
       {
@@ -272,7 +272,6 @@ const SCENARIOS: Scenario[] = [
         c: "loop",
         max: 3,
         items: [run("agt.spec-author"), run("agt.spec-judge", { ok: [{ c: "break" }], rejected: [{ c: "continue" }] })],
-        out: [{ c: "abort" }],
       },
       run("agt.merge"),
     ],
@@ -328,10 +327,20 @@ export interface WorkRun {
   subject: string;
   at: string;
   time: string;
-  state: "now" | "ok" | "failed" | "cancelled";
+  /** wait — ждёт: сценарий выключен */
+  state: "wait" | "now" | "ok" | "failed" | "cancelled";
   trace: Trace[];
 }
 const RUNS: WorkRun[] = [
+  {
+    id: "w-1038",
+    scenario: "agt.direct-tool",
+    subject: "Сборка не видит новый шрифт",
+    at: "сегодня, 08:15",
+    time: "",
+    state: "wait",
+    trace: [],
+  },
   {
     id: "w-1042",
     scenario: "agt.codegen",
@@ -483,6 +492,8 @@ interface Drafts {
   gone: readonly string[];
   /** Запуски, которые начал пользователь */
   launched: readonly WorkRun[];
+  /** Запуски, которые остановил пользователь: всё или текущее задание */
+  ended: Readonly<Record<string, "run" | "task">>;
   /** Команды пакетов, которые установил пользователь */
   installed: readonly Command[];
   /** Открытое окно */
@@ -502,6 +513,7 @@ export const drafts = createStore<Drafts>(() => ({
   createdParts: [],
   gone: [],
   launched: [],
+  ended: {},
   installed: [],
   asking: null,
 }));
@@ -513,7 +525,12 @@ export function useWork() {
   const here = (x: { id: string }) => !d.gone.includes(x.id);
   const scenarios = [...scenariosOf(state), ...created].filter(here).map((s) => saved[s.id] ?? s);
   const parts = [...partsOf(state), ...createdParts].filter(here).map((p) => savedParts[p.id] ?? p);
-  const runs = [...d.launched, ...(state === "empty" ? [] : RUNS)].filter((r) => !d.gone.includes(r.scenario));
+  const runs = [...d.launched, ...(state === "empty" ? [] : RUNS)]
+    .filter((r) => !d.gone.includes(r.scenario))
+    .map((r) => {
+      const what = d.ended[r.id];
+      return what ? endRun(r, what) : r;
+    });
   // Задание берут и из установленных пакетов: команды готовых заданий — тоже оттуда
   const commands = new Map(
     [...parts.filter((p) => p.command), ...d.installed].map((c): [string, Command] => [commandId(c), c]),
@@ -552,6 +569,31 @@ export function copyPart(p: Part): string {
   drafts.setState({ createdParts: [...createdParts, { ...p, id, code: "", name: `${p.name} (копия)` }] });
   return id;
 }
+/** Отмена запуска снимает и текущее задание. Отмена задания — его сбой: без своей ветки он заканчивает сценарий */
+function endRun(r: WorkRun, what: "run" | "task"): WorkRun {
+  const state = what === "run" ? "cancelled" : "failed";
+  const end = (trace: readonly Trace[]): Trace[] =>
+    trace.map((x) => {
+      if ("rounds" in x) return { ...x, rounds: x.rounds.map(end) };
+      if (x.state === "now") return { ...x, state, note: "Отменил root" };
+      return x.sub ? { ...x, sub: end(x.sub) } : x;
+    });
+  return { ...r, state, trace: end(r.trace) };
+}
+export const cancelRun = (id: string, what: "run" | "task") =>
+  drafts.setState((d) => ({ ended: { ...d.ended, [id]: what } }));
+/** Повтор без пунктов система не выполняет */
+export const hasEmptyLoop = (items: readonly Item[]): boolean =>
+  items.some((x) => (x.c === "loop" && !x.items.length) || insideOf(x).some(hasEmptyLoop));
+/** Вложенные списки пункта */
+const insideOf = (x: Item): Item[][] =>
+  x.c === "run"
+    ? Object.values(x.on ?? {})
+    : x.c === "ctl"
+      ? [x.yes ?? [], x.no ?? []]
+      : x.c === "loop"
+        ? [x.items, x.out ?? []]
+        : [];
 /** С чего начинается ход: первое задание */
 function firstTrace(items: readonly Item[]): Trace[] {
   const [x] = items.filter((i) => i.c === "run" || i.c === "loop");
@@ -610,47 +652,28 @@ export const useDraft = <T>(get: (s: Drafts) => T) => useStore(drafts, get);
 
 /** Части, которые запускает ход сценария, без повторов */
 export function partsIn(items: readonly Item[]): string[] {
-  const out = new Set<string>();
-  const walk = (list: readonly Item[]) => {
-    for (const x of list) {
-      if (x.c === "run" || x.c === "act") {
-        if (x.c === "run") out.add(x.part);
-        for (const branch of Object.values(x.on ?? {})) walk(branch);
-      } else if (x.c === "ctl") {
-        walk(x.yes ?? []);
-        walk(x.no ?? []);
-      } else if (x.c === "loop") {
-        walk(x.items);
-        walk(x.out);
-      }
-    }
-  };
-  walk(items);
-  return [...out];
+  const walk = (list: readonly Item[]): string[] =>
+    list.flatMap((x) => [...(x.c === "run" ? [x.part] : []), ...insideOf(x).flatMap(walk)]);
+  return [...new Set(walk(items))];
 }
 export const usedBy = (id: string, scenarios: readonly Scenario[]) =>
   scenarios.filter((s) => partsIn(s.items).includes(id));
 /** Действия, задания и ход выполнения вместе с вложенными; без повторов и остановок */
 export function worksIn(items: readonly Item[]): (RunItem | ActItem | CtlItem)[] {
-  return items.flatMap((x) =>
-    x.c === "run" || x.c === "act"
-      ? [x, ...Object.values(x.on ?? {}).flatMap(worksIn)]
-      : x.c === "loop"
-        ? [...worksIn(x.items), ...worksIn(x.out)]
-        : x.c === "ctl"
-          ? [x, ...worksIn(x.yes ?? []), ...worksIn(x.no ?? [])]
-          : [],
-  );
+  return items.flatMap((x) => [
+    ...(x.c === "run" || x.c === "act" || x.c === "ctl" ? [x] : []),
+    ...insideOf(x).flatMap(worksIn),
+  ]);
 }
 /** Сценарий шагами правила: так его читают и проверяют. Ветки «да» и «нет» остаются ветками */
 export function stepsOf(items: readonly Item[]): RuleStep[] {
   return items.flatMap((x): RuleStep[] => {
-    if (x.c === "loop") return [...stepsOf(x.items), ...stepsOf(x.out)];
+    if (x.c === "loop") return [...stepsOf(x.items), ...stepsOf(x.out ?? [])];
     if (isJump(x)) return [];
     if (x.c === "ctl")
       return [hasBranches(x.step) ? { ...x.step, yes: stepsOf(x.yes ?? []), no: stepsOf(x.no ?? []) } : x.step];
-    const own = x.c === "run" ? taskStep(x.part, x) : x.step;
-    return [own, ...Object.values(x.on ?? {}).flatMap(stepsOf)];
+    if (x.c === "act") return [x.step];
+    return [taskStep(x.part, x), ...Object.values(x.on ?? {}).flatMap(stepsOf)];
   });
 }
 const callFields = ({ params, timeoutMin }: Call) => ({

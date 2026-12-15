@@ -74,7 +74,11 @@ function DropDialog({ what, id }: { what: "dropScenario" | "dropPart"; id: strin
       count={1}
       title={`Удалить ${(isScenario ? whole : part).acc}?`}
       action="Удалить"
-      warn={live ? `Сейчас идут запуски: ${live}. Система остановит их.` : undefined}
+      warn={
+        live
+          ? `Сейчас идут запуски: ${live}. Удаление их не останавливает. Чтобы остановить, отменить их на вкладке «Запуски».`
+          : undefined
+      }
       onConfirm={() => {
         drafts.setState((d) => ({ gone: [...d.gone, id] }));
         if ("id" in page && page.id === id) open({ type: isScenario ? "overview" : "library" });

@@ -10,7 +10,8 @@ import type { StepContext } from "../editor/context";
 import { StepFields } from "../editor/StepFields";
 import { optionId, useStepOptions } from "../editor/StepKind";
 import { useExample } from "../editor/useExample";
-import { hasBranches, isControl } from "../model";
+import { DEPTH_MAX, hasBranches, isControl } from "../model";
+import { useReference } from "../queries";
 import { useProblems } from "../ruleIssue";
 import { useRuleWords } from "../words";
 import { usePage } from "../view";
@@ -24,7 +25,6 @@ import {
   taskOf,
   useWork,
   worksIn,
-  type ActItem,
   type CtlItem,
   type Input,
   type Item,
@@ -37,7 +37,10 @@ import { plural, useNouns } from "./names";
 
 // ── Ход сценария: список, который правят, и схема, которую читают ──
 
-const DEPTH = 5;
+/** Конец сценария раньше срока: есть не у каждой системы */
+const useCanEnd = () => useReference()?.ruleControls.some((c) => c.control === "abort") ?? false;
+/** Вложенность, которую исполняет система */
+const useDepth = () => useReference()?.limits.ruleDepth ?? DEPTH_MAX;
 const CTL_ICON: Partial<Record<CtlItem["step"]["control"], IconName>> = {
   ask: "message-square",
   escalate: "bell",
@@ -48,8 +51,10 @@ const LETTER: Record<Outcome, string> = { ok: "а", rejected: "б", stagnation: 
 const JUMP_TEXT: Record<Jump, string> = {
   continue: "Начать следующий раунд",
   break: "Закончить повтор",
-  abort: "Остановить сценарий",
+  abort: "Закончить сценарий успешно",
 };
+const GO = "Продолжить сценарий";
+const FAIL = "Закончить сценарий со сбоем";
 export const rounds = (n: number) => `${n} ${plural(n, "раунда", "раундов", "раундов")}`;
 
 /** Сценарий одной фразой — для подзаголовка и подсказки. */
@@ -109,24 +114,27 @@ function useItemOptions(inLoop: boolean, depth: number) {
   const ctx = use(Steps);
   const { part } = useNouns();
   const t = useT();
-  // Следующий пункт и так ждёт конца прежнего, а «Прервать» здесь — «Остановить сценарий»
+  const deepest = useDepth();
+  const canEnd = useCanEnd();
+  // Следующий пункт и так ждёт конца прежнего, а «Прервать» здесь — «Закончить сценарий успешно»
   // Сценарий не запускает другой сценарий: он запускает задания и действия
   const all = useStepOptions(ctx?.content ?? emptyRule("manual", ""), 0).filter(
     (o) => o.id !== "c:after" && o.id !== "c:abort" && !o.id.startsWith("f:"),
   );
   const tasks = all.filter((o) => o.id.startsWith("w:"));
-  const flow = all.filter((o) => o.id.startsWith("c:") && (depth < DEPTH || !BRANCHED.has(o.id)));
+  const flow = all.filter((o) => o.id.startsWith("c:") && (depth < deepest || !BRANCHED.has(o.id)));
   const works = all.filter((o) => !o.id.startsWith("w:") && !o.id.startsWith("c:"));
   const control = [
-    ...(depth < DEPTH
+    // Повтора внутри повтора не бывает: запуск называет один раунд
+    ...(depth < deepest && !inLoop
       ? [{ id: "loop", label: `Повторять ${part.many.toLowerCase()} и действия`, group: t("rules.ctl") }]
       : []),
     ...(["continue", "break", "abort"] as const)
-      .filter((c) => c === "abort" || inLoop)
+      .filter((c) => (c === "abort" ? canEnd : inLoop))
       .map((c) => ({ id: c as string, label: JUMP_TEXT[c], group: t("rules.ctl") })),
   ];
   const make = (id: string): Item | null => {
-    if (id === "loop") return { c: "loop", max: 3, items: [], out: [{ c: "abort" }] };
+    if (id === "loop") return { c: "loop", max: 3, items: [] };
     if (control.some((o) => o.id === id)) return { c: id as Jump };
     const step = all.find((o) => o.id === id)?.make();
     if (!step) return null;
@@ -243,7 +251,7 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                 />
               )}
               <span className="wk-gap" />
-              {(item.c === "run" || item.c === "act") && !item.on && (
+              {item.c === "run" && !item.on && (
                 <button type="button" className="lk lk-act" onClick={() => set({ ...item, on: {} })}>
                   Настроить исходы
                 </button>
@@ -261,7 +269,7 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                 onClick={() => withQuestion(item, () => onChange(items.toSpliced(i, 1)))}
               />
             </div>
-            {(item.c === "run" || item.c === "act") && item.on && (
+            {item.c === "run" && item.on && (
               <Outcomes item={item} num={num} depth={depth} inLoop={inLoop} onChange={set} />
             )}
             {item.c === "ctl" && <Branches item={item} num={num} depth={depth} inLoop={inLoop} onChange={set} />}
@@ -314,7 +322,7 @@ function Branches(props: {
         return (
           <div className="rl-br" key={b} role="group" aria-label={title}>
             <div className="rl-brh">{title}</div>
-            {!item[b]?.length && <p className="sub rl-nothing">Продолжить сценарий</p>}
+            {!item[b]?.length && <p className="sub rl-nothing">{GO}</p>}
             <FlowList
               items={item[b] ?? []}
               prefix={`${num}${t(`rules.branch.letter.${b}`)}.`}
@@ -329,19 +337,16 @@ function Branches(props: {
   );
 }
 interface OutcomesProps {
-  item: RunItem | ActItem;
+  item: RunItem;
   num: string;
   depth: number;
   inLoop: boolean;
-  onChange: (item: RunItem | ActItem) => void;
+  onChange: (item: RunItem) => void;
 }
-/** Строка на исход: что делать. Вложенный список — только когда исход выполняет свои задания. */
+/** Строка на исход: что делать. */
 function Outcomes({ item, num, depth, inLoop, onChange }: OutcomesProps) {
   const { parts } = useWork();
-  const { part } = useNouns();
-  // Действие либо выполнено, либо нет
-  const declared: readonly Outcome[] =
-    item.c === "act" ? ["ok", "failed"] : (parts.find((p) => p.id === item.part)?.outcomes ?? OUTCOMES);
+  const declared: readonly Outcome[] = parts.find((p) => p.id === item.part)?.outcomes ?? OUTCOMES;
   const set = (o: Outcome, list: Item[] | undefined) => {
     const on = { ...item.on };
     if (list) on[o] = list;
@@ -350,44 +355,74 @@ function Outcomes({ item, num, depth, inLoop, onChange }: OutcomesProps) {
   };
   return (
     <div className="wk-outs">
-      {declared.map((o) => {
-        const list = item.on?.[o];
-        const only = list?.length === 1 ? list[0] : undefined;
-        const value = !list ? "" : only && isJump(only) ? only.c : "steps";
-        return (
-          <div key={o} className="wk-out">
-            <div className="wk-out-line">
-              <span className={`wk-badge ${o}`}>{OUTCOME_TEXT[o]}</span>
-              <Icon name="chevron-right" />
-              <select
-                aria-label={`Пункт ${num}, исход «${OUTCOME_TEXT[o]}»`}
-                value={value}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  set(o, v === "" ? undefined : v === "steps" ? [] : [{ c: v as Jump }]);
-                }}
-              >
-                <option value="">{o === "ok" ? "Продолжить сценарий" : "Закончить сценарий со сбоем"}</option>
-                {inLoop && <option value="continue">{JUMP_TEXT.continue}</option>}
-                {inLoop && <option value="break">{JUMP_TEXT.break}</option>}
-                <option value="abort">{JUMP_TEXT.abort}</option>
-                {depth < DEPTH - 1 && <option value="steps">Выполнить {part.many.toLowerCase()} или действия</option>}
-              </select>
-            </div>
-            {value === "steps" && list && (
-              <div className="rl-br">
-                <FlowList
-                  items={list}
-                  prefix={`${num}${LETTER[o]}.`}
-                  depth={depth + 1}
-                  inLoop={inLoop}
-                  onChange={(next) => set(o, next)}
-                />
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {declared.map((o) => (
+        <Exit
+          key={o}
+          badge={<span className={`wk-badge ${o}`}>{OUTCOME_TEXT[o]}</span>}
+          label={`Пункт ${num}, исход «${OUTCOME_TEXT[o]}»`}
+          absent={o === "ok" ? GO : FAIL}
+          items={item.on?.[o]}
+          prefix={`${num}${LETTER[o]}.`}
+          depth={depth}
+          inLoop={inLoop}
+          onChange={(list) => set(o, list)}
+        />
+      ))}
+    </div>
+  );
+}
+interface ExitProps {
+  badge: ReactNode;
+  label: string;
+  /** Что будет без ветки */
+  absent: string;
+  items: Item[] | undefined;
+  prefix: string;
+  depth: number;
+  inLoop?: boolean;
+  onChange: (items: Item[] | undefined) => void;
+}
+/** Что дальше: одна строка. Вложенный список — только когда здесь выполняют свои задания. */
+function Exit({ badge, label, absent, items, prefix, depth, inLoop = false, onChange }: ExitProps) {
+  const { part } = useNouns();
+  const deepest = useDepth();
+  const canEnd = useCanEnd();
+  // Пустой список бывает и готовой веткой «Продолжить», и началом своих заданий
+  const [own, setOwn] = useState(false);
+  const only = items?.length === 1 ? items[0] : undefined;
+  const value = !items ? "" : only && isJump(only) && !own ? only.c : items.length || own ? "steps" : "go";
+  return (
+    <div className="wk-out">
+      <div className="wk-out-line">
+        {badge}
+        <Icon name="chevron-right" />
+        <select
+          aria-label={label}
+          value={value}
+          onChange={(e) => {
+            const v = e.target.value;
+            setOwn(v === "steps");
+            onChange(v === "" ? undefined : v === "steps" || v === "go" ? [] : [{ c: v as Jump }]);
+          }}
+        >
+          <option value="">{absent}</option>
+          {(absent !== GO || value === "go") && <option value="go">{GO}</option>}
+          {/* Переход — тоже вложенный пункт: глубже предела его не поставить */}
+          {depth < deepest && (
+            <>
+              {inLoop && <option value="continue">{JUMP_TEXT.continue}</option>}
+              {inLoop && <option value="break">{JUMP_TEXT.break}</option>}
+              {(canEnd || value === "abort") && <option value="abort">{JUMP_TEXT.abort}</option>}
+              <option value="steps">Выполнить {part.many.toLowerCase()} или действия</option>
+            </>
+          )}
+        </select>
+      </div>
+      {value === "steps" && items && (
+        <div className="rl-br">
+          <FlowList items={items} prefix={prefix} depth={depth + 1} inLoop={inLoop} onChange={onChange} />
+        </div>
+      )}
     </div>
   );
 }
@@ -405,14 +440,15 @@ function Loop(props: { item: LoopItem; num: string; depth: number; onChange: (it
           onChange={(items) => onChange({ ...item, items })}
         />
       </div>
-      <div className="rl-br">
-        <div className="rl-brh">Если раунды кончились</div>
-        {!item.out.length && <p className="sub">Продолжить сценарий</p>}
-        <FlowList
+      <div className="wk-outs">
+        <Exit
+          badge={<span className="wk-badge">раунды кончились</span>}
+          label={`Пункт ${num}, раунды кончились`}
+          absent={FAIL}
           items={item.out}
           prefix={`${num}к.`}
-          depth={depth + 1}
-          onChange={(out) => onChange({ ...item, out })}
+          depth={depth}
+          onChange={(out) => onChange({ c: "loop", max: item.max, items: item.items, ...(out && { out }) })}
         />
       </div>
     </>
@@ -441,13 +477,13 @@ export function FlowScheme({ items }: { items: readonly Item[] }) {
                   <Icon name="zap" /> {words?.step(x.step)}
                 </span>
               )}
-              {x.on && (
+              {x.c === "run" && x.on && (
                 <ul className="wk-exits">
                   {OUTCOMES.filter((o) => x.on?.[o]).map((o) => (
                     <li key={o}>
                       <span className={`wk-badge ${o}`}>{OUTCOME_TEXT[o]}</span>
                       <Icon name="chevron-right" />
-                      <FlowScheme items={x.on?.[o] ?? []} />
+                      {x.on?.[o]?.length ? <FlowScheme items={x.on[o]} /> : <span>{GO}</span>}
                     </li>
                   ))}
                 </ul>
@@ -466,7 +502,7 @@ export function FlowScheme({ items }: { items: readonly Item[] }) {
                         {hasBranches(x.step) && t(`rules.branch.${x.step.control}.${b}`)}
                       </span>
                       <Icon name="chevron-right" />
-                      {x[b]?.length ? <FlowScheme items={x[b]} /> : <span>Продолжить сценарий</span>}
+                      {x[b]?.length ? <FlowScheme items={x[b]} /> : <span>{GO}</span>}
                     </li>
                   ))}
                 </ul>
@@ -481,7 +517,7 @@ export function FlowScheme({ items }: { items: readonly Item[] }) {
               <div className="wk-cycle-f">
                 <span className="sub">Раунды кончились</span>
                 <Icon name="chevron-right" />
-                {x.out.length ? <FlowScheme items={x.out} /> : <span>Продолжить сценарий</span>}
+                {x.out?.length ? <FlowScheme items={x.out} /> : <span>{x.out ? GO : FAIL}</span>}
               </div>
             </div>
           ) : (

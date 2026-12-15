@@ -231,7 +231,7 @@ export function PartPage({ id }: { id: string }) {
                   )}
                   <Num
                     label="Время попытки, мин"
-                    max={1440}
+                    max={43200}
                     value={p.timeoutMin}
                     onChange={(timeoutMin) => edit({ timeoutMin })}
                   />

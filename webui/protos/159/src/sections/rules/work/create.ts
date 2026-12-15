@@ -1,9 +1,8 @@
 import { useEffect, useEffectEvent } from "react";
-import type { RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { nav } from "../../../core/nav/nav";
-import { pageOption, type Page } from "../../../core/nav/rulesPage";
+import { pageOption, type NewStart, type Page } from "../../../core/nav/rulesPage";
 import { menuItem } from "../../../tree/menuItems";
 import type { MenuEntry } from "../../../ui/Menu";
 import { editNewRule, openDialog, usePage, view } from "../view";
@@ -11,7 +10,7 @@ import { useLists } from "../queries";
 import { ask, copyPart, copyScenario, createPart, createScenario, rulesOf, rulesWith, usedBy, useWork } from "./data";
 import { newOf, useNouns } from "./names";
 
-type Start = RuleContent["start"];
+type Start = NewStart;
 type Kind = "rule" | `rule.${Start}` | "scenario" | "part" | "between" | "schedule" | "dayGroup" | "mode";
 interface Create {
   /** Имя объекта: в меню «Сценарий и другое» */

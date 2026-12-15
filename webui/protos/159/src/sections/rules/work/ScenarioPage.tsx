@@ -11,7 +11,18 @@ import { Sections } from "../../../ui/Sections";
 import { toast } from "../../../ui/toasts";
 import { NumberInput, PageHead, Segment } from "../parts";
 import { usePage } from "../view";
-import { ask, drafts, isFresh, rulesOf, worksIn, useDraft, useWork, type Input, type Scenario } from "./data";
+import {
+  ask,
+  drafts,
+  isFresh,
+  rulesOf,
+  hasEmptyLoop,
+  worksIn,
+  useDraft,
+  useWork,
+  type Input,
+  type Scenario,
+} from "./data";
 import { FlowList, FlowScheme, StepsOf, useActProblem, useSay, WorkFoot } from "./flow";
 import { useNouns } from "./names";
 import { RunsTab } from "./RunsTab";
@@ -55,6 +66,7 @@ export function ScenarioPage({ id }: { id: string }) {
     fresh && !code && "код",
     taken && "другой код (этот уже занят)",
     fresh && !worksIn(s.items).length && "ход сценария",
+    hasEmptyLoop(s.items) && "пункты внутри повтора",
     names.includes("") && "имя поля запуска",
     new Set(names).size < names.length && "разные имена полей запуска",
     s.inputs.some((f) => f.type === "список" && !f.options?.length) && "значения списка",
@@ -137,7 +149,7 @@ export function ScenarioPage({ id }: { id: string }) {
                 id: "main",
                 title: whole.one,
                 sum: s.enabled ? "включён" : "выключен",
-                body: <Main s={s} fresh={fresh} onChange={edit} />,
+                body: <Main s={s} fresh={fresh} live={live} onChange={edit} />,
               },
               {
                 id: "flow",
@@ -227,7 +239,7 @@ interface PartProps {
   s: Scenario;
   onChange: (s: Scenario) => void;
 }
-function Main({ s, fresh, onChange }: PartProps & { fresh: boolean }) {
+function Main({ s, fresh, live, onChange }: PartProps & { fresh: boolean; live: number }) {
   const id = useId();
   return (
     <>
@@ -236,6 +248,11 @@ function Main({ s, fresh, onChange }: PartProps & { fresh: boolean }) {
         <span id={`${id}e`}>Включён</span>
         {!fresh && <span className="sub wk-code">{s.code ?? s.id}</span>}
       </div>
+      {live > 0 && (
+        <p className="sub">
+          Сейчас идут запуски: {live}. Правка и выключение их не останавливают: они закончатся по прежней настройке
+        </p>
+      )}
       <div className="g">
         <div>
           <label htmlFor={`${id}n`}>Имя</label>
@@ -279,7 +296,7 @@ function Flow({ s, look, onChange }: PartProps & { look: "list" | "scheme" }) {
       <p className="sub">
         Сценарий выполняет {part.many.toLowerCase()} и действия по порядку. Следующий пункт начинается, когда закончился
         предыдущий. Если исход не настроен, после успеха сценарий продолжается, а после другого исхода заканчивается со
-        сбоем.
+        сбоем. Если действие не выполнено, сценарий продолжается.
       </p>
     </StepsOf>
   );
@@ -321,7 +338,7 @@ function Limits({ s, onChange }: PartProps) {
     </>
   );
 }
-const TYPES: readonly Input["type"][] = ["строка", "число", "список"];
+const TYPES: readonly Input["type"][] = ["строка", "целое", "число", "да/нет", "список", "несколько строк"];
 /** Поля запуска. Их значения подставляют в параметры заданий и в тексты: {Имя}. */
 function Inputs({ inputs, onChange }: { inputs: Input[]; onChange: (inputs: Input[]) => void }) {
   return (

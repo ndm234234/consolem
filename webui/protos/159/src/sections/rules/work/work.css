@@ -463,3 +463,7 @@
 .wk-form + .sub {
   margin-block-start: 12px;
 }
+.rl-foot.wk-end {
+  display: flex;
+  gap: 8px;
+}

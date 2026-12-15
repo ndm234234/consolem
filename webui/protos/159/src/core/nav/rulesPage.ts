@@ -1,4 +1,8 @@
+import type { RuleStart } from "../api/gen/contract.schemas";
 import type { Place } from "./link";
+
+/** Что создают в консоли правилом. Сценарий (work) создают своей карточкой */
+export type NewStart = Exclude<RuleStart, "work">;
 
 /** Страница раздела «Автоматизация»: правило, новое правило, обзор, режимы, расписание… */
 export type Page =
@@ -11,7 +15,7 @@ export type Page =
    * from — шаблон или копируемое правило, unit — объект, который сразу встаёт в правило,
    * seed — его событие или действие (motion, io.input, output, record), когда выбран шаблон
    */
-  | { type: "new"; start: "event" | "schedule" | "manual"; from: string; unit?: string; seed?: string };
+  | { type: "new"; start: NewStart; from: string; unit?: string; seed?: string };
 
 const SIMPLE = ["overview", "modes", "days", "between", "newSchedule", "library"] as const;
 
