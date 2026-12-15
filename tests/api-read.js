@@ -316,8 +316,10 @@
   });
 
   test("Поиск в сети: последний итог домена — найденные устройства; домен без поиска — idle", async () => {
+    const known = (FX.discovery || [])[0];
+    // Явный пропуск: отказ строки должен значить ошибку бэкенда, а не пустой набор (запрос ngp 2026-12-15-080023Z, п. 2)
+    if (!known) ApiTest.skip("в наборе нет итога поиска (discovery)");
     const env = await makeEnv();
-    const known = FX.discovery[0];
     const d = await env.ok("GET", `/units/${known.domainId}/discovery`);
     assert.eq(d.state, "done", "состояние");
     assert.eq(d.candidates.map((c) => c.id), known.candidateIds, "найденные");
