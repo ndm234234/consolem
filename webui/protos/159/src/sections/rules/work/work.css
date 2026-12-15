@@ -382,3 +382,12 @@
   flex: none;
   margin: 0;
 }
+.wk-create {
+  display: flex;
+  gap: 4px;
+  margin-block-start: 6px;
+}
+.wk-create .btn {
+  flex: 1 1 0;
+  white-space: nowrap;
+}

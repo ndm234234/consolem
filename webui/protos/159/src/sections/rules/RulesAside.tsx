@@ -6,7 +6,6 @@ import { useFoundHere } from "../../tree/foundCount";
 import { menuItem } from "../../tree/menuItems";
 import { Button } from "../../ui/Button";
 import { PlaceMenu } from "../../ui/ContextMenu";
-import { Icon } from "../../ui/Icon";
 import { matches } from "../../ui/pages";
 import { pageOption } from "../../core/nav/rulesPage";
 import { FILTERS, passes } from "./model";
@@ -19,6 +18,7 @@ import { fired, useFires } from "./useFires";
 import { useNow } from "../../core/now";
 import { clearMarks, openDialog, usePage, useView, view } from "./view";
 import { useRuleWords } from "./words";
+import { CreateBar } from "./work/CreateBar";
 import { Group } from "./work/Group";
 import { LibraryRows, useWorkFound, WorkGroups } from "./work/WorkGroups";
 
@@ -113,17 +113,11 @@ interface HeadProps {
 }
 function Head({ rules, now, fires, issues }: HeadProps) {
   const t = useT();
-  const { can } = useSystem();
   const filter = useView((s) => s.filter);
   const found = useAudit().found.length + (issues.get("")?.length ?? 0);
   return (
     <div className="box">
-      {can("createRule") && (
-        <Button small className="w" style={{ marginBlockStart: 6 }} onClick={() => openDialog({ type: "new" })}>
-          <Icon name="plus" />
-          {t("rules.add")}
-        </Button>
-      )}
+      <CreateBar />
       <Button small className="w" style={{ marginBlockStart: 6 }} onClick={() => openDialog({ type: "check" })}>
         {t("rules.checkAll", { n: found })}
       </Button>

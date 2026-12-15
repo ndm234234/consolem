@@ -30,10 +30,18 @@ export const PART = {
   operation: { one: "Операция", many: "Операции", acc: "операцию", genMany: "операций", inMany: "операциях" },
 } satisfies Record<string, Noun>;
 
+/** Подпись второй кнопки создания */
+export const OTHER = {
+  other: () => "Другое",
+  scenario: (whole: Noun) => `${whole.one} и другое`,
+  create: () => "Создать другое",
+} satisfies Record<string, (whole: Noun) => string>;
+
 export type DataState = "usual" | "empty" | "many" | "long";
 interface Proto {
   whole: keyof typeof WHOLE;
   part: keyof typeof PART;
+  other: keyof typeof OTHER;
   data: DataState;
 }
 const query = new URLSearchParams(window.location.search);
@@ -42,6 +50,7 @@ const pick = <T extends string>(name: string, allowed: readonly T[], def: T): T 
 export const proto = createStore<Proto>(() => ({
   whole: pick("whole", Object.keys(WHOLE) as (keyof typeof WHOLE)[], "scenario"),
   part: pick("part", Object.keys(PART) as (keyof typeof PART)[], "job"),
+  other: pick("other", Object.keys(OTHER) as (keyof typeof OTHER)[], "scenario"),
   data: pick("state", ["usual", "empty", "many", "long"], "usual"),
 }));
 export const useProto = <T>(get: (s: Proto) => T) => useStore(proto, get);

@@ -5,7 +5,7 @@ import { Icon } from "../../../ui/Icon";
 import { Marked } from "../../../ui/Marked";
 import { matches } from "../../../ui/pages";
 import { usePage } from "../view";
-import { createScenario, isFresh, nowOf, usedBy, useDraft, useWork } from "./data";
+import { isFresh, nowOf, usedBy, useDraft, useWork } from "./data";
 import { useNouns } from "./names";
 import { Group } from "./Group";
 import "./work.css";
@@ -127,7 +127,7 @@ export function LibraryRows({ found, q }: { found: Found; q: string }) {
 /** Группа сценариев над правилами. */
 export function WorkGroups({ found, q }: { found: Found; q: string }) {
   const { whole } = useNouns();
-  const { page, open } = usePage();
+  const { page } = usePage();
   const all = useDraft((d) => d);
   return (
     <>
@@ -139,10 +139,6 @@ export function WorkGroups({ found, q }: { found: Found; q: string }) {
           count={found.scenarios.length}
           forced={q !== ""}
           inside={page.type === "scenario"}
-          add={{
-            label: `Создать ${whole.acc}`,
-            run: () => open({ type: "scenario", id: createScenario(`${whole.one} без имени`) }),
-          }}
         >
           {found.scenarios.map((s) => {
             const runs = found.all.runs.filter((r) => r.scenario === s.id);

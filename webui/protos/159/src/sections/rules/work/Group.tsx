@@ -18,11 +18,10 @@ interface GroupProps {
   forced: boolean;
   /** Открытая страница — в этой группе: переход к ней раскрывает группу */
   inside: boolean;
-  add?: { label: string; run: () => void };
   children: ReactNode;
 }
 /** Группа левой панели: строка раскрывается, как «Расписания» и библиотека. Своей страницы у неё нет. */
-export function Group({ id, name, icon, count, forced, inside, add, children }: GroupProps) {
+export function Group({ id, name, icon, count, forced, inside, children }: GroupProps) {
   const at = pageOption(usePage().page);
   const shutAt = useShut((s) => s[id]);
   const open = forced || !shutAt || (inside && shutAt !== at);
@@ -38,7 +37,6 @@ export function Group({ id, name, icon, count, forced, inside, add, children }: 
         tabIndex={0}
         onClick={toggle}
         onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
           if (e.key === "Enter" || e.key === (open ? "ArrowLeft" : "ArrowRight")) toggle();
         }}
       >
@@ -49,20 +47,6 @@ export function Group({ id, name, icon, count, forced, inside, add, children }: 
           <Icon name={icon} size={18} />
         </span>
         <span className="nm">{name}</span>
-        {add && (
-          <button
-            type="button"
-            className="btn s btn-icon"
-            aria-label={add.label}
-            title={add.label}
-            onClick={(e) => {
-              e.stopPropagation();
-              add.run();
-            }}
-          >
-            <Icon name="plus" />
-          </button>
-        )}
         <span className="n-meta">
           <span className="n-cnt">{count === 0 ? null : count}</span>
           <span className="n-tail" />
