@@ -13,6 +13,7 @@ import { schemaTabs } from "../../form/SchemaCard";
 import { UnitField } from "../../form/SchemaFields";
 import { asFields, entries, type FieldSchema } from "../../form/schema";
 import { Button } from "../../ui/Button";
+import { DetectorActions } from "./actions/DetectorActions";
 
 // Вид детектора задаёт схему формы: его меняют в настройке
 const KIND_FIELDS = new Set(["detectorKind", "analyticsKind"]);
@@ -102,5 +103,12 @@ export function DetectorAll({ unit, schema, tab, onBack }: Props) {
 /** «Все параметры» детектора из меню «Ещё». */
 export function DetectorAllCard({ unit, tab, onBack }: Omit<Props, "schema">) {
   const schema = useUnitSchema(unit);
-  return schema ? <DetectorAll unit={unit} schema={schema} tab={tab} onBack={onBack} /> : null;
+  return (
+    schema && (
+      <>
+        <DetectorAll unit={unit} schema={schema} tab={tab} onBack={onBack} />
+        <DetectorActions key={unit.uid} unit={unit} />
+      </>
+    )
+  );
 }

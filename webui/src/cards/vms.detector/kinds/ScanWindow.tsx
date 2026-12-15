@@ -52,7 +52,13 @@ export function winErrors(win: Win | null) {
 export function useFrameSize(camera: Unit | null, stream: unknown): FrameSize | null {
   const system = useSystem();
   const parts = useQuery({ ...childrenQuery(camera?.uid ?? ""), enabled: camera !== null }).data ?? [];
-  const streams = parts.filter((u) => isOf(system, u.kind, "vms.stream/1"));
+  return frameOf(
+    parts.filter((u) => isOf(system, u.kind, "vms.stream/1")),
+    stream,
+  );
+}
+/** Кадр выбранного потока; не выбран — основного. */
+export function frameOf(streams: readonly Unit[], stream: unknown): FrameSize | null {
   const s =
     streams.find((u) => u.properties["streamId"] === stream) ??
     streams.find((u) => u.properties["streamId"] === "main") ??

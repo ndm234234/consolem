@@ -12,7 +12,7 @@ import type { System } from "./system";
 export interface CardMenuItem {
   id: string;
   label: MessageKey;
-  icon?: "rotate-ccw" | "download";
+  icon?: "rotate-ccw" | "download" | "copy";
   /** Почему пункт недоступен; read — прочитанный объект */
   why?: (unit: Unit, read: (uid: string) => Unit | undefined) => MessageKey | null;
   /** Объект уже открыт */

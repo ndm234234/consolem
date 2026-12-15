@@ -1,14 +1,7 @@
 import { expect, test } from "vitest";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
-import {
-  copiedFields,
-  copyTo,
-  type Checks,
-  type FileCheck,
-  type Recipient,
-  type ServerFacts,
-  type Source,
-} from "./detectorCopy";
+import { copiedFields, copyTo, type Checks, type Recipient, type Source } from "./detectorCopy";
+import type { FileCheck, ServerFacts } from "../../../form/detectors/passField";
 
 const unit = (uid: string, properties: Record<string, unknown>, more: Partial<Unit> = {}) =>
   ({ uid, kind: "camera", name: uid, parentId: null, domainId: "dom", version: "1", properties, ...more }) as Unit;

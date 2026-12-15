@@ -1,16 +1,11 @@
-import { useMemo, useState } from "react";
-import { createAction } from "../../../core/api/action";
-import { createOperation } from "../../../core/api/gen/contract";
-import type { Operation, OperationItemRequest, OperationRequest, Unit } from "../../../core/api/gen/contract.schemas";
+import { useState } from "react";
+import type { OperationItemRequest, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { useProblemText } from "../../../core/i18n/useProblemText";
-import { useSystem } from "../../../core/kinds/SystemProvider";
-import { showRefused, type JobRow } from "../../../core/ops/queue";
-import { useJob } from "../../../form/useJob";
+import type { JobRow } from "../../../core/ops/queue";
+import { useOperationJob } from "../../../form/useOperationJob";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
-import { toast } from "../../../ui/toasts";
 import type { CopyStep } from "./useCopySteps";
 import { useQueueFree } from "../../../form/useQueueFree";
 
@@ -33,15 +28,9 @@ interface Props {
 /** План копирования: шаги и скольким объектам. */
 export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
   const t = useT();
-  const job = useJob();
+  const send = useOperationJob();
   const free = useQueueFree();
-  const system = useSystem();
-  const problemText = useProblemText();
   const [busy, setBusy] = useState(false);
-  const run = useMemo(() => {
-    const params = system.feature("autoRules") ? { autoRules: true } : undefined;
-    return createAction<OperationRequest, Operation>((body) => createOperation(body, params));
-  }, [system]);
   const items = rows.flatMap((c) => c.items);
   const steps = stepsOf(rows);
   const after = new Map(rows.flatMap((r) => r.gets.map((s) => [s.text, s.after] as const)));
@@ -92,20 +81,12 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
           : [{ uid: to.uid, name: to.name, step: s.text, left: { state: "skip" as const, reason: s.skip } }],
       ),
     ]);
-    const send = async (named: string) => {
-      const started = await run({
-        items,
-        expectedVersions: Object.fromEntries(rows.filter((c) => c.items.length).map(({ to }) => [to.uid, to.version])),
-        wait: true,
-      });
-      job.run(named, started, report).catch((e: unknown) => {
-        toast(problemText(e));
-      });
-    };
-    const refuse = (error: unknown) => {
-      showRefused(title, report, { error, again: (named) => send(named).catch(refuse) });
-    };
-    await send(title).catch(refuse);
+    await send(
+      title,
+      items,
+      rows.filter((c) => c.items.length).map(({ to }) => to),
+      report,
+    );
     onClose();
   };
   return (

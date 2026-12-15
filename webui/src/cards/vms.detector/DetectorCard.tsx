@@ -7,6 +7,7 @@ import { unitQuery } from "../../core/units/queries";
 import { keepAll } from "../../form/allParams";
 import { useUnitSchema } from "../../form/useUnitSchema";
 import { Icon } from "../../ui/Icon";
+import { DetectorActions } from "./actions/DetectorActions";
 import { DetectorAll } from "./DetectorAll";
 import { DetectorWindow } from "./DetectorWindow";
 
@@ -54,6 +55,7 @@ function Detector({ unit, sub }: { unit: Unit; sub: string | null }) {
         </button>
       )}
       <DetectorWindow unit={unit} schema={schema} camera={camera ?? null} sub={sub} onAll={openAll} />
+      {sub === null && <DetectorActions key={unit.uid} unit={unit} />}
     </>
   );
 }

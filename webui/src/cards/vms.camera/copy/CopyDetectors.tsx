@@ -2,7 +2,7 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { optionsOf } from "../../../form/detectors/family";
 import { useTypeText } from "../../../form/detectors/useTypeText";
-import { StepTitle } from "./StepTitle";
+import { StepTitle } from "../../../form/StepTitle";
 
 interface Props {
   /** Камера-источник: имена её встроенных детекторов */

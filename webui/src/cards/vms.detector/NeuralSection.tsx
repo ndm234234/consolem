@@ -13,7 +13,6 @@ import { Switch } from "../../form/Field";
 import { BrowseButton } from "../../form/files/BrowseButton";
 import { useNames } from "../../form/RefField";
 import type { FieldSchema } from "../../form/schema";
-import { useSizeText } from "../../form/storage/size";
 import { useFieldText } from "../../form/useFieldText";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -274,7 +273,6 @@ export function NeuralSection({ unit, schema, camera, settings, name: asked, pre
 function ModelCard({ model, className }: { model: Model; className: (c: string) => string }) {
   const t = useT();
   const intl = useIntl();
-  const size = useSizeText();
   const { name, path, classes, processors, input } = model;
   const rows = [
     { id: "objects", label: t("det.nn.objects"), value: classes?.map(className).join(", ") },
@@ -287,7 +285,8 @@ function ModelCard({ model, className }: { model: Model; className: (c: string) 
     {
       id: "file",
       label: t("det.nn.fileWord"),
-      value: `${size(model.size)} · ${intl.formatDate(model.modifiedAt, { dateStyle: "short" })}`,
+      // Как в старой: целые мегабайты, не меньше одного
+      value: `${t("files.mb", { n: intl.formatNumber(Math.max(1, Math.round(model.size / 1024 ** 2))) })} · ${intl.formatDate(model.modifiedAt, { dateStyle: "short" })}`,
     },
   ];
   return (

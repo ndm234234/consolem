@@ -3,7 +3,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
-import { StepTitle } from "./StepTitle";
+import { StepTitle } from "../../../form/StepTitle";
 
 interface WindowProps {
   title: string;

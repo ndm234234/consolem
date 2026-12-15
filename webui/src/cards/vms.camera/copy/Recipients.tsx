@@ -11,7 +11,7 @@ import { Icon } from "../../../ui/Icon";
 import { kindIcon } from "../../../ui/kindIcon";
 import { matches } from "../../../ui/pages";
 import { Facets, fits, type Facet, type Filter } from "../../../form/Facets";
-import { StepTitle } from "./StepTitle";
+import { StepTitle } from "../../../form/StepTitle";
 import type { useOwners } from "./useOwners";
 
 /** Больше получателей консоль не читает: дальше ищет сервер */

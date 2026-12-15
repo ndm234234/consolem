@@ -30,7 +30,8 @@ import { Card } from "../../ui/Card";
 import { Icon } from "../../ui/Icon";
 import { ModeLine } from "./ModeLine";
 import { useCameraParts, useChildList, useChildren } from "./useChildren";
-import { useDetectorType, useZoneText } from "./useDetectorWords";
+import { useZoneText } from "../../form/detectors/useZoneText";
+import { useDetectorType } from "./useDetectorWords";
 
 /** Вкладка «Детекторы»: список и встроенный детектор движения. */
 export function DetTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {

@@ -9,7 +9,7 @@ import type { FieldSchema } from "../../../form/schema";
 import { CHIPS_ALL, CHIPS_DEFAULT, forKind, isShown, kindKey } from "./table";
 
 /** Умолчания вложенных полей, которых нет в схеме: «нет поля» в описании профиля vms.detector/1 1.10. */
-const NESTED_DEFAULT: Readonly<Record<string, unknown>> = {
+export const NESTED_DEFAULT: Readonly<Record<string, unknown>> = {
   "liveness.algorithm": "none",
   "liveness.threshold": 30,
   "faceAttributes.ageGender": false,

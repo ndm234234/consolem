@@ -1,0 +1,376 @@
+{
+ "неприменённая правка: оба пункта выключены и называют причину": [],
+ "окно открывается и со страницы «Все параметры»": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/units/30000027-0002-4000-8000-000000000000/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "all"
+    }
+   }
+  }
+ ],
+ "применить к другим: лишний ключ получателя уходит, чужую правку после плана сервер не даёт затереть": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "<uid1>",
+      "patch": {
+       "properties": {
+        "neuralNet": {
+         "file": null,
+         "processor": "cpu"
+        },
+        "zone": {
+         "shape": "polygon",
+         "points": [
+          [
+           0,
+           0.45
+          ],
+          [
+           1,
+           0.45
+          ],
+          [
+           1,
+           1
+          ],
+          [
+           0,
+           1
+          ]
+         ]
+        },
+        "scanWindow": {
+         "stepWidth": null,
+         "width": 960,
+         "height": 540
+        }
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "<uid1>": "<version>"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "<uid1>",
+      "patch": {
+       "properties": {
+        "sensitivity": 34,
+        "confidence": 60,
+        "classes": [
+         "person"
+        ],
+        "similarSearch": true
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "<uid1>": "<version>"
+    }
+   }
+  }
+ ],
+ "применить к другим: отбор получателей, пропуск с причиной, «Отменить»": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/units/20000004-0000-4000-8000-000000000000/actions/neural.checkModel",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "path": "/opt/AxxonSoft/AxxonOne/Models/person_v3.ann"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "<uid1>",
+      "patch": {
+       "properties": {
+        "sensitivity": 33,
+        "confidence": 60,
+        "similarSearch": true,
+        "showTracks": true,
+        "showTrackLifespan": true,
+        "alarmKinds": [
+         "motion"
+        ]
+       }
+      }
+     },
+     {
+      "uid": "<uid2>",
+      "patch": {
+       "properties": {
+        "sensitivity": 33,
+        "confidence": 60,
+        "similarSearch": true,
+        "neuralNet": {
+         "file": "/opt/AxxonSoft/AxxonOne/Models/person_v3.ann",
+         "processor": "gpu"
+        },
+        "decoder": "gpu",
+        "showTracks": true,
+        "showTrackLifespan": true,
+        "alarmKinds": [
+         "motion"
+        ]
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "<uid1>": "<version>",
+     "<uid2>": "<version>"
+    }
+   }
+  },
+  {
+   "s": 2,
+   "m": "POST",
+   "p": "/operations/<uid3>/revert",
+   "b": {}
+  }
+ ],
+ "сброс к умолчаниям: три режима, план, зона возвращается к «Вся картинка», «Отменить»": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/units/30000027-0002-4000-8000-000000000000/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "all"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/units/30000027-0002-4000-8000-000000000000/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "visual"
+    }
+   }
+  },
+  {
+   "s": 2,
+   "m": "POST",
+   "p": "/units/30000027-0002-4000-8000-000000000000/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "visual"
+    }
+   }
+  },
+  {
+   "s": 3,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000027-0002-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "zone": null
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000027-0002-4000-8000-000000000000": "<version>"
+    }
+   }
+  },
+  {
+   "s": 4,
+   "m": "POST",
+   "p": "/operations/<uid1>/revert",
+   "b": {}
+  },
+  {
+   "s": 5,
+   "m": "POST",
+   "p": "/units/30000027-0002-4000-8000-000000000000/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "all"
+    }
+   }
+  },
+  {
+   "s": 6,
+   "m": "POST",
+   "p": "/units/30000027-0002-4000-8000-000000000000/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "config"
+    }
+   }
+  },
+  {
+   "s": 7,
+   "m": "POST",
+   "p": "/units/30000027-0002-4000-8000-000000000000/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "config"
+    }
+   }
+  },
+  {
+   "s": 8,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000027-0002-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "classes": null,
+        "showTracks": null,
+        "showTrackLifespan": null,
+        "similarSearch": null
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000027-0002-4000-8000-000000000000": "<version>"
+    }
+   }
+  }
+ ],
+ "сброс: «такие же детекторы» — получатели ниже, одна операция на всех": [
+  {
+   "s": 0,
+   "m": "POST",
+   "p": "/units/30000027-0002-4000-8000-000000000000/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "all"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/units/30000027-0002-4000-8000-000000000000/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "all"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/units/<uid1>/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "all"
+    }
+   }
+  },
+  {
+   "s": 1,
+   "m": "POST",
+   "p": "/units/<uid2>/actions/defaults",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "params": {
+     "mode": "all"
+    }
+   }
+  },
+  {
+   "s": 2,
+   "m": "POST",
+   "p": "/operations?autoRules=true",
+   "b": {
+    "idempotencyKey": "<idempotencyKey>",
+    "items": [
+     {
+      "uid": "30000027-0002-4000-8000-000000000000",
+      "patch": {
+       "properties": {
+        "classes": null,
+        "zone": null,
+        "showTracks": null,
+        "showTrackLifespan": null,
+        "similarSearch": null
+       }
+      }
+     },
+     {
+      "uid": "<uid1>",
+      "patch": {
+       "properties": {
+        "classes": null
+       }
+      }
+     },
+     {
+      "uid": "<uid2>",
+      "patch": {
+       "properties": {
+        "classes": null
+       }
+      }
+     }
+    ],
+    "expectedVersions": {
+     "30000027-0002-4000-8000-000000000000": "<version>",
+     "<uid1>": "<version>",
+     "<uid2>": "<version>"
+    }
+   }
+  },
+  {
+   "s": 3,
+   "m": "POST",
+   "p": "/operations/<uid3>/revert",
+   "b": {}
+  }
+ ]
+}
