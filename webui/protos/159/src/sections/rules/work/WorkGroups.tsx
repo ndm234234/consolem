@@ -5,8 +5,9 @@ import { ContextMenu } from "../../../ui/ContextMenu";
 import { Icon } from "../../../ui/Icon";
 import { Marked } from "../../../ui/Marked";
 import { matches } from "../../../ui/pages";
+import { useLists } from "../queries";
 import { usePage } from "../view";
-import { isFresh, isFreshPart, nowOf, usedBy, useDraft, useWork } from "./data";
+import { isFresh, isFreshPart, nowOf, rulesWith, usedBy, useDraft, useWork } from "./data";
 import { useCreate, useRowMenu } from "./create";
 import { useNouns } from "./names";
 import { Group } from "./Group";
@@ -100,8 +101,9 @@ function Row({ page, icon, label, title, count, level = 0, mark, open, onToggle 
 }
 function PartRows({ found, q, level = 0 }: { found: Found; q: string; level?: number }) {
   const all = useDraft((d) => d);
+  const { rules } = useLists();
   return found.parts.map((p) => {
-    const uses = usedBy(p.id, found.all.scenarios);
+    const uses = [...usedBy(p.id, found.all.scenarios), ...rulesWith(p.id, rules)];
     return (
       <Row
         key={p.id}
@@ -126,7 +128,7 @@ export function LibraryRows({ found, q }: { found: Found; q: string }) {
         page={{ type: "library" }}
         icon={<Icon name="puzzle" size={18} />}
         label={<Marked text={part.many} q={q} />}
-        title={`${part.many}: что запускают сценарии`}
+        title={`${part.many}: что запускают сценарии и правила`}
         count={found.all.parts.length}
         {...(found.all.parts.length > 0 && { open: found.open, onToggle: found.onToggle })}
       />

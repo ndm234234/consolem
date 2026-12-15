@@ -7,9 +7,10 @@ import { SearchBox } from "../../../ui/SearchBox";
 import { toast } from "../../../ui/toasts";
 import { usePages } from "../../../ui/usePages";
 import { Card, PageHead } from "../parts";
+import { useLists } from "../queries";
 import { usePage } from "../view";
 import { useCreate } from "./create";
-import { usedBy, useWork } from "./data";
+import { rulesWith, usedBy, useWork } from "./data";
 import { useNouns } from "./names";
 
 /** Библиотека таблицей: что есть, какой версии, где используется. */
@@ -17,6 +18,7 @@ export function LibraryPage() {
   const { parts, scenarios } = useWork();
   const { whole, part } = useNouns();
   const { open } = usePage();
+  const { rules } = useLists();
   const create = useCreate().part;
   const [q, setQ] = useState("");
   const found = parts.filter((p) => matches(q, p.name, p.id, p.pack));
@@ -25,7 +27,7 @@ export function LibraryPage() {
     <>
       <PageHead
         title={part.many}
-        sub={`Здесь всё, что могут запускать ${whole.many.toLowerCase()}. Изменение действует во всех ${whole.inMany}, где используется ${part.one.toLowerCase()}`}
+        sub={`Здесь всё, что могут запускать ${whole.many.toLowerCase()} и правила. Изменение действует везде, где используется ${part.one.toLowerCase()}`}
         actions={
           <>
             <Button small onClick={() => toast("Прототип: установки нет")}>
@@ -60,7 +62,7 @@ export function LibraryPage() {
               </thead>
               <tbody>
                 {pages.rows.map((p) => {
-                  const uses = usedBy(p.id, scenarios);
+                  const uses = [...usedBy(p.id, scenarios), ...rulesWith(p.id, rules)];
                   return (
                     <tr key={p.id}>
                       <td title={p.id}>

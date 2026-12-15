@@ -391,3 +391,10 @@
   flex: 1 1 0;
   white-space: nowrap;
 }
+.wk-node.act {
+  cursor: default;
+  border-style: dashed;
+}
+.wk-node.act:hover {
+  background: var(--one-control-bg);
+}

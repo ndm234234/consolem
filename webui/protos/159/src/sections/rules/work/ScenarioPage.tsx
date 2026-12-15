@@ -6,8 +6,8 @@ import { Sections } from "../../../ui/Sections";
 import { toast } from "../../../ui/toasts";
 import { NumberInput, PageHead, Segment } from "../parts";
 import { usePage } from "../view";
-import { drafts, isFresh, partsIn, useDraft, useWork, type Scenario } from "./data";
-import { FlowList, FlowScheme, useSay, WorkFoot } from "./flow";
+import { drafts, isFresh, worksIn, useDraft, useWork, type Scenario } from "./data";
+import { FlowList, FlowScheme, StepsOf, useActProblem, useSay, WorkFoot } from "./flow";
 import { useNouns } from "./names";
 import { RunsTab } from "./RunsTab";
 
@@ -26,6 +26,8 @@ export function ScenarioPage({ id }: { id: string }) {
   const draft = useDraft((s) => s.scenarios[id]);
   const fresh = useDraft((d) => isFresh(id, d));
   const was = scenarios.find((s) => s.id === id);
+  const shown = draft ?? was;
+  const problem = useActProblem(shown?.name ?? "", shown?.items ?? []);
   if (!was) return <Gone />;
   const s = draft ?? was;
   const mine = runs.filter((r) => r.scenario === id);
@@ -44,7 +46,7 @@ export function ScenarioPage({ id }: { id: string }) {
     !s.name.trim() && "имя",
     fresh && !code && "код",
     taken && "другой код (этот уже занят)",
-    fresh && !partsIn(s.items).length && part.many.toLowerCase(),
+    fresh && !worksIn(s.items).length && "ход сценария",
   ]
     .filter(Boolean)
     .join(", ");
@@ -66,7 +68,7 @@ export function ScenarioPage({ id }: { id: string }) {
             {s.name}
           </span>
         }
-        sub={say(s.items) || `Добавить ${part.many.toLowerCase()} в ход сценария`}
+        sub={say(s.items) || `Добавить ${part.many.toLowerCase()} и действия в ход сценария`}
         actions={
           <Button
             small
@@ -110,7 +112,7 @@ export function ScenarioPage({ id }: { id: string }) {
               {
                 id: "flow",
                 title: "Ход сценария",
-                sum: `${part.many.toLowerCase()}: ${partsIn(s.items).length}`,
+                sum: `пунктов: ${worksIn(s.items).length}`,
                 actions: (
                   <Segment
                     label="Вид хода"
@@ -138,6 +140,7 @@ export function ScenarioPage({ id }: { id: string }) {
         <WorkFoot
           what={fresh ? `новый ${whole.one.toLowerCase()}` : changed.join(", ")}
           need={need}
+          problem={problem}
           fresh={fresh}
           onReset={reset}
           onApply={() => {
@@ -211,18 +214,18 @@ function Main({ s, fresh, onChange }: PartProps & { fresh: boolean }) {
 function Flow({ s, look, onChange }: PartProps & { look: "list" | "scheme" }) {
   const { part } = useNouns();
   return (
-    <>
+    <StepsOf name={s.name} items={s.items}>
       {look === "list" ? (
         <FlowList items={s.items} onChange={(items) => onChange({ ...s, items })} />
       ) : (
         <FlowScheme items={s.items} />
       )}
       <p className="sub">
-        Сценарий выполняет {part.many.toLowerCase()} по порядку. Следующий пункт начинается, когда закончился
+        Сценарий выполняет {part.many.toLowerCase()} и действия по порядку. Следующий пункт начинается, когда закончился
         предыдущий. Если исход не настроен, после успеха сценарий продолжается, а после другого исхода заканчивается со
         сбоем.
       </p>
-    </>
+    </StepsOf>
   );
 }
 function Limits({ s, onChange }: PartProps) {

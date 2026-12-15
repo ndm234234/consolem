@@ -5,8 +5,9 @@ import { Icon } from "../../../ui/Icon";
 import { Sections } from "../../../ui/Sections";
 import { toast } from "../../../ui/toasts";
 import { NumberInput, PageHead } from "../parts";
+import { useLists } from "../queries";
 import { usePage } from "../view";
-import { drafts, isFreshPart, OUTCOME_TEXT, OUTCOMES, usedBy, useDraft, useWork, type Part } from "./data";
+import { drafts, isFreshPart, OUTCOME_TEXT, OUTCOMES, rulesWith, usedBy, useDraft, useWork, type Part } from "./data";
 import { WorkFoot } from "./flow";
 import { newOf, useNouns } from "./names";
 import { Gone } from "./ScenarioPage";
@@ -21,12 +22,15 @@ export function PartPage({ id }: { id: string }) {
   const { parts, scenarios } = useWork();
   const { whole, part } = useNouns();
   const { open } = usePage();
+  const { rules } = useLists();
   const draft = useDraft((s) => s.parts[id]);
   const fresh = useDraft((d) => isFreshPart(id, d));
   const was = parts.find((p) => p.id === id);
   if (!was) return <Gone />;
   const p = draft ?? was;
   const uses = usedBy(id, scenarios);
+  const inRules = rulesWith(id, rules);
+  const users = [...uses, ...inRules];
   const edit = (more: Partial<Part>) => drafts.setState((d) => ({ parts: { ...d.parts, [id]: { ...p, ...more } } }));
   const reset = () => {
     drafts.setState((d) => ({
@@ -54,7 +58,7 @@ export function PartPage({ id }: { id: string }) {
     else edit({ command: "", pack: "", version: "", sha: "", outcomes: [] });
   };
   const dirty = JSON.stringify(p) !== JSON.stringify(was);
-  const why = uses.length ? `Сначала убрать из сценариев: ${uses.map((s) => s.name).join(", ")}` : undefined;
+  const why = users.length ? `Сначала убрать отсюда: ${users.map((s) => s.name).join(", ")}` : undefined;
   return (
     <>
       <PageHead
@@ -70,7 +74,13 @@ export function PartPage({ id }: { id: string }) {
         sub={p.about}
         actions={
           !fresh && (
-            <Button small danger disabled={uses.length > 0} title={why} onClick={() => toast("Прототип: удаления нет")}>
+            <Button
+              small
+              danger
+              disabled={users.length > 0}
+              title={why}
+              onClick={() => toast("Прототип: удаления нет")}
+            >
               Удалить…
             </Button>
           )
@@ -129,9 +139,9 @@ export function PartPage({ id }: { id: string }) {
             },
             {
               id: "uses",
-              title: `Используется в ${whole.inMany}`,
-              sum: String(uses.length),
-              body: uses.length ? (
+              title: `Используется в ${whole.inMany} и правилах`,
+              sum: String(users.length),
+              body: users.length ? (
                 <div className="wk-uses">
                   {uses.map((s) => (
                     <button
@@ -141,6 +151,11 @@ export function PartPage({ id }: { id: string }) {
                       onClick={() => open({ type: "scenario", id: s.id })}
                     >
                       {s.name}
+                    </button>
+                  ))}
+                  {inRules.map((r) => (
+                    <button key={r.id} type="button" className="lk" onClick={() => open({ type: "rule", id: r.id })}>
+                      {r.name}
                     </button>
                   ))}
                 </div>

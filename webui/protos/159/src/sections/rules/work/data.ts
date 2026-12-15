@@ -1,5 +1,7 @@
+import type { Rule, RuleAction, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { allSteps, isControl } from "../model";
 import { useProto, type DataState } from "./names";
 
 // ── ЗАГЛУШКА до правки контракта по запросу api/requests/2026-12-14-131854Z: core.task/1, core.step/1, ход ──
@@ -24,8 +26,14 @@ export interface LoopItem {
   /** Раунды кончились */
   out: Item[];
 }
+/** Действие правила в ходе сценария: те же команды и те же поля */
+export interface ActItem {
+  c: "act";
+  step: RuleAction;
+  on?: Partial<Record<Outcome, Item[]>>;
+}
 export type Jump = "continue" | "break" | "abort";
-export type Item = RunItem | LoopItem | { c: Jump };
+export type Item = RunItem | ActItem | LoopItem | { c: Jump };
 
 export interface Scenario {
   id: string;
@@ -169,6 +177,17 @@ const SCENARIOS: Scenario[] = [
         out: [run("agt.architect-triage"), { c: "abort" }],
       },
       run("agt.merge"),
+      {
+        c: "act",
+        step: {
+          source: "ntf",
+          action: "email",
+          to: "dev@example.com",
+          subject: "Код по спецификации готов",
+          body: "",
+          attach: "none",
+        },
+      },
     ],
   },
   {
@@ -434,8 +453,8 @@ export function partsIn(items: readonly Item[]): string[] {
   const out = new Set<string>();
   const walk = (list: readonly Item[]) => {
     for (const x of list) {
-      if (x.c === "run") {
-        out.add(x.part);
+      if (x.c === "run" || x.c === "act") {
+        if (x.c === "run") out.add(x.part);
         for (const branch of Object.values(x.on ?? {})) walk(branch);
       } else if (x.c === "loop") {
         walk(x.items);
@@ -448,6 +467,26 @@ export function partsIn(items: readonly Item[]): string[] {
 }
 export const usedBy = (id: string, scenarios: readonly Scenario[]) =>
   scenarios.filter((s) => partsIn(s.items).includes(id));
+/** Действия и задания хода вместе с вложенными */
+export function worksIn(items: readonly Item[]): (RunItem | ActItem)[] {
+  return items.flatMap((x) =>
+    x.c === "run" || x.c === "act"
+      ? [x, ...Object.values(x.on ?? {}).flatMap(worksIn)]
+      : x.c === "loop"
+        ? [...worksIn(x.items), ...worksIn(x.out)]
+        : [],
+  );
+}
+/** Задание в правиле — действие системы rule.runtask: источник «rule» в контракте уже есть, новый только код */
+export const taskStep = (id: string) => ({ source: "rule", action: "runtask", task: id }) as RuleAction;
+export function taskOf(s: RuleStep): string | null {
+  if (isControl(s) || !("source" in s) || s.action !== "runtask") return null;
+  const { task } = s as unknown as { task?: unknown };
+  return typeof task === "string" ? task : "";
+}
+/** Правила, которые запускают задание */
+export const rulesWith = (id: string, rules: readonly Rule[]) =>
+  rules.filter((r) => allSteps(r.steps).some((s) => taskOf(s) === id));
 /** Где идёт запуск: «раунд 3 из 5 · Сборка и тесты» */
 export function nowOf(trace: readonly Trace[]): { part: string; round?: number; max?: number } | null {
   for (const x of trace) {
