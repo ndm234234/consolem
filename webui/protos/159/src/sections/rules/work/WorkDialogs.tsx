@@ -5,7 +5,20 @@ import { Dialog } from "../../../ui/Dialog";
 import { toast } from "../../../ui/toasts";
 import { usePage } from "../view";
 import { Hints, InputFields } from "./CallFields";
-import { ask, commandId, drafts, lackOf, launch, PLACES, useDraft, useWork, type Command, type Scenario } from "./data";
+import {
+  ask,
+  commandId,
+  drafts,
+  dropPack,
+  lackOf,
+  launch,
+  packId,
+  PLACES,
+  useDraft,
+  useWork,
+  type Command,
+  type Scenario,
+} from "./data";
 import { useNouns } from "./names";
 
 /** Окна сценариев и заданий: их открывают карточка, меню строки и таблица. */
@@ -14,6 +27,7 @@ export function WorkDialogs() {
   const { scenarios } = useWork();
   if (!asking) return null;
   if (asking.what === "install") return <InstallDialog />;
+  if (asking.what === "dropPack") return <DropPackDialog id={asking.id} />;
   if (asking.what !== "run") return <DropDialog what={asking.what} id={asking.id} />;
   const scenario = scenarios.find((s) => s.id === asking.id);
   return scenario ? <LaunchDialog scenario={scenario} /> : null;
@@ -95,6 +109,31 @@ function DropDialog({ what, id }: { what: "dropScenario" | "dropPart"; id: strin
   );
 }
 
+function DropPackDialog({ id }: { id: string }) {
+  const { packs } = useWork();
+  const p = packs.find((x) => x.id === id);
+  if (!p) return null;
+  const name = `${p.pack} ${p.version}`;
+  return (
+    <Confirm
+      danger
+      count={1}
+      title="Удалить пакет?"
+      action="Удалить"
+      onConfirm={() => {
+        dropPack(id);
+        toast(`${name}: удалено`);
+      }}
+      onClose={close}
+    >
+      <p>
+        «{name}»: система удалит пакет с серверов всех его сред. Команды этого пакета ({p.commands}) нельзя будет
+        выбрать в заданиях. Другие версии останутся.
+      </p>
+    </Confirm>
+  );
+}
+
 const NAME = /^(.+?)-v?(\d+(?:\.\d+)+)\.(?:tar\.gz|tgz|zip)$/i;
 /** «Установить пакет…»: архив и среды, в которых он нужен. */
 function InstallDialog() {
@@ -129,7 +168,10 @@ function InstallDialog() {
       ? latest.map((c) => ({ ...c, version, sha }))
       : [{ command: "run", pack, version, sha, outcomes: ["ok", "failed"], inputs: [] }];
     const next = made.map(({ command, outcomes, inputs }) => ({ command, pack, version, sha, outcomes, inputs }));
-    drafts.setState((d) => ({ installed: [...d.installed, ...next] }));
+    drafts.setState((d) => ({
+      installed: [...d.installed, ...next],
+      places: { ...d.places, [packId({ pack, version })]: PLACES.filter((x) => places.includes(x)) },
+    }));
     close();
     toast(`${pack} ${version} установлен. Команд: ${new Set(next.map(commandId)).size}`);
   };

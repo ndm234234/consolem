@@ -467,3 +467,24 @@
   display: flex;
   gap: 8px;
 }
+.wk-look {
+  margin-block-end: 16px;
+}
+.wk-packs :is(th, td) {
+  font-variant-numeric: tabular-nums;
+}
+.wk-packs th:first-child {
+  width: 24%;
+}
+.wk-packs th:nth-child(2) {
+  width: 72px;
+}
+.wk-packs th:is(:nth-child(4), :nth-child(5)) {
+  width: 80px;
+}
+.wk-packs th:last-child {
+  width: 112px;
+}
+.wk-packs td:last-child {
+  text-align: end;
+}

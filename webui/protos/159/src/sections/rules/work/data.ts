@@ -484,6 +484,32 @@ function scenariosOf(state: DataState): Scenario[] {
   return SCENARIOS;
 }
 
+/** Пакеты, команды которых не использует ни одно задание: прежние версии и наборы состояний */
+function spareOf(state: DataState): Command[] {
+  if (state === "empty") return [];
+  const old = (pack: string, version: string, sha: string) =>
+    PARTS.filter((p) => p.pack === pack).map((p) => ({ ...commandOf(p), version, sha }));
+  const one = (pack: string, version: string): Command => ({
+    command: "run",
+    pack,
+    version,
+    sha: "5d0e6a913c48",
+    outcomes: ["ok", "failed"],
+    inputs: [],
+  });
+  return [
+    ...old("agt-code-tools", "0.0.9", "c07a55e1b2d4"),
+    ...old("agt-tools", "0.3.1", "77f1d0a4c9e2"),
+    ...(state === "long" ? [one("agt-compatibility-check-and-internal-catalog-publication", "12.10.3")] : []),
+    ...(state === "many" ? Array.from({ length: 40 }, (_, i) => one(`agt-extra-${i + 1}`, "1.0.0")) : []),
+  ];
+}
+/** Где установлены учебные пакеты; остальные — только на узле управления */
+const PLACES_OF: Readonly<Record<string, readonly string[]>> = {
+  "agt-code-tools@0.1.0": ["Узел управления", "Постоянный стенд"],
+  "agt-tools@0.3.2": ["Узел управления", VM],
+};
+
 interface Drafts {
   /** Сценарии, которые создали кнопкой «+» */
   created: readonly Scenario[];
@@ -502,13 +528,43 @@ interface Drafts {
   begun: readonly string[];
   /** Команды пакетов, которые установил пользователь */
   installed: readonly Command[];
+  /** Среды этих пакетов */
+  places: Readonly<Record<string, readonly string[]>>;
+  /** Удалённые учебные пакеты */
+  gonePacks: readonly string[];
   /** Открытое окно */
   asking: Asking | null;
 }
-export type Asking = { what: "run" | "dropScenario" | "dropPart"; id: string } | { what: "install" };
+export type Asking = { what: "run" | "dropScenario" | "dropPart" | "dropPack"; id: string } | { what: "install" };
 /** Команда пакета: её запускает задание */
 export type Command = Pick<Part, "command" | "pack" | "version" | "sha" | "outcomes" | "inputs">;
-export const commandId = (c: Command) => `${c.pack}@${c.version}:${c.command}`;
+export const packId = (c: Pick<Command, "pack" | "version">) => `${c.pack}@${c.version}`;
+export const commandId = (c: Command) => `${packId(c)}:${c.command}`;
+const commandOf = ({ command, pack, version, sha, outcomes, inputs }: Command): Command => ({
+  command,
+  pack,
+  version,
+  sha,
+  outcomes,
+  inputs,
+});
+/** Установленный пакет одной версии */
+export interface Pack extends Pick<Command, "pack" | "version" | "sha"> {
+  id: string;
+  places: readonly string[];
+  commands: number;
+  /** Задания, которые запускают его команды; неприменённый выбор — тоже */
+  parts: readonly Part[];
+}
+/** Имена по алфавиту, новая версия выше */
+const byPack = (a: Pack, b: Pack) =>
+  a.pack.localeCompare(b.pack, "ru", { numeric: true }) || b.version.localeCompare(a.version, "ru", { numeric: true });
+/** Система убирает пакет со всех сред вместе с командами */
+export const dropPack = (id: string) =>
+  drafts.setState((d) => ({
+    installed: d.installed.filter((c) => packId(c) !== id),
+    gonePacks: [...d.gonePacks, id],
+  }));
 /** Правки живут до перезагрузки: сервера у прототипа нет */
 export const drafts = createStore<Drafts>(() => ({
   created: [],
@@ -522,6 +578,8 @@ export const drafts = createStore<Drafts>(() => ({
   ended: {},
   begun: [],
   installed: [],
+  places: {},
+  gonePacks: [],
   asking: null,
 }));
 export const ask = (asking: Asking | null) => drafts.setState({ asking });
@@ -538,15 +596,36 @@ export function useWork() {
       const items = scenarios.find((s) => s.id === r.scenario)?.items ?? [];
       return (d.ended[r.id] ?? []).reduce<WorkRun>((x, what) => endRun(x, what, items), begin(r, d.begun, items));
     });
-  // Задание берут и из установленных пакетов: команды готовых заданий — тоже оттуда
+  // Пакет живёт сам по себе: задание удалили или перевели на другую версию — его команды остаются
   const commands = new Map(
-    [...parts.filter((p) => p.command), ...d.installed].map((c): [string, Command] => [commandId(c), c]),
+    [...[...partsOf(state), ...spareOf(state)].filter((c) => !d.gonePacks.includes(packId(c))), ...d.installed].map(
+      (c): [string, Command] => [commandId(c), commandOf(c)],
+    ),
   );
+  const packs = [...Map.groupBy(commands.values(), packId)]
+    .flatMap(([id, [first, ...rest]]): Pack[] => {
+      if (!first) return [];
+      const { pack, version, sha } = first;
+      const at = (p: Part | undefined) => p !== undefined && p.command !== "" && packId(p) === id;
+      return [
+        {
+          id,
+          pack,
+          version,
+          sha,
+          places: d.places[id] ?? PLACES_OF[id] ?? PLACES.slice(0, 1),
+          commands: rest.length + 1,
+          parts: parts.filter((p) => at(p) || at(d.parts[p.id])),
+        },
+      ];
+    })
+    .sort(byPack);
   return {
     scenarios,
     parts,
     runs,
     commands: [...commands.values()],
+    packs,
     /** Их можно запускать: без начатых, которые ещё не создали */
     ready: {
       scenarios: scenarios.filter((s) => !isFresh(s.id, d)),
