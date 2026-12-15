@@ -7,7 +7,7 @@ import { Menu, type MenuEntry } from "../../../ui/Menu";
 import { toast } from "../../../ui/toasts";
 import { openDialog, usePage } from "../view";
 import { createScenario } from "./data";
-import { OTHER, useNouns, useProto } from "./names";
+import { useNouns } from "./names";
 
 /** Создание: правило — своей кнопкой, остальное — в меню второй. */
 export function CreateBar() {
@@ -15,7 +15,6 @@ export function CreateBar() {
   const { can } = useSystem();
   const { open } = usePage();
   const { whole, part } = useNouns();
-  const label = OTHER[useProto((s) => s.other)](whole);
   const items: MenuEntry[] = [
     { id: "run", gap: true, label: "Что выполняется" },
     {
@@ -53,7 +52,7 @@ export function CreateBar() {
         button={
           <Button small title="Создать сценарий, задание, расписание или режим">
             <Icon name="plus" />
-            {label}
+            {`${whole.one} и другое`}
             <ButtonChevron />
           </Button>
         }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { OTHER, PART, proto, useProto, WHOLE, type DataState } from "./names";
+import { PART, proto, useProto, WHOLE, type DataState } from "./names";
 
 // ── Переключатель вариантов: только прототип ──
 const DATA: Record<DataState, string> = {
@@ -37,16 +37,6 @@ export function ProtoBar() {
           {Object.entries(PART).map(([id, n]) => (
             <option key={id} value={id}>
               {n.many}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Кнопка{" "}
-        <select value={s.other} onChange={(e) => proto.setState({ other: e.target.value as typeof s.other })}>
-          {Object.entries(OTHER).map(([id, text]) => (
-            <option key={id} value={id}>
-              {text(WHOLE[s.whole])}
             </option>
           ))}
         </select>
