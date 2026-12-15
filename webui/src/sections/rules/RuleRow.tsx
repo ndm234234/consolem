@@ -46,6 +46,7 @@ export function useRuleMenu(rule: Rule, now: number, broken: boolean): { state: 
   const { open } = usePage();
   const drafted = useView((s) => s.draft?.id === rule.id);
   const mode = modeOf(rule);
+  const { start } = rule;
   const to = (m: RuleMode, label: string): MenuEntry => ({
     id: m,
     label,
@@ -61,12 +62,13 @@ export function useRuleMenu(rule: Rule, now: number, broken: boolean): { state: 
         ...(mode === "off" ? [to("work", t("rules.turnOn"))] : []),
         ...(mode === "watch" ? [to("work", t("rules.toWork"))] : []),
         ...(mode !== "off" ? [to("off", t("rules.turnOff"))] : []),
-        ...(mode !== "watch" ? [to("watch", t("rules.toWatch"))] : []),
+        // «Только журнал» сценарию не помогает: его запуски просто ждут
+        ...(mode !== "watch" && start !== "work" ? [to("watch", t("rules.toWatch"))] : []),
       ]
     : [];
-  const { start } = rule;
   const more: MenuEntry[] = [
-    ...(can("updateRules")
+    // Приглушают уведомления; работу сценария приглушение не останавливает
+    ...(can("updateRules") && (start !== "work" || isMuted(rule, now))
       ? [
           isMuted(rule, now)
             ? { id: "unmute", label: t("rules.unmute"), onPick: () => void unmute([rule.id]) }

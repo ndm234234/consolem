@@ -69,3 +69,12 @@ test("строки плана как в старой: имя и поля под�
   const order = plan(d, u).map((r) => r.path.join("/"));
   expect(order).toEqual(["properties/enabled", "properties/keys/b", "properties/keys/c", "name", "properties/port"]);
 });
+
+test("поле-объект: ключ убрали — null, иначе сервер оставил бы его", () => {
+  const path = ["properties", "schema"];
+  const was = { a: { type: "string" }, b: { type: "string" } };
+  const now = { a: { type: "string" } };
+  expect(toPatch([{ path, from: was, to: now }])).toEqual({
+    properties: { schema: { a: { type: "string" }, b: null } },
+  });
+});

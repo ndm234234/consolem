@@ -26,12 +26,29 @@ interface RowProps {
   level?: number;
   pending?: boolean;
   open?: boolean;
+  /** У раскрытой строки есть своя страница: выбранной бывает и она */
+  ownPage?: boolean;
+  /** Среди правил: место под их галочку */
+  inRules?: boolean;
   onToggle?: () => void;
 }
-function Row({ page, icon, label, title, count, tag, level = 0, pending, open, onToggle }: RowProps) {
+export function Row({
+  page,
+  icon,
+  label,
+  title,
+  count,
+  tag,
+  level = 0,
+  pending,
+  open,
+  ownPage = false,
+  inRules = false,
+  onToggle,
+}: RowProps) {
   const at = usePage();
   // Раскрытая строка «Расписания» ведёт на первое расписание: выбрано оно, а не строка
-  const current = !open && pageOption(at.page) === pageOption(page);
+  const current = (ownPage || !open) && pageOption(at.page) === pageOption(page);
   return (
     <div
       className={["n", current && "on", pending && "pending"].filter(Boolean).join(" ")}
@@ -57,6 +74,7 @@ function Row({ page, icon, label, title, count, tag, level = 0, pending, open, o
       >
         {onToggle && <Chevron open={open ?? false} />}
       </span>
+      {inRules && <span className="n-chk rl-chk" />}
       <span className="ici">{icon}</span>
       <span className="nm">{label}</span>
       {tag !== undefined && <span className="sch-tn">{tag}</span>}
@@ -74,7 +92,7 @@ function Row({ page, icon, label, title, count, tag, level = 0, pending, open, o
 export function useSpecial(q: string) {
   const t = useT();
   const { can } = useSystem();
-  const { schedules } = useLists();
+  const { schedules, loading } = useLists();
   const fresh = useView((s) => s.newSchedule);
   const { page } = usePage();
   const inside = page.type === "schedule" || page.type === "days" || page.type === "newSchedule";
@@ -86,7 +104,8 @@ export function useSpecial(q: string) {
   const days = can("listDayGroups") && (self || matches(q, t("rules.days")));
   // По запросу ветка раскрыта
   const open = q !== "" || (shown ?? inside);
-  const branch = can("listSchedules") && (self || days || list.length > 0 || added !== null);
+  // До чтения списка строка открыла бы «Новое расписание», а не первое
+  const branch = can("listSchedules") && !loading && (self || days || list.length > 0 || added !== null);
   const found = {
     overview: matches(q, t("rules.overview")),
     modes: can("getModes") && matches(q, t("rules.modes")),

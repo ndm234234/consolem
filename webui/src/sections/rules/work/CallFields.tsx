@@ -4,8 +4,9 @@ import { useT } from "../../../core/i18n/I18n";
 import { Field } from "../../../form/Field";
 import { typeOf, type FieldSchema } from "../../../form/schema";
 import { useFieldText } from "../../../form/useFieldText";
+import { minutes } from "../../../form/work/launch";
+import { MinutesField } from "../../../form/work/MinutesField";
 import { without } from "../model";
-import { minutes, WAIT_MAX_SEC } from "./flow";
 import { lackOf, staleOf, wrongOf, type Task } from "./tasks";
 
 interface Props {
@@ -63,9 +64,15 @@ export function CallFields({ step, task, onChange }: Props) {
                 />
               ),
             )}
-            <Wait
+            <MinutesField
+              label={t("rules.work.wait")}
               value={step.timeoutSec ?? null}
-              own={task.timeoutSec}
+              // Пусто — срок самого задания
+              placeholder={
+                task.timeoutSec === null
+                  ? t("work.limitNone")
+                  : t("rules.work.waitOwn", { n: minutes(task.timeoutSec) })
+              }
               onChange={(timeoutSec) => {
                 const { timeoutSec: was, ...rest } = step;
                 if (timeoutSec !== null) change({ ...rest, timeoutSec });
@@ -76,35 +83,6 @@ export function CallFields({ step, task, onChange }: Props) {
         </div>
       )}
     </>
-  );
-}
-
-/** Сколько ждать исхода: человек вводит минуты, сервер хранит секунды. Пусто — срок самого задания. */
-function Wait(props: { value: number | null; own: number | null; onChange: (sec: number | null) => void }) {
-  const { value, own, onChange } = props;
-  const t = useT();
-  const id = useId();
-  // Пока набирают, в поле то, что набрали: «1.» и «0» — ещё не число минут
-  const [typed, setTyped] = useState<string | null>(null);
-  return (
-    <div>
-      <label htmlFor={id}>{t("rules.work.wait")}</label>
-      <input
-        id={id}
-        type="number"
-        min={1}
-        max={WAIT_MAX_SEC / 60}
-        step="any"
-        value={typed ?? (value === null ? "" : minutes(value))}
-        placeholder={own === null ? t("rules.work.waitNone") : t("rules.work.waitOwn", { n: minutes(own) })}
-        onBlur={() => setTyped(null)}
-        onChange={(e) => {
-          setTyped(e.target.value);
-          const sec = Math.round(Number(e.target.value) * 60);
-          onChange(sec > 0 ? Math.min(WAIT_MAX_SEC, sec) : null);
-        }}
-      />
-    </div>
   );
 }
 

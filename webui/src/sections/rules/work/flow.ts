@@ -13,10 +13,6 @@ export type Outcome = keyof RuleRunWorkOn;
 /** Исходы задания в том порядке, в котором их показывают */
 export const OUTCOMES = ["ok", "rejected", "stagnation", "failed"] as const satisfies readonly Outcome[];
 export const ROUNDS_MAX = 32;
-/** 30 суток: дольше система исхода не ждёт */
-export const WAIT_MAX_SEC = 2_592_000;
-/** Человек видит минуты, сервер хранит секунды */
-export const minutes = (sec: number) => Math.round((sec / 60) * 100) / 100;
 
 export const isTask = (s: RuleStep): s is RuleRunWork => isControl(s) && s.control === "runWork";
 export const isLoop = (s: RuleStep): s is RuleLoop => isControl(s) && s.control === "loop";

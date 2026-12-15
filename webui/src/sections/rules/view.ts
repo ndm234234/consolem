@@ -3,6 +3,7 @@ import { createStore } from "zustand/vanilla";
 import { keep } from "../../core/kept";
 import { readStored, writeStored } from "../../core/stored";
 import { leaveGuards } from "../../core/draft/leave";
+import { drafts, dropEdits } from "../../core/draft/drafts";
 import type { Rule, RuleContent, RuleFire, ScheduleWrite } from "../../core/api/gen/contract.schemas";
 import { nav, useNav } from "../../core/nav/nav";
 import type { RuleSeed } from "../../core/nav/newRule";
@@ -38,7 +39,12 @@ interface View {
   /** Раскрытые запуски */
   openFires: ReadonlySet<string>;
   /** Правило с неприменённой правкой; новое — целиком: на сервере его ещё нет */
-  draft: { id: string | null; option: string; rule?: Rule } | null;
+  draft: {
+    id: string | null;
+    option: string;
+    rule?: Rule;
+    /** Объект сценария: его правки — часть этой */ unit?: string;
+  } | null;
   /** Сама правка: ждёт и тогда, когда со страницы правила ушли */
   kept: Kept | null;
   /** Что не применено: для вопроса */
@@ -110,7 +116,16 @@ view.subscribe(({ newRule }, was) => {
   if (newRule !== was.newRule) writeStored(NEW_RULE, Object.keys(newRule).length ? newRule : null);
 });
 leaveGuards.add(() => view.getState().draft !== null);
-export const dropDraft = () => view.setState({ draft: null, kept: null, ownSchedules: [] });
+// Правили только объект сценария, а его правку применили или сбросили в другом месте: черновика больше нет
+drafts.subscribe(({ drafts: left }) => {
+  const { draft, kept } = view.getState();
+  if (draft?.unit !== undefined && !kept && !(draft.unit in left)) view.setState({ draft: null });
+});
+export function dropDraft() {
+  const unit = view.getState().draft?.unit;
+  if (unit !== undefined) dropEdits(unit);
+  view.setState({ draft: null, kept: null, ownSchedules: [] });
+}
 /** Действие бросит черновик правила: сначала спросить. */
 export function askDraft(run: () => void) {
   if (!view.getState().draft) {

@@ -7,7 +7,7 @@ const SCENARIO = "70000002-0000-4000-8000-000000000000";
 const OPEN = `#opt=${encodeURIComponent(`rule|${SCENARIO}`)}`;
 
 const flow = (page: Page) => page.getByRole("region", { name: "Ход сценария" });
-const scheme = (page: Page) => page.getByRole("region", { name: "Ход правила" });
+const scheme = (page: Page) => page.getByRole("region", { name: "Ход сценария" });
 const item = (page: Page, n: string) => page.getByRole("group", { name: `Пункт ${n}`, exact: true });
 const what = (page: Page, n: string) => page.getByRole("combobox", { name: `Что делает пункт ${n}`, exact: true });
 const outcome = (page: Page, n: string, name: string) =>
@@ -190,7 +190,7 @@ test("фокус остаётся на пункте, открытые исход
 
 test("выключенный сценарий с незаконченной веткой тоже не применяют", async ({ page, openApp }) => {
   await open(page, openApp);
-  await page.getByRole("radio", { name: "Выключено" }).click();
+  await page.getByRole("switch", { name: "Включён" }).click();
   await item(page, "1").getByRole("button", { name: "Настроить исходы" }).click();
   await outcome(page, "1", "сбой").selectOption({ label: "Выполнить задания или действия" });
   await page.getByRole("button", { name: /^Показать план/ }).click();

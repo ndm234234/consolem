@@ -126,11 +126,11 @@ test("вопрос оператору: запустить, ответить в �
   await expect(page.getByRole("button", { name: "Вопросы операторам", exact: true })).toBeVisible();
 });
 
-test("между камерами: сценарий с поиском камер", async ({ page, openApp }) => {
+test("между камерами: правило с поиском камер", async ({ page, openApp }) => {
   await openApp();
   await openRules(page);
   await page.getByRole("treeitem", { name: "Между камерами" }).click();
-  await page.getByRole("button", { name: "Сценарий", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "Правило", exact: true }).click();
   await page.getByLabel("Имя", { exact: true }).fill("Проба");
   for (const side of ["Камера события", "Камера действия"]) {
     await page.getByLabel(side).fill("главный");

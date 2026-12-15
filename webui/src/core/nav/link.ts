@@ -25,7 +25,7 @@ export interface Place {
 const SLICE_OF_APP: Record<string, string> = { dev: "cam", srvs: "srv" };
 const SLICE_OF_VIEW: Record<string, string> = { sys: "srv" };
 
-/** Прямая ссылка: #node=…&tab=…&slice=…&group=…, #opt=…, #log, #log=ev:…, #learn=…, #rule=…&view=scheme&tab=runs */
+/** Прямая ссылка: #node=…&tab=…&slice=…&group=…, #opt=…, #log, #log=ev:…, #learn=…, #rule=…&view=scheme&tab=runs, #task=… */
 export function parseLink(hash: string): Place | null {
   const log = /^#log(?:=ev:([0-9a-f-]{36}))?$/i.exec(hash);
   if (log) return { app: "log", ...(log[1] && { event: log[1] }) };
@@ -46,6 +46,11 @@ export function parseLink(hash: string): Place | null {
       ...(look && { look: look === "scheme" ? "scheme" : "list" }),
     };
   }
+  const task = p.get("task");
+  if (task) return { app: "rules", option: `task|${task}` };
+  // Сценарий — по своему объекту: есть ли у него ход, решает раздел
+  const scenario = p.get("scenario");
+  if (scenario) return { app: "rules", option: `scenario|${scenario}` };
   const node = p.get("node");
   if (!node) return null;
   const view = p.get("view");

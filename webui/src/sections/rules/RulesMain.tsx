@@ -1,5 +1,6 @@
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { BetweenPage } from "./BetweenPage";
 import { RuleDialogs } from "./dialogs/RuleDialogs";
 import { contentOf } from "./model";
@@ -12,6 +13,14 @@ import { DaysPage } from "./schedule/DaysPage";
 import { SchedulePage } from "./schedule/SchedulePage";
 import { pageOption, type Page } from "../../core/nav/rulesPage";
 import { usePage, useView } from "./view";
+import { useScenarios, useTaskUnits } from "./work/objects";
+import { ScenarioPage } from "./work/ScenarioPage";
+import { TaskPage } from "./work/TaskPage";
+import { TasksPage } from "./work/TasksPage";
+import { useQuery } from "@tanstack/react-query";
+import { unitQuery } from "../../core/units/queries";
+import type { Unit } from "../../core/api/gen/contract.schemas";
+import type { ReactNode } from "react";
 
 /** Содержимое раздела «Автоматизация». */
 export function RulesMain() {
@@ -66,7 +75,43 @@ function PageBody({ page }: { page: Page }) {
       const schedule = schedules.find((s) => s.id === page.id);
       return schedule ? <SchedulePage schedule={schedule} /> : gone;
     }
+    case "tasks":
+      return <TasksPage />;
+    case "task":
+      return <TaskObject id={page.id} gone={gone} />;
+    case "scenario":
+      return <ScenarioObject id={page.id} gone={gone} />;
     case "newSchedule":
       return <SchedulePage schedule={null} />;
   }
+}
+
+interface ObjectProps {
+  id: string;
+  gone: ReactNode;
+}
+/** Объект страницы: из перечня, пока не прочитан сам. undefined — ещё читается, null — его нет. */
+function useObject(id: string, units: readonly Unit[] | null): Unit | null | undefined {
+  const listed = units?.find((u) => u.uid === id);
+  // Список перечитывается позже объекта: поле на миг показало бы прежнее
+  // Перечня объектов система не даёт — верен сам объект
+  const alone = !useSystem().can("listUnits");
+  const { data: own, isError } = useQuery({ ...unitQuery(id), enabled: alone || listed !== undefined });
+  if (alone) return own ?? (isError ? null : undefined);
+  return units === null ? undefined : listed ? (own ?? listed) : null;
+}
+const Reading = () => <div className="sc" aria-busy="true" />;
+function TaskObject({ id, gone }: ObjectProps) {
+  const unit = useObject(id, useTaskUnits().units);
+  return unit ? <TaskPage unit={unit} /> : unit === null ? gone : <Reading />;
+}
+function ScenarioObject({ id, gone }: ObjectProps) {
+  const { units, of, flow } = useScenarios();
+  const draft = useView((s) => s.draft);
+  const unit = useObject(id, units);
+  if (!unit) return unit === null ? gone : <Reading />;
+  const rule = flow(unit);
+  // Черновик другого правила страница этого затёрла бы: ход — по ссылке, она о черновике спросит
+  const busy = !!draft && draft.option !== pageOption({ type: "rule", id: rule?.id ?? "" });
+  return rule && !busy && of(rule.id)?.uid === id ? <RulePage rule={rule} /> : <ScenarioPage unit={unit} />;
 }

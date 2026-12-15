@@ -33,6 +33,9 @@ const RULES: Readonly<Record<string, MessageKey>> = {
   schedule: "rules.schedules",
   newSchedule: "rules.schedules",
   new: "rules.new",
+  tasks: "rules.work.tasks",
+  task: "rules.work.tasks",
+  scenario: "rules.group.work",
 };
 
 /** Имя открытого места — в историю: «Оборудование › Входные группы». */

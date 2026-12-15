@@ -70,7 +70,7 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
       if (isBusy(own.map((d) => d.base.uid))) return { plan: NO_PLAN, refused: "note.busy" as const };
       const notes = new Set<MessageKey>();
       for (const draft of own) {
-        const card = cardFor(system, draft.base, CARDS);
+        const card = planCardFor(system, draft.base, CARDS);
         const why = await card?.planBlock?.(draft, system, client);
         if (why) return { plan: NO_PLAN, refused: why };
         const more = await card?.planSteps?.(draft, system, client, t);

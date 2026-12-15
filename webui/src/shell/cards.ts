@@ -6,6 +6,7 @@ import { trackerCard } from "../cards/tracker";
 import { acsCards } from "../cards/vms.acs";
 import { domainCard } from "../cards/core.domain";
 import { folderCard } from "../cards/core.folder";
+import { workCards } from "../cards/core.work";
 import { archiveCard } from "../cards/vms.archive";
 import { cameraCard } from "../cards/vms.camera";
 import { streamCard } from "../cards/vms.camera/streams/plan";
@@ -41,5 +42,6 @@ export const CARDS: readonly ProfileCard[] = [
   volumeCard,
   edgeCard,
   trackerCard,
+  ...workCards,
 ];
 setMenuCards(CARDS);

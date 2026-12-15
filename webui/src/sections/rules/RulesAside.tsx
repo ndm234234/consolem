@@ -9,24 +9,35 @@ import { PlaceMenu } from "../../ui/ContextMenu";
 import { Icon } from "../../ui/Icon";
 import { matches } from "../../ui/pages";
 import { pageOption } from "../../core/nav/rulesPage";
+import { Marked } from "../../ui/Marked";
 import { FILTERS, passes } from "./model";
 import { useLists } from "./queries";
 import { NewRuleRow, RuleRow } from "./RuleRow";
-import { SpecialRows, useSpecial } from "./SpecialRows";
+import { Row, SpecialRows, useSpecial } from "./SpecialRows";
 import { useIssues } from "./ruleIssue";
 import { useAudit } from "./useAudit";
 import { fired, useFires } from "./useFires";
 import { useNow } from "../../core/now";
 import { clearMarks, openDialog, usePage, useView, view } from "./view";
 import { useRuleWords } from "./words";
+import { Group } from "./work/Group";
+import { useScenarios } from "./work/objects";
+import { TaskRows, useFoundTasks } from "./work/TaskRows";
 
 const STARTS = ["event", "schedule", "manual", "work"] as const;
+const ICONS = { event: "zap", schedule: "calendar-days", manual: "play", work: "list-tree" } as const;
 
 /** Список слева: обзор, режимы, расписания и правила. */
 export function RulesAside() {
   const t = useT();
   const { can } = useSystem();
-  const { rules } = useLists();
+  const lists = useLists();
+  const scenarios = useScenarios();
+  // У сценария имя одно: его объекта
+  const rules = lists.rules.map((r) => {
+    const own = scenarios.of(r.id);
+    return own ? { ...r, name: own.name } : r;
+  });
   const filter = useView((s) => s.filter);
   const q = useTreeFilter((s) => s.q);
   const draft = useView((s) => s.draft?.rule);
@@ -46,8 +57,18 @@ export function RulesAside() {
   const shown = rules.filter(
     (r) => (r.id === opened || passes(r, filter, fired(fires, r.id), now, bad(r))) && found(r),
   );
+  // Сценарии без хода: состояния у них нет, поэтому отбор по состоянию их не показывает
+  const alone = scenarios.alone.filter(
+    (u) => (page.type === "scenario" && page.id === u.uid) || (filter === "all" && matches(q, u.name)),
+  );
   const special = useSpecial(q);
-  const places = [...special.places, ...shown.map(({ id }) => pageOption({ type: "rule", id }))];
+  const tasks = useFoundTasks(q);
+  const places = [
+    ...special.places,
+    ...tasks.places,
+    ...shown.map(({ id }) => pageOption({ type: "rule", id })),
+    ...alone.map(({ uid }) => pageOption({ type: "scenario", id: uid })),
+  ];
   useFoundHere(places.length + (fresh ? 1 : 0), places);
   const create = [
     ...(can("createRule")
@@ -61,22 +82,27 @@ export function RulesAside() {
         <Head rules={all} now={now} fires={fires} issues={issues} />
         <div className="tree" id="tree" role="tree" aria-label={t("rail.automation")}>
           <SpecialRows found={special} q={q} />
+          <TaskRows found={tasks} q={q} />
           {STARTS.map((start) => {
             const list = shown.filter((r) => r.start === start);
             const added = fresh?.start === start ? fresh : undefined;
-            if (!list.length && !added) return null;
+            const bare = start === "work" ? alone : [];
+            if (!list.length && !added && !bare.length) return null;
             return (
-              <div key={start} role="group" aria-label={t(`rules.group.${start}`)}>
-                <div className="n rl-grp">
-                  <span className="tw" />
-                  <span className="nm">{t(`rules.group.${start}`)}</span>
-                  <span className="n-meta">
-                    <span className="n-cnt">{list.length + (added ? 1 : 0)}</span>
-                    <span className="n-tail" />
-                    <span className="n-fav" />
-                    <span className="n-menu" />
-                  </span>
-                </div>
+              <Group
+                key={start}
+                id={start}
+                name={t(`rules.group.${start}`)}
+                icon={ICONS[start]}
+                count={list.length + bare.length + (added ? 1 : 0)}
+                forced={q !== ""}
+                inside={
+                  page.type === "new"
+                    ? added !== undefined
+                    : list.some((r) => r.id === opened) ||
+                      bare.some((u) => page.type === "scenario" && u.uid === page.id)
+                }
+              >
                 {list.map((r) => (
                   <RuleRow
                     key={r.id}
@@ -88,11 +114,22 @@ export function RulesAside() {
                     q={q}
                   />
                 ))}
+                {bare.map((u) => (
+                  <Row
+                    key={u.uid}
+                    page={{ type: "scenario", id: u.uid }}
+                    icon={<Icon name="circle-pause" size={18} />}
+                    inRules
+                    label={<Marked text={u.name} q={q} />}
+                    title={[u.name, t("work.noFlowShort")].join("\n")}
+                    tag={t("work.noFlowShort")}
+                  />
+                ))}
                 {added && <NewRuleRow rule={added} issues={issues.get(added.id) ?? []} />}
-              </div>
+              </Group>
             );
           })}
-          {!shown.length && !fresh && (
+          {!shown.length && !fresh && !alone.length && !(q && tasks.row) && (
             <div className="sub rl-none">{t(rules.length ? "common.nothing" : "rules.empty")}</div>
           )}
         </div>

@@ -9,6 +9,7 @@ import { asFields } from "../../form/schema";
 import type { EditProps } from "./editor/ConfigTab";
 import { Card } from "./parts";
 import { useRoles } from "./queries";
+import { isScenario } from "./model";
 import { Runners } from "./Runners";
 import { useStamps } from "./stamps";
 
@@ -128,7 +129,8 @@ export function PassportTab({ content: c, rule, error, onChange }: EditProps) {
           </>
         )}
       </div>
-      {rule && <Runners ruleId={rule.id} />}
+      {/* Сценарий запускает задача: права на ручной запуск правила на него не действуют */}
+      {rule && !isScenario(rule) && <Runners ruleId={rule.id} />}
       <p className="sub">{t("rules.pass.roleHint")}</p>
     </Card>
   );

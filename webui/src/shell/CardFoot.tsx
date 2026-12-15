@@ -10,6 +10,8 @@ import { planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
 import { useNav } from "../core/nav/nav";
 import { unitQuery } from "../core/units/queries";
+import { pagePlace } from "../core/nav/rulesPage";
+import type { Unit } from "../core/api/gen/contract.schemas";
 import { nodePlace } from "../core/nav/usualTab";
 import { busyOf, isDone, useQueue } from "../core/ops/queue";
 import { usePageInvalid } from "../subsystem/openPage";
@@ -106,19 +108,24 @@ export function CardFoot({ uid }: { uid: string }) {
 }
 
 /** Другие объекты с правками — ссылками. */
-function Others({ list, n, onAll }: { list: readonly { uid: string; name: string }[]; n: number; onAll: () => void }) {
+function Others({ list, n, onAll }: { list: readonly Unit[]; n: number; onAll: () => void }) {
+  const system = useSystem();
   const t = useT();
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
+  const placeOf = (unit: Unit) => {
+    const own = place.app === "rules" && planCardFor(system, unit, CARDS)?.rulesPage;
+    return own ? pagePlace({ type: own, id: unit.uid }) : nodePlace(place, unit.uid);
+  };
   return (
     <>
       <span className="sub bk-foot-text">
         {t("card.unappliedOther", { n })} —{" "}
-        {list.slice(0, NAMES).map(({ uid, name }, i) => (
-          <span key={uid}>
+        {list.slice(0, NAMES).map((base, i) => (
+          <span key={base.uid}>
             {i > 0 && ", "}
-            <button type="button" className="lk" onClick={() => go(nodePlace(place, uid))}>
-              «{name}»
+            <button type="button" className="lk" onClick={() => go(placeOf(base))}>
+              «{base.name}»
             </button>
           </span>
         ))}

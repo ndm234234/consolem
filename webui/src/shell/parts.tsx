@@ -1,4 +1,5 @@
 import { RulePartsContext, type RuleParts } from "../form/detectors/wizard/ruleParts";
+import { setObjectFoot } from "../core/objectFoot";
 import { setScheduleParts } from "../core/scheduleParts";
 import { planSize, useAdd } from "../form/add/store";
 import { useWizard } from "../form/detectors/wizard/draft";
@@ -65,3 +66,4 @@ setScheduleParts({
   Never: lazyPart(async () => (await schedule()).NeverActive),
   New: lazyPart(async () => (await schedule()).NewSchedule),
 });
+setObjectFoot(lazyPart(async () => (await import("./CardFoot")).CardFoot));

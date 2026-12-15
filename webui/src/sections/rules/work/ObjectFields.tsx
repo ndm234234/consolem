@@ -1,0 +1,69 @@
+import type { Unit } from "../../../core/api/gen/contract.schemas";
+import { useDrafts } from "../../../core/draft/drafts";
+import { useText } from "../../../core/i18n/useText";
+import { useSystem } from "../../../core/kinds/SystemProvider";
+import { useObjectFoot } from "../../../core/objectFoot";
+import { BaseName } from "../../../form/BaseName";
+import { NameField } from "../../../form/NameField";
+import { entries, tabsOf, type Entry, type FieldSchema } from "../../../form/schema";
+import { SchemaFields } from "../../../form/SchemaFields";
+import type { Section } from "../../../ui/Sections";
+
+/** Править объект нельзя: система этого не умеет. */
+export function useObjectLocked(unit: Unit): boolean {
+  const { kinds, can } = useSystem();
+  return !kinds.has(unit.kind) || !can("patchUnit");
+}
+
+interface Props {
+  unit: Unit;
+  schema: FieldSchema;
+  fields: Entry[];
+}
+/** Имя объекта и поля без группы — сетку вокруг даёт карточка. */
+export function MainFields({ unit, schema, fields }: Props) {
+  const locked = useObjectLocked(unit);
+  const kind = useSystem().kinds.get(unit.kind);
+  const canRename = !locked && kind?.capabilities?.includes("rename") === true;
+  return (
+    <>
+      {canRename ? <NameField unit={unit} /> : <BaseName unit={unit} />}
+      <SchemaFields unit={unit} schema={schema} fields={fields} locked={locked} />
+    </>
+  );
+}
+function GroupBody({ unit, schema, fields }: Props) {
+  return (
+    <div className="g g-form">
+      <SchemaFields unit={unit} schema={schema} fields={fields} locked={useObjectLocked(unit)} />
+    </div>
+  );
+}
+
+/** Поля объекта по схеме вида: без группы — в главную секцию, каждая группа — своей. own — их карточка рисует сама. */
+export function useObjectSections(unit: Unit, schema: FieldSchema, own: readonly string[]) {
+  const text = useText();
+  const main: Entry[] = [];
+  const groups: Section[] = [];
+  for (const tab of tabsOf(entries(schema)))
+    for (const { label, fields } of tab.groups) {
+      const left = fields.filter(([name]) => !own.includes(name));
+      const title = text(label ?? undefined) || text(tab.label ?? undefined);
+      if (!title) main.push(...left);
+      else if (left.length)
+        groups.push({
+          id: `${tab.id}:${label?.key ?? title}`,
+          title,
+          body: <GroupBody unit={unit} schema={schema} fields={left} />,
+        });
+    }
+  return { main, groups };
+}
+
+/** Под карточкой объекта — тот же план, что в «Оборудовании». */
+export function ObjectFoot({ uid }: { uid: string }) {
+  const { Foot } = useObjectFoot();
+  // Пока правок нет, подвала нет: и файл его не нужен
+  const any = useDrafts((s) => Object.keys(s.drafts).length > 0);
+  return any && Foot && <Foot uid={uid} />;
+}

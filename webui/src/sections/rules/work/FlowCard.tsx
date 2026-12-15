@@ -8,19 +8,27 @@ import { useTasks } from "./tasks";
 import "./flow.css";
 
 interface Props extends StepContext {
-  error: string | undefined;
   onChange: (content: RuleContent) => void;
 }
+/** Ход сценария карточкой: у правила, к которому не привязан объект сценария. */
+export function FlowCard({ error, ...props }: Props & { error: string | undefined }) {
+  const t = useT();
+  return (
+    <Card title={t("rules.work")} error={error}>
+      <FlowBody {...props} />
+    </Card>
+  );
+}
 /** Ход сценария списком. Схема — общая с обычным правилом: scheme/. */
-export function FlowCard({ error, onChange, ...ctx }: Props) {
+export function FlowBody({ onChange, ...ctx }: Props) {
   const t = useT();
   const { content } = ctx;
   const { steps } = content;
   return (
-    <Card title={t("rules.work")} error={error}>
+    <>
       <FlowList {...ctx} steps={steps} tasks={useTasks()} onChange={(next) => onChange({ ...content, steps: next })} />
       {!steps.some(isLoop) && <p className="sub">{t("rules.work.loopHint")}</p>}
       <p className="sub">{t("rules.work.hint")}</p>
-    </Card>
+    </>
   );
 }

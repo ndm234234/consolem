@@ -5,6 +5,7 @@ import type { Rule, RuleContent, RuleVersion, RuleWrite } from "../../core/api/g
 import { ifMatch } from "../../core/api/request";
 import { usePending } from "../../core/deletion/deletion";
 import { useT } from "../../core/i18n/I18n";
+import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { pageOption } from "../../core/nav/rulesPage";
@@ -21,6 +22,7 @@ import { FiresTab } from "./FiresTab";
 import { HistoryTab } from "./HistoryTab";
 import { differs } from "./changes";
 import { contentOf, isScenario } from "./model";
+import { editUnit } from "../../core/draft/drafts";
 import { PageHead } from "./parts";
 import { PassportTab } from "./PassportTab";
 import { firesQuery, useAct, versionsQuery } from "./queries";
@@ -34,6 +36,8 @@ import { useSave } from "./editor/useSave";
 import { askDraft, dropDraft, usePage, useView, view } from "./view";
 import { useMayRun } from "./runRight";
 import { useRuleWords } from "./words";
+import { useObjectEdits, useScenarios } from "./work/objects";
+import { ScenarioConfig } from "./work/ScenarioConfig";
 
 const TABS = ["cfg", "runs", "pass", "hist"] as const;
 
@@ -49,15 +53,30 @@ export function RulePage({ rule }: { rule: Rule }) {
   const [plan, setPlan] = useState(false);
   const [dialog, setDialog] = useState<"test" | "run" | null>(null);
   const act = useAct();
+  const problemText = useProblemText();
   const { save, error, clearError } = useSave();
   // Правка ложится на свежее правило: чужие поля не теряются, а версия для сервера верна
   const was = contentOf(rule);
-  const content = draft?.base ? rebase(contentOf(draft.base), draft.content, was) : was;
-  const dirty = differs(was, content);
+  const edited = draft?.base ? rebase(contentOf(draft.base), draft.content, was) : was;
+  // Сценарий — ещё и объект: имя у них одно, правят и применяют их вместе
+  const scenarios = useScenarios();
+  const object = useObjectEdits(scenarios.of(rule.id));
+  const { unit } = object;
+  // Нет права на правило — имя меняют только у объекта
+  const content = object.renamed && can("putRule") ? { ...edited, name: object.name } : edited;
+  const name = unit ? object.name : content.name;
+  const flowDirty = differs(was, content);
+  const dirty = flowDirty || object.rows.length > 0;
+  const unitId = unit?.uid;
+  // Объект ещё не прочитан: есть ли у него правки, неизвестно, и бросать их нельзя
+  const reading = isScenario(rule) && scenarios.units === null;
   useEffect(() => {
-    if (dirty) view.setState({ draft: { id: rule.id, option } });
-    else if (view.getState().draft?.option === option) dropDraft();
-  }, [dirty, rule.id, option]);
+    const { draft: last } = view.getState();
+    const mine = last?.option === option;
+    const ref = unitId ?? (reading && mine ? last.unit : undefined);
+    if (dirty) view.setState({ draft: { id: rule.id, option, ...(ref !== undefined && { unit: ref }) } });
+    else if (mine && !reading) dropDraft();
+  }, [dirty, reading, rule.id, option, unitId]);
   const words = useRuleWords([content, was]);
   // Прямая ссылка называет вид: #rule=…&view=scheme
   const place = useNav((s) => s.place);
@@ -70,7 +89,8 @@ export function RulePage({ rule }: { rule: Rule }) {
 
   const edit = (next: RuleContent) => {
     clearError();
-    view.setState({ kept: { ...draft, option, base: rule, content: next } });
+    // Новое имя пишет план, а не правка хода: сбросили имя — прежнее и у правила
+    view.setState({ kept: { ...draft, option, base: rule, content: unit ? { ...next, name: edited.name } : next } });
   };
   const reset = () => {
     clearError();
@@ -83,27 +103,63 @@ export function RulePage({ rule }: { rule: Rule }) {
       return;
     }
     clearError();
-    view.setState({ kept: { option, base: rule, content: back, restored: v.number } });
+    const renames = unit && object.canRename;
+    if (renames) editUnit(unit, ["name"], back.name);
+    // Имя сценария — имя объекта: не меняется у него — остаётся и у правила
+    const name = unit && !renames ? edited.name : back.name;
+    view.setState({ kept: { option, base: rule, content: { ...back, name }, restored: v.number } });
     openTab({ type: "rule", id: rule.id }, "cfg");
     setPlan(true);
   };
-  const undo = async (saved: Rule, to: RuleContent) => {
-    const historyNote = await undoNote(rule.id);
-    const res = await act(["rules"], () => putRule(rule.id, { ...to, historyNote }, ifMatch(saved.version)));
-    if (res) toast(t("rules.undone"));
+  const undo = async (saved: Rule | null, to: RuleContent, undoObject: () => Promise<unknown>) => {
+    const res = await act(["rules"], async () => {
+      if (saved) {
+        const historyNote = await undoNote(rule.id);
+        await putRule(rule.id, { ...to, historyNote }, ifMatch(saved.version));
+      }
+      try {
+        await undoObject();
+        return true;
+      } catch (e) {
+        if (!saved) throw e;
+        toast(t("work.undoneHalf", { name, why: problemText(e) }));
+        return false;
+      }
+    });
+    if (res?.value) toast(t("rules.undone"));
   };
   const submit = async () => {
     const version = versions.data?.find((v) => v.number === draft?.restored);
-    const edited = version && !same(contentOf(version.rule), content);
+    const changed = version && !same(contentOf(version.rule), content);
     const body: RuleWrite = {
       ...content,
-      ...(version && { historyNote: { code: "restore", params: { number: version.number, edited: !!edited } } }),
+      ...(version && { historyNote: { code: "restore", params: { number: version.number, edited: !!changed } } }),
     };
-    const saved = await save(() => putRule(rule.id, body, ifMatch(rule.version)));
+    // Отказ по полю объекта — до записи хода: иначе сохранилась бы половина плана
+    const ready = await object.check();
+    const saved = ready && flowDirty ? await save(() => putRule(rule.id, body, ifMatch(rule.version))) : null;
+    if (!ready || (flowDirty && !saved)) {
+      setPlan(false);
+      return;
+    }
+    // Ход записан: если объект не запишется, в черновике останется только он
+    view.setState({ kept: null });
+    const done = await object.save(ready);
     setPlan(false);
-    if (!saved) return;
+    if ("why" in done) {
+      if (!saved) toast(done.why);
+      else
+        toast(t("work.savedHalf", { name, why: done.why }), {
+          label: t("common.undo"),
+          run: () => void undo(saved, was, () => Promise.resolve()),
+        });
+      return;
+    }
     dropDraft();
-    toast(t("rules.applied", { name: saved.name }), { label: t("common.undo"), run: () => void undo(saved, was) });
+    toast(t(isScenario(rule) ? "work.applied" : "rules.applied", { name }), {
+      label: t("common.undo"),
+      run: () => void undo(saved, was, done.undo),
+    });
   };
 
   const editable = can("putRule") && !pending;
@@ -130,9 +186,10 @@ export function RulePage({ rule }: { rule: Rule }) {
   return (
     <>
       <PageHead
+        {...(isScenario(rule) && { under: t("rules.group.work") })}
         title={
-          <span className="rl-h1" title={content.name}>
-            <RuleIcon rule={rule} issues={problems} size={14} /> {content.name}
+          <span className="rl-h1" title={name}>
+            <RuleIcon rule={rule} issues={problems} size={14} /> {name}
           </span>
         }
         sub={<Summary text={words.summary(content)} full={words.summary(content, true)} />}
@@ -225,7 +282,20 @@ export function RulePage({ rule }: { rule: Rule }) {
             {error.text}
           </div>
         )}
-        {tab === "cfg" && (
+        {tab === "cfg" && unit && (
+          <ScenarioConfig
+            unit={unit}
+            content={content}
+            rule={rule}
+            words={words}
+            error={error}
+            locked={!editable}
+            dirty={dirty}
+            live={(fires.data ?? []).filter((f) => f.by === "work" && f.result === "waiting").length}
+            onChange={edit}
+          />
+        )}
+        {tab === "cfg" && !unit && (!reading || scenarios.failed) && (
           <ConfigTab
             content={content}
             rule={rule}
@@ -251,7 +321,7 @@ export function RulePage({ rule }: { rule: Rule }) {
         )}
         {tab === "hist" && (
           <HistoryTab
-            name={rule.name}
+            name={name}
             versions={versions.data ?? []}
             whyNot={pending ? t("rules.why.pending") : undefined}
             onRestore={can("putRule") ? (v) => askDraft(() => restore(v)) : null}
@@ -265,6 +335,7 @@ export function RulePage({ rule }: { rule: Rule }) {
           words={words}
           problems={problems}
           crosses={check.crosses(content)}
+          object={unit && object}
           open={plan}
           onOpen={setPlan}
           onReset={reset}

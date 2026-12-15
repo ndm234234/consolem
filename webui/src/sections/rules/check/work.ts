@@ -1,5 +1,6 @@
 import type { RuleLoop, RuleRunWork } from "../../../core/api/gen/contract.schemas";
-import { isNotChosen, OUTCOMES, ROUNDS_MAX, WAIT_MAX_SEC } from "../work/flow";
+import { WAIT_MAX_SEC } from "../../../form/work/launch";
+import { isNotChosen, OUTCOMES, ROUNDS_MAX } from "../work/flow";
 import { lackOf, staleOf, wrongOf } from "../work/tasks";
 import { within, type Tools } from "./tools";
 

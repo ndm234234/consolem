@@ -137,17 +137,29 @@ export function plan(draft: Draft, server: Unit): PlanRow[] {
   });
 }
 
+/**
+ * Новое значение как Merge Patch: сервер сливает объекты, и ключ, которого в новом нет, без null остался бы.
+ */
+function merged(from: unknown, to: unknown): unknown {
+  if (!isRecord(from) || !isRecord(to)) return to ?? null;
+  const gone = Object.keys(from).filter((key) => !(key in to));
+  return Object.fromEntries([
+    ...Object.entries(to).map(([key, v]) => [key, key in from ? merged(from[key], v) : v]),
+    ...gone.map((key) => [key, null]),
+  ]);
+}
+
 /** Тело правки (JSON Merge Patch): снятое значение — null. */
-export function toPatch(rows: readonly Pick<PlanRow, "path" | "to">[]): UnitPatch {
+export function toPatch(rows: readonly (Pick<PlanRow, "path" | "to"> & Partial<PlanRow>)[]): UnitPatch {
   const patch: Record<string, unknown> = {};
-  for (const { path, to } of rows) {
+  for (const { path, to, from, theirs } of rows) {
     let at = patch;
     for (const key of path.slice(0, -1)) {
       const inner = isRecord(at[key]) ? at[key] : {};
       at[key] = inner;
       at = inner;
     }
-    at[path.at(-1) ?? ""] = to ?? null;
+    at[path.at(-1) ?? ""] = merged(theirs ? theirs.value : from, to);
   }
   return patch;
 }

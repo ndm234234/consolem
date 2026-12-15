@@ -3,7 +3,8 @@ import { useT } from "../../../core/i18n/I18n";
 import { useFieldText } from "../../../form/useFieldText";
 import { plain } from "../model";
 import { same } from "../rebase";
-import { isJump, isLoop, isTask, minutes, OUTCOMES } from "./flow";
+import { minutes } from "../../../form/work/launch";
+import { isJump, isLoop, isTask, OUTCOMES } from "./flow";
 import { useTasks } from "./tasks";
 
 /** Чем задание или повтор отличается от прежнего — словами для плана. Не они — null. */

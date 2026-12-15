@@ -2,7 +2,6 @@ import { Fragment, useState, type ReactNode } from "react";
 import { Row } from "../scheme/Row";
 import type { RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { useNav } from "../../../core/nav/nav";
 import { Confirm } from "../../../ui/Confirm";
 import { Icon } from "../../../ui/Icon";
 import type { StepContext } from "../editor/context";
@@ -32,6 +31,7 @@ import {
   worksIn,
   worksUnder,
 } from "./flow";
+import { usePage } from "../view";
 import { runTask, type Tasks } from "./tasks";
 
 interface Context extends StepContext {
@@ -117,7 +117,7 @@ function withoutEvent(s: RuleStep | null, text: string): RuleStep | null {
 export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListProps) {
   const { tasks, words, depth = 0, inLoop = false } = ctx;
   const t = useT();
-  const go = useNav((s) => s.go);
+  const { open } = usePage();
   const deepest = useDeepest();
   const options = useItemOptions(ctx);
   const { said, say, move, focusOn, taker } = useMoves(steps, prefix, onChange);
@@ -188,12 +188,12 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                     // Ссылка, а не кнопка: работает и там, где править нельзя
                     <a
                       className="btn s btn-icon"
-                      href={`#node=${step.kind}`}
+                      href={`#task=${step.kind}`}
                       aria-label={t("rules.work.openTask")}
                       title={t("rules.work.openTask")}
                       onClick={(e) => {
                         e.preventDefault();
-                        go({ app: "hw", node: step.kind }, { link: true });
+                        open({ type: "task", id: step.kind });
                       }}
                     >
                       <Icon name="external-link" />

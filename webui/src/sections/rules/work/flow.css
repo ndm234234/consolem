@@ -80,3 +80,65 @@
   margin-inline-start: 36px;
   padding-block-end: 4px;
 }
+/* Карточки сценария и задания (из прототипа 159) */
+.wk-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+.wk-uses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.wk-tab {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.wk-tab :is(th, td) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+  padding: 6px 8px;
+  border-block-end: 1px solid var(--one-border);
+}
+.wk-tab th {
+  color: var(--mu);
+  font-size: 12px;
+  font-weight: 600;
+}
+.wk-tab .lk {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: start;
+}
+.rl-row.wk-launch {
+  align-items: start;
+}
+.wk-launch > :is(.rl-n, .wk-check, .btn) {
+  margin-block-start: 22px;
+}
+.wk-cell {
+  flex: 0 1 200px;
+  min-width: 140px;
+}
+.wk-cell :is(input, select) {
+  width: 100%;
+}
+.wk-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--one-fg);
+}
+/* Строка для чтения с экрана стоит вне прокрутки карточки: в длинном ходе она растягивала страницу, и шапка уезжала */
+.rl-sr {
+  inset-block-start: 0;
+}

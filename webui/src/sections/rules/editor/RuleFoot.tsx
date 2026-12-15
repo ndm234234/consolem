@@ -7,6 +7,7 @@ import type { Change } from "../changes";
 import { useChanges } from "../useChanges";
 import { view } from "../view";
 import type { RuleWords } from "../words";
+import type { ObjectEdits } from "../work/objects";
 import { PlanDialog } from "./PlanDialog";
 
 interface Props {
@@ -23,8 +24,11 @@ interface Props {
   onReset: () => void;
   onApply: () => Promise<void>;
   creating?: boolean;
+  /** Сценарий: его объект меняют тем же планом */
+  object?: Pick<ObjectEdits, "name" | "changes" | "blocks"> | undefined;
 }
 const SHOWN = 2;
+const NONE: readonly string[] = [];
 /** Подвал правки: сколько изменено, сброс и план. */
 export function RuleFoot({
   was,
@@ -37,6 +41,7 @@ export function RuleFoot({
   onReset,
   onApply,
   creating = false,
+  object,
 }: Props) {
   const t = useT();
   const diff = useChanges(words)(was, content);
@@ -46,9 +51,11 @@ export function RuleFoot({
     after: t("rules.c.willCreate", { name: content.name }),
   };
   const name = t("rules.f.name");
-  const changes = creating ? [created, ...diff.filter((c) => c.label !== name)] : diff;
+  const own = object ? [...object.changes, ...diff.filter((c) => c.label !== name)] : diff;
+  const changes = creating ? [created, ...diff.filter((c) => c.label !== name)] : own;
+  const title = object?.name ?? content.name;
   const n = changes.length;
-  const unapplied = JSON.stringify({ name: content.name, changes });
+  const unapplied = JSON.stringify({ name: title, changes });
   useEffect(() => {
     view.setState({ unapplied: JSON.parse(unapplied) as ReturnType<typeof view.getState>["unapplied"] });
   }, [unapplied]);
@@ -78,6 +85,8 @@ export function RuleFoot({
         <PlanDialog
           was={creating ? null : was}
           content={content}
+          name={title}
+          blocks={object?.blocks ?? NONE}
           changes={changes}
           words={words}
           problems={problems}

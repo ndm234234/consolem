@@ -28,7 +28,7 @@ test("сценарий задачи: своя группа, все ветки в
   await send("/test/events", { type: "work.outcome", deviceId: waiting?.deviceId, outcome: "ok" });
 
   await page.getByRole("tab", { name: "Автоматизация" }).click();
-  await expect(page.getByRole("group", { name: "Сценарии задач" })).toContainText("Код по спецификации");
+  await expect(page.getByRole("group", { name: "Сценарии" })).toContainText("Код по спецификации");
   await page.getByRole("treeitem", { name: /Код по спецификации/ }).click();
   // Глубина сценария больше двух: видны все ветки
   const what = (n: string) => page.getByRole("combobox", { name: `Что делает пункт ${n}`, exact: true });
