@@ -107,6 +107,11 @@ export function usePair(pair: Pair | null, enabled = true) {
     tallies,
     sec,
     ...pairOutcome(tallies, sec),
+    /** Все сработки в сутки: их видно и без отметок */
+    perDay: {
+      was: sec ? ((tallies.kept.found + tallies.gone.found) / sec) * 86_400 : 0,
+      now: sec ? ((tallies.kept.found + tallies.added.found) / sec) * 86_400 : 0,
+    },
     was,
     now,
     // Отметка старше самой проверки — её поставили на прошлой

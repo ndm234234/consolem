@@ -624,22 +624,51 @@
 .ck-ask > .ck-group {
   min-height: 32px;
 }
-.ck-fc-v.pair {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 22px;
-  line-height: 32px;
+/* Ответ сравнения — над кадром: его видно без прокрутки */
+.ck-sum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px 24px;
+  padding: 12px;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p2);
 }
-.ck-was {
-  color: var(--mu);
+.ck-sum-h {
+  display: block;
+  margin-block-end: 4px;
+  font-size: 18px;
+  line-height: 24px;
+}
+/* Место на вывод и две строки пояснения: отметки не сдвигают кадр */
+.ck-sum > div {
+  min-height: 72px;
+}
+.ck-sum table {
+  align-self: start;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.ck-sum :is(th, td) {
+  padding: 2px 0 2px 24px;
+  text-align: end;
   font-weight: 400;
+  white-space: nowrap;
 }
-.ck-fc-l.two {
-  margin-block-start: 12px;
+.ck-sum th:first-child {
+  padding-inline-start: 0;
+  text-align: start;
 }
-.ck-dl {
-  display: contents;
+.ck-sum :is(thead th, tbody th) {
+  color: var(--mu);
+}
+@container ck (min-width: 680px) {
+  .ck-sum {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+.ck-sum + .ck-hits .ck-stage {
+  width: min(100%, max(320px, (100dvh - 540px) * 16 / 9));
 }
 .ck-show > label {
   flex: none;

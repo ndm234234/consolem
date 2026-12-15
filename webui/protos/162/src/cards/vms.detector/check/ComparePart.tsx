@@ -24,15 +24,29 @@ export function usePassName(check: Check) {
     t("check.name", { who: t(`check.role.${check.roleOf(p)}`), time: time.short(Date.parse(p.createdAt)) });
 }
 
-/** Разница словами: «вероятно меньше на 18–44». */
-export function useDiffText() {
+/** Куда сдвинулось: разброс задел ноль — разницы не видно. */
+const way = ({ low, high }: Range) => (low > 0 ? "more" : high < 0 ? "less" : "same");
+
+/** Итог сравнения словами: главный вывод и разница в числах. */
+export function usePairText() {
   const t = useT();
-  return ({ low, high }: Range) => {
-    if (low === 0 && high === 0) return t("cmp.same");
-    if (low <= 0 && high >= 0) return t("cmp.unclear");
-    const [a, b] = low > 0 ? [low, high] : [-high, -low];
-    const [from, to] = [round(a), round(b)];
-    return t(low > 0 ? "cmp.more" : "cmp.less", { n: from === to ? String(from) : `${from}–${to}` });
+  const diff = ({ low, high }: Range) => {
+    const [from, to] = low > 0 ? [round(low), round(high)] : [round(-high), round(-low)];
+    return from === to ? String(from) : `${from}–${to}`;
+  };
+  return ({ forecast: f, tallies, need }: Compared) => {
+    if (!tallies.gone.found && !tallies.added.found) return { head: t("cmp.v.equal"), sub: t("cmp.sameHits") };
+    if (!f) return { head: t("cmp.v.wait"), sub: t("cmp.need", { n: need }) };
+    const [no, yes] = [way(f.no.diff), way(f.yes.diff)];
+    return {
+      head: t(`cmp.v.${no}.${yes}`),
+      sub: [
+        no !== "same" && t(`cmp.no.${no}`, { n: diff(f.no.diff) }),
+        yes !== "same" && t(`cmp.yes.${yes}`, { n: diff(f.yes.diff) }),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    };
   };
 }
 
@@ -154,14 +168,17 @@ export function ComparePart({ pair, check, settings, edits, onAgain }: Props) {
               <p className="sub">{t("check.noneHint")}</p>
             </div>
           ) : (
-            <Hits review={review} shapesOf={(h) => (groupOf(h.id) === "gone" ? was : now)} groupOf={groupOf}>
-              <Change compared={compared} marked={marked} total={review.hits.length} />
-              {marked === review.hits.length && !check.outdated && (
-                <div className="nt ok ck-note" role="status">
-                  {t(edits ? "check.ready" : "check.readyApplied")}
-                </div>
-              )}
-            </Hits>
+            <>
+              <Summary compared={compared} />
+              <Hits review={review} shapesOf={(h) => (groupOf(h.id) === "gone" ? was : now)} groupOf={groupOf}>
+                <Progress compared={compared} marked={marked} total={review.hits.length} />
+                {marked === review.hits.length && !check.outdated && (
+                  <div className="nt ok ck-note" role="status">
+                    {t(edits ? "check.ready" : "check.readyApplied")}
+                  </div>
+                )}
+              </Hits>
+            </>
           )}
         </>
       )}
@@ -169,54 +186,60 @@ export function ComparePart({ pair, check, settings, edits, onAgain }: Props) {
   );
 }
 
-/** Число «было → станет»; прогноза ещё нет — прочерк того же размера. */
-function Was({ was, now }: { was: number; now: number }) {
+/** Ответ на главный вопрос — над кадром: что изменится за сутки. Высота не зависит от числа отметок. */
+function Summary({ compared }: { compared: Compared }) {
   const t = useT();
-  const n = (x: number) => t("check.k.dailyAbout", { n: round(x) });
+  const text = usePairText()(compared);
+  const { forecast: f, perDay } = compared;
+  const about = (x: number | undefined) => (x === undefined ? "—" : x ? t("check.k.dailyAbout", { n: round(x) }) : "0");
+  const line = (label: string, was: string, now: string) => (
+    <tr>
+      <th scope="row">{label}</th>
+      <td>{was}</td>
+      <td>
+        <b>{now}</b>
+      </td>
+    </tr>
+  );
   return (
-    <>
-      <span className="ck-was">{n(was)}</span>
-      <span className="ck-was">→</span>
-      {n(now)}
-    </>
+    <section className="ck-sum" aria-label={t("cmp.title")}>
+      <div aria-live="polite">
+        <b className="ck-sum-h">{text.head}</b>
+        <p>{text.sub}</p>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t("cmp.perDay")}</th>
+            <th scope="col">{t("cmp.was")}</th>
+            <th scope="col">{t("cmp.now")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {line(t("cmp.all"), String(round(perDay.was)), String(round(perDay.now)))}
+          {line(t("cmp.false"), about(f?.no.was), about(f?.no.now))}
+          {line(t("cmp.true"), about(f?.yes.was), about(f?.yes.now))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 
-/** Итог сравнения. Высота не зависит от числа отметок. */
-function Change({ compared, marked, total }: { compared: Compared; marked: number; total: number }) {
+/** Под вопросом: сколько отмечено и как посчитан итог. */
+function Progress({ compared, marked, total }: { compared: Compared; marked: number; total: number }) {
   const t = useT();
   const span = useSpan();
-  const diff = useDiffText();
-  const { forecast: f, need, tallies, carried, sec } = compared;
-  const same = !tallies.gone.found && !tallies.added.found;
   return (
-    <section className="ck-fc" aria-label={t("cmp.title")}>
-      <span className="ck-fc-l">{t("check.k.daily")}</span>
-      <b className={f ? "ck-fc-v pair" : "ck-fc-v pair off"} aria-live="polite">
-        {f ? <Was was={f.no.was} now={f.no.now} /> : "—"}
-      </b>
-      <span className="sub">{f ? diff(f.no.diff) : t("check.k.wait", { n: need })}</span>
-      <span className="ck-fc-l two">{t("check.k.right")}</span>
-      <b className={f ? "ck-fc-v pair" : "ck-fc-v pair off"}>{f ? <Was was={f.yes.was} now={f.yes.now} /> : "—"}</b>
-      <span className="sub">{f ? diff(f.yes.diff) : " "}</span>
+    <section className="ck-fc" aria-label={t("check.k.marked")}>
       <dl>
-        {GROUPS.map((g) => (
-          <div key={g} className="ck-dl">
-            <dt>{t(`cmp.n.${g}`)}</dt>
-            <dd>{tallies[g].found}</dd>
-          </div>
-        ))}
-        <div className="ck-dl">
-          <dt>{t("check.k.marked")}</dt>
-          <dd>{t("check.k.of", { n: marked, all: total })}</dd>
-        </div>
+        <dt>{t("check.k.marked")}</dt>
+        <dd>{t("check.k.of", { n: marked, all: total })}</dd>
       </dl>
       <progress aria-label={t("check.k.marked")} max={total} value={marked} />
-      {same && <p className="sub">{t("cmp.sameHits")}</p>}
-      {carried > 0 && <p className="sub">{t("cmp.carried", { n: carried })}</p>}
+      {compared.carried > 0 && <p className="sub">{t("cmp.carried", { n: compared.carried })}</p>}
       <details>
         <summary>{t("check.how")}</summary>
-        <p>{t("cmp.how", { time: span(sec) })}</p>
+        <p>{t("cmp.how", { time: span(compared.sec) })}</p>
       </details>
       <p className="sub">{t("check.missed")}</p>
     </section>

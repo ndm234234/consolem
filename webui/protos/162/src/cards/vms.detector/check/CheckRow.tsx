@@ -5,7 +5,7 @@ import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { useSpan } from "./CheckPanel";
 import { isRough, outcome, round, type Forecast } from "./forecast";
-import { useDiffText } from "./ComparePart";
+import { usePairText } from "./ComparePart";
 import { useMarks, type Check } from "./useCheck";
 import { usePair } from "./usePair";
 import type { Pending } from "./usePending";
@@ -25,7 +25,7 @@ export function CheckRow({ check, pending, onOpen }: Props) {
   const { pair } = check;
   const marks = useMarks(pair ? null : pass);
   const compared = usePair(pair);
-  const diff = useDiffText();
+  const pairText = usePairText();
   if (!check.offered) return null;
 
   const row = (first: ReactNode, second: ReactNode, act?: ReactNode) => (
@@ -81,8 +81,9 @@ export function CheckRow({ check, pending, onOpen }: Props) {
   }
   if (pair) {
     if (compared.loading) return row(t("check.loading"), null);
-    const { forecast: f, need, tallies } = compared;
-    const daily = (c: { was: number; now: number }) => t("cmp.daily", { was: round(c.was), now: round(c.now) });
+    const { forecast: f, perDay } = compared;
+    const daily = (c: { was: number; now: number }) =>
+      c.was || c.now ? t("cmp.daily", { was: round(c.was), now: round(c.now) }) : "0";
     const numbers = f && { no: daily(f.no), yes: daily(f.yes) };
     if (outdated)
       return row(
@@ -98,17 +99,12 @@ export function CheckRow({ check, pending, onOpen }: Props) {
           {t("check.again")}
         </Button>,
       );
-    return f && numbers
-      ? row(
-          <b>{t("check.row.result", numbers)}</b>,
-          `${t("cmp.row.diff", { no: diff(f.no.diff), yes: diff(f.yes.diff) })} ${t(pending.subs ? "check.row.subs" : "check.row.missed")}`,
-          open,
-        )
-      : row(
-          t("cmp.row.found", { gone: tallies.gone.found, added: tallies.added.found }),
-          t("check.k.wait", { n: need }),
-          open,
-        );
+    const { head, sub } = pairText(compared);
+    return row(
+      <b>{numbers ? head : t("cmp.row.all", { was: round(perDay.was), now: round(perDay.now) })}</b>,
+      `${numbers ? t("cmp.row.daily", numbers) : sub} ${pending.subs ? t("check.row.subs") : ""}`,
+      open,
+    );
   }
   const { no } = marks.counts;
   const { forecast: f, need } = outcome(marks.counts, marks.hits.length, { hits, coveredSec: pass.coveredSec });
