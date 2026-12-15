@@ -4,13 +4,12 @@ import { Icon } from "../../../ui/Icon";
 import { matches } from "../../../ui/pages";
 import { Pager } from "../../../ui/Pager";
 import { SearchBox } from "../../../ui/SearchBox";
-import { toast } from "../../../ui/toasts";
 import { usePages } from "../../../ui/usePages";
 import { Card, PageHead } from "../parts";
 import { useLists } from "../queries";
 import { usePage } from "../view";
 import { useCreate } from "./create";
-import { rulesWith, usedBy, useWork } from "./data";
+import { ask, rulesWith, usedBy, useWork } from "./data";
 import { useNouns } from "./names";
 
 /** Библиотека таблицей: что есть, какой версии, где используется. */
@@ -30,7 +29,7 @@ export function LibraryPage() {
         sub={`Здесь всё, что могут запускать ${whole.many.toLowerCase()} и правила. Изменение действует везде, где используется ${part.one.toLowerCase()}`}
         actions={
           <>
-            <Button small onClick={() => toast("Прототип: установки нет")}>
+            <Button small onClick={() => ask({ what: "install" })}>
               Установить пакет…
             </Button>
             <Button small onClick={create.run}>

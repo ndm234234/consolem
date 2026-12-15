@@ -398,3 +398,68 @@
 .wk-node.act:hover {
   background: var(--one-control-bg);
 }
+.wk-call {
+  order: 9;
+  flex: 1 1 100%;
+  margin-inline-start: 36px;
+  padding-block-end: 4px;
+}
+.wk-form {
+  display: grid;
+  gap: 12px;
+}
+.wk-form :is(input, select) {
+  width: 100%;
+}
+.wk-input {
+  flex: 0 1 240px;
+  min-width: 140px;
+}
+.wk-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--one-fg);
+}
+.wk-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block-end: 12px;
+}
+.wk-file .sub {
+  overflow-wrap: anywhere;
+}
+.wk-places {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.wk-places legend {
+  margin-block-end: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+.wk-places label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--one-fg);
+}
+.wk-after {
+  margin-block: 16px 0;
+}
+.rl-row > select.wk-type {
+  flex: none;
+  width: 120px;
+}
+.g.wk-g4.wk-top {
+  align-items: start;
+}
+.wk-form + .sub {
+  margin-block-start: 12px;
+}

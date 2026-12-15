@@ -14,7 +14,20 @@ export const OUTCOME_TEXT: Record<Outcome, string> = {
   stagnation: "нет прогресса",
   failed: "сбой",
 };
-export interface RunItem {
+/** Что задают при запуске: у сценария — при его запуске, у задания — в пункте, который его запускает */
+export interface Input {
+  name: string;
+  type: "строка" | "число" | "список";
+  required: boolean;
+  /** Значения списка */
+  options?: readonly string[];
+}
+/** С чем запускают: значения полей и своё время ожидания */
+export interface Call {
+  params?: Readonly<Record<string, string>>;
+  timeoutMin?: number;
+}
+export interface RunItem extends Call {
   c: "run";
   part: string;
   on?: Partial<Record<Outcome, Item[]>>;
@@ -55,7 +68,7 @@ export interface Scenario {
   maxTimeMin: number;
   maxTokensK: number;
   /** Что задают при запуске */
-  inputs: { name: string; type: string; required: boolean }[];
+  inputs: Input[];
   items: Item[];
 }
 export interface Part {
@@ -68,13 +81,37 @@ export interface Part {
   version: string;
   sha: string;
   command: string;
+  inputs: readonly Input[];
   place: string;
+  /** Только у одноразовой ВМ */
+  vmClass: string;
+  vmNodes: number;
+  /** Одно имя — одна работа за раз на всей системе */
+  lock: string;
+  memoryGiB: number;
+  contextPct: number;
   timeoutMin: number;
   attempts: number;
   parallel: number;
-  model: { main: string; spare: string; turns: number; tokensK: number } | null;
+  model: {
+    main: string;
+    spare: string;
+    /** Квоты кончились у основной и у резервной */
+    onQuota: "wait" | "fail";
+    /** Не брать поставщика, чья модель писала код */
+    notAuthor: boolean;
+    turns: number;
+    tokensK: number;
+  } | null;
   outcomes: readonly Outcome[];
 }
+export const VM = "Одноразовая ВМ без сети";
+export const PLACES = ["Узел управления", "Постоянный стенд", VM];
+export const VM_CLASSES = [
+  { name: "Малая: 2 ядра, 4 ГиБ", max: 8 },
+  { name: "Средняя: 4 ядра, 16 ГиБ", max: 4 },
+  { name: "Большая: 8 ядер, 32 ГиБ", max: 2 },
+];
 const ALL = OUTCOMES;
 const part = (id: string, name: string, about: string, command: string, more: Partial<Part> = {}): Part => ({
   id,
@@ -84,7 +121,13 @@ const part = (id: string, name: string, about: string, command: string, more: Pa
   pack: "agt-code-tools",
   version: "0.1.0",
   sha: "9f2c41d07ab3",
+  inputs: [],
   place: "Узел управления",
+  vmClass: "Малая: 2 ядра, 4 ГиБ",
+  vmNodes: 1,
+  lock: "",
+  memoryGiB: 2,
+  contextPct: 70,
   timeoutMin: 30,
   attempts: 2,
   parallel: 4,
@@ -92,26 +135,42 @@ const part = (id: string, name: string, about: string, command: string, more: Pa
   outcomes: ["ok", "failed"],
   ...more,
 });
-const llm = (main: string, spare: string, turns = 25, tokensK = 400) => ({ main, spare, turns, tokensK });
+const llm = (main: string, spare: string, turns = 25, tokensK = 400): Part["model"] => ({
+  main,
+  spare,
+  onQuota: "wait",
+  notAuthor: false,
+  turns,
+  tokensK,
+});
+const field = (name: string, required = false): Input => ({ name, type: "строка", required });
+const list = (name: string, options: readonly string[]): Input => ({ name, type: "список", required: false, options });
 const PARTS: Part[] = [
   part("agt.author", "Автор кода", "Пишет код по спецификации и замечаниям прошлого раунда", "writer", {
     model: llm("Codex, большая", "Agy, большая", 40, 800),
     timeoutMin: 90,
+    inputs: [field("Указания автору")],
   }),
   part("agt.build-test", "Сборка и тесты", "Собирает проект и запускает тесты", "build-test", {
     place: "Постоянный стенд",
     outcomes: ["ok", "rejected", "failed"],
+    inputs: [list("Набор тестов", ["Все", "Только затронутые"])],
     timeoutMin: 45,
   }),
   part("agt.judge-modular", "Проверка судьёй", "Сверяет код со спецификацией и даёт замечания", "judge", {
     model: llm("Agy, большая", "Codex, большая"),
     outcomes: ALL,
+    inputs: [list("Строгость", ["Обычная", "Высокая"]), field("Что проверить особо")],
   }),
   part("agt.architect-triage", "Разбор архитектором", "Решает, что делать, когда раунды не дают результата", "triage", {
     model: llm("Codex, большая", ""),
     outcomes: ["ok", "rejected", "failed"],
   }),
-  part("agt.merge", "Слияние и публикация", "Сливает ветку в основную и публикует пакет", "merge", { parallel: 1 }),
+  part("agt.merge", "Слияние и публикация", "Сливает ветку в основную и публикует пакет", "merge", {
+    parallel: 1,
+    lock: "main-publication",
+    inputs: [field("Целевая ветка")],
+  }),
   part("agt.spec-author", "Автор спецификации", "Готовит изменение спецификации", "spec-writer", {
     model: llm("Codex, большая", "Agy, большая"),
   }),
@@ -168,7 +227,7 @@ const SCENARIOS: Scenario[] = [
     inputs: [
       { name: "Спецификация", type: "строка", required: true },
       { name: "Ветка", type: "строка", required: true },
-      { name: "Строгость проверки", type: "список", required: false },
+      list("Строгость проверки", ["Обычная", "Высокая"]),
     ],
     items: [
       {
@@ -420,7 +479,19 @@ interface Drafts {
   parts: Readonly<Record<string, Part>>;
   savedParts: Readonly<Record<string, Part>>;
   createdParts: readonly Part[];
+  /** Удалённые сценарии и задания */
+  gone: readonly string[];
+  /** Запуски, которые начал пользователь */
+  launched: readonly WorkRun[];
+  /** Команды пакетов, которые установил пользователь */
+  installed: readonly Command[];
+  /** Открытое окно */
+  asking: Asking | null;
 }
+export type Asking = { what: "run" | "dropScenario" | "dropPart"; id: string } | { what: "install" };
+/** Команда пакета: её запускает задание */
+export type Command = Pick<Part, "command" | "pack" | "version" | "sha" | "outcomes" | "inputs">;
+export const commandId = (c: Command) => `${c.pack}@${c.version}:${c.command}`;
 /** Правки живут до перезагрузки: сервера у прототипа нет */
 export const drafts = createStore<Drafts>(() => ({
   created: [],
@@ -429,23 +500,86 @@ export const drafts = createStore<Drafts>(() => ({
   parts: {},
   savedParts: {},
   createdParts: [],
+  gone: [],
+  launched: [],
+  installed: [],
+  asking: null,
 }));
+export const ask = (asking: Asking | null) => drafts.setState({ asking });
 export function useWork() {
   const state = useProto((s) => s.data);
-  const { created, saved, savedParts, createdParts } = useStore(drafts);
-  const scenarios = [...scenariosOf(state), ...created].map((s) => saved[s.id] ?? s);
-  const parts = [...partsOf(state), ...createdParts].map((p) => savedParts[p.id] ?? p);
-  const runs = state === "empty" ? [] : RUNS;
-  return { scenarios, parts, runs, partName: (id: string) => parts.find((p) => p.id === id)?.name ?? id };
+  const d = useStore(drafts);
+  const { created, saved, savedParts, createdParts } = d;
+  const here = (x: { id: string }) => !d.gone.includes(x.id);
+  const scenarios = [...scenariosOf(state), ...created].filter(here).map((s) => saved[s.id] ?? s);
+  const parts = [...partsOf(state), ...createdParts].filter(here).map((p) => savedParts[p.id] ?? p);
+  const runs = [...d.launched, ...(state === "empty" ? [] : RUNS)].filter((r) => !d.gone.includes(r.scenario));
+  // Задание берут и из установленных пакетов: команды готовых заданий — тоже оттуда
+  const commands = new Map(
+    [...parts.filter((p) => p.command), ...d.installed].map((c): [string, Command] => [commandId(c), c]),
+  );
+  return {
+    scenarios,
+    parts,
+    runs,
+    commands: [...commands.values()],
+    /** Их можно запускать: без начатых, которые ещё не создали */
+    ready: {
+      scenarios: scenarios.filter((s) => !isFresh(s.id, d)),
+      parts: parts.filter((p) => !isFreshPart(p.id, d)),
+    },
+    scenarioName: (id: string) => scenarios.find((s) => s.id === id)?.name ?? id,
+    partName: (id: string) => parts.find((p) => p.id === id)?.name ?? id,
+  };
 }
 /** Создан, но ещё не применён */
 export const isFresh = (id: string, d: Drafts) => d.created.some((s) => s.id === id) && !d.saved[id];
+const nextId = (prefix: string, all: readonly { id: string }[]) => {
+  let n = all.length + 1;
+  while (all.some((x) => x.id === `${prefix}-${n}`)) n++;
+  return `${prefix}-${n}`;
+};
+/** Копия сценария: выключена, код задают заново. */
+export function copyScenario(s: Scenario): string {
+  const { created } = drafts.getState();
+  const id = nextId("new", created);
+  drafts.setState({ created: [...created, { ...s, id, code: "", name: `${s.name} (копия)`, enabled: false }] });
+  return id;
+}
+export function copyPart(p: Part): string {
+  const { createdParts } = drafts.getState();
+  const id = nextId("new-part", createdParts);
+  drafts.setState({ createdParts: [...createdParts, { ...p, id, code: "", name: `${p.name} (копия)` }] });
+  return id;
+}
+/** С чего начинается ход: первое задание */
+function firstTrace(items: readonly Item[]): Trace[] {
+  const [x] = items.filter((i) => i.c === "run" || i.c === "loop");
+  if (!x) return [];
+  if (x.c === "loop") return [{ max: x.max, rounds: [firstTrace(x.items)] }];
+  return x.c === "run" ? [{ part: x.part, state: "now", time: "0 мин" }] : [];
+}
+/** Запуск начинается сразу; дальше первого задания в прототипе он не идёт. */
+export function launch(s: Scenario, subject: string) {
+  const { launched } = drafts.getState();
+  const at = new Date().toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" });
+  const run: WorkRun = {
+    id: `w-${1043 + launched.length}`,
+    scenario: s.id,
+    subject,
+    at: `сегодня, ${at}`,
+    time: "0 мин",
+    state: "now",
+    trace: firstTrace(s.items),
+  };
+  drafts.setState({ launched: [run, ...launched] });
+}
 /** Новый сценарий: выключен и без заданий. Если один уже начат, открывает его. */
 export function createScenario(name: string): string {
   const d = drafts.getState();
   const begun = d.created.find((s) => isFresh(s.id, d));
   if (begun) return begun.id;
-  const id = `new-${d.created.length + 1}`;
+  const id = nextId("new", d.created);
   const blank: Scenario = {
     id,
     code: "",
@@ -467,7 +601,7 @@ export function createPart(name: string): string {
   const d = drafts.getState();
   const begun = d.createdParts.find((p) => isFreshPart(p.id, d));
   if (begun) return begun.id;
-  const id = `new-part-${d.createdParts.length + 1}`;
+  const id = nextId("new-part", d.createdParts);
   const blank = part(id, name, "", "", { code: "", pack: "", version: "", sha: "", outcomes: [] });
   drafts.setState({ createdParts: [...d.createdParts, blank] });
   return id;
@@ -515,12 +649,46 @@ export function stepsOf(items: readonly Item[]): RuleStep[] {
     if (isJump(x)) return [];
     if (x.c === "ctl")
       return [hasBranches(x.step) ? { ...x.step, yes: stepsOf(x.yes ?? []), no: stepsOf(x.no ?? []) } : x.step];
-    const own = x.c === "run" ? taskStep(x.part) : x.step;
+    const own = x.c === "run" ? taskStep(x.part, x) : x.step;
     return [own, ...Object.values(x.on ?? {}).flatMap(stepsOf)];
   });
 }
-/** Задание в правиле — действие системы rule.runtask: источник «rule» в контракте уже есть, новый только код */
-export const taskStep = (id: string) => ({ source: "rule", action: "runtask", task: id }) as RuleAction;
+const callFields = ({ params, timeoutMin }: Call) => ({
+  ...(params && Object.keys(params).length > 0 && { params }),
+  ...(timeoutMin !== undefined && { timeoutMin }),
+});
+/** Задание и сценарий в правиле — действия системы rule.runtask и rule.runscenario: источник «rule» в контракте есть, новые только коды */
+export const taskStep = (id: string, call: Call = {}) =>
+  ({ source: "rule", action: "runtask", task: id, ...callFields(call) }) as RuleAction;
+export const scenarioStep = (id: string, call: Call = {}) =>
+  ({ source: "rule", action: "runscenario", scenario: id, ...callFields(call) }) as RuleAction;
+/** С чем шаг запускает задание или сценарий */
+export const callOf = (s: RuleStep): Call => callFields(s as Call);
+export function scenarioOf(s: RuleStep): string | null {
+  if (isControl(s) || !("source" in s) || s.action !== "runscenario") return null;
+  const { scenario } = s as unknown as { scenario?: unknown };
+  return typeof scenario === "string" ? scenario : "";
+}
+/** Первое поле, которое обязательно, но пусто */
+export const lackOf = (inputs: readonly Input[], { params = {} }: Call) =>
+  inputs.find((f) => f.required && !params[f.name]?.trim())?.name;
+/** Чего не хватает запускам заданий и сценариев */
+export function callProblem(
+  steps: readonly RuleStep[],
+  { scenarios, parts }: { scenarios: readonly Scenario[]; parts: readonly Part[] },
+): string {
+  for (const step of allSteps(steps)) {
+    const task = taskOf(step);
+    const scenario = scenarioOf(step);
+    if (task === null && scenario === null) continue;
+    const found = task === null ? scenarios.find((s) => s.id === scenario) : parts.find((p) => p.id === task);
+    if (!found) return `${task === null ? "Сценария" : "Задания"} «${task ?? scenario}» больше нет`;
+    if ("enabled" in found && !found.enabled) return `Сценарий «${found.name}» выключен`;
+    const lack = lackOf(found.inputs, callOf(step));
+    if (lack !== undefined) return `«${found.name}»: не заполнено поле «${lack}»`;
+  }
+  return "";
+}
 export function taskOf(s: RuleStep): string | null {
   if (isControl(s) || !("source" in s) || s.action !== "runtask") return null;
   const { task } = s as unknown as { task?: unknown };
@@ -529,6 +697,9 @@ export function taskOf(s: RuleStep): string | null {
 /** Правила, которые запускают задание */
 export const rulesWith = (id: string, rules: readonly Rule[]) =>
   rules.filter((r) => allSteps(r.steps).some((s) => taskOf(s) === id));
+/** Правила, которые запускают сценарий */
+export const rulesOf = (id: string, rules: readonly Rule[]) =>
+  rules.filter((r) => allSteps(r.steps).some((s) => scenarioOf(s) === id));
 /** Где идёт запуск: «раунд 3 из 5 · Сборка и тесты» */
 export function nowOf(trace: readonly Trace[]): { part: string; round?: number; max?: number } | null {
   for (const x of trace) {

@@ -1,12 +1,17 @@
 import { useId, useState } from "react";
 import { Switch } from "../../../form/Field";
 import { Button } from "../../../ui/Button";
+import { ButtonChevron } from "../../../ui/Chevron";
+import { IconButton } from "../parts";
+import { useObjectMenu } from "./create";
+import { useLists } from "../queries";
 import { Icon } from "../../../ui/Icon";
+import { Menu } from "../../../ui/Menu";
 import { Sections } from "../../../ui/Sections";
 import { toast } from "../../../ui/toasts";
 import { NumberInput, PageHead, Segment } from "../parts";
 import { usePage } from "../view";
-import { drafts, isFresh, worksIn, useDraft, useWork, type Scenario } from "./data";
+import { ask, drafts, isFresh, rulesOf, worksIn, useDraft, useWork, type Input, type Scenario } from "./data";
 import { FlowList, FlowScheme, StepsOf, useActProblem, useSay, WorkFoot } from "./flow";
 import { useNouns } from "./names";
 import { RunsTab } from "./RunsTab";
@@ -23,6 +28,8 @@ export function ScenarioPage({ id }: { id: string }) {
   );
   const { tab, open, openTab } = usePage();
   const say = useSay();
+  const { rules } = useLists();
+  const menu = useObjectMenu({ type: "scenario", id }).filter((x) => x.id !== "run");
   const draft = useDraft((s) => s.scenarios[id]);
   const fresh = useDraft((d) => isFresh(id, d));
   const was = scenarios.find((s) => s.id === id);
@@ -42,11 +49,15 @@ export function ScenarioPage({ id }: { id: string }) {
   };
   const code = s.code?.trim();
   const taken = fresh && scenarios.some((x) => x.id !== id && (x.code ?? x.id) === code);
+  const names = s.inputs.map((f) => f.name.trim());
   const need = [
     !s.name.trim() && "имя",
     fresh && !code && "код",
     taken && "другой код (этот уже занят)",
     fresh && !worksIn(s.items).length && "ход сценария",
+    names.includes("") && "имя поля запуска",
+    new Set(names).size < names.length && "разные имена полей запуска",
+    s.inputs.some((f) => f.type === "список" && !f.options?.length) && "значения списка",
   ]
     .filter(Boolean)
     .join(", ");
@@ -54,7 +65,16 @@ export function ScenarioPage({ id }: { id: string }) {
     s.items !== was.items && "ход сценария",
     (s.name !== was.name || s.about !== was.about || s.enabled !== was.enabled) && "основное",
     (s.stops !== was.stops || s.maxTimeMin !== was.maxTimeMin || s.maxTokensK !== was.maxTokensK) && "пределы",
+    s.inputs !== was.inputs && "поля запуска",
   ].filter(Boolean);
+  const starters = rulesOf(id, rules);
+  const whyNot = fresh
+    ? "Сначала создать сценарий"
+    : changed.length
+      ? "Сначала применить или сбросить правку"
+      : !s.enabled
+        ? "Сценарий выключен"
+        : undefined;
   const at = tab === "runs" ? "runs" : "cfg";
   return (
     <>
@@ -70,13 +90,23 @@ export function ScenarioPage({ id }: { id: string }) {
         }
         sub={say(s.items) || `Добавить ${part.many.toLowerCase()} и действия в ход сценария`}
         actions={
-          <Button
-            small
-            disabled={fresh || !s.enabled || changed.length > 0}
-            onClick={() => toast("Прототип: запуска нет")}
-          >
-            Запустить…
-          </Button>
+          <>
+            <Button small disabled={whyNot !== undefined} title={whyNot} onClick={() => ask({ what: "run", id })}>
+              Запустить…
+            </Button>
+            {menu.length > 0 && (
+              <Menu
+                align="end"
+                items={menu}
+                button={
+                  <button type="button" className="btn s">
+                    Ещё
+                    <ButtonChevron />
+                  </button>
+                }
+              />
+            )}
+          </>
         }
       >
         <div className="tabs" role="tablist">
@@ -131,6 +161,31 @@ export function ScenarioPage({ id }: { id: string }) {
                 title: "Запуск и пределы",
                 sum: `${s.maxTimeMin} мин`,
                 body: <Limits s={s} onChange={edit} />,
+              },
+              {
+                id: "inputs",
+                title: "Что задают при запуске",
+                sum: s.inputs.length ? `полей: ${s.inputs.length}` : "ничего",
+                body: <Inputs inputs={s.inputs} onChange={(inputs) => edit({ ...s, inputs })} />,
+              },
+              {
+                id: "starters",
+                title: "Какие правила запускают",
+                sum: String(starters.length),
+                body: starters.length ? (
+                  <div className="wk-uses">
+                    {starters.map((r) => (
+                      <button key={r.id} type="button" className="lk" onClick={() => open({ type: "rule", id: r.id })}>
+                        {r.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="sub">
+                    Только вручную. Чтобы сценарий запускало событие или расписание, выбрать его в правиле: «Добавить
+                    действие…», группа «{whole.many}»
+                  </p>
+                ),
               },
             ]}
           />
@@ -214,7 +269,7 @@ function Main({ s, fresh, onChange }: PartProps & { fresh: boolean }) {
 function Flow({ s, look, onChange }: PartProps & { look: "list" | "scheme" }) {
   const { part } = useNouns();
   return (
-    <StepsOf name={s.name} items={s.items}>
+    <StepsOf name={s.name} items={s.items} inputs={s.inputs}>
       {look === "list" ? (
         <FlowList items={s.items} onChange={(items) => onChange({ ...s, items })} />
       ) : (
@@ -262,16 +317,82 @@ function Limits({ s, onChange }: PartProps) {
           />
         </div>
       </div>
-      <div className="wk-in">
-        <span className="sub">Задают при запуске:</span>
-        {!s.inputs.length && <span>ничего</span>}
-        {s.inputs.map((f) => (
-          <span key={f.name} className="wk-field" title={`${f.name}: ${f.type}`}>
-            {f.name}
-            {f.required && " *"}
-          </span>
-        ))}
-      </div>
     </>
+  );
+}
+const TYPES: readonly Input["type"][] = ["строка", "число", "список"];
+/** Поля запуска. Их значения подставляют в параметры заданий и в тексты: {Имя}. */
+function Inputs({ inputs, onChange }: { inputs: Input[]; onChange: (inputs: Input[]) => void }) {
+  return (
+    <>
+      {!inputs.length && <p className="sub">Сценарий запускают без параметров</p>}
+      {inputs.map((f, i) => {
+        const set = (more: Partial<Input>) => onChange(inputs.with(i, { ...f, ...more }));
+        const n = i + 1;
+        return (
+          <div key={i} className="rl-row" role="group" aria-label={`Поле ${n}`}>
+            <div className="rl-n">{n}</div>
+            <input
+              type="text"
+              className="wk-input"
+              aria-label={`Поле ${n}: имя`}
+              placeholder="Имя поля"
+              value={f.name}
+              onChange={(e) => set({ name: e.target.value })}
+            />
+            <select
+              className="wk-type"
+              aria-label={`Поле ${n}: тип`}
+              value={f.type}
+              onChange={(e) => set({ type: TYPES.find((x) => x === e.target.value) ?? "строка" })}
+            >
+              {TYPES.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            {f.type === "список" && (
+              <Choices value={f.options ?? []} label={`Поле ${n}: значения`} onChange={(options) => set({ options })} />
+            )}
+            <label className="wk-check">
+              <input type="checkbox" checked={f.required} onChange={() => set({ required: !f.required })} />{" "}
+              обязательное
+            </label>
+            <span className="wk-gap" />
+            <IconButton icon="x" label={`Убрать поле ${n}`} onClick={() => onChange(inputs.toSpliced(i, 1))} />
+          </div>
+        );
+      })}
+      <div className="rl-foot">
+        <Button small onClick={() => onChange([...inputs, { name: "", type: "строка", required: false }])}>
+          <Icon name="plus" /> Поле
+        </Button>
+      </div>
+      <p className="sub">
+        Значение поля можно подставить в параметры заданий и в тексты действий: имя поля в фигурных скобках
+      </p>
+    </>
+  );
+}
+/** Значения списка через запятую: текст живёт здесь, чтобы запятая не пропадала при наборе. */
+function Choices(props: { value: readonly string[]; label: string; onChange: (v: string[]) => void }) {
+  const { value, label, onChange } = props;
+  const [text, setText] = useState(value.join(", "));
+  return (
+    <input
+      type="text"
+      className="wk-input"
+      aria-label={label}
+      placeholder="Значения через запятую"
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(
+          e.target.value
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean),
+        );
+      }}
+    />
   );
 }

@@ -30,7 +30,7 @@ interface ClientOptions {
 interface Fixture {
   reference: {
     capabilities: { operations: string[] };
-    ruleActions: { source: string; action: string; fields: { id: string }[] }[];
+    ruleActions: { source: string; action: string; fields: { id: string; optional?: boolean }[] }[];
   };
 }
 declare global {
@@ -76,8 +76,15 @@ function connect(): ApiClient {
   // ?drop=op1,op2 — система, которая не объявила эти операции
   const drop = new Set((params.get("drop") ?? "").split(",").filter(Boolean));
   const start = structuredClone(fixture);
-  // Прототип 159: система объявила ещё одно действие — выполнить задание. Набор api/fixtures не меняется
-  start.reference.ruleActions.push({ source: "rule", action: "runtask", fields: [{ id: "task" }] });
+  // Прототип 159: система объявила ещё два действия — выполнить задание и запустить сценарий. Набор api/fixtures не меняется
+  const extra = [
+    { id: "params", optional: true },
+    { id: "timeoutMin", optional: true },
+  ];
+  start.reference.ruleActions.push(
+    { source: "rule", action: "runtask", fields: [{ id: "task" }, ...extra] },
+    { source: "rule", action: "runscenario", fields: [{ id: "scenario" }, ...extra] },
+  );
   if (drop.size) {
     const { capabilities } = start.reference;
     capabilities.operations = capabilities.operations.filter((op) => !drop.has(op));

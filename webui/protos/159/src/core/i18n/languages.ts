@@ -30,6 +30,13 @@ const RU: Messages = {
   "rules.between.deleteTitle": "Удалить правило?",
   "rules.between.deleteText": "«{name}»: консоль удалит только это правило. Камеры и другие правила останутся.",
   "rules.plan.between": "Правило между камерами",
+  "rules.checkAll":
+    "{n, plural, =0 {Проверить всё} one {Проверить всё (# замечание)} few {Проверить всё (# замечания)} other {Проверить всё (# замечаний)}}",
+  "rules.check": "Проверка правил и сценариев",
+  "rules.check.sum":
+    "Проверено правил и сценариев: {n}. {found, plural, =0 {Замечаний нет} one {# замечание} few {# замечания} other {# замечаний}}",
+  "rules.check.hint":
+    "Проверка ничего не изменяет. Чтобы исправить правило или сценарий, открыть его по ссылке и изменить в карточке.",
 };
 const EN: Messages = {
   "rules.between": "Rules between cameras",
@@ -44,6 +51,13 @@ const EN: Messages = {
   "rules.between.deleteTitle": "Delete the rule?",
   "rules.between.deleteText": "“{name}”: only this rule will be deleted. Cameras and other rules will stay.",
   "rules.plan.between": "Rule between cameras",
+  "rules.checkAll":
+    "{n, plural, =0 {Check everything} one {Check everything (# finding)} other {Check everything (# findings)}}",
+  "rules.check": "Check of rules and scenarios",
+  "rules.check.sum":
+    "Rules and scenarios checked: {n}. {found, plural, =0 {No findings} one {# finding} other {# findings}}",
+  "rules.check.hint":
+    "The check changes nothing. To correct a rule or a scenario, open it with the link and change it in the card.",
 };
 
 /** Новый язык — файл в lang/ и строка здесь. Русский и английский полные, остальные могут быть неполными. */

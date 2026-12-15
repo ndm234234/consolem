@@ -9,7 +9,7 @@ import { actionFields, eventOf, systemKey, type EventOption } from "./catalog";
 import { isUnitStep, type SystemStep, type UnitStep } from "./model";
 import { useReference } from "./queries";
 import { isUntil, relayState, STEPS } from "./stepTable";
-import { taskOf, useWork } from "./work/data";
+import { callOf, scenarioOf, taskOf, useWork } from "./work/data";
 
 type Values = Readonly<Record<string, unknown>>;
 export type Action = UnitStep | SystemStep;
@@ -31,7 +31,7 @@ export function useStepWords({ events, unit, role, rule }: Names) {
   const word = useWord();
   const { kinds } = useSystem();
   const reference = useReference();
-  const { partName } = useWork();
+  const { partName, scenarioName } = useWork();
 
   /** Подпись значения поля: у шагов, которые консоль знает, — своя, иначе из схемы */
   const valueOf = (s: Action, name: string, v: string): string => {
@@ -51,6 +51,8 @@ export function useStepWords({ events, unit, role, rule }: Names) {
   const head = (s: Action): string => {
     const task = taskOf(s);
     if (task !== null) return partName(task) || "—";
+    const scenario = scenarioOf(s);
+    if (scenario !== null) return `Сценарий «${scenarioName(scenario)}»`;
     const key = stepKey(s);
     if (key === "client.layout") {
       const id = str((s as Values)["layoutId"]);
@@ -167,6 +169,14 @@ export function useStepWords({ events, unit, role, rule }: Names) {
         return [...said(p["chat"]), ...quoted(p["text"], fill)];
       case "net.http":
         return [str(p["method"]) || "GET", ...said(p["url"]).map(fill)];
+      case "rule.runtask":
+      case "rule.runscenario": {
+        const { params = {}, timeoutMin } = callOf(s);
+        return [
+          ...Object.entries(params).map(([name, v]) => `${name}: ${fill(v)}`),
+          ...(timeoutMin ? [`ждать до ${timeoutMin} мин`] : []),
+        ];
+      }
       case "replicateFrom":
         return replicateFrom(p);
       default:

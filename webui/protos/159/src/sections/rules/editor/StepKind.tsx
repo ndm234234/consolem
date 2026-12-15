@@ -18,7 +18,7 @@ import { DEPTH_MAX, hasBranches, isControl, isUnitStep } from "../model";
 import { useReference, useRoles } from "../queries";
 import { STEP_GROUPS, STEPS } from "../stepTable";
 import type { RuleWords } from "../words";
-import { taskOf, taskStep, useWork } from "../work/data";
+import { scenarioOf, scenarioStep, taskOf, taskStep, useWork } from "../work/data";
 import { useNouns } from "../work/names";
 import { GroupedSelect } from "./GroupedSelect";
 
@@ -74,8 +74,8 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
   const reference = useReference();
   const roles = useRoles();
   const { triggers } = content;
-  const { parts } = useWork();
-  const { part } = useNouns();
+  const { parts, scenarios } = useWork().ready;
+  const { whole, part } = useNouns();
   return useMemo(() => {
     const alias = (action: string) => (FIND_WORDS[action] ?? []).map((w) => t(`rules.findAct.${w}`)).join("|");
     const event = firstEvent(eventOptions(kinds));
@@ -95,8 +95,17 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
           alias: p.code ?? p.id,
         }))
       : [];
+    const flows = declared.some((a) => systemKey(a) === "rule.runscenario")
+      ? scenarios.map((s): StepOption => ({
+          id: `f:${s.id}`,
+          label: s.name,
+          group: whole.many,
+          make: () => scenarioStep(s.id),
+          alias: s.code ?? s.id,
+        }))
+      : [];
     const system = declared
-      .filter((a) => systemKey(a) !== "rule.runtask")
+      .filter((a) => !["rule.runtask", "rule.runscenario"].includes(systemKey(a)))
       .map((a): StepOption => {
         const key = systemKey(a);
         const known = STEPS[key];
@@ -131,18 +140,20 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
             ask,
           ),
       }));
-    return [...[...units, ...system].sort((a, b) => place(a) - place(b)), ...tasks, ...controls];
-  }, [parts, part, kinds, reference, roles, triggers, depth, t, text, word]);
+    return [...[...units, ...system].sort((a, b) => place(a) - place(b)), ...tasks, ...flows, ...controls];
+  }, [parts, part, scenarios, whole, kinds, reference, roles, triggers, depth, t, text, word]);
 }
 
 export const optionId = (s: RuleStep) =>
   taskOf(s) !== null
     ? `w:${taskOf(s)}`
-    : isControl(s)
-      ? `c:${s.control}`
-      : isUnitStep(s)
-        ? `u:${s.action}`
-        : `s:${systemKey(s)}`;
+    : scenarioOf(s) !== null
+      ? `f:${scenarioOf(s)}`
+      : isControl(s)
+        ? `c:${s.control}`
+        : isUnitStep(s)
+          ? `u:${s.action}`
+          : `s:${systemKey(s)}`;
 
 interface Props {
   label: string;

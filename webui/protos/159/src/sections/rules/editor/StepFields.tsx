@@ -5,8 +5,9 @@ import { actionFields, systemKey } from "../catalog";
 import { isControl, isUnitStep, sourceFits, type SystemStep, type UnitStep } from "../model";
 import { useReference } from "../queries";
 import { STEPS } from "../stepTable";
-import { taskOf } from "../work/data";
-import { OpenPart } from "../work/OpenPart";
+import { callOf, scenarioOf, scenarioStep, taskOf, taskStep, useWork } from "../work/data";
+import { CallFields } from "../work/CallFields";
+import { OpenObject } from "../work/OpenPart";
 import { AlarmNote } from "./AlarmNote";
 import { AlarmWho } from "./AlarmWho";
 import { ControlFields } from "./ControlFields";
@@ -26,8 +27,34 @@ type Props = StepContext & {
 
 /** Поля шага. */
 export function StepFields({ step, onChange, onAdd, ...ctx }: Props) {
+  const { parts, scenarios } = useWork();
   const task = taskOf(step);
-  if (task !== null) return <OpenPart id={task} />;
+  const scenario = scenarioOf(step);
+  if (task !== null) {
+    const part = parts.find((p) => p.id === task);
+    return (
+      <>
+        <OpenObject page={{ type: "part", id: task }} />
+        <CallFields
+          inputs={part?.inputs ?? []}
+          call={callOf(step)}
+          timeoutMin={part?.timeoutMin}
+          onChange={(call) => onChange(taskStep(task, call))}
+        />
+      </>
+    );
+  }
+  if (scenario !== null)
+    return (
+      <>
+        <OpenObject page={{ type: "scenario", id: scenario }} />
+        <CallFields
+          inputs={scenarios.find((s) => s.id === scenario)?.inputs ?? []}
+          call={callOf(step)}
+          onChange={(call) => onChange(scenarioStep(scenario, call))}
+        />
+      </>
+    );
   if (isControl(step)) return <ControlFields step={step} onChange={onChange} {...ctx} />;
   if (!isUnitStep(step)) return <SystemFields step={step} onChange={onChange} {...ctx} />;
   if (step.action === "replicateFrom")

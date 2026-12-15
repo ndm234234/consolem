@@ -1,5 +1,4 @@
 import { createContext, Fragment, use, useState, type ReactNode } from "react";
-import type { RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { emptyRule } from "../../../core/ruleContent";
 import { Button } from "../../../ui/Button";
@@ -15,17 +14,19 @@ import { hasBranches, isControl } from "../model";
 import { useProblems } from "../ruleIssue";
 import { useRuleWords } from "../words";
 import { usePage } from "../view";
-import { OpenPart } from "./OpenPart";
+import { CallFields, Hints } from "./CallFields";
+import { asRule } from "./issues";
+import { OpenObject } from "./OpenPart";
 import {
   OUTCOME_TEXT,
   OUTCOMES,
   isJump,
-  stepsOf,
   taskOf,
   useWork,
   worksIn,
   type ActItem,
   type CtlItem,
+  type Input,
   type Item,
   type Jump,
   type LoopItem,
@@ -79,17 +80,22 @@ interface ListProps {
   inLoop?: boolean;
   onChange: (items: Item[]) => void;
 }
-/** Пункты сценария читают и проверяют как шаги правила с ручным запуском: события у сценария нет. */
-const asRule = (name: string, items: readonly Item[]): RuleContent => ({
-  ...emptyRule("manual", name || "—"),
-  steps: stepsOf(items),
-});
 const Steps = createContext<StepContext | null>(null);
-export function StepsOf({ name, items, children }: { name: string; items: readonly Item[]; children: ReactNode }) {
+interface StepsProps {
+  name: string;
+  items: readonly Item[];
+  inputs: readonly Input[];
+  children: ReactNode;
+}
+export function StepsOf({ name, items, inputs, children }: StepsProps) {
   const content = asRule(name, items);
   const words = useRuleWords([content]);
   const example = useExample(null, content, words);
-  return <Steps value={{ content, words, selfId: null, example, checks: [] }}>{children}</Steps>;
+  return (
+    <Hints value={inputs.filter((f) => f.name).map((f) => `{${f.name}}`)}>
+      <Steps value={{ content, words, selfId: null, example, checks: [] }}>{children}</Steps>
+    </Hints>
+  );
 }
 /** Чего не хватает пунктам сценария: первое замечание. */
 export function useActProblem(name: string, items: readonly Item[]): string {
@@ -104,8 +110,9 @@ function useItemOptions(inLoop: boolean, depth: number) {
   const { part } = useNouns();
   const t = useT();
   // Следующий пункт и так ждёт конца прежнего, а «Прервать» здесь — «Остановить сценарий»
+  // Сценарий не запускает другой сценарий: он запускает задания и действия
   const all = useStepOptions(ctx?.content ?? emptyRule("manual", ""), 0).filter(
-    (o) => o.id !== "c:after" && o.id !== "c:abort",
+    (o) => o.id !== "c:after" && o.id !== "c:abort" && !o.id.startsWith("f:"),
   );
   const tasks = all.filter((o) => o.id.startsWith("w:"));
   const flow = all.filter((o) => o.id.startsWith("c:") && (depth < DEPTH || !BRANCHED.has(o.id)));
@@ -135,6 +142,7 @@ const idOf = (x: Item) => (x.c === "run" ? `w:${x.part}` : x.c === "act" || x.c 
 /** Задания и действия по порядку: строка на каждое, под ней — только те исходы, которые настроили. */
 export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChange }: ListProps) {
   const { options, make } = useItemOptions(inLoop, depth);
+  const { parts } = useWork();
   const ctx = use(Steps);
   const { part } = useNouns();
   const add = (id: string) => {
@@ -199,8 +207,24 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                       else withQuestion(item, () => set(next));
                     }}
                   />
-                  {item.c === "run" && <OpenPart id={item.part} />}
+                  {item.c === "run" && <OpenObject page={{ type: "part", id: item.part }} />}
                 </div>
+              )}
+              {item.c === "run" && (
+                <CallFields
+                  inputs={parts.find((p) => p.id === item.part)?.inputs ?? []}
+                  call={item}
+                  timeoutMin={parts.find((p) => p.id === item.part)?.timeoutMin}
+                  onChange={({ params, timeoutMin }) =>
+                    set({
+                      c: "run",
+                      part: item.part,
+                      ...(item.on && { on: item.on }),
+                      ...(params && { params }),
+                      ...(timeoutMin !== undefined && { timeoutMin }),
+                    })
+                  }
+                />
               )}
               {item.c === "act" && ctx && (
                 <StepFields

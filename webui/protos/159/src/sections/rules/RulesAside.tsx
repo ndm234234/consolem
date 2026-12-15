@@ -20,6 +20,8 @@ import { useRuleWords } from "./words";
 import { useCreate, usePlaceMenu } from "./work/create";
 import { CreateBar } from "./work/CreateBar";
 import { Group } from "./work/Group";
+import { useWorkFindings, useWorkIssues, workPasses } from "./work/issues";
+import { useWork } from "./work/data";
 import { LibraryRows, useWorkFound, WorkGroups } from "./work/WorkGroups";
 
 const STARTS = ["event", "schedule", "manual"] as const;
@@ -49,7 +51,7 @@ export function RulesAside() {
     (r) => (r.id === opened || passes(r, filter, fired(fires, r.id), now, bad(r))) && found(r),
   );
   const special = useSpecial(q);
-  const work = useWorkFound(q);
+  const work = useWorkFound(q, filter);
   const places = [...special.places, ...work.places, ...shown.map(({ id }) => pageOption({ type: "rule", id }))];
   useFoundHere(places.length + (fresh ? 1 : 0), places);
   const create = useCreate();
@@ -110,7 +112,18 @@ interface HeadProps {
 function Head({ rules, now, fires, issues }: HeadProps) {
   const t = useT();
   const filter = useView((s) => s.filter);
-  const found = useAudit().found.length + (issues.get("")?.length ?? 0);
+  const { ready, runs } = useWork();
+  const workIssues = useWorkIssues();
+  const found = useAudit().found.length + (issues.get("")?.length ?? 0) + useWorkFindings().length;
+  const works = (f: (typeof FILTERS)[number]) =>
+    ready.scenarios.filter((s) =>
+      workPasses(
+        s,
+        f,
+        runs.some((r) => r.scenario === s.id),
+        !!workIssues.get(s.id)?.length,
+      ),
+    ).length;
   return (
     <div className="box">
       <CreateBar />
@@ -119,7 +132,8 @@ function Head({ rules, now, fires, issues }: HeadProps) {
       </Button>
       <div className="rl-chips" role="toolbar" aria-label={t("rules.filter")}>
         {FILTERS.map((f) => {
-          const n = rules.filter((r) => passes(r, f, fired(fires, r.id), now, !!issues.get(r.id)?.length)).length;
+          const n =
+            rules.filter((r) => passes(r, f, fired(fires, r.id), now, !!issues.get(r.id)?.length)).length + works(f);
           return (
             <button
               key={f}

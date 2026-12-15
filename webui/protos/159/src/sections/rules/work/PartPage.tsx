@@ -1,25 +1,44 @@
 import { useId, useState, type ReactNode } from "react";
 import { Switch } from "../../../form/Field";
 import { Button } from "../../../ui/Button";
+import { ButtonChevron } from "../../../ui/Chevron";
 import { Icon } from "../../../ui/Icon";
+import { Menu } from "../../../ui/Menu";
 import { Sections } from "../../../ui/Sections";
 import { toast } from "../../../ui/toasts";
 import { NumberInput, PageHead } from "../parts";
 import { useLists } from "../queries";
 import { usePage } from "../view";
-import { drafts, isFreshPart, OUTCOME_TEXT, OUTCOMES, rulesWith, usedBy, useDraft, useWork, type Part } from "./data";
+import {
+  ask,
+  commandId,
+  drafts,
+  isFreshPart,
+  OUTCOME_TEXT,
+  OUTCOMES,
+  PLACES,
+  rulesWith,
+  usedBy,
+  useDraft,
+  useWork,
+  VM,
+  VM_CLASSES,
+  type Part,
+} from "./data";
+import { useObjectMenu } from "./create";
+import { GroupedSelect } from "../editor/GroupedSelect";
 import { WorkFoot } from "./flow";
 import { newOf, useNouns } from "./names";
 import { Gone } from "./ScenarioPage";
 
-const PLACES = ["Узел управления", "Постоянный стенд", "Одноразовая ВМ без сети"];
 const MODELS = ["Codex, большая", "Codex, малая", "Agy, большая", "Agy, малая"];
 const without = <T,>(all: Readonly<Record<string, T>>, id: string) =>
   Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));
 
 /** Карточка части: что запускает, где, с какой моделью и кто её использует. */
 export function PartPage({ id }: { id: string }) {
-  const { parts, scenarios } = useWork();
+  const { parts, scenarios, commands } = useWork();
+  const menu = useObjectMenu({ type: "part", id });
   const { whole, part } = useNouns();
   const { open } = usePage();
   const { rules } = useLists();
@@ -49,16 +68,14 @@ export function PartPage({ id }: { id: string }) {
   ]
     .filter(Boolean)
     .join(", ");
-  // Новое задание берёт команду любого пакета, готовое — только своего
-  const commands = fresh ? parts.filter((x) => x.command && x.id !== id) : parts.filter((x) => x.pack === p.pack);
-  const setCommand = (command: string) => {
-    const from = commands.find((x) => x.command === command);
-    if (!fresh) edit({ command });
-    else if (from) edit({ command, pack: from.pack, version: from.version, sha: from.sha, outcomes: from.outcomes });
-    else edit({ command: "", pack: "", version: "", sha: "", outcomes: [] });
+  const setCommand = (key: string) => {
+    const from = commands.find((c) => commandId(c) === key);
+    if (!from) return;
+    const { command, pack, version, sha, outcomes, inputs } = from;
+    edit({ command, pack, version, sha, outcomes, inputs });
   };
+  const nodesMax = VM_CLASSES.find((c) => c.name === p.vmClass)?.max ?? 1;
   const dirty = JSON.stringify(p) !== JSON.stringify(was);
-  const why = users.length ? `Сначала убрать отсюда: ${users.map((s) => s.name).join(", ")}` : undefined;
   return (
     <>
       <PageHead
@@ -73,16 +90,17 @@ export function PartPage({ id }: { id: string }) {
         }
         sub={p.about}
         actions={
-          !fresh && (
-            <Button
-              small
-              danger
-              disabled={users.length > 0}
-              title={why}
-              onClick={() => toast("Прототип: удаления нет")}
-            >
-              Удалить…
-            </Button>
+          menu.length > 0 && (
+            <Menu
+              align="end"
+              items={menu}
+              button={
+                <button type="button" className="btn s">
+                  Ещё
+                  <ButtonChevron />
+                </button>
+              }
+            />
           )
         }
       />
@@ -95,7 +113,7 @@ export function PartPage({ id }: { id: string }) {
               title: "Что запускает",
               sum: p.command || "команда не выбрана",
               actions: (
-                <Button small onClick={() => toast("Прототип: установки нет")}>
+                <Button small onClick={() => ask({ what: "install" })}>
                   Установить пакет…
                 </Button>
               ),
@@ -115,14 +133,22 @@ export function PartPage({ id }: { id: string }) {
                       <Text label="Код" value={p.code ?? p.id} />
                     )}
                     <Text label="Описание" value={p.about} onChange={(about) => edit({ about })} />
-                    <Pick
-                      label="Команда пакета"
-                      value={p.command}
-                      options={[...new Set(commands.map((x) => x.command))]}
-                      {...(fresh && { empty: "Выбрать команду" })}
-                      onChange={setCommand}
-                      hint={p.pack && `${p.pack} ${p.version} · sha256 ${p.sha}…`}
-                    />
+                    <div>
+                      <label>Команда пакета</label>
+                      <GroupedSelect
+                        label="Команда пакета"
+                        value={p.command ? commandId(p) : ""}
+                        unknown={p.command}
+                        {...(!p.command && { first: "Выбрать команду" })}
+                        options={commands.map((c) => ({
+                          id: commandId(c),
+                          label: c.command,
+                          group: `${c.pack} ${c.version}`,
+                        }))}
+                        onChange={setCommand}
+                      />
+                      {p.pack && <p className="sub">{`${p.pack} ${p.version} · sha256 ${p.sha}…`}</p>}
+                    </div>
                   </div>
                   {p.outcomes.length > 0 && (
                     <div className="wk-in">
@@ -130,6 +156,17 @@ export function PartPage({ id }: { id: string }) {
                       {OUTCOMES.filter((o) => p.outcomes.includes(o)).map((o) => (
                         <span key={o} className={`wk-badge ${o}`}>
                           {OUTCOME_TEXT[o]}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {p.inputs.length > 0 && (
+                    <div className="wk-in">
+                      <span className="sub">Параметры, их задают в {whole.inMany} и правилах:</span>
+                      {p.inputs.map((f) => (
+                        <span key={f.name} className="wk-field" title={f.options?.join(", ") ?? f.type}>
+                          {f.name}
+                          {f.required && " *"}
                         </span>
                       ))}
                     </div>
@@ -170,6 +207,28 @@ export function PartPage({ id }: { id: string }) {
               body: (
                 <div className="g wk-g4">
                   <Pick label="Среда" value={p.place} options={PLACES} onChange={(place) => edit({ place })} />
+                  {p.place === VM && (
+                    <>
+                      <Pick
+                        label="Класс ВМ"
+                        value={p.vmClass}
+                        options={VM_CLASSES.map((c) => c.name)}
+                        onChange={(vmClass) =>
+                          edit({
+                            vmClass,
+                            vmNodes: Math.min(p.vmNodes, VM_CLASSES.find((c) => c.name === vmClass)?.max ?? 1),
+                          })
+                        }
+                      />
+                      <Num
+                        key={p.vmClass}
+                        label={`Узлов, до ${nodesMax}`}
+                        max={nodesMax}
+                        value={p.vmNodes}
+                        onChange={(vmNodes) => edit({ vmNodes })}
+                      />
+                    </>
+                  )}
                   <Num
                     label="Время попытки, мин"
                     max={1440}
@@ -192,6 +251,37 @@ export function PartPage({ id }: { id: string }) {
               ),
             },
             { id: "model", title: "Модель", sum: p.model?.main ?? "нет", body: <ModelPart p={p} onChange={edit} /> },
+            {
+              id: "more",
+              title: "Дополнительно",
+              sum: `память ${p.memoryGiB} ГиБ`,
+              body: (
+                <div className="g wk-g4 wk-top">
+                  <Num
+                    label="Память, ГиБ"
+                    max={512}
+                    value={p.memoryGiB}
+                    onChange={(memoryGiB) => edit({ memoryGiB })}
+                  />
+                  {p.model && (
+                    <Num
+                      label="Сжимать контекст, % окна модели"
+                      min={10}
+                      max={95}
+                      value={p.contextPct}
+                      onChange={(contextPct) => edit({ contextPct })}
+                    />
+                  )}
+                  <Text
+                    label="Замок"
+                    value={p.lock}
+                    placeholder="Без замка"
+                    hint="Задания с одним замком выполняются по очереди"
+                    onChange={(lock) => edit({ lock })}
+                  />
+                </div>
+              ),
+            },
           ]}
         />
       </div>
@@ -211,6 +301,7 @@ export function PartPage({ id }: { id: string }) {
   );
 }
 
+const QUOTA = { wait: "Ждать новую квоту", fail: "Закончить со сбоем" };
 function ModelPart({ p, onChange }: { p: Part; onChange: (more: Partial<Part>) => void }) {
   const id = useId();
   const [kept, setKept] = useState(p.model);
@@ -224,29 +315,52 @@ function ModelPart({ p, onChange }: { p: Part; onChange: (more: Partial<Part>) =
           labelId={id}
           onChange={() => {
             if (m) setKept(m);
-            onChange({ model: m ? null : (kept ?? { main: MODELS[0] ?? "", spare: "", turns: 25, tokensK: 400 }) });
+            onChange({
+              model: m
+                ? null
+                : (kept ?? {
+                    main: MODELS[0] ?? "",
+                    spare: "",
+                    onQuota: "wait",
+                    notAuthor: false,
+                    turns: 25,
+                    tokensK: 400,
+                  }),
+            });
           }}
         />
         <span id={id}>Использует языковую модель</span>
       </div>
       {m && (
-        <div className="g wk-g4">
-          <Pick label="Основная модель" value={m.main} options={MODELS} onChange={(main) => set({ main })} />
-          <Pick
-            label="Когда кончилась квота"
-            value={m.spare}
-            options={MODELS.filter((x) => x !== m.main)}
-            empty="Ждать новую квоту"
-            onChange={(spare) => set({ spare })}
-          />
-          <Num label="Ходов на попытку" max={500} value={m.turns} onChange={(turns) => set({ turns })} />
-          <Num
-            label="Токенов на попытку, тысяч"
-            max={10000}
-            value={m.tokensK}
-            onChange={(tokensK) => set({ tokensK })}
-          />
-        </div>
+        <>
+          <div className="g wk-g4">
+            <Pick label="Основная модель" value={m.main} options={MODELS} onChange={(main) => set({ main })} />
+            <Pick
+              label="Резервная, когда кончилась квота"
+              value={m.spare}
+              options={MODELS.filter((x) => x !== m.main)}
+              empty="Без резервной"
+              onChange={(spare) => set({ spare })}
+            />
+            <Pick
+              label={m.spare ? "Когда кончились обе квоты" : "Когда кончилась квота"}
+              value={QUOTA[m.onQuota]}
+              options={Object.values(QUOTA)}
+              onChange={(v) => set({ onQuota: v === QUOTA.fail ? "fail" : "wait" })}
+            />
+            <Num label="Ходов на попытку" max={500} value={m.turns} onChange={(turns) => set({ turns })} />
+            <Num
+              label="Токенов на попытку, тысяч"
+              max={10000}
+              value={m.tokensK}
+              onChange={(tokensK) => set({ tokensK })}
+            />
+          </div>
+          <div className="wk-on wk-after">
+            <Switch on={m.notAuthor} labelId={`${id}a`} onChange={() => set({ notAuthor: !m.notAuthor })} />
+            <span id={`${id}a`}>Не брать поставщика, чья модель писала код</span>
+          </div>
+        </>
       )}
     </>
   );
@@ -276,7 +390,7 @@ function Text({ label, value, placeholder, hint, onChange }: TextProps) {
     </div>
   );
 }
-function Num(props: { label: string; value: number; max: number; onChange: (v: number) => void }) {
+function Num(props: { label: string; value: number; min?: number; max: number; onChange: (v: number) => void }) {
   return (
     <div>
       <label>{props.label}</label>

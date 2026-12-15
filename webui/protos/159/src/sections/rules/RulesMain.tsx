@@ -16,6 +16,7 @@ import { LibraryPage } from "./work/LibraryPage";
 import { PartPage } from "./work/PartPage";
 import { ProtoBar } from "./work/ProtoBar";
 import { ScenarioPage } from "./work/ScenarioPage";
+import { WorkDialogs } from "./work/WorkDialogs";
 
 /** Содержимое раздела «Автоматизация». */
 export function RulesMain() {
@@ -25,6 +26,7 @@ export function RulesMain() {
     <>
       <PageBody key={page.type === "new" ? `${pageOption(page)}#${run}` : pageOption(page)} page={page} />
       <RuleDialogs />
+      <WorkDialogs />
       <ProtoBar />
     </>
   );

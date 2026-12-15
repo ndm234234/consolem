@@ -7,21 +7,35 @@ import { Marked } from "../../../ui/Marked";
 import { matches } from "../../../ui/pages";
 import { useLists } from "../queries";
 import { usePage } from "../view";
-import { isFresh, isFreshPart, nowOf, rulesWith, usedBy, useDraft, useWork } from "./data";
+import { isFresh, isFreshPart, rulesWith, usedBy, useDraft, useWork } from "./data";
+import type { RuleFilter } from "../model";
 import { useCreate, useRowMenu } from "./create";
+import { useWorkIssues, workPasses } from "./issues";
 import { useNouns } from "./names";
 import { Group } from "./Group";
 import "./work.css";
 
 /** Сценарии и библиотека, которые остались по запросу поиска. */
-export function useWorkFound(q: string) {
+export function useWorkFound(q: string, filter: RuleFilter) {
   const { scenarios, parts, runs } = useWork();
+  const issues = useWorkIssues();
   const { whole, part } = useNouns();
   const { page } = usePage();
   const [shown, setShown] = useState<boolean | null>(null);
   const self = matches(q, part.many);
   const foundParts = parts.filter((p) => self || matches(q, p.name, p.id));
-  const foundScenarios = scenarios.filter((s) => matches(q, whole.many) || matches(q, s.name, s.id));
+  // Открытый сценарий не пропадает из списка, как и открытое правило
+  const passed = scenarios.filter(
+    (s) =>
+      (page.type === "scenario" && page.id === s.id) ||
+      workPasses(
+        s,
+        filter,
+        runs.some((r) => r.scenario === s.id),
+        !!issues.get(s.id)?.length,
+      ),
+  );
+  const foundScenarios = passed.filter((s) => matches(q, whole.many) || matches(q, s.name, s.id));
   const open = q !== "" || (shown ?? page.type === "part");
   const library = self || foundParts.length > 0;
   const places = [
@@ -34,7 +48,8 @@ export function useWorkFound(q: string) {
     library,
     parts: foundParts,
     scenarios: foundScenarios,
-    group: foundScenarios.length > 0 || matches(q, whole.many),
+    group: foundScenarios.length > 0 || (filter === "all" && matches(q, whole.many)),
+    issues,
     all: { scenarios, parts, runs },
     places,
     onToggle: () => setShown(!open),
@@ -157,15 +172,19 @@ export function WorkGroups({ found, q }: { found: Found; q: string }) {
           {found.scenarios.map((s) => {
             const runs = found.all.runs.filter((r) => r.scenario === s.id);
             const now = runs.filter((r) => r.state === "now");
-            const at = now.map((r) => nowOf(r.trace)?.part);
+            const bad = found.issues.get(s.id) ?? [];
             return (
               <Row
                 key={s.id}
                 page={{ type: "scenario", id: s.id }}
                 level={1}
-                icon={<Icon name={s.enabled ? "circle-play" : "circle-pause"} size={18} />}
+                icon={
+                  <span className={bad.length ? "rl-err" : undefined}>
+                    <Icon name={bad.length ? "triangle-alert" : s.enabled ? "circle-play" : "circle-pause"} size={18} />
+                  </span>
+                }
                 label={<Marked text={s.name} q={q} />}
-                title={[s.name, s.id, s.about, now.length && `Идут сейчас: ${at.length}`].filter(Boolean).join("\n")}
+                title={[bad.length > 0 && `⚠ ${bad.join("; ")}`, s.name, s.id, s.about].filter(Boolean).join("\n")}
                 count={runs.length}
                 mark={
                   isFresh(s.id, all) ? (

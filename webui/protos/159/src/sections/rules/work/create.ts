@@ -7,7 +7,8 @@ import { pageOption, type Page } from "../../../core/nav/rulesPage";
 import { menuItem } from "../../../tree/menuItems";
 import type { MenuEntry } from "../../../ui/Menu";
 import { editNewRule, openDialog, usePage, view } from "../view";
-import { createPart, createScenario } from "./data";
+import { useLists } from "../queries";
+import { ask, copyPart, copyScenario, createPart, createScenario, rulesOf, rulesWith, usedBy, useWork } from "./data";
 import { newOf, useNouns } from "./names";
 
 type Start = RuleContent["start"];
@@ -95,6 +96,35 @@ export function useCreate(): Record<Kind, Create> {
   };
 }
 
+/** Меню готового сценария или задания: у кнопки «Ещё» и у строки. */
+export function useObjectMenu(page: Page): MenuEntry[] {
+  const t = useT();
+  const { open } = usePage();
+  const { rules } = useLists();
+  const { ready } = useWork();
+  if (page.type !== "scenario" && page.type !== "part") return [];
+  const isScenario = page.type === "scenario";
+  const scenario = isScenario ? ready.scenarios.find((s) => s.id === page.id) : undefined;
+  const part = isScenario ? undefined : ready.parts.find((p) => p.id === page.id);
+  if (!scenario && !part) return [];
+  const users = isScenario
+    ? rulesOf(page.id, rules)
+    : [...usedBy(page.id, ready.scenarios), ...rulesWith(page.id, rules)];
+  const copy = () => {
+    if (scenario) open({ type: "scenario", id: copyScenario(scenario) });
+    else if (part) open({ type: "part", id: copyPart(part) });
+  };
+  return [
+    ...(scenario?.enabled ? [menuItem("run", "Запустить…", () => ask({ what: "run", id: page.id }))] : []),
+    menuItem("copy", t("rules.duplicate"), copy),
+    { id: "gap-drop", gap: true },
+    menuItem("drop", t("rules.delete"), () => ask({ what: isScenario ? "dropScenario" : "dropPart", id: page.id }), {
+      danger: true,
+      why: users.length ? `Сначала убрать отсюда: ${users.map((u) => u.name).join(", ")}` : undefined,
+    }),
+  ];
+}
+
 const OF_PAGE: Partial<Record<Page["type"], Kind>> = {
   modes: "mode",
   days: "dayGroup",
@@ -112,10 +142,12 @@ export function useRowMenu(page: Page, object: boolean): MenuEntry[] {
   const create = useCreate();
   const kind = OF_PAGE[page.type];
   const one = kind && create[kind];
+  const own = useObjectMenu(page);
   return [
     ...(object && pageOption(at.page) !== pageOption(page)
       ? [menuItem("open", t("rules.open"), () => at.open(page), { main: true })]
       : []),
+    ...(own.length ? [...own, { id: "gap-own", gap: true as const }] : []),
     ...(one?.can ? [menuItem("new", one.action, one.run, { icon: "plus" })] : []),
     ...(page.type === "overview"
       ? [menuItem("check", t("rules.checkAll", { n: 0 }), () => openDialog({ type: "check" }))]
