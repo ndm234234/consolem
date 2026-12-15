@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { keep } from "../../../core/kept";
+import type { ReactNode } from "react";
+import { keep, useKeptQuery } from "../../../core/kept";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { matches } from "../../../ui/pages";
@@ -10,33 +10,33 @@ import { Card, PageHead, Segment } from "../parts";
 import { useLists } from "../queries";
 import { usePage } from "../view";
 import { useCreate } from "./create";
-import { ask, rulesWith, usedBy, useWork, type Part } from "./data";
+import { ask, rulesWith, usedBy, useWork, type Pack, type Part } from "./data";
 import { useNouns } from "./names";
 
 const PACKS = "packs";
 const PARTS_LIST = "work:library";
+const nameOf = (p: Pick<Pack, "pack" | "version">) => `${p.pack} ${p.version}`;
 /** Библиотека: задания и пакеты, из которых они берут команды. */
 export function LibraryPage() {
   const { parts, packs } = useWork();
   const { whole, part } = useNouns();
   const { tab, openTab } = usePage();
   const create = useCreate().part;
-  const [q, setQ] = useState("");
   const look = tab === PACKS ? PACKS : "parts";
-  const show = (next: typeof look, find = "") => {
-    setQ(find);
-    // Список помнит страницу: найденное показать с первой
-    if (find) keep(`${PARTS_LIST}.page`, 1);
-    openTab({ type: "library" }, next === PACKS ? PACKS : "cfg");
+  const show = (next: typeof look) => openTab({ type: "library" }, next === PACKS ? PACKS : "cfg");
+  /** Задания пакета: список помнит поиск и страницу, поэтому найденное — с первой */
+  const showPartsOf = (pack: Pack) => {
+    keep(`${PARTS_LIST}.q`, nameOf(pack));
+    keep(`${PARTS_LIST}.page`, 1);
+    show("parts");
   };
-  const many = part.many.toLowerCase();
   return (
     <>
       <PageHead
         title={part.many}
         sub={
           look === PACKS
-            ? `Пакет содержит команды, которые запускают ${many}. Чтобы перейти на новую версию, выбрать её команду в карточке`
+            ? `${part.many} запускают команды из пакетов. Чтобы перейти на новую версию, выбрать её команду в карточке`
             : `Здесь всё, что могут запускать ${whole.many.toLowerCase()} и правила. Изменение действует везде, где используется ${part.one.toLowerCase()}`
         }
         actions={
@@ -59,29 +59,24 @@ export function LibraryPage() {
               { id: PACKS, label: `Пакеты · ${packs.length}` },
             ]}
             value={look}
-            onChange={(next) => show(next)}
+            onChange={show}
           />
         </div>
-        {look === PACKS ? (
-          <Packs q={q} onSearch={setQ} onParts={(pack) => show("parts", pack)} />
-        ) : (
-          <Parts q={q} onSearch={setQ} />
-        )}
+        {look === PACKS ? <Packs onParts={showPartsOf} /> : <Parts />}
       </div>
     </>
   );
 }
 
-interface ListProps {
-  q: string;
-  onSearch: (q: string) => void;
-}
-function Parts({ q, onSearch }: ListProps) {
-  const { parts, scenarios } = useWork();
+function Parts() {
+  const { parts, packs, scenarios } = useWork();
+  const [q, onSearch] = useKeptQuery(PARTS_LIST);
   const { part } = useNouns();
   const { open } = usePage();
   const { rules } = useLists();
-  const found = parts.filter((p) => matches(q, p.name, p.id, p.pack, p.version));
+  // Пакет назван полностью — ровно те задания, которые посчитаны в его строке
+  const pack = packs.find((p) => nameOf(p) === q.trim());
+  const found = pack?.parts ?? parts.filter((p) => matches(q, p.name, p.id, p.pack, p.version));
   const pages = usePages(found, PARTS_LIST);
   return (
     <List
@@ -116,8 +111,9 @@ function Parts({ q, onSearch }: ListProps) {
 }
 
 /** Пакеты: каждая версия — своя строка. Пока команду пакета запускает задание, его не удалить. */
-function Packs({ q, onSearch, onParts }: ListProps & { onParts: (pack: string) => void }) {
+function Packs({ onParts }: { onParts: (pack: Pack) => void }) {
   const { packs } = useWork();
+  const [q, onSearch] = useKeptQuery("work:packs");
   const { part } = useNouns();
   const found = packs.filter((p) => matches(q, p.pack, p.version, ...p.places));
   const pages = usePages(found, "work:packs");
@@ -133,7 +129,7 @@ function Packs({ q, onSearch, onParts }: ListProps & { onParts: (pack: string) =
       empty={packs.length ? "" : "Здесь пусто. Установить пакет, чтобы выбирать его команды"}
     >
       {pages.rows.map((p) => {
-        const name = `${p.pack} ${p.version}`;
+        const name = nameOf(p);
         const places = p.places.join(", ");
         return (
           <tr key={p.id}>
@@ -147,7 +143,7 @@ function Packs({ q, onSearch, onParts }: ListProps & { onParts: (pack: string) =
                   type="button"
                   className="lk"
                   aria-label={`${part.many} пакета ${name}: ${p.parts.length}`}
-                  onClick={() => onParts(name)}
+                  onClick={() => onParts(p)}
                 >
                   {p.parts.length}
                 </button>
@@ -155,7 +151,13 @@ function Packs({ q, onSearch, onParts }: ListProps & { onParts: (pack: string) =
                 "—"
               )}
             </td>
-            <td title={p.parts.length ? `Сначала выбрать команду другого пакета: ${names(p.parts)}` : undefined}>
+            <td
+              title={
+                p.parts.length
+                  ? `Пакет используют: ${names(p.parts)}. Сначала выбрать там команду другой версии`
+                  : undefined
+              }
+            >
               <Button
                 small
                 danger={!p.parts.length}
@@ -174,7 +176,9 @@ function Packs({ q, onSearch, onParts }: ListProps & { onParts: (pack: string) =
 }
 const names = (all: readonly Pick<Part, "name">[]) => all.map((x) => x.name).join(", ");
 
-interface TableProps extends ListProps {
+interface TableProps {
+  q: string;
+  onSearch: (q: string) => void;
   title: string;
   className?: string;
   hint: string;

@@ -127,8 +127,8 @@ function DropPackDialog({ id }: { id: string }) {
       onClose={close}
     >
       <p>
-        «{name}»: система удалит пакет с серверов всех его сред. Команды этого пакета ({p.commands}) нельзя будет
-        выбрать в заданиях. Другие версии останутся.
+        Сервер удалит пакет «{name}» во всех его средах. Команды этого пакета ({p.commands}) нельзя будет выбрать в
+        заданиях. Другие версии останутся.
       </p>
     </Confirm>
   );
@@ -139,7 +139,7 @@ const NAME = /^(.+?)-v?(\d+(?:\.\d+)+)\.(?:tar\.gz|tgz|zip)$/i;
 function InstallDialog() {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const { commands } = useWork();
+  const { commands, packs } = useWork();
   const [file, setFile] = useState<File | null>(null);
   const [places, setPlaces] = useState<readonly string[]>([PLACES[0] ?? ""]);
   const [error, setError] = useState("");
@@ -162,8 +162,9 @@ function InstallDialog() {
       return;
     }
     // Прототип архив не читает: команды — как у прежней версии, у нового пакета — одна
-    const before = commands.filter((c) => c.pack === pack);
-    const latest = before.filter((c) => c.version === before.at(-1)?.version);
+    // Список пакетов начинается с новой версии
+    const last = packs.find((p) => p.pack === pack);
+    const latest = commands.filter((c) => packId(c) === last?.id);
     const made: Command[] = latest.length
       ? latest.map((c) => ({ ...c, version, sha }))
       : [{ command: "run", pack, version, sha, outcomes: ["ok", "failed"], inputs: [] }];

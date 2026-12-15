@@ -123,6 +123,7 @@ test("поле запуска в теме письма принято; «Сбр�
 
 const packRow = (page: Page, name: string, version: string) =>
   page.getByRole("row").filter({ hasText: new RegExp(`^${name}${version}`.replaceAll(".", "\\.")) });
+const archive = (name: string) => ({ name, mimeType: "application/gzip", buffer: Buffer.from("пакет") });
 const commandOf = (page: Page) => page.getByRole("combobox", { name: "Команда пакета" });
 
 test("пакет: занятый не удалить, его задания — по ссылке; свободный удалён вместе с командами", async ({
@@ -155,11 +156,7 @@ test("новая версия пакета: в списке со средами;
   await openApp("#auto=library&tab=packs");
   await page.getByRole("button", { name: "Установить пакет…" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Архив пакета").setInputFiles({
-    name: "agt-research-0.3.0.tar.gz",
-    mimeType: "application/gzip",
-    buffer: Buffer.from("пакет"),
-  });
+  await dialog.getByLabel("Архив пакета").setInputFiles(archive("agt-research-0.3.0.tar.gz"));
   await dialog.getByRole("checkbox", { name: "Постоянный стенд" }).check();
   await dialog.getByRole("button", { name: "Установить", exact: true }).click();
   await expect(packRow(page, "agt-research", "0.3.0")).toContainText("Узел управления, Постоянный стенд");
@@ -174,6 +171,31 @@ test("новая версия пакета: в списке со средами;
   await expect(page.getByRole("button", { name: "Удалить agt-research 0.2.0" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Удалить agt-research 0.3.0" })).toBeDisabled();
 });
+test("неприменённый выбор: у пакета посчитано задание, и ссылка его показывает; «Назад» помнит отбор", async ({
+  page,
+  openApp,
+}) => {
+  await openApp("#auto=part|agt.report");
+  await commandOf(page).selectOption({ index: await indexIn(commandOf(page), "agt-tools 0.3.1") });
+  await page.getByRole("treeitem", { name: /Задания/ }).click();
+  await page.getByRole("radio", { name: /^Пакеты/ }).click();
+  await expect(page.getByRole("button", { name: "Удалить agt-tools 0.3.1" })).toBeDisabled();
+  await page.getByRole("button", { name: "Задания пакета agt-tools 0.3.1: 1" }).click();
+  await expect(page.getByText("Показано: 1–1 из 1")).toBeVisible();
+  await page.getByRole("button", { name: "Отчёт", exact: true }).click();
+  await page.goBack();
+  await expect(page.getByText("Показано: 1–1 из 1")).toBeVisible();
+});
+
+test("новая версия берёт команды последней версии, а не прежней", async ({ page, openApp }) => {
+  await openApp("?state=many#auto=library&tab=packs");
+  await page.getByRole("button", { name: "Установить пакет…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Архив пакета").setInputFiles(archive("agt-code-tools-0.2.0.tar.gz"));
+  await dialog.getByRole("button", { name: "Установить", exact: true }).click();
+  await expect(packRow(page, "agt-code-tools", "0.2.0").getByRole("cell").nth(3)).toHaveText("95");
+});
+
 test("задания пакета по ссылке — с первой страницы, хотя список помнит вторую", async ({ page, openApp }) => {
   await openApp("?state=many#auto=library");
   await page.getByRole("button", { name: "2", exact: true }).click();
