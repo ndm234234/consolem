@@ -385,7 +385,7 @@ export function useWork() {
 }
 /** Создан, но ещё не применён */
 export const isFresh = (id: string, d: Drafts) => d.created.some((s) => s.id === id) && !d.saved[id];
-/** Новый сценарий: выключен и без шагов. Если один уже начат, открывает его. */
+/** Новый сценарий: выключен и без заданий. Если один уже начат, открывает его. */
 export function createScenario(name: string): string {
   const d = drafts.getState();
   const begun = d.created.find((s) => isFresh(s.id, d));
@@ -408,7 +408,7 @@ export function createScenario(name: string): string {
 }
 export const useDraft = <T>(get: (s: Drafts) => T) => useStore(drafts, get);
 
-/** Части, которые запускает список шагов, без повторов */
+/** Части, которые запускает ход сценария, без повторов */
 export function partsIn(items: readonly Item[]): string[] {
   const out = new Set<string>();
   const walk = (list: readonly Item[]) => {

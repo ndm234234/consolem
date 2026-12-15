@@ -22,7 +22,7 @@ const DEPTH = 5;
 const LETTER: Record<Outcome, string> = { ok: "а", rejected: "б", stagnation: "в", failed: "г" };
 const JUMP_TEXT: Record<Jump, string> = {
   continue: "Начать следующий раунд",
-  break: "Закончить цикл",
+  break: "Закончить повтор",
   abort: "Остановить сценарий",
 };
 export const rounds = (n: number) => `${n} ${plural(n, "раунда", "раундов", "раундов")}`;
@@ -33,7 +33,7 @@ export function useSay() {
   const say = (items: readonly Item[]): string =>
     items
       .flatMap((x) =>
-        x.c === "run" ? [partName(x.part)] : x.c === "loop" ? [`цикл до ${rounds(x.max)} (${say(x.items)})`] : [],
+        x.c === "run" ? [partName(x.part)] : x.c === "loop" ? [`повтор до ${rounds(x.max)} (${say(x.items)})`] : [],
       )
       .join(" → ");
   return say;
@@ -49,13 +49,16 @@ interface ListProps {
 function useItemOptions(inLoop: boolean, depth: number) {
   const { parts } = useWork();
   const { part } = useNouns();
-  return [
-    ...parts.map((p) => ({ id: `run:${p.id}`, label: p.name, group: part.many, alias: p.id })),
-    ...(depth < DEPTH ? [{ id: "loop", label: "Повторять шаги", group: "Ход сценария" }] : []),
+  const jobs = parts.map((p) => ({ id: `run:${p.id}`, label: p.name, group: part.many, alias: p.id }));
+  const control = [
+    ...(depth < DEPTH
+      ? [{ id: "loop", label: `Повторять ${part.many.toLowerCase()}`, group: "Повтор и остановка" }]
+      : []),
     ...(["continue", "break", "abort"] as const)
       .filter((c) => c === "abort" || inLoop)
-      .map((c) => ({ id: c as string, label: JUMP_TEXT[c], group: "Ход сценария" })),
+      .map((c) => ({ id: c as string, label: JUMP_TEXT[c], group: "Повтор и остановка" })),
   ];
+  return { jobs, control };
 }
 function make(id: string): Item {
   if (id.startsWith("run:")) return { c: "run", part: id.slice(4) };
@@ -63,9 +66,11 @@ function make(id: string): Item {
   return { c: id as Jump };
 }
 
-/** Шаги по порядку: строка на шаг, под ней — только те исходы, которые настроили. */
+/** Задания по порядку: строка на задание, под ней — только те исходы, которые настроили. */
 export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChange }: ListProps) {
-  const options = useItemOptions(inLoop, depth);
+  const { jobs, control } = useItemOptions(inLoop, depth);
+  const { part } = useNouns();
+  const add = (id: string) => id && onChange([...items, make(id)]);
   const move = (i: number, by: number) => {
     const next = [...items];
     const [x] = next.splice(i, 1);
@@ -79,7 +84,7 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
         const set = (next: Item) => onChange(items.with(i, next));
         return (
           <Fragment key={i}>
-            <div className="rl-row" role="group" aria-label={`Шаг ${num}`}>
+            <div className="rl-row" role="group" aria-label={`Пункт ${num}`}>
               <div className="rl-n">{num}</div>
               {item.c === "loop" ? (
                 <div className="wk-loop">
@@ -96,10 +101,10 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
               ) : (
                 <div className="rl-f wk-kind">
                   <GroupedSelect
-                    label={`Что делает шаг ${num}`}
+                    label={`Что делает пункт ${num}`}
                     value={item.c === "run" ? `run:${item.part}` : item.c}
                     unknown={item.c === "run" ? item.part : ""}
-                    options={options}
+                    options={[...jobs, ...control]}
                     onChange={(id) => {
                       const next = make(id);
                       set(next.c === "run" && item.c === "run" && item.on ? { ...next, on: item.on } : next);
@@ -114,14 +119,14 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                   Настроить исходы
                 </button>
               )}
-              <IconButton icon="arrow-up" label={`Выше: шаг ${num}`} disabled={!i} onClick={() => move(i, -1)} />
+              <IconButton icon="arrow-up" label={`Выше: пункт ${num}`} disabled={!i} onClick={() => move(i, -1)} />
               <IconButton
                 icon="arrow-down"
-                label={`Ниже: шаг ${num}`}
+                label={`Ниже: пункт ${num}`}
                 disabled={i === items.length - 1}
                 onClick={() => move(i, 1)}
               />
-              <IconButton icon="x" label={`Убрать шаг ${num}`} onClick={() => onChange(items.toSpliced(i, 1))} />
+              <IconButton icon="x" label={`Убрать пункт ${num}`} onClick={() => onChange(items.toSpliced(i, 1))} />
             </div>
             {item.c === "run" && item.on && (
               <Outcomes item={item} num={num} depth={depth} inLoop={inLoop} onChange={set} />
@@ -133,12 +138,22 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
       <div className="rl-foot">
         <div className="rl-addev">
           <GroupedSelect
-            label="Добавить шаг"
+            label={`Добавить ${part.acc}`}
             value=""
-            first="Добавить шаг…"
+            first={`Добавить ${part.acc}…`}
             unknown=""
-            options={options}
-            onChange={(id) => id && onChange([...items, make(id)])}
+            options={jobs}
+            onChange={add}
+          />
+        </div>
+        <div className="rl-addev">
+          <GroupedSelect
+            label="Добавить повтор или остановку"
+            value=""
+            first="Повтор или остановка…"
+            unknown=""
+            options={control}
+            onChange={add}
           />
         </div>
       </div>
@@ -169,9 +184,10 @@ interface OutcomesProps {
   inLoop: boolean;
   onChange: (item: RunItem) => void;
 }
-/** Строка на исход: что делать. Вложенный список — только когда исход выполняет свои шаги. */
+/** Строка на исход: что делать. Вложенный список — только когда исход выполняет свои задания. */
 function Outcomes({ item, num, depth, inLoop, onChange }: OutcomesProps) {
   const { parts } = useWork();
+  const { part } = useNouns();
   const declared = parts.find((p) => p.id === item.part)?.outcomes ?? OUTCOMES;
   const set = (o: Outcome, list: Item[] | undefined) => {
     const on = { ...item.on };
@@ -191,18 +207,18 @@ function Outcomes({ item, num, depth, inLoop, onChange }: OutcomesProps) {
               <span className={`wk-badge ${o}`}>{OUTCOME_TEXT[o]}</span>
               <Icon name="chevron-right" />
               <select
-                aria-label={`Шаг ${num}, исход «${OUTCOME_TEXT[o]}»`}
+                aria-label={`Пункт ${num}, исход «${OUTCOME_TEXT[o]}»`}
                 value={value}
                 onChange={(e) => {
                   const v = e.target.value;
                   set(o, v === "" ? undefined : v === "steps" ? [] : [{ c: v as Jump }]);
                 }}
               >
-                <option value="">{o === "ok" ? "Перейти к следующему шагу" : "Закончить сценарий со сбоем"}</option>
+                <option value="">{o === "ok" ? "Продолжить сценарий" : "Закончить сценарий со сбоем"}</option>
                 {inLoop && <option value="continue">{JUMP_TEXT.continue}</option>}
                 {inLoop && <option value="break">{JUMP_TEXT.break}</option>}
                 <option value="abort">{JUMP_TEXT.abort}</option>
-                {depth < DEPTH - 1 && <option value="steps">Выполнить шаги</option>}
+                {depth < DEPTH - 1 && <option value="steps">Выполнить {part.many.toLowerCase()}</option>}
               </select>
             </div>
             {value === "steps" && list && (
@@ -238,7 +254,7 @@ function Loop(props: { item: LoopItem; num: string; depth: number; onChange: (it
       </div>
       <div className="rl-br">
         <div className="rl-brh">Если раунды кончились</div>
-        {!item.out.length && <p className="sub">Перейти к следующему шагу</p>}
+        {!item.out.length && <p className="sub">Продолжить сценарий</p>}
         <FlowList
           items={item.out}
           prefix={`${num}к.`}
@@ -256,7 +272,7 @@ export function FlowScheme({ items }: { items: readonly Item[] }) {
   const { open } = usePage();
   return (
     <ol className="wk-sch">
-      {!items.length && <li className="sub">Шагов пока нет</li>}
+      {!items.length && <li className="sub">Здесь пока пусто</li>}
       {items.map((x, i) => (
         <li key={i}>
           {x.c === "run" ? (
@@ -279,13 +295,13 @@ export function FlowScheme({ items }: { items: readonly Item[] }) {
           ) : x.c === "loop" ? (
             <div className="wk-cycle">
               <div className="wk-cycle-h">
-                <Icon name="refresh-cw" /> Цикл, не больше {rounds(x.max)}
+                <Icon name="refresh-cw" /> Повторять, не больше {rounds(x.max)}
               </div>
               <FlowScheme items={x.items} />
               <div className="wk-cycle-f">
                 <span className="sub">Раунды кончились</span>
                 <Icon name="chevron-right" />
-                {x.out.length ? <FlowScheme items={x.out} /> : <span>Перейти к следующему шагу</span>}
+                {x.out.length ? <FlowScheme items={x.out} /> : <span>Продолжить сценарий</span>}
               </div>
             </div>
           ) : (

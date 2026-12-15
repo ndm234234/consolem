@@ -44,7 +44,7 @@ export function ScenarioPage({ id }: { id: string }) {
     !s.name.trim() && "имя",
     fresh && !code && "код",
     taken && "другой код (этот уже занят)",
-    fresh && !s.items.length && "хотя бы один шаг",
+    fresh && !partsIn(s.items).length && part.many.toLowerCase(),
   ]
     .filter(Boolean)
     .join(", ");
@@ -66,7 +66,7 @@ export function ScenarioPage({ id }: { id: string }) {
             {s.name}
           </span>
         }
-        sub={say(s.items) || "Шагов пока нет"}
+        sub={say(s.items) || `Добавить ${part.many.toLowerCase()} в ход сценария`}
         actions={
           <Button
             small
@@ -209,6 +209,7 @@ function Main({ s, fresh, onChange }: PartProps & { fresh: boolean }) {
   );
 }
 function Flow({ s, look, onChange }: PartProps & { look: "list" | "scheme" }) {
+  const { part } = useNouns();
   return (
     <>
       {look === "list" ? (
@@ -217,8 +218,9 @@ function Flow({ s, look, onChange }: PartProps & { look: "list" | "scheme" }) {
         <FlowScheme items={s.items} />
       )}
       <p className="sub">
-        Сценарий ждёт конца каждого шага. Если исход не настроен, успех ведёт к следующему шагу, а другой исход
-        заканчивает сценарий со сбоем.
+        Сценарий выполняет {part.many.toLowerCase()} по порядку. Следующий пункт начинается, когда закончился
+        предыдущий. Если исход не настроен, после успеха сценарий продолжается, а после другого исхода заканчивается со
+        сбоем.
       </p>
     </>
   );
