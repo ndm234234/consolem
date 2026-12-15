@@ -353,6 +353,127 @@ test("сравнение с нынешними настройками: две п
   await expect(result(page)).toContainText("Отметок из прошлых проверок: 10.");
   expect(sent.map((s) => s.settings.confidence)).toEqual([60, 75, 85]);
   expect(sent[2]?.from).toBe(sent[0]?.from);
+  // Прежних отметок мало для итога: о новых пропавших сработках ещё не спрашивали
+  await expect(result(page)).toContainText(/Отметить ещё \d+ сработ/);
+  await expect(result(page)).not.toContainText("≈");
+  // Экран называет точное число вопросов: после них итог есть, и ни одним раньше
+  const asked = Number(/Отметить ещё (\d+)/.exec(await result(page).innerText())?.[1]);
+  expect(asked).toBeLessThan(10);
+  for (let i = 1; i <= asked; i++) {
+    await expect(result(page)).not.toContainText("≈");
+    await page.keyboard.press("1");
+    await expect(result(page)).toContainText(`Отмечено ${String(10 + i)} из 108.`);
+  }
+  await expect(result(page)).toContainText("Уйдут лишние, но пропадут и нужные");
+});
+
+test("отметки прежней пробы переносит сервер, хотя её самой в сравнении нет", async ({ page, openApp }) => {
+  const made: Record<string, unknown>[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /\/archive-passes$/.test(r.url()))
+      made.push(r.postDataJSON() as Record<string, unknown>);
+  });
+  await openApp(`#node=${TRACKER}`);
+  for (const n of [85, 65]) {
+    await threshold(page, n);
+    await row(page)
+      .getByRole("button", { name: /^Проверить/ })
+      .click();
+    await both(page).uncheck();
+    await button(page, "Начать проверку").click();
+    await expect(page.locator(n === 85 ? ".ck-hits" : ".ck-scale")).toBeVisible();
+    if (n === 65) {
+      // Отмечаем появившиеся: их нашла только новая проверка
+      for (let i = 1; i <= 10; i++) {
+        await page.keyboard.press("1");
+        await expect(result(page)).toContainText(`Отмечено ${String(i)} из`);
+      }
+      await expect(result(page)).toContainText("Лучше: появятся нужные сработки");
+    }
+    await button(page, "К настройкам").click();
+  }
+  expect(made).toHaveLength(1);
+  expect(made[0]).not.toHaveProperty("carryFrom");
+
+  await threshold(page, 75);
+  await button(page, "Проверить снова").click();
+  await expect(both(page)).toBeChecked();
+  await button(page, "Начать проверку").click();
+  await expect(scale(page)).toContainText("Сейчас144 сработки");
+  await expect(result(page)).toContainText(/Отметок из прошлых проверок: \d+/);
+  expect(made.length).toBeGreaterThan(1);
+  for (const body of made.slice(1)) expect(body).toHaveProperty("carryFrom");
+});
+
+test("проверка нынешних настроек не вышла: экран это говорит и другую не подставляет", async ({ page, openApp }) => {
+  await openApp(`#node=${TRACKER}`);
+  await threshold(page, 85);
+  await row(page).getByRole("button", { name: "Проверить на архиве" }).click();
+  await both(page).uncheck();
+  await button(page, "Начать проверку").click();
+  await expect(page.locator(".ck-hits")).toBeVisible();
+  await button(page, "К настройкам").click();
+  await page.route(/\/archive-passes\?.*detectorUid/, async (route) => {
+    const res = await route.fetch();
+    const list = (await res.json()) as { items: Pass[] };
+    const items = list.items.map((p) =>
+      p.detector.settings["confidence"] === 60 ? { ...p, state: "failed", why: "Том недоступен" } : p,
+    );
+    await route.fulfill({ response: res, json: { ...list, items } });
+  });
+  await threshold(page, 75);
+  await button(page, "Проверить снова").click();
+  await button(page, "Начать проверку").click();
+  await expect(page.getByRole("alert")).toContainText("Сравнить не с чем");
+  await expect(page.getByRole("alert")).toContainText("Том недоступен");
+  await expect(scale(page)).toHaveCount(0);
+  await expect(page.locator(".ck-hits")).toBeVisible();
+});
+
+test("пару остановили сразу: сравнить нечего, и под кадром нет вывода «Разницы нет»", async ({ page, openApp }) => {
+  await openApp(`#node=${TRACKER}`);
+  await threshold(page, 75);
+  await run(page);
+  await button(page, "Остановить").click();
+  await expect(page.getByText(/Проверку остановили раньше/)).toBeVisible();
+  await button(page, "К настройкам").click();
+  await expect(row(page).getByRole("button")).toBeVisible();
+  await expect(row(page)).not.toContainText("Разницы нет");
+});
+
+test("сервер принял только первую проверку: повтор не запускает её второй раз", async ({ page, openApp }) => {
+  const sent = scansOf(page);
+  let refuse = true;
+  await page.route(/\/archive-scans$/, async (route) => {
+    const { settings } = route.request().postDataJSON() as Scan;
+    if (!refuse || settings.confidence === 60) return route.continue();
+    refuse = false;
+    return route.fulfill({ status: 503, json: { code: "UNAVAILABLE", message: "Сервер занят" } });
+  });
+  await openApp(`#node=${TRACKER}`);
+  await threshold(page, 75);
+  await run(page);
+  await expect(page.getByText(/Нынешние настройки на этой записи уже проверены|Сервер уже проверяет/)).toBeVisible();
+  await button(page, "Начать проверку").click();
+  await expect(scale(page)).toContainText("С новыми72 сработки");
+  expect(sent.map((s) => s.settings.confidence)).toEqual([60, 75, 75]);
+});
+
+test("галочку сняли, а нынешние уже проверены: сравнение — с ними, как обещает текст", async ({ page, openApp }) => {
+  await openApp(`#node=${TRACKER}`);
+  await threshold(page, 75);
+  await run(page);
+  await expect(scale(page)).toBeVisible();
+  await button(page, "К настройкам").click();
+  await threshold(page, 85);
+  await button(page, "Проверить снова").click();
+  const period = page.getByRole("combobox", { name: "Период записи" });
+  await period.selectOption({ label: "Последние 3 суток" });
+  await both(page).uncheck();
+  await period.selectOption({ label: "Как в прошлой проверке" });
+  await button(page, "Начать проверку").click();
+  await expect(scale(page)).toContainText("Сейчас144 сработки");
+  await expect(scale(page)).toContainText("С новыми36 сработок");
 });
 
 test("галочка снята: сравнение с прошлой проверкой, новые сработки — на нижней дорожке", async ({ page, openApp }) => {

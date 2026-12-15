@@ -19,13 +19,16 @@ export function usePassName(check: Check) {
   const t = useT();
   const time = useTime();
   return (p: ArchivePass) =>
-    t("check.name", { who: t(`check.role.${check.roleOf(p)}`), time: time.short(Date.parse(p.createdAt)) });
+    !check.canCompare
+      ? time.short(Date.parse(p.createdAt))
+      : t("check.name", { who: t(`check.role.${check.roleOf(p)}`), time: time.short(Date.parse(p.createdAt)) });
 }
 
 /** Вывод словами: что принесут новые настройки. */
 export function usePairText() {
   const t = useT();
-  return ({ tallies: { gone, added }, need }: Compared): string => {
+  return ({ items, tallies: { gone, added }, need }: Compared): string => {
+    if (!items.length) return t("cmp.nothing");
     if (!gone.found && !added.found) return t("cmp.v.equal");
     if (need) return t("cmp.need", { n: need });
     const good = gone.no > 0 || added.yes > 0;
@@ -106,7 +109,12 @@ export function ComparePart({ pair, check, settings, edits, onAgain }: Props) {
   const { compared } = review;
   const { sec } = compared;
   const capped = [pair.before, pair.after].filter((p) => p.stopReason === "max_events");
-  const rough = isRough({ coveredSec: sec, state: "done", ...(capped.length && { stopReason: "max_events" }) });
+  const halted = [pair.before, pair.after].some((p) => p.state === "cancelled");
+  const rough = isRough({
+    coveredSec: sec,
+    state: halted ? "cancelled" : "done",
+    ...(capped.length && { stopReason: "max_events" }),
+  });
   if (compared.failed)
     return (
       <p className="sub" role="alert">
@@ -122,7 +130,15 @@ export function ComparePart({ pair, check, settings, edits, onAgain }: Props) {
         {t("check.loading")}
       </p>
     );
-  if (sec === 0) return <div className="nt warn ck-note">{t("cmp.noCommon")}</div>;
+  if (sec === 0)
+    return (
+      <div className="nt warn ck-note">
+        <span>{t(halted ? "cmp.stopped" : "cmp.noCommon")}</span>
+        <Button small disabled={check.blocked} onClick={onAgain}>
+          {t("check.again")}
+        </Button>
+      </div>
+    );
   return (
     <>
       {check.outdated && (
@@ -136,10 +152,11 @@ export function ComparePart({ pair, check, settings, edits, onAgain }: Props) {
       {rough && (
         <div className="nt warn ck-note">
           <span>
+            {halted && `${t("cmp.halted")} `}
             {capped.length > 0 && `${t("cmp.capped", { limit: LIMIT })} `}
             {t("cmp.rough", { done: span(sec) })}
           </span>
-          {capped.length > 0 && check.canGoOn && (
+          {capped.length > 0 && capped.every((p) => p.scanId) && check.canGoOn && (
             <Button small busy={check.busy} title={t("check.goOnHint")} onClick={() => capped.forEach(check.goOn)}>
               {t("check.goOn")}
             </Button>

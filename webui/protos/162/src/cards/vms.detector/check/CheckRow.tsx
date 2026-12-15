@@ -24,8 +24,10 @@ export function CheckRow({ check, pending, onOpen }: Props) {
   const span = useSpan();
   const { pass, refusal, outdated } = check;
   const { pair } = check;
-  const marks = useMarks(pair ? null : pass);
   const compared = usePair(pair);
+  // Общей записи нет (остановили сразу): сравнивать нечего, говорим об одной проверке
+  const paired = pair !== null && (compared.loading || compared.failed || compared.sec > 0);
+  const marks = useMarks(paired ? null : pass);
   const pairText = usePairText();
   if (!check.offered) return null;
 
@@ -72,15 +74,20 @@ export function CheckRow({ check, pending, onOpen }: Props) {
     </Button>
   );
   const hits = pass.counts.hits ?? 0;
-  if (pass.state === "running" || check.rival?.state === "running") {
-    const asked = (Date.parse(pass.to) - Date.parse(pass.from)) / 1000;
+  // Полоса — по той, что отстаёт
+  const [slow] = [pass, check.rival]
+    .filter((p) => p !== null && p.state === "running")
+    .filter((p) => p !== null)
+    .toSorted((a, b) => a.coveredSec - b.coveredSec);
+  if (slow) {
+    const asked = (Date.parse(slow.to) - Date.parse(slow.from)) / 1000;
     return row(
-      <progress aria-label={t("check.running")} max={asked} value={pass.coveredSec} />,
-      `${t("check.progress", { done: span(pass.coveredSec), all: span(asked) })} · ${t("check.found", { n: hits })}`,
+      <progress aria-label={t("check.running")} max={asked} value={slow.coveredSec} />,
+      `${t("check.progress", { done: span(slow.coveredSec), all: span(asked) })} · ${t("check.found", { n: slow.counts.hits ?? 0 })}`,
       open,
     );
   }
-  if (pair) {
+  if (paired) {
     if (compared.loading) return row(t("check.loading"), null);
     const { tallies, result, need, total } = compared;
     const counts = t("cmp.row.counts", { was: total.before, now: total.after });

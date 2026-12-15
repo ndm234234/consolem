@@ -93,6 +93,8 @@ export interface Pair {
   before: ArchivePass;
   after: ArchivePass;
 }
+/** Запуск: вышел, не вышел или сервер принял только проверку нынешних настроек */
+export type Started = "yes" | "no" | "half";
 export type Refusal = "builtin" | "noArchive" | "otherCluster" | null;
 
 /** Проверка детектора на архиве: прогоны этого детектора и запуск нового. */
@@ -145,6 +147,8 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
       return done;
     } catch (e) {
       toast(problemText(e));
+      // Часть работы сервер мог сделать
+      await refresh();
       return null;
     } finally {
       setBusy(false);
@@ -172,13 +176,14 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
           (p) =>
             p.id !== pass.id &&
             p.state !== "failed" &&
-            p.from < pass.to &&
-            pass.from < p.to &&
+            crosses(p, Date.parse(pass.from), Date.parse(pass.to)) &&
             !sameSettings(settingsOf(p), settingsOf(pass), fields),
         )
       : [];
+  // Выбранная для сравнения не вышла: другую молча не подставляем
+  const lost = passes.find((p) => p.id === against && p.state === "failed") ?? null;
   const rival =
-    against === null || pass?.state === "failed"
+    against === null || lost || pass?.state === "failed"
       ? null
       : (rivals.find((p) => p.id === against) ?? rivals.find((p) => roleOf(p) === "current") ?? rivals[0] ?? null);
   const pairOf = (a: ArchivePass, b: ArchivePass): Pair => {
@@ -207,14 +212,23 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
   const ready = (archiveId: string, from: number, to: number) =>
     passes.find(
       (p) =>
-        p.state === "done" &&
+        (p.state === "done" || p.state === "running") &&
         !p.stopReason &&
+        !p.partial &&
         p.archiveId === archiveId &&
         Date.parse(p.from) <= from &&
         Date.parse(p.to) >= to &&
         roleOf(p) === "current",
     ) ?? null;
-  const before = pass?.detector?.settings;
+  /** Прошлая проверка с другими настройками на этой записи: с ней сравнят, если нынешние не проверять */
+  const prior = (from: number, to: number) =>
+    passes.find(
+      (p) => p.state !== "failed" && crosses(p, from, to) && !sameSettings(settingsOf(p), snapshot, fields),
+    ) ?? null;
+  /** null — сравнивать не с чем или человек не хочет */
+  const pair = pass && rival ? pairOf(pass, rival) : null;
+  // У пары смотрим на «станет»: «было» и должно отличаться от окна
+  const judged = (pair?.after ?? pass)?.detector?.settings;
   return {
     offered,
     refusal,
@@ -234,29 +248,33 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
       setAgainst(undefined);
     },
     /** Настройки в окне уже не те, с которыми шёл прогон */
-    outdated: before !== undefined && !sameSettings(before as Values, snapshot, fields),
+    outdated: judged !== undefined && !sameSettings(judged as Values, snapshot, fields),
     /** Настройки в окне не те, с которыми работает камера, и система умеет сравнивать */
+    canCompare: can("compareArchivePasses"),
     comparable: can("compareArchivePasses") && !sameSettings(current, snapshot, fields),
     ready,
-    start: async (archiveId: string, from: number, to: number, withCurrent: boolean) => {
-      if (!camera) return false;
+    prior,
+    start: async (archiveId: string, from: number, to: number, withCurrent: boolean): Promise<Started> => {
+      if (!camera) return "no";
       const done = withCurrent ? ready(archiveId, from, to) : null;
+      let half = false;
       const made = await act(async () => {
         // Нынешние — первыми: в списке новая проверка встанет выше
         const base = withCurrent && !done ? await scan(archiveId, from, to, current) : null;
+        half = base !== null;
         // Время проверки сервер хранит до секунды: в одну секунду не узнать, какая новее
         if (base) await new Promise((next) => setTimeout(next, 1000));
         return { base, next: await scan(archiveId, from, to, snapshot) };
       });
-      if (!made) return false;
-      setAgainst(done?.id ?? made.base?.passId ?? (withCurrent ? undefined : pass?.id));
+      if (!made) return half ? "half" : "no";
+      setAgainst(done?.id ?? made.base?.passId ?? (withCurrent ? undefined : prior(from, to)?.id));
       if (made.next.passId) setChosen(made.next.passId);
-      return true;
+      return "yes";
     },
     rivals,
     rival,
-    /** null — сравнивать не с чем или человек не хочет */
-    pair: pass && rival ? pairOf(pass, rival) : null,
+    lost,
+    pair,
     compareWith: setAgainst,
     roleOf,
     /** Поля, которые у двух проверок разные */
@@ -270,6 +288,7 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
 }
 export type Check = ReturnType<typeof useCheck>;
 
+const crosses = (p: ArchivePass, from: number, to: number) => Date.parse(p.from) < to && from < Date.parse(p.to);
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 // Показ и имя на сработки не влияют: их правка прогон не старит (список — settings в контракте)
 export const LOOKS: ReadonlySet<string> = new Set([
@@ -286,12 +305,13 @@ export function sameSettings(a: Values, b: Values, fields: Record<string, FieldS
   );
 }
 
-const verdictsOf = (id: string) => ({
+const verdictsOf = (id: string, limit: number) => ({
   queryKey: [KEY, "verdicts", id],
-  queryFn: async () => (await listArchivePassVerdicts(id, { limit: 1000 })).items,
+  queryFn: async () => (await listArchivePassVerdicts(id, { limit })).items,
 });
 /** Отметки людей на прогоне: разметка у него одна на всех. */
 export function useMarking(pass: ArchivePass | null) {
+  const { pageMax } = useSystem().limits;
   const ready = pass !== null && pass.state !== "running";
   const id = pass?.id ?? "";
   const human = useQuery({
@@ -300,7 +320,7 @@ export function useMarking(pass: ArchivePass | null) {
     queryFn: async () => (await listArchivePasses({ basedOn: id, source: "human" })).items[0] ?? null,
   });
   const markId = human.data?.id;
-  const verdicts = useQuery({ ...verdictsOf(markId ?? ""), enabled: markId !== undefined });
+  const verdicts = useQuery({ ...verdictsOf(markId ?? "", pageMax), enabled: markId !== undefined });
   return {
     human: human.data ?? null,
     markId,
@@ -373,13 +393,14 @@ export async function ensureMarking(passId: string, carryFrom?: string): Promise
 }
 /** Поставить отметку (null — снять) и прочитать список: блок не моргает. */
 export function useSaveMark() {
+  const { pageMax } = useSystem().limits;
   const client = useQueryClient();
   return async (passId: string, markId: string | undefined, hitId: string, verdict: Verdict | null) => {
     const id = markId ?? (await ensureMarking(passId));
     if (verdict) await putArchivePassVerdict(id, hitId, { verdict });
     else await deleteArchivePassVerdict(id, hitId);
     // Первая отметка создаёт разметку: её список читаем до показа, иначе блок моргнёт и потеряет фокус
-    await client.fetchQuery({ ...verdictsOf(id), staleTime: 0 });
+    await client.fetchQuery({ ...verdictsOf(id, pageMax), staleTime: 0 });
     if (!markId) await client.invalidateQueries({ queryKey: [KEY, "human", passId] });
   };
 }

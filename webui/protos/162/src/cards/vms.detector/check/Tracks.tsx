@@ -40,8 +40,10 @@ export function Tracks({ pair, check, review, settings, edits }: Props) {
   // Стрелки ходят по тому, что изменится; общие открывает только щелчок
   const changes = items.filter((x) => x.group !== "kept");
   const list = changes.length ? changes : items;
-  const earlier = list.findLast((x) => x.at < current.at);
-  const later = list.find((x) => x.at > current.at);
+  // В один момент сработок бывает две: по списку, а не по времени. Общей в списке нет — от её времени
+  const at = list.indexOf(current);
+  const earlier = at < 0 ? list.findLast((x) => x.at < current.at) : list[at - 1];
+  const later = at < 0 ? list.find((x) => x.at > current.at) : list[at + 1];
   const step = (by: number) => {
     const next = by < 0 ? earlier : later;
     if (next) choose(next.id);
@@ -59,7 +61,6 @@ export function Tracks({ pair, check, review, settings, edits }: Props) {
   const own = marks.get(current.id)?.verdict;
   const shapes = detectorShapes({ ...settings, values: pair[current.side].detector?.settings ?? {} }, t).shapes;
   const has = (side: "before" | "after") => current.group === "kept" || current.side === side;
-  const n = list.indexOf(current) + 1;
   return (
     <div className="ck-tr" ref={root} tabIndex={-1} onKeyDown={onKey}>
       <Scale compared={compared} current={current} names={names} onPick={choose} />
@@ -68,7 +69,7 @@ export function Tracks({ pair, check, review, settings, edits }: Props) {
           <Stage
             title={time.full(current.at)}
             hit={current.hit}
-            n={earlier ? Math.max(n, 2) : 1}
+            n={earlier ? 2 : 1}
             all={later ? Infinity : 1}
             link={review.link}
             shapes={shapes}
@@ -129,9 +130,12 @@ const HOUR = 3_600_000;
 /** Подписи шкалы: не больше семи, на ровных часах. */
 function hoursOf(from: number, to: number): { at: number; day: boolean }[] {
   const step = [1, 2, 3, 4, 6, 12, 24].find((h) => (to - from) / (h * HOUR) <= 7) ?? 24;
+  // Больше недели: не каждый день
+  const days = step === 24 ? Math.ceil((to - from) / (7 * 24 * HOUR)) : 1;
   const first = Math.ceil(from / HOUR) * HOUR;
   return Array.from({ length: Math.ceil((to - first) / HOUR) }, (_, i) => first + i * HOUR)
     .filter((at) => wallDate(at).getHours() % step === 0)
+    .filter((_, i) => i % days === 0)
     .map((at) => ({ at, day: wallDate(at).getHours() === 0 }));
 }
 
@@ -150,14 +154,18 @@ function Scale({ compared, current, names, onPick }: ScaleProps) {
   const to = Date.parse(common.at(-1)?.[1] ?? "");
   const changed = tallies.gone.found + tallies.added.found > 0;
   const x = (at: number) => ((at - from) / (to - from)) * 100;
-  const pick = (e: MouseEvent<HTMLElement>) => {
+  const pick = (side: "before" | "after", e: MouseEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    const at = from + ((e.clientX - box.left) / box.width) * (to - from);
-    const near = items.reduce((a, b) => (Math.abs(b.at - at) < Math.abs(a.at - at) ? b : a));
+    // Шкала идёт от начала строки: в письме справа налево — от правого края
+    const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+    const at = from + ((rtl ? box.right - e.clientX : e.clientX - box.left) / box.width) * (to - from);
+    // Из двух в один момент — та, что стоит на этой дорожке
+    const far = (i: Item) => Math.abs(i.at - at) + (i.group === "kept" || i.side === side ? 0 : 1);
+    const near = items.reduce((a, b) => (far(b) < far(a) ? b : a));
     onPick(near.id);
   };
   const track = (side: "before" | "after") => (
-    <div className="ck-line" onClick={pick}>
+    <div className="ck-line" onClick={(e) => pick(side, e)}>
       {items.map((i) => {
         const here = i.group === "kept" || i.side === side;
         // Пустое место: другая проверка здесь сработку нашла
@@ -202,6 +210,7 @@ function Scale({ compared, current, names, onPick }: ScaleProps) {
             {swatch("gap", t("cmp.l.gap"))}
             {swatch("yes", t("cmp.l.yes"))}
             {swatch("no", t("cmp.l.no"))}
+            {swatch("skip", t("cmp.a.skip"))}
           </>
         )}
       </p>
@@ -216,8 +225,9 @@ function Result({ compared }: { compared: Compared }) {
   const text = usePairText()(compared);
   const { tallies, result, earlier, need, sec } = compared;
   const groups = CHANGES.filter((g) => tallies[g].found > 0);
-  const marked = groups.reduce((n, g) => n + tallies[g].yes + tallies[g].no + tallies[g].skip, 0);
+  const marked = groups.reduce((n, g) => n + tallies[g].yes + tallies[g].no + tallies[g].skip + tallies[g].aside, 0);
   const all = groups.reduce((n, g) => n + tallies[g].found, 0);
+  const aside = groups.reduce((n, g) => n + tallies[g].aside, 0);
   const line = (label: string, share: Share | undefined) => (
     <>
       <dt>{label}</dt>
@@ -246,6 +256,7 @@ function Result({ compared }: { compared: Compared }) {
           {t("cmp.marked", { n: marked, all })} {!need && marked < all && t("cmp.better")}
         </p>
       )}
+      {aside > 0 && <p className="sub">{t("cmp.aside", { n: aside })}</p>}
       {earlier > 0 && <p className="sub">{t("cmp.carried", { n: earlier })}</p>}
       <details>
         <summary>{t("cmp.howTitle")}</summary>

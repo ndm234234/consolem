@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { compareArchivePasses, listArchivePasses, listArchivePassHits } from "../../../core/api/gen/contract";
 import type { ArchivePass, ArchivePassHit, ArchivePassVerdict } from "../../../core/api/gen/contract.schemas";
-import { ENOUGH } from "./forecast";
-import { CHANGES, lot, split, type Group, type Tally } from "./pair";
+import { useSystem } from "../../../core/kinds/SystemProvider";
+import { CHANGES, lot, split, tallyOf, type Group, type Tally } from "./pair";
 import { ensureMarking, KEY, useFrames, useMarking, useSaveMark, useSaving, type Pair, type Verdict } from "./useCheck";
 
 const KIND: Readonly<Record<string, Group>> = { there: "gone", here: "added", both: "kept" };
@@ -21,23 +21,24 @@ export interface Item {
 }
 /** Все страницы списка: за неделю сработок больше, чем помещается на одной. */
 async function everyPage<P extends { items: unknown[]; nextCursor?: string }>(
+  limit: number,
   read: (page: { limit: number; cursor?: string }) => Promise<P>,
 ) {
-  const first = await read({ limit: 1000 });
+  const first = await read({ limit });
   const items: P["items"][number][] = [...first.items];
   let cursor = first.nextCursor;
   while (cursor) {
-    const page = await read({ limit: 1000, cursor });
+    const page = await read({ limit, cursor });
     items.push(...page.items);
     cursor = page.nextCursor;
   }
   return { first, items };
 }
-async function readPair({ before, after }: Pair) {
+async function readPair({ before, after }: Pair, limit: number) {
   const [cmp, was, now] = await Promise.all([
-    everyPage((page) => compareArchivePasses(after.id, { with: before.id, ...page })),
-    everyPage((page) => listArchivePassHits(before.id, { counted: true, ...page })),
-    everyPage((page) => listArchivePassHits(after.id, { counted: true, ...page })),
+    everyPage(limit, (page) => compareArchivePasses(after.id, { with: before.id, ...page })),
+    everyPage(limit, (page) => listArchivePassHits(before.id, { counted: true, ...page })),
+    everyPage(limit, (page) => listArchivePassHits(after.id, { counted: true, ...page })),
   ]);
   const byId = (list: readonly ArchivePassHit[]) => new Map(list.map((h) => [h.id, h]));
   const [old, fresh] = [byId(was.items), byId(now.items)];
@@ -52,6 +53,7 @@ async function readPair({ before, after }: Pair) {
 
 /** Сравнение двух проверок и отметки на нём: их читают и строка под кадром, и сам экран. */
 export function usePair(pair: Pair | null, enabled = true) {
+  const { pageMax } = useSystem().limits;
   const ready = enabled && pair !== null && [pair.before, pair.after].every((p) => p.state !== "running");
   const before = useMarking(ready ? pair.before : null);
   const after = useMarking(ready ? pair.after : null);
@@ -59,7 +61,7 @@ export function usePair(pair: Pair | null, enabled = true) {
     queryKey: ["passPair", pair?.before.id, pair?.after.id, pair?.before.coveredSec, pair?.after.coveredSec],
     enabled: ready,
     staleTime: Infinity,
-    queryFn: () => (pair ? readPair(pair) : null),
+    queryFn: () => (pair ? readPair(pair, pageMax) : null),
   });
   const items = data.data?.items ?? [];
   const sides = { before, after };
@@ -68,16 +70,19 @@ export function usePair(pair: Pair | null, enabled = true) {
     const own = x.group !== "kept" && sides[x.side].marks.get(x.hit.id);
     if (own) marks.set(x.id, own);
   }
-  const tallyOf = (g: Group): Tally => {
-    const own = items.filter((x) => x.group === g);
-    const n = (v: Verdict) => own.filter((x) => marks.get(x.id)?.verdict === v).length;
-    return { found: own.length, yes: n("yes"), no: n("no"), skip: n("skip") };
-  };
-  const [gone, added] = CHANGES.map(tallyOf) as [Tally, Tally];
+  // Очередь — жребием: иначе первые отметки были бы только о начале суток
+  const queue = items.filter((x) => x.group !== "kept").toSorted((x, y) => lot(x.hit.at) - lot(y.hit.at));
+  const [gone, added] = CHANGES.map((g) =>
+    tallyOf(
+      queue.filter((x) => x.group === g),
+      marks,
+    ),
+  ) as [Tally, Tally];
   const result = { gone: split(gone), added: split(added) };
   const kept = items.length - gone.found - added.found;
   return {
     items,
+    queue,
     marks,
     sides,
     tallies: { gone, added },
@@ -89,7 +94,7 @@ export function usePair(pair: Pair | null, enabled = true) {
     sec: data.data?.sec ?? 0,
     // Отметка старше самой проверки — её поставили на прошлой
     earlier: [...marks.values()].filter(
-      (m) => pair !== null && Date.parse(m.markedAt) < Date.parse(pair.after.createdAt),
+      (m) => m.carried === true || (pair !== null && Date.parse(m.markedAt) < Date.parse(pair.after.createdAt)),
     ).length,
     loading: pair !== null && (!ready || before.loading || after.loading || data.isPending),
     failed: before.failed || after.failed || data.isError,
@@ -102,28 +107,42 @@ export function usePair(pair: Pair | null, enabled = true) {
 }
 export type Compared = ReturnType<typeof usePair>;
 
-/** Перенести отметки прошлой проверки: один раз, когда экран открыли. Не вышло — человек отметит сам. */
+const marksIn = ({ counts: c }: ArchivePass) => (c.yes ?? 0) + (c.no ?? 0) + (c.skip ?? 0);
+const crosses = (a: ArchivePass, b: ArchivePass) =>
+  Date.parse(a.from) < Date.parse(b.to) && Date.parse(b.from) < Date.parse(a.to);
+/** Из скольких разметок выбирать, откуда перенести: у каждой — своё сравнение на сервере */
+const SOURCES = 5;
+
+/** Перенести отметки прошлых проверок, когда открыли экран. Сервер переносит из одной разметки и один раз:
+ * берём ту, что даст больше. Не вышло — человек отметит сам. */
 function useCarry({ before, after }: Pair): boolean {
   const client = useQueryClient();
+  const { pageMax } = useSystem().limits;
   const done = useQuery({
     queryKey: ["passCarry", before.id, after.id, before.state, after.state],
     enabled: before.state !== "running" && after.state !== "running",
-    staleTime: Infinity,
+    // Отметили другую пару и вернулись — переносить уже есть что
+    staleTime: 0,
+    refetchOnWindowFocus: false,
     retry: false,
     queryFn: async () => {
       const uid = after.detectorUid;
       if (!uid) return false;
       const all = (await listArchivePasses({ detectorUid: uid, source: "human", limit: 200 })).items.toSorted(
-        (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+        (a, b) => marksIn(b) - marksIn(a),
       );
-      const crosses = (p: ArchivePass, x: ArchivePass) => p.from < x.to && x.from < p.to;
       let carried = false;
       for (const pass of [before, after]) {
         if (all.some((h) => h.basedOn === pass.id)) continue;
         // Отметки самой пары видно и без переноса
-        const from = all.find((h) => h.basedOn !== before.id && h.basedOn !== after.id && crosses(h, pass));
-        if (!from) continue;
-        await ensureMarking(pass.id, from.id);
+        const sources = all
+          .filter((h) => h.basedOn !== before.id && h.basedOn !== after.id && marksIn(h) > 0 && crosses(h, pass))
+          .slice(0, SOURCES);
+        const gains = await Promise.all(sources.map((h) => gainOf(pass.id, h.basedOn ?? "", pageMax)));
+        const best = sources[gains.indexOf(Math.max(...gains))];
+        // Пустую разметку не создаём: она закрыла бы перенос навсегда
+        if (!best || Math.max(...gains) === 0) continue;
+        await ensureMarking(pass.id, best.id);
         carried = true;
       }
       if (carried) await client.invalidateQueries({ queryKey: [KEY, "human"] });
@@ -132,22 +151,38 @@ function useCarry({ before, after }: Pair): boolean {
   });
   return !done.isPending;
 }
+/** Сколько отметок той проверки подойдёт этой: общие сработки с отметкой. */
+async function gainOf(passId: string, from: string, limit: number): Promise<number> {
+  try {
+    const { items } = await everyPage(limit, (page) =>
+      compareArchivePasses(passId, { with: from, kind: "both", ...page }),
+    );
+    return items.filter((m) => m.withVerdict).length;
+  } catch {
+    return 0;
+  }
+}
 
 /** Разметка сравнения: очередь, кадры и сама отметка. */
 export function usePairReview(pair: Pair) {
   const compared = usePair(pair, useCarry(pair));
-  const { items, marks, sides } = compared;
+  const { items, queue, marks, sides } = compared;
   const saveMark = useSaveMark();
   const { saving, save } = useSaving();
   const [chosen, choose] = useState<string | null>(null);
-  // Очередь — жребием: иначе первые отметки были бы только о начале суток
-  const queue = items.filter((x) => x.group !== "kept").toSorted((a, b) => lot(a.hit.at) - lot(b.hit.at));
   /** Сначала группа, которой не хватает отметок до ответа */
   const nextAfter = (now: ReadonlyMap<string, { verdict: Verdict }>) => {
     const left = queue.filter((x) => !now.has(x.id));
-    const judged = (g: Group) =>
-      queue.filter((x) => x.group === g && ["yes", "no"].includes(now.get(x.id)?.verdict ?? "")).length;
-    return left.find((x) => judged(x.group) < ENOUGH) ?? left[0];
+    const short = CHANGES.filter(
+      (g) =>
+        split(
+          tallyOf(
+            queue.filter((x) => x.group === g),
+            now,
+          ),
+        ).need > 0,
+    ) as readonly Group[];
+    return left.find((x) => short.includes(x.group)) ?? left[0];
   };
   const current = items.find((x) => x.id === chosen) ?? nextAfter(marks) ?? queue[0] ?? items[0] ?? null;
   const idsOf = (side: Item["side"]) => {
@@ -173,7 +208,8 @@ export function usePairReview(pair: Pair) {
         saveMark(pair[current.side].id, markId, current.hit.id, same ? null : verdict),
       );
       const next = nextAfter(new Map<string, { verdict: Verdict }>([...marks, [current.id, { verdict }]]));
-      if (ok && !same && next) choose(next.id);
+      // Пока сервер отвечал, человек мог открыть другую
+      if (ok && !same && next) choose((now) => (now === current.id ? next.id : now));
     },
   };
 }

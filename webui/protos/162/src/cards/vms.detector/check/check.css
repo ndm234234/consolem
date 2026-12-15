@@ -675,6 +675,21 @@
   background: var(--mu);
   opacity: 0.35;
 }
+/* Не только цветом: «Лишняя» — верхняя половина, «Не знаю» — нижняя */
+.ck-line > i.no {
+  inset-block: 5px 16px;
+}
+.ck-line > i.skip {
+  inset-block: 16px 5px;
+}
+.ck-legend i.no {
+  height: 6px;
+  margin-block-end: 6px;
+}
+.ck-legend i.skip {
+  height: 6px;
+  margin-block-start: 6px;
+}
 /* Здесь другая проверка нашла сработку, а эта — нет */
 .ck-line > i.gap {
   inset-block: 14px;
@@ -701,6 +716,9 @@
   line-height: 16px;
   white-space: nowrap;
   transform: translateX(-50%);
+}
+[dir="rtl"] .ck-hours > div > span {
+  transform: translateX(50%);
 }
 .ck .ck-legend {
   display: flex;

@@ -79,7 +79,7 @@ export function CheckPanel({ unit, check, settings, edits, hasSubs, startNew, on
           </span>
         )}
       </div>
-      {!starting && !running.length && <PairLine unit={unit} check={check} />}
+      {!starting && !running.length && pass.state !== "failed" && <PairLine unit={unit} check={check} />}
       {check.failed ? (
         <p className="sub" role="alert">
           {t("check.err")}{" "}
@@ -118,14 +118,29 @@ export function CheckPanel({ unit, check, settings, edits, hasSubs, startNew, on
           onAgain={() => setFresh(true)}
         />
       ) : (
-        <ReviewPart
-          key={pass.id}
-          pass={pass}
-          check={check}
-          settings={settings}
-          edits={edits}
-          onAgain={() => setFresh(true)}
-        />
+        <>
+          {check.lost && (
+            <div className="nt err ck-note" role="alert">
+              <span>
+                {t(check.lost.why ? "cmp.lost" : "cmp.lostNoWhy", {
+                  name: name(check.lost),
+                  why: check.lost.why ?? "",
+                })}
+              </span>
+              <Button small disabled={check.blocked} onClick={() => setFresh(true)}>
+                {t("check.again")}
+              </Button>
+            </div>
+          )}
+          <ReviewPart
+            key={pass.id}
+            pass={pass}
+            check={check}
+            settings={settings}
+            edits={edits}
+            onAgain={() => setFresh(true)}
+          />
+        </>
       )}
     </div>
   );
@@ -143,7 +158,9 @@ function Start({ check, edits, hasSubs, onDone, onCancel }: StartProps) {
   const names = useNames(check.archives);
   const time = useTime();
   // Та же запись честнее для сравнения; давняя проверка уже не о нынешнем дне
-  const last = check.passes.find((p) => p.state !== "failed" && check.archives.includes(p.archiveId ?? ""));
+  const last = check.passes.find(
+    (p) => check.canCompare && p.state !== "failed" && check.archives.includes(p.archiveId ?? ""),
+  );
   const [recent] = useState(() => last !== undefined && Date.now() - Date.parse(last.to) < 24 * HOUR);
   const [period, setPeriod] = useState<Period>(recent ? "same" : "day");
   const [archive, setArchive] = useState((recent && last?.archiveId) || check.archives[0] || "");
@@ -162,7 +179,10 @@ function Start({ check, edits, hasSubs, onDone, onCancel }: StartProps) {
   const ready = check.comparable && !bad ? check.ready(archive, ...range()) : null;
   const run = async () => {
     const [a, b] = range();
-    if (await check.start(archive, a, b, check.comparable && both)) onDone();
+    const done = await check.start(archive, a, b, check.comparable && (both || ready !== null));
+    if (done === "yes") onDone();
+    // Нынешние настройки сервер уже проверяет: повтор — на той же записи, второй раз их не запустит
+    if (done === "half") setPeriod("same");
   };
   return (
     <div className="ck-start">
@@ -223,13 +243,19 @@ function Start({ check, edits, hasSubs, onDone, onCancel }: StartProps) {
       </div>
       {check.comparable &&
         (ready ? (
-          <p>{t("cmp.ready", { time: time.short(Date.parse(ready.createdAt)) })}</p>
+          <p>
+            {t(ready.state === "running" ? "cmp.readyRun" : "cmp.ready", {
+              time: time.short(Date.parse(ready.createdAt)),
+            })}
+          </p>
         ) : (
           <div className="ck-both">
             <label className="chk">
               <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /> {t("cmp.both")}
             </label>
-            <p className="sub">{t(both ? "cmp.bothHint" : last ? "cmp.lastHint" : "cmp.aloneHint")}</p>
+            <p className="sub">
+              {t(both ? "cmp.bothHint" : !bad && check.prior(...range()) ? "cmp.lastHint" : "cmp.aloneHint")}
+            </p>
           </div>
         ))}
       <div className="ck-acts">

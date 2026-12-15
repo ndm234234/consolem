@@ -1,4 +1,4 @@
-import { outcome, wilson } from "./forecast";
+import { ENOUGH, outcome, wilson } from "./forecast";
 
 /** Что станет со сработкой: новые настройки её уберут, добавят или найдут тоже. */
 export type Group = "gone" | "added" | "kept";
@@ -13,6 +13,34 @@ export interface Tally {
   /** Лишние */
   no: number;
   skip: number;
+  /** Отмечены вне очереди: в счёт пойдут, когда до них дойдёт жребий */
+  aside: number;
+  /** Сколько ещё спросить, пока в счёте не станет десяти ответов: прежние отметки войдут по пути */
+  ask: number;
+}
+
+/** Отметки группы. В счёт — только начало очереди до первой неотмеченной: это случайная выборка. Отметки прошлых
+ * проверок и отметки на выбор человека случайными не бывают. */
+export function tallyOf(
+  queue: readonly { id: string }[],
+  marks: ReadonlyMap<string, { verdict: "yes" | "no" | "skip" }>,
+): Tally {
+  const gap = queue.findIndex((x) => !marks.has(x.id));
+  const run = gap < 0 ? queue : queue.slice(0, gap);
+  const tally: Tally = { found: queue.length, yes: 0, no: 0, skip: 0, aside: 0, ask: 0 };
+  for (const { id } of run) {
+    const own = marks.get(id);
+    if (own) tally[own.verdict]++;
+  }
+  tally.aside = queue.filter((x) => marks.has(x.id)).length - run.length;
+  let judged = 0;
+  for (const { id } of queue) {
+    if (judged >= ENOUGH) break;
+    const own = marks.get(id);
+    if (!own) tally.ask++;
+    if (own?.verdict !== "skip") judged++;
+  }
+  return tally;
 }
 
 /** Постоянный случайный порядок: у всех инженеров очередь одна. FNV-1a */
@@ -39,7 +67,8 @@ export function split(tally: Tally): { need: number; split: Split | null } {
   if (!tally.found) return { need: 0, split: null };
   const { need } = outcome(tally, tally.found, { hits: tally.found, coveredSec: 1 });
   const judged = tally.yes + tally.no;
-  if (need || !judged) return { need, split: null };
+  // Осталось спросить меньше, чем не хватает в счёте. Все пропущены — хватит одной
+  if (need || !judged) return { need: Math.max(1, tally.ask), split: null };
   const of = (n: number): Share => {
     // Отмечены все — гадать не о чем
     if (judged === tally.found) return { value: n, low: n, high: n };
