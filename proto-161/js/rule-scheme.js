@@ -36,8 +36,8 @@ function rsList(list){
     return`<li><div class="rch-row">${x.head?rsBoxHtml(x):rsNodeHtml(x)}${link}${x.exits?.length?`<ul class="rch-exits">${x.exits.map(rsExitHtml).join("")}</ul>`:""}</div></li>`;
   }).join("")}</ol>`;
 }
-function rsSegHtml(cur,fn,arg,label){
-  const b=(v,l)=>`<button type="button" aria-pressed="${cur===v}" data-fk="${fn}:${v}" class="${cur===v?"on":""}" ${onEv("click",[fn,v,arg])}>${i18n(l)}</button>`;
+function rsSegHtml(cur,fn,arg,label,key=""){
+  const b=(v,l)=>`<button type="button" aria-pressed="${cur===v}" data-fk="${fn}:${key}${v}" class="${cur===v?"on":""}" ${onEv("click",[fn,v,arg])}>${i18n(l)}</button>`;
   return`<div class="rl-seg rch-seg" role="group" aria-label="${escHtml(i18n(label))}">${b("list","Список")}${b("scheme","Схема")}</div>`;
 }
 
@@ -47,8 +47,8 @@ function rsFlat(it){const x={...it};ctlBranches(it).forEach(([b])=>delete x[b]);
 // Что изменил черновик: пункт без веток, которого нет в применённом правиле. Перестановка не считается изменением
 function rsMarks(r){
   const s=ruleDraft&&ruleDraft.id===r.id?ruleDraft.snap:null;if(!s)return null;
-  const was=new Set([...(s.when||[]),...(s.cond||[]),...ruleItems(s).map(x=>x.it)].map(rsFlat)),t=i18n("изменено");
-  return{of:it=>was.has(rsFlat(it))?"":t,sched:JSON.stringify(s.sched)===JSON.stringify(r.sched)?"":t};
+  const was=new Set([...(s.when||[]),...(s.cond||[]),...ruleItems(s).map(x=>x.it)].map(rsFlat)),t=i18n("изменено"),diff=(...k)=>k.some(x=>JSON.stringify(s[x])!==JSON.stringify(r[x]))?t:"";
+  return{of:it=>was.has(rsFlat(it))?"":t,sched:diff("sched"),join:diff("whenAny","within"),cond:diff("condAny"),hand:diff("run","menu","start")};
 }
 function rsBad(p,ref){return{cls:p||ref&&refBroken(ref)?"bad":"",lines:p?[{text:i18n(p),bad:true}]:[]}}
 // Правила, которые запускают это правило шагом «Запустить правило»
@@ -57,11 +57,11 @@ function rsStart(r,o,mk){
   const go=k=>o.view?null:["rsGo",k],byHand=r.start==="event"&&r.run&&r.run.mode==="manual";
   let x;
   if(r.start==="sched")x={ic:"calendar-days",text:`${i18n("По расписанию")}: ${ruleSchedText(r.sched)}`,tag:mk?.sched,on:go("start")};
-  else if(r.start==="manual"||byHand)x={ic:"circle-play",text:`${i18n("Вручную")}: ${i18n(r.menu?"кнопка в меню оператора":"кнопка «Запустить сейчас»")}`,on:byHand?null:go("start")};
+  else if(r.start==="manual"||byHand)x={ic:"circle-play",text:`${i18n("Вручную")}: ${i18n(r.menu?"кнопка в меню оператора":"кнопка «Запустить сейчас»")}`,tag:mk?.hand,on:byHand?null:go("start")};
   else if(!r.when.length)x={ic:"triangle-alert",text:i18n("событие не выбрано"),cls:"bad"};
   else{
     const n=r.when.map((t,i)=>({ic:"zap",text:triggerLabel(t),tag:mk?.of(t),on:go("when:"+i),...rsBad(o.view?"":ruleTrigProblem(t),t.ref)}));
-    x=n.length===1?n[0]:{head:r.whenAny?`${i18n("Любое из событий")} (${n.length})`:`${i18n("Все события")} ${i18n("в пределах")} ${r.within||30} ${i18n("с")}`,ic:"zap",set:n};
+    x=n.length===1?n[0]:{head:r.whenAny?`${i18n("Любое из событий")} (${n.length})`:`${i18n("Все события")} ${i18n("в пределах")} ${r.within||30} ${i18n("с")}`,ic:"zap",set:n,tag:mk?.join};
   }
   const from=o.view?[]:rsCallers(r);
   if(from.length)x.exits=[{label:i18n("или запускает правило"),text:from.map(y=>`«${y.name}»`).join(", ")}];
@@ -72,7 +72,7 @@ function rsCond(r,o,mk){
   const c=r.cond||[],modes=o.view||r._new?[]:umList().filter(m=>!m.off.all&&umHits(m,r)),skip=i18n("Пропустить запуск");
   if(!c.length&&!modes.length)return null;
   const n=c.map((x,i)=>({ic:"funnel",text:condLabel(x),tag:mk?.of(x),on:o.view?null:["rsGo","cond:"+i],...rsBad(o.view?"":ruleCondProblem(x),x.ref)}));
-  const x=!n.length?{ic:"funnel",text:i18n("Проверить режим")}:n.length===1?n[0]:{head:i18n(r.condAny?"Выполнено любое условие":"Выполнены все условия"),ic:"funnel",set:n};
+  const x=!n.length?{ic:"funnel",text:i18n("Проверить режим")}:n.length===1?n[0]:{head:i18n(r.condAny?"Выполнено любое условие":"Выполнены все условия"),ic:"funnel",set:n,tag:mk?.cond};
   x.exits=[...(n.length?[{label:i18n("если не выполнено"),text:skip}]:[]),
     ...(modes.length?[{label:`${i18n("если действует режим")} ${modes.map(m=>`«${i18n(m.name)}»`).join(` ${i18n("или")} `)}`,text:skip}]:[])];
   return x;
@@ -115,29 +115,35 @@ function rsOn(){return rsLook==="scheme"}
 function rsLookPick(v){rsLook=v;paint()}
 function rsGo(key){
   rsLook="list";paint();
-  const el=document.querySelector(`#main [data-rs="${CSS.escape(key)}"]`);if(el)accFlash(()=>[el]);
+  const el=document.querySelector(`#main [data-rs="${CSS.escape(key)}"]`);if(!el)return;
+  // Сразу, без плавной прокрутки: вид сменился целиком, и пункт должен быть на экране в тот же миг
+  el.scrollIntoView({block:"center"});accFlash(()=>[el],true);
+  [...el.querySelectorAll("select,input,button")].find(x=>x.offsetParent&&!x.disabled)?.focus({preventScroll:true});
 }
 
 // ── Схема хода правила: из записи журнала и пробного запуска ──
 // Узлы — из самой записи, а не из правила: правило с тех пор могли изменить
 const RS_ST_TEXT={ok:"выполнено",fail:"не выполнено",skip:"пропущено",would:"выполнилось бы",waiting:"ждёт ответа"};
-function rsBrLabel(r,path){
-  const b=path[path.length-1],it=r&&ruleThenAt(r,path.slice(0,-1));
+// Вид шага с ветками называет строка записи о пропущенной ветке; нет её — шаг правила, каким он есть сейчас
+function rsBrLabel(r,path,f){
+  const b=path[path.length-1],up=path.slice(0,-1),pre=up.join(".")+".";
+  const k=CTL_KINDS.find(x=>(x.br||[]).some(([y,l])=>f.steps.some(s=>s.ctl&&s.skip&&s.ai===pre+y&&s.label.includes(`«${i18n(l)}»`))));
+  const it=k||r&&ruleThenAt(r,up);
   return i18n((ctlBranches(it).find(([x])=>x===b)||[b,b==="yes"?"если да":"если нет"])[1]);
 }
 function rsFireSteps(r,f){
-  const top=[],by=new Map();let chain=null;
+  const top=[],by=new Map();let chain=null,at=top;   // at — список, в который лёг последний узел: запущенное правило идёт следом за своим шагом, в той же ветке
   const why=s=>[s.why,s.note].filter(Boolean).join(". "),line=(text,s)=>({text,bad:s.st==="fail"});
   const node=(s,num)=>{const t=why(s),dev=s.ref?refName(s.ref):"";return{st:s.st,stText:i18n(RS_ST_TEXT[s.st]||s.st),cls:s.st,num,text:[s.label,dev].filter(Boolean).join(" · "),lines:t?[line(t,s)]:[]}};
   f.steps.forEach(s=>{
     if(!s.ai){   // шаги правила, которое запустил шаг «Запустить правило»
-      if(!chain){chain={head:i18n("Шаги запущенного правила"),ic:"circle-play",list:[]};top.push(chain)}
+      if(!chain){chain={head:i18n("Шаги запущенного правила"),ic:"circle-play",list:[]};at.push(chain)}
       chain.list.push(node(s,""));return;
     }
     chain=null;
     const path=ruleParsePath(s.ai),tail=path[path.length-1];
     if(typeof tail==="string"){   // ветка, по которой правило не пошло
-      by.get(path.slice(0,-1).join("."))?.exits.push({b:tail,label:rsBrLabel(r,path),cls:"skip",text:i18n("Пропущена")});return;
+      by.get(path.slice(0,-1).join("."))?.exits.push({b:tail,label:rsBrLabel(r,path,f),cls:"skip",text:i18n("Пропущена")});return;
     }
     const was=by.get(s.ai);
     if(was){   // ещё один объект того же действия или строка эскалации
@@ -149,14 +155,14 @@ function rsFireSteps(r,f){
     }
     const x={...node(s,ruleNumPath(path)),first:s,exits:[]};by.set(s.ai,x);
     const p=path.length>2&&by.get(path.slice(0,-2).join("."));
-    if(!p){top.push(x);return}
+    if(!p){at=top;top.push(x);return}
     const b=path[path.length-2];let e=p.exits.find(y=>y.b===b);
-    if(!e)p.exits.push(e={b,label:rsBrLabel(r,path.slice(0,-1)),list:[]});
-    e.list.push(x);
+    if(!e)p.exits.push(e={b,label:rsBrLabel(r,path.slice(0,-1),f),list:[]});
+    at=e.list;e.list.push(x);
   });
   // Выбранная ветка без действий не пишет строк: показать её рядом с пропущенной
-  by.forEach((x,at)=>{
-    if(x.exits.length===1&&x.exits[0].cls==="skip"){const b=x.exits[0].b==="yes"?"no":"yes";x.exits.push({b,label:rsBrLabel(r,[...ruleParsePath(at),b]),text:i18n("Ничего не делать")})}
+  by.forEach((x,key)=>{
+    if(x.exits.length===1&&x.exits[0].cls==="skip"){const b=x.exits[0].b==="yes"?"no":"yes";x.exits.push({b,label:rsBrLabel(r,[...ruleParsePath(key),b],f),text:i18n("Ничего не делать")})}
     x.exits.sort((a,b)=>(a.b==="no")-(b.b==="no"));
   });
   return top;
@@ -170,8 +176,10 @@ function rsFireHtml(r,f){
 }
 // Разбор запуска: переключатель над содержимым; modal — окно пробного запуска
 function rsTraceOn(){return rsTraceLook==="scheme"}
-function rsTraceSegHtml(modal){return`<div class="rch-trace-bar">${rsSegHtml(rsTraceLook,"rsTracePick",modal?"modal":"","Вид разбора запуска")}</div>`}
-function rsTracePick(v,where){rsTraceLook=v;if(where==="modal")ruleCheckRender();else paint()}
+function rsTraceSegHtml(modal,f){return`<div class="rch-trace-bar">${rsSegHtml(rsTraceLook,"rsTracePick",modal?"modal":"","Вид разбора запуска",`${modal?"modal":f.seq}:`)}</div>`}
+function rsTracePick(v,where){rsTraceLook=v;if(where!=="modal")return paint();
+  ruleCheckRender();document.querySelector(`#bmodal [data-fk="rsTracePick:modal:${v}"]`)?.focus({preventScroll:true});   // окно рисует содержимое заново
+}
 
 // ── Схема хода правила: шаблон нового правила ──
 function rsTplHtml(start,tpl,m){
@@ -184,9 +192,10 @@ function rsTplHtml(start,tpl,m){
 function rsFromHash(){
   const p=new URLSearchParams(location.hash.replace(/^#/,"")),id=p.get("rule");if(!id||!rules.some(r=>r.id===id))return;
   if(app!=="rules"&&!setApp("rules"))return;
-  if(p.get("view"))rsLook=rsTraceLook=p.get("view")==="scheme"?"scheme":"list";
   ruleOpen(id,true);
-  if(p.get("tab"))ruleTabPick(p.get("tab"));
+  if(rule!==id)return;   // у открытого правила есть черновик: консоль спрашивает о нём, его вид не трогать
+  if(p.get("view")){rsLook=rsTraceLook=p.get("view")==="scheme"?"scheme":"list";paint()}
+  if(RULE_TABS.some(([t])=>t===p.get("tab")))ruleTabPick(p.get("tab"));
   if(rsOn()&&ruleTab==="cfg")setTimeout(()=>document.querySelector("#main .rch-bar")?.scrollIntoView({block:"start"}),60);
 }
 onStart(()=>setTimeout(()=>window.appReady?.then(rsFromHash),0));
@@ -194,14 +203,14 @@ onListen(import.meta.url,window,"hashchange",()=>rsFromHash());
 // Реестр обработчиков: функции файла, которые зовут по имени-строкой. Пишет python3 tools/onreg.py --write
 onReg({rsGo,rsLookPick,rsTracePick});
 // Связи модуля: что файл берёт у других файлов набора и что отдаёт. Пишет python3 tools/esm_imports.py --write
-import {app,i18n,ic,lu,onEv,onListen,onReg,onStart,ruleTab} from "./boot.js";
+import {app,i18n,ic,lu,onEv,onListen,onReg,onStart,rule,ruleTab} from "./boot.js";
 import {ruleItems,ruleParsePath,rules,ruleThenAt} from "./system-model.js";
 import {path} from "./automation-server.js";
 import {escHtml,setApp} from "./nav-toasts.js";
-import {actionLabel,condLabel,ctlBranches,ctlKind,refBroken,refLabel,refName,RULE_ESC_VIA,ruleByText,ruleCheckRender,
-  ruleCondProblem,ruleDraft,ruleEvText,ruleNumPath,ruleOpen,ruleRoleName,ruleSchedText,ruleSlotKind,ruleStepProblem,
-  ruleTrigProblem,triggerLabel} from "./rules.js";
-import {ruleTabPick,umHits,umList} from "./schedules-modes.js";
+import {actionLabel,condLabel,CTL_KINDS,ctlBranches,ctlKind,refBroken,refLabel,refName,RULE_ESC_VIA,ruleByText,
+  ruleCheckRender,ruleCondProblem,ruleDraft,ruleEvText,ruleNumPath,ruleOpen,ruleRoleName,ruleSchedText,ruleSlotKind,
+  ruleStepProblem,ruleTrigProblem,triggerLabel} from "./rules.js";
+import {RULE_TABS,ruleTabPick,umHits,umList} from "./schedules-modes.js";
 import {accFlash} from "./access-roles.js";
 import {paint} from "./paint.js";
 export {RS_ACT_IC,RS_CTL_IC,RS_ST,RS_ST_TEXT,rsActIc,rsBad,rsBarHtml,rsBoxHtml,rsBrLabel,rsCallers,rsCardHtml,rsCond,

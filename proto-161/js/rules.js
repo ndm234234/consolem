@@ -2703,7 +2703,7 @@ function ruleTraceHtml(f,modal,r){
   const ch=f.checks.length?`<div class="rl-th">${i18n("Проверки")}</div><ul class="rl-tl">${f.checks.map(c=>li(lu(c.ok?"check":"x"),c.ok?"ok":"fail",i18n(c.ok?"пройдена":"не пройдена"),`${escHtml(c.label)}${c.why?` — ${escHtml(c.why)}`:""}`)).join("")}</ul>`:"";
   const st=`<div class="rl-th">${i18n("Действия")}</div>`+(f.steps.length?`<ul class="rl-tl">${f.steps.map(s=>{const[ic,lab]=RULE_STEP_SYM[s.st],sym=lu(ic);
     return li(sym,s.st,i18n(lab),`${s.skip?`<span class="rl-why">${escHtml(s.label)}</span>`:escHtml(s.label)}${s.ref?` · ${ruleDevLink(s.ref,modal,f.t)}`:""}${s.why?` — <span class="rl-why">${escHtml(s.why)}</span>`:""}${s.note?` — <span class="rl-why">${escHtml(s.note)}</span>`:""}`,s.depth)}).join("")}</ul>`:`<p class="sub">${i18n("Действий нет")}</p>`);
-  return`<div class="rl-tr">${f.watch&&f.by!=="test"?`<p class="sub">${i18n("Правило было в состоянии «Только журнал». Правило не выполнило действия.")}</p>`:""}${rsTraceSegHtml(modal)}${rsTraceOn()?rsFireHtml(r,f):ev+ch+st}</div>`;
+  return`<div class="rl-tr">${f.watch&&f.by!=="test"?`<p class="sub">${i18n("Правило было в состоянии «Только журнал». Правило не выполнило действия.")}</p>`:""}${rsTraceSegHtml(modal,f)}${rsTraceOn()?rsFireHtml(r,f):ev+ch+st}</div>`;
 }
 function ruleFireRow(r,f){
   const k=ruleTraceKey(r,f),open=ruleTraceOpen.has(k),[sym,txt,cls]=ruleResInfo(f),tid="rlt-"+f.seq;
