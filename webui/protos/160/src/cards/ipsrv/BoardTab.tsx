@@ -1,3 +1,4 @@
+import { Held } from "../../ui/Held";
 import { useId, useState } from "react";
 import { useIntl } from "react-intl";
 import type { Unit } from "../../core/api/gen/contract.schemas";
@@ -60,6 +61,7 @@ export function BoardTab({ unit, schema, parts }: TabProps) {
       onUndo: () => setBad({}),
       body: (editing) => (
         <div className={editing ? undefined : "cs-ro"}>
+          {Object.values(bad).some(Boolean) && <Held />}
           <div className="ips-bar">
             <SearchBox placeholder={t("ips.findChannel")} value={query} onChange={setQuery} />
           </div>

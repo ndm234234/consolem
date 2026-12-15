@@ -16,6 +16,11 @@ export interface Language {
 
 // Прототип 160: правки блока. При переносе строки идут в lang/ru.json и lang/en.json
 const NEW = {
+  "plan.cleared":
+    "План очищен: {n, plural, one {# изменение} few {# изменения} many {# изменений} other {# изменения}}",
+  "plan.clearedOf":
+    "План «{name}» очищен: {n, plural, one {# изменение} few {# изменения} many {# изменений} other {# изменения}}",
+  "card.droppedOf": "{what}: «{name}»",
   "plan.cut": "Убрать из плана",
   "plan.cutOf": "Убрать из плана: {name}",
   "block.inPlan": "В плане",
@@ -26,6 +31,9 @@ const RU: Messages = {
   "sections.unfinished": "На этой вкладке есть изменения",
 };
 const EN: Messages = {
+  "plan.cleared": "Plan cleared: {n, plural, one {# change} other {# changes}}",
+  "plan.clearedOf": "Plan of “{name}” cleared: {n, plural, one {# change} other {# changes}}",
+  "card.droppedOf": "{what}: “{name}”",
   "plan.cut": "Remove from plan",
   "plan.cutOf": "Remove from plan: {name}",
   "block.inPlan": "In plan",

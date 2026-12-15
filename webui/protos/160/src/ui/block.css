@@ -46,3 +46,8 @@
   text-align: end;
   vertical-align: middle;
 }
+
+/* Фокус сюда ставит «Отменить»: блок — не элемент управления, рамка не нужна */
+section.card:focus {
+  outline: none;
+}

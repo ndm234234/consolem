@@ -1,3 +1,4 @@
+import { Held } from "../ui/Held";
 import { useState, type ReactNode } from "react";
 import type { ProblemError, Unit } from "../core/api/gen/contract.schemas";
 import { same, shown, valueAt, type Path } from "../core/draft/draft";
@@ -98,6 +99,7 @@ export function UnitField({
           hint
         ) : (
           <p className="sub dev-addr-warn" role="alert">
+            <Held />
             {t("ips.range.err.limits", { min: schema.minimum ?? 0, max: schema.maximum ?? 100 })}
           </p>
         )

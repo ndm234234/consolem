@@ -1,6 +1,6 @@
 import { renewBlocks } from "./blocks";
 import { samePath, type Draft } from "./draft";
-import { cardUids, drafts, dropDraft, dropSteps, pageSteps } from "./drafts";
+import { cardUids, drafts, dropDraft, dropSteps, pageSteps, type DraftStep } from "./drafts";
 
 /** Очистить план карточки uid, без uid — всех объектов. Ответ — как вернуть. */
 export function clearPlan(uid?: string): () => void {
@@ -15,8 +15,10 @@ export function clearPlan(uid?: string): () => void {
     drafts.setState((s) => {
       const steps = { ...s.steps };
       for (const [owner, list] of Object.entries(was.steps)) {
-        const gone = list.filter((x) => !left.steps[owner]?.includes(x));
-        if (gone.length) steps[owner] = [...gone, ...(steps[owner] ?? [])];
+        const now = steps[owner] ?? [];
+        // Тот же шаг завели заново — прежний не нужен
+        const gone = list.filter((x) => !left.steps[owner]?.includes(x) && !now.some((y) => sameStep(x, y)));
+        if (gone.length) steps[owner] = [...gone, ...now];
       }
       const back = Object.entries(was.drafts)
         .filter(([id]) => !(id in left.drafts))
@@ -26,6 +28,7 @@ export function clearPlan(uid?: string): () => void {
     renewBlocks();
   };
 }
+const sameStep = (a: DraftStep, b: DraftStep) => a.op === b.op && a.item.uid === b.item.uid && a.label === b.label;
 /** Что изменили после очистки, важнее возвращённого. */
 const merged = (was: Draft, now: Draft | undefined): Draft =>
   now

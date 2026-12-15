@@ -1,6 +1,6 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { BlockActions } from "./BlockActions";
-import { useBlock } from "./useBlock";
+import { BlockAt, useBlock } from "./useBlock";
 
 interface Props {
   title: string;
@@ -14,12 +14,14 @@ interface Props {
 export function Card({ title, id = title, mark, children }: Props) {
   const { block, undone, touch } = useBlock(id);
   return (
-    <section className="card" aria-label={title} {...touch}>
+    <section tabIndex={-1} className="card" aria-label={title} {...touch}>
       <div className="ch">
         {title} <BlockActions block={block} /> {mark}
       </div>
       <div className="cb">
-        <Fragment key={undone}>{children}</Fragment>
+        <BlockAt key={undone} value={block}>
+          {children}
+        </BlockAt>
       </div>
     </section>
   );

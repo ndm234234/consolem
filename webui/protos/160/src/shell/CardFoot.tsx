@@ -6,14 +6,14 @@ import { draftRows, type Draft } from "../core/draft/draft";
 import { cardUids, pageSteps, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { planCardFor } from "./cardFor";
+import { CARDS } from "./cards";
 import { useNav } from "../core/nav/nav";
 import { unitQuery } from "../core/units/queries";
 import { nodePlace } from "../core/nav/usualTab";
 import { busyOf, isDone, useQueue } from "../core/ops/queue";
 import { usePageInvalid } from "../subsystem/openPage";
 import { Button } from "../ui/Button";
-import { planCardFor } from "./cardFor";
-import { CARDS } from "./cards";
 import { PlanDialog } from "./PlanDialog";
 import { useClearPlan } from "./useClearPlan";
 import { usePlanSteps } from "./usePlanSteps";
@@ -25,8 +25,8 @@ const NAMES = 3;
 /** Под карточкой: что не применено у её объекта и у других. */
 export function CardFoot({ uid }: { uid: string }) {
   const t = useT();
-  const { drafts, steps } = useDrafts((s) => s);
   const system = useSystem();
+  const { drafts, steps } = useDrafts((s) => s);
   // Слова сброса — карточки страницы, даже если правки только у вложенных (поддетекторы у детектора)
   const page = useQuery(unitQuery(uid)).data;
   const fieldName = useFieldName();
@@ -81,7 +81,9 @@ export function CardFoot({ uid }: { uid: string }) {
             small
             onClick={() => {
               const base = page ?? drafts[uid]?.base;
-              clear(uid, t((base && planCardFor(system, base, CARDS)?.planDropped) || "card.dropped"));
+              // С именем: «Вернуть» другого объекта остаётся в своём уведомлении
+              const what = t((base && planCardFor(system, base, CARDS)?.planDropped) || "card.dropped");
+              clear(uid, base ? t("card.droppedOf", { what, name: base.name }) : what);
             }}
           >
             {t("common.reset")}

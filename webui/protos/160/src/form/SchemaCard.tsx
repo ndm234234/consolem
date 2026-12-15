@@ -46,7 +46,7 @@ export function SchemaCard({ unit, schema, tab, hide = [], children, all = false
     return current.groups.map(({ label, fields }, i) => (
       <Card
         key={label?.key ?? label?.text ?? ""}
-        id={label?.key ?? "params"}
+        id={label?.key ?? label?.text ?? "params"}
         title={text(label ?? undefined) || t("card.params")}
       >
         <div className="g g-form">
@@ -66,7 +66,7 @@ export function SchemaCard({ unit, schema, tab, hide = [], children, all = false
         return (
           <Card
             key={label?.key ?? label?.text ?? ""}
-            id={label?.key ?? "params"}
+            id={label?.key ?? label?.text ?? "params"}
             title={text(label ?? undefined) || t("card.params")}
           >
             <div className="g g-form">

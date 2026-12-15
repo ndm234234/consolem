@@ -41,7 +41,15 @@ export function GenTab({ unit, schema, parts }: TabProps) {
   const conn = pick(schema, ["vendor", "model", "ip", "login", "password", "mac"]);
   const hasModelName = unit.properties["modelDisplayName"] !== undefined;
   const geo = pick(schema, ["lat", "lon", "azimuth"]);
-  const driver = useSchemaSections(unit, schema, "tab.ipsrv.gen", { rest: true });
+  // «Включён» — в «Идентификации», порт и название модели — в «Подключении», режим настроек — строкой над карточкой
+  const skip = [
+    ...[...ident, ...conn, ...geo].map(([name]) => name),
+    "enabled",
+    "port",
+    "modelDisplayName",
+    "streamsMode",
+  ];
+  const driver = useSchemaSections(unit, schema, "tab.ipsrv.gen", { rest: true, skip });
   const { cameras, channels } = parts;
   const sum = [
     cameras.length > 0 && t("ips.sum.cameras", { n: cameras.length }),

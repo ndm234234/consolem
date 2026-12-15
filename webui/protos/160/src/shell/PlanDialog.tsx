@@ -26,7 +26,7 @@ import { busyOf, queue, showRefused, type JobRow } from "../core/ops/queue";
 import { unitKey, unitQuery } from "../core/units/queries";
 import { useFieldError } from "../form/errorText";
 import { useSizeText } from "../form/storage/size";
-import { renewBlocks } from "../core/draft/blocks";
+import { renewSince } from "../core/draft/blocks";
 import { useJob } from "../form/useJob";
 import { applyWithPage, flushPage, tellPageErrors } from "../subsystem/openPage";
 import { Button } from "../ui/Button";
@@ -83,8 +83,8 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
   });
   const clear = useClearPlan();
   // Строку убрали: остальные остаются на экране, пока план считается заново
-  const [cutting, setCutting] = useState(false);
-  const plan = prepared.data?.refused === null && (cutting || !prepared.isFetching) ? prepared.data.plan : null;
+  const [cutting, setCutting] = useState(0);
+  const plan = prepared.data?.refused === null && (cutting > 0 || !prepared.isFetching) ? prepared.data.plan : null;
   const settled = useEffectEvent(() => {
     for (const { base } of prepared.data?.plan.gone ?? []) toast(t("plan.gone", { name: base.name }));
     if (prepared.error) toast(problemText(prepared.error));
@@ -167,11 +167,12 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
       );
     };
     try {
+      const was = drafts.getState();
       const apply = createApply(client, system, show, (left) => refused.push(left));
       const out = await applyWithPage(() => apply(what));
       const n = count(out.ok) - steps.length + out.steps.filter((s) => s.state === "ok").length;
       const [first] = out.failed;
-      if (!first) renewBlocks();
+      renewSince(was);
       // Об операции скажет её конец
       if (!out.shown)
         toast(
@@ -222,16 +223,17 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
   };
   /** Убрать строку из плана: правку поля или шаг. */
   const cut = async (row: Cut) => {
-    setCutting(true);
+    setCutting((n) => n + 1);
+    const was = drafts.getState();
     if ("step" in row) dropSteps([row.step]);
-    else dropPaths(row.uid, [row.path]);
-    renewBlocks();
+    else dropPaths(row.uid, row.paths);
+    renewSince(was);
     client.setQueryData<typeof prepared.data>(
       ["plan", uid],
       (data) => data && { ...data, plan: without(data.plan, row) },
     );
     await settle();
-    setCutting(false);
+    setCutting((n) => n - 1);
   };
   const byStepsOnly = [...new Set(steps.map((s) => s.owner))]
     .filter((id) => !units.some((u) => u.unit.uid === id))
@@ -249,7 +251,10 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
               className="blk-clear"
               disabled={busy}
               onClick={() => {
-                clear(uid, t("add.cleared", { n: total }));
+                clear(
+                  uid,
+                  uid === undefined ? t("plan.cleared", { n: total }) : t("plan.clearedOf", { name, n: total }),
+                );
                 onClose();
               }}
             >
@@ -339,11 +344,16 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
 /** План без строки. */
 const without = (plan: Plan, row: Cut): Plan =>
   "step" in row
-    ? { ...plan, steps: plan.steps.filter((s) => s !== row.step) }
+    ? { ...plan, gone: [], steps: plan.steps.filter((s) => s !== row.step) }
     : {
         ...plan,
+        gone: [],
         units: plan.units
-          .map((u) => (u.unit.uid === row.uid ? { ...u, rows: u.rows.filter((r) => !samePath(r.path, row.path)) } : u))
+          .map((u) =>
+            u.unit.uid === row.uid
+              ? { ...u, rows: u.rows.filter((r) => !row.paths.some((p) => samePath(p, r.path))) }
+              : u,
+          )
           .filter((u) => u.rows.length),
       };
 type Left = Pick<Plan, "units" | "steps">;

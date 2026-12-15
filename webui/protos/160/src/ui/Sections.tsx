@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useEffectEvent, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { useT } from "../core/i18n/I18n";
 import { BlockActions } from "./BlockActions";
 import { Icon } from "./Icon";
-import { useBlock } from "./useBlock";
+import { BlockAt, useBlock } from "./useBlock";
 
 export interface Section {
   id: string;
@@ -128,7 +128,13 @@ function SectionCard({ item: { id, title, mark, actions, body, onUndo }, keep, f
     drop();
   }, [undone]);
   return (
-    <section aria-label={title} className={open ? "card cs-sec" : "card cs-sec closed"} ref={keep} {...touch}>
+    <section
+      tabIndex={-1}
+      aria-label={title}
+      className={open ? "card cs-sec" : "card cs-sec closed"}
+      ref={keep}
+      {...touch}
+    >
       <div className="ch">
         {foldable && (
           <button
@@ -149,7 +155,9 @@ function SectionCard({ item: { id, title, mark, actions, body, onUndo }, keep, f
       <div className="cs-body">
         <div className="cs-bin" inert={!open}>
           <div className="cb">
-            <Fragment key={undone}>{body}</Fragment>
+            <BlockAt key={undone} value={block}>
+              {body}
+            </BlockAt>
           </div>
         </div>
       </div>

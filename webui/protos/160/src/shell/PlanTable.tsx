@@ -27,7 +27,7 @@ interface Props {
   onCut: ((row: Cut) => void) | undefined;
 }
 /** Строка плана, которую убирают: правка поля или шаг. */
-export type Cut = { uid: string; path: Path } | { step: DraftStep };
+export type Cut = { uid: string; paths: readonly Path[] } | { step: DraftStep };
 /** Строки плана: что изменится. */
 export function PlanTable({ units, steps, uid, clash, onOpen, onSettle, onCut }: Props) {
   const t = useT();
@@ -74,7 +74,7 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle, onCut }:
                   </td>
                 </tr>
               )}
-              {lists[i]?.map(({ row, own }, k) => (
+              {lists[i]?.map(({ row, own }, k, all) => (
                 <Change
                   key={`${row.path.join("/")} ${own?.label ?? ""}`}
                   plan={u}
@@ -87,7 +87,8 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle, onCut }:
                   decide={decide}
                   onSettle={onSettle}
                   disabled={!onCut}
-                  onCut={cut({ uid: u.unit.uid, path: row.path })}
+                  onCut={cut({ uid: u.unit.uid, paths: coveredBy(row, u.rows, (rows) => linesOf(u.unit, rows)) })}
+                  lines={all[k - 1]?.row === row ? 0 : all.filter((x) => x.row === row).length}
                 />
               ))}
             </Fragment>
@@ -97,7 +98,7 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle, onCut }:
           const { owner, step, label, result, was } = one;
           const inner = units.find((u) => u.unit.uid === owner)?.unit.name;
           return (
-            <tr key={`${owner}${step}`}>
+            <tr key={`${owner}${step} ${k}`}>
               <td className="bk-num">{before(units.length) + k + 1}</td>
               <td>{inner === undefined || owner === uid ? label : t("plan.inner", { name: inner, field: label })}</td>
               <td className="bk-note">{was ?? "—"}</td>
@@ -129,6 +130,8 @@ interface ChangeProps extends Pick<Props, "clash" | "onSettle"> {
   note: MessageKey | null;
   disabled: boolean;
   onCut: () => void;
+  /** Сколько строк у этой правки: крестик на все один, у первой; 0 — строка не первая */
+  lines: number;
 }
 function Change({
   plan: { unit },
@@ -142,6 +145,7 @@ function Change({
   onSettle,
   disabled,
   onCut,
+  lines,
 }: ChangeProps) {
   const t = useT();
   const fieldName = useFieldName();
@@ -186,12 +190,27 @@ function Change({
           </Button>
         </td>
       ) : (
-        <td className="blk-cut">
-          <CutButton name={name} disabled={disabled} onClick={onCut} />
-        </td>
+        lines > 0 && (
+          <td className="blk-cut" rowSpan={lines}>
+            <CutButton name={name} disabled={disabled} onClick={onCut} />
+          </td>
+        )
       )}
     </tr>
   );
+}
+
+/** Какие правки стоят за строкой плана: она может говорить о нескольких (к/с и битрейт потока). Без правки строки
+ * скрытая за ней правка получает свою строку. */
+function coveredBy(row: PlanRow, rows: readonly PlanRow[], linesOf: (rows: readonly PlanRow[]) => { row: PlanRow }[]) {
+  const seen = new Set(linesOf(rows).map((l) => l.row));
+  const own = [row];
+  for (;;) {
+    const rest = rows.filter((r) => !own.includes(r));
+    const next = linesOf(rest).find((l) => !seen.has(l.row) && !own.includes(l.row));
+    if (!next) return own.map((r) => r.path);
+    own.push(next.row);
+  }
 }
 
 /** Крестик в конце строки: «Убрать из плана». */

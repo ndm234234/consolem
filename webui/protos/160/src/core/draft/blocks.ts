@@ -1,7 +1,7 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { BlockRef } from "./draft";
-import { drafts, useDrafts } from "./drafts";
+import { covers, drafts, useDrafts } from "./drafts";
 
 export const keyOf = ({ owner, tab, id }: BlockRef) => `${owner}|${tab}|${id}`;
 const isOf = (key: string) => (x: { block?: BlockRef }) => x.block !== undefined && keyOf(x.block) === key;
@@ -16,7 +16,24 @@ export function useBlockChanged(block: BlockRef | null): boolean {
 /** Есть ли в плане правки блоков этой вкладки. */
 export function useChangedTabs(owner: string): (tab: string) => boolean {
   const tabs = useDrafts((s) => [...new Set(ownOf(s, owner).map((b) => b.tab))].sort().join("|")).split("|");
-  return (tab) => tabs.includes(tab);
+  const typed = useStore(held, (s) =>
+    Object.values(s)
+      .flatMap((b) => (b.owner === owner ? [b.tab] : []))
+      .join("|"),
+  ).split("|");
+  return (tab) => tabs.includes(tab) || typed.includes(tab);
+}
+
+/** Набранное, которое в план не пошло (число вне пределов, нет модели), по полям: блок и для него даёт «Отменить». */
+const held = createStore<Readonly<Record<string, BlockRef>>>(() => ({}));
+export function holdIn(field: string, block: BlockRef) {
+  held.setState({ [field]: block });
+  return () => held.setState((s) => Object.fromEntries(Object.entries(s).filter(([id]) => id !== field)), true);
+}
+/** Есть ли в блоке набранное, которое в план не пошло. */
+export function useBlockHeld(block: BlockRef | null): boolean {
+  const key = block && keyOf(block);
+  return useStore(held, (s) => Object.values(s).some((b) => keyOf(b) === key));
 }
 const ownOf = (s: State, owner: string) =>
   everything(s).flatMap(({ block }) => (block?.owner === owner ? [block] : []));
@@ -27,14 +44,27 @@ const undone = createStore<Readonly<Record<string, number>>>(() => ({}));
 export const useUndone = (block: BlockRef | null) =>
   useStore(undone, (s) => (block ? (s[keyOf(block)] ?? 0) + (s[ALL] ?? 0) : 0));
 const again = (key: string) => undone.setState((s) => ({ [key]: (s[key] ?? 0) + 1 }));
-/** План изменили не в блоке: очистили, вернули, применили, убрали строку. */
+/** План изменили не в блоке: очистили или вернули. */
 export const renewBlocks = () => again(ALL);
+/** Блоки, чьи правки из was в плане больше не те: их применили или убрали. Остальные не трогаем: в них работают. */
+export function renewSince(was: State) {
+  const now = new Set<object>(everything(drafts.getState()));
+  const keys = everything(was).flatMap((x) => (x.block && !now.has(x) ? [keyOf(x.block)] : []));
+  for (const key of new Set(keys)) again(key);
+}
 
 /** «Отменить» в блоке: убрать его правки из плана. */
 export function undoBlock(block: BlockRef) {
   const key = keyOf(block);
   const mine = isOf(key);
   drafts.setState((s) => ({
+    // Отказ сервера относился к правке, которой больше нет
+    errors: Object.fromEntries(
+      Object.entries(s.errors).map(([uid, errors]) => {
+        const gone = s.drafts[uid]?.edits.filter(mine) ?? [];
+        return [uid, errors.filter((e) => !gone.some(({ path }) => covers(e, path)))];
+      }),
+    ),
     drafts: Object.fromEntries(
       Object.entries(s.drafts).flatMap(([uid, d]) => {
         const edits = d.edits.filter((e) => !mine(e));

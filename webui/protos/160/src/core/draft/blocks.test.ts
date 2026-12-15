@@ -3,8 +3,8 @@ import type { Unit } from "../api/gen/contract.schemas";
 import { undoBlock } from "./blocks";
 import { clearPlan } from "./clear";
 import type { BlockRef } from "./draft";
-import { addSteps, drafts, editUnit, type DraftStep } from "./drafts";
-import { workIn } from "./working";
+import { addSteps, drafts, editUnit, setErrors, type DraftStep } from "./drafts";
+import { workedIn, workIn, working } from "./working";
 
 const unit = (uid: string, parentId: string | null = null): Unit => ({
   uid,
@@ -96,4 +96,36 @@ test("«Вернуть» после новой правки: новая важн
     ["ip", "b"],
     ["port", 90],
   ]);
+});
+
+test("«Отменить» блока снимает отказ сервера у его поля, чужой отказ остаётся", () => {
+  workIn(conn);
+  editUnit(unit("cam"), port, 81);
+  workIn(ident);
+  editUnit(unit("cam"), ["name"], "");
+  const refusal = (field: string) => ({ field, code: "VALIDATION_FAILED" as const, message: "x" });
+  setErrors("cam", [refusal("/properties/port"), refusal("/name")]);
+  undoBlock(conn);
+  expect(drafts.getState().errors["cam"]?.map((e) => e.field)).toEqual(["/name"]);
+});
+
+test("«Вернуть» не заводит второй раз шаг, который завели заново", () => {
+  addSteps("cam", [step("cam", "Заменить"), step("cam", "Другой")]);
+  const restore = clearPlan("cam");
+  addSteps("cam", [{ ...step("cam", "Заменить"), result: "новый" }]);
+  restore();
+  expect(drafts.getState().steps["cam"]?.map((s) => [s.label, s.result])).toEqual([
+    ["Другой", ""],
+    ["Заменить", "новый"],
+  ]);
+});
+
+test("ответ пришёл позже — правка принадлежит блоку, который спрашивал", () => {
+  workIn(ident);
+  workedIn(conn, () => editUnit(unit("cam"), port, 81));
+  expect(working.getState().at).toBe(ident);
+  undoBlock(ident);
+  expect(edits("cam")).toEqual([["port", 81]]);
+  undoBlock(conn);
+  expect(edits("cam")).toBeUndefined();
 });

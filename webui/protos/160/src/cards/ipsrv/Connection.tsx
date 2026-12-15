@@ -1,3 +1,4 @@
+import { Held } from "../../ui/Held";
 import { useId, useState } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { same, shown } from "../../core/draft/draft";
@@ -132,6 +133,7 @@ function Form({ unit, schema }: Omit<Props, "editing">) {
     );
   return (
     <>
+      {bad.size > 0 && <Held />}
       <div className="g cam-conn">
         {choice("vendor", t("add.f.vendor"), vendorsOf(system, unit.kind))}
         {choice("model", t("add.f.model"), modelsOf(system, unit.kind, get("vendor")))}

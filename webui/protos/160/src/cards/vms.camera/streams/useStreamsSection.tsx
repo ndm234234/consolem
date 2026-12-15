@@ -19,7 +19,7 @@ import { useSendMode } from "../sendMode";
 import { StreamColumn } from "./StreamColumn";
 
 const REMOVE = "deleteStream";
-/** Раздел «Параметры потоков»: поток — свой объект и свой черновик, а «Добавить в план» на всех одно. */
+/** Раздел «Параметры потоков»: поток — свой объект и свой черновик, а «Отменить» на всех одно. */
 export function useStreamsSection(camera: Unit, all: Unit[]): EditSection {
   const t = useT();
   const leaving = useOwnSteps(camera.uid, REMOVE);

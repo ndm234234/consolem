@@ -1,4 +1,4 @@
-import { createContext, useContext, type SyntheticEvent } from "react";
+import { createContext, useContext, type PointerEvent, type SyntheticEvent } from "react";
 import { useUndone } from "../core/draft/blocks";
 import type { BlockRef } from "../core/draft/draft";
 import { workIn } from "../core/draft/working";
@@ -6,8 +6,17 @@ import { workIn } from "../core/draft/working";
 /** Карточка какого объекта и на какой вкладке; null — блоки вне карточки, своих правок у них нет. */
 export const CardPlace = createContext<Pick<BlockRef, "owner" | "tab"> | null>(null);
 
+/** Блок, внутри которого рисуется поле. */
+export const BlockAt = createContext<BlockRef | null>(null);
+
 const handlers = (work: (e: SyntheticEvent) => void) => ({
   onPointerDownCapture: work,
+  // Фигуру тянут: фокус при нажатии уходит из поля другого блока, и его blur назвал бы тот блок
+  onPointerMoveCapture: (e: PointerEvent) => {
+    if (e.buttons) work(e);
+  },
+  onPointerUpCapture: work,
+  onFocusCapture: work,
   onKeyDownCapture: work,
   onClickCapture: work,
   onInputCapture: work,

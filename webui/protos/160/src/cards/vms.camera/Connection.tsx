@@ -1,3 +1,4 @@
+import { workedIn, working } from "../../core/draft/working";
 import { useId, type ReactNode } from "react";
 import { runKind } from "../../core/ops/kindAction";
 import type { Unit } from "../../core/api/gen/contract.schemas";
@@ -190,12 +191,13 @@ function useProbe(unit: Unit): (() => Promise<void>) | null {
       toast(t("cam.probe.need"));
       return;
     }
+    const { at } = working.getState();
     try {
       const { result } = await runKind(unit.kind, "probe", {
         params: { ip, vendor, port: Number(get("port")) || 80, ...(login && { login }), ...(password && { password }) },
       });
       const model = string(result["model"]);
-      if (model) editUnit(unit, ["properties", "model"], model);
+      if (model) workedIn(at, () => editUnit(unit, ["properties", "model"], model));
       toast(t(model ? "cam.probe.done" : "cam.probe.unknown"));
     } catch (e) {
       toast(problemText(e));

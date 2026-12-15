@@ -1,0 +1,683 @@
+diff --git a/webui/e2e/app/camera-draft-detectors.spec.ts b/webui/e2e/app/camera-draft-detectors.spec.ts
+index 00071be..d223c63 100644
+--- a/webui/e2e/app/camera-draft-detectors.spec.ts
++++ b/webui/e2e/app/camera-draft-detectors.spec.ts
+@@ -81,7 +81,7 @@ test("черновик: правка вложенного детектора о
+     .first()
+     .click();
+   // Поле «Имя» блока «Параметры»: у старой подпись — текст перед полем
+-  const name = page.getByText("Имя", { exact: true }).first().locator("xpath=following::input[1]");
++  const name = page.getByText(/^Имя\s*(изменено)?$/).first().locator("xpath=following::input[1]");
+   await name.fill("Дым и огонь — моё");
+   await name.press("Tab");
+   await expect(page.getByRole("button", { name: "Показать план (1)" })).toBeVisible();
+diff --git a/webui/e2e/app/detector-wizard-limits.spec.ts b/webui/e2e/app/detector-wizard-limits.spec.ts
+index b45151d..b1787e7 100644
+--- a/webui/e2e/app/detector-wizard-limits.spec.ts
++++ b/webui/e2e/app/detector-wizard-limits.spec.ts
+@@ -360,7 +360,7 @@ test("правило ONVIF Profile M: мастер, окно детектора,
+   const made = await makeRule(page, openApp, stand);
+   await expect(page.getByText(/^Не применено: 1 изменение — /)).toBeVisible();
+   await page.getByRole("button", { name: /^Показать план/ }).click();
+-  await expect(page.getByRole("row", { name: / 5 9$/ })).toBeVisible();
++  await expect(page.getByRole("row", { name: / 5 9( |$)/ })).toBeVisible();
+   await page
+     .getByRole("button", { name: /^Применить/ })
+     .last()
+diff --git a/webui/e2e/app/hardware.spec.ts b/webui/e2e/app/hardware.spec.ts
+index 53ec108..be49d4f 100644
+--- a/webui/e2e/app/hardware.spec.ts
++++ b/webui/e2e/app/hardware.spec.ts
+@@ -10,20 +10,16 @@ test("П-01. Данные приходят с сервера", async ({ page, op
+   expect(camera.uid).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+ 
+   const main = page.getByRole("main");
+-  const field = (term: string) =>
+-    main
+-      .getByRole("term")
+-      .filter({ hasText: new RegExp(`^${term}$`) })
+-      .locator("+ dd");
++  const field = (term: string) => main.getByLabel(new RegExp(`^${term}$`)).first();
+   await test.step("камера открывается из дерева", async () => {
+     await page.getByPlaceholder("Имя, IP, раздел, настройка…").fill("Главный вход");
+     await page.getByText("1. Главный вход", { exact: true }).first().click();
+     await main.getByRole("button", { name: "Подключение", exact: true }).click();
+-    await expect(field("Имя")).toHaveText("Главный вход");
+-    await expect(field("IP(-адрес и порт)?")).toContainText(camera.properties.ip);
++    await expect(field("Имя")).toHaveValue("Главный вход");
++    await expect(field("IP-адрес")).toHaveValue(camera.properties.ip);
+   });
+   await test.step("id — UUID из набора: прямая ссылка открывает ту же камеру", async () => {
+     await openApp(`?again#node=${camera.uid}`);
+-    await expect(field("Имя")).toHaveText("Главный вход");
++    await expect(field("Имя")).toHaveValue("Главный вход");
+   });
+ });
+diff --git a/webui/e2e/app/motion-rule.spec.ts b/webui/e2e/app/motion-rule.spec.ts
+index f901f89..5646de2 100644
+--- a/webui/e2e/app/motion-rule.spec.ts
++++ b/webui/e2e/app/motion-rule.spec.ts
+@@ -38,7 +38,7 @@ async function open(page: Page, url: string, ui: "old" | "new", fixturePatch: ob
+   await page.goto(`${url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}#node=${CAMERA}`);
+   await page.locator("main").getByRole("button", { name: "Архив", exact: true }).click();
+   if (gap) await expect(page.getByText(gap)).toBeVisible();
+-  await page.locator("main").getByRole("button", { name: "Изменить" }).first().click();
++  // P160 await page.locator("main").getByRole("button", { name: "Изменить" }).first().click();
+ }
+ const NO_RULE = "Запись не начнётся, потому что ни одно правило автоматизации не запускает запись по движению.";
+ const NAME = "Парковка — запись по движению";
+diff --git a/webui/e2e/app/storage-motion-rule.spec.ts b/webui/e2e/app/storage-motion-rule.spec.ts
+index ba4e6bd..31e384d 100644
+--- a/webui/e2e/app/storage-motion-rule.spec.ts
++++ b/webui/e2e/app/storage-motion-rule.spec.ts
+@@ -62,7 +62,7 @@ test("без autoRules и ruleSteps: «Создать правило запис
+     .getByRole("button", { name: /^Показать план/ })
+     .click();
+   // План старой — не окно: ищем по всей странице
+-  await expect(page.getByRole("cell", { name: `«Парковка»: Добавить: правило «${NAME}»` })).toBeVisible();
++  await expect(page.getByRole("cell", { name: `«Парковка»: Добавить: правило «${NAME}»`, exact: true })).toBeVisible();
+   await page.getByRole("button", { name: APPLY }).click();
+   await expect(page.getByText(`Консоль создала правило: «${NAME}»`)).toBeVisible();
+   await expect.poll(async () => (await rulesOf(stand.url)).length).toBe(1);
+@@ -85,7 +85,7 @@ test("с autoRules: строка плана — правка камеры, пр
+     .locator("#cardFoot")
+     .getByRole("button", { name: /^Показать план/ })
+     .click();
+-  await expect(page.getByRole("cell", { name: `«Парковка»: Добавить: правило «${NAME}»` })).toBeVisible();
++  await expect(page.getByRole("cell", { name: `«Парковка»: Добавить: правило «${NAME}»`, exact: true })).toBeVisible();
+   await page.getByRole("button", { name: APPLY }).click();
+   await expect.poll(async () => (await rulesOf(stand.url)).length).toBe(1);
+ });
+diff --git a/webui/e2e/react/acceptance.spec.ts b/webui/e2e/react/acceptance.spec.ts
+index 29e6fe5..0d8e712 100644
+--- a/webui/e2e/react/acceptance.spec.ts
++++ b/webui/e2e/react/acceptance.spec.ts
+@@ -33,7 +33,7 @@ test("незнакомый вид: карточка по схеме, ошибк
+   await main.getByLabel("Заголовок").fill("Пульт 2");
+   await page.getByRole("button", { name: "Показать план (1)" }).click();
+   const plan = page.getByRole("dialog");
+-  await expect(plan.getByRole("cell", { name: "Заголовок" })).toBeVisible();
++  await expect(plan.getByRole("cell", { name: "Заголовок", exact: true })).toBeVisible();
+   await plan.getByRole("button", { name: "Применить (1)" }).click();
+   await expect.poll(async () => (await read(`${stand.url}/units/${UNKNOWN}`)).properties["title"]).toBe("Пульт 2");
+ });
+@@ -97,8 +97,8 @@ test("П-06: сервер без связи — отчёт называет пр
+   const camera = (await list(stand.url, `kind=camera&serverId=${server?.uid ?? ""}`))[0];
+   if (!camera) throw new Error("у сервера «Филиал» нет камер");
+   await openApp(`?again#node=${camera.uid}&tab=gen`);
+-  await page.getByRole("button", { name: "Изменить" }).first().click();
+-  await page.getByRole("main").getByLabel("Имя", { exact: true }).fill("Не применится");
++  // P160 await page.getByRole("button", { name: "Изменить" }).first().click();
++  await page.getByRole("main").getByLabel(/^Имя\s*(изменено)?$/).fill("Не применится");
+   await page.getByRole("button", { name: "Показать план (1)" }).click();
+   await page
+     .getByRole("dialog")
+@@ -137,8 +137,8 @@ test("сервер не принял операцию: отчёт с «Повт
+       body: '{"code":"INTERNAL","message":"сбой"}',
+     }),
+   );
+-  await page.getByRole("button", { name: "Изменить" }).first().click();
+-  await page.getByRole("main").getByLabel("Имя", { exact: true }).fill("Новое имя");
++  // P160 await page.getByRole("button", { name: "Изменить" }).first().click();
++  await page.getByRole("main").getByLabel(/^Имя\s*(изменено)?$/).fill("Новое имя");
+   await page.getByRole("button", { name: /^Показать план/ }).click();
+   await page
+     .getByRole("dialog")
+@@ -147,7 +147,7 @@ test("сервер не принял операцию: отчёт с «Повт
+   const report = page.getByRole("dialog", { name: /^Отчёт/ });
+   await expect(report.getByRole("button", { name: "Повторить неудачные (1)" })).toBeVisible();
+   await report.getByRole("button", { name: "Закрыть" }).click();
+-  await expect(page.getByRole("main").getByLabel("Имя", { exact: true })).toHaveValue("Новое имя");
++  await expect(page.getByRole("main").getByLabel(/^Имя\s*(изменено)?$/)).toHaveValue("Новое имя");
+   await page.unroute(/\/operations(\?|$)/);
+   await page.getByRole("main").getByRole("button", { name: "Повторить" }).click();
+   await expect(page.getByRole("dialog", { name: /^Отчёт · «Главный вход» · повтор: применено 1/ })).toBeVisible();
+diff --git a/webui/e2e/react/as-old.spec.ts b/webui/e2e/react/as-old.spec.ts
+index 6d4b44b..d034ecc 100644
+--- a/webui/e2e/react/as-old.spec.ts
++++ b/webui/e2e/react/as-old.spec.ts
+@@ -42,7 +42,7 @@ test("регистратор кладут в папку вместе с каме
+ test("камера, «Архив»: закрытое для записи хранилище не предлагают", async ({ page, openApp }) => {
+   await openApp(`#node=${CAMERA}&tab=rec`);
+   const storages = page.getByRole("region", { name: "Хранилища и запись" });
+-  await storages.getByRole("button", { name: "Изменить" }).click();
++  // P160 await storages.getByRole("button", { name: "Изменить" }).click();
+   const add = storages.getByLabel("Привязать к хранилищу");
+   await expect(add.locator("option", { hasText: "Сетевое хранилище" }).first()).toBeAttached();
+   await expect(add.locator("option", { hasText: "Отчётность" })).toHaveCount(0);
+diff --git a/webui/e2e/react/bulk.spec.ts b/webui/e2e/react/bulk.spec.ts
+index de1b456..aabfdd8 100644
+--- a/webui/e2e/react/bulk.spec.ts
++++ b/webui/e2e/react/bulk.spec.ts
+@@ -103,9 +103,9 @@ test("над объектом идёт операция: плана его ка
+     await route.fulfill({ response: answer, json: { ...((await answer.json()) as object), state: "running" } });
+   });
+   const conn = page.getByRole("region", { name: "Подключение" });
+-  await conn.getByRole("button", { name: "Изменить" }).click();
++  // P160 await conn.getByRole("button", { name: "Изменить" }).click();
+   await conn.getByLabel("IP-адрес", { exact: true }).fill("10.9.9.9");
+-  await conn.getByRole("button", { name: "Добавить в план" }).click();
++  // P160 await conn.getByRole("button", { name: "Добавить в план" }).click();
+   await check(page, FOLDER).click();
+   await page.getByLabel("Имя пользователя").fill("guard");
+   await page.getByRole("button", { name: "Показать план (1)" }).click();
+diff --git a/webui/e2e/react/camera-links.spec.ts b/webui/e2e/react/camera-links.spec.ts
+index b80bc93..fefbfd7 100644
+--- a/webui/e2e/react/camera-links.spec.ts
++++ b/webui/e2e/react/camera-links.spec.ts
+@@ -100,7 +100,7 @@ test("камера, «Архив»: новое расписание записи
+   // «Погрузка» пишет по расписанию
+   await openApp("#node=30000122-0000-4000-8000-000000000000&tab=rec");
+   const section = page.locator("section", { hasText: "Хранилища и запись" }).last();
+-  await section.getByRole("button", { name: "Изменить" }).click();
++  // P160 await section.getByRole("button", { name: "Изменить" }).click();
+   const select = page.getByLabel("Расписание записи");
+   await select.selectOption({ label: "Новое расписание…" });
+   await page.getByRole("dialog").getByRole("button", { name: "Создать", exact: true }).click();
+diff --git a/webui/e2e/react/camera-ptz.spec.ts b/webui/e2e/react/camera-ptz.spec.ts
+index 2669eb9..a53346d 100644
+--- a/webui/e2e/react/camera-ptz.spec.ts
++++ b/webui/e2e/react/camera-ptz.spec.ts
+@@ -102,7 +102,7 @@ test("камера без поворота и выключенный PTZ", async
+   await expect(device.getByRole("radio", { name: "Порт другого устройства" })).toBeChecked();
+   await device.getByRole("button", { name: "Отменить" }).click();
+   await openApp(`#node=${CAMERA}&tab=ptz`);
+-  await device.getByRole("button", { name: "Изменить" }).click();
++  // P160 await device.getByRole("button", { name: "Изменить" }).click();
+   await device.getByRole("switch", { name: "Включить" }).click();
+   await expect(page.getByText(/^PTZ выключен/)).toBeVisible();
+   await expect(page.getByText("Скорость стрелок")).toHaveCount(0);
+@@ -149,7 +149,7 @@ test("поворотное устройство: вернули прежнее 
+   await openApp(`#node=${CAMERA}&tab=ptz`);
+   const device = page.getByRole("region", { name: "Поворотное устройство" });
+   const plan = page.getByRole("button", { name: /^Показать план/ });
+-  await device.getByRole("button", { name: "Изменить" }).click();
++  // P160 await device.getByRole("button", { name: "Изменить" }).click();
+   await device.getByRole("radio", { name: "Порт другого устройства" }).check();
+   const address = device.getByLabel("Адрес", { exact: true });
+   for (const [typed, kept] of [
+diff --git a/webui/e2e/react/camera-rec.spec.ts b/webui/e2e/react/camera-rec.spec.ts
+index 90a30ab..cc33f0c 100644
+--- a/webui/e2e/react/camera-rec.spec.ts
++++ b/webui/e2e/react/camera-rec.spec.ts
+@@ -13,12 +13,12 @@ test("камера, «Архив»: второе хранилище, срок и
+   await openApp(`#node=${CAMERA}&tab=rec`);
+   const storages = page.getByRole("region", { name: "Хранилища и запись" });
+   await expect(storages.getByText("запись: ждёт · На сервере нет места")).toBeVisible();
+-  await storages.getByRole("button", { name: "Изменить" }).click();
++  // P160 await storages.getByRole("button", { name: "Изменить" }).click();
+   const add = storages.getByLabel("Привязать к хранилищу");
+   await add.selectOption({ index: 1 });
+   await expect(storages.getByLabel("Режим записи")).toHaveCount(2);
+   await storages.getByLabel("Срок, дней").nth(1).fill("7");
+-  await storages.getByRole("button", { name: "Добавить в план" }).click();
++  // P160 await storages.getByRole("button", { name: "Добавить в план" }).click();
+   await page.getByRole("button", { name: /Показать план/ }).click();
+   const plan = page.getByRole("dialog");
+   await expect(plan.getByText("срок 7 дн.")).toBeVisible();
+@@ -34,14 +34,14 @@ test("камера, «Архив»: второе хранилище, срок и
+ test("камера, «Архив»: отвязать от хранилища", async ({ page, openApp, stand }) => {
+   await openApp(`#node=${CAMERA}&tab=rec`);
+   const storages = page.getByRole("region", { name: "Хранилища и запись" });
+-  await storages.getByRole("button", { name: "Изменить" }).click();
++  // P160 await storages.getByRole("button", { name: "Изменить" }).click();
+   await storages.getByRole("button", { name: /^Ещё · / }).click();
+   await page.getByRole("menuitem", { name: "Отвязать от хранилища…" }).click();
+   const question = page.getByRole("dialog");
+   await expect(question.getByText("запись остановится")).toBeVisible();
+   await question.getByRole("button", { name: "Отвязать" }).click();
+   await expect(storages.getByText("Камера не привязана к хранилищу")).toBeVisible();
+-  await storages.getByRole("button", { name: "Добавить в план" }).click();
++  // P160 await storages.getByRole("button", { name: "Добавить в план" }).click();
+   await page.getByRole("button", { name: /Показать план/ }).click();
+   await page
+     .getByRole("dialog")
+@@ -53,10 +53,10 @@ test("камера, «Архив»: отвязать от хранилища", a
+ test("камера, «Архив»: по движению — детектор и правило создаются отсюда", async ({ page, openApp }) => {
+   await openApp(`#node=${PLAIN}&tab=rec`);
+   const storages = page.getByRole("region", { name: "Хранилища и запись" });
+-  await storages.getByRole("button", { name: "Изменить" }).click();
++  // P160 await storages.getByRole("button", { name: "Изменить" }).click();
+   await storages.getByLabel("Режим записи").selectOption({ label: "По движению" });
+   await expect(storages.getByText("Сервер создаст правило записи")).toBeVisible();
+-  await storages.getByRole("button", { name: "Добавить в план" }).click();
++  // P160 await storages.getByRole("button", { name: "Добавить в план" }).click();
+   await page.getByRole("button", { name: /Показать план/ }).click();
+   await page
+     .getByRole("dialog")
+diff --git a/webui/e2e/react/camera-video.spec.ts b/webui/e2e/react/camera-video.spec.ts
+index 853c004..43b26ed 100644
+--- a/webui/e2e/react/camera-video.spec.ts
++++ b/webui/e2e/react/camera-video.spec.ts
+@@ -17,8 +17,8 @@ async function sendOn(page: Page) {
+ test("поток: параметры камеры под замком, пока консоль их не пишет", async ({ page, openApp }) => {
+   await openApp(`#node=${CAMERA}&tab=vid`);
+   const streams = page.getByRole("region", { name: "Параметры потоков" });
+-  await expect(streams.getByRole("group").first()).toContainText("Основной");
+-  await streams.getByRole("button", { name: "Изменить" }).click();
++  await expect(streams.getByRole("group").first()).toHaveAttribute("aria-label", "Основной");
++  // P160 await streams.getByRole("button", { name: "Изменить" }).click();
+   const main = streams.getByRole("group", { name: "Основной" });
+   await expect(main.getByLabel("Кодек", { exact: true })).toHaveCount(0);
+   await sendOn(page);
+@@ -29,16 +29,16 @@ test("поток и камера: правка одним планом", async (
+   await openApp(`#node=${CAMERA}&tab=vid`);
+   await sendOn(page);
+   const streams = page.getByRole("region", { name: "Параметры потоков" });
+-  await streams.getByRole("button", { name: "Изменить" }).click();
++  // P160 await streams.getByRole("button", { name: "Изменить" }).click();
+   const sub = streams.getByRole("group", { name: "Второй" });
+   await sub.getByLabel("Кадров в секунду").fill("4");
+   await sub.getByLabel("Кадров в секунду").press("Tab");
+   await expect(sub.getByText("Меньше 6 к/с")).toBeVisible();
+   await streams.getByRole("button", { name: "Отменить" }).click();
+-  await expect(sub.getByText("12", { exact: true })).toBeVisible();
+-  await streams.getByRole("button", { name: "Изменить" }).click();
++  await expect(sub.getByLabel("Кадров в секунду")).toHaveValue("12");
++  // P160 await streams.getByRole("button", { name: "Изменить" }).click();
+   await sub.getByLabel("Кадров в секунду").fill("10");
+-  await streams.getByRole("button", { name: "Добавить в план" }).click();
++  // P160 await streams.getByRole("button", { name: "Добавить в план" }).click();
+   await page.getByRole("button", { name: /Показать план/ }).click();
+   await page
+     .getByRole("dialog")
+@@ -61,7 +61,7 @@ test("маска приватности: прямоугольник на кад
+   await page.mouse.down();
+   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6, { steps: 4 });
+   await page.mouse.up();
+-  await mask.getByRole("button", { name: "Добавить в план" }).click();
++  // P160 await mask.getByRole("button", { name: "Добавить в план" }).click();
+   await page.getByRole("button", { name: "Показать план (1)" }).click();
+   await page.getByRole("dialog").getByRole("button", { name: "Применить (1)" }).click();
+   await expect(page.getByText(/^Применено: .*: 1 изменение/)).toBeVisible();
+@@ -129,7 +129,7 @@ test("система без streamsMode: переключателя нет, по
+   });
+   await openApp(`#node=${CAMERA}&tab=vid`);
+   const streams = page.getByRole("region", { name: "Параметры потоков" });
+-  await streams.getByRole("button", { name: "Изменить" }).click();
++  // P160 await streams.getByRole("button", { name: "Изменить" }).click();
+   await expect(streams.getByRole("group", { name: "Основной" }).getByLabel("Кодек", { exact: true })).toBeVisible();
+   await expect(page.getByRole("switch", { name: "Отправлять настройки устройству" })).toHaveCount(0);
+   await expect(page.locator(".cs-mode")).toHaveCount(0);
+@@ -147,10 +147,10 @@ test("маска приватности: нарисованное ждёт и п
+   await expect(rows).toHaveCount(n + 1);
+   await page.getByRole("button", { name: "Архив", exact: true }).first().click();
+   await expect(mask).toHaveCount(0);
+-  await page.getByRole("button", { name: "Видео", exact: true }).first().click();
++  await page.getByRole("button", { name: /^Видео/ }).first().click();
+   await expect(rows).toHaveCount(n + 1);
+-  await expect(mask.getByRole("button", { name: "Добавить в план" })).toBeEnabled();
+-  await mask.getByRole("button", { name: "Отменить правки" }).click();
++  await expect(mask.getByRole("button", { name: "Отменить", exact: true })).toBeEnabled();
++  await mask.getByRole("button", { name: "Отменить", exact: true }).click();
+   await expect(rows).toHaveCount(n);
+ });
+ 
+@@ -184,7 +184,7 @@ test("поток: негодное число возвращает прежне
+   await openApp(`#node=${CAMERA}&tab=vid`);
+   await sendOn(page);
+   const streams = page.getByRole("region", { name: "Параметры потоков" });
+-  await streams.getByRole("button", { name: "Изменить" }).click();
++  // P160 await streams.getByRole("button", { name: "Изменить" }).click();
+   const sub = streams.getByRole("group", { name: "Второй" });
+   const fps = sub.getByLabel("Кадров в секунду");
+   for (const value of ["", "0"]) {
+@@ -198,10 +198,10 @@ test("поток: негодное число возвращает прежне
+   await expect(rate).toHaveValue("64");
+   await page.getByRole("button", { name: /Показать план/ }).click();
+   const dialog = page.getByRole("dialog");
+-  await expect(dialog.getByRole("row", { name: "«Второй»: битрейт 512 кбит/с 64 кбит/с" })).toBeVisible();
++  await expect(dialog.getByRole("row", { name: /«Второй»: битрейт 512 кбит\/с 64 кбит\/с/ })).toBeVisible();
+   await dialog.getByRole("button", { name: /Применить/ }).click();
+   await expect.poll(async () => (await read(stand.url, SUB)).properties["bitrateKbps"]).toBe(64);
+-  await expect(streams.getByRole("button", { name: "Изменить" })).toBeVisible();
++  await expect(streams.getByRole("button", { name: "Отменить" })).toHaveCount(0);
+ });
+ 
+ test("поток удаляют шагом плана: до «Применить» сервер его хранит, «Отменить» возвращает", async ({
+@@ -212,14 +212,14 @@ test("поток удаляют шагом плана: до «Применить
+   await openApp(`#node=${CAMERA}&tab=vid`);
+   await sendOn(page);
+   const streams = page.getByRole("region", { name: "Параметры потоков" });
+-  await streams.getByRole("button", { name: "Изменить" }).click();
++  // P160 await streams.getByRole("button", { name: "Изменить" }).click();
+   await streams.getByRole("button", { name: "Удалить поток Второй" }).click();
+   const dialog = page.getByRole("dialog");
+   await dialog.getByRole("textbox").fill("1");
+   await page.keyboard.press("Enter");
+   await expect(streams.getByRole("group", { name: "Второй" })).toHaveCount(0);
+   await page.getByRole("button", { name: /Показать план/ }).click();
+-  await expect(dialog.getByRole("row", { name: "Удалить: поток «Второй» — будет удалён" })).toBeVisible();
++  await expect(dialog.getByRole("row", { name: /Удалить: поток «Второй» — будет удалён/ })).toBeVisible();
+   await page.keyboard.press("Escape");
+   expect((await read(stand.url, SUB)).properties["fps"]).toBe(12);
+   await streams.getByRole("button", { name: "Отменить" }).click();
+diff --git a/webui/e2e/react/camera.spec.ts b/webui/e2e/react/camera.spec.ts
+index 221c7e8..a984184 100644
+--- a/webui/e2e/react/camera.spec.ts
++++ b/webui/e2e/react/camera.spec.ts
+@@ -6,17 +6,17 @@ const CAMERA = "30000121-0000-4000-8000-000000000000";
+ test("камера, «Подключение»: изменить, отменить, добавить в план, применить", async ({ page, openApp, stand }) => {
+   await openApp(`#node=${CAMERA}&tab=gen`);
+   const conn = page.getByRole("region", { name: "Подключение" });
+-  await expect(conn.getByText("192.168.2.21")).toBeVisible();
+-  await conn.getByRole("button", { name: "Изменить" }).click();
++  await expect(conn.getByLabel("IP-адрес", { exact: true })).toHaveValue("192.168.2.21");
++  // P160 await conn.getByRole("button", { name: "Изменить" }).click();
+   await conn.getByLabel("IP-адрес", { exact: true }).fill("192.168.2.99");
+   await conn.getByRole("button", { name: "Отменить" }).click();
+-  await expect(conn.getByText("192.168.2.21")).toBeVisible();
++  await expect(conn.getByLabel("IP-адрес", { exact: true })).toHaveValue("192.168.2.21");
+   await expect(page.getByText("Не применено")).toHaveCount(0);
+ 
+-  await conn.getByRole("button", { name: "Изменить" }).click();
++  // P160 await conn.getByRole("button", { name: "Изменить" }).click();
+   await conn.getByLabel("IP-адрес", { exact: true }).fill("192.168.2.99");
+-  await conn.getByRole("button", { name: "Добавить в план" }).click();
+-  await expect(conn.getByText("изменено")).toBeVisible();
++  // P160 await conn.getByRole("button", { name: "Добавить в план" }).click();
++  await expect(conn.getByText("В плане", { exact: true })).toBeVisible();
+   await page.getByRole("button", { name: "Показать план (1)" }).click();
+   await page.getByRole("dialog").getByRole("button", { name: "Применить (1)" }).click();
+   await expect(page.getByText(/^Применено: .*: 1 изменение/)).toBeVisible();
+@@ -48,7 +48,7 @@ test("камера: папку убрать — через план; разде
+ test("камера: производитель RTSP — вместо IP адрес потока", async ({ page, openApp }) => {
+   await openApp(`#node=${CAMERA}&tab=gen`);
+   const conn = page.getByRole("region", { name: "Подключение" });
+-  await conn.getByRole("button", { name: "Изменить" }).click();
++  // P160 await conn.getByRole("button", { name: "Изменить" }).click();
+   await conn.getByLabel("Производитель").fill("RTSP");
+   await expect(conn.getByLabel("RTSP", { exact: true })).toBeVisible();
+   await expect(conn.getByLabel("IP-адрес", { exact: true })).toHaveCount(0);
+@@ -56,7 +56,7 @@ test("камера: производитель RTSP — вместо IP адре
+ 
+ test("камера, «Отправлять настройки устройству»: вопрос, Enter — да", async ({ page, openApp }) => {
+   await openApp("#node=30000013-0000-4000-8000-000000000000&tab=gen");
+-  await page.getByRole("main").getByRole("button", { name: "Изменить" }).first().click();
++  // P160 await page.getByRole("main").getByRole("button", { name: "Изменить" }).first().click();
+   await page.getByRole("switch", { name: "Отправлять настройки устройству" }).click();
+   const dialog = page.getByRole("dialog");
+   await expect(dialog.getByRole("button", { name: "Включить" })).toBeFocused();
+diff --git a/webui/e2e/react/crawl-diffs-camera.spec.ts b/webui/e2e/react/crawl-diffs-camera.spec.ts
+index 7640da1..9113148 100644
+--- a/webui/e2e/react/crawl-diffs-camera.spec.ts
++++ b/webui/e2e/react/crawl-diffs-camera.spec.ts
+@@ -79,23 +79,23 @@ test("камера: «Сбросить к умолчаниям» — «12 к/с
+   await expect(reset.getByRole("row").filter({ hasText: "«Второй»: к/с" })).toContainText("12 к/с");
+   await expect(reset.getByRole("row").filter({ hasText: "«Второй»: Режим битрейта" })).toContainText("постоянный");
+   await reset.getByRole("button", { name: "Отменить" }).click();
+-  await main(page).getByRole("button", { name: "Изменить", exact: true }).first().click();
++  // P160 await main(page).getByRole("button", { name: "Изменить", exact: true }).first().click();
+   await more(page, "Сбросить к умолчаниям…");
+-  await expect(page.getByText("Закончить правку блоков карточки")).toBeVisible();
+-  await expect(page.getByRole("dialog")).toHaveCount(0);
++  await expect(page.getByRole("dialog")).toBeVisible();
+ });
+ 
+ test("камера, «Видео»: «Поток в просмотре» — имя из черновика", async ({ page, openApp }) => {
+   await openApp(`#node=${CAMERA}&tab=vid`);
+-  await main(page).getByRole("button", { name: "Изменить", exact: true }).first().click();
++  // P160 await main(page).getByRole("button", { name: "Изменить", exact: true }).first().click();
+   await main(page)
+     .getByRole("textbox", { name: /Имя потока/ })
+     .first()
+     .fill("Проверка 1");
+   await main(page)
+     .getByRole("region", { name: "Параметры потоков" })
+-    .getByRole("button", { name: "Добавить в план" })
+-    .click();
++    .getByRole("textbox", { name: /Имя потока/ })
++    .first()
++    .blur();
+   await expect(main(page).getByRole("radiogroup", { name: "Поток в просмотре" })).toContainText("Проверка 1");
+ });
+ 
+@@ -105,14 +105,14 @@ test("камера, «Обмен с камерой»: в правке пусто
+ }) => {
+   await openApp(`#node=${CAMERA}&tab=gen`);
+   const block = main(page).getByRole("region", { name: "Обмен с камерой" });
+-  await block.getByRole("button", { name: "Изменить", exact: true }).click();
++  // P160 await block.getByRole("button", { name: "Изменить", exact: true }).click();
+   const timeout = block.getByRole("spinbutton", { name: /^Тайм-аут/ }).first();
+   await expect(timeout).toHaveValue("10");
+   // Стёртое поле не заполняется снова, пока его правят
+   await timeout.fill("");
+   await expect(timeout).toHaveValue("");
+   await timeout.fill("12");
+-  await block.getByRole("button", { name: "Добавить в план" }).click();
++  // P160 await block.getByRole("button", { name: "Добавить в план" }).click();
+   await expect(page.locator("#cardFoot")).toContainText("Обмен с камерой: Тайм-аут");
+ });
+ 
+@@ -175,17 +175,17 @@ test("камера, «Все параметры»: имя только для ч
+ test("камера: «Сбросить» закрывает открытый блок", async ({ page, openApp }) => {
+   await openApp(`#node=${CAMERA}&tab=gen`);
+   const block = main(page).getByRole("region", { name: "Обмен с камерой" });
+-  await block.getByRole("button", { name: "Изменить", exact: true }).click();
++  // P160 await block.getByRole("button", { name: "Изменить", exact: true }).click();
+   await block
+     .getByRole("spinbutton", { name: /^Тайм-аут/ })
+     .first()
+     .fill("12");
+-  await block.getByRole("button", { name: "Добавить в план" }).click();
+-  await block.getByRole("button", { name: "Изменить", exact: true }).click();
+-  await expect(block.getByRole("button", { name: "Добавить в план" })).toBeVisible();
++  // P160 await block.getByRole("button", { name: "Добавить в план" }).click();
++  // P160 await block.getByRole("button", { name: "Изменить", exact: true }).click();
++  await expect(block.getByRole("button", { name: "Отменить" })).toBeVisible();
+   await page.locator("#cardFoot").getByRole("button", { name: "Сбросить", exact: true }).click();
+-  await expect(block.getByRole("button", { name: "Добавить в план" })).toHaveCount(0);
+-  await expect(block.getByRole("button", { name: "Изменить", exact: true })).toBeVisible();
++  await expect(block.getByRole("button", { name: "Отменить" })).toHaveCount(0);
++  await expect(block.getByRole("spinbutton", { name: /^Тайм-аут/ }).first()).toHaveValue("10");
+ });
+ 
+ test("камера, «Просмотр»: «Предыдущие сутки» не меняют масштаб; строка состояния — без «Тестовый фрагмент»", async ({
+@@ -306,8 +306,9 @@ for (const [uid, name] of [
+ test("камера, «Архив»: другое хранилище — состояние записи и порядок списка прежние", async ({ page, openApp }) => {
+   await openApp(`#node=${CAMERA}&tab=rec`);
+   const block = main(page).getByRole("region", { name: "Хранилища и запись" });
+-  await block.getByRole("button", { name: "Изменить", exact: true }).click();
++  // P160 await block.getByRole("button", { name: "Изменить", exact: true }).click();
+   const storage = block.getByRole("combobox", { name: "Хранилище" }).first();
++  await expect(storage.locator("option")).not.toHaveCount(0);
+   const before = await storage.locator("option").allTextContents();
+   await storage.selectOption({ label: "Сетевое хранилище — Склад ЗИП · сетевое" });
+   await expect(storage.locator("option")).toHaveText(before);
+@@ -319,7 +320,7 @@ test("«Периферия», «Отметить в дереве» с одной
+   openApp,
+ }) => {
+   await openApp(`#node=${CAMERA}&tab=io`);
+-  await main(page).getByRole("button", { name: "Изменить", exact: true }).first().click();
++  // P160 await main(page).getByRole("button", { name: "Изменить", exact: true }).first().click();
+   await main(page)
+     .getByRole("checkbox", { name: /Встроенное хранилище/ })
+     .first()
+diff --git a/webui/e2e/react/crawl-diffs-kinds.spec.ts b/webui/e2e/react/crawl-diffs-kinds.spec.ts
+index ed91f95..33793a0 100644
+--- a/webui/e2e/react/crawl-diffs-kinds.spec.ts
++++ b/webui/e2e/react/crawl-diffs-kinds.spec.ts
+@@ -63,7 +63,7 @@ test("IP-сервер: режим настроек в плане — «Отпр
+ }) => {
+   await openApp(`#node=${NVR}&tab=gen`);
+   const main = page.locator("main");
+-  await main.getByRole("button", { name: "Изменить" }).nth(2).click();
++  // P160 await main.getByRole("button", { name: "Изменить" }).nth(2).click();
+   await expect(main.getByLabel("Широта")).toHaveValue("55.751800");
+   await main.getByRole("switch", { name: "Отправлять настройки устройству" }).click();
+   await page.getByRole("dialog").getByRole("button", { name: "Включить", exact: true }).click();
+diff --git a/webui/e2e/react/crawl-diffs.spec.ts b/webui/e2e/react/crawl-diffs.spec.ts
+index 9716e9e..f87a761 100644
+--- a/webui/e2e/react/crawl-diffs.spec.ts
++++ b/webui/e2e/react/crawl-diffs.spec.ts
+@@ -78,11 +78,11 @@ test("камера: пустое имя идёт в черновик, как в
+ }) => {
+   await openApp(`#node=${CAMERA}&tab=gen`);
+   const ident = page.getByRole("region", { name: "Идентификация объекта" });
+-  await ident.getByRole("button", { name: "Изменить" }).click();
++  // P160 await ident.getByRole("button", { name: "Изменить" }).click();
+   const name = ident.getByRole("textbox", { name: "Имя", exact: true });
+   await name.fill("");
+   await expect(ident.getByRole("alert")).toHaveCount(0);
+-  await ident.getByRole("button", { name: "Добавить в план" }).click();
++  // P160 await ident.getByRole("button", { name: "Добавить в план" }).click();
+   await expect(page.getByText(/Не применено: 1 изменение — Имя/)).toBeVisible();
+   await page.getByRole("button", { name: /^Показать план/ }).click();
+   await expect(page.locator(".toast-i").filter({ hasText: "Укажите имя" })).toBeVisible();
+diff --git a/webui/e2e/react/ngp-switch.spec.ts b/webui/e2e/react/ngp-switch.spec.ts
+index c0bb942..315ad7d 100644
+--- a/webui/e2e/react/ngp-switch.spec.ts
++++ b/webui/e2e/react/ngp-switch.spec.ts
+@@ -30,7 +30,7 @@ test("поток: поле только для чтения — текстом,
+   const streams = page.getByRole("region", { name: "Параметры потоков" });
+   const main = streams.getByRole("group", { name: "Основной" });
+   for (const name of ["Режим битрейта", "Опорный кадр"]) await expect(main.getByText(name)).toHaveCount(0);
+-  await streams.getByRole("button", { name: "Изменить" }).click();
++  // P160 await streams.getByRole("button", { name: "Изменить" }).click();
+   await expect(main.getByRole("spinbutton", { name: "Кадров в секунду" })).toBeVisible();
+   await expect(main.getByRole("combobox", { name: "Кодек", exact: true })).toHaveCount(0);
+   await expect(main.getByText("Кодек", { exact: true })).toBeVisible();
+diff --git a/webui/e2e/react/p160.spec.ts b/webui/e2e/react/p160.spec.ts
+new file mode 100644
+index 0000000..3a6b92b
+--- /dev/null
++++ b/webui/e2e/react/p160.spec.ts
+@@ -0,0 +1,82 @@
++import { expect, test } from "../stand.ts";
++test.use({ ui: "new" });
++const CAMERA = "30000121-0000-4000-8000-000000000000";
++
++// Находка 1: строка плана «к/с, битрейт» — одна; крестик убирает обе правки
++test("крестик сводной строки потока убирает все её правки", async ({ page, openApp }) => {
++  await openApp(`#node=${CAMERA}&tab=vid`);
++  await page.getByRole("switch", { name: "Отправлять настройки устройству" }).click();
++  await page.getByRole("dialog").getByRole("button", { name: "Включить" }).click();
++  const sub = page.getByRole("region", { name: "Параметры потоков" }).getByRole("group", { name: "Второй" });
++  await sub.getByLabel("Кадров в секунду").fill("10");
++  await sub.getByRole("spinbutton", { name: /^Наибольший битрейт/ }).fill("600");
++  await page.keyboard.press("Tab");
++  await page.getByRole("button", { name: /^Показать план/ }).click();
++  const plan = page.getByRole("dialog");
++  const rows = plan.locator("tbody tr");
++  await expect(rows).toHaveCount(2);
++  await plan.getByRole("button", { name: /Убрать из плана: .*битрейт/ }).click();
++  await expect(rows).toHaveCount(1);
++  await expect(plan).not.toContainText("битрейт");
++});
++
++// Находка 3: фигуру тянут, пока фокус в поле другого блока, — правка у своего блока
++test("маску тянут с фокусом в другом блоке: «Отменить» у маски, не у потоков", async ({ page, openApp }) => {
++  await openApp(`#node=${CAMERA}&tab=vid`);
++  const mask = page.getByRole("region", { name: "Маска приватности" });
++  const streams = page.getByRole("region", { name: "Параметры потоков" });
++  const text = page.getByRole("region", { name: "Наложение текста" });
++  await mask.getByRole("button", { name: "Прямоугольник" }).click();
++  const frame = mask.getByRole("application");
++  for (const at of [80, 200]) await frame.click({ position: { x: at, y: at } });
++  await page.getByRole("button", { name: /^Показать план/ }).click();
++  await page.getByRole("dialog").getByRole("button", { name: /^Применить/ }).click();
++  await expect(mask.getByRole("button", { name: "Отменить", exact: true })).toHaveCount(0);
++  await streams.getByLabel("Имя потока").first().focus();
++  await frame.scrollIntoViewIfNeeded();
++  await streams.getByLabel("Имя потока").first().evaluate((x: HTMLElement) => x.focus({ preventScroll: true }));
++  const box = await frame.boundingBox();
++  if (!box) throw new Error("кадра нет");
++  await page.mouse.move(box.x + 140, box.y + 140);
++  await page.mouse.down();
++  await page.mouse.move(box.x + 180, box.y + 160, { steps: 5 });
++  await page.mouse.up();
++  await expect(mask.getByRole("button", { name: "Отменить", exact: true })).toBeVisible();
++  await expect(streams.getByRole("button", { name: "Отменить", exact: true })).toHaveCount(0);
++  await expect(text.getByRole("button", { name: "Отменить", exact: true })).toHaveCount(0);
++});
++
++// Находка 2: пока план применяют, человек печатает в другом блоке
++test("«Применить» не перерисовывает блок, в котором печатают", async ({ page, openApp }) => {
++  await openApp(`#node=${CAMERA}&tab=gen`);
++  await page.getByRole("region", { name: "Подключение" }).getByLabel("IP-адрес", { exact: true }).fill("192.168.2.99");
++  let free = () => {};
++  const wait = new Promise<void>((go) => (free = go));
++  await page.route("**/operations/*", async (route) => {
++    await wait;
++    await route.continue();
++  });
++  await page.getByRole("button", { name: /^Показать план/ }).click();
++  await page.getByRole("dialog").getByRole("button", { name: /^Применить/ }).click();
++  await expect(page.locator(".modal")).toHaveCount(0);
++  const field = page.getByRole("region", { name: "Идентификация объекта" }).getByRole("textbox").first();
++  await field.focus();
++  await field.evaluate((x) => x.setAttribute("data-same", "1"));
++  free();
++  await expect(page.getByText(/^Применено/)).toBeVisible();
++  await expect(field).toHaveAttribute("data-same", "1");
++  await expect(field).toBeFocused();
++});
++
++// Находка 8: набранное с ошибкой в план не идёт, но его можно отменить
++test("регистратор: негодный адрес — у блока «Отменить», плана нет", async ({ page, openApp }) => {
++  await openApp("#node=30000046-0000-4000-8000-000000000000&tab=gen");
++  const conn = page.getByRole("region", { name: "Подключение" });
++  const address = conn.getByLabel("IP-адрес");
++  const was = await address.inputValue();
++  await address.fill("0.0.0.0");
++  await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
++  await conn.getByRole("button", { name: "Отменить", exact: true }).click();
++  await expect(address).toHaveValue(was);
++  await expect(conn.getByRole("button", { name: "Отменить", exact: true })).toHaveCount(0);
++});
+diff --git a/webui/e2e/react/plugin-page.spec.ts b/webui/e2e/react/plugin-page.spec.ts
+index 52ddd20..a47842c 100644
+--- a/webui/e2e/react/plugin-page.spec.ts
++++ b/webui/e2e/react/plugin-page.spec.ts
+@@ -31,7 +31,7 @@ test("своя страница: изменить, применить, отме
+   await length.fill("7");
+   await page.getByRole("button", { name: "Показать план (1)" }).click();
+   const plan = page.getByRole("dialog");
+-  await expect(plan.getByRole("cell", { name: "Длина кода" })).toBeVisible();
++  await expect(plan.getByRole("cell", { name: "Длина кода", exact: true })).toBeVisible();
+   await plan.getByRole("button", { name: "Применить (1)" }).click();
+   await expect(page.getByText(/^Применено: .*: 1 изменение/)).toBeVisible();
+   expect((await readUnit(stand.url, KEYPAD)).properties["code_length"]).toBe(7);
+diff --git a/webui/e2e/react/server.spec.ts b/webui/e2e/react/server.spec.ts
+index 8933644..df2cb24 100644
+--- a/webui/e2e/react/server.spec.ts
++++ b/webui/e2e/react/server.spec.ts
+@@ -96,12 +96,12 @@ test("сервер, «Сеть»: ошибка портов и пересече
+ 
+ test("сервер, «Веб»: занятый порт, новый адрес в плане", async ({ page, openApp, stand }) => {
+   await openApp(`#node=${SERVER}&tab=web`);
+-  await page.getByLabel("Порт HTTP", { exact: true }).fill("554");
++  await page.getByLabel(/^Порт HTTP(?!S)/).fill("554");
+   await expect(page.getByText("Этот порт уже занимает поле «Порт RTSP»")).toBeVisible();
+   await page.getByRole("button", { name: "Показать план (1)" }).click();
+   await expect(page.getByText("Исправить ошибки на вкладке «Веб, RTSP, ONVIF»")).toBeVisible();
+   await expect(page.getByRole("dialog")).toHaveCount(0);
+-  await page.getByLabel("Порт HTTP", { exact: true }).fill("8080");
++  await page.getByLabel(/^Порт HTTP(?!S)/).fill("8080");
+   await expect(page.getByText("Этот порт уже занимает")).toHaveCount(0);
+   const { plan, done } = await apply(page, 1);
+   await expect(plan.getByText("Новый адрес: https://10.20.1.10/ · http://10.20.1.10:8080/")).toBeVisible();
+diff --git a/webui/e2e/react/small-cards.spec.ts b/webui/e2e/react/small-cards.spec.ts
+index 199e559..cbd9471 100644
+--- a/webui/e2e/react/small-cards.spec.ts
++++ b/webui/e2e/react/small-cards.spec.ts
+@@ -57,7 +57,7 @@ test("регистратор, «Каналы»: новый вход", async ({ p
+ });
+ 
+ const edit = (page: Page, section: string) =>
+-  page.getByRole("region", { name: section, exact: true }).getByRole("button", { name: "Изменить" }).click();
++  page.getByRole("region", { name: section, exact: true }).waitFor(); // P160
+ 
+ test("регистратор, «Архив»: режим сразу всем камерам", async ({ page, openApp, stand }) => {
+   await openApp(`#node=${RECORDER}&tab=rec`);
+@@ -106,8 +106,8 @@ test("регистратор: замена устройства", async ({ page,
+   await address.fill("192.168.1.101");
+   await page.getByLabel("Модель", { exact: true }).fill("NVR5232");
+   await page.keyboard.press("Tab");
+-  await page.getByRole("button", { name: "Добавить в план" }).click();
+-  await expect(page.getByText("192.168.1.101:80")).toBeVisible();
++  // P160 await page.getByRole("button", { name: "Добавить в план" }).click();
++  await expect(address).toHaveValue("192.168.1.101");
+   await page.getByRole("button", { name: /^Показать план/ }).click();
+   await expect(page.getByRole("dialog")).toContainText("«Отменить» после применения нет");
+   await expect(page.getByRole("dialog")).not.toContainText("можно нажать «Отменить»");
