@@ -20,6 +20,8 @@ export interface Door {
   url: string;
   token: string;
   expiresAt: string;
+  /** Имя шлюза: за той же дверью может встать другой */
+  gateway?: string;
 }
 interface GatewayAnswer {
   /** 0 — шлюз не ответил */

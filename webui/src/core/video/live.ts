@@ -136,9 +136,10 @@ export class LiveSession {
       offers++;
       const expiring = door !== null && Date.parse(door.expiresAt) - Date.now() - RETRY_MS < CONNECT_MS;
       if (offers >= MAX_OFFERS || expiring) {
-        // Раздачу могли создать в другом месте: тогда ещё серия
+        // Раздачу могли создать в другом месте: другой адрес или другой шлюз за той же дверью — ещё серия
         const fresh: Door | null = renewed ? null : await this.#askDoor();
-        if (!fresh || fresh.url === door?.url) throw new Refused({ code: "gaveUp" });
+        if (!fresh || (fresh.url === door?.url && fresh.gateway === door.gateway))
+          throw new Refused({ code: "gaveUp" });
         renewed = true;
         door = fresh;
         offers = 0;
@@ -159,7 +160,7 @@ export class LiveSession {
     try {
       const { whepUrl, gateway = "", ...door } = await startUnitLive(this.#uid, body);
       if (!this.#closed) this.#on.onDoor(gateway, isStub(whepUrl));
-      return { ...door, url: whepUrl };
+      return { ...door, gateway, url: whepUrl };
     } catch (e) {
       if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) return null;
       const problem = e instanceof ApiError ? e.problem : null;

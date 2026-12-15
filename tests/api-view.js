@@ -35,6 +35,24 @@
     assert.eq(far.body.params.url, url, "ссылка");
   }, { needs: ["startUnitTalk", "implements:vms.talk/1"] });
 
+  // Запрос ngp 165242Z, п. 3. Система, у которой видео и звук идут мимо сервера, адрес выдаёт и при молчащем: 200 — не ошибка
+  const size = { width: 640, height: 360 };
+  const silentServer = (id) => makeEnv({ fixturePatch: { servers: FX.servers.map((s) => (s.id === id ? Object.assign({}, s, { online: false }) : s)) } });
+  const silentOr200 = (r, what) => {
+    if (r.status === 200) return;
+    assert.status(r, 409, "SERVER_OFFLINE", what);
+    assert.ok(!(r.body.params || {}).kept, `${what}: без kept — это отказ, а не «применится»`);
+  };
+  test("Живое видео: сервер камеры без связи — 409 SERVER_OFFLINE, а не DEVICE_OFFLINE", async () => {
+    const env = await silentServer(cam.serverId);
+    silentOr200(await env.call("POST", `/units/${cam.id}/live`, size), "живое видео");
+  }, { needs: ["startUnitLive", "implements:vms.live/1"] });
+
+  test("Разговор: сервер динамика без связи — 409 SERVER_OFFLINE, а не DEVICE_OFFLINE", async () => {
+    const env = await silentServer((FX.devices.find((d) => d.id === spk.parentId) || spk).serverId);
+    silentOr200(await env.call("POST", `/units/${spk.id}/talk`), "разговор");
+  }, { needs: ["startUnitTalk", "implements:vms.talk/1"] });
+
   test("Реле: команда output с state и pulseMs; без state — 422, field=/params/state; команды нет у вида — 404", async () => {
     const env = await makeEnv();
     const out = (params) => env.call("POST", `/units/${relay.id}/actions/output`, { params });

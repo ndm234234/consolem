@@ -470,7 +470,9 @@
     const c = list.find((u) => u.status.link === "online");
     const live = await env.ok("POST", `${U(c.uid)}/live`, size);
     assert.ok(live.whepUrl && live.token && Date.parse(live.expiresAt) > 0, "ответ");
-    const off = list.find((u) => u.status.link === "offline");
+    // Камера молчит, а её сервер на связи: у камеры молчащего сервера код другой — SERVER_OFFLINE (tests/api-view.js)
+    const silent = new Set(FX.servers.filter((s) => s.online === false).map((s) => s.id));
+    const off = list.find((u) => u.status.link === "offline" && !silent.has(u.properties.serverId));
     assert.status(await env.call("POST", `${U(off.uid)}/live`, size), 409, "DEVICE_OFFLINE");
     const det = await ofKind(env, "det");
     kindNo(await env.call("POST", `${U(det.uid)}/live`, size), "не камера");

@@ -37,6 +37,25 @@ test("камера, «Просмотр»: живое, пауза, архив п�
   await expect(frame.getByText("Остановлено")).toBeVisible();
 });
 
+// Запрос ngp 2026-12-15-165242Z, п. 3: молчит сервер камеры — отказ сразу и словами о сервере, без 21 повтора
+test("камера, «Просмотр»: сервер камеры без связи — «сервер не отвечает»", async ({ page, openApp, stand }) => {
+  const branch = "20000003-0000-4000-8000-000000000000"; // «Сервер — Филиал»: без связи
+  const res = await fetch(`${stand.url}/units?kind=camera&limit=1000`);
+  const { items } = (await res.json()) as {
+    items: { uid: string; properties: { serverId?: string }; status: { link: string } }[];
+  };
+  const camera = items.find((u) => u.properties.serverId === branch && u.status.link === "online");
+  await openApp(`#node=${camera?.uid ?? ""}&tab=view`);
+  const asked: number[] = [];
+  page.on("response", (r) => {
+    if (new URL(r.url()).pathname.endsWith("/live")) asked.push(r.status());
+  });
+  const frame = page.getByRole("group", { name: "Видео." });
+  await page.getByRole("button", { name: "Смотреть", exact: true }).click();
+  await expect(frame.getByText(/сервер не отвечает/i)).toBeVisible();
+  expect(asked).toEqual([409]);
+});
+
 test("камера, «Просмотр»: клавиша «?» открывает справку, Esc закрывает; календарь", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=view`);
   const frame = page.getByRole("group", { name: "Видео." });

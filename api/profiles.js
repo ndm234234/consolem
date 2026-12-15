@@ -2656,8 +2656,10 @@
     const url = (ctx.db.stand.otherCluster || {})[id];
     return url ? ctx.problem(409, "OTHER_CLUSTER", "Камера другого кластера: откройте вход через него", { params: { url } }) : null;
   };
+  // Сервер объекта без связи: видео и звук через него не пойдут, а что с самим устройством — неизвестно (запрос ngp 165242Z, п. 3)
+  const serverSilent = (rec, ctx) => (offline(serverOf(rec, ctx)) ? ctx.problem(409, "SERVER_OFFLINE", "Сервер не отвечает") : null);
   // Камера другого кластера, без связи — отказ (вид без профиля судит путь: старый — type, ядро — /kind)
-  const liveRefused = (rec, ctx) => otherCluster(rec, rec.id, ctx) || (rec.online === false ? ctx.problem(409, "DEVICE_OFFLINE", "Камера без связи") : null);
+  const liveRefused = (rec, ctx) => otherCluster(rec, rec.id, ctx) || serverSilent(rec, ctx) || (rec.online === false ? ctx.problem(409, "DEVICE_OFFLINE", "Камера без связи") : null);
 
   const live = {
     LIVE_GRACE_SEC,
@@ -2716,6 +2718,8 @@
       const owner = rec.parentId || rec.id;
       const far = otherCluster(rec, owner, ctx);
       if (far) return far;
+      const silent = serverSilent(rec, ctx);
+      if (silent) return silent;
       if (rec.online === false || rec.enabled === false) return ctx.problem(409, "DEVICE_OFFLINE", "Динамик без связи");
       if (ctx.db.stand.talkDenied) return ctx.problem(403, "PERMISSION_DENIED", "Нет права говорить через этот динамик");
       if (ctx.db.stand.talkRefused) return ctx.problem(409, "DEVICE_REFUSED", "Устройство отказало", { params: { reason: "refused" } });

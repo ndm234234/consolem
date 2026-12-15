@@ -517,6 +517,25 @@
     assert.status(await ok.call("PUT", `/units/${c.uid}/ptz`, { pan: 0.5, ttlSec: 3 }), 200, null, "tel с LOWEST — можно");
   }, { needs: ["putUnitPtz", "implements:vms.ptz/1", "class:tel"] });
 
+  test("Живое видео и разговор: право объявляет вид (apiRights) — роль ниже: 403 PERMISSION_DENIED, params.right; с правом — 200", async () => {
+    const env = await makeEnv();
+    const online = (list) => list.find((u) => u.status.link !== "offline" && u.properties.enabled !== false);
+    const c = online(await env.pages("/units?kind=camera&limit=1000")), s = online(await env.pages("/units?kind=spk&limit=1000"));
+    if (!c || !s) ApiTest.skip("нужны камера и динамик на связи");
+    const need = { "vms.live/1": { class: "cam", level: "MON" }, "vms.talk/1": { class: "spk", level: "PLAY" } };
+    const profile = { camera: "vms.live/1", spk: "vms.talk/1" };
+    const kinds = FX.kinds.map((k) => (profile[k.kind] ? Object.assign({}, k, { apiRights: { [profile[k.kind]]: need[profile[k.kind]] } }) : k));
+    const ask = async (who, want) => {
+      for (const [uid, path, body, id] of [[c.uid, "live", { width: 640, height: 360 }, "vms.live/1"], [s.uid, "talk", undefined, "vms.talk/1"]]) {
+        const r = await who.call("POST", `/units/${uid}/${path}`, body);
+        assert.status(r, want, want === 403 ? "PERMISSION_DENIED" : null, path);
+        if (want === 403) assert.eq(r.body.params.right, need[id], `${path}: какое право нужно`);
+      }
+    };
+    await ask(await asRole({ kindAccess: { cam: "ONLY_ARCHIVE", spk: "FORBID" } }, { kinds }), 403);
+    await ask(await asRole({ kindAccess: { cam: "MON", spk: "PLAY" } }, { kinds }), 200);
+  }, { needs: ["startUnitLive", "startUnitTalk", "implements:vms.live/1", "implements:vms.talk/1", "class:cam", "class:spk"], layer: "video" });
+
   test("Команда ptz.test (vms.ptz/1 1.7): право tel не ниже LOWEST — без него 403 PERMISSION_DENIED, params.right; с LOWEST — 200", async () => {
     const need = { class: "tel", level: "LOWEST" };
     assert.eq((kindOf("camera").actions || []).find((x) => x.id === "ptz.test").right, need, "у команды есть право");
