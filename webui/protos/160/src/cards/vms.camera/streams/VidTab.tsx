@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
-import { shown } from "../../../core/draft/draft";
+import { same, shown } from "../../../core/draft/draft";
 import { useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import { useKept } from "../../../core/kept";
@@ -48,11 +48,13 @@ export function VidTab({ unit, schema }: Props) {
   const parts = useCameraParts(unit.uid);
   const streams = parts?.streams ?? NONE;
   const streamsSection = useStreamsSection(unit, streams);
-  // Недорисованная область ждёт и на других вкладках; готовые — в блоке, один выбор области — нет
+  // Недорисованная область ждёт и на других вкладках; готовые — сразу в плане, один выбор области — нет
   const [drawn, setDrawn] = useKept<Areas | null>(`cam.mask.${unit.uid}`, null);
   const [picked, setPicked] = useState<Areas | null>(null);
-  const mask = drawn ?? picked;
   const masks = maskAreas(shown(unit, draft, ["properties", "privacyMasks"]));
+  const kept = drawn ?? picked;
+  // Области в плане стали другими («Отменить», «Сбросить») — выбор и рисование уже не о них
+  const mask = kept && same(kept.areas, masks) ? kept : null;
   const setMask = (next: Areas | null) => {
     setPicked(next);
     setDrawn(next?.started.length ? next : null);

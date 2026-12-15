@@ -14,37 +14,20 @@ export interface Language {
   load: () => Promise<Messages>;
 }
 
-// Прототип 160: правка блока вне плана. При переносе строки идут в lang/ru.json и lang/en.json
+// Прототип 160: правки блока. При переносе строки идут в lang/ru.json и lang/en.json
 const NEW = {
-  "block.held": "<b>{n, plural, one {В # блоке} other {В # блоках}} правки не в плане</b>",
-  "block.addAll": "Добавить все в план",
   "block.inPlan": "В плане",
-  "block.unplan": "Убрать из плана",
-  "block.unplanHint": "Консоль вернёт значения, которые сейчас на сервере",
-  "block.stay":
-    "{n, plural, one {Правки # блока} other {Правки # блоков}} не в плане: {names}. Они останутся в карточке.",
-  "tree.held": "не в плане",
-  "tree.nameHeld": "Имя ещё не в плане. На сервере: «{name}»",
-  "tree.heldHint": "В карточке есть правки, которых нет в плане",
+  "block.undoHint": "Консоль уберёт изменения блока из плана и вернёт значения с сервера",
 };
 const RU: Messages = {
   ...NEW,
-  "sections.unfinished": "На этой вкладке есть правки не в плане",
-  "cam.cfg.editing": "Сначала добавьте правки блоков в план или отмените их.",
+  "sections.unfinished": "На этой вкладке есть изменения",
 };
 const EN: Messages = {
-  "block.held": "<b>{n, plural, one {# block has} other {# blocks have}} changes that are not in the plan</b>",
-  "block.addAll": "Add all to plan",
   "block.inPlan": "In plan",
-  "block.unplan": "Remove from plan",
-  "block.unplanHint": "The console will restore the values that are on the server now",
-  "block.stay":
-    "Changes of {n, plural, one {# block} other {# blocks}} are not in the plan: {names}. They will stay in the card.",
-  "tree.held": "not in plan",
-  "tree.nameHeld": "The name is not in the plan yet. On the server: “{name}”",
-  "tree.heldHint": "The card has changes that are not in the plan",
-  "sections.unfinished": "This tab has changes that are not in the plan",
-  "cam.cfg.editing": "First add the changes of the blocks to the plan or cancel them.",
+  "block.undoHint":
+    "The console will remove the changes of the block from the plan and restore the values from the server",
+  "sections.unfinished": "This tab has changes",
 };
 
 /** Новый язык — файл в lang/ и строка здесь. Русский и английский полные, остальные могут быть неполными. */

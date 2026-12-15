@@ -34,7 +34,7 @@ import { cardFor } from "./cardFor";
 import { CARDS } from "./cards";
 import { DeleteNote } from "./DeleteNote";
 import { FullScreenButton } from "./fullScreen";
-import { useUnfinished } from "../form/openEdits";
+import { useChangedTabs } from "../core/draft/blocks";
 import { useShowTabs } from "./openTabs";
 import { AllParams, PageTab, useAllParams } from "./PageTab";
 import { StatusNotes } from "./StatusNotes";
@@ -105,7 +105,7 @@ function UnitView({ unit }: { unit: Unit }) {
   const pending = useIsPending(unit.uid);
   // Карточка поддетектора правит и свой детектор
   const host = isOf(system, unit.kind, "vms.subdetector/1") && unit.parentId ? unit.parentId : unit.uid;
-  const unfinished = useUnfinished(host);
+  const changedOn = useChangedTabs(host);
   const onPage = paged && tab === "gen";
   const Card = card?.Card;
   const AllCard = all.on ? ownCard?.AllCard : undefined;
@@ -144,7 +144,7 @@ function UnitView({ unit }: { unit: Unit }) {
                 }}
               >
                 {label}
-                {unfinished(id) && (
+                {changedOn(id) && (
                   <span
                     className="tab-dot"
                     role="img"

@@ -45,7 +45,7 @@ export function maskAreas(value: unknown): Point[][] {
   return value.map((m: { points?: unknown }) => (Array.isArray(m.points) ? m.points.filter(isPoint) : []));
 }
 
-/** Маска приватности: области на кадре. Нарисованное ждёт в блоке «Добавить в план». */
+/** Маска приватности: области на кадре. Готовая область идёт сразу в план. */
 interface Props {
   unit: Unit;
   schema: FieldSchema;

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { useT } from "../core/i18n/I18n";
@@ -18,7 +18,7 @@ export interface Section {
   /** Без рамки и сворачивания: body рисует всё сам. Без заголовка его нет и в оглавлении */
   plain?: boolean;
   body: ReactNode;
-  /** «Отменить» и «Убрать из плана» сбрасывают ещё и это: набранное, что в черновик не пошло */
+  /** «Отменить» и «Сбросить» убирают ещё и это: набранное, что в черновик не пошло */
   onUndo?: () => void;
 }
 
@@ -116,27 +116,19 @@ interface CardProps {
   open: boolean;
   onOpen: (open: boolean) => void;
 }
-/** Раздел с рамкой: правки внутри ждут в нём, пока их не добавят в план. */
+/** Раздел с рамкой: правки внутри идут сразу в план; отменить их можно здесь же. */
 function SectionCard({ item: { id, title, mark, actions, body, onUndo }, keep, foldable, open, onOpen }: CardProps) {
   const t = useT();
-  const { block, ref, shown, undone, touch } = useBlock(id, title);
-  const unfold = useRef(onOpen);
+  const { block, undone, touch } = useBlock(id);
+  const drop = useEffectEvent(() => onUndo?.());
+  const was = useRef(undone);
   useEffect(() => {
-    unfold.current = onOpen;
-  });
-  useEffect(() => {
-    if (shown) unfold.current(true);
-  }, [shown]);
+    if (was.current === undone) return;
+    was.current = undone;
+    drop();
+  }, [undone]);
   return (
-    <section
-      aria-label={title}
-      className={open ? "card cs-sec" : "card cs-sec closed"}
-      ref={(node) => {
-        ref.current = node;
-        keep(node);
-      }}
-      {...touch}
-    >
+    <section aria-label={title} className={open ? "card cs-sec" : "card cs-sec closed"} ref={keep} {...touch}>
       <div className="ch">
         {foldable && (
           <button
@@ -152,7 +144,7 @@ function SectionCard({ item: { id, title, mark, actions, body, onUndo }, keep, f
         {title}
         {mark}
         {actions && <span className="cs-acts">{actions}</span>}
-        <BlockActions block={block} onUndo={onUndo} />
+        <BlockActions block={block} />
       </div>
       <div className="cs-body">
         <div className="cs-bin" inert={!open}>

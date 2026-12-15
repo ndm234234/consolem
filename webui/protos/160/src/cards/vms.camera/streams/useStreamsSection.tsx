@@ -9,7 +9,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { childrenKey } from "../../../core/units/queries";
 import { useNav } from "../../../core/nav/nav";
 import { AddDialog, kindsUnder } from "../../../form/AddDialog";
-import { useHeldBlocks } from "../../../core/draft/blocks";
+import { useBlockChanged } from "../../../core/draft/blocks";
 import type { EditSection } from "../../../form/EditSections";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
@@ -61,7 +61,7 @@ function Streams({ camera, streams, editing, send, rtsp }: Props) {
   const go = useNav((s) => s.go);
   const draft = useDrafts((s) => s.drafts[camera.uid]);
   // Предупреждение — когда есть что отправлять: поля открыты всегда
-  const changed = useHeldBlocks(camera.uid).some((b) => b.id === "streams");
+  const changed = useBlockChanged({ owner: camera.uid, tab: "vid", id: "streams" });
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Unit | null>(null);
   const leaving = useOwnSteps(camera.uid, REMOVE);

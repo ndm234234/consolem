@@ -43,7 +43,7 @@ export function usePtzDevice(unit: Unit, schema: FieldSchema): EditSection | nul
     sum: known ? status : undefined,
     edits: PATHS,
     body: (editing) => {
-      // Ещё не подключали: поля откроет кнопка, её правка ждёт в блоке
+      // Ещё не подключали: поля откроет кнопка, её правка идёт сразу в план
       if (editing && (known || PATHS.some(changed))) return <PtzDeviceFields unit={unit} schema={schema} />;
       if (!known)
         return (

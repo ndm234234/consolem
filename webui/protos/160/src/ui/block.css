@@ -8,6 +8,13 @@
   margin-inline-start: auto;
   font-weight: 400;
 }
+/* Правок нет: место держит только фокус после «Отменить» */
+.blk-acts:empty {
+  margin: 0;
+}
+.cs-acts + .blk-acts:not(:empty) {
+  margin-inline-start: 6px;
+}
 .blk-acts:focus {
   outline: none;
 }
@@ -26,25 +33,4 @@
   margin-inline-start: 6px;
   font-weight: 400;
   line-height: 14px;
-}
-/* Строка подвала: блоки с правками не в плане */
-.blk-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  padding: 8px var(--pad);
-  border-top: 1px solid var(--ln);
-}
-.blk-foot > .sub {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-}
-.blk-foot b {
-  color: var(--one-warning-text);
-}
-.blk-foot + .card-foot {
-  padding-top: 8px;
-  border-top: 0;
 }

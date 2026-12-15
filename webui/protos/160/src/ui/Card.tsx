@@ -10,11 +10,11 @@ interface Props {
   mark?: ReactNode;
   children: ReactNode;
 }
-/** Блок карточки: заголовок и содержимое. Правки внутри ждут в нём, пока их не добавят в план. */
+/** Блок карточки: заголовок и содержимое. Правки внутри идут сразу в план; отменить их можно здесь же. */
 export function Card({ title, id = title, mark, children }: Props) {
-  const { block, ref, undone, touch } = useBlock(id, title);
+  const { block, undone, touch } = useBlock(id);
   return (
-    <section className="card" aria-label={title} ref={ref} {...touch}>
+    <section className="card" aria-label={title} {...touch}>
       <div className="ch">
         {title} <BlockActions block={block} /> {mark}
       </div>

@@ -3,16 +3,8 @@ import { useState } from "react";
 import { FormattedMessage } from "react-intl";
 import type { ReactNode } from "react";
 import { draftRows, type Draft } from "../core/draft/draft";
-import {
-  cardUids,
-  dropPlanned,
-  dropSteps,
-  pageSteps,
-  plannedDrafts,
-  plannedSteps,
-  useDrafts,
-} from "../core/draft/drafts";
-import { HeldFoot } from "./HeldFoot";
+import { cardUids, dropDraft, dropSteps, pageSteps, useDrafts } from "../core/draft/drafts";
+import { renewBlocks } from "../core/draft/blocks";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
@@ -34,10 +26,7 @@ const NAMES = 3;
 /** Под карточкой: что не применено у её объекта и у других. */
 export function CardFoot({ uid }: { uid: string }) {
   const t = useT();
-  const state = useDrafts((s) => s);
-  // В подвале — план; то, что ждёт в блоках, — строкой выше
-  const drafts = plannedDrafts(state.drafts);
-  const { steps } = state;
+  const { drafts, steps } = useDrafts((s) => s);
   const system = useSystem();
   // Слова сброса — карточки страницы, даже если правки только у вложенных (поддетекторы у детектора)
   const page = useQuery(unitQuery(uid)).data;
@@ -54,7 +43,7 @@ export function CardFoot({ uid }: { uid: string }) {
   const job = useQueue((s) => s.job);
   const [plan, setPlan] = useState<"own" | "all" | null>(null);
   const own = cardUids(drafts, uid);
-  const mine = plannedSteps(pageSteps(steps, uid));
+  const mine = pageSteps(steps, uid);
   const more = usePlanSteps(Object.values(drafts));
   const labels = [
     ...own.flatMap((id) => {
@@ -66,58 +55,58 @@ export function CardFoot({ uid }: { uid: string }) {
   ];
   const n = labels.length;
   const others = Object.values(drafts).filter((d) => !own.includes(d.base.uid));
-  if (!n && !others.length && !plan) return <HeldFoot uid={uid} />;
+  if (!n && !others.length && !plan) return null;
   const here = busyOf(job).has(uid);
   const busy = job !== null && !isDone(job);
   return (
-    <>
-      <HeldFoot uid={uid} />
-      <div className="main-actions bk-foot card-foot" id="cardFoot">
-        {n > 0 && (
-          <span className="sub bk-foot-text">
-            <FormattedMessage id="card.unapplied" values={{ n, b: (x: ReactNode) => <b>{x}</b> }} /> —{" "}
-            {labels.slice(0, LABELS).join(", ")}
-            {n > LABELS && "…"}
-          </span>
-        )}
-        {others.length > 0 && (
-          <Others
-            list={others.map((d) => d.base)}
-            n={others.flatMap(labelsOf).length + more.filter((s) => !own.includes(s.owner)).length}
-            onAll={() => setPlan("all")}
-          />
-        )}
-        {n > 0 && (
-          <>
-            <span className="tfoot-gap" />
-            <Button
-              small
-              onClick={() => {
-                // Только план: правки, которые ждут в блоках, остаются там
-                for (const id of [uid, ...own]) dropPlanned(id);
-                dropSteps(mine);
-                hush(uid);
-                const base = page ?? drafts[uid]?.base;
-                toast(t((base && planCardFor(system, base, CARDS)?.planDropped) || "card.dropped"));
-              }}
-            >
-              {t("common.reset")}
-            </Button>
-            <Button
-              small
-              primary
-              busy={busy}
-              disabled={invalid}
-              title={busy ? t(here ? "card.planBusyHere" : "card.planBusy") : invalid ? t("page.invalid") : undefined}
-              onClick={() => setPlan("own")}
-            >
-              {t("card.showPlan", { n })}
-            </Button>
-          </>
-        )}
-        {plan && <PlanDialog {...(plan === "own" && { uid })} onClose={() => setPlan(null)} />}
-      </div>
-    </>
+    <div className="main-actions bk-foot card-foot" id="cardFoot">
+      {n > 0 && (
+        <span className="sub bk-foot-text">
+          <FormattedMessage id="card.unapplied" values={{ n, b: (x: ReactNode) => <b>{x}</b> }} /> —{" "}
+          {labels.slice(0, LABELS).join(", ")}
+          {n > LABELS && "…"}
+        </span>
+      )}
+      {others.length > 0 && (
+        <Others
+          list={others.map((d) => d.base)}
+          n={others.flatMap(labelsOf).length + more.filter((s) => !own.includes(s.owner)).length}
+          onAll={() => setPlan("all")}
+        />
+      )}
+      {n > 0 && (
+        <>
+          <span className="tfoot-gap" />
+          <Button
+            small
+            onClick={() => {
+              // Набранное в полях блоков верно только для этого черновика: блоки рисуются заново
+              for (const id of [uid, ...own]) {
+                dropDraft(id);
+                renewBlocks(id);
+              }
+              dropSteps(mine);
+              hush(uid);
+              const base = page ?? drafts[uid]?.base;
+              toast(t((base && planCardFor(system, base, CARDS)?.planDropped) || "card.dropped"));
+            }}
+          >
+            {t("common.reset")}
+          </Button>
+          <Button
+            small
+            primary
+            busy={busy}
+            disabled={invalid}
+            title={busy ? t(here ? "card.planBusyHere" : "card.planBusy") : invalid ? t("page.invalid") : undefined}
+            onClick={() => setPlan("own")}
+          >
+            {t("card.showPlan", { n })}
+          </Button>
+        </>
+      )}
+      {plan && <PlanDialog {...(plan === "own" && { uid })} onClose={() => setPlan(null)} />}
+    </div>
   );
 }
 

@@ -12,7 +12,7 @@ export interface EditSection extends Omit<Section, "body"> {
   body: ReactNode | ((editing: boolean, edit?: () => void) => ReactNode);
 }
 
-/** Разделы карточки: поля открыты сразу. Правка ждёт в разделе, пока её не добавят в план. */
+/** Разделы карточки: поля открыты сразу. Правка идёт сразу в план; отменить её можно в разделе. */
 export function EditSections({ page, items }: { unit: Unit; page: string; items: EditSection[] }) {
   const { can } = useSystem();
   return (
