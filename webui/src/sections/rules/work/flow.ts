@@ -56,6 +56,16 @@ export function intoLoop(steps: readonly RuleStep[], i: number): RuleStep[] {
   const body = beside === "above" ? [...loop.steps, step] : [step, ...loop.steps];
   return steps.with(at, { ...loop, steps: body }).toSpliced(i, 1);
 }
+/**
+ * Повтор, из которого нет выхода: раунды всегда кончатся, а ветки «раунды кончились» нет — каждый запуск закончится
+ * сбоем, даже когда все задания удались. Пустой повтор ещё собирают
+ */
+export const isEndless = (s: RuleStep): boolean =>
+  isLoop(s) &&
+  s.steps.length > 0 &&
+  !s.onExhausted &&
+  !allSteps(s.steps).some((x) => isControl(x) && (x.control === "break" || x.control === "abort"));
+
 /** Вне повтора раундов нет. Ветка из одного перехода пропадает: у исхода снова то, что без ветки */
 function withoutRounds(s: RuleStep): RuleStep {
   const clean = (list: readonly RuleStep[]) => list.filter((x) => !isJump(x)).map(withoutRounds);

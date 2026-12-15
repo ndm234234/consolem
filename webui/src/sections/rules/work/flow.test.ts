@@ -4,6 +4,7 @@ import {
   canRepeat,
   changeTask,
   intoLoop,
+  isEndless,
   loopBeside,
   newLoop,
   NOT_CHOSEN,
@@ -130,4 +131,16 @@ describe("задание из объекта core.step/1", () => {
     ])
       expect(wrongOf(judge, bad)?.[0]).toBe(Object.keys(bad)[0]);
   });
+});
+
+test("повтор без выхода: каждый запуск кончится сбоем", () => {
+  const judge = task("judge", { rejected: [next] });
+  expect(isEndless(loop([task("code"), judge]))).toBe(true);
+  // Выход — на любой глубине; «раунды кончились» с веткой — решение человека, сбоя нет
+  expect(isEndless(loop([task("judge", { ok: [end] })]))).toBe(false);
+  expect(isEndless(loop([ask([end])]))).toBe(false);
+  expect(isEndless(loop([judge], { onExhausted: [] }))).toBe(false);
+  // Пустой повтор ещё собирают; прочие пункты — не повтор
+  expect(isEndless(loop([]))).toBe(false);
+  expect(isEndless(judge)).toBe(false);
 });

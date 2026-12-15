@@ -18,6 +18,7 @@ import {
   canRepeat,
   changeTask,
   intoLoop,
+  isEndless,
   isJump,
   isLoop,
   isNotChosen,
@@ -355,6 +356,11 @@ function Inner({ step, num, outcomes, onChange, onOut, ...ctx }: InnerProps) {
           />
         </div>
         <div className="wk-outs">
+          {isEndless(step) && (
+            <div className="nt bk-warn" role="note">
+              <Icon name="triangle-alert" /> {t("rules.work.endless")} {t("rules.work.endlessFix")}
+            </div>
+          )}
           <Exit
             {...ctx}
             // После раундов повтора уже нет

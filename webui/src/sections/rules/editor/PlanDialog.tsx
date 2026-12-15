@@ -11,7 +11,7 @@ import { allSteps, isControl, isScenario, modeOf } from "../model";
 import { same } from "../rebase";
 import { usePage } from "../view";
 import { widest, wideSteps } from "../wide";
-import { hasNotChosen } from "../work/flow";
+import { hasNotChosen, isEndless } from "../work/flow";
 import type { RuleWords } from "../words";
 
 interface Props {
@@ -107,6 +107,7 @@ export function PlanDialog(props: Props) {
           })}
         />
       )}
+      {allSteps(content.steps).some(isEndless) && <Warn text={t("rules.work.endless")} />}
       {wide.map((x, i) => (
         <Warn key={i} text={t("rules.plan.wide", { name: words.stepBare(x.step), what: x.what })} />
       ))}

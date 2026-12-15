@@ -8860,6 +8860,8 @@
   "rules.work.drop.text": "This change removes {n, plural, one {# nested item} other {# nested items}}.",
   "rules.work.dropValue": "Remove the value",
   "rules.work.empty": "Nothing here yet",
+  "rules.work.endless": "The repetition has no “Stop the repetition” item: the system does all the rounds, and the scenario ends with a failure, even if the tasks are successful.",
+  "rules.work.endlessFix": "To stop earlier, select “Stop the repetition”: for example, in “Set outcomes” of the last task, for the “success” outcome.",
   "rules.work.exhausted": "no more rounds",
   "rules.work.exhaustedN": "Item {n}, no more rounds",
   "rules.work.fail": "End the scenario with a failure",

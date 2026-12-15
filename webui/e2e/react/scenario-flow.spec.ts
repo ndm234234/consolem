@@ -233,3 +233,27 @@ test("без права править: схема и переход к зада
   await item(page, "2.1").getByRole("link", { name: "Открыть задание" }).click();
   await expect(page.getByRole("textbox", { name: "Имя", exact: true })).toHaveValue("Проверить правку");
 });
+
+test("из повтора нет выхода: предупреждение в ходе и в плане, пока не выбрали «Закончить повтор»", async ({
+  page,
+  openApp,
+}) => {
+  await open(page, openApp);
+  const warning = flow(page).getByRole("note").filter({ hasText: "В повторе нет пункта «Закончить повтор»" });
+  const exhausted = page.getByRole("combobox", { name: "Пункт 2, раунды кончились", exact: true });
+  // Выхода нет, но после раундов сценарий идёт дальше — сбоя нет
+  await outcome(page, "2.1", "успех").selectOption({ label: "Продолжить сценарий" });
+  await expect(chosen(outcome(page, "2.1", "успех"))).toHaveText("Продолжить сценарий");
+  await expect(warning).toHaveCount(0);
+  await exhausted.selectOption({ label: "Закончить сценарий со сбоем" });
+  await page.getByRole("dialog").getByRole("button", { name: "Убрать", exact: true }).click();
+  await expect(warning).toBeVisible();
+  // Предупреждение, а не запрет
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("сценарий закончится со сбоем");
+  await expect(dialog.getByRole("button", { name: /^Применить/ })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Назад" }).click();
+  await outcome(page, "2.1", "успех").selectOption({ label: "Закончить повтор" });
+  await expect(warning).toHaveCount(0);
+});
