@@ -26,13 +26,15 @@ export function usePage() {
 
 // ── Список слева ──
 type RuleDialog =
-  | { type: "new" | "check" | "newTask" }
+  | { type: "new" | "check" | "newTask" | "install" }
   | { type: "mute" | "delete"; ids: readonly string[] }
   | { type: "turnOn"; id: string }
   /** Запустить сценарий: id — правило с его ходом */
   | { type: "launch"; id: string }
   /** Задание или сценарий, у которого нет хода */
   | { type: "deleteUnit"; what: NewWorkKind; uid: string }
+  /** Пакет одной версии */
+  | { type: "deletePack"; uid: string }
   | { type: "state"; ids: readonly string[]; mode: "off" | "watch" | "work" };
 interface View {
   filter: RuleFilter;
@@ -81,7 +83,7 @@ interface View {
   ownSchedules: readonly string[];
 }
 export type Look = "list" | "scheme";
-export type AskedPage = "modes" | "days" | "between";
+export type AskedPage = "modes" | "days" | "between" | "tasks";
 export interface NewWork {
   /** Страница, на которой его заполняют */
   option: string;

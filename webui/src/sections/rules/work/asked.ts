@@ -4,13 +4,13 @@ import { pagePlace, parsePage } from "../../../core/nav/rulesPage";
 import { useView, view, type AskedPage } from "../view";
 
 /** Открыть страницу, чтобы сразу создать. Переход не состоялся — создания нет; ждёт ответа — и создание ждёт. */
-export function askPage(page: AskedPage) {
+export function askPage(page: AskedPage, tab?: string) {
   const arrive = () => {
     if (parsePage(nav.getState().place.option).type !== page) return false;
     view.setState({ asked: page });
     return true;
   };
-  nav.getState().go(pagePlace({ type: page }), { link: true });
+  nav.getState().go(pagePlace({ type: page }, tab), { link: true });
   const { held } = nav.getState();
   if (!arrive() && held)
     nav.setState({

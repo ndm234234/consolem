@@ -35,7 +35,7 @@ export function CreateBar({ create }: { create: Creates }) {
           </Button>
         }
         items={[
-          ...part("runs", t("work.create.runs"), ["scenario", "task", "between"]),
+          ...part("runs", t("work.create.runs"), ["scenario", "task", "pack", "between"]),
           ...part("when", t("work.create.when"), ["schedule", "mode"]),
         ]}
       />

@@ -50,7 +50,8 @@ export function Dialog(props: Props) {
           <Base.Popup
             className={`${full ? "xp-zw" : `cbox bbox ${wide ? "bbox-wide" : ""}`} ${className}`}
             onKeyDown={(e) => {
-              const at = e.target instanceof HTMLElement && e.target.closest("button, a, textarea, select");
+              const at =
+                e.target instanceof HTMLElement && e.target.closest("button, a, textarea, select, input[type=file]");
               if (e.key === "Enter" && !e.repeat && !at) onEnter?.();
             }}
             {...(focus && { initialFocus: focus })}

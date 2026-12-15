@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
+import { fullName } from "../core/kinds/packages";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { findUnits, unitsByIds } from "../core/units/lists";
 import { Icon } from "../ui/Icon";
@@ -52,6 +53,7 @@ export function RefField({
   onChange,
 }: Props) {
   const t = useT();
+  const system = useSystem();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const q = useDeferredValue(typed.trim());
@@ -84,7 +86,7 @@ export function RefField({
     .filter((u) => u.uid !== self?.uid && !(ref?.scope === "domain" && u.properties["allocated"] === false))
     // Свой домен — первым
     .toSorted((a, b) => Number(isOwn(b)) - Number(isOwn(a)))
-    .map((u) => ({ uid: u.uid, name: [u.name, ownerOf(u)].filter(Boolean).join(" · ") }));
+    .map((u) => ({ uid: u.uid, name: [fullName(system, u), ownerOf(u)].filter(Boolean).join(" · ") }));
   const common = {
     items: list,
     filter: null,
@@ -180,13 +182,15 @@ export function RefField({
 /** Имена объектов по uid; чего нет или не видно — нет и в ответе. */
 export function useNames(uids: string[]): ReadonlyMap<string, string> {
   const ids = uids.join(",");
-  const { limits } = useSystem();
+  const system = useSystem();
+  const { limits } = system;
   const { data } = useQuery({
     queryKey: ["names", ids],
     enabled: ids !== "",
     staleTime: 60_000,
     placeholderData: keepPreviousData,
-    queryFn: async () => (await unitsByIds([...new Set(uids)], limits.idsMax)).map((u) => [u.uid, u.name] as const),
+    queryFn: async () =>
+      (await unitsByIds([...new Set(uids)], limits.idsMax)).map((u) => [u.uid, fullName(system, u)] as const),
   });
   return new Map(data);
 }

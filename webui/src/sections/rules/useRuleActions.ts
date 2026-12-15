@@ -11,6 +11,7 @@ import type {
 } from "../../core/api/gen/contract.schemas";
 import { scheduleDelete } from "../../core/deletion/deletion";
 import { dropEdits } from "../../core/draft/drafts";
+import { packageKinds } from "../../core/kinds/packages";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitsQuery } from "../../core/units/lists";
 import { useT } from "../../core/i18n/I18n";
@@ -97,12 +98,15 @@ export function useRuleActions() {
   };
 
   /**
-   * Что удалить: правила и объекты сценариев и заданий. Сценарий — и то, и другое. Объект — раньше: правило, на
+   * Что удалить: правила, объекты сценариев и заданий, пакеты. Сценарий — и то, и другое. Объект — раньше: правило, на
    * которое он ссылается, сервер не отдаст. Ход общий с другим сценарием — правило остаётся ему.
    */
   const doomed = async (ids: readonly string[]) => {
     const rules = known().filter((r) => ids.includes(r.id));
-    const own = kindsWith(system.kinds, Object.values(PROFILE)) ?? [];
+    const own = [
+      ...(kindsWith(system.kinds, Object.values(PROFILE)) ?? []),
+      ...packageKinds(system).map((k) => k.kind),
+    ];
     const needed = rules.length < ids.length || rules.some(isScenario);
     const units =
       needed && own.length && system.can("listUnits") ? await client.query(unitsQuery({ kind: own.join(",") })) : [];
@@ -120,7 +124,7 @@ export function useRuleActions() {
   };
   const commitDelete = async (ids: readonly string[], label?: string): Promise<boolean> => {
     const { selectMax } = system.limits;
-    const res = await act(["rules", "schedules", "modes", "units"], async () => {
+    const res = await act(["rules", "schedules", "modes", "units", "ref"], async () => {
       const items = await doomed(ids);
       const all: ObjectsDeleteResult = { done: [], failed: [] };
       // За раз сервер берёт не больше предела; объекты сценариев стоят раньше правил

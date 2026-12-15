@@ -9,6 +9,7 @@ import type { MenuEntry } from "../../../ui/Menu";
 import { editNewRule, openDialog, usePage, view } from "../view";
 import { askPage } from "./asked";
 import { PROFILE, useTaskUses } from "./objects";
+import { installKind, PACKS } from "./packages";
 
 type Can = Pick<System, "kinds" | "can">;
 /** Виды, объекты которых консоль может завести: сами по себе, без родителя. */
@@ -21,7 +22,7 @@ export function creatable(system: Can, what: NewWorkKind) {
   );
 }
 
-type Kind = "rule" | `rule.${NewStart}` | NewWorkKind | "between" | "schedule" | "dayGroup" | "mode";
+type Kind = "rule" | `rule.${NewStart}` | NewWorkKind | "pack" | "between" | "schedule" | "dayGroup" | "mode";
 interface Create {
   /** Имя объекта: в меню «Сценарий и другое» */
   label: string;
@@ -69,6 +70,13 @@ export function useCreate(): Record<Kind, Create> | null {
         if (draft && draft.task === undefined) openDialog({ type: "newTask" });
         else open({ type: "newWork", what: "task", from: "" });
       },
+    },
+    pack: {
+      label: t("work.pack"),
+      action: t("work.pack.install"),
+      can: installKind(system) !== undefined,
+      // Под окном — список пакетов: видно, где они лежат
+      run: () => askPage("tasks", PACKS),
     },
     between: {
       label: t("rules.plan.between"),
@@ -128,7 +136,7 @@ export function useRowMenu(page: Page, own?: readonly MenuEntry[]): MenuEntry[] 
   );
 }
 
-const PLACE = ["rule", "scenario", "task", "between", "schedule", "mode"] as const;
+const PLACE = ["rule", "scenario", "task", "pack", "between", "schedule", "mode"] as const;
 /** Меню пустого места списка: всё, что здесь создают. */
 export function usePlaceMenu(): MenuEntry[] {
   const t = useT();

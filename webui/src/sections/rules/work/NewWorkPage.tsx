@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { RuleContent, Unit, UnitKind } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { meQuery } from "../../../core/kinds/queries";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { nav } from "../../../core/nav/nav";
 import { pageOption, pagePlace, type NewWorkKind, type Page } from "../../../core/nav/rulesPage";
 import { asFields, defaults, entries, isReadOnly } from "../../../form/schema";
@@ -20,7 +21,9 @@ import { useProblems } from "../ruleIssue";
 import { useRuleActions } from "../useRuleActions";
 import { dropDraft, useView, view, type NewWork } from "../view";
 import { useRuleWords } from "../words";
+import { InstallButton } from "./InstallButton";
 import { useScenarios } from "./objects";
+import { takesPack } from "./packages";
 import { useFlowSection } from "./useFlowSection";
 import { useWorkForm, useWorkStart } from "./useWorkForm";
 import "./flow.css";
@@ -85,6 +88,7 @@ interface Props {
 }
 function Form({ what, first: given, kinds, units }: Props) {
   const t = useT();
+  const system = useSystem();
   const { rules } = useLists();
   const me = useQuery(meQuery).data?.login ?? "";
   const server = useQuery(ruleServersQuery).data?.[0]?.uid ?? null;
@@ -181,6 +185,7 @@ function Form({ what, first: given, kinds, units }: Props) {
             {
               id: isScenario ? "main" : "what",
               title: t(isScenario ? "work.scenario" : "work.what"),
+              ...(takesPack(system, work.kind) && { actions: <InstallButton /> }),
               body: (
                 <>
                   {isScenario && (

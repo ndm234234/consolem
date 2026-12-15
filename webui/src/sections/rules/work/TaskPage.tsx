@@ -8,12 +8,15 @@ import type { FieldSchema } from "../../../form/schema";
 import { useUnitSchema } from "../../../form/useUnitSchema";
 import { launchFields, launchText } from "../../../form/work/launch";
 import { MinutesField } from "../../../form/work/MinutesField";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
 import { Sections } from "../../../ui/Sections";
 import { PageHead } from "../parts";
 import { usePage } from "../view";
 import { MainFields, ObjectFoot, ObjectMore, PendingBand, useObjectLocked, useObjectSections } from "./ObjectFields";
+import { InstallButton } from "./InstallButton";
 import { useTaskUses } from "./objects";
+import { takesPack } from "./packages";
 import { taskOf } from "./tasks";
 import "./flow.css";
 
@@ -25,6 +28,7 @@ const NO_FIELDS: FieldSchema = {};
 /** Карточка задания: что запускает и какие сценарии его используют. */
 export function TaskPage({ unit }: { unit: Unit }) {
   const t = useT();
+  const system = useSystem();
   const { open } = usePage();
   const schema = useUnitSchema(unit) ?? NO_FIELDS;
   const { main, groups } = useObjectSections(unit, schema, OWN);
@@ -54,6 +58,7 @@ export function TaskPage({ unit }: { unit: Unit }) {
             {
               id: "what",
               title: t("work.what"),
+              ...(takesPack(system, unit.kind) && { actions: <InstallButton /> }),
               body: (
                 <>
                   <div className="g g-form">
