@@ -2,8 +2,13 @@
    нет имени, которое берёт другой файл (первые минуты после push браузер смешивает старые и новые файлы), — браузер не
    выполняет ни один из них. Сам пуск (js/start.js) тогда молчит, поэтому это обычный скрипт, вне модулей.
    Модули выполняются до события load: к нему пуск уже поставил window.appReady, а отказ учебного показа нарисован. */
+// Язык надписи «Консоль загружается…» (webui/index.html): словаря ещё нет. Дальше язык ведёт webui/src/core/i18n
+try {
+  if ((new URLSearchParams(location.search).get("lang") ?? localStorage.getItem("consolem.lang")) === "en") document.documentElement.lang = "en";
+} catch { /* хранилище закрыто — русский */ }
 addEventListener("load", () => {
   if (window.appReady || document.getElementById("learnRefused")) return;
+  document.querySelector(".boot")?.remove();
   const box = document.createElement("div"), text = document.createElement("p"), btn = document.createElement("button");
   box.id = "loadFailed";
   box.setAttribute("role", "alert");

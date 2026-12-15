@@ -4297,3 +4297,8 @@ button.rch-node:focus-visible{outline:2px solid var(--one-focus-ring);outline-of
 /* Ветка в ветке: исходы под узлом, пока место не шире 1100 px — иначе схема уходит вправо */
 @container rch (max-width:1100px){.rch-exits .rch-row{flex-direction:column;gap:8px}.rch-exits .rch-exits{margin-left:24px}}
 @media(max-width:720px){.rch-two{grid-template-columns:1fr}.rch-prev{position:static}}
+/* ── Загрузка консоли: надпись из webui/index.html, пока #root пуст. Задержка — чтобы при быстрой загрузке она не мигала ── */
+.boot{position:fixed;inset:0;margin:0;display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:15px;animation:boot-in .2s .3s both}
+#root:not(:empty)~.boot,.boot [lang="en"],html:lang(en) .boot [lang="ru"]{display:none}
+html:lang(en) .boot [lang="en"]{display:inline}
+@keyframes boot-in{from{opacity:0}}
