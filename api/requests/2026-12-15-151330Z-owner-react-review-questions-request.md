@@ -4,7 +4,7 @@
 
 Кому: mockup, w2c
 
-**Статус: новый**
+**Статус: в работе** — [раздел w2c в ответе](2026-12-15-151330Z-owner-react-review-questions-response.md), впереди mockup
 
 ## Зачем
 
