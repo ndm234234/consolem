@@ -1,8 +1,10 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createRule, createSchedule, getMe, getRule, putRule } from "../core/api/gen/contract";
+import { createSchedule, getMe, getRule, putRule } from "../core/api/gen/contract";
 import type { AssistRuleEdit } from "../core/api/gen/contract.schemas";
+import { makeRule } from "../core/api/newRule";
 import { ApiError } from "../core/api/problem";
 import { ifMatch } from "../core/api/request";
+import { useSystem } from "../core/kinds/SystemProvider";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { closePlans, type ResultRow } from "./chat";
@@ -42,6 +44,7 @@ export function useEditName() {
 export function useApplyRules() {
   const t = useT();
   const client = useQueryClient();
+  const system = useSystem();
   const problemText = useProblemText();
   const nameOf = useEditName();
 
@@ -57,7 +60,7 @@ export function useApplyRules() {
       return t("asst.rules.applied");
     }
     const rule = withIds(ruleAfter(edit, null, await client.query(todayQuery)), ids);
-    await createRule(rule);
+    await makeRule(system, rule);
     return t(rule.enabled ? "asst.rules.watching" : "asst.rules.off");
   };
   const failure = (e: unknown): string => {

@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { createRule, putRule } from "../../core/api/gen/contract";
+import { putRule } from "../../core/api/gen/contract";
 import type { Rule, RuleStep, Unit } from "../../core/api/gen/contract.schemas";
+import { makeRule } from "../../core/api/newRule";
 import { ifMatch } from "../../core/api/request";
 import type { Undo } from "../../core/draft/drafts";
 import { setOwnSteps, useOwnSteps } from "../../core/draft/ownStep";
@@ -136,7 +137,7 @@ export function DetRuleBlock({ unit, camera, own, event, handled }: Props) {
       if (own && "drop" in row) {
         await dropRule(own.id, own.version);
         undo = async () => {
-          await createRule(writeOf(own));
+          await makeRule(system, writeOf(own));
         };
       } else if (own) {
         const y = await putRule(own.id, body, ifMatch(own.version));
@@ -144,7 +145,7 @@ export function DetRuleBlock({ unit, camera, own, event, handled }: Props) {
           await putRule(own.id, writeOf(own), ifMatch(y.version));
         };
       } else {
-        const y = await createRule(body);
+        const y = await makeRule(system, body);
         undo = async () => {
           await dropGoneRules([y.id]);
         };

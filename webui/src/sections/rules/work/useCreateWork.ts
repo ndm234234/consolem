@@ -53,7 +53,8 @@ const findMade = async (kind: string, ruleId: string | undefined, code: unknown)
 export function useCreateWork(label: (path: Path) => string) {
   const t = useT();
   const client = useQueryClient();
-  const { can } = useSystem();
+  const system = useSystem();
+  const { can } = system;
   const problemText = useProblemText();
   const errorText = useFieldError();
   const { save, error, clearError } = useSave();
@@ -93,7 +94,8 @@ export function useCreateWork(label: (path: Path) => string) {
         return null;
       }
     }
-    const rule = content && (await save(() => createRuleOnce(content, client.getQueryData(rulesQuery.queryKey))));
+    const rule =
+      content && (await save(() => createRuleOnce(system, content, client.getQueryData(rulesQuery.queryKey))));
     if (content && !rule) return null;
     const made = await makeUnit(rule ? { ...item, properties: { ...item.properties, scenarioId: rule.id } } : item);
     if ("unit" in made) return { id: rule?.id ?? made.unit.uid };

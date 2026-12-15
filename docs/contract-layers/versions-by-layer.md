@@ -96,6 +96,7 @@
 | 0.84.0 | Проходки архива (шаг 2): пропуски детектора, сравнение двух прогонов по правилу ±2 с и IoU от 0,5, перенос разметки `carryFrom`, `passIds` в ходе ассистента (П-К7, запрос w2c 165526Z). | `video` | `ArchivePassMiss*`, `ArchivePassMatch`, `ArchivePassCompare`, `ArchivePassCreate.carryFrom`, `AssistTurnRequest.passIds`, `/archive-passes/{id}/misses…`, `/archive-passes/{id}/compare` |
 | 0.85.0 | Сценарии задач: `start: work`, шаги `runWork`, `loop`, `continue`, `break`, предел `ruleDepth`, `IN_USE`, `onDelete: refuse`, `format: file` (запросы w2c 131854Z и 201400Z). | механизм | `core.task/1`, `core.step/1`, `core.work/1`, `RuleRunWork`, `RuleLoop`, `RuleLoopJump`, `RuleFire.workId`, `Reference.limits.ruleDepth`, `ProblemCode.IN_USE` |
 | 0.86.0 | Сценарии задач, часть 2: `runWork` в обычном правиле (`starts`), `paramsFrom`, сценарий в сценарии (`workNesting`), причины бюджета, `x-ref.where` (запросы w2c 131854Z и 115244Z). | механизм | `core.model/1`, `core.placed/1`, `core.work/1` 1.1, `core.task/1` 1.1, `RuleRunWork.paramsFrom`, `Reference.ruleControls[].starts`, `Reference.limits.workNesting`, `JsonSchema` (`x-ref.where`) |
+| 0.87.0 | Ключ повтора у `POST /rules`: повтор после потерянного ответа не создаёт второе правило (ответ mockup на 170604Z, п. 9). | механизм | `RuleCreate.idempotencyKey`, `Feature` (`ruleCreateKey`) |
 
 ## Как дополнять
 

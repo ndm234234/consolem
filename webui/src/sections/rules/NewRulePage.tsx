@@ -60,7 +60,8 @@ interface Props {
 export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   const t = useT();
   const client = useQueryClient();
-  const { kinds, can } = useSystem();
+  const system = useSystem();
+  const { kinds, can } = system;
   const templates = useTemplates();
   const me = useQuery(meQuery).data?.login ?? "";
   const server = useQuery(ruleServersQuery).data?.[0]?.uid ?? null;
@@ -138,7 +139,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
         );
   };
   const submit = async () => {
-    const saved = await save(() => createRuleOnce(content, client.getQueryData(rulesQuery.queryKey)));
+    const saved = await save(() => createRuleOnce(system, content, client.getQueryData(rulesQuery.queryKey)));
     setPlan(false);
     if (!saved) return;
     client.setQueryData(rulesQuery.queryKey, (list) => list && [...list.filter((r) => r.id !== saved.id), saved]);

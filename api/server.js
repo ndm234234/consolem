@@ -6152,6 +6152,10 @@
         "POST",
         "/rules",
         (p, q, body) => {
+          // Ключ повтора — по возможности ruleCreateKey (с 0.87.0): без неё поле незнакомое, как у бэкенда с прежним контрактом.
+          // Сам повтор судит handle, как у всех запросов с ключом; в правило ключ не попадает (content)
+          if (body.idempotencyKey !== undefined && !(caps().features || []).includes("ruleCreateKey"))
+            return problem(422, "VALIDATION_FAILED", "Система не принимает ключ повтора у POST /rules (нет возможности ruleCreateKey)", { field: "/idempotencyKey" });
           const bad = ruleRightProblem(body) || ruleProblem(body);
           if (bad) return bad;
           return one(ruleView(ruleAdd(body)), 201);

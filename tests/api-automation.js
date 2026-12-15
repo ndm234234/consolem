@@ -177,6 +177,36 @@
     assert.status(await env.call("POST", "/rules", Object.assign(sysRule([http(), ck("armed")]), { enabled: false })), 201, null, "выключенное хранится");
   }, { needs: ["createRule"] });
 
+  // Правило — без шагов и выключенное: его хранит любая система
+  test("Ключ повтора POST /rules (0.87.0): повтор возвращает то же правило, второго нет; другое тело — 422, отказ ключ не занимает", async () => {
+    const env = await makeEnv();
+    const idempotencyKey = `rule-${Date.now()}-${Math.random()}`;
+    const draft = (over) => blank(Object.assign({ name: "Правило с ключом", enabled: false, steps: [], idempotencyKey }, over));
+    const named = async () => (await env.list("/rules")).filter((r) => /^Правило с ключом/.test(r.name));
+    assert.status(await env.call("POST", "/rules", draft({ runAsRoleId: "00000000-0000-4000-8000-00000000dead" })), 422, null, "роли нет — отказ");
+    const first = await env.call("POST", "/rules", draft());
+    assert.status(first, 201, null, "после отказа тот же ключ годится");
+    const again = await env.call("POST", "/rules", draft());
+    assert.status(again, 201, null, "повтор");
+    assert.eq(again.body, first.body, "повтор вернул прежний ответ");
+    assert.ok(!("idempotencyKey" in first.body), "в правило ключ не входит");
+    const other = await env.call("POST", "/rules", draft({ name: "Правило с ключом 2" }));
+    assert.status(other, 422, "VALIDATION_FAILED", "тот же ключ, другое тело");
+    assert.eq(other.body.field, "/idempotencyKey", "поле отказа");
+    assert.eq((await named()).map((r) => r.id), [first.body.id], "правило одно");
+    assert.status(await env.call("POST", "/rules", draft({ idempotencyKey: idempotencyKey + "-2" })), 201, null, "другой ключ");
+    assert.eq((await named()).length, 2, "другой ключ — другое правило");
+  }, { needs: ["createRule", "listRules", "feature:ruleCreateKey"] });
+
+  test("Ключ повтора POST /rules (0.87.0): система без возможности ruleCreateKey — 422 на поле, без ключа правило создаётся", async () => {
+    const caps = ApiTest.caps();
+    const env = await makeEnv({ fixturePatch: { reference: { capabilities: Object.assign({}, caps, { features: caps.features.filter((f) => f !== "ruleCreateKey") }) } } });
+    const draft = blank({ enabled: false, steps: [] });
+    const bad = await env.call("POST", "/rules", Object.assign({ idempotencyKey: "rule-key-1" }, draft));
+    assert.status(bad, 422, "VALIDATION_FAILED", "ключ незнаком");
+    assert.status(await env.call("POST", "/rules", draft), 201, null, "без ключа — как раньше");
+  }, { needs: ["createRule"] });
+
   test("Поле действия по schema: значение вне enum — action.fieldNotDeclared", async () => {
     // net.http.method — значения задаёт schema (enum; options снято в 0.32.0)
     const acts = withHttp(ref.ruleActions).map((a) => (a.source === "net" && a.action === "http"

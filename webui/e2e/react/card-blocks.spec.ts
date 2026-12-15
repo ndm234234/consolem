@@ -131,7 +131,9 @@ test("имя допечатывают, пока применяют план др
   const free = await applyHeld(page);
   await page.evaluate(`location.hash = "#node=${CAMERA}&tab=gen"`);
   await expect(name).toHaveValue("Ворота");
-  await name.press("End");
+  // Курсор — в конец. End на macOS его не двигает, стрелка вправо снимает выделение у конца на всех системах
+  await name.press("ControlOrMeta+a");
+  await name.press("ArrowRight");
   await page.keyboard.type(" се");
   free();
   await expect(page.getByText(/^Применено/)).toBeVisible();

@@ -3951,7 +3951,8 @@
    ],
    "features": [
     "journalSearch",
-    "journalAudit"
+    "journalAudit",
+    "ruleCreateKey"
    ],
    "sections": [
     {

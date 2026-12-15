@@ -26911,7 +26911,8 @@
     "autoRules",
     "ruleSteps",
     "moveCheckLicense",
-    "moveWaitLink"
+    "moveWaitLink",
+    "ruleCreateKey"
    ],
    "sections": [
     {
