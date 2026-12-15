@@ -12,11 +12,13 @@ import { toast } from "../../../ui/toasts";
 import { NumberInput, PageHead, Segment } from "../parts";
 import { usePage } from "../view";
 import {
+  applyScenario,
   ask,
   drafts,
   isFresh,
   rulesOf,
   hasEmptyLoop,
+  hasTodo,
   worksIn,
   useDraft,
   useWork,
@@ -24,7 +26,7 @@ import {
   type Scenario,
 } from "./data";
 import { FlowList, FlowScheme, StepsOf, useActProblem, useSay, WorkFoot } from "./flow";
-import { useNouns } from "./names";
+import { newOf, useNouns } from "./names";
 import { RunsTab } from "./RunsTab";
 
 const without = <T,>(all: Readonly<Record<string, T>>, id: string) =>
@@ -45,7 +47,7 @@ export function ScenarioPage({ id }: { id: string }) {
   const fresh = useDraft((d) => isFresh(id, d));
   const was = scenarios.find((s) => s.id === id);
   const shown = draft ?? was;
-  const problem = useActProblem(shown?.name ?? "", shown?.items ?? []);
+  const problem = useActProblem(shown);
   if (!was) return <Gone />;
   const s = draft ?? was;
   const mine = runs.filter((r) => r.scenario === id);
@@ -65,8 +67,9 @@ export function ScenarioPage({ id }: { id: string }) {
     !s.name.trim() && "имя",
     fresh && !code && "код",
     taken && "другой код (этот уже занят)",
-    fresh && !worksIn(s.items).length && "ход сценария",
+    !worksIn(s.items).some((x) => x.c !== "ctl") && "ход сценария",
     hasEmptyLoop(s.items) && "пункты внутри повтора",
+    hasTodo(s.items) && "что выполнить в ветке исхода",
     names.includes("") && "имя поля запуска",
     new Set(names).size < names.length && "разные имена полей запуска",
     s.inputs.some((f) => f.type === "список" && !f.options?.length) && "значения списка",
@@ -205,13 +208,13 @@ export function ScenarioPage({ id }: { id: string }) {
       </div>
       {(fresh || changed.length > 0) && (
         <WorkFoot
-          what={fresh ? `новый ${whole.one.toLowerCase()}` : changed.join(", ")}
+          what={fresh ? newOf(whole.one).toLowerCase() : changed.join(", ")}
           need={need}
-          problem={problem}
+          problem={need ? "" : problem}
           fresh={fresh}
           onReset={reset}
           onApply={() => {
-            drafts.setState((d) => ({ saved: { ...d.saved, [id]: s }, scenarios: without(d.scenarios, id) }));
+            applyScenario(id, s);
             toast("Прототип: правка живёт до перезагрузки страницы");
           }}
         />
@@ -248,6 +251,7 @@ function Main({ s, fresh, live, onChange }: PartProps & { fresh: boolean; live: 
         <span id={`${id}e`}>Включён</span>
         {!fresh && <span className="sub wk-code">{s.code ?? s.id}</span>}
       </div>
+      {!s.enabled && <p className="sub">Пока сценарий выключен, его новые запуски ждут. Вручную его не запустить</p>}
       {live > 0 && (
         <p className="sub">
           Сейчас идут запуски: {live}. Правка и выключение их не останавливают: они закончатся по прежней настройке
@@ -265,7 +269,7 @@ function Main({ s, fresh, live, onChange }: PartProps & { fresh: boolean; live: 
               id={`${id}c`}
               type="text"
               value={s.code}
-              placeholder="agt.review"
+              placeholder="например, agt.review"
               onChange={(e) => onChange({ ...s, code: e.target.value })}
             />
             <p className="sub">Код потом не изменить</p>
@@ -335,6 +339,7 @@ function Limits({ s, onChange }: PartProps) {
           />
         </div>
       </div>
+      <p className="sub">Время и токены всех заданий запуска складываются</p>
     </>
   );
 }
@@ -391,10 +396,17 @@ function Inputs({ inputs, onChange }: { inputs: Input[]; onChange: (inputs: Inpu
     </>
   );
 }
+const splitList = (text: string) =>
+  text
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
 /** Значения списка через запятую: текст живёт здесь, чтобы запятая не пропадала при наборе. */
 function Choices(props: { value: readonly string[]; label: string; onChange: (v: string[]) => void }) {
   const { value, label, onChange } = props;
-  const [text, setText] = useState(value.join(", "));
+  const [typed, setText] = useState(value.join(", "));
+  // «Сбросить» и соседнее поле меняют значение снаружи: тогда верен список, а не набранное
+  const text = splitList(typed).join() === value.join() ? typed : value.join(", ");
   return (
     <input
       type="text"
@@ -404,12 +416,7 @@ function Choices(props: { value: readonly string[]; label: string; onChange: (v:
       value={text}
       onChange={(e) => {
         setText(e.target.value);
-        onChange(
-          e.target.value
-            .split(",")
-            .map((x) => x.trim())
-            .filter(Boolean),
-        );
+        onChange(splitList(e.target.value));
       }}
     />
   );

@@ -10,6 +10,9 @@ import { NumberInput, PageHead } from "../parts";
 import { useLists } from "../queries";
 import { usePage } from "../view";
 import {
+  callProblem,
+  flowProblem,
+  stepsOf,
   ask,
   commandId,
   drafts,
@@ -76,6 +79,12 @@ export function PartPage({ id }: { id: string }) {
   };
   const nodesMax = VM_CLASSES.find((c) => c.name === p.vmClass)?.max ?? 1;
   const dirty = JSON.stringify(p) !== JSON.stringify(was);
+  // Другая команда — другие исходы и поля: назвать, где это придётся исправить
+  const next = { scenarios, parts: parts.map((x) => (x.id === id ? p : x)) };
+  const broken = [
+    ...uses.filter((s) => flowProblem(s.items, next.parts) || callProblem(stepsOf(s.items), next)),
+    ...inRules.filter((r) => callProblem(r.steps, next)),
+  ];
   return (
     <>
       <PageHead
@@ -125,7 +134,7 @@ export function PartPage({ id }: { id: string }) {
                       <Text
                         label="Код"
                         value={p.code ?? ""}
-                        placeholder="agt.review"
+                        placeholder="например, agt.review"
                         hint="Код потом не изменить"
                         onChange={(next) => edit({ code: next })}
                       />
@@ -150,6 +159,12 @@ export function PartPage({ id }: { id: string }) {
                       {p.pack && <p className="sub">{`${p.pack} ${p.version} · sha256 ${p.sha}…`}</p>}
                     </div>
                   </div>
+                  {dirty && broken.length > 0 && (
+                    <div className="nt" role="status">
+                      У новой команды другие исходы или поля. После «Применить» исправить:{" "}
+                      {broken.map((x) => `«${x.name}»`).join(", ")}
+                    </div>
+                  )}
                   {p.outcomes.length > 0 && (
                     <div className="wk-in">
                       <span className="sub">Чем может закончиться:</span>
@@ -334,7 +349,12 @@ function ModelPart({ p, onChange }: { p: Part; onChange: (more: Partial<Part>) =
       {m && (
         <>
           <div className="g wk-g4">
-            <Pick label="Основная модель" value={m.main} options={MODELS} onChange={(main) => set({ main })} />
+            <Pick
+              label="Основная модель"
+              value={m.main}
+              options={MODELS}
+              onChange={(main) => set({ main, ...(main === m.spare && { spare: "" }) })}
+            />
             <Pick
               label="Резервная, когда кончилась квота"
               value={m.spare}

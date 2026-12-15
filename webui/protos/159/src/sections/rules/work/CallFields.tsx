@@ -1,6 +1,6 @@
 import { createContext, use, useId, useState } from "react";
 import { useReference } from "../queries";
-import { lackOf, type Call, type Input } from "./data";
+import { lackOf, staleOf, type Call, type Input } from "./data";
 
 /** 30 суток: больше система не ждёт */
 const MAX_MIN = 43200;
@@ -20,7 +20,7 @@ export function CallFields({ inputs, call, timeoutMin, onChange }: Props) {
   const [open, setOpen] = useState<boolean | null>(null);
   if (!inputs.length && timeoutMin === undefined) return null;
   const n = Object.values(call.params ?? {}).filter(Boolean).length + (call.timeoutMin === undefined ? 0 : 1);
-  const shown = open ?? lackOf(inputs, call) !== undefined;
+  const shown = open ?? (lackOf(inputs, call) !== undefined || staleOf(inputs, call).length > 0);
   const set = (next: Call) => {
     setOpen(true);
     onChange(next);
@@ -32,6 +32,23 @@ export function CallFields({ inputs, call, timeoutMin, onChange }: Props) {
       </button>
       {shown && (
         <div className="wk-call">
+          {staleOf(inputs, call).map((name) => (
+            <p key={name} className="sub">
+              Поля «{name}» больше нет, его значение — «{call.params?.[name]}».{" "}
+              <button
+                type="button"
+                className="lk lk-act"
+                onClick={() =>
+                  set({
+                    ...call,
+                    params: Object.fromEntries(Object.entries(call.params ?? {}).filter(([key]) => key !== name)),
+                  })
+                }
+              >
+                Убрать значение
+              </button>
+            </p>
+          ))}
           <div className="g wk-g4">
             <InputFields inputs={inputs} values={call.params ?? {}} onChange={(params) => set({ ...call, params })} />
             {timeoutMin !== undefined && (

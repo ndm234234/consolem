@@ -40,21 +40,23 @@ export function RunsTab({ runs }: { runs: readonly WorkRun[] }) {
         <p className="sub">Сценарий ещё не запускался</p>
       </Card>
     );
-  const found = runs.filter((r) => (only === "all" || r.state === only) && matches(q, r.subject, r.id));
+  const waiting = runs.filter((r) => r.state === "wait").length;
+  // Чип «Ждут» пропал вместе с последним таким запуском
+  const shown = only === "wait" && !waiting ? "all" : only;
+  const found = runs.filter((r) => (shown === "all" || r.state === shown) && matches(q, r.subject, r.id));
   const run = found.find((r) => r.id === picked) ?? found[0];
   const where = (r: WorkRun) => {
     const at = nowOf(r.trace);
     if (!at) return [RUN_TEXT[r.state], r.time].filter(Boolean).join(" · ");
     return `${at.round ? `Раунд ${at.round} из ${at.max} · ` : ""}${partName(at.part)}`;
   };
-  const waiting = runs.filter((r) => r.state === "wait").length;
   const at = run && nowOf(run.trace);
   return (
     <div className="wk-two">
       <Card title="Запуски">
         <FilterChips
           label="Какие запуски показать"
-          value={only}
+          value={shown}
           options={[
             { id: "all", label: "Все", n: runs.length },
             { id: "now", label: "Идут", n: runs.filter((r) => r.state === "now").length },

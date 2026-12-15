@@ -54,7 +54,7 @@ function LaunchDialog({ scenario }: { scenario: Scenario }) {
           </Hints>
         </div>
       ) : (
-        <p>Этому сценарию параметры не нужны.</p>
+        <p>У сценария нет полей запуска. Добавить их: «Настройка», блок «Что задают при запуске».</p>
       )}
       {lack !== undefined && <p className="sub">Чтобы запустить, заполнить «{lack}»</p>}
     </Dialog>

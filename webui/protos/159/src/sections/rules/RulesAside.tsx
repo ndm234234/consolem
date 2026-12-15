@@ -24,8 +24,9 @@ import { useWorkFindings, useWorkIssues, workPasses } from "./work/issues";
 import { useWork } from "./work/data";
 import { LibraryRows, useWorkFound, WorkGroups } from "./work/WorkGroups";
 
-const STARTS = ["event", "schedule", "manual"] as const;
-const ICONS = { event: "zap", schedule: "calendar-days", manual: "play" } as const;
+// work — сценарии, которые прислала система: учебные сценарии прототипа стоят своей группой выше
+const STARTS = ["event", "schedule", "manual", "work"] as const;
+const ICONS = { event: "zap", schedule: "calendar-days", manual: "play", work: "list-tree" } as const;
 
 /** Список слева: обзор, режимы, расписания и правила. */
 export function RulesAside() {
@@ -76,7 +77,7 @@ export function RulesAside() {
                 icon={ICONS[start]}
                 count={list.length + (added ? 1 : 0)}
                 forced={q !== ""}
-                create={create[`rule.${start}`]}
+                create={start === "work" ? create.scenario : create[`rule.${start}`]}
                 inside={page.type === "new" ? added !== undefined : list.some((r) => r.id === opened)}
               >
                 {list.map((r) => (
@@ -94,7 +95,7 @@ export function RulesAside() {
               </Group>
             );
           })}
-          {!shown.length && !fresh && !work.places.length && (
+          {!shown.length && !fresh && !work.scenarios.length && !(q && work.library) && (
             <div className="sub rl-none">{t(rules.length ? "common.nothing" : "rules.empty")}</div>
           )}
         </div>

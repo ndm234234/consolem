@@ -30,7 +30,6 @@ interface ClientOptions {
 interface Fixture {
   reference: {
     capabilities: { operations: string[] };
-    limits: { ruleDepth?: number };
     ruleActions: { source: string; action: string; fields: { id: string; optional?: boolean }[] }[];
   };
 }
@@ -77,8 +76,6 @@ function connect(): ApiClient {
   // ?drop=op1,op2 — система, которая не объявила эти операции
   const drop = new Set((params.get("drop") ?? "").split(",").filter(Boolean));
   const start = structuredClone(fixture);
-  // Прототип 159: вложенность шагов, как у системы со сценариями (контракт 0.85.0, набор agents)
-  start.reference.limits.ruleDepth = 5;
   // Прототип 159, предложение сверх контракта: система объявила ещё два действия — выполнить задание и запустить сценарий. Набор api/fixtures не меняется
   const extra = [
     { id: "params", optional: true },

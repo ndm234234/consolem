@@ -13,7 +13,7 @@ import { allSteps, goneNames, isBroken, isSystemStep, lostTargets } from "./mode
 import { ruleServersQuery } from "./PassportTab";
 import { useLists, useReference, useRoles } from "./queries";
 import { useView } from "./view";
-import { callProblem, useWork } from "./work/data";
+import { callProblem, SCENARIO_DEPTH, useWork } from "./work/data";
 import { useStatusText, type RuleWords } from "./words";
 
 /** Правило ссылается на то, чего больше нет. */
@@ -65,11 +65,35 @@ export function useProblems(words: RuleWords, contents: readonly RuleContent[]) 
   const serverDomain = (uid: string) => servers?.find((s) => s.uid === uid)?.domainId ?? undefined;
   const own = { t, text, word, kinds, reference, rules, schedules, groups, roles, words };
   const tools: Tools = { ...own, notifiers, serverDomain };
+  // Сценарий: поля запуска — тоже подстановки, а задание система исполняет и без действия rule.runtask
+  const toolsOf = (fields: readonly string[] | undefined): Tools => {
+    if (!fields || !reference) return tools;
+    const { templateVars, ruleActions } = reference;
+    const task = {
+      source: "rule",
+      action: "runtask",
+      fields: [{ id: "task" }, { id: "params", optional: true }, { id: "timeoutMin", optional: true }],
+    };
+    return {
+      ...tools,
+      reference: {
+        ...reference,
+        limits: { ...reference.limits, ruleDepth: reference.limits.ruleDepth ?? SCENARIO_DEPTH },
+        ...(templateVars && {
+          templateVars: [...templateVars, ...fields.map((name) => ({ name }) as (typeof templateVars)[number])],
+        }),
+        ruleActions: ruleActions.some((a) => a.action === task.action)
+          ? ruleActions
+          : [...ruleActions, task as (typeof ruleActions)[number]],
+      },
+    };
+  };
   return {
-    of: (c: RuleContent, self: string | null): string[] =>
+    /** fields — поля запуска: так проверяют сценарий, а не правило */
+    of: (c: RuleContent, self: string | null, fields?: readonly string[]): string[] =>
       loading
         ? []
-        : [...new Set([ruleProblem(c, self, tools), callProblem(c.steps, ready), ...goneTexts(c)])].filter(
+        : [...new Set([ruleProblem(c, self, toolsOf(fields)), callProblem(c.steps, ready), ...goneTexts(c)])].filter(
             (x) => x !== "",
           ),
     /** Цели из нескольких доменов, а шагу это нельзя */

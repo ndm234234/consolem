@@ -54,7 +54,11 @@ export interface CtlItem {
 }
 export type Jump = "continue" | "break" | "abort";
 type JumpItem = { c: Jump };
-export type Item = RunItem | ActItem | CtlItem | LoopItem | JumpItem;
+/** Вложенность у сценария (контракт 0.85.0, набор agents), когда система её не назвала. У правил предел прежний */
+export const SCENARIO_DEPTH = 5;
+/** Ветка, в которой ещё не выбрали, что выполнить: пустой список значит «продолжить», а это — «не готово» */
+export const TODO = { c: "todo" } as const;
+export type Item = RunItem | ActItem | CtlItem | LoopItem | JumpItem | typeof TODO;
 export const isJump = (x: Item): x is JumpItem => x.c === "continue" || x.c === "break" || x.c === "abort";
 
 export interface Scenario {
@@ -493,7 +497,9 @@ interface Drafts {
   /** Запуски, которые начал пользователь */
   launched: readonly WorkRun[];
   /** Запуски, которые остановил пользователь: всё или текущее задание */
-  ended: Readonly<Record<string, "run" | "task">>;
+  ended: Readonly<Record<string, readonly ("run" | "task")[]>>;
+  /** Запуски, которые ждали включения сценария и начались */
+  begun: readonly string[];
   /** Команды пакетов, которые установил пользователь */
   installed: readonly Command[];
   /** Открытое окно */
@@ -514,6 +520,7 @@ export const drafts = createStore<Drafts>(() => ({
   gone: [],
   launched: [],
   ended: {},
+  begun: [],
   installed: [],
   asking: null,
 }));
@@ -528,8 +535,8 @@ export function useWork() {
   const runs = [...d.launched, ...(state === "empty" ? [] : RUNS)]
     .filter((r) => !d.gone.includes(r.scenario))
     .map((r) => {
-      const what = d.ended[r.id];
-      return what ? endRun(r, what) : r;
+      const items = scenarios.find((s) => s.id === r.scenario)?.items ?? [];
+      return (d.ended[r.id] ?? []).reduce<WorkRun>((x, what) => endRun(x, what, items), begin(r, d.begun, items));
     });
   // Задание берут и из установленных пакетов: команды готовых заданий — тоже оттуда
   const commands = new Map(
@@ -569,19 +576,37 @@ export function copyPart(p: Part): string {
   drafts.setState({ createdParts: [...createdParts, { ...p, id, code: "", name: `${p.name} (копия)` }] });
   return id;
 }
+/** Запуск ждал, пока сценарий выключен */
+const begin = (r: WorkRun, begun: readonly string[], items: readonly Item[]): WorkRun =>
+  begun.includes(r.id) ? { ...r, state: "now", time: "0 мин", trace: firstTrace(items) } : r;
+/** «Применить» сценарий: включённый начинает запуски, которые его ждали */
+export const applyScenario = (id: string, s: Scenario) =>
+  drafts.setState((d) => ({
+    saved: { ...d.saved, [id]: s },
+    scenarios: Object.fromEntries(Object.entries(d.scenarios).filter(([key]) => key !== id)),
+    begun: s.enabled
+      ? [...d.begun, ...RUNS.filter((r) => r.scenario === id && r.state === "wait").map((r) => r.id)]
+      : d.begun,
+  }));
 /** Отмена запуска снимает и текущее задание. Отмена задания — его сбой: без своей ветки он заканчивает сценарий */
-function endRun(r: WorkRun, what: "run" | "task"): WorkRun {
+export function endRun(r: WorkRun, what: "run" | "task", items: readonly Item[] = []): WorkRun {
+  const part = nowOf(r.trace)?.part;
+  const at = worksIn(items).find((x) => x.c === "run" && x.part === part);
+  const branch = what === "task" && at?.c === "run" ? at.on?.failed : undefined;
   const state = what === "run" ? "cancelled" : "failed";
   const end = (trace: readonly Trace[]): Trace[] =>
     trace.map((x) => {
       if ("rounds" in x) return { ...x, rounds: x.rounds.map(end) };
-      if (x.state === "now") return { ...x, state, note: "Отменил root" };
+      if (x.state === "now")
+        return branch
+          ? { ...x, state, note: "Отменил root. Дальше — по ветке «сбой»", sub: firstTrace(branch) }
+          : { ...x, state, note: "Отменил root" };
       return x.sub ? { ...x, sub: end(x.sub) } : x;
     });
-  return { ...r, state, trace: end(r.trace) };
+  return { ...r, state: branch ? "now" : state, trace: end(r.trace) };
 }
 export const cancelRun = (id: string, what: "run" | "task") =>
-  drafts.setState((d) => ({ ended: { ...d.ended, [id]: what } }));
+  drafts.setState((d) => ({ ended: { ...d.ended, [id]: [...(d.ended[id] ?? []), what] } }));
 /** Повтор без пунктов система не выполняет */
 export const hasEmptyLoop = (items: readonly Item[]): boolean =>
   items.some((x) => (x.c === "loop" && !x.items.length) || insideOf(x).some(hasEmptyLoop));
@@ -669,7 +694,7 @@ export function worksIn(items: readonly Item[]): (RunItem | ActItem | CtlItem)[]
 export function stepsOf(items: readonly Item[]): RuleStep[] {
   return items.flatMap((x): RuleStep[] => {
     if (x.c === "loop") return [...stepsOf(x.items), ...stepsOf(x.out ?? [])];
-    if (isJump(x)) return [];
+    if (isJump(x) || x.c === "todo") return [];
     if (x.c === "ctl")
       return [hasBranches(x.step) ? { ...x.step, yes: stepsOf(x.yes ?? []), no: stepsOf(x.no ?? []) } : x.step];
     if (x.c === "act") return [x.step];
@@ -695,6 +720,26 @@ export function scenarioOf(s: RuleStep): string | null {
 /** Первое поле, которое обязательно, но пусто */
 export const lackOf = (inputs: readonly Input[], { params = {} }: Call) =>
   inputs.find((f) => f.required && !params[f.name]?.trim())?.name;
+/** Значения полей, которых у задания или сценария больше нет: система их не примет */
+export const staleOf = (inputs: readonly Input[], { params = {} }: Call) =>
+  Object.keys(params).filter((name) => !inputs.some((f) => f.name === name));
+/** Ветка исхода, в которой не выбрали, что выполнить */
+export const hasTodo = (items: readonly Item[]): boolean =>
+  items.some((x) => x.c === "todo" || insideOf(x).some(hasTodo));
+/** Почему систему такой ход не устроит; "" — всё в порядке */
+export function flowProblem(items: readonly Item[], parts: readonly Part[]): string {
+  const works = worksIn(items);
+  if (!works.some((x) => x.c !== "ctl")) return "В ходе сценария нет ни задания, ни действия";
+  if (hasEmptyLoop(items)) return "Внутри повтора нет пунктов";
+  if (hasTodo(items)) return "В ветке исхода не выбрано, что выполнить";
+  for (const x of works) {
+    if (x.c !== "run" || !x.on) continue;
+    const part = parts.find((p) => p.id === x.part);
+    const gone = part && OUTCOMES.find((o) => x.on?.[o] && !part.outcomes.includes(o));
+    if (gone) return `«${part.name}»: исхода «${OUTCOME_TEXT[gone]}» у задания больше нет`;
+  }
+  return "";
+}
 /** Чего не хватает запускам заданий и сценариев */
 export function callProblem(
   steps: readonly RuleStep[],
@@ -709,6 +754,8 @@ export function callProblem(
     if ("enabled" in found && !found.enabled) return `Сценарий «${found.name}» выключен`;
     const lack = lackOf(found.inputs, callOf(step));
     if (lack !== undefined) return `«${found.name}»: не заполнено поле «${lack}»`;
+    const [stale] = staleOf(found.inputs, callOf(step));
+    if (stale !== undefined) return `«${found.name}»: поля «${stale}» больше нет`;
   }
   return "";
 }

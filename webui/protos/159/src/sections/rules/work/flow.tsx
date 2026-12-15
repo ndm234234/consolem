@@ -10,7 +10,7 @@ import type { StepContext } from "../editor/context";
 import { StepFields } from "../editor/StepFields";
 import { optionId, useStepOptions } from "../editor/StepKind";
 import { useExample } from "../editor/useExample";
-import { DEPTH_MAX, hasBranches, isControl } from "../model";
+import { hasBranches, isControl } from "../model";
 import { useReference } from "../queries";
 import { useProblems } from "../ruleIssue";
 import { useRuleWords } from "../words";
@@ -21,8 +21,10 @@ import { OpenObject } from "./OpenPart";
 import {
   OUTCOME_TEXT,
   OUTCOMES,
+  SCENARIO_DEPTH,
+  TODO,
+  flowProblem,
   isJump,
-  taskOf,
   useWork,
   worksIn,
   type CtlItem,
@@ -32,6 +34,7 @@ import {
   type LoopItem,
   type Outcome,
   type RunItem,
+  type Scenario,
 } from "./data";
 import { plural, useNouns } from "./names";
 
@@ -40,7 +43,7 @@ import { plural, useNouns } from "./names";
 /** Конец сценария раньше срока: есть не у каждой системы */
 const useCanEnd = () => useReference()?.ruleControls.some((c) => c.control === "abort") ?? false;
 /** Вложенность, которую исполняет система */
-const useDepth = () => useReference()?.limits.ruleDepth ?? DEPTH_MAX;
+const useDepth = () => useReference()?.limits.ruleDepth ?? SCENARIO_DEPTH;
 const CTL_ICON: Partial<Record<CtlItem["step"]["control"], IconName>> = {
   ask: "message-square",
   escalate: "bell",
@@ -103,10 +106,13 @@ export function StepsOf({ name, items, inputs, children }: StepsProps) {
   );
 }
 /** Чего не хватает пунктам сценария: первое замечание. */
-export function useActProblem(name: string, items: readonly Item[]): string {
-  const content = asRule(name, items);
+export function useActProblem(s: Scenario | undefined): string {
+  const { parts } = useWork();
+  const content = asRule(s?.name ?? "", s?.items ?? []);
   const problems = useProblems(useRuleWords([content]), [content]);
-  return content.steps.length ? (problems.of(content, null)[0] ?? "") : "";
+  if (!s || !content.steps.length) return "";
+  const fields = s.inputs.map((f) => f.name);
+  return flowProblem(s.items, parts) || (problems.of(content, null, fields)[0] ?? "");
 }
 
 /** Один список, как у правил: задания, действия, ход выполнения. У сценария задания — первыми. */
@@ -118,16 +124,25 @@ function useItemOptions(inLoop: boolean, depth: number) {
   const canEnd = useCanEnd();
   // Следующий пункт и так ждёт конца прежнего, а «Прервать» здесь — «Закончить сценарий успешно»
   // Сценарий не запускает другой сценарий: он запускает задания и действия
+  const { parts } = useWork().ready;
   const all = useStepOptions(ctx?.content ?? emptyRule("manual", ""), 0).filter(
-    (o) => o.id !== "c:after" && o.id !== "c:abort" && !o.id.startsWith("f:"),
+    (o) => o.id !== "c:after" && o.id !== "c:abort" && !o.id.startsWith("f:") && !o.id.startsWith("w:"),
   );
-  const tasks = all.filter((o) => o.id.startsWith("w:"));
+  // Задание в сценарии — шаг runWork контракта: оно есть и у системы, которая не объявила rule.runtask для правил
+  const tasks = parts.map((p) => ({ id: `w:${p.id}`, label: p.name, group: part.many, alias: p.code ?? p.id }));
   const flow = all.filter((o) => o.id.startsWith("c:") && (depth < deepest || !BRANCHED.has(o.id)));
-  const works = all.filter((o) => !o.id.startsWith("w:") && !o.id.startsWith("c:"));
+  const works = all.filter((o) => !o.id.startsWith("c:"));
   const control = [
     // Повтора внутри повтора не бывает: запуск называет один раунд
     ...(depth < deepest && !inLoop
-      ? [{ id: "loop", label: `Повторять ${part.many.toLowerCase()} и действия`, group: t("rules.ctl") }]
+      ? [
+          {
+            id: "loop",
+            label: `Повторять ${part.many.toLowerCase()} и действия`,
+            group: t("rules.ctl"),
+            alias: "повтор|цикл|раунд|попытка|раз",
+          },
+        ]
       : []),
     ...(["continue", "break", "abort"] as const)
       .filter((c) => (c === "abort" ? canEnd : inLoop))
@@ -136,12 +151,13 @@ function useItemOptions(inLoop: boolean, depth: number) {
   const make = (id: string): Item | null => {
     if (id === "loop") return { c: "loop", max: 3, items: [] };
     if (control.some((o) => o.id === id)) return { c: id as Jump };
+    const task = parts.find((p) => `w:${p.id}` === id);
+    if (task) return { c: "run", part: task.id };
     const step = all.find((o) => o.id === id)?.make();
     if (!step) return null;
     // События у сценария нет: «объект из события» не подходит
     if (isControl(step)) return { c: "ctl", step: step.control === "check" ? { ...step, target: null } : step };
-    const task = taskOf(step);
-    return task === null ? { c: "act", step } : { c: "run", part: task };
+    return { c: "act", step };
   };
   return { options: [...tasks, ...works, ...flow, ...control], make };
 }
@@ -164,17 +180,21 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
     onChange(next);
   };
   // Вместе с пунктом пропадёт вложенное — сначала вопрос, как в правиле
-  const [asking, setAsking] = useState<{ n: number; run: () => void } | null>(null);
-  const withQuestion = (item: Item, run: () => void) => {
-    const n = worksIn([item]).length - (item.c === "loop" ? 0 : 1);
-    if (n > 0) setAsking({ n, run });
-    else run();
+  const { question, ask } = useDropQuestion();
+  const withQuestion = (item: Item, run: () => void) => ask(worksIn([item]).length - (item.c === "loop" ? 0 : 1), run);
+  /** Другое задание: ветки исходов, которых у него нет, система не примет */
+  const changeTask = (item: RunItem, next: RunItem) => {
+    const outcomes = parts.find((p) => p.id === next.part)?.outcomes ?? OUTCOMES;
+    const on = Object.fromEntries(outcomes.flatMap((o) => (item.on?.[o] ? [[o, item.on[o]]] : [])));
+    const lost = OUTCOMES.filter((o) => !outcomes.includes(o)).flatMap((o) => item.on?.[o] ?? []);
+    ask(worksIn(lost).length, () => set(item, { ...next, on }));
   };
+  const set = (item: Item, next: Item) => onChange(items.with(items.indexOf(item), next));
   return (
     <>
       {items.map((item, i) => {
         const num = `${prefix}${i + 1}`;
-        const set = (next: Item) => onChange(items.with(i, next));
+        const put = (next: Item) => set(item, next);
         return (
           <Fragment key={i}>
             <div className="rl-row" role="group" aria-label={`Пункт ${num}`}>
@@ -187,7 +207,7 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                     min={1}
                     max={32}
                     value={item.max}
-                    onChange={(max) => set({ ...item, max })}
+                    onChange={(max) => put({ ...item, max })}
                   />{" "}
                   {plural(item.max, "раунда", "раундов", "раундов")}
                 </div>
@@ -209,10 +229,10 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                     onChange={(id) => {
                       const next = make(id);
                       if (!next) return;
-                      if (next.c === "run" && item.c === "run" && item.on) set({ ...next, on: item.on });
+                      if (next.c === "run" && item.c === "run" && item.on) changeTask(item, next);
                       else if (next.c === "ctl" && item.c === "ctl" && hasBranches(next.step) && hasBranches(item.step))
-                        set({ ...item, step: next.step });
-                      else withQuestion(item, () => set(next));
+                        put({ ...item, step: next.step });
+                      else withQuestion(item, () => put(next));
                     }}
                   />
                   {item.c === "run" && <OpenObject page={{ type: "part", id: item.part }} />}
@@ -224,7 +244,7 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                   call={item}
                   timeoutMin={parts.find((p) => p.id === item.part)?.timeoutMin}
                   onChange={({ params, timeoutMin }) =>
-                    set({
+                    put({
                       c: "run",
                       part: item.part,
                       ...(item.on && { on: item.on }),
@@ -238,7 +258,7 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                 <StepFields
                   {...ctx}
                   step={item.step}
-                  onChange={(step) => !isControl(step) && set({ ...item, step })}
+                  onChange={(step) => !isControl(step) && put({ ...item, step })}
                   onAdd={(step) => !isControl(step) && onChange(items.toSpliced(i + 1, 0, { c: "act", step }))}
                 />
               )}
@@ -246,13 +266,13 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                 <StepFields
                   {...ctx}
                   step={item.step}
-                  onChange={(step) => isControl(step) && set({ ...item, step })}
+                  onChange={(step) => isControl(step) && put({ ...item, step })}
                   onAdd={() => undefined}
                 />
               )}
               <span className="wk-gap" />
               {item.c === "run" && !item.on && (
-                <button type="button" className="lk lk-act" onClick={() => set({ ...item, on: {} })}>
+                <button type="button" className="lk lk-act" onClick={() => put({ ...item, on: {} })}>
                   Настроить исходы
                 </button>
               )}
@@ -270,10 +290,10 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
               />
             </div>
             {item.c === "run" && item.on && (
-              <Outcomes item={item} num={num} depth={depth} inLoop={inLoop} onChange={set} />
+              <Outcomes item={item} num={num} depth={depth} inLoop={inLoop} onChange={put} />
             )}
-            {item.c === "ctl" && <Branches item={item} num={num} depth={depth} inLoop={inLoop} onChange={set} />}
-            {item.c === "loop" && <Loop item={item} num={num} depth={depth} onChange={set} />}
+            {item.c === "ctl" && <Branches item={item} num={num} depth={depth} inLoop={inLoop} onChange={put} />}
+            {item.c === "loop" && <Loop item={item} num={num} depth={depth} onChange={put} />}
           </Fragment>
         );
       })}
@@ -289,17 +309,26 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
           />
         </div>
       </div>
-      {asking && (
-        <Confirm title="Убрать вложенное?" action="Убрать" onConfirm={asking.run} onClose={() => setAsking(null)}>
-          <p>
-            Вместе с этим пунктом {plural(asking.n, "уберётся", "уберутся", "уберутся")} {asking.n}{" "}
-            {plural(asking.n, "вложенный", "вложенных", "вложенных")}.
-          </p>
-          <p className="sub">До «Применить» правку можно сбросить.</p>
-        </Confirm>
-      )}
+      {question}
     </>
   );
+}
+/** Правка уберёт вложенные пункты: сначала вопрос. */
+function useDropQuestion() {
+  const [asking, setAsking] = useState<{ n: number; run: () => void } | null>(null);
+  const ask = (n: number, run: () => void) => {
+    if (n > 0) setAsking({ n, run });
+    else run();
+  };
+  const question = asking && (
+    <Confirm title="Убрать вложенное?" action="Убрать" onConfirm={asking.run} onClose={() => setAsking(null)}>
+      <p>
+        Эта правка уберёт {asking.n} {plural(asking.n, "вложенный пункт", "вложенных пункта", "вложенных пунктов")}.
+      </p>
+      <p className="sub">До «Применить» правку можно сбросить.</p>
+    </Confirm>
+  );
+  return { ask, question };
 }
 /** Ветки «да» и «нет» у вопроса, проверки и ожидания события. */
 function Branches(props: {
@@ -346,7 +375,10 @@ interface OutcomesProps {
 /** Строка на исход: что делать. */
 function Outcomes({ item, num, depth, inLoop, onChange }: OutcomesProps) {
   const { parts } = useWork();
+  const { part } = useNouns();
   const declared: readonly Outcome[] = parts.find((p) => p.id === item.part)?.outcomes ?? OUTCOMES;
+  // Исход, которого у задания больше нет, виден, пока его ветку не убрали
+  const shown = OUTCOMES.filter((o) => declared.includes(o) || item.on?.[o]);
   const set = (o: Outcome, list: Item[] | undefined) => {
     const on = { ...item.on };
     if (list) on[o] = list;
@@ -355,12 +387,12 @@ function Outcomes({ item, num, depth, inLoop, onChange }: OutcomesProps) {
   };
   return (
     <div className="wk-outs">
-      {declared.map((o) => (
+      {shown.map((o) => (
         <Exit
           key={o}
           badge={<span className={`wk-badge ${o}`}>{OUTCOME_TEXT[o]}</span>}
           label={`Пункт ${num}, исход «${OUTCOME_TEXT[o]}»`}
-          absent={o === "ok" ? GO : FAIL}
+          absent={!declared.includes(o) ? "Убрать: у задания такого исхода больше нет" : o === "ok" ? GO : FAIL}
           items={item.on?.[o]}
           prefix={`${num}${LETTER[o]}.`}
           depth={depth}
@@ -368,6 +400,12 @@ function Outcomes({ item, num, depth, inLoop, onChange }: OutcomesProps) {
           onChange={(list) => set(o, list)}
         />
       ))}
+      {depth === 0 && !inLoop && declared.length > 1 && (
+        <p className="sub">
+          Чтобы при неудаче попробовать ещё раз, добавить в ход «Повторять {part.many.toLowerCase()} и действия» и
+          поставить {part.many.toLowerCase()} внутрь
+        </p>
+      )}
     </div>
   );
 }
@@ -387,10 +425,11 @@ function Exit({ badge, label, absent, items, prefix, depth, inLoop = false, onCh
   const { part } = useNouns();
   const deepest = useDepth();
   const canEnd = useCanEnd();
-  // Пустой список бывает и готовой веткой «Продолжить», и началом своих заданий
+  const { question, ask } = useDropQuestion();
+  // Один переход бывает и выбором в строке, и пунктом своего списка
   const [own, setOwn] = useState(false);
   const only = items?.length === 1 ? items[0] : undefined;
-  const value = !items ? "" : only && isJump(only) && !own ? only.c : items.length || own ? "steps" : "go";
+  const value = !items ? "" : only && isJump(only) && !own ? only.c : items.length ? "steps" : "go";
   return (
     <div className="wk-out">
       <div className="wk-out-line">
@@ -401,8 +440,10 @@ function Exit({ badge, label, absent, items, prefix, depth, inLoop = false, onCh
           value={value}
           onChange={(e) => {
             const v = e.target.value;
-            setOwn(v === "steps");
-            onChange(v === "" ? undefined : v === "steps" || v === "go" ? [] : [{ c: v as Jump }]);
+            ask(worksIn(items ?? []).length, () => {
+              setOwn(v === "steps");
+              onChange(v === "" ? undefined : v === "steps" ? [TODO] : v === "go" ? [] : [{ c: v as Jump }]);
+            });
           }}
         >
           <option value="">{absent}</option>
@@ -420,9 +461,16 @@ function Exit({ badge, label, absent, items, prefix, depth, inLoop = false, onCh
       </div>
       {value === "steps" && items && (
         <div className="rl-br">
-          <FlowList items={items} prefix={prefix} depth={depth + 1} inLoop={inLoop} onChange={onChange} />
+          <FlowList
+            items={items.filter((x) => x.c !== "todo")}
+            prefix={prefix}
+            depth={depth + 1}
+            inLoop={inLoop}
+            onChange={(list) => onChange(list.length ? list : [TODO])}
+          />
         </div>
       )}
+      {question}
     </div>
   );
 }
@@ -520,6 +568,8 @@ export function FlowScheme({ items }: { items: readonly Item[] }) {
                 {x.out?.length ? <FlowScheme items={x.out} /> : <span>{x.out ? GO : FAIL}</span>}
               </div>
             </div>
+          ) : x.c === "todo" ? (
+            <span className="sub">Не выбрано</span>
           ) : (
             <span className={`wk-jump ${x.c}`}>
               <Icon name={x.c === "continue" ? "rotate-ccw" : x.c === "break" ? "check" : "x"} /> {JUMP_TEXT[x.c]}

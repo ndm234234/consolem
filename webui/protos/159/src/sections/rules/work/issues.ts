@@ -3,7 +3,7 @@ import { emptyRule } from "../../../core/ruleContent";
 import type { RuleFilter } from "../model";
 import { useProblems } from "../ruleIssue";
 import { useRuleWords } from "../words";
-import { stepsOf, useWork, type Item, type Scenario } from "./data";
+import { flowProblem, stepsOf, useWork, type Item, type Scenario } from "./data";
 
 /** Пункты сценария читают и проверяют как шаги правила с ручным запуском: события у сценария нет. */
 export const asRule = (name: string, items: readonly Item[]): RuleContent => ({
@@ -12,10 +12,24 @@ export const asRule = (name: string, items: readonly Item[]): RuleContent => ({
 });
 /** Что не так с каждым сценарием; начатые, которые ещё не создали, не считаем. */
 export function useWorkIssues(): ReadonlyMap<string, readonly string[]> {
-  const { scenarios } = useWork().ready;
+  const { scenarios, parts } = useWork().ready;
   const contents = scenarios.map((s) => asRule(s.name, s.items));
   const problems = useProblems(useRuleWords(contents), contents);
-  return new Map(scenarios.map((s, i) => [s.id, contents[i]?.steps.length ? problems.of(contents[i], null) : []]));
+  return new Map(
+    scenarios.map((s, i) => [
+      s.id,
+      [
+        flowProblem(s.items, parts),
+        ...(contents[i]?.steps.length
+          ? problems.of(
+              contents[i],
+              null,
+              s.inputs.map((f) => f.name),
+            )
+          : []),
+      ].filter(Boolean),
+    ]),
+  );
 }
 export interface WorkFinding {
   group: "err" | "idle";
