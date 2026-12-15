@@ -4,7 +4,7 @@
 
 Кому: mockup
 
-**Статус: в работе**
+**Статус: отвечен** — [ответ](2026-12-15-170604Z-owner-scenarios-tasks-review-response.md)
 
 ## Зачем
 
