@@ -1,4 +1,4 @@
-import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import type { GetTreeChildren200, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
 import { noteClosed } from "./closedPrompts";
 import { uidsIn, withFresh } from "./liveLists";
@@ -27,8 +27,6 @@ type Branch = InfiniteData<GetTreeChildren200, string | null>;
 /** События потока → кэш объектов и дерева. Сотни событий за раз — одно обновление (правило 5). */
 export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Options) {
   let queue: StreamMessage[] = [];
-  /** Списки работ, которые читают сейчас: true — за это время пришло событие */
-  const late = new Map<string, boolean>();
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   function push(m: StreamMessage) {
@@ -86,7 +84,6 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
       });
 
     refreshLists(batch, changed);
-    refreshRuns(batch);
 
     for (const [uid, m] of changed) {
       const open = client.getQueryData<Unit>(unitKey(uid));
@@ -107,41 +104,12 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
       predicate: ({ queryKey: [, what], state: { data } }) =>
         // Новый детектор приходит в дерево: таблица среза «Детекторы» читает его заново
         (moved && (what === "storages" || what === "fill" || what === "detectors")) ||
-        (what !== "runs" &&
-          Array.isArray(data) &&
+        (Array.isArray(data) &&
           (data as Partial<Unit>[]).some(({ uid = "", version }) => {
             const now = changed.get(uid)?.version;
             return deleted.has(uid) || (now !== undefined && now !== version);
           })),
     });
-  }
-
-  // Работу заводит и сама система, в дереве её нет: список её вида читают заново. Изменилась, пока список читают, —
-  // ответ мог уйти раньше события: прочитать ещё раз. Строки прочитанного списка обновляет refreshRows
-  function refreshRuns(batch: StreamMessage[]) {
-    const kindsOf = (...types: string[]) =>
-      new Set(batch.flatMap((m) => (types.includes(m.type) ? (m.kind ?? []) : [])));
-    const listed = kindsOf("entity.created", "entity.deleted");
-    const touched = kindsOf("entity.changed");
-    for (const query of client.getQueryCache().findAll({ queryKey: ["units", "runs"] })) {
-      const kinds = query.queryKey[2];
-      const has = (set: ReadonlySet<string>) => Array.isArray(kinds) && kinds.some((k: string) => set.has(k));
-      if (has(listed) || (query.state.fetchStatus !== "idle" && has(touched))) void readRuns(query);
-    }
-  }
-  // Работы идут чередой: новое чтение ждёт конца прежнего, а не обрывает его
-  async function readRuns({ queryHash, queryKey, state }: Query) {
-    if (late.has(queryHash)) {
-      late.set(queryHash, true);
-      return;
-    }
-    late.set(queryHash, state.fetchStatus !== "idle");
-    for (let again = true; again;) {
-      await client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false });
-      again = late.get(queryHash) === true;
-      late.set(queryHash, false);
-    }
-    late.delete(queryHash);
   }
 
   // Строки дерева и таблиц: одно чтение на пачку событий

@@ -96,13 +96,8 @@ export function launchText(f: LaunchField, t: T): string {
     .filter(Boolean)
     .join("; ");
 }
-/** Чем отличаются поля запуска сценария или параметры задания: строка плана на поле. */
-export function launchLines(
-  was: unknown,
-  now: unknown,
-  t: T,
-  one: "work.launch.one" | "work.paramOne" = "work.launch.one",
-): PlanLine[] {
+/** Чем отличаются параметры задания: строка плана на поле. */
+export function launchLines(was: unknown, now: unknown, t: T): PlanLine[] {
   const [before, after] = [launchFields(was), launchFields(now)];
   const codes = [...new Set([...before, ...after].map((f) => f.code))];
   return codes.flatMap((code) => {
@@ -112,7 +107,7 @@ export function launchLines(
     const renamed = a && b && a.title !== b.title;
     const say = (f: LaunchField | undefined) =>
       f ? [renamed && `«${f.title || f.code}»`, launchText(f, t)].filter(Boolean).join(", ") : t("work.launch.none");
-    return [{ label: t(one, { name: a?.title || b?.title || code }), from: say(a), to: say(b) }];
+    return [{ label: t("work.paramOne", { name: a?.title || b?.title || code }), from: say(a), to: say(b) }];
   });
 }
 

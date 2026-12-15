@@ -87,69 +87,6 @@ describe("события потока", () => {
     expect(rows()[1]?.name).toBe("c2");
   });
 
-  test("новая работа: перечитаны только запуски её вида", async () => {
-    const { client, live } = setup([]);
-    const runs = ["units", "runs", ["work.run"], { ref: "s1" }];
-    const other = ["units", "runs", ["other.run"], { ref: "s1" }];
-    for (const key of [runs, other]) client.setQueryData(key, []);
-    live.push(event("entity.created", { kind: "work.run", entityId: "w1" }));
-    await vi.runAllTimersAsync();
-    expect(client.getQueryState(runs)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
-  });
-
-  /** Открытый список запусков; чтение идёт 300 мс и отдаёт то, что было на сервере в его начале */
-  function openRuns() {
-    const { client, live } = setup([]);
-    const server: Unit[] = [];
-    const key = ["units", "runs", ["work.run"], { ref: "s1" }];
-    const queryFn = vi.fn(async () => {
-      const was = structuredClone(server);
-      await new Promise((done) => setTimeout(done, 300));
-      return was;
-    });
-    new QueryObserver(client, { queryKey: key, queryFn, staleTime: 0 }).subscribe(() => undefined);
-    const run = (type: "entity.created" | "entity.changed", entityId: string) =>
-      live.push(event(type, { kind: "work.run", entityId, payload: { status: true } }));
-    return { server, queryFn, run, data: () => client.getQueryData<Unit[]>(key) };
-  }
-
-  test("работа началась, пока список читали: состояние в списке свежее", async () => {
-    const { server, queryFn, run, data } = openRuns();
-    await vi.runAllTimersAsync();
-    server.push(unit("w1", { status: { observed: { state: "queued" } } }));
-    run("entity.created", "w1");
-    await vi.advanceTimersByTimeAsync(150);
-    server[0] = unit("w1", { status: { observed: { state: "running" } } });
-    run("entity.changed", "w1");
-    await vi.runAllTimersAsync();
-    expect(data()?.[0]?.status?.observed).toEqual({ state: "running" });
-    expect(queryFn).toHaveBeenCalledTimes(3);
-  });
-
-  test("работы идут чередой: чтение не обрывается, список не отстаёт и читается не на каждую", async () => {
-    const { server, queryFn, run, data } = openRuns();
-    await vi.runAllTimersAsync();
-    for (let i = 0; i < 12; i++) {
-      server.push(unit(`w${i}`));
-      run("entity.created", `w${i}`);
-      await vi.advanceTimersByTimeAsync(200);
-    }
-    expect(data()?.length).toBeGreaterThan(8);
-    await vi.runAllTimersAsync();
-    expect(data()).toHaveLength(12);
-    expect(queryFn.mock.calls.length).toBeLessThan(11);
-  });
-
-  test("первое чтение ещё идёт, а работа уже новая: она в списке", async () => {
-    const { server, run, data } = openRuns();
-    await vi.advanceTimersByTimeAsync(50);
-    server.push(unit("w1"));
-    run("entity.created", "w1");
-    await vi.runAllTimersAsync();
-    expect(data()).toHaveLength(1);
-  });
-
   test("объекта нет на экране — запроса нет", async () => {
     const { live, readUnits } = setup(["c1"]);
     live.push(event("entity.changed", { entityId: "x" }));

@@ -5,7 +5,7 @@ import { useText } from "../core/i18n/useText";
 import { isOf } from "../core/kinds/abilities";
 import { hasProfile } from "../core/kinds/system";
 import { useSystem } from "../core/kinds/SystemProvider";
-import { rulesQuery, useNamedRules } from "../core/rules";
+import { allRulesQuery } from "../core/rules";
 import { findUnits, unitsQuery } from "../core/units/lists";
 import { isDetRule } from "../form/detectors/detRule";
 
@@ -69,7 +69,7 @@ function useGoneDetectors(units: readonly Unit[]) {
  * удаляемых камер, серверов (cascade). Правила по виду детектора и правила камеры не меняются. */
 export function useGoneDetRules(units: readonly Unit[]) {
   const system = useSystem();
-  const { data: rules = [] } = useQuery({ ...rulesQuery, enabled: system.can("listRules") });
+  const { data: rules = [] } = useQuery({ ...allRulesQuery, enabled: system.can("listRules") });
   const { own, inside } = useGoneDetectors(units);
   const of = (uids: readonly string[]) =>
     rules.filter((r) => isDetRule(r) && uids.includes(String(r.triggers[0]?.match.detector)));
@@ -92,7 +92,7 @@ export function DeleteLines({ units, lost, skipped }: Props) {
   const { all, withKids } = useGoneDetectors(units);
   const detRules = useGoneDetRules(units);
   const dropped = new Set([...detRules.own, ...detRules.cascade].map((r) => r.id));
-  const { data: rules = [] } = useNamedRules();
+  const { data: rules = [] } = useQuery({ ...allRulesQuery, enabled: system.can("listRules") });
   // Письмо без notifier уходит через первый оповещатель: правило ломается, только когда уходят все (контракт, RuleAction.notifier)
   const mailing = units.some((u) => u.kind === NOTIFIER);
   const { data: notifiers = [] } = useQuery({ ...unitsQuery({ kind: NOTIFIER }), enabled: mailing });

@@ -9,7 +9,7 @@ import {
 } from "../../core/api/gen/contract";
 import type { RoleRow } from "../../core/api/gen/contract.schemas";
 import { useProblemText } from "../../core/i18n/useProblemText";
-import { useNamedRules } from "../../core/rules";
+import { allRulesQuery, rulesQuery } from "../../core/rules";
 import { schedulesQuery } from "../../core/schedules";
 import { referenceQuery } from "../../core/kinds/queries";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -20,12 +20,6 @@ export const firesQuery = (id: string) =>
   queryOptions({
     queryKey: ["ruleFires", id],
     queryFn: async () => (await listRuleFires(id)).items,
-  });
-/** Ход запуска по его корневой работе: запись, которой в последних уже нет. Нет и здесь — null */
-export const workFireQuery = (id: string, workId: string) =>
-  queryOptions({
-    queryKey: ["ruleFires", id, "work", workId],
-    queryFn: async () => (await listRuleFires(id, { workId })).items.find((f) => f.by === "work") ?? null,
   });
 export const versionsQuery = (id: string) =>
   queryOptions({
@@ -46,13 +40,16 @@ export const SCHEDULE_KEYS = ["schedules", "modes", "modeCurrent", "rules"];
 /** Списки раздела; чего система не умеет — пусто. */
 export function useLists() {
   const { can } = useSystem();
-  const rules = useNamedRules();
+  const rules = useQuery({ ...rulesQuery, enabled: can("listRules") });
+  const all = useQuery({ ...allRulesQuery, enabled: can("listRules") });
   const schedules = useQuery({ ...schedulesQuery, enabled: can("listSchedules") });
   const groups = useQuery({ ...dayGroupsQuery, enabled: can("listDayGroups") });
   const modes = useQuery({ ...modesQuery, enabled: can("getModes") });
   const current = useQuery({ ...modeCurrentQuery, enabled: can("getModeCurrent") });
   return {
     rules: rules.data ?? [],
+    /** И сценарии задач: имена, проверки и «где используется» */
+    all: all.data ?? [],
     failed: rules.error ?? schedules.error,
     loading: rules.isLoading || schedules.isLoading || groups.isLoading,
     schedules: schedules.data ?? [],

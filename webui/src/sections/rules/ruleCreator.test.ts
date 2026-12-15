@@ -58,15 +58,6 @@ test("перед повтором черновик изменили: прежн�
   expect(await once({ ...content, name: "Ворота 2" }, [{ id: "new" }])).toMatchObject({ id: "new", name: "Ворота 2" });
   expect(create).toHaveBeenCalledTimes(1);
 });
-test("ход остался без объекта: повтор берёт его, а удалённый — создаёт заново", async () => {
-  const left = { content, known: null, id: "new" };
-  const kept = draft({ list: () => Promise.resolve(server("new")) }, left);
-  expect((await kept.once(content, old)).id).toBe("new");
-  expect(kept.create).not.toHaveBeenCalled();
-  const made = () => Promise.resolve(ruleOf("again"));
-  const gone = draft({ create: made, list: () => Promise.resolve(server("old")) }, left);
-  expect((await gone.once(content, old)).id).toBe("again");
-});
 test("отказ сервера — правила нет, и искать нечего", async () => {
   const list = vi.fn(() => Promise.resolve(server("new")));
   const { once, slot } = draft({ create: () => Promise.reject(refused), list });

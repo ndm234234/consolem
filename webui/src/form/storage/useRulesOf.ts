@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getTreePaths } from "../../core/api/gen/contract";
 import type { Rule, Unit } from "../../core/api/gen/contract.schemas";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { rulesQuery, useWithNames } from "../../core/rules";
+import { rulesQuery } from "../../core/rules";
 import { isOf } from "../../core/kinds/abilities";
 import { asEvents, isDetectorEvent } from "../detectors/events";
 import { asFields } from "../schema";
@@ -19,7 +19,7 @@ export interface RecordingRule {
 export function useRules(): Rule[] {
   const { can } = useSystem();
   const rules = useQuery({ ...rulesQuery, enabled: can("listRules"), staleTime: 30_000 });
-  return useWithNames(rules.data) ?? [];
+  return rules.data ?? [];
 }
 
 /** Правила, которые пишут камеру или забирают её записи. */

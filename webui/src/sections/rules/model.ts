@@ -39,6 +39,10 @@ type BranchStep = RuleWaitEvent | RuleAsk | RuleCheck;
 export const isControl = (s: RuleStep): s is ControlStep => "control" in s;
 export const isUnitStep = (s: RuleStep): s is UnitStep => "type" in s && s.type === "unitAction";
 export const isSystemStep = (s: RuleStep): s is SystemStep => !isControl(s) && !isUnitStep(s);
+export const isTask = (s: RuleStep): s is RuleRunWork => isControl(s) && s.control === "runWork";
+/** Исходы задания в том порядке, в котором их показывают */
+export const OUTCOMES = ["ok", "rejected", "stagnation", "failed"] as const satisfies readonly (keyof RuleRunWorkOn)[];
+export type Outcome = (typeof OUTCOMES)[number];
 export const hasBranches = (s: RuleStep): s is BranchStep => isControl(s) && "yes" in s;
 
 /** Ветка шага: ответ, исход работы, тело цикла */
@@ -55,7 +59,7 @@ export function branchesOf(s: RuleStep): [key: BranchKey, steps: RuleStep[]][] {
   if (s.control !== "loop") return [];
   return [["steps", s.steps], ...(s.onExhausted ? [["onExhausted", s.onExhausted] as [BranchKey, RuleStep[]]] : [])];
 }
-/** Сценарий задачи (с 0.85.0): свой ход — папка work/ */
+/** Сценарий задачи (с 0.85.0): консоль его не показывает — core/rules.ts */
 export const isScenario = (r: Pick<RuleContent, "start">) => r.start === "work";
 
 /** Вложенность веток, когда система её не назвала (reference.limits.ruleDepth) */
@@ -157,7 +161,7 @@ function fieldUnits(values: Readonly<Record<string, unknown>>): string[] {
 }
 function controlUnits(s: ControlStep): string[] {
   if (s.control === "waitEvent") return fieldUnits(s.event.match);
-  if (s.control === "runWork") return s.kind ? [s.kind] : [];
+  if (s.control === "runWork") return [s.kind];
   return s.control === "check" ? fieldUnits(s.params ?? {}) : [];
 }
 /** Объекты, которые правило называет: их имена читают с сервера. */

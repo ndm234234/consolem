@@ -13,9 +13,8 @@ import { DaysPage } from "./schedule/DaysPage";
 import { SchedulePage } from "./schedule/SchedulePage";
 import { pageOption, type Page } from "../../core/nav/rulesPage";
 import { usePage, useView, view } from "./view";
-import { useScenarios, useTaskUnits } from "./work/objects";
-import { NewWorkPage } from "./work/NewWorkPage";
-import { ScenarioPage } from "./work/ScenarioPage";
+import { useTaskUnits } from "./work/objects";
+import { NewTaskPage } from "./work/NewTaskPage";
 import { TaskPage } from "./work/TaskPage";
 import { TasksPage } from "./work/TasksPage";
 import { useQuery } from "@tanstack/react-query";
@@ -43,15 +42,9 @@ export function RulesMain() {
 function PageBody({ page }: { page: Page }) {
   const t = useT();
   const problemText = useProblemText();
-  const { rules, schedules, loading, failed } = useLists();
+  const { rules, all, schedules, loading, failed } = useLists();
   if (loading) return <div className="sc" aria-busy="true" />;
-  const gone = (
-    <div className="sc">
-      <div className="nt err" role="status">
-        {failed ? problemText(failed) : t("rules.gone")}
-      </div>
-    </div>
-  );
+  const gone = <Note bad text={failed ? problemText(failed) : t("rules.gone")} />;
   switch (page.type) {
     case "overview":
       return <Overview />;
@@ -63,7 +56,9 @@ function PageBody({ page }: { page: Page }) {
       return <BetweenPage />;
     case "rule": {
       const rule = rules.find((r) => r.id === page.id);
-      return rule ? <RulePage rule={rule} /> : gone;
+      if (rule) return <RulePage rule={rule} />;
+      // По ссылке пришли в сценарий задачи: он есть, но страницы у него здесь нет
+      return all.some((r) => r.id === page.id) ? <Note text={t("rules.hiddenScenario")} /> : gone;
     }
     case "new": {
       const source = rules.find((r) => r.id === page.from);
@@ -77,8 +72,8 @@ function PageBody({ page }: { page: Page }) {
         />
       );
     }
-    case "newWork":
-      return <NewWorkPage what={page.what} from={page.from} gone={gone} />;
+    case "newTask":
+      return <NewTaskPage from={page.from} gone={gone} />;
     case "schedule": {
       const schedule = schedules.find((s) => s.id === page.id);
       return schedule ? <SchedulePage schedule={schedule} /> : gone;
@@ -87,12 +82,18 @@ function PageBody({ page }: { page: Page }) {
       return <TasksPage />;
     case "task":
       return <TaskObject id={page.id} gone={gone} />;
-    case "scenario":
-      return <ScenarioObject id={page.id} gone={gone} />;
     case "newSchedule":
       return <SchedulePage schedule={null} />;
   }
 }
+
+const Note = ({ text, bad }: { text: string; bad?: boolean }) => (
+  <div className="sc">
+    <div className={bad ? "nt err" : "nt"} role="status">
+      {text}
+    </div>
+  </div>
+);
 
 interface ObjectProps {
   id: string;
@@ -112,14 +113,4 @@ const Reading = () => <div className="sc" aria-busy="true" />;
 function TaskObject({ id, gone }: ObjectProps) {
   const unit = useObject(id, useTaskUnits().units);
   return unit ? <TaskPage unit={unit} /> : unit === null ? gone : <Reading />;
-}
-function ScenarioObject({ id, gone }: ObjectProps) {
-  const { units, of, flow } = useScenarios();
-  const draft = useView((s) => s.draft);
-  const unit = useObject(id, units);
-  if (!unit) return unit === null ? gone : <Reading />;
-  const rule = flow(unit);
-  // Черновик другого правила страница этого затёрла бы: ход — по ссылке, она о черновике спросит
-  const busy = !!draft && draft.option !== pageOption({ type: "rule", id: rule?.id ?? "" });
-  return rule && !busy && of(rule.id)?.uid === id ? <RulePage rule={rule} /> : <ScenarioPage unit={unit} />;
 }

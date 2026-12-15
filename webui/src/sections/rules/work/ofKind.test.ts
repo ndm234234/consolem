@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
-import type { Rule, Unit, UnitKind } from "../../../core/api/gen/contract.schemas";
-import { withNames } from "../../../core/rules";
+import type { UnitKind } from "../../../core/api/gen/contract.schemas";
 import { launchText, launchFields } from "../../../form/work/launch";
 import { ofKind } from "./ofKind";
 
@@ -28,17 +27,6 @@ test("пустое поле — не своё значение; снятое у�
     tool: "svn",
   });
   expect(ofKind(kinds, work({ tool: undefined }), "b").properties["tool"]).toBeUndefined();
-});
-test("сценарий называют по объекту, общий ход — по первому", () => {
-  const rules = [
-    { id: "r1", name: "Старое" },
-    { id: "r2", name: "Правило" },
-  ] as Rule[];
-  const unit = (name: string, scenarioId: string) => ({ name, properties: { scenarioId } }) as unknown as Unit;
-  expect(withNames(rules, [unit("Новое", "r1"), unit("Второй", "r1")]).map((r) => r.name)).toEqual([
-    "Новое",
-    "Правило",
-  ]);
 });
 test("значение с запятой в плане — в кавычках: оно одно", () => {
   const [field] = launchFields({ properties: { city: { type: "string", enum: ["Москва, центр", "Юг"] } } });

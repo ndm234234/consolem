@@ -16,9 +16,6 @@ import { isMuted, modeOf, type RuleMode } from "./model";
 import { useManyMenu } from "./useManyMenu";
 import { useIdleNote, useTill } from "./idle";
 import { useRuleActions } from "./useRuleActions";
-import { creatable } from "./work/create";
-import { useDeletable } from "./work/objects";
-import { launchKind, launchWhy } from "./work/useRuns";
 import { openDialog, toggleMark, usePage, useView } from "./view";
 
 const MODE_ICON: Record<RuleMode, IconName> = { off: "circle-pause", watch: "eye", work: "circle-play" };
@@ -42,18 +39,12 @@ export function RuleIcon({ rule, issues, size }: IconProps) {
 }
 
 /** Пункты меню правила: у строки списка и у кнопки «Ещё» карточки. */
-export function useRuleMenu(
-  rule: Rule,
-  now: number,
-  broken: boolean,
-): { launch: MenuEntry[]; state: MenuEntry[]; more: MenuEntry[] } {
+export function useRuleMenu(rule: Rule, now: number, broken: boolean): { state: MenuEntry[]; more: MenuEntry[] } {
   const t = useT();
-  const system = useSystem();
-  const { can } = system;
+  const { can } = useSystem();
   const { setMode, unmute } = useRuleActions();
   const { open } = usePage();
   const drafted = useView((s) => s.draft?.id === rule.id);
-  const deletable = useDeletable(rule.start === "work");
   const mode = modeOf(rule);
   const { start } = rule;
   const to = (m: RuleMode, label: string): MenuEntry => ({
@@ -71,34 +62,27 @@ export function useRuleMenu(
         ...(mode === "off" ? [to("work", t("rules.turnOn"))] : []),
         ...(mode === "watch" ? [to("work", t("rules.toWork"))] : []),
         ...(mode !== "off" ? [to("off", t("rules.turnOff"))] : []),
-        // «Только журнал» сценарию не помогает: его запуски просто ждут
-        ...(mode !== "watch" && start !== "work" ? [to("watch", t("rules.toWatch"))] : []),
+        ...(mode !== "watch" ? [to("watch", t("rules.toWatch"))] : []),
       ]
     : [];
   const more: MenuEntry[] = [
-    // Приглушают уведомления; работу сценария приглушение не останавливает
-    ...(can("updateRules") && (start !== "work" || isMuted(rule, now))
+    ...(can("updateRules")
       ? [
           isMuted(rule, now)
             ? { id: "unmute", label: t("rules.unmute"), onPick: () => void unmute([rule.id]) }
             : { id: "mute", label: t("rules.mute"), onPick: () => openDialog({ type: "mute", ids: [rule.id] }) },
         ]
       : []),
-    ...((start === "work" ? creatable(system, "scenario").length > 0 : can("createRule"))
+    ...(can("createRule") && start !== "work"
       ? [
           {
             id: "copy",
             label: t("rules.duplicate"),
-            onPick: () =>
-              open(
-                start === "work"
-                  ? { type: "newWork", what: "scenario", from: rule.id }
-                  : { type: "new", start, from: rule.id },
-              ),
+            onPick: () => open({ type: "new", start, from: rule.id }),
           },
         ]
       : []),
-    ...(can("deleteObjects") && deletable(rule)
+    ...(can("deleteObjects")
       ? [
           { id: "gap", gap: true as const },
           {
@@ -110,21 +94,7 @@ export function useRuleMenu(
         ]
       : []),
   ];
-  const pending = usePending(rule.id) !== undefined;
-  const whyNot = launchWhy(rule, { pending, broken, dirty: drafted, now });
-  const launch: MenuEntry[] =
-    start === "work" && launchKind(system)
-      ? [
-          {
-            id: "launch",
-            label: t("work.run.launch"),
-            disabled: whyNot !== null,
-            ...(whyNot && { hint: t(whyNot) }),
-            onPick: () => openDialog({ type: "launch", id: rule.id }),
-          },
-        ]
-      : [];
-  return { launch, state, more };
+  return { state, more };
 }
 
 /** Подпись пункта с местом под значок, как в меню дерева. */
@@ -224,7 +194,6 @@ export function RuleRow({ rule, issues, fires, now, title, q }: Props) {
           { id: "open", label: t("rules.open"), main: true, onPick: openRule },
           { id: "gap0", gap: true as const },
         ]),
-    ...menu.launch,
     ...menu.state,
     ...menu.more,
   ];

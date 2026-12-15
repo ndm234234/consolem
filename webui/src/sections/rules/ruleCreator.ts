@@ -22,8 +22,8 @@ const refused = (e: unknown) => e instanceof ApiError && e.status > 0 && e.statu
  * rules — правила, которые были до запроса; не прочитаны — прочитаем.
  */
 export function ruleCreator({ create, list, put, left }: Api) {
-  const find = async ({ content, known, id }: LeftRule) =>
-    (await list()).find((r) => (id === undefined ? !!known && !known.has(r.id) && isMade(r, content) : r.id === id));
+  const find = async ({ content, known }: LeftRule) =>
+    (await list()).find((r) => !!known && !known.has(r.id) && isMade(r, content));
   return async (content: RuleContent, rules: readonly Pick<Rule, "id">[] | undefined): Promise<Rule> => {
     const before = left.get();
     const made = before && (await find(before));

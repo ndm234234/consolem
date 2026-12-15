@@ -35,6 +35,7 @@ import {
 import { useLists, useReference, useRoles } from "./queries";
 import { useStepWords } from "./stepWords";
 import { isGroup, useTargetWords } from "./targetWords";
+import { isScenarioUnit } from "./work/runs";
 
 export type Word = ReturnType<typeof useWord>;
 
@@ -135,7 +136,7 @@ export function useRuleWords(
   const word = useWord();
   const named = useNamed();
   const { kinds } = useSystem();
-  const { rules, schedules } = useLists();
+  const { all: rules, schedules } = useLists();
   const reference = useReference();
   const roles = useRoles();
   const { found: units, missing } = useUnitsRead(unitIds(contents));
@@ -273,7 +274,9 @@ export function useRuleWords(
       case "after":
         return t("rules.ctl.afterText", { n: s.sec });
       case "runWork":
-        return s.kind ? t("rules.ctl.runWorkText", { name: unit(s.kind) }) : t("rules.work.notChosen");
+        return t(isScenarioUnit(kinds, units.get(s.kind)) ? "rules.ctl.runScenarioText" : "rules.ctl.runWorkText", {
+          name: unit(s.kind),
+        });
       case "loop":
         return t("rules.ctl.loopText", { n: s.maxRounds });
       default:

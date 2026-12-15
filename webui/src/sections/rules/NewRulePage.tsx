@@ -22,7 +22,7 @@ import { FiresTab } from "./FiresTab";
 import { HistoryTab } from "./HistoryTab";
 import { NewActions } from "./NewActions";
 import { PassportTab, ruleServersQuery } from "./PassportTab";
-import { rulesQuery } from "../../core/rules";
+import { rulesQuery, shownRules } from "../../core/rules";
 import { createRuleOnce } from "./createRuleOnce";
 import { schedulesQuery } from "../../core/schedules";
 import { SCHEDULE_KEYS, useAct } from "./queries";
@@ -162,7 +162,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   }, [draft, option]);
   useEffect(() => view.setState({ kept: { option, content: edited, auto } }), [option, edited, auto]);
   const drop = () => {
-    const last = client.getQueryData(rulesQuery.queryKey)?.at(-1);
+    const last = shownRules(client.getQueryData(rulesQuery.queryKey) ?? []).at(-1);
     dropDraft();
     nav.getState().go(pagePlace(last ? { type: "rule", id: last.id } : { type: "overview" }));
   };

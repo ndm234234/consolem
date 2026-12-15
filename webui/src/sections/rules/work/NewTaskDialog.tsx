@@ -5,17 +5,14 @@ import { asFields, defaults } from "../../../form/schema";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { toast } from "../../../ui/toasts";
-import { taskOf, type Task } from "./tasks";
-import { useWorkForm, useWorkStart, type WorkDraft } from "./useWorkForm";
+import { useTaskForm, useTaskStart, type TaskDraft } from "./useTaskForm";
 
 interface Props {
-  /** Задание уже в системе */
-  onCreated?: (task: Task) => void;
   onClose: () => void;
 }
-/** Новое задание, пока правят сценарий: его черновик остаётся на месте. */
+/** Новое задание, пока правят правило: черновик правила остаётся на месте. */
 export function NewTaskDialog(props: Props) {
-  const { kinds, units, domainId } = useWorkStart("task");
+  const { kinds, units, domainId } = useTaskStart();
   const [kind] = kinds;
   if (!kind || !units) return null;
   return <Form {...props} kinds={kinds} units={units} first={{ kind: kind.kind, domainId }} />;
@@ -24,33 +21,30 @@ export function NewTaskDialog(props: Props) {
 interface FormProps extends Props {
   kinds: readonly UnitKind[];
   units: readonly Unit[];
-  first: Pick<WorkDraft, "kind" | "domainId">;
+  first: Pick<TaskDraft, "kind" | "domainId">;
 }
-function Form({ kinds, units, first, onCreated, onClose }: FormProps) {
+function Form({ kinds, units, first, onClose }: FormProps) {
   const t = useT();
-  const [work, setWork] = useState<WorkDraft>(() => ({
+  const [task, setTask] = useState<TaskDraft>(() => ({
     ...first,
     name: "",
     properties: { ...defaults(asFields(kinds[0]?.schema)), code: "" },
   }));
   const [busy, setBusy] = useState(false);
-  const form = useWorkForm({
-    what: "task",
-    work,
+  const form = useTaskForm({
+    task,
     kinds,
     units,
-    onEdit: (next) => setWork((was) => ({ ...was, ...next })),
+    onEdit: (next) => setTask((was) => ({ ...was, ...next })),
   });
-  const lacks = [...form.blocks.fields, ...form.blocks.launch];
+  const lacks = form.blocks;
   const submit = async () => {
     if (busy || lacks.length) return;
     setBusy(true);
     try {
-      const { item } = form;
-      const made = await form.run(item, null);
+      const made = await form.run(form.item);
       if (!made) return;
-      toast(t("work.createdTask", { name: item.name }));
-      onCreated?.(taskOf({ uid: made.id, name: item.name, properties: item.properties }));
+      toast(t("work.createdTask", { name: made.name }));
       onClose();
     } finally {
       setBusy(false);

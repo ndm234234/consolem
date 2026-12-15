@@ -4,6 +4,7 @@ import { useWord } from "../../../core/i18n/useWord";
 import { branchesOf, isControl } from "../model";
 import { useStamps } from "../stamps";
 import { goneName, isModeCheck, traceUnits, type TraceText } from "../useTraceText";
+import { shownSteps } from "../useFires";
 import { useUnits, type RuleWords } from "../words";
 import { fireTree } from "./fromFire";
 import { Scheme } from "./Scheme";
@@ -74,7 +75,7 @@ export function FireScheme({ fire, text, words, fill, steps }: Props) {
           : { icon: "funnel", head: t("rules.trace.checks"), set: checks, exits },
       ];
 
-  const tree = fireTree(fire.steps, {
+  const tree = fireTree(shownSteps(fire.steps), {
     label: (s) => text.bare(s, fill),
     // Работа задания зовётся так же, как само задание: второй раз имя не нужно
     device: (s) => (s.label?.code === "ctl.runWork" ? "" : s.deviceId ? nameOf(s.deviceId) : goneName(s)),

@@ -26,11 +26,9 @@ interface Props {
   whyNot: string | null;
   /** Время запуска, если запусков с отказом несколько */
   at?: string;
-  /** Показать новый запуск */
-  onDone?: (fire: RuleFire) => void;
 }
 /** Повторить действия, которые отказали. */
-export function Retry({ rule, fire, text, whyNot, at, onDone = showFire }: Props) {
+export function Retry({ rule, fire, text, whyNot, at }: Props) {
   const t = useT();
   const { can } = useSystem();
   const act = useAct();
@@ -47,7 +45,7 @@ export function Retry({ rule, fire, text, whyNot, at, onDone = showFire }: Props
   const run = async () => {
     const res = await act(["ruleFires"], () => retry({}));
     if (!res) return;
-    onDone(res.value);
+    showFire(res.value);
     toast(t("rules.retried", doneOf(res.value)));
   };
   return (

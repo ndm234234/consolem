@@ -1,13 +1,21 @@
-import type { RuleStep } from "../../../core/api/gen/contract.schemas";
+import type { RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import type { ControlStep } from "../model";
 import { NumberInput } from "../parts";
+import { CallFields } from "../work/CallFields";
+import { useTasks } from "../work/tasks";
 import { CheckFields } from "./CheckFields";
 import type { StepContext } from "./context";
 import { EscalateFields } from "./EscalateFields";
 import { RoleSelect } from "./RoleSelect";
 import { TemplateField } from "./TemplateField";
 import { TriggerFields } from "./TriggerFields";
+
+/** Параметры задания. Вместо задания — сценарий задачи: его полей консоль не знает и не трогает. */
+function TaskFields({ step, onChange }: { step: RuleRunWork; onChange: (step: RuleStep) => void }) {
+  const task = useTasks()?.get(step.kind);
+  return task ? <CallFields key={step.kind} step={step} task={task} onChange={onChange} /> : null;
+}
 
 type Props = StepContext & { step: ControlStep; onChange: (step: RuleStep) => void };
 
@@ -74,6 +82,8 @@ export function ControlFields({ step, onChange, ...ctx }: Props) {
       return <EscalateFields step={step} onChange={onChange} />;
     case "check":
       return <CheckFields step={step} onChange={onChange} {...ctx} />;
+    case "runWork":
+      return <TaskFields step={step} onChange={onChange} />;
     case "abort":
       return null;
   }

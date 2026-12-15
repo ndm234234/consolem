@@ -34,7 +34,7 @@ export function SchedulePage({ schedule }: { schedule: Schedule | null }) {
   const t = useT();
   const text = useScheduleText();
   const { can } = useSystem();
-  const { groups, rules, schedules } = useLists();
+  const { groups, all: rules, schedules } = useLists();
   const { open } = usePage();
   const write = useSaveSchedule();
   const now = wallDate(useNow(30_000));

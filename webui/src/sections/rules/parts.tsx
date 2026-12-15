@@ -39,44 +39,6 @@ export function PageHead({ title, under, actions, sub, children }: HeadProps) {
   );
 }
 
-interface TabsProps<T extends string> {
-  tabs: readonly { id: T; label: ReactNode }[];
-  value: T;
-  onChange: (tab: T) => void;
-}
-/** Вкладки карточки; стрелки переходят на соседнюю. */
-export function PageTabs<T extends string>({ tabs, value, onChange }: TabsProps<T>) {
-  return (
-    <div
-      className="tabs"
-      role="tablist"
-      onKeyDown={(e) => {
-        const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-        if (!by || !(e.target instanceof HTMLElement)) return;
-        e.preventDefault();
-        const all = [...e.currentTarget.children];
-        const next = all.at((all.findIndex((x) => x === e.target) + by) % all.length);
-        if (!(next instanceof HTMLElement)) return;
-        next.focus();
-        next.click();
-      }}
-    >
-      {tabs.map(({ id, label }) => (
-        <button
-          key={id}
-          type="button"
-          role="tab"
-          aria-selected={id === value}
-          className={id === value ? "tab on" : "tab"}
-          onClick={() => onChange(id)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 interface CardProps {
   title: string;
   /** Ошибка сервера об этой части */

@@ -11,21 +11,19 @@ import type {
 } from "../../core/api/gen/contract.schemas";
 import { scheduleDelete } from "../../core/deletion/deletion";
 import { dropEdits } from "../../core/draft/drafts";
-import { packageKinds } from "../../core/kinds/packages";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitsQuery } from "../../core/units/lists";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { nav } from "../../core/nav/nav";
-import { flowOf, readNamedRules, rulesQuery, undoNote } from "../../core/rules";
+import { rulesQuery, undoNote } from "../../core/rules";
 import { toast } from "../../ui/toasts";
 import { useTill } from "./idle";
-import { kindsWith } from "./catalog";
-import { isScenario, modeOf, modeSet, type RuleMode } from "./model";
+import { taskKinds } from "./catalog";
+import { modeOf, modeSet, type RuleMode } from "./model";
 import { useAct } from "./queries";
 import { pagePlace, parsePage } from "../../core/nav/rulesPage";
 import { clearMarks } from "./view";
-import { PROFILE } from "./work/objects";
 
 const update = createAction<RulesUpdateRequest, RulesUpdateResult>((body) => updateRules(body));
 const remove = createAction<ObjectsDeleteRequest, ObjectsDeleteResult>((body) => deleteObjects(body));
@@ -81,8 +79,7 @@ export function useRuleActions() {
     const done = (await write(ids.map((id) => ({ id, set: { mute: to } }))))?.done ?? [];
     const [first] = done;
     if (!first) return;
-    const name = readNamedRules(client, system).find((r) => r.id === first.id)?.name ?? first.name;
-    const what = { n: done.length, name };
+    const what = { n: done.length, name: first.name };
     toast(to ? t("rules.muted", { ...what, till: till(to.until) }) : t("rules.unmuted", what), {
       label: t("common.undo"),
       run: () => void back(before.filter((b) => done.some((r) => r.id === b.id))),
@@ -98,29 +95,17 @@ export function useRuleActions() {
     if (await commitDelete([id])) toast(t("rules.undone"));
   };
 
-  /**
-   * Что удалить: правила, объекты сценариев и заданий, пакеты. Сценарий — и то, и другое. Объект — раньше: правило, на
-   * которое он ссылается, сервер не отдаст. Ход общий с другим сценарием — правило остаётся ему.
-   */
+  /** Что удалить: правила и задания, с версиями */
   const doomed = async (ids: readonly string[]) => {
     const rules = known().filter((r) => ids.includes(r.id));
-    const own = [
-      ...(kindsWith(system.kinds, Object.values(PROFILE)) ?? []),
-      ...packageKinds(system).map((k) => k.kind),
-    ];
-    const needed = rules.length < ids.length || rules.some(isScenario);
+    const own = taskKinds(system.kinds);
     const units =
-      needed && own.length && system.can("listUnits") ? await client.query(unitsQuery({ kind: own.join(",") })) : [];
-    const named = units.filter((u) => ids.includes(u.uid));
-    // Объект назвали сами — второй сценарий с тем же ходом не трогать
-    const byFlow = ids.flatMap((id) =>
-      named.some((u) => flowOf(u) === id) ? [] : (units.find((u) => flowOf(u) === id) ?? []),
-    );
-    const gone = [...new Set([...named, ...byFlow])];
-    const left = rules.filter((r) => !units.some((u) => flowOf(u) === r.id && !gone.includes(u)));
+      rules.length < ids.length && own.length && system.can("listUnits")
+        ? (await client.query(unitsQuery({ kind: own.join(",") }))).filter((u) => ids.includes(u.uid))
+        : [];
     return [
-      ...gone.map(({ uid, version }) => ({ id: uid, version })),
-      ...left.map(({ id, version }) => ({ id, version })),
+      ...units.map(({ uid, version }) => ({ id: uid, version })),
+      ...rules.map(({ id, version }) => ({ id, version })),
     ];
   };
   const commitDelete = async (ids: readonly string[], label?: string): Promise<boolean> => {
@@ -128,7 +113,7 @@ export function useRuleActions() {
     const res = await act(["rules", "schedules", "modes", "units", "ref"], async () => {
       const items = await doomed(ids);
       const all: ObjectsDeleteResult = { done: [], failed: [] };
-      // За раз сервер берёт не больше предела; объекты сценариев стоят раньше правил
+      // За раз сервер берёт не больше предела
       for (let i = 0; i < items.length; i += selectMax) {
         const part = await remove({ items: items.slice(i, i + selectMax) });
         all.done.push(...part.done);

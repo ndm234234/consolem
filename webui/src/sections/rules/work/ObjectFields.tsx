@@ -5,7 +5,6 @@ import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
 import { isWritable } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
-import type { NewWorkKind } from "../../../core/nav/rulesPage";
 import { useObjectFoot } from "../../../core/objectFoot";
 import { BaseName } from "../../../form/BaseName";
 import { NameField } from "../../../form/NameField";
@@ -14,7 +13,7 @@ import { SchemaFields } from "../../../form/SchemaFields";
 import { ButtonChevron } from "../../../ui/Chevron";
 import { Menu } from "../../../ui/Menu";
 import type { Section } from "../../../ui/Sections";
-import { useObjectMenu } from "./create";
+import { useTaskMenu } from "./create";
 
 /** Править нельзя: система этого не умеет, объект удаляется или сервер закрыл само поле (Unit.writable). */
 export function useObjectLocked(unit: Unit, field?: string): boolean {
@@ -68,11 +67,11 @@ export function useObjectSections(unit: Unit, schema: FieldSchema, own: readonly
   return { main, groups };
 }
 
-/** «Ещё» карточки объекта: копия и удаление. */
-export function ObjectMore({ what, unit }: { what: NewWorkKind; unit: Unit }) {
+/** «Ещё» карточки задания: копия и удаление. */
+export function TaskMore({ unit }: { unit: Unit }) {
   const t = useT();
   const pending = useIsPending(unit.uid);
-  const items = useObjectMenu()(what, unit);
+  const items = useTaskMenu()(unit);
   if (!items.length) return null;
   return (
     <Menu

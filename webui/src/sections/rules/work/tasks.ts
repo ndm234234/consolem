@@ -4,10 +4,10 @@ import type { RuleRunWork, Unit } from "../../../core/api/gen/contract.schemas";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { unitsQuery } from "../../../core/units/lists";
 import { asFields, entries, typeOf, type Entry, type FieldSchema } from "../../../form/schema";
-import { kindsWith } from "../catalog";
-import { OUTCOMES, type Outcome } from "./flow";
+import { taskKinds } from "../catalog";
+import { OUTCOMES, type Outcome } from "../model";
 
-/** Задание: объект с профилем core.step/1, который запускает сценарий */
+/** Задание: объект с профилем core.step/1, которое запускает правило */
 export interface Task {
   uid: string;
   name: string;
@@ -44,18 +44,19 @@ export function taskOf({ uid, name, properties: p }: Pick<Unit, "uid" | "name" |
 /** Задания системы; null — ещё не прочитаны или не нужны. */
 export function useTasks(needed = true): Tasks | null {
   const { kinds } = useSystem();
-  const own = kindsWith(kinds, ["core.step/1"]) ?? [];
+  const own = taskKinds(kinds);
   const { data } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: needed && own.length > 0 });
   return useMemo(() => (data ? new Map(data.map((u) => [u.uid, taskOf(u)])) : null), [data]);
 }
 
+type Values = Pick<RuleRunWork, "params" | "paramsFrom">;
 const blank = (v: unknown) => v === undefined || v === null || v === "";
 /** Обязательные поля, которые не заполнены. from — поля, значения которых система возьмёт при запуске (paramsFrom) */
-export const lackOf = (task: Task, params: RuleRunWork["params"] = {}, from: RuleRunWork["paramsFrom"] = {}): Entry[] =>
+export const lackOf = (task: Task, { params = {}, paramsFrom: from = {} }: Values): Entry[] =>
   task.all.filter(([name]) => task.required.includes(name) && blank(params[name]) && !(name in from));
 /** Значения полей, которых у задания больше нет: система их не примет */
-export const staleOf = (task: Task, params: RuleRunWork["params"] = {}): string[] =>
-  Object.keys(params).filter((name) => !task.all.some(([x]) => x === name));
+export const staleOf = (task: Task, { params, paramsFrom }: Values): string[] =>
+  Object.keys({ ...params, ...paramsFrom }).filter((name) => !task.all.some(([x]) => x === name));
 /** Первое значение не по схеме поля */
 export const wrongOf = (task: Task, params: RuleRunWork["params"] = {}): Entry | undefined =>
   task.all.find(([name, schema]) => !blank(params[name]) && !fits(schema, params[name]));

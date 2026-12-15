@@ -1,6 +1,5 @@
 import type { RuleFireStepsItemState } from "../../../core/api/gen/contract.schemas";
 import type { IconName } from "../../../ui/Icon";
-import type { BranchKey } from "../model";
 
 /** Значок итога шага запуска */
 export const STATE_ICON: Readonly<Record<RuleFireStepsItemState, IconName>> = {
@@ -21,7 +20,7 @@ export interface Exit {
   label: string;
   look?: "skip" | "fail";
   text?: string;
-  list?: readonly Item[] | undefined;
+  list?: readonly Item[];
 }
 interface Common {
   /** Номер пункта, как в списке: «3Б.2» */
@@ -48,7 +47,7 @@ export interface Box extends Common {
   head: string;
   set?: readonly Node[];
   list?: readonly Item[];
-  foot?: readonly { label: string; text: string; list?: readonly Item[] | undefined }[];
+  foot?: readonly { label: string; text: string }[];
 }
 /** «Прервать выполнение»: дальше правило не идёт. */
 export interface Jump {
@@ -59,24 +58,12 @@ export interface Jump {
 }
 export type Item = Node | Box | Jump;
 
-export type Letter = Exclude<BranchKey, "steps">;
-const LETTERS: ReadonlySet<string> = new Set<Letter>([
-  "yes",
-  "no",
-  "ok",
-  "rejected",
-  "stagnation",
-  "failed",
-  "onExhausted",
-]);
-const hasLetter = (key: string): key is Letter => LETTERS.has(key);
-/** Номер шага по его пути у сервера: «2.no.1» → «3Б.2», «1.steps.0.rejected.0» → «2.1б.1» */
-export function stepNumber(path: string, letter: (b: Letter) => string): string {
+/** Номер шага по его пути у сервера: «2.no.1» → «3Б.2». У веток сценария задачи букв нет — нет и номера. */
+export function stepNumber(path: string, letter: (b: "yes" | "no") => string): string {
   let out = "";
   for (const part of path.split(".")) {
     if (/^\d+$/.test(part)) out += String(Number(part) + 1);
-    else if (part === "steps") out += ".";
-    else if (hasLetter(part)) out += `${letter(part)}.`;
+    else if (part === "yes" || part === "no") out += `${letter(part)}.`;
     else return "";
   }
   return out;

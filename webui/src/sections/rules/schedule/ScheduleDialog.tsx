@@ -34,7 +34,7 @@ export function ScheduleDialog(props: Props) {
   const { schedule, from, onClose, onSaved } = props;
   const t = useT();
   const { can } = useSystem();
-  const { rules, modes } = useLists();
+  const { all: rules, modes } = useLists();
   const { open } = usePage();
   const write = useSaveSchedule();
   const now = wallDate(useNow(30_000));

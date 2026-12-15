@@ -127,17 +127,9 @@ function BoxView({ box: x }: { box: Box }) {
       {x.list && <Scheme items={x.list} />}
       {x.foot?.map((f, i) => (
         <div className="rch-foot" key={i}>
-          {f.list?.length ? (
-            <ul className="rch-exits">
-              <ExitView exit={f} />
-            </ul>
-          ) : (
-            <>
-              <span className="rch-badge">{f.label}</span>
-              <Icon name="chevron-right" />
-              <span className="rch-go">{f.text}</span>
-            </>
-          )}
+          <span className="rch-badge">{f.label}</span>
+          <Icon name="chevron-right" />
+          <span className="rch-go">{f.text}</span>
         </div>
       ))}
     </div>

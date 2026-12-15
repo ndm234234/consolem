@@ -5,7 +5,7 @@ import { useDeletions } from "../../../core/deletion/deletion";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
-import { isScenario, modeOf, type RuleMode } from "../model";
+import { modeOf, type RuleMode } from "../model";
 import { useLists } from "../queries";
 import { useIssues } from "../ruleIssue";
 import { useRuleActions } from "../useRuleActions";
@@ -33,8 +33,6 @@ export function StateDialog({ ids, mode, onClose }: Props) {
   const skip = (r: Rule) => {
     if (r.id === draft?.id) return t("rules.skip.draft");
     if (pending.some((p) => p.ids.includes(r.id))) return t("rules.skip.pending");
-    // Его запуски просто ждали бы: в меню самого сценария этого состояния тоже нет
-    if (mode === "watch" && isScenario(r)) return t("rules.skip.scenario");
     if (modeOf(r) === mode) return t(`rules.skip.${mode}`);
     return mode !== "off" && issuesOf(r).length ? t("rules.skip.broken") : null;
   };

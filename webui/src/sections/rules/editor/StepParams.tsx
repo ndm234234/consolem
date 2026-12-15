@@ -51,7 +51,7 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
   const word = useWord();
   const { kinds } = useSystem();
   const reference = useReference();
-  const { rules } = useLists();
+  const { all: rules } = useLists();
   const key = stepKey(step);
   const { id } = field;
   const value = values[id];

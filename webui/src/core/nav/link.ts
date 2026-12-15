@@ -48,9 +48,6 @@ export function parseLink(hash: string): Place | null {
   }
   const task = p.get("task");
   if (task) return { app: "rules", option: `task|${task}` };
-  // Сценарий — по своему объекту: есть ли у него ход, решает раздел
-  const scenario = p.get("scenario");
-  if (scenario) return { app: "rules", option: `scenario|${scenario}` };
   const node = p.get("node");
   if (!node) return null;
   const view = p.get("view");

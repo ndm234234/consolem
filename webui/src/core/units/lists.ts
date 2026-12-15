@@ -23,13 +23,6 @@ export async function unitsByIds(ids: readonly string[], idsMax: number): Promis
 }
 export const unitsQuery = (params: ListUnitsParams) =>
   queryOptions({ queryKey: ["units", "all", params], staleTime: 0, queryFn: () => allUnits(params) });
-/** Работы этих видов: со ссылкой на объект (ref) или под родителем. Новые приходят сами: liveUpdates */
-export const runsQuery = (kinds: readonly string[], of: { ref: string } | { parentId: string }) =>
-  queryOptions({
-    queryKey: ["units", "runs", kinds, of],
-    staleTime: 0,
-    queryFn: () => allUnits({ kind: kinds.join(","), ...of }),
-  });
 
 /** Отбор видов, под который ничего не подходит: пустой сервер понял бы как «все виды» */
 export const NO_KINDS = "—";

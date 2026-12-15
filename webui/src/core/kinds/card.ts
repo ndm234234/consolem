@@ -55,7 +55,7 @@ export interface ProfileCard {
   /** Значения свойств в плане, которые по схеме не прочитать */
   planValues?: Readonly<Record<string, ComponentType<PlanValueProps>>>;
   /** Своя страница объекта в «Автоматизации»: оттуда ссылка подвала ведёт на неё, а не в «Оборудование» */
-  rulesPage?: "scenario" | "task";
+  rulesPage?: "task";
   /** Названия свойств в плане: главнее подписи схемы */
   planNames?: Readonly<Record<string, MessageKey>>;
   /** Без группы перед названием свойства в плане: «Включено», а не «Основные: Включено» */

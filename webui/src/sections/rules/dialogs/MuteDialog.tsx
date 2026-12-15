@@ -2,7 +2,6 @@ import { useId, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
-import { isScenario } from "../model";
 import { useLists } from "../queries";
 import { inputMs, todayIso } from "../../../core/zone";
 import { useNow } from "../../../core/now";
@@ -14,38 +13,31 @@ import { Option } from "./Options";
 const WHEN = ["hour", "day", "until"] as const;
 type When = (typeof WHEN)[number];
 
-function endOf(when: When, until: string): Date {
-  // До минуты, как в старой консоли: «до 14:07», а не «до 14:07:31.473»
-  if (when === "hour") return new Date(Math.floor((Date.now() + 3_600_000) / 60_000) * 60_000);
-  if (when === "until") return new Date(inputMs(until));
-  return new Date(inputMs(`${todayIso()}T23:59`));
-}
-
 /** Приглушить правила на время. */
 export function MuteDialog({ ids, onClose }: { ids: readonly string[]; onClose: () => void }) {
   const t = useT();
   const id = useId();
   const now = useNow(30_000);
   const { rules } = useLists();
-  const list = rules.filter((r) => ids.includes(r.id));
-  // Работу сценария приглушение не останавливает: в его меню этого пункта тоже нет
-  const go = list.filter((r) => !isScenario(r));
-  const goIds = go.map((r) => r.id);
-  const skipped = list.filter(isScenario);
   const { mute } = useRuleActions();
   const [when, setWhen] = useState<When>("hour");
   const [until, setUntil] = useState("");
   const [reason, setReason] = useState("");
+  const end = (): Date => {
+    // До минуты, как в старой консоли: «до 14:07», а не «до 14:07:31.473»
+    if (when === "hour") return new Date(Math.floor((Date.now() + 3_600_000) / 60_000) * 60_000);
+    if (when === "until") return new Date(inputMs(until));
+    return new Date(inputMs(`${todayIso()}T23:59`));
+  };
   const past = when === "until" && until !== "" && inputMs(until) <= now;
-  const timed = when !== "until" || (until !== "" && !past);
-  const ready = timed && go.length > 0;
+  const ready = when !== "until" || (until !== "" && !past);
   const apply = () => {
     if (!ready) return;
     onClose();
     clearMarks();
     void mute(
-      goIds,
-      endOf(when, until)
+      ids,
+      end()
         .toISOString()
         .replace(/\.\d{3}Z$/, "Z"),
       reason.trim(),
@@ -53,7 +45,7 @@ export function MuteDialog({ ids, onClose }: { ids: readonly string[]; onClose: 
   };
   return (
     <Dialog
-      title={t("rules.muteTitle", { n: go.length })}
+      title={t("rules.muteTitle", { n: ids.length })}
       onClose={onClose}
       foot={
         <>
@@ -65,13 +57,12 @@ export function MuteDialog({ ids, onClose }: { ids: readonly string[]; onClose: 
       }
     >
       <p>{t("rules.muteText")}</p>
-      <ul className="bk-del">{nameItems(go, t)}</ul>
-      {skipped.length > 0 && (
-        <>
-          <p>{t("rules.mute.skipped")}</p>
-          <ul className="bk-del">{nameItems(skipped, t)}</ul>
-        </>
-      )}
+      <ul className="bk-del">
+        {nameItems(
+          rules.filter((r) => ids.includes(r.id)),
+          t,
+        )}
+      </ul>
       <div className="rl-opts" role="radiogroup" aria-label={t("rules.muteDo")}>
         {WHEN.map((w) => (
           <Option
@@ -109,7 +100,7 @@ export function MuteDialog({ ids, onClose }: { ids: readonly string[]; onClose: 
           />
         </div>
       </div>
-      {!timed && (
+      {!ready && (
         <p className="sub" role="status">
           {t("rules.mute.past")}
         </p>

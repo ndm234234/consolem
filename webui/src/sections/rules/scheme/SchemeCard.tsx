@@ -1,7 +1,7 @@
 import type { Rule, RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { systemKey } from "../catalog";
-import { allSteps, contentOf, isScenario, isSystemStep } from "../model";
+import { allSteps, contentOf, isSystemStep } from "../model";
 import { useLists } from "../queries";
 import { useProblems } from "../ruleIssue";
 import { useTimeCondition } from "../useTimeCondition";
@@ -18,19 +18,9 @@ interface Props {
   errors: readonly string[];
 }
 /** Схема вместо карточек «Если», «При условии» и «То». Только показывает: правят список. */
-export function SchemeCard(props: Props) {
+export function SchemeCard({ content, rule, words, errors }: Props) {
   const t = useT();
-  return (
-    <section className="card" aria-label={t("rules.flow")}>
-      <div className="cb">
-        <SchemeBody {...props} />
-      </div>
-    </section>
-  );
-}
-export function SchemeBody({ content, rule, words, errors }: Props) {
-  const t = useT();
-  const { rules, modes } = useLists();
+  const { all: rules, modes } = useLists();
   const check = useProblems(words, [content]);
   const time = useTimeCondition(words);
   const id = rule?.id;
@@ -46,17 +36,18 @@ export function SchemeBody({ content, rule, words, errors }: Props) {
     modes: id === undefined ? [] : modes.filter((m) => !m.off?.all && m.off?.ruleIds.includes(id)),
   });
   return (
-    <>
-      {errors.map((text) => (
-        <div className="nt err" role="alert" key={text}>
-          {text}
+    <section className="card" aria-label={t("rules.flow")}>
+      <div className="cb">
+        {errors.map((text) => (
+          <div className="nt err" role="alert" key={text}>
+            {text}
+          </div>
+        ))}
+        <div className="rch">
+          <Scheme items={items} />
         </div>
-      ))}
-      <div className="rch">
-        <Scheme items={items} />
+        <p className="sub rch-note">{t("rules.flow.note")}</p>
       </div>
-      {isScenario(content) && <p className="sub rch-note">{t("rules.work.hint")}</p>}
-      <p className="sub rch-note">{t(isScenario(content) ? "rules.work.note" : "rules.flow.note")}</p>
-    </>
+    </section>
   );
 }

@@ -1,9 +1,9 @@
-import type { RuleContent } from "../../core/api/gen/contract.schemas";
+import type { RuleContent, RuleRunWork } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useWord } from "../../core/i18n/useWord";
 import { eventOf, healthOf, systemKey } from "./catalog";
-import { allSteps, isControl, isEmptyTarget, isUnitStep, type SystemStep, type UnitStep } from "./model";
+import { allSteps, isControl, isEmptyTarget, isTask, isUnitStep, type SystemStep, type UnitStep } from "./model";
 import type { RuleWords } from "./words";
 
 const LONG = 45;
@@ -19,7 +19,7 @@ export function useAutoName(words: RuleWords) {
     return healthOf(o) ? t("rules.evg.health") : text(o.group);
   };
   return (c: RuleContent): string => {
-    const acts = allSteps(c.steps).filter((s): s is UnitStep | SystemStep => !isControl(s));
+    const acts = allSteps(c.steps).filter((s): s is UnitStep | SystemStep | RuleRunWork => !isControl(s) || isTask(s));
     const trigger = c.start === "event" ? c.triggers[0] : undefined;
     const [act] = acts;
     const unit = act && isUnitStep(act) && !isEmptyTarget(act.target) ? act : undefined;
@@ -45,8 +45,8 @@ export function useAutoName(words: RuleWords) {
       : event
         ? `${eventOn}: ${what}`
         : t(`rules.start.${c.start}`);
-    const key = act && (isUnitStep(act) ? act.action : systemKey(act));
-    const did = act && key ? word(`rules.auto.${key}`, words.actionHead(act)) : "";
+    const key = act && (isTask(act) ? "runWork" : isUnitStep(act) ? act.action : systemKey(act));
+    const did = act && key ? (isTask(act) ? words.step(act) : word(`rules.auto.${key}`, words.actionHead(act))) : "";
     const tail = key === "output" ? actOn || did : actOn && actOn !== eventOn ? `${did} ${actOn}` : did;
     const more = (many ? 0 : Math.max(0, c.triggers.length - 1)) + Math.max(0, acts.length - 1);
     const end = more ? ` +${more}` : "";

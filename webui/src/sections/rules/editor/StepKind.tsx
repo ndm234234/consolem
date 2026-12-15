@@ -14,11 +14,13 @@ import {
   newUnitStep,
   systemKey,
 } from "../catalog";
-import { DEPTH_MAX, hasBranches, isControl, isUnitStep } from "../model";
+import { DEPTH_MAX, hasBranches, isControl, isTask, isUnitStep } from "../model";
 import { useReference, useRoles } from "../queries";
 import { STEP_GROUPS, STEPS } from "../stepTable";
 import type { RuleWords } from "../words";
 import { GroupedSelect } from "./GroupedSelect";
+import { runsTasks } from "../work/runs";
+import { runTask, useTasks } from "../work/tasks";
 
 export interface StepOption {
   id: string;
@@ -54,7 +56,7 @@ const FIND_WORDS: Readonly<Record<string, readonly FindWord[]>> = {
   replicate: ["copying", "copy"],
   output: ["output"],
 };
-/** Шаги, которые бывают только в сценарии: в правило их не поставить, список сценария добавляет их сам (work/) */
+/** Шаги сценария задачи: в правило их не поставить. «Выполнить задание» — пункты самих заданий, ниже */
 const SCENARIO: readonly string[] = ["runWork", "loop", "continue", "break"];
 const KNOWN = Object.keys(STEPS);
 const keyOf = (o: StepOption) => o.id.slice(2);
@@ -73,7 +75,9 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
   const { kinds } = useSystem();
   const reference = useReference();
   const roles = useRoles();
-  const { triggers } = content;
+  const { triggers, start } = content;
+  // Система не объявила задания или не запускает их из такого правила — пунктов нет
+  const tasks = useTasks(runsTasks(reference, start));
   return useMemo(() => {
     const alias = (action: string) => (FIND_WORDS[action] ?? []).map((w) => t(`rules.findAct.${w}`)).join("|");
     const event = firstEvent(eventOptions(kinds));
@@ -121,8 +125,15 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
             ask,
           ),
       }));
-    return [...[...units, ...system].sort((a, b) => place(a) - place(b)), ...controls];
-  }, [kinds, reference, roles, triggers, depth, t, text, word]);
+    const runs = [...(runsTasks(reference, start) ? (tasks?.values() ?? []) : [])].map((task): StepOption => ({
+      id: `w:${task.uid}`,
+      label: t("rules.ctl.runWorkText", { name: task.name }),
+      group: t("rules.work.tasks"),
+      make: () => runTask(task),
+      alias: task.code,
+    }));
+    return [...[...units, ...system].sort((a, b) => place(a) - place(b)), ...runs, ...controls];
+  }, [kinds, reference, roles, triggers, start, tasks, depth, t, text, word]);
 }
 
 export const optionId = (s: RuleStep) =>
@@ -134,14 +145,18 @@ export const optionId = (s: RuleStep) =>
       ? `u:${s.action}`
       : `s:${systemKey(s)}`;
 
-/** Другой пункт на том же месте: устройства прежнего остаются, если подходят новому */
+/** Другой пункт на том же месте: устройства прежнего остаются, если подходят новому, у задания — срок */
 export const keepTarget = (
   made: RuleStep,
   step: RuleStep,
   words: RuleWords,
   kinds: readonly string[] = [],
 ): RuleStep =>
-  isUnitStep(made) && isUnitStep(step) && words.suits(step.target, kinds) ? { ...made, target: step.target } : made;
+  isUnitStep(made) && isUnitStep(step) && words.suits(step.target, kinds)
+    ? { ...made, target: step.target }
+    : isTask(made) && isTask(step) && step.timeoutSec !== undefined
+      ? { ...made, timeoutSec: step.timeoutSec }
+      : made;
 
 interface Props {
   label: string;

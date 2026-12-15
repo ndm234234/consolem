@@ -28,7 +28,7 @@ function DraftKeeper() {
   const t = useT();
   const held = useNav((s) => s.heldDraft);
   const id = useView((s) => s.draft?.id);
-  const isNew = useView((s) => parsePage(s.draft?.option).type === "newWork");
+  const isNew = useView((s) => parsePage(s.draft?.option).type === "newTask");
   const { name, changes } = useView((s) => s.unapplied);
   const { data: rules } = useQuery({ ...rulesQuery, enabled: !!id });
   // Правило удалили: применять правку некуда
