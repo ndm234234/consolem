@@ -375,7 +375,6 @@ interface OutcomesProps {
 /** Строка на исход: что делать. */
 function Outcomes({ item, num, depth, inLoop, onChange }: OutcomesProps) {
   const { parts } = useWork();
-  const { part } = useNouns();
   const declared: readonly Outcome[] = parts.find((p) => p.id === item.part)?.outcomes ?? OUTCOMES;
   // Исход, которого у задания больше нет, виден, пока его ветку не убрали
   const shown = OUTCOMES.filter((o) => declared.includes(o) || item.on?.[o]);
@@ -400,12 +399,6 @@ function Outcomes({ item, num, depth, inLoop, onChange }: OutcomesProps) {
           onChange={(list) => set(o, list)}
         />
       ))}
-      {depth === 0 && !inLoop && declared.length > 1 && (
-        <p className="sub">
-          Чтобы при неудаче попробовать ещё раз, добавить в ход «Повторять {part.many.toLowerCase()} и действия» и
-          поставить {part.many.toLowerCase()} внутрь
-        </p>
-      )}
     </div>
   );
 }

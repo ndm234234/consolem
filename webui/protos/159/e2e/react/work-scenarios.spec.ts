@@ -32,6 +32,22 @@ test("повтор: пустой не применить, в повторе по
   await expect(bar(page)).toHaveCount(0);
 });
 
+test("подсказки: о повторе — пока повтора нет, о поле запуска — у параметров задания", async ({ page, openApp }) => {
+  await openApp("#auto=overview");
+  await page.getByRole("button", { name: "Сценарий и другое" }).click();
+  await page.getByRole("menuitem", { name: "Сценарий", exact: true }).click();
+  const loop = page.getByText("Чтобы при неудаче попробовать ещё раз");
+  await expect(loop).toBeVisible();
+  await pick(add(page), "Повторять задания и действия");
+  await expect(loop).toHaveCount(0);
+  await pick(add(page).first(), "Автор кода");
+  await page.getByRole("button", { name: "Параметры", exact: true }).click();
+  await expect(page.getByText("Чтобы задавать значение при каждом запуске")).toBeVisible();
+  await page.getByRole("button", { name: "Поле", exact: true }).click();
+  await page.getByRole("textbox", { name: "Поле 1: имя" }).fill("Описание");
+  await expect(page.getByText("имя поля в скобках: {Описание}")).toBeVisible();
+});
+
 test("исходы — у задания, а не у действия", async ({ page, openApp }) => {
   await openApp("#auto=scenario|agt.codegen");
   const merge = page.getByRole("group", { name: "Пункт 2", exact: true });

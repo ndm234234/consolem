@@ -17,6 +17,8 @@ interface Props {
 /** С чем запустить: кнопка в строке, поля под ней. Строка без параметров остаётся короткой. */
 export function CallFields({ inputs, call, timeoutMin, onChange }: Props) {
   const id = useId();
+  // Только в сценарии: у правила подстановки — из события
+  const fields = use(Hints);
   const [open, setOpen] = useState<boolean | null>(null);
   if (!inputs.length && timeoutMin === undefined) return null;
   const n = Object.values(call.params ?? {}).filter(Boolean).length + (call.timeoutMin === undefined ? 0 : 1);
@@ -70,6 +72,13 @@ export function CallFields({ inputs, call, timeoutMin, onChange }: Props) {
               </div>
             )}
           </div>
+          {fields && inputs.some((f) => f.type === "строка") && (
+            <p className="sub">
+              {fields.length
+                ? `Значение из запуска подставляет имя поля в скобках: ${fields.join(", ")}`
+                : "Чтобы задавать значение при каждом запуске, добавить поле в блоке «Что задают при запуске» и вписать здесь его имя в фигурных скобках"}
+            </p>
+          )}
         </div>
       )}
     </>

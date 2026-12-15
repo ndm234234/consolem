@@ -297,6 +297,12 @@ function Flow({ s, look, onChange }: PartProps & { look: "list" | "scheme" }) {
       ) : (
         <FlowScheme items={s.items} />
       )}
+      {look === "list" && !s.items.some((x) => x.c === "loop") && (
+        <p className="sub">
+          Чтобы при неудаче попробовать ещё раз, сначала добавить «Повторять {part.many.toLowerCase()} и действия», а{" "}
+          {part.many.toLowerCase()} — внутрь повтора.
+        </p>
+      )}
       <p className="sub">
         Сценарий выполняет {part.many.toLowerCase()} и действия по порядку. Следующий пункт начинается, когда закончился
         предыдущий. Если исход не настроен, после успеха сценарий продолжается, а после другого исхода заканчивается со
