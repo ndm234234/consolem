@@ -115,6 +115,7 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
         <div className="dw-left">
           {checking ? (
             <CheckPanel
+              unit={unit}
               check={check}
               settings={settings}
               edits={pending.own}

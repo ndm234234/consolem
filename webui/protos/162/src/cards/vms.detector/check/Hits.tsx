@@ -5,10 +5,12 @@ import type { Shape } from "../../../form/detectors/useFrame";
 import { useTime } from "../../../form/frame/time";
 import { Icon } from "../../../ui/Icon";
 import { Labelled } from "../../../ui/Labelled";
+import { ENOUGH } from "./forecast";
 import { HitFrame } from "./HitFrame";
+import type { Group } from "./pair";
 import type { Review, Verdict } from "./useCheck";
 
-const FILTERS = ["all", "todo", "no", "rejected"] as const;
+const FILTERS = ["all", "todo", "no", "gone", "added", "kept", "rejected"] as const;
 type Filter = (typeof FILTERS)[number];
 const VERDICTS = [
   { id: "yes", icon: "check", key: "1" },
@@ -18,12 +20,15 @@ const VERDICTS = [
 
 interface Props {
   review: Review;
-  shapes: readonly Shape[];
+  /** Зоны проверки, которая нашла сработку */
+  shapesOf: (hit: ArchivePassHit) => readonly Shape[];
+  /** Сравнение двух проверок: что станет со сработкой */
+  groupOf?: (id: string) => Group | undefined;
   /** Прогноз: в столбце справа, под вопросом */
   children: ReactNode;
 }
 /** Сработки выборки: по одной крупно или плиткой. */
-export function Hits({ review, shapes, children }: Props) {
+export function Hits({ review, shapesOf, groupOf, children }: Props) {
   const t = useT();
   const [grid, setGrid] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
@@ -34,14 +39,24 @@ export function Hits({ review, shapes, children }: Props) {
     if (document.activeElement === document.body) root.current?.focus({ preventScroll: true });
   }, []);
   const { marks, hits, rejected } = review;
+  const inGroup = (g: Group) => hits.filter((h) => groupOf?.(h.id) === g);
+  const ofGroup = { gone: inGroup("gone"), added: inGroup("added"), kept: inGroup("kept") };
   const lists: Record<Filter, readonly ArchivePassHit[]> = {
     all: hits,
     todo: hits.filter((h) => !marks.has(h.id)),
     no: hits.filter((h) => marks.get(h.id)?.verdict === "no"),
+    ...ofGroup,
     rejected,
   };
+  const shown = FILTERS.filter((f) => f === "all" || f === "todo" || f === "no" || lists[f].length > 0);
   const list = lists[filter];
-  const free = (from: readonly ArchivePassHit[]) => from.find((h) => !marks.has(h.id));
+  // Сравнению нужны отметки в каждой группе: сначала те, без которых прогноза нет
+  const free = (from: readonly ArchivePassHit[], now: Review["marks"] = marks) => {
+    const judged = (g: Group | undefined) =>
+      hits.filter((h) => groupOf?.(h.id) === g && ["yes", "no"].includes(now.get(h.id)?.verdict ?? "")).length;
+    const left = from.filter((h) => !now.has(h.id));
+    return (groupOf && left.find((h) => judged(groupOf(h.id)) < ENOUGH)) ?? left[0];
+  };
   const current = list.find((h) => h.id === at) ?? free(list) ?? list[0];
   const index = current ? list.indexOf(current) : -1;
   const step = (by: number) => {
@@ -52,7 +67,7 @@ export function Hits({ review, shapes, children }: Props) {
     const i = list.indexOf(hit);
     const again = marks.get(hit.id)?.verdict === verdict;
     // Следующая без отметки: сначала дальше по времени, потом с начала
-    const next = free([...list.slice(i + 1), ...list.slice(0, i)]);
+    const next = free([...list.slice(i + 1), ...list.slice(0, i)], new Map(marks).set(hit.id, { verdict }));
     if ((await review.mark(hit.id, verdict)) && !again && next) setAt(next.id);
   };
   const onKey = (e: KeyboardEvent) => {
@@ -77,7 +92,7 @@ export function Hits({ review, shapes, children }: Props) {
           <Labelled label={t("check.show")} className="ck-show">
             {(id) => (
               <select id={id} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
-                {FILTERS.filter((f) => f !== "rejected" || rejected.length).map((f) => (
+                {shown.map((f) => (
                   <option key={f} value={f}>
                     {t(`check.f.${f}`)} · {lists[f].length}
                   </option>
@@ -100,7 +115,8 @@ export function Hits({ review, shapes, children }: Props) {
                 key={h.id}
                 hit={h}
                 review={review}
-                shapes={shapes}
+                shapes={shapesOf(h)}
+                group={groupOf?.(h.id)}
                 onMark={(v) => void review.mark(h.id, v)}
                 onOpen={() => {
                   setAt(h.id);
@@ -115,13 +131,15 @@ export function Hits({ review, shapes, children }: Props) {
             n={index + 1}
             all={list.length}
             link={review.frames?.get(current.id)}
-            shapes={shapes}
+            shapes={shapesOf(current)}
             onStep={step}
           />
         )}
       </div>
       <div className="ck-rail">
-        {!grid && current && <Ask hit={current} review={review} onMark={(v) => void mark(current, v)} />}
+        {!grid && current && (
+          <Ask hit={current} review={review} group={groupOf?.(current.id)} onMark={(v) => void mark(current, v)} />
+        )}
         {children}
       </div>
       {!grid && current && <Strip hit={current} list={list} review={review} onPick={setAt} />}
@@ -179,10 +197,11 @@ interface TileProps {
   hit: ArchivePassHit;
   review: Review;
   shapes: readonly Shape[];
+  group: Group | undefined;
   onMark: (v: Verdict) => void;
   onOpen: () => void;
 }
-function Tile({ hit, review, shapes, onMark, onOpen }: TileProps) {
+function Tile({ hit, review, shapes, group, onMark, onOpen }: TileProps) {
   const t = useT();
   const time = useTime();
   const own = review.marks.get(hit.id)?.verdict ?? "";
@@ -202,6 +221,7 @@ function Tile({ hit, review, shapes, onMark, onOpen }: TileProps) {
         <b>{time.short(Date.parse(hit.at))}</b>
         {score !== undefined && <span>{Math.round(score * 100)} %</span>}
       </span>
+      {group && <span className={`ck-group ${group}`}>{t(`cmp.g.${group}`)}</span>}
       <Marks hit={hit} review={review} onMark={onMark} />
     </li>
   );
@@ -245,11 +265,22 @@ function Stage({ hit, n, all, link, shapes, onStep }: StageProps) {
 }
 
 /** Вопрос, ответы и то, что сервер знает о сработке. */
-function Ask({ hit, review, onMark }: { hit: ArchivePassHit; review: Review; onMark: (v: Verdict) => void }) {
+interface AskProps {
+  hit: ArchivePassHit;
+  review: Review;
+  group: Group | undefined;
+  onMark: (v: Verdict) => void;
+}
+function Ask({ hit, review, group, onMark }: AskProps) {
   const t = useT();
   const words = useHitWords();
   return (
     <section className="ck-ask" aria-label={t("check.q")}>
+      {group && (
+        <p className={`ck-group ${group}`}>
+          <b>{t(`cmp.g.${group}`)}.</b> {t(`cmp.why.${group}`)}
+        </p>
+      )}
       <b>{t("check.q")}</b>
       <Marks hit={hit} review={review} keys onMark={onMark} />
       <p className="sub">{words(hit).join(" · ")}</p>

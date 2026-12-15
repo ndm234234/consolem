@@ -77,7 +77,7 @@ export function ReviewPart({ pass, check, settings, edits, onAgain }: Props) {
           {t("check.loading")}
         </p>
       ) : (
-        <Hits review={review} shapes={shapes}>
+        <Hits review={review} shapesOf={() => shapes}>
           <Forecast pass={pass} review={review} marked={marked}>
             <p>
               {t("check.sum", { n: found, done, all })}{" "}

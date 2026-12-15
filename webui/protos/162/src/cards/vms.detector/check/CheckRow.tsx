@@ -5,7 +5,9 @@ import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { useSpan } from "./CheckPanel";
 import { isRough, outcome, round, type Forecast } from "./forecast";
+import { useDiffText } from "./ComparePart";
 import { useMarks, type Check } from "./useCheck";
+import { usePair } from "./usePair";
 import type { Pending } from "./usePending";
 import "./check.css";
 
@@ -20,7 +22,10 @@ export function CheckRow({ check, pending, onOpen }: Props) {
   const time = useTime();
   const span = useSpan();
   const { pass, refusal, outdated } = check;
-  const marks = useMarks(pass);
+  const { pair } = check;
+  const marks = useMarks(pair ? null : pass);
+  const compared = usePair(pair);
+  const diff = useDiffText();
   if (!check.offered) return null;
 
   const row = (first: ReactNode, second: ReactNode, act?: ReactNode) => (
@@ -43,11 +48,12 @@ export function CheckRow({ check, pending, onOpen }: Props) {
   const why = refusal && t(`check.no.${refusal}`);
   // Запись включить можно, поэтому кнопка стоит неактивной; встроенному детектору включать нечего — кнопки нет
   if (refusal === "builtin") return row(why, null);
-  if (check.failed || marks.failed)
+  const broken = check.failed ? check : marks.failed ? marks : compared.failed ? compared : null;
+  if (broken)
     return row(
       t("check.err"),
       null,
-      <Button small onClick={check.failed ? check.retry : marks.retry}>
+      <Button small onClick={broken.retry}>
         {t("check.retry")}
       </Button>,
     );
@@ -65,13 +71,44 @@ export function CheckRow({ check, pending, onOpen }: Props) {
     </Button>
   );
   const hits = pass.counts.hits ?? 0;
-  if (pass.state === "running") {
+  if (pass.state === "running" || check.rival?.state === "running") {
     const asked = (Date.parse(pass.to) - Date.parse(pass.from)) / 1000;
     return row(
       <progress aria-label={t("check.running")} max={asked} value={pass.coveredSec} />,
       `${t("check.progress", { done: span(pass.coveredSec), all: span(asked) })} · ${t("check.found", { n: hits })}`,
       open,
     );
+  }
+  if (pair) {
+    if (compared.loading) return row(t("check.loading"), null);
+    const { forecast: f, need, tallies } = compared;
+    const daily = (c: { was: number; now: number }) => t("cmp.daily", { was: round(c.was), now: round(c.now) });
+    const numbers = f && { no: daily(f.no), yes: daily(f.yes) };
+    if (outdated)
+      return row(
+        <span className="ck-row-old">
+          <button type="button" className="ck-link" onClick={() => onOpen("last")}>
+            {t(numbers ? "check.row.last" : "check.row.lastNo")}
+          </button>
+          <span>{numbers ? t("check.row.old", numbers) : t("check.row.oldNo")}</span>
+        </span>,
+        why ?? (draft || t("check.row.changed")),
+        <Button small disabled={check.blocked} onClick={() => onOpen("new")}>
+          <Icon name="archive" />
+          {t("check.again")}
+        </Button>,
+      );
+    return f && numbers
+      ? row(
+          <b>{t("check.row.result", numbers)}</b>,
+          `${t("cmp.row.diff", { no: diff(f.no.diff), yes: diff(f.yes.diff) })} ${t(pending.subs ? "check.row.subs" : "check.row.missed")}`,
+          open,
+        )
+      : row(
+          t("cmp.row.found", { gone: tallies.gone.found, added: tallies.added.found }),
+          t("check.k.wait", { n: need }),
+          open,
+        );
   }
   const { no } = marks.counts;
   const { forecast: f, need } = outcome(marks.counts, marks.hits.length, { hits, coveredSec: pass.coveredSec });

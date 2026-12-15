@@ -583,3 +583,64 @@
 .ck-link:hover {
   text-decoration: underline;
 }
+
+/* Сравнение двух проверок */
+.ck-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+}
+.ck-diff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.ck-more summary {
+  color: var(--x-link);
+  cursor: pointer;
+}
+.ck-more[open] {
+  flex: 1 1 100%;
+}
+.ck-both .sub {
+  margin-block-start: 4px;
+}
+.ck-run-1 {
+  width: 100%;
+}
+.ck-group {
+  padding-inline-start: 8px;
+  border-inline-start: 4px solid var(--mu);
+  font-size: 12px;
+  line-height: 16px;
+}
+.ck-group.gone {
+  border-color: var(--one-warning-icon);
+}
+.ck-group.added {
+  border-color: var(--one-accent);
+}
+.ck-ask > .ck-group {
+  min-height: 32px;
+}
+.ck-fc-v.pair {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 22px;
+  line-height: 32px;
+}
+.ck-was {
+  color: var(--mu);
+  font-weight: 400;
+}
+.ck-fc-l.two {
+  margin-block-start: 12px;
+}
+.ck-dl {
+  display: contents;
+}
+.ck-show > label {
+  flex: none;
+}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ArchivePass } from "../../../core/api/gen/contract.schemas";
+import type { ArchivePass, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { inputMs, localInput } from "../../../core/zone";
 import type { Settings } from "../../../form/detectors/family";
@@ -8,13 +8,14 @@ import { useNames } from "../../../form/RefField";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { Labelled } from "../../../ui/Labelled";
+import { ComparePart, PairLine, usePassName } from "./ComparePart";
 import { ReviewPart } from "./ReviewPart";
 import { LIMIT, SAMPLE, type Check } from "./useCheck";
 import "./check.css";
 
 const HOUR = 3_600_000;
 const PERIODS = { day: 24, days3: 72, week: 168 } as const;
-type Period = keyof typeof PERIODS | "own";
+type Period = keyof typeof PERIODS | "same" | "own";
 
 /** Длительность словами: «3 ч 10 мин». */
 export function useSpan() {
@@ -27,6 +28,7 @@ export function useSpan() {
 }
 
 interface Props {
+  unit: Unit;
   check: Check;
   settings: Settings;
   /** Неприменённых изменений в окне */
@@ -37,11 +39,14 @@ interface Props {
   onBack: () => void;
 }
 /** Проверка детектора на архиве: занимает всё окно, к настройкам возвращает кнопка. */
-export function CheckPanel({ check, settings, edits, hasSubs, startNew, onBack }: Props) {
+export function CheckPanel({ unit, check, settings, edits, hasSubs, startNew, onBack }: Props) {
   const t = useT();
-  const time = useTime();
+  const name = usePassName(check);
   const [fresh, setFresh] = useState(startNew);
-  const { pass, passes } = check;
+  const { pass, passes, pair } = check;
+  const running = [pass, check.rival]
+    .filter((p) => p?.state === "running")
+    .filter((p) => p !== null && p !== undefined);
   const starting = fresh || !pass;
   return (
     <div className="ck">
@@ -57,7 +62,7 @@ export function CheckPanel({ check, settings, edits, hasSubs, startNew, onBack }
               <select aria-label={t("check.runs")} value={pass.id} onChange={(e) => check.choose(e.target.value)}>
                 {passes.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {time.short(Date.parse(p.createdAt))}
+                    {name(p)}
                   </option>
                 ))}
               </select>
@@ -74,6 +79,7 @@ export function CheckPanel({ check, settings, edits, hasSubs, startNew, onBack }
           </span>
         )}
       </div>
+      {!starting && !running.length && <PairLine unit={unit} check={check} />}
       {check.failed ? (
         <p className="sub" role="alert">
           {t("check.err")}{" "}
@@ -93,8 +99,8 @@ export function CheckPanel({ check, settings, edits, hasSubs, startNew, onBack }
           onDone={() => setFresh(false)}
           {...(pass && { onCancel: () => setFresh(false) })}
         />
-      ) : pass.state === "running" ? (
-        <Running pass={pass} check={check} />
+      ) : running.length ? (
+        <Running passes={running} check={check} />
       ) : pass.state === "failed" ? (
         <div className="nt err" role="alert">
           <p className="ck-nt">{pass.why ? t("check.failed", { why: pass.why }) : t("check.failedNoWhy")}</p>
@@ -102,6 +108,15 @@ export function CheckPanel({ check, settings, edits, hasSubs, startNew, onBack }
             {t("check.again")}
           </Button>
         </div>
+      ) : pair ? (
+        <ComparePart
+          key={`${pair.before.id}/${pair.after.id}`}
+          pair={pair}
+          check={check}
+          settings={settings}
+          edits={edits}
+          onAgain={() => setFresh(true)}
+        />
       ) : (
         <ReviewPart
           key={pass.id}
@@ -126,16 +141,28 @@ interface StartProps {
 function Start({ check, edits, hasSubs, onDone, onCancel }: StartProps) {
   const t = useT();
   const names = useNames(check.archives);
-  const [period, setPeriod] = useState<Period>("day");
-  const [archive, setArchive] = useState(check.archives[0] ?? "");
+  const time = useTime();
+  // Та же запись честнее для сравнения; давняя проверка уже не о нынешнем дне
+  const last = check.passes.find((p) => p.state !== "failed" && check.archives.includes(p.archiveId ?? ""));
+  const [recent] = useState(() => last !== undefined && Date.now() - Date.parse(last.to) < 24 * HOUR);
+  const [period, setPeriod] = useState<Period>(recent ? "same" : "day");
+  const [archive, setArchive] = useState((recent && last?.archiveId) || check.archives[0] || "");
+  const [both, setBoth] = useState(true);
   const [from, setFrom] = useState(() => localInput(Date.now() - 24 * HOUR));
   const [to, setTo] = useState(() => localInput(Date.now()));
   const own = period === "own";
+  const same = period === "same" && last !== undefined;
   const bad = own && !(from && to && inputMs(from) < inputMs(to));
-  const run = async () => {
+  const range = (): [number, number] => {
     const now = Math.floor(Date.now() / 60_000) * 60_000;
-    const [a, b] = period === "own" ? [inputMs(from), inputMs(to)] : [now - PERIODS[period] * HOUR, now];
-    if (await check.start(archive, a, b)) onDone();
+    if (period === "own") return [inputMs(from), inputMs(to)];
+    if (period === "same" && last) return [Date.parse(last.from), Date.parse(last.to)];
+    return [now - (period === "same" ? 24 : PERIODS[period]) * HOUR, now];
+  };
+  const ready = check.comparable && !bad ? check.ready(archive, ...range()) : null;
+  const run = async () => {
+    const [a, b] = range();
+    if (await check.start(archive, a, b, check.comparable && both)) onDone();
   };
   return (
     <div className="ck-start">
@@ -146,6 +173,7 @@ function Start({ check, edits, hasSubs, onDone, onCancel }: StartProps) {
         <Labelled label={t("check.period")}>
           {(id) => (
             <select id={id} value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
+              {last && <option value="same">{t("check.period.same")}</option>}
               {(["day", "days3", "week", "own"] as const).map((p) => (
                 <option key={p} value={p}>
                   {t(`check.period.${p}`)}
@@ -169,13 +197,13 @@ function Start({ check, edits, hasSubs, onDone, onCancel }: StartProps) {
         )}
       </div>
       {/* Место занято заранее: поля своего периода не сдвигают кнопку */}
-      <div className={own ? "ck-form" : "ck-form off"} aria-hidden={!own}>
+      <div className={own || same ? "ck-form" : "ck-form off"} aria-hidden={!own && !same}>
         <Labelled label={t("check.from")}>
           {(id) => (
             <input
               id={id}
               type="datetime-local"
-              value={from}
+              value={same ? localInput(Date.parse(last.from)) : from}
               disabled={!own}
               onChange={(e) => setFrom(e.target.value)}
             />
@@ -183,10 +211,27 @@ function Start({ check, edits, hasSubs, onDone, onCancel }: StartProps) {
         </Labelled>
         <Labelled label={t("check.to")}>
           {(id) => (
-            <input id={id} type="datetime-local" value={to} disabled={!own} onChange={(e) => setTo(e.target.value)} />
+            <input
+              id={id}
+              type="datetime-local"
+              value={same ? localInput(Date.parse(last.to)) : to}
+              disabled={!own}
+              onChange={(e) => setTo(e.target.value)}
+            />
           )}
         </Labelled>
       </div>
+      {check.comparable &&
+        (ready ? (
+          <p>{t("cmp.ready", { time: time.short(Date.parse(ready.createdAt)) })}</p>
+        ) : (
+          <div className="ck-both">
+            <label className="chk">
+              <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} /> {t("cmp.both")}
+            </label>
+            <p className="sub">{t(both ? "cmp.bothHint" : last ? "cmp.lastHint" : "cmp.aloneHint")}</p>
+          </div>
+        ))}
       <div className="ck-acts">
         <Button
           primary
@@ -206,21 +251,28 @@ function Start({ check, edits, hasSubs, onDone, onCancel }: StartProps) {
 
 const askedOf = (p: ArchivePass) => (Date.parse(p.to) - Date.parse(p.from)) / 1000;
 
-function Running({ pass, check }: { pass: ArchivePass; check: Check }) {
+function Running({ passes, check }: { passes: readonly ArchivePass[]; check: Check }) {
   const t = useT();
   const span = useSpan();
-  const asked = askedOf(pass);
+  const name = usePassName(check);
+  // Нынешние настройки стартуют первыми
+  const list = passes.toReversed();
   return (
     <div className="ck-run">
-      <b>{t("check.running")}</b>
-      <progress aria-label={t("check.running")} max={asked} value={pass.coveredSec} />
-      <p className="sub" role="status">
-        {t("check.progress", { done: span(pass.coveredSec), all: span(asked) })} ·{" "}
-        {t("check.found", { n: pass.counts.hits ?? 0 })}
-      </p>
+      <b>{t(list.length > 1 ? "cmp.running" : "check.running")}</b>
+      {list.map((pass) => (
+        <div key={pass.id} className="ck-run-1">
+          {list.length > 1 && <span>{name(pass)}</span>}
+          <progress aria-label={name(pass)} max={askedOf(pass)} value={pass.coveredSec} />
+          <p className="sub" role="status">
+            {t("check.progress", { done: span(pass.coveredSec), all: span(askedOf(pass)) })} ·{" "}
+            {t("check.found", { n: pass.counts.hits ?? 0 })}
+          </p>
+        </div>
+      ))}
       {check.canStop && (
         <div className="ck-acts">
-          <Button small busy={check.busy} title={t("check.stopHint")} onClick={() => check.stop(pass)}>
+          <Button small busy={check.busy} title={t("check.stopHint")} onClick={() => list.forEach(check.stop)}>
             {t("check.stop")}
           </Button>
         </div>
