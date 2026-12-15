@@ -61,7 +61,7 @@
     assert.eq(got.items[0].fields.lines, ["a"], "строки титра");
   }, { needs: ["listJournal", "patchUnit", "kind:eventsrc"] });
 
-  test("Шкала: спаны с spanId и записью, окно, пустое окно, не камера, недоступное названо", async () => {
+  test("Шкала: спаны с spanId и записью, окно, пустое окно, не камера", async () => {
     const env = await makeEnv();
     const all = await env.ok("GET", `/units/${cam.id}/timeline`);
     assert.ok(all.items.length > 10, "записи есть");
@@ -76,9 +76,13 @@
     assert.status(await env.call("GET", `/units/${cam.id}/timeline?from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z`), 422, "VALIDATION_FAILED");
     const det = FX.devices.find((d) => d.type === "det");
     kindNo(await env.call("GET", `/units/${det.id}/timeline`), "детектор без vms.timeline/1");
+    assert.eq(all.unavailable, [], "всё ответило");
+  }, { needs: ["getUnitTimeline", "implements:vms.timeline/1"] });
+
+  // Отдельно от спанов и окон: недоступный том подкладывает стенд, и не каждая система умеет это показать (запрос ngp 2026-12-15-080023Z, п. 3)
+  test("Шкала: недоступный том назван в unavailable", async () => {
     const gone = await (await makeEnv({ fixturePatch: { stand: { timelineUnavailable: [{ what: "volume", id: "t7", reason: "нет держателя" }] } } })).ok("GET", `/units/${cam.id}/timeline?limit=1`);
     assert.eq(gone.unavailable[0].what, "volume", "недоступное");
-    assert.eq(all.unavailable, [], "всё ответило");
   }, { needs: ["getUnitTimeline", "implements:vms.timeline/1"] });
 
   test("Кусок: по spanId и по моменту; 60 с; неотсечённый над моментом; нет записи — 404", async () => {

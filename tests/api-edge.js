@@ -25,6 +25,21 @@
   const get = (env, uid) => env.ok("GET", U(uid));
   const rep = (u) => u.properties.replication;
   const st = (u) => u.status.observed.replicationStatus;
+  /* История пропусков (gaps) с контракта 0.82.0 необязательна: нет поля — система её не ведёт, и проверки gaps не идут, а state, отметки
+     забора, журнал и поток проверяются как всегда. Что проверки gaps пропущены, говорит строка PASS (запрос ngp 2026-12-15-080023Z, п. 1) */
+  const hist = (u) => "gaps" in st(u);
+  const results = (u, want, msg) => hist(u) && assert.eq(st(u).gaps.map((g) => g.result), want, msg);
+  const newest = (u, want, msg) => hist(u) && assert.eq((st(u).gaps[0] || {}).result, want, msg);
+  const histNote = (u) => (hist(u) ? undefined : "система не ведёт историю пропусков: проверки gaps пропущены");
+  // Период пропуска в очереди: из ответа, а без истории — из набора, со сдвигом времён на «сейчас − capturedAt»
+  const queuedGap = (env, u) => {
+    if (hist(u)) return st(u).gaps.find((g) => g.result === "queued");
+    const raw = (FX.units || []).find((x) => x.uid === u.uid), facts = raw && raw.status && raw.status.observed && raw.status.observed.replicationStatus;
+    const g = ((facts && facts.gaps) || []).find((x) => x.result === "queued");
+    if (!g) ApiTest.skip("система не ведёт историю пропусков, и в наборе нет пропуска в очереди: период забора неизвестен");
+    const moved = (t) => iso(Date.parse(t) + env.now - Date.parse(FX.capturedAt));
+    return { from: moved(g.from), to: moved(g.to) };
+  };
   const setRep = (env, u, replication) => env.call("PATCH", U(u.uid), { properties: { replication } }, v(u));
   const okRep = async (env, u, replication) => {
     const res = await setRep(env, u, replication);
@@ -42,17 +57,20 @@
     const env = await makeEnv();
     const all = await get(env, S.all);
     assert.eq(rep(all), { mode: "all", archiveId: A1, speedLimitMbps: 20, excludedCameras: [] }, "настройка");
-    assert.eq([st(all).state, st(all).lagSec, st(all).gaps, st(all).bytesToday > 0, !!st(all).lastTransferAt, "cameras" in st(all)], ["ok", 240, [], true, true, false], "в норме: отставание из replicaLagSec камеры");
+    assert.eq([st(all).state, st(all).lagSec, st(all).bytesToday > 0, !!st(all).lastTransferAt, "cameras" in st(all)], ["ok", 240, true, true, false], "в норме: отставание из replicaLagSec камеры");
+    results(all, [], "в норме: пропусков нет");
     assert.eq([all.status.observed.mediaOk, all.status.observed.profileG], [true, true], "носитель и Profile G");
     assert.eq(all.writable, ["replication"], "правится настройка");
     const off = await get(env, S.off);
     assert.eq([rep(off).mode, rep(off).archiveId, rep(off).speedLimitMbps, st(off).state], ["off", A1, 0, "planned"], "выключена: ждёт правила, пропуск в очереди");
-    assert.eq(st(off).gaps.map((g) => g.result), ["queued", "done"], "пропуски: новые первыми");
+    results(off, ["queued", "done"], "пропуски: новые первыми");
     assert.eq([st(off).timeLeftSec, st(off).nextTransferAt], [null, null], "правила нет — времени запуска нет");
     const wait = await get(env, S.wait);
-    assert.eq([rep(wait).mode, st(wait).state, st(wait).gaps.map((g) => g.result)], ["all", "waiting", ["queued"]], "камера без связи: ждёт связи");
+    assert.eq([rep(wait).mode, st(wait).state], ["all", "waiting"], "камера без связи: ждёт связи");
+    results(wait, ["queued"], "камера без связи: пропуск в очереди");
     const lost = await get(env, S.lost);
-    assert.eq([st(lost).state, st(lost).gaps.map((g) => g.result)], ["ok", ["lost"]], "устройство записало поверх: lost");
+    assert.eq(st(lost).state, "ok", "устройство записало поверх: забирать нечего");
+    results(lost, ["lost"], "устройство записало поверх: lost");
     const card = await get(env, S.card);
     assert.eq([rep(card).mode, st(card).state, card.status.observed.mediaOk], ["off", "off", false], "репликации нет, носитель с ошибкой");
     const nvr = await get(env, S.nvr);
@@ -60,14 +78,16 @@
     const cams = st(nvr).cameras, by = (cid) => cams.find((c) => c.cameraId === cid);
     assert.eq(cams.length, 10, "состояние на каждую камеру регистратора");
     assert.eq([by(NVR.corr1).state, by(NVR.lift).state, by(NVR.cam10).state, by(NVR.cam9).state, by(NVR.cam9).excluded, by(NVR.cam5).excluded], ["ok", "running", "waiting", "off", true, false], "состояния камер");
-    assert.eq(by(NVR.corr1).gaps.map((g) => g.result), ["done", "lost"], "пропуски камеры");
+    assert.eq([off, wait, lost, nvr].map(hist).concat("gaps" in by(NVR.corr1)), Array(5).fill(hist(all)), "история пропусков: есть у всех хранилищ и камер регистратора или ни у кого");
+    if (hist(nvr)) assert.eq(by(NVR.corr1).gaps.map((g) => g.result), ["done", "lost"], "пропуски камеры");
     assert.eq(st(nvr).state, "waiting", "общее состояние — худшее из камер");
-    assert.ok(st(nvr).gaps.length === 4 && st(nvr).gaps.every((g) => g.cameraId), "общий список пропусков регистратора — с cameraId");
+    if (hist(nvr)) assert.ok(st(nvr).gaps.length === 4 && st(nvr).gaps.every((g) => g.cameraId), "общий список пропусков регистратора — с cameraId");
     assert.ok(st(nvr).timeLeftSec > 0, "осталось забрать");
     const listed = (await env.list(`/units?kind=storage&serverId=${rep(nvr) && FX.servers[0].id}`)).length;
     assert.ok(listed >= 0, "перечень хранилищ сервера читается");
     const row = (await env.list("/units?kind=storage")).find((u) => u.uid === S.all);
     assert.eq(row.status.observed.replicationStatus.state, "ok", "состояние есть и в перечне GET /units?kind=storage");
+    return histNote(all);
   }, { needs: [...needs, "kind:storage"] });
 
   test("Репликация: mode all ставит камере recordMode replica, off возвращает always; правка камеры меняет mode", async () => {
@@ -154,11 +174,13 @@
     const t0 = env.now;
     await gap(env, { deviceId: S.all, from: iso(t0 - 3600e3), to: iso(t0 - 3300e3) });
     let s = await get(env, S.all);
-    assert.eq([st(s).state, st(s).gaps[0].result, st(s).timeLeftSec], ["running", "queued", 5 * 4], "5 минут по 4 секунды часов сервера");
+    assert.eq([st(s).state, st(s).timeLeftSec], ["running", 5 * 4], "5 минут по 4 секунды часов сервера");
+    newest(s, "queued", "новый пропуск в очереди");
     const bytes0 = st(s).bytesToday;
     await env.advance(st(s).timeLeftSec + 1);
     s = await get(env, S.all);
-    assert.eq([st(s).state, st(s).gaps[0].result, st(s).timeLeftSec], ["ok", "done", null], "забрано");
+    assert.eq([st(s).state, st(s).timeLeftSec], ["ok", null], "забрано");
+    newest(s, "done", "пропуск закрыт");
     assert.ok(Date.parse(st(s).lastTransferAt) >= t0, "последний забор — после пропуска");
     // Сутки считаются по часам сервера (UTC): если забор пересёк полночь, счётчик начался заново — значение всё равно другое
     assert.ok(st(s).bytesToday !== bytes0, "байты за сутки изменились");
@@ -166,10 +188,11 @@
     stop();
     const kinds = seen.filter((m) => m.type === "replication.changed");
     assert.ok(kinds.length >= 2 && kinds.every((m) => m.entityId === S.all && typeof m.payload.state === "string"), "replication.changed с хранилищем и состоянием");
-    assert.ok(kinds.some((m) => m.payload.gap && m.payload.gap.result === "queued"), "новый пропуск в событии");
+    if (hist(s)) assert.ok(kinds.some((m) => m.payload.gap && m.payload.gap.result === "queued"), "новый пропуск в событии");
     assert.ok(kinds.some((m) => m.payload.state === "running") && kinds.some((m) => m.payload.state === "ok"), "running и ok");
     const j = await journalOf(env, S.all);
     assert.ok(j.some((e) => e.kind === "replication.done" && e.source === "storage" && e.cameraId === CAM.all), "в журнале — конец забора, камера названа");
+    return histNote(s);
   }, { needs: [...needs, "clock", "kind:storage"] });
 
   test("Состояние: у выключенной репликации пропуск ждёт (planned); нет связи — waiting; связь вернулась — забирает", async () => {
@@ -185,8 +208,11 @@
     const s = await get(env, S.wait);
     assert.eq(st(s).state, "running", "связь вернулась — сервер забирает");
     await env.advance(st(s).timeLeftSec + 1);
-    assert.eq([st(await get(env, S.wait)).state, st(await get(env, S.wait)).gaps[0].result], ["ok", "done"], "забрано");
+    const done = await get(env, S.wait);
+    assert.eq(st(done).state, "ok", "забрано");
+    newest(done, "done", "пропуск закрыт");
     assert.ok(t0 > 0, "часы стенда");
+    return histNote(done);
   }, { needs: [...needs, "clock", "kind:storage"] });
 
   test("Потеря: пропуск, который сервер не забрал за срок хранения устройства, — lost; segment.lost камеры с from и to; replication.changed", async () => {
@@ -200,21 +226,21 @@
     await gap(env, { deviceId: S.off, from, to });
     await env.advance(1);
     const s = await get(env, S.off);
-    const lost = st(s).gaps.find((g) => g.from === from);
-    assert.eq(lost, undefined, "пропуск старше недели в ответе не виден");
+    if (hist(s)) assert.eq(st(s).gaps.find((g) => g.from === from), undefined, "пропуск старше недели в ответе не виден");
     const recent = iso(t0 - 2 * 86400e3);
     await gap(env, { deviceId: S.off, from: recent, to: iso(t0 - 2 * 86400e3 + 600e3) });
     await env.advance(1);
-    const after = st(await get(env, S.off)).gaps.find((g) => g.from === recent);
-    assert.eq(after.result, "lost", "устройство записало поверх");
+    const after = await get(env, S.off);
+    if (hist(after)) assert.eq(st(after).gaps.find((g) => g.from === recent).result, "lost", "устройство записало поверх");
     await ApiTest.settle();
     stop();
     const ev = (await journalOf(env, CAM.off)).find((e) => e.kind === "segment.lost" && e.fields && e.fields.from === recent);
     assert.ok(ev && ev.fields.to === iso(t0 - 2 * 86400e3 + 600e3), "segment.lost камеры: from и to");
-    assert.ok(seen.some((m) => m.type === "replication.changed" && m.payload.gap && m.payload.gap.result === "lost"), "в потоке — пропуск lost");
+    if (hist(after)) assert.ok(seen.some((m) => m.type === "replication.changed" && m.payload.gap && m.payload.gap.result === "lost"), "в потоке — пропуск lost");
     field(await env.call("POST", "/test/events", { type: "edge.gap", deviceId: S.off, from: "x", to: "y" }), "VALIDATION_FAILED", "from", "период не дата");
     field(await env.call("POST", "/test/events", { type: "edge.gap", deviceId: S.nvr, from, to }), "VALIDATION_FAILED", "cameraId", "у регистратора нужна камера");
     assert.status(await env.call("POST", "/test/events", { type: "edge.gap", deviceId: CAM.off, from, to }), 422, "NOT_SUPPORTED", "камера не хранилище");
+    return histNote(after);
   }, { needs: [...needs, "clock", "kind:storage"] });
 
   test("Правило с командой replicate: offline забирает пропуски, last и event — период; нет связи, носитель, нет архива — replication.failed (журнал и правила)", async () => {
@@ -230,14 +256,16 @@
       return res.body;
     };
     const rule = await mk(blank({ triggers: [motion], steps: [step({ period: "offline" })] }));
-    assert.eq(st(await get(env, S.off)).gaps[0].result, "queued", "пропуск в очереди");
+    newest(await get(env, S.off), "queued", "пропуск в очереди");
     await unitEvent(CAM.off, "motion");
     let s = await get(env, S.off);
     assert.eq(st(s).state, "running", "правило заказало забор пропуска");
     await env.advance(st(s).timeLeftSec + 1);
-    assert.eq([st(await get(env, S.off)).state, st(await get(env, S.off)).gaps[0].result], ["ok", "done"], "забрано");
+    s = await get(env, S.off);
+    assert.eq(st(s).state, "ok", "забрано");
+    newest(s, "done", "пропуск закрыт");
     // last: период без пропуска — забор идёт, байты растут
-    const before = st(await get(env, S.off)).bytesToday;
+    const before = st(s).bytesToday;
     await env.ok("PUT", `/rules/${rule.id}`, rbody(rule, { steps: [step({ period: "last", minutes: 30 })] }), v(rule));
     await unitEvent(CAM.off, "motion");
     s = await get(env, S.off);
@@ -272,6 +300,7 @@
     await unitEvent(cam2, "motion");
     assert.eq((await journalOf(env, bare.uid)).filter((e) => e.kind === "replication.failed").map((e) => e.fields.reason), ["archive"], "нет хранилища назначения");
     assert.ok(r2.id, "правило создано");
+    return histNote(s);
   }, { needs: [...needs, "clock", "kind:storage", "createRule"] });
 
   test("Команда replicate: параметры period (offline, whole, last, event), minutes, beforeSec, afterSec, archive проверяются по описанию вида", async () => {
@@ -310,7 +339,7 @@
 
   test("Ручной забор периода: POST /units/{uid}/archive-fetch забирает со встроенного хранилища камеры пропуски периода; другой период их не трогает", async () => {
     const env = await makeEnv();
-    const s = await get(env, S.off), queued = st(s).gaps.find((g) => g.result === "queued");
+    const s = await get(env, S.off), queued = queuedGap(env, s);
     assert.eq(st(s).state, "planned", "пропуск ждёт заказа");
     const other = await env.call("POST", `/units/${CAM.off}/archive-fetch`, { archiveId: A1, from: iso(Date.parse(queued.from) - 7200e3), to: iso(Date.parse(queued.from) - 3600e3) });
     assert.status(other, 200, null, "другой период");
@@ -321,7 +350,10 @@
     const mid = await get(env, S.off);
     assert.eq([st(mid).state, st(mid).timeLeftSec], ["running", 28 * 4], "сервер забирает 28 минут по 4 секунды");
     await env.advance(st(mid).timeLeftSec + 1);
-    assert.eq(st(await get(env, S.off)).gaps.map((g) => g.result), ["done", "done"], "пропуск закрыт");
+    const done = await get(env, S.off);
+    assert.eq(st(done).state, "ok", "забрано");
+    results(done, ["done", "done"], "пропуск закрыт");
+    return histNote(done);
   }, { needs: [...needs, "clock", "kind:camera", "fetchUnitArchive"] });
 
 
@@ -390,12 +422,13 @@
     assert.status(res, 200, null, "replication: null");
     assert.eq([rep(res.body).mode, rep(res.body).excludedCameras], ["off", [NVR.cam9]], "mode off, исключения остались");
     // Квота «закрепить» (7 на человека) заказу пропусков не мешает
-    const q = st(await get(env, S.off)).gaps.find((g) => g.result === "queued");
+    const store = await get(env, S.off), q = queuedGap(env, store);
     for (let i = 0; i < 8; i++) await env.call("POST", `/units/${CAM.off}/archive-fetch`, { archiveId: A1, from: iso(env.now - (i + 2) * 86400e3), to: iso(env.now - (i + 1) * 86400e3) });
     const only = await env.call("POST", `/units/${CAM.off}/archive-fetch`, { archiveId: A1, from: q.from, to: q.to, edgeOnly: true });
     assert.status(only, 200, null, "edgeOnly");
     assert.eq([only.body.accepted, only.body.refused, only.body.edgeOrdered], [0, [], 1], "квота исчерпана, пропуск всё равно заказан");
     assert.eq(st(await get(env, S.off)).state, "running", "и забор идёт сразу");
+    return histNote(store);
   }, { needs: [...needs, "fetchUnitArchive", "kind:ipsrv"] });
 
   test("Забор начинается сразу: пропуск, заказ, правка — остаток правдив после /test/clock; носитель и Profile G: waiting и отказ", async () => {
@@ -406,7 +439,9 @@
     await env.advance(t - 1);
     assert.eq(st(await get(env, S.all)).state, "running", "ещё идёт");
     await env.advance(2);
-    assert.eq([st(await get(env, S.all)).state, st(await get(env, S.all)).gaps[0].result], ["ok", "done"], "закончил в срок");
+    const done = await get(env, S.all);
+    assert.eq(st(done).state, "ok", "закончил в срок");
+    newest(done, "done", "пропуск закрыт");
     // Носитель с ошибкой: ждёт, один отказ media; Profile G — отказ profile
     await env.ok("POST", "/test/events", { type: "edge.check", deviceId: S.all, mediaOk: false });
     await gap(env, { deviceId: S.all, from: iso(env.now - 1800e3), to: iso(env.now - 1200e3) });
@@ -421,6 +456,7 @@
     await env.ok("POST", "/test/events", { type: "edge.check", deviceId: S.all, profileG: true });
     await env.advance(1);
     assert.eq(st(await get(env, S.all)).state, "running", "причина ушла — забор пошёл");
+    return histNote(done);
   }, { needs: [...needs, "clock", "kind:storage"] });
 
   test("Связь и события: связь камеры — связь её хранилища; правка режима камеры сообщает хранилищу; «за сутки» обнуляется", async () => {
