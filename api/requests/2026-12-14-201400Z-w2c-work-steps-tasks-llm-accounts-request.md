@@ -4,7 +4,7 @@
 
 Кому: владелец контракта, mockup
 
-**Статус: в работе** — [раздел владельца контракта](2026-12-14-201400Z-w2c-work-steps-tasks-llm-accounts-response.md)
+**Статус: отвечен** — [ответ владельца контракта и mockup, 2026-12-15](2026-12-14-201400Z-w2c-work-steps-tasks-llm-accounts-response.md)
 
 ## Зачем
 
