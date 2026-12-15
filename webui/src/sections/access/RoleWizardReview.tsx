@@ -86,7 +86,7 @@ export function RoleWizardReview({ role, base, who }: { role: AccessRole; base: 
   const people = useWho(who, name);
   const level = (code: string | null) => words.level(CAMERAS, code).toLowerCase();
   const folders = Object.entries(role.folderAccess).map(
-    ([id, levels]) => `«${words.place(id)}» — ${level(levels[CAMERAS] ?? null)}`,
+    ([id, levels]) => `«${words.placeOf(id)}» — ${level(levels[CAMERAS] ?? null)}`,
   );
   const steps: ReactNode[] = [
     t("access.review.role", { card: cardText({ ...role, name, comment: role.comment.trim() }, state, words) }),

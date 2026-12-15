@@ -426,3 +426,31 @@ test("«Проверка»: исправленное зачёркнуто, по�
   await apply(page);
   await expect(row).toHaveCount(0);
 });
+
+test("новая роль: в «Проверке» папка с одинаковым именем — с доменом", async ({ page, openApp }) => {
+  await openApp();
+  await open(page);
+  await page.getByRole("button", { name: "Роль", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Имя роли").fill("Охрана входов");
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  // «Входные группы» есть в доменах 1 и 2, «Ночной обход» — одна
+  await dialog.getByLabel("Входные группы").first().selectOption({ label: "Просмотр и архив" });
+  await dialog.getByLabel("Ночной обход").selectOption({ label: "Просмотр и архив" });
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await expect(dialog).toContainText("«Входные группы · Домен 1» — просмотр и архив");
+  await expect(dialog).toContainText("«Ночной обход» — просмотр и архив");
+});
+
+test("«Назначения» роли: кнопка «Снять» не уходит за край карточки", async ({ page, openApp }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp();
+  await open(page, "Оператор");
+  await tab(page, "Назначения");
+  const take = page.locator("main").getByRole("button", { name: "Снять", exact: true }).first();
+  await expect(take).toBeVisible();
+  const right = (box: { x: number; width: number } | null) => (box ? box.x + box.width : Infinity);
+  const search = page.getByPlaceholder("Поиск по логину");
+  expect(right(await take.boundingBox())).toBeLessThanOrEqual(right(await search.boundingBox()) + 16);
+});

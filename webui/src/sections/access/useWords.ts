@@ -91,7 +91,7 @@ export function useWords(): Words {
       const own = label(`level.${cls}`, code, rules.classes.get(cls)?.levelLabels[code]);
       return own === code ? label("level", code) : own;
     };
-    return {
+    const words: Words = {
       t,
       date,
       level,
@@ -99,6 +99,12 @@ export function useWords(): Words {
       place: (key) => {
         const folder = folders.get(key);
         return folder && folder.parent === null ? t("access.rootFolder", { name: folder.name }) : (folder?.name ?? key);
+      },
+      // Одинаковые имена бывают в разных доменах: в словах без дерева рядом — с доменом
+      placeOf: (key) => {
+        const folder = folders.get(key);
+        const twin = folder?.parent && [...folders.values()].some((f) => f !== folder && f.name === folder.name);
+        return twin ? `${folder.name} · ${folders.get(folder.domain)?.name ?? ""}` : words.place(key);
       },
       rights: (role) => {
         if (role.global.unr) return t("access.allRights");
@@ -112,6 +118,7 @@ export function useWords(): Words {
       supervised: feature("accessSupervision"),
       label,
     };
+    return words;
   }, [t, label, date, feature, reference, rules, folders]);
 }
 

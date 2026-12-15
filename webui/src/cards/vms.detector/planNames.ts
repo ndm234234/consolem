@@ -50,4 +50,9 @@ export const ABSENT: Readonly<Record<string, unknown>> = {
   showMask: true,
   showTracks: false,
   showTrackLifespan: false,
+  direction: "both",
+  frameWidth: 1280,
+  cameraPosition: "wall",
+  // Нет поля — все события звука, а не первое из списка
+  soundEvent: null,
 };

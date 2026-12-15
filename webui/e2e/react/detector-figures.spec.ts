@@ -105,7 +105,14 @@ test("ломаная линия: щелчки, новая точка, назва
   await expect(page.getByRole("button", { name: "Удалить точку 1" })).toBeDisabled();
   await page.getByRole("button", { name: "Точка", exact: true }).click();
   await page.getByLabel("Название").fill("Забор");
-  await apply(page, /Линия A → B—3 точки, другие точки на кадре/, /Название линии—Забор/);
+  await page.getByRole("button", { name: /\(A → B\)/ }).click();
+  // Линии не было — точки не «другие»; направления не было — действовало «В обе стороны»
+  await apply(
+    page,
+    /Линия A → B—3 точки(?!,)/,
+    /Название линии—Забор/,
+    /НаправлениеВ обе стороныОт A к B(?! изменено)/,
+  );
   const zone = (await propertiesOf(stand.url, LINE))["zone"] as { points: unknown[] };
   expect(zone).toMatchObject({ shape: "polyline", name: "Забор" });
   expect(zone.points).toHaveLength(3);

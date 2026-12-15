@@ -1,3 +1,4 @@
+import "./members.css";
 import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -175,29 +176,31 @@ function MemberRow({ role, user, locked, selection, pickable }: RowProps) {
           .map((id) => roleOf(state, id)?.name)
           .join(", ")}
       </td>
-      <td style={{ textAlign: "end", whiteSpace: "nowrap" }}>
-        {isActive(user, today) && !isPast(end, today) && (
-          <button
-            type="button"
-            className="lk lk-act acc-effl"
-            title={t("access.effectiveHint")}
-            onClick={() => go(`user:${user.id}`, "access")}
-          >
-            {t("access.effective")} →
-          </button>
-        )}
-        {!locked && !mine && (
-          <Button
-            small
-            disabled={!direct}
-            title={
-              direct ? undefined : t("access.dropAtGroup", { name: groupOf(state, source?.via ?? "")?.name ?? "" })
-            }
-            onClick={() => change(unassign(user.id, role.id))}
-          >
-            {t("access.take")}
-          </Button>
-        )}
+      <td>
+        <div className="acc-take">
+          {isActive(user, today) && !isPast(end, today) && (
+            <button
+              type="button"
+              className="lk lk-act acc-effl"
+              title={t("access.effectiveHint")}
+              onClick={() => go(`user:${user.id}`, "access")}
+            >
+              {t("access.effective")} →
+            </button>
+          )}
+          {!locked && !mine && (
+            <Button
+              small
+              disabled={!direct}
+              title={
+                direct ? undefined : t("access.dropAtGroup", { name: groupOf(state, source?.via ?? "")?.name ?? "" })
+              }
+              onClick={() => change(unassign(user.id, role.id))}
+            >
+              {t("access.take")}
+            </Button>
+          )}
+        </div>
       </td>
     </tr>
   );

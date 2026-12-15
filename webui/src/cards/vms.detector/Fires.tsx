@@ -75,11 +75,20 @@ function useFireLog(uid: string, from: number) {
   } as const;
 }
 
-/** Когда окно применило настройки детектора: версия объекта сменилась, пока окно открыто. now — часы окна. */
+/** Когда окно применило настройки детектора: версия объекта сменилась, пока окно открыто. Начало секунды: записи
+ * журнала точны до секунды, и сработка той же секунды — уже с новыми настройками. Часы — сервера, по событию потока
+ * этой версии; события не было — часы окна (now). */
 function useApplied(unit: Unit, now: number): number | null {
   const [seen, setSeen] = useState({ version: unit.version, at: null as number | null });
+  const [change, setChange] = useState<{ version: string; at: number } | null>(null);
+  useStreamMessages((m) => {
+    const at = Date.parse(m.at);
+    if (m.type === "entity.changed" && m.entityId === unit.uid && m.version && Number.isFinite(at))
+      setChange({ version: m.version, at });
+  });
   if (unit.version !== seen.version) setSeen({ version: unit.version, at: now });
-  return seen.at;
+  const at = seen.at !== null && change?.version === seen.version ? change.at : seen.at;
+  return at === null ? null : Math.floor(at / 1000) * 1000;
 }
 
 interface Props {

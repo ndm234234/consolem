@@ -14,6 +14,6 @@ export function usePlan(): PlanLine[] {
   const targets = useExceptions();
   return useMemo(() => {
     const names = new Map(targets?.map((x) => [x.id, x.name]));
-    return planOf(server, state, { ...words, sync, place: (key) => names.get(key) ?? words.place(key) });
+    return planOf(server, state, { ...words, sync, place: (key) => names.get(key) ?? words.placeOf(key) });
   }, [server, state, words, sync, targets]);
 }

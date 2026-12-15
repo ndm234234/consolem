@@ -288,6 +288,7 @@ describe("план и последствия", () => {
     cls: (c) => c,
     level: (_, l) => l ?? "-",
     place: (k) => k,
+    placeOf: (k) => k,
     rights: () => "",
     label: (_, code) => code,
   };

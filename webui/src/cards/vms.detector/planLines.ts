@@ -112,7 +112,7 @@ const lineLines: Make = (before, after, t) => {
       line(
         t("det.plan.line"),
         was.points ? count(was.points.length) : "—",
-        now.points ? t("det.plan.lineMoved", { n: now.points.length }) : "—",
+        now.points ? t(was.points ? "det.plan.lineMoved" : "det.points", { n: now.points.length }) : "—",
       ),
     changed(t("det.plan.lineName"), was.name || "—", now.name || "—"),
     changed(t("det.plan.lineDescription"), was.description || "—", now.description || "—"),

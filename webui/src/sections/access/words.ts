@@ -9,6 +9,8 @@ export interface Words {
   level: (cls: string, level: string | null) => string;
   /** Имя папки или объекта */
   place: (key: string) => string;
+  /** То же, когда дерева рядом нет: одинаковые имена разных доменов — с доменом */
+  placeOf: (key: string) => string;
   /** Права роли одной строкой */
   rights: (role: AccessRole) => string;
   /** Нет — расписания входа система не ведёт */

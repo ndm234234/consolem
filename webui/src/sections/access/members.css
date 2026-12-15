@@ -1,0 +1,12 @@
+/* Ссылка и кнопка строки: мало места — друг под другом, а не за краем карточки */
+.acc-take {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+}
+.acc-take .acc-effl {
+  margin: 0;
+  white-space: nowrap;
+}
