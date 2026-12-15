@@ -6,6 +6,9 @@ import { todayIso } from "../../../core/zone";
 import { isScenario, modeOf, modeSet, type RuleMode } from "../model";
 import { Card, NumberInput, Segment, SwitchLine } from "../parts";
 import { useReference } from "../queries";
+import { RuleLook } from "../scheme/Look";
+import { SchemeCard } from "../scheme/SchemeCard";
+import { useView } from "../view";
 import type { RuleWords } from "../words";
 import { ConditionsCard } from "./ConditionsCard";
 import { RunAtCard } from "./RunAtCard";
@@ -16,6 +19,13 @@ import { TriggersCard } from "./TriggersCard";
 import { useExample } from "./useExample";
 import type { SaveError } from "./useSave";
 
+interface TabProps extends EditProps {
+  words: RuleWords;
+  /** Править нельзя: нет права или правило удаляется. Схему смотреть можно */
+  locked?: boolean;
+  /** Есть неприменённая правка */
+  dirty?: boolean;
+}
 export interface EditProps {
   content: RuleContent;
   /** null — правила на сервере ещё нет */
@@ -24,41 +34,56 @@ export interface EditProps {
   onChange: (content: RuleContent) => void;
 }
 /** Вкладка «Настройка»: правило, если, при условии, то. */
-export function ConfigTab({ content, rule, words, error, onChange }: EditProps & { words: RuleWords }) {
+export function ConfigTab({ content, rule, words, error, locked = false, dirty = false, onChange }: TabProps) {
   const t = useT();
+  const look = useView((s) => s.look);
   const example = useExample(rule, content, words);
   const at = (place: SaveError["place"]) => (error?.place === place ? error.text : undefined);
   return (
     <>
-      <MainCard content={content} rule={rule} words={words} onChange={onChange} />
-      {content.start === "event" ? (
-        <TriggersCard content={content} rule={rule} words={words} error={at("triggers")} onChange={onChange} />
+      <fieldset disabled={locked} style={{ display: "contents" }}>
+        <MainCard content={content} rule={rule} words={words} dirty={dirty} onChange={onChange} />
+      </fieldset>
+      <RuleLook />
+      {look === "scheme" ? (
+        <SchemeCard
+          content={content}
+          rule={rule}
+          words={words}
+          errors={(["triggers", "conditions", "steps"] as const).flatMap((x) => at(x) ?? [])}
+        />
       ) : (
-        <RunAtCard content={content} error={at("triggers")} onChange={onChange} />
+        <fieldset disabled={locked} style={{ display: "contents" }}>
+          {content.start === "event" ? (
+            <TriggersCard content={content} rule={rule} words={words} error={at("triggers")} onChange={onChange} />
+          ) : (
+            <RunAtCard content={content} error={at("triggers")} onChange={onChange} />
+          )}
+          <ConditionsCard content={content} rule={rule} words={words} error={at("conditions")} onChange={onChange} />
+          <Card title={t("rules.then")} error={at("steps")}>
+            {isScenario(content) ? (
+              <ScenarioSteps steps={content.steps} words={words} />
+            ) : (
+              <StepList
+                steps={content.steps}
+                content={content}
+                words={words}
+                selfId={rule?.id ?? null}
+                example={example}
+                checks={NO_CHECKS}
+                onChange={(steps) => onChange({ ...content, steps })}
+              />
+            )}
+            <p className="sub">{t(isScenario(content) ? "rules.scenarioHint" : "rules.thenHint")}</p>
+          </Card>
+        </fieldset>
       )}
-      <ConditionsCard content={content} rule={rule} words={words} error={at("conditions")} onChange={onChange} />
-      <Card title={t("rules.then")} error={at("steps")}>
-        {isScenario(content) ? (
-          <ScenarioSteps steps={content.steps} words={words} />
-        ) : (
-          <StepList
-            steps={content.steps}
-            content={content}
-            words={words}
-            selfId={rule?.id ?? null}
-            example={example}
-            checks={NO_CHECKS}
-            onChange={(steps) => onChange({ ...content, steps })}
-          />
-        )}
-        <p className="sub">{t(isScenario(content) ? "rules.scenarioHint" : "rules.thenHint")}</p>
-      </Card>
     </>
   );
 }
 const NO_CHECKS: readonly string[] = [];
 
-function MainCard({ content: c, rule, words, onChange }: Omit<EditProps, "error"> & { words: RuleWords }) {
+function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "error" | "locked">) {
   const t = useT();
   const intl = useIntl();
   // Поля, которые система хранит, но не исполняет (с 0.78.0): у NGP правило исполняет сама VMS
@@ -151,7 +176,9 @@ function MainCard({ content: c, rule, words, onChange }: Omit<EditProps, "error"
             ` ${t("rules.sinceMode", { date: intl.formatDate(c.logOnlySince, { dateStyle: "short" }) })}`}
         </p>
       </div>
-      {status && status.state !== "off" && <ServerLine status={{ ...status, state: status.state }} watched={watched} />}
+      {status && status.state !== "off" && (
+        <ServerLine status={{ ...status, state: status.state }} watched={watched} dirty={dirty} />
+      )}
       {/* Сценарий не запускают ни кнопкой, ни другим правилом */}
       {!isScenario(c) && (
         <>

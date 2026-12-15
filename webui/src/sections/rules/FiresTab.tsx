@@ -108,7 +108,7 @@ export function FiresTab({ rule, fires, words, whyNot }: Props) {
                     {on && (
                       <tr className="rl-trace">
                         <td colSpan={3}>
-                          <FireTrace fire={f} text={text} words={words} ruleName={rule.name} />
+                          <FireTrace fire={f} text={text} words={words} ruleName={rule.name} steps={rule.steps} />
                         </td>
                       </tr>
                     )}

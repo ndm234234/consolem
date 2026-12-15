@@ -110,7 +110,7 @@ function stepChanges(
 }
 const branchOf = (s: RuleStep, b: BranchKey) => branchesOf(s).find(([key]) => key === b)?.[1] ?? [];
 /** Шаг без вложенных шагов: остаётся, какие у него ветки */
-const bare = (s: RuleStep) => {
+export const bare = (s: RuleStep) => {
   const empty = Object.fromEntries(branchesOf(s).map(([key]) => [key, []]));
   return "on" in s ? { ...s, on: empty } : { ...s, ...empty };
 };

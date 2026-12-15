@@ -16,11 +16,13 @@ interface Props {
   operatorMenu: boolean;
   /** В правиле ошибка */
   broken: boolean;
+  /** Ошибка самого правила: с ней не идёт и пробный запуск */
+  untestable: boolean;
   onTest: () => void;
   onDelete: () => void;
 }
 /** Кнопки нового правила: те же, что у сохранённого. Запускать, приглушать и копировать ещё нечего. */
-export function NewActions({ name, operatorMenu, broken, onTest, onDelete }: Props) {
+export function NewActions({ name, operatorMenu, broken, untestable, onTest, onDelete }: Props) {
   const t = useT();
   const { can } = useSystem();
   const [asking, setAsking] = useState(false);
@@ -33,7 +35,12 @@ export function NewActions({ name, operatorMenu, broken, onTest, onDelete }: Pro
   return (
     <>
       {can("testRule") && (
-        <Button small title={t(broken ? "rules.why.test" : "rules.test.hint")} disabled={broken} onClick={onTest}>
+        <Button
+          small
+          title={t(untestable ? "rules.why.test" : "rules.test.hint")}
+          disabled={untestable}
+          onClick={onTest}
+        >
           {t("rules.test")}
         </Button>
       )}

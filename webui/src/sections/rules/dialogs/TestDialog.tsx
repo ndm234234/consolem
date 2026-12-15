@@ -5,12 +5,14 @@ import { wallMs, wallNow } from "../../../core/zone";
 import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
+import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
 import { eventOf } from "../catalog";
 import { useFill } from "../editor/useExample";
 import { sampleMatch } from "../eventFields";
 import { FireTrace } from "../FireTrace";
 import { useAct } from "../queries";
+import { useProblems } from "../ruleIssue";
 import { dateOf, iso } from "../schedule/math";
 import { useStamps } from "../stamps";
 import { traceUnits, useTraceText } from "../useTraceText";
@@ -46,6 +48,7 @@ export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) 
   const [branches, setBranches] = useState<Record<string, string>>({});
   const [result, setResult] = useState<RuleFire | null>(null);
   const words = useRuleWords([content]);
+  const check = useProblems(words, [content]);
   const [rows, setRows] = useState<HandEvent[]>(() =>
     content.triggers.map((x) => ({ ...x, match: sampleMatch(eventOf(words.events, x), x.match), device: undefined })),
   );
@@ -123,10 +126,22 @@ export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) 
       }
     >
       {drafted && <div className="nt">{t("rules.testDraft")}</div>}
+      {check.isGone(content) && (
+        <div className="nt bk-warn">
+          <Icon name="triangle-alert" /> {t("rules.testGone")}
+        </div>
+      )}
       {result ? (
         <>
           <p className="sub">{t("rules.testWhen", { time })}</p>
-          <FireTrace fire={result} text={text} words={words} ruleName={content.name} onLeave={onClose} />
+          <FireTrace
+            fire={result}
+            text={text}
+            words={words}
+            ruleName={content.name}
+            steps={content.steps}
+            onLeave={onClose}
+          />
           <div className="nt">
             <b>{t("rules.testOnly")}</b>
           </div>

@@ -1,0 +1,256 @@
+import type { ObjectMode, Rule, RuleContent, RuleStep } from "../../../core/api/gen/contract.schemas";
+import type { useT } from "../../../core/i18n/I18n";
+import type { IconName } from "../../../ui/Icon";
+import { systemKey } from "../catalog";
+import { bare } from "../changes";
+import type { ItemProblems } from "../check/problem";
+import { allSteps, branchesOf, isControl, isScenario, isSystemStep, isUnitStep, type ControlStep } from "../model";
+import type { RuleWords } from "../words";
+import { stepNumber, type Item, type Line, type Node } from "./types";
+
+const ACTION_ICONS: Readonly<Record<string, IconName>> = {
+  record: "camera",
+  replicate: "hard-drive",
+  replicateFrom: "hard-drive",
+  output: "zap",
+  unit: "lock",
+  alarm: "siren",
+  alarmclose: "shield-check",
+  arm: "shield",
+  disarm: "shield",
+  preset: "move",
+  disable: "eye-off",
+  enable: "eye",
+  wall: "monitor",
+  layout: "layout-grid",
+  view: "monitor",
+  email: "mail",
+  push: "bell",
+  tg: "message-square",
+  sound: "volume-2",
+  voice: "volume-2",
+  http: "link",
+  runrule: "circle-play",
+  program: "monitor-play",
+  detect: "scan-eye",
+  scan: "search",
+};
+const CONTROL_ICONS: Readonly<Record<ControlStep["control"], IconName>> = {
+  wait: "clock",
+  waitEvent: "clock",
+  after: "clock",
+  ask: "message-square",
+  escalate: "bell",
+  check: "search",
+  abort: "x",
+  runWork: "play",
+  loop: "rotate-cw",
+  break: "x",
+  continue: "rotate-cw",
+};
+
+export interface SchemeTools {
+  t: ReturnType<typeof useT>;
+  words: RuleWords;
+  /** Расписание условия «Время» — с часами: ««Внерабочее время» (пн–пт 20:00–08:00)» */
+  time: (scheduleId: string | undefined) => string;
+  /** Просмотр шаблона: без номеров, переходов в список и ошибок незаполненных полей */
+  preview?: boolean;
+  /** Правило на сервере: чего в нём нет, то «изменено». null — правила на сервере ещё нет */
+  was?: RuleContent | null;
+  problems?: ItemProblems;
+  /** Правила, которые запускают это шагом «Запустить правило» */
+  callers?: readonly Rule[];
+  /** Режимы, которые выключают именно это правило */
+  modes?: readonly ObjectMode[];
+}
+
+const text = JSON.stringify;
+/** Что изменил черновик. Перестановка — не изменение. */
+function marksOf(c: RuleContent, was: RuleContent | null | undefined, changed: string) {
+  if (!was) return { item: () => undefined, step: () => undefined, fields: () => undefined };
+  const items = new Set<string>([...was.triggers, ...was.conditions].map((x) => text(x)));
+  const steps = new Set(allSteps(was.steps).map((s) => text(bare(s))));
+  return {
+    item: (x: object) => (items.has(text(x)) ? undefined : changed),
+    step: (s: RuleStep) => (steps.has(text(bare(s))) ? undefined : changed),
+    fields: (...names: (keyof RuleContent)[]) => (names.some((n) => text(c[n]) !== text(was[n])) ? changed : undefined),
+  };
+}
+
+/** Схема хода правила: что запускает → условия → шаги с ветками. Подписи — те же, что у списка. */
+export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
+  const { t, words, preview = false, problems, callers = [], modes = [] } = tools;
+  const marks = marksOf(c, tools.was, t("rules.flow.changed"));
+  const row = (key: string) => (preview ? undefined : key);
+  const trouble = (problem: string | undefined, broken: boolean): { look?: string; lines?: Line[] } =>
+    preview
+      ? {}
+      : { ...((problem || broken) && { look: "bad" }), ...(problem && { lines: [{ text: problem, bad: true }] }) };
+  const broken = (x: Parameters<RuleWords["isBroken"]>[0] | null | undefined) => !!x && words.isBroken(x);
+
+  const start = (): Item => {
+    const byHand = c.start === "event" && c.runMode === "manual";
+    if (c.start === "schedule")
+      return {
+        icon: "calendar-days",
+        text: t("rules.flow.bySchedule", { at: words.runAt(c) }),
+        tag: marks.fields("runAt"),
+        row: row("start"),
+      };
+    if (isScenario(c)) return { icon: "circle-play", text: t("rules.start.work"), row: row("start") };
+    if (c.start === "manual" || byHand)
+      return {
+        icon: "circle-play",
+        text: t(c.operatorMenu ? "rules.flow.byMenu" : "rules.flow.byButton"),
+        tag: marks.fields("runMode", "operatorMenu", "start"),
+        row: byHand ? undefined : row("start"),
+      };
+    if (!c.triggers.length) return { icon: "triangle-alert", text: t("rules.flow.noEvent"), look: "bad" };
+    const set = c.triggers.map((x, i): Node => ({
+      icon: "zap",
+      text: words.trigger(x),
+      tag: marks.item(x),
+      row: row(`when:${i}`),
+      ...trouble(problems?.triggers[i], broken(x.target)),
+    }));
+    const [only] = set;
+    if (set.length === 1 && only) return only;
+    return {
+      icon: "zap",
+      head:
+        c.whenLogic === "any"
+          ? t("rules.flow.anyEvent", { n: set.length })
+          : t("rules.flow.allEvents", { n: c.windowSec || 30 }),
+      set,
+      tag: marks.fields("whenLogic", "windowSec"),
+    };
+  };
+
+  // Режим, который выключает все правила, — свойство режима, а не хода правила: в схему он не идёт
+  const conditions = (): Item[] => {
+    const skip = t("rules.flow.skipRun");
+    const set = c.conditions.flatMap((x, i): Node[] =>
+      // Условие режима устарело: список его не показывает
+      x.kind === "mode"
+        ? []
+        : [
+            {
+              icon: "funnel",
+              text: x.kind === "time" ? t("rules.flow.time", { x: tools.time(x.scheduleId) }) : words.condition(x),
+              tag: marks.item(x),
+              row: row(`cond:${i}`),
+              ...trouble(problems?.conditions[i], broken(x.target)),
+            },
+          ],
+    );
+    if (!set.length && !modes.length) return [];
+    const exits = [
+      ...(set.length ? [{ label: t("rules.flow.ifNot"), text: skip }] : []),
+      ...(modes.length
+        ? [
+            {
+              label: t("rules.flow.ifMode", { names: modes.map((m) => `«${m.name}»`).join(` ${t("rules.sum.or")} `) }),
+              text: skip,
+            },
+          ]
+        : []),
+    ];
+    const [only] = set;
+    if (!only) return [{ icon: "funnel", text: t("rules.flow.checkMode"), exits }];
+    if (set.length === 1) return [{ ...only, exits }];
+    return [
+      {
+        icon: "funnel",
+        head: t(c.condLogic === "any" ? "rules.flow.anyCond" : "rules.flow.allCond"),
+        set,
+        tag: marks.fields("condLogic"),
+        exits,
+      },
+    ];
+  };
+
+  const step = (s: RuleStep, path: string): Item => {
+    const num = preview ? "" : stepNumber(path, (b) => t(`rules.branch.letter.${b}`));
+    const base = {
+      num,
+      tag: marks.step(s),
+      // Шаги сценария задачи в списке — только текст: открывать в нём нечего
+      row: num && !isScenario(c) ? `then:${num}` : undefined,
+    };
+    const problem = problems?.steps.get(s);
+    if (!isControl(s)) {
+      const runs = isSystemStep(s) && systemKey(s) === "rule.runrule" ? s.ruleId : undefined;
+      return {
+        ...base,
+        icon: ACTION_ICONS[s.action] ?? "play",
+        text: words.step(s, { content: c }),
+        ...(!preview && runs && words.hasRule(runs) && { runs }),
+        ...trouble(problem, isUnitStep(s) && broken(s.target)),
+      };
+    }
+    const icon = CONTROL_ICONS[s.control];
+    if (s.control === "abort" || s.control === "break" || s.control === "continue")
+      return { icon, jump: words.step(s), num, tag: base.tag };
+    if (s.control === "escalate") {
+      const stop = t("rules.flow.stopEscalation");
+      const { look, lines = [] } = trouble(problem, false);
+      const levels = s.levels.map((l, i): Node => ({
+        icon: "user",
+        text: t("rules.flow.level", { n: i + 1, role: words.role(l.roleId), via: t(`rules.via.${l.via}`) }),
+        lines: [
+          ...(i < s.levels.length - 1 ? [{ text: t("rules.flow.levelWait", { n: l.waitMin }) }] : []),
+          ...(i === 0 ? lines : []),
+        ],
+      }));
+      return {
+        ...base,
+        icon,
+        look,
+        head: t("rules.ctl.escalate"),
+        list: levels.length ? levels : [{ icon: "triangle-alert", text: problem ?? "", look: "bad" }],
+        foot: [
+          { label: t("rules.flow.ifAck"), text: stop },
+          ...(s.stop === "reset" ? [{ label: t("rules.flow.ifReset"), text: stop }] : []),
+        ],
+      };
+    }
+    const target = s.control === "check" ? words.target(s.target, words.checkKinds(s.what)) : "";
+    const silent = s.control === "ask" ? s.default : undefined;
+    return {
+      ...base,
+      icon,
+      text: [words.step(s), target].filter(Boolean).join(" · "),
+      exits: branchesOf(s).map(([key, list]) => {
+        const label = words.branchName(s, key);
+        return {
+          label: key === silent ? t("rules.flow.orSilent", { label }) : label,
+          text: t("rules.doNothing"),
+          list: steps(list, `${path}.${key}.`),
+        };
+      }),
+      ...trouble(
+        problem,
+        (s.control === "check" && broken(s.target)) || (s.control === "waitEvent" && broken(s.event.target)),
+      ),
+    };
+  };
+  const steps = (list: readonly RuleStep[], prefix = ""): Item[] => {
+    const end = list.findIndex((s) => isControl(s) && s.control === "abort");
+    return list.map((s, i) => {
+      const x = step(s, `${prefix}${i}`);
+      if (end < 0 || i <= end) return x;
+      const tag = t("rules.flow.never");
+      return "jump" in x ? { ...x, tag } : { ...x, tag, look: [x.look, "off"].filter(Boolean).join(" ") };
+    });
+  };
+
+  const first = start();
+  const all = steps(c.steps);
+  const by = callers.map((r) => `«${r.name}»`).join(", ");
+  return [
+    by && !("jump" in first) ? { ...first, exits: [{ label: t("rules.flow.orRule"), text: by }] } : first,
+    ...conditions(),
+    ...(all.length ? all : [{ icon: "triangle-alert" as const, text: t("rules.flow.noStep"), look: "bad" }]),
+  ];
+}

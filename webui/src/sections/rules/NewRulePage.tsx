@@ -27,7 +27,7 @@ import { schedulesQuery } from "../../core/schedules";
 import { SCHEDULE_KEYS, useAct } from "./queries";
 import { writeOf } from "./schedule/math";
 import { Summary } from "./RulePage";
-import { COPIES, edgeSeed, forUnit, seedInto, startWith, useTemplates, withSource } from "./templates";
+import { COPIES, edgeSeed, forUnit, MONDAY, seedInto, startWith, useTemplates, withSource } from "./templates";
 import { pageOption, pagePlace, parseSeed, type NewStart } from "../../core/nav/rulesPage";
 import { useRuleActions } from "./useRuleActions";
 import { dropDraft, view } from "./view";
@@ -59,7 +59,7 @@ interface Props {
 export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   const t = useT();
   const client = useQueryClient();
-  const { kinds } = useSystem();
+  const { kinds, can } = useSystem();
   const templates = useTemplates();
   const me = useQuery(meQuery).data?.login ?? "";
   const server = useQuery(ruleServersQuery).data?.[0]?.uid ?? null;
@@ -151,6 +151,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   };
   const check = useProblems(words, [content]);
   const problems = check.of(content, null);
+  const ownProblem = check.own(content, null);
   const [at] = useState(() => new Date().toISOString());
   const rule = draftRule(content, me, at);
   const draft = JSON.stringify(rule);
@@ -183,6 +184,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
             name={content.name}
             operatorMenu={content.operatorMenu}
             broken={problems.length > 0}
+            untestable={ownProblem !== ""}
             onTest={() => setTesting(true)}
             onDelete={dropLater}
           />
@@ -210,7 +212,10 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
         </div>
       </PageHead>
       <div className="sc">
-        <Problems list={problems} />
+        <Problems
+          list={problems}
+          note={can("testRule") ? t(ownProblem ? "rules.why.fixFirst" : "rules.why.tryOnly") : undefined}
+        />
         {error?.place === "rule" && (
           <div className="nt err" role="alert">
             {error.text}
@@ -239,7 +244,6 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
 }
 
 const TABS = ["cfg", "runs", "pass", "hist"] as const;
-const MONDAY = { days: [1], time: "10:00" };
 // Копия правила сама не запускается, пока его не включат
 const OFF = { enabled: false, logOnly: false, logOnlySince: null };
 

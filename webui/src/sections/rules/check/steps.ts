@@ -47,11 +47,15 @@ export const stepName = (s: Action, { word, words }: Pick<Tools, "word" | "words
 
 export function stepsProblem(c: RuleContent, self: string | null, tools: Tools): string {
   if (allSteps(c.steps).every((s) => isControl(s) && s.control !== "runWork")) return tools.t("rules.bad.noAction");
-  return first(placed(c.steps), ({ step, depth, checks }) => {
-    if (depth > (tools.reference?.limits.ruleDepth ?? DEPTH_MAX)) return tools.t("rules.bad.deep");
-    return isControl(step) ? controlProblem(c, step, checks, tools) : actionProblem(c, step, self, checks, tools);
-  });
+  return first(placed(c.steps), (x) => stepProblem(c, x, self, tools));
 }
+function stepProblem(c: RuleContent, { step, depth, checks }: Placed, self: string | null, tools: Tools): string {
+  if (depth > (tools.reference?.limits.ruleDepth ?? DEPTH_MAX)) return tools.t("rules.bad.deep");
+  return isControl(step) ? controlProblem(c, step, checks, tools) : actionProblem(c, step, self, checks, tools);
+}
+/** Что не так с каждым шагом, со вложенными. */
+export const problemsByStep = (c: RuleContent, self: string | null, tools: Tools): ReadonlyMap<RuleStep, string> =>
+  new Map(placed(c.steps).map((x) => [x.step, stepProblem(c, x, self, tools)]));
 
 /** «Устройство из события», а события от такого устройства нет */
 const noSource = (c: RuleContent, target: RuleTarget | null, own: readonly string[], { words }: Tools) =>

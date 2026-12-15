@@ -5,6 +5,7 @@ import { Confirm } from "../../../ui/Confirm";
 import { DEPTH_MAX, FROM_EVENT, hasBranches, isControl, isUnitStep, moved, nestedCount, sourceFits } from "../model";
 import { IconButton } from "../parts";
 import { useReference } from "../queries";
+import { Row } from "../scheme/Row";
 import type { StepContext } from "./context";
 import { StepFields } from "./StepFields";
 import { GroupedSelect } from "./GroupedSelect";
@@ -80,7 +81,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
         const checks = isControl(step) && step.control === "check" ? [...ctx.checks, step.what] : ctx.checks;
         return (
           <Fragment key={i}>
-            <div className="rl-row" role="group" aria-label={t("rules.stepN", { n: num })}>
+            <Row at={`then:${num}`} className="rl-row" role="group" aria-label={t("rules.stepN", { n: num })}>
               <div className="rl-n">{num}</div>
               <div className="rl-f">
                 <StepKind
@@ -122,7 +123,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
                 label={t("rules.stepRemove", { n: num, k: nestedCount(step) })}
                 onClick={() => withQuestion("dropStep", step, () => onChange(steps.toSpliced(i, 1)))}
               />
-            </div>
+            </Row>
             {hasBranches(step) &&
               (["yes", "no"] as const).map((b) => (
                 <div className="rl-br" key={b} role="group" aria-label={t(`rules.branch.${step.control}.${b}`)}>

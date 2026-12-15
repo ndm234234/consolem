@@ -1,8 +1,8 @@
-import type { RuleContent, Schedule, DayGroup } from "../../../core/api/gen/contract.schemas";
+import type { RuleContent, RuleStep, Schedule, DayGroup } from "../../../core/api/gen/contract.schemas";
 import { addDays, daySpans } from "../schedule/math";
 import { catalogProblem, first } from "./catalog";
 import { domainProblem } from "./domains";
-import { stepsProblem } from "./steps";
+import { problemsByStep, stepsProblem } from "./steps";
 import { targetProblem, within, type Tools } from "./tools";
 
 const YEAR = 400;
@@ -14,19 +14,17 @@ export function isIdle(s: Schedule, groups: readonly DayGroup[], from: Date): bo
   return true;
 }
 
+const triggerProblem = (x: RuleContent["triggers"][number], tools: Tools): string =>
+  targetProblem(tools, tools.words.event({ event: x.event, match: {} }), x.target, tools.words.eventKinds(x)) ||
+  tools.words.fields.problem(x);
 function startProblem(c: RuleContent, tools: Tools): string {
-  const { t, words } = tools;
+  const { t } = tools;
   if (c.start === "event") {
     const n = c.triggers.length;
     if (!n) return t("rules.bad.noEvent");
     if (n > 1 && c.whenLogic !== "any" && !c.windowSec) return t("rules.bad.window");
     if (n === 1 && c.windowSec) return t("rules.bad.extraWindow");
-    return first(
-      c.triggers,
-      (x) =>
-        targetProblem(tools, words.event({ event: x.event, match: {} }), x.target, words.eventKinds(x)) ||
-        words.fields.problem(x),
-    );
+    return first(c.triggers, (x) => triggerProblem(x, tools));
   }
   if (c.start !== "schedule") return "";
   if (!c.runAt?.days.length || !/^\d\d:\d\d$/.test(c.runAt.time)) return t("rules.bad.runAt");
@@ -45,6 +43,18 @@ function limitProblem(c: RuleContent, { t }: Tools): string {
   if (!within(c.ratePerMinute, 1, 600)) return t("rules.bad.rate");
   return within(c.validForSec ?? 30, 10, 600) ? "" : t("rules.bad.valid");
 }
+
+/** Что не так с каждым пунктом: для схемы хода правила. */
+export interface ItemProblems {
+  triggers: readonly string[];
+  conditions: readonly string[];
+  steps: ReadonlyMap<RuleStep, string>;
+}
+export const itemProblems = (c: RuleContent, self: string | null, tools: Tools): ItemProblems => ({
+  triggers: c.triggers.map((x) => triggerProblem(x, tools)),
+  conditions: c.conditions.map((x) => conditionProblem(x, tools)),
+  steps: problemsByStep(c, self, tools),
+});
 
 /** Что мешает правилу работать: первое, в том же порядке, что у сервера. Пусто — ничего. */
 export const ruleProblem = (c: RuleContent, self: string | null, tools: Tools): string =>

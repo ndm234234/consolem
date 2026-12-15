@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 
-/** Что не так с правилом: красной полосой, каждое — с новой строки. */
-export function Problems({ list }: { list: readonly string[] }) {
+/** Что не так с правилом: красной полосой, каждое — с новой строки. note — что теперь можно делать. */
+export function Problems({ list, note }: { list: readonly string[]; note?: string | undefined }) {
   if (!list.length) return null;
   return (
     <div className="nt err" role="status">
@@ -11,6 +11,12 @@ export function Problems({ list }: { list: readonly string[] }) {
           {text}
         </Fragment>
       ))}
+      {note && (
+        <>
+          <br />
+          {note}
+        </>
+      )}
     </div>
   );
 }

@@ -151,6 +151,8 @@ const MAKE: Record<Id, Make> = {
   rarch: () => ({ runAt: { days: DAILY, time: "02:00" }, steps: [act("replicateFrom")] }),
 };
 
+/** С какого времени начинают правило по расписанию */
+export const MONDAY = { days: [1], time: "10:00" };
 /** Объект (или несколько через запятую) встаёт в события правила и в шаги, которые забирают записи. */
 export const forUnit = (c: RuleContent, uid: string | undefined): RuleContent =>
   uid

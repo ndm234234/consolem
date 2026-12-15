@@ -5,6 +5,7 @@ import { useNav } from "../../../core/nav/nav";
 import { Icon } from "../../../ui/Icon";
 import { isEmptyTarget } from "../model";
 import { isGroup, type TargetUse } from "../targetWords";
+import { WarnText } from "../../../ui/WarnText";
 import type { RuleWords } from "../words";
 import { ContentsDialog } from "./ContentsDialog";
 import { TargetDialog } from "./TargetDialog";
@@ -43,7 +44,7 @@ export function TargetButton({ target, kinds, words, use, fromEvent, event = "",
           title={chosen ? words.title(chosen, kinds, use) : hint}
           onClick={() => setOpen("pick")}
         >
-          {chosen ? words.target(chosen, kinds, use) : hint}
+          {chosen ? <WarnText text={words.target(chosen, kinds, use)} /> : hint}
         </button>
         {only && !bad && (
           <button

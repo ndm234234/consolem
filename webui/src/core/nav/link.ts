@@ -17,13 +17,15 @@ export interface Place {
   job?: string;
   /** Глава «Обучения» */
   topic?: string;
+  /** Ход правила: списком или схемой */
+  look?: "list" | "scheme";
 }
 
 // Прежние имена срезов: разосланный адрес не должен протухать
 const SLICE_OF_APP: Record<string, string> = { dev: "cam", srvs: "srv" };
 const SLICE_OF_VIEW: Record<string, string> = { sys: "srv" };
 
-/** Прямая ссылка: #node=…&tab=…&slice=…&group=…, #opt=…, #log, #log=ev:…, #learn=… */
+/** Прямая ссылка: #node=…&tab=…&slice=…&group=…, #opt=…, #log, #log=ev:…, #learn=…, #rule=…&view=scheme&tab=runs */
 export function parseLink(hash: string): Place | null {
   const log = /^#log(?:=ev:([0-9a-f-]{36}))?$/i.exec(hash);
   if (log) return { app: "log", ...(log[1] && { event: log[1] }) };
@@ -33,6 +35,17 @@ export function parseLink(hash: string): Place | null {
   const p = new URLSearchParams(hash.replace(/^#/, ""));
   const option = p.get("opt");
   if (option) return { app: "sys", option };
+  const rule = p.get("rule");
+  if (rule) {
+    const tab = p.get("tab");
+    const look = p.get("view");
+    return {
+      app: "rules",
+      option: `rule|${rule}`,
+      ...(tab && { tab }),
+      ...(look && { look: look === "scheme" ? "scheme" : "list" }),
+    };
+  }
   const node = p.get("node");
   if (!node) return null;
   const view = p.get("view");

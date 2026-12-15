@@ -4,6 +4,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { serverParts } from "../serverParts";
 import { useStatusText } from "../words";
 
+const CODE = /^[a-z]+(\.[a-zA-Z]+)+$/;
 /**
  * «Сервер: …» под режимом правила. «Не проверено» о многих устройствах — число, первые три имени и «Показать все»:
  * полный список раскрывается плавно, строки ниже съезжают (прототип 151).
@@ -11,10 +12,13 @@ import { useStatusText } from "../words";
 export function ServerLine({
   status,
   watched = 0,
+  dirty = false,
 }: {
   status: RuleStatus & { state: Exclude<RuleStatus["state"], "off"> };
   /** Устройств в событиях правила: «следит за событиями» называет их число */
   watched?: number;
+  /** Есть неприменённая правка: слово сервера — о прежнем правиле */
+  dirty?: boolean | undefined;
 }) {
   const t = useT();
   const statusText = useStatusText();
@@ -25,6 +29,9 @@ export function ServerLine({
   const parts = serverParts(status);
   if (status.state === "watching" && !status.reason && watched > 0)
     return <p className="sub">{t("rules.server.watchingN", { state: head, n: watched })}</p>;
+  // Причина кодом — не слова для человека: саму ошибку называет красная полоса карточки, здесь — что из неё следует
+  if (status.state === "refused" && CODE.test(status.reason))
+    return <p className="sub">{t(dirty ? "rules.server.recheck" : "rules.server.refusedRule", { state: head })}</p>;
   if (!parts)
     return (
       <p className="sub">

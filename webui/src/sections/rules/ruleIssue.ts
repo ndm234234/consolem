@@ -7,7 +7,7 @@ import { useText } from "../../core/i18n/useText";
 import { useWord } from "../../core/i18n/useWord";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { crossStep } from "./check/domains";
-import { ruleProblem } from "./check/problem";
+import { itemProblems, ruleProblem, type ItemProblems } from "./check/problem";
 import type { Tools } from "./check/tools";
 import { allSteps, goneNames, isBroken, isSystemStep, lostTargets } from "./model";
 import { ruleServersQuery } from "./PassportTab";
@@ -66,10 +66,18 @@ export function useProblems(words: RuleWords, contents: readonly RuleContent[]) 
   return {
     of: (c: RuleContent, self: string | null): string[] =>
       loading ? [] : [...new Set([ruleProblem(c, self, tools), ...goneTexts(c)])].filter((x) => x !== ""),
+    /** Ошибка самого правила: с ней не идёт и пробный запуск. Удалённое устройство ему не мешает */
+    own: (c: RuleContent, self: string | null): string => (loading ? "" : ruleProblem(c, self, tools)),
+    /** То же по пунктам */
+    items: (c: RuleContent, self: string | null): ItemProblems =>
+      loading ? NO_PROBLEMS : itemProblems(c, self, tools),
+    /** В правиле есть удалённое устройство или удалённая область */
+    isGone: (c: RuleContent): boolean => goneTexts(c).length > 0,
     /** Цели из нескольких доменов, а шагу это нельзя */
     crosses: (c: RuleContent) => crossStep(c, tools) !== undefined,
   };
 }
+const NO_PROBLEMS: ItemProblems = { triggers: [], conditions: [], steps: new Map() };
 /** Что не так с каждым правилом списка, вместе с неприменённой правкой. */
 export function useIssues(words: RuleWords, rules: readonly Rule[]) {
   const problems = useProblems(words, rules);

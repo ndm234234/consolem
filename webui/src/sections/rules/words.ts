@@ -358,6 +358,7 @@ export function useRuleWords(
     summary,
     role,
     rule,
+    hasRule: (id: string) => rules.some((r) => r.id === id),
     schedule,
     events,
     actions,

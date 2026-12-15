@@ -16,6 +16,8 @@ describe("прямые ссылки", () => {
     ["#log", { app: "log" }],
     [`#log=ev:${id}`, { app: "log", event: id }],
     ["#learn=rules.first", { app: "learn", topic: "rules.first" }],
+    ["#rule=r1", { app: "rules", option: "rule|r1" }],
+    ["#rule=r1&view=scheme&tab=runs", { app: "rules", option: "rule|r1", tab: "runs", look: "scheme" }],
   ])("%s", (hash, place) => {
     expect(parseLink(hash)).toEqual(place);
   });

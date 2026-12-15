@@ -13,7 +13,18 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { RuleSeed } from "../../../core/nav/newRule";
 import { seedOf, type NewStart } from "../../../core/nav/rulesPage";
 import { emptyRule, isUnitStep } from "../model";
-import { COPIES, edgeSeed, seedInto, startWith, useTemplates, withSource, type SeedNote } from "../templates";
+import { Preview } from "../scheme/Preview";
+import {
+  COPIES,
+  edgeSeed,
+  forUnit,
+  MONDAY,
+  seedInto,
+  startWith,
+  useTemplates,
+  withSource,
+  type SeedNote,
+} from "../templates";
 import { useRuleWords } from "../words";
 import { askDraft, editNewRule, lastPlace, openDialog, usePage, useView, view, type NewRule } from "../view";
 import { Option } from "./Options";
@@ -44,7 +55,10 @@ function cancel() {
 /** Действия объекта: их правило берёт при любом запуске. */
 const ACTS = ["output", "record"];
 
-/** Что консоль сделает с событием или действием объекта: ««Дверь» подставлено в событие 1», «… добавлено как 2-е». */
+/**
+ * Правило с событием или действием объекта и что консоль с ними сделает:
+ * ««Дверь» подставлено в событие 1», «… добавлено как 2-е».
+ */
 function useSeedNotes(
   seed: RuleSeed | null,
   start: NewStart,
@@ -66,7 +80,7 @@ function useSeedNotes(
     : undefined;
   const { content, notes } = seeded ? seedInto(base, seeded, kinds) : { content: base, notes: [] };
   const words = useRuleWords([content]);
-  if (!seed?.from && !(seeded && edge)) return "";
+  if (!seed?.from && !(seeded && edge)) return { content, text: "" };
   // Действие реле называет и выход из записи реле, как в старой; в правило номер не идёт
   const channel = object?.properties["channel"];
   const withPort = (s: RuleStep): RuleStep =>
@@ -80,7 +94,7 @@ function useSeedNotes(
     const target = x.what === "event" ? x.item.target : isUnitStep(x.item) ? x.item.target : null;
     return words.target(target, null);
   };
-  return [
+  const said = [
     ...notes.map((x) =>
       x.put
         ? t(`rules.seed.put.${x.what}`, { name: nameOf(x), n: x.n })
@@ -91,6 +105,7 @@ function useSeedNotes(
     ),
     ...(event && start !== "event" ? [t("rules.seed.noEvent")] : []),
   ].join("; ");
+  return { content, text: said };
 }
 
 /** «Новое правило»: как запускается, потом — с нуля или по шаблону. Закрытое окно помнит выбранное. */
@@ -132,8 +147,9 @@ function NewDialog({ onCancel }: { onCancel: () => void }) {
   const preview = source && seed?.unit && !named && !edge ? withSource(base, source.content, seed.unit) : null;
   const words = useRuleWords(preview ? [preview] : []);
   const added = preview?.steps.length === base.steps.length + 1 ? preview.steps.at(-1) : undefined;
-  const templateName = all.find((x) => x.id === template)?.name ?? t("rules.new.blank");
-  const notes = useSeedNotes(
+  const picked = all.find((x) => x.id === template);
+  const templateName = picked?.name ?? t("rules.new.blank");
+  const seeded = useSeedNotes(
     seed,
     start,
     all.find((x) => x.id === template)?.content,
@@ -148,8 +164,11 @@ function NewDialog({ onCancel }: { onCancel: () => void }) {
   const said =
     preview && added && (fits || template)
       ? t("rules.seed.sourceAdded", { step: words.stepBare(added, undefined, preview), n: preview.steps.length })
-      : [note, notes].filter(Boolean).join(" ");
+      : [note, seeded.text].filter(Boolean).join(" ");
   const isLast = step === "template";
+  // Пришли из хранилища с этим же шаблоном: источник встаёт в его шаг
+  const made = preview ?? (copy && template === copy ? forUnit(seeded.content, seed?.unit) : seeded.content);
+  const shape = { ...made, runAt: made.runAt && !picked?.content.runAt ? MONDAY : made.runAt };
   return (
     <WizardWindow
       title={t("rules.new")}
@@ -157,7 +176,7 @@ function NewDialog({ onCancel }: { onCancel: () => void }) {
       current={step}
       onStep={(id) => editNewRule({ step: id === "start" ? "start" : "template" })}
       note=""
-      className="wz-m wz-rule"
+      className={isLast ? "wz-l wz-rule" : "wz-m wz-rule"}
       closeLabel={t("rules.new.close")}
       onClose={started ? hide : onCancel}
       foot={
@@ -182,40 +201,45 @@ function NewDialog({ onCancel }: { onCancel: () => void }) {
           {said && <div className="nt">{said}</div>}
           {isLast ? (
             <>
-              {all.length >= FIND_FROM && (
-                <input
-                  type="text"
-                  className="rl-tpl-q"
-                  placeholder={t("rules.new.find")}
-                  aria-label={t("rules.new.find")}
-                  autoComplete="off"
-                  value={q}
-                  onChange={(e) => editNewRule({ q: e.target.value })}
-                />
-              )}
-              <div className="rl-opts rl-opts-2" role="radiogroup" aria-label={t("rules.new.template")}>
-                <Option
-                  name="template"
-                  on={template === ""}
-                  title={t("rules.new.blank")}
-                  sub={t("rules.new.blank.sub")}
-                  onPick={() => editNewRule({ template: "" })}
-                />
-                {shown.map((x, i) => (
-                  <Fragment key={x.id}>
-                    {x.group && x.group !== shown[i - 1]?.group && (
-                      <div className="rl-tpl-g">{t(`rules.tplGroup.${x.group}`)}</div>
-                    )}
+              <div className="rch-two">
+                <div>
+                  {all.length >= FIND_FROM && (
+                    <input
+                      type="text"
+                      className="rl-tpl-q"
+                      placeholder={t("rules.new.find")}
+                      aria-label={t("rules.new.find")}
+                      autoComplete="off"
+                      value={q}
+                      onChange={(e) => editNewRule({ q: e.target.value })}
+                    />
+                  )}
+                  <div className="rl-opts rl-opts-2" role="radiogroup" aria-label={t("rules.new.template")}>
                     <Option
                       name="template"
-                      on={template === x.id}
-                      title={x.name}
-                      sub={x.sub}
-                      onPick={() => editNewRule({ template: x.id })}
+                      on={template === ""}
+                      title={t("rules.new.blank")}
+                      sub={t("rules.new.blank.sub")}
+                      onPick={() => editNewRule({ template: "" })}
                     />
-                  </Fragment>
-                ))}
-                {!shown.length && q.trim() && <p className="sub rl-tpl-none">{t("common.nothing")}</p>}
+                    {shown.map((x, i) => (
+                      <Fragment key={x.id}>
+                        {x.group && x.group !== shown[i - 1]?.group && (
+                          <div className="rl-tpl-g">{t(`rules.tplGroup.${x.group}`)}</div>
+                        )}
+                        <Option
+                          name="template"
+                          on={template === x.id}
+                          title={x.name}
+                          sub={x.sub}
+                          onPick={() => editNewRule({ template: x.id })}
+                        />
+                      </Fragment>
+                    ))}
+                    {!shown.length && q.trim() && <p className="sub rl-tpl-none">{t("common.nothing")}</p>}
+                  </div>
+                </div>
+                <Preview content={shape} blank={!template && !shape.triggers.length && !shape.steps.length} />
               </div>
               <p className="sub">{t("rules.new.hint")}</p>
             </>

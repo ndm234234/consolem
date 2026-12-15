@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { putRule } from "../../core/api/gen/contract";
 import type { Rule, RuleContent, RuleVersion, RuleWrite } from "../../core/api/gen/contract.schemas";
 import { ifMatch } from "../../core/api/request";
 import { usePending } from "../../core/deletion/deletion";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { useNav } from "../../core/nav/nav";
 import { pageOption } from "../../core/nav/rulesPage";
 import { undoNote } from "../../core/rules";
 import { Button } from "../../ui/Button";
@@ -58,6 +59,11 @@ export function RulePage({ rule }: { rule: Rule }) {
     else if (view.getState().draft?.option === option) dropDraft();
   }, [dirty, rule.id, option]);
   const words = useRuleWords([content, was]);
+  // Прямая ссылка называет вид: #rule=…&view=scheme
+  const place = useNav((s) => s.place);
+  useLayoutEffect(() => {
+    if (place.look) view.setState({ look: place.look, traceLook: place.look });
+  }, [place]);
   const pending = usePending(rule.id);
   const fires = useQuery({ ...firesQuery(rule.id), enabled: can("listRuleFires") });
   const versions = useQuery({ ...versionsQuery(rule.id), enabled: can("listRuleVersions") });
@@ -107,10 +113,11 @@ export function RulePage({ rule }: { rule: Rule }) {
   // Сервер знает больше: пока правки нет, показываем и его слово
   const problems = !seen.length && !dirty ? serverWord(rule) : seen;
   const broken = problems.length > 0;
+  const own = check.own(content, rule.id);
   const menu = useRuleMenu(rule, now, broken);
   // Ручной запуск — только с «Выполнением» на правило (0.79.0): без него кнопки нет
   const mayRun = useMayRun(rule.id);
-  const whyNoTest = pending ? t("rules.why.pending") : broken ? t("rules.why.test") : null;
+  const whyNoTest = pending ? t("rules.why.pending") : own ? t("rules.why.test") : null;
   const whyNoRun = pending
     ? t("rules.why.pending")
     : broken
@@ -209,16 +216,25 @@ export function RulePage({ rule }: { rule: Rule }) {
           </div>
         )}
         <StatusBand rule={rule} now={now} />
-        <Problems list={problems} />
+        <Problems
+          list={problems}
+          note={pending || !can("testRule") ? undefined : t(own ? "rules.why.fixFirst" : "rules.why.tryOnly")}
+        />
         {error?.place === "rule" && (
           <div className="nt err" role="alert">
             {error.text}
           </div>
         )}
         {tab === "cfg" && (
-          <fieldset disabled={!editable} style={{ display: "contents" }}>
-            <ConfigTab content={content} rule={rule} words={words} error={error} onChange={edit} />
-          </fieldset>
+          <ConfigTab
+            content={content}
+            rule={rule}
+            words={words}
+            error={error}
+            locked={!editable}
+            dirty={dirty}
+            onChange={edit}
+          />
         )}
         {tab === "runs" && (
           <FiresTab

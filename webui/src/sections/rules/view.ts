@@ -55,9 +55,16 @@ interface View {
   schedule: string | null;
   /** Несохранённое новое расписание */
   newSchedule: ScheduleWrite | null;
+  /** Ход правила — списком или схемой: один вид на все правила, пока открыта консоль */
+  look: Look;
+  /** То же у разбора запуска */
+  traceLook: Look;
+  /** Пункт списка, к которому привёл узел схемы; новый объект на каждый приход */
+  goTo: { row: string } | null;
   /** Расписания «только здесь» нового правила: владельца получат, когда правило создадут */
   ownSchedules: readonly string[];
 }
+export type Look = "list" | "scheme";
 export interface Kept {
   /** Страница правила */
   option: string;
@@ -94,6 +101,9 @@ export const view = createStore<View>(() => ({
   dayGroup: null,
   schedule: null,
   newSchedule: null,
+  look: "list",
+  traceLook: "list",
+  goTo: null,
   ownSchedules: [],
 }));
 view.subscribe(({ newRule }, was) => {
@@ -133,6 +143,12 @@ const FLASH_MS = 2600;
 export function showGroup(dayGroup: string) {
   view.setState({ dayGroup });
   setTimeout(() => view.setState({ dayGroup: null }), FLASH_MS);
+}
+/** Открыть пункт правила в списке. */
+export function goRow(row: string) {
+  const goTo = { row };
+  view.setState({ look: "list", goTo });
+  setTimeout(() => view.setState((s) => (s.goTo === goTo ? { goTo: null } : {})), FLASH_MS);
 }
 export const editNewRule = (set: Partial<NewRule>) => view.setState((s) => ({ newRule: { ...s.newRule, ...set } }));
 export const useView = <T>(pick: (s: View) => T) => useStore(view, pick);

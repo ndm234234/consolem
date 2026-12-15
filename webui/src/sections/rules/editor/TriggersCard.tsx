@@ -6,6 +6,7 @@ import { markedKinds, ptzOnly } from "../kindMarks";
 import { withTriggers, withWindow } from "../model";
 import { Card, IconButton, LogicChips, NumberInput } from "../parts";
 import { useReference } from "../queries";
+import { Row } from "../scheme/Row";
 import type { RuleWords } from "../words";
 import { Button } from "../../../ui/Button";
 import { EventSelect } from "./EventSelect";
@@ -60,7 +61,7 @@ export function TriggersCard({ content: c, rule, words, error, onChange }: Props
   return (
     <Card title={t("rules.when")} error={error}>
       {c.triggers.map((x, i) => (
-        <div className="rl-row" key={i}>
+        <Row at={`when:${i}`} className="rl-row" key={i}>
           <div className="rl-n">{t(i === 0 ? "rules.if" : any ? "rules.sum.or" : "rules.sum.and")}</div>
           <TriggerFields
             label={t("rules.aria.triggerKind", { n: i + 1 })}
@@ -69,7 +70,7 @@ export function TriggersCard({ content: c, rule, words, error, onChange }: Props
             onChange={(next) => onChange(withTriggers(c, c.triggers.with(i, next)))}
           />
           <IconButton icon="x" label={t("rules.remove")} onClick={() => remove(i)} />
-        </div>
+        </Row>
       ))}
       <div className="rl-foot">
         <div className="rl-f rl-addev">

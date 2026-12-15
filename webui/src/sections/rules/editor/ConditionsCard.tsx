@@ -11,6 +11,7 @@ import { isActive } from "../schedule/math";
 import { ScheduleDialog } from "../schedule/ScheduleDialog";
 import { ScheduleSelect } from "../schedule/ScheduleSelect";
 import { useScheduleText } from "../schedule/useScheduleText";
+import { Row } from "../scheme/Row";
 import type { RuleWords } from "../words";
 import { ModeFlags } from "./ModeFlags";
 import { TargetButton } from "./TargetButton";
@@ -56,7 +57,7 @@ export function ConditionRows({ content: c, rule, words, onChange }: Omit<Props,
   return (
     <>
       {c.conditions.map((x, i) => (
-        <div className="rl-row" key={i} {...(x.kind === "mode" && { style: { display: "none" } })}>
+        <Row at={`cond:${i}`} className="rl-row" key={i} {...(x.kind === "mode" && { style: { display: "none" } })}>
           <div className="rl-n">{t(i === 0 ? "rules.if" : any ? "rules.sum.or" : "rules.sum.and")}</div>
           <div className="rl-f">
             <select
@@ -110,7 +111,7 @@ export function ConditionRows({ content: c, rule, words, onChange }: Omit<Props,
             </div>
           )}
           <IconButton icon="x" label={t("rules.remove")} onClick={() => set(c.conditions.toSpliced(i, 1))} />
-        </div>
+        </Row>
       ))}
       {!c.conditions.length && <p className="sub">{t("rules.cond.none")}</p>}
       <div className="rl-foot">

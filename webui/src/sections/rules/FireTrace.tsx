@@ -1,23 +1,21 @@
 import type { ReactNode } from "react";
-import type { RuleFire, RuleFireStepsItem } from "../../core/api/gen/contract.schemas";
+import type { RuleFire, RuleStep } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { Icon, type IconName } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
+import { WarnText } from "../../ui/WarnText";
 import { useFill } from "./editor/useExample";
+import { FireScheme } from "./scheme/FireScheme";
+import { TraceLook } from "./scheme/Look";
+import { STATE_ICON } from "./scheme/types";
 import { useStamps } from "./stamps";
 import { doneOf } from "./useFires";
-import { isModeCheck, traceUnits, type TraceText } from "./useTraceText";
+import { goneName, isModeCheck, traceUnits, type TraceText } from "./useTraceText";
+import { useView } from "./view";
 import { useUnits, type RuleWords } from "./words";
 
-const ICON: Record<RuleFireStepsItem["state"], IconName> = {
-  waiting: "clock",
-  ok: "check",
-  fail: "x",
-  skip: "minus",
-  would: "eye",
-};
 const RESULT_ICON: Record<RuleFire["result"], IconName> = {
   ok: "check",
   part: "contrast",
@@ -75,19 +73,21 @@ interface Props {
   text: TraceText;
   words: RuleWords;
   ruleName: string;
+  /** Шаги правила, какими они есть сейчас */
+  steps: readonly RuleStep[];
   /** Ушли по ссылке: окно надо закрыть */
   onLeave?: () => void;
 }
 /** Ход запуска: события, проверки, действия. */
-export function FireTrace({ fire, text, words, ruleName, onLeave }: Props) {
+export function FireTrace({ fire, text, words, ruleName, steps, onLeave }: Props) {
   const t = useT();
   const { clock } = useStamps();
   const fill = useFill(fire, ruleName, words);
+  const look = useView((s) => s.traceLook);
   const checks = fire.checks.filter((c) => !(c.ok && isModeCheck(c)));
   const device = (uid: string, at: string) => <Device uid={uid} at={clock(at)} fire={fire} onLeave={onLeave} />;
-  return (
-    <div className="rl-tr">
-      {fire.logOnly && fire.by !== "test" && <p className="sub">{t("rules.trace.watched")}</p>}
+  const list = () => (
+    <>
       {fire.events.length > 0 && (
         <>
           <div className="rl-th">{t("rules.trace.event")}</div>
@@ -125,9 +125,26 @@ export function FireTrace({ fire, text, words, ruleName, onLeave }: Props) {
       {fire.steps.length ? (
         <ul className="rl-tl">
           {fire.steps.map((s, i) => (
-            <Line key={i} icon={ICON[s.state]} look={s.state} label={t(`rules.trace.st.${s.state}`)} depth={s.depth}>
+            <Line
+              key={i}
+              icon={STATE_ICON[s.state]}
+              look={s.state}
+              label={t(`rules.trace.st.${s.state}`)}
+              depth={s.depth}
+            >
               {s.skip ? <span className="rl-why">{text.bare(s, fill)}</span> : text.bare(s, fill)}
-              {s.deviceId && <> · {device(s.deviceId, fire.at)}</>}
+              {s.deviceId ? (
+                <> · {device(s.deviceId, fire.at)}</>
+              ) : (
+                goneName(s) && (
+                  <>
+                    {" · "}
+                    <span className="rl-bad">
+                      <WarnText text={t("rules.target.gone", { name: goneName(s) })} />
+                    </span>
+                  </>
+                )
+              )}
               <Why text={text.message(s.reason)} />
               <Why text={text.message(s.note)} />
             </Line>
@@ -136,6 +153,13 @@ export function FireTrace({ fire, text, words, ruleName, onLeave }: Props) {
       ) : (
         <p className="sub">{t("rules.trace.noSteps")}</p>
       )}
+    </>
+  );
+  return (
+    <div className="rl-tr">
+      {fire.logOnly && fire.by !== "test" && <p className="sub">{t("rules.trace.watched")}</p>}
+      <TraceLook />
+      {look === "scheme" ? <FireScheme fire={fire} text={text} words={words} fill={fill} steps={steps} /> : list()}
     </div>
   );
 }

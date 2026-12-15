@@ -33,6 +33,11 @@ const isCheck = (v: unknown): v is RuleFireChecksItem => isRecord(v) && typeof v
 export const isModeCheck = (c: RuleFireChecksItem) =>
   c.code === "cond" && asCondition((c.params as Params)["condition"])?.kind === "mode";
 
+/** Удалённое устройство шага: объекта на сервере нет, имя — в самой записи */
+export const goneName = (s: RuleFireStepsItem): string => {
+  const name = s.reason?.code === "target.gone" ? s.reason.params["name"] : undefined;
+  return typeof name === "string" ? name : "";
+};
 /** Объекты, которые называет трасса: их имён в правиле может не быть. */
 export function traceUnits(fires: readonly RuleFire[]): string[] {
   const ids = fires.flatMap((f) => [
