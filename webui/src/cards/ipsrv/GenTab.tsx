@@ -17,7 +17,6 @@ import { FoldersSection } from "../../tree/FoldersSection";
 import type { FolderName } from "../../tree/useAllFolders";
 import { Connection } from "./Connection";
 import { FolderAsk } from "./FolderAsk";
-import { keepReplacement } from "./replacement";
 import { ModeLine } from "./ModeLine";
 import type { Parts, TabProps } from "./parts";
 import { useIoUnits } from "./useIoUnits";
@@ -42,7 +41,15 @@ export function GenTab({ unit, schema, parts }: TabProps) {
   const conn = pick(schema, ["vendor", "model", "ip", "login", "password", "mac"]);
   const hasModelName = unit.properties["modelDisplayName"] !== undefined;
   const geo = pick(schema, ["lat", "lon", "azimuth"]);
-  const driver = useSchemaSections(unit, schema, "tab.ipsrv.gen", { rest: true });
+  // «Включён» — в «Идентификации», порт и название модели — в «Подключении», режим настроек — строкой над карточкой
+  const skip = [
+    ...[...ident, ...conn, ...geo].map(([name]) => name),
+    "enabled",
+    "port",
+    "modelDisplayName",
+    "streamsMode",
+  ];
+  const driver = useSchemaSections(unit, schema, "tab.ipsrv.gen", { rest: true, skip });
   const { cameras, channels } = parts;
   const sum = [
     cameras.length > 0 && t("ips.sum.cameras", { n: cameras.length }),
@@ -76,7 +83,6 @@ export function GenTab({ unit, schema, parts }: TabProps) {
       title: t("cam.conn"),
       sum: params(conn.length + (hasModelName ? 1 : 0)),
       edits: derived ? [] : pathsOf(pick(schema, ["login", "password"])),
-      keep: () => keepReplacement(unit),
       body: (editing) => <Connection unit={unit} schema={schema} editing={editing} />,
     },
   ];

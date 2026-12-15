@@ -1,3 +1,4 @@
+import { workedIn, working } from "../../../core/draft/working";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useId, useState, type ReactNode } from "react";
 import { createUnits } from "../../../core/api/gen/contract";
@@ -153,7 +154,9 @@ function Motion({ recording: { unit, props, detectors }, rules, editing }: Omit<
   const offer =
     canMotionRule(system) && (system.can("createOperation") || (!automatic && !system.feature("ruleSteps")));
   const draftRule = async () => {
-    setOwnSteps(unit.uid, MOTION_RULE, [motionRuleStep(system, client, t, unit, await ownerLogin(client))]);
+    const { at } = working.getState();
+    const login = await ownerLogin(client);
+    workedIn(at, () => setOwnSteps(unit.uid, MOTION_RULE, [motionRuleStep(system, client, t, unit, login)]));
   };
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);

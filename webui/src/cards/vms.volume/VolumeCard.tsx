@@ -16,6 +16,7 @@ import { volumeName } from "../../form/storage/volume";
 import { Tiles } from "../../ui/Tiles";
 import { VolumeActions } from "./VolumeActions";
 import { ShrinkNote } from "./ShrinkNote";
+import { Card } from "../../ui/Card";
 
 /** Том хранилища: место, размер, состояние и действия. */
 export function VolumeCard({ unit }: { unit: Unit }) {
@@ -36,59 +37,56 @@ function Volume({ unit, archive }: { unit: Unit; archive: Unit }) {
   const records = words.records(unit.properties);
   const readOnly = edits.get("writeStopped") === true;
   return (
-    <section className="card">
-      <div className="ch">{t("vol.title")}</div>
-      <div className="cb">
-        <ShrinkNote unit={unit} />
-        {records && <div className="nt ok">{t("vol.attached", { records })}</div>}
-        {unit.properties["state"] === "unfmt" && !records && <div className="nt err">{t("vol.unformatted")}</div>}
-        <Refusals unit={unit} />
-        <div className="nt ok">
-          {t("vol.title")}{" "}
-          <UnitLink uid={archive.uid} className="lk">
-            <b>{archive.name}</b>
-          </UnitLink>
-          {` · ${kindFull(archive.kind, archive.properties["provider"])}`}
-        </div>
-        <VolumeFields
-          place={place}
-          value={draftValues(unit, draft)}
-          self={unit}
-          onChange={(change) => {
-            // Имя тома — его место, как в старой: новое место — новое имя; в плане оно первым — «Имя, Объём»
-            const name = volumeName(place, { ...draftValues(unit, draft), ...change });
-            if (name !== edits.name) edits.rename(name);
-            for (const [key, value] of Object.entries(change)) edits.set(key, value);
-          }}
-        />
-        <div className="sw-grp">
-          <SwitchRow
-            label="vol.enabled"
-            on={edits.get("enabled") !== false}
-            disabled={!edits.can("enabled")}
-            onChange={(on) => edits.set("enabled", on)}
-          />
-          <SwitchRow
-            label="vol.readOnly"
-            on={readOnly}
-            disabled={!edits.can("writeStopped")}
-            onChange={(on) => edits.set("writeStopped", on)}
-          />
-        </div>
-        <div style={{ marginBlockStart: 10 }}>
-          <Tiles
-            items={[
-              { id: "state", label: t("vol.state"), value: words.state(unit), words: true },
-              { id: "count", label: t("vol.count"), value: count },
-            ]}
-          />
-        </div>
-        <VolumeActions unit={unit} archive={archive} last={count <= 1} />
-        <p className="sub" style={{ marginBlockStart: 10 }}>
-          {t("vol.note")}
-        </p>
-        <p className="sub">{t(readOnly ? "vol.readOnly.on" : "vol.readOnly.off")}</p>
+    <Card title={t("vol.title")}>
+      <ShrinkNote unit={unit} />
+      {records && <div className="nt ok">{t("vol.attached", { records })}</div>}
+      {unit.properties["state"] === "unfmt" && !records && <div className="nt err">{t("vol.unformatted")}</div>}
+      <Refusals unit={unit} />
+      <div className="nt ok">
+        {t("vol.title")}{" "}
+        <UnitLink uid={archive.uid} className="lk">
+          <b>{archive.name}</b>
+        </UnitLink>
+        {` · ${kindFull(archive.kind, archive.properties["provider"])}`}
       </div>
-    </section>
+      <VolumeFields
+        place={place}
+        value={draftValues(unit, draft)}
+        self={unit}
+        onChange={(change) => {
+          // Имя тома — его место, как в старой: новое место — новое имя; в плане оно первым — «Имя, Объём»
+          const name = volumeName(place, { ...draftValues(unit, draft), ...change });
+          if (name !== edits.name) edits.rename(name);
+          for (const [key, value] of Object.entries(change)) edits.set(key, value);
+        }}
+      />
+      <div className="sw-grp">
+        <SwitchRow
+          label="vol.enabled"
+          on={edits.get("enabled") !== false}
+          disabled={!edits.can("enabled")}
+          onChange={(on) => edits.set("enabled", on)}
+        />
+        <SwitchRow
+          label="vol.readOnly"
+          on={readOnly}
+          disabled={!edits.can("writeStopped")}
+          onChange={(on) => edits.set("writeStopped", on)}
+        />
+      </div>
+      <div style={{ marginBlockStart: 10 }}>
+        <Tiles
+          items={[
+            { id: "state", label: t("vol.state"), value: words.state(unit), words: true },
+            { id: "count", label: t("vol.count"), value: count },
+          ]}
+        />
+      </div>
+      <VolumeActions unit={unit} archive={archive} last={count <= 1} />
+      <p className="sub" style={{ marginBlockStart: 10 }}>
+        {t("vol.note")}
+      </p>
+      <p className="sub">{t(readOnly ? "vol.readOnly.on" : "vol.readOnly.off")}</p>
+    </Card>
   );
 }

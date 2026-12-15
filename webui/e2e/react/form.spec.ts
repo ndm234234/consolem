@@ -25,6 +25,8 @@ test("форма по схеме: изменить, показать план, �
   await expect(page.getByText(/^Применено: .*: 1 изменение/)).toBeVisible();
   expect((await read()).properties["ip_address"]).toBe("192.168.7.7");
 
+  // Изменение применено: у блока «Отменить» больше нет, остаётся кнопка уведомления
+  await expect(page.locator(".blk-plan")).toHaveCount(0);
   await page.getByRole("button", { name: "Отменить" }).click();
   await expect(page.getByText(/^Возвращено: \d/)).toBeVisible();
   await expect(ip).toHaveValue(String(was));

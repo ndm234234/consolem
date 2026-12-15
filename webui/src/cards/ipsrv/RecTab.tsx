@@ -195,7 +195,6 @@ export function RecTab({ unit, parts: { cameras, storage } }: TabProps) {
       id: "rec",
       title: t("ips.rec"),
       sum: String(cameras.length),
-      keepSum: true,
       mark: (
         <span className="sub" style={{ fontWeight: 400 }}>
           {cameras.length}

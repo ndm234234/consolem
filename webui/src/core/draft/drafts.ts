@@ -1,7 +1,8 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { OperationItemRequest, ProblemError, Unit } from "../api/gen/contract.schemas";
-import { edit, pointerPath, samePath, withValue, type Draft, type Edit, type Path } from "./draft";
+import { edit, pointerPath, samePath, withValue, type BlockRef, type Draft, type Edit, type Path } from "./draft";
+import { working } from "./working";
 
 /** Шаг, который своя страница подсистемы положила в черновик своего объекта (api/SETUP-UI.md, шаг 2). */
 export interface DraftStep {
@@ -34,6 +35,8 @@ export interface DraftStep {
   /** Шаг держится на правке своего объекта в той же операции (правило записи к режиму «По движению»): шаг прошёл, а
    * правка — нет, и это не «принято, применится» — зовётся с id правил, которые шаг создал (старая camRecRulesDrop) */
   ifEditFails?: (created: readonly string[]) => Promise<void>;
+  /** Блок карточки, в котором шаг завели */
+  block?: BlockRef;
 }
 /** Обратный запрос шага, который не вошёл в операцию. */
 export type Undo = () => Promise<void>;
@@ -60,6 +63,7 @@ export function editUnit(unit: Unit, path: Path, value: unknown, follows?: strin
       unit,
       path,
       value,
+      working.getState().at,
     );
     const left = (s.errors[unit.uid] ?? []).filter((e) => !covers(e, path));
     return {
@@ -130,7 +134,9 @@ export function cardUids(all: Drafts["drafts"], uid: string): string[] {
   return [...own];
 }
 export function addSteps(owner: string, steps: readonly DraftStep[]) {
-  drafts.setState((s) => ({ steps: { ...s.steps, [owner]: [...(s.steps[owner] ?? []), ...steps] } }));
+  const { at } = working.getState();
+  const own = at ? steps.map((s) => ({ ...s, block: at })) : steps;
+  drafts.setState((s) => ({ steps: { ...s.steps, [owner]: [...(s.steps[owner] ?? []), ...own] } }));
 }
 /** Изменить шаг, который ещё не применён. */
 export function replaceStep(was: DraftStep, now: DraftStep) {

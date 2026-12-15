@@ -22,6 +22,7 @@ import { summaryOf, useDomainFacts } from "../../tree/domainFacts";
 import { canAddServers, openAddServers } from "../../tree/servers/openAddServers";
 import { tasks } from "../../tree/unitTasks";
 import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { Icon } from "../../ui/Icon";
 import { Tiles, type Tile } from "../../ui/Tiles";
 import { useAddDomain } from "./useAddDomain";
@@ -57,18 +58,15 @@ export function GenTab({ unit }: { unit: Unit }) {
 
   return (
     <>
-      <section className="card">
-        <div className="ch">{text(system.kinds.get(unit.kind)?.label) || t("domain.one")}</div>
-        <div className="cb">
-          <LinkBadge unit={unit} of="domain" />
-          <div className="g" style={{ marginBlockStart: 10 }}>
-            <NameField unit={unit} />
-          </div>
-          <div style={{ marginBlockStart: 30 }}>
-            <Tiles items={tiles} />
-          </div>
+      <Card title={text(system.kinds.get(unit.kind)?.label) || t("domain.one")}>
+        <LinkBadge unit={unit} of="domain" />
+        <div className="g" style={{ marginBlockStart: 10 }}>
+          <NameField unit={unit} />
         </div>
-      </section>
+        <div style={{ marginBlockStart: 30 }}>
+          <Tiles items={tiles} />
+        </div>
+      </Card>
       <Actions unit={unit} />
     </>
   );

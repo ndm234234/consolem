@@ -1,8 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { useT } from "../core/i18n/I18n";
+import { BlockActions } from "./BlockActions";
 import { Icon } from "./Icon";
+import { BlockAt, useBlock } from "./useBlock";
 
 export interface Section {
   id: string;
@@ -16,6 +18,8 @@ export interface Section {
   /** Без рамки и сворачивания: body рисует всё сам. Без заголовка его нет и в оглавлении */
   plain?: boolean;
   body: ReactNode;
+  /** «Отменить» и «Сбросить» убирают ещё и это: набранное, что в черновик не пошло */
+  onUndo?: () => void;
 }
 
 // Свёрнутые разделы помним до перезагрузки: у всех объектов одной вкладки — одинаково
@@ -30,34 +34,17 @@ function setOpen(ids: string[], open: boolean) {
   });
 }
 
-/** Куда встать фокусом: первое поле раздела или кнопка в его заголовке. */
-export interface SectionFocus {
-  id: string;
-  on: "field" | "head";
-}
-const FOCUS = {
-  field:
-    '.cb :is(input:not([type=hidden], [type=search]), select, textarea):enabled, .cb [role="switch"][tabindex="0"]',
-  head: ":scope > .ch .cs-acts button",
-};
-
 const TOC_FROM = 3;
 
 interface Props {
   page: string;
   items: Section[];
-  focus?: SectionFocus | null;
 }
 /** Разделы вкладки. От трёх разделов — с оглавлением и сворачиванием. */
-export function Sections({ page, items, focus = null }: Props) {
+export function Sections({ page, items }: Props) {
   const t = useT();
   const shut = useStore(closed, (s) => s.ids);
   const nodes = useRef(new Map<string, HTMLElement>());
-  useEffect(() => {
-    if (!focus) return;
-    const all = nodes.current.get(focus.id)?.querySelectorAll<HTMLElement>(FOCUS[focus.on]) ?? [];
-    [...all].find((el) => el.checkVisibility())?.focus();
-  }, [focus]);
   const keyOf = (id: string) => `${page}|${id}`;
   const listed = items.filter((s) => s.title);
   const toc = listed.length >= TOC_FROM;
@@ -100,47 +87,80 @@ export function Sections({ page, items, focus = null }: Props) {
           </nav>
         )}
         <div className="cs-secs">
-          {items.map(({ id, title, mark, actions, plain, body }) => {
-            if (plain)
-              return (
-                <div key={id} ref={keep(id)}>
-                  {body}
-                </div>
-              );
-            const open = !toc || !shut.has(keyOf(id));
-            return (
-              <section
-                key={id}
-                aria-label={title}
-                className={open ? "card cs-sec" : "card cs-sec closed"}
-                ref={keep(id)}
-              >
-                <div className="ch">
-                  {toc && (
-                    <button
-                      type="button"
-                      className="cs-chev"
-                      aria-expanded={open}
-                      aria-label={t("sections.toggle", { name: title })}
-                      onClick={() => setOpen([keyOf(id)], !open)}
-                    >
-                      <Icon name="chevron-right" />
-                    </button>
-                  )}
-                  {title}
-                  {mark}
-                  {actions && <span className="cs-acts">{actions}</span>}
-                </div>
-                <div className="cs-body">
-                  <div className="cs-bin" inert={!open}>
-                    <div className="cb">{body}</div>
-                  </div>
-                </div>
-              </section>
-            );
-          })}
+          {items.map((item) =>
+            item.plain ? (
+              <div key={item.id} ref={keep(item.id)}>
+                {item.body}
+              </div>
+            ) : (
+              <SectionCard
+                key={item.id}
+                item={item}
+                keep={keep(item.id)}
+                foldable={toc}
+                open={!toc || !shut.has(keyOf(item.id))}
+                onOpen={(open) => setOpen([keyOf(item.id)], open)}
+              />
+            ),
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+interface CardProps {
+  item: Section;
+  keep: (node: HTMLElement | null) => void;
+  foldable: boolean;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+}
+/** Раздел с рамкой: правки внутри идут сразу в план; отменить их можно здесь же. */
+function SectionCard({ item: { id, title, mark, actions, body, onUndo }, keep, foldable, open, onOpen }: CardProps) {
+  const t = useT();
+  const { block, undone, touch } = useBlock(id);
+  const drop = useEffectEvent(() => onUndo?.());
+  const was = useRef(undone);
+  useEffect(() => {
+    if (was.current === undone) return;
+    was.current = undone;
+    drop();
+  }, [undone]);
+  return (
+    <section
+      tabIndex={-1}
+      aria-label={title}
+      className={open ? "card cs-sec" : "card cs-sec closed"}
+      ref={keep}
+      {...touch}
+    >
+      <div className="ch">
+        {foldable && (
+          <button
+            type="button"
+            className="cs-chev"
+            aria-expanded={open}
+            aria-label={t("sections.toggle", { name: title })}
+            onClick={() => onOpen(!open)}
+          >
+            <Icon name="chevron-right" />
+          </button>
+        )}
+        {title}
+        {mark}
+        {actions && <span className="cs-acts">{actions}</span>}
+        <BlockActions block={block} />
+      </div>
+      <div className="cs-body">
+        <div className="cs-bin" inert={!open}>
+          <div className="cb">
+            <BlockAt key={undone} value={block}>
+              {body}
+            </BlockAt>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

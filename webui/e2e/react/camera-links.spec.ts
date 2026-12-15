@@ -99,8 +99,6 @@ test("камера: имена в «Доступе» ведут в «Права�
 test("камера, «Архив»: новое расписание записи — отсюда же", async ({ page, openApp }) => {
   // «Погрузка» пишет по расписанию
   await openApp("#node=30000122-0000-4000-8000-000000000000&tab=rec");
-  const section = page.locator("section", { hasText: "Хранилища и запись" }).last();
-  await section.getByRole("button", { name: "Изменить" }).click();
   const select = page.getByLabel("Расписание записи");
   await select.selectOption({ label: "Новое расписание…" });
   await page.getByRole("dialog").getByRole("button", { name: "Создать", exact: true }).click();

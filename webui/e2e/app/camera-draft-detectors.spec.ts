@@ -81,7 +81,10 @@ test("черновик: правка вложенного детектора о�
     .first()
     .click();
   // Поле «Имя» блока «Параметры»: у старой подпись — текст перед полем
-  const name = page.getByText("Имя", { exact: true }).first().locator("xpath=following::input[1]");
+  const name = page
+    .getByText(/^Имя\s*(изменено)?$/)
+    .first()
+    .locator("xpath=following::input[1]");
   await name.fill("Дым и огонь — моё");
   await name.press("Tab");
   await expect(page.getByRole("button", { name: "Показать план (1)" })).toBeVisible();

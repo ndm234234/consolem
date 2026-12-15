@@ -1,3 +1,4 @@
+import { useBlock } from "../../ui/useBlock";
 import { useId } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
@@ -58,9 +59,10 @@ function OwnSwitch({ unit, schema, mode }: { unit: Unit; schema: FieldSchema; mo
   const t = useT();
   const id = useId();
   const { can } = useSystem();
+  const { touch } = useBlock("send");
   const { toggle, question } = useSendSwitch(unit, schema, mode.on);
   return (
-    <div className={mode.on ? "cs-mode cs-mode-sw on" : "cs-mode cs-mode-sw"}>
+    <div className={mode.on ? "cs-mode cs-mode-sw on" : "cs-mode cs-mode-sw"} {...touch}>
       <span className="cs-send" title={t("cam.mode.hint")}>
         <Switch on={mode.on} labelId={id} disabled={!can("patchUnit")} onChange={toggle} />
         <b id={id}>{t("cam.send")}</b>

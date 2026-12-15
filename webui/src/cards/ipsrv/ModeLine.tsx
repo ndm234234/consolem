@@ -1,3 +1,4 @@
+import { useBlock } from "../../ui/useBlock";
 import { useId, useState } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { shown, valueAt } from "../../core/draft/draft";
@@ -14,6 +15,7 @@ import { Icon } from "../../ui/Icon";
 export function ModeLine({ unit, cameras }: { unit: Unit; cameras: readonly Unit[] }) {
   const t = useT();
   const id = useId();
+  const { touch } = useBlock("send");
   const { can, kinds } = useSystem();
   const [asked, setAsked] = useState(false);
   const on = useDrafts((s) => shown(unit, s.drafts[unit.uid], SEND_PATH) === "console");
@@ -40,7 +42,7 @@ export function ModeLine({ unit, cameras }: { unit: Unit; cameras: readonly Unit
     editUnit(unit, SEND_PATH, unit.properties["streamsMode"] === undefined ? undefined : "device");
   };
   return (
-    <div className={on ? "cs-mode cs-mode-sw on" : "cs-mode cs-mode-sw"}>
+    <div className={on ? "cs-mode cs-mode-sw on" : "cs-mode cs-mode-sw"} {...touch}>
       <span className="cs-send" title={t("ips.mode.hint")}>
         <Switch
           on={on}

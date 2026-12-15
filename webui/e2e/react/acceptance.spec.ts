@@ -33,7 +33,7 @@ test("незнакомый вид: карточка по схеме, ошибк�
   await main.getByLabel("Заголовок").fill("Пульт 2");
   await page.getByRole("button", { name: "Показать план (1)" }).click();
   const plan = page.getByRole("dialog");
-  await expect(plan.getByRole("cell", { name: "Заголовок" })).toBeVisible();
+  await expect(plan.getByRole("cell", { name: "Заголовок", exact: true })).toBeVisible();
   await plan.getByRole("button", { name: "Применить (1)" }).click();
   await expect.poll(async () => (await read(`${stand.url}/units/${UNKNOWN}`)).properties["title"]).toBe("Пульт 2");
 });
@@ -97,8 +97,10 @@ test("П-06: сервер без связи — отчёт называет пр
   const camera = (await list(stand.url, `kind=camera&serverId=${server?.uid ?? ""}`))[0];
   if (!camera) throw new Error("у сервера «Филиал» нет камер");
   await openApp(`?again#node=${camera.uid}&tab=gen`);
-  await page.getByRole("button", { name: "Изменить" }).first().click();
-  await page.getByRole("main").getByLabel("Имя", { exact: true }).fill("Не применится");
+  await page
+    .getByRole("main")
+    .getByLabel(/^Имя\s*(изменено)?$/)
+    .fill("Не применится");
   await page.getByRole("button", { name: "Показать план (1)" }).click();
   await page
     .getByRole("dialog")
@@ -137,8 +139,10 @@ test("сервер не принял операцию: отчёт с «Повт�
       body: '{"code":"INTERNAL","message":"сбой"}',
     }),
   );
-  await page.getByRole("button", { name: "Изменить" }).first().click();
-  await page.getByRole("main").getByLabel("Имя", { exact: true }).fill("Новое имя");
+  await page
+    .getByRole("main")
+    .getByLabel(/^Имя\s*(изменено)?$/)
+    .fill("Новое имя");
   await page.getByRole("button", { name: /^Показать план/ }).click();
   await page
     .getByRole("dialog")
@@ -147,7 +151,7 @@ test("сервер не принял операцию: отчёт с «Повт�
   const report = page.getByRole("dialog", { name: /^Отчёт/ });
   await expect(report.getByRole("button", { name: "Повторить неудачные (1)" })).toBeVisible();
   await report.getByRole("button", { name: "Закрыть" }).click();
-  await expect(page.getByRole("main").getByLabel("Имя", { exact: true })).toHaveValue("Новое имя");
+  await expect(page.getByRole("main").getByLabel(/^Имя\s*(изменено)?$/)).toHaveValue("Новое имя");
   await page.unroute(/\/operations(\?|$)/);
   await page.getByRole("main").getByRole("button", { name: "Повторить" }).click();
   await expect(page.getByRole("dialog", { name: /^Отчёт · «Главный вход» · повтор: применено 1/ })).toBeVisible();

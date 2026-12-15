@@ -1,3 +1,4 @@
+import { Held } from "../../ui/Held";
 import { useId, useState } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { same, shown } from "../../core/draft/draft";
@@ -5,6 +6,7 @@ import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { modelsOf, vendorsOf } from "../../form/add/device";
+import { ChangedMark } from "../../form/ChangedMark";
 import { FieldList } from "../../form/FieldList";
 import { PasswordInput } from "../../form/PasswordInput";
 import type { FieldSchema } from "../../form/schema";
@@ -80,6 +82,7 @@ function Form({ unit, schema }: Omit<Props, "editing">) {
   const limits = { min: port?.minimum ?? 1, max: port?.maximum ?? 65535 };
   const bad = problemsOf(unit, next, limits);
   const get = (name: keyof Replacement) => next[name] ?? ownValue(unit, name);
+  const isNew = (name: keyof Replacement) => get(name) !== ownValue(unit, name);
   const set = (change: Replacement) => {
     const now = { ...next, ...change };
     // Модель другого производителя не подходит
@@ -95,7 +98,10 @@ function Form({ unit, schema }: Omit<Props, "editing">) {
       <ReadOnly label={label} value={get(name)} />
     ) : (
       <div>
-        <label htmlFor={id + name}>{label}</label>
+        <label htmlFor={id + name}>
+          {label}
+          {isNew(name) && <ChangedMark />}
+        </label>
         <input
           id={id + name}
           type={name === "port" ? "number" : "text"}
@@ -111,7 +117,10 @@ function Form({ unit, schema }: Omit<Props, "editing">) {
       <ReadOnly label={label} value={get(name)} />
     ) : (
       <div>
-        <label htmlFor={id + name}>{label}</label>
+        <label htmlFor={id + name}>
+          {label}
+          {isNew(name) && <ChangedMark />}
+        </label>
         <Suggest
           id={id + name}
           className={undefined}
@@ -124,6 +133,7 @@ function Form({ unit, schema }: Omit<Props, "editing">) {
     );
   return (
     <>
+      {bad.size > 0 && <Held />}
       <div className="g cam-conn">
         {choice("vendor", t("add.f.vendor"), vendorsOf(system, unit.kind))}
         {choice("model", t("add.f.model"), modelsOf(system, unit.kind, get("vendor")))}

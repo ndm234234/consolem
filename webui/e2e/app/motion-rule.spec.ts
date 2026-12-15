@@ -38,7 +38,8 @@ async function open(page: Page, url: string, ui: "old" | "new", fixturePatch: ob
   await page.goto(`${url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}#node=${CAMERA}`);
   await page.locator("main").getByRole("button", { name: "Архив", exact: true }).click();
   if (gap) await expect(page.getByText(gap)).toBeVisible();
-  await page.locator("main").getByRole("button", { name: "Изменить" }).first().click();
+  // У новой поля открыты сразу
+  if (ui === "old") await page.locator("main").getByRole("button", { name: "Изменить" }).first().click();
 }
 const NO_RULE = "Запись не начнётся, потому что ни одно правило автоматизации не запускает запись по движению.";
 const NAME = "Парковка — запись по движению";

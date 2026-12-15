@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { isPoint } from "../../../form/frame/geometry";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
-import { same, shown } from "../../../core/draft/draft";
+import { same, shown, valueAt } from "../../../core/draft/draft";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import type { MessageKey } from "../../../core/i18n/languages";
@@ -45,12 +45,12 @@ export function maskAreas(value: unknown): Point[][] {
   return value.map((m: { points?: unknown }) => (Array.isArray(m.points) ? m.points.filter(isPoint) : []));
 }
 
-/** Маска приватности: области на кадре. Правка — в черновик по «Добавить в план». */
+/** Маска приватности: области на кадре. Готовая область идёт сразу в план. */
 interface Props {
   unit: Unit;
   schema: FieldSchema;
   player: Player;
-  /** Правка, которой ещё нет в плане */
+  /** Что рисуют и что выбрано */
   edited: Areas | null;
   onEdit: (next: Areas | null) => void;
 }
@@ -66,22 +66,19 @@ export function MaskEditor({ unit, schema, player, edited, onEdit }: Props) {
   const field = schema.properties?.["privacyMasks"] as (FieldSchema & Sized) | undefined;
   const limits = { areas: field?.maxItems ?? 16, points: field?.items?.properties?.["points"]?.maxItems ?? 64 };
   const mask = edited ?? openAreas(saved);
-  const dirty = !same(mask.areas, saved);
   const canEdit = can("patchUnit");
   const set = (next: Areas) => {
     if (next === mask) return;
     if (next.refusal) toast(t(REFUSAL[next.refusal], limits));
     onEdit({ ...next, refusal: null });
+    if (same(next.areas, saved)) return;
+    const had = maskAreas(valueAt(unit, PATH)).length > 0;
+    editUnit(unit, PATH, next.areas.length ? next.areas.map((points) => ({ points })) : had ? [] : undefined);
   };
   const pick = (next: Areas) => {
     setView(false);
     set(next);
     stage.current?.focus({ preventScroll: true });
-  };
-  const add = () => {
-    editUnit(unit, PATH, mask.areas.length ? mask.areas.map((points) => ({ points })) : saved.length ? [] : undefined);
-    onEdit(null);
-    toast(t("cam.mask.added", { n: mask.areas.length }));
   };
   return (
     <div className="pm-grid">
@@ -191,16 +188,6 @@ export function MaskEditor({ unit, schema, player, edited, onEdit }: Props) {
           {!mask.areas.length && <p className="sub pm-empty">{t("cam.mask.empty")}</p>}
         </div>
         <WhoSees unit={unit} />
-        {canEdit && (
-          <div className="pm-acts">
-            <Button primary disabled={!dirty} onClick={add}>
-              {t("sections.toPlan")}
-            </Button>
-            <Button disabled={!dirty} onClick={() => onEdit(null)}>
-              {t("cam.frame.undo")}
-            </Button>
-          </div>
-        )}
       </div>
     </div>
   );

@@ -15,6 +15,8 @@ interface Options {
   empty?: Readonly<Record<string, string>>;
   /** Поля без вкладки и группы — в раздел «Параметры» */
   rest?: boolean;
+  /** Поля других разделов карточки: поля открыты сразу, и одно поле в двух местах путает */
+  skip?: readonly string[];
 }
 const REST = "rest";
 /** Разделы параметров схемы с этой вкладкой (x-ui-tab.key) — по группам x-ui-group. */
@@ -22,7 +24,7 @@ export function useSchemaSections(
   unit: Unit,
   schema: FieldSchema,
   tabKey: string,
-  { shut, empty, rest }: Options = {},
+  { shut, empty, rest, skip = [] }: Options = {},
 ) {
   const t = useT();
   const text = useText();
@@ -32,7 +34,7 @@ export function useSchemaSections(
     const [, p] = entry;
     const group = p["x-ui-group"];
     const tab = p["x-ui-tab"];
-    const isRest = rest && !tab && !group;
+    const isRest = rest && !tab && !group && !skip.includes(entry[0]);
     if (!isRest && (tab?.key !== tabKey || !group)) continue;
     const key = group?.key ?? group?.text ?? REST;
     groups.set(key, [...(groups.get(key) ?? []), entry]);
@@ -49,7 +51,6 @@ export function useSchemaSections(
       id: key,
       title: key === REST ? t("card.params") : text(fields[0]?.[1]["x-ui-group"]),
       sum: main ? state : t("sections.params", { n: fields.length }),
-      keepSum: true,
       mark: locked && (
         <span className="cs-lock" title={t("sections.locked")}>
           <Icon name="lock" />

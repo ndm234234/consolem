@@ -6,7 +6,6 @@ import type { Operation, Unit, UnitActionRequest, UnitActionResult } from "../..
 import { useT } from "../../../core/i18n/I18n";
 import type { MessageKey } from "../../../core/i18n/languages";
 import { useProblemText } from "../../../core/i18n/useProblemText";
-import { hasOpenEdits } from "../../../form/openEdits";
 import { toast } from "../../../ui/toasts";
 import { useSendMode } from "../sendMode";
 import { asked, clearAsked, whyNot, type Command } from "./command";
@@ -29,21 +28,11 @@ export function DeviceCommand({ unit }: { unit: Unit }) {
       toast(t(why));
       return;
     }
-    // Как в старой: команда заменит значения, пока раздел в правке — сначала закончить правку
-    const editing = () => hasOpenEdits(unit.uid);
-    if (editing()) {
-      toast(t("cam.cfg.editing"));
-      return;
-    }
     const run = createAction<UnitActionRequest, UnitActionResult | Operation>((body) =>
       runUnitAction(unit.uid, what, body),
     );
     try {
       const answer = await run({ params: {} });
-      if (editing()) {
-        toast(t("cam.cfg.editing"));
-        return;
-      }
       asked.setState({ uid: unit.uid, command: what, reported: readReported("result" in answer ? answer.result : {}) });
     } catch (e) {
       toast(`${t(NAMES[what])}: ${problemText(e)}`);

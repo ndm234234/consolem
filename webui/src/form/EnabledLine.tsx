@@ -3,6 +3,7 @@ import type { Unit } from "../core/api/gen/contract.schemas";
 import { editUnit, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { ChangedAt } from "./ChangedMark";
 import { canSwitch, ENABLED, isOn } from "./enabled";
 import { Switch } from "./Field";
 import { UnitBadge } from "./UnitBadge";
@@ -26,7 +27,10 @@ export function EnabledLine({ unit, disabled = false, bare = false, onSwitch }: 
       {!bare && <UnitBadge unit={unit} />}
       {canSwitch(system, unit) && (
         <div className="ln ln-sw">
-          <div id={id}>{t("cam.enabled")}</div>
+          <div id={id}>
+            {t("cam.enabled")}
+            <ChangedAt unit={unit} path={ENABLED} />
+          </div>
           <Switch
             on={on}
             labelId={id}

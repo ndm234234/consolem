@@ -360,7 +360,7 @@ test("правило ONVIF Profile M: мастер, окно детектора,
   const made = await makeRule(page, openApp, stand);
   await expect(page.getByText(/^Не применено: 1 изменение — /)).toBeVisible();
   await page.getByRole("button", { name: /^Показать план/ }).click();
-  await expect(page.getByRole("row", { name: / 5 9$/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: / 5 9( |$)/ })).toBeVisible();
   await page
     .getByRole("button", { name: /^Применить/ })
     .last()

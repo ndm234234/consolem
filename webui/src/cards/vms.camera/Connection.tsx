@@ -1,3 +1,4 @@
+import { workedIn, working } from "../../core/draft/working";
 import { useId, type ReactNode } from "react";
 import { runKind } from "../../core/ops/kindAction";
 import type { Unit } from "../../core/api/gen/contract.schemas";
@@ -8,6 +9,7 @@ import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { modelsOf, vendorsOf } from "../../form/add/device";
+import { ChangedAt } from "../../form/ChangedMark";
 import { FieldList, pick, type Row } from "../../form/FieldList";
 import { PasswordInput } from "../../form/PasswordInput";
 import type { Entry, FieldSchema } from "../../form/schema";
@@ -88,14 +90,20 @@ export function ConnectionForm({ unit, schema, fields }: Props) {
         if (name === "vendor")
           return (
             <div key={name}>
-              <label htmlFor={id + name}>{t("add.f.vendor")}</label>
+              <label htmlFor={id + name}>
+                {t("add.f.vendor")}
+                <ChangedAt unit={unit} path={["properties", name]} />
+              </label>
               {suggest(name, vendorsOf(system, unit.kind), setVendor)}
             </div>
           );
         if (name === "model")
           return (
             <div key={name}>
-              <label htmlFor={id + name}>{t("add.f.model")}</label>
+              <label htmlFor={id + name}>
+                {t("add.f.model")}
+                <ChangedAt unit={unit} path={["properties", name]} />
+              </label>
               <div className="inline-field">
                 {suggest(name, modelsOf(system, unit.kind, get("vendor")), (v) => set(name, v))}
                 {probe && (
@@ -109,7 +117,10 @@ export function ConnectionForm({ unit, schema, fields }: Props) {
         if (name === "password")
           return (
             <div key={name}>
-              <label htmlFor={id + name}>{t("add.f.password")}</label>
+              <label htmlFor={id + name}>
+                {t("add.f.password")}
+                <ChangedAt unit={unit} path={["properties", name]} />
+              </label>
               <PasswordInput id={id + name} value={get(name)} onChange={(v) => set(name, v || undefined)} />
             </div>
           );
@@ -180,12 +191,13 @@ function useProbe(unit: Unit): (() => Promise<void>) | null {
       toast(t("cam.probe.need"));
       return;
     }
+    const { at } = working.getState();
     try {
       const { result } = await runKind(unit.kind, "probe", {
         params: { ip, vendor, port: Number(get("port")) || 80, ...(login && { login }), ...(password && { password }) },
       });
       const model = string(result["model"]);
-      if (model) editUnit(unit, ["properties", "model"], model);
+      if (model) workedIn(at, () => editUnit(unit, ["properties", "model"], model));
       toast(t(model ? "cam.probe.done" : "cam.probe.unknown"));
     } catch (e) {
       toast(problemText(e));

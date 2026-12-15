@@ -1,3 +1,4 @@
+import { workedIn, working } from "../../../core/draft/working";
 import { isRecord } from "../../../core/draft/draft";
 import { useState } from "react";
 import { runUnitAction } from "../../../core/api/gen/contract";
@@ -80,6 +81,7 @@ export function useCertificate(unit: Unit) {
     if (!certificate || !privateKey) return;
     setKeyName(privateKey.name);
     const params = paramsOf(next);
+    const { at } = working.getState();
     try {
       const body = { idempotencyKey: crypto.randomUUID(), params: { ...params, check: true } };
       const answer = await runUnitAction(unit.uid, SET, body);
@@ -88,7 +90,9 @@ export function useCertificate(unit: Unit) {
       setLocal((now) => {
         if (now !== next) return now;
         setChecked({ info });
-        plan(SET, params, `${info.subject} (${next.onServer ? certificate.text : certificate.name})`);
+        workedIn(at, () =>
+          plan(SET, params, `${info.subject} (${next.onServer ? certificate.text : certificate.name})`),
+        );
         return null;
       });
     } catch (e) {

@@ -79,23 +79,21 @@ test("камера: «Сбросить к умолчаниям» — «12 к/с�
   await expect(reset.getByRole("row").filter({ hasText: "«Второй»: к/с" })).toContainText("12 к/с");
   await expect(reset.getByRole("row").filter({ hasText: "«Второй»: Режим битрейта" })).toContainText("постоянный");
   await reset.getByRole("button", { name: "Отменить" }).click();
-  await main(page).getByRole("button", { name: "Изменить", exact: true }).first().click();
   await more(page, "Сбросить к умолчаниям…");
-  await expect(page.getByText("Закончить правку блоков карточки")).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test("камера, «Видео»: «Поток в просмотре» — имя из черновика", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=vid`);
-  await main(page).getByRole("button", { name: "Изменить", exact: true }).first().click();
   await main(page)
     .getByRole("textbox", { name: /Имя потока/ })
     .first()
     .fill("Проверка 1");
   await main(page)
     .getByRole("region", { name: "Параметры потоков" })
-    .getByRole("button", { name: "Добавить в план" })
-    .click();
+    .getByRole("textbox", { name: /Имя потока/ })
+    .first()
+    .blur();
   await expect(main(page).getByRole("radiogroup", { name: "Поток в просмотре" })).toContainText("Проверка 1");
 });
 
@@ -105,14 +103,12 @@ test("камера, «Обмен с камерой»: в правке пусто
 }) => {
   await openApp(`#node=${CAMERA}&tab=gen`);
   const block = main(page).getByRole("region", { name: "Обмен с камерой" });
-  await block.getByRole("button", { name: "Изменить", exact: true }).click();
   const timeout = block.getByRole("spinbutton", { name: /^Тайм-аут/ }).first();
   await expect(timeout).toHaveValue("10");
   // Стёртое поле не заполняется снова, пока его правят
   await timeout.fill("");
   await expect(timeout).toHaveValue("");
   await timeout.fill("12");
-  await block.getByRole("button", { name: "Добавить в план" }).click();
   await expect(page.locator("#cardFoot")).toContainText("Обмен с камерой: Тайм-аут");
 });
 
@@ -175,17 +171,14 @@ test("камера, «Все параметры»: имя только для ч
 test("камера: «Сбросить» закрывает открытый блок", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=gen`);
   const block = main(page).getByRole("region", { name: "Обмен с камерой" });
-  await block.getByRole("button", { name: "Изменить", exact: true }).click();
   await block
     .getByRole("spinbutton", { name: /^Тайм-аут/ })
     .first()
     .fill("12");
-  await block.getByRole("button", { name: "Добавить в план" }).click();
-  await block.getByRole("button", { name: "Изменить", exact: true }).click();
-  await expect(block.getByRole("button", { name: "Добавить в план" })).toBeVisible();
+  await expect(block.getByRole("button", { name: "Отменить" })).toBeVisible();
   await page.locator("#cardFoot").getByRole("button", { name: "Сбросить", exact: true }).click();
-  await expect(block.getByRole("button", { name: "Добавить в план" })).toHaveCount(0);
-  await expect(block.getByRole("button", { name: "Изменить", exact: true })).toBeVisible();
+  await expect(block.getByRole("button", { name: "Отменить" })).toHaveCount(0);
+  await expect(block.getByRole("spinbutton", { name: /^Тайм-аут/ }).first()).toHaveValue("10");
 });
 
 test("камера, «Просмотр»: «Предыдущие сутки» не меняют масштаб; строка состояния — без «Тестовый фрагмент»", async ({
@@ -306,8 +299,8 @@ for (const [uid, name] of [
 test("камера, «Архив»: другое хранилище — состояние записи и порядок списка прежние", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=rec`);
   const block = main(page).getByRole("region", { name: "Хранилища и запись" });
-  await block.getByRole("button", { name: "Изменить", exact: true }).click();
   const storage = block.getByRole("combobox", { name: "Хранилище" }).first();
+  await expect(storage.locator("option")).not.toHaveCount(0);
   const before = await storage.locator("option").allTextContents();
   await storage.selectOption({ label: "Сетевое хранилище — Склад ЗИП · сетевое" });
   await expect(storage.locator("option")).toHaveText(before);
@@ -319,7 +312,6 @@ test("«Периферия», «Отметить в дереве» с одной
   openApp,
 }) => {
   await openApp(`#node=${CAMERA}&tab=io`);
-  await main(page).getByRole("button", { name: "Изменить", exact: true }).first().click();
   await main(page)
     .getByRole("checkbox", { name: /Встроенное хранилище/ })
     .first()

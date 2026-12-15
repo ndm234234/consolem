@@ -1,3 +1,4 @@
+import { Card } from "../../ui/Card";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { shown } from "../../core/draft/draft";
 import { useDrafts } from "../../core/draft/drafts";
@@ -65,33 +66,34 @@ export function DetectorAll({ unit, schema, tab, onBack }: Props) {
         </p>
       )}
       {current?.groups.map(({ label, fields }, i) => (
-        <section className="card" key={label?.key ?? label?.text ?? ""}>
-          <div className="ch">{text(label ?? undefined) || t("card.params")}</div>
-          <div className="cb">
-            <div className="g g-form">
-              {i === 0 && first && <BaseName unit={unit} />}
-              {fields.map(([name, p]) => (
-                <UnitField
-                  key={name}
-                  unit={unit}
-                  parent={schema}
-                  path={["properties", name]}
-                  schema={p}
-                  locked={locked || KIND_FIELDS.has(name)}
-                  described
-                  hint={
-                    KIND_FIELDS.has(name) ? (
-                      <small className="sub">{t("det.all.kindNote")}</small>
-                    ) : (
-                      p["x-ui-manual"] === true &&
-                      empty(valueOf(name)) && <small className="sub sf-manual">{t("det.all.manual")}</small>
-                    )
-                  }
-                />
-              ))}
-            </div>
+        <Card
+          key={label?.key ?? label?.text ?? ""}
+          id={label?.key ?? label?.text ?? "params"}
+          title={text(label ?? undefined) || t("card.params")}
+        >
+          <div className="g g-form">
+            {i === 0 && first && <BaseName unit={unit} />}
+            {fields.map(([name, p]) => (
+              <UnitField
+                key={name}
+                unit={unit}
+                parent={schema}
+                path={["properties", name]}
+                schema={p}
+                locked={locked || KIND_FIELDS.has(name)}
+                described
+                hint={
+                  KIND_FIELDS.has(name) ? (
+                    <small className="sub">{t("det.all.kindNote")}</small>
+                  ) : (
+                    p["x-ui-manual"] === true &&
+                    empty(valueOf(name)) && <small className="sub sf-manual">{t("det.all.manual")}</small>
+                  )
+                }
+              />
+            ))}
           </div>
-        </section>
+        </Card>
       ))}
     </>
   );

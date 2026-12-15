@@ -63,7 +63,6 @@ test("IP-сервер: режим настроек в плане — «Отпр�
 }) => {
   await openApp(`#node=${NVR}&tab=gen`);
   const main = page.locator("main");
-  await main.getByRole("button", { name: "Изменить" }).nth(2).click();
   await expect(main.getByLabel("Широта")).toHaveValue("55.751800");
   await main.getByRole("switch", { name: "Отправлять настройки устройству" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Включить", exact: true }).click();

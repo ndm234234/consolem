@@ -6,17 +6,13 @@ const CAMERA = "30000121-0000-4000-8000-000000000000";
 test("камера, «Подключение»: изменить, отменить, добавить в план, применить", async ({ page, openApp, stand }) => {
   await openApp(`#node=${CAMERA}&tab=gen`);
   const conn = page.getByRole("region", { name: "Подключение" });
-  await expect(conn.getByText("192.168.2.21")).toBeVisible();
-  await conn.getByRole("button", { name: "Изменить" }).click();
+  await expect(conn.getByLabel("IP-адрес", { exact: true })).toHaveValue("192.168.2.21");
   await conn.getByLabel("IP-адрес", { exact: true }).fill("192.168.2.99");
   await conn.getByRole("button", { name: "Отменить" }).click();
-  await expect(conn.getByText("192.168.2.21")).toBeVisible();
+  await expect(conn.getByLabel("IP-адрес", { exact: true })).toHaveValue("192.168.2.21");
   await expect(page.getByText("Не применено")).toHaveCount(0);
-
-  await conn.getByRole("button", { name: "Изменить" }).click();
   await conn.getByLabel("IP-адрес", { exact: true }).fill("192.168.2.99");
-  await conn.getByRole("button", { name: "Добавить в план" }).click();
-  await expect(conn.getByText("изменено")).toBeVisible();
+  await expect(conn.getByText("В плане", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Показать план (1)" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Применить (1)" }).click();
   await expect(page.getByText(/^Применено: .*: 1 изменение/)).toBeVisible();
@@ -48,7 +44,6 @@ test("камера: папку убрать — через план; разде�
 test("камера: производитель RTSP — вместо IP адрес потока", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=gen`);
   const conn = page.getByRole("region", { name: "Подключение" });
-  await conn.getByRole("button", { name: "Изменить" }).click();
   await conn.getByLabel("Производитель").fill("RTSP");
   await expect(conn.getByLabel("RTSP", { exact: true })).toBeVisible();
   await expect(conn.getByLabel("IP-адрес", { exact: true })).toHaveCount(0);
@@ -56,7 +51,6 @@ test("камера: производитель RTSP — вместо IP адре
 
 test("камера, «Отправлять настройки устройству»: вопрос, Enter — да", async ({ page, openApp }) => {
   await openApp("#node=30000013-0000-4000-8000-000000000000&tab=gen");
-  await page.getByRole("main").getByRole("button", { name: "Изменить" }).first().click();
   await page.getByRole("switch", { name: "Отправлять настройки устройству" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "Включить" })).toBeFocused();

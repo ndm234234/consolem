@@ -1,3 +1,4 @@
+import { workedIn, working } from "../core/draft/working";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, type ReactNode } from "react";
 import type { Unit } from "../core/api/gen/contract.schemas";
@@ -29,16 +30,19 @@ export function MoveField({ unit, note }: { unit: Unit; note?: ReactNode }) {
       setOwnSteps(unit.uid, MOVE, []);
       return;
     }
+    const { at } = working.getState();
     const { name } = await client.query(unitQuery(uid));
-    setOwnSteps(unit.uid, MOVE, [
-      {
-        item: { uid: unit.uid, move: uid },
-        version: unit.version,
-        label: t("folder.toCamera"),
-        was: parent.name,
-        result: name,
-      },
-    ]);
+    workedIn(at, () =>
+      setOwnSteps(unit.uid, MOVE, [
+        {
+          item: { uid: unit.uid, move: uid },
+          version: unit.version,
+          label: t("folder.toCamera"),
+          was: parent.name,
+          result: name,
+        },
+      ]),
+    );
   };
   return (
     <>

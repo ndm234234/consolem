@@ -1,3 +1,4 @@
+import { workedIn, working } from "../../../core/draft/working";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { setOwnSteps, useOwnSteps } from "../../../core/draft/ownStep";
@@ -41,9 +42,11 @@ export function MotionGap({ line: { unit, archiveId }, page, gap }: Props) {
     );
   const offer = canMotionRule(system) && (can("createOperation") || (!automatic && !feature("ruleSteps")));
   const draftRule = async () => {
+    const { at } = working.getState();
     setBusy(true);
     try {
-      setOwnSteps(unit.uid, MOTION_RULE, [motionRuleStep(system, client, t, unit, await ownerLogin(client), page)]);
+      const login = await ownerLogin(client);
+      workedIn(at, () => setOwnSteps(unit.uid, MOTION_RULE, [motionRuleStep(system, client, t, unit, login, page)]));
     } catch (e) {
       toast(problemText(e));
     }

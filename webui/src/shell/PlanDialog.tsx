@@ -11,8 +11,8 @@ import {
   type Plan,
   type UnitPlan,
 } from "../core/draft/apply";
-import { pointerPath } from "../core/draft/draft";
-import { cardUids, drafts, pageSteps, type DraftStep } from "../core/draft/drafts";
+import { pointerPath, samePath } from "../core/draft/draft";
+import { cardUids, drafts, dropPaths, dropSteps, pageSteps, type DraftStep } from "../core/draft/drafts";
 import { useProblem } from "../core/draft/problems";
 import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
@@ -26,7 +26,7 @@ import { busyOf, queue, showRefused, type JobRow } from "../core/ops/queue";
 import { unitKey, unitQuery } from "../core/units/queries";
 import { useFieldError } from "../form/errorText";
 import { useSizeText } from "../form/storage/size";
-import { closeApplied } from "../form/openEdits";
+import { renewSince } from "../core/draft/blocks";
 import { useJob } from "../form/useJob";
 import { applyWithPage, flushPage, tellPageErrors } from "../subsystem/openPage";
 import { Button } from "../ui/Button";
@@ -37,7 +37,8 @@ import { toast } from "../ui/toasts";
 import { useQueueFree } from "../form/useQueueFree";
 import { cardFor, planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
-import { PlanTable } from "./PlanTable";
+import { PlanTable, type Cut } from "./PlanTable";
+import { useClearPlan } from "./useClearPlan";
 import { useFieldName, usePlanLines } from "./useRowText";
 
 /** План карточки uid: что изменится; без uid — план всех правок вкладки. Применяет и даёт отменить. */
@@ -80,7 +81,10 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
       return { plan, notes, refused: (await checkPlan(system.can, plan.units)) ? null : ("plan.invalid" as const) };
     },
   });
-  const plan = prepared.data?.refused === null && !prepared.isFetching ? prepared.data.plan : null;
+  const clear = useClearPlan();
+  // Строку убрали: остальные остаются на экране, пока план считается заново
+  const [cutting, setCutting] = useState(0);
+  const plan = prepared.data?.refused === null && (cutting > 0 || !prepared.isFetching) ? prepared.data.plan : null;
   const settled = useEffectEvent(() => {
     for (const { base } of prepared.data?.plan.gone ?? []) toast(t("plan.gone", { name: base.name }));
     if (prepared.error) toast(problemText(prepared.error));
@@ -163,11 +167,12 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
       );
     };
     try {
+      const was = drafts.getState();
       const apply = createApply(client, system, show, (left) => refused.push(left));
       const out = await applyWithPage(() => apply(what));
       const n = count(out.ok) - steps.length + out.steps.filter((s) => s.state === "ok").length;
       const [first] = out.failed;
-      if (uid !== undefined && !first) closeApplied(uid);
+      renewSince(was);
       // Об операции скажет её конец
       if (!out.shown)
         toast(
@@ -216,6 +221,20 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
     const { data } = await prepared.refetch();
     if (data?.refused === null && !data.plan.units.length && !data.plan.steps.length) onClose();
   };
+  /** Убрать строку из плана: правку поля или шаг. */
+  const cut = async (row: Cut) => {
+    setCutting((n) => n + 1);
+    const was = drafts.getState();
+    if ("step" in row) dropSteps([row.step]);
+    else dropPaths(row.uid, row.paths);
+    renewSince(was);
+    client.setQueryData<typeof prepared.data>(
+      ["plan", uid],
+      (data) => data && { ...data, plan: without(data.plan, row) },
+    );
+    await settle();
+    setCutting((n) => n - 1);
+  };
   const byStepsOnly = [...new Set(steps.map((s) => s.owner))]
     .filter((id) => !units.some((u) => u.unit.uid === id))
     .flatMap((id) => client.getQueryData<Unit>(unitKey(id)) ?? [])
@@ -227,11 +246,26 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
       onClose={onClose}
       foot={
         <>
+          {total > 0 && (
+            <Button
+              className="blk-clear"
+              disabled={busy}
+              onClick={() => {
+                clear(
+                  uid,
+                  uid === undefined ? t("plan.cleared", { n: total }) : t("plan.clearedOf", { name, n: total }),
+                );
+                onClose();
+              }}
+            >
+              <Icon name="trash" /> {t("add.clear")}
+            </Button>
+          )}
           <Button onClick={onClose}>{t("common.back")}</Button>
           <Button
             primary
             busy={busy}
-            disabled={!ready || problem !== null}
+            disabled={!ready || problem !== null || prepared.isFetching}
             title={problem ?? (total && !ready ? t("plan.settle") : undefined)}
             onClick={() => (less.length ? setShrinking(true) : void submit())}
           >
@@ -264,6 +298,7 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
               go(nodePlace(place, id), { link: true });
             }}
             onSettle={() => void settle()}
+            onCut={busy ? undefined : (row) => void cut(row)}
           />
           {unit && <ServerOff unit={unit} />}
           <p className="sub" style={{ marginBlock: "10px 0" }}>
@@ -306,6 +341,21 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
   );
 }
 
+/** План без строки. */
+const without = (plan: Plan, row: Cut): Plan =>
+  "step" in row
+    ? { ...plan, gone: [], steps: plan.steps.filter((s) => s !== row.step) }
+    : {
+        ...plan,
+        gone: [],
+        units: plan.units
+          .map((u) =>
+            u.unit.uid === row.uid
+              ? { ...u, rows: u.rows.filter((r) => !row.paths.some((p) => samePath(p, r.path))) }
+              : u,
+          )
+          .filter((u) => u.rows.length),
+      };
 type Left = Pick<Plan, "units" | "steps">;
 /** Правки без строк, которые ждут решения. */
 const ownRows = (units: readonly UnitPlan[]): UnitPlan[] =>

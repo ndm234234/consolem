@@ -6,6 +6,7 @@ import { editUnit, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { ChangedMark } from "./ChangedMark";
 import { domainNameError, domainsQuery } from "./domainName";
 import { useFieldError } from "./errorText";
 
@@ -32,7 +33,10 @@ export function NameField({ unit }: { unit: Unit }) {
   const bad = refused || error !== null;
   return (
     <div>
-      <label htmlFor={id}>{t("card.name")}</label>
+      <label htmlFor={id}>
+        {t("card.name")}
+        {edited && <ChangedMark />}
+      </label>
       <input
         id={id}
         type="text"

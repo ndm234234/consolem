@@ -42,7 +42,6 @@ test("регистратор кладут в папку вместе с каме
 test("камера, «Архив»: закрытое для записи хранилище не предлагают", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=rec`);
   const storages = page.getByRole("region", { name: "Хранилища и запись" });
-  await storages.getByRole("button", { name: "Изменить" }).click();
   const add = storages.getByLabel("Привязать к хранилищу");
   await expect(add.locator("option", { hasText: "Сетевое хранилище" }).first()).toBeAttached();
   await expect(add.locator("option", { hasText: "Отчётность" })).toHaveCount(0);

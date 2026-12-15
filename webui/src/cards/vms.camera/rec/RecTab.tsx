@@ -47,7 +47,6 @@ export function RecTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
     id: "storages",
     title: t("rec.storages"),
     sum: String(rows.length),
-    keepSum: true,
     mark: <span className="sub">{rows.length}</span>,
     edits: RECORD_PROPS.map((name) => ["properties", name]),
     body: (editing) => <Storages recording={recording} rules={rules} editing={editing} />,

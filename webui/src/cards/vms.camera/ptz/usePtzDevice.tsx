@@ -41,11 +41,10 @@ export function usePtzDevice(unit: Unit, schema: FieldSchema): EditSection | nul
     id: "ptzdev",
     title: t("cam.ptz.device"),
     sum: known ? status : undefined,
-    keepSum: true,
     edits: PATHS,
-    byBody: !known,
-    body: (editing, edit) => {
-      if (editing) return <PtzDeviceFields unit={unit} schema={schema} />;
+    body: (editing) => {
+      // Ещё не подключали: поля откроет кнопка, её правка идёт сразу в план
+      if (editing && (known || PATHS.some(changed))) return <PtzDeviceFields unit={unit} schema={schema} />;
       if (!known)
         return (
           <div className="ptz-empty">
@@ -53,8 +52,8 @@ export function usePtzDevice(unit: Unit, schema: FieldSchema): EditSection | nul
             <p className="sub">{t("cam.ptz.noneHint")}</p>
             <Button
               small
+              disabled={!editing}
               onClick={() => {
-                edit();
                 editUnit(unit, prop("ptzSource"), "port");
                 if (!on) editUnit(unit, prop("ptzEnabled"), true);
               }}

@@ -13,6 +13,7 @@ import { Icon } from "../../ui/Icon";
 import { hasNetwork, overlaps, peersOf, rangeOf, sizeNow, type Peer, type Range } from "./ports";
 import { textOf } from "./textOf";
 import { Prop, useLocked } from "./Prop";
+import { Card } from "../../ui/Card";
 
 /** Вкладка «Сеть». */
 export function NetworkTab({ unit }: { unit: Unit }) {
@@ -20,21 +21,18 @@ export function NetworkTab({ unit }: { unit: Unit }) {
   const { kinds } = useSystem();
   return (
     <>
-      <section className="card">
-        <div className="ch">{t("server.tab.net")}</div>
-        <div className="cb">
-          <div className="g">
-            {["ip", "netmask", "gateway", "dns"].map((name) => (
-              <Prop
-                key={name}
-                unit={unit}
-                name={name}
-                label={name === "ip" ? "IP" : name === "netmask" ? t("server.net.mask") : undefined}
-              />
-            ))}
-          </div>
+      <Card title={t("server.tab.net")}>
+        <div className="g">
+          {["ip", "netmask", "gateway", "dns"].map((name) => (
+            <Prop
+              key={name}
+              unit={unit}
+              name={name}
+              label={name === "ip" ? "IP" : name === "netmask" ? t("server.net.mask") : undefined}
+            />
+          ))}
         </div>
-      </section>
+      </Card>
       {hasNetwork(kinds.get(unit.kind)) && <Connection unit={unit} />}
     </>
   );
@@ -61,26 +59,23 @@ function Connection({ unit }: { unit: Unit }) {
     return t("server.net.takes", { ...range });
   };
   return (
-    <section className="card">
-      <div className="ch">{t("server.net.title")}</div>
-      <div className="cb">
-        <div className="g g-form">
-          {fields["networkInterface"] && <InterfaceField unit={unit} />}
-          <Prop unit={unit} name="portRangeSize">
-            <div className={outside || first ? "bk-hint bk-bad" : "bk-hint"}>{hint()}</div>
-          </Prop>
-          <Prop unit={unit} name="publicIp">
-            <div className="bk-hint">{t("server.net.publicHint")}</div>
-          </Prop>
-        </div>
-        {typeof ip === "string" && ip.trim() && (
-          <Peers unit={unit} ip={ip.trim()} range={outside ? null : range} peers={peers} />
-        )}
-        <div className="nt bk-warn">
-          <Icon name="triangle-alert" /> {t("server.net.restart")}
-        </div>
+    <Card title={t("server.net.title")}>
+      <div className="g g-form">
+        {fields["networkInterface"] && <InterfaceField unit={unit} />}
+        <Prop unit={unit} name="portRangeSize">
+          <div className={outside || first ? "bk-hint bk-bad" : "bk-hint"}>{hint()}</div>
+        </Prop>
+        <Prop unit={unit} name="publicIp">
+          <div className="bk-hint">{t("server.net.publicHint")}</div>
+        </Prop>
       </div>
-    </section>
+      {typeof ip === "string" && ip.trim() && (
+        <Peers unit={unit} ip={ip.trim()} range={outside ? null : range} peers={peers} />
+      )}
+      <div className="nt bk-warn">
+        <Icon name="triangle-alert" /> {t("server.net.restart")}
+      </div>
+    </Card>
   );
 }
 

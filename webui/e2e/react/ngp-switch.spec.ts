@@ -30,7 +30,6 @@ test("поток: поле только для чтения — текстом, 
   const streams = page.getByRole("region", { name: "Параметры потоков" });
   const main = streams.getByRole("group", { name: "Основной" });
   for (const name of ["Режим битрейта", "Опорный кадр"]) await expect(main.getByText(name)).toHaveCount(0);
-  await streams.getByRole("button", { name: "Изменить" }).click();
   await expect(main.getByRole("spinbutton", { name: "Кадров в секунду" })).toBeVisible();
   await expect(main.getByRole("combobox", { name: "Кодек", exact: true })).toHaveCount(0);
   await expect(main.getByText("Кодек", { exact: true })).toBeVisible();

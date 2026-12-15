@@ -31,7 +31,7 @@ test("своя страница: изменить, применить, отме�
   await length.fill("7");
   await page.getByRole("button", { name: "Показать план (1)" }).click();
   const plan = page.getByRole("dialog");
-  await expect(plan.getByRole("cell", { name: "Длина кода" })).toBeVisible();
+  await expect(plan.getByRole("cell", { name: "Длина кода", exact: true })).toBeVisible();
   await plan.getByRole("button", { name: "Применить (1)" }).click();
   await expect(page.getByText(/^Применено: .*: 1 изменение/)).toBeVisible();
   expect((await readUnit(stand.url, KEYPAD)).properties["code_length"]).toBe(7);

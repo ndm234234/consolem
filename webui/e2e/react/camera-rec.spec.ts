@@ -13,12 +13,10 @@ test("камера, «Архив»: второе хранилище, срок и
   await openApp(`#node=${CAMERA}&tab=rec`);
   const storages = page.getByRole("region", { name: "Хранилища и запись" });
   await expect(storages.getByText("запись: ждёт · На сервере нет места")).toBeVisible();
-  await storages.getByRole("button", { name: "Изменить" }).click();
   const add = storages.getByLabel("Привязать к хранилищу");
   await add.selectOption({ index: 1 });
   await expect(storages.getByLabel("Режим записи")).toHaveCount(2);
   await storages.getByLabel("Срок, дней").nth(1).fill("7");
-  await storages.getByRole("button", { name: "Добавить в план" }).click();
   await page.getByRole("button", { name: /Показать план/ }).click();
   const plan = page.getByRole("dialog");
   await expect(plan.getByText("срок 7 дн.")).toBeVisible();
@@ -34,14 +32,12 @@ test("камера, «Архив»: второе хранилище, срок и
 test("камера, «Архив»: отвязать от хранилища", async ({ page, openApp, stand }) => {
   await openApp(`#node=${CAMERA}&tab=rec`);
   const storages = page.getByRole("region", { name: "Хранилища и запись" });
-  await storages.getByRole("button", { name: "Изменить" }).click();
   await storages.getByRole("button", { name: /^Ещё · / }).click();
   await page.getByRole("menuitem", { name: "Отвязать от хранилища…" }).click();
   const question = page.getByRole("dialog");
   await expect(question.getByText("запись остановится")).toBeVisible();
   await question.getByRole("button", { name: "Отвязать" }).click();
   await expect(storages.getByText("Камера не привязана к хранилищу")).toBeVisible();
-  await storages.getByRole("button", { name: "Добавить в план" }).click();
   await page.getByRole("button", { name: /Показать план/ }).click();
   await page
     .getByRole("dialog")
@@ -53,10 +49,8 @@ test("камера, «Архив»: отвязать от хранилища", a
 test("камера, «Архив»: по движению — детектор и правило создаются отсюда", async ({ page, openApp }) => {
   await openApp(`#node=${PLAIN}&tab=rec`);
   const storages = page.getByRole("region", { name: "Хранилища и запись" });
-  await storages.getByRole("button", { name: "Изменить" }).click();
   await storages.getByLabel("Режим записи").selectOption({ label: "По движению" });
   await expect(storages.getByText("Сервер создаст правило записи")).toBeVisible();
-  await storages.getByRole("button", { name: "Добавить в план" }).click();
   await page.getByRole("button", { name: /Показать план/ }).click();
   await page
     .getByRole("dialog")

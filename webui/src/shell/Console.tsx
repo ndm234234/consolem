@@ -21,6 +21,7 @@ import { Splitter } from "../ui/Splitter";
 import { usePlaceScroll } from "../ui/usePlaceScroll";
 import { Tips } from "../ui/Tips";
 import { Toasts } from "../ui/ToastList";
+import { outsideBlocks } from "../ui/useBlock";
 import { DeleteToasts } from "./DeleteToasts";
 import { DomainSwitch } from "./DomainSwitch";
 import { GroupPage } from "./GroupPage";
@@ -67,7 +68,7 @@ export function Console() {
   const pageApp = current.startsWith("sec:") ? apps.find((a) => a.id === current) : undefined;
   const hasAside = hardware || !!section?.Aside;
   return (
-    <div className={learning ? "app tour-on" : "app"}>
+    <div className={learning ? "app tour-on" : "app"} {...outsideBlocks}>
       {learning && <LearnBar />}
       <div
         className={[

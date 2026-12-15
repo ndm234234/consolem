@@ -78,11 +78,9 @@ test("камера: пустое имя идёт в черновик, как в 
 }) => {
   await openApp(`#node=${CAMERA}&tab=gen`);
   const ident = page.getByRole("region", { name: "Идентификация объекта" });
-  await ident.getByRole("button", { name: "Изменить" }).click();
   const name = ident.getByRole("textbox", { name: "Имя", exact: true });
   await name.fill("");
   await expect(ident.getByRole("alert")).toHaveCount(0);
-  await ident.getByRole("button", { name: "Добавить в план" }).click();
   await expect(page.getByText(/Не применено: 1 изменение — Имя/)).toBeVisible();
   await page.getByRole("button", { name: /^Показать план/ }).click();
   await expect(page.locator(".toast-i").filter({ hasText: "Укажите имя" })).toBeVisible();

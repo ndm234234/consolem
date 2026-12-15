@@ -96,12 +96,12 @@ test("сервер, «Сеть»: ошибка портов и пересече�
 
 test("сервер, «Веб»: занятый порт, новый адрес в плане", async ({ page, openApp, stand }) => {
   await openApp(`#node=${SERVER}&tab=web`);
-  await page.getByLabel("Порт HTTP", { exact: true }).fill("554");
+  await page.getByLabel(/^Порт HTTP(?!S)/).fill("554");
   await expect(page.getByText("Этот порт уже занимает поле «Порт RTSP»")).toBeVisible();
   await page.getByRole("button", { name: "Показать план (1)" }).click();
   await expect(page.getByText("Исправить ошибки на вкладке «Веб, RTSP, ONVIF»")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByLabel("Порт HTTP", { exact: true }).fill("8080");
+  await page.getByLabel(/^Порт HTTP(?!S)/).fill("8080");
   await expect(page.getByText("Этот порт уже занимает")).toHaveCount(0);
   const { plan, done } = await apply(page, 1);
   await expect(plan.getByText("Новый адрес: https://10.20.1.10/ · http://10.20.1.10:8080/")).toBeVisible();

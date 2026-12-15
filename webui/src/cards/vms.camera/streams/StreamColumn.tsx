@@ -65,13 +65,15 @@ export function StreamColumn({ camera, stream, streams, main, cameraUrl, rtsp, e
       <div className="cv-col-h">
         {editing && canRename(system, stream) ? (
           <input
+            // Имя сменили не здесь — поле показывает новое
+            key={name}
             className="cv-name"
             defaultValue={name}
             aria-label={t("cam.stream.nameLabel")}
             onBlur={(e) => {
               const value = e.target.value.trim();
-              if (value) editUnit(stream, ["name"], value);
-              else e.target.value = name;
+              if (!value) e.target.value = name;
+              else if (value !== name) editUnit(stream, ["name"], value);
             }}
           />
         ) : (

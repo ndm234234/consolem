@@ -5,6 +5,7 @@ import { unitActions } from "../../../form/Commands";
 import { BrowseButton } from "../../../form/files/BrowseButton";
 import { asFields } from "../../../form/schema";
 import { Button } from "../../../ui/Button";
+import { Card } from "../../../ui/Card";
 import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
 import { CertificateInfo } from "./CertificateInfo";
@@ -27,48 +28,45 @@ export function Certificate({ unit }: { unit: Unit }) {
   const set = can("runUnitAction") && kind ? unitActions(kind).find((a) => a.id === SET) : undefined;
   const picked = files.certificate !== undefined || files.privateKey !== undefined;
   return (
-    <section className="card">
-      <div className="ch">
-        {t("web.cert")}
-        {set && (picked || stored) && (
-          <>
-            <span className="tfoot-gap" />
-            <Button small onClick={cert.clear}>
-              {t("web.certRemove")}
-            </Button>
-          </>
-        )}
-      </div>
-      <div className="cb">
-        {!picked && !stored && <div className="nt">{t(cert.dropping ? "web.certDrop" : "web.certNone")}</div>}
-        {set && (
-          <>
-            {asFields(set.params).properties?.["certificatePath"] && (
-              <Where onServer={files.onServer} onChange={(onServer) => void cert.choose({ onServer })} />
-            )}
-            <div className="web-row">
-              {PARTS.map((part) => (
-                <div className="web-f web-f-wide" key={`${part}${files.onServer}`}>
-                  <Pick
-                    serverId={unit.uid}
-                    part={part}
-                    onServer={files.onServer}
-                    source={files[part]}
-                    stored={stored}
-                    onPick={(source) => void cert.choose({ ...files, [part]: source })}
-                  />
-                  <div className="fld-err">{cert.errors[part]}</div>
-                </div>
-              ))}
-            </div>
-            <p className="sub web-hint">
-              {files.onServer ? t("web.certServerHint") : t("web.certHint", { name: unit.name })} {t("web.certKinds")}
-            </p>
-          </>
-        )}
-        {info ? <CertificateInfo info={info} /> : cert.checking && <p className="sub">{t("web.certChecking")}</p>}
-      </div>
-    </section>
+    <Card
+      title={t("web.cert")}
+      mark={
+        set &&
+        (picked || stored) && (
+          <Button small onClick={cert.clear}>
+            {t("web.certRemove")}
+          </Button>
+        )
+      }
+    >
+      {!picked && !stored && <div className="nt">{t(cert.dropping ? "web.certDrop" : "web.certNone")}</div>}
+      {set && (
+        <>
+          {asFields(set.params).properties?.["certificatePath"] && (
+            <Where onServer={files.onServer} onChange={(onServer) => void cert.choose({ onServer })} />
+          )}
+          <div className="web-row">
+            {PARTS.map((part) => (
+              <div className="web-f web-f-wide" key={`${part}${files.onServer}`}>
+                <Pick
+                  serverId={unit.uid}
+                  part={part}
+                  onServer={files.onServer}
+                  source={files[part]}
+                  stored={stored}
+                  onPick={(source) => void cert.choose({ ...files, [part]: source })}
+                />
+                <div className="fld-err">{cert.errors[part]}</div>
+              </div>
+            ))}
+          </div>
+          <p className="sub web-hint">
+            {files.onServer ? t("web.certServerHint") : t("web.certHint", { name: unit.name })} {t("web.certKinds")}
+          </p>
+        </>
+      )}
+      {info ? <CertificateInfo info={info} /> : cert.checking && <p className="sub">{t("web.certChecking")}</p>}
+    </Card>
   );
 }
 

@@ -16,6 +16,7 @@ import { Icon } from "../../ui/Icon";
 import { ListCard } from "../../ui/ListCard";
 import { useLocked } from "./Prop";
 import { useServices } from "./useServices";
+import { Card } from "../../ui/Card";
 
 /** Вкладка «Службы». */
 export function ServicesTab({ unit }: { unit: Unit }) {
@@ -82,47 +83,44 @@ function SelfDiag({ unit }: { unit: Unit }) {
   const on = shown(unit, draft, PATH) !== false;
   const rules = unit.properties["selfDiagRules"] as Rule[] | undefined;
   return (
-    <section className="card">
-      <div className="ch">{t("server.diag.title")}</div>
-      <div className="cb">
-        <div className="ln ln-sw">
-          <div id={id}>{t("server.diag.on")}</div>
-          <Switch on={on} labelId={id} disabled={locked} onChange={() => editUnit(unit, PATH, !on)} />
-        </div>
-        <p className="sub">{t("server.diag.what")}</p>
-        {!on && (
-          <div className="nt" role="status">
-            {t("server.diag.off")}
-          </div>
-        )}
-        {!!rules?.length && (
-          <div className="lan-wrap">
-            <table className="lan-tbl">
-              <colgroup>
-                <col style={{ width: 240 }} />
-                <col />
-                <col style={{ width: 264 }} />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>{t("server.diag.rule")}</th>
-                  <th>{t("server.diag.when")}</th>
-                  <th>{t("server.diag.action")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rules.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.name}</td>
-                    <td>{r.when}</td>
-                    <td>{r.action}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+    <Card title={t("server.diag.title")}>
+      <div className="ln ln-sw">
+        <div id={id}>{t("server.diag.on")}</div>
+        <Switch on={on} labelId={id} disabled={locked} onChange={() => editUnit(unit, PATH, !on)} />
       </div>
-    </section>
+      <p className="sub">{t("server.diag.what")}</p>
+      {!on && (
+        <div className="nt" role="status">
+          {t("server.diag.off")}
+        </div>
+      )}
+      {!!rules?.length && (
+        <div className="lan-wrap">
+          <table className="lan-tbl">
+            <colgroup>
+              <col style={{ width: 240 }} />
+              <col />
+              <col style={{ width: 264 }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>{t("server.diag.rule")}</th>
+                <th>{t("server.diag.when")}</th>
+                <th>{t("server.diag.action")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rules.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.name}</td>
+                  <td>{r.when}</td>
+                  <td>{r.action}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }

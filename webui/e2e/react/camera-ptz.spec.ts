@@ -102,7 +102,6 @@ test("камера без поворота и выключенный PTZ", async
   await expect(device.getByRole("radio", { name: "Порт другого устройства" })).toBeChecked();
   await device.getByRole("button", { name: "Отменить" }).click();
   await openApp(`#node=${CAMERA}&tab=ptz`);
-  await device.getByRole("button", { name: "Изменить" }).click();
   await device.getByRole("switch", { name: "Включить" }).click();
   await expect(page.getByText(/^PTZ выключен/)).toBeVisible();
   await expect(page.getByText("Скорость стрелок")).toHaveCount(0);
@@ -149,7 +148,6 @@ test("поворотное устройство: вернули прежнее �
   await openApp(`#node=${CAMERA}&tab=ptz`);
   const device = page.getByRole("region", { name: "Поворотное устройство" });
   const plan = page.getByRole("button", { name: /^Показать план/ });
-  await device.getByRole("button", { name: "Изменить" }).click();
   await device.getByRole("radio", { name: "Порт другого устройства" }).check();
   const address = device.getByLabel("Адрес", { exact: true });
   for (const [typed, kept] of [

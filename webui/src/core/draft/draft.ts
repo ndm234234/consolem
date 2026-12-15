@@ -2,10 +2,19 @@ import type { Unit, UnitPatch } from "../api/gen/contract.schemas";
 
 /** Место правки в объекте: ["name"], ["properties", "port"], ["properties", "ptz", "idleSec"]. */
 export type Path = readonly string[];
+/** Блок карточки, в котором сделали правку. */
+export interface BlockRef {
+  /** uid объекта карточки */
+  owner: string;
+  tab: string;
+  id: string;
+}
 export interface Edit {
   path: Path;
   /** undefined — значение снято */
   value: unknown;
+  /** Где правили: блок отменяет свои правки сам; нет — не в блоке (дерево, таблица, ассистент) */
+  block?: BlockRef;
 }
 /** Черновик объекта: база, с которой начали, и правки. Данных сервера не меняет. */
 export interface Draft {
@@ -46,10 +55,16 @@ export function withValue<T>(of: T, [key, ...rest]: Path, value: unknown): T {
 }
 
 /** Правка поля. Вернули прежнее значение — правки нет; правок не осталось — черновика нет. */
-export function edit(draft: Draft | undefined, unit: Unit, path: Path, value: unknown): Draft | null {
+export function edit(
+  draft: Draft | undefined,
+  unit: Unit,
+  path: Path,
+  value: unknown,
+  block: BlockRef | null = null,
+): Draft | null {
   const base = draft?.base ?? unit;
   const rest = draft?.edits.filter((e) => !samePath(e.path, path)) ?? [];
-  const edits = same(valueAt(base, path), value) ? rest : [...rest, { path, value }];
+  const edits = same(valueAt(base, path), value) ? rest : [...rest, { path, value, ...(block && { block }) }];
   return edits.length ? { ...draft, base, edits } : null;
 }
 

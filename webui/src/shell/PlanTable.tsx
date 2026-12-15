@@ -1,10 +1,12 @@
-import { Fragment } from "react";
+import { Fragment, useRef } from "react";
 import type { UnitPlan } from "../core/draft/apply";
-import type { PlanRow } from "../core/draft/draft";
-import { dropPaths, keepMine, type DraftStep } from "../core/draft/drafts";
+import type { Path, PlanRow } from "../core/draft/draft";
+import { dropPaths, keepMine, useDrafts, type DraftStep } from "../core/draft/drafts";
 import type { MessageKey } from "../core/i18n/languages";
 import { useT } from "../core/i18n/I18n";
 import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
+import "../ui/block.css";
 import type { PlanLine } from "../core/kinds/card";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { cardFor } from "./cardFor";
@@ -21,9 +23,13 @@ interface Props {
   onOpen: (uid: string) => void;
   /** Строку с расхождением решили */
   onSettle: () => void;
+  /** Убрать строку из плана; нет — сейчас нельзя */
+  onCut: ((row: Cut) => void) | undefined;
 }
+/** Строка плана, которую убирают: правка поля или шаг. */
+export type Cut = { uid: string; paths: readonly Path[] } | { step: DraftStep };
 /** Строки плана: что изменится. */
-export function PlanTable({ units, steps, uid, clash, onOpen, onSettle }: Props) {
+export function PlanTable({ units, steps, uid, clash, onOpen, onSettle, onCut }: Props) {
   const t = useT();
   const system = useSystem();
   const linesOf = usePlanLines();
@@ -33,8 +39,16 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle }: Props)
   const owner = units.find((u) => u.unit.uid === uid)?.unit;
   const ownerCard = owner && cardFor(system, owner, CARDS);
   const decide = clash && uid !== undefined;
+  // Шаг, который план вывел из правки сам, отдельно не убрать
+  const stored = useDrafts((s) => s.steps);
+  const table = useRef<HTMLTableElement>(null);
+  // Кнопка исчезнет вместе со строкой: фокус остаётся в таблице
+  const cut = (row: Cut) => () => {
+    table.current?.focus({ preventScroll: true });
+    onCut?.(row);
+  };
   return (
-    <table className="bk-table">
+    <table className="bk-table" ref={table} tabIndex={-1} style={{ outline: "none" }}>
       <thead>
         <tr>
           <th>#</th>
@@ -42,7 +56,7 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle }: Props)
           <th>{t(clash ? "plan.wasThen" : "plan.was")}</th>
           {clash && <th>{t("plan.server")}</th>}
           <th>{t("plan.will")}</th>
-          {decide && <th />}
+          <th aria-label={t("plan.cut")} />
         </tr>
       </thead>
       <tbody>
@@ -52,7 +66,7 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle }: Props)
             <Fragment key={u.unit.uid}>
               {uid === undefined && (
                 <tr className="bk-plan-obj">
-                  <td colSpan={clash ? 5 : 4}>
+                  <td colSpan={clash ? 6 : 5}>
                     <button type="button" className="lk" onClick={() => onOpen(u.unit.uid)}>
                       «{u.unit.name}»
                     </button>{" "}
@@ -60,7 +74,7 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle }: Props)
                   </td>
                 </tr>
               )}
-              {lists[i]?.map(({ row, own }, k) => (
+              {lists[i]?.map(({ row, own }, k, all) => (
                 <Change
                   key={`${row.path.join("/")} ${own?.label ?? ""}`}
                   plan={u}
@@ -72,15 +86,19 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle }: Props)
                   clash={clash}
                   decide={decide}
                   onSettle={onSettle}
+                  disabled={!onCut}
+                  onCut={cut({ uid: u.unit.uid, paths: coveredBy(row, u.rows, (rows) => linesOf(u.unit, rows)) })}
+                  lines={all[k - 1]?.row === row ? 0 : all.filter((x) => x.row === row).length}
                 />
               ))}
             </Fragment>
           );
         })}
-        {steps.map(({ owner, step, label, result, was }, k) => {
+        {steps.map((one, k) => {
+          const { owner, step, label, result, was } = one;
           const inner = units.find((u) => u.unit.uid === owner)?.unit.name;
           return (
-            <tr key={`${owner}${step}`}>
+            <tr key={`${owner}${step} ${k}`}>
               <td className="bk-num">{before(units.length) + k + 1}</td>
               <td>{inner === undefined || owner === uid ? label : t("plan.inner", { name: inner, field: label })}</td>
               <td className="bk-note">{was ?? "—"}</td>
@@ -88,7 +106,11 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle }: Props)
               <td>
                 <b>{result}</b>
               </td>
-              {decide && <td />}
+              <td className="blk-cut">
+                {stored[owner]?.includes(one) && (
+                  <CutButton name={label} disabled={!onCut} onClick={cut({ step: one })} />
+                )}
+              </td>
             </tr>
           );
         })}
@@ -106,8 +128,25 @@ interface ChangeProps extends Pick<Props, "clash" | "onSettle"> {
   inner: boolean;
   decide: boolean;
   note: MessageKey | null;
+  disabled: boolean;
+  onCut: () => void;
+  /** Сколько строк у этой правки: крестик на все один, у первой; 0 — строка не первая */
+  lines: number;
 }
-function Change({ plan: { unit }, row, own, number, inner, note, clash, decide, onSettle }: ChangeProps) {
+function Change({
+  plan: { unit },
+  row,
+  own,
+  number,
+  inner,
+  note,
+  clash,
+  decide,
+  onSettle,
+  disabled,
+  onCut,
+  lines,
+}: ChangeProps) {
   const t = useT();
   const fieldName = useFieldName();
   const name = own?.label ?? fieldName(unit, row.path);
@@ -141,19 +180,52 @@ function Change({ plan: { unit }, row, own, number, inner, note, clash, decide, 
         <b>{own ? own.to : show(row.to)}</b>
         {!own && inside && <span className="sub"> {t("plan.inside")}</span>}
       </td>
-      {decide &&
-        (theirs ? (
-          <td className="bk-conf-act">
-            <Button small onClick={settle(() => keepMine(unit.uid, row.path, theirs.value))}>
-              {t("plan.keepMine")}
-            </Button>
-            <Button small onClick={settle(() => dropPaths(unit.uid, [row.path]))}>
-              {t("plan.takeTheirs")}
-            </Button>
+      {decide && theirs ? (
+        <td className="bk-conf-act">
+          <Button small onClick={settle(() => keepMine(unit.uid, row.path, theirs.value))}>
+            {t("plan.keepMine")}
+          </Button>
+          <Button small onClick={settle(() => dropPaths(unit.uid, [row.path]))}>
+            {t("plan.takeTheirs")}
+          </Button>
+        </td>
+      ) : (
+        lines > 0 && (
+          <td className="blk-cut" rowSpan={lines}>
+            <CutButton name={name} disabled={disabled} onClick={onCut} />
           </td>
-        ) : (
-          <td />
-        ))}
+        )
+      )}
     </tr>
+  );
+}
+
+/** Какие правки стоят за строкой плана: она может говорить о нескольких (к/с и битрейт потока). Без правки строки
+ * скрытая за ней правка получает свою строку. */
+function coveredBy(row: PlanRow, rows: readonly PlanRow[], linesOf: (rows: readonly PlanRow[]) => { row: PlanRow }[]) {
+  const seen = new Set(linesOf(rows).map((l) => l.row));
+  const own = [row];
+  for (;;) {
+    const rest = rows.filter((r) => !own.includes(r));
+    const next = linesOf(rest).find((l) => !seen.has(l.row) && !own.includes(l.row));
+    if (!next) return own.map((r) => r.path);
+    own.push(next.row);
+  }
+}
+
+/** Крестик в конце строки: «Убрать из плана». */
+function CutButton({ name, disabled, onClick }: { name: string; disabled: boolean; onClick: () => void }) {
+  const t = useT();
+  return (
+    <Button
+      small
+      className="btn-icon"
+      title={t("plan.cut")}
+      aria-label={t("plan.cutOf", { name })}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon name="x" size={13} />
+    </Button>
   );
 }

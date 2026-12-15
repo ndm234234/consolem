@@ -17,8 +17,7 @@ async function sendOn(page: Page) {
 test("поток: параметры камеры под замком, пока консоль их не пишет", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=vid`);
   const streams = page.getByRole("region", { name: "Параметры потоков" });
-  await expect(streams.getByRole("group").first()).toContainText("Основной");
-  await streams.getByRole("button", { name: "Изменить" }).click();
+  await expect(streams.getByRole("group").first()).toHaveAttribute("aria-label", "Основной");
   const main = streams.getByRole("group", { name: "Основной" });
   await expect(main.getByLabel("Кодек", { exact: true })).toHaveCount(0);
   await sendOn(page);
@@ -29,16 +28,13 @@ test("поток и камера: правка одним планом", async (
   await openApp(`#node=${CAMERA}&tab=vid`);
   await sendOn(page);
   const streams = page.getByRole("region", { name: "Параметры потоков" });
-  await streams.getByRole("button", { name: "Изменить" }).click();
   const sub = streams.getByRole("group", { name: "Второй" });
   await sub.getByLabel("Кадров в секунду").fill("4");
   await sub.getByLabel("Кадров в секунду").press("Tab");
   await expect(sub.getByText("Меньше 6 к/с")).toBeVisible();
   await streams.getByRole("button", { name: "Отменить" }).click();
-  await expect(sub.getByText("12", { exact: true })).toBeVisible();
-  await streams.getByRole("button", { name: "Изменить" }).click();
+  await expect(sub.getByLabel("Кадров в секунду")).toHaveValue("12");
   await sub.getByLabel("Кадров в секунду").fill("10");
-  await streams.getByRole("button", { name: "Добавить в план" }).click();
   await page.getByRole("button", { name: /Показать план/ }).click();
   await page
     .getByRole("dialog")
@@ -61,7 +57,6 @@ test("маска приватности: прямоугольник на кад�
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6, { steps: 4 });
   await page.mouse.up();
-  await mask.getByRole("button", { name: "Добавить в план" }).click();
   await page.getByRole("button", { name: "Показать план (1)" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Применить (1)" }).click();
   await expect(page.getByText(/^Применено: .*: 1 изменение/)).toBeVisible();
@@ -129,7 +124,6 @@ test("система без streamsMode: переключателя нет, по
   });
   await openApp(`#node=${CAMERA}&tab=vid`);
   const streams = page.getByRole("region", { name: "Параметры потоков" });
-  await streams.getByRole("button", { name: "Изменить" }).click();
   await expect(streams.getByRole("group", { name: "Основной" }).getByLabel("Кодек", { exact: true })).toBeVisible();
   await expect(page.getByRole("switch", { name: "Отправлять настройки устройству" })).toHaveCount(0);
   await expect(page.locator(".cs-mode")).toHaveCount(0);
@@ -147,10 +141,13 @@ test("маска приватности: нарисованное ждёт и п
   await expect(rows).toHaveCount(n + 1);
   await page.getByRole("button", { name: "Архив", exact: true }).first().click();
   await expect(mask).toHaveCount(0);
-  await page.getByRole("button", { name: "Видео", exact: true }).first().click();
+  await page
+    .getByRole("button", { name: /^Видео/ })
+    .first()
+    .click();
   await expect(rows).toHaveCount(n + 1);
-  await expect(mask.getByRole("button", { name: "Добавить в план" })).toBeEnabled();
-  await mask.getByRole("button", { name: "Отменить правки" }).click();
+  await expect(mask.getByRole("button", { name: "Отменить", exact: true })).toBeEnabled();
+  await mask.getByRole("button", { name: "Отменить", exact: true }).click();
   await expect(rows).toHaveCount(n);
 });
 
@@ -184,7 +181,6 @@ test("поток: негодное число возвращает прежне�
   await openApp(`#node=${CAMERA}&tab=vid`);
   await sendOn(page);
   const streams = page.getByRole("region", { name: "Параметры потоков" });
-  await streams.getByRole("button", { name: "Изменить" }).click();
   const sub = streams.getByRole("group", { name: "Второй" });
   const fps = sub.getByLabel("Кадров в секунду");
   for (const value of ["", "0"]) {
@@ -198,10 +194,10 @@ test("поток: негодное число возвращает прежне�
   await expect(rate).toHaveValue("64");
   await page.getByRole("button", { name: /Показать план/ }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("row", { name: "«Второй»: битрейт 512 кбит/с 64 кбит/с" })).toBeVisible();
+  await expect(dialog.getByRole("row", { name: /«Второй»: битрейт 512 кбит\/с 64 кбит\/с/ })).toBeVisible();
   await dialog.getByRole("button", { name: /Применить/ }).click();
   await expect.poll(async () => (await read(stand.url, SUB)).properties["bitrateKbps"]).toBe(64);
-  await expect(streams.getByRole("button", { name: "Изменить" })).toBeVisible();
+  await expect(streams.getByRole("button", { name: "Отменить" })).toHaveCount(0);
 });
 
 test("поток удаляют шагом плана: до «Применить» сервер его хранит, «Отменить» возвращает", async ({
@@ -212,14 +208,13 @@ test("поток удаляют шагом плана: до «Применить
   await openApp(`#node=${CAMERA}&tab=vid`);
   await sendOn(page);
   const streams = page.getByRole("region", { name: "Параметры потоков" });
-  await streams.getByRole("button", { name: "Изменить" }).click();
   await streams.getByRole("button", { name: "Удалить поток Второй" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("1");
   await page.keyboard.press("Enter");
   await expect(streams.getByRole("group", { name: "Второй" })).toHaveCount(0);
   await page.getByRole("button", { name: /Показать план/ }).click();
-  await expect(dialog.getByRole("row", { name: "Удалить: поток «Второй» — будет удалён" })).toBeVisible();
+  await expect(dialog.getByRole("row", { name: /Удалить: поток «Второй» — будет удалён/ })).toBeVisible();
   await page.keyboard.press("Escape");
   expect((await read(stand.url, SUB)).properties["fps"]).toBe(12);
   await streams.getByRole("button", { name: "Отменить" }).click();

@@ -103,9 +103,7 @@ test("над объектом идёт операция: плана его ка�
     await route.fulfill({ response: answer, json: { ...((await answer.json()) as object), state: "running" } });
   });
   const conn = page.getByRole("region", { name: "Подключение" });
-  await conn.getByRole("button", { name: "Изменить" }).click();
   await conn.getByLabel("IP-адрес", { exact: true }).fill("10.9.9.9");
-  await conn.getByRole("button", { name: "Добавить в план" }).click();
   await check(page, FOLDER).click();
   await page.getByLabel("Имя пользователя").fill("guard");
   await page.getByRole("button", { name: "Показать план (1)" }).click();

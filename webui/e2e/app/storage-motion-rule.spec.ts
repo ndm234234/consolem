@@ -62,7 +62,7 @@ test("без autoRules и ruleSteps: «Создать правило запис�
     .getByRole("button", { name: /^Показать план/ })
     .click();
   // План старой — не окно: ищем по всей странице
-  await expect(page.getByRole("cell", { name: `«Парковка»: Добавить: правило «${NAME}»` })).toBeVisible();
+  await expect(page.getByRole("cell", { name: `«Парковка»: Добавить: правило «${NAME}»`, exact: true })).toBeVisible();
   await page.getByRole("button", { name: APPLY }).click();
   await expect(page.getByText(`Консоль создала правило: «${NAME}»`)).toBeVisible();
   await expect.poll(async () => (await rulesOf(stand.url)).length).toBe(1);
@@ -85,7 +85,7 @@ test("с autoRules: строка плана — правка камеры, пр�
     .locator("#cardFoot")
     .getByRole("button", { name: /^Показать план/ })
     .click();
-  await expect(page.getByRole("cell", { name: `«Парковка»: Добавить: правило «${NAME}»` })).toBeVisible();
+  await expect(page.getByRole("cell", { name: `«Парковка»: Добавить: правило «${NAME}»`, exact: true })).toBeVisible();
   await page.getByRole("button", { name: APPLY }).click();
   await expect.poll(async () => (await rulesOf(stand.url)).length).toBe(1);
 });

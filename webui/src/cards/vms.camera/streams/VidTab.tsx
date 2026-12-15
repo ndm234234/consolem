@@ -48,14 +48,16 @@ export function VidTab({ unit, schema }: Props) {
   const parts = useCameraParts(unit.uid);
   const streams = parts?.streams ?? NONE;
   const streamsSection = useStreamsSection(unit, streams);
-  // Нарисованное ждёт «Добавить в план» и на других вкладках; один выбор области — нет
+  // Недорисованная область ждёт и на других вкладках; готовые — сразу в плане, один выбор области — нет
   const [drawn, setDrawn] = useKept<Areas | null>(`cam.mask.${unit.uid}`, null);
   const [picked, setPicked] = useState<Areas | null>(null);
-  const mask = drawn ?? picked;
   const masks = maskAreas(shown(unit, draft, ["properties", "privacyMasks"]));
+  const kept = drawn ?? picked;
+  // Области в плане стали другими («Отменить», «Сбросить») — выбор и рисование уже не о них
+  const mask = kept && same(kept.areas, masks) ? kept : null;
   const setMask = (next: Areas | null) => {
     setPicked(next);
-    setDrawn(next && (next.started.length || !same(next.areas, masks)) ? next : null);
+    setDrawn(next?.started.length ? next : null);
   };
   const look = useMaskLook(unit).look;
   const player = useTabPlayer(unit.uid);
@@ -114,6 +116,7 @@ export function VidTab({ unit, schema }: Props) {
       title: t("cam.mask"),
       ...summed(t("cam.mask.sum", { n: areas, look: t(`cam.mask.look.${look}`) })),
       body: <MaskEditor unit={unit} schema={schema} player={player} edited={mask} onEdit={setMask} />,
+      onUndo: () => setMask(null),
     });
   if (schema.properties?.["overlayTexts"])
     items.push({

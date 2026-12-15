@@ -16,6 +16,7 @@ import { useModeOptions } from "../../form/storage/useModeOptions";
 import { useNames } from "../../form/RefField";
 import { Icon } from "../../ui/Icon";
 import { Tiles } from "../../ui/Tiles";
+import { Card } from "../../ui/Card";
 
 /** Параметры хранилища. */
 export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[] }) {
@@ -43,85 +44,82 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
   ].filter(Boolean);
   return (
     <>
-      <section className="card">
-        <div className="ch">{t("arc.params")}</div>
-        <div className="cb">
-          <Refusals unit={unit} />
-          <Owner unit={unit} />
-          <div className="g" style={{ marginBlockStart: 10 }}>
-            <Input label="card.name" value={edits.name} onChange={edits.rename} />
-            <Input
-              label="arc.days"
-              hint="rec.retentionHint"
-              type="number"
-              value={edits.get("retentionDays")}
-              onChange={(v) => {
-                // Пустое поле и число меньше нуля — не «без ограничения»
-                const days = Math.round(Number(v));
-                if (v.trim() !== "" && days >= 0) edits.set("retentionDays", days);
-              }}
+      <Card title={t("arc.params")}>
+        <Refusals unit={unit} />
+        <Owner unit={unit} />
+        <div className="g" style={{ marginBlockStart: 10 }}>
+          <Input label="card.name" value={edits.name} onChange={edits.rename} />
+          <Input
+            label="arc.days"
+            hint="rec.retentionHint"
+            type="number"
+            value={edits.get("retentionDays")}
+            onChange={(v) => {
+              // Пустое поле и число меньше нуля — не «без ограничения»
+              const days = Math.round(Number(v));
+              if (v.trim() !== "" && days >= 0) edits.set("retentionDays", days);
+            }}
+          />
+          <Fixed label="arc.kind" value={kindFull(unit.kind, provider)} />
+          <Fixed label="arc.storage" hint="arc.storage.hint" value={t(`arc.storage.${type}`)} />
+          {spec.archiveModes.length > 0 && (
+            <Choice
+              label="arc.mode"
+              hint={mode ? undefined : "arc.mode.autoHint"}
+              value={typeof mode === "string" ? mode : ""}
+              options={modes}
+              onChange={(v) => edits.set("recordMode", v || undefined)}
             />
-            <Fixed label="arc.kind" value={kindFull(unit.kind, provider)} />
-            <Fixed label="arc.storage" hint="arc.storage.hint" value={t(`arc.storage.${type}`)} />
-            {spec.archiveModes.length > 0 && (
-              <Choice
-                label="arc.mode"
-                hint={mode ? undefined : "arc.mode.autoHint"}
-                value={typeof mode === "string" ? mode : ""}
-                options={modes}
-                onChange={(v) => edits.set("recordMode", v || undefined)}
-              />
-            )}
-          </div>
-          {spec.serverWide && <div className="nt">{t("arc.serverWide")}</div>}
-          <SwitchRows>
-            {canAdmit && (
-              <SwitchRow
-                label="arc.admits"
-                on={!closed}
-                disabled={!edits.can("admits")}
-                onChange={(on) => edits.set("admits", on && unit.properties["admits"] === undefined ? undefined : on)}
-              />
-            )}
-            {encrypts && (
-              <SwitchRow
-                label="arc.encrypt"
-                on={edits.get("encrypted") === true && mayEncrypt}
-                disabled={!mayEncrypt || !edits.can("encrypted")}
-                onChange={(on) => edits.set("encrypted", on)}
-              />
-            )}
-          </SwitchRows>
-          {hints.length > 0 && <p className="sub">{hints.join(" ")}</p>}
-          <div style={{ marginBlockStart: 10 }}>
-            <Tiles
-              items={[
-                {
-                  id: "cams",
-                  label: t("arc.tile.cams"),
-                  value: cameras?.length ?? "…",
-                  onOpen: spec.recordModes.length
-                    ? () => go({ app: "hw", node: unit.uid, tab: "cams" }, { link: true })
-                    : undefined,
-                },
-                { id: "vols", label: t("arc.tile.volumes"), value: facts.volumes },
-                { id: "size", label: t("arc.tile.size"), value: sizeText(facts.sizeBytes) },
-                ...(facts.used === null ? [] : [{ id: "used", label: t("arc.tile.used"), value: `${facts.used}%` }]),
-              ]}
-            />
-          </div>
-          <p className="sub" style={{ marginBlockStart: 10 }}>
-            {unit.parentId === null ? (
-              t("arc.note.domain")
-            ) : (
-              <>
-                <FormattedMessage id="arc.note.ofServer" values={{ name: <b>{server}</b> }} />
-                {spec.recordModes.some((m) => m !== "backup") && ` ${t("arc.note.server")}`}
-              </>
-            )}
-          </p>
+          )}
         </div>
-      </section>
+        {spec.serverWide && <div className="nt">{t("arc.serverWide")}</div>}
+        <SwitchRows>
+          {canAdmit && (
+            <SwitchRow
+              label="arc.admits"
+              on={!closed}
+              disabled={!edits.can("admits")}
+              onChange={(on) => edits.set("admits", on && unit.properties["admits"] === undefined ? undefined : on)}
+            />
+          )}
+          {encrypts && (
+            <SwitchRow
+              label="arc.encrypt"
+              on={edits.get("encrypted") === true && mayEncrypt}
+              disabled={!mayEncrypt || !edits.can("encrypted")}
+              onChange={(on) => edits.set("encrypted", on)}
+            />
+          )}
+        </SwitchRows>
+        {hints.length > 0 && <p className="sub">{hints.join(" ")}</p>}
+        <div style={{ marginBlockStart: 10 }}>
+          <Tiles
+            items={[
+              {
+                id: "cams",
+                label: t("arc.tile.cams"),
+                value: cameras?.length ?? "…",
+                onOpen: spec.recordModes.length
+                  ? () => go({ app: "hw", node: unit.uid, tab: "cams" }, { link: true })
+                  : undefined,
+              },
+              { id: "vols", label: t("arc.tile.volumes"), value: facts.volumes },
+              { id: "size", label: t("arc.tile.size"), value: sizeText(facts.sizeBytes) },
+              ...(facts.used === null ? [] : [{ id: "used", label: t("arc.tile.used"), value: `${facts.used}%` }]),
+            ]}
+          />
+        </div>
+        <p className="sub" style={{ marginBlockStart: 10 }}>
+          {unit.parentId === null ? (
+            t("arc.note.domain")
+          ) : (
+            <>
+              <FormattedMessage id="arc.note.ofServer" values={{ name: <b>{server}</b> }} />
+              {spec.recordModes.some((m) => m !== "backup") && ` ${t("arc.note.server")}`}
+            </>
+          )}
+        </p>
+      </Card>
       {facts.noWrite && (
         <div className="nt bk-warn">
           <Icon name="triangle-alert" /> {t("arc.noWrite")}
