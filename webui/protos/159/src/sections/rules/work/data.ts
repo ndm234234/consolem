@@ -1,0 +1,416 @@
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
+import { useProto, type DataState } from "./names";
+
+// ── ЗАГЛУШКА до правки контракта по запросу api/requests/2026-12-14-131854Z: core.task/1, core.step/1, ход ──
+
+export const OUTCOMES = ["ok", "rejected", "stagnation", "failed"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+export const OUTCOME_TEXT: Record<Outcome, string> = {
+  ok: "успех",
+  rejected: "отклонено",
+  stagnation: "нет прогресса",
+  failed: "сбой",
+};
+export interface RunItem {
+  c: "run";
+  part: string;
+  on?: Partial<Record<Outcome, Item[]>>;
+}
+export interface LoopItem {
+  c: "loop";
+  max: number;
+  items: Item[];
+  /** Раунды кончились */
+  out: Item[];
+}
+export type Jump = "continue" | "break" | "abort";
+export type Item = RunItem | LoopItem | { c: Jump };
+
+export interface Scenario {
+  id: string;
+  name: string;
+  about: string;
+  enabled: boolean;
+  stops: "none" | "end" | "both";
+  maxTimeMin: number;
+  maxTokensK: number;
+  /** Что задают при запуске */
+  inputs: { name: string; type: string; required: boolean }[];
+  items: Item[];
+}
+export interface Part {
+  id: string;
+  name: string;
+  about: string;
+  pack: string;
+  version: string;
+  sha: string;
+  command: string;
+  place: string;
+  timeoutMin: number;
+  attempts: number;
+  parallel: number;
+  model: { main: string; spare: string; turns: number; tokensK: number } | null;
+  outcomes: readonly Outcome[];
+}
+const ALL = OUTCOMES;
+const part = (id: string, name: string, about: string, command: string, more: Partial<Part> = {}): Part => ({
+  id,
+  name,
+  about,
+  command,
+  pack: "agt-code-tools",
+  version: "0.1.0",
+  sha: "9f2c41d07ab3",
+  place: "Узел управления",
+  timeoutMin: 30,
+  attempts: 2,
+  parallel: 4,
+  model: null,
+  outcomes: ["ok", "failed"],
+  ...more,
+});
+const llm = (main: string, spare: string, turns = 25, tokensK = 400) => ({ main, spare, turns, tokensK });
+const PARTS: Part[] = [
+  part("agt.author", "Автор кода", "Пишет код по спецификации и замечаниям прошлого раунда", "writer", {
+    model: llm("Codex, большая", "Agy, большая", 40, 800),
+    timeoutMin: 90,
+  }),
+  part("agt.build-test", "Сборка и тесты", "Собирает проект и запускает тесты", "build-test", {
+    place: "Постоянный стенд",
+    outcomes: ["ok", "rejected", "failed"],
+    timeoutMin: 45,
+  }),
+  part("agt.judge-modular", "Проверка судьёй", "Сверяет код со спецификацией и даёт замечания", "judge", {
+    model: llm("Agy, большая", "Codex, большая"),
+    outcomes: ALL,
+  }),
+  part("agt.architect-triage", "Разбор архитектором", "Решает, что делать, когда раунды не дают результата", "triage", {
+    model: llm("Codex, большая", ""),
+    outcomes: ["ok", "rejected", "failed"],
+  }),
+  part("agt.merge", "Слияние и публикация", "Сливает ветку в основную и публикует пакет", "merge", { parallel: 1 }),
+  part("agt.spec-author", "Автор спецификации", "Готовит изменение спецификации", "spec-writer", {
+    model: llm("Codex, большая", "Agy, большая"),
+  }),
+  part("agt.spec-judge", "Проверка спецификации", "Ищет противоречия и пропуски", "spec-judge", {
+    model: llm("Agy, большая", ""),
+    outcomes: ["ok", "rejected", "failed"],
+  }),
+  part("agt.tool-fix", "Правка инструмента", "Исправляет инструмент по описанию ошибки", "tool-fix", {
+    model: llm("Codex, малая", "Codex, большая"),
+    pack: "agt-tools",
+    version: "0.3.2",
+    sha: "41be77c0e95d",
+  }),
+  part("agt.tool-test", "Проверка инструмента", "Запускает инструмент на образцах", "tool-test", {
+    pack: "agt-tools",
+    version: "0.3.2",
+    sha: "41be77c0e95d",
+    place: "Одноразовая ВМ без сети",
+    outcomes: ["ok", "rejected", "failed"],
+  }),
+  part("agt.gather", "Сбор источников", "Ищет источники и выписывает утверждения", "gather", {
+    model: llm("Agy, малая", "Agy, большая"),
+    pack: "agt-research",
+    version: "0.2.0",
+    sha: "c07d15e3a8f6",
+  }),
+  part("agt.critic", "Проверка утверждений", "Открывает источники и опровергает утверждения", "critic", {
+    model: llm("Codex, большая", ""),
+    pack: "agt-research",
+    version: "0.2.0",
+    sha: "c07d15e3a8f6",
+  }),
+  part("agt.report", "Отчёт", "Собирает отчёт из проверенных утверждений", "report", {
+    model: llm("Agy, большая", ""),
+    pack: "agt-research",
+    version: "0.2.0",
+    sha: "c07d15e3a8f6",
+  }),
+  part("agt.lint", "Проверка стиля", "Проверяет оформление кода", "lint", { timeoutMin: 5 }),
+  part("agt.security", "Проверка безопасности", "Ищет уязвимости в зависимостях", "security", {
+    outcomes: ["ok", "rejected", "failed"],
+  }),
+];
+const run = (id: string, on?: RunItem["on"]): RunItem => ({ c: "run", part: id, ...(on && { on }) });
+const SCENARIOS: Scenario[] = [
+  {
+    id: "agt.codegen",
+    name: "Код по спецификации",
+    about: "Пишет код, проверяет его и доводит до приёмки",
+    enabled: true,
+    stops: "end",
+    maxTimeMin: 600,
+    maxTokensK: 6000,
+    inputs: [
+      { name: "Спецификация", type: "строка", required: true },
+      { name: "Ветка", type: "строка", required: true },
+      { name: "Строгость проверки", type: "список", required: false },
+    ],
+    items: [
+      {
+        c: "loop",
+        max: 5,
+        items: [
+          run("agt.author"),
+          run("agt.build-test", { rejected: [{ c: "continue" }] }),
+          run("agt.judge-modular", {
+            ok: [{ c: "break" }],
+            rejected: [{ c: "continue" }],
+            stagnation: [run("agt.architect-triage", { ok: [{ c: "continue" }] })],
+          }),
+        ],
+        out: [run("agt.architect-triage"), { c: "abort" }],
+      },
+      run("agt.merge"),
+    ],
+  },
+  {
+    id: "agt.spec-change",
+    name: "Изменение спецификации",
+    about: "Готовит правку спецификации и проверяет её",
+    enabled: true,
+    stops: "both",
+    maxTimeMin: 240,
+    maxTokensK: 2000,
+    inputs: [{ name: "Что изменить", type: "строка", required: true }],
+    items: [
+      {
+        c: "loop",
+        max: 3,
+        items: [run("agt.spec-author"), run("agt.spec-judge", { ok: [{ c: "break" }], rejected: [{ c: "continue" }] })],
+        out: [{ c: "abort" }],
+      },
+      run("agt.merge"),
+    ],
+  },
+  {
+    id: "agt.direct-tool",
+    name: "Правка инструмента",
+    about: "Исправляет инструмент и проверяет его на образцах",
+    enabled: false,
+    stops: "none",
+    maxTimeMin: 120,
+    maxTokensK: 900,
+    inputs: [{ name: "Описание ошибки", type: "строка", required: true }],
+    items: [run("agt.tool-fix"), run("agt.tool-test", { rejected: [run("agt.architect-triage")] }), run("agt.merge")],
+  },
+  {
+    id: "agt.research",
+    name: "Исследование",
+    about: "Собирает источники, проверяет их и пишет отчёт",
+    enabled: true,
+    stops: "none",
+    maxTimeMin: 180,
+    maxTokensK: 1500,
+    inputs: [{ name: "Вопрос", type: "строка", required: true }],
+    items: [run("agt.gather"), run("agt.critic"), run("agt.report")],
+  },
+];
+
+// ── Запуски ──
+export type LineState = Outcome | "now" | "cancelled";
+export type Trace =
+  { part: string; state: LineState; time: string; note?: string; sub?: Trace[] } | { max: number; rounds: Trace[][] };
+export interface WorkRun {
+  id: string;
+  scenario: string;
+  subject: string;
+  at: string;
+  time: string;
+  state: "now" | "ok" | "failed" | "cancelled";
+  trace: Trace[];
+}
+const RUNS: WorkRun[] = [
+  {
+    id: "w-1042",
+    scenario: "agt.codegen",
+    subject: "Экспорт журнала в CSV",
+    at: "сегодня, 09:12",
+    time: "1 ч 24 мин",
+    state: "now",
+    trace: [
+      {
+        max: 5,
+        rounds: [
+          [
+            { part: "agt.author", state: "ok", time: "31 мин" },
+            { part: "agt.build-test", state: "rejected", time: "6 мин", note: "Не прошли тесты: 3 из 214" },
+          ],
+          [
+            { part: "agt.author", state: "ok", time: "22 мин" },
+            { part: "agt.build-test", state: "ok", time: "7 мин" },
+            { part: "agt.judge-modular", state: "rejected", time: "9 мин", note: "Нет проверки пустого журнала" },
+          ],
+          [
+            { part: "agt.author", state: "ok", time: "5 мин" },
+            { part: "agt.build-test", state: "now", time: "4 мин" },
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    id: "w-1039",
+    scenario: "agt.codegen",
+    subject: "Фильтр по серверу в списке камер",
+    at: "сегодня, 08:40",
+    time: "1 ч 56 мин",
+    state: "now",
+    trace: [
+      {
+        max: 5,
+        rounds: [
+          [
+            { part: "agt.author", state: "ok", time: "44 мин" },
+            { part: "agt.build-test", state: "ok", time: "8 мин" },
+            {
+              part: "agt.judge-modular",
+              state: "stagnation",
+              time: "12 мин",
+              note: "Замечание повторяется",
+              sub: [{ part: "agt.architect-triage", state: "now", time: "3 мин" }],
+            },
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    id: "w-1031",
+    scenario: "agt.codegen",
+    subject: "Подпись файлов выгрузки",
+    at: "вчера, 17:05",
+    time: "2 ч 10 мин",
+    state: "ok",
+    trace: [
+      {
+        max: 5,
+        rounds: [
+          [
+            { part: "agt.author", state: "ok", time: "50 мин" },
+            { part: "agt.build-test", state: "ok", time: "7 мин" },
+            { part: "agt.judge-modular", state: "rejected", time: "11 мин", note: "Ключ пишется в журнал" },
+          ],
+          [
+            { part: "agt.author", state: "ok", time: "38 мин" },
+            { part: "agt.build-test", state: "ok", time: "7 мин" },
+            { part: "agt.judge-modular", state: "ok", time: "10 мин" },
+          ],
+        ],
+      },
+      { part: "agt.merge", state: "ok", time: "2 мин" },
+    ],
+  },
+  {
+    id: "w-1024",
+    scenario: "agt.codegen",
+    subject: "Перенос архива между томами",
+    at: "вчера, 11:30",
+    time: "58 мин",
+    state: "failed",
+    trace: [
+      {
+        max: 5,
+        rounds: [
+          [
+            { part: "agt.author", state: "ok", time: "52 мин" },
+            { part: "agt.build-test", state: "failed", time: "6 мин", note: "Стенд не ответил за 5 минут" },
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    id: "w-1019",
+    scenario: "agt.codegen",
+    subject: "Новый вид отчёта",
+    at: "13 декабря, 15:22",
+    time: "12 мин",
+    state: "cancelled",
+    trace: [{ max: 5, rounds: [[{ part: "agt.author", state: "cancelled", time: "12 мин", note: "Отменил admin" }]] }],
+  },
+  {
+    id: "w-1040",
+    scenario: "agt.research",
+    subject: "Форматы карт глубины",
+    at: "сегодня, 09:01",
+    time: "35 мин",
+    state: "now",
+    trace: [
+      { part: "agt.gather", state: "ok", time: "21 мин" },
+      { part: "agt.critic", state: "now", time: "14 мин" },
+    ],
+  },
+];
+
+// ── Наборы состояний ──
+const LONG = " с проверкой совместимости прежних версий пакета и публикацией во внутренний каталог";
+function partsOf(state: DataState): Part[] {
+  if (state === "empty") return [];
+  if (state === "long") return PARTS.map((p, i) => (i % 3 ? p : { ...p, name: p.name + LONG }));
+  if (state !== "many") return PARTS;
+  const more = Array.from({ length: 86 }, (_, i) =>
+    part(`agt.extra-${i + 1}`, `Проверка набора ${i + 1}`, "Учебная строка", `check-${i + 1}`),
+  );
+  return [...PARTS, ...more];
+}
+function scenariosOf(state: DataState): Scenario[] {
+  if (state === "empty") return [];
+  if (state === "long") return SCENARIOS.map((s, i) => (i ? s : { ...s, name: s.name + LONG }));
+  return SCENARIOS;
+}
+
+interface Drafts {
+  scenarios: Readonly<Record<string, Scenario>>;
+  saved: Readonly<Record<string, Scenario>>;
+  parts: Readonly<Record<string, Part>>;
+  savedParts: Readonly<Record<string, Part>>;
+}
+/** Правки живут до перезагрузки: сервера у прототипа нет */
+export const drafts = createStore<Drafts>(() => ({ scenarios: {}, saved: {}, parts: {}, savedParts: {} }));
+export function useWork() {
+  const state = useProto((s) => s.data);
+  const { saved, savedParts } = useStore(drafts);
+  const scenarios = scenariosOf(state).map((s) => saved[s.id] ?? s);
+  const parts = partsOf(state).map((p) => savedParts[p.id] ?? p);
+  const runs = state === "empty" ? [] : RUNS;
+  return { scenarios, parts, runs, partName: (id: string) => parts.find((p) => p.id === id)?.name ?? id };
+}
+export const useDraft = <T>(get: (s: Drafts) => T) => useStore(drafts, get);
+
+/** Части, которые запускает список шагов, без повторов */
+export function partsIn(items: readonly Item[]): string[] {
+  const out = new Set<string>();
+  const walk = (list: readonly Item[]) => {
+    for (const x of list) {
+      if (x.c === "run") {
+        out.add(x.part);
+        for (const branch of Object.values(x.on ?? {})) walk(branch);
+      } else if (x.c === "loop") {
+        walk(x.items);
+        walk(x.out);
+      }
+    }
+  };
+  walk(items);
+  return [...out];
+}
+export const usedBy = (id: string, scenarios: readonly Scenario[]) =>
+  scenarios.filter((s) => partsIn(s.items).includes(id));
+/** Где идёт запуск: «раунд 3 из 5 · Сборка и тесты» */
+export function nowOf(trace: readonly Trace[]): { part: string; round?: number; max?: number } | null {
+  for (const x of trace) {
+    if ("rounds" in x) {
+      const found = nowOf(x.rounds.at(-1) ?? []);
+      if (found) return { ...found, round: x.rounds.length, max: x.max };
+    } else if (x.state === "now") return { part: x.part };
+    else if (x.sub) {
+      const found = nowOf(x.sub);
+      if (found) return found;
+    }
+  }
+  return null;
+}

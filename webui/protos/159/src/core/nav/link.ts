@@ -31,6 +31,12 @@ export function parseLink(hash: string): Place | null {
   if (learn?.[1]) return { app: "learn", topic: learn[1] };
 
   const p = new URLSearchParams(hash.replace(/^#/, ""));
+  // Прототип 159: прямая ссылка на страницу «Автоматизации» — #auto=scenario|agt.codegen&tab=runs
+  const auto = p.get("auto");
+  if (auto) {
+    const tab = p.get("tab");
+    return { app: "rules", option: auto, ...(tab && { tab }) };
+  }
   const option = p.get("opt");
   if (option) return { app: "sys", option };
   const node = p.get("node");

@@ -19,6 +19,7 @@ import { fired, useFires } from "./useFires";
 import { useNow } from "../../core/now";
 import { clearMarks, openDialog, usePage, useView, view } from "./view";
 import { useRuleWords } from "./words";
+import { LibraryRows, useWorkFound, WorkGroups } from "./work/WorkGroups";
 
 const STARTS = ["event", "schedule", "manual"] as const;
 
@@ -47,7 +48,8 @@ export function RulesAside() {
     (r) => (r.id === opened || passes(r, filter, fired(fires, r.id), now, bad(r))) && found(r),
   );
   const special = useSpecial(q);
-  const places = [...special.places, ...shown.map(({ id }) => pageOption({ type: "rule", id }))];
+  const work = useWorkFound(q);
+  const places = [...special.places, ...work.places, ...shown.map(({ id }) => pageOption({ type: "rule", id }))];
   useFoundHere(places.length + (fresh ? 1 : 0), places);
   const create = [
     ...(can("createRule")
@@ -61,6 +63,8 @@ export function RulesAside() {
         <Head rules={all} now={now} fires={fires} issues={issues} />
         <div className="tree" id="tree" role="tree" aria-label={t("rail.automation")}>
           <SpecialRows found={special} q={q} />
+          <LibraryRows found={work} q={q} />
+          {work.panel !== "a" && <WorkGroups found={work} q={q} />}
           {STARTS.map((start) => {
             const list = shown.filter((r) => r.start === start);
             const added = fresh?.start === start ? fresh : undefined;
@@ -92,7 +96,8 @@ export function RulesAside() {
               </div>
             );
           })}
-          {!shown.length && !fresh && (
+          {work.panel === "a" && <WorkGroups found={work} q={q} />}
+          {!shown.length && !fresh && !work.places.length && (
             <div className="sub rl-none">{t(rules.length ? "common.nothing" : "rules.empty")}</div>
           )}
         </div>

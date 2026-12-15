@@ -12,6 +12,10 @@ import { DaysPage } from "./schedule/DaysPage";
 import { SchedulePage } from "./schedule/SchedulePage";
 import { pageOption, type Page } from "../../core/nav/rulesPage";
 import { usePage, useView } from "./view";
+import { LibraryPage } from "./work/LibraryPage";
+import { PartPage } from "./work/PartPage";
+import { ProtoBar } from "./work/ProtoBar";
+import { ScenarioPage } from "./work/ScenarioPage";
 
 /** Содержимое раздела «Автоматизация». */
 export function RulesMain() {
@@ -21,6 +25,7 @@ export function RulesMain() {
     <>
       <PageBody key={page.type === "new" ? `${pageOption(page)}#${run}` : pageOption(page)} page={page} />
       <RuleDialogs />
+      <ProtoBar />
     </>
   );
 }
@@ -66,6 +71,12 @@ function PageBody({ page }: { page: Page }) {
       const schedule = schedules.find((s) => s.id === page.id);
       return schedule ? <SchedulePage schedule={schedule} /> : gone;
     }
+    case "scenario":
+      return <ScenarioPage id={page.id} />;
+    case "part":
+      return <PartPage id={page.id} />;
+    case "library":
+      return <LibraryPage />;
     case "newSchedule":
       return <SchedulePage schedule={null} />;
   }

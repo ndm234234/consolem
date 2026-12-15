@@ -1,0 +1,237 @@
+import { useId, useState, type ReactNode } from "react";
+import { Switch } from "../../../form/Field";
+import { Button } from "../../../ui/Button";
+import { Icon } from "../../../ui/Icon";
+import { Sections } from "../../../ui/Sections";
+import { toast } from "../../../ui/toasts";
+import { NumberInput, PageHead } from "../parts";
+import { usePage } from "../view";
+import { drafts, OUTCOME_TEXT, OUTCOMES, usedBy, useDraft, useWork, type Part } from "./data";
+import { WorkFoot } from "./flow";
+import { useNouns } from "./names";
+import { Gone } from "./ScenarioPage";
+
+const PLACES = ["Узел управления", "Постоянный стенд", "Одноразовая ВМ без сети"];
+const MODELS = ["Codex, большая", "Codex, малая", "Agy, большая", "Agy, малая"];
+const without = <T,>(all: Readonly<Record<string, T>>, id: string) =>
+  Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));
+
+/** Карточка части: что запускает, где, с какой моделью и кто её использует. */
+export function PartPage({ id }: { id: string }) {
+  const { parts, scenarios } = useWork();
+  const { whole, part } = useNouns();
+  const { open } = usePage();
+  const draft = useDraft((s) => s.parts[id]);
+  const was = parts.find((p) => p.id === id);
+  if (!was) return <Gone />;
+  const p = draft ?? was;
+  const uses = usedBy(id, scenarios);
+  const edit = (more: Partial<Part>) => drafts.setState((d) => ({ parts: { ...d.parts, [id]: { ...p, ...more } } }));
+  const reset = () => drafts.setState((d) => ({ parts: without(d.parts, id) }));
+  const dirty = JSON.stringify(p) !== JSON.stringify(was);
+  const why = uses.length ? `Сначала убрать из сценариев: ${uses.map((s) => s.name).join(", ")}` : undefined;
+  return (
+    <>
+      <PageHead
+        under={part.many}
+        title={
+          <span className="rl-h1" title={p.name}>
+            <span className="rl-ic">
+              <Icon name="puzzle" size={14} />
+            </span>{" "}
+            {p.name}
+          </span>
+        }
+        sub={p.about}
+        actions={
+          <Button small danger disabled={uses.length > 0} title={why} onClick={() => toast("Прототип: удаления нет")}>
+            Удалить…
+          </Button>
+        }
+      />
+      <div className="sc">
+        <Sections
+          page="work.part"
+          items={[
+            {
+              id: "what",
+              title: "Что запускает",
+              sum: p.command,
+              actions: (
+                <Button small onClick={() => toast("Прототип: установки нет")}>
+                  Установить пакет…
+                </Button>
+              ),
+              body: (
+                <>
+                  <div className="g">
+                    <Text label="Имя" value={p.name} onChange={(name) => edit({ name })} />
+                    <Text label="Код" value={p.id} />
+                    <Text label="Описание" value={p.about} onChange={(about) => edit({ about })} />
+                    <Pick
+                      label="Команда пакета"
+                      value={p.command}
+                      options={[...new Set(parts.filter((x) => x.pack === p.pack).map((x) => x.command))]}
+                      onChange={(command) => edit({ command })}
+                      hint={`${p.pack} ${p.version} · sha256 ${p.sha}…`}
+                    />
+                  </div>
+                  <div className="wk-in">
+                    <span className="sub">Чем может закончиться:</span>
+                    {OUTCOMES.filter((o) => p.outcomes.includes(o)).map((o) => (
+                      <span key={o} className={`wk-badge ${o}`}>
+                        {OUTCOME_TEXT[o]}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              ),
+            },
+            {
+              id: "uses",
+              title: `Используется в ${whole.inMany}`,
+              sum: String(uses.length),
+              body: uses.length ? (
+                <div className="wk-uses">
+                  {uses.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className="lk"
+                      onClick={() => open({ type: "scenario", id: s.id })}
+                    >
+                      {s.name}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="sub">Не используется</p>
+              ),
+            },
+            {
+              id: "where",
+              title: "Где и сколько",
+              sum: p.place,
+              body: (
+                <div className="g wk-g4">
+                  <Pick label="Среда" value={p.place} options={PLACES} onChange={(place) => edit({ place })} />
+                  <Num
+                    label="Время попытки, мин"
+                    max={1440}
+                    value={p.timeoutMin}
+                    onChange={(timeoutMin) => edit({ timeoutMin })}
+                  />
+                  <Num
+                    label="Попыток при сбое среды"
+                    max={10}
+                    value={p.attempts}
+                    onChange={(attempts) => edit({ attempts })}
+                  />
+                  <Num
+                    label="Одновременно на сервере"
+                    max={99}
+                    value={p.parallel}
+                    onChange={(parallel) => edit({ parallel })}
+                  />
+                </div>
+              ),
+            },
+            { id: "model", title: "Модель", sum: p.model?.main ?? "нет", body: <ModelPart p={p} onChange={edit} /> },
+          ]}
+        />
+      </div>
+      {dirty && (
+        <WorkFoot
+          what={part.one.toLowerCase()}
+          onReset={reset}
+          onApply={() => {
+            drafts.setState((d) => ({ savedParts: { ...d.savedParts, [id]: p }, parts: without(d.parts, id) }));
+            toast("Прототип: правка живёт до перезагрузки страницы");
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ModelPart({ p, onChange }: { p: Part; onChange: (more: Partial<Part>) => void }) {
+  const id = useId();
+  const [kept, setKept] = useState(p.model);
+  const m = p.model;
+  const set = (more: Partial<NonNullable<Part["model"]>>) => m && onChange({ model: { ...m, ...more } });
+  return (
+    <>
+      <div className="wk-on">
+        <Switch
+          on={m !== null}
+          labelId={id}
+          onChange={() => {
+            if (m) setKept(m);
+            onChange({ model: m ? null : (kept ?? { main: MODELS[0] ?? "", spare: "", turns: 25, tokensK: 400 }) });
+          }}
+        />
+        <span id={id}>Использует языковую модель</span>
+      </div>
+      {m && (
+        <div className="g wk-g4">
+          <Pick label="Основная модель" value={m.main} options={MODELS} onChange={(main) => set({ main })} />
+          <Pick
+            label="Когда кончилась квота"
+            value={m.spare}
+            options={MODELS.filter((x) => x !== m.main)}
+            empty="Ждать новую квоту"
+            onChange={(spare) => set({ spare })}
+          />
+          <Num label="Ходов на попытку" max={500} value={m.turns} onChange={(turns) => set({ turns })} />
+          <Num
+            label="Токенов на попытку, тысяч"
+            max={10000}
+            value={m.tokensK}
+            onChange={(tokensK) => set({ tokensK })}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+function Text({ label, value, onChange }: { label: string; value: string; onChange?: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type="text" value={value} readOnly={!onChange} onChange={(e) => onChange?.(e.target.value)} />
+    </div>
+  );
+}
+function Num(props: { label: string; value: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <div>
+      <label>{props.label}</label>
+      <NumberInput min={1} {...props} />
+    </div>
+  );
+}
+interface PickProps {
+  label: string;
+  value: string;
+  options: readonly string[];
+  empty?: string;
+  hint?: ReactNode;
+  onChange: (v: string) => void;
+}
+function Pick({ label, value, options, empty, hint, onChange }: PickProps) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        {empty !== undefined && <option value="">{empty}</option>}
+        {options.map((o) => (
+          <option key={o}>{o}</option>
+        ))}
+      </select>
+      {hint && <p className="sub">{hint}</p>}
+    </div>
+  );
+}
