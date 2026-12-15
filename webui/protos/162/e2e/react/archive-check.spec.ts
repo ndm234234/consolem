@@ -541,3 +541,36 @@ test("система не умеет сравнивать: одна провер
   await expect(scale(page)).toHaveCount(0);
   expect(sent.map((s) => s.settings.confidence)).toEqual([75]);
 });
+
+test("вернулись к проверенным настройкам и применили их: под кадром их итог, а не последней пробы", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${TRACKER}`);
+  await threshold(page, 75);
+  await run(page);
+  await expect(scale(page)).toBeVisible();
+  await answer(page, 10, 7);
+  await button(page, "К настройкам").click();
+  await threshold(page, 85);
+  await button(page, "Проверить снова").click();
+  await button(page, "Начать проверку").click();
+  await expect(scale(page)).toContainText("С новыми36 сработок");
+  await button(page, "К настройкам").click();
+
+  await threshold(page, 75);
+  await expect(row(page)).toContainText("Уйдёт лишних: ≈ 50, нужных: ≈ 22.");
+  await expect(row(page)).not.toContainText("Прежний итог");
+  await button(page, /^Показать план/).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Применить/ })
+    .click();
+  await expect(page.getByText(/^Применено/)).toBeVisible();
+  await expect(row(page)).toContainText("Уйдёт лишних: ≈ 50, нужных: ≈ 22.");
+  await expect(row(page)).not.toContainText("Прежний итог");
+  await button(page, "Открыть проверку").click();
+  await expect(scale(page)).toContainText("144 сработки");
+  await expect(scale(page)).toContainText("Сейчас72 сработки");
+  await expect(page.getByText("Детектор уже работает с этими настройками")).toBeVisible();
+});

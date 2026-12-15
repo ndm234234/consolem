@@ -103,7 +103,8 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
   const client = useQueryClient();
   const problemText = useProblemText();
   const [busy, setBusy] = useState(false);
-  const [chosen, setChosen] = useState<string | null>(null);
+  // Выбор действует, пока настройки в окне те же
+  const [chosen, setChosen] = useState<{ id: string; print: string } | null>(null);
   // С чем сравнивать: undefined — консоль выбирает сама, null — ни с чем
   const [against, setAgainst] = useState<string | null | undefined>(undefined);
   const offered = NEEDS.every(can);
@@ -138,7 +139,12 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
     clearTimeout(later.current);
     later.current = setTimeout(() => void refresh(), 300);
   });
-  const pass = passes.find((p) => p.id === chosen) ?? passes[0] ?? null;
+  const settingsOf = (p: ArchivePass) => (p.detector?.settings ?? {}) as Values;
+  const print = JSON.stringify(snapshot);
+  const picked = passes.find((p) => p.id === chosen?.id);
+  // Вернули настройки, которые уже проверяли, — показываем их проверку, а не последнюю
+  const known = passes.find((p) => p.state !== "failed" && sameSettings(settingsOf(p), snapshot, fields));
+  const pass = (chosen?.print === print ? picked : undefined) ?? known ?? picked ?? passes[0] ?? null;
   const act = async <T>(work: () => Promise<T>): Promise<T | null> => {
     setBusy(true);
     try {
@@ -162,7 +168,6 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
       : archives.length || camera === null
         ? null
         : "noArchive";
-  const settingsOf = (p: ArchivePass) => (p.detector?.settings ?? {}) as Values;
   const roleOf = (p: ArchivePass): Role =>
     sameSettings(settingsOf(p), current, fields)
       ? "current"
@@ -185,7 +190,12 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
   const rival =
     against === null || lost || pass?.state === "failed"
       ? null
-      : (rivals.find((p) => p.id === against) ?? rivals.find((p) => roleOf(p) === "current") ?? rivals[0] ?? null);
+      : (rivals.find((p) => p.id === against) ??
+        rivals.find((p) => roleOf(p) === "current") ??
+        // Настройки применили: «было» — проверка до них, а не последняя проба
+        rivals.find((p) => passes.indexOf(p) > passes.indexOf(pass ?? p)) ??
+        rivals[0] ??
+        null);
   const pairOf = (a: ArchivePass, b: ArchivePass): Pair => {
     // Список — новые первыми. Нынешние настройки — «было», даже если их проверили позже
     const late = passes.indexOf(a) < passes.indexOf(b) ? a : b;
@@ -244,7 +254,7 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
     passes,
     pass,
     choose: (id: string) => {
-      setChosen(id);
+      setChosen({ id, print });
       setAgainst(undefined);
     },
     /** Настройки в окне уже не те, с которыми шёл прогон */
@@ -268,7 +278,7 @@ export function useCheck(unit: Unit, camera: Unit | null, settings: Settings) {
       });
       if (!made) return half ? "half" : "no";
       setAgainst(done?.id ?? made.base?.passId ?? (withCurrent ? undefined : prior(from, to)?.id));
-      if (made.next.passId) setChosen(made.next.passId);
+      if (made.next.passId) setChosen({ id: made.next.passId, print });
       return "yes";
     },
     rivals,
