@@ -251,3 +251,29 @@ test("сработки на камере: после «Применить» пр
   await button(page, "К настройкам").click();
   await expect(live(page)).toContainText("Прежние настройки");
 });
+
+test("сработки сразу после «Применить» — уже с новыми настройками, хотя журнал точен до секунды", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${TRACKER}`);
+  await expect(live(page)).toContainText("Текущие настройки");
+  await netFor(page).selectOption({ label: "Человек сверху" });
+  await button(page, /^Показать план/).click();
+  // Начало секунды: и «Применить», и сработка успеют в ту же секунду
+  await page.waitForTimeout(1200 - (Date.now() % 1000));
+  const saved = page.waitForResponse((r) => r.request().method() !== "GET" && /\/(units|operations)/.test(r.url()));
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Применить/ })
+    .click();
+  await saved;
+  const fired = await fetch(`${stand.url}/test/events`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "unit.event", deviceId: TRACKER, eventId: "det.triggered" }),
+  });
+  expect(fired.status).toBe(200);
+  await expect(live(page).locator(".fr-n.new b")).toHaveText("1");
+});

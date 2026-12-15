@@ -78,17 +78,35 @@ function useFireLog(uid: string, from: number) {
 }
 
 /** Когда окно применило настройки детектора: они сменились на сервере, пока окно открыто. Имя и показ сработок не
- * меняют. now — часы окна. */
+ * меняют. Начало секунды: записи журнала точны до секунды, и сработка той же секунды — уже с новыми настройками. Часы —
+ * сервера, по событию потока этой версии; события не было — часы окна (now). */
 function useApplied(unit: Unit, now: number): number | null {
   const fields = useKindFields(unit);
-  const [seen, setSeen] = useState({ version: unit.version, of: unit.properties, at: null as number | null });
-  if (unit.version !== seen.version)
+  // by — версия, в которой сменились настройки: после неё могли сменить только имя
+  const [seen, setSeen] = useState({
+    version: unit.version,
+    of: unit.properties,
+    at: null as number | null,
+    by: null as string | null,
+  });
+  const [changes, setChanges] = useState<Readonly<Record<string, number>>>({});
+  useStreamMessages((m) => {
+    const { version } = m;
+    const at = Date.parse(m.at);
+    if (m.type === "entity.changed" && m.entityId === unit.uid && version && Number.isFinite(at))
+      setChanges((was) => ({ ...was, [version]: at }));
+  });
+  if (unit.version !== seen.version) {
+    const kept = sameSettings(seen.of, unit.properties, fields);
     setSeen({
       version: unit.version,
       of: unit.properties,
-      at: sameSettings(seen.of, unit.properties, fields) ? seen.at : now,
+      at: kept ? seen.at : now,
+      by: kept ? seen.by : unit.version,
     });
-  return seen.at;
+  }
+  const at = seen.by === null ? null : (changes[seen.by] ?? seen.at);
+  return at === null ? null : Math.floor(at / 1000) * 1000;
 }
 
 interface Props {
