@@ -19,9 +19,11 @@ import { fired, useFires } from "./useFires";
 import { useNow } from "../../core/now";
 import { clearMarks, openDialog, usePage, useView, view } from "./view";
 import { useRuleWords } from "./words";
+import { Group } from "./work/Group";
 import { LibraryRows, useWorkFound, WorkGroups } from "./work/WorkGroups";
 
 const STARTS = ["event", "schedule", "manual"] as const;
+const ICONS = { event: "zap", schedule: "calendar-days", manual: "play" } as const;
 
 /** Список слева: обзор, режимы, расписания и правила. */
 export function RulesAside() {
@@ -70,17 +72,15 @@ export function RulesAside() {
             const added = fresh?.start === start ? fresh : undefined;
             if (!list.length && !added) return null;
             return (
-              <div key={start} role="group" aria-label={t(`rules.group.${start}`)}>
-                <div className="n rl-grp">
-                  <span className="tw" />
-                  <span className="nm">{t(`rules.group.${start}`)}</span>
-                  <span className="n-meta">
-                    <span className="n-cnt">{list.length + (added ? 1 : 0)}</span>
-                    <span className="n-tail" />
-                    <span className="n-fav" />
-                    <span className="n-menu" />
-                  </span>
-                </div>
+              <Group
+                key={start}
+                id={start}
+                name={t(`rules.group.${start}`)}
+                icon={ICONS[start]}
+                count={list.length + (added ? 1 : 0)}
+                forced={q !== ""}
+                inside={page.type === "new" ? added !== undefined : list.some((r) => r.id === opened)}
+              >
                 {list.map((r) => (
                   <RuleRow
                     key={r.id}
@@ -93,7 +93,7 @@ export function RulesAside() {
                   />
                 ))}
                 {added && <NewRuleRow rule={added} issues={issues.get(added.id) ?? []} />}
-              </div>
+              </Group>
             );
           })}
           {!shown.length && !fresh && !work.places.length && (

@@ -7,6 +7,7 @@ import { matches } from "../../../ui/pages";
 import { usePage } from "../view";
 import { createScenario, isFresh, nowOf, usedBy, useDraft, useWork } from "./data";
 import { useNouns } from "./names";
+import { Group } from "./Group";
 import "./work.css";
 
 /** Сценарии и библиотека, которые остались по запросу поиска. */
@@ -105,31 +106,6 @@ function PartRows({ found, q, level = 0 }: { found: Found; q: string; level?: nu
     );
   });
 }
-interface HeadProps {
-  name: string;
-  count: number;
-  add?: { label: string; run: () => void };
-}
-function GroupHead({ name, count, add }: HeadProps) {
-  return (
-    <div className="n rl-grp">
-      <span className="tw" />
-      <span className="nm">{name}</span>
-      {add && (
-        <button type="button" className="btn s btn-icon" aria-label={add.label} title={add.label} onClick={add.run}>
-          <Icon name="plus" />
-        </button>
-      )}
-      <span className="n-meta">
-        <span className="n-cnt">{count}</span>
-        <span className="n-tail" />
-        <span className="n-fav" />
-        <span className="n-menu" />
-      </span>
-    </div>
-  );
-}
-
 /** Библиотека — строкой рядом с «Расписаниями», раскрывается. */
 export function LibraryRows({ found, q }: { found: Found; q: string }) {
   const { part } = useNouns();
@@ -151,20 +127,23 @@ export function LibraryRows({ found, q }: { found: Found; q: string }) {
 /** Группа сценариев над правилами. */
 export function WorkGroups({ found, q }: { found: Found; q: string }) {
   const { whole } = useNouns();
-  const { open } = usePage();
+  const { page, open } = usePage();
   const all = useDraft((d) => d);
   return (
     <>
       {found.group && (
-        <div role="group" aria-label={whole.many}>
-          <GroupHead
-            name={whole.many}
-            count={found.scenarios.length}
-            add={{
-              label: `Создать ${whole.acc}`,
-              run: () => open({ type: "scenario", id: createScenario(`${whole.one} без имени`) }),
-            }}
-          />
+        <Group
+          id="scenario"
+          name={whole.many}
+          icon="list-tree"
+          count={found.scenarios.length}
+          forced={q !== ""}
+          inside={page.type === "scenario"}
+          add={{
+            label: `Создать ${whole.acc}`,
+            run: () => open({ type: "scenario", id: createScenario(`${whole.one} без имени`) }),
+          }}
+        >
           {found.scenarios.map((s) => {
             const runs = found.all.runs.filter((r) => r.scenario === s.id);
             const now = runs.filter((r) => r.state === "now");
@@ -173,6 +152,7 @@ export function WorkGroups({ found, q }: { found: Found; q: string }) {
               <Row
                 key={s.id}
                 page={{ type: "scenario", id: s.id }}
+                level={1}
                 icon={<Icon name={s.enabled ? "circle-play" : "circle-pause"} size={18} />}
                 label={<Marked text={s.name} q={q} />}
                 title={[s.name, s.id, s.about, now.length && `Идут сейчас: ${at.length}`].filter(Boolean).join("\n")}
@@ -187,7 +167,7 @@ export function WorkGroups({ found, q }: { found: Found; q: string }) {
               />
             );
           })}
-        </div>
+        </Group>
       )}
     </>
   );

@@ -382,8 +382,3 @@
   flex: none;
   margin: 0;
 }
-/* Заголовок группы не принимает щелчки (css/app.css), а кнопка в нём — принимает */
-.n.rl-grp > .btn {
-  pointer-events: auto;
-  cursor: pointer;
-}
