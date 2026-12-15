@@ -1,34 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { compareArchivePasses, listArchivePasses, listArchivePassHits } from "../../../core/api/gen/contract";
-import type {
-  ArchivePass,
-  ArchivePassFrameLink,
-  ArchivePassHit,
-  ArchivePassVerdict,
-} from "../../../core/api/gen/contract.schemas";
-import { GROUPS, lot, pairOutcome, share, type Group, type Tallies } from "./pair";
-import {
-  ensureMarking,
-  KEY,
-  SAMPLE,
-  useFrames,
-  useMarking,
-  useSaveMark,
-  useSaving,
-  type Pair,
-  type Review,
-  type Verdict,
-} from "./useCheck";
+import type { ArchivePass, ArchivePassHit, ArchivePassVerdict } from "../../../core/api/gen/contract.schemas";
+import { ENOUGH } from "./forecast";
+import { CHANGES, lot, split, type Group, type Tally } from "./pair";
+import { ensureMarking, KEY, useFrames, useMarking, useSaveMark, useSaving, type Pair, type Verdict } from "./useCheck";
 
 const KIND: Readonly<Record<string, Group>> = { there: "gone", here: "added", both: "kept" };
+/** Ссылок на кадры берём столько: очередь длиннее никто за раз не пройдёт */
+const AHEAD = 50;
 
 /** Сработка сравнения. Номера сработок у двух прогонов совпадают, поэтому id — свой. */
-interface Item {
+export interface Item {
+  id: string;
   group: Group;
+  at: number;
   hit: ArchivePassHit;
-  /** Номер сработки в каждом прогоне */
-  before?: string;
-  after?: string;
+  /** Проверка, которая её нашла: у неё же стоит отметка и кадр. Общая — у новой */
+  side: "before" | "after";
 }
 async function readPair({ before, after }: Pair) {
   const [cmp, was, now] = await Promise.all([
@@ -38,92 +27,61 @@ async function readPair({ before, after }: Pair) {
   ]);
   const byId = (list: readonly ArchivePassHit[]) => new Map(list.map((h) => [h.id, h]));
   const [old, fresh] = [byId(was.items), byId(now.items)];
-  const all = cmp.items.flatMap((m) => {
-    const hit = (m.hitId && fresh.get(m.hitId)) || (m.withHitId && old.get(m.withHitId));
+  const items = cmp.items.flatMap((m): Item[] => {
+    const side = m.hitId ? "after" : "before";
+    const hit = side === "after" ? fresh.get(m.hitId ?? "") : old.get(m.withHitId ?? "");
     const group = KIND[m.kind];
-    if (!hit || !group) return [];
-    const item: Item = {
-      group,
-      hit: { ...hit, id: `${group}/${hit.id}` },
-      ...(m.withHitId && { before: m.withHitId }),
-      ...(m.hitId && { after: m.hitId }),
-    };
-    return [{ item, marked: m.verdict !== undefined || m.withVerdict !== undefined }];
+    return hit && group ? [{ id: `${side}/${hit.id}`, group, at: Date.parse(hit.at), hit, side }] : [];
   });
-  const found = { gone: cmp.counts.there, added: cmp.counts.here, kept: cmp.counts.both };
-  const size = share(found, SAMPLE);
-  // Отмеченное остаётся в выборке, недостающее добирает жребий: он от момента, у похожих прогонов выборка похожая
-  const items = GROUPS.flatMap((g) => {
-    const own = all.filter((x) => x.item.group === g);
-    const marked = own.filter((x) => x.marked);
-    const rest = own
-      .filter((x) => !x.marked)
-      .toSorted((a, b) => lot(a.item.hit.at) - lot(b.item.hit.at))
-      .slice(0, Math.max(0, size[g] - marked.length));
-    return [...marked, ...rest].map((x) => x.item).toSorted((a, b) => (a.hit.at < b.hit.at ? -1 : 1));
-  });
-  return { found, sec: cmp.commonSec, items };
+  return { common: cmp.common, sec: cmp.commonSec, items: items.toSorted((a, b) => a.at - b.at) };
 }
 
 /** Сравнение двух проверок и отметки на нём: их читают и строка под кадром, и сам экран. */
 export function usePair(pair: Pair | null, enabled = true) {
   const ready = enabled && pair !== null && [pair.before, pair.after].every((p) => p.state !== "running");
-  const was = useMarking(ready ? pair.before : null);
-  const now = useMarking(ready ? pair.after : null);
+  const before = useMarking(ready ? pair.before : null);
+  const after = useMarking(ready ? pair.after : null);
   const data = useQuery({
-    queryKey: [
-      "passPair",
-      pair?.before.id,
-      pair?.after.id,
-      pair?.before.coveredSec,
-      pair?.after.coveredSec,
-      // Перенос отметок меняет, что уже отмечено
-      was.human?.carryFrom,
-      now.human?.carryFrom,
-    ],
-    enabled: ready && !was.loading && !now.loading,
-    // Выборка не меняется, пока человек размечает
+    queryKey: ["passPair", pair?.before.id, pair?.after.id, pair?.before.coveredSec, pair?.after.coveredSec],
+    enabled: ready,
     staleTime: Infinity,
-    // Перенос дочитал отметки — экран не моргает; у другой пары чужих чисел не показываем
-    placeholderData: (old, q) =>
-      q?.queryKey[1] === pair?.before.id && q?.queryKey[2] === pair?.after.id ? old : undefined,
     queryFn: () => (pair ? readPair(pair) : null),
   });
   const items = data.data?.items ?? [];
-  // Отметка на общей сработке — одна, у какой бы проверки она ни стояла
-  const markOf = (x: Item) => (x.before && was.marks.get(x.before)) || (x.after && now.marks.get(x.after)) || undefined;
-  const marks = new Map(items.flatMap((x) => (markOf(x) ? [[x.hit.id, markOf(x) as ArchivePassVerdict]] : [])));
-  const tallies = Object.fromEntries(
-    GROUPS.map((g) => {
-      const own = items.filter((x) => x.group === g);
-      const n = (v: Verdict) => own.filter((x) => marks.get(x.hit.id)?.verdict === v).length;
-      return [g, { found: data.data?.found[g] ?? 0, sample: own.length, yes: n("yes"), no: n("no"), skip: n("skip") }];
-    }),
-  ) as unknown as Tallies;
-  const sec = data.data?.sec ?? 0;
+  const sides = { before, after };
+  const marks = new Map<string, ArchivePassVerdict>();
+  for (const x of items) {
+    const own = x.group !== "kept" && sides[x.side].marks.get(x.hit.id);
+    if (own) marks.set(x.id, own);
+  }
+  const tallyOf = (g: Group): Tally => {
+    const own = items.filter((x) => x.group === g);
+    const n = (v: Verdict) => own.filter((x) => marks.get(x.id)?.verdict === v).length;
+    return { found: own.length, yes: n("yes"), no: n("no"), skip: n("skip") };
+  };
+  const [gone, added] = CHANGES.map(tallyOf) as [Tally, Tally];
+  const result = { gone: split(gone), added: split(added) };
+  const kept = items.length - gone.found - added.found;
   return {
     items,
     marks,
-    tallies,
-    sec,
-    ...pairOutcome(tallies, sec),
-    /** Все сработки в сутки: их видно и без отметок */
-    perDay: {
-      was: sec ? ((tallies.kept.found + tallies.gone.found) / sec) * 86_400 : 0,
-      now: sec ? ((tallies.kept.found + tallies.added.found) / sec) * 86_400 : 0,
-    },
-    was,
-    now,
+    sides,
+    tallies: { gone, added },
+    result,
+    need: result.gone.need + result.added.need,
+    /** Сработок у каждой проверки на общей записи */
+    total: { before: kept + gone.found, after: kept + added.found },
+    common: data.data?.common ?? [],
+    sec: data.data?.sec ?? 0,
     // Отметка старше самой проверки — её поставили на прошлой
-    carried: items.filter((x) => {
-      const own = markOf(x);
-      return own !== undefined && pair !== null && Date.parse(own.markedAt) < Date.parse(pair.after.createdAt);
-    }).length,
-    loading: pair !== null && (!ready || was.loading || now.loading || data.isPending),
-    failed: was.failed || now.failed || data.isError,
+    earlier: [...marks.values()].filter(
+      (m) => pair !== null && Date.parse(m.markedAt) < Date.parse(pair.after.createdAt),
+    ).length,
+    loading: pair !== null && (!ready || before.loading || after.loading || data.isPending),
+    failed: before.failed || after.failed || data.isError,
     retry: () => {
-      was.retry();
-      now.retry();
+      before.retry();
+      after.retry();
       if (data.isError) void data.refetch();
     },
   };
@@ -161,52 +119,48 @@ function useCarry({ before, after }: Pair): boolean {
   return !done.isPending;
 }
 
-/** Разметка сравнения: те же кадры и ответы, что у одной проверки, и группа сработки. */
+/** Разметка сравнения: очередь, кадры и сама отметка. */
 export function usePairReview(pair: Pair) {
-  const carried = useCarry(pair);
-  const compared = usePair(pair, carried);
-  const { items, marks, was, now } = compared;
+  const compared = usePair(pair, useCarry(pair));
+  const { items, marks, sides } = compared;
   const saveMark = useSaveMark();
   const { saving, save } = useSaving();
-  const byId = new Map(items.map((x) => [x.hit.id, x]));
-  const old = useFrames(
-    pair.before.id,
-    items.flatMap((x) => (!x.after && x.before ? [x.before] : [])),
-  );
-  const fresh = useFrames(
-    pair.after.id,
-    items.flatMap((x) => (x.after ? [x.after] : [])),
-  );
-  const links = new Map<string, ArchivePassFrameLink>();
-  for (const x of items) {
-    const link = x.after ? fresh?.get(x.after) : x.before && old?.get(x.before);
-    if (link) links.set(x.hit.id, link);
-  }
-  const sum = (v: Verdict) => GROUPS.reduce((n, g) => n + compared.tallies[g][v], 0);
-  const review: Review = {
-    hits: items.map((x) => x.hit),
-    rejected: [],
-    marks,
-    counts: { yes: sum("yes"), no: sum("no"), skip: sum("skip") },
-    frames: links,
-    loading: compared.loading,
-    failed: compared.failed,
-    retry: compared.retry,
-    saving,
-    mark: (id, verdict) =>
-      save(id, async () => {
-        const x = byId.get(id);
-        if (!x) return;
-        const next = marks.get(id)?.verdict === verdict ? null : verdict;
-        const sides = [
-          { passId: pair.before.id, hitId: x.before, own: was },
-          { passId: pair.after.id, hitId: x.after, own: now },
-        ].flatMap(({ hitId, ...s }) => (hitId ? [{ ...s, hitId }] : []));
-        // Отметка уже стоит — меняем её там же; новая — у прежней проверки: её увидит и следующее сравнение
-        const marked = sides.filter((s) => s.own.marks.has(s.hitId));
-        for (const s of marked.length ? marked : sides.slice(0, 1))
-          await saveMark(s.passId, s.own.markId, s.hitId, next);
-      }),
+  const [chosen, choose] = useState<string | null>(null);
+  // Очередь — жребием: иначе первые отметки были бы только о начале суток
+  const queue = items.filter((x) => x.group !== "kept").toSorted((a, b) => lot(a.hit.at) - lot(b.hit.at));
+  /** Сначала группа, которой не хватает отметок до ответа */
+  const nextAfter = (now: ReadonlyMap<string, { verdict: Verdict }>) => {
+    const left = queue.filter((x) => !now.has(x.id));
+    const judged = (g: Group) =>
+      queue.filter((x) => x.group === g && ["yes", "no"].includes(now.get(x.id)?.verdict ?? "")).length;
+    return left.find((x) => judged(x.group) < ENOUGH) ?? left[0];
   };
-  return { review, compared, groupOf: (id: string) => byId.get(id)?.group };
+  const current = items.find((x) => x.id === chosen) ?? nextAfter(marks) ?? queue[0] ?? items[0] ?? null;
+  const idsOf = (side: Item["side"]) => {
+    const ahead = queue.slice(0, AHEAD).filter((x) => x.side === side);
+    return ahead.map((x) => x.hit.id);
+  };
+  const links = { before: useFrames(pair.before.id, idsOf("before")), after: useFrames(pair.after.id, idsOf("after")) };
+  const known = current && links[current.side]?.get(current.hit.id);
+  const own = useFrames(current ? pair[current.side].id : "", current && !known ? [current.hit.id] : []);
+  return {
+    compared,
+    current,
+    choose,
+    link: known ?? (current ? own?.get(current.hit.id) : undefined),
+    saving: saving !== null,
+    mark: async (verdict: Verdict) => {
+      if (!current || current.group === "kept" || saving) return;
+      const same = marks.get(current.id)?.verdict === verdict;
+      const { markId } = sides[current.side];
+      // Открытая остаётся на месте, пока сервер не принял отметку
+      choose(current.id);
+      const ok = await save(current.id, () =>
+        saveMark(pair[current.side].id, markId, current.hit.id, same ? null : verdict),
+      );
+      const next = nextAfter(new Map<string, { verdict: Verdict }>([...marks, [current.id, { verdict }]]));
+      if (ok && !same && next) choose(next.id);
+    },
+  };
 }
+export type PairReview = ReturnType<typeof usePairReview>;

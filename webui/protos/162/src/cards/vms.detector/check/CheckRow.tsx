@@ -6,6 +6,7 @@ import { Icon } from "../../../ui/Icon";
 import { useSpan } from "./CheckPanel";
 import { isRough, outcome, round, type Forecast } from "./forecast";
 import { usePairText } from "./ComparePart";
+import { CHANGES, type Share } from "./pair";
 import { useMarks, type Check } from "./useCheck";
 import { usePair } from "./usePair";
 import type { Pending } from "./usePending";
@@ -81,17 +82,22 @@ export function CheckRow({ check, pending, onOpen }: Props) {
   }
   if (pair) {
     if (compared.loading) return row(t("check.loading"), null);
-    const { forecast: f, perDay } = compared;
-    const daily = (c: { was: number; now: number }) =>
-      c.was || c.now ? t("cmp.daily", { was: round(c.was), now: round(c.now) }) : "0";
-    const numbers = f && { no: daily(f.no), yes: daily(f.yes) };
+    const { tallies, result, need, total } = compared;
+    const counts = t("cmp.row.counts", { was: total.before, now: total.after });
+    // «Уйдёт лишних ≈ 50, нужных ≈ 22» — и то же о новых сработках
+    const about = (s: Share) => (s.low === s.high ? String(s.value) : t("cmp.about", { n: s.value }));
+    const parts = CHANGES.flatMap((g) => {
+      const own = result[g].split;
+      return own ? [t(`cmp.row.${g}`, { no: about(own.no), yes: about(own.yes) })] : [];
+    }).join(" ");
+    const changed = tallies.gone.found + tallies.added.found > 0;
     if (outdated)
       return row(
         <span className="ck-row-old">
           <button type="button" className="ck-link" onClick={() => onOpen("last")}>
-            {t(numbers ? "check.row.last" : "check.row.lastNo")}
+            {t(parts ? "check.row.last" : "check.row.lastNo")}
           </button>
-          <span>{numbers ? t("check.row.old", numbers) : t("check.row.oldNo")}</span>
+          <span>{parts || counts}</span>
         </span>,
         why ?? (draft || t("check.row.changed")),
         <Button small disabled={check.blocked} onClick={() => onOpen("new")}>
@@ -99,10 +105,11 @@ export function CheckRow({ check, pending, onOpen }: Props) {
           {t("check.again")}
         </Button>,
       );
-    const { head, sub } = pairText(compared);
     return row(
-      <b>{numbers ? head : t("cmp.row.all", { was: round(perDay.was), now: round(perDay.now) })}</b>,
-      `${numbers ? t("cmp.row.daily", numbers) : sub} ${pending.subs ? t("check.row.subs") : ""}`,
+      <b>{need ? counts : pairText(compared)}</b>,
+      [need ? pairText(compared) : changed ? parts : counts, pending.subs && t("check.row.subs")]
+        .filter(Boolean)
+        .join(" "),
       open,
     );
   }

@@ -1,7 +1,6 @@
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { Settings } from "../../../form/detectors/family";
-import { detectorShapes } from "../../../form/detectors/shapes";
 import { useTime } from "../../../form/frame/time";
 import { Labelled } from "../../../ui/Labelled";
 import { asFields, solve } from "../../../form/schema";
@@ -10,9 +9,8 @@ import { Button } from "../../../ui/Button";
 import { RowsTable } from "../actions/RowsTable";
 import { useRows } from "../actions/useRows";
 import { useSpan } from "./CheckPanel";
-import { isRough, round } from "./forecast";
-import { Hits } from "./Hits";
-import { GROUPS, type Range } from "./pair";
+import { isRough } from "./forecast";
+import { Tracks } from "./Tracks";
 import { LIMIT, type Check, type Pair } from "./useCheck";
 import { usePairReview, type Compared } from "./usePair";
 
@@ -24,29 +22,17 @@ export function usePassName(check: Check) {
     t("check.name", { who: t(`check.role.${check.roleOf(p)}`), time: time.short(Date.parse(p.createdAt)) });
 }
 
-/** Куда сдвинулось: разброс задел ноль — разницы не видно. */
-const way = ({ low, high }: Range) => (low > 0 ? "more" : high < 0 ? "less" : "same");
-
-/** Итог сравнения словами: главный вывод и разница в числах. */
+/** Вывод словами: что принесут новые настройки. */
 export function usePairText() {
   const t = useT();
-  const diff = ({ low, high }: Range) => {
-    const [from, to] = low > 0 ? [round(low), round(high)] : [round(-high), round(-low)];
-    return from === to ? String(from) : `${from}–${to}`;
-  };
-  return ({ forecast: f, tallies, need }: Compared) => {
-    if (!tallies.gone.found && !tallies.added.found) return { head: t("cmp.v.equal"), sub: t("cmp.sameHits") };
-    if (!f) return { head: t("cmp.v.wait"), sub: t("cmp.need", { n: need }) };
-    const [no, yes] = [way(f.no.diff), way(f.yes.diff)];
-    return {
-      head: t(`cmp.v.${no}.${yes}`),
-      sub: [
-        no !== "same" && t(`cmp.no.${no}`, { n: diff(f.no.diff) }),
-        yes !== "same" && t(`cmp.yes.${yes}`, { n: diff(f.yes.diff) }),
-      ]
-        .filter(Boolean)
-        .join(" "),
-    };
+  return ({ tallies: { gone, added }, need }: Compared): string => {
+    if (!gone.found && !added.found) return t("cmp.v.equal");
+    if (need) return t("cmp.need", { n: need });
+    const good = gone.no > 0 || added.yes > 0;
+    const bad = gone.yes > 0 || added.no > 0;
+    if (!good && !bad) return t("cmp.need", { n: 1 });
+    const what = good && bad ? "mixed" : good ? "good" : "bad";
+    return t(`cmp.v.${!added.found ? "gone" : !gone.found ? "added" : "both"}.${what}`);
   };
 }
 
@@ -112,18 +98,31 @@ interface Props {
   edits: number;
   onAgain: () => void;
 }
-/** Стало ли лучше: сработки двух проверок по группам и числа «было → станет». */
+/** Стало ли лучше: сработки двух проверок на одной шкале и вопрос о тех, что изменятся. */
 export function ComparePart({ pair, check, settings, edits, onAgain }: Props) {
   const t = useT();
   const span = useSpan();
-  const { review, compared, groupOf } = usePairReview(pair);
-  const { sec, tallies } = compared;
+  const review = usePairReview(pair);
+  const { compared } = review;
+  const { sec } = compared;
   const capped = [pair.before, pair.after].filter((p) => p.stopReason === "max_events");
   const rough = isRough({ coveredSec: sec, state: "done", ...(capped.length && { stopReason: "max_events" }) });
-  const zones = (p: ArchivePass) => detectorShapes({ ...settings, values: p.detector?.settings ?? {} }, t).shapes;
-  const [was, now] = [zones(pair.before), zones(pair.after)];
-  const marked = review.hits.filter((h) => review.marks.has(h.id)).length;
-  const found = GROUPS.reduce((n, g) => n + tallies[g].found, 0);
+  if (compared.failed)
+    return (
+      <p className="sub" role="alert">
+        {t("check.err")}{" "}
+        <Button small onClick={compared.retry}>
+          {t("check.retry")}
+        </Button>
+      </p>
+    );
+  if (compared.loading)
+    return (
+      <p className="sub" role="status">
+        {t("check.loading")}
+      </p>
+    );
+  if (sec === 0) return <div className="nt warn ck-note">{t("cmp.noCommon")}</div>;
   return (
     <>
       {check.outdated && (
@@ -134,114 +133,27 @@ export function ComparePart({ pair, check, settings, edits, onAgain }: Props) {
           </Button>
         </div>
       )}
-      {review.failed ? (
-        <p className="sub" role="alert">
-          {t("check.err")}{" "}
-          <Button small onClick={review.retry}>
-            {t("check.retry")}
-          </Button>
-        </p>
-      ) : review.loading ? (
-        <p className="sub" role="status">
-          {t("check.loading")}
-        </p>
-      ) : sec === 0 ? (
-        <div className="nt warn ck-note">{t("cmp.noCommon")}</div>
+      {rough && (
+        <div className="nt warn ck-note">
+          <span>
+            {capped.length > 0 && `${t("cmp.capped", { limit: LIMIT })} `}
+            {t("cmp.rough", { done: span(sec) })}
+          </span>
+          {capped.length > 0 && check.canGoOn && (
+            <Button small busy={check.busy} title={t("check.goOnHint")} onClick={() => capped.forEach(check.goOn)}>
+              {t("check.goOn")}
+            </Button>
+          )}
+        </div>
+      )}
+      {review.current ? (
+        <Tracks pair={pair} check={check} review={review} settings={settings} edits={edits} />
       ) : (
-        <>
-          {rough && (
-            <div className="nt warn ck-note">
-              <span>
-                {capped.length > 0 && `${t("cmp.capped", { limit: LIMIT })} `}
-                {t("cmp.rough", { done: span(sec) })}
-              </span>
-              {capped.length > 0 && check.canGoOn && (
-                <Button small busy={check.busy} title={t("check.goOnHint")} onClick={() => capped.forEach(check.goOn)}>
-                  {t("check.goOn")}
-                </Button>
-              )}
-            </div>
-          )}
-          {found === 0 ? (
-            <div className="ck-none">
-              <b>{t("cmp.nothing")}</b>
-              <p className="sub">{t("check.noneHint")}</p>
-            </div>
-          ) : (
-            <>
-              <Summary compared={compared} />
-              <Hits review={review} shapesOf={(h) => (groupOf(h.id) === "gone" ? was : now)} groupOf={groupOf}>
-                <Progress compared={compared} marked={marked} total={review.hits.length} />
-                {marked === review.hits.length && !check.outdated && (
-                  <div className="nt ok ck-note" role="status">
-                    {t(edits ? "check.ready" : "check.readyApplied")}
-                  </div>
-                )}
-              </Hits>
-            </>
-          )}
-        </>
+        <div className="ck-none">
+          <b>{t("cmp.nothing")}</b>
+          <p className="sub">{t("check.noneHint")}</p>
+        </div>
       )}
     </>
-  );
-}
-
-/** Ответ на главный вопрос — над кадром: что изменится за сутки. Высота не зависит от числа отметок. */
-function Summary({ compared }: { compared: Compared }) {
-  const t = useT();
-  const text = usePairText()(compared);
-  const { forecast: f, perDay } = compared;
-  const about = (x: number | undefined) => (x === undefined ? "—" : x ? t("check.k.dailyAbout", { n: round(x) }) : "0");
-  const line = (label: string, was: string, now: string) => (
-    <tr>
-      <th scope="row">{label}</th>
-      <td>{was}</td>
-      <td>
-        <b>{now}</b>
-      </td>
-    </tr>
-  );
-  return (
-    <section className="ck-sum" aria-label={t("cmp.title")}>
-      <div aria-live="polite">
-        <b className="ck-sum-h">{text.head}</b>
-        <p>{text.sub}</p>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{t("cmp.perDay")}</th>
-            <th scope="col">{t("cmp.was")}</th>
-            <th scope="col">{t("cmp.now")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {line(t("cmp.all"), String(round(perDay.was)), String(round(perDay.now)))}
-          {line(t("cmp.false"), about(f?.no.was), about(f?.no.now))}
-          {line(t("cmp.true"), about(f?.yes.was), about(f?.yes.now))}
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
-/** Под вопросом: сколько отмечено и как посчитан итог. */
-function Progress({ compared, marked, total }: { compared: Compared; marked: number; total: number }) {
-  const t = useT();
-  const span = useSpan();
-  return (
-    <section className="ck-fc" aria-label={t("check.k.marked")}>
-      <dl>
-        <dt>{t("check.k.marked")}</dt>
-        <dd>{t("check.k.of", { n: marked, all: total })}</dd>
-      </dl>
-      <progress aria-label={t("check.k.marked")} max={total} value={marked} />
-      {compared.carried > 0 && <p className="sub">{t("cmp.carried", { n: compared.carried })}</p>}
-      <details>
-        <summary>{t("check.how")}</summary>
-        <p>{t("cmp.how", { time: span(compared.sec) })}</p>
-      </details>
-      <p className="sub">{t("check.missed")}</p>
-    </section>
   );
 }
