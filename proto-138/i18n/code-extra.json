@@ -1,9 +1,0 @@
-{
- "{$} в {$}": "{$} at {$}",
- "Если поле пустое, сервер хранит метаданные на своём диске. Пример: \\\\nas\\meta\\": "If the field is empty, the server keeps metadata on its own disk. Example: \\\\nas\\meta\\",
- "Том — файл заданного размера в папке NAS (SMB2/SMB3, NFS, CIFS, iSCSI). Пользователь — с префиксом домена или компьютера: домен\\имя. В Windows к одному NAS одновременно подключается один пользователь.": "A volume is a file of a set size in a NAS folder (SMB2/SMB3, NFS, CIFS, iSCSI). Give the user with the domain or computer prefix: domain\\name. In Windows, only one user at a time connects to one NAS.",
- "Путь не в записи сервера: D:\\папка, /папка или \\\\сервер\\папка": "The path is not in the server format: D:\\folder, /folder or \\\\server\\folder",
- "{$}\\AxxonArchive\\Объектный": "{$}\\AxxonArchive\\Object",
- "{$}\\Объектный": "{$}\\Object",
- "Путь к папке NAS: \\\\сервер\\папка или //сервер/папка": "Path to the NAS folder: \\\\server\\folder or //server/folder"
-}
