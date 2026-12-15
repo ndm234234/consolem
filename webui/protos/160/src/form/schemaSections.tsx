@@ -49,7 +49,6 @@ export function useSchemaSections(
       id: key,
       title: key === REST ? t("card.params") : text(fields[0]?.[1]["x-ui-group"]),
       sum: main ? state : t("sections.params", { n: fields.length }),
-      keepSum: true,
       mark: locked && (
         <span className="cs-lock" title={t("sections.locked")}>
           <Icon name="lock" />

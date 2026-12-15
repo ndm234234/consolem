@@ -7,6 +7,7 @@ import { useBeyondProfile } from "./beyondProfile";
 import { schemaTabs } from "./SchemaCard";
 import type { FieldSchema } from "./schema";
 import { UnitField } from "./SchemaFields";
+import { Card } from "../ui/Card";
 
 interface Props {
   unit: Unit;
@@ -31,26 +32,27 @@ export function BaseCard({ unit, schema, tab }: Props) {
   return current.groups.map(({ label, fields }, i) => {
     const lead = i === 0 && first;
     return (
-      <section className="card" key={label?.key ?? label?.text ?? ""}>
-        <div className="ch">{text(label ?? undefined) || t("card.params")}</div>
-        <div className="cb">
-          <div className="g g-form">
-            {lead && <BaseName unit={unit} />}
-            {fields.map(([name, p]) => (
-              <UnitField
-                key={name}
-                unit={unit}
-                parent={schema}
-                path={["properties", name]}
-                schema={p}
-                locked={locked}
-                hint={beyond.has(name) && <small className="sub">{t("page.beyond")}</small>}
-              />
-            ))}
-            {!lead && !fields.length && <span className="sub">{t("card.noFields")}</span>}
-          </div>
+      <Card
+        key={label?.key ?? label?.text ?? ""}
+        id={label?.key ?? "params"}
+        title={text(label ?? undefined) || t("card.params")}
+      >
+        <div className="g g-form">
+          {lead && <BaseName unit={unit} />}
+          {fields.map(([name, p]) => (
+            <UnitField
+              key={name}
+              unit={unit}
+              parent={schema}
+              path={["properties", name]}
+              schema={p}
+              locked={locked}
+              hint={beyond.has(name) && <small className="sub">{t("page.beyond")}</small>}
+            />
+          ))}
+          {!lead && !fields.length && <span className="sub">{t("card.noFields")}</span>}
         </div>
-      </section>
+      </Card>
     );
   });
 }

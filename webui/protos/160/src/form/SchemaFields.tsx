@@ -109,6 +109,7 @@ export function UnitField({
       required={parent.required?.includes(name) ?? false}
       error={error && t("field.error", { label: label ?? fieldText.label(name, schema), why: errorText(error) })}
       secretSet={unit.secrets?.[name] === true}
+      changed={!same(now, valueAt(unit, path))}
       inherited={origin && t(`field.inherited.${origin.from}`)}
       resets={bound === undefined ? undefined : fieldText.label(bound, parent.properties?.[bound])}
       self={{ uid: unit.uid, domainId: unit.domainId ?? null }}

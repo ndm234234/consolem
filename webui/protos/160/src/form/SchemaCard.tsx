@@ -11,6 +11,7 @@ import { Discovery, discoverAction } from "./Discovery";
 import { asFields, entries, tabsOf, type FieldSchema, type Tab } from "./schema";
 import { SchemaFields } from "./SchemaFields";
 import { StateCard } from "./StateCard";
+import { Card } from "../ui/Card";
 
 /** Вкладки карточки по схеме. */
 export const schemaTabs = (schema: FieldSchema): Tab[] => tabsOf(entries(schema));
@@ -43,15 +44,16 @@ export function SchemaCard({ unit, schema, tab, hide = [], children, all = false
   const canRename = first && !locked && !all && kind.capabilities?.includes("rename") === true;
   if (all)
     return current.groups.map(({ label, fields }, i) => (
-      <section className="card" key={label?.key ?? label?.text ?? ""}>
-        <div className="ch">{text(label ?? undefined) || t("card.params")}</div>
-        <div className="cb">
-          <div className="g g-form">
-            {i === 0 && first && <BaseName unit={unit} />}
-            <SchemaFields unit={unit} schema={schema} fields={fields} locked={locked} />
-          </div>
+      <Card
+        key={label?.key ?? label?.text ?? ""}
+        id={label?.key ?? "params"}
+        title={text(label ?? undefined) || t("card.params")}
+      >
+        <div className="g g-form">
+          {i === 0 && first && <BaseName unit={unit} />}
+          <SchemaFields unit={unit} schema={schema} fields={fields} locked={locked} />
         </div>
-      </section>
+      </Card>
     ));
   return (
     <>
@@ -62,17 +64,18 @@ export function SchemaCard({ unit, schema, tab, hide = [], children, all = false
         const enabled = lead ? fields.filter(([name]) => name === ENABLED) : [];
         const rest = fields.filter((f) => !enabled.includes(f) && !hide.includes(f[0]));
         return (
-          <section className="card" key={label?.key ?? label?.text ?? ""}>
-            <div className="ch">{text(label ?? undefined) || t("card.params")}</div>
-            <div className="cb">
-              <div className="g g-form">
-                <SchemaFields unit={unit} schema={schema} fields={enabled} locked={locked} />
-                {lead && <NameField unit={unit} />}
-                <SchemaFields unit={unit} schema={schema} fields={rest} locked={locked} />
-                {!lead && !fields.length && <span className="sub">{t("card.noFields")}</span>}
-              </div>
+          <Card
+            key={label?.key ?? label?.text ?? ""}
+            id={label?.key ?? "params"}
+            title={text(label ?? undefined) || t("card.params")}
+          >
+            <div className="g g-form">
+              <SchemaFields unit={unit} schema={schema} fields={enabled} locked={locked} />
+              {lead && <NameField unit={unit} />}
+              <SchemaFields unit={unit} schema={schema} fields={rest} locked={locked} />
+              {!lead && !fields.length && <span className="sub">{t("card.noFields")}</span>}
             </div>
-          </section>
+          </Card>
         );
       })}
       {first && children}

@@ -12,7 +12,8 @@ import {
   type UnitPlan,
 } from "../core/draft/apply";
 import { pointerPath } from "../core/draft/draft";
-import { cardUids, drafts, pageSteps, type DraftStep } from "../core/draft/drafts";
+import { heldBlocks } from "../core/draft/blocks";
+import { cardUids, drafts, pageSteps, plannedDrafts, plannedSteps, type DraftStep } from "../core/draft/drafts";
 import { useProblem } from "../core/draft/problems";
 import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
@@ -26,7 +27,6 @@ import { busyOf, queue, showRefused, type JobRow } from "../core/ops/queue";
 import { unitKey, unitQuery } from "../core/units/queries";
 import { useFieldError } from "../form/errorText";
 import { useSizeText } from "../form/storage/size";
-import { closeApplied } from "../form/openEdits";
 import { useJob } from "../form/useJob";
 import { applyWithPage, flushPage, tellPageErrors } from "../subsystem/openPage";
 import { Button } from "../ui/Button";
@@ -167,7 +167,6 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
       const out = await applyWithPage(() => apply(what));
       const n = count(out.ok) - steps.length + out.steps.filter((s) => s.state === "ok").length;
       const [first] = out.failed;
-      if (uid !== undefined && !first) closeApplied(uid);
       // Об операции скажет её конец
       if (!out.shown)
         toast(
@@ -189,7 +188,7 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
         error,
         again: async (named) => {
           const uids = new Set(left.units.map((u) => u.unit.uid));
-          const own = Object.values(drafts.getState().drafts).filter((d) => uids.has(d.base.uid));
+          const own = Object.values(plannedDrafts(drafts.getState().drafts)).filter((d) => uids.has(d.base.uid));
           const fresh = await makePlan(client, own, left.steps);
           return send({ units: ownRows(fresh.units), steps: left.steps }, named);
         },
@@ -265,6 +264,7 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
             }}
             onSettle={() => void settle()}
           />
+          <HeldNote uid={uid} />
           {unit && <ServerOff unit={unit} />}
           <p className="sub" style={{ marginBlock: "10px 0" }}>
             {t(
@@ -313,15 +313,26 @@ const ownRows = (units: readonly UnitPlan[]): UnitPlan[] =>
 const NO_PLAN: Plan = { units: [], gone: [], steps: [] };
 /** Правки карточки: её объекта и того, что внутри него. */
 function draftsOf(uid: string | undefined) {
-  const all = drafts.getState();
-  if (uid === undefined) return { own: Object.values(all.drafts), steps: Object.values(all.steps).flat() };
-  return { own: cardUids(all.drafts, uid).flatMap((id) => all.drafts[id] ?? []), steps: pageSteps(all.steps, uid) };
+  // Правки, которые ждут в блоках, в план не идут
+  const { drafts: every, steps } = drafts.getState();
+  const all = plannedDrafts(every);
+  if (uid === undefined) return { own: Object.values(all), steps: plannedSteps(Object.values(steps).flat()) };
+  return { own: cardUids(all, uid).flatMap((id) => all[id] ?? []), steps: plannedSteps(pageSteps(steps, uid)) };
 }
 /** Над объектом черновика идёт групповая операция. */
 const isBusy = (uids: readonly string[]) => {
   const busy = busyOf(queue.getState().job);
   return uids.some((uid) => busy.has(uid));
 };
+
+/** Что в этот план не вошло: правки, которые ждут в блоках. */
+function HeldNote({ uid }: { uid: string | undefined }) {
+  const t = useT();
+  const held = heldBlocks(drafts.getState(), uid);
+  if (!held.length) return null;
+  const names = held.map((b) => `«${b.title}»`).join(", ");
+  return <div className="nt">{t("block.stay", { n: held.length, names })}</div>;
+}
 
 /** Сервер объекта без связи: правка не применится. */
 function ServerOff({ unit: { uid, properties } }: { unit: Unit }) {

@@ -2,10 +2,22 @@ import type { Unit, UnitPatch } from "../api/gen/contract.schemas";
 
 /** Место правки в объекте: ["name"], ["properties", "port"], ["properties", "ptz", "idleSec"]. */
 export type Path = readonly string[];
+/** Блок карточки, в котором сделали правку. */
+export interface BlockRef {
+  /** uid объекта карточки */
+  owner: string;
+  tab: string;
+  id: string;
+  title: string;
+}
 export interface Edit {
   path: Path;
   /** undefined — значение снято */
   value: unknown;
+  /** Где правили; нет — не в блоке (дерево, таблица, ассистент) */
+  block?: BlockRef;
+  /** Правка ещё не в плане; was — что по этому месту в плане уже есть */
+  held?: { was?: { value?: unknown; block?: BlockRef } };
 }
 /** Черновик объекта: база, с которой начали, и правки. Данных сервера не меняет. */
 export interface Draft {
@@ -45,12 +57,45 @@ export function withValue<T>(of: T, [key, ...rest]: Path, value: unknown): T {
   return { ...at, [key]: withValue(at[key], rest, value) } as T;
 }
 
-/** Правка поля. Вернули прежнее значение — правки нет; правок не осталось — черновика нет. */
-export function edit(draft: Draft | undefined, unit: Unit, path: Path, value: unknown): Draft | null {
+/** Правка поля. Вернули прежнее значение — правки нет; правок не осталось — черновика нет.
+ * block — правят в блоке карточки: правка ждёт в нём, пока её не добавят в план. */
+export function edit(
+  draft: Draft | undefined,
+  unit: Unit,
+  path: Path,
+  value: unknown,
+  block: BlockRef | null = null,
+): Draft | null {
   const base = draft?.base ?? unit;
-  const rest = draft?.edits.filter((e) => !samePath(e.path, path)) ?? [];
-  const edits = same(valueAt(base, path), value) ? rest : [...rest, { path, value }];
+  const prev = draft?.edits.find((e) => samePath(e.path, path));
+  const rest = draft?.edits.filter((e) => e !== prev) ?? [];
+  const next = block
+    ? heldEdit(base, prev, path, value, block)
+    : same(valueAt(base, path), value)
+      ? []
+      : [{ path, value }];
+  const edits = [...rest, ...next];
   return edits.length ? { ...draft, base, edits } : null;
+}
+function heldEdit(base: Unit, prev: Edit | undefined, path: Path, value: unknown, block: BlockRef): Edit[] {
+  const [was] = prev ? inPlan(prev) : [];
+  // Вернули то, что в плане, или то, что на сервере, — ждать нечему
+  if (same(value, was ? was.value : valueAt(base, path))) return was ? [was] : [];
+  return [
+    { path, value, block, held: was ? { was: { value: was.value, ...(was.block && { block: was.block }) } } : {} },
+  ];
+}
+/** Правка этого места, какая она в плане; в плане её нет — пусто. */
+export function inPlan({ path, value, block, held }: Edit): Edit[] {
+  if (!held) return [{ path, value, ...(block && { block }) }];
+  const { was } = held;
+  return was ? [{ path, value: was.value, ...(was.block && { block: was.block }) }] : [];
+}
+/** Черновик без правок, которые ждут в блоках; null — в плане ничего. */
+export function plannedDraft(draft: Draft): Draft | null {
+  if (!draft.edits.some((e) => e.held)) return draft;
+  const edits = draft.edits.flatMap(inPlan);
+  return edits.length ? { ...draft, edits } : null;
 }
 
 /** Значение на экране: правка поверх того, что на сервере. */

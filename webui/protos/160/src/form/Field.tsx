@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { useIntl } from "react-intl";
 import { useT } from "../core/i18n/I18n";
 import { Suggest } from "../ui/Suggest";
+import { ChangedMark } from "./ChangedMark";
 import { RefField, useNames } from "./RefField";
 import { ScheduleField } from "./ScheduleField";
 import { isNullable, refOf, typeOf, widgetOf, type FieldSchema } from "./schema";
@@ -35,6 +36,8 @@ export interface FieldProps {
   /** Единица — справа от поля, а не в подписи */
   unitAfter?: boolean | undefined;
   self?: { uid: string; domainId: string | null } | null;
+  /** Значение другое, чем на сервере */
+  changed?: boolean;
 }
 
 /** Поле формы по схеме. */
@@ -60,6 +63,7 @@ export function Field(props: FieldProps) {
       {label}
       {required && " *"}
       {measure && !after && <span className="sub"> {measure}</span>}
+      {props.changed && <ChangedMark />}
     </label>
   );
   const box = (control: ReactNode, wide = false) => (
@@ -97,6 +101,7 @@ export function Field(props: FieldProps) {
         <div className="ln ln-sw">
           <div id={id}>
             {label}
+            {props.changed && <ChangedMark />}
             {notes}
           </div>
           <Switch

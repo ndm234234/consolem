@@ -5,6 +5,7 @@ import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { ChangedAt } from "../../form/ChangedMark";
 import { Switch } from "../../form/Field";
 import { pick } from "../../form/FieldList";
 import { asFields, type FieldSchema } from "../../form/schema";
@@ -127,17 +128,19 @@ function Cell({
   const id = useId();
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const value = shown(unit, draft, at(name)) ?? start;
-  const first = t("sections.editFirst");
   return (
-    <div className={`cm-c ${editing ? "" : "cm-ro"} ${className}`} title={editing ? undefined : first}>
+    <div className={`cm-c ${editing ? "" : "cm-ro"} ${className}`}>
       <Switch
         on={value === on}
         labelId={id}
         disabled={!editing}
-        title={editing ? hint && t(hint) : first}
+        title={hint && t(hint)}
         onChange={onToggle ?? (() => editUnit(unit, at(name), value === on ? off : on))}
       />
-      <span id={id}>{t(label)}</span>
+      <span id={id}>
+        {t(label)}
+        <ChangedAt unit={unit} path={at(name)} />
+      </span>
     </div>
   );
 }
@@ -153,7 +156,10 @@ function InputType({ mic, schema, editing }: { mic: Unit; schema: FieldSchema; e
   const value = typeof saved === "string" ? saved : "";
   return (
     <div className="cm-sel">
-      <label htmlFor={editing ? id : undefined}>{fieldText.label("inputType", p)}</label>
+      <label htmlFor={editing ? id : undefined}>
+        {fieldText.label("inputType", p)}
+        <ChangedAt unit={mic} path={at("inputType")} />
+      </label>
       {editing ? (
         <select id={id} value={value} onChange={(e) => editUnit(mic, at("inputType"), e.target.value)}>
           {p.enum.map((x) => (

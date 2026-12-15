@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { Card } from "../../../ui/Card";
 import { Prop } from "../Prop";
 import { useWebError, useWebText } from "./useWebText";
 import { lastEdit, reservedOf, webErrors, type Port } from "./web";
@@ -31,17 +32,8 @@ export function WebCard({
   children: ReactNode;
 }) {
   return (
-    <section className="card">
-      <div className="ch">
-        {title}
-        {badge !== undefined && (
-          <>
-            <span className="tfoot-gap" />
-            <span className={off ? "bd off" : "bd"}>{badge}</span>
-          </>
-        )}
-      </div>
-      <div className="cb">{children}</div>
-    </section>
+    <Card title={title} mark={badge !== undefined && <span className={off ? "bd off" : "bd"}>{badge}</span>}>
+      {children}
+    </Card>
   );
 }

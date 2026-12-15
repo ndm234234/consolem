@@ -1,7 +1,19 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { OperationItemRequest, ProblemError, Unit } from "../api/gen/contract.schemas";
-import { edit, pointerPath, samePath, withValue, type Draft, type Edit, type Path } from "./draft";
+import {
+  edit,
+  inPlan,
+  plannedDraft,
+  pointerPath,
+  samePath,
+  withValue,
+  type BlockRef,
+  type Draft,
+  type Edit,
+  type Path,
+} from "./draft";
+import { working } from "./working";
 
 /** Шаг, который своя страница подсистемы положила в черновик своего объекта (api/SETUP-UI.md, шаг 2). */
 export interface DraftStep {
@@ -34,6 +46,10 @@ export interface DraftStep {
   /** Шаг держится на правке своего объекта в той же операции (правило записи к режиму «По движению»): шаг прошёл, а
    * правка — нет, и это не «принято, применится» — зовётся с id правил, которые шаг создал (старая camRecRulesDrop) */
   ifEditFails?: (created: readonly string[]) => Promise<void>;
+  /** Блок карточки, в котором шаг завели */
+  block?: BlockRef;
+  /** Шаг ещё не в плане; was — шаги плана, которые он заменит */
+  held?: { was: readonly DraftStep[] };
 }
 /** Обратный запрос шага, который не вошёл в операцию. */
 export type Undo = () => Promise<void>;
@@ -60,6 +76,7 @@ export function editUnit(unit: Unit, path: Path, value: unknown, follows?: strin
       unit,
       path,
       value,
+      working.getState().at,
     );
     const left = (s.errors[unit.uid] ?? []).filter((e) => !covers(e, path));
     return {
@@ -84,6 +101,45 @@ export function replaceProperties(unit: Unit, edits: readonly Edit[]) {
     };
   });
 }
+/** Снять из плана правки объекта; правки, которые ждут в блоках, остаются. */
+export function dropPlanned(uid: string, paths?: readonly Path[]) {
+  drafts.setState((s) => {
+    const was = s.drafts[uid];
+    if (!was) return s;
+    const edits = was.edits.flatMap((e): Edit[] => {
+      if (paths && !paths.some((p) => samePath(p, e.path))) return [e];
+      return e.held ? [{ ...e, held: {} }] : [];
+    });
+    const errors = paths ? s.errors : without(s.errors, uid);
+    return { drafts: edits.length ? { ...s.drafts, [uid]: { ...was, edits } } : without(s.drafts, uid), errors };
+  });
+}
+/** Правки этих мест применены: то, что ждёт в блоках, дальше считается от нового значения. */
+export function settlePaths(uid: string, paths: readonly Path[]) {
+  const was = drafts.getState().drafts[uid];
+  if (!was) return;
+  const base = was.edits
+    .filter((e) => paths.some((p) => samePath(p, e.path)))
+    .flatMap(inPlan)
+    .reduce((u, e) => withValue(u, e.path, e.value), was.base);
+  dropPlanned(uid, paths);
+  drafts.setState((s) => {
+    const left = s.drafts[uid];
+    return left ? { drafts: { ...s.drafts, [uid]: { ...left, base } } } : s;
+  });
+}
+/** Черновики без того, что ждёт в блоках. */
+export function plannedDrafts(all: Drafts["drafts"]): Record<string, Draft> {
+  return Object.fromEntries(
+    Object.entries(all).flatMap(([uid, draft]) => {
+      const planned = plannedDraft(draft);
+      return planned ? [[uid, planned] as const] : [];
+    }),
+  );
+}
+/** Шаги плана без тех, что ждут в блоках. */
+export const plannedSteps = (steps: readonly DraftStep[]): DraftStep[] =>
+  steps.flatMap((s) => (s.held ? s.held.was : [s]));
 /** Сбросить правки объекта; шаги его страницы остаются. */
 export function dropEdits(uid: string) {
   drafts.setState((s) => ({ drafts: without(s.drafts, uid), errors: without(s.errors, uid) }));
@@ -129,8 +185,10 @@ export function cardUids(all: Drafts["drafts"], uid: string): string[] {
   for (const { base, follows } of Object.values(all)) if (follows === uid) own.add(base.uid);
   return [...own];
 }
-export function addSteps(owner: string, steps: readonly DraftStep[]) {
-  drafts.setState((s) => ({ steps: { ...s.steps, [owner]: [...(s.steps[owner] ?? []), ...steps] } }));
+export function addSteps(owner: string, steps: readonly DraftStep[], was: readonly DraftStep[] = []) {
+  const { at } = working.getState();
+  const own = at ? steps.map((s, i) => ({ ...s, block: at, held: { was: i ? [] : was } })) : steps;
+  drafts.setState((s) => ({ steps: { ...s.steps, [owner]: [...(s.steps[owner] ?? []), ...own] } }));
 }
 /** Изменить шаг, который ещё не применён. */
 export function replaceStep(was: DraftStep, now: DraftStep) {

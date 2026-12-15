@@ -57,7 +57,7 @@ export function BoardTab({ unit, schema, parts }: TabProps) {
       title: t("ips.ranges"),
       mark: <span className="sub">{parts.channels.length}</span>,
       edits: [PATH],
-      keep: () => () => setBad({}),
+      onUndo: () => setBad({}),
       body: (editing) => (
         <div className={editing ? undefined : "cs-ro"}>
           <div className="ips-bar">

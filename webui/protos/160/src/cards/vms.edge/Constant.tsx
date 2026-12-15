@@ -6,6 +6,7 @@ import { edgeDays, useEdgeDays } from "../../form/storage/useEdgeVolume";
 import { toast } from "../../ui/toasts";
 import { DayLegend, DayStrip } from "./DayStrip";
 import { useFramesText, type ReplicationEdits } from "./useReplication";
+import { Card } from "../../ui/Card";
 
 interface Props {
   device: EdgeDevice;
@@ -36,63 +37,60 @@ export function Constant({ device, replication, rules }: Props) {
   if (archiveId !== null && !targets.some((a) => a.uid === archiveId))
     options.push({ id: archiveId, label: replication.archiveName(archiveId) });
   return (
-    <section className="card">
-      <div className="ch">{t("edge.constant")}</div>
-      <div className="cb">
-        <div className="er-types" role="radiogroup" aria-label={t("edge.constant")}>
-          {(["off", "all"] as const).map((type) => {
-            const on = (type === "all") === all;
-            return (
-              <button
-                key={type}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                className={on ? "er-t on" : "er-t"}
-                disabled={!editable}
-                onClick={() => pick(type === "all")}
-              >
-                <b>{t(type === "all" ? "rec.edge.all" : "rec.edge.none")}</b>
-                <DayStrip hours={DAYS[type]} />
-                <small>{t(`edge.${type}.${device.onRecorder ? "recorder" : "camera"}`)}</small>
-                {type === "all" && (
-                  <>
-                    <small className="er-fit">{`${t("edge.fit")} ${t("edge.all.fit")}`}</small>
-                    <small className="er-ax">{t("edge.all.axxon")}</small>
-                  </>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <DayLegend />
-        <fieldset className="es-dep" aria-label={t("edge.constant")} disabled={!all || !editable}>
-          <div className="g er-g">
-            <Choice
-              label="edge.target"
-              value={archiveId ?? ""}
-              options={options}
-              onChange={(id) => save({ archiveId: id })}
-            />
-          </div>
-          {!all && <p className="bk-hint">{t("edge.off.note")}</p>}
-          <details className="er-adv">
-            <summary>{speedLimitMbps ? t("edge.speed.set", { n: speedLimitMbps }) : t("edge.speed.unset")}</summary>
-            <div className="g">
-              <Input
-                label="edge.speed"
-                type="number"
-                value={speedLimitMbps}
-                onChange={(v) => save({ speedLimitMbps: Math.min(1000, Math.max(0, Math.round(Number(v)))) })}
-              />
-              <div className="bk-hint er-wide">{t("edge.speed.hint")}</div>
-            </div>
-          </details>
-        </fieldset>
-        {device.onRecorder && <RecorderCameras device={device} replication={replication} />}
-        <Result device={device} replication={replication} rules={rules} />
+    <Card title={t("edge.constant")}>
+      <div className="er-types" role="radiogroup" aria-label={t("edge.constant")}>
+        {(["off", "all"] as const).map((type) => {
+          const on = (type === "all") === all;
+          return (
+            <button
+              key={type}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              className={on ? "er-t on" : "er-t"}
+              disabled={!editable}
+              onClick={() => pick(type === "all")}
+            >
+              <b>{t(type === "all" ? "rec.edge.all" : "rec.edge.none")}</b>
+              <DayStrip hours={DAYS[type]} />
+              <small>{t(`edge.${type}.${device.onRecorder ? "recorder" : "camera"}`)}</small>
+              {type === "all" && (
+                <>
+                  <small className="er-fit">{`${t("edge.fit")} ${t("edge.all.fit")}`}</small>
+                  <small className="er-ax">{t("edge.all.axxon")}</small>
+                </>
+              )}
+            </button>
+          );
+        })}
       </div>
-    </section>
+      <DayLegend />
+      <fieldset className="es-dep" aria-label={t("edge.constant")} disabled={!all || !editable}>
+        <div className="g er-g">
+          <Choice
+            label="edge.target"
+            value={archiveId ?? ""}
+            options={options}
+            onChange={(id) => save({ archiveId: id })}
+          />
+        </div>
+        {!all && <p className="bk-hint">{t("edge.off.note")}</p>}
+        <details className="er-adv">
+          <summary>{speedLimitMbps ? t("edge.speed.set", { n: speedLimitMbps }) : t("edge.speed.unset")}</summary>
+          <div className="g">
+            <Input
+              label="edge.speed"
+              type="number"
+              value={speedLimitMbps}
+              onChange={(v) => save({ speedLimitMbps: Math.min(1000, Math.max(0, Math.round(Number(v)))) })}
+            />
+            <div className="bk-hint er-wide">{t("edge.speed.hint")}</div>
+          </div>
+        </details>
+      </fieldset>
+      {device.onRecorder && <RecorderCameras device={device} replication={replication} />}
+      <Result device={device} replication={replication} rules={rules} />
+    </Card>
   );
 }
 

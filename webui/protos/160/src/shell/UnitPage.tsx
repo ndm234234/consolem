@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { ApiError } from "../core/api/problem";
@@ -26,6 +26,7 @@ import { useTreeView } from "../tree/useTree";
 import { StarButton, UnitMenu } from "../tree/UnitMenu";
 import { openTask } from "../tree/unitTasks";
 import { Button } from "../ui/Button";
+import { CardPlace } from "../ui/useBlock";
 import { CardError } from "./CardError";
 import { CardFoot } from "./CardFoot";
 import { Crumbs, UpButton } from "./Crumbs";
@@ -33,7 +34,7 @@ import { cardFor } from "./cardFor";
 import { CARDS } from "./cards";
 import { DeleteNote } from "./DeleteNote";
 import { FullScreenButton } from "./fullScreen";
-import { closeEdits, useUnfinished } from "../form/openEdits";
+import { useUnfinished } from "../form/openEdits";
 import { useShowTabs } from "./openTabs";
 import { AllParams, PageTab, useAllParams } from "./PageTab";
 import { StatusNotes } from "./StatusNotes";
@@ -91,8 +92,6 @@ function UnitView({ unit }: { unit: Unit }) {
   const allTabs = all.on && ["vms.detector/1", "vms.volume/1"].some((profile) => isOf(system, unit.kind, profile));
   const shownTabs = tabless && !allTabs ? [] : tabs;
   useShowTabs(unit, shownTabs);
-  const unfinished = useUnfinished(unit.uid);
-  useEffect(() => () => closeEdits(unit.uid), [unit.uid]);
   const usual = useUsualTab(unit);
   const tab =
     ((place.node || usual?.startsWith("!")) && place.tab === undefined
@@ -106,6 +105,7 @@ function UnitView({ unit }: { unit: Unit }) {
   const pending = useIsPending(unit.uid);
   // Карточка поддетектора правит и свой детектор
   const host = isOf(system, unit.kind, "vms.subdetector/1") && unit.parentId ? unit.parentId : unit.uid;
+  const unfinished = useUnfinished(host);
   const onPage = paged && tab === "gen";
   const Card = card?.Card;
   const AllCard = all.on ? ownCard?.AllCard : undefined;
@@ -175,17 +175,19 @@ function UnitView({ unit }: { unit: Unit }) {
           <AllParams unit={unit} first={tab === tabs[0]?.id} base={ownCard !== null} onBack={() => all.set(false)} />
         )}
         {!onPage && (
-          <CardError key={`${unit.uid}|${tab}`}>
-            {AllCard ? (
-              <AllCard unit={unit} tab={tab} onBack={() => all.set(false)} />
-            ) : Card ? (
-              <Card unit={unit} tab={tab} />
-            ) : all.on && ownCard && schema ? (
-              <BaseCard unit={unit} schema={schema} tab={tab} />
-            ) : (
-              schema && <SchemaCard unit={unit} schema={schema} tab={tab} all={all.on} />
-            )}
-          </CardError>
+          <CardPlace value={{ owner: host, tab }}>
+            <CardError key={`${unit.uid}|${tab}`}>
+              {AllCard ? (
+                <AllCard unit={unit} tab={tab} onBack={() => all.set(false)} />
+              ) : Card ? (
+                <Card unit={unit} tab={tab} />
+              ) : all.on && ownCard && schema ? (
+                <BaseCard unit={unit} schema={schema} tab={tab} />
+              ) : (
+                schema && <SchemaCard unit={unit} schema={schema} tab={tab} all={all.on} />
+              )}
+            </CardError>
+          </CardPlace>
         )}
       </div>
       {!pending && <CardFoot uid={host} />}

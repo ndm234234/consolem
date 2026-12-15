@@ -17,7 +17,6 @@ import { FoldersSection } from "../../tree/FoldersSection";
 import type { FolderName } from "../../tree/useAllFolders";
 import { Connection } from "./Connection";
 import { FolderAsk } from "./FolderAsk";
-import { keepReplacement } from "./replacement";
 import { ModeLine } from "./ModeLine";
 import type { Parts, TabProps } from "./parts";
 import { useIoUnits } from "./useIoUnits";
@@ -76,7 +75,6 @@ export function GenTab({ unit, schema, parts }: TabProps) {
       title: t("cam.conn"),
       sum: params(conn.length + (hasModelName ? 1 : 0)),
       edits: derived ? [] : pathsOf(pick(schema, ["login", "password"])),
-      keep: () => keepReplacement(unit),
       body: (editing) => <Connection unit={unit} schema={schema} editing={editing} />,
     },
   ];

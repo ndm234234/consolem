@@ -16,22 +16,20 @@ import { useEdgeVolume } from "./useEdgeVolume";
 import { useEdges } from "./useEdgeDevices";
 import { usePullRules } from "./usePullRules";
 import { useStorages } from "./useVolumes";
+import { Card } from "../../ui/Card";
 
 /** Встроенные хранилища устройств сервера: какие из них сервер забирает в это хранилище. */
 export function EdgeList({ archive }: { archive: Unit }) {
   const t = useT();
   const { parentId: serverId } = archive;
   return (
-    <section className="card">
-      <div className="ch">{t("edge.list")}</div>
-      <div className="cb">
-        {serverId === null ? (
-          <p className="sub">{t("edge.list.network")}</p>
-        ) : (
-          <OnServer archive={archive} serverId={serverId} />
-        )}
-      </div>
-    </section>
+    <Card title={t("edge.list")}>
+      {serverId === null ? (
+        <p className="sub">{t("edge.list.network")}</p>
+      ) : (
+        <OnServer archive={archive} serverId={serverId} />
+      )}
+    </Card>
   );
 }
 

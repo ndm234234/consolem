@@ -22,7 +22,7 @@ import { ifMatch } from "../api/request";
 import { unitKey } from "../units/queries";
 import type { System } from "../kinds/system";
 import { plan, samePath, toPatch, valueAt, type Draft, type PlanRow } from "./draft";
-import { dropDraft, dropEdits, dropPaths, dropSteps, setErrors, type DraftStep, type Undo } from "./drafts";
+import { dropDraft, dropPlanned, dropSteps, setErrors, settlePaths, type DraftStep, type Undo } from "./drafts";
 
 export interface UnitPlan {
   unit: Unit;
@@ -61,7 +61,7 @@ export async function makePlan(client: QueryClient, all: Draft[], steps: DraftSt
         client.setQueryData(unitKey(uid), unit);
         const rows = plan(draft, unit);
         if (rows.length) units.push({ unit, rows });
-        else dropEdits(uid);
+        else dropPlanned(uid);
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) throw e;
         dropDraft(uid);
@@ -160,7 +160,7 @@ export function createApply(
       // Сначала новое значение, потом снять правку: иначе поле на миг показывает старое
       await client.invalidateQueries({ queryKey: unitKey(at.unit.uid) });
       if (error === null) {
-        dropPaths(
+        settlePaths(
           at.unit.uid,
           at.rows.map((r) => r.path),
         );

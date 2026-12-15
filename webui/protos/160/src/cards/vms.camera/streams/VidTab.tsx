@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
-import { same, shown } from "../../../core/draft/draft";
+import { shown } from "../../../core/draft/draft";
 import { useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import { useKept } from "../../../core/kept";
@@ -48,14 +48,14 @@ export function VidTab({ unit, schema }: Props) {
   const parts = useCameraParts(unit.uid);
   const streams = parts?.streams ?? NONE;
   const streamsSection = useStreamsSection(unit, streams);
-  // Нарисованное ждёт «Добавить в план» и на других вкладках; один выбор области — нет
+  // Недорисованная область ждёт и на других вкладках; готовые — в блоке, один выбор области — нет
   const [drawn, setDrawn] = useKept<Areas | null>(`cam.mask.${unit.uid}`, null);
   const [picked, setPicked] = useState<Areas | null>(null);
   const mask = drawn ?? picked;
   const masks = maskAreas(shown(unit, draft, ["properties", "privacyMasks"]));
   const setMask = (next: Areas | null) => {
     setPicked(next);
-    setDrawn(next && (next.started.length || !same(next.areas, masks)) ? next : null);
+    setDrawn(next?.started.length ? next : null);
   };
   const look = useMaskLook(unit).look;
   const player = useTabPlayer(unit.uid);
@@ -114,6 +114,7 @@ export function VidTab({ unit, schema }: Props) {
       title: t("cam.mask"),
       ...summed(t("cam.mask.sum", { n: areas, look: t(`cam.mask.look.${look}`) })),
       body: <MaskEditor unit={unit} schema={schema} player={player} edited={mask} onEdit={setMask} />,
+      onUndo: () => setMask(null),
     });
   if (schema.properties?.["overlayTexts"])
     items.push({

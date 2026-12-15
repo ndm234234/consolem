@@ -4,6 +4,7 @@ import { shown } from "../core/draft/draft";
 import { editUnit, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { ChangedAt } from "./ChangedMark";
 import { Chips } from "./Chips";
 import { FieldList, pick } from "./FieldList";
 import type { FieldSchema } from "./schema";
@@ -36,6 +37,7 @@ export function Placement({ unit, schema, editing, only }: Props) {
       <Fragment key={name}>
         <label className="sub" style={i ? { display: "block", marginBlockStart: 10 } : undefined}>
           {label}
+          <ChangedAt unit={unit} path={["properties", name]} />
         </label>
         <Chips
           label={label}

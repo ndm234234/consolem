@@ -1,5 +1,6 @@
 import { memo, useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { usePending } from "../core/deletion/deletion";
+import { useHasHeld } from "../core/draft/blocks";
 import { drafts, useDrafts } from "../core/draft/drafts";
 import { useFavorites } from "../core/favorites";
 import { useT } from "../core/i18n/I18n";
@@ -120,6 +121,8 @@ function Node({
   const ruleOff = isOf(system, node.kind, "vms.camera/1") && isRuleOff(full);
   // Шаги плана карточки (новый том, удаление, команда) — тоже неприменённые правки
   const edited = useDrafts((s) => node.id in s.drafts || Boolean(s.steps[node.id]?.length));
+  const heldHere = useHasHeld(node.id);
+  const nameHeld = useDrafts((s) => s.drafts[node.id]?.edits.some((e) => e.held && e.path[0] === "name") === true);
   const pending = usePending(node.id);
   const busy = useQueue((s) => busyOf(s.job).has(node.id));
   const cut = useCut().includes(node.id);
@@ -187,7 +190,12 @@ function Node({
             onDone={onRename}
           />
         ) : (
-          <Name text={label?.name ?? nodeTitle(named, number)} server={inPlan ? nodeTitle(node) : null} q={q} />
+          <Name
+            text={label?.name ?? nodeTitle(named, number)}
+            server={inPlan ? nodeTitle(node) : null}
+            held={nameHeld}
+            q={q}
+          />
         )}
         {label?.also !== undefined && (
           <span className="dl-nm-cam">
@@ -204,10 +212,16 @@ function Node({
       ) : (
         <>
           {busy && <span className="busy-chip">{t("tree.busy")}</span>}
-          {edited && (
-            <span className="draft-chip" title={t(current ? "tree.draft.here" : "tree.draft.other")}>
-              {t("card.draft")}
+          {heldHere ? (
+            <span className="draft-chip" title={t("tree.heldHint")}>
+              {t("tree.held")}
             </span>
+          ) : (
+            edited && (
+              <span className="draft-chip" title={t(current ? "tree.draft.here" : "tree.draft.other")}>
+                {t("card.draft")}
+              </span>
+            )
           )}
         </>
       )}
@@ -232,11 +246,11 @@ function Node({
 }
 
 /** Имя; непримененное — курсивом. */
-function Name({ text, server, q }: { text: string; server: string | null; q: string }) {
+function Name({ text, server, held, q }: { text: string; server: string | null; held: boolean; q: string }) {
   const t = useT();
   if (server === null) return <Marked text={text} q={q} />;
   return (
-    <i className="nm-draft" title={t("tree.nameInPlan", { name: server })}>
+    <i className="nm-draft" title={t(held ? "tree.nameHeld" : "tree.nameInPlan", { name: server })}>
       <Marked text={text} q={q} />
     </i>
   );

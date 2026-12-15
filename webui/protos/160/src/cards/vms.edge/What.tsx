@@ -4,6 +4,7 @@ import type { MessageKey } from "../../core/i18n/languages";
 import { FRAME_SKIPS, type FrameSkip } from "../../form/storage/edge";
 import type { EdgeDevice } from "../../form/storage/useEdgeDevices";
 import { useFramesText, type ReplicationEdits } from "./useReplication";
+import { Card } from "../../ui/Card";
 import { toast } from "../../ui/toasts";
 
 interface Props {
@@ -23,50 +24,49 @@ export function What({ device, replication, rules }: Props) {
     { way: t("edge.way.manual"), to: t("edge.where.manual"), none: "" },
   ];
   return (
-    <section className="card">
-      <div className="ch">
-        {t("edge.what")}
+    <Card
+      title={t("edge.what")}
+      mark={
         <span className="sub" style={{ fontWeight: 400 }}>
           {framesText(replication.value.frameSkip)}
         </span>
+      }
+    >
+      <div className="es-scope">
+        <span>{t("edge.scope")}</span>
+        {where.map(({ way }) => (
+          <span key={way} className="es-chip">
+            {way}
+          </span>
+        ))}
       </div>
-      <div className="cb">
-        <div className="es-scope">
-          <span>{t("edge.scope")}</span>
-          {where.map(({ way }) => (
-            <span key={way} className="es-chip">
-              {way}
-            </span>
-          ))}
-        </div>
-        <p className="sub">{t(`edge.what.note.${device.onRecorder ? "recorder" : "card"}`)}</p>
-        <Frames replication={replication} />
-        <table className="er-tbl es-where">
-          <colgroup>
-            <col style={{ width: "38%" }} />
-            <col />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>{t("edge.way")}</th>
-              <th>{t("edge.where")}</th>
+      <p className="sub">{t(`edge.what.note.${device.onRecorder ? "recorder" : "card"}`)}</p>
+      <Frames replication={replication} />
+      <table className="er-tbl es-where">
+        <colgroup>
+          <col style={{ width: "38%" }} />
+          <col />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>{t("edge.way")}</th>
+            <th>{t("edge.where")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {where.map(({ way, to, none }, i) => (
+            <tr key={way}>
+              <td>{way}</td>
+              <td>
+                {to || <span className="sub">{none}</span>}
+                {i === 2 && noMain > 0 && <span className="sub"> {t("edge.where.noMain", { n: noMain })}</span>}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {where.map(({ way, to, none }, i) => (
-              <tr key={way}>
-                <td>{way}</td>
-                <td>
-                  {to || <span className="sub">{none}</span>}
-                  {i === 2 && noMain > 0 && <span className="sub"> {t("edge.where.noMain", { n: noMain })}</span>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Checks device={device} />
-      </div>
-    </section>
+          ))}
+        </tbody>
+      </table>
+      <Checks device={device} />
+    </Card>
   );
 }
 
