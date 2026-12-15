@@ -19,7 +19,7 @@ test("С-2. Пока идёт групповая операция, вторую 
     if (r.method() === "POST" && new URL(r.url()).pathname === "/operations") posts.push(r.url());
   });
   const open = (hash: string) =>
-    page.goto(`${stand.url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}${hash}`);
+    page.goto(`${stand.url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}${hash}`);
   await open(`#node=${DET}`);
 
   await test.step("первая операция: выборка двух камер, имя пользователя", async () => {

@@ -5,7 +5,7 @@ if [ ! -d webui/node_modules ]; then
   exit 0
 fi
 
-# Правка контракта, профилей или стилей старой консоли ломает типы API и src/rtl.css React (docs/tests-reorg.md, О6)
+# Правка контракта, профилей или стилей css/ ломает типы API и src/rtl.css React (docs/tests-reorg.md, О6)
 staged=$(git diff --cached --name-only --diff-filter=ACMRD)
 if printf '%s\n' "$staged" | grep -qE '^api/openapi\.json$|^api/profiles/'; then
   if ! (cd webui && pnpm -s gen:check); then

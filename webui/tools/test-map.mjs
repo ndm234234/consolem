@@ -212,10 +212,9 @@ const IGNORE_LINE = /^\s*($|\/\/|\/\*|\*|import\b|export (type|interface)\b|}\s*
 /** Что запускать по каждому изменённому файлу (таблица путей 4.2). */
 function select({ files: changed, from }, byFiles) {
   const map = readMap();
-  const plan = { allNew: false, allOld: false, tests: new Set(), oldSpecs: new Set(), check: false, src: [], why: [] };
-  const all = (f, why, old = true) => {
+  const plan = { allNew: false, tests: new Set(), check: false, src: [], why: [] };
+  const all = (f, why) => {
     plan.allNew = true;
-    if (old) plan.allOld = true;
     plan.why.push(`${f}: ${why}`);
   };
   const ofFile = (f) => Object.values(map.files[f]?.fns ?? {}).flat();
@@ -235,7 +234,7 @@ function select({ files: changed, from }, byFiles) {
     if (w && /^src\/.+\.tsx?$/.test(w) && !/\.(test|stories)\.tsx?$/.test(w)) {
       const entry = map.files[w];
       if (!entry || ch.whole) {
-        all(f, "файла нет в карте", false);
+        all(f, "файла нет в карте");
         continue;
       }
       const base = git("show", `${from}:${f}`);
@@ -254,7 +253,7 @@ function select({ files: changed, from }, byFiles) {
           if (inner) for (const t of inner[2]) plan.tests.add(t);
           else miss++;
         }
-      if (miss) all(f, `${String(miss)} строк вне функций карты (типы, константы, новый код)`, false);
+      if (miss) all(f, `${String(miss)} строк вне функций карты (типы, константы, новый код)`);
       else plan.why.push(`${f}: по функциям`);
       continue;
     }
@@ -275,7 +274,7 @@ function select({ files: changed, from }, byFiles) {
         }),
       );
       if (ch.whole || !keys.size) {
-        all(f, "ключей в правке нет", false);
+        all(f, "ключей в правке нет");
         continue;
       }
       for (const k of keys) {
@@ -286,7 +285,7 @@ function select({ files: changed, from }, byFiles) {
           users = [];
         }
         if (!users.length) {
-          all(f, `ключ ${k} в коде строкой не найден (собран по шаблону)`, false);
+          all(f, `ключ ${k} в коде строкой не найден (собран по шаблону)`);
           break;
         }
         for (const u of users) for (const t of ofFile(u.slice(6))) plan.tests.add(t);
@@ -294,7 +293,7 @@ function select({ files: changed, from }, byFiles) {
       plan.why.push(`${f}: по ключам ${[...keys].join(", ")}`);
       continue;
     }
-    // Журнал записей (e2e/journal.ts): эталон сценария — этот сценарий, known.ts — все e2e/app; оба проекта
+    // Журнал записей (e2e/journal.ts): эталон сценария — этот сценарий, known.ts — все e2e/app
     const journal = w && /^e2e\/app\/__journal__\/(.+)\.json$/.exec(w);
     if (journal || w === "e2e/app/__journal__/known.ts") {
       const specs = journal
@@ -302,7 +301,6 @@ function select({ files: changed, from }, byFiles) {
         : fs.readdirSync(path.join(webui, "e2e/app")).flatMap((s) => (s.endsWith(".spec.ts") ? [`e2e/app/${s}`] : []));
       for (const s of specs.filter((s) => fs.existsSync(path.join(webui, s)))) {
         plan.tests.add(s);
-        plan.oldSpecs.add(s);
       }
       plan.why.push(`${f}: журнал записей — ${journal ? "его сценарий" : "все e2e/app"}`);
       continue;
@@ -310,14 +308,12 @@ function select({ files: changed, from }, byFiles) {
     if (w && /^e2e\/.+\.spec\.ts$/.test(w)) {
       if (fs.existsSync(path.join(webui, w))) {
         plan.tests.add(w);
-        if (w.startsWith("e2e/app/")) plan.oldSpecs.add(w);
       }
       plan.why.push(`${f}: сам`);
       continue;
     }
-    if (/^(index\.html|js\/|cards\/)/.test(f)) {
-      plan.allOld = true;
-      plan.why.push(`${f}: old (старая консоль — tools/check_changed.py)`);
+    if (f.startsWith("old/")) {
+      plan.why.push(`${f}: старая консоль заморожена, её не проверяем`);
       continue;
     }
     if (/^tests\/|^tools\/(?!serve_api\.mjs)/.test(f)) {
@@ -329,7 +325,7 @@ function select({ files: changed, from }, byFiles) {
   }
   const picked = [...plan.tests];
   if (!plan.allNew && picked.length && picked.every((t) => BROAD.test(t))) {
-    all("выбор", "только обходы без утверждающего теста", false);
+    all("выбор", "только обходы без утверждающего теста");
   }
   return plan;
 }
@@ -343,7 +339,7 @@ function changed(argv) {
   }
   const plan = fs.existsSync(MAP)
     ? select(changes(base), byFiles)
-    : { allNew: true, allOld: true, tests: new Set(), oldSpecs: new Set(), check: false, src: [], why: ["карты нет"] };
+    : { allNew: true, tests: new Set(), check: false, src: [], why: ["карты нет"] };
   for (const w of plan.why) console.log(`  ${w}`);
   // Тест из карты, которого больше нет на этой строке, — не запускаем
   const listed = JSON.parse(
@@ -369,7 +365,6 @@ function changed(argv) {
       ? "new-chromium: весь"
       : `new-chromium: ${String(tests.length)} тестов (по карте ~${String(Math.round(ms / 1000))} с суммы)`,
   );
-  console.log(plan.allOld ? "old: весь" : `old: ${plan.oldSpecs.size ? [...plan.oldSpecs].join(" ") : "не нужен"}`);
   if (plan.check) console.log("и весь pnpm check");
   if (plan.src.length) console.log(`vitest related: ${plan.src.join(" ")}`);
   if (dry) return;
@@ -381,8 +376,6 @@ function changed(argv) {
   let code = plan.src.length ? sh(["exec", "vitest", "related", "--run", ...plan.src]) : 0;
   if (plan.allNew) code ||= run(["--project=new-chromium"]);
   else if (tests.length) code ||= run(["--project=new-chromium", ...tests]);
-  if (plan.allOld) code ||= run(["--project=old"]);
-  else if (plan.oldSpecs.size) code ||= run(["--project=old", ...plan.oldSpecs]);
   process.exit(code);
 }
 

@@ -59,7 +59,7 @@ const picked = (page: Page, n: number) =>
   expect(modal(page)).toContainText(new RegExp(`Выбрано:\\s*${String(n)}(?!\\d)`));
 async function go(page: Page, url: string, ui: "old" | "new", uid: string) {
   await page.goto("about:blank");
-  await page.goto(`${url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}#node=${uid}&tab=gen`);
+  await page.goto(`${url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}#node=${uid}&tab=gen`);
   await expect(page.locator("main .dw-ptabs")).toBeVisible({ timeout: 15_000 });
 }
 async function openMenu(page: Page) {

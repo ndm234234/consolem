@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import type { Options } from "./e2e/stand.ts";
 
-// Один сценарий — два интерфейса (docs/react-plan.md, раздел 5). Сборку нового делает pnpm e2e перед запуском.
+// Сборку делает pnpm e2e перед запуском. Старая консоль (old/) заморожена: её проект есть только с OLD=1, для сравнения.
 const ci = !!process.env["CI"];
 const view = { viewport: { width: 1440, height: 900 }, locale: "ru-RU" };
 // Firefox и WebKit — дорожка браузеров, не основной цикл (docs/tests-reorg.md, раздел 7): без --project их нет.
@@ -25,8 +25,15 @@ export default defineConfig<Options>({
   reporter: ci ? [["list"], ["github"]] : "list",
   use: { trace: ci ? "on-first-retry" : "retain-on-failure", actionTimeout: ci ? 15_000 : 5_000 },
   projects: [
-    // Старый интерфейс проверяем только в Chromium
-    { name: "old", use: { ...devices["Desktop Chrome"], ...view, ui: "old" }, testIgnore: ["perf/**", "react/**"] },
+    ...(process.env["OLD"]
+      ? [
+          {
+            name: "old",
+            use: { ...devices["Desktop Chrome"], ...view, ui: "old" as const },
+            testIgnore: ["perf/**", "react/**"],
+          },
+        ]
+      : []),
     { name: "new-chromium", use: { ...devices["Desktop Chrome"], ...view, ui: "new" } },
     ...(browsers
       ? [

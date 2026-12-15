@@ -26,7 +26,7 @@ async function openNat(page: Page, url: string, ui: "old" | "new", tab: string) 
     body: JSON.stringify({ fixture: "demo", freezeClock: false, fixturePatch: { units: natUnits() } }),
   });
   expect(res.ok).toBe(true);
-  await page.goto(`${url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}#node=${CAMERA}&tab=${tab}`);
+  await page.goto(`${url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}#node=${CAMERA}&tab=${tab}`);
 }
 
 const TURN = "Камера за NAT. Связи с ней нет, поэтому отсюда нельзя поворачивать камеру";

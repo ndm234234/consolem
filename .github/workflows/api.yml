@@ -1,36 +1,28 @@
-# Проверки старой консоли (docs/tests-reorg.md, шаг 7а, О14): check_api, check_ui, run_api_tests.
-# Раньше их запускала только сессия у себя. Проект old в Playwright идёт в webui.yml.
-name: Проверки старой консоли
+# Проверки контракта, встроенного сервера и тесты API. Сценарии консоли — webui.yml.
+name: Проверки API
 on:
   push:
     branches: [main]
     paths:
-      - "index.html"
-      - "js/**"
-      - "cards/**"
-      - "css/**"
       - "api/**"
       - "!api/requests/**"
       - "tests/**"
-      - "assets/app-scope.js"
-      - "tools/check_ui.py"
       - "tools/check_api.py"
       - "tools/run_api_tests.py"
-      - "tools/check_set.py"
       - "tools/headless.py"
-      - ".github/workflows/old.yml"
+      - ".github/workflows/api.yml"
       - "!**/*.md"
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   # Свой прогон на каждый push в main; идущий прогон не обрываем (как в webui.yml)
-  group: old-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: api-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: false
 jobs:
-  old:
+  api:
     # Без контейнера: в образе Playwright нет google-chrome на PATH, а на ubuntu-latest Google Chrome стоит.
-    # check_ui.py и run_api_tests.py ищут google-chrome или chromium.
+    # run_api_tests.py ищет google-chrome или chromium.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -43,7 +35,5 @@ jobs:
           node-version: 22
       - name: Контракт и сервер (check_api)
         run: python3 tools/check_api.py
-      - name: Сценарии интерфейса (check_ui, --jobs auto)
-        run: python3 tools/check_ui.py
       - name: Тесты API в браузере (run_api_tests)
         run: python3 tools/run_api_tests.py

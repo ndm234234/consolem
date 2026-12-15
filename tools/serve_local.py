@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Макет локально, без GitHub Pages: простой сервер из корня репозитория и браузер со страницей.
+"""Консоль локально, без GitHub Pages: простой сервер из корня репозитория и браузер со страницей.
 
-  python3 tools/serve_local.py                   index.html
-  python3 tools/serve_local.py index_NN_….html   прототип (или путь к его файлу)
+  python3 tools/serve_local.py                   собранная консоль, webui/dist/site/index.html
+  python3 tools/serve_local.py old/index.html    старая консоль
 
-Новую консоль (React) собирают и открывают serve.webgui.bat, serve.webgui.command и serve.webgui.sh.
-Обычно его зовут serve.bat (Windows), serve.command (macOS) и serve.sh (Linux, macOS) из корня: двойной щелчок, на serve.bat можно
-перетащить страницу прототипа. Двойной щелчок по index.html сам не работает: браузер не грузит ES-модули по file://.
+Обычно его зовут serve.sh и serve.command (сначала собирают консоль), serve.old.sh и serve.old.command из корня.
+В Windows сервер свой — внутри serve.bat. Двойной щелчок по index.html не работает: браузер не грузит ES-модули по file://.
 API встроен в страницу, поэтому другого сервера не нужно.
 
 Отличия от «python -m http.server»: тип .js задан явно (на Windows реестр часто даёт text/plain, и браузер модуль
@@ -54,8 +53,8 @@ def free_port(start=8765):
 
 
 def main():
-    page = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "index.html"
-    # Страница — путь от корня (serve.webgui.sh); полный путь прототипа — это его файл в корне
+    page = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "webui/dist/site/index.html"
+    # Страница — путь от корня
     if os.path.isabs(page) or not os.path.isfile(os.path.join(ROOT, page)):
         page = os.path.basename(page)
     if not os.path.isfile(os.path.join(ROOT, page)):
@@ -63,7 +62,7 @@ def main():
     port = free_port()
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Handler, directory=ROOT))
     url = f"http://127.0.0.1:{port}/{page}"
-    print(f"Макет: {url}\nОстановить — Ctrl+C или закрыть это окно.", flush=True)
+    print(f"Консоль: {url}\nОстановить — Ctrl+C или закрыть это окно.", flush=True)
     threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()

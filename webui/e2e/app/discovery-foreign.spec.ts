@@ -26,7 +26,9 @@ test("С-1. Чужой поиск в сети: окно показывает е�
   page.on("request", (r) => {
     if (r.method() === "DELETE" && r.url().includes("/discovery")) stops.push(r.url());
   });
-  await page.goto(`${stand.url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}#node=${DOMAIN}&tab=gen`);
+  await page.goto(
+    `${stand.url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}#node=${DOMAIN}&tab=gen`,
+  );
   await page.getByRole("button", { name: "Добавить устройства" }).click();
   await expect(
     page.getByText("Другой поиск в сети домена уже идёт. Окно показывает его сервер и категорию."),

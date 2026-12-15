@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Проверки целостности API основного макета (index.html).
+"""Проверки целостности API: контракт, наборы, профили, встроенный сервер.
 
 1. Контракт api/openapi.json: OpenAPI 3.1, у каждой операции operationId (без повторов) и тег
    из списка тегов, каждая ссылка $ref ведёт в существующую схему.
@@ -39,7 +39,7 @@
 С --lint дополнительно: npx @redocly/cli lint api/openapi.json.
 
 Запуск из корня репозитория: python3 tools/check_api.py [--lint] [--api DIR] [--page FILE] [--profiles-base REF]
-(--page — прототип вместо index.html; --api — копия папки API вместо api; в документе выше пути даны для умолчаний)
+(--page — ещё и страница старого вида, например old/index.html; --api — копия папки API вместо api; в документе выше пути даны для умолчаний)
 Код выхода 1, если что-то не прошло.
 """
 import glob
@@ -57,7 +57,7 @@ import page_set
 import profile_files
 
 API = cli_paths.opt("api", "api")
-PROTOTYPE = cli_paths.opt("page", "index.html")
+PROTOTYPE = cli_paths.opt("page", "")  # без --page HTML не проверяем: консоль — webui/, её проверяет pnpm check
 TESTS = cli_paths.opt("tests", "tests")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 METHODS = ("get", "post", "put", "patch", "delete")
@@ -1109,6 +1109,8 @@ def check_capabilities(rep, spec, fixtures):
 # ===== 4–5. HTML прототипа =====
 
 def check_prototype(rep):
+    if not PROTOTYPE:
+        return
     path = os.path.join(ROOT, PROTOTYPE)
     if not os.path.exists(path):
         rep.fail("Прототип на месте", [f"нет {PROTOTYPE}"])

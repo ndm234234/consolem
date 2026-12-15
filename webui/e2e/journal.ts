@@ -1,5 +1,5 @@
 // ── Журнал записей (docs/tests-reorg.md, 4.5, О18) ──
-// Все запросы страницы к стенду, кроме GET: метод, путь, тело. Эталон пишет проект old по JOURNAL=write
+// Все запросы страницы к стенду, кроме GET: метод, путь, тело. Эталон пишет JOURNAL=write (до переключения его писал проект old)
 // (e2e/app/__journal__/<сценарий>.json, по тесту), оба проекта сверяют себя с ним. Намеренные отличия React — known.ts
 import fs from "node:fs";
 import path from "node:path";
@@ -149,7 +149,7 @@ export function compare(ref: Rec[], act: Rec[]): string[] {
   return [...out, ...missing.map((r) => `нет: ${key(r)}`)];
 }
 
-/** Сверить журнал теста с эталоном или (old, JOURNAL=write) записать эталон */
+/** Сверить журнал теста с эталоном или (JOURNAL=write) записать эталон */
 export function check(info: TestInfo, ui: "old" | "new", recs: Rec[]) {
   const file = path.join(
     path.dirname(info.file),
@@ -158,14 +158,14 @@ export function check(info: TestInfo, ui: "old" | "new", recs: Rec[]) {
   );
   const title = info.titlePath.slice(1).join(" › ");
   if (process.env["JOURNAL"] === "write") {
-    if (ui === "old") writeEntry(file, title, recs);
+    writeEntry(file, title, recs);
     return;
   }
   const all = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, Rec[]>) : {};
   const ref = all[title];
   if (!ref)
     throw new Error(
-      `Журнал записей: нет эталона «${title}» в ${path.relative(repo, file)}. Записать: JOURNAL=write playwright test --project=old ${path.relative(path.join(repo, "webui"), info.file)}`,
+      `Журнал записей: нет эталона «${title}» в ${path.relative(repo, file)}. Записать: JOURNAL=write playwright test --project=new-chromium ${path.relative(path.join(repo, "webui"), info.file)}`,
     );
   const name = `${path.basename(info.file)} › ${title}`;
   const left = compare(ref, recs).filter(
@@ -177,8 +177,8 @@ export function check(info: TestInfo, ui: "old" | "new", recs: Rec[]) {
   throw new Error(
     `Журнал записей (${ui}) расходится с эталоном ${path.relative(repo, file)}:\n  ${left.join("\n  ")}\n` +
       (ui === "old"
-        ? "Старая консоль изменилась: перепиши эталон (JOURNAL=write, --project=old), React догони."
-        : "Ошибка React или намеренное отличие: тогда строка в e2e/app/__journal__/known.ts со ссылкой на решение.") +
+        ? "Старая консоль заморожена: эталон под неё не переписывай."
+        : "Ошибка React или намеренная правка: тогда перепиши эталон этого сценария (JOURNAL=write).") +
       `\nЖурнал прогона: ${path.relative(repo, info.outputPath("journal.json"))}`,
   );
 }

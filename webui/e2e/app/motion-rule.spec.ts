@@ -35,7 +35,7 @@ async function open(page: Page, url: string, ui: "old" | "new", fixturePatch: ob
     body: JSON.stringify({ fixture: "demo", freezeClock: false, fixturePatch }),
   });
   expect(res.ok).toBe(true);
-  await page.goto(`${url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}#node=${CAMERA}`);
+  await page.goto(`${url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}#node=${CAMERA}`);
   await page.locator("main").getByRole("button", { name: "Архив", exact: true }).click();
   if (gap) await expect(page.getByText(gap)).toBeVisible();
   // У новой поля открыты сразу

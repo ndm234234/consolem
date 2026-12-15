@@ -9,7 +9,7 @@ import type { Page } from "@playwright/test";
 
 // Сборка одна для Pages, w2c и NGP (docs/react-plan.md, Д1): dist/console. Откуда данные — config.json рядом.
 const dist = path.resolve(import.meta.dirname, "../../dist/console");
-const SITE = "http://site.test/consolem/next/";
+const SITE = "http://site.test/consolem/";
 
 async function readsKinds(page: Page) {
   await expect(page.getByRole("tab", { name: "Оборудование" })).toBeVisible();

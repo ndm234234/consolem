@@ -1,9 +1,9 @@
-# Проверки новой консоли. Публикацию сайта они не держат.
+# Проверки консоли. Публикацию сайта они не держат.
 name: Проверки React
 on:
   push:
     branches: [main]
-    # docs/tests-reorg.md, 4.3: ответы на запросы и тексты (*.md) прогон не запускают; правка старой консоли — запускает (проект old)
+    # docs/tests-reorg.md, 4.3: ответы на запросы и тексты (*.md) прогон не запускают
     paths:
       - "webui/**"
       - "api/*.js"
@@ -13,9 +13,6 @@ on:
       - "api/plugins/**"
       - "css/**"
       - "assets/**"
-      - "js/**"
-      - "cards/**"
-      - "index.html"
       - "tools/serve_api.mjs"
       - ".github/workflows/webui.yml"
       - "!**/*.md"
@@ -28,39 +25,6 @@ concurrency:
   group: webui-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: false
 jobs:
-  # Проект old (старая консоль) — только когда менялись пути, от которых он зависит (docs/tests-reorg.md, 4.2, опыт 3)
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      old: ${{ github.event_name != 'push' || steps.filter.outputs.old == 'true' }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v4
-        id: filter
-        if: github.event_name == 'push'
-        with:
-          filters: |
-            old:
-              - "index.html"
-              - "js/**"
-              - "cards/**"
-              - "css/**"
-              - "assets/**"
-              - "api/*.js"
-              - "api/*.json"
-              - "api/fixtures/**"
-              - "api/profiles/**"
-              - "api/plugins/**"
-              - "tools/serve_api.mjs"
-              - "webui/e2e/app/**"
-              - "webui/e2e/app/__journal__/**"
-              - "webui/e2e/stand.ts"
-              - "webui/e2e/journal.ts"
-              - "webui/playwright.config.ts"
-              - "webui/package.json"
-              - "webui/pnpm-lock.yaml"
-              - ".github/workflows/webui.yml"
   # Весь pnpm check — отдельно от сценариев и без контейнера Playwright (docs/tests-reorg.md, О5).
   # ESLint без кэша: node_modules свежий, кэша нет — ошибку в неизменённом соседнем файле видно здесь (О4)
   check:
@@ -85,7 +49,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         env:
           HUSKY: 0
-      # Типы API и src/rtl.css ломают правки контракта и стилей старой консоли (О6): аннотация с виновным коммитом и командой исправления.
+      # Типы API и src/rtl.css ломают правки контракта и стилей css/ (О6): аннотация с виновным коммитом и командой исправления.
       # Сам CI ничего не коммитит
       - name: Типы API и rtl.css
         run: |
@@ -102,7 +66,6 @@ jobs:
       - run: rm -rf node_modules/.cache/eslint && pnpm check
   # Сценарии: только Chromium (Firefox и WebKit — browsers.yml, Safari — safari.yml, docs/tests-reorg.md, раздел 7)
   e2e:
-    needs: changes
     strategy:
       fail-fast: false
       matrix:
@@ -131,4 +94,4 @@ jobs:
           HUSKY: 0
       # dist/console нужен e2e/react/builds.spec.ts
       - run: pnpm build
-      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test ${{ needs.changes.outputs.old == 'true' && '--project=old' || '' }} --project=new-chromium --shard=${{ matrix.part }}/3
+      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test --project=new-chromium --shard=${{ matrix.part }}/3

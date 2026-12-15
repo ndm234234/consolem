@@ -33,7 +33,7 @@ async function event(url: string, body: object) {
   expect(res.ok).toBe(true);
 }
 const open = (page: Page, url: string, ui: "old" | "new", hash: string) =>
-  page.goto(`${url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}#${hash}`);
+  page.goto(`${url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}#${hash}`);
 // Окно плана старой — #bmodal без роли
 const modal = (page: Page) => page.getByRole("dialog").or(page.locator("#bmodal.open"));
 /** Поток донёс правки другого пользователя: консоль дочитала записи */

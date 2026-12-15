@@ -1,8 +1,8 @@
 # Консоль на React
 
-Здесь новая консоль. План и порядок этапов — [`docs/react-plan.md`](../docs/react-plan.md): до работы прочитай разделы 4 и 5 и свой этап. Архитектуру и образец утверждает joynickray.
+Здесь консоль. Прежняя лежит в `old/`, она заморожена: её не правят и не проверяют. План и порядок этапов — [`docs/react-plan.md`](../docs/react-plan.md): до работы прочитай разделы 4 и 5 и свой этап. Архитектуру и образец утверждает joynickray.
 
-Корневой [`CLAUDE.md`](../CLAUDE.md) действует и здесь: контракт, запросы, коммиты, правила интерфейса. Не относятся к `webui/`: метки `?v=`, замки `index_lock.py`, `outline.py`, `esm_imports.py`, `onreg.py`, мост `appScope` и `proto.py`.
+Корневой [`CLAUDE.md`](../CLAUDE.md) действует и здесь: контракт, запросы, коммиты, правила интерфейса.
 
 ## Команды
 
@@ -13,8 +13,8 @@
 | `pnpm install --frozen-lockfile`                   | ставит библиотеки по lock-файлу                                                         |
 | `pnpm dev`                                         | консоль в браузере со встроенным сервером                                               |
 | `pnpm check`                                       | всё, кроме браузера: вид кода, типы API, словари, TypeScript, ESLint, тесты, обе сборки |
-| `pnpm e2e`                                         | сборка и сценарии Playwright в Chromium: старый интерфейс и новый                       |
-| `pnpm e2e:browsers`                                | новый в Firefox и WebKit — дорожка браузеров, не основной цикл (`e2e/BROWSERS.md`)      |
+| `pnpm e2e`                                         | сборка и сценарии Playwright в Chromium                                                 |
+| `pnpm e2e:browsers`                                | консоль в Firefox и WebKit — дорожка браузеров, не основной цикл (`e2e/BROWSERS.md`)    |
 | `pnpm e2e:changed`                                 | сценарии и юнит-тесты, которые задела правка против `origin/main`, по карте; `--dry`    |
 | `pnpm e2e:map`                                     | карта «функция → тесты» по покрытию (`e2e/map.json`, ~7 мин; ночью — CI)                |
 | `pnpm exec playwright test --project=new-chromium` | сценарии в одном браузере; сначала `pnpm exec vite build --mode e2e` и `pnpm build`     |
@@ -57,24 +57,24 @@ core  ←  ui  ←  tree, form, subsystem  ←  cards, sections, assistant  ← 
 ## Порядок работы над экраном
 
 1. Сценарий в `e2e/app/` — по видимому: роли, подписи, запросы к серверу. Внутренних имён кода он не знает.
-2. На `old` сценарий проходит. На `new` — нет: поставь `notYet(info)` (`e2e/stand.ts`), такой сбой Playwright считает ожидаемым. Эталон журнала записей пиши на `old` (`JOURNAL=write pnpm exec playwright test --project=old <сценарий>`) и коммить вместе со сценарием: запросы React сверяются с ним (`e2e/journal.ts`, отличия с решением — `e2e/app/__journal__/known.ts`).
-3. Напиши React. Сними `notYet`: сценарий проходит на обоих.
-4. Проверки по уровням (`api/TESTS.md`, «Уровни проверок»): после правки — `pnpm e2e:changed` (тесты по карте и `vitest related`); перед push — `python3 tools/check_changed.py --level 2` из корня (весь `pnpm check` с кэшем и тесты по файлам). Весь `new-chromium` и `old` — CI на каждый push: сессия его не ждёт, локально целиком гоняет только по слову владельца. Firefox и WebKit — дорожка (`e2e/BROWSERS.md`). Затем коммит `React: …` и отметка в `docs/react-plan.md`.
+2. Напиши React: сценарий проходит.
+3. Эталон журнала записей сценария из `e2e/app/` запиши (`JOURNAL=write pnpm exec playwright test --project=new-chromium <сценарий>`), прочитай разницу и закоммить вместе со сценарием: с ним сверяются запросы следующих прогонов (`e2e/journal.ts`).
+4. Проверки по уровням (`api/TESTS.md`, «Уровни проверок»): после правки — `pnpm e2e:changed` (тесты по карте и `vitest related`); перед push — `python3 tools/check_changed.py --level 2` из корня (весь `pnpm check` с кэшем и тесты по файлам). Весь `new-chromium` — CI на каждый push: сессия его не ждёт, локально целиком гоняет только по слову владельца. Firefox и WebKit — дорожка (`e2e/BROWSERS.md`). Затем коммит `React: …` и отметка в `docs/react-plan.md`.
 
-Сценарии только для нового — в `e2e/react/`. Старую консоль (`js/`, `cards/`, `css/`, `index.html`) ради React не меняй; ошибку в ней запиши в раздел 10 плана. Правило заморозки — раздел 6 плана.
+В `e2e/react/` — сценарии, которых у старой консоли не было; новые клади туда. Сравнить со старой — `OLD=1 pnpm exec playwright test --project=old <сценарий>`: она открывается из `old/` на нынешнем сервере.
 
 ## Сборки
 
 Сборка одна для Pages, w2c и NGP: файлы консоли одинаковы до байта (`docs/react-plan.md`, Д1). Откуда данные и где вход — `config.json` рядом со страницей: его кладёт место, в сборке и в `MANIFEST.json` его нет (`INSTALL.md`). Встроенный сервер лежит в `demo/` и грузится только в учебном режиме «Обучения» или с `"demo": true`.
 
-| Команда                     | Куда                   | Для чего                                                                                                                         |
-| --------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm build`                | `dist/console`         | сборка консоли: `MANIFEST.json`, `config.example.json`, под CSP; она же — архив                                                  |
-| `node tools/site.mjs ПАПКА` | `ПАПКА/next/`, `p/NN/` | сайт Pages: та же сборка, рядом `config.json` с `demo: true`, учебное видео, тестовые страницы, архив `ПАПКА/consolem-webui.zip` |
-| `vite build --mode e2e`     | `dist/e2e`             | сценарии: учебный язык `?lang=ar-XB` (письмо справа налево), строгая CSP, `config.json` стенда (`api: "/"`)                      |
+| Команда                     | Куда              | Для чего                                                                                                                         |
+| --------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm build`                | `dist/console`    | сборка консоли: `MANIFEST.json`, `config.example.json`, под CSP; она же — архив                                                  |
+| `node tools/site.mjs ПАПКА` | `ПАПКА/`, `p/NN/` | сайт Pages: та же сборка, рядом `config.json` с `demo: true`, учебное видео, тестовые страницы, архив `ПАПКА/consolem-webui.zip` |
+| `vite build --mode e2e`     | `dist/e2e`        | сценарии: учебный язык `?lang=ar-XB` (письмо справа налево), строгая CSP, `config.json` стенда (`api: "/"`)                      |
 
 `pnpm dev` отдаёт `config.json` с `demo: true`. Свой сервер — `?api=адрес` в адресе страницы.
 
 ## Прототипы
 
-Папка `protos/NN/` повторяет `webui/`: файл `protos/NN/src/shell/Rail.tsx` встаёт на место `src/shell/Rail.tsx`. Клади только изменённые файлы; импорты пиши так, будто файл лежит на своём месте. Посмотреть: `CONSOLEM_PROTO=NN pnpm dev`. На Pages — `/p/NN/`. Номер — по правилам корневого `CLAUDE.md`, общий со старыми прототипами.
+Папка `protos/NN/` повторяет `webui/`: файл `protos/NN/src/shell/Rail.tsx` встаёт на место `src/shell/Rail.tsx`. Клади только изменённые файлы; импорты пиши так, будто файл лежит на своём месте. Посмотреть: `CONSOLEM_PROTO=NN pnpm dev`. На Pages — `/p/NN/`. Номер — по правилам корневого `CLAUDE.md`, общий со старыми прототипами. Коммит — `Прототип NN: …`, строка в `protos.html`.

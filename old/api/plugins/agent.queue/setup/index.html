@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<!-- Тестовая страница стенда: своя страница раздела agent.queue набора agents (AppSection.setupUi, api/SETUP-UI.md, «Страница
+     раздела»). Код только в page.js (CSP script-src 'self'). Объекта и черновика нет: данные — через мост consolem. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Очередь задач</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../security_controller/setup/page.css">
+</head>
+<body>
+<p id="status" class="status">Страница ждёт данные от консоли.</p>
+<ul id="rows" class="rows"></ul>
+<p id="msg" class="msg" hidden></p>
+<script src="../../../setup-bridge.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

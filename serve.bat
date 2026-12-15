@@ -1,22 +1,46 @@
 @echo off
-rem Макет локально, без GitHub Pages: маленький сервер на этом компьютере (localhost) и браузер со страницей.
-rem Двойной щелчок — index.html. Перетащите на этот файл страницу прототипа (index_NN_….html) — откроется она.
-rem Сервер — PowerShell из Windows: ставить ничего не нужно. Код сервера — в конце этого файла, после строки-метки (её имя в тексте выше не пишите: батник ищет её первое вхождение).
-rem Двойной щелчок по index.html сам не работает: браузер не грузит ES-модули по file://. API встроен в страницу.
-rem Остановить — закрыть окно. Запуск, пока сервер этой папки уже работает, только открывает браузер.
-rem Образец — launchers\Open Library.bat проекта scriptorium-epub.
+rem Консоль (React) локально: двойной щелчок. Сборка webui (нужен Node.js 22), потом маленький сервер на localhost.
+rem Сервер - PowerShell из Windows, его код - в конце этого файла, после строки-метки (её имя в тексте выше не пишите:
+rem батник ищет первое вхождение). Старая консоль - serve.old.bat, она берёт сервер отсюда. Остановить - закрыть окно.
 set "MK_SELF=%~f0"
 set "MK_ROOT=%~dp0"
-set "MK_PAGE=%~nx1"
+rem Как на Pages: та же сборка, рядом config.json с учебными данными (webui/tools/site.mjs)
+set "MK_PAGE=webui/dist/site/index.html"
+where node >nul 2>nul
+if errorlevel 1 goto nonode
+set "PNPM=pnpm"
+where pnpm >nul 2>nul
+if errorlevel 1 set "PNPM=npx --yes pnpm@12"
+echo Building...
+pushd "%~dp0webui"
+call %PNPM% install --frozen-lockfile --silent
+if errorlevel 1 goto failed
+if exist dist\site rmdir /s /q dist\site
+node tools/site.mjs dist/site --console
+if errorlevel 1 goto failed
+popd
+:run
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$t = [IO.File]::ReadAllText($env:MK_SELF); iex $t.Substring($t.IndexOf('#POWER' + 'SHELL'))"
 if errorlevel 1 pause
 exit /b
+
+:nonode
+if exist "%~dp0webui\dist\site\index.html" goto run
+echo Node.js 22 or newer is required: https://nodejs.org
+pause
+exit /b 1
+
+:failed
+popd
+echo Build failed.
+pause
+exit /b 1
 
 #POWERSHELL
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $root = [IO.Path]::GetFullPath($env:MK_ROOT)
 $page = $env:MK_PAGE
-if (-not $page) { $page = 'index.html' }
+if (-not $page) { $page = 'webui/dist/site/index.html' }
 if (-not [IO.File]::Exists([IO.Path]::Combine($root, $page))) { Write-Host "Нет страницы $page в $root"; exit 1 }
 # Тип .js задан явно: с другим типом браузер ES-модуль не выполнит
 $types = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.mjs' = 'text/javascript; charset=utf-8';

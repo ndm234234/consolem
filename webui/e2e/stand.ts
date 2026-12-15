@@ -6,7 +6,7 @@ import { test as base, type Page, type TestInfo } from "@playwright/test";
 import { check, record } from "./journal.ts";
 
 export interface Options {
-  /** Какой интерфейс открываем: нынешний index.html или сборку React. */
+  /** Какой интерфейс открываем: сборку React или старую консоль (old/, только с OLD=1). */
   ui: "old" | "new";
 }
 interface Stand {
@@ -116,7 +116,7 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
     }
     await use(async (query = "", fixture = "demo") => {
       await reset(stand, fixture);
-      await page.goto(`${stand.url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}${query}`);
+      await page.goto(`${stand.url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}${query}`);
     });
     if (violations.length) throw new Error(`Нарушена CSP:\n${violations.join("\n")}`);
   },

@@ -2,20 +2,19 @@
 """Снимки с рамками — только после прохода за человека (скилл ui-walkthrough).
 
 PreToolUse (Bash): команда `node tools/shot.mjs <plan.json> …` получает отказ, пока для страницы
-плана нет отчёта о проходе с отпечатком. Страницы: `index.html` и прототипы `index_NN_….html`;
-другие страницы хук не трогает.
+плана нет отчёта о проходе с отпечатком. Страница — консоль `index.html` (сборка webui/);
+прототипы `/p/NN/` и старую консоль `old/` хук не трогает.
 
 Отчёт — `<git-common-dir>/ui-walkthrough/<страница>.<рабочий каталог>.md`: вне дерева, свой у каждого
 рабочего каталога. В нём на каждую цель одна строка `Вердикт: …` — вердикт сессии после сверки с
 сервером, а не слово агента; повторный проход цели заменяет её раздел. Хук читает любую строку со
 словом «Вердикт» до двоеточия. Отпечаток файлов страницы на момент прохода ставит сессия:
 
-    python3 .claude/hooks/walkthrough.py stamp index_NN_tema.html
+    python3 .claude/hooks/walkthrough.py stamp index.html
 
 Он пишет `<страница>.<рабочий каталог>.sha` и требует: отчёт есть, в нём есть вердикт, отчёт
-не старше файлов страницы. Файлы страницы (те, что видит git): прототип — страница, её `proto-N/`
-и `assets/i18n-en-NN.js`; `index.html` — `index.html`, `js/`, `css/`, `cards/`. Общие файлы (`api/`,
-`assets/`, ядро под прототипом) в отпечаток не входят: их меняет каждый rebase.
+не старше файлов страницы. Файлы страницы (те, что видит git) — `webui/src/`, `webui/lang/`,
+`css/`. Общие файлы (`api/`, `assets/`) в отпечаток не входят: их меняет каждый rebase.
 
 Что делает хук:
   отчёта или отпечатка нет             — отказ: сначала проход;
@@ -25,7 +24,7 @@ PreToolUse (Bash): команда `node tools/shot.mjs <plan.json> …` полу
                                          показом готового и перед переносом — пройти заново;
   вердикт не «настроил» или его нет    — пропуск с напоминанием показать тупики владельцу.
 
-Второй случай — `git commit`, в котором есть файлы `js/` или `cards/` основного набора, а отпечаток
+Второй случай — `git commit`, в котором есть файлы `webui/src/`, а отпечаток
 `index.html` этого рабочего каталога не совпал с файлами (или его нет): напоминание, не отказ.
 Правка меняет, что форма читает, пишет или проверяет, — проход нужен и без снимков; тексты, стили,
 переименования — нет; перенос прототипа целиком после свежего прохода прототипа — тоже нет. Коммиты
@@ -42,7 +41,8 @@ import subprocess
 import sys
 
 VERDICT = re.compile(r"^\W*(?:\d+\.\s*)?Вердикт[^:\n]*:\s*(.+)$", re.I | re.M)
-PAGE = re.compile(r"^index(_(\d+)[^/]*)?\.html$")
+PAGE = re.compile(r"^index\.html$")
+DIRS = ["webui/src", "webui/lang", "css"]
 
 
 def git(cwd, *args):
@@ -55,11 +55,7 @@ def git(cwd, *args):
 
 def page_files(root, page):
     """Файлы, от которых зависит вид страницы, от корня репозитория; только те, что видит git."""
-    num = PAGE.match(page).group(2)
-    dirs = [f"proto-{int(num)}"] if num else ["js", "css", "cards"]
-    dirs = [d for d in dirs if os.path.isdir(os.path.join(root, d))]
-    extra = [f"assets/i18n-en-{num}.js"] if num else []
-    out = git(root, "ls-files", "-co", "--exclude-standard", "--", page, *dirs, *extra)
+    out = git(root, "ls-files", "-co", "--exclude-standard", "--", *DIRS)
     return sorted(f for f in out.splitlines() if os.path.isfile(os.path.join(root, f)))
 
 
@@ -110,6 +106,9 @@ def plan_pages(cmd, cwd):
             pages.append(None)
             continue
         page = re.sub(r"[?#].*$", "", re.sub(r"^https?://[^/]+", "", url)).strip("/")
+        if re.search(r"(^|/)(old|p/\d+)(/|$)", page):  # старая консоль и прототипы — не страница консоли
+            pages.append(page)
+            continue
         pages.append(os.path.basename(page) if page.endswith(".html") else (page or "index.html"))
     return pages
 
@@ -120,8 +119,8 @@ def stamp(page):
     if not root or not dst:
         sys.exit("walkthrough: нет репозитория")
     page = os.path.basename(page)
-    if not PAGE.match(page) or not os.path.isfile(os.path.join(root, page)):
-        sys.exit(f"walkthrough: нет страницы {page} (index.html или index_NN_….html в корне)")
+    if not PAGE.match(page):
+        sys.exit(f"walkthrough: страница {page} не под отпечатком, он есть только у index.html")
     report = report_path(dst, root, page)
     if not os.path.isfile(report):
         sys.exit(f"walkthrough: нет отчёта {report} — сначала проход и отчёт")
@@ -149,9 +148,9 @@ COMMIT = re.compile(r"(^|[;&|(]\s*)git\s+(-C\s+\S+\s+)?commit\b", re.M)
 
 
 def commit_note(cmd, cwd):
-    """Напоминание о проходе по index.html при коммите, который меняет js/ или cards/ основного набора."""
+    """Напоминание о проходе по index.html при коммите, который меняет webui/src/."""
     root, dst = git(cwd, "rev-parse", "--show-toplevel"), store(cwd)
-    if not root or not dst or not os.path.isfile(os.path.join(root, "index.html")):
+    if not root or not dst:
         return
     if re.search(r"ui-draft:", cmd):
         return
@@ -160,7 +159,7 @@ def commit_note(cmd, cwd):
         names += "\n" + git(root, "diff", "--name-only")
     if re.search(r"\bgit\s+(-C\s+\S+\s+)?add\b", cmd):   # `git add … && git commit` одной командой: в индексе ещё пусто
         names += "\n" + git(root, "diff", "--name-only") + "\n" + git(root, "ls-files", "-o", "--exclude-standard")
-    if not any(n.startswith(("js/", "cards/")) for n in names.splitlines()):
+    if not any(n.startswith("webui/src/") for n in names.splitlines()):
         return
     now = fingerprint(root, "index.html")
     seen = []
@@ -175,11 +174,11 @@ def commit_note(cmd, cwd):
     os.makedirs(dst, exist_ok=True)
     with open(sha_path(dst, root, "index.html")[:-4] + ".noted", "w") as f:
         f.write(now)
-    answer(note="Коммит меняет js/ или cards/ основного макета, а отпечатка прохода за человека по index.html для этих "
+    answer(note="Коммит меняет webui/src/, а отпечатка прохода за человека по index.html для этих "
                 "файлов в этом рабочем каталоге нет. Правка меняет, что форма или экран читает, пишет или проверяет, — "
                 "до push пройди сценарий по скиллу `ui-walkthrough` (и без снимков), затем "
                 "`python3 .claude/hooks/walkthrough.py stamp index.html`. Проход не нужен: только тексты, стили, "
-                "переименования, перенос кода без смены поведения; перенос прототипа целиком (`promote-diff`) после "
+                "переименования, перенос кода без смены поведения; перенос прототипа целиком после "
                 "свежего прохода этого прототипа. Проход был нужен, а его не было — скажи об этом владельцу.")
 
 
@@ -203,7 +202,7 @@ def hook():
                            "корня репозитория, с путём к плану без переменных.")
     notes = []
     for page in dict.fromkeys(pages):
-        if not PAGE.match(page) or not os.path.isfile(os.path.join(root, page)):
+        if not PAGE.match(page):
             continue
         report = report_path(dst, root, page)
         how = (f"Загрузи скилл `ui-walkthrough` и пройди сценарий страницы {page} за человека, допиши отчёт в {report} "

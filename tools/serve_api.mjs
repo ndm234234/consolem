@@ -5,8 +5,8 @@
    api/BACKEND.md. Часы идут по-настоящему, пока их не остановит /test/reset.
 
    Запуск из корня репозитория:  node tools/serve_api.mjs [порт] [--fixture one-domain|large|xl|agents] [--api DIR] [--tests DIR] [--host ADDR] [--page]   (порт по умолчанию 8787, адрес — 127.0.0.1;
-   --page — и страницы репозитория на том же порту: http://<адрес>:<порт>/ открывает index.html с этим API)
-   Затем: index.html?api=http://127.0.0.1:8787  или  tests/api.html?api=http://127.0.0.1:8787
+   --page — и страницы репозитория на том же порту: http://<адрес>:<порт>/ открывает сборку React webui/dist/e2e с этим API)
+   Затем: old/index.html?api=http://127.0.0.1:8787  или  tests/api.html?api=http://127.0.0.1:8787
    ASSIST_BRIDGE_URL=http://127.0.0.1:18600 — ход ассистента идёт в мост Пилота (настоящая модель), без
    неё — прежняя заглушка. Проверка связки на этой машине, не приёмка.
    POST /__report — принять отчёт страницы (?report=…) и напечатать его; с --exit-on-report — и выйти.
@@ -72,7 +72,7 @@ function servePage(req, res) {
   if (!PAGE || req.method !== "GET") return false;
   const url = decodeURIComponent(req.url.split("?")[0]);
   if (url === "/") {
-    res.writeHead(302, { Location: "/index.html" }).end();
+    res.writeHead(302, { Location: "/webui/dist/e2e/index.html" }).end();
     return true;
   }
   if (!TYPES[path.extname(url)]) return false;

@@ -29,7 +29,7 @@ async function open(page: Page, url: string, ui: "old" | "new", fixturePatch: ob
     body: JSON.stringify({ fixture: "demo", freezeClock: false, fixturePatch }),
   });
   expect(res.ok).toBe(true);
-  await page.goto(`${url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}#node=${STORAGE}`);
+  await page.goto(`${url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}#node=${STORAGE}`);
 }
 
 /** Строка «Парковки» в таблице камер хранилища. */

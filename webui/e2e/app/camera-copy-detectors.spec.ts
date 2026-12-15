@@ -78,7 +78,7 @@ async function open(page: Page, url: string, ui: "old" | "new") {
 /** Открыть карточку «Парковки» заново. */
 async function go(page: Page, url: string, ui: "old" | "new") {
   await page.goto("about:blank");
-  await page.goto(`${url}/${ui === "old" ? "index.html" : "webui/dist/e2e/index.html"}#node=${CAM}&tab=gen`);
+  await page.goto(`${url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}#node=${CAM}&tab=gen`);
 }
 const detectorsOf = async (url: string, cam: string) => {
   const list = (await (await fetch(`${url}/units?parentId=${cam}&implements=vms.detector/1&limit=200`)).json()) as {

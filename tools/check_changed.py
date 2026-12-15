@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Какие проверки запускать после правки: одна таблица путей для старой консоли, React и api/ (docs/tests-reorg.md, О17).
+"""Какие проверки запускать после правки: одна таблица путей для React и api/ (docs/tests-reorg.md, О17).
 
 Уровни (docs/tests-reorg.md, 4.1):
   У1 — после каждой правки, сессия запускает сама: задетое, минуты;
@@ -21,15 +21,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Старая консоль: «дерево, кэш, поиск, выбор, список, фильтр, поток» — здесь check_perf --quick (CLAUDE.md)
-PERF = re.compile(
-    r"^(js/(tree[^/]*|data-kinds|boot|found-filter|long-list|pager|tables|bulk-ops|shell|paint|queue|net-poll)\.js"
-    r"|api/units\.js)$")
-
 API_TESTS = "python3 tools/run_api_tests.py"
 CHECK_API = "python3 tools/check_api.py"
-CHECK_UI = "python3 tools/check_ui.py"           # --jobs auto по умолчанию
-CHECK_PERF = "python3 tools/check_perf.py --quick"
 LAYERS = "python3 tools/layers.py"
 GEN = "cd webui && pnpm gen:check"
 RTL = "cd webui && pnpm rtl --check"
@@ -83,7 +76,7 @@ def checks(path, level):
         else:
             # Сборка, обвязка сценариев, библиотеки, инструменты webui/tools — всё
             add(CHECK, "сборка, обвязка или библиотеки React")
-            add(react, "весь new-chromium и old (e2e:changed решит сам)")
+            add(react, "весь new-chromium (e2e:changed решит сам)")
         return out
     # ── Контракт и встроенный сервер ──
     if p == "api/openapi.json" or p.startswith("api/profiles/"):
@@ -92,30 +85,19 @@ def checks(path, level):
     if p.startswith("api/") and not p.startswith("api/requests/"):
         add(CHECK_API, "целостность контракта, набора и сервера")
         add(API_TESTS, "тесты API (~35 с)")
-        add(CHECK_UI, "сценарии старой консоли: сервер общий")
-        add(react, "React на том же сервере: e2e:changed возьмёт весь new-chromium и old")
-        if PERF.match(p):
-            add(CHECK_PERF, "склад и поиск встроенного сервера — скорость на large")
+        add(react, "React на том же сервере: e2e:changed возьмёт весь new-chromium")
         return out
-    # ── Старая консоль ──
-    if p == "index.html" or re.match(r"^(js|cards|css)/", p):
-        add(CHECK_API, "целостность")
-        add(CHECK_UI, "сценарии старой консоли")
-        add(react, "проект old в Playwright (и весь React при правке css/)")
-        if p == "css/app.css":
-            add(RTL, "src/rtl.css React из css/app.css")
-        if PERF.match(p):
-            add(CHECK_PERF, "дерево, кэш, поиск, выбор, список, фильтр или поток — скорость на large")
+    # ── Старая консоль: заморожена, её не правят и не проверяют ──
+    if p.startswith("old/") or re.match(r"^tests/(ui-[^/]+|selftest)\.js$", p):
+        return out
+    if p.startswith("css/"):
+        add(RTL, "src/rtl.css React из css/app.css")
+        add(react, "стили React: весь прогон")
         return out
     if p.startswith("assets/"):
         if p == "assets/one-psim/bridge.css":
             add(RTL, "src/rtl.css React")
-        add(CHECK_UI, "файлы страницы старой консоли")
         add(react, "React подключает файлы assets/ сам: весь прогон")
-        return out
-    m = re.match(r"^tests/(ui-[^/]+\.js)$", p)
-    if m and m.group(1) != "ui-harness.js":
-        add(f"{CHECK_UI} {p}", "сам сценарий")
         return out
     if re.match(r"^tests/api-[^/]+\.js$", p):
         add(API_TESTS, "тесты API")
@@ -126,30 +108,23 @@ def checks(path, level):
         return out
     if p == "tools/outline.py":
         add("python3 tools/check_outline.py", "карта кода")
-        add(CHECK_UI, "опоры карты в check_ui")
         return out
     if p == "tools/layers.py":
         add("python3 tools/check_layers.py", "слои контракта")
         add(CHECK_API, "целостность")
         return out
     if p == "tools/serve_api.mjs":
-        add(react, "стенд сценариев: весь new-chromium и old")
+        add(react, "стенд сценариев: весь new-chromium")
         return out
     if p == "tools/check_changed.py":
-        add("python3 tools/check_changed.py js/tree.js webui/src/core/now.ts api/openapi.json docs/x.md", "сам выбор")
+        add("python3 tools/check_changed.py css/app.css webui/src/core/now.ts api/openapi.json docs/x.md", "сам выбор")
         return out
     if re.match(r"^(tests|tools)/", p):
         add(CHECK_API, "общие проверки и обвязка")
-        add(CHECK_UI, "общие проверки и обвязка")
         add(API_TESTS, "общие проверки и обвязка")
         return out
-    # Страница прототипа и его файлы: проверки — когда прототип готов (CLAUDE.md, «Проверки прототипа»)
-    m = re.match(r"^(index_(\d+)[^/]*\.html|proto-(\d+)/)", p)
-    if m:
-        return [("python3 tools/check_ui.py --page <страница прототипа>", "только когда прототип готов")]
     # Пути нет в таблице — всё
     add(CHECK_API, "путь не в таблице")
-    add(CHECK_UI, "путь не в таблице")
     add(API_TESTS, "путь не в таблице")
     for c in react_full:
         add(c, "путь не в таблице")
@@ -157,7 +132,7 @@ def checks(path, level):
 
 
 ORDER = [CHECK_API, LAYERS, GEN, RTL, API_TESTS, "cd webui && pnpm types", "cd webui && pnpm lang", CHECK,
-         CHECK_UI, E2E1, E2E2, CHECK_PERF]
+         E2E1, E2E2]
 
 
 def plan(files, level):
@@ -166,10 +141,6 @@ def plan(files, level):
     for f in files:
         for cmd, why in checks(f, level):
             got.setdefault(cmd, []).append(f"{f}: {why}")
-    # check_ui целиком покрывает и отдельные сценарии
-    if CHECK_UI in got:
-        for cmd in [c for c in got if c.startswith(CHECK_UI + " ")]:
-            got[CHECK_UI] += got.pop(cmd)
     # pnpm check покрывает types, lang и вид кода файлов
     if CHECK in got:
         for cmd in [c for c in got if c.startswith("cd webui && pnpm exec ") or c in (
