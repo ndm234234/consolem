@@ -4246,3 +4246,54 @@ body:has(.ttu) #tst:not(.in-fs){bottom:144px}
 .drl-morerow{padding-left:22px}
 /* Подпись детектора уступает место имени правила: полный текст — в подсказке */
 .rl-det-tag{flex:0 1000 auto;min-width:24px;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Схема хода правила: узлы сверху вниз, исходы вправо, рамка — набор событий, условий или эскалация. Узкое место — исходы под узлом */
+.rch-bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:4px 0;scroll-margin-top:8px}
+.rch-bar-t{font:var(--one-type-heading-sm)}
+.rch-seg{flex:none}
+.rch{container:rch / inline-size;overflow-x:auto;padding:2px}
+.rch-note{margin:16px 0 0}
+.rch-sch{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;align-items:flex-start}
+.rch-sch>li{position:relative;padding-bottom:16px}
+.rch-sch>li:last-child{padding-bottom:0}
+.rch-sch>li:not(:last-child)::after{content:"";position:absolute;left:24px;bottom:0;height:16px;border-left:2px solid var(--one-border)}
+.rch-row{display:flex;align-items:flex-start;gap:16px}
+.rch-node{flex:none;max-width:264px;display:inline-flex;align-items:flex-start;gap:8px;min-height:32px;padding:7px 12px;border:1px solid var(--one-border);border-radius:var(--one-radius-container);background:var(--one-control-bg);color:var(--one-fg);font:var(--one-type-label);text-align:left;box-sizing:border-box}
+button.rch-node{cursor:pointer}
+button.rch-node:hover{background:var(--one-control-hover)}
+button.rch-node:focus-visible{outline:2px solid var(--one-focus-ring);outline-offset:2px}
+.rch-node>.ic-svg,.rch-head>.ic-svg,.rch-jump>.ic-svg{flex:none;margin-top:1px}
+.rch-node>.rl-sym{padding-top:1px}
+.rch-t{min-width:0;overflow-wrap:anywhere}
+.rch-t small{display:block;margin-top:2px;font:var(--one-type-body-sm);color:var(--mu)}
+.rch-t small.rl-bad{color:var(--one-danger-text)}
+.rch-n{color:var(--mu);font-variant-numeric:tabular-nums}
+.rch-node.bad,.rch-node.fail{border-color:var(--one-danger)}
+.rch-node.ok{border-color:var(--one-success-icon)}
+.rch-node.would,.rch-node.waiting{border-color:var(--one-warning-icon)}
+.rch-node.off,.rch-node.skip,.rch-exits>li.skip{opacity:.6}
+.rch-tag{display:inline-block;vertical-align:baseline}
+.rch-exits{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:auto auto minmax(0,auto);gap:8px}
+/* Подписи исходов — одна колонка: ветки «да» и «нет» начинаются на одной вертикали */
+.rch-exits>li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:start;min-height:32px}
+.rch-exits>li>.rch-badge{justify-self:start;margin-top:6px}
+.rch-exits>li>.ic-svg{flex:none;margin-top:9px}
+.rch-badge{max-width:144px;padding:1px 8px;border:1px solid var(--one-border);border-radius:var(--one-radius-control);color:var(--one-fg);font:var(--one-type-body-sm);overflow-wrap:anywhere}
+.rch-badge.fail{border-color:var(--one-danger)}
+.rch-go{margin-top:8px;color:var(--mu);font:var(--one-type-body-sm)}
+.rch-link{margin-top:8px}
+.rch-jump{display:inline-flex;align-items:center;gap:4px;min-height:32px;color:var(--mu);font:var(--one-type-body-sm)}
+.rch-box{box-sizing:border-box;max-width:680px;padding:12px 16px;border:1px dashed var(--one-accent);border-radius:var(--one-radius-window)}
+.rch-box.bad{border-color:var(--one-danger)}
+.rch-head{display:flex;align-items:flex-start;gap:8px;margin-bottom:12px;font:var(--one-type-label)}
+.rch-set{display:flex;flex-wrap:wrap;gap:8px}
+.rch-foot{display:flex;align-items:center;gap:8px;margin-top:12px}.rch-foot .rch-badge{max-width:none}
+.rch-foot .rch-go{margin-top:0}
+.rch-trace-bar{display:flex;justify-content:flex-end;margin:4px 0}
+.rch-two{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.rch-two .rl-opts-2{grid-template-columns:1fr}
+.rch-prev{position:sticky;top:0;min-width:0;padding:12px;border:1px solid var(--ln);border-radius:var(--one-radius-container);background:var(--p2)}
+.rch-prev-h{margin-bottom:12px;font:var(--one-type-label)}
+@container rch (max-width:700px){.rch-row{flex-direction:column;gap:8px}.rch-row>.rch-exits{margin-left:24px}.rch-node,.rch-box{max-width:100%}}
+/* Ветка в ветке: исходы под узлом, пока место не шире 1100 px — иначе схема уходит вправо */
+@container rch (max-width:1100px){.rch-exits .rch-row{flex-direction:column;gap:8px}.rch-exits .rch-exits{margin-left:24px}}
+@media(max-width:720px){.rch-two{grid-template-columns:1fr}.rch-prev{position:static}}
