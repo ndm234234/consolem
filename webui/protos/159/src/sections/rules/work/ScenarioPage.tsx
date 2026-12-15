@@ -32,6 +32,9 @@ import { RunsTab } from "./RunsTab";
 const without = <T,>(all: Readonly<Record<string, T>>, id: string) =>
   Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));
 
+/** По содержимому: правку вернули назад — применять нечего */
+const differs = (a: unknown, b: unknown) => a !== b && JSON.stringify(a) !== JSON.stringify(b);
+
 /** Карточка сценария: настройка и запуски. */
 export function ScenarioPage({ id }: { id: string }) {
   const { scenarios, runs } = useWork();
@@ -77,10 +80,10 @@ export function ScenarioPage({ id }: { id: string }) {
     .filter(Boolean)
     .join(", ");
   const changed = [
-    s.items !== was.items && "ход сценария",
+    differs(s.items, was.items) && "ход сценария",
     (s.name !== was.name || s.about !== was.about || s.enabled !== was.enabled) && "основное",
     (s.stops !== was.stops || s.maxTimeMin !== was.maxTimeMin || s.maxTokensK !== was.maxTokensK) && "пределы",
-    s.inputs !== was.inputs && "поля запуска",
+    differs(s.inputs, was.inputs) && "поля запуска",
   ].filter(Boolean);
   const starters = rulesOf(id, rules);
   const whyNot = fresh
@@ -299,8 +302,7 @@ function Flow({ s, look, onChange }: PartProps & { look: "list" | "scheme" }) {
       )}
       {look === "list" && !s.items.some((x) => x.c === "loop") && (
         <p className="sub">
-          Чтобы при неудаче попробовать ещё раз, сначала добавить «Повторять {part.many.toLowerCase()} и действия», а{" "}
-          {part.many.toLowerCase()} — внутрь повтора.
+          Чтобы при неудаче попробовать ещё раз, нажать «В повтор» в строке каждого пункта, который надо повторять.
         </p>
       )}
       <p className="sub">

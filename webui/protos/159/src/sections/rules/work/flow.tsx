@@ -22,6 +22,10 @@ import {
   OUTCOME_TEXT,
   OUTCOMES,
   SCENARIO_DEPTH,
+  canRepeat,
+  intoLoop,
+  loopBeside,
+  outOfLoop,
   TODO,
   flowProblem,
   isJump,
@@ -87,7 +91,14 @@ interface ListProps {
   depth?: number;
   inLoop?: boolean;
   onChange: (items: Item[]) => void;
+  /** Вынести пункт из повтора: есть только у списка самого повтора */
+  onOut?: (i: number) => void;
 }
+const BESIDE = {
+  above: "Добавить в повтор выше",
+  below: "Добавить в повтор ниже",
+  new: "Повторять этот пункт, не больше 3 раундов",
+};
 const Steps = createContext<StepContext | null>(null);
 interface StepsProps {
   name: string;
@@ -164,7 +175,8 @@ function useItemOptions(inLoop: boolean, depth: number) {
 const idOf = (x: Item) => (x.c === "run" ? `w:${x.part}` : x.c === "act" || x.c === "ctl" ? optionId(x.step) : x.c);
 
 /** Задания и действия по порядку: строка на каждое, под ней — только те исходы, которые настроили. */
-export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChange }: ListProps) {
+export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChange, onOut }: ListProps) {
+  const deepest = useDepth();
   const { options, make } = useItemOptions(inLoop, depth);
   const { parts } = useWork();
   const ctx = use(Steps);
@@ -276,6 +288,28 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
                   Настроить исходы
                 </button>
               )}
+              {!inLoop && canRepeat(item, depth, deepest) && (
+                <button
+                  type="button"
+                  className="lk lk-act"
+                  aria-label={`В повтор: пункт ${num}`}
+                  title={BESIDE[loopBeside(items, i)]}
+                  onClick={() => onChange(intoLoop(items, i))}
+                >
+                  В повтор
+                </button>
+              )}
+              {onOut && !isJump(item) && (
+                <button
+                  type="button"
+                  className="lk lk-act"
+                  aria-label={`Из повтора: пункт ${num}`}
+                  title="Выполнять один раз. Переходы «следующий раунд» и «закончить повтор» уберутся"
+                  onClick={() => onOut(i)}
+                >
+                  Из повтора
+                </button>
+              )}
               <IconButton icon="arrow-up" label={`Выше: пункт ${num}`} disabled={!i} onClick={() => move(i, -1)} />
               <IconButton
                 icon="arrow-down"
@@ -293,7 +327,20 @@ export function FlowList({ items, prefix = "", depth = 0, inLoop = false, onChan
               <Outcomes item={item} num={num} depth={depth} inLoop={inLoop} onChange={put} />
             )}
             {item.c === "ctl" && <Branches item={item} num={num} depth={depth} inLoop={inLoop} onChange={put} />}
-            {item.c === "loop" && <Loop item={item} num={num} depth={depth} onChange={put} />}
+            {item.c === "loop" && (
+              <Loop
+                item={item}
+                num={num}
+                depth={depth}
+                onChange={put}
+                onOut={(k) =>
+                  // С последним пунктом уходит и повтор, а с ним — ветка «раунды кончились»
+                  ask(item.items.length === 1 ? worksIn(item.out ?? []).length : 0, () =>
+                    onChange(outOfLoop(items, i, k)),
+                  )
+                }
+              />
+            )}
           </Fragment>
         );
       })}
@@ -467,8 +514,14 @@ function Exit({ badge, label, absent, items, prefix, depth, inLoop = false, onCh
     </div>
   );
 }
-function Loop(props: { item: LoopItem; num: string; depth: number; onChange: (item: LoopItem) => void }) {
-  const { item, num, depth, onChange } = props;
+function Loop(props: {
+  item: LoopItem;
+  num: string;
+  depth: number;
+  onChange: (item: LoopItem) => void;
+  onOut: (i: number) => void;
+}) {
+  const { item, num, depth, onChange, onOut } = props;
   return (
     <>
       <div className="rl-br wk-body">
@@ -479,6 +532,7 @@ function Loop(props: { item: LoopItem; num: string; depth: number; onChange: (it
           depth={depth + 1}
           inLoop
           onChange={(items) => onChange({ ...item, items })}
+          onOut={onOut}
         />
       </div>
       <div className="wk-outs">

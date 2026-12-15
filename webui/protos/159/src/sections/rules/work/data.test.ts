@@ -6,15 +6,18 @@ import {
   copyScenario,
   createScenario,
   applyScenario,
+  canRepeat,
   cancelRun,
   drafts,
   endRun,
   flowProblem,
   hasEmptyLoop,
   hasTodo,
+  intoLoop,
   isFresh,
   launch,
   nowOf,
+  outOfLoop,
   partsIn,
   rulesOf,
   rulesWith,
@@ -160,4 +163,29 @@ test("включённый сценарий начинает запуски, к�
   expect(drafts.getState().begun).toEqual([]);
   applyScenario("agt.direct-tool", scenario({ id: "agt.direct-tool" }));
   expect(drafts.getState().begun).toEqual(["w-1038"]);
+});
+
+test("«В повтор»: соседний повтор или новый; порядок пунктов прежний", () => {
+  const one = intoLoop([run("a"), run("b"), run("c")], 1);
+  expect(one).toEqual([run("a"), { c: "loop", max: 3, items: [run("b")] }, run("c")]);
+  expect(intoLoop(one, 2)).toEqual([run("a"), { c: "loop", max: 3, items: [run("b"), run("c")] }]);
+  expect(intoLoop(one, 0)).toEqual([{ c: "loop", max: 3, items: [run("a"), run("b")] }, run("c")]);
+});
+
+test("«В повтор» нельзя: повтор, пункт с повтором в ветке, ветки глубже предела", () => {
+  const loop = { c: "loop" as const, max: 3, items: [run("a")] };
+  expect(canRepeat(run("a"), 0, 5)).toBe(true);
+  expect(canRepeat(loop, 0, 5)).toBe(false);
+  expect(canRepeat(run("a", { failed: [loop] }), 0, 5)).toBe(false);
+  expect(canRepeat(run("a", { failed: [run("b")] }), 0, 2)).toBe(true);
+  expect(canRepeat(run("a", { failed: [run("b")] }), 1, 2)).toBe(false);
+});
+
+test("«Из повтора»: место, переходы раундов убраны, последний пункт забирает повтор", () => {
+  const b = run("b", { ok: [{ c: "break" }], rejected: [{ c: "continue" }], failed: [run("x"), { c: "continue" }] });
+  const items = [{ c: "loop" as const, max: 4, items: [run("a"), b] }, run("z")];
+  const clean = run("b", { failed: [run("x")] });
+  expect(outOfLoop(items, 0, 1)).toEqual([{ c: "loop", max: 4, items: [run("a")] }, clean, run("z")]);
+  expect(outOfLoop(items, 0, 0)).toEqual([run("a"), { c: "loop", max: 4, items: [b] }, run("z")]);
+  expect(outOfLoop([{ c: "loop", max: 4, items: [b] }, run("z")], 0, 0)).toEqual([clean, run("z")]);
 });

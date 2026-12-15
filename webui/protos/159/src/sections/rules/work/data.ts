@@ -619,6 +619,49 @@ const insideOf = (x: Item): Item[][] =>
       : x.c === "loop"
         ? [x.items, x.out ?? []]
         : [];
+/** Сколько уровней веток под пунктом */
+const levelsOf = (x: Item): number =>
+  Math.max(0, ...insideOf(x).map((list) => (list.length ? 1 + Math.max(...list.map(levelsOf)) : 0)));
+const hasLoop = (x: Item): boolean => x.c === "loop" || insideOf(x).flat().some(hasLoop);
+/** Можно ли повторять пункт: повтора в повторе нет, а ветки станут на уровень глубже */
+export const canRepeat = (x: Item, depth: number, deepest: number) =>
+  !isJump(x) && !hasLoop(x) && depth + 1 + levelsOf(x) <= deepest;
+/** Куда «В повтор» поставит пункт: в соседний повтор, а без соседнего — в новый */
+export const loopBeside = (items: readonly Item[], i: number): "above" | "below" | "new" =>
+  items[i - 1]?.c === "loop" ? "above" : items[i + 1]?.c === "loop" ? "below" : "new";
+export function intoLoop(items: readonly Item[], i: number): Item[] {
+  const x = items[i];
+  if (!x) return [...items];
+  const beside = loopBeside(items, i);
+  if (beside === "new") return items.with(i, { c: "loop", max: 3, items: [x] });
+  const at = beside === "above" ? i - 1 : i + 1;
+  const loop = items[at];
+  if (loop?.c !== "loop") return [...items];
+  return items
+    .with(at, { ...loop, items: beside === "above" ? [...loop.items, x] : [x, ...loop.items] })
+    .toSpliced(i, 1);
+}
+/** Вне повтора раундов нет. Ветка из одного перехода пропадает: у исхода снова то, что без ветки */
+function withoutRounds(x: Item): Item {
+  const clean = (list: Item[]) => list.filter((y) => y.c !== "continue" && y.c !== "break").map(withoutRounds);
+  if (x.c === "ctl") return { ...x, ...(x.yes && { yes: clean(x.yes) }), ...(x.no && { no: clean(x.no) }) };
+  if (x.c !== "run" || !x.on) return x;
+  const on = Object.entries(x.on).flatMap(([o, list]) => {
+    const left = clean(list);
+    return list.length && !left.length ? [] : [[o, left] as const];
+  });
+  return { ...x, on: Object.fromEntries(on) };
+}
+/** Пункт k повтора at — наружу: первый встаёт перед повтором, остальные — после. Последний забирает повтор с собой */
+export function outOfLoop(items: readonly Item[], at: number, k: number): Item[] {
+  const loop = items[at];
+  const inner = loop?.c === "loop" ? loop.items[k] : undefined;
+  if (loop?.c !== "loop" || !inner) return [...items];
+  const x = withoutRounds(inner);
+  if (loop.items.length === 1) return items.with(at, x);
+  const rest = { ...loop, items: loop.items.toSpliced(k, 1) };
+  return items.toSpliced(at, 1, ...(k ? [rest, x] : [x, rest]));
+}
 /** С чего начинается ход: первое задание */
 function firstTrace(items: readonly Item[]): Trace[] {
   const [x] = items.filter((i) => i.c === "run" || i.c === "loop");

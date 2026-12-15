@@ -48,6 +48,24 @@ test("подсказки: о повторе — пока повтора нет, 
   await expect(page.getByText("имя поля в скобках: {Описание}")).toBeVisible();
 });
 
+test("готовые задания — в повтор и обратно, без повторного добавления", async ({ page, openApp }) => {
+  await openApp("#auto=scenario|agt.research");
+  const what = (n: string) => page.getByRole("combobox", { name: `Что делает пункт ${n}`, exact: true });
+  await page.getByRole("button", { name: "В повтор: пункт 1" }).click();
+  await page.getByRole("button", { name: "В повтор: пункт 2" }).click();
+  await expect(what("1.1").locator("option:checked")).toHaveText("Сбор источников");
+  await expect(what("1.2").locator("option:checked")).toHaveText("Проверка утверждений");
+  await expect(what("2").locator("option:checked")).toHaveText("Отчёт");
+  // Внутри повтора «В повтор» нет
+  await expect(page.getByRole("button", { name: /^В повтор: пункт 1\./ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Из повтора: пункт 1.2" }).click();
+  await expect(what("2").locator("option:checked")).toHaveText("Проверка утверждений");
+  await page.getByRole("button", { name: "Из повтора: пункт 1.1" }).click();
+  await expect(page.getByText("В каждом раунде")).toHaveCount(0);
+  // Всё вернулось на место: менять нечего
+  await expect(bar(page)).toHaveCount(0);
+});
+
 test("исходы — у задания, а не у действия", async ({ page, openApp }) => {
   await openApp("#auto=scenario|agt.codegen");
   const merge = page.getByRole("group", { name: "Пункт 2", exact: true });
