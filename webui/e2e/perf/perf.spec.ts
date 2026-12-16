@@ -32,7 +32,8 @@ function meter(page: Page, url: string) {
       await page.evaluate(() => ((globalThis as { longest?: number }).longest = 0)).catch(() => undefined);
       const from = Date.now();
       await act();
-      await ready.first().waitFor();
+      // Дольше предела: медленный шаг попадает в таблицу, а не обрывает замер
+      await ready.first().waitFor({ timeout: 60_000 });
       const ms = Date.now() - from;
       await page.waitForLoadState("networkidle").catch(() => undefined);
       await page.waitForTimeout(400);
@@ -52,8 +53,9 @@ test(`скорость на наборе ${FIXTURE}`, async ({ page }) => {
   const main = page.getByRole("main");
   const rows = page.getByRole("treeitem");
   const rail = (name: string) => page.getByRole("tab", { name, exact: true });
+  // В имени кнопки после названия — число: «Камеры ≈248 750»
   const slice = (name: string) =>
-    page.getByRole("group", { name: "Срез дерева" }).getByRole("button", { name, exact: true });
+    page.getByRole("group", { name: "Срез дерева" }).getByRole("button", { name: new RegExp(`^${name}( |$)`) });
   const tab = (name: string) => main.locator(".tabs").getByRole("button", { name, exact: true });
   const letters: number[] = [];
   try {
@@ -132,14 +134,16 @@ test(`скорость на наборе ${FIXTURE}`, async ({ page }) => {
     const dialog = page.getByRole("dialog");
     const detectors = page.getByRole("button", { name: /^Детекторы/ }).first();
     await step("все детекторы", 2000, () => detectors.click(), main.locator("tbody tr, .fl-empty"));
-    const add = main.getByRole("button", { name: "Добавить детекторы" });
+    // На large детекторов нет: вторая такая кнопка — в пустом списке
+    const add = main.getByRole("button", { name: "Добавить детекторы" }).first();
     await step("мастер детекторов", LIMIT.click, () => add.click(), dialog);
-    await dialog.getByRole("radio", { name: "Движение", exact: true }).check();
+    // В имени вида после названия — его описание
+    await dialog.getByRole("radio", { name: /^Движение( |$)/ }).check();
     const next = dialog.getByRole("button", { name: "Далее" });
     await step("мастер детекторов: камеры", LIMIT.big, () => next.click(), dialog.getByRole("checkbox"));
     await page.keyboard.press("Escape");
 
-    // 100 камер домена теряют связь разом
+    // 100 камер домена теряют связь разом, среди них все камеры открытого сервера
     const post = (body: unknown) =>
       fetch(`${stand.url}/test/events`, {
         method: "POST",
@@ -149,19 +153,22 @@ test(`скорость на наборе ${FIXTURE}`, async ({ page }) => {
     const { uid = "" } = (await warm("/units?kind=server&limit=1")).items?.[0] ?? {};
     const link = () => page.goto(`${stand.url}/webui/dist/e2e/index.html?stream#node=${uid}&tab=cams`);
     await step("запуск с открытым сервером", LIMIT.start, link, table.nth(3));
-    const domain = domains.items?.[0]?.uid ?? "";
-    await page.goto(`${stand.url}/webui/dist/e2e/index.html?events#node=${domain}`);
-    await tab("Устройства").click();
-    await table.nth(3).waitFor();
-    const answer = await fetch(`${stand.url}/units?domainId=${domain}&kind=camera&limit=200`);
-    const cameras = ((await answer.json()) as { items: { uid: string; name: string }[] }).items;
-    // Ждём строку, которая видна и ещё на связи
-    const online = table.filter({ hasNotText: /Нет сигнала|Отключ/ });
-    const text = (await online.last().textContent()) ?? "";
-    const seen = cameras.find((c) => text.includes(c.name));
-    if (!seen) throw new Error("камеры нет в списке");
-    const items = [...cameras.filter((c) => c !== seen).slice(0, 99), seen];
-    const lost = table.filter({ hasText: seen.name }).filter({ hasText: "Нет сигнала" });
+    const camerasOf = async (where: string) => {
+      const answer = await fetch(`${stand.url}/units?${where}&kind=camera&limit=200`);
+      return ((await answer.json()) as { items: { uid: string; name: string }[] }).items;
+    };
+    const ofServer = await camerasOf(`serverId=${uid}`);
+    const ofDomain = await camerasOf(`domainId=${domains.items?.[0]?.uid ?? ""}`);
+    // Состояние камеры видно в дереве: в таблицах «Устройства» такого столбца нет. Ждём строку, которая ещё на связи
+    await page.getByRole("treeitem", { selected: true }).locator(".tw").click();
+    const online = camera.filter({ hasNot: page.getByRole("img", { name: /^Нет сигнала/ }) });
+    const text = (await online.first().textContent()) ?? "";
+    const seen = ofServer.find((c) => text.includes(c.name));
+    if (!seen) throw new Error(`камеры «${text}» нет на сервере`);
+    const others = new Map([...ofServer, ...ofDomain].map((c) => [c.uid, c]));
+    others.delete(seen.uid);
+    const items = [...[...others.values()].slice(0, 99), seen];
+    const lost = page.getByRole("treeitem", { name: new RegExp(`${seen.name}.*Нет сигнала`) });
     const send = () => Promise.all(items.map((x) => post({ type: "device.signal", deviceId: x.uid, online: false })));
     await step(`поток: ${items.length} событий`, LIMIT.stream, send, lost);
   } finally {
