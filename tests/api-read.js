@@ -184,7 +184,7 @@
   // LIMIT_KEYS в tools/mechanism.py: меняя один, поменять и другой
   const REFERENCE_KEYS = ["ruleActions", "ruleConditions", "ruleChecks", "ruleControls", "ruleFeatures", "ruleStoredOnly", "ruleStarts", "ruleTargets",
     "ruleCrossDomainActions", "templateVars", "access", "limits", "capabilities"];
-  const LIMIT_KEYS = ["pageMax", "idsMax", "selectMax", "watchMax", "scanPartsMax", "fileMaxBytes", "filesPerTurnMax", "fileTypes", "ruleDepth", "workNesting"];
+  const LIMIT_KEYS = ["pageMax", "idsMax", "selectMax", "watchMax", "scanPartsMax", "fileMaxBytes", "filesPerTurnMax", "fileTypes", "ruleDepth"];
   test("Справочник механизма: ключи reference и reference.limits — только механизма, ruleChecks есть", async () => {
     const env = await makeEnv();
     const ref = await env.ok("GET", "/reference");

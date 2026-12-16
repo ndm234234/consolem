@@ -192,7 +192,7 @@
 
   /* ----- Сценарии задач (0.85.0): core.task/1, core.step/1, core.work/1 ----- */
   const WORK = { needs: ["kind:work.run", "kind:work.task", "kind:work.step", "createUnits", "getUnit", "listRuleFires", "testEvent"] };
-  const scenario = () => FX.rules.find((r) => r.start === "work" && r.steps.some((s) => s.control === "loop"));
+  const scenario = () => FX.rules.find((r) => r.start === "work");
   const taskOf = () => FX.units.find((u) => u.kind === "work.task" && u.properties.scenarioId === scenario().id);
   const stepOf = (code) => FX.units.find((u) => u.kind === "work.step" && u.properties.code === code);
   const obs = (u) => u.status.observed;
@@ -347,6 +347,17 @@
     assert.status(await env.call("DELETE", U(p.uid), undefined, etag(p)), 204);
   }, { needs: [...WORK.needs, "patchUnit", "deleteUnit", "deleteObjects", "putRule", "kind:agent.package"] });
 
+  test("Сценарий задачи (0.85.0): шаг удалили, пока он выполняется, — исход дочерней работы принимают", async () => {
+    const env = await makeEnv();
+    const w = await startWork(env), r = await env.ok("GET", `/rules/${scenario().id}`), s = await env.ok("GET", U(stepOf("agt.write").uid));
+    await env.ok("PUT", `/rules/${r.id}`, body(r, { steps: [{ control: "runWork", kind: stepOf("agt.triage").uid }] }), etag(r));
+    assert.status(await env.call("DELETE", U(s.uid), undefined, etag(s)), 204, undefined, "шаг больше никто не держит");
+    const uid = await outcome(env, w, "ok");
+    assert.eq(obs(await env.ok("GET", U(uid))).outcome, "ok", "исход записан");
+    assert.ok(!(await w.fire()).steps.some((x) => x.state === "waiting" && x.deviceId === uid), "сценарий эту работу больше не ждёт");
+    assert.status(await env.call("POST", "/test/events", { type: "work.outcome", deviceId: w.uid, outcome: "ok" }), 422, "NOT_SUPPORTED", "корневой работе сценария исход не сообщают");
+  }, { needs: [...WORK.needs, "putRule", "deleteUnit"] });
+
   test("Пробный запуск сценария задачи (0.85.0): исходы — в branches, раунд — через @, работ не создаёт", async () => {
     const env = await makeEnv();
     const r = scenario(), n = (await ofKind(env, "work.run")).length;
@@ -355,198 +366,81 @@
     assert.eq((await ofKind(env, "work.run")).length, n, "работ не прибавилось");
   }, { needs: [...WORK.needs, "testRule"] });
 
-  /* ----- 0.86.0: runWork обычного правила, paramsFrom, вложенный сценарий, бюджет, basedOnWorkId, x-ref.where ----- */
+  /* ----- runWork обычного правила: правило создаёт корневую работу по шагу и не ждёт её ----- */
   const starts = () => (FX.reference.ruleControls.find((c) => c.control === "runWork") || {}).starts || ["work"];
-  const unitOf = (uid) => FX.units.find((u) => u.uid === uid);
-  // Задача recover запускает задачу fix, а та — шаг agt.fix
-  const recover = () => unitOf("work-task-recover"), fix = () => unitOf("work-task-fix");
-  const outerId = () => recover().properties.scenarioId, innerId = () => fix().properties.scenarioId;
-  const works = async (env) => (await ofKind(env, "work.run")).filter((u) => !u.parentId);
-  const fired = (env, uid) => env.call("POST", "/test/events", { type: "unit.event", deviceId: uid, eventId: "failed" });
-  const firesOf = (env, ruleId, uid) => env.list(`/rules/${ruleId}/fires${uid ? `?workId=${uid}` : ""}`);
-  const done = async (env, uid, value) => assert.status(await env.call("POST", "/test/events", { type: "work.outcome", deviceId: uid, outcome: value }), 200, undefined, `исход ${value}`);
-  const NEW = [...WORK.needs, "kind:ai.local"];
+  const roots = async (env) => (await ofKind(env, "work.run")).filter((u) => !u.parentId);
+  const firesOf = (env, ruleId) => env.list(`/rules/${ruleId}/fires`);
+  const addRule = (env, steps, over) => env.ok("POST", "/rules", workRule(steps, Object.assign({ start: "manual" }, over)));
+  const runNow = (env, r) => env.ok("POST", `/rules/${r.id}/run`, { idempotencyKey: key() });
+  const tell = async (env, uid, outcome) => assert.status(await env.call("POST", "/test/events", { type: "work.outcome", deviceId: uid, outcome }), 200, undefined, `исход ${outcome}`);
 
-  test("Правило запускает работу и не ждёт её (0.86.0): сценарий по событию, данные события в параметрах", async () => {
+  test("Задание в обычном правиле: по событию, правило не ждёт конца, срок — всей работы", async () => {
     const env = await makeEnv();
-    const rule = FX.rules.find((r) => r.start === "event" && r.steps.some((s) => s.control === "runWork"));
-    const r = await env.ok("GET", `/rules/${rule.id}`), before = (await works(env)).map((u) => u.uid);
+    const r = await env.ok("GET", `/rules/${agentRule().id}`), before = (await roots(env)).map((u) => u.uid), write = stepOf("agt.write").uid;
+    await env.ok("PUT", `/rules/${r.id}`, body(r, { steps: [{ control: "runWork", kind: write, timeoutSec: 600 }] }), etag(r));
     const agent = FX.units.find((u) => u.kind === "agent.agent");
-    await env.ok("PUT", `/rules/${r.id}`, body(r, { enabled: true }), etag(r));
-    assert.status(await fired(env, agent.uid), 200);
+    // Режим «Рабочее время» выключает правило по часам: на час теста — «Обычная работа»
+    await env.ok("POST", "/modes/current", { modeId: null, until: new Date(env.now + 3600e3).toISOString() });
+    assert.status(await env.call("POST", "/test/events", { type: "unit.event", deviceId: agent.uid, eventId: "failed" }), 200);
     const f = (await firesOf(env, r.id))[0], s = f.steps[0];
-    assert.eq([f.result, s.state, s.note.code], ["ok", "ok", "runWork.started"], "правило закончено");
+    assert.eq([f.result, s.state, (s.note || {}).code, f.checks.filter((c) => !c.ok)], ["ok", "ok", "runWork.started", []], "правило закончено");
     const w = await env.ok("GET", U(s.deviceId));
     assert.ok(!before.includes(w.uid), "работа новая");
-    assert.eq([w.parentId, w.properties.kind, w.properties.subject, obs(w).state], [null, recover().uid, agent.uid, "running"], "корневая, о своём объекте");
-    assert.eq(w.properties.params, { subject: r.name, event: "failed" }, "значения переменных");
-    await env.advance(7201);
-    assert.eq([obs(await env.ok("GET", U(w.uid))).outcome, obs(await env.ok("GET", U(w.uid))).reason], ["failed", { code: "work.timeout", params: { sec: 7200 } }], "срок всей работы");
-    assert.eq((await firesOf(env, outerId(), w.uid))[0].result, "fail", "сценарий снят");
-  }, { needs: [...NEW, "putRule", "testClock"] });
+    assert.eq([w.parentId, w.properties.kind, obs(w).state], [null, write, "running"], "корневая работа по шагу");
+    await env.advance(601);
+    const end = obs(await env.ok("GET", U(w.uid)));
+    assert.eq([end.outcome, end.reason], ["failed", { code: "work.timeout", params: { sec: 600 } }], "срок вышел");
+    assert.eq((await firesOf(env, r.id))[0].result, "ok", "итог правила прежний");
+  }, { needs: [...WORK.needs, "putRule", "testClock", "setModeCurrent"] });
 
-  test("Правило запускает один шаг (0.86.0): вручную, «Только журнал» и проверка работ не создают, работа не создалась — шаг с причиной", async () => {
+  test("Задание в обычном правиле: исход и отмена работы, «Только журнал», проверка и неполные параметры работ не создают", async () => {
     const env = await makeEnv();
-    const write = stepOf("agt.write").uid, judge = stepOf("agt.judge");
-    const add = async (steps, over) => env.ok("POST", "/rules", workRule(steps, Object.assign({ start: "manual" }, over)));
-    const run = async (r) => env.ok("POST", `/rules/${r.id}/run`, { idempotencyKey: key() });
-    const r = await add([{ control: "runWork", kind: write }]), n = (await works(env)).length;
-    const uid = (await run(r)).steps[0].deviceId, w = await env.ok("GET", U(uid));
-    assert.eq([w.parentId, w.properties.kind, w.properties.subject == null, obs(w).state], [null, write, true, "running"], "работа по шагу");
-    await done(env, uid, "ok");
-    assert.eq([obs(await env.ok("GET", U(uid))).state, obs(await env.ok("GET", U(uid))).outcome], ["done", "ok"], "исход сообщил исполнитель");
-    const log = await run(await add([{ control: "runWork", kind: write }], { logOnly: true, name: "Журнал" }));
+    const write = stepOf("agt.write").uid, judge = stepOf("agt.judge"), step = { control: "runWork", kind: write };
+    const r = await addRule(env, [step]), n = (await roots(env)).length;
+    const uid = (await runNow(env, r)).steps[0].deviceId;
+    await tell(env, uid, "ok");
+    const w = obs(await env.ok("GET", U(uid)));
+    assert.eq([w.state, w.outcome], ["done", "ok"], "исход сообщил исполнитель");
+    const second = (await runNow(env, r)).steps[0].deviceId;
+    await env.ok("POST", `${U(second)}/actions/cancel`, { idempotencyKey: key() });
+    assert.eq(obs(await env.ok("GET", U(second))).state, "cancelled", "работу отменили");
+    const log = await runNow(env, await addRule(env, [step], { logOnly: true, name: "Журнал" }));
     assert.eq([log.result, log.steps[0].state, log.steps[0].deviceId], ["watch", "would", null], "только журнал");
     await env.ok("POST", "/rules/test", { ruleId: r.id, rule: body(r), events: [], at: null, branches: {}, log: false });
-    assert.eq((await works(env)).length, n + 1, "работа одна");
-    // Код события у ручного запуска пуст, а поле обязательное
+    assert.eq((await roots(env)).length, n + 2, "работ две");
+    const late = await addRule(env, [{ control: "runWork", kind: judge.uid }, step], { name: "Поле стало обязательным" });
     await env.ok("PATCH", U(judge.uid), { properties: { paramsSchema: { type: "object", required: ["why"], properties: { why: { type: "string" } } } } }, etag(judge));
-    const bad = await run(await add([{ control: "runWork", kind: judge.uid, paramsFrom: { why: "событие" } }], { name: "Без события" }));
-    assert.eq([bad.result, bad.steps[0].state, bad.steps[0].reason], ["fail", "fail", { code: "work.params", params: { field: "why" } }], "работы нет");
-  }, { needs: [...NEW, "createRule", "runRule", "testRule", "patchUnit"] });
+    const bad = await env.call("POST", `/rules/${late.id}/run`, { idempotencyKey: key() });
+    assert.status(bad, 409, "NOT_RUNNABLE", "без обязательного поля правило не запустить");
+    assert.eq((await roots(env)).length, n + 2, "и работ не прибавилось");
+  }, { needs: [...WORK.needs, "createRule", "runRule", "testRule", "patchUnit"] });
 
-  test("Правило с вопросом и работой (0.86.0): после ответа работа не создаётся второй раз", async () => {
+  test("Задание в обычном правиле: после вопроса оператору работа не создаётся второй раз", async () => {
     const env = await makeEnv();
-    const write = stepOf("agt.write").uid, roleId = FX.access.roles[0].id;
-    const r = await env.ok("POST", "/rules", workRule([{ control: "runWork", kind: write }, { control: "ask", text: "Ещё?", roleId, sec: 60, default: "no", yes: [{ control: "runWork", kind: write }], no: [] }], { start: "manual" }));
-    const n = (await works(env)).length, f = await env.ok("POST", `/rules/${r.id}/run`, { idempotencyKey: key() });
+    const step = { control: "runWork", kind: stepOf("agt.write").uid }, roleId = FX.access.roles[0].id;
+    const r = await addRule(env, [step, { control: "ask", text: "Ещё?", roleId, sec: 60, default: "no", yes: [step], no: [] }]);
+    const n = (await roots(env)).length, f = await runNow(env, r);
     const prompt = (await env.list("/rule-prompts")).find((p) => p.fireId === f.id);
     await env.ok("POST", `/rule-prompts/${prompt.id}/answer`, { answer: "yes" });
     const end = (await firesOf(env, r.id))[0];
-    assert.eq([end.result, (await works(env)).length], ["ok", n + 2], "две работы");
+    assert.eq([end.result, (await roots(env)).length], ["ok", n + 2], "две работы");
     assert.eq(end.steps[0].deviceId, f.steps[0].deviceId, "первая — та же");
-  }, { needs: [...NEW, "createRule", "runRule", "listRulePrompts", "answerRulePrompt"] });
+  }, { needs: [...WORK.needs, "createRule", "runRule", "listRulePrompts", "answerRulePrompt"] });
 
-  test("Сценарий зовёт правило с runWork (0.86.0): «Запустить правило» создаёт работу сразу и один раз", async () => {
+  test("Задание в обычном правиле: веток нет, задача не годится, шаг удалить нельзя; 0.86.0 и 0.87.0 сняты", async () => {
     const env = await makeEnv();
-    const write = stepOf("agt.write").uid, free = unitOf("work-task-research");
-    const plain = await env.ok("POST", "/rules", workRule([{ control: "runWork", kind: write }], { start: "manual", name: "Обычное" }));
-    const sc = await env.ok("POST", "/rules", workRule([{ source: "rule", action: "runrule", ruleId: plain.id }, { control: "runWork", kind: write }]));
-    await env.ok("PATCH", U(free.uid), { properties: { scenarioId: sc.id } }, etag(free));
-    const n = (await works(env)).length, uid = made(await newWork(env, {}, free));
-    assert.eq((await works(env)).length, n + 2, "своя работа и работа правила");
-    const wait = (await firesOf(env, sc.id, uid))[0].steps.find((s) => s.state === "waiting");
-    await done(env, wait.deviceId, "ok");
-    assert.eq([(await works(env)).length, obs(await env.ok("GET", U(uid))).outcome], [n + 2, "ok"], "после ожидания — не второй раз");
-  }, { needs: [...NEW, "createRule", "patchUnit"] });
-
-  test("runWork в обычном правиле и paramsFrom (0.86.0): отказы называют поле", async () => {
-    const env = await makeEnv();
-    const go = (o) => Object.assign({ control: "runWork", kind: stepOf("agt.fix").uid, params: { subject: "А" } }, o), plain = { start: "manual" };
-    const why = async (steps, over) => { const r = await env.call("POST", "/rules", workRule(steps, over)); assert.status(r, 422, "RULE_INVALID"); const i = r.body.params.issue; return [i.code, i.params.field, i.params.reason]; };
+    const write = stepOf("agt.write"), step = { control: "runWork", kind: write.uid }, plain = { start: "manual" };
     assert.ok(starts().includes("manual"), "система объявила ручной запуск");
-    assert.eq(await issueOf(env, [go({ on: { ok: [] } })], plain), "control.noWait", "веток нет");
-    assert.eq(await issueOf(env, [go({ params: {}, paramsFrom: { subject: "нет такой" } })], plain), "control.unknownVar", "переменной нет");
-    assert.eq(await why([go({ paramsFrom: { strict: "событие" } })], plain), ["control.paramsFrom", "strict", "type"], "переменная — текст");
-    assert.eq(await why([go({ paramsFrom: { other: "subject" } })]), ["control.paramsFrom", "other", "noField"], "поля нет у шага");
-    assert.eq(await why([go({ params: { subject: "А" }, paramsFrom: { subject: "subject" } })]), ["control.paramsFrom", "subject", "both"], "и значение, и источник");
-    const r = await env.ok("GET", `/rules/${innerId()}`);
-    const put = async (from) => { const x = await env.call("PUT", `/rules/${r.id}`, body(r, { steps: [go({ params: {}, paramsFrom: from })] }), etag(r)); assert.status(x, 422, "RULE_INVALID"); return x.body.params.issue.params.reason; };
-    assert.eq(await put({ subject: "нет" }), "noSource", "поля запуска нет");
-    assert.eq(await put({ subject: "strict" }), "type", "типы разные");
-    const t = await env.ok("GET", U(fix().uid));
-    const cut = await env.call("PATCH", U(t.uid), { properties: { paramsSchema: { type: "object", properties: { subject: { type: "integer" } } } } }, etag(t));
-    assert.status(cut, 422, "RULE_INVALID");
-    assert.eq([cut.body.field, cut.body.params.issue.code], ["/properties/paramsSchema", "control.paramsFrom"], "правка полей запуска");
-    const free = unitOf("work-task-research"), loose = await env.ok("POST", "/rules", workRule([go({ params: {}, paramsFrom: { subject: "subject" } })]));
-    const bind = await env.call("PATCH", U(free.uid), { properties: { scenarioId: loose.id } }, etag(free));
-    assert.status(bind, 422, "RULE_INVALID");
-    assert.eq([bind.body.field, bind.body.params.issue.params.reason], ["/properties/scenarioId", "noSource"], "привязка");
-  }, { needs: [...NEW, "createRule", "putRule", "patchUnit"] });
-
-  test("paramsFrom в сценарии (0.86.0): значение — из параметров запуска, тип сохранён, пустое поле не передаётся", async () => {
-    const env = await makeEnv();
-    const first = async (params) => {
-      const uid = made(await newWork(env, params, fix())), f = (await firesOf(env, innerId(), uid))[0];
-      return (await env.ok("GET", U(f.steps[0].deviceId))).properties.params;
-    };
-    assert.eq(await first({ subject: "Отчёт", strict: true }), { subject: "Отчёт", strict: true }, "оба поля");
-    assert.eq(await first({ subject: "Отчёт" }), { subject: "Отчёт" }, "без пустого");
-  }, { needs: NEW });
-
-  test("Вложенный сценарий (0.86.0): свой запуск, итог — шагу, срок, отмена и бюджет снимают всё до низа", async () => {
-    const env = await makeEnv();
-    const outer = outerId();
-    const begin = async () => {
-      const uid = made(await newWork(env, { subject: "Сбой" }, recover()));
-      await done(env, (await firesOf(env, outer, uid))[0].steps[0].deviceId, "ok");
-      const inner = (await firesOf(env, outer, uid))[0].steps.find((s) => s.state === "waiting").deviceId;
-      const leaf = (await firesOf(env, innerId(), inner))[0].steps[0].deviceId;
-      return { uid, inner, leaf };
-    };
-    const state = async (uid) => { const o = obs(await env.ok("GET", U(uid))); return [o.state, o.outcome, o.reason && o.reason.code]; };
-    const a = await begin(), w = await env.ok("GET", U(a.inner));
-    assert.eq([w.parentId, w.properties.kind, w.properties.params, obs(w).state], [a.uid, fix().uid, { subject: "Сбой" }, "running"], "работа вложенного сценария");
-    await done(env, a.leaf, "ok");
-    assert.eq([await state(a.inner), await state(a.uid)], [["done", "ok", null], ["done", "ok", null]], "итог вложенного — итог шага");
-    const b = await begin();
-    await done(env, b.leaf, "failed");
-    assert.eq([await state(b.inner), await state(b.uid)], [["done", "failed", "work.scenario"], ["done", "failed", "work.scenario"]], "ошибка вложенного");
-    const c = await begin();
-    await env.ok("POST", `${U(c.uid)}/actions/cancel`, {});
-    assert.eq((await Promise.all([c.uid, c.inner, c.leaf].map(state))).map((x) => x[0]), ["cancelled", "cancelled", "cancelled"], "отмена корневой");
-    assert.eq([(await firesOf(env, outer, c.uid))[0].result, (await firesOf(env, innerId(), c.inner))[0].result], ["cancelled", "cancelled"], "оба запуска");
-    const d = await begin();
-    assert.status(await env.call("POST", "/test/events", { type: "work.budget", deviceId: d.uid, budget: "tokens" }), 200);
-    assert.eq([await state(d.uid), (await state(d.leaf))[0]], [["done", "failed", "budget_tokens_exceeded"], "cancelled"], "бюджет");
-    assert.eq((await firesOf(env, outer, d.uid))[0].result, "fail", "запуск с ошибкой");
-    assert.status(await env.call("POST", "/test/events", { type: "work.outcome", deviceId: a.inner, outcome: "ok" }), 422, "NOT_SUPPORTED", "исход задачи даёт сценарий");
-  }, { needs: [...NEW, "runUnitAction"] });
-
-  test("Досрочный конец и вложенность сценариев (0.86.0): abort — успех, по кругу и глубже предела нельзя, занятую задачу не удалить", async () => {
-    const env = await makeEnv();
-    const max = (await env.ok("GET", "/reference")).limits.workNesting, uid = made(await newWork(env, { subject: "Сбой" }, recover()));
-    const outer = outerId(), call = (t, params) => [{ control: "runWork", kind: t, params: params || {} }];
-    await done(env, (await firesOf(env, outer, uid))[0].steps[0].deviceId, "rejected");
-    assert.eq([(await firesOf(env, outer, uid))[0].result, obs(await env.ok("GET", U(uid))).outcome], ["ok", "ok"], "abort кончает сценарий успешно");
-    const r = await env.ok("GET", `/rules/${innerId()}`);
-    const put = await env.call("PUT", `/rules/${r.id}`, body(r, { steps: call(recover().uid, { subject: "А" }) }), etag(r));
-    assert.status(put, 422, "RULE_INVALID");
-    assert.eq(put.body.params.issue.code, "scenario.cycle", "по кругу");
-    // Цепочка: каждая новая задача запускает прежнюю; recover → fix — уже один уровень
-    let last = recover().uid, bad = null;
-    for (let n = 2; n <= max + 1 && !bad; n++) {
-      const x = await env.call("POST", "/rules", workRule(call(last, n === 2 ? { subject: "А" } : {}), { name: `Уровень ${n}` }));
-      if (x.status !== 201) { bad = x.body.params.issue; assert.eq(n, max + 1, "отказ — за пределом"); break; }
-      const t = await env.call("POST", "/units", { items: [{ kind: "work.task", domainId: taskOf().domainId, name: `Задача ${n}`, properties: { code: `t${n}`, scenarioId: x.body.id } }], idempotencyKey: key() });
-      last = made(t);
-    }
-    assert.eq(bad, { code: "scenario.tooDeep", params: { max } }, "глубже предела");
-    const t = await env.ok("GET", U(fix().uid)), del = await env.call("DELETE", U(t.uid), undefined, etag(t));
+    assert.eq(await issueOf(env, [Object.assign({ on: { ok: [] } }, step)], plain), "control.noWait", "веток нет");
+    assert.eq(await issueOf(env, [{ control: "runWork", kind: taskOf().uid }], plain), "control.noWork", "сценарий из правила не запустить");
+    assert.eq(await issueOf(env, [{ control: "runWork", kind: taskOf().uid }]), "control.noWork", "и из сценария");
+    assert.status(await env.call("POST", "/rules", workRule([Object.assign({ paramsFrom: {} }, step)], plain)), 422, undefined, "paramsFrom снят");
+    assert.status(await env.call("POST", "/rules", Object.assign(workRule([step], plain), { idempotencyKey: key() })), 422, undefined, "ключ повтора снят");
+    const r = await addRule(env, [step]), s = await env.ok("GET", U(write.uid));
+    const del = await env.call("DELETE", U(s.uid), undefined, etag(s));
     assert.status(del, 409, "IN_USE");
-    assert.eq(del.body.params.usedBy.map((x) => x.id), [outer], "кто запускает задачу");
-  }, { needs: [...NEW, "createRule", "putRule", "deleteUnit", "getReference"] });
-
-  test("Работа на основе законченной (0.86.0): basedOnWorkId — только законченная корневая", async () => {
-    const env = await makeEnv();
-    const based = async (uid) => env.call("POST", "/units", { items: [{ kind: "work.run", domainId: taskOf().domainId, name: "Ещё раз", properties: { kind: taskOf().uid, params: { subject: "А" }, basedOnWorkId: uid } }], idempotencyKey: key() });
-    assert.eq((await env.ok("GET", U(made(await based("work-run-1"))))).properties.basedOnWorkId, "work-run-1", "ссылка хранится");
-    const w = await startWork(env);
-    for (const [uid, reason] of [[w.uid, "notOver"], ["work-run-1-write", "notRoot"], [taskOf().uid, "noWork"]]) {
-      const x = JSON.stringify((await based(uid)).body);
-      assert.ok(x.includes("/properties/basedOnWorkId") && x.includes(reason), `${reason}: ${x}`);
-    }
-  }, { needs: NEW });
-
-  test("x-ref.where (0.86.0): ссылка только на подходящий объект, занятый не перестаёт подходить", async () => {
-    const env = await makeEnv();
-    const s = await env.ok("GET", U(stepOf("agt.fix").uid)), set = (u, properties) => env.call("PATCH", U(u.uid), { properties }, etag(u));
-    for (const uid of ["ai-local", "ai-cloud-low", "ai-cloud"]) {
-      const bad = await set(s, { visionModel: uid });
-      assert.status(bad, 422, "VALIDATION_FAILED", `не подходит ${uid}`);
-      assert.eq([bad.body.field, bad.body.params.keyword], ["/properties/visionModel", "x-ref"], "поле названо");
-    }
-    const m = await env.ok("GET", U(s.properties.visionModel)), held = await set(m, { vision: false });
-    assert.status(held, 409, "IN_USE");
-    assert.eq(held.body.params.usedBy.map((x) => x.id), [s.uid], "кто держит");
-    const local = await env.ok("GET", U("ai-local"));
-    assert.status(await set(local, { vision: true }), 200);
-    const next = await set(s, { visionModel: "ai-local" });
-    assert.status(next, 200, undefined, "теперь подходит");
-    assert.status(await set(m, { vision: false }), 200, undefined, "свободный меняется");
-    const fresh = await env.call("POST", "/units", { items: [{ kind: "work.step", domainId: s.domainId, name: "Шаг", properties: { code: "x", visionModel: "ai-cloud-low" } }], idempotencyKey: key() });
-    assert.ok(JSON.stringify(fresh.body).includes("/properties/visionModel"), "и при создании");
-  }, { needs: ["kind:ai.local", "kind:work.step", "patchUnit", "createUnits"] });
+    assert.ok(del.body.params.usedBy.some((x) => x.id === r.id), "шаг держит и обычное правило");
+  }, { needs: [...WORK.needs, "createRule", "deleteUnit"] });
 
   test("Команда вида с файлом (0.85.0): format file — загруженный файл, битый архив и чужое содержимое версии — причина в params", async () => {
     const env = await makeEnv();

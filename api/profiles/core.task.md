@@ -1,7 +1,7 @@
 <!-- Собрано tools/build_api.py из api/profiles/core.task.json — руками не править -->
 # `core.task/1` — Задача
 
-Версия 1.1 · ведёт: владелец контракта · смотрят правку: w2c, ngp
+Версия 1.2 · ведёт: владелец контракта · смотрят правку: w2c, ngp
 
 Использует: —
 
@@ -13,8 +13,8 @@
 |---|---|---|---|
 | `code` | string | Код вида задачи (agt.codegen), после создания не меняется (x-immutable). Имя для людей — Unit.name | 1.0 |
 | `description` | string | Зачем задача | 1.0 |
-| `scenarioId` | string \| null | id правила со start: work — сценарий задачи. Не x-ref: правило — не объект склада. Правила нет, запуск другой или сценарий уже у другой задачи — 422 VALIDATION_FAILED, params.reason: noRule, notWork, taken. null — сценария нет, работы задачи ждут. С 1.1: шагам сценария не хватает поля запуска (paramsFrom) или сценарии вложены по кругу либо глубже предела — 422 RULE_INVALID, params.issue | 1.0 |
-| `paramsSchema` | object | Поля корневой работы (core.work/1 params): плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет. С 1.1 эти поля берут шаги сценария (RuleRunWork.paramsFrom): правка, которая убирает занятое поле или меняет его тип, — 422 RULE_INVALID, params.issue | 1.0 |
+| `scenarioId` | string \| null | id правила со start: work — сценарий задачи. Не x-ref: правило — не объект склада. Правила нет, запуск другой или сценарий уже у другой задачи — 422 VALIDATION_FAILED, params.reason: noRule, notWork, taken. null — сценария нет, работы задачи ждут | 1.0 |
+| `paramsSchema` | object | Поля корневой работы (core.work/1 params): плоская JSON Schema объекта — properties с type string, integer, number, boolean или массив строк, enum, minimum, maximum, default, title, description; required. Нет поля — параметров нет | 1.0 |
 
 ## Состояние (`status.observed`)
 
@@ -24,5 +24,5 @@
 
 | Версия | Что |
 |---|---|
-| 1.1 | Контракт 0.86.0 (запрос w2c 131854Z): задачу запускает шаг runWork обычного правила или другого сценария; удалить её тогда нельзя — 409 IN_USE. Поля не добавлены |
+| 1.2 | Версия 1.1 (контракт 0.86.0) снята по просьбе владельца контракта: смысл полей — как в 1.0, сценарий внутри сценария и paramsFrom не действуют |
 | 1.0 | Профиль механизма, контракт 0.85.0 (запросы w2c 131854Z и 201400Z). Вид задачи — шаблон: что за работа и какой сценарий её ведёт. Остальные поля вида (пределы, бюджет) — его свойства вне профиля |

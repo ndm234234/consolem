@@ -567,19 +567,10 @@
       const u = id ? store().get(id) : null;
       return u && implementers(["core.step/1"]).includes(u.kind) ? u : null;
     };
-    // Задача (профиль core.task/1) по uid или null: её запускает обычное правило, а сценарий — если система объявила
-    // вложенность сценариев reference.limits.workNesting (с 0.86.0)
-    const taskUnit = (id) => {
-      const u = id ? store().get(id) : null;
-      return u && implementers(["core.task/1"]).includes(u.kind) ? u : null;
-    };
-    const workNesting = () => ((world.reference() || {}).limits || {}).workNesting || 0;
-    // Что запустит шаг runWork правила r: шаг задачи или задача (в сценарии — только при workNesting)
-    const workUnit = (id, r) => stepUnit(id) || (r.start !== "work" || workNesting() ? taskUnit(id) : null);
+    // Исходы, которые объявил шаг; не объявил — все четыре
+    const outcomesOf = (u) => { const l = ((u && u.properties) || {}).outcomes; return Array.isArray(l) && l.length ? l : WORK_OUTCOMES; };
     // Способы запуска правила, в которых система исполняет runWork (reference.ruleControls[].starts); не объявлены — только work
     const workStarts = () => (((world.reference() || {}).ruleControls || []).find((k) => k.control === "runWork") || {}).starts || ["work"];
-    // Исходы, которые объявил шаг; не объявил — все четыре. У задачи — ok или failed: по итогу её сценария
-    const outcomesOf = (u) => { if (u && taskUnit(u.uid)) return ["ok", "failed"]; const l = ((u && u.properties) || {}).outcomes; return Array.isArray(l) && l.length ? l : WORK_OUTCOMES; };
     const depthMax = () => ((world.reference() || {}).limits || {}).ruleDepth || RULE_DEPTH;
     // Переменные шаблона — каталог системы reference.templateVars (с 0.45.0, пункт DX1); нет каталога — имена не проверяются (с 0.68.0).
     // У даты формат в имени: {dateTime@%Y-%m-%d@} — имя до «@»
@@ -611,7 +602,7 @@
     const srcOk = (r, kinds) => r.triggers.some((t) => trigKinds(t).some((x) => kinds.includes(x)));
     const roleOk = (id) => world.roles().some((x) => x.id === id);
     // Первая ошибка правила кодом (те же проверки, что подсказка в интерфейсе) или null
-    function issue(r, opt) {
+    function issue(r) {
       if (r.start === "event") {
         if (!r.triggers.length) return msg("rule.noTrigger");
         const any = r.whenLogic === "any";
@@ -644,7 +635,7 @@
         if ((path.length - 1) / 2 > depthMax()) return msg("rule.tooDeep", { max: depthMax() });
         if (a.control) {
           if (WORK_CONTROLS.includes(a.control)) {
-            const w = workIssue(a, r, loopsAbove(r, path), checksAbove(r, path));
+            const w = workIssue(a, r, loopsAbove(r, path));
             if (w) return w;
             continue;
           }
@@ -690,7 +681,7 @@
       }
       if (r.ratePerMinute < 1 || r.ratePerMinute > 600) return msg("rule.rate");
       const gone = [r.triggers, r.conditions, all.map((x) => x.it), all.map((x) => x.it.event).filter(Boolean)].flat().some((x) => x && x.target && broken(x.target));
-      return gone ? msg("rule.targetGone") : launchIssue(r, opt);
+      return gone ? msg("rule.targetGone") : null;
     }
     // Значение параметра по schema поля каталога (подмножество): type, enum, format uuid, x-ref — объект есть и его вид подходит
     function paramOk(sc, v) {
@@ -709,89 +700,37 @@
         // Селектор x-ref — «код вида в kinds или профиль из implements», как в server.js
         const ks = x.kinds || [], im = x.implements || [];
         if ((ks.length || im.length) && !ks.includes(u.kind) && !implementers(im).includes(u.kind)) return false;
-        // Отбор по свойству (с 0.86.0): нет свойства — false
-        if (x.where && ((u.properties || {})[x.where.property] ?? false) !== x.where.equals) return false;
       }
       return true;
     }
-    // Шаги сценария задачи (с 0.85.0): только у start: work, а runWork — ещё в правилах, чей запуск назван в starts (с 0.86.0):
-    // такое правило конца работы не ждёт, веток у шага нет. Цикл в цикле не бывает: RuleFire называет один раунд
-    function workIssue(c, r, loops, chk) {
+    // runWork обычного правила — если система назвала его запуск в starts: работы такое правило не ждёт, веток у шага нет.
+    // Шаги сценария задачи (с 0.85.0): остальные — только у start: work. Цикл в цикле не бывает: RuleFire называет один раунд
+    function workIssue(c, r, loops) {
       const plain = r.start !== "work";
-      if (c.control === "runWork" ? !workStarts().includes(r.start) : plain) return msg("control.workOnly", { control: c.control });
+      if (plain && !(c.control === "runWork" && workStarts().includes(r.start))) return msg("control.workOnly", { control: c.control });
       if (c.control === "continue" || c.control === "break") return loops ? null : msg("control.outsideLoop", { control: c.control });
       if (c.control === "loop") {
         if (loops) return msg("loop.nested");
         if (!(c.maxRounds >= 1 && c.maxRounds <= LOOP_MAX)) return msg("loop.rounds", { max: LOOP_MAX });
         return (c.steps || []).length ? null : msg("loop.empty");
       }
-      const u = workUnit(c.kind, r);
+      const u = stepUnit(c.kind);
       if (!u) return msg("control.noWork", { control: c.control });
       if (plain && c.on) return msg("control.noWait", { control: c.control });
       const stray = Object.keys(c.on || {}).find((b) => !outcomesOf(u).includes(b));
       if (stray) return msg("control.on", { control: c.control, outcome: stray });
       if (c.timeoutSec != null && !(c.timeoutSec >= 1 && c.timeoutSec <= WORK_SEC_MAX)) return msg("control.sec", { control: c.control });
-      const schema = (u.properties || {}).paramsSchema, from = c.paramsFrom || {}, want = (schema || {}).properties || {};
-      const bad = workParamBad(schema, c.params, Object.keys(from));
-      if (bad) return msg("control.params", { control: c.control, field: bad });
-      for (const [field, source] of Object.entries(from)) {
-        const no = (reason) => msg("control.paramsFrom", { control: c.control, field, source, reason });
-        if (!want[field]) return no("noField");
-        if ((c.params || {})[field] != null) return no("both");
-        if (!plain) continue;
-        // Обычное правило: источник — переменная шаблона, а её значение — текст
-        const name = tplUnknown(`{${source}}`, chk)[0];
-        if (name) return msg("control.unknownVar", { name });
-        if (want[field].type !== "string") return no("type");
-      }
-      return null;
-    }
-    // Что у сценария зависит от задачи, к которой он привязан, и от других сценариев (с 0.86.0): поля запуска в paramsFrom и
-    // вложенность. opt: ruleId — правило, которое правят (в теле id нет); task — задача с новыми свойствами, которую привязывают
-    function launchIssue(r, opt) {
-      if (r.start !== "work") return null;
-      const o = opt || {}, rid = r.id || o.ruleId || null, calls = (x) => items(x).map((y) => y.it).filter((a) => a.control === "runWork");
-      const tasks = implementers(["core.task/1"]).flatMap((k) => store().byKind(k)).filter((t) => !o.task || t.uid !== o.task.uid).concat(o.task || []);
-      const scenarioOf = (uid) => ((tasks.find((t) => t.uid === uid) || {}).properties || {}).scenarioId || null;
-      const launch = rid && tasks.find((t) => (t.properties || {}).scenarioId === rid);
-      if (launch) {
-        const sch = launch.properties.paramsSchema || {}, have = sch.properties || {}, must = sch.required || [];
-        const fits = (a, b) => (a.type === b.type || (a.type === "integer" && b.type === "number")) && (a.type !== "array" || fits(a.items || {}, b.items || {}));
-        for (const c of calls(r)) {
-          const own = ((workUnit(c.kind, r) || {}).properties || {}).paramsSchema || {};
-          for (const [field, source] of Object.entries(c.paramsFrom || {})) {
-            const want = (own.properties || {})[field], reason = !have[source] ? "noSource" : want && !fits(have[source], want) ? "type" : (own.required || []).includes(field) && !must.includes(source) ? "optional" : null;
-            if (reason) return msg("control.paramsFrom", { control: c.control, field, source, reason });
-          }
-        }
-      }
-      // Вложенность: сколько задач подряд запускают друг друга ниже этого сценария (down) и выше него (up)
-      const max = workNesting();
-      if (!max) return null;
-      let cycle = null;
-      const down = (x, seen) => calls(x).filter((c) => taskUnit(c.kind)).reduce((n, c) => {
-        const sid = scenarioOf(c.kind);
-        if (sid && seen.includes(sid)) { cycle = c.kind; return n; }
-        const next = sid ? ruleById(sid) : null;
-        return Math.max(n, 1 + (next ? down(next, seen.concat(sid)) : 0));
-      }, 0);
-      const up = (id, seen) => {
-        const uids = tasks.filter((t) => (t.properties || {}).scenarioId === id).map((t) => t.uid);
-        return world.rules().filter((x) => x.start === "work" && !seen.includes(x.id) && calls(x).some((c) => uids.includes(c.kind)))
-          .reduce((n, x) => Math.max(n, 1 + up(x.id, seen.concat(x.id))), 0);
-      };
-      const below = down(r, [rid].filter(Boolean));
-      if (cycle) return msg("scenario.cycle", { taskId: cycle });
-      return below && below + (rid ? up(rid, [rid]) : 0) > max ? msg("scenario.tooDeep", { max }) : null;
+      const bad = workParamBad((u.properties || {}).paramsSchema, c.params);
+      return bad ? msg("control.params", { control: c.control, field: bad }) : null;
     }
     // Первый параметр не по paramsSchema задачи или шага (плоский объект: обязательные, тип, enum, пределы) или null.
-    // Схемы нет — параметров нет. from — поля, чьи значения сервер возьмёт при запуске (paramsFrom)
-    function workParamBad(schema, params, from) {
+    // Схемы нет — параметров нет
+    function workParamBad(schema, params) {
       const pr = (schema || {}).properties || {}, v = params || {}, empty = (x) => x == null || x === "";
       const list = (sc, x) => sc.type === "array" ? Array.isArray(x) && x.every((y) => paramOk(sc.items, y)) : paramOk(sc, x);
       const extra = Object.keys(v).find((k) => !pr[k]);
       if (extra) return extra;
-      return ((schema || {}).required || []).find((k) => empty(v[k]) && !(from || []).includes(k)) ||
+      return ((schema || {}).required || []).find((k) => empty(v[k])) ||
         Object.keys(pr).find((k) => !empty(v[k]) && (!list(pr[k], v[k]) || v[k] < pr[k].minimum || v[k] > pr[k].maximum)) || null;
     }
     function controlIssue(c, r, chk) {
@@ -1032,13 +971,13 @@
       if (c.control === "after") return { label: msg("ctl.after", { sec: c.sec }), note: msg("after.ended") };
       if (c.control === "abort") return { label: msg("ctl.abort"), abort: true, note: msg("abort.stop") };
       if (c.control === "continue" || c.control === "break") return { label: msg("ctl." + c.control), jump: c.control };
-      // Обычное правило (с 0.86.0): работа создана — шаг сделан, её конца правило не ждёт. Создаёт сервер (workMake), один раз на
-      // ключ шага: запуск после ожидания считается заново. Пробный запуск и «Только журнал» работ не создают
+      // Обычное правило: работа создана — шаг сделан, её конца правило не ждёт. Создаёт сервер (workMake), один раз на ключ
+      // шага: запуск после ожидания считается заново. Пробный запуск и «Только журнал» работ не создают
       if (c.control === "runWork" && o.rule.start !== "work") {
-        const u = workUnit(c.kind, o.rule), label = msg("ctl.runWork", { kind: c.kind, name: u ? u.name : null }), k = (o.pre || "") + o.key, works = o.works || {}, whys = o.why || {};
+        const u = stepUnit(c.kind), label = msg("ctl.runWork", { kind: c.kind, name: u ? u.name : null }), k = (o.pre || "") + o.key, works = o.works || {}, whys = o.why || {};
         if (o.watch) return { label };
         if (o.workMake && !works[k] && !whys[k]) {
-          const made = o.workMake(c, o);
+          const made = o.workMake(c);
           if (made.uid) works[k] = made.uid;
           else whys[k] = made.reason;
         }
@@ -1047,7 +986,7 @@
       // Дочерняя работа: исход — из br (пробный запуск — и по пути без раунда); идущий запуск без исхода стоит. works — uid
       // созданных работ, why — причина исхода failed (срок, отмена). «Только журнал» и пробный запуск работ не создают
       if (c.control === "runWork") {
-        const u = workUnit(c.kind, o.rule), label = msg("ctl.runWork", { kind: c.kind, name: u ? u.name : null }), can = outcomesOf(u);
+        const u = stepUnit(c.kind), label = msg("ctl.runWork", { kind: c.kind, name: u ? u.name : null }), can = outcomesOf(u);
         const given = o.br && (o.br[o.key] || o.br[o.path]);
         const id = (o.works && o.works[o.key]) || null;
         if (o.live && !o.watch && !given) return { label, deviceId: id, pause: true, note: msg("runWork.waiting", { timeoutSec: workSec(c) }) };
@@ -1193,7 +1132,7 @@
           mk(null, why);
           if (t && !why)
             stepsFor(t, { src: o.src, watch: o.watch || t.logOnly, date: o.date, at: o.at, now: o.now, i: o.i, test: o.test, via: "chain", chain: lvl, noHuman: o.live,
-                events: o.events, workMake: o.workMake, works: o.works, why: o.why, pre: `${o.pre || ""}${key}>` })
+                workMake: o.workMake, works: o.works, why: o.why, pre: `${o.pre || ""}${key}>` })
               .steps.forEach((x) => row(Object.assign({}, x, { control: true, path: "", depth: x.depth + depth + 1 })));
           return;
         }
@@ -1239,9 +1178,10 @@
       const skip = checks.some((c) => !c.ok);
       const endAt = addSec(d, 25 + ((i * 13) % 40));
       const halt = {}, live = !!o.live && !skip;
-      const ran = o.queued ? { steps: [], failed: false } : stepsFor(r, { src, watch, only: o.only, flaky: o.flaky, at: d, date: d, now: o.now, i, br: o.br, test: o.by === "test", via, endAt, live, halt, who: o.who, works: o.works, why: o.why, events: ev, workMake: live && !watch ? o.workMake : null });
+      const ran = o.queued ? { steps: [], failed: false } : stepsFor(r, { src, watch, only: o.only, flaky: o.flaky, at: d, date: d, now: o.now, i, br: o.br, test: o.by === "test", via, endAt, live, halt, who: o.who, works: o.works, why: o.why, workMake: live && !watch ? o.workMake : null });
       let steps = ran.steps;
-      if (skip) steps = steps.map((s) => Object.assign({}, s, { state: "skip", reason: msg("skipped") }));
+      // Пропущенный запуск работ не создаёт: слов «запущено» у шага нет
+      if (skip) steps = steps.map((s) => Object.assign({}, s, { state: "skip", reason: msg("skipped") }, (s.note || {}).code === "runWork.started" ? { note: null } : {}));
       const result = skip ? "skip" : halt.at || o.queued ? "waiting" : ran.failed && !watch ? "fail" : outcome(steps, watch);
       const out = { ruleId: r.id, at: instant(d), by: o.by || via, logOnly: watch, sourceDeviceIds: src, events: ev, checks, steps, result };
       if (o.workId) out.workId = o.workId;
@@ -1255,12 +1195,9 @@
       return watch ? (good || !n ? "watch" : "fail") : good === n ? "ok" : good ? "part" : "fail";
     }
     // Значения подстановок запуска — в тексте вопроса оператору
-    function tplValues(r, f) {
-      const n = (f.sourceDeviceIds[0] && devById(f.sourceDeviceIds[0])) || null, ev = f.events[f.events.length - 1];
-      return { камера: n ? n.name : "", устройство: n ? n.id : "", событие: ev ? ev.event : "", время: stamp(wall(Date.parse(f.at))), правило: r.name };
-    }
     function fillText(text, r, f) {
-      const v = tplValues(r, f);
+      const n = (f.sourceDeviceIds[0] && devById(f.sourceDeviceIds[0])) || null, ev = f.events[f.events.length - 1];
+      const v = { камера: n ? n.name : "", устройство: n ? n.id : "", событие: ev ? ev.event : "", время: stamp(wall(Date.parse(f.at))), правило: r.name };
       return String(text || "").replace(/\{([^{}]+)\}/g, (m, k) => (k in v ? v[k] : m));
     }
     // Уточнение события match (RuleTrigger.match): значение — равенство по типу или диапазон {min, max} (с 0.45.0, пункт D4):
@@ -1327,7 +1264,7 @@
       return unchecked.length ? { state: "unchecked", reason: [...new Set(unchecked)].join("; ") } : { state: "watching", reason: "" };
     }
 
-    return { fire, retry, retryable, outcome, fillText, hears, isRange, isContains, tplValues, stepUnit, taskUnit, launchIssue, workSec, workParamBad, containsWords, same, issue, undeclared, status, forbidden, domainsOf, crossDomain, eventChecks, rightOf, roleAllows: (id, uid, right) => { const n = devById(uid); return !!n && roleAllows(id, n, right); }, schActive: (id, ms) => schActive(id, wall(ms)), modeNow, modeNext, modeById, modeOffs, stamp: (ms) => stamp(wall(ms)), clock: (ms) => clock(wall(ms)), wall, fromWall };
+    return { fire, retry, retryable, outcome, fillText, hears, isRange, isContains, stepUnit, workSec, workParamBad, containsWords, same, issue, undeclared, status, forbidden, domainsOf, crossDomain, eventChecks, rightOf, roleAllows: (id, uid, right) => { const n = devById(uid); return !!n && roleAllows(id, n, right); }, schActive: (id, ms) => schActive(id, wall(ms)), modeNow, modeNext, modeById, modeOffs, stamp: (ms) => stamp(wall(ms)), clock: (ms) => clock(wall(ms)), wall, fromWall };
   }
 
   // world поверх данных в виде набора (api/fixtures/demo.json): db() отдаёт их текущее состояние. Склад объектов

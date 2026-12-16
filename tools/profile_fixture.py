@@ -121,8 +121,6 @@ FEATURES += ["autoRules"]
 FEATURES += ["ruleSteps"]
 # Флаги checkLicense и waitLink шага move по признакам (контракт 0.70.0, запрос владельца 162320Z): встроенный сервер умеет оба
 FEATURES += ["moveCheckLicense", "moveWaitLink"]
-# Ключ повтора POST /rules (контракт 0.87.0)
-FEATURES += ["ruleCreateKey"]
 # «Автоматизация» по части каталога, как у w2c: этих действий система не исполняет, запись — только на минуты
 # Команды видов (UnitKind.actions, ruleOnly), которых в профиле нет; действия системы (reference.ruleActions) — ACTIONS_OFF: к ним
 # добавлены ntf.push и client.*, которых у профиля нет, но команды видов с теми же кодами (program сервера) остаются

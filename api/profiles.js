@@ -3755,29 +3755,15 @@
     const other = ctx.tasksOf(id).find((t) => t.uid !== uid);
     return other ? bad("taken", `Сценарий уже у задачи «${other.name}»`, { uid: other.uid }) : null;
   }
-  // С 0.86.0: поля запуска, которые берут шаги сценария (paramsFrom), и вложенность сценариев — при привязке и при правке paramsSchema
-  function launchProblem(uid, p, field, ctx) {
-    const r = p.scenarioId ? ctx.byId("rules", p.scenarioId) : null, issue = r && ctx.launchIssue(r, { uid, properties: p });
-    return issue ? ctx.problem(422, "RULE_INVALID", "Сценарий не подходит к задаче", { field, params: { issue } }) : null;
-  }
   const task = {
-    beforeCreate: (u, parent, ctx) => scenarioProblem(props(u).scenarioId, null, ctx) || launchProblem(null, props(u), "scenarioId", ctx),
-    beforeSet(u, patch, whole, ctx) {
-      const set = patch.properties || {};
-      if ("scenarioId" in set) return scenarioProblem(set.scenarioId, u.uid, ctx) || launchProblem(u.uid, whole, "scenarioId", ctx);
-      return "paramsSchema" in set ? launchProblem(u.uid, whole, "paramsSchema", ctx) : null;
-    },
-    // С 0.86.0: задачу запускает правило или другой сценарий — удалить нельзя, даже если правило выключено
-    beforeDelete(u, params, ctx) {
-      const held = ctx.rulesWithStep(u.uid).map(ctx.usedByRule);
-      return held.length ? ctx.problem(409, "IN_USE", "Задачу запускает правило", { params: { usedBy: held } }) : null;
-    },
+    beforeCreate: (u, parent, ctx) => scenarioProblem(props(u).scenarioId, null, ctx),
+    beforeSet: (u, patch, whole, ctx) => (patch.properties && "scenarioId" in patch.properties ? scenarioProblem(patch.properties.scenarioId, u.uid, ctx) : null),
   };
   const step = {
-    // Шаг стоит в сценарии — удалить нельзя, даже если сценарий выключен
+    // Шаг стоит в сценарии или в правиле — удалить нельзя, даже если они выключены
     beforeDelete(u, params, ctx) {
       const held = ctx.rulesWithStep(u.uid).map(ctx.usedByRule);
-      return held.length ? ctx.problem(409, "IN_USE", "Шаг стоит в сценарии", { params: { usedBy: held } }) : null;
+      return held.length ? ctx.problem(409, "IN_USE", "Шаг стоит в правиле или в сценарии", { params: { usedBy: held } }) : null;
     },
     // Задачи, чьи сценарии зовут шаг
     view(out, ctx) {
@@ -3790,12 +3776,6 @@
     beforeCreate(u, parent, ctx) {
       const t = ctx.units.get(props(u).kind), want = u.parentId || (parent && parent.fresh) ? "core.step/1" : "core.task/1";
       if (!t || !ctx.kinds.profileOf(t.kind, want)) return ctx.problem(422, "VALIDATION_FAILED", want === "core.task/1" ? "Корневую работу создают по задаче" : "Дочернюю работу создают по шагу", { field: "kind", params: { keyword: "x-ref", profile: want } });
-      // С 0.86.0: «на основе» — только законченная корневая работа
-      const base = props(u).basedOnWorkId, b = base ? ctx.units.get(base) : null;
-      if (base) {
-        const why = !b || !ctx.kinds.profileOf(b.kind, "core.work/1") ? "noWork" : b.parentId ? "notRoot" : !["done", "cancelled"].includes(((b.status || {}).observed || {}).state) ? "notOver" : null;
-        if (why) return ctx.problem(422, "VALIDATION_FAILED", "Работу начинают на основе законченной корневой работы", { field: "basedOnWorkId", params: { reason: why } });
-      }
       const bad = ctx.workParamBad(props(t).paramsSchema, props(u).params);
       return bad ? ctx.problem(422, "VALIDATION_FAILED", `Поле ${bad} не подходит под paramsSchema`, { field: "params", params: { param: bad } }) : null;
     },
