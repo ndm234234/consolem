@@ -12,7 +12,10 @@
   python3 tools/check_changed.py --run           то же и сразу выполнить (по порядку; итог — сколько не прошло)
   python3 tools/check_changed.py --base HEAD     правка против другого коммита
   python3 tools/check_changed.py ФАЙЛ…           для названных файлов, а не по git
+  python3 tools/check_changed.py webui/protos/NN прототип NN целиком, и когда он уже в origin/main
 Путь, которого нет в таблице, — все проверки уровня.
+Прототип webui/protos/NN/ проверяется сам, а не общая консоль: proto-check.mjs кладёт его поверх копии webui/ в
+webui/dist/proto/NN, там же — сборка и сценарии. Общая сборка webui/dist/e2e остаётся прежней.
 """
 import os
 import re
@@ -43,6 +46,24 @@ def changed(base):
     return sorted(f for f in files if not f.startswith(".claude/worktrees/"))
 
 
+def proto_checks(nn, level):
+    """Проверки прототипа webui/protos/NN/ — в его копии репозитория (webui/tools/proto-check.mjs)."""
+    folder = os.path.join(ROOT, "webui", "protos", nn)
+    if not os.path.isdir(folder):
+        return []  # удалён: проверять нечего
+    own = sorted(os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/")
+                 for d, _, names in os.walk(os.path.join(folder, "e2e")) for f in names if f.endswith(".spec.ts"))
+    # У1 — свои сценарии прототипа; нет своих или У2 — весь new-chromium: CI сценариев на прототипе не гоняет
+    specs = " ".join(["", *own]) if level == 1 else ""
+    return [
+        (f"cd webui && node tools/proto-check.mjs {nn}", "вид кода, TypeScript, ESLint и юнит-тесты прототипа"),
+        (f"cd webui/dist/proto/{nn}/webui && CONSOLEM_PROTO={nn} pnpm exec vite build --mode e2e --outDir dist/e2e"
+         # Обычную сборку берёт builds.spec.ts; прототип в копии уже на месте src
+         f" && pnpm build && pnpm exec playwright test --project=new-chromium{specs}",
+         "сценарии на сборке прототипа; общая dist/e2e не меняется"),
+    ]
+
+
 def checks(path, level):
     """Проверки для одного пути: список (команда, зачем). Пустой — проверять нечего."""
     p = path
@@ -54,6 +75,10 @@ def checks(path, level):
         return out
     if p.startswith(".github/workflows/"):
         return out  # CI проверит сам себя
+    # ── Прототип ──
+    proto = re.match(r"^webui/protos/(\d+)(/|$)", p)
+    if proto:
+        return proto_checks(proto[1], level)
     # ── React ──
     if p.startswith("webui/"):
         w = p[6:]
@@ -132,7 +157,7 @@ def checks(path, level):
 
 
 ORDER = [CHECK_API, LAYERS, GEN, RTL, API_TESTS, "cd webui && pnpm types", "cd webui && pnpm lang", CHECK,
-         E2E1, E2E2]
+         E2E1, E2E2, "cd webui && node tools/proto-check.mjs", "cd webui/dist/proto"]
 
 
 def plan(files, level):
@@ -148,7 +173,7 @@ def plan(files, level):
             got[CHECK] += got.pop(cmd)
     if E2E2 in got and E2E1 in got:
         got[E2E2] += got.pop(E2E1)
-    rank = lambda c: next((i for i, o in enumerate(ORDER) if c == o or c.startswith(o + " ")), len(ORDER))  # noqa: E731
+    rank = lambda c: next((i for i, o in enumerate(ORDER) if c == o or c.startswith((o + " ", o + "/"))), len(ORDER))  # noqa: E731
     return sorted(got.items(), key=lambda kv: (rank(kv[0]), kv[0]))
 
 
@@ -166,7 +191,13 @@ def main():
     if "--run" in args:
         run = True
         args.remove("--run")
-    files = args or changed(base)
+    files = [os.path.normpath(a).replace(os.sep, "/") for a in args] or changed(base)
+    # Опечатка в номере не должна дать «проверять нечего»; удалённый прототип приходит только из git
+    for f in files if args else []:
+        proto = re.match(r"^webui/protos/(\d+)(/|$)", f)
+        if proto and not os.path.isdir(os.path.join(ROOT, "webui", "protos", proto[1])):
+            print(f"Нет прототипа webui/protos/{proto[1]}", file=sys.stderr)
+            return 2
     steps = plan(files, level)
     print(f"У{level}: файлов {len(files)}, проверок {len(steps)}"
           + ("" if args else f" (против {base})"))

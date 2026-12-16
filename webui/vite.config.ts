@@ -80,7 +80,8 @@ export default defineConfig(({ mode }) => {
       sitePlace(mode),
     ],
     // Стили и значки — общие с нынешней консолью, они лежат выше webui/
-    server: { fs: { allow: [repo] } },
+    // dist/proto — копии tools/proto-check.mjs: их tsconfig.json перезагрузил бы открытую страницу
+    server: { fs: { allow: [repo] }, watch: { ignored: ["**/dist/**"] } },
     // Пределы браузеров — docs/react-plan.md, раздел 4, «Где работает»
     build: {
       target: ["chrome111", "edge111", "firefox114", "safari16.4"],

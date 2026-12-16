@@ -225,6 +225,10 @@ function select({ files: changed, from }, byFiles) {
       plan.why.push(`${f}: CI проверит сам себя`);
       continue;
     }
+    if (w && /^protos\//.test(w)) {
+      plan.why.push(`${f}: прототип, общей консоли не касается (tools/check_changed.py)`);
+      continue;
+    }
     if (w && /^(tsconfig[^/]*\.json|eslint\.config\.js|eslint\/|guards\/)/.test(w)) {
       plan.check = true;
       plan.why.push(`${f}: весь pnpm check`);
