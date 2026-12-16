@@ -14,6 +14,7 @@ import { equal, roleOf, type AccessRole } from "./model";
 import { Card, Page } from "./Page";
 import { activeHolders, holders, roleEnd } from "./people";
 import { isSupervised, supervision } from "./plan";
+import { RoleCard } from "./RoleCard";
 import { RoleDefaults } from "./RoleDefaults";
 import { RoleExceptions } from "./RoleExceptions";
 import { RoleFunctions } from "./RoleFunctions";
@@ -56,8 +57,8 @@ export function RolePage({ role }: { role: AccessRole }) {
   const boss = role.supervision.roleId ? roleOf(state, role.supervision.roleId)?.name : undefined;
   const edited = {
     global: !equal(
-      [was?.global, was?.name, was?.comment, was?.supervision],
-      [role.global, role.name, role.comment, role.supervision],
+      [was?.global, was?.name, was?.comment, was?.supervision, was?.loginSchedule, was?.scheduleId],
+      [role.global, role.name, role.comment, role.supervision, role.loginSchedule, role.scheduleId],
     ),
     defs: !was || !equal(was.kindAccess, role.kindAccess),
     groups: !equal(was?.folderAccess ?? {}, role.folderAccess),
@@ -90,7 +91,7 @@ export function RolePage({ role }: { role: AccessRole }) {
       }
       sub={[
         role.comment,
-        words.schedule && t("access.loginWhen", { when: words.schedule(role.loginSchedule).toLowerCase() }),
+        words.schedule && t("access.loginWhen", { when: words.schedule(role, true) }),
         isSupervised(role) && boss && supervision(role, boss, words),
       ]
         .filter(Boolean)
@@ -154,7 +155,12 @@ export function RolePage({ role }: { role: AccessRole }) {
       )}
       {tab === "members" && <Members role={role} locked={own || readOnly || (unr && !admin)} />}
       {tab === "history" && can("listAccessHistory") && <History about={{ roleId: role.id }} />}
-      {tab === "perm" && part === "global" && <RoleFunctions role={role} locked={locked} />}
+      {tab === "perm" && part === "global" && (
+        <>
+          <RoleCard role={role} locked={locked} />
+          <RoleFunctions role={role} locked={locked} />
+        </>
+      )}
       {tab === "perm" && part === "defs" && <RoleDefaults role={role} locked={locked} />}
       {tab === "perm" && part === "groups" && <RoleFolders role={role} locked={locked} />}
       {tab === "perm" && part === "objects" && <RoleExceptions role={role} locked={locked} />}

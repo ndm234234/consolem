@@ -5,6 +5,7 @@ import { Button } from "../../ui/Button";
 import { Confirm } from "../../ui/Confirm";
 import { useAccess } from "./AccessProvider";
 import { Labeled, SwitchLine } from "./Controls";
+import { DepthField } from "./DepthField";
 import { patchGlobal, patchRole, toggle, without } from "./edits";
 import { featureParts } from "./parts";
 import { equal, roleOf, type AccessRole } from "./model";
@@ -201,28 +202,11 @@ function Limits({ role, locked }: Props) {
     <Card title={t("access.limits")}>
       <div className="g">
         {feature("accessDepth") && (
-          <Labeled label={t("access.depth")}>
-            {(id) => (
-              <div className="acc-pwd">
-                <input
-                  id={id}
-                  type="number"
-                  min={0}
-                  style={{ maxWidth: 120 }}
-                  value={Math.round(depth / 24)}
-                  disabled={locked}
-                  onChange={(e) =>
-                    change(
-                      patchGlobal(role.id, () => ({ depth: Math.max(0, Math.round(Number(e.target.value))) * 24 })),
-                    )
-                  }
-                />
-                <span className="sub" style={{ alignSelf: "center" }}>
-                  {t("access.depthUnit")}
-                </span>
-              </div>
-            )}
-          </Labeled>
+          <DepthField
+            hours={depth}
+            disabled={locked}
+            onChange={(next) => change(patchGlobal(role.id, () => ({ depth: next })))}
+          />
         )}
         {feature("accessSupervision") && (role.supervision.roleId || !locked) && (
           <Supervision

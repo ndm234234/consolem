@@ -1,3 +1,4 @@
+import { depthText } from "./depth";
 import type { AccessRole } from "./model";
 import type { Words } from "./words";
 
@@ -21,7 +22,9 @@ export function rightsChange(from: AccessRole, to: AccessRole, w: Words): string
       arrow(w.label("global", key), w.label(`level.${key}`, a[key]), w.label(`level.${key}`, b[key])),
     ),
     ...arrow(w.t("access.cmp.userRights"), w.label("level.ur", a.ur), w.label("level.ur", b.ur)),
-    ...(a.depth === b.depth ? [] : [w.t("access.plan.depth", { from: a.depth / 24, to: b.depth / 24 })]),
+    ...(a.depth === b.depth
+      ? []
+      : [w.t("access.role.plan.depth", { from: depthText(a.depth, w.t), to: depthText(b.depth, w.t) })]),
     ...onOff("restriction", isOn(a.restr), isOn(b.restr)),
     ...[...classes].flatMap((c) =>
       arrow(w.cls(c), w.level(c, from.kindAccess[c] ?? null), w.level(c, to.kindAccess[c] ?? null)),

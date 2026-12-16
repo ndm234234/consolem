@@ -8,6 +8,7 @@ import { referenceQuery } from "../../core/kinds/queries";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useAccess } from "./AccessProvider";
 import { daysTo, isEmptyRole } from "./people";
+import { useSchedules } from "./useSchedules";
 import type { Words } from "./words";
 
 /** Подпись кода: словарь интерфейса → подпись сервера → сам код. */
@@ -82,10 +83,20 @@ export function useWords(): Words {
   const date = useDate();
   const { feature } = useSystem();
   const reference = useAccessReference();
+  const { list: schedules } = useSchedules();
   const {
     world: { rules, folders },
   } = useAccess();
   return useMemo((): Words => {
+    const schedule: Words["schedule"] = ({ loginSchedule, scheduleId }, inline = false) => {
+      if (scheduleId) {
+        const name = schedules?.find((s) => s.id === scheduleId)?.name;
+        if (name === undefined) return t(schedules ? "access.role.schedule.gone" : "access.role.schedule.unread");
+        return inline ? t("access.role.schedule.named", { name }) : name;
+      }
+      const text = label("schedule", String(loginSchedule));
+      return inline ? text.toLowerCase() : text;
+    };
     const level = (cls: string, code: string | null) => {
       if (!code) return t("access.notSet");
       const own = label(`level.${cls}`, code, rules.classes.get(cls)?.levelLabels[code]);
@@ -114,12 +125,12 @@ export function useWords(): Words {
         const rest = codes.length - short.length;
         return rest ? t("access.andMore", { list: short.join(", "), n: rest }).trim() : short.join(", ");
       },
-      schedule: feature("accessLoginSchedule") ? (code) => label("schedule", String(code)) : undefined,
+      schedule: feature("accessLoginSchedule") || feature("accessRoleSchedule") ? schedule : undefined,
       supervised: feature("accessSupervision"),
       label,
     };
     return words;
-  }, [t, label, date, feature, reference, rules, folders]);
+  }, [t, label, date, feature, reference, rules, folders, schedules]);
 }
 
 /** Когда входил: сегодня, вчера, 5 дней назад. */

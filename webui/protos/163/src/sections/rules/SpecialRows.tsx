@@ -10,7 +10,7 @@ import { Icon } from "../../ui/Icon";
 import { Marked } from "../../ui/Marked";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { matches } from "../../ui/pages";
-import { useLists } from "./queries";
+import { useLists, useScheduleRoles } from "./queries";
 import { isActive } from "./schedule/math";
 import { usesOf } from "./schedule/uses";
 import { useNow } from "../../core/now";
@@ -237,6 +237,7 @@ function ScheduleRow({ plan: s, q, ...row }: PlanProps) {
 function SavedRow({ schedule: s, q }: { schedule: Schedule; q: string }) {
   const t = useT();
   const { rules, modes } = useLists();
+  const { roles } = useScheduleRoles();
   const pending = usePending(s.id) !== undefined;
   const tag = pending ? "deleting" : s.owner ? "local" : s.builtin ? "builtin" : null;
   return (
@@ -246,7 +247,7 @@ function SavedRow({ schedule: s, q }: { schedule: Schedule; q: string }) {
       q={q}
       pending={pending}
       tag={tag ? t(`rules.sch.${tag}`) : undefined}
-      count={usesOf(s.id, rules, modes).length}
+      count={usesOf(s.id, rules, modes, roles).length}
     />
   );
 }

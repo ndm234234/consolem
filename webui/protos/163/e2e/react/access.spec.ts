@@ -132,7 +132,7 @@ test("новая роль: основа, права, кому — и одно «
   await wizard.getByLabel("Имя роли").fill("Дежурный");
   await wizard.getByLabel("На основе").selectOption(`role:${OPERATOR}`);
   await next();
-  await expect(wizard).toContainText("Консоль не копирует права на объекты");
+  await expect(wizard).toContainText("Ещё 3 папки и 4 исключения из роли «Оператор»");
   await next();
   await wizard.getByRole("button", { name: "Назначить тем же" }).click();
   await next();

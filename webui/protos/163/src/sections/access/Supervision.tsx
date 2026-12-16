@@ -1,11 +1,12 @@
 import { useT } from "../../core/i18n/I18n";
 import { useAccess } from "./AccessProvider";
 import { Labeled } from "./Controls";
-import { type AccessRole } from "./model";
+import { roleOf, type AccessRole } from "./model";
 import { type Props } from "./RoleFunctions";
+import "./role.css";
 
 interface SupervisionProps extends Props {
-  /** Пока подтверждающей роли нет, галочек тоже нет */
+  /** Мастер: поле с пояснением; пока подтверждающей роли нет, галочек тоже нет */
   short?: boolean;
   onChange: (s: AccessRole["supervision"]) => void;
 }
@@ -14,6 +15,7 @@ export function Supervision({ role, locked, short = false, onChange }: Supervisi
   const t = useT();
   const { state } = useAccess();
   const s = role.supervision;
+  const boss = s.roleId ? roleOf(state, s.roleId)?.name : undefined;
   const check = (key: "login" | "export", text: string) => (
     <label className="acc-chk">
       <input
@@ -53,6 +55,10 @@ export function Supervision({ role, locked, short = false, onChange }: Supervisi
               {check("export", t("access.export"))}
             </div>
           )}
+          {short && <p className="acc-hint role-hint">{t("access.supervisionHint")}</p>}
+          <p className={["acc-hint role-hint role-both", !short && "tall", boss && "on"].filter(Boolean).join(" ")}>
+            {boss !== undefined && t("access.role.supervision.both", { name: boss })}
+          </p>
         </>
       )}
     </Labeled>

@@ -44,8 +44,18 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     ...changed.flatMap(({ from: a, to: b }) => {
       const name = b.name;
       const lines: PlanLine[] = [];
-      const card = (r: AccessRole) => [r.name, r.comment, r.loginSchedule, r.supervision];
-      if (!equal(card(a), card(b))) lines.push(line(b, t("access.plan.roleCard", { card: cardText(b, to, w) })));
+      const card = (r: AccessRole) => [r.name, r.comment, r.loginSchedule, r.scheduleId, r.supervision];
+      if (!equal(card(a), card(b))) {
+        const changes = cardChange(a, b, from, to, w).join("; ");
+        lines.push(
+          line(
+            b,
+            changes
+              ? t("access.role.plan.card", { name: a.name, changes })
+              : t("access.plan.roleCard", { card: cardText(b, to, w) }),
+          ),
+        );
+      }
       const rights = rightsChange(a, b, w);
       if (rights.length) lines.push(line(b, t("access.plan.roleRights", { name, rights: rights.join("; ") })));
       const folders = cells(a.folderAccess, b.folderAccess, t("access.notSet"));
@@ -57,12 +67,27 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     ...removed.map((r) => line(r, t("access.plan.deleteRole", { name: r.name }))),
   ];
 }
+/** Что изменилось в имени, комментарии, расписании входа и подтверждении: «было → стало». */
+function cardChange(a: AccessRole, b: AccessRole, from: AccessState, to: AccessState, w: Words): string[] {
+  const { t } = w;
+  const comment = (r: AccessRole) => (r.comment ? quoted(r.comment) : t("access.role.plan.noComment"));
+  const boss = (r: AccessRole, s: AccessState) =>
+    supervision(r, r.supervision.roleId ? roleOf(s, r.supervision.roleId)?.name : undefined, w);
+  const diff = (what: "comment" | "schedule" | "supervision", was: string, now: string) =>
+    was === now ? [] : [t(`access.role.plan.${what}`, { from: was, to: now })];
+  return [
+    ...(a.name === b.name ? [] : [t("access.role.plan.name", { from: a.name, to: b.name })]),
+    ...diff("comment", comment(a), comment(b)),
+    ...(w.schedule ? diff("schedule", w.schedule(a, true), w.schedule(b, true)) : []),
+    ...(w.supervised ? diff("supervision", boss(a, from), boss(b, to)) : []),
+  ];
+}
 /** «Имя» — комментарий; вход: расписание; кто подтверждает. */
 export function cardText(r: AccessRole, state: AccessState, w: Words): string {
   const boss = r.supervision.roleId ? roleOf(state, r.supervision.roleId)?.name : undefined;
   return [
     r.comment ? `${quoted(r.name)} — ${r.comment}` : quoted(r.name),
-    ...(w.schedule ? [w.t("access.loginWhen", { when: w.schedule(r.loginSchedule).toLowerCase() })] : []),
+    ...(w.schedule ? [w.t("access.loginWhen", { when: w.schedule(r, true) })] : []),
     ...(w.supervised ? [supervision(r, boss, w)] : []),
   ].join("; ");
 }

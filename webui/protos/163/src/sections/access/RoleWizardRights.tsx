@@ -10,7 +10,7 @@ import { letsIn } from "./people";
 import { CAMERAS, wizardFolders } from "./roleBase";
 import { DefaultLevels } from "./RoleDefaults";
 import { GlobalLevels } from "./RoleFunctions";
-import { useBaseText } from "./RoleWizardReview";
+import { useBaseText, useMoreText } from "./RoleWizardReview";
 import { useDomainName } from "./useDomainName";
 import { useAccessReference, useLabel, useWords } from "./useWords";
 
@@ -45,25 +45,19 @@ export function RoleWizardRights({ role, base, onChange }: Props) {
   );
 }
 
+/** Откуда права, чего копия не берёт и что несёт сверх показанного. */
 function BaseNote({ role, base }: Pick<Props, "role" | "base">) {
   const t = useT();
-  const domain = useDomainChoice();
-  const { state, world } = useAccess();
+  const { state } = useAccess();
   const text = useBaseText(role, base);
+  const more = useMoreText(role, base);
   const from = base.startsWith("role:") ? roleOf(state, base.slice(5)) : undefined;
-  const shown = new Set(wizardFolders(world.folders, domain).map((f) => f.id));
-  const lost = Object.entries(from?.folderAccess ?? {}).some(([id, levels]) => levels[CAMERAS] && !shown.has(id));
   return (
     <div className="nt">
       {text}
-      {from && (
-        <>
-          <br />
-          {t("access.base.notCopied") +
-            (lost ? `, ${t("access.notCopiedFolders")}` : "") +
-            (from.global.unr ? `, ${t("access.notCopiedAdmin")}` : "")}
-        </>
-      )}
+      {more && <div className="role-more">{`${more}. ${t("access.role.copy.where")}`}</div>}
+      {from?.global.unr && <div>{t("access.role.copy.admin")}</div>}
+      {from && <div>{t("access.role.copy.users")}</div>}
     </div>
   );
 }

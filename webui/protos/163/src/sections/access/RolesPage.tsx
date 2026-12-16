@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { useAccess } from "./AccessProvider";
 import { editedRoles } from "./changes";
-import type { User } from "./model";
+import { DeleteRoles, useKeepReason } from "./Delete";
+import type { AccessRole, User } from "./model";
 import { Card, ListPage } from "./Page";
 import { activeHolders, isEmptyRole } from "./people";
+import { PickAll, PickBar, PickCell, useSelection, type Selection } from "./Picks";
 import { RowMenu } from "./TreeMenu";
 import { useCompare, useGo } from "./useGo";
 import { useWords } from "./useWords";
@@ -17,13 +20,18 @@ export function RolesPage() {
   const words = useWords();
   const { state, server, today, isMine } = useAccess();
   const edited = editedRoles(server, state);
+  const write = useSystem().can("applyAccess");
+  const reasonOf = useKeepReason();
+  const selection = useSelection(state.roles.filter((r) => reasonOf(r) === null));
   return (
     <ListPage at="roles" actions={<RoleActions />}>
       {!state.roles.some((r) => !r.global.unr) && <div className="nt">{t("access.noRolesButAdmin")}</div>}
       <Card title={t("access.roles")}>
+        {write && <RolesBar roles={state.roles} selection={selection} />}
         <table className="acc-tbl">
           <thead>
             <tr>
+              {write && <PickAll title="access.role.pickAll" page={state.roles} selection={selection} />}
               <th>{t("access.role")}</th>
               <th>{t("access.activeUsers")}</th>
               <th>{t("access.functions")}</th>
@@ -35,7 +43,15 @@ export function RolesPage() {
                 key={r.id}
                 node={`role:${r.id}`}
                 area={
-                  <tr className="click" onClick={() => go(`role:${r.id}`)}>
+                  <tr className={selection.ids.has(r.id) ? "click sel" : "click"} onClick={() => go(`role:${r.id}`)}>
+                    {write && (
+                      <PickCell
+                        id={r.id}
+                        label={t("access.role.pick", { name: r.name })}
+                        selection={selection}
+                        off={reasonOf(r) ?? undefined}
+                      />
+                    )}
                     <td>
                       <button type="button" className="lk">
                         {r.name}
@@ -61,6 +77,23 @@ export function RolesPage() {
         </table>
       </Card>
     </ListPage>
+  );
+}
+
+/** Действия над выбранными ролями. */
+function RolesBar({ roles, selection }: { roles: readonly AccessRole[]; selection: Selection }) {
+  const t = useT();
+  const [deleting, setDeleting] = useState(false);
+  const picked = roles.filter((r) => selection.ids.has(r.id));
+  return (
+    <>
+      <PickBar found={roles} all="access.role.pickAllN" selection={selection}>
+        <Button small danger disabled={!picked.length} onClick={() => setDeleting(true)}>
+          {t("access.role.deletePicked")}
+        </Button>
+      </PickBar>
+      {deleting && picked.length > 0 && <DeleteRoles roles={picked} onClose={() => setDeleting(false)} />}
+    </>
   );
 }
 

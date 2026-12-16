@@ -5,8 +5,10 @@ import { useAccess } from "./AccessProvider";
 import { nameProblem } from "./checks";
 import { Labeled } from "./Controls";
 import { addRole, addUser, assign, patchGroups, toggle, together } from "./edits";
-import type { AccessRole } from "./model";
+import { LoginSchedule } from "./LoginSchedule";
+import { roleOf, type AccessRole } from "./model";
 import { isPast } from "./people";
+import { offeredName } from "./roleName";
 import { NO_ONE, receivers, type Who } from "./roleWho";
 import { RoleWizardReview } from "./RoleWizardReview";
 import { RoleWizardRights } from "./RoleWizardRights";
@@ -27,8 +29,16 @@ export function RoleWizard() {
   const rightsOf = useBaseRights();
   const { can, feature } = useSystem();
   const { state, today, change } = useAccess();
-  const form = useForm("role", { step: 0, base: "", role: rightsOf(""), who: NO_ONE });
-  const { step, base, role, who: asked } = form.value;
+  const first = offeredName(state, "", t);
+  const form = useForm("role", {
+    step: 0,
+    base: "",
+    role: { ...rightsOf(""), name: first },
+    offered: first,
+    touched: false,
+    who: NO_ONE,
+  });
+  const { step, base, role, offered, who: asked } = form.value;
   // Чего система не объявила (с 0.77.0), того нет и в черновике: групп и срока назначения
   const who = {
     ...asked,
@@ -36,7 +46,13 @@ export function RoleWizard() {
     groupIds: can("listAccessGroups") ? asked.groupIds : [],
   };
   const userWhy = useUserProblem(who.user);
-  const put = (patch: Partial<AccessRole>) => form.put({ role: { ...role, ...patch } });
+  const put = (patch: Partial<AccessRole>) => form.put({ role: { ...role, ...patch }, touched: true });
+  // Имя, которое ввёл человек, остаётся, а предложенное меняется с основой
+  const rebase = (next: string) => {
+    const name = offeredName(state, next, t);
+    const kept = role.name === offered ? name : role.name;
+    form.put({ base: next, role: { ...rightsOf(next), id: role.id, name: kept }, offered: name, touched: true });
+  };
   const named = nameProblem(state.roles, role.name);
   const why = named === "access.nameTaken" ? "access.roleTaken" : named;
   const name = role.name.trim();
@@ -70,16 +86,7 @@ export function RoleWizard() {
         {
           size: "m",
           why: problem("access.roleName", why),
-          body: (
-            <RoleStep
-              role={role}
-              base={base}
-              error={why && t(why)}
-              onChange={put}
-              // Имя, которое уже ввели, остаётся
-              onBase={(next) => form.put({ base: next, role: { ...rightsOf(next), id: role.id, name: role.name } })}
-            />
-          ),
+          body: <RoleStep role={role} base={base} error={why && t(why)} onChange={put} onBase={rebase} />,
         },
         { size: "xl tall split", body: <RoleWizardRights role={role} base={base} onChange={put} /> },
         {
@@ -116,7 +123,7 @@ function RoleStep({ role, base, error, onChange, onBase }: StepProps) {
   const t = useT();
   const label = useLabel();
   const { feature } = useSystem();
-  const { roleTemplates, loginSchedules } = useAccessReference();
+  const { roleTemplates } = useAccessReference();
   const { state } = useAccess();
   return (
     <>
@@ -150,38 +157,18 @@ function RoleStep({ role, base, error, onChange, onBase }: StepProps) {
           )}
         </Labeled>
         <p className="acc-hint" style={HINT}>
-          {t("access.basedOnHint")}
+          {t(base.startsWith("role:") && roleOf(state, base.slice(5)) ? "access.role.copy.hint" : "access.basedOnHint")}
         </p>
       </div>
       <WizardField label={t("access.comment")} value={role.comment} onChange={(comment) => onChange({ comment })} />
-      {feature("accessLoginSchedule") && (
+      {(feature("accessLoginSchedule") || feature("accessRoleSchedule")) && (
         <div className="acc-wz-f">
-          <Labeled label={t("access.loginSchedule")}>
-            {(id) => (
-              <select
-                id={id}
-                value={role.loginSchedule}
-                onChange={(e) => onChange({ loginSchedule: Number(e.target.value) })}
-              >
-                {loginSchedules.map((code) => (
-                  <option key={code} value={code}>
-                    {label("schedule", String(code))}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Labeled>
-          <p className="acc-hint" style={HINT}>
-            {t("access.loginScheduleHint")}
-          </p>
+          <LoginSchedule role={role} codeHint={t("access.loginScheduleHint")} onChange={onChange} />
         </div>
       )}
       {feature("accessSupervision") && (
         <div className="acc-wz-f">
           <Supervision role={role} locked={false} short onChange={(supervision) => onChange({ supervision })} />
-          <p className="acc-hint" style={HINT}>
-            {t("access.supervisionHint")}
-          </p>
         </div>
       )}
     </>

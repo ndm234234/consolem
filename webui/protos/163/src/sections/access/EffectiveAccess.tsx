@@ -19,6 +19,7 @@ import { useDomainTargets } from "./targets";
 import { useDomainName } from "./useDomainName";
 import { useObjectKind } from "./useObjectKind";
 import { NodeLink } from "./UserParts";
+import { useIsLimited } from "./useSchedules";
 import { useWords } from "./useWords";
 
 /** Пользователь, «Итоговый доступ»: что он видит и может со всеми своими ролями. */
@@ -27,6 +28,7 @@ export function EffectiveAccess({ user }: { user: User }) {
   const words = useWords();
   const domain = useDomainName();
   const { state, world, today } = useAccess();
+  const isLimited = useIsLimited();
   const targets = useDomainTargets();
   const rows = useMemo(() => targets && effectiveRows(world, state, user, targets), [targets, world, state, user]);
   const owner = `${user.id}|${useDomainChoice() ?? ""}`;
@@ -36,9 +38,7 @@ export function EffectiveAccess({ user }: { user: User }) {
   if (!rows) return <p className="sub">{t("common.loading")}</p>;
   const roles = activeRoles(state, user, today);
   const many = roles.length > 1;
-  const schedules = [...new Set(roles.map((r) => r.loginSchedule).filter(Boolean))].map((c) =>
-    words.schedule?.(c).toLowerCase(),
-  );
+  const schedules = [...new Set(roles.filter(isLimited).map((r) => words.schedule?.(r, true)))];
   // Отбор сменили — список с первой страницы
   const search = (next: string) => {
     setQ(next);

@@ -6,8 +6,11 @@ import { ContextMenu, PlaceMenu } from "../../ui/ContextMenu";
 import { Icon } from "../../ui/Icon";
 import type { MenuEntry } from "../../ui/Menu";
 import { useAccess } from "./AccessProvider";
-import { DeleteRole } from "./Delete";
+import { DeleteRole, useKeepReason } from "./Delete";
 import { startGroup } from "./GroupDialog";
+import { offeredName } from "./roleName";
+import { NO_ONE } from "./roleWho";
+import { useBaseRights } from "./useBaseRights";
 import { useGroupActions } from "./GroupPage";
 import { groupOf, roleOf, userOf, type AccessRole, type User, type UserGroup } from "./model";
 import { useCompare, useGo } from "./useGo";
@@ -38,15 +41,37 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
   const compare = useCompare();
   const { can } = useSystem();
   const [deleting, setDeleting] = useState(false);
+  const { state } = useAccess();
+  const rightsOf = useBaseRights();
+  const keep = useKeepReason()(role);
+  const write = can("applyAccess");
+  // Мастер с этой ролью-основой; начатый о другом сначала спросит
+  const copy = () => {
+    const base = `role:${role.id}`;
+    const name = offeredName(state, base, t);
+    startWizard(
+      "role",
+      { step: 0, base, role: { ...rightsOf(base), name }, offered: name, touched: false, who: NO_ONE },
+      (f) => f.base === base,
+    );
+  };
+  const clone: MenuEntry[] = write ? [{ id: "copy", label: t("access.role.copy"), onPick: copy }] : [];
   const remove: MenuEntry[] =
-    role.global.unr || !can("applyAccess")
+    role.global.unr || !write
       ? []
       : [
           { id: "gap", gap: true },
-          { id: "delete", label: t("access.deleteRole"), danger: true, onPick: () => setDeleting(true) },
+          {
+            id: "delete",
+            label: t("access.deleteRole"),
+            danger: true,
+            disabled: keep !== null,
+            title: keep ?? undefined,
+            onPick: () => setDeleting(true),
+          },
         ];
   return draw(
-    [{ id: "compare", label: t("access.compare"), onPick: () => compare(role.id) }, ...remove],
+    [{ id: "compare", label: t("access.compare"), onPick: () => compare(role.id) }, ...clone, ...remove],
     deleting && <DeleteRole role={role} onClose={() => setDeleting(false)} />,
   );
 }

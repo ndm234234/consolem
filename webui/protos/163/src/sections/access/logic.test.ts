@@ -10,6 +10,7 @@ import { accessDraft, settleDraft, settleSent } from "./draftStore";
 import { rebase } from "./merge";
 import { equal, type AccessState } from "./model";
 import { activeRoles, canSignIn, isStale, roleEnd } from "./people";
+import { deleteRoles } from "./roleDelete";
 import { rightsChange } from "./planRights";
 import { historyOf, planOf } from "./plan";
 import type { Words } from "./words";
@@ -177,7 +178,7 @@ describe("самоблокировка", () => {
     expect(check(edit.removeMembers("g", ["root"]), "root", s)).toBe("noAdmin");
   });
   it("встроенную роль не удалить", () => {
-    expect(edit.deleteRole("adm")(state).roles).toHaveLength(2);
+    expect(deleteRoles(["adm"], [], "")(state).roles).toHaveLength(2);
   });
 });
 
@@ -204,7 +205,7 @@ describe("черновик поверх чужой правки", () => {
     )(state);
     const theirs = edit.patchUsers("ivan", () => ({ name: "Иван" }))(state);
     expect(person(rebase(state, mine, theirs), "ivan").roleIds).toEqual([]);
-    const gone = rebase(state, mine, edit.deleteRole("grd")(state));
+    const gone = rebase(state, mine, deleteRoles(["grd"], [], "")(state));
     expect(gone.roles.map((r) => r.id)).toEqual(["adm"]);
     expect(gone.users.map((u) => [u.login, u.roleIds])).toEqual([
       ["root", ["adm"]],
@@ -233,7 +234,7 @@ describe("изменения для сервера", () => {
     expect(changesOf(one, state, true)[0]?.value).toEqual({ objectId: "c", levels: null });
   });
   it("удаление роли снимает её у людей; роли идут раньше людей", () => {
-    const s = edit.together(edit.addRole(edit.newRole("Новая", { id: "new" })), edit.deleteRole("grd"))(state);
+    const s = edit.together(edit.addRole(edit.newRole("Новая", { id: "new" })), deleteRoles(["grd"], [], ""))(state);
     expect(changesOf(state, s, true).map((c) => [c.kind, c.id, c.op])).toEqual([
       ["role", "new", "set"],
       ["role", "grd", "delete"],
@@ -317,7 +318,7 @@ describe("план и последствия", () => {
         "+ EXPORT",
         "− WEB_UI_LOGIN",
         "map: FORBID → VIEW",
-        "access.plan.depth {"from":0,"to":2}",
+        "access.role.plan.depth {"from":"access.noLimit {}","to":"access.role.depth.d {\\"n\\":2}"}",
         "cam: FORBID → FULL",
         "mic: - → LISTEN",
       ]

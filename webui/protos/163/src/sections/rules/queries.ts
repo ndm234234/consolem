@@ -65,11 +65,27 @@ export function useLists() {
 
 export const useReference = () => useQuery(referenceQuery).data;
 
+const rolesQuery = queryOptions({ queryKey: ["access", "roles"], queryFn: () => getAccess() });
 export function useRoles(): RoleRow[] {
   const { can } = useSystem();
-  return (
-    useQuery({ queryKey: ["access", "roles"], queryFn: () => getAccess(), enabled: can("getAccess") }).data?.roles ?? []
-  );
+  return useQuery({ ...rolesQuery, enabled: can("getAccess") }).data?.roles ?? [];
+}
+/** Роли, которым расписание системы ограничивает вход. unread — есть ли такие, консоль не знает. */
+export function useScheduleRoles({ fresh = false } = {}) {
+  const { can, feature } = useSystem();
+  const on = feature("accessRoleSchedule");
+  const { data, error, isFetching, refetch } = useQuery({
+    ...rolesQuery,
+    enabled: on && can("getAccess"),
+    ...(fresh && { refetchOnMount: "always" }),
+  });
+  const busy = on && isFetching && (fresh || !data);
+  return {
+    roles: (on && data?.roles) || [],
+    busy,
+    unread: on && !busy && (!!error || !data),
+    retry: can("getAccess") ? () => void refetch() : undefined,
+  };
 }
 
 /** Запись на сервер: перечитать задетое, отказ — уведомлением. Вернёт null при отказе. say — свои слова отказа. */

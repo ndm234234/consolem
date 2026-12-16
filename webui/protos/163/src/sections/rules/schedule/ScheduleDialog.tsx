@@ -7,7 +7,7 @@ import { wallDate } from "../../../core/zone";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
 import { Dialog } from "../../../ui/Dialog";
-import { useLists } from "../queries";
+import { useLists, useScheduleRoles } from "../queries";
 import { useNow } from "../../../core/now";
 import { usePage } from "../view";
 import { CalendarCard } from "./CalendarCard";
@@ -35,6 +35,7 @@ export function ScheduleDialog(props: Props) {
   const t = useT();
   const { can } = useSystem();
   const { rules, modes } = useLists();
+  const { roles } = useScheduleRoles();
   const { open } = usePage();
   const write = useSaveSchedule();
   const now = wallDate(useNow(30_000));
@@ -48,7 +49,9 @@ export function ScheduleDialog(props: Props) {
   const builtin = schedule?.builtin ?? false;
   const editable = !builtin && !pending && can(schedule ? "putSchedule" : "createSchedule");
   const onChange = editable ? draft.set : null;
-  const others = usesOf(schedule?.id ?? "", rules, modes).filter((u) => u.type !== from?.type || u.id !== from.id);
+  const others = usesOf(schedule?.id ?? "", rules, modes, roles).filter(
+    (u) => u.type !== from?.type || u.id !== from.id,
+  );
   const leave = (go: () => void) => {
     const end = () => {
       onClose();
