@@ -3,13 +3,14 @@ import { createStore } from "zustand/vanilla";
 import { keep } from "../../core/kept";
 import { readStored, writeStored } from "../../core/stored";
 import { leaveGuards } from "../../core/draft/leave";
+import { drafts, dropEdits } from "../../core/draft/drafts";
 import type { Rule, RuleContent, RuleFire, ScheduleWrite } from "../../core/api/gen/contract.schemas";
 import { nav, useNav } from "../../core/nav/nav";
 import type { RuleSeed } from "../../core/nav/newRule";
 import type { Change } from "./changes";
 import type { RuleFilter } from "./model";
 import type { Place } from "../../core/nav/link";
-import { pagePlace, parsePage, type NewStart, type Page } from "../../core/nav/rulesPage";
+import { pagePlace, parsePage, type NewStart, type NewWorkKind, type Page } from "../../core/nav/rulesPage";
 
 export function usePage() {
   const option = useNav((s) => (s.place.app === "rules" ? s.place.option : undefined));
@@ -25,16 +26,23 @@ export function usePage() {
 
 // ── Список слева ──
 type RuleDialog =
-  | { type: "new" | "check" | "newTask" }
+  | { type: "new" | "check" | "newTask" | "install" }
   | { type: "mute" | "delete"; ids: readonly string[] }
   | { type: "turnOn"; id: string }
-  | { type: "deleteTask"; uid: string }
+  /** Запустить сценарий: id — правило с его ходом */
+  | { type: "launch"; id: string }
+  /** Задание или сценарий, у которого нет хода */
+  | { type: "deleteUnit"; what: NewWorkKind; uid: string }
+  /** Пакет одной версии */
+  | { type: "deletePack"; uid: string }
   | { type: "state"; ids: readonly string[]; mode: "off" | "watch" | "work" };
 /** Правило этого черновика, которое уже есть на сервере или могло там появиться */
 export interface LeftRule {
   content: RuleContent;
   /** Правила до запроса. null — не знаем: чужое правило за своё не примем */
   known: ReadonlySet<string> | null;
+  /** Правило точно создано, но осталось без объекта */
+  id?: string;
 }
 interface View {
   filter: RuleFilter;
@@ -49,13 +57,14 @@ interface View {
     id: string | null;
     option: string;
     rule?: Rule;
+    /** Объект сценария: его правки — часть этой */ unit?: string;
     /** Имя нового задания: правила у него нет */
     task?: string;
   } | null;
   /** Сама правка: ждёт и тогда, когда со страницы правила ушли */
   kept: Kept | null;
-  /** Новое задание: на сервере его ещё нет */
-  newTask: NewTask | null;
+  /** Новый сценарий или новое задание: на сервере его ещё нет */
+  newWork: NewWork | null;
   /** Правило черновика, создание которого оборвалось */
   left: LeftRule | null;
   /** Страница, которую открыли, чтобы сразу создать */
@@ -84,14 +93,16 @@ interface View {
   ownSchedules: readonly string[];
 }
 export type Look = "list" | "scheme";
-export type AskedPage = "modes" | "days" | "between";
-export interface NewTask {
+export type AskedPage = "modes" | "days" | "between" | "tasks";
+export interface NewWork {
   /** Страница, на которой его заполняют */
   option: string;
   kind: string;
   domainId: string;
   name: string;
   properties: Readonly<Record<string, unknown>>;
+  /** Ход сценария; у задания его нет */
+  content: RuleContent | null;
   /** Секретные поля, которые заданы у копируемого: значений сервер не отдаёт */
   secrets: readonly string[];
 }
@@ -124,7 +135,7 @@ export const view = createStore<View>(() => ({
   openFires: new Set(),
   draft: null,
   kept: null,
-  newTask: null,
+  newWork: null,
   left: null,
   asked: null,
   unapplied: { name: "", changes: [] },
@@ -143,8 +154,15 @@ view.subscribe(({ newRule }, was) => {
   if (newRule !== was.newRule) writeStored(NEW_RULE, Object.keys(newRule).length ? newRule : null);
 });
 leaveGuards.add(() => view.getState().draft !== null);
+// Правили только объект сценария, а его правку применили или сбросили в другом месте: черновика больше нет
+drafts.subscribe(({ drafts: left }) => {
+  const { draft, kept } = view.getState();
+  if (draft?.unit !== undefined && !kept && !(draft.unit in left)) view.setState({ draft: null });
+});
 export function dropDraft() {
-  view.setState({ draft: null, kept: null, newTask: null, left: null, ownSchedules: [] });
+  const unit = view.getState().draft?.unit;
+  if (unit !== undefined) dropEdits(unit);
+  view.setState({ draft: null, kept: null, newWork: null, left: null, ownSchedules: [] });
 }
 /** Действие бросит черновик правила: сначала спросить. */
 export function askDraft(run: () => void) {
@@ -159,7 +177,7 @@ export function askDraft(run: () => void) {
     },
   });
 }
-const isRule = (option: string | undefined) => ["rule", "new", "newTask"].includes(parsePage(option).type);
+const isRule = (option: string | undefined) => ["rule", "new", "newWork"].includes(parsePage(option).type);
 /** Черновик у консоли один: его теряет только переход к другому правилу. */
 export function losesDraft(to: Place): boolean {
   const { draft } = view.getState();

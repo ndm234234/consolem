@@ -39,7 +39,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
   const options = useStepOptions(ctx.content, depth);
   // Нужного задания ещё нет: его создают отсюда же, и оно сразу встаёт в правило
   const system = useSystem();
-  const canCreate = runsTasks(reference, ctx.content.start) && creatable(system).length > 0;
+  const canCreate = runsTasks(reference, ctx.content.start) && creatable(system, "task").length > 0;
   const [creating, setCreating] = useState(false);
   const toAdd = canCreate
     ? options.toSpliced(options.findLastIndex((o) => o.id.startsWith("w:")) + 1 || options.length, 0, {

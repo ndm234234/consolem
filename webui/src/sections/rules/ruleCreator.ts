@@ -17,13 +17,13 @@ const isMade = (rule: Rule, content: RuleContent) =>
 const refused = (e: unknown) => e instanceof ApiError && e.status > 0 && e.status < 500;
 
 /**
- * Создать правило один раз. Если ответ потерялся, правило ищем на сервере — новое и с тем же содержимым: ключ повтора
- * (0.87.0) есть не у всех систем и не поможет, если черновик с тех пор изменили. Повтор берёт прежнее правило.
+ * Создать правило один раз. Ключа повтора у POST /rules нет: если ответ потерялся, правило ищем на сервере — новое и
+ * с тем же содержимым. Повтор берёт прежнее правило, даже если черновик с тех пор изменили.
  * rules — правила, которые были до запроса; не прочитаны — прочитаем.
  */
 export function ruleCreator({ create, list, put, left }: Api) {
-  const find = async ({ content, known }: LeftRule) =>
-    (await list()).find((r) => !!known && !known.has(r.id) && isMade(r, content));
+  const find = async ({ content, known, id }: LeftRule) =>
+    (await list()).find((r) => (id === undefined ? !!known && !known.has(r.id) && isMade(r, content) : r.id === id));
   return async (content: RuleContent, rules: readonly Pick<Rule, "id">[] | undefined): Promise<Rule> => {
     const before = left.get();
     const made = before && (await find(before));

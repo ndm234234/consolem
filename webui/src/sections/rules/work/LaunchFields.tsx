@@ -1,5 +1,9 @@
 import { useId, useState, type ReactNode } from "react";
+import type { Unit } from "../../../core/api/gen/contract.schemas";
+import { shown, valueAt } from "../../../core/draft/draft";
+import { covers, editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
+import { useFieldError } from "../../../form/errorText";
 import {
   CODE,
   LAUNCH_TYPES,
@@ -14,32 +18,60 @@ import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { IconButton } from "../parts";
 import { LinesInput } from "./LinesInput";
+import { useObjectLocked } from "./ObjectFields";
+
+const PATH = ["properties", "paramsSchema"];
+
+/** «Что задают при запуске» сценария: правка — в черновике объекта. */
+export function LaunchFields({ unit }: { unit: Unit }) {
+  const t = useT();
+  const errorText = useFieldError();
+  const value = useDrafts((s) => shown(unit, s.drafts[unit.uid], PATH));
+  const error = useDrafts((s) => s.errors[unit.uid])?.find((e) => covers(e, PATH));
+  const saved = valueAt(unit, PATH);
+  return (
+    <LaunchEditor
+      value={value}
+      saved={saved}
+      locked={useObjectLocked(unit, "paramsSchema")}
+      error={error && errorText(error)}
+      empty={t("work.launch.empty")}
+      hint={t("work.launch.hint")}
+      onChange={(next) => editUnit(unit, PATH, next)}
+    />
+  );
+}
 
 interface EditorProps {
   /** paramsSchema */
   value: unknown;
+  /** То же на сервере; у нового объекта — нет */
+  saved?: unknown;
+  locked?: boolean;
   error?: string | undefined;
   empty: string;
   hint: string;
-  /** undefined — полей нет */
+  /** undefined — полей нет и не было */
   onChange: (value: unknown) => void;
 }
-/** Параметры нового задания: их заполняют в правиле. */
-export function LaunchEditor({ value, error, empty, hint, onChange }: EditorProps) {
+/** Поля, которые заполняет тот, кто запускает. */
+export function LaunchEditor({ value, saved, locked = false, error, empty, hint, onChange }: EditorProps) {
   const t = useT();
   // Строка остаётся собой, когда меняют код поля: новый код → код, с которым её добавили
   const [ids, setIds] = useState<Readonly<Record<string, string>>>({});
   const fields = launchFields(value);
-  const set = (next: readonly LaunchField[]) => onChange(next.length ? launchSchema(value, next) : undefined);
+  const kept = new Set(launchFields(saved).map((f) => f.code));
+  const set = (next: readonly LaunchField[]) =>
+    onChange(!next.length && saved === undefined ? undefined : launchSchema(value, next));
   const add = () => {
     let n = fields.length + 1;
-    const used = new Set([...fields.map((f) => f.code), ...Object.values(ids)]);
+    const used = new Set([...fields.map((f) => f.code), ...kept, ...Object.values(ids)]);
     while (used.has(`field_${n}`)) n += 1;
     const schema = { type: "string" };
     set([...fields, { code: `field_${n}`, title: "", type: "string", options: [], required: false, schema }]);
   };
   return (
-    <>
+    <fieldset disabled={locked} style={{ display: "contents" }}>
       {error && (
         <div className="nt err" role="alert">
           {error}
@@ -51,7 +83,9 @@ export function LaunchEditor({ value, error, empty, hint, onChange }: EditorProp
           key={ids[f.code] ?? f.code}
           n={i + 1}
           field={f}
-          taken={(code) => fields.some((x, at) => at !== i && x.code === code)}
+          isNew={!kept.has(f.code)}
+          // Код убранного поля тоже занят: на сервере под ним ещё прежнее
+          taken={(code) => kept.has(code) || fields.some((x, at) => at !== i && x.code === code)}
           onChange={(next) => {
             if (next.code !== f.code) setIds({ ...ids, [next.code]: ids[f.code] ?? f.code });
             set(fields.with(i, next));
@@ -65,18 +99,20 @@ export function LaunchEditor({ value, error, empty, hint, onChange }: EditorProp
         </Button>
       </div>
       <p className="sub">{hint}</p>
-    </>
+    </fieldset>
   );
 }
 
 interface RowProps {
   n: number;
   field: LaunchField;
+  /** Поля на сервере ещё нет: код можно задать */
+  isNew: boolean;
   taken: (code: string) => boolean;
   onChange: (field: LaunchField) => void;
   onRemove: () => void;
 }
-function FieldRow({ n, field: f, taken, onChange, onRemove }: RowProps) {
+function FieldRow({ n, field: f, isNew, taken, onChange, onRemove }: RowProps) {
   const t = useT();
   const setSchema = (schema: LaunchField["schema"]) => onChange({ ...f, schema });
   return (
@@ -93,7 +129,7 @@ function FieldRow({ n, field: f, taken, onChange, onRemove }: RowProps) {
           />
         )}
       </Labeled>
-      <Code code={f.code} taken={taken} onChange={(code) => onChange({ ...f, code })} />
+      <Code code={f.code} isNew={isNew} taken={taken} onChange={(code) => onChange({ ...f, code })} />
       <Labeled label={t("work.launch.type")}>
         {(id) => (
           <select
@@ -137,8 +173,13 @@ function Labeled({ label, children }: { label: string; children: (id: string) =>
   );
 }
 
-/** Код поля: по нему задание читает значение. */
-function Code({ code, taken, onChange }: Pick<RowProps, "taken"> & { code: string; onChange: (code: string) => void }) {
+/** Код поля: по нему задание читает значение. У поля, которое уже есть на сервере, он постоянный. */
+function Code({
+  code,
+  isNew,
+  taken,
+  onChange,
+}: Pick<RowProps, "isNew" | "taken"> & { code: string; onChange: (code: string) => void }) {
   const t = useT();
   const id = useId();
   // Код, который в черновик не пошёл: пусто, занят или с другими знаками
@@ -153,6 +194,9 @@ function Code({ code, taken, onChange }: Pick<RowProps, "taken"> & { code: strin
         className={why ? "bad sf-bad" : undefined}
         aria-invalid={why !== null || undefined}
         aria-describedby={why ? `${id}e` : undefined}
+        readOnly={!isNew}
+        disabled={!isNew}
+        title={isNew ? undefined : t("work.launch.codeFixed")}
         value={typed ?? code}
         onBlur={() => setTyped(null)}
         onChange={(e) => {

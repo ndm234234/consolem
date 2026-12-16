@@ -14,8 +14,8 @@ import { useDomains } from "../../core/domain/domain";
 import { isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { shownRules } from "../../core/rules";
-import { unitsByIds } from "../../core/units/lists";
+import { scenarioKinds, withNames } from "../../core/rules";
+import { allUnits, unitsByIds } from "../../core/units/lists";
 import type { Folder, Folders } from "./levels";
 import { omit, type AccessState } from "./model";
 
@@ -131,14 +131,20 @@ export function unitsQuery(system: System) {
     queryFn: async () => {
       const [units, rules] = await Promise.all([
         readAll((ask) => listUnits(ask), limits.pageMax, MAX_PAGES),
-        can("listRules") ? listRules().then((r) => shownRules(r.items)) : [],
+        can("listRules") ? listRules().then((r) => r.items) : [],
       ]);
-      return { units: units.filter((u) => !isOf(system, u.kind, "vms.stream/1")).map(brief), rules: rules.map(named) };
+      const own = scenarioKinds(system);
+      const scenarios = units.filter((u) => own.includes(u.kind));
+      return {
+        units: units.filter((u) => !isOf(system, u.kind, "vms.stream/1")).map(brief),
+        rules: withNames(rules, scenarios).map(named),
+      };
     },
   });
 }
 /** Только объекты исключений и те, под кем они стоят: ради них всю систему не читаем. */
-export function exceptionsQuery({ can, limits }: System, keys: readonly string[]) {
+export function exceptionsQuery(system: System, keys: readonly string[]) {
+  const { can, limits } = system;
   return queryOptions({
     queryKey: ["units", "accessExceptions", keys],
     staleTime: 60_000,
@@ -154,7 +160,12 @@ export function exceptionsQuery({ can, limits }: System, keys: readonly string[]
         ids = [...new Set(found.flatMap((u) => u.parentId ?? []))].filter((id) => !asked.has(id));
       }
       const macros = can("listRules") && keys.some((k) => k.startsWith("macro:"));
-      return { units: units.map(brief), rules: macros ? (await listRules()).items.map(named) : [] };
+      const own = macros ? scenarioKinds(system) : [];
+      const [rules, scenarios] = await Promise.all([
+        macros ? listRules().then((r) => r.items) : [],
+        own.length ? allUnits({ kind: own.join(",") }) : [],
+      ]);
+      return { units: units.map(brief), rules: withNames(rules, scenarios).map(named) };
     },
   });
 }

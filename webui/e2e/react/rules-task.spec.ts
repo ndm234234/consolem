@@ -1,11 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../stand.ts";
 
-// Задание — действие обычного правила (контракт 0.86.0, reference.ruleControls[].starts). В старой консоли его нет
+// Задание — действие обычного правила (reference.ruleControls[].starts). В старой консоли его нет
 test.use({ ui: "new" });
 const EVENT_RULE = "70000001-0000-4000-8000-000000000000";
-const SCENARIO = "70000002-0000-4000-8000-000000000000";
-const RECOVER = "70000004-0000-4000-8000-000000000000";
 
 const add = (page: Page) => page.getByRole("combobox", { name: "Добавить действие", exact: true });
 const step = (page: Page, n: number) => page.getByRole("group", { name: `Действие ${n}`, exact: true });
@@ -24,11 +22,39 @@ async function fresh(page: Page, start: RegExp) {
   await page.getByRole("button", { name: "Далее" }).click();
   await page.getByRole("button", { name: "Создать правило" }).click();
 }
+/** Задание с обязательным параметром: в наборе такого нет */
+async function addFix(url: string) {
+  const res = await fetch(`${url}/units`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      idempotencyKey: crypto.randomUUID(),
+      items: [
+        {
+          kind: "work.step",
+          parentId: null,
+          domainId: "orchestrator",
+          name: "Исправить настройку",
+          properties: {
+            code: "agt.fix",
+            paramsSchema: {
+              type: "object",
+              required: ["subject"],
+              properties: { subject: { type: "string", title: "Предмет" } },
+            },
+          },
+        },
+      ],
+    }),
+  });
+  const body = await res.text();
+  expect(res.ok, body).toBe(true);
+}
 interface Rule {
   id: string;
   name: string;
   start: string;
-  steps: { control?: string; kind?: string; params?: object; paramsFrom?: object; timeoutSec?: number }[];
+  steps: { control?: string; kind?: string; params?: object; timeoutSec?: number }[];
 }
 interface Control {
   control: string;
@@ -62,6 +88,7 @@ test("правило по событию: задание — в общем сп�
   stand,
 }) => {
   await openApp(`#rule=${EVENT_RULE}`, "agents");
+  await addFix(stand.url);
   const groups = add(page).locator("optgroup");
   await expect(groups.and(page.locator("[label=Задания]"))).toHaveCount(1);
   await expect(groups.and(page.locator("[label=Агент]"))).toHaveCount(1);
@@ -75,15 +102,15 @@ test("правило по событию: задание — в общем сп�
   await step(page, 2)
     .getByLabel(/^Предмет/)
     .fill("камера 1");
-  await step(page, 2).getByLabel("Ждать не дольше, мин").fill("30");
+  await step(page, 2).getByLabel("Срок задания, мин").fill("30");
   // План называет, с чем задание запустят
   await plan(page).click();
-  await expect(dialog).toContainText("Предмет: камера 1, ждать не дольше 30 мин");
+  await expect(dialog).toContainText("Предмет: камера 1, срок 30 мин");
   await page.keyboard.press("Escape");
   await apply(page);
   expect((await ruleOf(stand.url, EVENT_RULE))?.steps[1]).toEqual({
     control: "runWork",
-    kind: "work-step-fix",
+    kind: expect.any(String) as unknown,
     params: { subject: "камера 1" },
     timeoutSec: 1800,
   });
@@ -102,13 +129,13 @@ test("новое правило с ручным запуском: имя — п�
 }) => {
   await openApp(`#rule=${EVENT_RULE}`, "agents");
   await fresh(page, /Вручную/);
-  await add(page).selectOption({ label: "Задание «Найти причину сбоя»" });
-  const name = "Вручную → Задание «Найти причину сбоя»";
+  await add(page).selectOption({ label: "Задание «Разобрать затык»" });
+  const name = "Вручную → Задание «Разобрать затык»";
   await expect(page.getByRole("textbox", { name: "Название" })).toHaveValue(name);
   await apply(page);
   await expect
     .poll(async () => (await rules(stand.url)).find((r) => r.name === name))
-    .toMatchObject({ start: "manual", steps: [{ control: "runWork", kind: "work-step-inspect" }] });
+    .toMatchObject({ start: "manual", steps: [{ control: "runWork", kind: "work-step-triage" }] });
   await page.getByRole("button", { name: "Запустить сейчас" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Запустить" }).click();
   await expect(page.getByText("Правило выполнено: 1 из 1")).toBeVisible();
@@ -118,15 +145,22 @@ test("новое правило с ручным запуском: имя — п�
   if (!(await page.getByText("запущено, правило не ждёт конца").isVisible())) await row.click();
   await expect(page.getByText("запущено, правило не ждёт конца")).toBeVisible();
   await expect(page.getByText(/ветка «если/)).toHaveCount(0);
+  // Работу правила открывают из его запуска: там её состояние и отмена
+  await expect(page.getByRole("button", { name: "открыть работу" })).toBeVisible();
+  await page.getByRole("button", { name: "Работа «Разобрать затык»" }).click();
+  await expect(page.getByRole("navigation", { name: "Путь к объекту" })).toContainText("Разобрать затык");
+  await expect(page.getByRole("main")).toContainText("Вид: Работа");
+  await expect(page.getByRole("main").getByRole("button", { name: "Отменить", exact: true })).toBeVisible();
 });
 
-test("другое задание на том же месте: срок ожидания остаётся", async ({ page, openApp }) => {
+test("другое задание на том же месте: срок остаётся", async ({ page, openApp }) => {
   await openApp(`#rule=${EVENT_RULE}`, "agents");
-  await add(page).selectOption({ label: "Задание «Исправить настройку»" });
-  await step(page, 2).getByLabel("Ждать не дольше, мин").fill("30");
+  await add(page).selectOption({ label: "Задание «Написать код»" });
+  await step(page, 2).getByRole("button", { name: "Параметры" }).click();
+  await step(page, 2).getByLabel("Срок задания, мин").fill("30");
   const kind = step(page, 2).getByRole("combobox").first();
   await kind.selectOption({ label: "Задание «Проверить правку»" });
-  const wait = step(page, 2).getByLabel("Ждать не дольше, мин");
+  const wait = step(page, 2).getByLabel("Срок задания, мин");
   if (!(await wait.isVisible()))
     await step(page, 2)
       .getByRole("button", { name: /Параметры|мин/ })
@@ -139,7 +173,7 @@ test("задания ещё нет: его создают, не теряя че�
   await openApp(`#rule=${EVENT_RULE}`, "agents");
   const title = page.getByRole("textbox", { name: "Название" });
   await title.fill("Черновик правила");
-  await page.getByRole("button", { name: "Задание и другое" }).click();
+  await page.getByRole("button", { name: "Сценарий и другое" }).click();
   await page.getByRole("menuitem", { name: "Задание", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Новое задание" });
   const create = dialog.getByRole("button", { name: "Создать", exact: true });
@@ -152,36 +186,6 @@ test("задания ещё нет: его создают, не теряя че�
   await add(page).selectOption({ label: "Задание «Собрать материалы»" });
   await apply(page);
   expect((await ruleOf(stand.url, EVENT_RULE))?.steps).toHaveLength(2);
-});
-
-test("«Сбросить» новое правило ведёт к правилу из списка, а не к скрытому сценарию", async ({ page, openApp }) => {
-  await openApp(`#rule=${EVENT_RULE}`, "agents");
-  await fresh(page, /Вручную/);
-  await page.getByRole("textbox", { name: "Название" }).fill("Не нужно");
-  await page.getByRole("button", { name: "Сбросить", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("разобрать сбой");
-});
-
-test("расписание сценария задачи: его имя видно, ссылки нет", async ({ page, openApp, stand }) => {
-  const schedule = "f0000002-0001-4000-8000-000000000000";
-  await openApp("", "agents");
-  const rule = await read<Record<string, unknown> & { version: string }>(`${stand.url}/rules/${SCENARIO}`);
-  // Эти поля ставит сам сервер
-  const own = ["auto", "changedAt", "changedBy", "createdAt", "createdBy", "id", "mute", "order", "status", "version"];
-  const body = Object.fromEntries(Object.entries(rule).filter(([key]) => !own.includes(key)));
-  const res = await fetch(`${stand.url}/rules/${SCENARIO}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json", "If-Match": `"${rule.version}"` },
-    body: JSON.stringify({ ...body, conditions: [{ kind: "time", scheduleId: schedule }] }),
-  });
-  expect(res.status, await res.text()).toBe(200);
-  await page.reload();
-  await page.getByRole("tab", { name: "Автоматизация" }).click();
-  await page.getByRole("treeitem", { name: /^Расписания/ }).click();
-  await page.getByRole("treeitem", { name: /Ночь/ }).click();
-  const uses = page.getByRole("region", { name: "Где используется" });
-  await expect(uses).toContainText("«Код по спецификации»");
-  await expect(uses.getByRole("button", { name: /Код по спецификации/ })).toHaveCount(0);
 });
 
 test("расписание: задание есть, когда система его объявила для такого запуска", async ({ page, openApp }) => {
@@ -208,61 +212,6 @@ test("система без заданий: в правиле их нет", asyn
   await expect(add(page)).toBeVisible();
   await expect(add(page).locator("option", { hasText: "Задание «" })).toHaveCount(0);
   await expect(add(page).locator("optgroup[label=Задания]")).toHaveCount(0);
-});
-
-test("сценарий в правиле назван и не испорчен: правка рядом его не меняет", async ({ page, openApp, stand }) => {
-  const before = (await openApp(`#rule=${RECOVER}`, "agents"), (await ruleOf(stand.url, RECOVER))?.steps);
-  expect(before?.[0]).toHaveProperty("paramsFrom");
-  const kind = step(page, 1).getByRole("combobox").first();
-  await expect(kind.locator("option:checked")).toHaveText("Сценарий «Разбор сбоя»");
-  await page.getByRole("textbox", { name: "Название" }).fill("Агент упал — разобрать");
-  await apply(page);
-  const after = await ruleOf(stand.url, RECOVER);
-  expect(after?.name).toBe("Агент упал — разобрать");
-  expect(after?.steps).toEqual(before);
-});
-
-test("сценарий задачи: в списках его нет, режим помнит, что его выключает; по ссылке — слова", async ({
-  page,
-  openApp,
-  stand,
-}) => {
-  await openApp(`#rule=${SCENARIO}`, "agents");
-  await expect(page.getByText("Это сценарий задачи. Консоль его не показывает")).toBeVisible();
-  // Режим выключает сценарий: правка списка в консоли это не теряет
-  interface Mode {
-    id: string;
-    name: string;
-    off: { all: boolean; ruleIds: string[] };
-  }
-  const url = `${stand.url}/modes`;
-  const doc = await read<{ items: Mode[]; version: string }>(url);
-  const [mode] = doc.items.filter((m) => !m.off.all);
-  const off = { all: false, ruleIds: [SCENARIO, EVENT_RULE] };
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json", "If-Match": `"${doc.version}"` },
-    body: JSON.stringify({ items: doc.items.map((m) => (m.id === mode?.id ? { ...m, off } : m)) }),
-  });
-  expect(res.status, await res.text()).toBe(200);
-  await page.reload();
-  await page.getByRole("treeitem", { name: /^Режимы/ }).click();
-  const line = page.getByRole("row", { name: mode?.name ?? "" });
-  await line.getByRole("button", { name: /правил|выбра/i }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).not.toContainText("Код по спецификации");
-  await dialog.getByRole("checkbox", { name: /разобрать сбой/ }).check();
-  await dialog.getByRole("button", { name: "Готово" }).click();
-  await expect
-    .poll(async () => (await read<{ items: Mode[] }>(url)).items.find((m) => m.id === mode?.id)?.off.ruleIds.toSorted())
-    .toEqual([EVENT_RULE, SCENARIO, RECOVER].toSorted());
-});
-
-test("«Запустить правило»: сценария в списке нет", async ({ page, openApp }) => {
-  await openApp(`#rule=${EVENT_RULE}`, "agents");
-  await add(page).selectOption({ label: "Запустить правило" });
-  const target = page.getByRole("combobox", { name: "Правило", exact: true });
-  await expect(target.locator("option")).toHaveText([/.*/, "Агент упал — разобрать сбой"]);
 });
 
 /** Список открыт окном с поиском: сколько бы пунктов в нём ни было */
@@ -379,4 +328,32 @@ test("система не запускает задания из правил: �
   await openApp(`#rule=${EVENT_RULE}`, "agents");
   const list = await finder(page, "Добавить действие");
   await expect(list.getByRole("option", { name: /адание/ })).toHaveCount(0);
+});
+
+test("одни и те же задания — в правиле и в сценарии", async ({ page, openApp }) => {
+  await openApp(`#rule=${EVENT_RULE}`, "agents");
+  const tasks = (label: string) =>
+    page.getByLabel(label, { exact: true }).last().locator("optgroup[label=Задания] option");
+  // Набор: три задания и «Новое задание…»
+  await expect(tasks("Добавить действие")).toHaveCount(4);
+  const inRule = await tasks("Добавить действие").allTextContents();
+  await page.getByRole("treeitem", { name: /Код по спецификации/ }).click();
+  await expect(tasks("Добавить задание")).toHaveText(inRule.map((x) => x.replace(/^Задание «(.*)»$/, "$1")));
+});
+
+test("задание стоит в обычном правиле: страница задания называет правило, удалить нельзя", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#rule=${EVENT_RULE}`, "agents");
+  await add(page).selectOption({ label: "Задание «Разобрать затык»" });
+  await apply(page);
+  await page.getByRole("treeitem", { name: /^Задания/ }).click();
+  await page
+    .getByRole("row", { name: /Разобрать затык/ })
+    .getByRole("button", { name: "Разобрать затык" })
+    .click();
+  await expect(page.getByRole("region", { name: "Используется в сценариях и правилах" })).toContainText(
+    "Агент упал — перезапустить",
+  );
 });

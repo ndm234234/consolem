@@ -1,5 +1,5 @@
 import type { RuleFireStepsItem } from "../../../core/api/gen/contract.schemas";
-import { stepNumber, type Box, type Exit, type Item, type Line, type Node } from "./types";
+import { stepNumber, type Box, type Exit, type Item, type Letter, type Line, type Node } from "./types";
 
 type Step = RuleFireStepsItem;
 /** Слова для узлов записи. */
@@ -9,7 +9,7 @@ export interface FireSay {
   device: (s: Step) => string;
   why: (s: Step) => string;
   state: (s: Step["state"]) => string;
-  letter: (b: "yes" | "no") => string;
+  letter: (b: Letter) => string;
   /** Подпись ветки: control — вид шага из самой записи, а не назвала — шага правила, каким он есть сейчас */
   branch: (path: string, control: string | undefined, key: string) => string;
   round: (n: number) => string;
@@ -21,6 +21,8 @@ interface Draft extends Node {
   lines: Line[];
   exits: (Exit & { key: string; list: Item[] })[];
   first: Step;
+  /** Раунд последней строки */
+  round: Step["round"];
   many: boolean;
 }
 
@@ -92,10 +94,21 @@ export function fireTree(steps: readonly Step[], say: FireSay): Item[] {
       if (s.state === "fail") {
         was.look = "fail";
         was.state = { look: "fail", label: say.state("fail") };
+      } else if (s.round !== was.round) {
+        // Раунды идут по очереди: узел показывает последний. Внутри раунда сбой устройства остаётся виден
+        was.look = s.state;
+        was.state = { look: s.state, label: say.state(s.state) };
       }
+      was.round = s.round;
       continue;
     }
-    const made: Draft = { ...node(s, stepNumber(s.path, say.letter)), exits: [], first: s, many: false };
+    const made: Draft = {
+      ...node(s, stepNumber(s.path, say.letter)),
+      exits: [],
+      first: s,
+      round: s.round,
+      many: false,
+    };
     byPath.set(s.path, made);
     const key = parts.at(-2);
     const path = parts.slice(0, -2).join(".");

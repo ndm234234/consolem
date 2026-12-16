@@ -35,7 +35,7 @@ const RULES: Readonly<Record<string, MessageKey>> = {
   new: "rules.new",
   tasks: "rules.work.tasks",
   task: "rules.work.tasks",
-  newTask: "work.new.task",
+  scenario: "rules.group.work",
 };
 
 /** Имя открытого места — в историю: «Оборудование › Входные группы». */
@@ -74,7 +74,9 @@ function useSectionTitle({ app, node = "", option, topic, job }: Place): string 
   const t = useT();
   const client = useQueryClient();
   const system = useSystem();
-  const fixed = app === "rules" ? RULES[parsePage(option).type] : app === "acc" ? ACCESS[node || "roles"] : undefined;
+  const page = parsePage(option);
+  const rules = page.type === "newWork" ? page.what : page.type;
+  const fixed = app === "rules" ? RULES[rules] : app === "acc" ? ACCESS[node || "roles"] : undefined;
   if (fixed) return t(fixed);
   if (app === "exp") return job === undefined ? t("exp.new") : undefined;
   return SECTIONS[app]

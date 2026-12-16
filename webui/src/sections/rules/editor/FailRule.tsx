@@ -1,9 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
 import type { RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { seedOf } from "../../../core/nav/rulesPage";
-import { rulesQuery } from "../../../core/rules";
+import { useNamedRules } from "../../../core/rules";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { differs } from "../changes";
@@ -31,7 +30,7 @@ export function FailRule({ to, source, words, selfId, content }: Props) {
   const t = useT();
   const { can } = useSystem();
   const { open } = usePage();
-  const saved = useQuery(rulesQuery).data?.find((r) => r.id === selfId);
+  const saved = useNamedRules().data?.find((r) => r.id === selfId);
   if (!words.events.some((o) => o.event.id === FAILED)) return null;
   const applied = !!saved && !differs(contentOf(saved), content);
   const why = !can("createRule")

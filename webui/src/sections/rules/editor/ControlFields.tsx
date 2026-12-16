@@ -11,10 +11,10 @@ import { RoleSelect } from "./RoleSelect";
 import { TemplateField } from "./TemplateField";
 import { TriggerFields } from "./TriggerFields";
 
-/** Параметры задания. Вместо задания — сценарий задачи: его полей консоль не знает и не трогает. */
+/** Параметры задания в обычном правиле. Исходов у него нет: правило задание не ждёт. */
 function TaskFields({ step, onChange }: { step: RuleRunWork; onChange: (step: RuleStep) => void }) {
   const task = useTasks()?.get(step.kind);
-  return task ? <CallFields key={step.kind} step={step} task={task} onChange={onChange} /> : null;
+  return task ? <CallFields key={step.kind} alone step={step} task={task} onChange={onChange} /> : null;
 }
 
 type Props = StepContext & { step: ControlStep; onChange: (step: RuleStep) => void };

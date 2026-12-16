@@ -1,9 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createAction } from "../../../core/api/action";
-import { createOperation, getRule, putRule } from "../../../core/api/gen/contract";
+import { createOperation, createRule, getRule, putRule } from "../../../core/api/gen/contract";
 import type { Operation, OperationRequest } from "../../../core/api/gen/contract.schemas";
-import { makeRule } from "../../../core/api/newRule";
 import { ifMatch } from "../../../core/api/request";
 import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
@@ -29,8 +28,7 @@ export function useCreate() {
   const problemText = useProblemText();
   const go = useNav((s) => s.go);
   const [busy, setBusy] = useState(false);
-  const system = useSystem();
-  const { kinds, feature } = system;
+  const { kinds, feature } = useSystem();
   const text = useText();
   const rules = feature("autoRules") ? { autoRules: true } : undefined;
   const [start] = useState(() => createAction<OperationRequest, Operation>((body) => createOperation(body, rules)));
@@ -69,8 +67,8 @@ export function useCreate() {
       const name = t("det.wz.ruleName", { what, word });
       const kind = fit[0]?.kind ?? "";
       const base = { name, owner: login, kind, event: { event, match }, cameras };
-      if (!late) made.push(await makeRule(system, ruleOf(base, rule)));
-      else if (late.length) made.push(await makeRule(system, lateRuleOf(base, rule, late)));
+      if (!late) made.push(await createRule(ruleOf(base, rule)));
+      else if (late.length) made.push(await createRule(lateRuleOf(base, rule, late)));
     }
     const [one] = made;
     if (!one) return;

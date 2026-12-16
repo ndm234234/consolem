@@ -93,7 +93,7 @@ export function usePlan() {
         cameras.length === 1
           ? t("rec.motion.ruleName", { name: one.name })
           : t("rec.motion.ruleNameMany", { n: cameras.length });
-      await makeMotionRule(system, client, t, motionRuleOf(system, { name, owner: await ownerLogin(client), cameras }));
+      await makeMotionRule(client, t, motionRuleOf(system, { name, owner: await ownerLogin(client), cameras }));
     } catch (e) {
       toast(problemText(e));
     }

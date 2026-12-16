@@ -2,6 +2,7 @@ import { useKeptQuery } from "../../core/kept";
 import { Fragment, useEffect } from "react";
 import type { Rule, RuleFire } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { useNav } from "../../core/nav/nav";
 import { matches } from "../../ui/pages";
 import { Pager } from "../../ui/Pager";
 import { SearchBox } from "../../ui/SearchBox";
@@ -12,6 +13,7 @@ import { Retry, retryable } from "./Retry";
 import { useStamps } from "./stamps";
 import { traceUnits, useTraceText } from "./useTraceText";
 import { fireKey, toggleFire, useView, view, type TraceFilter } from "./view";
+import { isTaskStep } from "./work/runs";
 import { useUnits, type RuleWords } from "./words";
 
 const TESTS: Record<TraceFilter, (f: RuleFire) => boolean> = {
@@ -100,7 +102,10 @@ export function FiresTab({ rule, fires, words, whyNot }: Props) {
                           {clock(f.at)}
                         </button>
                       </td>
-                      <td>{text.started(f)}</td>
+                      <td>
+                        {text.started(f)}
+                        <Works fire={f} nameOf={nameOf} />
+                      </td>
                       <td>
                         <FireResult fire={f} />
                       </td>
@@ -137,4 +142,25 @@ export function FiresTab({ rule, fires, words, whyNot }: Props) {
       ))}
     </Card>
   );
+}
+
+/** Работы, которые создало правило: ссылка — в самой строке, раскрывать запуск ради неё не нужно. */
+function Works({ fire, nameOf }: { fire: RuleFire; nameOf: (uid: string) => string }) {
+  const t = useT();
+  const go = useNav((s) => s.go);
+  const works = fire.by === "work" ? [] : fire.steps.filter(isTaskStep).flatMap((s) => s.deviceId ?? []);
+  return works.map((uid) => (
+    <div key={uid}>
+      <button
+        type="button"
+        className="lk"
+        onClick={(e) => {
+          e.stopPropagation();
+          go({ app: "hw", node: uid }, { link: true });
+        }}
+      >
+        {t("rules.fires.work", { name: nameOf(uid) })}
+      </button>
+    </div>
+  ));
 }

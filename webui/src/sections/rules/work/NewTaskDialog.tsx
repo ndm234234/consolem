@@ -6,16 +6,16 @@ import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { toast } from "../../../ui/toasts";
 import { taskOf, type Task } from "./tasks";
-import { useTaskForm, useTaskStart, type TaskDraft } from "./useTaskForm";
+import { useWorkForm, useWorkStart, type WorkDraft } from "./useWorkForm";
 
 interface Props {
   /** Задание уже в системе */
   onCreated?: (task: Task) => void;
   onClose: () => void;
 }
-/** Новое задание, пока правят правило: черновик правила остаётся на месте. */
+/** Новое задание, пока правят сценарий: его черновик остаётся на месте. */
 export function NewTaskDialog(props: Props) {
-  const { kinds, units, domainId } = useTaskStart();
+  const { kinds, units, domainId } = useWorkStart("task");
   const [kind] = kinds;
   if (!kind || !units) return null;
   return <Form {...props} kinds={kinds} units={units} first={{ kind: kind.kind, domainId }} />;
@@ -24,23 +24,24 @@ export function NewTaskDialog(props: Props) {
 interface FormProps extends Props {
   kinds: readonly UnitKind[];
   units: readonly Unit[];
-  first: Pick<TaskDraft, "kind" | "domainId">;
+  first: Pick<WorkDraft, "kind" | "domainId">;
 }
 function Form({ kinds, units, first, onCreated, onClose }: FormProps) {
   const t = useT();
-  const [task, setTask] = useState<TaskDraft>(() => ({
+  const [work, setWork] = useState<WorkDraft>(() => ({
     ...first,
     name: "",
     properties: { ...defaults(asFields(kinds[0]?.schema)), code: "" },
   }));
   const [busy, setBusy] = useState(false);
-  const form = useTaskForm({
-    task,
+  const form = useWorkForm({
+    what: "task",
+    work,
     kinds,
     units,
-    onEdit: (next) => setTask((was) => ({ ...was, ...next })),
+    onEdit: (next) => setWork((was) => ({ ...was, ...next })),
   });
-  const lacks = form.blocks;
+  const lacks = [...form.blocks.fields, ...form.blocks.launch];
   // Окно закрыли, пока шёл запрос: задание в системе есть, но правило — уже другое, в него ничего не ставим
   const live = useRef<{ onCreated: Props["onCreated"] | undefined; onClose: () => void }>(null);
   useLayoutEffect(() => {
@@ -54,13 +55,14 @@ function Form({ kinds, units, first, onCreated, onClose }: FormProps) {
     if (busy || lacks.length) return;
     setBusy(true);
     try {
-      const made = await form.run(form.item);
+      const { item } = form;
+      const made = await form.run(item, null);
       if (!made) return;
-      toast(t("work.createdTask", { name: made.name }));
+      toast(t("work.createdTask", { name: item.name }));
       if (!live.current) return;
       // Фокус — у нового пункта правила
       placed.current = live.current.onCreated !== undefined;
-      live.current.onCreated?.(taskOf(made));
+      live.current.onCreated?.(taskOf({ uid: made.id, name: item.name, properties: item.properties }));
       live.current.onClose();
     } finally {
       setBusy(false);

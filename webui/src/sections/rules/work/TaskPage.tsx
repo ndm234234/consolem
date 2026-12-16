@@ -8,23 +8,27 @@ import type { FieldSchema } from "../../../form/schema";
 import { useUnitSchema } from "../../../form/useUnitSchema";
 import { launchFields, launchText } from "../../../form/work/launch";
 import { MinutesField } from "../../../form/work/MinutesField";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
 import { Sections } from "../../../ui/Sections";
 import { PageHead } from "../parts";
 import { usePage } from "../view";
-import { MainFields, ObjectFoot, PendingBand, TaskMore, useObjectLocked, useObjectSections } from "./ObjectFields";
+import { MainFields, ObjectFoot, ObjectMore, PendingBand, useObjectLocked, useObjectSections } from "./ObjectFields";
+import { InstallButton } from "./InstallButton";
 import { useTaskUses } from "./objects";
+import { takesPack } from "./packages";
 import { taskOf } from "./tasks";
-import "./work.css";
+import "./flow.css";
 
 // Исходы и параметры задаёт программа задания: консоль их показывает; срок — в минутах
 const OWN = ["outcomes", "paramsSchema", "timeoutSec"];
 const TIMEOUT = ["properties", "timeoutSec"];
 const NO_FIELDS: FieldSchema = {};
 
-/** Карточка задания: что запускает и какие правила его используют. */
+/** Карточка задания: что запускает и какие сценарии его используют. */
 export function TaskPage({ unit }: { unit: Unit }) {
   const t = useT();
+  const system = useSystem();
   const { open } = usePage();
   const schema = useUnitSchema(unit) ?? NO_FIELDS;
   const { main, groups } = useObjectSections(unit, schema, OWN);
@@ -44,7 +48,7 @@ export function TaskPage({ unit }: { unit: Unit }) {
             {unit.name}
           </span>
         }
-        actions={<TaskMore unit={unit} />}
+        actions={<ObjectMore what="task" unit={unit} />}
       />
       <div className="sc">
         <PendingBand uid={unit.uid} />
@@ -54,6 +58,7 @@ export function TaskPage({ unit }: { unit: Unit }) {
             {
               id: "what",
               title: t("work.what"),
+              ...(takesPack(system, unit.kind) && { actions: <InstallButton /> }),
               body: (
                 <>
                   <div className="g g-form">
@@ -91,20 +96,16 @@ export function TaskPage({ unit }: { unit: Unit }) {
               sum: String(uses.length),
               body: uses.length ? (
                 <div className="wk-uses">
-                  {uses.map(({ ruleId, name, hidden }) =>
-                    hidden ? (
-                      <span key={ruleId}>{name}</span>
-                    ) : (
-                      <button
-                        key={ruleId}
-                        type="button"
-                        className="lk"
-                        onClick={() => open({ type: "rule", id: ruleId })}
-                      >
-                        {name}
-                      </button>
-                    ),
-                  )}
+                  {uses.map(({ ruleId, name }) => (
+                    <button
+                      key={ruleId}
+                      type="button"
+                      className="lk"
+                      onClick={() => open({ type: "rule", id: ruleId })}
+                    >
+                      {name}
+                    </button>
+                  ))}
                 </div>
               ) : (
                 <p className="sub">{t("work.unused")}</p>

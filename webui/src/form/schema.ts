@@ -27,13 +27,7 @@ export interface FieldSchema {
   writeOnly?: boolean;
   "x-label"?: Text;
   "x-enum-labels"?: Record<string, Text>;
-  "x-ref"?: {
-    implements?: string[];
-    kinds?: string[];
-    scope?: string;
-    /** Годятся только объекты с таким значением свойства; нет свойства — false */
-    where?: { property: string; equals: unknown };
-  };
+  "x-ref"?: { implements?: string[]; kinds?: string[]; scope?: string };
   "x-ui-tab"?: Text;
   "x-ui-group"?: Text;
   "x-ui-order"?: number;
@@ -65,9 +59,6 @@ export const typeOf = (p: FieldSchema) =>
   (Array.isArray(p.type) ? p.type.find((t) => t !== "null") : p.type) ?? (p.enum ? "string" : "");
 export const isNullable = (p: FieldSchema) => Array.isArray(p.type) && p.type.includes("null");
 export const refOf = (p: FieldSchema) => p["x-ref"] ?? p.items?.["x-ref"] ?? null;
-/** Подходит ли объект под отбор ссылки x-ref.where */
-export const fitsRef = (ref: FieldSchema["x-ref"] | null, { properties }: { properties: Record<string, unknown> }) =>
-  !ref?.where || (properties[ref.where.property] ?? false) === ref.where.equals;
 
 type Widget =
   | "text"

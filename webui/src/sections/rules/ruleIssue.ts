@@ -9,11 +9,12 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { crossStep } from "./check/domains";
 import { itemProblems, ruleProblem, type ItemProblems } from "./check/problem";
 import type { Tools } from "./check/tools";
-import { allSteps, goneNames, isBroken, isSystemStep, isTask, lostTargets } from "./model";
+import { allSteps, goneNames, isBroken, isSystemStep, lostTargets } from "./model";
 import { ruleServersQuery } from "./PassportTab";
 import { useLists, useReference, useRoles } from "./queries";
 import { useView } from "./view";
 import { useStatusText, type RuleWords } from "./words";
+import { isTask } from "./work/flow";
 import { useTasks } from "./work/tasks";
 
 /** Правило ссылается на то, чего больше нет. */
@@ -54,7 +55,7 @@ export function useProblems(words: RuleWords, contents: readonly RuleContent[]) 
   const text = useText();
   const word = useWord();
   const { kinds } = useSystem();
-  const { all: rules, schedules, groups, loading } = useLists();
+  const { rules, schedules, groups, loading } = useLists();
   const reference = useReference();
   const roles = useRoles();
   const servers = useQuery(ruleServersQuery).data;

@@ -22,7 +22,7 @@ import { FiresTab } from "./FiresTab";
 import { HistoryTab } from "./HistoryTab";
 import { NewActions } from "./NewActions";
 import { PassportTab, ruleServersQuery } from "./PassportTab";
-import { rulesQuery, shownRules } from "../../core/rules";
+import { rulesQuery } from "../../core/rules";
 import { createRuleOnce } from "./createRuleOnce";
 import { schedulesQuery } from "../../core/schedules";
 import { SCHEDULE_KEYS, useAct } from "./queries";
@@ -60,8 +60,7 @@ interface Props {
 export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   const t = useT();
   const client = useQueryClient();
-  const system = useSystem();
-  const { kinds, can } = system;
+  const { kinds, can } = useSystem();
   const templates = useTemplates();
   const me = useQuery(meQuery).data?.login ?? "";
   const server = useQuery(ruleServersQuery).data?.[0]?.uid ?? null;
@@ -139,7 +138,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
         );
   };
   const submit = async () => {
-    const saved = await save(() => createRuleOnce(system, content, client.getQueryData(rulesQuery.queryKey)));
+    const saved = await save(() => createRuleOnce(content, client.getQueryData(rulesQuery.queryKey)));
     setPlan(false);
     if (!saved) return;
     client.setQueryData(rulesQuery.queryKey, (list) => list && [...list.filter((r) => r.id !== saved.id), saved]);
@@ -162,7 +161,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   }, [draft, option]);
   useEffect(() => view.setState({ kept: { option, content: edited, auto } }), [option, edited, auto]);
   const drop = () => {
-    const last = shownRules(client.getQueryData(rulesQuery.queryKey) ?? []).at(-1);
+    const last = client.getQueryData(rulesQuery.queryKey)?.at(-1);
     dropDraft();
     nav.getState().go(pagePlace(last ? { type: "rule", id: last.id } : { type: "overview" }));
   };

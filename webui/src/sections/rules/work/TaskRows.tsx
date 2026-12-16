@@ -8,7 +8,7 @@ import { Marked } from "../../../ui/Marked";
 import { matches } from "../../../ui/pages";
 import { Row } from "../SpecialRows";
 import { usePage, useView } from "../view";
-import { useTaskMenu } from "./create";
+import { useObjectMenu } from "./create";
 import { useTaskUnits, useTaskUses } from "./objects";
 
 const codeOf = ({ properties: { code } }: Unit) => (typeof code === "string" ? code : "");
@@ -17,17 +17,16 @@ const codeOf = ({ properties: { code } }: Unit) => (typeof code === "string" ? c
 export function useFoundTasks(q: string) {
   const t = useT();
   const { page } = usePage();
-  const { known, units } = useTaskUnits();
+  const { units } = useTaskUnits();
   const [shown, setShown] = useState<boolean | null>(null);
   const all = units ?? [];
   const self = matches(q, t("rules.work.tasks"));
   const list = all.filter((u) => self || matches(q, u.name, codeOf(u)));
+  const open = q !== "" || (shown ?? (page.type === "task" || (page.type === "newWork" && page.what === "task")));
+  // Система без заданий не показывает ничего нового
   const fresh = useView((s) => s.draft?.task);
-  // Черновик виден, пока группу не свернул человек
-  const open = q !== "" || (shown ?? (page.type === "task" || page.type === "newTask" || fresh !== undefined));
   const added = fresh !== undefined && (self || matches(q, fresh)) ? fresh : undefined;
-  // Система не объявила задания — строки нет
-  const row = known && (self || list.length > 0 || added !== undefined);
+  const row = (all.length > 0 && (self || list.length > 0)) || added !== undefined;
   return {
     row,
     open,
@@ -42,7 +41,7 @@ export function useFoundTasks(q: string) {
 export function TaskRows({ found, q }: { found: ReturnType<typeof useFoundTasks>; q: string }) {
   const t = useT();
   const usesOf = useTaskUses();
-  const menuOf = useTaskMenu();
+  const menuOf = useObjectMenu();
   const deletions = useDeletions();
   const option = useView((s) => s.draft?.option);
   if (!found.row) return null;
@@ -67,7 +66,7 @@ export function TaskRows({ found, q }: { found: ReturnType<typeof useFoundTasks>
             page={{ type: "task", id: u.uid }}
             level={1}
             name={u.name}
-            own={menuOf(u)}
+            own={menuOf("task", u)}
             pending={pending}
             tag={pending ? t("rules.sch.deleting") : undefined}
             icon={<Icon name="puzzle" size={18} />}

@@ -4,7 +4,6 @@ import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Marked } from "../../../ui/Marked";
-import { isScenario } from "../model";
 import { useLists } from "../queries";
 import { useRuleWords } from "../words";
 
@@ -17,13 +16,11 @@ interface Props {
 /** Что выключает режим: все правила или выбранные. */
 export function OffDialog({ mode, onSave, onClose }: Props) {
   const t = useT();
-  const { rules, all: known } = useLists();
+  const { rules } = useLists();
   const [all, setAll] = useState(false);
   const [picked, setPicked] = useState(
     () => new Set(mode.off?.ruleIds.filter((id) => rules.some((r) => r.id === id)) ?? []),
   );
-  // Сценарии задач в списке не показаны: их выбор остаётся прежним
-  const hidden = (mode.off?.ruleIds ?? []).filter((id) => known.some((r) => r.id === id && isScenario(r)));
   const [q, setQ] = useState("");
   const words = useRuleWords(rules);
   const found = rules.filter((r) =>
@@ -51,7 +48,7 @@ export function OffDialog({ mode, onSave, onClose }: Props) {
             title={!all && !picked.size ? t("rules.mode.pickOne") : undefined}
             onClick={() => {
               onClose();
-              onSave({ all, ruleIds: [...picked, ...hidden] });
+              onSave({ all, ruleIds: [...picked] });
             }}
           >
             {t("rules.mode.done")}
@@ -102,7 +99,7 @@ export function OffDialog({ mode, onSave, onClose }: Props) {
             </span>
           </div>
           <div className="um-list">
-            {(["event", "schedule", "manual"] as const).map((start) => {
+            {(["event", "schedule", "manual", "work"] as const).map((start) => {
               const list = found.filter((r) => r.start === start);
               return (
                 list.length > 0 && (

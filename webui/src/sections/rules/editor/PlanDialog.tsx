@@ -7,26 +7,34 @@ import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import type { Change } from "../changes";
 import { ChangeTable } from "../ChangeTable";
-import { allSteps, isControl, modeOf } from "../model";
+import { allSteps, isControl, isScenario, modeOf } from "../model";
 import { same } from "../rebase";
 import { usePage } from "../view";
 import { widest, wideSteps } from "../wide";
+import { hasNotChosen, isEndless } from "../work/flow";
 import type { RuleWords } from "../words";
 
 interface Props {
   /** null — правило новое */
   was: RuleContent | null;
   content: RuleContent;
+  /** Имя правила или сценария */
+  name: string;
   changes: readonly Change[];
   words: RuleWords;
   problems: readonly string[];
+  /** С этим не применить и выключенным */
+  blocks: readonly string[];
   /** Цели из нескольких доменов: для этого есть сценарий между камерами */
   crosses: boolean;
+  /** Что будет после «Применить», если не то, что у правила */
+  note?: string | undefined;
   onClose: () => void;
   onApply: () => Promise<void>;
 }
 /** План: что изменится и на что смотреть. */
-export function PlanDialog({ was, content, changes, words, problems, crosses, onClose, onApply }: Props) {
+export function PlanDialog(props: Props) {
+  const { was, content, name, changes, words, problems, blocks, crosses, note, onClose, onApply } = props;
   const t = useT();
   const { can } = useSystem();
   const { open } = usePage();
@@ -36,7 +44,10 @@ export function PlanDialog({ was, content, changes, words, problems, crosses, on
   const mode = modeOf(content);
   const toWork = mode === "work" && (!was || modeOf(was) !== "work");
   const error = problems.join("; ");
-  const block = error !== "" && content.enabled;
+  // Правило с ошибкой применяют выключенным. Незаконченную ветку сценария — нет: на сервере ей не место
+  const unfinished = hasNotChosen(content.steps);
+  const mustFix = content.enabled || unfinished;
+  const block = (error !== "" && mustFix) || blocks.length > 0;
   // Галочка — за новое или изменённое широкое действие и за переход в «Работает»
   const wide = mode === "work" ? wideSteps(content, words) : [];
   const asked = wide.filter((x) => toWork || !was || !allSteps(was.steps).some((s) => same(s, x.step)));
@@ -49,7 +60,7 @@ export function PlanDialog({ was, content, changes, words, problems, crosses, on
   return (
     <Dialog
       wide
-      title={t("rules.plan", { name: content.name, n })}
+      title={t("rules.plan", { name, n })}
       onClose={onClose}
       foot={
         <>
@@ -61,6 +72,9 @@ export function PlanDialog({ was, content, changes, words, problems, crosses, on
       }
     >
       <ChangeTable changes={changes} before={t("rules.plan.was")} after={t("rules.plan.now")} />
+      {blocks.map((x) => (
+        <Warn key={x} text={x} />
+      ))}
       {error && (
         <div className="nt bk-warn">
           {crosses && can("getScenarios") && (
@@ -77,7 +91,9 @@ export function PlanDialog({ was, content, changes, words, problems, crosses, on
               </button>{" "}
             </>
           )}
-          <Icon name="triangle-alert" /> {t(content.enabled ? "rules.plan.errOn" : "rules.plan.errOff")}: {error}
+          <Icon name="triangle-alert" />{" "}
+          {t(unfinished ? "rules.plan.unfinished" : content.enabled ? "rules.plan.errOn" : "rules.plan.errOff")}:{" "}
+          {error}
         </div>
       )}
       {was && modeOf(was) === "watch" && mode === "work" && (
@@ -91,6 +107,7 @@ export function PlanDialog({ was, content, changes, words, problems, crosses, on
           })}
         />
       )}
+      {allSteps(content.steps).some(isEndless) && <Warn text={t("rules.work.endless")} />}
       {wide.map((x, i) => (
         <Warn key={i} text={t("rules.plan.wide", { name: words.stepBare(x.step), what: x.what })} />
       ))}
@@ -101,7 +118,7 @@ export function PlanDialog({ was, content, changes, words, problems, crosses, on
         </label>
       )}
       <p className="sub" style={{ marginBlock: "10px 0" }}>
-        {t(was ? `rules.plan.${mode}` : NEW[mode])}
+        {note ?? t(!was ? NEW[mode] : `${isScenario(content) ? "work" : "rules"}.plan.${mode}`)}
       </p>
     </Dialog>
   );

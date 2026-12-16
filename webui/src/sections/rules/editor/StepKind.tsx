@@ -14,13 +14,14 @@ import {
   newUnitStep,
   systemKey,
 } from "../catalog";
-import { DEPTH_MAX, hasBranches, isControl, isTask, isUnitStep } from "../model";
+import { DEPTH_MAX, hasBranches, isControl, isUnitStep } from "../model";
 import { useReference, useRoles } from "../queries";
 import { STEP_GROUPS, STEPS } from "../stepTable";
+import { isTask } from "../work/flow";
+import { runsTasks } from "../work/runs";
+import { runTask, useTasks, type Task } from "../work/tasks";
 import type { RuleWords } from "../words";
 import { GroupedSelect } from "./GroupedSelect";
-import { runsTasks } from "../work/runs";
-import { runTask, useTasks } from "../work/tasks";
 
 export interface StepOption {
   id: string;
@@ -56,7 +57,21 @@ const FIND_WORDS: Readonly<Record<string, readonly FindWord[]>> = {
   replicate: ["copying", "copy"],
   output: ["output"],
 };
-/** Шаги сценария задачи: в правило их не поставить. «Выполнить задание» — пункты самих заданий, ниже */
+/** Пункты заданий: одни и те же в правиле и в сценарии, разная только подпись */
+export const taskOptions = (
+  tasks: Iterable<Task>,
+  group: string,
+  label: (task: Task) => string = (task) => task.name,
+): StepOption[] =>
+  [...tasks].map((task) => ({
+    id: `w:${task.uid}`,
+    label: label(task),
+    group,
+    alias: task.code,
+    make: () => runTask(task),
+  }));
+
+/** Ход сценария: его список добавляет эти пункты сам (work/). Задания для правила — ниже, taskOptions */
 const SCENARIO: readonly string[] = ["runWork", "loop", "continue", "break"];
 const KNOWN = Object.keys(STEPS);
 const keyOf = (o: StepOption) => o.id.slice(2);
@@ -76,8 +91,8 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
   const reference = useReference();
   const roles = useRoles();
   const { triggers, start } = content;
-  // Система не объявила задания или не запускает их из такого правила — пунктов нет
-  const tasks = useTasks(runsTasks(reference, start));
+  // Система не запускает задания из такого правила — пунктов нет
+  const tasks = useTasks(start !== "work" && runsTasks(reference, start));
   return useMemo(() => {
     const alias = (action: string) => (FIND_WORDS[action] ?? []).map((w) => t(`rules.findAct.${w}`)).join("|");
     const event = firstEvent(eventOptions(kinds));
@@ -125,13 +140,10 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
             ask,
           ),
       }));
-    const runs = [...(runsTasks(reference, start) ? (tasks?.values() ?? []) : [])].map((task): StepOption => ({
-      id: `w:${task.uid}`,
-      label: t("rules.ctl.runWorkText", { name: task.name }),
-      group: t("rules.work.tasks"),
-      make: () => runTask(task),
-      alias: task.code,
-    }));
+    const runs =
+      start !== "work" && runsTasks(reference, start)
+        ? taskOptions(tasks?.values() ?? [], t("rules.work.tasks"), ({ name }) => t("rules.ctl.runWorkText", { name }))
+        : [];
     return [...[...units, ...system].sort((a, b) => place(a) - place(b)), ...runs, ...controls];
   }, [kinds, reference, roles, triggers, start, tasks, depth, t, text, word]);
 }

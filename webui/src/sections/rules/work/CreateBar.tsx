@@ -4,7 +4,7 @@ import { ButtonChevron } from "../../../ui/Chevron";
 import { Icon } from "../../../ui/Icon";
 import { Menu, type MenuEntry } from "../../../ui/Menu";
 import type { useCreate } from "./create";
-import "./work.css";
+import "./flow.css";
 
 type Creates = NonNullable<ReturnType<typeof useCreate>>;
 
@@ -30,12 +30,12 @@ export function CreateBar({ create }: { create: Creates }) {
         button={
           <Button small title={t("work.create.hint")}>
             <Icon name="plus" />
-            {t("work.create.moreTask")}
+            {t(create.scenario.can ? "work.create.more" : "work.create.moreTask")}
             <ButtonChevron />
           </Button>
         }
         items={[
-          ...part("runs", t("work.create.runs"), ["task", "between"]),
+          ...part("runs", t("work.create.runs"), ["scenario", "task", "pack", "between"]),
           ...part("when", t("work.create.when"), ["schedule", "mode"]),
         ]}
       />

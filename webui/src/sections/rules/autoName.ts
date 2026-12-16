@@ -3,7 +3,8 @@ import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useWord } from "../../core/i18n/useWord";
 import { eventOf, healthOf, systemKey } from "./catalog";
-import { allSteps, isControl, isEmptyTarget, isTask, isUnitStep, type SystemStep, type UnitStep } from "./model";
+import { allSteps, isControl, isEmptyTarget, isUnitStep, type SystemStep, type UnitStep } from "./model";
+import { isTask } from "./work/flow";
 import type { RuleWords } from "./words";
 
 const LONG = 45;

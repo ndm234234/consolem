@@ -1,25 +1,27 @@
 import type { RuleStart } from "../api/gen/contract.schemas";
 import type { Place } from "./link";
 
-/** Как запускают новое правило. Сценарии задач (work) консоль не показывает */
+/** Как запускают новое правило. Сценарий (work) создают своей страницей: newWork */
 export type NewStart = Exclude<RuleStart, "work">;
+
+/** Что создают для сценариев: сценарий или задание. from — uid копируемого объекта */
+export type NewWorkKind = "scenario" | "task";
 
 /** Страница раздела «Автоматизация»: правило, новое правило, обзор, режимы, расписание… */
 export type Page =
   | { type: "overview" | "modes" | "days" | "between" | "newSchedule" | "tasks" }
   | { type: "rule" | "schedule"; id: string }
-  /** id — uid объекта задания */
-  | { type: "task"; id: string }
-  /** from — uid копируемого задания */
-  | { type: "newTask"; from: string }
+  /** id — uid объекта: задание; сценарий, у которого нет хода (с ходом он — страница своего правила) */
+  | { type: "task" | "scenario"; id: string }
   /**
    * from — шаблон или копируемое правило, unit — объект, который сразу встаёт в правило,
    * seed — его событие или действие (motion, io.input, output, record), когда выбран шаблон
    */
+  | { type: "newWork"; what: NewWorkKind; from: string }
   | { type: "new"; start: NewStart; from: string; unit?: string; seed?: string };
 
 const SIMPLE = ["overview", "modes", "days", "between", "newSchedule", "tasks"] as const;
-const WITH_ID = ["rule", "schedule", "task"] as const;
+const WITH_ID = ["rule", "schedule", "task", "scenario"] as const;
 
 /** Страница — в поле option места: история «Назад» и «Вперёд» ходит по страницам раздела. */
 export function parsePage(option: string | undefined): Page {
@@ -30,7 +32,7 @@ export function parsePage(option: string | undefined): Page {
   if (named && a) return { type: named, id: a };
   if (type === "new" && (a === "event" || a === "schedule" || a === "manual"))
     return { type, start: a, from: b, ...(unit && { unit }), ...(unit && seed && { seed }) };
-  if (type === "newTask") return { type, from: a };
+  if (type === "newWork" && (a === "scenario" || a === "task")) return { type, what: a, from: b };
   return { type: "overview" };
 }
 export function pageOption(p: Page): string {
@@ -38,9 +40,10 @@ export function pageOption(p: Page): string {
     case "rule":
     case "schedule":
     case "task":
+    case "scenario":
       return `${p.type}|${p.id}`;
-    case "newTask":
-      return `newTask|${p.from}`;
+    case "newWork":
+      return `newWork|${p.what}|${p.from}`;
     case "new":
       return `new|${p.start}|${p.from}${p.unit ? `|${p.unit}${p.seed ? `|${p.seed}` : ""}` : ""}`;
     default:

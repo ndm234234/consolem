@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { deleteObjects, getRule } from "../../core/api/gen/contract";
+import { createRule, deleteObjects, getRule } from "../../core/api/gen/contract";
 import type { Rule, RuleCreate, Unit } from "../../core/api/gen/contract.schemas";
-import { makeRule } from "../../core/api/newRule";
 import type { DraftStep } from "../../core/draft/drafts";
 import type { useT } from "../../core/i18n/I18n";
 import { meQuery } from "../../core/kinds/queries";
@@ -34,8 +33,8 @@ export function sayMade(t: T, rule: Pick<Rule, "id" | "name">) {
 }
 
 /** Создать правило после операции и сказать об этом. */
-export async function makeMotionRule(system: System, client: QueryClient, t: T, body: RuleCreate): Promise<Rule> {
-  const made = await makeRule(system, body);
+export async function makeMotionRule(client: QueryClient, t: T, body: RuleCreate): Promise<Rule> {
+  const made = await createRule(body);
   await client.invalidateQueries({ queryKey: rulesQuery.queryKey });
   sayMade(t, made);
   return made;
@@ -84,7 +83,7 @@ export function motionRuleStep(
     noUndo: true,
     result: t("rec.rule.afterOp"),
     send: async () => {
-      await makeMotionRule(system, client, t, body);
+      await makeMotionRule(client, t, body);
       return undefined;
     },
   };

@@ -18,7 +18,7 @@ export function DeleteSchedule({ schedule: s, onClose }: { schedule: Schedule; o
   const t = useT();
   const text = useScheduleText();
   const client = useQueryClient();
-  const { all: rules, modes } = useLists();
+  const { rules, modes } = useLists();
   const act = useAct();
   const uses = usesOf(s.id, rules, modes);
   const commit = async () => {

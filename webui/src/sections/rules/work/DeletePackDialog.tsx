@@ -1,23 +1,23 @@
 import { useT } from "../../../core/i18n/I18n";
 import { Confirm } from "../../../ui/Confirm";
 import { useRuleActions } from "../useRuleActions";
-import { useTaskUnits } from "./objects";
+import { usePacks } from "./packages";
 
-/** Удалить задание. */
-export function DeleteTaskDialog({ uid, onClose }: { uid: string; onClose: () => void }) {
+/** Удалить пакет одной версии. */
+export function DeletePackDialog({ uid, onClose }: { uid: string; onClose: () => void }) {
   const t = useT();
   const { deleteLater } = useRuleActions();
-  const name = useTaskUnits().units?.find((u) => u.uid === uid)?.name;
+  const name = usePacks()?.packs?.find((p) => p.unit.uid === uid)?.name;
   if (name === undefined) return null;
   return (
     <Confirm
-      title={t("work.deleteTask")}
+      title={t("work.pack.delete")}
       action={t("rules.deleteDo")}
       count={1}
       onConfirm={() => deleteLater([uid], `«${name}»`)}
       onClose={onClose}
     >
-      <p>{t("work.deleteTaskText", { name })}</p>
+      <p>{t("work.pack.deleteText", { name })}</p>
     </Confirm>
   );
 }

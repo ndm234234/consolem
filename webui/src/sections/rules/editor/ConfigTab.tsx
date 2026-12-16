@@ -3,12 +3,13 @@ import { useIntl } from "react-intl";
 import type { Rule, RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { todayIso } from "../../../core/zone";
-import { modeOf, modeSet, type RuleMode } from "../model";
+import { isScenario, modeOf, modeSet, type RuleMode } from "../model";
 import { Card, NumberInput, Segment, SwitchLine } from "../parts";
 import { useReference } from "../queries";
 import { RuleLook } from "../scheme/Look";
 import { SchemeCard } from "../scheme/SchemeCard";
 import { useView } from "../view";
+import { FlowCard } from "../work/FlowCard";
 import type { RuleWords } from "../words";
 import { ConditionsCard } from "./ConditionsCard";
 import { RunAtCard } from "./RunAtCard";
@@ -38,6 +39,7 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
   const look = useView((s) => s.look);
   const example = useExample(rule, content, words);
   const at = (place: SaveError["place"]) => (error?.place === place ? error.text : undefined);
+  const ctx = { content, words, selfId: rule?.id ?? null, example, checks: NO_CHECKS };
   return (
     <>
       <fieldset disabled={locked} style={{ display: "contents" }}>
@@ -59,18 +61,14 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
             <RunAtCard content={content} error={at("triggers")} onChange={onChange} />
           )}
           <ConditionsCard content={content} rule={rule} words={words} error={at("conditions")} onChange={onChange} />
-          <Card title={t("rules.then")} error={at("steps")}>
-            <StepList
-              steps={content.steps}
-              content={content}
-              words={words}
-              selfId={rule?.id ?? null}
-              example={example}
-              checks={NO_CHECKS}
-              onChange={(steps) => onChange({ ...content, steps })}
-            />
-            <p className="sub">{t("rules.thenHint")}</p>
-          </Card>
+          {isScenario(content) ? (
+            <FlowCard {...ctx} error={at("steps")} onChange={onChange} />
+          ) : (
+            <Card title={t("rules.then")} error={at("steps")}>
+              <StepList {...ctx} steps={content.steps} onChange={(steps) => onChange({ ...content, steps })} />
+              <p className="sub">{t("rules.thenHint")}</p>
+            </Card>
+          )}
         </fieldset>
       )}
     </>
@@ -174,20 +172,25 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
       {status && status.state !== "off" && (
         <ServerLine status={{ ...status, state: status.state }} watched={watched} dirty={dirty} />
       )}
-      <SwitchLine
-        label={t("rules.f.menu")}
-        hint={t("rules.menuHint")}
-        title={t(c.operatorMenu ? "rules.menu.remove" : "rules.menu.add")}
-        on={c.operatorMenu}
-        onChange={(operatorMenu) => onChange({ ...c, operatorMenu })}
-      />
-      <SwitchLine
-        label={t("rules.f.chain")}
-        hint={t("rules.chainHint")}
-        title={t(c.allowChain ? "rules.chain.forbid" : "rules.chain.allow")}
-        on={c.allowChain}
-        onChange={(allowChain) => onChange({ ...c, allowChain })}
-      />
+      {/* Сценарий не запускают ни кнопкой, ни другим правилом */}
+      {!isScenario(c) && (
+        <>
+          <SwitchLine
+            label={t("rules.f.menu")}
+            hint={t("rules.menuHint")}
+            title={t(c.operatorMenu ? "rules.menu.remove" : "rules.menu.add")}
+            on={c.operatorMenu}
+            onChange={(operatorMenu) => onChange({ ...c, operatorMenu })}
+          />
+          <SwitchLine
+            label={t("rules.f.chain")}
+            hint={t("rules.chainHint")}
+            title={t(c.allowChain ? "rules.chain.forbid" : "rules.chain.allow")}
+            on={c.allowChain}
+            onChange={(allowChain) => onChange({ ...c, allowChain })}
+          />
+        </>
+      )}
     </Card>
   );
 }

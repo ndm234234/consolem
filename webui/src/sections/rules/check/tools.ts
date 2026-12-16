@@ -30,7 +30,7 @@ export interface Tools {
   serverDomain: (uid: string) => string | undefined;
   /** Оповещатели почты; null — ещё не прочитаны или система их не знает */
   notifiers: readonly string[] | null;
-  /** Задания; null — ещё не прочитаны */
+  /** Задания сценариев; null — ещё не прочитаны */
   tasks: Tasks | null;
   words: Pick<
     RuleWords,

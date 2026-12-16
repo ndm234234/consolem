@@ -301,8 +301,6 @@ export function newControl(
   }
 }
 
-/** Виды заданий. Нет таких — заданий в консоли нет. */
-export const taskKinds = (kinds: Kinds) => kindsWith(kinds, ["core.step/1"]) ?? [];
 /** Виды, у которых есть нужные профили; профилей нет — любые. */
 export function kindsWith(kinds: Kinds, profiles: readonly string[] | undefined): string[] | null {
   if (!profiles) return null;

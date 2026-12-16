@@ -236,7 +236,7 @@ function ScheduleRow({ plan: s, q, ...row }: PlanProps) {
 }
 function SavedRow({ schedule: s, q }: { schedule: Schedule; q: string }) {
   const t = useT();
-  const { all, modes } = useLists();
+  const { rules, modes } = useLists();
   const pending = usePending(s.id) !== undefined;
   const tag = pending ? "deleting" : s.owner ? "local" : s.builtin ? "builtin" : null;
   return (
@@ -246,7 +246,7 @@ function SavedRow({ schedule: s, q }: { schedule: Schedule; q: string }) {
       q={q}
       pending={pending}
       tag={tag ? t(`rules.sch.${tag}`) : undefined}
-      count={usesOf(s.id, all, modes).length}
+      count={usesOf(s.id, rules, modes).length}
     />
   );
 }

@@ -15,9 +15,10 @@ import {
   type UnitStep,
 } from "../model";
 import { isUntil, STEPS } from "../stepTable";
+import { isJump, isLoop } from "../work/flow";
 import { first } from "./catalog";
 import { isBlank, targetProblem, within, type Tools } from "./tools";
-import { taskProblem } from "./work";
+import { loopProblem, taskProblem } from "./work";
 
 type Values = Readonly<Record<string, unknown>>;
 type Action = UnitStep | SystemStep;
@@ -34,12 +35,17 @@ interface Placed {
   depth: number;
   /** Проверки, в ветках которых лежит шаг */
   checks: readonly string[];
+  /** Внутри повтора сценария */
+  inLoop: boolean;
 }
-const placed = (steps: readonly RuleStep[], depth = 0, checks: readonly string[] = []): Placed[] =>
+const placed = (steps: readonly RuleStep[], depth = 0, checks: readonly string[] = [], inLoop = false): Placed[] =>
   steps.flatMap((step) => {
     const inner = isControl(step) && step.control === "check" ? [...checks, step.what] : checks;
-    const branches = branchesOf(step).flatMap(([, list]) => placed(list, depth + 1, inner));
-    return [{ step, depth, checks }, ...branches];
+    const branches = branchesOf(step).flatMap(([key, list]) =>
+      // После раундов повтора уже нет
+      placed(list, depth + 1, inner, inLoop || (isLoop(step) && key === "steps")),
+    );
+    return [{ step, depth, checks, inLoop }, ...branches];
   });
 
 const keyOf = (s: Action) => (isUnitStep(s) ? s.action : systemKey(s));
@@ -48,13 +54,16 @@ export const stepName = (s: Action, { word, words }: Pick<Tools, "word" | "words
   word(`rules.step.${keyOf(s)}`, words.actionHead(s));
 
 export function stepsProblem(c: RuleContent, self: string | null, tools: Tools): string {
-  if (allSteps(c.steps).every((s) => isControl(s) && s.control !== "runWork")) return tools.t("rules.bad.noAction");
+  if (allSteps(c.steps).every((s) => isControl(s) && s.control !== "runWork"))
+    return tools.t(isScenario(c) ? "rules.bad.flowEmpty" : "rules.bad.noAction");
   return first(placed(c.steps), (x) => stepProblem(c, x, self, tools));
 }
 function stepProblem(c: RuleContent, x: Placed, self: string | null, tools: Tools): string {
-  const { step, depth, checks } = x;
+  const { step, depth, checks, inLoop } = x;
   const deepest = tools.reference?.limits.ruleDepth ?? DEPTH_MAX;
   if (depth > deepest) return tools.t("rules.bad.deep", { n: deepest });
+  if (isLoop(step) && inLoop) return tools.t("rules.issue.loop.nested");
+  if (isJump(step) && !inLoop) return tools.t("rules.issue.control.outsideLoop");
   return isControl(step) ? controlProblem(c, step, checks, tools) : actionProblem(c, step, self, checks, tools);
 }
 /** Что не так с каждым шагом, со вложенными. */
@@ -104,6 +113,8 @@ function controlProblem(c: RuleContent, s: ControlStep, checks: readonly string[
       return s.stop === "reset" && !hasEnd(c, tools) ? t("rules.bad.noEnd", { name }) : "";
     case "runWork":
       return taskProblem(c, s, tools);
+    case "loop":
+      return loopProblem(s, tools);
     case "check":
       return checkProblem(c, s, name, tools);
   }

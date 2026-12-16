@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { getRule, listAccessUsers } from "../../core/api/gen/contract";
 import type { JournalEvent } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { pagePlace } from "../../core/nav/rulesPage";
+import { useWithNames } from "../../core/rules";
 import { useNav } from "../../core/nav/nav";
 import { allPages } from "../../core/units/queries";
 import { Button } from "../../ui/Button";
@@ -197,6 +198,8 @@ function RuleLink({ id }: { id: string }) {
   const { can } = useSystem();
   const go = useNav((s) => s.go);
   const { data } = useQuery({ queryKey: ["journal", "rule", id], enabled: can("getRule"), queryFn: () => getRule(id) });
+  const list = useMemo(() => data && [data], [data]);
+  const [rule] = useWithNames(list, data?.start === "work") ?? [];
   return (
     <button
       type="button"
@@ -205,7 +208,7 @@ function RuleLink({ id }: { id: string }) {
         go(pagePlace({ type: "rule", id }), { link: true });
       }}
     >
-      {data?.name ?? t("log.rule")}
+      {rule?.name ?? t("log.rule")}
     </button>
   );
 }

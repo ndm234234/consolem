@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "zustand";
 import { answerRulePrompt } from "../../../core/api/gen/contract";
 import type { RulePrompt } from "../../../core/api/gen/contract.schemas";
@@ -6,7 +6,7 @@ import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
-import { allRulesQuery } from "../../../core/rules";
+import { useNamedRules } from "../../../core/rules";
 import { Button } from "../../../ui/Button";
 import { useRoles } from "../queries";
 import { addNote, dropPrompt, prompts } from "./usePrompts";
@@ -21,7 +21,7 @@ interface Props {
 /** Окно под колокольчиком: вопросы, которые ждут ответа. */
 export function PromptPanel({ list, now, onClose }: Props) {
   const t = useT();
-  const { data: rules } = useQuery({ ...allRulesQuery, enabled: useSystem().can("listRules") });
+  const { data: rules } = useNamedRules();
   const notes = useStore(prompts, (s) => s.notes);
   const ruleName = (p: RulePrompt) => rules?.find((r) => r.id === p.ruleId)?.name ?? "";
   const title = (p: RulePrompt) => (ruleName(p) ? `«${ruleName(p)}»` : t("rules.ask.one"));

@@ -9,11 +9,13 @@ import { usesOf } from "./uses";
 /** «Где используется»; в окне — без ссылок. */
 export function UsesCard({ id, links = false }: { id: string; links?: boolean }) {
   const t = useT();
-  const { rules, all, modes } = useLists();
+  const { rules, modes } = useLists();
   const { open } = usePage();
   // Правка правила, которую ещё не применили, тоже считается
   const kept = useView((s) => s.kept);
-  const now = all.map((r) => (kept?.option === pageOption({ type: "rule", id: r.id }) ? { ...r, ...kept.content } : r));
+  const now = rules.map((r) =>
+    kept?.option === pageOption({ type: "rule", id: r.id }) ? { ...r, ...kept.content } : r,
+  );
   const uses = usesOf(id, now, modes);
   return (
     <Card title={t("rules.uses")}>
@@ -26,8 +28,7 @@ export function UsesCard({ id, links = false }: { id: string; links?: boolean })
             {list.map((u, i) => (
               <Fragment key={u.id}>
                 {i > 0 && ", "}
-                {/* Сценарий задачи: страницы у него нет */}
-                {links && (type === "mode" || rules.some((r) => r.id === u.id)) ? (
+                {links ? (
                   <button
                     type="button"
                     className="lk"

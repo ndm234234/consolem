@@ -2,10 +2,11 @@ import { useQueries } from "@tanstack/react-query";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Confirm } from "../../../ui/Confirm";
-import { allSteps, isSystemStep } from "../model";
-import { useLists, versionsQuery } from "../queries";
+import { allSteps, isScenario, isSystemStep } from "../model";
+import { firesQuery, useLists, versionsQuery } from "../queries";
 import { useRuleActions } from "../useRuleActions";
 import { useView } from "../view";
+import { useDeletable, useScenarios } from "../work/objects";
 import { nameItems } from "./NameList";
 
 const CALLERS = 5;
@@ -13,10 +14,14 @@ const CALLERS = 5;
 export function DeleteDialog({ ids, onClose }: { ids: readonly string[]; onClose: () => void }) {
   const t = useT();
   const { can } = useSystem();
-  const { rules, all } = useLists();
+  const { rules } = useLists();
   const { deleteLater } = useRuleActions();
   const draft = useView((s) => s.draft);
-  const list = rules.filter((r) => ids.includes(r.id));
+  const scenarios = useScenarios();
+  const deletable = useDeletable();
+  const named = rules.filter((r) => ids.includes(r.id));
+  const list = named.filter(deletable);
+  const kept = named.filter((r) => !deletable(r));
   const buttons = list.filter((r) => r.operatorMenu).length;
   const drafted = list.find((r) => r.id === draft?.id);
   // «История версий» пропадёт, только если она есть: у правила без версий строки нет
@@ -24,28 +29,44 @@ export function DeleteDialog({ ids, onClose }: { ids: readonly string[]; onClose
     queries: ids.map((id) => ({ ...versionsQuery(id), enabled: can("listRuleVersions") })),
   });
   const history = versions.some((q) => !!q.data?.length);
-  const callers = all.filter(
+  const callers = rules.filter(
     (r) =>
-      !ids.includes(r.id) &&
-      allSteps(r.steps).some((s) => isSystemStep(s) && s.ruleId !== undefined && ids.includes(s.ruleId)),
+      !list.some((x) => x.id === r.id) &&
+      allSteps(r.steps).some((s) => isSystemStep(s) && s.ruleId !== undefined && list.some((x) => x.id === s.ruleId)),
   );
+  const works = list.filter(isScenario);
+  const all = works.length === named.length;
+  // Удаление идущие запуски сценария не останавливает: человек должен это знать
+  const live = useQueries({
+    queries: works.map((r) => ({ ...firesQuery(r.id), enabled: can("listRuleFires") })),
+  })
+    .flatMap((q) => q.data ?? [])
+    .filter((f) => f.by === "work" && f.result === "waiting").length;
   const n = list.length;
   const label = n === 1 && list[0] ? `«${list[0].name}»` : t("rules.count", { n });
-  if (!n) return null;
+  if (!named.length) return null;
   return (
     <Confirm
-      title={t("rules.deleteTitle", { n })}
+      title={t(all ? "work.deleteScenario" : "rules.deleteTitle", { n })}
+      warn={live ? t("work.deleteLive", { n: live }) : undefined}
       action={t("rules.deleteDo")}
-      count={n}
+      {...(n > 0 ? { count: n } : { off: t("rules.deleteKept") })}
       onConfirm={() =>
         deleteLater(
-          list.map((r) => r.id),
+          // Объект сценария удаляется вместе с правилом: пока идёт отсчёт, его тоже не правят
+          list.flatMap((r) => [r.id, ...(isScenario(r) ? [scenarios.of(r.id)?.uid ?? []].flat() : [])]),
           label,
         )
       }
       onClose={onClose}
     >
-      <p>{t("rules.deleteLoss")}</p>
+      {kept.length > 0 && (
+        <>
+          <p>{t("rules.deleteKept")}</p>
+          <ul className="bk-del">{nameItems(kept, t)}</ul>
+        </>
+      )}
+      {n > 0 && <p>{t("rules.deleteLoss")}</p>}
       <ul className="bk-del">
         {nameItems(list, t)}
         {history && <li>{t("rules.deleteHistory", { n })}</li>}
@@ -62,7 +83,7 @@ export function DeleteDialog({ ids, onClose }: { ids: readonly string[]; onClose
           </ul>
         </>
       )}
-      <p>{t("rules.deleteStays")}</p>
+      {n > 0 && <p>{t(all ? "work.deleteStays" : "rules.deleteStays")}</p>}
     </Confirm>
   );
 }

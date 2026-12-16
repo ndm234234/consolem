@@ -4,7 +4,10 @@ import { useT } from "../../../core/i18n/I18n";
 import { newRule, type RuleSeed } from "../../../core/nav/newRule";
 import { Confirm } from "../../../ui/Confirm";
 import { openDialog, useView, view } from "../view";
-import { DeleteTaskDialog } from "../work/DeleteTaskDialog";
+import { DeletePackDialog } from "../work/DeletePackDialog";
+import { DeleteUnitDialog } from "../work/DeleteUnitDialog";
+import { InstallDialog } from "../work/InstallDialog";
+import { LaunchDialog } from "../work/LaunchDialog";
 import { NewTaskDialog } from "../work/NewTaskDialog";
 import { CheckDialog } from "./CheckDialog";
 import { DeleteDialog } from "./DeleteDialog";
@@ -71,8 +74,14 @@ function Opened() {
       return <DeleteDialog ids={dialog.ids} onClose={close} />;
     case "newTask":
       return <NewTaskDialog onClose={close} />;
-    case "deleteTask":
-      return <DeleteTaskDialog uid={dialog.uid} onClose={close} />;
+    case "deleteUnit":
+      return <DeleteUnitDialog what={dialog.what} uid={dialog.uid} onClose={close} />;
+    case "install":
+      return <InstallDialog onClose={close} />;
+    case "deletePack":
+      return <DeletePackDialog uid={dialog.uid} onClose={close} />;
+    case "launch":
+      return <LaunchDialog id={dialog.id} onClose={close} />;
     case "turnOn":
       return <TurnOnDialog id={dialog.id} onClose={close} />;
     case "state":

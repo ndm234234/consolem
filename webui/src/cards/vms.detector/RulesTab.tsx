@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Rule, Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
@@ -6,7 +5,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { askNewRule } from "../../core/nav/newRule";
 import { pagePlace } from "../../core/nav/rulesPage";
-import { rulesQuery } from "../../core/rules";
+import { useNamedRules } from "../../core/rules";
 import { detRuleLists, type DetRuleLists } from "../../form/detectors/detRule";
 import { asEvents, eventsOf } from "../../form/detectors/events";
 import { AddToRule } from "../../form/rules/AddToRule";
@@ -26,8 +25,8 @@ export function useDetectorRules(
   unit: Unit,
   camera: Unit | null,
 ): DetRuleLists & { events: ReturnType<typeof eventsOf>; silent: boolean } {
-  const { can, kinds } = useSystem();
-  const { data } = useQuery({ ...rulesQuery, enabled: can("listRules") });
+  const { kinds } = useSystem();
+  const { data } = useNamedRules();
   const at = usePlaces(camera ?? unit);
   const own = usePlaces(unit);
   const byKind = asEvents(asFields(kinds.get(unit.kind)?.schema));
@@ -61,7 +60,7 @@ export function RulesTab({ unit, camera, lists }: Props) {
   const go = useNav((s) => s.go);
   const [adding, setAdding] = useState(false);
   const [camOpen, setCamOpen] = useState(false);
-  const { data: rules } = useQuery({ ...rulesQuery, enabled: can("listRules") });
+  const { data: rules } = useNamedRules();
   const places = usePlaces(camera ?? unit);
   const { own, det, cam, events } = lists;
   const [first] = events;

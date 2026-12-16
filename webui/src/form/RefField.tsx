@@ -8,7 +8,7 @@ import { useSystem } from "../core/kinds/SystemProvider";
 import { findUnits, unitsByIds } from "../core/units/lists";
 import { Icon } from "../ui/Icon";
 import type { FieldSchema } from "./schema";
-import { fitsRef, refOf } from "./schema";
+import { refOf } from "./schema";
 
 interface Choice {
   uid: string;
@@ -83,10 +83,7 @@ export function RefField({
   const isOwn = (u: { domainId?: string | null }) => !!self && u.domainId === self.domainId;
   // Нераспределённый сервер ещё не в домене
   const list = (found.data?.slice(0, SHORT) ?? [])
-    .filter(
-      (u) =>
-        u.uid !== self?.uid && !(ref?.scope === "domain" && u.properties["allocated"] === false) && fitsRef(ref, u),
-    )
+    .filter((u) => u.uid !== self?.uid && !(ref?.scope === "domain" && u.properties["allocated"] === false))
     // Свой домен — первым
     .toSorted((a, b) => Number(isOwn(b)) - Number(isOwn(a)))
     .map((u) => ({ uid: u.uid, name: [fullName(system, u), ownerOf(u)].filter(Boolean).join(" · ") }));

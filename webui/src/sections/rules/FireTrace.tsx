@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { RuleFire, RuleStep } from "../../core/api/gen/contract.schemas";
+import type { RuleFire, RuleFireStepsItem, RuleStep } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
@@ -14,6 +14,7 @@ import { useStamps } from "./stamps";
 import { doneOf, shownSteps } from "./useFires";
 import { goneName, isModeCheck, traceUnits, type TraceText } from "./useTraceText";
 import { useView } from "./view";
+import { isTaskStep } from "./work/runs";
 import { useUnits, type RuleWords } from "./words";
 
 const RESULT_ICON: Record<RuleFire["result"], IconName> = {
@@ -68,6 +69,78 @@ const Why = ({ text }: { text: string }) =>
     </>
   ) : null;
 
+interface StepProps {
+  step: RuleFireStepsItem;
+  depth: number;
+  fire: RuleFire;
+  text: TraceText;
+  /** Переменные в текстах шага — значениями */
+  fill: (text: string) => string;
+  onLeave?: (() => void) | undefined;
+}
+/** Шаг запуска строкой: что делал, с чем и почему так вышло. */
+export function StepLine({ step: s, depth, fire, text, fill, onLeave }: StepProps) {
+  const t = useT();
+  const { clock } = useStamps();
+  return (
+    <Line icon={STATE_ICON[s.state]} look={s.state} label={t(`rules.trace.st.${s.state}`)} depth={depth}>
+      {s.skip ? <span className="rl-why">{text.bare(s, fill)}</span> : text.bare(s, fill)}
+      {/* Работу сценария ведёт его запуск. Работу обычного правила открывают отсюда: другого места у неё нет */}
+      {isTaskStep(s) && fire.by === "work" ? null : s.deviceId ? (
+        <>
+          {" "}
+          ·{" "}
+          <Device
+            uid={s.deviceId}
+            at={clock(fire.at)}
+            fire={fire}
+            // Работа зовётся так же, как задание: второй раз имя не нужно
+            label={isTaskStep(s) ? t("rules.trace.openWork") : undefined}
+            onLeave={onLeave}
+          />
+        </>
+      ) : (
+        goneName(s) && (
+          <>
+            {" · "}
+            <span className="rl-bad">
+              <WarnText text={t("rules.target.gone", { name: goneName(s) })} />
+            </span>
+          </>
+        )
+      )}
+      <Why text={text.message(s.reason)} />
+      <Why text={text.message(s.note)} />
+    </Line>
+  );
+}
+
+/** Проверки перед запуском: что прошло, что нет и почему. */
+export function Checks({ checks, text }: { checks: RuleFire["checks"]; text: TraceText }) {
+  const t = useT();
+  if (!checks.length) return null;
+  return (
+    <>
+      <div className="rl-th">{t("rules.trace.checks")}</div>
+      <ul className="rl-tl">
+        {checks.map((c, i) => {
+          const why = text.message(c.reason);
+          return (
+            <Line
+              key={i}
+              icon={c.ok ? "check" : "x"}
+              look={c.ok ? "ok" : "fail"}
+              label={t(c.ok ? "rules.trace.passed" : "rules.trace.notPassed")}
+            >
+              {text.check(c) + (why && ` — ${why}`)}
+            </Line>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
 interface Props {
   fire: RuleFire;
   text: TraceText;
@@ -101,54 +174,12 @@ export function FireTrace({ fire, text, words, ruleName, steps, onLeave }: Props
           </ul>
         </>
       )}
-      {checks.length > 0 && (
-        <>
-          <div className="rl-th">{t("rules.trace.checks")}</div>
-          <ul className="rl-tl">
-            {checks.map((c, i) => {
-              const why = text.message(c.reason);
-              return (
-                <Line
-                  key={i}
-                  icon={c.ok ? "check" : "x"}
-                  look={c.ok ? "ok" : "fail"}
-                  label={t(c.ok ? "rules.trace.passed" : "rules.trace.notPassed")}
-                >
-                  {text.check(c) + (why && ` — ${why}`)}
-                </Line>
-              );
-            })}
-          </ul>
-        </>
-      )}
+      <Checks checks={checks} text={text} />
       <div className="rl-th">{t("rules.trace.steps")}</div>
       {fire.steps.length ? (
         <ul className="rl-tl">
           {shownSteps(fire.steps).map((s, i) => (
-            <Line
-              key={i}
-              icon={STATE_ICON[s.state]}
-              look={s.state}
-              label={t(`rules.trace.st.${s.state}`)}
-              depth={s.depth}
-            >
-              {s.skip ? <span className="rl-why">{text.bare(s, fill)}</span> : text.bare(s, fill)}
-              {/* Работа задания зовётся так же, как задание: второй раз имя не нужно */}
-              {s.label?.code === "ctl.runWork" ? null : s.deviceId ? (
-                <> · {device(s.deviceId, fire.at)}</>
-              ) : (
-                goneName(s) && (
-                  <>
-                    {" · "}
-                    <span className="rl-bad">
-                      <WarnText text={t("rules.target.gone", { name: goneName(s) })} />
-                    </span>
-                  </>
-                )
-              )}
-              <Why text={text.message(s.reason)} />
-              <Why text={text.message(s.note)} />
-            </Line>
+            <StepLine key={i} step={s} depth={s.depth} {...{ fire, text, fill, onLeave }} />
           ))}
         </ul>
       ) : (
@@ -166,8 +197,14 @@ export function FireTrace({ fire, text, words, ruleName, steps, onLeave }: Props
 }
 
 /** Устройство — ссылкой; у камеры ещё и архив на время запуска. */
-function Device(props: { uid: string; at: string; fire: RuleFire; onLeave: (() => void) | undefined }) {
-  const { uid, at, fire, onLeave } = props;
+function Device(props: {
+  uid: string;
+  at: string;
+  fire: RuleFire;
+  label?: string | undefined;
+  onLeave: (() => void) | undefined;
+}) {
+  const { uid, at, fire, label, onLeave } = props;
   const t = useT();
   const go = useNav((s) => s.go);
   const { kinds } = useSystem();
@@ -181,7 +218,7 @@ function Device(props: { uid: string; at: string; fire: RuleFire; onLeave: (() =
   return (
     <>
       <button type="button" className="lk" onClick={() => open()}>
-        {unit.name}
+        {label ?? unit.name}
       </button>
       {isCamera && (
         <>
