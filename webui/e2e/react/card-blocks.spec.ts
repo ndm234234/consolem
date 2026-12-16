@@ -164,7 +164,7 @@ test("сервер применит правку позже, а имя верн�
   const free = await applyHeld(page);
   await name.fill(was);
   free();
-  await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  await expect(page.getByText(/^Сервер принял 1 изменение/)).toBeVisible();
   await expect(page.getByText(LATER)).toBeVisible();
   await expect(page.getByText(/Принято, применится/)).toHaveCount(0);
   await expect(name).toHaveValue(was);
@@ -198,11 +198,13 @@ test("сервер применит правку позже: она ждёт в 
   const name = page.getByRole("region", { name: "Идентификация объекта" }).getByRole("textbox", { name: /^Имя/ });
   await name.fill("Новое имя");
   (await applyHeld(page))();
-  await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).last().click();
   const show = page.getByRole("button", { name: /^Показать план/ });
   await expect(page.getByText(LATER)).toBeVisible();
   await expect(show).toBeVisible();
   // Перезагрузка страницы ожидания не прерывает
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("consolem.webui.draft")))
+    .toMatch(/"accepted":\{"/);
   await page.reload();
   await expect(page.getByText(LATER)).toBeVisible();
   await expect(name).toHaveValue("Новое имя");

@@ -1,4 +1,4 @@
-import type { Problem } from "./gen/contract.schemas";
+import type { Operation, Problem } from "./gen/contract.schemas";
 
 /** Отказ сервера. status 0 — ответа не было: обрыв сети или не тот ответ. */
 export class ApiError extends Error {
@@ -17,6 +17,12 @@ type Failure = Pick<Problem, "code" | "field" | "params">;
 /** Правка принята и применится позже: SERVER_OFFLINE с params.kept — не отказ. */
 export function isKept(problem: { code: string | null; params?: object } | null | undefined): boolean {
   return problem?.code === "SERVER_OFFLINE" && !!(problem.params as Record<string, unknown> | undefined)?.["kept"];
+}
+
+/** Итог операции числами: принятые шаги — не отказы. bad — первый настоящий отказ. */
+export function countsOf({ ok, failed, items }: Pick<Operation, "ok" | "failed" | "items">) {
+  const kept = items.filter(isKept).length;
+  return { ok, kept, failed: failed - kept, bad: items.find((i) => i.state === "fail" && !isKept(i)) };
 }
 
 /**

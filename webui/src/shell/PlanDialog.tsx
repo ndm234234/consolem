@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Operation, Unit } from "../core/api/gen/contract.schemas";
-import { ApiError } from "../core/api/problem";
+import { ApiError, isKept } from "../core/api/problem";
 import {
   checkPlan,
   createApply,
@@ -152,6 +152,7 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
           name: u.unit.name,
           step: stepOf(u.unit.name, size(u)),
           item,
+          want: { version: u.unit.version, values: u.rows.map(({ path, to }) => ({ path, value: to })) },
         })),
       ),
       // Шаг после операции — не её шаг: его состояние ведёт очередь
@@ -182,13 +183,18 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
       const apply = createApply(client, system, show, (left) => refused.push(left));
       const out = await applyWithPage(() => apply(what));
       const n = count(out.ok) - steps.length + out.steps.filter((s) => s.state === "ok").length;
-      const [first] = out.failed;
+      // «Принято, применится» — не отказ: настоящий отказ называем раньше
+      const refusedBy = ({ error }: (typeof out.failed)[number]) =>
+        !isKept(error instanceof ApiError ? error.problem : null);
+      const first = out.failed.find(refusedBy);
+      const kept = out.failed.filter((f) => !refusedBy(f)).length;
       renewSince(was);
       // Об операции скажет её конец
       if (!out.shown)
         toast(
           [
             n > 0 && t("plan.applied", { n }),
+            kept > 0 && t("queue.accepted", { n: kept }),
             first && t("plan.failed", { name: first.unit.name, reason: problemText(first.error) }),
           ]
             .filter(Boolean)

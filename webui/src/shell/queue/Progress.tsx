@@ -9,7 +9,7 @@ import { Dialog } from "../../ui/Dialog";
 import { toast } from "../../ui/toasts";
 import { donePercent, stepsOf } from "./steps";
 
-const ENDED = new Set(["ok", "fail", "cancel", "skip", "excl"]);
+const ENDED = new Set(["ok", "kept", "fail", "cancel", "skip", "excl"]);
 
 /** Ход операции по шагам. */
 export function Progress({ job, onClose }: { job: Job; onClose: () => void }) {
@@ -86,9 +86,15 @@ function StepState({ job, rows }: { job: Job; rows: readonly JobRow[] }) {
   const states = rows.map((r) => rowState(job, r));
   const done = states.filter((s) => ENDED.has(s)).length;
   const bad = states.filter((s) => s === "fail").length;
+  const kept = states.filter((s) => s === "kept").length;
+  if (done === rows.length && kept && !bad)
+    return <span className="bk-skip">{t("queue.step.doneKept", { n: kept })}</span>;
   if (done === rows.length)
     return bad ? (
-      <span className="bk-bad">{t("queue.step.doneBad", { n: bad })}</span>
+      <span className="bk-bad">
+        {t("queue.step.doneBad", { n: bad })}
+        {kept > 0 && ` · ${t("queue.reportKept", { n: kept })}`}
+      </span>
     ) : (
       <span className="bk-ok">{t("queue.step.ok")}</span>
     );

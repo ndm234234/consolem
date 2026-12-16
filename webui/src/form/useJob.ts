@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { retryFailedOperation, revertOperation } from "../core/api/gen/contract";
 import type { Operation } from "../core/api/gen/contract.schemas";
+import { countsOf, isKept } from "../core/api/problem";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { useSystem } from "../core/kinds/SystemProvider";
@@ -32,14 +33,12 @@ export function useJob() {
   /** Откатить операцию, затем шаги после неё — в обратном порядке. */
   const undo = async (id: string, after: readonly (() => Promise<void>)[] = []) => {
     try {
-      const { ok, failed, items } = await track(t("queue.revert"), await revertOperation(id));
+      const { ok, kept, failed, bad } = countsOf(await track(t("queue.revert"), await revertOperation(id)));
       if (queue.getState().job?.operation.id === id) dismiss();
-      const bad = items.find((i) => i.state === "fail");
-      toast(
-        bad
-          ? t("queue.revertedPart", { n: ok, failed, reason: problemText({ ...bad, code: bad.code ?? "" }) })
-          : t("queue.reverted", { n: ok }),
-      );
+      const said = bad
+        ? t("queue.revertedPart", { n: ok, failed, reason: problemText({ ...bad, code: bad.code ?? "" }) })
+        : (ok > 0 || !kept) && t("queue.reverted", { n: ok });
+      toast([said, kept > 0 && t("queue.accepted", { n: kept })].filter(Boolean).join(". "));
       for (const back of after.toReversed()) await back();
     } catch (e) {
       toast(problemText(e));
@@ -60,7 +59,7 @@ export function useJob() {
       shown?.operation.id === op.id ? shown : { title, operation: op, rows, ...(after?.length && { after }) },
     );
     refresh();
-    const { ok, fail, cancel, skip, excl } = tally(job);
+    const { ok, kept, fail, cancel, skip, excl } = tally(job);
     if (fail + cancel > 0 || queue.getState().open) {
       queue.setState({ open: true });
       return op;
@@ -70,12 +69,15 @@ export function useJob() {
     // Повтор одних шагов после операции операцию второй раз не откатывает
     const canUndo = ok > 0 && op.revertible && system.can("revertOperation") && rows.some((r) => !r.own);
     const left = skip + excl;
+    const applied = canUndo
+      ? t("queue.applied", { label, n: ok })
+      : left
+        ? t("queue.appliedLeft", { label, n: left })
+        : t("queue.appliedOnly", { label });
+    // Принятое ещё не применено: уведомление говорит об этом отдельно
+    const accepted = [t("queue.accepted", { n: kept }), !ok && left > 0 && t("queue.reportLeft", { n: left })];
     toast(
-      canUndo
-        ? t("queue.applied", { label, n: ok })
-        : left
-          ? t("queue.appliedLeft", { label, n: left })
-          : t("queue.appliedOnly", { label }),
+      kept ? [ok > 0 && applied, accepted.filter(Boolean).join(" · ")].filter(Boolean).join(". ") : applied,
       canUndo ? { label: t("common.undo"), run: () => void undo(op.id, undos) } : undefined,
     );
     return op;
@@ -98,7 +100,7 @@ export function useJob() {
       const lateRows = late
         .flatMap(({ row }) => job.rows[row] ?? [])
         .map((r) => ({ ...r, own: { state: "wait" as const } }));
-      if (!job.operation.items.some((i) => i.state === "fail") && late.length) {
+      if (!job.operation.items.some((i) => i.state === "fail" && !isKept(i)) && late.length) {
         // Операция прошла, не прошли только шаги после неё: повторить их
         queue.setState({ open: true });
         await run(
@@ -125,14 +127,16 @@ export function useJob() {
   return { run, retry };
 }
 
-/** Строки повтора: неудачные, в порядке шагов новой операции. */
+/** Строки повтора: неудачные, в порядке шагов новой операции, и принятые, которых ещё ждём.
+ * Сервер повторяет и принятые шаги, но его ответ о них не новость: правка уже принята или применена. */
 function retried(job: Job, { items }: Operation): JobRow[] {
   const failed = job.operation.items.filter((i) => i.state === "fail");
-  return job.rows
-    .filter((row) => !row.own && rowState(job, row) === "fail")
-    .map((row) => {
-      const was = itemOf(job, row);
-      const at = was ? items[failed.indexOf(was)] : undefined;
-      return { ...row, ...(at && { item: at.index }) };
-    });
+  return job.rows.flatMap((row): JobRow[] => {
+    const state = rowState(job, row);
+    if (state === "kept") return [{ ...row, accepted: true }];
+    if (row.own || state !== "fail") return [];
+    const was = itemOf(job, row);
+    const at = was ? items[failed.indexOf(was)] : undefined;
+    return [{ ...row, ...(at && { item: at.index }) }];
+  });
 }

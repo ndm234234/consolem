@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { getOperation } from "../api/gen/contract";
-import type { Operation } from "../api/gen/contract.schemas";
+import type { Operation, OperationItem } from "../api/gen/contract.schemas";
+import { isKept } from "../api/problem";
+import type { Want } from "./kept";
 
 /** Строка отчёта: что сделали с объектом. */
 export interface JobRow {
@@ -15,6 +17,12 @@ export interface JobRow {
   left?: { state: "skip" | "excl"; reason: string };
   /** Строка не операции — шаг после неё своим запросом (Job.after): состояние и отказ ведёт очередь */
   own?: { state: RowState; error?: unknown };
+  /** Что просил шаг: по этому видно, что сервер применил принятое */
+  want?: Want;
+  /** Шаг сервер принял ещё до повтора: что повтор ответил о нём, не важно */
+  accepted?: true;
+  /** Принятый шаг сервер уже применил */
+  applied?: boolean;
 }
 /** Шаг после операции: свой запрос строки row, только когда операция прошла целиком. Ответ — его обратный запрос. */
 export interface AfterStep {
@@ -41,18 +49,21 @@ interface Queue {
 export const queue = createStore<Queue>(() => ({ job: null, open: false, hushed: new Set() }));
 export const useQueue = <T>(pick: (s: Queue) => T): T => useStore(queue, pick);
 
-export type RowState = "wait" | "run" | "ok" | "fail" | "cancel" | "skip" | "excl";
+/** kept — сервер шаг принял и применит позже (isKept) */
+export type RowState = "wait" | "run" | "ok" | "kept" | "fail" | "cancel" | "skip" | "excl";
 export const itemOf = ({ operation }: Job, row: JobRow) => operation.items.find((i) => i.index === row.item);
 export const rowState = (job: Job, row: JobRow): RowState =>
   row.left?.state ??
   // Шаг после операции, которую сервер не принял, не начинался
   (row.own && job.refused ? "cancel" : row.own?.state) ??
   (job.refused ? "fail" : undefined) ??
-  itemOf(job, row)?.state ??
+  stateOf(itemOf(job, row), row) ??
   "wait";
+const stateOf = (item: OperationItem | undefined, { accepted, applied }: JobRow): RowState | undefined =>
+  accepted || (item?.state === "fail" && isKept(item)) ? (applied ? "ok" : "kept") : item?.state;
 /** Сколько строк в каждом состоянии. */
 export function tally(job: Job): Record<RowState, number> {
-  const out = { wait: 0, run: 0, ok: 0, fail: 0, cancel: 0, skip: 0, excl: 0 };
+  const out = { wait: 0, run: 0, ok: 0, kept: 0, fail: 0, cancel: 0, skip: 0, excl: 0 };
   for (const row of job.rows) out[rowState(job, row)]++;
   return out;
 }
@@ -69,6 +80,11 @@ export const busyOf = (job: Job | null): ReadonlySet<string> =>
 export function useBusy(): ReadonlySet<string> {
   const job = useQueue((s) => s.job);
   return useMemo(() => busyOf(job), [job]);
+}
+
+/** Операцию на экране ведут двое: её ход и принятые шаги (settleKept). Каждый меняет своё в том, что там сейчас. */
+function update(id: string, change: (job: Job) => Job) {
+  queue.setState((s) => (s.job?.operation.id === id ? { job: change(s.job) } : s));
 }
 
 type Read = (id: string) => Promise<Operation>;
@@ -93,7 +109,7 @@ export async function track(
 export async function showJob(job: Job, pause = 400, read: Read = getOperation): Promise<Operation> {
   queue.setState({ job, hushed: new Set() });
   return untilDone(job.operation, pause, read, (operation) => {
-    if (queue.getState().job?.operation.id === operation.id) queue.setState({ job: { ...job, operation } });
+    update(operation.id, (now) => ({ ...now, operation }));
   });
 }
 /** Дождаться конца операции. */
@@ -141,17 +157,17 @@ const NO_OPERATION: Operation = {
 export function showRefused(title: string, rows: readonly JobRow[], refused: NonNullable<Job["refused"]>) {
   queue.setState({ job: { title, operation: NO_OPERATION, rows, refused }, open: true, hushed: new Set() });
 }
-/** Шаги после законченной операции: по одному, если она прошла целиком; иначе они «отменены до выполнения».
+/** Шаги после законченной операции: по одному, если в ней нет отказов (принятый шаг — не отказ); иначе они «отменены до выполнения».
  * Ход — в строках очереди. Ответ — итог и обратные запросы выполненных шагов. */
 export async function runAfter(start: Job): Promise<{ job: Job; undos: (() => Promise<void>)[] }> {
   let job = start;
   const undos: (() => Promise<void>)[] = [];
   const mark = (row: number, own: NonNullable<JobRow["own"]>) => {
-    const was = job;
-    job = { ...job, rows: job.rows.map((r, i) => (i === row ? { ...r, own } : r)) };
-    if (queue.getState().job === was) queue.setState({ job });
+    const marked = (of: Job): Job => ({ ...of, rows: of.rows.map((r, i) => (i === row ? { ...r, own } : r)) });
+    job = marked(job);
+    update(job.operation.id, marked);
   };
-  const passed = !job.refused && job.operation.items.every((i) => i.state === "ok");
+  const passed = !job.refused && job.operation.items.every((i) => i.state === "ok" || isKept(i));
   for (const step of job.after ?? []) {
     if (!passed) {
       mark(step.row, { state: "cancel" });

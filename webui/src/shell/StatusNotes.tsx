@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import type { Unit } from "../core/api/gen/contract.schemas";
-import { isKept } from "../core/api/problem";
 import { useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
@@ -8,6 +7,7 @@ import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
 import { pagePlace } from "../core/nav/rulesPage";
+import { waitingOf } from "../core/ops/kept";
 import { isDone, itemOf, rowState, queue, useQueue } from "../core/ops/queue";
 import { useNamedRules } from "../core/rules";
 import { unitNode } from "../core/units/queries";
@@ -27,9 +27,8 @@ function NotApplied({ uid }: { uid: string }) {
   const job = useQueue((s) => (s.hushed.has(uid) ? null : s.job));
   const waits = useDrafts((s) => uid in s.accepted);
   if (!job || !isDone(job)) return null;
-  const failed = job.rows.filter((r) => r.uid === uid && rowState(job, r) === "fail");
   // «Принято, применится» — не отказ: о нём говорит Later
-  const refused = failed.filter((r) => !isKept(itemOf(job, r)));
+  const refused = job.rows.filter((r) => r.uid === uid && rowState(job, r) === "fail");
   const why = refused.map((r) => {
     const { code, params } = itemOf(job, r) ?? {};
     // Вторая правка до применения первой
@@ -59,7 +58,10 @@ function NotApplied({ uid }: { uid: string }) {
 /** Сервер принял правку, но ещё не применил. */
 function Later({ uid }: { uid: string }) {
   const t = useT();
-  const waits = useDrafts((s) => s.accepted[uid]?.some((a) => !a.unread) === true);
+  const edited = useDrafts((s) => s.accepted[uid]?.some((a) => !a.unread) === true);
+  // Операция над выборкой черновика не ведёт: о ней знает очередь
+  const inJob = useQueue(({ job }) => waitingOf(job).includes(uid));
+  const waits = edited || inJob;
   return (
     waits && (
       <div className="nt" role="status">

@@ -4,6 +4,7 @@ import { createOperation } from "../core/api/gen/contract";
 import type { Operation, OperationItemRequest, OperationRequest, Unit } from "../core/api/gen/contract.schemas";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { withWants } from "../core/ops/kept";
 import { showRefused, type JobRow } from "../core/ops/queue";
 import { toast } from "../ui/toasts";
 import { useJob } from "./useJob";
@@ -22,8 +23,9 @@ export function useOperationJob() {
     title: string,
     items: readonly OperationItemRequest[],
     changed: readonly Pick<Unit, "uid" | "version">[],
-    rows: readonly JobRow[],
+    report: readonly JobRow[],
   ) => {
+    const rows = withWants(report, items, changed);
     const send = async (named: string) => {
       const started = await run({
         items: [...items],

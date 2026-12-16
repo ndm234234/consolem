@@ -195,6 +195,15 @@ export function toPatch(rows: readonly (Pick<PlanRow, "path" | "to"> & Partial<P
   return patch;
 }
 
+/** Правки из тела запроса: patch — JSON Merge Patch, вложенный объект меняет только названные ключи. */
+export function editsOf(patch: UnitPatch): Edit[] {
+  const walk = (v: unknown, path: Path): Edit[] =>
+    isRecord(v) && (path.length === 0 || Object.keys(v).length > 0)
+      ? Object.entries(v).flatMap(([key, x]) => walk(x, [...path, key]))
+      : [{ path, value: v ?? undefined }];
+  return walk(patch, []);
+}
+
 /** Указатель ошибки сервера (JSON Pointer) → место в объекте. */
 export function pointerPath(pointer: string): Path {
   return pointer

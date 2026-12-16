@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { editsOf } from "./planEdits";
+import { editsOf } from "../core/draft/draft";
 
 test("правки плана: вложенное — по полям, список и null — целиком", () => {
   const patch = { name: "Вход", properties: { rec: { mode: "off" }, tags: ["a"], archive: null } };

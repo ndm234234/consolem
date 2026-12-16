@@ -13,17 +13,23 @@ export function QueueStatus() {
   if (!job) return null;
   const { done, total } = job.operation;
   const finished = isDone(job);
-  const { fail, cancel } = tally(job);
+  const { kept, fail, cancel } = tally(job);
   const bad = fail + cancel;
   const now = [...stepsOf(job)].find(([, rows]) => rows.some((r) => ["wait", "run"].includes(rowState(job, r))))?.[0];
   const number = finished ? t("queue.done") : t("queue.of", { done, total });
-  const text = finished ? (bad ? t("queue.bad", { n: bad }) : t("queue.report")) : (now ?? "…");
+  const text = finished
+    ? bad
+      ? t("queue.bad", { n: bad })
+      : kept
+        ? t("queue.kept", { n: kept })
+        : t("queue.report")
+    : (now ?? "…");
   const close = () => queue.setState({ open: false });
   return (
     <div className="hd-status" id="hdStatus">
       <button
         type="button"
-        className={["rs-btn", finished && (bad ? "bad" : "ok")].filter(Boolean).join(" ")}
+        className={["rs-btn", finished && (bad ? "bad" : !kept && "ok")].filter(Boolean).join(" ")}
         title={`${t("queue.title", { title: job.title })} — ${number}${finished ? "" : ` · ${text}`}`}
         onClick={() => queue.setState({ open: true })}
       >

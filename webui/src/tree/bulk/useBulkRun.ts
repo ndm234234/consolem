@@ -8,6 +8,7 @@ import { useProblemText } from "../../core/i18n/useProblemText";
 import { isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { withWants } from "../../core/ops/kept";
 import { showRefused, type JobRow } from "../../core/ops/queue";
 import { unitsByIds } from "../../core/units/lists";
 import { useFieldError } from "../../form/errorText";
@@ -91,8 +92,13 @@ export function useBulkRun() {
     return createAction<OperationRequest, Operation>((body) => createOperation(body, params));
   }, [system]);
   /** Ждёт, только пока сервер примет операцию: дальше её ход — в шапке. */
-  return async ({ targets }: BulkPlan, n: number, rows: readonly JobRow[]): Promise<"sent" | "stale" | "refused"> => {
+  return async ({ targets }: BulkPlan, n: number, report: readonly JobRow[]): Promise<"sent" | "stale" | "refused"> => {
     const title = t("delete.count", { n });
+    const rows = withWants(
+      report,
+      targets.map((x) => x.item),
+      targets.map((x) => x.unit),
+    );
     const send = async (named: string) => {
       const op = await start({
         items: targets.map((x) => x.item),

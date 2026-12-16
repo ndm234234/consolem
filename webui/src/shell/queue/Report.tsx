@@ -17,8 +17,8 @@ import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
 import { ReportRules } from "./ReportRules";
 
-type Filter = "all" | "bad" | "skip" | "ok";
-const FILTERS: readonly Filter[] = ["all", "bad", "skip", "ok"];
+type Filter = "all" | "bad" | "skip" | "kept" | "ok";
+const FILTERS: readonly Filter[] = ["all", "bad", "skip", "kept", "ok"];
 const BAD = new Set<RowState>(["fail", "cancel", "excl"]);
 const fits = (filter: Filter, state: RowState) =>
   filter === "all" || (filter === "bad" ? BAD.has(state) : state === filter);
@@ -33,7 +33,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   const mark = useMark();
   const showAll = useShowAll();
   const { retry } = useJob();
-  const { ok, fail, skip, excl } = tally(job);
+  const { ok, kept, fail, skip, excl } = tally(job);
   const [filter, setFilter] = useState<Filter>(fail ? "bad" : "all");
   const about = useAbout(job.rows);
   const rows = job.rows.filter((r) => fits(filter, rowState(job, r)));
@@ -43,11 +43,14 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
     if (row.own?.error !== undefined) return problemText(row.own.error);
     if (rowState(job, row) === "cancel") return t("queue.why.cancel");
     if (job.refused) return problemText(job.refused.error);
+    if (rowState(job, row) === "ok") return "";
+    if (rowState(job, row) === "kept") return t("problem.SERVER_OFFLINE.kept");
     return code ? problemText({ code, ...(params && { params }) }) : "";
   };
   const left = skip + excl;
   const title = [
     t("queue.reportTitle", { title: job.title, n: ok }),
+    kept > 0 && t("queue.reportKept", { n: kept }),
     fail > 0 && t("queue.reportBad", { n: fail }),
     left > 0 && t("queue.reportLeft", { n: left }),
   ];
@@ -93,7 +96,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
       }
     >
       <div className="bk-chips">
-        {FILTERS.map((id) => (
+        {FILTERS.filter((id) => id !== "kept" || kept > 0 || filter === id).map((id) => (
           <button
             key={id}
             type="button"

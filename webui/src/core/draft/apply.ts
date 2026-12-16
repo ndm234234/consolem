@@ -203,7 +203,9 @@ export function createApply(
         }
       }
       // Правки прошли все — шаги после них; не прошли — шаги ждут в черновике
-      for (const step of out.failed.length ? [] : late) {
+      for (const step of out.failed.every(({ error }) => isKept(error instanceof ApiError ? error.problem : null))
+        ? late
+        : []) {
         await lone(step);
         out.steps.push({ owner: step.owner, step: step.step, state: "ok" });
       }

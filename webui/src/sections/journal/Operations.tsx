@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { getOperation, listOperations, redoOperation, revertOperation } from "../../core/api/gen/contract";
 import type { Operation } from "../../core/api/gen/contract.schemas";
+import { countsOf } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useText } from "../../core/i18n/useText";
@@ -124,6 +125,7 @@ function Row({ op, all, title, q, actor }: RowProps) {
   const time = useTime();
   const { can } = useSystem();
   const { undo, redo } = actionsOf(op, all);
+  const { ok, kept, failed } = countsOf(op);
   const type = op.revertOf !== null ? "revert" : op.redoOf !== null ? "redo" : op.single ? "single" : "group";
   const revert = useRun((id) => revertOperation(id), "log.returned");
   const again = useRun((id) => redoOperation(id), "log.repeated");
@@ -136,8 +138,9 @@ function Row({ op, all, title, q, actor }: RowProps) {
         <Marked text={title} q={q} />
       </td>
       <td>
-        {op.ok}
-        {op.failed > 0 && ` · ${t("log.failed", { n: op.failed })}`}
+        {[String(ok), kept > 0 && t("queue.reportKept", { n: kept }), failed > 0 && t("log.failed", { n: failed })]
+          .filter(Boolean)
+          .join(" · ")}
       </td>
       <td>
         {undo && can("revertOperation") && (
@@ -176,14 +179,15 @@ function useRun(start: (id: string) => Promise<Operation>, done: "log.returned" 
     mutationFn: async (id: string) => {
       const op = await track(t("log.ops"), await start(id));
       // Причину отказа говорит первый шаг, который не выполнен
-      const items = op.failed && can("getOperation") ? (await getOperation(op.id)).items : op.items;
-      const failed = items.find((x) => x.state === "fail" && x.code);
-      const why = failed ? problem(failed) : "";
-      return { op, why };
+      const counts = countsOf(op.failed && can("getOperation") ? await getOperation(op.id) : op);
+      return { ...counts, why: counts.bad?.code ? problem(counts.bad) : "" };
     },
-    onSuccess: ({ op, why }) => {
-      const text = t(done, { n: op.ok });
-      toast(op.failed ? `${text} · ${t("log.failed", { n: op.failed })}${why && ` — ${why}`}` : text);
+    onSuccess: ({ ok, kept, failed, why }) => {
+      const text = t(done, { n: ok });
+      const said = failed
+        ? `${text} · ${t("log.failed", { n: failed })}${why && ` — ${why}`}`
+        : (ok > 0 || !kept) && text;
+      toast([said, kept > 0 && t("queue.accepted", { n: kept })].filter(Boolean).join(". "));
     },
     onError: (e) => {
       toast(problem(e));
