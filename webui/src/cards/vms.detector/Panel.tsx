@@ -202,7 +202,7 @@ function DetectorTab(props: Props) {
       {kind.prop("neuralFilter") && <NeuralSection {...fields} name="neuralFilter" />}
     </>
   );
-  const scan = <ScanWindow kind={kind} camera={camera} />;
+  const scan = <ScanWindow kind={kind} unit={unit} camera={camera} />;
   const faces = <FaceFields kind={kind} />;
   // Схема прячет чужие поля — значит, у этого вида она своя
   const own = Object.values(schema.properties ?? {}).some((p) => p["x-hidden"]);

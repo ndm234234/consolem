@@ -79,7 +79,7 @@ export function KindBody({ kind, unit, schema, camera, settings }: Props) {
           </Section>
         )
       )}
-      <ScanWindow kind={kind} camera={camera} />
+      <ScanWindow kind={kind} unit={unit} camera={camera} />
       {has(table.show) && <Section title={t("det.k.sec.show")}>{fields(table.show)}</Section>}
       {(stream || has(table.load)) && (
         <Section title={t("det.k.sec.load")}>

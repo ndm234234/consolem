@@ -5,7 +5,7 @@ import { isRecord } from "../../../core/draft/draft";
 import { useT } from "../../../core/i18n/I18n";
 import { isOf } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
-import { childrenQuery } from "../../../core/units/queries";
+import { childrenQuery, unitQuery } from "../../../core/units/queries";
 import { Help, Section, SwitchRow } from "../../../form/detectors/rows";
 import { Button } from "../../../ui/Button";
 import { useFieldError, type Kind } from "./useKind";
@@ -57,6 +57,12 @@ export function useFrameSize(camera: Unit | null, stream: unknown): FrameSize | 
     stream,
   );
 }
+/** Кадр ещё читают: камеру детектора или её потоки. */
+function useFrameReading({ parentId }: Unit, camera: Unit | null): boolean {
+  const parent = useQuery({ ...unitQuery(parentId ?? ""), enabled: !!parentId });
+  const parts = useQuery({ ...childrenQuery(camera?.uid ?? ""), enabled: camera !== null });
+  return parent.isLoading || parts.isLoading;
+}
 /** Кадр выбранного потока; не выбран — основного. */
 export function frameOf(streams: readonly Unit[], stream: unknown): FrameSize | null {
   const s =
@@ -68,8 +74,9 @@ export function frameOf(streams: readonly Unit[], stream: unknown): FrameSize | 
 }
 
 /** Сканирующее окно (пробел F205): размер, шаг, число окон на кадре. */
-export function ScanWindow({ kind, camera }: { kind: Kind; camera: Unit | null }) {
+export function ScanWindow({ kind, unit, camera }: { kind: Kind; unit: Unit; camera: Unit | null }) {
   const t = useT();
+  const reading = useFrameReading(unit, camera);
   const frame = useFrameSize(camera, kind.get("stream"));
   const p = kind.prop("scanWindow");
   const win = winOf(kind.get("scanWindow"));
@@ -94,7 +101,8 @@ export function ScanWindow({ kind, camera }: { kind: Kind; camera: Unit | null }
         label={t("det.k.scan.on")}
         on={win !== null}
         help={t("det.k.scan.help")}
-        disabled={kind.locked}
+        // Первое окно — половина кадра: без размера кадра его не поставить
+        disabled={kind.locked || (win === null && reading)}
         onChange={(on) =>
           put(
             on

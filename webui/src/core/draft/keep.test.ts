@@ -14,8 +14,8 @@ test("черновик для хранилища браузера: без пар
     at("pin", "1234"),
     at("port", undefined),
   ];
-  const kept = keptOf({ kinds }, "u", { drafts: { c: { base, edits } }, errors: {}, steps: {} });
+  const kept = keptOf({ kinds }, "u", { drafts: { c: { base, edits } }, errors: {}, steps: {}, sending: [] });
   expect(kept?.drafts["c"]?.edits).toEqual([at("ip", "1.2.3.4"), at("port", null)]);
   expect(kept?.lost).toBe(3);
-  expect(keptOf({ kinds }, "u", { drafts: {}, errors: {}, steps: {} })).toBeNull();
+  expect(keptOf({ kinds }, "u", { drafts: {}, errors: {}, steps: {}, sending: [] })).toBeNull();
 });

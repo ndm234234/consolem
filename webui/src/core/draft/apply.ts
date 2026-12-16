@@ -22,7 +22,16 @@ import { ifMatch } from "../api/request";
 import { unitKey } from "../units/queries";
 import type { System } from "../kinds/system";
 import { plan, samePath, toPatch, valueAt, type Draft, type PlanRow } from "./draft";
-import { dropApplied, dropDraft, dropEdits, dropSteps, setErrors, type DraftStep, type Undo } from "./drafts";
+import {
+  dropApplied,
+  dropDraft,
+  dropEdits,
+  dropSteps,
+  setErrors,
+  startSending,
+  type DraftStep,
+  type Undo,
+} from "./drafts";
 
 export interface UnitPlan {
   unit: Unit;
@@ -135,7 +144,10 @@ export function createApply(
   // Камера стала писать по движению — правило записи заводит сервер
   const params = feature("autoRules") ? { autoRules: true } : undefined;
   const run = createAction<OperationRequest, Operation>((body) => createOperation(body, params));
-  return async ({ units, steps: all }: Pick<Plan, "units" | "steps">): Promise<Outcome> => {
+  const write = async (
+    { units, steps: all }: Pick<Plan, "units" | "steps">,
+    sent: (at: UnitPlan) => void,
+  ): Promise<Outcome> => {
     const out: Outcome = { ok: [], failed: [], steps: [], shown: false };
     const steps = all.filter((s) => !s.alone);
     // Шаги после операции; операции нет — они идут, как остальные отдельные запросы
@@ -163,6 +175,7 @@ export function createApply(
         dropApplied(at.unit.uid, at.rows);
         out.ok.push(at);
       } else out.failed.push({ unit: at.unit, error });
+      sent(at);
     };
     if (!can("createOperation")) {
       for (const at of units) {
@@ -225,6 +238,15 @@ export function createApply(
     await Promise.all(settled);
     await editFailed(units, steps, operation.items);
     return out;
+  };
+  return async (left: Pick<Plan, "units" | "steps">): Promise<Outcome> => {
+    const ends = new Map(left.units.map((at) => [at, startSending(at.unit.uid, at.rows)]));
+    try {
+      return await write(left, (at) => ends.get(at)?.());
+    } finally {
+      // Отказ всей операции: до объектов дело не дошло
+      for (const end of ends.values()) end();
+    }
   };
 }
 

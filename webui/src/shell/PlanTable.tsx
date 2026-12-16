@@ -182,10 +182,10 @@ function Change({
       </td>
       {decide && theirs ? (
         <td className="bk-conf-act">
-          <Button small onClick={settle(() => keepMine(unit.uid, row.path, theirs.value))}>
+          <Button small disabled={disabled} onClick={settle(() => keepMine(unit.uid, row.path, theirs.value))}>
             {t("plan.keepMine")}
           </Button>
-          <Button small onClick={settle(() => dropPaths(unit.uid, [row.path]))}>
+          <Button small disabled={disabled} onClick={settle(() => dropPaths(unit.uid, [row.path]))}>
             {t("plan.takeTheirs")}
           </Button>
         </td>

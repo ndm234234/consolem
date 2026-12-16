@@ -6,6 +6,7 @@ import {
   pointerPath,
   same,
   samePath,
+  valueAt,
   withValue,
   type BlockRef,
   type Draft,
@@ -57,9 +58,15 @@ interface Drafts {
   errors: Readonly<Record<string, readonly ProblemError[]>>;
   /** Шаги своих страниц по uid объекта страницы */
   steps: Readonly<Record<string, readonly DraftStep[]>>;
+  /** Поля, чьи правки сейчас применяют: запись на каждую отправку объекта */
+  sending: readonly Sent[];
+}
+interface Sent {
+  uid: string;
+  paths: readonly Path[];
 }
 /** Один черновик на вкладку браузера: правки всех объектов ждут «Применить». */
-export const drafts = createStore<Drafts>(() => ({ drafts: {}, errors: {}, steps: {} }));
+export const drafts = createStore<Drafts>(() => ({ drafts: {}, errors: {}, steps: {}, sending: [] }));
 export const useDrafts = <T>(pick: (s: Drafts) => T): T => useStore(drafts, pick);
 
 const without = <T>(all: Readonly<Record<string, T>>, uid: string) =>
@@ -75,6 +82,7 @@ export function editUnit(unit: Unit, path: Path, value: unknown, follows?: strin
       path,
       value,
       working.getState().at,
+      isSending(s.sending, unit.uid, path),
     );
     const left = (s.errors[unit.uid] ?? []).filter((e) => !covers(e, path));
     return {
@@ -120,6 +128,29 @@ export function dropApplied(uid: string, rows: readonly PlanRow[]) {
     rows.filter((r) => !isNewer(r)).map((r) => r.path),
   );
 }
+/** План начали применять: до ответа (его и зовут в конце) возврат поля к прежнему значению — тоже правка.
+ * План не применился — такой возврат снова не правка. */
+export function startSending(uid: string, rows: readonly PlanRow[]): () => void {
+  const own: Sent = { uid, paths: rows.map((r) => r.path) };
+  drafts.setState((s) => ({ sending: [...s.sending, own] }));
+  return () => {
+    if (!drafts.getState().sending.includes(own)) return;
+    drafts.setState((s) => ({ sending: s.sending.filter((x) => x !== own) }));
+    const { drafts: all, sending } = drafts.getState();
+    const was = all[uid];
+    const back = own.paths.filter(
+      (path) =>
+        !isSending(sending, uid, path) &&
+        was?.edits.some((e) => samePath(e.path, path) && same(valueAt(was.base, path), e.value)),
+    );
+    if (back.length) dropPaths(uid, back);
+  };
+}
+/** Правки этих объектов сейчас применяют: их план считать рано. */
+export const anySending = (sending: readonly Sent[], uids: readonly string[]) =>
+  sending.some((x) => uids.includes(x.uid));
+const isSending = (sending: readonly Sent[], uid: string, path: Path) =>
+  sending.some((x) => x.uid === uid && x.paths.some((p) => samePath(p, path)));
 /** «Оставить моё»: правка теперь — против того, что на сервере. */
 export function keepMine(uid: string, path: Path, server: unknown) {
   drafts.setState((s) => {

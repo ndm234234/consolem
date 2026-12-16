@@ -62,17 +62,20 @@ function baseOf(draft: Draft | undefined, unit: Unit, path: Path): Unit {
   return near || same(valueAt(draft.base, path), now) ? draft.base : withValue(draft.base, path, now);
 }
 
-/** Правка поля. Вернули прежнее значение — правки нет; правок не осталось — черновика нет. */
+/** Правка поля. Вернули прежнее значение — правки нет; правок не осталось — черновика нет.
+ * sending — прежнюю правку поля сейчас применяют: тогда и возврат — правка, против того, что применится. */
 export function edit(
   draft: Draft | undefined,
   unit: Unit,
   path: Path,
   value: unknown,
   block: BlockRef | null = null,
+  sending = false,
 ): Draft | null {
   const base = baseOf(draft, unit, path);
   const rest = draft?.edits.filter((e) => !samePath(e.path, path)) ?? [];
-  const edits = same(valueAt(base, path), value) ? rest : [...rest, { path, value, ...(block && { block }) }];
+  const back = same(valueAt(base, path), value) && !sending;
+  const edits = back ? rest : [...rest, { path, value, ...(block && { block }) }];
   return edits.length ? { ...draft, base, edits } : null;
 }
 

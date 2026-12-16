@@ -3,7 +3,7 @@ import type { Unit } from "../api/gen/contract.schemas";
 import { undoBlock } from "./blocks";
 import { clearPlan } from "./clear";
 import { draftRows, type BlockRef } from "./draft";
-import { addSteps, drafts, dropApplied, editUnit, setErrors, type DraftStep } from "./drafts";
+import { addSteps, drafts, dropApplied, editUnit, setErrors, startSending, type DraftStep } from "./drafts";
 import { workedIn, workIn, working } from "./working";
 
 const unit = (uid: string, parentId: string | null = null): Unit => ({
@@ -31,7 +31,7 @@ const edits = (uid: string) => drafts.getState().drafts[uid]?.edits.map((e) => [
 const labels = (owner: string) => drafts.getState().steps[owner]?.map((s) => s.label);
 
 beforeEach(() => {
-  drafts.setState({ drafts: {}, steps: {}, errors: {} });
+  drafts.setState({ drafts: {}, steps: {}, errors: {}, sending: [] });
   workIn(null);
 });
 
@@ -141,4 +141,45 @@ test("поле изменили ещё раз, пока план применя�
   expect(edits("cam")).toEqual([["port", 82]]);
   const draft = drafts.getState().drafts["cam"];
   expect(draft && draftRows(draft)).toEqual([{ path: port, from: 81, to: 82 }]);
+});
+
+test("вернули прежнее значение, пока план применяли: возврат ждёт, уже против применённого", () => {
+  editUnit(unit("cam"), port, 81);
+  const rows = [{ path: port, from: 80, to: 81 }];
+  const end = startSending("cam", rows);
+  editUnit(unit("cam"), port, 80);
+  dropApplied("cam", rows);
+  end();
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && draftRows(draft)).toEqual([{ path: port, from: 81, to: 80 }]);
+  // Дальше — как обычно: вернули применённое — правки нет
+  editUnit(unit("cam"), port, 81);
+  expect(edits("cam")).toBeUndefined();
+});
+
+test("вернули прежнее значение, а план не применился: правки нет, остальные ждут", () => {
+  editUnit(unit("cam"), port, 81);
+  editUnit(unit("cam"), ip, "b");
+  const rows = [
+    { path: port, from: 80, to: 81 },
+    { path: ip, from: "a", to: "b" },
+  ];
+  const end = startSending("cam", rows);
+  editUnit(unit("cam"), port, 80);
+  end();
+  expect(edits("cam")).toEqual([["ip", "b"]]);
+});
+
+test("две отправки одного объекта: первая кончилась — возврат ждёт вторую", () => {
+  editUnit(unit("cam"), port, 81);
+  const rows = [{ path: port, from: 80, to: 81 }];
+  const first = startSending("cam", rows);
+  const second = startSending("cam", rows);
+  editUnit(unit("cam"), port, 80);
+  first();
+  expect(edits("cam")).toEqual([["port", 80]]);
+  dropApplied("cam", rows);
+  second();
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && draftRows(draft)).toEqual([{ path: port, from: 81, to: 80 }]);
 });

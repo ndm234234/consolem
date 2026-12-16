@@ -42,6 +42,8 @@ test("стрелки дерева минуют строку, у которой �
     .first()
     .click();
   await expect(row(page, "Сетевые хранилища")).toBeVisible();
+  // Стрелка ведёт к строке, которая видна сейчас: сервера ещё нет — она ушла бы к следующему домену
+  await expect(row(page, "Центр/Сервер — Офис")).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await isOpen(page, "Центр/Сервер — Офис");
 });

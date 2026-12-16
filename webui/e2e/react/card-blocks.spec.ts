@@ -117,6 +117,56 @@ test("поле изменили ещё раз, пока план применя�
   await expect(page.getByRole("dialog").locator("tbody tr")).toContainText(["192.168.2.100"]);
 });
 
+test("полю вернули прежнее значение, пока план применяют: возврат остаётся в плане", async ({ page, openApp }) => {
+  await openApp(`#node=${CAMERA}&tab=gen`);
+  const ip = page.getByRole("region", { name: "Подключение" }).getByLabel(/^IP-адрес/);
+  const was = await ip.inputValue();
+  await ip.fill("192.168.2.99");
+  const free = await applyHeld(page);
+  await ip.fill(was);
+  free();
+  await expect(page.getByText(/^Применено/)).toBeVisible();
+  await expect(ip).toHaveValue(was);
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const row = page.getByRole("dialog").locator("tbody tr");
+  await expect(row).toContainText(["192.168.2.99"]);
+  await expect(row).toContainText([was]);
+});
+
+// Операция прошла, а камеру консоль ещё перечитывает: план по прежней базе назвал бы своё же значение чужим,
+// а конец первой отправки закрыл бы новое окно
+test("план сразу после «Применить»: ждёт камеру и остаётся открытым", async ({ page, openApp }) => {
+  await openApp(`#node=${CAMERA}&tab=gen`);
+  const ip = page.getByRole("region", { name: "Подключение" }).getByLabel(/^IP-адрес/);
+  const was = await ip.inputValue();
+  await ip.fill("192.168.2.99");
+  let free = () => {};
+  const wait = new Promise<void>((go) => (free = go));
+  let sent = false;
+  await page.route(
+    (url) => url.pathname === "/operations" || url.pathname === `/units/${CAMERA}`,
+    async (route) => {
+      if (route.request().method() === "POST") sent = true;
+      else if (sent) await wait;
+      await route.continue();
+    },
+  );
+  const show = page.getByRole("button", { name: /^Показать план/ });
+  const dialog = page.getByRole("dialog");
+  await show.click();
+  await dialog.getByRole("button", { name: /^Применить/ }).click();
+  await expect(page.getByText(/^Применено/)).toBeVisible();
+  await ip.fill(was);
+  await expect(show).toBeDisabled();
+  free();
+  await show.click();
+  await expect(dialog.locator("tbody tr")).toContainText(["192.168.2.99"]);
+  await dialog.getByRole("button", { name: /^Применить/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(ip).toHaveValue(was);
+  await expect(show).toHaveCount(0);
+});
+
 test("имя допечатывают, пока применяют план другой камеры: фокус остаётся в поле", async ({ page, openApp }) => {
   const other = "30000122-0000-4000-8000-000000000000";
   await openApp(`#node=${CAMERA}&tab=gen`);

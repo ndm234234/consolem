@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Operation, Unit } from "../core/api/gen/contract.schemas";
 import { ApiError } from "../core/api/problem";
 import {
@@ -12,7 +12,7 @@ import {
   type UnitPlan,
 } from "../core/draft/apply";
 import { pointerPath, samePath } from "../core/draft/draft";
-import { cardUids, drafts, dropPaths, dropSteps, pageSteps, type DraftStep } from "../core/draft/drafts";
+import { anySending, cardUids, drafts, dropPaths, dropSteps, pageSteps, type DraftStep } from "../core/draft/drafts";
 import { useProblem } from "../core/draft/problems";
 import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
@@ -42,7 +42,14 @@ import { useClearPlan } from "./useClearPlan";
 import { useFieldName, usePlanLines } from "./useRowText";
 
 /** План карточки uid: что изменится; без uid — план всех правок вкладки. Применяет и даёт отменить. */
-export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void }) {
+export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () => void }) {
+  // Закрывает себя один раз: отправка кончается позже окна, а карточка могла открыть уже следующее
+  const closed = useRef(false);
+  const onClose = () => {
+    if (closed.current) return;
+    closed.current = true;
+    close();
+  };
   const t = useT();
   const client = useQueryClient();
   const system = useSystem();
@@ -62,12 +69,16 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
   const sizeText = useSizeText();
   const prepared = useQuery({
     queryKey: ["plan", uid],
+    // Пока план применяют, сам он не пересчитывается: объекты заняты этой же отправкой
+    enabled: !busy,
     staleTime: 0,
     gcTime: 0,
     queryFn: async () => {
       if (!(await flushPage())) toast(t("page.noFlush"));
       const { own, steps } = draftsOf(uid);
-      if (isBusy(own.map((d) => d.base.uid))) return { plan: NO_PLAN, refused: "note.busy" as const };
+      const uids = own.map((d) => d.base.uid);
+      if (isBusy(uids)) return { plan: NO_PLAN, refused: "note.busy" as const };
+      if (anySending(drafts.getState().sending, uids)) return { plan: NO_PLAN, refused: "card.planSettling" as const };
       const notes = new Set<MessageKey>();
       for (const draft of own) {
         const card = planCardFor(system, draft.base, CARDS);
@@ -204,8 +215,9 @@ export function PlanDialog({ uid, onClose }: { uid?: string; onClose: () => void
     return true;
   };
   const submit = async () => {
-    if (isBusy(sent.map((u) => u.unit.uid))) {
-      toast(t("note.busy"));
+    const uids = sent.map((u) => u.unit.uid);
+    if (isBusy(uids) || anySending(drafts.getState().sending, uids)) {
+      toast(t(isBusy(uids) ? "note.busy" : "card.planSettling"));
       return;
     }
     // Идёт другая операция — вторую консоль не начинает, как старая (cardPlanBlock, draftApplyAll)

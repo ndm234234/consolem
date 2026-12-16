@@ -158,3 +158,25 @@ test("нейросеть: файл не для этого процессора �
   await plan.click();
   await expect(page.getByRole("dialog")).toContainText("vehicle_v2.ann");
 });
+
+// Размер окна — половина кадра: пока потоки камеры не прочитаны, консоль ставила 640 × 640
+test("сканирующее окно: включить можно, когда размер кадра известен", async ({ page, openApp }) => {
+  const NEURAL = id("30000027-0002");
+  const CAMERA = id("30000041-0000");
+  let free = () => {};
+  const wait = new Promise<void>((go) => (free = go));
+  await page.route(
+    (url) => url.pathname === "/units" && url.searchParams.get("parentId") === CAMERA,
+    async (route) => {
+      await wait;
+      await route.continue();
+    },
+  );
+  await openApp(`#node=${NEURAL}`);
+  const box = page.locator("main").getByRole("region", { name: "Сканирующее окно" });
+  const on = box.getByRole("switch", { name: "Смотреть кадр по частям" });
+  await expect(on).toBeDisabled();
+  free();
+  await on.click();
+  await expect(box).toContainText("Окон на кадре: 4");
+});

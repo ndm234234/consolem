@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FormattedMessage } from "react-intl";
 import type { ReactNode } from "react";
 import { draftRows, type Draft } from "../core/draft/draft";
-import { cardUids, pageSteps, useDrafts } from "../core/draft/drafts";
+import { anySending, cardUids, pageSteps, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { planCardFor } from "./cardFor";
@@ -28,7 +28,7 @@ const NAMES = 3;
 export function CardFoot({ uid }: { uid: string }) {
   const t = useT();
   const system = useSystem();
-  const { drafts, steps } = useDrafts((s) => s);
+  const { drafts, steps, sending } = useDrafts((s) => s);
   // Слова сброса — карточки страницы, даже если правки только у вложенных (поддетекторы у детектора)
   const page = useQuery(unitQuery(uid)).data;
   const fieldName = useFieldName();
@@ -58,8 +58,12 @@ export function CardFoot({ uid }: { uid: string }) {
   const n = labels.length;
   const others = Object.values(drafts).filter((d) => !own.includes(d.base.uid));
   if (!n && !others.length && !plan) return null;
+  // Операция прошла, а объект ещё перечитывают: план считался бы по прежней базе
+  const settling = anySending(sending, own);
   const here = busyOf(job).has(uid);
-  const busy = job !== null && !isDone(job);
+  const running = job !== null && !isDone(job);
+  const busy = running || settling;
+  const why = here ? "card.planBusyHere" : running ? "card.planBusy" : "card.planSettling";
   return (
     <div className="main-actions bk-foot card-foot" id="cardFoot">
       {n > 0 && (
@@ -73,6 +77,7 @@ export function CardFoot({ uid }: { uid: string }) {
         <Others
           list={others.map((d) => d.base)}
           n={others.flatMap(labelsOf).length + more.filter((s) => !own.includes(s.owner)).length}
+          busy={anySending(sending, Object.keys(drafts))}
           onAll={() => setPlan("all")}
         />
       )}
@@ -95,7 +100,7 @@ export function CardFoot({ uid }: { uid: string }) {
             primary
             busy={busy}
             disabled={invalid}
-            title={busy ? t(here ? "card.planBusyHere" : "card.planBusy") : invalid ? t("page.invalid") : undefined}
+            title={busy ? t(why) : invalid ? t("page.invalid") : undefined}
             onClick={() => setPlan("own")}
           >
             {t("card.showPlan", { n })}
@@ -107,8 +112,15 @@ export function CardFoot({ uid }: { uid: string }) {
   );
 }
 
+interface OthersProps {
+  list: readonly Unit[];
+  n: number;
+  /** Чьи-то правки ещё применяют */
+  busy: boolean;
+  onAll: () => void;
+}
 /** Другие объекты с правками — ссылками. */
-function Others({ list, n, onAll }: { list: readonly Unit[]; n: number; onAll: () => void }) {
+function Others({ list, n, busy, onAll }: OthersProps) {
   const system = useSystem();
   const t = useT();
   const place = useNav((s) => s.place);
@@ -131,7 +143,7 @@ function Others({ list, n, onAll }: { list: readonly Unit[]; n: number; onAll: (
         ))}
         {list.length > NAMES && ` ${t("card.andMore", { n: list.length - NAMES })}`}
       </span>
-      <Button small onClick={onAll}>
+      <Button small busy={busy} title={busy ? t("card.planSettling") : undefined} onClick={onAll}>
         {t("card.showAllPlan")}
       </Button>
     </>

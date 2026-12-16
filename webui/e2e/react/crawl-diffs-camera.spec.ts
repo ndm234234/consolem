@@ -300,9 +300,11 @@ test("камера, «Архив»: другое хранилище — сост
   await openApp(`#node=${CAMERA}&tab=rec`);
   const block = main(page).getByRole("region", { name: "Хранилища и запись" });
   const storage = block.getByRole("combobox", { name: "Хранилище" }).first();
-  await expect(storage.locator("option")).not.toHaveCount(0);
+  const other = "Сетевое хранилище — Склад ЗИП · сетевое";
+  // Пока хранилища читаются, в списке одна строка — хранилище камеры
+  await expect(storage.locator("option", { hasText: other })).toHaveCount(1);
   const before = await storage.locator("option").allTextContents();
-  await storage.selectOption({ label: "Сетевое хранилище — Склад ЗИП · сетевое" });
+  await storage.selectOption({ label: other });
   await expect(storage.locator("option")).toHaveText(before);
   await expect(block).toContainText("запись: ждёт · На сервере нет места");
 });
