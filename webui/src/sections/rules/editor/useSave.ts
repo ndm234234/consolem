@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../../core/api/problem";
 import { useProblemText } from "../../../core/i18n/useProblemText";
@@ -30,6 +30,11 @@ export function useSave() {
       return null;
     } finally {
       await Promise.all(["rules", "schedules"].map((key) => client.invalidateQueries({ queryKey: [key] })));
+      // Экран узнаёт о прочитанном отдельной задачей. Без неё черновик сбросят раньше, чем придёт свежее правило:
+      // на миг видно прежнее, и раскрытые поля нового шага сворачиваются
+      await new Promise<void>((done) => {
+        notifyManager.schedule(done);
+      });
     }
   };
   return { save, error, clearError: () => setError(null) };

@@ -142,8 +142,8 @@ test("окно «Несколько событий…»: поле «Где» н�
   const where = dialog.locator("select");
   await expect(where).toBeVisible();
   await expect(dialog.getByRole("treeitem").first()).toBeVisible();
-  // Окно появляется плавно
-  await page.waitForFunction("document.getAnimations().every((a) => a.playState !== 'running')");
+  // Окно появляется плавно. Не waitForFunction: его повторную проверку запрещает CSP страницы
+  await expect.poll(() => page.evaluate("document.getAnimations().every((a) => a.playState !== 'running')")).toBe(true);
   const at = await where.boundingBox();
   await dialog.getByLabel("Поиск событий").fill("дым");
   await expect.poll(() => dialog.getByRole("treeitem").count()).toBeLessThan(8);
