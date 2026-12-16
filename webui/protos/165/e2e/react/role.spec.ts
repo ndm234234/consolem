@@ -311,7 +311,15 @@ test("F295: вместе с ролями — и пользователи; кто
   await node(page, "Пользователи").click();
   await page.getByPlaceholder("Поиск по логину").fill("contractor");
   await page.getByRole("button", { name: "contractor", exact: true }).click();
-  await page.getByLabel("Назначить роль…").selectOption({ label: "Аудитор" });
+  await page.getByRole("button", { name: "Изменить роли…" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("checkbox", { name: /^Аудитор/ })
+    .check();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^В черновик/ })
+    .click();
   await skipCountdown(page, 5);
   await expect(page.getByText("Консоль не удалила 1 пользователя", { exact: false })).toBeVisible();
   await apply(page);

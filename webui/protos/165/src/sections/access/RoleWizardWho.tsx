@@ -7,6 +7,7 @@ import { roleOf } from "./model";
 import { holders, isPast } from "./people";
 import { MODES, type Who } from "./roleWho";
 import { RoleWizardPick } from "./RoleWizardPick";
+import { useFreeLogin } from "./useLoginRules";
 import { UserFields } from "./UserWizard";
 import { TermField } from "./Wizard";
 
@@ -19,6 +20,7 @@ export function RoleWizardWho({ value, base, onChange }: Props) {
   const t = useT();
   const { can, feature } = useSystem();
   const { today } = useAccess();
+  const free = useFreeLogin();
   // Система без сроков назначений (с 0.77.0): срока не спрашивают
   const term = (label: string) =>
     feature("accessRoleUntil") && (
@@ -39,7 +41,12 @@ export function RoleWizardWho({ value, base, onChange }: Props) {
             type="button"
             className={mode === value.mode ? "on" : ""}
             aria-pressed={mode === value.mode}
-            onClick={() => onChange({ mode })}
+            onClick={() =>
+              onChange({
+                mode,
+                ...(mode === "new" && !value.user.login && { user: { ...value.user, login: free() } }),
+              })
+            }
           >
             {t(`access.who.${mode}`)}
           </button>

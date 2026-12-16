@@ -9,6 +9,7 @@ import { ImportSource, SEPARATORS } from "./ImportSource";
 import { List } from "./List";
 import { Card } from "./Page";
 import { checkImport, importChange, importSummary, type ImportResult, type ImportRow } from "./userImport";
+import { useLoginRules } from "./useLoginRules";
 import { useRich } from "./useRich";
 import { Wizard } from "./Wizard";
 import { dropWizard, useForm, type Forms } from "./wizardStore";
@@ -33,6 +34,7 @@ export function ImportWizard() {
   const { can, feature } = useSystem();
   const { state, today, myId, change } = useAccess();
   const { value, put } = useForm("import", EMPTY);
+  const loginRules = useLoginRules();
   const { text, header, existing } = value;
   const result = text.trim()
     ? checkImport(state, text, {
@@ -41,6 +43,7 @@ export function ImportWizard() {
         sessions: feature("accessSessions"),
         roleUntil: feature("accessRoleUntil"),
         groups: can("listAccessGroups"),
+        login: loginRules,
         today,
         myId,
       })

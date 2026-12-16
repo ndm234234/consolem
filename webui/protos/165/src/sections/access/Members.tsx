@@ -5,18 +5,21 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { BulkTerm } from "./BulkDialogs";
+import { BulkMove, BulkTerm } from "./BulkDialogs";
 import { EndDate } from "./Controls";
 import { saveCsv } from "../../ui/csv";
 import { fileName, usersCsv } from "./csv";
-import { assign, setRoleEnd, unassign } from "./edits";
+import { isFixed } from "./dropRoles";
+import { assign, setRoleEnd } from "./edits";
 import { List } from "./List";
 import { equal, groupOf, roleOf, userOf, type AccessRole, type User } from "./model";
 import { Card } from "./Page";
 import { activeHolders, allRoleIds, holders, isActive, isPast, roleEnd, roleSources } from "./people";
 import { PickUsersDialog } from "./PickUsers";
 import { SyncState } from "./SyncState";
+import { useDropRoles, type Drop } from "./useDropRoles";
 import { useGo } from "./useGo";
+import { useStartUser } from "./useLoginRules";
 import { EndChip, GroupSource, NodeLink, rowClass, UserState, Via } from "./UserParts";
 import { PickAll, PickBar, PickOne, useSelection } from "./Picks";
 
@@ -27,15 +30,17 @@ interface Props {
 /** Роль, «Назначения»: кому она назначена лично и через группы. */
 export function Members({ role, locked }: Props) {
   const t = useT();
-  const { feature } = useSystem();
-  const { state, today, myId, change } = useAccess();
+  const { can, feature } = useSystem();
+  const { state, today, myId, admin, change } = useAccess();
+  const startUser = useStartUser();
+  const { drop, window: lastRole } = useDropRoles();
   const people = holders(state, role.id);
   const active = activeHolders(state, role.id, today).length;
   // Роль от группы снимают у группы
-  const canPick = (u: User) => !locked && u.id !== myId && u.roleIds.includes(role.id);
+  const canPick = (u: User) => !locked && u.id !== myId && u.roleIds.includes(role.id) && !isFixed(state, u, role.id);
   const pickable = people.filter(canPick);
   const selection = useSelection(pickable);
-  const [open, setOpen] = useState<"add" | "term" | null>(null);
+  const [open, setOpen] = useState<"add" | "move" | "term" | null>(null);
   const close = () => setOpen(null);
   const picked = [...selection.ids];
   return (
@@ -49,19 +54,27 @@ export function Members({ role, locked }: Props) {
             : t("access.membersActive", { n: active })
         }
         head={
-          !locked && (
-            <Button small primary onClick={() => setOpen("add")}>
-              {t("access.addUsers")}
-            </Button>
-          )
+          <>
+            {/* Нового пользователя своя роль не запирает: меняется он, а не её участники */}
+            {can("applyAccess") && (admin || !role.global.unr) && (
+              <Button small onClick={() => startUser(role.id)}>
+                {t("access.user.create")}
+              </Button>
+            )}
+            {!locked && (
+              <Button small primary onClick={() => setOpen("add")}>
+                {t("access.addUsers")}
+              </Button>
+            )}
+          </>
         }
       >
         <List
           name={`acc:members:${role.id}`}
           items={people}
           unit="access.unit.users"
-          text={(u) => [u.login, u.name]}
-          placeholder={t("access.findUser")}
+          text={(u) => [u.login, u.name, u.email]}
+          placeholder={t("access.user.find")}
           empty={t("access.roleEmptyList")}
           bar={
             pickable.length
@@ -70,12 +83,18 @@ export function Members({ role, locked }: Props) {
                     <Button
                       small
                       disabled={!picked.length}
-                      onClick={() => {
-                        if (change(unassign(picked, role.id)))
-                          toast(t("access.roleDropped", { name: role.name, n: picked.length }));
-                      }}
+                      onClick={() =>
+                        drop({
+                          ids: picked,
+                          roleIds: [role.id],
+                          onDone: () => toast(t("access.roleDropped", { name: role.name, n: picked.length })),
+                        })
+                      }
                     >
                       {t("access.dropRole")}
+                    </Button>
+                    <Button small disabled={!picked.length} onClick={() => setOpen("move")}>
+                      {t("access.move.menu")}
                     </Button>
                     {feature("accessRoleUntil") && (
                       <Button small disabled={!picked.length} onClick={() => setOpen("term")}>
@@ -109,7 +128,15 @@ export function Members({ role, locked }: Props) {
             </tr>
           )}
           row={(u) => (
-            <MemberRow key={u.id} role={role} user={u} locked={locked} selection={selection} pickable={canPick(u)} />
+            <MemberRow
+              key={u.id}
+              role={role}
+              user={u}
+              locked={locked}
+              selection={selection}
+              pickable={canPick(u)}
+              drop={drop}
+            />
           )}
         />
       </Card>
@@ -127,6 +154,8 @@ export function Members({ role, locked }: Props) {
           }}
         />
       )}
+      {open === "move" && <BulkMove ids={picked} roleId={role.id} onClose={close} />}
+      {lastRole}
       {open === "term" && <BulkTerm ids={picked} roleId={role.id} onClose={close} />}
     </>
   );
@@ -136,8 +165,9 @@ interface RowProps extends Props {
   user: User;
   selection: ReturnType<typeof useSelection>;
   pickable: boolean;
+  drop: (what: Drop) => void;
 }
-function MemberRow({ role, user, locked, selection, pickable }: RowProps) {
+function MemberRow({ role, user, locked, selection, pickable, drop }: RowProps) {
   const t = useT();
   const go = useGo();
   const { feature } = useSystem();
@@ -191,11 +221,15 @@ function MemberRow({ role, user, locked, selection, pickable }: RowProps) {
           {!locked && !mine && (
             <Button
               small
-              disabled={!direct}
+              disabled={!direct || isFixed(state, user, role.id)}
               title={
-                direct ? undefined : t("access.dropAtGroup", { name: groupOf(state, source?.via ?? "")?.name ?? "" })
+                direct
+                  ? isFixed(state, user, role.id)
+                    ? t("access.builtin.keepRole")
+                    : undefined
+                  : t("access.dropAtGroup", { name: groupOf(state, source?.via ?? "")?.name ?? "" })
               }
-              onClick={() => change(unassign(user.id, role.id))}
+              onClick={() => drop({ ids: [user.id], roleIds: [role.id] })}
             >
               {t("access.take")}
             </Button>

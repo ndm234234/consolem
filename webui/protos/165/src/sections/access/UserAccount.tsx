@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 
@@ -5,11 +6,15 @@ import { useAccess } from "./AccessProvider";
 import { emailProblem } from "./checks";
 import { EditField, EndDate, Labeled, SwitchLine, TextField } from "./Controls";
 import { patchUsers } from "./edits";
+import { LockNote } from "./LockNote";
 import { catalogOf, roleOf, type User } from "./model";
 import { Card } from "./Page";
 import { activeRoles, allRoleIds, canSignIn, isActive, isAdmin, isPast, isSoon, isStale, roleEnd } from "./people";
 
+import { MAX_SESSIONS, sessionCount } from "./sessions";
 import { UserGroups, UserRoles } from "./UserRoles";
+import { useLoginProblem } from "./useLoginRules";
+import { toast } from "../../ui/toasts";
 import { useAccessReference, useAgo, useDate } from "./useWords";
 
 /** Пользователь, «Учётная запись». Себя выключить и свои роли менять нельзя. */
@@ -17,6 +22,7 @@ export function UserAccount({ user }: { user: User }) {
   const { can, feature } = useSystem();
   return (
     <>
+      <LockNote user={user} />
       <Warnings user={user} />
       <Account user={user} />
       {feature("accessSessions") && <Sessions user={user} />}
@@ -53,11 +59,33 @@ function Warnings({ user }: { user: User }) {
   if (isActive(user, today) && end && isSoon(end, today, expiringSoonDays))
     add(t("access.warn.soon", { date: date(end) }));
   if (user.enabled && isStale(user, today, staleDays)) add(t("access.warn.stale", { when: ago(user.lastLoginDate) }));
+  if (user.loginInvalid) add(t("access.warn.loginInvalid"));
   return list.map(([text, bad]) => (
     <div key={text} className={bad ? "nt err" : "nt"}>
       {text}
     </div>
   ));
+}
+
+/** Логин локального пользователя. Негодный не уходит в черновик: поле возвращает прежний. */
+function LoginField({ user }: { user: User }) {
+  const t = useT();
+  const { change } = useAccess();
+  const problemOf = useLoginProblem();
+  const [typed, setTyped] = useState<string | null>(null);
+  const login = typed?.trim() ?? user.login;
+  const why = login === user.login ? null : problemOf(login, user.id);
+  const save = () => {
+    setTyped(null);
+    if (login === user.login) return;
+    if (why) toast(why);
+    else if (change(patchUsers(user.id, () => ({ login })))) toast(t("access.login.changed"));
+  };
+  return (
+    <div onBlur={save} onKeyDown={(e) => e.key === "Enter" && save()}>
+      <TextField label={t("access.login")} value={typed ?? user.login} error={why} onChange={setTyped} />
+    </div>
+  );
 }
 
 function ReadOnly({ label, value }: { label: string; value: string }) {
@@ -76,7 +104,7 @@ function Account({ user }: { user: User }) {
   return (
     <Card title={t("access.account")}>
       <div className="g acc-g3">
-        <ReadOnly label={t("access.login")} value={user.login} />
+        {write && !catalog ? <LoginField user={user} /> : <ReadOnly label={t("access.login")} value={user.login} />}
         <EditField
           label={t("access.name")}
           value={user.name}
@@ -126,6 +154,7 @@ function Account({ user }: { user: User }) {
       {user.password ? (
         <div className="nt" style={{ margin: "10px 0 0" }}>
           {t("access.password.pending")}
+          {user.mustChangePassword && `. ${t("access.password.mustChangeOn")}`}
         </div>
       ) : (
         !catalog &&
@@ -135,12 +164,15 @@ function Account({ user }: { user: User }) {
           </div>
         )
       )}
+      {!user.password && user.mustChangePassword && (
+        <div className="nt" style={{ margin: "10px 0 0" }}>
+          {t("access.password.mustChangeOn")}
+        </div>
+      )}
     </Card>
   );
 }
 
-const MAX_SESSIONS = 99;
-export const sessionCount = (text: string) => Math.min(MAX_SESSIONS, Math.max(0, Math.round(Number(text) || 0)));
 function Sessions({ user }: { user: User }) {
   const t = useT();
   const { can } = useSystem();
@@ -158,7 +190,7 @@ function Sessions({ user }: { user: User }) {
   );
   return (
     <Card title={t("access.sessions")}>
-      <p className="acc-hint">{t("access.sessionsHint")}</p>
+      <p className="acc-hint">{`${t("access.sessionsHint")}. ${t("access.sessionsNote")}`}</p>
       <div className="g">
         {field("webSessions", t("access.sessionsWeb"))}
         {field("mobileSessions", t("access.sessionsMobile"))}

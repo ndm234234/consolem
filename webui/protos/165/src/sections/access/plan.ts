@@ -152,13 +152,17 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     const lines: PlanLine[] = [];
     if (a.enabled !== b.enabled && !isMany({ what: b.enabled ? "on" : "off" }))
       lines.push(line(b, t(b.enabled ? "access.plan.userOn" : "access.plan.userOff", { login })));
+    if (a.login !== b.login) lines.push(line(b, t("access.plan.loginChange", { login: a.login, to: login })));
     if (a.name !== b.name || a.email !== b.email)
       lines.push(line(b, t("access.plan.userCard", { login, card: [b.name, b.email].filter(Boolean).join(", ") })));
     if ((a.expiresDate ?? "") !== (b.expiresDate ?? "") && !isMany({ what: "expires", date: b.expiresDate }))
       lines.push(line(b, t("access.plan.userExpires", { login, when: until(b.expiresDate, w) })));
     if (a.webSessions !== b.webSessions || a.mobileSessions !== b.mobileSessions)
       lines.push(line(b, t("access.plan.userLimits", { login, limits: limits(b) })));
-    if (b.password) lines.push(line(b, t("access.plan.userPassword", { login })));
+    if (b.password)
+      lines.push(
+        line(b, t(b.mustChangePassword ? "access.plan.userPasswordMust" : "access.plan.userPassword", { login })),
+      );
     const left = roleEdits(a, b).filter((e) => !isMany(e));
     if (left.length)
       lines.push(
@@ -215,7 +219,14 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
           .join(", "),
       }),
     ),
-    ...(u.password ? [line(u, t("access.plan.newPassword", { login: u.login }))] : []),
+    ...(u.password
+      ? [
+          line(
+            u,
+            t(u.mustChangePassword ? "access.plan.newPasswordMust" : "access.plan.newPassword", { login: u.login }),
+          ),
+        ]
+      : []),
     ...(u.roleIds.length ? [line(u, t("access.plan.userRoles", { login: u.login, roles: roles(u) }), u.roleIds)] : []),
   ];
   const logins = (list: readonly User[]) =>

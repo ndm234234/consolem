@@ -153,6 +153,7 @@ test("пароль: слабый не пройдёт, сильный — без 
   await dialog.getByRole("button", { name: "В черновик" }).click();
   await expect(dialog).toContainText("Пароль не соответствует политике паролей");
   await dialog.getByLabel("Пароль", { exact: true }).fill("Strong12345");
+  await dialog.getByLabel("Пароль ещё раз").fill("Strong12345");
   await dialog.getByRole("button", { name: "В черновик" }).click();
   await page.getByRole("button", { name: "Применить…" }).click();
   await expect(dialog).not.toContainText("Strong12345");
@@ -164,7 +165,15 @@ test("пароль: слабый не пройдёт, сильный — без 
 test("повышение до администратора: отказ сервера оставляет черновик", async ({ page, openApp, stand }) => {
   await openApp();
   await openUser(page, "guard3");
-  await page.getByLabel("Назначить роль…").selectOption({ label: "Администратор" });
+  await page.getByRole("button", { name: "Изменить роли…" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("checkbox", { name: /^Администратор/ })
+    .check();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^В черновик/ })
+    .click();
   await expect(page.getByText("Сначала изменить пароль", { exact: false }).first()).toBeVisible();
   const answer = page.waitForResponse((r) => r.url().endsWith("/access/apply"));
   await apply(page);
@@ -307,7 +316,9 @@ test("мастер закрыли: введённое ждёт, кроме па�
   const wizard = page.getByRole("dialog");
   await wizard.getByLabel("Логин").fill("tester");
   await wizard.getByLabel("Пароль", { exact: true }).fill("Strong12345");
+  await wizard.getByLabel("Пароль ещё раз").fill("Strong12345");
   await wizard.getByRole("button", { name: "Далее" }).click();
+  await wizard.getByRole("checkbox", { name: /^Оператор/ }).check();
   await wizard.getByRole("button", { name: "Далее" }).click();
   await wizard.getByRole("button", { name: "Закрыть", exact: true }).click();
   await expect(wizard).toHaveCount(0);
@@ -319,13 +330,14 @@ test("мастер закрыли: введённое ждёт, кроме па�
   await wizard.getByRole("button", { name: "Учётная запись" }).click();
   await expect(wizard.getByLabel("Логин")).toHaveValue("tester");
   await expect(wizard.getByLabel("Пароль", { exact: true })).toHaveValue("");
+  await expect(wizard.getByLabel("Пароль ещё раз")).toHaveValue("");
   await wizard.getByRole("button", { name: "Отмена" }).click();
   await expect(page.getByText("Отменить создание?")).toBeVisible();
   await page.getByRole("button", { name: "Не создавать" }).click();
   await expect(wizard).toHaveCount(0);
   await open(page);
   await start();
-  await expect(wizard.getByLabel("Логин")).toHaveValue("");
+  await expect(wizard.getByLabel("Логин")).toHaveValue("User1");
 });
 
 test("исключения роли: кого и чего лишает понижение, «Убрать» возвращает", async ({ page, openApp }) => {

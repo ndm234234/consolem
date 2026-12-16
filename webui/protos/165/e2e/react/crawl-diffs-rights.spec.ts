@@ -33,6 +33,8 @@ test("роль: снятая роль ставит «●» на вкладку �
   const tab = main(page).getByRole("tab", { name: /^Назначения/ });
   await expect(tab).not.toContainText("●");
   await main(page).getByRole("button", { name: "Снять", exact: true }).nth(1).click();
+  // Других ролей у пользователя нет: ответ по умолчанию — «Оставить без ролей»
+  await page.getByRole("dialog").getByRole("button", { name: "Снять роль" }).click();
   await expect(tab).toContainText("●");
 });
 

@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { makePassword, passwordProblem, passwordRules } from "./checks";
-import { Foot, Labeled } from "./Controls";
+import { againProblem, makePassword, passwordProblem, passwordRules } from "./checks";
+import { Foot, Labeled, SwitchLine } from "./Controls";
 import { patchUsers } from "./edits";
 import type { User } from "./model";
 import { useAccessReference } from "./useWords";
@@ -19,18 +20,22 @@ interface FieldProps {
   tried?: boolean;
   /** Ошибку — только после попытки сохранить: окно «Пароль пользователя» в старой */
   onlyTried?: boolean;
-  onChange: (v: string) => void;
+  /** Пароль второй раз */
+  again: string;
+  onChange: (v: { password?: string; again?: string }) => void;
 }
-/** Поле пароля: показать, придумать, правила политики. */
-export function PasswordField({ login, value, error, tried = false, onlyTried = false, onChange }: FieldProps) {
+/** Новый пароль и он же ещё раз: показать, придумать, правила политики. */
+export function PasswordField({ login, value, again, error, tried = false, onlyTried = false, onChange }: FieldProps) {
   const t = useT();
   const { passwordPolicy } = useAccessReference();
   const [shown, setShown] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [repeated, setRepeated] = useState(false);
   const put = (password: string) => {
     setTouched(true);
-    onChange(password);
+    onChange({ password });
   };
+  const differs = againProblem(value, again);
   return (
     <div className="acc-wz-f" style={{ marginBlockStart: 12 }}>
       <Labeled label={t("access.password.label")}>
@@ -50,7 +55,9 @@ export function PasswordField({ login, value, error, tried = false, onlyTried = 
               small
               onClick={() => {
                 setShown(true);
-                put(makePassword(Math.max(10, passwordPolicy.minLength)));
+                setTouched(true);
+                const password = makePassword(Math.max(10, passwordPolicy.minLength));
+                onChange({ password, again: password });
               }}
             >
               {t("access.password.make")}
@@ -67,6 +74,21 @@ export function PasswordField({ login, value, error, tried = false, onlyTried = 
         ))}
       </div>
       <div className="fld-err">{((touched && !onlyTried) || tried) && error}</div>
+      <Labeled label={t("access.password.again")}>
+        {(id) => (
+          <input
+            id={id}
+            type={shown ? "text" : "password"}
+            autoComplete="new-password"
+            value={again}
+            onChange={(e) => {
+              setRepeated(true);
+              onChange({ again: e.target.value });
+            }}
+          />
+        )}
+      </Labeled>
+      <div className="fld-err">{((repeated && !onlyTried) || tried) && differs && t(differs)}</div>
       <p className="acc-hint" style={{ marginBlockStart: 8 }}>
         {t("access.password.note")}
       </p>
@@ -74,12 +96,37 @@ export function PasswordField({ login, value, error, tried = false, onlyTried = 
   );
 }
 
+/** «Сменить пароль при следующем входе». Действует вместе с новым паролем, без него недоступен. */
+export function MustChange({ on, ready, onChange }: { on: boolean; ready: boolean; onChange: (on: boolean) => void }) {
+  const t = useT();
+  const { feature } = useSystem();
+  if (!feature("accessPasswordChange")) return null;
+  return (
+    <SwitchLine
+      on={ready && on}
+      label={t("access.password.mustChange")}
+      disabled={!ready}
+      title={ready ? undefined : t("access.password.mustChangeFirst")}
+      onChange={onChange}
+    />
+  );
+}
+
+/** Новый пароль пользователя. Свой — вместе с текущим. */
 export function PasswordDialog({ user, onClose }: { user: User; onClose: () => void }) {
   const t = useT();
-  const { change } = useAccess();
+  const { feature } = useSystem();
+  const { change, myId } = useAccess();
   const { passwordPolicy } = useAccessReference();
   const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [old, setOld] = useState("");
+  const [must, setMust] = useState(false);
   const [tried, setTried] = useState(false);
+  const me = user.id === myId;
+  const checked = feature("accessPasswordChange");
+  const asksOld = me && checked && user.hasPassword !== false;
+  const noOld = asksOld && !old;
   const why = passwordProblem(passwordPolicy, password, user.login);
   return (
     <Dialog
@@ -91,21 +138,48 @@ export function PasswordDialog({ user, onClose }: { user: User; onClose: () => v
           onClose={onClose}
           onDone={() => {
             setTried(true);
-            if (why || !change(patchUsers(user.id, () => ({ password })))) return;
+            if (why || againProblem(password, again) || noOld) return;
+            const draft = {
+              password,
+              ...(checked && { mustChangePassword: must && !me }),
+              ...(asksOld && { oldPassword: old }),
+            };
+            if (!change(patchUsers(user.id, () => draft))) return;
             onClose();
             toast(t("access.password.drafted"));
           }}
         />
       }
     >
+      {asksOld && (
+        <div className="acc-wz-f" style={{ marginBlockStart: 12 }}>
+          <Labeled label={t("access.password.current")}>
+            {(id) => (
+              <input
+                id={id}
+                type="password"
+                autoComplete="current-password"
+                value={old}
+                onChange={(e) => setOld(e.target.value)}
+              />
+            )}
+          </Labeled>
+          <div className="fld-err">{tried && noOld && t("access.fillIn")}</div>
+        </div>
+      )}
       <PasswordField
         login={user.login}
         value={password}
         error={why && t(why)}
         tried={tried}
         onlyTried
-        onChange={setPassword}
+        again={again}
+        onChange={(v) => {
+          if (v.password !== undefined) setPassword(v.password);
+          if (v.again !== undefined) setAgain(v.again);
+        }}
       />
+      {!me && <MustChange on={must} ready={!!password} onChange={setMust} />}
     </Dialog>
   );
 }

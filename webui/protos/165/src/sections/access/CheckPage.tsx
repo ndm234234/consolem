@@ -4,7 +4,8 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { useAccess } from "./AccessProvider";
 import { DeleteGroup, DeleteRole } from "./Delete";
-import { patchUsers, unassign } from "./edits";
+import { patchUsers } from "./edits";
+import { useDropRoles } from "./useDropRoles";
 import { flashAt } from "./flash";
 import type { Issue } from "./issues";
 import { groupOf, roleOf } from "./model";
@@ -58,6 +59,7 @@ function IssueRow({ row }: { row: Row }) {
   const ago = useAgo();
   const { can } = useSystem();
   const { state, change } = useAccess();
+  const { drop, window: lastRole } = useDropRoles();
   const [deleting, setDeleting] = useState(false);
   const { fix, values } = row;
   const said = {
@@ -67,7 +69,7 @@ function IssueRow({ row }: { row: Row }) {
   };
   const run = () => {
     if (fix?.do === "disable") change(patchUsers(fix.id, () => ({ enabled: false })));
-    else if (fix?.do === "unassign") change(unassign(fix.id, fix.roleId ?? ""));
+    else if (fix?.do === "unassign") drop({ ids: [fix.id], roleIds: [fix.roleId ?? ""] });
     else setDeleting(true);
   };
   const role = deleting && fix?.do === "deleteRole" && roleOf(state, fix.id);
@@ -93,6 +95,7 @@ function IssueRow({ row }: { row: Row }) {
           {t(`access.fix.${fix.do}`)}
         </Button>
       )}
+      {lastRole}
       {role && <DeleteRole role={role} onClose={close} />}
       {group && <DeleteGroup group={group} onClose={close} />}
     </div>

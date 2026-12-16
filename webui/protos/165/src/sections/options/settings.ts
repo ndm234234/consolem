@@ -36,6 +36,8 @@ export interface Setting {
   item?: string;
   /** Поле политики входа: она одна на систему */
   policy?: keyof AccessPolicy;
+  /** Возможность системы, без которой опции нет */
+  feature?: string;
   min?: number;
   max?: number;
   initial?: unknown;
@@ -250,6 +252,37 @@ export const SETTINGS: readonly Setting[] = [
       min: 0,
       max: 24,
       initial: 0,
+    },
+  ]),
+  ...at("sec", "opt.card.loginRules", [
+    {
+      id: "sec.loginlen",
+      label: "opt.loginLength",
+      help: "opt.loginRules.help",
+      control: { type: "number", unit: "opt.unit.chars", off: "opt.notRequired" },
+      policy: "loginMinLength",
+      feature: "accessLoginRules",
+      min: 1,
+      max: 100,
+      initial: 0,
+    },
+    {
+      id: "sec.logindigits",
+      label: "opt.loginDigits",
+      control: { type: "number", unit: "opt.unit.digits", off: "opt.notRequired" },
+      policy: "loginMinDigits",
+      feature: "accessLoginRules",
+      min: 1,
+      max: 100,
+      initial: 0,
+    },
+    {
+      id: "sec.loginrole",
+      label: "opt.loginNotRole",
+      control: bool,
+      policy: "loginNotRoleName",
+      feature: "accessLoginRules",
+      initial: false,
     },
   ]),
   ...at("sec", "opt.card.login", [

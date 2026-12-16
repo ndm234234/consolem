@@ -46,7 +46,7 @@ export function RoleWizardPick({ value, onChange, children }: Props) {
   // Людей сотни: пока не ищут и не отобрали, списка нет
   const idle = users && !word && chip === "all";
   const groups = state.groups.filter((g) => has(g.name));
-  const people = idle ? [] : pool.filter((u) => tests[chip](u) && has(u.login, u.name));
+  const people = idle ? [] : pool.filter((u) => tests[chip](u) && has(u.login, u.name, u.email));
   const found: readonly { id: string }[] = users ? people : groups;
   const picked = users ? value.userIds : value.groupIds;
   const put = (ids: readonly string[]) => onChange(users ? { userIds: ids } : { groupIds: ids });
@@ -91,7 +91,11 @@ export function RoleWizardPick({ value, onChange, children }: Props) {
             {tab(true, t("access.users"), pool.length, value.userIds.length)}
           </div>
         )}
-        <PickSearch value={q} placeholder={t(users ? "access.loginOrName" : "access.groupNameHint")} onChange={setQ} />
+        <PickSearch
+          value={q}
+          placeholder={t(users ? "access.user.findPick" : "access.groupNameHint")}
+          onChange={setQ}
+        />
         {users && (
           <div className="acc-filts" style={{ marginBlockEnd: 8 }}>
             {(Object.keys(tests) as Chip[]).map((id) => (

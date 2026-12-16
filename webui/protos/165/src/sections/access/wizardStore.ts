@@ -17,7 +17,13 @@ export interface Forms {
     touched: boolean;
     who: Who;
   };
-  user: NewUserForm & { step: number; roleIds: string[]; until: string };
+  user: NewUserForm & {
+    step: number;
+    /** Что-то ввели сами: логин предлагает консоль, и терять его не жалко */
+    touched: boolean;
+    roleIds: string[];
+    until: string;
+  };
   catalog: {
     step: number;
     name: string;
@@ -86,7 +92,7 @@ export const WIZARDS: { [K in WizardId]: Spec<Forms[K]> } = {
       ["roles", "access.roles"],
       ["end", "access.review"],
     ],
-    work: (f) => f.step > 0 || !!f.login.trim() || !!f.name.trim(),
+    work: (f) => f.step > 0 || f.touched,
     sum: (f) => f.login.trim(),
   },
   catalog: {
@@ -133,7 +139,8 @@ export const WIZARD_IDS = Object.keys(WIZARDS) as WizardId[];
 
 const KEY = "cfg.wz.access";
 // Пароль помнит только открытое окно
-const pack = (kept: Kept) => JSON.stringify(kept, (key, value: unknown) => (key === "password" ? "" : value));
+const pack = (kept: Kept) =>
+  JSON.stringify(kept, (key, value: unknown) => (key === "password" || key === "again" ? "" : value));
 function read(): Kept {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Kept;

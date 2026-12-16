@@ -139,10 +139,13 @@ export function DeleteUser({ user, onClose }: { user: User; onClose: () => void 
     </Confirm>
   );
 }
-export function DeleteUsers({ users, onClose }: { users: readonly User[]; onClose: () => void }) {
+/** Встроенного пользователя окно не удаляет и называет. */
+export function DeleteUsers({ users: picked, onClose }: { users: readonly User[]; onClose: () => void }) {
   const t = useT();
   const words = useWords();
   const { change } = useAccess();
+  const users = picked.filter((u) => !u.builtin);
+  const builtin = picked.find((u) => u.builtin);
   const ids = users.map((u) => u.id);
   const label = t("access.nUsers", { n: ids.length });
   return (
@@ -165,6 +168,7 @@ export function DeleteUsers({ users, onClose }: { users: readonly User[]; onClos
           5,
         )}
       </p>
+      {builtin && <p>{t("access.builtin.skipped", { login: builtin.login })}</p>}
       <p className="sub">{t("access.deleteUsersNote")}</p>
     </Confirm>
   );

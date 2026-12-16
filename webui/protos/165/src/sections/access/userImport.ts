@@ -5,6 +5,8 @@ import words from "./csvWords.json";
 import { addMembers, addUser, newUser, patchUsers, removeMembers, together, type Change } from "./edits";
 import { lastingAdmins } from "./guard";
 import { emailProblem, loginProblem } from "./checks";
+import { loginRules, NO_LOGIN_RULES, type LoginRules } from "./loginRules";
+import { MAX_SESSIONS } from "./sessions";
 import { equal, groupsOf, userOf, type AccessState, type User } from "./model";
 import { isPast } from "./people";
 
@@ -40,6 +42,8 @@ export interface ImportRules {
   roleUntil: boolean;
   /** Система объявила группы (listAccessGroups); нет — столбец groups не читают */
   groups: boolean;
+  /** Требования к логину нового пользователя */
+  login?: LoginRules;
   today: string;
   myId: string;
 }
@@ -95,6 +99,8 @@ function checkRow(state: AccessState, get: (c: Column) => string, rules: ImportR
   if (!login) bad("access.import.emptyLogin");
   const badLogin = !user && loginProblem(login, state);
   if (login && badLogin) bad(badLogin);
+  else if (login && !user)
+    for (const r of loginRules(rules.login ?? NO_LOGIN_RULES, login, state.roles)) if (!r.ok) bad(r.text, r.values);
   if (user?.id === rules.myId && rules.existing === "update") bad("access.import.yourself");
   if (errors.length) return { status: "err", notes: errors };
   if (user && rules.existing === "skip") return { status: "skip", notes: [{ text: "access.import.exists" }] };
@@ -132,7 +138,7 @@ function checkRow(state: AccessState, get: (c: Column) => string, rules: ImportR
   const expiresDate = until ? term(until, user?.expiresDate, { name: "" }) : null;
   const limit = (c: Column) => {
     const value = get(c);
-    if (value && !/^\d{1,2}$/.test(value)) bad("access.import.badLimit");
+    if (value && !(/^\d+$/.test(value) && Number(value) <= MAX_SESSIONS)) bad("access.import.limitRange");
     return value ? Number(value) : undefined;
   };
   const web = limit("web_limit");

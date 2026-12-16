@@ -11,7 +11,8 @@ import { DeleteUser } from "./Delete";
 import { EffectiveAccess } from "./EffectiveAccess";
 import { History } from "./History";
 import { editedUsers } from "./changes";
-import { catalogOf, userOf, type User } from "./model";
+import { catalogOf, roleOf, userOf, type User } from "./model";
+import { activeRoles } from "./people";
 import { Page } from "./Page";
 import { PasswordDialog } from "./Password";
 import { UserAccount } from "./UserAccount";
@@ -64,6 +65,7 @@ export function UserPage({ user }: { user: User }) {
           {user.id === myId && own(t("access.you"))}
           {user.catalogId &&
             own("LDAP", t("access.ldapAccount", { name: catalogOf(state, user.catalogId)?.name ?? user.catalogId }))}
+          {user.builtin && own(t("access.builtin.mark"))}
           {!was && own(t("access.inDraft"))} <UserState user={user} />
         </>
       }
@@ -87,7 +89,11 @@ type Open = "password" | "delete" | null;
 /** «Действия» пользователя и их окна. */
 export function useUserActions(user: User) {
   const t = useT();
-  const { myId } = useAccess();
+  const { state, server, myId, today } = useAccess();
+  // Свой пароль: запрет действует по ролям на сервере. Администратора запреты не касаются
+  const me = user.id === myId ? userOf(server, myId) : undefined;
+  const mine = me ? activeRoles(server, me, today) : [];
+  const ban = mine.some((r) => r.global.unr) ? undefined : mine.find((r) => r.global.restr["noPwdChange"]);
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const items: MenuEntry[] = [
@@ -96,8 +102,10 @@ export function useUserActions(user: User) {
       label: user.catalogId
         ? t("access.password.ldap")
         : t(user.hasPassword || user.password ? "access.password.change" : "access.password.set"),
-      disabled: !!user.catalogId,
-      title: user.catalogId ? t("access.password.ldapTip") : undefined,
+      disabled: !!user.catalogId || !!ban,
+      title: user.catalogId
+        ? t("access.password.ldapTip")
+        : ban && t("access.password.banned", { name: roleOf(state, ban.id)?.name ?? ban.name }),
       onPick: () => setOpen("password"),
     },
     { id: "gap", gap: true },
@@ -105,7 +113,8 @@ export function useUserActions(user: User) {
       id: "delete",
       label: t("access.deleteUser"),
       danger: true,
-      disabled: user.id === myId,
+      disabled: user.id === myId || !!user.builtin,
+      title: user.builtin ? t("access.builtin.keepUser") : undefined,
       onPick: () => setOpen("delete"),
     },
   ];

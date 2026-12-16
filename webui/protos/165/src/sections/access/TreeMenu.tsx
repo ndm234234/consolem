@@ -15,6 +15,7 @@ import { useGroupActions } from "./GroupPage";
 import { groupOf, roleOf, userOf, type AccessRole, type User, type UserGroup } from "./model";
 import { useCompare, useGo } from "./useGo";
 import { useUserActions } from "./UserPage";
+import { useStartUser } from "./useLoginRules";
 import { startWizard } from "./wizardStore";
 
 type Draw = (items: MenuEntry[], windows: ReactNode) => ReactNode;
@@ -41,7 +42,8 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
   const compare = useCompare();
   const { can } = useSystem();
   const [deleting, setDeleting] = useState(false);
-  const { state } = useAccess();
+  const { state, admin } = useAccess();
+  const startUser = useStartUser();
   const rightsOf = useBaseRights();
   const keep = useKeepReason()(role);
   const write = can("applyAccess");
@@ -55,6 +57,10 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
       (f) => f.base === base,
     );
   };
+  const create: MenuEntry[] =
+    write && (admin || !role.global.unr)
+      ? [{ id: "user", label: t("access.user.create"), onPick: () => startUser(role.id) }]
+      : [];
   const clone: MenuEntry[] = write ? [{ id: "copy", label: t("access.role.copy"), onPick: copy }] : [];
   const remove: MenuEntry[] =
     role.global.unr || !write
@@ -71,7 +77,7 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
           },
         ];
   return draw(
-    [{ id: "compare", label: t("access.compare"), onPick: () => compare(role.id) }, ...clone, ...remove],
+    [{ id: "compare", label: t("access.compare"), onPick: () => compare(role.id) }, ...create, ...clone, ...remove],
     deleting && <DeleteRole role={role} onClose={() => setDeleting(false)} />,
   );
 }
@@ -160,6 +166,7 @@ export function PageMenu({ node, children }: { node: string; children: ReactElem
 export function CreateMenu({ area }: { area: ReactElement }) {
   const t = useT();
   const { can } = useSystem();
+  const startUser = useStartUser();
   if (!can("applyAccess")) return area;
   const item = (id: string, label: string, onPick: () => void): MenuEntry => ({
     id,
@@ -177,7 +184,7 @@ export function CreateMenu({ area }: { area: ReactElement }) {
     <ContextMenu
       items={[
         item("role", t("access.newRole"), () => startWizard("role")),
-        item("user", t("access.newUser"), () => startWizard("user")),
+        item("user", t("access.newUser"), () => startUser()),
         ...(can("listAccessGroups") ? [item("group", t("access.newGroupShort"), () => startGroup())] : []),
       ]}
       area={area}

@@ -39,7 +39,9 @@ function UserPicker({ pool, picked, onPick, empty, local }: ListProps) {
     ...(local ? [["local", t("access.local")] as [Filter, string]] : []),
   ];
   const word = q.trim().toLowerCase();
-  const found = pool.filter((u) => tests[filter](u) && (!word || `${u.login}\n${u.name}`.toLowerCase().includes(word)));
+  const found = pool.filter(
+    (u) => tests[filter](u) && (!word || `${u.login}\n${u.name}\n${u.email}`.toLowerCase().includes(word)),
+  );
   const all = found.length > 0 && found.every((u) => picked.has(u.id));
   const turn = (users: readonly User[], on: boolean) => {
     const next = new Set(picked);
@@ -50,7 +52,7 @@ function UserPicker({ pool, picked, onPick, empty, local }: ListProps) {
   };
   return (
     <>
-      <PickSearch value={q} placeholder={t("access.loginOrName")} onChange={setQ} />
+      <PickSearch value={q} placeholder={t("access.user.findPick")} onChange={setQ} />
       <div className="acc-filts" style={{ marginBlockEnd: 8 }}>
         {labels.map(([id, label]) => (
           <button

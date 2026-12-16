@@ -12,7 +12,17 @@ function isLastingAdmin(state: AccessState, user: User): boolean {
 }
 export const lastingAdmins = (state: AccessState) => state.users.filter((u) => isLastingAdmin(state, u));
 
-type Lockout = "noAdmin" | "notAdmin" | "self";
+/** Встроенного администратора удаляют или снимают с роли «Администратор». */
+function losesBuiltin(before: AccessState, after: AccessState): boolean {
+  const unr = before.roles.filter((r) => r.global.unr).map((r) => r.id);
+  return before.users.some((u) => {
+    if (!u.builtin) return false;
+    const now = userOf(after, u.id);
+    return !now || unr.some((id) => u.roleIds.includes(id) && !now.roleIds.includes(id));
+  });
+}
+
+type Lockout = "noAdmin" | "notAdmin" | "self" | "builtin";
 /** Чем правка запрёт систему или самого человека. null — не запрёт. */
 export function lockout(before: AccessState, after: AccessState, myId: string, today: string): Lockout | null {
   if (lastingAdmins(before).length && !lastingAdmins(after).length) return "noAdmin";
@@ -20,5 +30,6 @@ export function lockout(before: AccessState, after: AccessState, myId: string, t
   const now = userOf(after, myId);
   if (was && (!now || (was.enabled && !now.enabled))) return "self";
   if (isAdmin(before, was, today) && !isAdmin(after, now, today)) return "notAdmin";
+  if (losesBuiltin(before, after)) return "builtin";
   return null;
 }

@@ -55,7 +55,17 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
       // Права сменил другой: черновик ляжет на свежие, план покажет, что осталось
       const stale = e instanceof ApiError && e.status === 412;
       if (stale) void refresh();
-      toast(stale ? t("access.stale") : problemText(e));
+      const { field, params } = (e instanceof ApiError && e.problem) || {};
+      const login = userOf(state, String(params?.["id"]))?.login ?? "";
+      toast(
+        stale
+          ? t("access.stale")
+          : field === "oldPassword" && params?.["reason"] === "wrong"
+            ? t("access.password.refused.wrong")
+            : field === "password" && params?.["reason"] === "history"
+              ? t("access.password.refused.history", { login })
+              : problemText(e),
+      );
     },
   });
   return (

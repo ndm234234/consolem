@@ -1,0 +1,59 @@
+/* Группа «Пользователь и пароль» раздела «Права» */
+.acc-lock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.acc-lock small {
+  display: block;
+  color: var(--mu);
+}
+.acc-lock .btn {
+  flex: none;
+}
+/* Поля ответа стоят под ним всегда: выбор другого ответа окно не двигает */
+.acc-last-f {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 8px;
+  padding-inline-start: 24px;
+}
+.acc-last-f > select {
+  width: auto;
+  min-width: 200px;
+}
+.acc-last-f > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.acc-last-f input {
+  width: 136px;
+}
+.acc-last-f input[type="text"] {
+  width: 64px;
+  text-align: center;
+}
+/* Список ролей с поиском и отбором: найденное не меняет высоту окна */
+.acc-role-list.fixed .acc-ulist {
+  height: 300px;
+}
+.acc-role-list .acc-filts {
+  margin-block-end: 8px;
+}
+.acc-roles-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.acc-roles-head .acc-seg button {
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.acc-move {
+  align-items: start;
+}
