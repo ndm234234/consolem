@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.92.0
+ * OpenAPI spec version: 0.93.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1291,6 +1291,10 @@ export interface AccessUser {
      * @nullable
      */
   lockedUntil?: string | null;
+  /** Пользователь сменит пароль при следующем входе (с 0.93.0). В запросе действует вместе с password: нет поля — false. Без password значение равно прежнему, другое — 422 VALIDATION_FAILED, field: mustChangePassword. Свой новый пароль пользователя снимает признак. У пользователя каталога (catalogId) признака нет. Только у системы с возможностью accessPasswordChange. Нет поля в ответе — false */
+  mustChangePassword?: boolean;
+  /** Встроенный пользователь системы, например root (с 0.93.0). Консоль не даёт удалить его и снять с него роли. Признак ведёт сервер, присланное не берётся. Нет поля — обычный пользователь */
+  builtin?: boolean;
   /** true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога */
   loginInvalid?: boolean;
 }
@@ -2048,6 +2052,8 @@ export const Feature = {
   accessCatalogPassword: 'accessCatalogPassword',
   /** Поиск в каталоге и роли новых пользователей (с 0.92.0): CatalogWrite.searchMode, groupFilter, dnAttr, rolesForNewUsers в POST \/access\/apply. Объявляют вместе с accessCatalogs. Без неё консоль полей не показывает, новое значение — 422 NOT_SUPPORTED, field — имя поля */
   accessCatalogSearch: 'accessCatalogSearch',
+  /** Смена пароля при входе и проверка текущего (с 0.93.0): AccessUserWrite.mustChangePassword и oldPassword в POST \/access\/apply. Без неё консоль этих полей не показывает, oldPassword и mustChangePassword: true в запросе — 422 NOT_SUPPORTED */
+  accessPasswordChange: 'accessPasswordChange',
   /** Правка Role.supervision в разделе прав: кто подтверждает вход и экспорт. Без неё значение не по умолчанию — 422 NOT_SUPPORTED. Надзор над выгрузкой от неё не зависит: его признак — ExportGrant.supervisorRequired */
   accessSupervision: 'accessSupervision',
   /** Расписание входа: Role.loginSchedule. Без неё значение не 0 — 422 NOT_SUPPORTED */
@@ -3225,7 +3231,7 @@ export const AccessChangeOp = {
 export type AccessUserWriteRoleUntil = {[key: string]: string};
 
 /**
- * Пользователь в черновике. hasPassword, passwordByAdmin, lockedUntil и loginInvalid ведёт сервер, присланное не берётся
+ * Пользователь в черновике. hasPassword, passwordByAdmin, lockedUntil, builtin и loginInvalid ведёт сервер, присланное не берётся
  */
 export interface AccessUserWrite {
   id: string;
@@ -3269,6 +3275,15 @@ export interface AccessUserWrite {
      * @nullable
      */
   lockedUntil?: string | null;
+  /** Пользователь сменит пароль при следующем входе (с 0.93.0). В запросе действует вместе с password: нет поля — false. Без password значение равно прежнему, другое — 422 VALIDATION_FAILED, field: mustChangePassword. Свой новый пароль пользователя снимает признак. У пользователя каталога (catalogId) признака нет. Только у системы с возможностью accessPasswordChange. Нет поля в ответе — false */
+  mustChangePassword?: boolean;
+  /**
+     * Текущий пароль (с 0.93.0): только на запись, когда человек меняет свой пароль. Неверный — 422 VALIDATION_FAILED, field: oldPassword, params.reason: wrong. Нет поля — без проверки, как до 0.93.0. У другого пользователя поле не действует. Только у системы с возможностью accessPasswordChange
+     * @minLength 1
+     */
+  oldPassword?: string;
+  /** Встроенный пользователь системы, например root (с 0.93.0). Консоль не даёт удалить его и снять с него роли. Признак ведёт сервер, присланное не берётся. Нет поля — обычный пользователь */
+  builtin?: boolean;
   /** true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога */
   loginInvalid?: boolean;
 }

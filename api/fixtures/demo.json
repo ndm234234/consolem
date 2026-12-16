@@ -74780,6 +74780,7 @@
    {
     "id": "90000001-0000-4000-8000-000000000000",
     "login": "root",
+    "builtin": true,
     "name": "Администратор системы",
     "email": "",
     "enabled": true,
@@ -84447,6 +84448,7 @@
     "accessCatalogs",
     "accessCatalogPassword",
     "accessCatalogSearch",
+    "accessPasswordChange",
     "accessSupervision",
     "accessLoginSchedule",
     "accessRoleSchedule",

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.92.0",
+    "version": "0.93.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -11355,6 +11355,14 @@
             "format": "date-time",
             "description": "До какого момента пользователь заблокирован после неверных паролей (AccessPolicy.lockAfterFails). null, нет поля или момент в прошлом — не заблокирован. Блокировка без срока (AccessPolicy.lockMinutes 0) — 9999-12-31T23:59:59Z: её снимает только администратор. Снять — POST /access/users/{userId}/unlock"
           },
+          "mustChangePassword": {
+            "type": "boolean",
+            "description": "Пользователь сменит пароль при следующем входе (с 0.93.0). В запросе действует вместе с password: нет поля — false. Без password значение равно прежнему, другое — 422 VALIDATION_FAILED, field: mustChangePassword. Свой новый пароль пользователя снимает признак. У пользователя каталога (catalogId) признака нет. Только у системы с возможностью accessPasswordChange. Нет поля в ответе — false"
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "Встроенный пользователь системы, например root (с 0.93.0). Консоль не даёт удалить его и снять с него роли. Признак ведёт сервер, присланное не берётся. Нет поля — обычный пользователь"
+          },
           "loginInvalid": {
             "type": "boolean",
             "description": "true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога"
@@ -12713,6 +12721,7 @@
           "accessCatalogs",
           "accessCatalogPassword",
           "accessCatalogSearch",
+          "accessPasswordChange",
           "accessSupervision",
           "accessLoginSchedule",
           "accessRoleSchedule",
@@ -12756,6 +12765,7 @@
           "accessCatalogSearch": "Поиск в каталоге и роли новых пользователей (с 0.92.0): CatalogWrite.searchMode, groupFilter, dnAttr, rolesForNewUsers в POST /access/apply. Объявляют вместе с accessCatalogs. Без неё консоль полей не показывает, новое значение — 422 NOT_SUPPORTED, field — имя поля",
           "accessSupervision": "Правка Role.supervision в разделе прав: кто подтверждает вход и экспорт. Без неё значение не по умолчанию — 422 NOT_SUPPORTED. Надзор над выгрузкой от неё не зависит: его признак — ExportGrant.supervisorRequired",
           "accessLoginSchedule": "Расписание входа: Role.loginSchedule. Без неё значение не 0 — 422 NOT_SUPPORTED",
+          "accessPasswordChange": "Смена пароля при входе и проверка текущего (с 0.93.0): AccessUserWrite.mustChangePassword и oldPassword в POST /access/apply. Без неё консоль этих полей не показывает, oldPassword и mustChangePassword: true в запросе — 422 NOT_SUPPORTED",
           "accessRoleSchedule": "Расписание входа из расписаний системы: Role.scheduleId. Объявляют вместе с listSchedules. Без неё непустое значение — 422 NOT_SUPPORTED",
           "accessSessions": "Лимиты сессий: AccessUser.webSessions, mobileSessions. Без неё значение не 0 — 422 NOT_SUPPORTED",
           "accessDepth": "Глубина просмотра архива: RoleGlobal.depth. Без неё значение не 0 — 422 NOT_SUPPORTED",
@@ -18234,6 +18244,20 @@
             "format": "date-time",
             "description": "До какого момента пользователь заблокирован после неверных паролей (AccessPolicy.lockAfterFails). null, нет поля или момент в прошлом — не заблокирован. Блокировка без срока (AccessPolicy.lockMinutes 0) — 9999-12-31T23:59:59Z: её снимает только администратор. Снять — POST /access/users/{userId}/unlock"
           },
+          "mustChangePassword": {
+            "type": "boolean",
+            "description": "Пользователь сменит пароль при следующем входе (с 0.93.0). В запросе действует вместе с password: нет поля — false. Без password значение равно прежнему, другое — 422 VALIDATION_FAILED, field: mustChangePassword. Свой новый пароль пользователя снимает признак. У пользователя каталога (catalogId) признака нет. Только у системы с возможностью accessPasswordChange. Нет поля в ответе — false"
+          },
+          "oldPassword": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true,
+            "description": "Текущий пароль (с 0.93.0): только на запись, когда человек меняет свой пароль. Неверный — 422 VALIDATION_FAILED, field: oldPassword, params.reason: wrong. Нет поля — без проверки, как до 0.93.0. У другого пользователя поле не действует. Только у системы с возможностью accessPasswordChange"
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "Встроенный пользователь системы, например root (с 0.93.0). Консоль не даёт удалить его и снять с него роли. Признак ведёт сервер, присланное не берётся. Нет поля — обычный пользователь"
+          },
           "loginInvalid": {
             "type": "boolean",
             "description": "true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога"
@@ -18254,7 +18278,7 @@
           "mobileSessions",
           "catalogId"
         ],
-        "description": "Пользователь в черновике. hasPassword, passwordByAdmin, lockedUntil и loginInvalid ведёт сервер, присланное не берётся"
+        "description": "Пользователь в черновике. hasPassword, passwordByAdmin, lockedUntil, builtin и loginInvalid ведёт сервер, присланное не берётся"
       },
       "RuleStatus": {
         "type": "object",

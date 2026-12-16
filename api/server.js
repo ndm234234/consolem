@@ -2640,7 +2640,7 @@
       return u.roleIds.some((r) => has(r) && live(u.roleUntil[r])) || a.groups.some((g) => g.memberIds.includes(id) && live(g.rolesUntil) && g.roleIds.some(has));
     }
     // lockedUntil (0.46.0) — блокировку ведёт сервер, снимает POST /access/users/{id}/unlock; loginInvalid сервер считает при чтении
-    const SERVER_USER = ["hasPassword", "passwordByAdmin", "lockedUntil", "loginInvalid"];
+    const SERVER_USER = ["hasPassword", "passwordByAdmin", "lockedUntil", "builtin", "loginInvalid"];
     const bare = (u) => { const c = clone(u); SERVER_USER.forEach((k) => delete c[k]); return c; };
     // Кто применяет: администратор — всё; управляющий — всё, кроме администратора, отказ на весь пакет.
     // Судится разница: строки, которых пакет не меняет, не проверяются
@@ -6037,10 +6037,25 @@
             if (was && was.source && g.source) ["status", "at", "message"].forEach((k) => (g.source[k] = was.source[k]));
           });
           // Пароль — только на запись; hasPassword и passwordByAdmin ведёт сервер
-          const passwords = new Map();
+          const passwords = new Map(), oldPasswords = new Map();
+          // «Сменить пароль при следующем входе» (0.93.0) действует вместе с паролем, без пароля не меняется
+          // mustAsked — кого просят отметить впервые или вместе с паролем: без возможности это отказ и у себя
+          const mustAsked = [];
+          let mustAlone = null;
           next.users.forEach((u) => {
             if (u.password != null) passwords.set(u.id, u.password);
+            if (u.oldPassword != null) oldPasswords.set(u.id, u.oldPassword);
             delete u.password;
+            delete u.oldPassword;
+            const before = !!(a.users.find((x) => x.id === u.id) || {}).mustChangePassword;
+            const asked = u.mustChangePassword;
+            delete u.mustChangePassword;
+            if (asked && (passwords.has(u.id) || !before)) mustAsked.push(u.id);
+            if (!passwords.has(u.id)) {
+              // Пароль пользователя каталога меняет каталог: признака у него нет, запись с ним его снимает
+              if (asked != null && asked !== before && !(u.catalogId && !asked)) mustAlone = mustAlone || u.id;
+              if (before && !u.catalogId) u.mustChangePassword = true;
+            } else if (asked && u.id !== me) u.mustChangePassword = true;
             const was = a.users.find((x) => x.id === u.id);
             SERVER_USER.forEach((k) => delete u[k]);
             if (was) SERVER_USER.forEach((k) => { if (k in was) u[k] = was[k]; });
@@ -6063,6 +6078,11 @@
             const field = CATALOG_SEARCH.find((k) => !sameJson(value(c, k), value(was, k)));
             if (field) return problem(422, "NOT_SUPPORTED", "Система этого не поддерживает: поиск в каталоге и роли новых пользователей", { field, params: { id: c.id } });
           }
+          if ((oldPasswords.size || mustAsked.length) && !db.reference.capabilities.features.includes("accessPasswordChange"))
+            return problem(422, "NOT_SUPPORTED", "Система этого не поддерживает: смена пароля при входе и проверка текущего", oldPasswords.size
+              ? { field: "oldPassword", params: { id: [...oldPasswords.keys()][0] } }
+              : { field: "mustChangePassword", params: { id: mustAsked[0] } });
+          if (mustAlone) return problem(422, "VALIDATION_FAILED", "Смену пароля при входе задают вместе с паролем", { field: "mustChangePassword", params: { id: mustAlone } });
           // Требования политики к логину (0.46.0, пункт D24) — только у нового пользователя не из каталога; по умолчанию их нет
           for (const u of next.users) {
             if (u.catalogId || a.users.some((x) => x.id === u.id)) continue;
@@ -6074,6 +6094,10 @@
             const u = next.users.find((x) => x.id === id);
             if (!u) continue;
             if (u.catalogId) return problem(422, "VALIDATION_FAILED", "Пароль хранится в каталоге", { field: "password", params: { id } });
+            // Текущий пароль (0.93.0) — только у себя. Стенд знает пароли, заданные после загрузки набора: прежние он принимает любые
+            const known = (pwdUsed.get(id) || [])[0];
+            if (id === me && oldPasswords.has(id) && known != null && oldPasswords.get(id) !== known)
+              return problem(422, "VALIDATION_FAILED", "Текущий пароль неверный", { field: "oldPassword", params: { id, reason: "wrong" } });
             const weak = policyProblem(u, pwd);
             if (weak) return weak;
             if (keep && (pwdUsed.get(id) || []).slice(0, keep).includes(pwd)) return problem(422, "PASSWORD_POLICY", "Этот пароль уже был недавно", { field: "password", params: { id, reason: "history" } });

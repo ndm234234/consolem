@@ -1130,6 +1130,92 @@
     assert.status(await policyPatch(env, { loginMinLength: 0, loginMinDigits: 0, loginNotRoleName: false, pwdHistory: 3 }), 200, undefined, "умолчания и прочие поля");
   }, { needs: ["getAccessPolicy", "patchAccessPolicy"] });
 
+  const PASSWORD_CHANGE = { needs: ["feature:accessPasswordChange", "kind:camera"] };
+  const sendUser = async (env, value) => {
+    const { version } = await env.ok("GET", "/access");
+    return env.call("POST", "/access/apply", { version, changes: [{ kind: "user", id: value.id, op: "set", value }], history: [], cellHistory: [] });
+  };
+  const readUser = async (env, id) => (await env.pages("/access/users")).find((u) => u.id === id);
+  const localUser = () => A.users.find((u) => u.enabled && u.id !== meId && !u.catalogId && u.hasPassword);
+  test("Смена пароля (0.93.0): mustChangePassword — вместе с паролем; без пароля не меняется; новый пароль без признака снимает его", async () => {
+    const env = await makeEnv();
+    const u = localUser();
+    assert.status(await sendUser(env, Object.assign({}, u, { password: "Zx-Secret-41", mustChangePassword: true })), 200);
+    assert.eq((await readUser(env, u.id)).mustChangePassword, true, "признак задан");
+    assert.status(await sendUser(env, Object.assign({}, u, { name: "Другое имя" })), 200, undefined, "прежний запрос без поля");
+    assert.eq((await readUser(env, u.id)).mustChangePassword, true, "признак остался");
+    const kept = await readUser(env, u.id);
+    assert.status(await sendUser(env, kept), 200, undefined, "прочитанная запись без изменений");
+    assert.status(await sendUser(env, Object.assign({}, kept, { name: "Третье имя" })), 200, undefined, "прочитанная запись с новым именем");
+    assert.eq((await readUser(env, u.id)).mustChangePassword, true, "прочитанная запись признак не снимает");
+    const alone = await sendUser(env, Object.assign({}, u, { mustChangePassword: false }));
+    assert.status(alone, 422, "VALIDATION_FAILED", "без пароля не меняется");
+    assert.eq([alone.body.field, alone.body.params.id], ["mustChangePassword", u.id], "поле и пользователь");
+    assert.status(await sendUser(env, Object.assign({}, u, { password: "Zx-Secret-42" })), 200);
+    assert.ok(!(await readUser(env, u.id)).mustChangePassword, "новый пароль без признака");
+  }, PASSWORD_CHANGE);
+
+  test("Смена пароля (0.93.0): oldPassword проверяется у себя; нет поля — без проверки; значения в ответах нет; у другого не действует", async () => {
+    const env = await makeEnv();
+    const mine = await readUser(env, meId);
+    assert.status(await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-41" })), 200, undefined, "прежний запрос без поля");
+    const wrong = await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-42", oldPassword: "Not-This-77" }));
+    assert.status(wrong, 422, "VALIDATION_FAILED");
+    assert.eq([wrong.body.field, wrong.body.params.reason], ["oldPassword", "wrong"], "поле и причина");
+    const right = await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-42", oldPassword: "Own-Secret-41", mustChangePassword: true }));
+    assert.status(right, 200);
+    assert.ok(!(await readUser(env, meId)).mustChangePassword, "свой пароль признак не ставит");
+    const seen = JSON.stringify([wrong.body, right.body, await env.access(), await env.pages("/access/history")]);
+    assert.ok(!/Own-Secret|Not-This/.test(seen), "паролей нет");
+    const former = await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-43", oldPassword: "Own-Secret-41" }));
+    assert.status(former, 422, "VALIDATION_FAILED", "прежний пароль — не текущий");
+    assert.eq(former.body.params.reason, "wrong", "причина");
+    const u = localUser();
+    assert.status(await sendUser(env, Object.assign({}, u, { password: "Zx-Secret-41" })), 200);
+    assert.status(await sendUser(env, Object.assign({}, u, { password: "Zx-Secret-42", oldPassword: "Not-This-77" })), 200, undefined, "у другого пользователя");
+  }, PASSWORD_CHANGE);
+
+  test("Смена пароля (0.93.0): свой новый пароль снимает признак; у пользователя, ставшего пользователем каталога, признака нет", async () => {
+    const u = localUser(), cat = A.catalogs[0];
+    const users = A.users.map((x) => (x.id === meId || x.id === u.id ? Object.assign({}, x, { mustChangePassword: true }) : x));
+    const env = await makeEnv({ fixturePatch: { access: { users } } });
+    const mine = await readUser(env, meId);
+    assert.eq(mine.mustChangePassword, true, "признак из набора");
+    assert.status(await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-41" })), 200);
+    assert.ok(!(await readUser(env, meId)).mustChangePassword, "свой пароль снял признак");
+    if (!cat) return;
+    assert.status(await sendUser(env, Object.assign({}, await readUser(env, u.id), { catalogId: cat.id })), 200);
+    assert.ok(!(await readUser(env, u.id)).mustChangePassword, "пользователь каталога");
+  }, PASSWORD_CHANGE);
+
+  test("Смена пароля без accessPasswordChange (0.93.0): oldPassword и mustChangePassword — 422 NOT_SUPPORTED; без них — 200", async () => {
+    const features = FX.reference.capabilities.features.filter((x) => x !== "accessPasswordChange");
+    const env = await makeEnv({ fixturePatch: { reference: { capabilities: { features } } } });
+    const u = localUser(), mine = await readUser(env, meId);
+    const must = await sendUser(env, Object.assign({}, u, { password: "Zx-Secret-41", mustChangePassword: true }));
+    assert.status(must, 422, "NOT_SUPPORTED");
+    assert.eq(must.body.field, "mustChangePassword", "поле");
+    for (const [value, what] of [[Object.assign({}, u, { mustChangePassword: true }), "без пароля"], [Object.assign({}, mine, { password: "Own-Secret-41", mustChangePassword: true }), "у себя"]]) {
+      const res = await sendUser(env, value);
+      assert.status(res, 422, "NOT_SUPPORTED", what);
+      assert.eq(res.body.field, "mustChangePassword", "поле");
+    }
+    const old = await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-41", oldPassword: "x" }));
+    assert.status(old, 422, "NOT_SUPPORTED");
+    assert.eq(old.body.field, "oldPassword", "поле");
+    assert.status(await sendUser(env, Object.assign({}, u, { password: "Zx-Secret-41" })), 200, undefined, "без полей");
+  }, PASSWORD_CHANGE);
+
+  test("Встроенный пользователь (0.93.0): признак builtin ведёт сервер, присланный не берётся", async () => {
+    const env = await makeEnv();
+    const root = A.users.find((u) => u.builtin), u = localUser();
+    const { builtin, ...bare } = root;
+    assert.status(await sendUser(env, Object.assign({}, bare, { name: "Другое имя" })), 200);
+    assert.eq((await readUser(env, root.id)).builtin, true, "признак остался");
+    assert.status(await sendUser(env, Object.assign({}, u, { builtin: true, name: "Другое имя" })), 200);
+    assert.ok(!(await readUser(env, u.id)).builtin, "обычный пользователь");
+  }, { needs: ["feature:accessPasswordChange", "kind:camera"] });
+
   test("Блокировка (0.46.0, D23): lockedUntil у заблокированного; unlock — null, новая версия снимка, история и аудит; повтор — 200 без изменений; 404; управляющий с «Администратора» не снимает — 403", async () => {
     const until = new Date(Date.parse(FX.capturedAt) + 3600000).toISOString().replace(/\.\d{3}Z$/, "Z");
     const adm = A.roles.find((r) => r.global.unr);
