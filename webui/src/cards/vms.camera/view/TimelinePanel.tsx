@@ -32,7 +32,7 @@ interface Props {
 export function TimelinePanel({ unit, player, timeline, onHelp }: Props) {
   const t = useT();
   const problemText = useProblemText();
-  const { can } = useSystem();
+  const { can, feature } = useSystem();
   const { read, spans, unavailable } = timeline;
   const names = useNames(unavailable.map((u) => u.id));
   return (
@@ -75,6 +75,11 @@ export function TimelinePanel({ unit, player, timeline, onHelp }: Props) {
         </span>
       </div>
       <TimelineBar player={player} timeline={timeline} onHelp={onHelp} />
+      {!timeline.plays && (
+        <p className="sub">
+          {t(can("createExport") && feature("exportVideo") ? "view.noPlayback.export" : "view.noPlayback")}
+        </p>
+      )}
       {read.hasNextPage && (
         <button type="button" className="lk" onClick={() => void read.fetchNextPage()}>
           {t("view.more")}

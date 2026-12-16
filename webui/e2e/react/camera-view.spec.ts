@@ -68,6 +68,7 @@ test("камера, «Просмотр»: без воспроизведения 
   await expect(frame.getByText("Идёт · через")).toBeVisible();
   await expect(frame.getByRole("button", { name: "10" })).toHaveCount(0);
 
+  await expect(page.getByText("Система не воспроизводит запись в консоли.")).toContainText("выгрузите отрезок");
   const bar = page.getByRole("slider", { name: "Шкала времени" });
   const at = async () => Number(await bar.getAttribute("aria-valuenow"));
   const start = await at();

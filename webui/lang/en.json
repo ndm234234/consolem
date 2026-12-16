@@ -10180,6 +10180,8 @@
   "view.nextFrame": "Next frame (.)",
   "view.noEarlierEvents": "There are no more events earlier on the timeline",
   "view.noLaterEvents": "There are no more events later on the timeline",
+  "view.noPlayback": "The system does not play recordings in the console. The frame shows only live video.",
+  "view.noPlayback.export": "The system does not play recordings in the console. The frame shows only live video. To watch a recording, export the period: “Export…”.",
   "view.noRecords": "No recordings in this time window",
   "view.notFull": "Exit full screen (F)",
   "view.note": "Note",
