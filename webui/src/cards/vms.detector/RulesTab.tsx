@@ -8,7 +8,7 @@ import { pagePlace } from "../../core/nav/rulesPage";
 import { useNamedRules } from "../../core/rules";
 import { detRuleLists, type DetRuleLists } from "../../form/detectors/detRule";
 import { asEvents, eventsOf } from "../../form/detectors/events";
-import { isPipeline } from "../../form/detectors/pipeline/pipeline";
+import { firesOther } from "../../form/detectors/wizard/groups";
 import { AddToRule } from "../../form/rules/AddToRule";
 import { ruleState } from "../../form/rules/ruleState";
 import { asFields } from "../../form/schema";
@@ -31,8 +31,8 @@ export function useDetectorRules(
   const at = usePlaces(camera ?? unit);
   const own = usePlaces(unit);
   const byKind = asEvents(asFields(kinds.get(unit.kind)?.schema));
-  // У составного детектора своих событий нет, он поднимает other: то же считает мастер
-  const other = unit.properties["builtin"] !== true && isPipeline(unit.properties);
+  // У вида нет своих событий, но он поднимает other: то же считает мастер
+  const other = unit.properties["builtin"] !== true && firesOther({ values: unit.properties });
   const events = other ? [{ event: "other", match: {} }] : eventsOf(unit.properties, byKind);
   const lists = detRuleLists(
     data ?? [],
