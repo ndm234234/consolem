@@ -819,7 +819,7 @@ export interface VmsCamera1Status {
 }
 
 /**
- * С 0.12.0. Вид детектора вне перечня `detectorKind`; действует только при `detectorKind: other`. С 0.17.0: `meta` — мета-детектор, `faceVA`, `faceVL`, `faceTV` — детекторы лиц из пакетов распознавания лиц; `faceTV` — старый DetectorPack, с 3.11.1 его заменил детектор лиц VA. С 0.30.0 (версия профиля 1.1): несовместимые на одном сервере значения — расширение `x-conflicts {значение: [значения]}` у этого свойства в схеме вида; связь двусторонняя, достаточно строки у одного из значений. Клиент, который не знает `x-conflicts`, его пропускает. Прежнее место — `reference.analyticsConflicts` — снято в 0.32.0: несовместимые значения есть только в `x-conflicts` у `analyticsKind`. С 0.40.0: серверные семейства Axxon One — neuralCounter, pose, ppe, fight, fireSmoke, audio, queue, waterLevel, barcode, heatmap, sceneChange, unattendedMoney, floatingObjects, operatorControl. Какие события камеры поднимает детектор этого вида сверх other — расширение `x-events {значение: [коды событий камеры]}` у этого свойства; значения нет в x-events — только other. С профиля 1.23 порядок в строке значим: первое событие — главное событие вида, интерфейс отмечает его заранее, когда предлагает события для правила. operatorControl принимает поддетекторы dwell, enter, line (vms.subdetector/1). С профиля 1.7: humanTracker — трекер людей (в Axxon One — Human tracker VL): ведёт только людей и принимает поддетекторы (vms.subdetector/1 1.3); событий сверх other не поднимает. С профиля 1.8: visitorsCounter — счётчик посетителей (секторы zone и zoneTo, события visitor.in, visitor.out, indoor.over) С профиля 1.10 x-events у neural, meta, faceTV, faceVA, faceVL, pose, ppe, audio получили события из каталога Axxon One. С профиля 1.15: peopleCounter — счётчик людей (прямоугольник с секторами peopleZone, события visitor.in, visitor.out). С профиля 1.16: vehicleRR — распознавание ТС RR (в Axxon One — Vehicle recognition RR, категория Vehicle; поток основной или второй, «Записывать треки объектов»): поля stream, recordTracks, direction, countries, speedCalibArea; событие vehicle.recognized. С профиля 1.18: objectPresence — нейроклассификатор (в Axxon One — Neural classifier, ObjectPresenceDetector), событие object.presence; stoppedObject — детектор остановившегося объекта; wrongDirection — движение в запрещённом направлении VI (Movement in prohibited direction VI). Зоны у этих видов и у pose, fight: pose и stoppedObject — `zone` и `extraZones` (`in` — зоны детектирования, `ex` — зоны игнорирования), весь кадр, если зон нет; fight — одна область, прямоугольник (`zone` с `shape: rect`; в Axxon One у драки только прямоугольник — подсказка клиенту, сервер многоугольник по-прежнему принимает); objectPresence — `zone` и `extraZones` `in`, прямоугольники и многоугольники (прямоугольник в `extraZones` — `shape: rect`, 4 точки по осям); wrongDirection — `zone` — линия A–B (`shape: line`), `direction` (ab, ba, both) — запрещённое направление, область — одна `extraZones` `in`. Новые виды событий камеры, кроме object.presence, не поднимают — только other.
+ * С 0.12.0. Вид детектора вне перечня `detectorKind`; действует только при `detectorKind: other`. С 0.17.0: `meta` — мета-детектор, `faceVA`, `faceVL`, `faceTV` — детекторы лиц из пакетов распознавания лиц; `faceTV` — старый DetectorPack, с 3.11.1 его заменил детектор лиц VA. С 0.30.0 (версия профиля 1.1): несовместимые на одном сервере значения — расширение `x-conflicts {значение: [значения]}` у этого свойства в схеме вида; связь двусторонняя, достаточно строки у одного из значений. Клиент, который не знает `x-conflicts`, его пропускает. Прежнее место — `reference.analyticsConflicts` — снято в 0.32.0: несовместимые значения есть только в `x-conflicts` у `analyticsKind`. С 0.40.0: серверные семейства Axxon One — neuralCounter, pose, ppe, fight, fireSmoke, audio, queue, waterLevel, barcode, heatmap, sceneChange, unattendedMoney, floatingObjects, operatorControl. Какие события камеры поднимает детектор этого вида сверх other — расширение `x-events {значение: [коды событий камеры]}` у этого свойства; значения нет в x-events — только other. С профиля 1.23 порядок в строке значим: первое событие — главное событие вида, интерфейс отмечает его заранее, когда предлагает события для правила. operatorControl принимает поддетекторы dwell, enter, line (vms.subdetector/1). С профиля 1.7: humanTracker — трекер людей (в Axxon One — Human tracker VL): ведёт только людей и принимает поддетекторы (vms.subdetector/1 1.3); событий сверх other не поднимает. С профиля 1.8: visitorsCounter — счётчик посетителей (секторы zone и zoneTo, события visitor.in, visitor.out, indoor.over) С профиля 1.10 x-events у neural, meta, faceTV, faceVA, faceVL, pose, ppe, audio получили события из каталога Axxon One. С профиля 1.15: peopleCounter — счётчик людей (прямоугольник с секторами peopleZone, события visitor.in, visitor.out). С профиля 1.16: vehicleRR — распознавание ТС RR (в Axxon One — Vehicle recognition RR, категория Vehicle; поток основной или второй, «Записывать треки объектов»): поля stream, recordTracks, direction, countries, speedCalibArea; событие vehicle.recognized. С профиля 1.18: objectPresence — нейроклассификатор (в Axxon One — Neural classifier, ObjectPresenceDetector), событие object.presence; stoppedObject — детектор остановившегося объекта; wrongDirection — движение в запрещённом направлении VI (Movement in prohibited direction VI). Зоны у этих видов и у pose, fight: pose и stoppedObject — `zone` и `extraZones` (`in` — зоны детектирования, `ex` — зоны игнорирования), весь кадр, если зон нет; fight — одна область, прямоугольник (`zone` с `shape: rect`; в Axxon One у драки только прямоугольник — подсказка клиенту, сервер многоугольник по-прежнему принимает); objectPresence — `zone` и `extraZones` `in`, прямоугольники и многоугольники (прямоугольник в `extraZones` — `shape: rect`, 4 точки по осям); wrongDirection — `zone` — линия A–B (`shape: line`), `direction` (ab, ba, both) — запрещённое направление, область — одна `extraZones` `in`. Новые виды событий камеры, кроме object.presence, не поднимают — только other. С профиля 1.25: rulePipeline — составной детектор: ищет цели по словам (открытый словарь), проверяет признак, время в зоне и перепроверяет спорное через VLM. Настройки — свойство pipeline, зона — zone (rect или polygon; нет поля — весь кадр), порог — confidence; событий сверх other не поднимает. extraZones у него не действуют, интерфейс их прячет; params у него нет: запись — 422 VALIDATION_FAILED, params.reason notThisKind
  */
 export type VmsDetector1PropertiesAnalyticsKind = typeof VmsDetector1PropertiesAnalyticsKind[keyof typeof VmsDetector1PropertiesAnalyticsKind];
 
@@ -852,6 +852,7 @@ export const VmsDetector1PropertiesAnalyticsKind = {
   objectPresence: 'objectPresence',
   stoppedObject: 'stoppedObject',
   wrongDirection: 'wrongDirection',
+  rulePipeline: 'rulePipeline',
 } as const;
 
 /**
@@ -1483,6 +1484,97 @@ export type VmsDetector1PropertiesPpeNets = {
   processor?: VmsDetector1PropertiesPpeNetsProcessor;
 };
 
+export type VmsDetector1PropertiesPipelineAttribute = {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  prompt: string;
+  present?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  threshold?: number;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  backend?: string;
+};
+
+export type VmsDetector1PropertiesPipelineVerifyMode = typeof VmsDetector1PropertiesPipelineVerifyMode[keyof typeof VmsDetector1PropertiesPipelineVerifyMode];
+
+
+export const VmsDetector1PropertiesPipelineVerifyMode = {
+  uncertain: 'uncertain',
+  always: 'always',
+} as const;
+
+export type VmsDetector1PropertiesPipelineVerifyOnError = typeof VmsDetector1PropertiesPipelineVerifyOnError[keyof typeof VmsDetector1PropertiesPipelineVerifyOnError];
+
+
+export const VmsDetector1PropertiesPipelineVerifyOnError = {
+  mark: 'mark',
+  drop: 'drop',
+} as const;
+
+export type VmsDetector1PropertiesPipelineVerify = {
+  enabled?: boolean;
+  mode?: VmsDetector1PropertiesPipelineVerifyMode;
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  question?: string;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  lowScore?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  highScore?: number;
+  onError?: VmsDetector1PropertiesPipelineVerifyOnError;
+};
+
+/**
+ * «Условия поиска»: С профиля 1.25. Только составной детектор (analyticsKind: rulePipeline), у другого вида — 422 VALIDATION_FAILED, params.reason notThisKind. `prompts` — что искать, 1–8 описаний на английском. `detectBackend` — движок поиска целей; `attribute.backend` — движок проверки признака: допустимые значения система отдаёт в схеме объекта (GET /units/{uid}/schema, enum), другое — 422, params.reason unknownBackend, params.allowed; нет поля — открытый словарь. `attribute` — проверка одного признака, нет поля — признак не проверяется: `prompt` — признак словами на английском; `present` (нет поля — true) — true: сработка, когда признак есть, false: когда его нет; `threshold` — порог уверенности признака, % (нет поля — 55), от confidence не зависит. `dwellSec` — сколько секунд объект должен пробыть в зоне (нет поля — 0, сразу); `maxGapSec` — пропуск объекта в кадре, который не сбрасывает это время, секунды (нет поля — 1); `cooldownSec` — пауза между сработками одного трека, секунды (нет поля — 30). `verify` — перепроверка через VLM, нет поля — без неё: `enabled` (нет поля — false; выключенная хранит настройки); `question` — вопрос на русском или английском, обязателен при enabled: true (иначе 422, field /properties/pipeline/verify/question, params.reason required); `mode` (нет поля — uncertain): uncertain — на VLM уходят оценки от lowScore включительно до highScore не включительно, ниже lowScore кандидат отбрасывается, от highScore проходит без VLM (vlmVerdict: skipped); always — на VLM уходят все кандидаты, lowScore и highScore не действуют; `lowScore`, `highScore` — %, нет полей — 40 и 70; при mode uncertain lowScore выше highScore — 422, field /properties/pipeline/verify/lowScore, params.reason minAboveMax. Порог входа (attribute.threshold, если задан attribute, иначе confidence) действует раньше: lowScore ниже него ничего не меняет, это не отказ; `onError` (нет поля — mark) — VLM не ответила или ответила, что определить нельзя: mark — сработка доходит с vlmVerdict: error, drop — не доходит. Запрос включает verify.enabled, а модели VLM в системе нет, — 422, field /properties/pipeline/verify/enabled, params.reason noModel; проверка уже была включена, а модель пропала — не отказ, причина в status.observed.faultText. Модель — VLM системы по умолчанию, поля для выбора модели пока нет. Язык сервер не проверяет. Лишний ключ — 422. Нет поля pipeline — детектор записывается, но ничего не ищет: причина в faultText
+ */
+export type VmsDetector1PropertiesPipeline = {
+  /**
+     * @minItems 1
+     * @maxItems 8
+     * @items.minLength 1
+     * @items.maxLength 200
+     */
+  prompts: string[];
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  detectBackend?: string;
+  attribute?: VmsDetector1PropertiesPipelineAttribute;
+  /**
+     * @minimum 0
+     * @maximum 3600
+     */
+  dwellSec?: number;
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  maxGapSec?: number;
+  /**
+     * @minimum 0
+     * @maximum 86400
+     */
+  cooldownSec?: number;
+  verify?: VmsDetector1PropertiesPipelineVerify;
+};
+
 /**
  * Детектор: vms.detector/1
  */
@@ -1507,7 +1599,7 @@ export interface VmsDetector1Properties {
      * @maximum 100
      */
   analysisFps?: number;
-  /** С 0.12.0. Вид детектора вне перечня `detectorKind`; действует только при `detectorKind: other`. С 0.17.0: `meta` — мета-детектор, `faceVA`, `faceVL`, `faceTV` — детекторы лиц из пакетов распознавания лиц; `faceTV` — старый DetectorPack, с 3.11.1 его заменил детектор лиц VA. С 0.30.0 (версия профиля 1.1): несовместимые на одном сервере значения — расширение `x-conflicts {значение: [значения]}` у этого свойства в схеме вида; связь двусторонняя, достаточно строки у одного из значений. Клиент, который не знает `x-conflicts`, его пропускает. Прежнее место — `reference.analyticsConflicts` — снято в 0.32.0: несовместимые значения есть только в `x-conflicts` у `analyticsKind`. С 0.40.0: серверные семейства Axxon One — neuralCounter, pose, ppe, fight, fireSmoke, audio, queue, waterLevel, barcode, heatmap, sceneChange, unattendedMoney, floatingObjects, operatorControl. Какие события камеры поднимает детектор этого вида сверх other — расширение `x-events {значение: [коды событий камеры]}` у этого свойства; значения нет в x-events — только other. С профиля 1.23 порядок в строке значим: первое событие — главное событие вида, интерфейс отмечает его заранее, когда предлагает события для правила. operatorControl принимает поддетекторы dwell, enter, line (vms.subdetector/1). С профиля 1.7: humanTracker — трекер людей (в Axxon One — Human tracker VL): ведёт только людей и принимает поддетекторы (vms.subdetector/1 1.3); событий сверх other не поднимает. С профиля 1.8: visitorsCounter — счётчик посетителей (секторы zone и zoneTo, события visitor.in, visitor.out, indoor.over) С профиля 1.10 x-events у neural, meta, faceTV, faceVA, faceVL, pose, ppe, audio получили события из каталога Axxon One. С профиля 1.15: peopleCounter — счётчик людей (прямоугольник с секторами peopleZone, события visitor.in, visitor.out). С профиля 1.16: vehicleRR — распознавание ТС RR (в Axxon One — Vehicle recognition RR, категория Vehicle; поток основной или второй, «Записывать треки объектов»): поля stream, recordTracks, direction, countries, speedCalibArea; событие vehicle.recognized. С профиля 1.18: objectPresence — нейроклассификатор (в Axxon One — Neural classifier, ObjectPresenceDetector), событие object.presence; stoppedObject — детектор остановившегося объекта; wrongDirection — движение в запрещённом направлении VI (Movement in prohibited direction VI). Зоны у этих видов и у pose, fight: pose и stoppedObject — `zone` и `extraZones` (`in` — зоны детектирования, `ex` — зоны игнорирования), весь кадр, если зон нет; fight — одна область, прямоугольник (`zone` с `shape: rect`; в Axxon One у драки только прямоугольник — подсказка клиенту, сервер многоугольник по-прежнему принимает); objectPresence — `zone` и `extraZones` `in`, прямоугольники и многоугольники (прямоугольник в `extraZones` — `shape: rect`, 4 точки по осям); wrongDirection — `zone` — линия A–B (`shape: line`), `direction` (ab, ba, both) — запрещённое направление, область — одна `extraZones` `in`. Новые виды событий камеры, кроме object.presence, не поднимают — только other. */
+  /** С 0.12.0. Вид детектора вне перечня `detectorKind`; действует только при `detectorKind: other`. С 0.17.0: `meta` — мета-детектор, `faceVA`, `faceVL`, `faceTV` — детекторы лиц из пакетов распознавания лиц; `faceTV` — старый DetectorPack, с 3.11.1 его заменил детектор лиц VA. С 0.30.0 (версия профиля 1.1): несовместимые на одном сервере значения — расширение `x-conflicts {значение: [значения]}` у этого свойства в схеме вида; связь двусторонняя, достаточно строки у одного из значений. Клиент, который не знает `x-conflicts`, его пропускает. Прежнее место — `reference.analyticsConflicts` — снято в 0.32.0: несовместимые значения есть только в `x-conflicts` у `analyticsKind`. С 0.40.0: серверные семейства Axxon One — neuralCounter, pose, ppe, fight, fireSmoke, audio, queue, waterLevel, barcode, heatmap, sceneChange, unattendedMoney, floatingObjects, operatorControl. Какие события камеры поднимает детектор этого вида сверх other — расширение `x-events {значение: [коды событий камеры]}` у этого свойства; значения нет в x-events — только other. С профиля 1.23 порядок в строке значим: первое событие — главное событие вида, интерфейс отмечает его заранее, когда предлагает события для правила. operatorControl принимает поддетекторы dwell, enter, line (vms.subdetector/1). С профиля 1.7: humanTracker — трекер людей (в Axxon One — Human tracker VL): ведёт только людей и принимает поддетекторы (vms.subdetector/1 1.3); событий сверх other не поднимает. С профиля 1.8: visitorsCounter — счётчик посетителей (секторы zone и zoneTo, события visitor.in, visitor.out, indoor.over) С профиля 1.10 x-events у neural, meta, faceTV, faceVA, faceVL, pose, ppe, audio получили события из каталога Axxon One. С профиля 1.15: peopleCounter — счётчик людей (прямоугольник с секторами peopleZone, события visitor.in, visitor.out). С профиля 1.16: vehicleRR — распознавание ТС RR (в Axxon One — Vehicle recognition RR, категория Vehicle; поток основной или второй, «Записывать треки объектов»): поля stream, recordTracks, direction, countries, speedCalibArea; событие vehicle.recognized. С профиля 1.18: objectPresence — нейроклассификатор (в Axxon One — Neural classifier, ObjectPresenceDetector), событие object.presence; stoppedObject — детектор остановившегося объекта; wrongDirection — движение в запрещённом направлении VI (Movement in prohibited direction VI). Зоны у этих видов и у pose, fight: pose и stoppedObject — `zone` и `extraZones` (`in` — зоны детектирования, `ex` — зоны игнорирования), весь кадр, если зон нет; fight — одна область, прямоугольник (`zone` с `shape: rect`; в Axxon One у драки только прямоугольник — подсказка клиенту, сервер многоугольник по-прежнему принимает); objectPresence — `zone` и `extraZones` `in`, прямоугольники и многоугольники (прямоугольник в `extraZones` — `shape: rect`, 4 точки по осям); wrongDirection — `zone` — линия A–B (`shape: line`), `direction` (ab, ba, both) — запрещённое направление, область — одна `extraZones` `in`. Новые виды событий камеры, кроме object.presence, не поднимают — только other. С профиля 1.25: rulePipeline — составной детектор: ищет цели по словам (открытый словарь), проверяет признак, время в зоне и перепроверяет спорное через VLM. Настройки — свойство pipeline, зона — zone (rect или polygon; нет поля — весь кадр), порог — confidence; событий сверх other не поднимает. extraZones у него не действуют, интерфейс их прячет; params у него нет: запись — 422 VALIDATION_FAILED, params.reason notThisKind */
   analyticsKind?: VmsDetector1PropertiesAnalyticsKind;
   /** Детектор работает на камере. Заводит оператор, потока на сервер не требует */
   builtin?: boolean;
@@ -1912,9 +2004,14 @@ export interface VmsDetector1Properties {
   sendFaceImages?: boolean;
   /** «Нейросети средств защиты»: С профиля vms.detector/1 1.23. Детектор средств защиты (analyticsKind: ppe): файл сегментации, до пяти файлов классификации и процессор. Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/ppeNets/processor, params.processors; свой файл на сервере Windows — 422 NOT_SUPPORTED, field /properties/ppeNets/segmentation или /classification/<n>/file, params.reason os. Нет поля — стандартные нейросети */
   ppeNets?: VmsDetector1PropertiesPpeNets;
+  /** «Условия поиска»: С профиля 1.25. Только составной детектор (analyticsKind: rulePipeline), у другого вида — 422 VALIDATION_FAILED, params.reason notThisKind. `prompts` — что искать, 1–8 описаний на английском. `detectBackend` — движок поиска целей; `attribute.backend` — движок проверки признака: допустимые значения система отдаёт в схеме объекта (GET /units/{uid}/schema, enum), другое — 422, params.reason unknownBackend, params.allowed; нет поля — открытый словарь. `attribute` — проверка одного признака, нет поля — признак не проверяется: `prompt` — признак словами на английском; `present` (нет поля — true) — true: сработка, когда признак есть, false: когда его нет; `threshold` — порог уверенности признака, % (нет поля — 55), от confidence не зависит. `dwellSec` — сколько секунд объект должен пробыть в зоне (нет поля — 0, сразу); `maxGapSec` — пропуск объекта в кадре, который не сбрасывает это время, секунды (нет поля — 1); `cooldownSec` — пауза между сработками одного трека, секунды (нет поля — 30). `verify` — перепроверка через VLM, нет поля — без неё: `enabled` (нет поля — false; выключенная хранит настройки); `question` — вопрос на русском или английском, обязателен при enabled: true (иначе 422, field /properties/pipeline/verify/question, params.reason required); `mode` (нет поля — uncertain): uncertain — на VLM уходят оценки от lowScore включительно до highScore не включительно, ниже lowScore кандидат отбрасывается, от highScore проходит без VLM (vlmVerdict: skipped); always — на VLM уходят все кандидаты, lowScore и highScore не действуют; `lowScore`, `highScore` — %, нет полей — 40 и 70; при mode uncertain lowScore выше highScore — 422, field /properties/pipeline/verify/lowScore, params.reason minAboveMax. Порог входа (attribute.threshold, если задан attribute, иначе confidence) действует раньше: lowScore ниже него ничего не меняет, это не отказ; `onError` (нет поля — mark) — VLM не ответила или ответила, что определить нельзя: mark — сработка доходит с vlmVerdict: error, drop — не доходит. Запрос включает verify.enabled, а модели VLM в системе нет, — 422, field /properties/pipeline/verify/enabled, params.reason noModel; проверка уже была включена, а модель пропала — не отказ, причина в status.observed.faultText. Модель — VLM системы по умолчанию, поля для выбора модели пока нет. Язык сервер не проверяет. Лишний ключ — 422. Нет поля pipeline — детектор записывается, но ничего не ищет: причина в faultText */
+  pipeline?: VmsDetector1PropertiesPipeline;
 }
 
-export interface VmsDetector1Status { [key: string]: unknown }
+export interface VmsDetector1Status {
+  /** Почему серверный детектор не работает, словами сервера; интерфейс показывает текст как есть. У составного детектора начинается с «rule_pipeline: ». Нет поля — сбоя нет или сервер причину не знает */
+  faultText?: string;
+}
 
 /**
  * Поиск устройств в сети области: vms.discovery/1

@@ -1337,6 +1337,8 @@
     // Детектор просит метку: нет сервера с ней — считать негде, причина словами
     const miss = rec.type === "det" && !rec.builtin ? (rec.labels || []).find((l) => !ctx.db.servers.some((s) => s.domainId === rec.domainId && (s.labels || []).includes(l))) : null;
     if (miss && !out.faultText) out.faultText = `Нет сервера с меткой ${miss}`;
+    const rule = rec.type === "det" && !out.faultText ? pipelineFault(rec, ctx) : null;
+    if (rule) out.faultText = rule;
     if (rec.type === "camera") cameraShow(out, rec, ctx, () => [...detKindsOf(rec.id, ctx)]);
     else {
       const edge = serverWideRows(rec, ctx);
@@ -2203,6 +2205,8 @@
     notThisKind: "Это поле есть только у другого вида детектора", range: "Значение вне пределов, которые у этого вида детектора",
     notPeopleCounter: "Прямоугольник с секторами есть только у счётчика людей", emptyRect: "У прямоугольника счётчика нет ширины или высоты",
     notWater: "Шкала и линии есть только у детектора уровня воды", notProfileM: "Настройки правила есть только у встроенного детектора с правилом ONVIF Profile M", minAboveMax: "Наименьшее значение шкалы не меньше наибольшего",
+    pipelineShape: "Зона составного детектора — прямоугольник или многоугольник, не линия", unknownBackend: "Такого движка в системе нет",
+    noQuestion: "Включённой проверке через VLM нужен вопрос", lowAboveHigh: "Нижняя граница выше верхней", noModel: "В системе нет модели VLM",
     visibleAboveMax: "Видимый низ шкалы выше видимого верха", sameRays: "Лучи секторов совпадают: секторов нет" };
   const b2 = (name, reason, params) => ({ code: "VALIDATION_FAILED", field: `/properties/${name}`, params: Object.assign({ reason }, params || {}), text: B2_TEXT[reason] });
   const computeServerDevices = (srv, ctx) => {
@@ -2263,8 +2267,40 @@
     soundEvent: ["audio"], noiseShare: ["audio"], queueMax: ["queue"], reportSec: ["queue"], personSizePct: ["queue"], codeType: ["barcode"], waterNeural: ["waterLevel"],
     sceneChecks: ["sceneChange"], sceneHoldSec: ["sceneChange"], keyFramesOnly: ["sceneChange"], lostFrames: ["humanTracker"], gapFrames: ["humanTracker"], minDetections: ["humanTracker"],
     personAwaySec: ["unattendedMoney"], colorThreshold: ["floatingObjects"], colorOnly: ["floatingObjects"], objectColor: ["floatingObjects"], sendFaceImages: FACE_KINDS };
-  const detB2Err = (whole, set, srv, ctx, cam) => {
+  // С профиля 1.25: составной детектор (analyticsKind: rulePipeline), настройки — pipeline. Форму объекта судит схема вида; здесь — то, чего
+  // схема не выражает. Судим, когда запрос задаёт pipeline; включённую проверку без модели VLM — когда её включает сам запрос (old — запись до правки;
+  // проверка уже была включена — не отказ: клиент вправе прислать pipeline целиком). Модель пропала позже — это faultText. stand.vlm: false — в системе нет модели VLM. Движки — значения встроенного сервера,
+  // у другой системы свои: клиент берёт их из схемы объекта. {code, field, params, text} или null
+  const BACKENDS = { detectBackend: { openVocabulary: "Открытый словарь", tracker: "Нейросетевой трекер" }, attribute: { openVocabulary: "Открытый словарь", ppe: "Средства защиты" } };
+  const isPipeline = (p) => p.detectorKind === "other" && !p.builtin && p.analyticsKind === "rulePipeline";
+  const hasVlm = (ctx) => (ctx.db.stand || {}).vlm !== false;
+  const pipelineErr = (whole, set, ctx, old) => {
+    const own = isPipeline(whole);
+    const bad = (path, reason, params, text) => Object.assign(b2("pipeline", reason, params), { field: `/properties/pipeline/${path}`, text: B2_TEXT[text || reason] });
+    if (set.pipeline != null && !own) return b2("pipeline", "notThisKind");
+    if (!own) return null;
+    if (set.params != null) return b2("params", "notThisKind");
+    if (set.zone != null && !["rect", "polygon"].includes((whole.zone || {}).shape)) return Object.assign(b2("zone", "shape"), { text: B2_TEXT.pipelineShape });
+    if (set.pipeline == null) return null;
+    const p = whole.pipeline || {}, v = p.verify || {};
+    for (const [path, value, names] of [["detectBackend", p.detectBackend, BACKENDS.detectBackend], ["attribute/backend", (p.attribute || {}).backend, BACKENDS.attribute]]) {
+      if (value != null && !Object.keys(names).includes(value)) return bad(path, "unknownBackend", { allowed: Object.keys(names) });
+    }
+    if (v.enabled === true && !v.question) return bad("verify/question", "required", null, "noQuestion");
+    if (v.mode !== "always" && (v.lowScore ?? 40) > (v.highScore ?? 70)) return bad("verify/lowScore", "minAboveMax", null, "lowAboveHigh");
+    const was = !!old && isPipeline(old) && ((old.pipeline || {}).verify || {}).enabled === true;
+    return (set.pipeline.verify || {}).enabled === true && !was && !hasVlm(ctx) ? bad("verify/enabled", "noModel") : null;
+  };
+  // Почему составной детектор не работает; null — работает или выключен
+  function pipelineFault(rec, ctx) {
+    if (!isPipeline(rec) || rec.enabled === false) return null;
+    if (!rec.pipeline) return "rule_pipeline: не задано, что искать";
+    return (rec.pipeline.verify || {}).enabled === true && !hasVlm(ctx) ? "rule_pipeline: нет модели VLM для проверки" : null;
+  }
+  const detB2Err = (whole, set, srv, ctx, cam, old) => {
     const asked = (k) => set[k] != null;
+    const rule = pipelineErr(whole, set, ctx, old);
+    if (rule) return rule;
     for (const [k, kinds] of Object.entries(NEW_KINDS)) if (asked(k) && !kinds.includes(isFaceDet(whole) ? whole.analyticsKind : famOf(whole))) return b2(k, "notThisKind");
     const lim = limitErr(whole, set);
     if (lim) return lim;
@@ -2446,7 +2482,7 @@
     beforeSet(u, patch, whole, ctx) {
       const rec = recOf(u, ctx), set = flat(patch);
       const srv = whole ? neuralServer({ serverId: "serverId" in set ? set.serverId : rec.serverId, parentId: rec.parentId }, null, null, ctx) : null;
-      const nn = whole ? neuralErr(whole, set, srv, ctx) || detB2Err(whole, set, srv, ctx, parentRec(rec, ctx)) : null;
+      const nn = whole ? neuralErr(whole, set, srv, ctx) || detB2Err(whole, set, srv, ctx, parentRec(rec, ctx), rec) : null;
       return detProblem(rec, set, ctx) || settingsProblem(whole, set, ctx) || (nn ? ctx.problem(422, nn.code, nn.text, { field: nn.field, params: nn.params }) : null) || clashProblem(rec, set, ctx, whole);
     },
     // С профиля 1.9: схема объекта (GET /units/{uid}/schema) у детектора на сервере Windows без поля file у neuralNet и neuralFilter:
@@ -2457,8 +2493,17 @@
       const win = !!srv && srv.os === "windows", pr = schema.properties && schema.properties.processor;
       // С профиля 1.23: пределы по виду (BRANCH_LIMITS) — в схему объекта; в описании вида (GET /kinds/det) их нет
       const lim = BRANCH_LIMITS[limFam(props(u))] || {};
-      if (!win && !(devs && pr) && !Object.keys(lim).length) return schema;
+      // С профиля 1.25: движки составного детектора — enum с подписями только в схеме объекта: у каждой системы свои
+      const rule = isPipeline(props(u)) && schema.properties && schema.properties.pipeline;
+      if (!win && !(devs && pr) && !rule && !Object.keys(lim).length) return schema;
       const out = clone(schema);
+      if (rule) {
+        const at = out.properties.pipeline.properties;
+        [[at.detectBackend, BACKENDS.detectBackend, "detectBackend"], [at.attribute.properties.backend, BACKENDS.attribute, "attribute.backend"]].forEach(([sp, names, key]) => Object.assign(sp, {
+          enum: Object.keys(names), default: "openVocabulary",
+          "x-enum-labels": Object.fromEntries(Object.entries(names).map(([c, text]) => [c, { key: `enum.pipeline.${key}.${c}`, text, lang: "ru" }])),
+        }));
+      }
       for (const [path, l] of Object.entries(lim)) {
         const [a, b] = path.split(".");
         const sp = out.properties && out.properties[a] && (b ? out.properties[a].properties && out.properties[a].properties[b] : out.properties[a]);

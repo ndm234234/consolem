@@ -16628,7 +16628,8 @@
        "vehicleRR",
        "objectPresence",
        "stoppedObject",
-       "wrongDirection"
+       "wrongDirection",
+       "rulePipeline"
       ],
       "x-enum-labels": {
        "tracker": {
@@ -16764,6 +16765,11 @@
        "wrongDirection": {
         "key": "enum.analyticsKind.wrongDirection",
         "text": "Движение в запрещённом направлении VI",
+        "lang": "ru"
+       },
+       "rulePipeline": {
+        "key": "enum.analyticsKind.rulePipeline",
+        "text": "Составной детектор",
         "lang": "ru"
        }
       },
@@ -19194,6 +19200,258 @@
        }
       },
       "description": "С профиля vms.detector/1 1.23. Детектор средств защиты (analyticsKind: ppe): файл сегментации, до пяти файлов классификации и процессор. Файл, который не работает на процессоре, — 422 VALIDATION_FAILED, field /properties/ppeNets/processor, params.processors; свой файл на сервере Windows — 422 NOT_SUPPORTED, field /properties/ppeNets/segmentation или /classification/<n>/file, params.reason os. Нет поля — стандартные нейросети"
+     },
+     "pipeline": {
+      "x-label": {
+       "key": "field.pipeline",
+       "text": "Условия поиска",
+       "lang": "ru"
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "prompts"
+      ],
+      "properties": {
+       "prompts": {
+        "x-label": {
+         "key": "field.pipeline.prompts",
+         "text": "Что искать",
+         "lang": "ru"
+        },
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 8,
+        "items": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200
+        },
+        "description": "Описания целей на английском, до восьми: модель понимает только его. Сервер язык не проверяет"
+       },
+       "detectBackend": {
+        "x-label": {
+         "key": "field.pipeline.detectBackend",
+         "text": "Движок поиска",
+         "lang": "ru"
+        },
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "Чем искать цели. Допустимые значения — в схеме объекта (GET /units/{uid}/schema). Нет поля — открытый словарь"
+       },
+       "attribute": {
+        "x-label": {
+         "key": "field.pipeline.attribute",
+         "text": "Признак цели",
+         "lang": "ru"
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "prompt"
+        ],
+        "properties": {
+         "prompt": {
+          "x-label": {
+           "key": "field.pipeline.attribute.prompt",
+           "text": "Признак",
+           "lang": "ru"
+          },
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Признак словами на английском, например helmet"
+         },
+         "present": {
+          "x-label": {
+           "key": "field.pipeline.attribute.present",
+           "text": "Признак есть",
+           "lang": "ru"
+          },
+          "type": "boolean",
+          "default": true,
+          "description": "Включено — детектор срабатывает, когда признак есть. Выключено — когда признака нет"
+         },
+         "threshold": {
+          "x-label": {
+           "key": "field.pipeline.attribute.threshold",
+           "text": "Порог признака",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 55,
+          "x-ui-unit": "%",
+          "description": "Наименьшая уверенность проверки признака. От поля «Достоверность» не зависит"
+         },
+         "backend": {
+          "x-label": {
+           "key": "field.pipeline.attribute.backend",
+           "text": "Движок признака",
+           "lang": "ru"
+          },
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Чем проверять признак. Допустимые значения — в схеме объекта (GET /units/{uid}/schema). Нет поля — открытый словарь"
+         }
+        },
+        "description": "Проверка одного признака у найденной цели. Нет поля — признак не проверяется"
+       },
+       "dwellSec": {
+        "x-label": {
+         "key": "field.pipeline.dwellSec",
+         "text": "Время в зоне",
+         "lang": "ru"
+        },
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 3600,
+        "default": 0,
+        "x-ui-unit": "с",
+        "description": "Сколько секунд цель должна пробыть в зоне. 0 — детектор срабатывает сразу"
+       },
+       "maxGapSec": {
+        "x-label": {
+         "key": "field.pipeline.maxGapSec",
+         "text": "Допустимый пропуск",
+         "lang": "ru"
+        },
+        "type": "number",
+        "minimum": 0,
+        "maximum": 60,
+        "default": 1,
+        "x-ui-unit": "с",
+        "description": "Если цель пропала из кадра не дольше этого времени, время в зоне не сбрасывается"
+       },
+       "cooldownSec": {
+        "x-label": {
+         "key": "field.pipeline.cooldownSec",
+         "text": "Пауза между сработками",
+         "lang": "ru"
+        },
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400,
+        "default": 30,
+        "x-ui-unit": "с",
+        "description": "Пауза между повторными сработками на одну и ту же цель"
+       },
+       "verify": {
+        "x-label": {
+         "key": "field.pipeline.verify",
+         "text": "Проверка через VLM",
+         "lang": "ru"
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "enabled": {
+          "x-label": {
+           "key": "field.pipeline.verify.enabled",
+           "text": "Проверять через VLM",
+           "lang": "ru"
+          },
+          "type": "boolean",
+          "default": false,
+          "description": "Выключенная проверка хранит свои настройки. Нет модели VLM в системе — 422 VALIDATION_FAILED, field /properties/pipeline/verify/enabled, params.reason noModel"
+         },
+         "mode": {
+          "x-label": {
+           "key": "field.pipeline.verify.mode",
+           "text": "Что проверять",
+           "lang": "ru"
+          },
+          "type": "string",
+          "enum": [
+           "uncertain",
+           "always"
+          ],
+          "default": "uncertain",
+          "x-enum-labels": {
+           "uncertain": {
+            "key": "enum.pipeline.verify.mode.uncertain",
+            "text": "Только спорные",
+            "lang": "ru"
+           },
+           "always": {
+            "key": "enum.pipeline.verify.mode.always",
+            "text": "Все",
+            "lang": "ru"
+           }
+          },
+          "description": "uncertain — сработки с оценкой от lowScore до highScore; always — все, lowScore и highScore не действуют"
+         },
+         "question": {
+          "x-label": {
+           "key": "field.pipeline.verify.question",
+           "text": "Вопрос к VLM",
+           "lang": "ru"
+          },
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Короткий однозначный вопрос на русском или английском. Обязателен, когда проверка включена"
+         },
+         "lowScore": {
+          "x-label": {
+           "key": "field.pipeline.verify.lowScore",
+           "text": "Нижняя граница",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 40,
+          "x-ui-unit": "%",
+          "description": "Кандидат с оценкой ниже этой границы отбрасывается. Выше highScore — 422 VALIDATION_FAILED, params.reason minAboveMax"
+         },
+         "highScore": {
+          "x-label": {
+           "key": "field.pipeline.verify.highScore",
+           "text": "Верхняя граница",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 70,
+          "x-ui-unit": "%",
+          "description": "Кандидат с оценкой от этой границы проходит без VLM"
+         },
+         "onError": {
+          "x-label": {
+           "key": "field.pipeline.verify.onError",
+           "text": "Если VLM не ответила",
+           "lang": "ru"
+          },
+          "type": "string",
+          "enum": [
+           "mark",
+           "drop"
+          ],
+          "default": "mark",
+          "x-enum-labels": {
+           "mark": {
+            "key": "enum.pipeline.verify.onError.mark",
+            "text": "Показать сработку с пометкой",
+            "lang": "ru"
+           },
+           "drop": {
+            "key": "enum.pipeline.verify.onError.drop",
+            "text": "Не показывать сработку",
+            "lang": "ru"
+           }
+          },
+          "description": "mark — сработка доходит с vlmVerdict: error; drop — не доходит. То же, когда VLM ответила, что определить нельзя"
+         }
+        },
+        "description": "Модель VLM перепроверяет сработки. Нет поля — без проверки"
+       }
+      },
+      "description": "С профиля vms.detector/1 1.25. Составной детектор (analyticsKind: rulePipeline): что искать, какой признак проверить, сколько ждать и что перепроверить через VLM. Зона — zone, порог поиска — confidence. Нет поля — детектор ничего не ищет, причина — в status.observed.faultText. Отказ называет поле: /properties/pipeline/<ключ>"
      }
     },
     "allOf": [
@@ -20212,6 +20470,15 @@
         },
         "x-ui-order": 964,
         "description": ""
+       },
+       "pipeline": {
+        "x-ui-group": {
+         "key": "group.det.fire",
+         "text": "Условия срабатывания",
+         "lang": "ru"
+        },
+        "x-ui-order": 263,
+        "description": ""
        }
       }
      },
@@ -20492,7 +20759,10 @@
         "ppeNets": {
          "x-hidden": true
         },
-        "frameWidth": {}
+        "frameWidth": {},
+        "pipeline": {
+         "x-hidden": true
+        }
        }
       }
      },
@@ -20790,6 +21060,9 @@
         },
         "ppeNets": {
          "x-hidden": true
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -21075,6 +21348,9 @@
          "x-hidden": true
         },
         "ppeNets": {
+         "x-hidden": true
+        },
+        "pipeline": {
          "x-hidden": true
         }
        }
@@ -21380,6 +21656,9 @@
         },
         "ppeNets": {
          "x-hidden": true
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -21680,6 +21959,9 @@
          "x-hidden": true
         },
         "ppeNets": {
+         "x-hidden": true
+        },
+        "pipeline": {
          "x-hidden": true
         }
        }
@@ -21982,6 +22264,9 @@
         },
         "ppeNets": {
          "x-hidden": true
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -22240,7 +22525,10 @@
         "ppeNets": {
          "x-hidden": true
         },
-        "frameWidth": {}
+        "frameWidth": {},
+        "pipeline": {
+         "x-hidden": true
+        }
        }
       }
      },
@@ -22498,7 +22786,10 @@
         "ppeNets": {
          "x-hidden": true
         },
-        "frameWidth": {}
+        "frameWidth": {},
+        "pipeline": {
+         "x-hidden": true
+        }
        }
       }
      },
@@ -22791,6 +23082,9 @@
         },
         "ppeNets": {
          "x-hidden": true
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -23075,6 +23369,9 @@
          "x-hidden": true
         },
         "ppeNets": {
+         "x-hidden": true
+        },
+        "pipeline": {
          "x-hidden": true
         }
        }
@@ -23387,6 +23684,9 @@
         },
         "ppeNets": {
          "x-hidden": true
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -23685,6 +23985,9 @@
          "x-hidden": true
         },
         "ppeNets": {
+         "x-hidden": true
+        },
+        "pipeline": {
          "x-hidden": true
         }
        }
@@ -24035,6 +24338,9 @@
         "recordMask": {
          "default": true,
          "description": "Маскирование по людям: по умолчанию включено"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -24189,6 +24495,9 @@
          "x-hidden": true
         },
         "ppeNets": {
+         "x-hidden": true
+        },
+        "pipeline": {
          "x-hidden": true
         }
        }
@@ -24546,6 +24855,9 @@
         },
         "waterNeural": {
          "description": "Искать уровень воды нейросетью. Если выключить, свой файл нейросети не действует. По умолчанию включено: это умолчание макета"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -24844,6 +25156,9 @@
          "x-hidden": true
         },
         "ppeNets": {
+         "x-hidden": true
+        },
+        "pipeline": {
          "x-hidden": true
         }
        }
@@ -25162,6 +25477,9 @@
         },
         "ppeNets": {
          "x-hidden": true
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -25461,6 +25779,9 @@
         "analysisFps": {
          "default": 1,
          "description": "Нейросчётчик: по умолчанию 1"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -25760,6 +26081,9 @@
         "showTrackLifespan": {
          "default": false,
          "description": "Детектор поз: по умолчанию выключено"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -26108,6 +26432,9 @@
         },
         "scanWindow": {
          "x-hidden": true
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -26427,6 +26754,9 @@
         "decoder": {
          "default": "cpu",
          "description": "Детектор средств защиты: по умолчанию CPU"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -26737,6 +27067,9 @@
         "recordTracks": {
          "default": true,
          "description": "Детектор драки: по умолчанию включено"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -27052,6 +27385,9 @@
         "alarmEndSec": {
          "default": 10,
          "description": "Детектор звука: тревога кончается через столько секунд после конца звука, по умолчанию 10"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -27361,6 +27697,9 @@
         "showMask": {
          "default": false,
          "description": "Детектор очереди: по умолчанию выключено"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -27711,6 +28050,9 @@
          },
          "additionalProperties": true,
          "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard у этого вида сервер не учитывает"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -28018,6 +28360,9 @@
         "analysisFps": {
          "default": 25,
          "description": "Детектор изменения сцены: по умолчанию 25"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -28312,6 +28657,9 @@
         "showTrackLifespan": {
          "default": false,
          "description": "Трекер людей: по умолчанию выключено"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -28625,6 +28973,9 @@
          "x-hidden": true
         },
         "ppeNets": {
+         "x-hidden": true
+        },
+        "pipeline": {
          "x-hidden": true
         }
        }
@@ -28977,6 +29328,9 @@
          },
          "additionalProperties": true,
          "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard у этого вида сервер не учитывает"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -29284,6 +29638,9 @@
         "analysisFps": {
          "default": 20,
          "description": "Детектор дрейфующих объектов: по умолчанию 20"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -29635,6 +29992,9 @@
          },
          "additionalProperties": true,
          "description": "Свой файл нейросети и процессор. Без своего файла работает стандартная нейросеть; поле standard у этого вида сервер не учитывает"
+        },
+        "pipeline": {
+         "x-hidden": true
         }
        }
       }
@@ -29763,6 +30123,335 @@
         },
         "ppeNets": {
          "x-hidden": true
+        },
+        "pipeline": {
+         "x-hidden": true
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "detectorKind": {
+         "const": "other"
+        },
+        "analyticsKind": {
+         "const": "rulePipeline"
+        }
+       },
+       "required": [
+        "detectorKind",
+        "analyticsKind"
+       ]
+      },
+      "then": {
+       "properties": {
+        "cameraPosition": {
+         "x-hidden": true
+        },
+        "classes": {
+         "x-hidden": true
+        },
+        "crowdHoldSec": {
+         "x-hidden": true
+        },
+        "crowdMin": {
+         "x-hidden": true
+        },
+        "detectUnattendedObjects": {
+         "x-hidden": true
+        },
+        "direction": {
+         "x-hidden": true
+        },
+        "extraZones": {
+         "x-hidden": true
+        },
+        "humanSize": {
+         "x-hidden": true
+        },
+        "minDurationSec": {
+         "x-hidden": true
+        },
+        "minTriggers": {
+         "x-hidden": true
+        },
+        "objectSize": {
+         "x-hidden": true
+        },
+        "params": {
+         "x-hidden": true
+        },
+        "plateWidth": {
+         "x-hidden": true
+        },
+        "recordMask": {
+         "x-hidden": true
+        },
+        "recordTracks": {
+         "x-hidden": true
+        },
+        "scanWindow": {
+         "x-hidden": true
+        },
+        "sensitivity": {
+         "x-hidden": true
+        },
+        "showMask": {
+         "x-hidden": true
+        },
+        "showTrackLifespan": {
+         "x-hidden": true
+        },
+        "showTracks": {
+         "x-hidden": true
+        },
+        "similarSearch": {
+         "x-hidden": true
+        },
+        "similarTrackSec": {
+         "x-hidden": true
+        },
+        "speedCalibArea": {
+         "x-hidden": true
+        },
+        "stillSec": {
+         "x-hidden": true
+        },
+        "metaQueries": {
+         "x-hidden": true
+        },
+        "metaThreshold": {
+         "x-hidden": true
+        },
+        "metaFrames": {
+         "x-hidden": true
+        },
+        "metaFps": {
+         "x-hidden": true
+        },
+        "metaSearch": {
+         "x-hidden": true
+        },
+        "metaSkipSimilar": {
+         "x-hidden": true
+        },
+        "metaDiff": {
+         "x-hidden": true
+        },
+        "alarmEndSec": {
+         "x-hidden": true
+        },
+        "frameWidth": {
+         "x-hidden": true
+        },
+        "abandonedSensitivity": {
+         "x-hidden": true
+        },
+        "objectSpeed": {
+         "x-hidden": true
+        },
+        "analysisFps": {
+         "x-hidden": true
+        },
+        "checkLists": {
+         "x-hidden": true
+        },
+        "lists": {
+         "x-hidden": true
+        },
+        "autoSensitivity": {
+         "x-hidden": true
+        },
+        "longTimeUnattended": {
+         "x-hidden": true
+        },
+        "longTimeIdleSec": {
+         "x-hidden": true
+        },
+        "zoneTo": {
+         "x-hidden": true
+        },
+        "indoorCount": {
+         "x-hidden": true
+        },
+        "indoorMax": {
+         "x-hidden": true
+        },
+        "indoorStart": {
+         "x-hidden": true
+        },
+        "neuralNet": {
+         "x-hidden": true
+        },
+        "neuralFilter": {
+         "x-hidden": true
+        },
+        "objectCalibration": {
+         "x-hidden": true
+        },
+        "levelingRods": {
+         "x-hidden": true
+        },
+        "decoder": {
+         "x-hidden": true
+        },
+        "processor": {
+         "x-hidden": true
+        },
+        "liveness": {
+         "x-hidden": true
+        },
+        "faceAttributes": {
+         "x-hidden": true
+        },
+        "countries": {
+         "x-hidden": true
+        },
+        "vehicleAttributes": {
+         "x-hidden": true
+        },
+        "repeatFilter": {
+         "x-hidden": true
+        },
+        "maskParts": {
+         "x-hidden": true
+        },
+        "externalRecognizer": {
+         "x-hidden": true
+        },
+        "biometricData": {
+         "x-hidden": true
+        },
+        "trackedObjectsMax": {
+         "x-hidden": true
+        },
+        "peopleZone": {
+         "x-hidden": true
+        },
+        "waterGauge": {
+         "x-hidden": true
+        },
+        "ruleParams": {
+         "x-hidden": true
+        },
+        "stopTimeSec": {
+         "x-hidden": true
+        },
+        "stopWaitSec": {
+         "x-hidden": true
+        },
+        "fireTarget": {
+         "x-hidden": true
+        },
+        "scanMode": {
+         "x-hidden": true
+        },
+        "ignoreMonochrome": {
+         "x-hidden": true
+        },
+        "confirmFrames": {
+         "x-hidden": true
+        },
+        "analysisSensitivity": {
+         "x-hidden": true
+        },
+        "poseModel": {
+         "x-hidden": true
+        },
+        "alarmCount": {
+         "x-hidden": true
+        },
+        "countTrigger": {
+         "x-hidden": true
+        },
+        "recognitionThreshold": {
+         "x-hidden": true
+        },
+        "objectClasses": {
+         "x-hidden": true
+        },
+        "showObjects": {
+         "x-hidden": true
+        },
+        "onePerItem": {
+         "x-hidden": true
+        },
+        "minPersonSize": {
+         "x-hidden": true
+        },
+        "trackingFps": {
+         "x-hidden": true
+        },
+        "repeatPauseSec": {
+         "x-hidden": true
+        },
+        "fightThreshold": {
+         "x-hidden": true
+        },
+        "distanceSensitivity": {
+         "x-hidden": true
+        },
+        "soundEvent": {
+         "x-hidden": true
+        },
+        "noiseShare": {
+         "x-hidden": true
+        },
+        "queueMax": {
+         "x-hidden": true
+        },
+        "reportSec": {
+         "x-hidden": true
+        },
+        "personSizePct": {
+         "x-hidden": true
+        },
+        "codeType": {
+         "x-hidden": true
+        },
+        "waterNeural": {
+         "x-hidden": true
+        },
+        "sceneChecks": {
+         "x-hidden": true
+        },
+        "sceneHoldSec": {
+         "x-hidden": true
+        },
+        "keyFramesOnly": {
+         "x-hidden": true
+        },
+        "lostFrames": {
+         "x-hidden": true
+        },
+        "gapFrames": {
+         "x-hidden": true
+        },
+        "minDetections": {
+         "x-hidden": true
+        },
+        "personAwaySec": {
+         "x-hidden": true
+        },
+        "colorThreshold": {
+         "x-hidden": true
+        },
+        "colorOnly": {
+         "x-hidden": true
+        },
+        "objectColor": {
+         "x-hidden": true
+        },
+        "sendFaceImages": {
+         "x-hidden": true
+        },
+        "ppeNets": {
+         "x-hidden": true
+        },
+        "pipeline": {
+         "x-ui-manual": true
         }
        }
       }
@@ -37085,7 +37774,7 @@
     "text": "Детектор",
     "lang": "ru"
    },
-   "version": "1.24",
+   "version": "1.25",
    "uses": [
     {
      "id": "vms.camera/1",
@@ -37212,7 +37901,11 @@
     "colorOnly",
     "objectColor",
     "sendFaceImages",
-    "ppeNets"
+    "ppeNets",
+    "pipeline"
+   ],
+   "status": [
+    "faultText"
    ]
   },
   {

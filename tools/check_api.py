@@ -709,7 +709,9 @@ UUID_ANY = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4000-8000-[0-9a-f]{12}")
 UNIT_PREFIXES = "123456"
 # Имена status профиля, которых нет в status.observed объектов набора, но которые профиль обещает (поля Device без данных
 # в наборе)
-PROFILE_STATUS_EXTRA = {"vms.camera/1": ["detectorKinds", "direct", "recordingTarget"]}
+PROFILE_STATUS_EXTRA = {"vms.camera/1": ["detectorKinds", "direct", "recordingTarget"],
+                        # Причину сбоя детектора сервер считает при чтении (api/profiles.js, recordShow): в наборе её нет
+                        "vms.detector/1": ["faultText"]}
 # Старые разделы, которые склад повторяет, пока сервер на них живёт (uid = id записи)
 OLD_UNIT_TABLES = ("domains", "servers", "devices", "folders", "archives", "volumes")
 

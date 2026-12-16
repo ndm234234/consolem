@@ -3255,6 +3255,82 @@
     assert.eq([wd.properties.zone.shape, wd.properties.direction, wd.properties.extraZones[0].type], ["line", "ab", "in"], "wrongDirection: линия, направление, область");
   }, { needs: ["createUnits", "patchUnit", "kind:det", "kind:camera", "prop:det.analyticsKind", "prop:det.extraZones"], layer: "profile:vms.detector/1", since: "1.18" });
 
+  // С профиля vms.detector/1 1.25: составной детектор (запрос 192440Z) — analyticsKind rulePipeline, настройки в pipeline
+  const RULE_125 = { needs: ["createUnits", "patchUnit", "kind:det", "kind:camera", "prop:det.analyticsKind", "prop:det.pipeline"], layer: "profile:vms.detector/1", since: "1.25" };
+  const RULE_KIND = { detectorKind: "other", analyticsKind: "rulePipeline" };
+  const CRANE = { prompts: ["person"], attribute: { prompt: "helmet", present: false, threshold: 60 }, dwellSec: 10, maxGapSec: 1.5, cooldownSec: 60,
+    verify: { enabled: false, mode: "uncertain", question: "Is the person without a helmet?", lowScore: 40, highScore: 70, onError: "mark" } };
+  const refusedRule = (res, path, reason, msg) => {
+    field(res, "VALIDATION_FAILED", P(path), msg);
+    if (reason) assert.eq(res.body.params.reason, reason, `${msg}: reason`);
+  };
+  test("Составной детектор (1.25): вид с подписью, pipeline записывается и правится по полям, null снимает часть; схема объекта показывает своё", async () => {
+    const env = await makeEnv();
+    const ak = (await env.ok("GET", "/kinds/det")).schema.properties.analyticsKind;
+    assert.ok(ak.enum.includes("rulePipeline") && ak["x-enum-labels"].rulePipeline.text, "значение с подписью");
+    const zone = { shape: "polygon", points: TRI };
+    const d = await addDet(env, camU, "Каска у крана", { ...RULE_KIND, zone, confidence: 40, pipeline: CRANE });
+    assert.eq([d.properties.pipeline, d.properties.zone, d.properties.confidence], [CRANE, zone, 40], "настройки, зона и порог записаны");
+    let r = await env.ok("PATCH", U(d.uid), { properties: { pipeline: { dwellSec: 20, verify: { mode: "always" } } } }, v(d));
+    assert.eq([r.properties.pipeline.dwellSec, r.properties.pipeline.prompts, r.properties.pipeline.verify.mode, r.properties.pipeline.verify.question], [20, ["person"], "always", CRANE.verify.question], "слияние по полям");
+    r = await env.ok("PATCH", U(d.uid), { properties: { pipeline: { attribute: null } } }, v(r));
+    assert.eq("attribute" in r.properties.pipeline, false, "null снимает проверку признака");
+    const sp = (await env.ok("GET", `/units/${d.uid}/schema`)).properties;
+    assert.eq(["pipeline", "zone", "confidence", "extraZones", "params", "stopTimeSec"].map((n) => !!sp[n] && !sp[n]["x-hidden"]), [true, true, true, false, false, false], "видны свои поля");
+    const trk = await addDet(env, camU, "Трекер 1.25", { detectorKind: "other", analyticsKind: "tracker" });
+    assert.eq((await env.ok("GET", `/units/${trk.uid}/schema`)).properties.pipeline["x-hidden"], true, "у трекера pipeline скрыт");
+  }, { ...RULE_125, needs: [...RULE_125.needs, "getUnitSchema"] });
+
+  test("Составной детектор (1.25): отказы 422 называют поле — лишний ключ, пределы, обязательное, границы, чужой вид, params, линия; отказ ничего не меняет", async () => {
+    const env = await makeEnv(), d = await addDet(env, camU, "Отказы 1.25", { ...RULE_KIND, pipeline: CRANE });
+    const at = (pipeline) => props(env, d, { pipeline });
+    for (const [body, path] of [[{ лишнее: 1 }, "pipeline/лишнее"], [{ attribute: { extra: 1 } }, "pipeline/attribute/extra"], [{ verify: { model: "m" } }, "pipeline/verify/model"],
+      [{ prompts: [] }, "pipeline/prompts"], [{ prompts: Array(9).fill("person") }, "pipeline/prompts"], [{ prompts: ["person", ""] }, "pipeline/prompts/1"], [{ prompts: null }, "pipeline/prompts"],
+      [{ attribute: { prompt: null } }, "pipeline/attribute/prompt"], [{ attribute: { threshold: 0 } }, "pipeline/attribute/threshold"], [{ dwellSec: 3601 }, "pipeline/dwellSec"],
+      [{ maxGapSec: 61 }, "pipeline/maxGapSec"], [{ cooldownSec: 86401 }, "pipeline/cooldownSec"], [{ verify: { highScore: 101 } }, "pipeline/verify/highScore"],
+      [{ verify: { mode: "never" } }, "pipeline/verify/mode"], [{ verify: { onError: "skip" } }, "pipeline/verify/onError"]]) refusedRule(await at(body), path, null, JSON.stringify(body).slice(0, 60));
+    refusedRule(await at({ detectBackend: "нет-такого" }), "pipeline/detectBackend", "unknownBackend", "движок поиска");
+    refusedRule(await at({ attribute: { backend: "toString" } }), "pipeline/attribute/backend", "unknownBackend", "движок признака");
+    refusedRule(await at({ verify: { lowScore: 71 } }), "pipeline/verify/lowScore", "minAboveMax", "границы");
+    refusedRule(await at({ verify: { lowScore: 71, highScore: null } }), "pipeline/verify/lowScore", "minAboveMax", "граница выше умолчания");
+    refusedRule(await props(env, d, { params: "{}" }), "params", "notThisKind", "params");
+    refusedRule(await props(env, d, { zone: { shape: "line", points: [[0.1, 0.1], [0.9, 0.9]] } }), "zone", "shape", "линия вместо зоны");
+    assert.eq((await get(env, d.uid)).properties, d.properties, "отказы ничего не меняли");
+    assert.status(await at({ verify: { mode: "always", lowScore: 90 } }), 200, null, "mode always: границы не действуют");
+    // Порог входа выше lowScore — не отказ
+    assert.status(await props(env, await get(env, d.uid), { pipeline: { attribute: { threshold: 90 }, verify: { mode: "uncertain", lowScore: 40 } } }), 200, null, "порог признака выше lowScore");
+    const trk = await addDet(env, camU, "Чужой вид 1.25", { detectorKind: "other", analyticsKind: "tracker", params: "{}" });
+    refusedRule(await props(env, trk, { pipeline: CRANE }), "pipeline", "notThisKind", "pipeline у трекера");
+    assert.status(await props(env, trk, { pipeline: null }), 200, null, "null у чужого вида");
+    assert.eq(await failedOf(env, det(camU, "Без целей", { ...RULE_KIND, pipeline: { dwellSec: 1 } })), [["VALIDATION_FAILED", P("pipeline/prompts")]], "создание без prompts");
+    assert.eq(await failedOf(env, det(camU, "Чужой", { detectorKind: "motion", pipeline: CRANE })), [["VALIDATION_FAILED", P("pipeline")]], "создание у движения");
+  }, RULE_125);
+
+  test("Составной детектор (1.25): проверка через VLM — вопрос обязателен; нет модели — 422 при включении, у записанного — faultText, другие правки проходят", async () => {
+    const on = { ...CRANE, verify: { ...CRANE.verify, enabled: true } };
+    const env = await makeEnv({ fixturePatch: { stand: { vlm: true } } });
+    const d = await addDet(env, camU, "VLM есть", { ...RULE_KIND, pipeline: on });
+    assert.eq([d.properties.pipeline.verify.enabled, obs(d).faultText], [true, undefined], "модель есть — включено, сбоя нет");
+    refusedRule(await props(env, d, { pipeline: { verify: { question: null } } }), "pipeline/verify/question", "required", "включена без вопроса");
+    const empty = await addDet(env, camU, "Без правила", RULE_KIND);
+    assert.ok(/^rule_pipeline: /.test(obs(empty).faultText || ""), "без pipeline — причина словами");
+    const no = await makeEnv({ fixturePatch: { stand: { vlm: false } } });
+    assert.eq(await failedOf(no, det(camU, "VLM нет", { ...RULE_KIND, pipeline: on })), [["VALIDATION_FAILED", P("pipeline/verify/enabled")]], "создание");
+    const off = await addDet(no, camU, "VLM выключена", { ...RULE_KIND, pipeline: CRANE });
+    assert.eq(obs(off).faultText, undefined, "проверка выключена — сбоя нет");
+    refusedRule(await props(no, off, { pipeline: { verify: { enabled: true } } }), "pipeline/verify/enabled", "noModel", "включение");
+    // Модель пропала после записи: правило, включённое у другого вида, остаётся; причина — в faultText
+    const base = FX.units.find((u) => u.kind === "det" && !u.properties.builtin);
+    const stale = { ...base, properties: { ...base.properties, ...RULE_KIND, enabled: true, labels: [], pipeline: on } };
+    const lost = await makeEnv({ fixturePatch: { units: FX.units.map((u) => (u.uid === base.uid ? stale : u)), stand: { vlm: false } } });
+    const u = await get(lost, base.uid);
+    assert.ok(/^rule_pipeline: .*VLM/.test(obs(u).faultText || ""), "причина словами");
+    assert.status(await props(lost, u, { pipeline: { dwellSec: 5 } }), 200, null, "другая правка проходит");
+    assert.status(await props(lost, await get(lost, base.uid), { pipeline: { ...on, dwellSec: 20 } }), 200, null, "и pipeline целиком: проверка уже была включена");
+    assert.status(await props(lost, await get(lost, base.uid), { pipeline: { verify: { enabled: false } } }), 200, null, "выключить можно");
+    refusedRule(await props(lost, await get(lost, base.uid), { pipeline: { verify: { enabled: true } } }), "pipeline/verify/enabled", "noModel", "включить снова — нет");
+  }, RULE_125);
+
 
   test("Предел объектов поддетекторов (1.19): trackedObjectsMax у родителя — multi выше предела 422 aboveTracked, в пределе проходит; у детектора без поля — как раньше", async () => {
     const capped = { uid: "3f154000-0000-4000-8000-000000000001", kind: "det", parentId: cam.id, domainId: d1.id, name: "Трекер с пределом", version: "1",

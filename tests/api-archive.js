@@ -858,6 +858,16 @@
     if (r.status === 201) return { x: r.body, thr: true };
     return { x: await env.ok("POST", "/archive-scans", scanSpan(c)), thr: false };
   }
+  // Профиль vms.detector/1 1.25: черновик составного детектора проверяют на архиве тем же полем settings
+  test("Составной детектор на архиве: settings с правилом (vms.detector/1 1.25) — снимок в скане и в проходке", async () => {
+    const env = await makeEnv(), c = scanCam();
+    const settings = { detectorKind: "other", analyticsKind: "rulePipeline", confidence: 40, zone: { shape: "rect", points: [[0.1, 0.1], [0.9, 0.9]] },
+      pipeline: { prompts: ["person"], attribute: { prompt: "helmet", present: false }, dwellSec: 10 } };
+    const x = await env.ok("POST", "/archive-scans", { ...scanSpan(c), localOnly: true, alarms: [], settings });
+    assert.eq(x.settings, settings, "снимок в скане");
+    assert.eq((await env.ok("GET", `/archive-passes/${x.passId}`)).detector.settings, settings, "снимок в проходке");
+  }, { needs: ["createArchiveScan", "getArchivePass", "prop:det.pipeline"], layer: "profile:vms.detector/1", since: "1.25" });
+
   test("Проходки: сравнение двух прогонов (0.84.0) — общие куски, совпадение ±2 с, отметки разметки в строках; отказы", async () => {
     const env = await makeEnv();
     const c = scanCam();
