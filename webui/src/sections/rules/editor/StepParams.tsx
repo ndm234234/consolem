@@ -145,7 +145,15 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
     }
     default:
       if (isNumeric(limits) && (limits.minimum !== undefined || limits.maximum !== undefined))
-        return <LimitedNumber label={label} schema={limits} value={str(value)} onChange={set} />;
+        return (
+          <LimitedNumber
+            label={label}
+            schema={limits}
+            value={str(value)}
+            hint={word(`rules.paramHint.${key}.${id}`, "")}
+            onChange={set}
+          />
+        );
       return (
         <div className="rl-f">
           <input
@@ -168,10 +176,12 @@ interface LimitedProps {
   label: string;
   schema: FieldSchema;
   value: string;
+  /** Что будет, если поле заполнить: там, где подписи мало */
+  hint?: string;
   onChange: (v: unknown) => void;
 }
 /** Число с пределами системы: верхний назван в подписи, ошибка — под полем. */
-function LimitedNumber({ label, schema, value, onChange }: LimitedProps) {
+function LimitedNumber({ label, schema, value, hint, onChange }: LimitedProps) {
   const t = useT();
   const id = useId();
   const code = limitError(schema, value);
@@ -191,13 +201,18 @@ function LimitedNumber({ label, schema, value, onChange }: LimitedProps) {
         min={minimum}
         max={maximum}
         aria-invalid={code ? true : undefined}
-        aria-describedby={code ? `${id}err` : undefined}
+        aria-describedby={[code && `${id}err`, hint && `${id}hint`].filter(Boolean).join(" ") || undefined}
         value={value}
         onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))}
       />
       {code && (
         <div className="sub rl-err" role="alert" id={`${id}err`}>
           {t(`rules.mf.err.${code}`, limits)}
+        </div>
+      )}
+      {hint && (
+        <div className="sub rl-hint" id={`${id}hint`}>
+          {hint}
         </div>
       )}
     </div>

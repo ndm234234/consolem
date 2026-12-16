@@ -147,7 +147,20 @@ export function lostTargets(c: RuleContent, missing: ReadonlySet<string>) {
   return { areas: lost.flatMap((i) => i.area ?? []), device: lost.some((i) => i.area === undefined) };
 }
 // Поля, где записан объект: уточнение события и параметры команды
-const UNIT_FIELDS = ["detector", "listId", "sourceId", "archive", "archiveId", "cameraIds"];
+const UNIT_FIELDS = [
+  "detector",
+  "listId",
+  "sourceId",
+  "archive",
+  "archiveId",
+  "cameraIds",
+  "exportAgent",
+  "tracks",
+  "notifier",
+  "attachCameraId",
+  "attachArchive",
+  "mapId",
+];
 function fieldUnits(values: Readonly<Record<string, unknown>>): string[] {
   const named = UNIT_FIELDS.flatMap((name) => values[name]);
   const ends = Array.isArray(values["endEvents"])
@@ -165,7 +178,9 @@ export function unitIds(contents: readonly RuleContent[]): string[] {
   const ids = contents.flatMap(targetsOf).flatMap((t) => (t ? [...t.include.map((i) => i.uid), ...t.exclude] : []));
   const inFields = contents.flatMap((c) => [
     ...c.triggers.flatMap((t) => fieldUnits(t.match)),
-    ...allSteps(c.steps).flatMap((s) => (isUnitStep(s) ? fieldUnits(s.params) : isControl(s) ? controlUnits(s) : [])),
+    ...allSteps(c.steps).flatMap((s) =>
+      isControl(s) ? controlUnits(s) : fieldUnits(isUnitStep(s) ? s.params : { ...s }),
+    ),
   ]);
   return [...new Set([...ids, ...inFields])].sort();
 }

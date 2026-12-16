@@ -102,7 +102,7 @@ export function PlanDialog(props: Props) {
             list:
               allSteps(content.steps)
                 .filter((s) => !isControl(s))
-                .map((s) => words.step(s, { content }))
+                .map((s) => words.step(s, { content, params: true }))
                 .join("; ") || "—",
           })}
         />

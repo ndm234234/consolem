@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { dropHidden } from "./stepTable";
+import { describe, expect, it, test } from "vitest";
+import { dropHidden, extraParams } from "./stepTable";
 
 describe("dropHidden", () => {
   it("запись на минуты — без afterSec и endEvents", () => {
@@ -17,4 +17,23 @@ describe("dropHidden", () => {
   it("шаг без условий видимости не меняется", () => {
     expect(dropHidden("alarm", { priority: "high" })).toEqual({ priority: "high" });
   });
+});
+
+test("параметры без своих слов: заполненные, видимые и не названные рядом", () => {
+  expect(extraParams("preset", { preset: 2, speed: 50, holdSec: 120 })).toEqual([
+    ["speed", 50],
+    ["holdSec", 120],
+  ]);
+  // Ноль — значение, пустое поле и выключенный флаг — нет
+  expect(extraParams("preset", { preset: 2, speed: "", holdSec: 0 })).toEqual([["holdSec", 0]]);
+  expect(extraParams("alarm", { priority: "normal" })).toEqual([["priority", "normal"]]);
+  expect(extraParams("alarm", { priority: "high", mode: "armed", randomCamera: false })).toEqual([["mode", "armed"]]);
+  // Скрытое поле не называют: форма его не показывает
+  expect(extraParams("replicate", { period: "offline", minutes: 5 })).toEqual([["period", "offline"]]);
+  // Действие системы: чем оно названо — не параметр
+  expect(extraParams("ntf.email", { source: "ntf", action: "email", to: "a", subject: "b", attach: "video" })).toEqual([
+    ["attach", "video"],
+  ]);
+  // Действие, которого консоль не знает, называет всё
+  expect(extraParams("ping", { count: 3 })).toEqual([["count", 3]]);
 });

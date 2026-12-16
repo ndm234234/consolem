@@ -33,6 +33,7 @@ import {
   type ControlStep,
 } from "./model";
 import { useLists, useReference, useRoles } from "./queries";
+import { useStepExtras } from "./stepExtras";
 import { useStepWords } from "./stepWords";
 import { isGroup, useTargetWords } from "./targetWords";
 
@@ -169,6 +170,13 @@ export function useRuleWords(
   const schedule = (id: string | undefined) =>
     [...newSchedules, ...schedules].find((s) => s.id === id)?.name ?? t("rules.goneSchedule");
   const steps = useStepWords({ events, unit, role, rule });
+  const { extras, hidden } = useStepExtras({
+    unit,
+    role,
+    schedule,
+    valueOf: steps.valueOf,
+    endEvents: steps.endEvents,
+  });
 
   /** Вид единственного объекта цели: по нему известны поля команды */
   const targetKind = (x: RuleTarget | null): string | undefined => {
@@ -234,13 +242,15 @@ export function useRuleWords(
     deviceId?: string | null;
     /** Подстановки в тексты */
     fill?: (s: string) => string;
+    /** Со всеми параметрами: план, сводка и «История» */
+    params?: boolean;
   }
   const step = (s: RuleStep, o: Said = {}): string => {
     if (isControl(s)) return control(s, o);
     const where = isUnitStep(s)
       ? ((o.deviceId && units.get(o.deviceId)?.name) ?? target(s.target, actionKinds(s.action)))
       : "";
-    return joined([steps.head(s), where, ...steps.rest(s, o.content, o.fill)]);
+    return joined([steps.head(s), where, ...steps.rest(s, o.content, o.fill), ...(o.params ? extras(s, o.fill) : [])]);
   };
   /** Действие без устройства */
   const stepBare = (s: RuleStep, fill?: (text: string) => string, content?: RuleContent): string =>
@@ -330,7 +340,8 @@ export function useRuleWords(
           : t(isScenario(c) ? "rules.start.work" : "rules.sum.whenHand");
     const conditions = c.conditions.filter((x) => x.kind !== "mode").map(condition);
     const cond = conditions.join(c.condLogic === "any" ? ` ${t("rules.sum.or")} ` : "; ");
-    const then = c.steps.map((s) => stepWithBranches(s, { content: c, full })).join(", ") || t("rules.sum.noSteps");
+    const then =
+      c.steps.map((s) => stepWithBranches(s, { content: c, full, params: true })).join(", ") || t("rules.sum.noSteps");
     return `${when}${cond && t("rules.sum.cond", { cond })} → ${then}`;
   };
 
@@ -351,6 +362,7 @@ export function useRuleWords(
     condition,
     step,
     stepBare,
+    hidden,
     branchName,
     actionHead: steps.head,
     valueOf: steps.valueOf,

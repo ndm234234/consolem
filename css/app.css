@@ -1440,6 +1440,7 @@ select:not([multiple]){white-space:nowrap;overflow:hidden}:root select:not([mult
 .rl-fn{flex:0 1 auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
 .rl-fn>.rl-lb{color:var(--mu);font-size:12px;white-space:nowrap}
 .rl-fn input[type=number]{width:auto;field-sizing:content;min-width:56px;max-width:96px}
+.rl-fn>.rl-hint{flex:1 1 100%;margin:0;font-size:12px}
 .rl-fn>.rl-err{flex:1 1 100%;margin:0;color:var(--one-danger-text);font-size:12px}
 /* Текстовое поле не растёт и не сжимает соседей: иначе поле поиска записи списка (.rl-ent) уже своего текста
    и закрывает соседнее поле. Не влезло — поле уходит на следующую строку целиком */

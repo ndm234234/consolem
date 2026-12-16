@@ -20,6 +20,8 @@ interface Names {
 }
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
+/** Ноль — тоже значение: пресет 0, выход 0 */
+const isFilled = (v: unknown) => v !== undefined && v !== null && v !== "";
 /** Код шага в таблице: команда объекта или действие системы. */
 export const stepKey = (s: Action) => (isUnitStep(s) ? s.action : systemKey(s));
 
@@ -115,7 +117,7 @@ export function useStepWords({ events, unit, role, rule }: Names) {
           : []),
     ];
   };
-  const minutes = (p: Values) => (p["minutes"] ? [t("rules.rest.min", { n: num(p["minutes"]) })] : []);
+  const minutes = (p: Values) => (isFilled(p["minutes"]) ? [t("rules.rest.min", { n: num(p["minutes"]) })] : []);
   const quoted = (v: unknown, fill: (s: string) => string) => (v ? [`«${fill(str(v))}»`] : []);
   const said = (v: unknown) => (v ? [str(v)] : []);
   // Получатель push: роль — «роль «…»», пользователь — логин
@@ -139,7 +141,7 @@ export function useStepWords({ events, unit, role, rule }: Names) {
         ];
       case "output":
         return [
-          ...(p["port"] ? [t("rules.rest.output", { n: num(p["port"]) })] : []),
+          ...(isFilled(p["port"]) ? [t("rules.rest.output", { n: num(p["port"]) })] : []),
           // Включить и выключить — без импульса: иначе две разные команды читаются одинаково
           // Пустой импульс — без слов, как в старой: поле подсвечено замечанием
           ...(relayState(p) !== "pulse"
@@ -149,7 +151,7 @@ export function useStepWords({ events, unit, role, rule }: Names) {
               : []),
         ];
       case "preset":
-        return p["preset"] ? [t("rules.rest.preset", { n: num(p["preset"]) })] : [];
+        return isFilled(p["preset"]) ? [t("rules.rest.preset", { n: num(p["preset"]) })] : [];
       case "alarm":
         return p["priority"] === "high" ? [t("rules.rest.high")] : [];
       case "wall":
@@ -173,5 +175,5 @@ export function useStepWords({ events, unit, role, rule }: Names) {
         return [];
     }
   };
-  return { head, rest, valueOf };
+  return { head, rest, valueOf, endEvents };
 }

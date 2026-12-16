@@ -6,11 +6,13 @@ import { changesOf, type Show } from "./changes";
 import { branchesOf, isUnitStep, modeOf, plain } from "./model";
 import { ruleServersQuery } from "./PassportTab";
 import { same } from "./rebase";
+import type { Action } from "./stepWords";
 import { useTimeCondition } from "./useTimeCondition";
 import type { RuleWords } from "./words";
 import { isTask } from "./work/flow";
 import { useWorkHint } from "./work/useWorkHint";
 
+const isAction = (x: object): x is Action => "action" in x && !("control" in x);
 /** Разница двух содержимых правила словами. */
 export function useChanges(words: RuleWords) {
   const t = useT();
@@ -42,10 +44,16 @@ export function useChanges(words: RuleWords) {
     (x, other) => {
       const work = "control" in x && "control" in other ? workHint(x as RuleStep, other as RuleStep, alone) : null;
       if (work !== null) return work;
-      const was = new Map(Object.entries(other));
-      return Object.entries(x)
+      // Параметры команды — каждый сам по себе: секрет среди них не показать
+      const flat = (o: object) => (isAction(o) && isUnitStep(o) ? { target: o.target, ...o.params } : o);
+      const was = new Map(Object.entries(flat(other)));
+      return Object.entries(flat(x))
         .filter(([k, v]) => !["yes", "no", "on", "steps", "onExhausted"].includes(k) && !same(v, was.get(k)))
-        .map(([k, v]: [string, unknown]) => `${word(`rules.hint.${k}`, k)} ${plain(v) || JSON.stringify(v)}`)
+        .map(([k, v]: [string, unknown]) =>
+          isAction(x) && words.hidden(x, k)
+            ? t("rules.hint.secret", { label: word(`rules.param.${k}`, k) })
+            : `${word(`rules.hint.${k}`, k)} ${plain(v) || JSON.stringify(v)}`,
+        )
         .join(", ");
     };
   const show: Omit<Show, "hint"> = {
@@ -56,7 +64,7 @@ export function useChanges(words: RuleWords) {
         ? `${t("rules.cond.time")}: ${time(x.scheduleId)}`
         : noted(words.condition(x), x.target, words.conditionKinds(x.kind)),
     step: (s, content) => {
-      const said = words.step(s, { content });
+      const said = words.step(s, { content, params: true });
       // Параметры задания в его имени не видны: план обычного правила называет их рядом
       const given = content.start !== "work" && isTask(s) && workHint(s, { control: s.control, kind: s.kind }, true);
       if (given) return `${said} (${given})`;

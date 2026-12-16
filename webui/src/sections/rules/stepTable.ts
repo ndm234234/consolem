@@ -155,6 +155,39 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
   "rule.runrule": { group: "other", fields: [field("rule")("ruleId")] },
 };
 
+/** Параметры, которые действие называет своими словами (stepWords.ts). Приоритет тревоги — только высокий. */
+const SAID: Readonly<Record<string, readonly string[]>> = {
+  record: ["duration", "minutes", "endEvents", "afterSec", "archive"],
+  disable: ["minutes"],
+  detect: ["detectorKind", "minutes"],
+  scan: ["detectorKind", "beforeSec", "afterSec"],
+  output: ["state", "pulseMs", "port"],
+  preset: ["preset"],
+  alarm: ["priority"],
+  wall: ["monitorId"],
+  "client.layout": ["layoutId", "roleId"],
+  "rule.runrule": ["ruleId"],
+  "ntf.email": ["to", "subject"],
+  "ntf.push": ["to", "subject"],
+  "ntf.tg": ["chat", "text"],
+  "net.http": ["method", "url"],
+  replicateFrom: ["sourceId", "cameraIds", "heldOnly", "depthSec", "from", "to"],
+};
+/** Не параметры: чем действие названо */
+const SERVICE = new Set(["source", "action", "type"]);
+/** Заполненные параметры без своих слов. Выключенный флаг — то же, что его отсутствие. */
+export const extraParams = (key: string, values: Values): [id: string, value: unknown][] =>
+  Object.entries(dropHidden(key, values)).filter(
+    ([id, v]) =>
+      !SERVICE.has(id) &&
+      (!SAID[key]?.includes(id) || (id === "priority" && v !== "high")) &&
+      v !== undefined &&
+      v !== null &&
+      v !== "" &&
+      v !== false &&
+      !(Array.isArray(v) && !v.length),
+  );
+
 /** Значения без полей, которые сейчас не видны. */
 export function dropHidden(key: string, values: Values): Record<string, unknown> {
   const hidden = new Set((STEPS[key]?.fields ?? []).filter((f) => f.on && !f.on(values)).map((f) => f.id));
