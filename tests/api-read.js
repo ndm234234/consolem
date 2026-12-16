@@ -11,6 +11,17 @@
   const idOf = (r) => r.uid || r.id;
   // Журнал стенда: встроенный сервер добавляет к записям набора stand.journal.count своих (0.8.0); бэкенд без них — только набор
   const JOURNAL_SIZES = [FX.journal.length, FX.journal.length + ((FX.stand && FX.stand.journal && FX.stand.journal.count) || 0)];
+  // Живой журнал (запрос ngp 124610Z): стенд на настоящей системе отдаёт её историю, записей набора в ней нет, и она растёт.
+  // Нет ни одной записи набора — журнал живой; есть часть — стенд потерял записи, это отказ
+  const journalIsLive = (all) => {
+    const ids = new Set(all.map((e) => e.id));
+    const lost = FX.journal.filter((e) => !ids.has(e.id));
+    assert.ok(!lost.length || lost.length === FX.journal.length, `записи набора на месте: нет ${lost.length} из ${FX.journal.length}`);
+    if (!lost.length) return false;
+    assert.ok(all.length > 0, "журнал не пуст");
+    return true;
+  };
+  const LIVE_NOTE = "журнал живой: записей набора нет, проверены свойства записей";
   const one = (path, id) => (path.startsWith("/units") ? `/units/${id}` : `${path}/${id}`);
 
   test("Чтение: каждая коллекция отдаёт столько записей, сколько в эталонном наборе", async () => {
@@ -155,15 +166,19 @@
   test("Времена набора сдвинуты на «сейчас − capturedAt»: моменты — точно, даты — на целые сутки", async () => {
     const env = await makeEnv();
     const shift = env.now - Date.parse(FX.capturedAt);
-    const journal = await env.list("/journal");
-    const moved = Date.parse(journal.find((e) => e.id === FX.journal[0].id).at) - Date.parse(FX.journal[0].at);
-    // Часы идут — между сдвигом набора и ответом сброса проходит доля секунды
-    if (env.frozen) assert.eq(moved, shift, "момент в журнале");
-    else assert.ok(Math.abs(moved - shift) < 5000, `момент в журнале: сдвиг ${moved} вместо ${shift}`);
+    const journal = await env.list("/journal?limit=1000");
+    const live = journalIsLive(journal);
+    if (!live) {
+      const moved = Date.parse(journal.find((e) => e.id === FX.journal[0].id).at) - Date.parse(FX.journal[0].at);
+      // Часы идут — между сдвигом набора и ответом сброса проходит доля секунды
+      if (env.frozen) assert.eq(moved, shift, "момент в журнале");
+      else assert.ok(Math.abs(moved - shift) < 5000, `момент в журнале: сдвиг ${moved} вместо ${shift}`);
+    }
     const access = await env.access();
     const u = FX.access.users.find((x) => x.lastLoginDate);
     const got = access.users.find((x) => x.id === u.id).lastLoginDate;
     assert.eq((Date.parse(got) - Date.parse(u.lastLoginDate)) / DAY, Math.round(shift / DAY), "дата последнего входа");
+    return live ? "журнал живой: сдвиг проверен только по дате входа" : undefined;
   });
 
   test("Справочники: коды, без подписей", async () => {
@@ -325,14 +340,22 @@
 
   test("Журнал: новые первыми, фильтр по категории", async () => {
     const env = await makeEnv();
-    const all = await env.list("/journal");
-    assert.ok(JOURNAL_SIZES.includes(all.length), `все записи: ${all.length}, ждём ${JOURNAL_SIZES.join(" или ")}`);
-    const ids = new Set(all.map((e) => e.id));
-    assert.ok(FX.journal.every((e) => ids.has(e.id)), "записи набора на месте");
+    const all = await env.list("/journal?limit=1000");
+    const live = journalIsLive(all);
+    if (!live) assert.ok(JOURNAL_SIZES.includes(all.length), `все записи: ${all.length}, ждём ${JOURNAL_SIZES.join(" или ")}`);
     assert.ok(all.every((e, i) => !i || all[i - 1].at >= e.at), "по убыванию времени");
-    const alarms = await env.list("/journal?category=alarm");
-    assert.ok(alarms.length && alarms.every((e) => e.category === "alarm"), "только тревоги");
-    assert.eq(alarms.length, all.filter((e) => e.category === "alarm").length, "все тревоги");
+    const alarms = await env.list("/journal?limit=1000&category=alarm");
+    assert.ok(alarms.every((e) => e.category === "alarm"), "только тревоги");
+    const want = all.filter((e) => e.category === "alarm");
+    if (!live) {
+      assert.ok(alarms.length > 0, "тревоги есть");
+      assert.eq(alarms.length, want.length, "все тревоги");
+      return undefined;
+    }
+    // Живой журнал растёт между чтениями: новые тревоги допустимы, прежние должны быть все
+    const got = new Set(alarms.map((e) => e.id));
+    assert.eq(want.filter((e) => !got.has(e.id)).length, 0, "все тревоги: пропущено");
+    return LIVE_NOTE;
   });
 
   test("Срабатывания правила: только этого правила, новые первыми", async () => {
@@ -417,16 +440,24 @@
   test("Журнал: отбор по устройству, подсистеме, времени, limit; truncated и withheldCount", async () => {
     const env = await makeEnv();
     const all = await env.ok("GET", "/journal");
-    const size = (await env.list("/journal")).length;
-    assert.ok(JOURNAL_SIZES.includes(size), `записей: ${size}`);
+    const full = await env.list("/journal?limit=1000");
+    const size = full.length, live = journalIsLive(full);
+    if (!live) assert.ok(JOURNAL_SIZES.includes(size), `записей: ${size}`);
     assert.eq([all.items.length, all.truncated, all.withheldCount], [Math.min(200, size), size > 200, 0], "без отбора — первая страница");
-    const some = FX.journal.find((e) => e.deviceId);
+    const some = (live ? all.items : FX.journal).find((e) => e.deviceId);
     if (some) {
       const by = await env.ok("GET", `/journal?deviceId=${some.deviceId}`);
-      assert.ok(by.items.length > 0 && by.items.every((e) => e.deviceId === some.deviceId), "по устройству");
+      assert.ok(by.items.length > 0, "по устройству: записи есть");
+      // deviceId отбирает и записи детей и источников камеры: на живом журнале у записи может быть другой объект или только камера
+      if (live) assert.ok(by.items.some((e) => e.deviceId === some.deviceId) && by.items.every((e) => e.deviceId || e.cameraId), "по устройству");
+      else assert.ok(by.items.every((e) => e.deviceId === some.deviceId), "по устройству");
     }
-    const src = await env.ok("GET", "/journal?source=backend");
-    assert.ok(src.items.every((e) => e.source === "backend"), "по подсистеме");
+    const source = live ? (all.items.find((e) => e.source) || {}).source : "backend";
+    if (source) {
+      const src = await env.ok("GET", `/journal?source=${encodeURIComponent(source)}`);
+      assert.ok(src.items.every((e) => e.source === source), "по подсистеме");
+      if (live) assert.ok(src.items.length > 0, "по подсистеме: записи есть");
+    }
     const one = await env.ok("GET", "/journal?limit=1");
     assert.eq([one.items.length, one.truncated], [1, size > 1], "limit");
     const at = all.items[0].occurredAt || all.items[0].at;
@@ -434,6 +465,7 @@
     assert.ok(late.items.length >= 1, "со времени");
     const none = await env.ok("GET", "/journal?to=2000-01-01T00:00:00Z");
     assert.eq(none.items.length, 0, "по время");
+    return live ? LIVE_NOTE : undefined;
   }, { needs: ["listJournal"] });
 
   ApiTest.loaded("api-read.js");
