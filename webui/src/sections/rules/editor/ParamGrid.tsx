@@ -5,6 +5,7 @@ import { Field } from "../../../form/Field";
 import { BrowseAnyServer } from "../../../form/files/AskServer";
 import type { RuleWords } from "../words";
 import type { Entry, FieldSchema } from "../../../form/schema";
+import { isNumeric, limitError, limitValues } from "../limits";
 import { useNamed } from "../words";
 import { ScheduleSelect } from "../schedule/ScheduleSelect";
 import { EndEvents } from "./EndEvents";
@@ -46,6 +47,8 @@ export function ParamGrid({ fields, required, values, words, onChange }: GridPro
             return <EndEvents key={name} value={values[name]} words={words} until onChange={(v) => set(name, v)} />;
           if (schema.format === "server-file" || schema.format === "server-folder")
             return <PathField key={name} schema={schema} value={text(values[name])} onChange={(v) => set(name, v)} />;
+          const code = limitError(schema, values[name]);
+          const limits = limitValues(schema);
           return (
             <Field
               key={name}
@@ -53,6 +56,14 @@ export function ParamGrid({ fields, required, values, words, onChange }: GridPro
               schema={schema}
               value={values[name]}
               required={need}
+              error={code ? t(`rules.mf.err.${code}`, limits) : undefined}
+              hint={
+                !code && isNumeric(schema) && schema.maximum !== undefined ? (
+                  <small className="sub">
+                    {t(schema.minimum === undefined ? "rules.limit.hintMost" : "rules.limit.hint", limits)}
+                  </small>
+                ) : undefined
+              }
               readOnly={schema.readOnly ?? false}
               onChange={(v) => set(name, v)}
             />

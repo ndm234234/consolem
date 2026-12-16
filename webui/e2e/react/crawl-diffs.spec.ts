@@ -45,7 +45,7 @@ test("правило: пустой импульс — замечание, а н�
   await openRule(page, "Охрана входа ночью");
   await page.getByLabel("Название").fill("Охрана входа");
   await expect(page.getByRole("group", { name: "Порядок выполнения" })).toContainText("Охрана входа · это правило");
-  const pulse = page.getByRole("textbox", { name: "Импульс, мс" });
+  const pulse = page.getByLabel(/^Импульс, мс, от 1 до 60000/);
   await pulse.fill("");
   await expect(pulse).toBeVisible();
   await expect(page.getByText("«Управлять реле»: не заполнено поле «Импульс, мс»").first()).toBeVisible();

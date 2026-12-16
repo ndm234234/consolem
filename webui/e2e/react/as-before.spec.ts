@@ -171,6 +171,70 @@ test("«Проверить архив»: только архивы выбран�
   await expect(archives).toHaveText(["основная запись", "Хранилище — Офис"]);
 });
 
+test("число вне предела системы: поле и пределы — в форме и в плане", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openAutomation(page, "Охрана входа ночью");
+  const step = page.getByRole("group", { name: "Действие 1", exact: true });
+  const main = page.locator("main");
+  const showPlan = page.getByRole("button", { name: /^Показать план/ });
+  const plan = page.getByRole("dialog", { name: /^План/ });
+  const apply = plan.getByRole("button", { name: /^Применить/ });
+  await step.getByLabel("Вид пункта 1").selectOption("Проверить архив");
+  await step.getByLabel("Вид детектора").selectOption("Движение");
+  for (const name of ["Секунд до события", "Секунд после события"]) {
+    // Предел виден до ошибки
+    const field = step.getByLabel(`${name} (необязательно), от 0 до 3600`);
+    const refusal = `«Проверить архив»: значение поля «${name}» может быть от 0 до 3600.`;
+    await field.fill("3601");
+    await expect(step.getByRole("alert")).toHaveText("Введите число от 0 до 3600.");
+    await expect(main.getByText(refusal)).toBeVisible();
+    await showPlan.click();
+    await expect(plan.getByText(refusal)).toBeVisible();
+    await expect(plan).not.toContainText("не заполнено");
+    await expect(apply).toBeDisabled();
+    await plan.getByRole("button", { name: "Назад" }).click();
+    // Поле необязательное: пустое — не ошибка
+    await field.fill("");
+    await expect(step.getByRole("alert")).toHaveCount(0);
+    await expect(main.getByText(/^«Проверить архив»: /)).toHaveCount(0);
+    await field.fill("3600");
+    await expect(step.getByRole("alert")).toHaveCount(0);
+    await expect(main.getByText(refusal)).toHaveCount(0);
+  }
+  // Обязательное поле другого действия: предел — из его описания, пустое — прежние слова
+  await step.getByLabel("Вид пункта 1").selectOption("Включить детектор на время");
+  await step.getByLabel("Вид детектора").selectOption("Движение");
+  const minutes = step.getByLabel("Минут, от 1 до 1440");
+  await minutes.fill("1441");
+  await expect(
+    main.getByText("«Включить детектор на время»: значение поля «Минут» может быть от 1 до 1440."),
+  ).toBeVisible();
+  await minutes.fill("");
+  await expect(main.getByText("«Включить детектор на время»: не заполнено поле «Минут»")).toBeVisible();
+  await expect(step.getByRole("alert")).toHaveCount(0);
+  // Предел только снизу: у записи на время — одна минута
+  await step.getByLabel("Вид пункта 1").selectOption("Записывать");
+  await step.getByLabel(/^Сколько/).selectOption("min");
+  await step.getByLabel("Минут", { exact: true }).fill("0");
+  await expect(step.getByRole("alert")).toHaveText("Введите число не меньше 1.");
+  await expect(main.getByText("«Записывать»: значение поля «Минут» может быть не меньше 1.")).toBeVisible();
+  // 3600 принимает и сервер
+  await step.getByLabel("Вид пункта 1").selectOption("Проверить архив");
+  await step.getByLabel("Вид детектора").selectOption("Движение");
+  await step.getByLabel(/^Секунд до события/).fill("3600");
+  await step.getByLabel(/^Секунд после события/).fill("3600");
+  await showPlan.click();
+  await apply.click();
+  await expect(plan).toHaveCount(0);
+  const { items } = (await (await fetch(`${stand.url}/rules`)).json()) as {
+    items: { name: string; steps: { params?: object }[] }[];
+  };
+  expect(items.find((r) => r.name === "Охрана входа ночью")?.steps[0]?.params).toMatchObject({
+    beforeSec: 3600,
+    afterSec: 3600,
+  });
+});
+
 const REFUSED = /\/access(\?|$)/;
 const refuse = (page: Page, status: number, code: string) =>
   page.route(REFUSED, (route) =>

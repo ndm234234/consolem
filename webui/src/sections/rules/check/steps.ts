@@ -14,6 +14,7 @@ import {
   type SystemStep,
   type UnitStep,
 } from "../model";
+import { declaredFields, limitError, limitValues } from "../limits";
 import { isUntil, STEPS } from "../stepTable";
 import { isJump, isLoop } from "../work/flow";
 import { first } from "./catalog";
@@ -23,13 +24,6 @@ import { loopProblem, taskProblem } from "./work";
 type Values = Readonly<Record<string, unknown>>;
 type Action = UnitStep | SystemStep;
 const LEVELS_MAX = 5;
-const RANGES: Readonly<Record<string, readonly [number, number]>> = {
-  preSec: [0, 3600],
-  fps: [1, 120],
-  speed: [1, 100],
-  holdSec: [0, 86_400],
-};
-
 interface Placed {
   step: RuleStep;
   depth: number;
@@ -162,13 +156,17 @@ function emptyField(s: Action, { kinds, reference, text, word, words }: Tools): 
   const declared = reference?.ruleActions.find((a) => systemKey(a) === key);
   return declared?.fields.find((f) => !f.optional && isBlank(values[f.id]))?.id ?? "";
 }
-function rangeProblem(s: UnitStep, name: string, { t, word }: Tools): string {
-  const fields = STEPS[s.action]?.fields ?? [];
-  return first(Object.entries(RANGES), ([id, [min, max]]) => {
-    const v = s.params[id];
-    if (!fields.some((f) => f.id === id) || isBlank(v) || within(v, min, max)) return "";
-    const field = word(`rules.param.${s.action}.${id}`, word(`rules.param.${id}`, id));
-    return t("rules.bad.range", { name, field, min, max });
+/** Первое число вне пределов, которые объявила система */
+function rangeProblem(s: Action, name: string, { t, text, word, kinds, reference, words }: Tools): string {
+  const key = keyOf(s);
+  const values = valuesOf(s);
+  const fields = declaredFields(kinds, reference, s, isUnitStep(s) ? words.targetKind(s.target) : undefined);
+  return first(fields, ([id, schema]) => {
+    const code = limitError(schema, values[id]);
+    if (!code) return "";
+    const own = text(schema["x-label"]) || id;
+    const field = word(`rules.param.${key}.${id}`, word(`rules.param.${id}`, own));
+    return t(`rules.bad.${code}`, { name, field, ...limitValues(schema) });
   });
 }
 /** «Забрать записи из другого хранилища»: свой редактор — свои слова */
@@ -208,6 +206,8 @@ function actionProblem(
   if (isUnitStep(s) && isEmptyTarget(s.target)) return t("rules.bad.unit", { name });
   const field = emptyField(s, tools);
   if (field) return t("rules.bad.field", { name, field });
+  const range = rangeProblem(s, name, tools);
+  if (range) return range;
   const problem = isUnitStep(s) ? unitProblem(c, s, name, tools) : systemProblem(s, self, tools);
   if (problem) return problem;
   const templates = STEPS[keyOf(s)]?.fields.filter((f) => f.type === "template") ?? [];
@@ -220,11 +220,10 @@ function unitProblem(c: RuleContent, s: UnitStep, name: string, tools: Tools): s
   const { t, words } = tools;
   const { params: p } = s;
   const own = words.actionKinds(s.action);
-  const problem = rangeProblem(s, name, tools) || targetProblem(tools, name, s.target, own);
+  const problem = targetProblem(tools, name, s.target, own);
   if (problem) return problem;
   if (noSource(c, s.target, own, tools)) return t("rules.bad.source", { name });
   if (s.action === "record") return recordProblem(c, s, name, tools);
-  if (s.action === "detect" && !within(p["minutes"], 1, 1440)) return t("rules.bad.detect", { name });
   if (s.action === "scan" && !Number(p["beforeSec"] ?? 60) && !Number(p["afterSec"] ?? 60))
     return t("rules.bad.scan", { name });
   return "";

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useT } from "../../../core/i18n/I18n";
 import { useWord } from "../../../core/i18n/useWord";
@@ -8,10 +8,11 @@ import { unitQuery } from "../../../core/units/queries";
 import { unitsByIds } from "../../../core/units/lists";
 import type { RuleContent, RuleTarget } from "../../../core/api/gen/contract.schemas";
 import { useNames } from "../../../form/RefField";
-import { asFields } from "../../../form/schema";
+import { asFields, typeOf, type FieldSchema } from "../../../form/schema";
 import { takesRecords } from "../../../form/storage/archive";
 import { namedUnits, sharedArchives } from "../archives";
 import { actionFields, eventOf, systemKey } from "../catalog";
+import { declaredFields, isNumeric, limitError, limitValues } from "../limits";
 import { isScenario, isUnitStep, without } from "../model";
 import { useLists, useReference } from "../queries";
 import { dropHidden, NUMBERS, relayState, STEPS, withRelayState, type RelayState, type StepField } from "../stepTable";
@@ -76,6 +77,12 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
       onChange={set}
     />
   );
+  const limits = declaredFields(
+    kinds,
+    reference,
+    step,
+    isUnitStep(step) ? words.targetKind(step.target) : undefined,
+  ).find(([x]) => x === id)?.[1];
   switch (field.type) {
     case "template":
       return <TemplateField label={label} value={str(value)} example={example} checks={checks} onChange={set} />;
@@ -135,6 +142,8 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
       return choice(shown.map((x): Option => [x, words.valueOf(step, id, x), noEnd && x === "event"]));
     }
     default:
+      if (isNumeric(limits) && (limits.minimum !== undefined || limits.maximum !== undefined))
+        return <LimitedNumber label={label} schema={limits} value={str(value)} onChange={set} />;
       return (
         <div className="rl-f">
           <input
@@ -151,6 +160,46 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
         </div>
       );
   }
+}
+
+interface LimitedProps {
+  label: string;
+  schema: FieldSchema;
+  value: string;
+  onChange: (v: unknown) => void;
+}
+/** Число с пределами системы: верхний назван в подписи, ошибка — под полем. */
+function LimitedNumber({ label, schema, value, onChange }: LimitedProps) {
+  const t = useT();
+  const id = useId();
+  const code = limitError(schema, value);
+  const limits = limitValues(schema);
+  const { minimum, maximum } = schema;
+  return (
+    <div className="rl-fn">
+      <span className="rl-lb" id={id}>
+        {maximum === undefined
+          ? label
+          : t(minimum === undefined ? "rules.limit.most" : "rules.limit.between", { label, ...limits })}
+      </span>
+      <input
+        type="number"
+        aria-labelledby={id}
+        step={typeOf(schema) === "integer" ? 1 : "any"}
+        min={minimum}
+        max={maximum}
+        aria-invalid={code ? true : undefined}
+        aria-describedby={code ? `${id}err` : undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))}
+      />
+      {code && (
+        <div className="sub rl-err" role="alert" id={`${id}err`}>
+          {t(`rules.mf.err.${code}`, limits)}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Поля, которых у выбранного вида записи или репликации нет, на сервер не уходят. */
