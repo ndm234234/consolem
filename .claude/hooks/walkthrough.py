@@ -109,6 +109,8 @@ def plan_pages(cmd, cwd):
         if re.search(r"(^|/)(old|p/\d+)(/|$)", page):  # старая консоль и прототипы — не страница консоли
             pages.append(page)
             continue
+        if re.fullmatch(r"webui/dist/(site|console|e2e)", page):  # адрес папки сборки — та же консоль
+            page = ""
         pages.append(os.path.basename(page) if page.endswith(".html") else (page or "index.html"))
     return pages
 
