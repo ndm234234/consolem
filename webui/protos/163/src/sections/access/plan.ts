@@ -48,7 +48,14 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     ...changed.flatMap(({ from: a, to: b }) => {
       const name = b.name;
       const lines: PlanLine[] = [];
-      const card = (r: AccessRole) => [r.name, r.comment, r.loginSchedule, r.scheduleId, r.supervision];
+      // Запись, а не список: equal сравнивает списки без порядка
+      const card = ({ name, comment, loginSchedule, scheduleId, supervision }: AccessRole) => ({
+        name,
+        comment,
+        loginSchedule,
+        scheduleId,
+        supervision,
+      });
       if (!equal(card(a), card(b))) {
         const changes = cardChange(a, b, from, to, w).join("; ");
         lines.push(

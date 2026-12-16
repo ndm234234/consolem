@@ -60,7 +60,9 @@ export const ROLE_RU = {
   "access.role.delete.ask":
     "{n, plural, =1 {Удалить роль?} one {Удалить # роль?} few {Удалить # роли?} other {Удалить # ролей?}}",
   "access.role.delete.lose":
-    "{users, plural, =0 {{roles, plural, =1 {Роль никому не назначена} other {Эти роли никому не назначены}}} one {# пользователь потеряет права {roles, plural, =1 {этой роли} other {этих ролей}}} few {# пользователя потеряют права {roles, plural, =1 {этой роли} other {этих ролей}}} other {# пользователей потеряют права {roles, plural, =1 {этой роли} other {этих ролей}}}}",
+    "{users, plural, =0 {{roles, plural, =1 {Роль никому не назначена} other {Эти роли никому не назначены}}} one {{roles, plural, =1 {Роль назначена} other {Эти роли назначены}} # пользователю} other {{roles, plural, =1 {Роль назначена} other {Эти роли назначены}} # пользователям}}",
+  "access.role.delete.ldap":
+    "{n, plural, one {# из них — из каталога LDAP. Синхронизация может создать его снова} other {# из них — из каталога LDAP. Синхронизация может создать их снова}}",
   "access.role.delete.bare": "У {n} из них нет других ролей: {list}",
   "access.role.delete.what": "Что сделать с пользователями без других ролей",
   "access.role.delete.keep": "Оставить их без ролей — войти они не смогут",
@@ -153,7 +155,9 @@ export const ROLE_EN: Record<keyof typeof ROLE_RU, string> = {
   "access.role.delete.mine": "You have this role",
   "access.role.delete.ask": "{n, plural, =1 {Delete the role?} one {Delete # role?} other {Delete # roles?}}",
   "access.role.delete.lose":
-    "{users, plural, =0 {{roles, plural, =1 {No user has this role} other {No user has these roles}}} one {# user will lose the rights of {roles, plural, =1 {this role} other {these roles}}} other {# users will lose the rights of {roles, plural, =1 {this role} other {these roles}}}}",
+    "{users, plural, =0 {{roles, plural, =1 {No user has this role} other {No user has these roles}}} one {# user has {roles, plural, =1 {this role} other {these roles}}} other {# users have {roles, plural, =1 {this role} other {these roles}}}}",
+  "access.role.delete.ldap":
+    "{n, plural, one {# of them is from the LDAP catalog. The sync can create this user again} other {# of them are from the LDAP catalog. The sync can create these users again}}",
   "access.role.delete.bare": "{n} of them {n, plural, one {has} other {have}} no other roles: {list}",
   "access.role.delete.what": "What to do with the users who have no other roles",
   "access.role.delete.keep": "Keep them without roles — they will not be able to sign in",

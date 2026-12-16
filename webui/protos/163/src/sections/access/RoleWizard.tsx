@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { toast } from "../../ui/toasts";
@@ -24,6 +25,7 @@ import { dropWizard, useForm } from "./wizardStore";
 
 /** «Новая роль»: что роль даёт → кому → проверка. Всё идёт в черновик. */
 export function RoleWizard() {
+  const [badDepth, setBadDepth] = useState(false);
   const t = useT();
   const go = useGo();
   const problem = useProblem();
@@ -86,8 +88,17 @@ export function RoleWizard() {
       steps={[
         {
           size: "m",
-          why: problem("access.roleName", why),
-          body: <RoleStep role={role} base={base} error={why && t(why)} onChange={put} onBase={rebase} />,
+          why: problem("access.roleName", why) ?? problem("access.depth", badDepth ? "access.role.depth.bad" : null),
+          body: (
+            <RoleStep
+              role={role}
+              base={base}
+              error={why && t(why)}
+              onChange={put}
+              onBase={rebase}
+              onBadDepth={setBadDepth}
+            />
+          ),
         },
         { size: "xl tall split", body: <RoleWizardRights role={role} base={base} onChange={put} /> },
         {
@@ -118,9 +129,10 @@ interface StepProps {
   error: string | null;
   onChange: (patch: Partial<AccessRole>) => void;
   onBase: (base: string) => void;
+  onBadDepth: (bad: boolean) => void;
 }
 const HINT = { marginBlockStart: 6 };
-function RoleStep({ role, base, error, onChange, onBase }: StepProps) {
+function RoleStep({ role, base, error, onChange, onBase, onBadDepth }: StepProps) {
   const t = useT();
   const label = useLabel();
   const { feature } = useSystem();
@@ -173,6 +185,7 @@ function RoleStep({ role, base, error, onChange, onBase }: StepProps) {
             hours={role.global.depth}
             disabled={false}
             onChange={(depth) => onChange({ global: { ...role.global, depth } })}
+            onBad={onBadDepth}
           />
         </div>
       )}

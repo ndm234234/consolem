@@ -171,6 +171,8 @@ test("F294, F318: глубину архива задают в мастере, п
   await menu(page, "Оператор", "Создать копию…");
   const depth = dialog(page).getByLabel("Глубина просмотра архива");
   await expect(depth).toHaveValue("30");
+  await depth.fill("1,5");
+  await expect(dialog(page).getByRole("button", { name: "Далее" })).toBeDisabled();
   await depth.fill("8");
   await dialog(page).getByLabel("Единица глубины архива").selectOption("h");
   await next(page);
@@ -241,7 +243,7 @@ test("F295: две роли одной правкой, пользователи 
   await pick(page, "Подрядчик").check();
   await button(page, "Удалить выбранные…").click();
   await expect(dialog(page)).toContainText("Удалить 2 роли?");
-  await expect(dialog(page)).toContainText("3 пользователя потеряют права этих ролей");
+  await expect(dialog(page)).toContainText("Эти роли назначены 3 пользователям");
   await expect(dialog(page)).toContainText("У 3 из них нет других ролей:");
   await expect(dialog(page).getByRole("radio", { name: /^Оставить их без ролей/ })).toBeChecked();
   await dialog(page).getByRole("textbox").fill("2");
@@ -316,6 +318,47 @@ test("F295: вместе с ролями — и пользователи; кто
   expect(logins).not.toContain("commissioning");
   expect(logins).not.toContain("installer2");
   expect((await user(stand.url, "contractor"))?.roleIds).toEqual([AUDITOR]);
+});
+
+test("F295: пользователь из черновика на удаление получил роль на сервере — остаётся", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await page.clock.install();
+  await openApp();
+  await removeWithUsers(page);
+  await skipCountdown(page, 5);
+  await expect(button(page, "Применить…")).toBeVisible();
+  const { version } = await read<{ version: string }>(`${stand.url}/access`);
+  const was = await user(stand.url, "contractor");
+  const res = await fetch(`${stand.url}/access/apply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      version,
+      history: [],
+      cellHistory: [],
+      changes: [{ kind: "user", id: was?.id, op: "set", value: { ...was, roleIds: [AUDITOR] } }],
+    }),
+  });
+  expect(res.ok).toBe(true);
+  await expect(page.getByText("Консоль не удалила 1 пользователя", { exact: false })).toBeVisible();
+  expect(await apply(page)).not.toContain("Удалить пользователя contractor");
+  expect((await user(stand.url, "contractor"))?.roleIds).toEqual([AUDITOR]);
+  expect(await user(stand.url, "commissioning")).toBeUndefined();
+});
+
+test("F295: пользователей каталога LDAP окно называет отдельно", async ({ page, openApp }) => {
+  await openApp();
+  await section(page);
+  await pick(page, "Только просмотр").check();
+  await button(page, "Удалить выбранные…").click();
+  await expect(dialog(page)).not.toContainText("LDAP");
+  await dialog(page)
+    .getByRole("radio", { name: /^Удалить этих пользователей/ })
+    .check();
+  await expect(dialog(page)).toContainText(/\d+ из них — из каталога LDAP\. Синхронизация может создать/);
 });
 
 test("F295: встроенную и свою роль удалить нельзя, причина названа", async ({ page, openApp, stand }) => {

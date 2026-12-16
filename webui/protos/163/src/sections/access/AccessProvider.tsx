@@ -102,7 +102,8 @@ function Ready({ snapshot, folders, children }: ReadyProps) {
   const rules = useMemo(() => rulesOf(access, kinds), [access, kinds]);
   const settle = useCallback(
     (fresh: AccessState) => {
-      if (settleDraft(fresh)) toast(t("access.clash"));
+      const clash = settleDraft(fresh, (n) => toast(t("access.role.delete.kept", { n })));
+      if (clash) toast(t("access.clash"));
     },
     [t],
   );

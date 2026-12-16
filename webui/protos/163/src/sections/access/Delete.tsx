@@ -7,7 +7,7 @@ import { useAccess } from "./AccessProvider";
 import { deleteGroup, deleteUsers, type Change } from "./edits";
 import { lossOf } from "./loss";
 import { roleOf, userOf, type AccessRole, type User, type UserGroup } from "./model";
-import { deleteRoles, leftBare, losers, unguarded } from "./roleDelete";
+import { deletable, deleteRoles, leftBare, losers, unguarded } from "./roleDelete";
 import { useRich } from "./useRich";
 import { someOf } from "./words";
 import { useWords } from "./useWords";
@@ -16,9 +16,14 @@ import "./role.css";
 /** Почему роль удалить нельзя. null — можно. */
 export function useKeepReason() {
   const t = useT();
-  const { isMine } = useAccess();
+  const { isMine, state, myId } = useAccess();
+  // Роль, которую взяли себе в черновике, — тоже своя
   return (role: AccessRole) =>
-    role.global.unr ? t("access.role.delete.builtin") : isMine(role.id) ? t("access.role.delete.mine") : null;
+    role.global.unr
+      ? t("access.role.delete.builtin")
+      : isMine(role.id) || !deletable(state, [role.id], myId).length
+        ? t("access.role.delete.mine")
+        : null;
 }
 
 const NAMED = 5;
@@ -43,6 +48,7 @@ export function DeleteRoles({ roles, onClose }: { roles: readonly AccessRole[]; 
   const bare = leftBare(state, ids, myId);
   const open = unguarded(state, ids);
   const users = withUsers ? bare.map((u) => u.id) : [];
+  const synced = withUsers ? bare.filter((u) => u.catalogId).length : 0;
   const one = roles.length === 1 && roles[0];
   const commit = () => {
     let after = state;
@@ -100,6 +106,7 @@ export function DeleteRoles({ roles, onClose }: { roles: readonly AccessRole[]; 
               {choice(false, t("access.role.delete.keep"))}
               {choice(true, t("access.role.delete.users"))}
             </div>
+            {synced > 0 && <p className="sub">{t("access.role.delete.ldap", { n: synced })}</p>}
           </>
         )}
         <p className="sub">{t("access.role.delete.draft")}</p>

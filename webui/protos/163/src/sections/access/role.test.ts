@@ -4,6 +4,7 @@ import { changesOf } from "./changes";
 import { depthHours, depthIn, depthText, depthUnit } from "./depth";
 import { emptyRights, newGroup, newRole, newUser, patchRole } from "./edits";
 import { rulesOf } from "./levels";
+import { rebase } from "./merge";
 import { type AccessRole, type AccessState } from "./model";
 import { planOf } from "./plan";
 import { baseRights, hiddenFolders } from "./roleBase";
@@ -232,6 +233,49 @@ describe("удаление ролей", () => {
     expect(s.roles.map((r) => r.id)).toEqual(["adm", "opr", "pst"]);
     expect(left(s)).toEqual(left(state));
   });
+  describe("на сервере тем временем дали другую роль", () => {
+    const draft = deleteRoles(["opr"], ["inGroup", "bare"], "me")(state);
+    const settled = (fresh: AccessState, from = draft) => {
+      let kept = 0;
+      let clash = false;
+      const s = rebase(
+        state,
+        from,
+        fresh,
+        () => (clash = true),
+        (n) => (kept = n),
+      );
+      return { s, kept, clash, ids: left(s) };
+    };
+    const give = (id: string, roleId: string) => ({
+      ...state,
+      users: state.users.map((u) => (u.id === id ? { ...u, roleIds: [...u.roleIds, roleId] } : u)),
+    });
+    it("лично — пользователь остаётся с новой ролью, остальных удаление не бросает", () => {
+      const { s, kept, clash, ids } = settled(give("bare", "pst"));
+      expect([kept, clash]).toEqual([1, false]);
+      expect(ids).toContain("bare");
+      expect(ids).not.toContain("inGroup");
+      expect(s.users.find((u) => u.id === "bare")?.roleIds).toEqual(["pst"]);
+    });
+    it("через его группу — остаётся и в группе", () => {
+      const groups = state.groups.map((g) => (g.id === "g2" ? { ...g, roleIds: ["opr", "pst"] } : g));
+      const { s, kept } = settled({ ...state, groups });
+      expect(kept).toBe(1);
+      expect(s.groups.find((g) => g.id === "g2")).toMatchObject({ roleIds: ["pst"] });
+      expect(s.groups.find((g) => g.id === "g2")?.memberIds.sort()).toEqual(["inGroup", "spare"]);
+    });
+    it("дали тоже удаляемую роль или сменили имя — удаление остаётся", () => {
+      const both = deleteRoles(["opr", "grd"], ["bare"], "me")(state);
+      expect(settled(give("bare", "grd"), both).ids).not.toContain("bare");
+      const users = state.users.map((u) => (u.id === "bare" ? { ...u, name: "Иван" } : u));
+      expect(settled({ ...state, users })).toMatchObject({ kept: 0, clash: true });
+    });
+    it("того, кого удалили отдельно от ролей, новая роль не возвращает", () => {
+      const alone = { ...state, users: state.users.filter((u) => u.id !== "bare") };
+      expect(settled(give("bare", "pst"), alone)).toMatchObject({ kept: 0, clash: true });
+    });
+  });
   it("называет роли, которые потеряют подтверждение", () => {
     const boss = (id: string, roleId: string, login: boolean) =>
       newRole(id, { id, supervision: { roleId, login, export: false } });
@@ -254,6 +298,10 @@ describe("карточка роли", () => {
     label: (_: string, x: string) => x,
   } as unknown as Words;
   const to = patchRole("opr", () => ({ name: "Смена", comment: "", scheduleId: null }))(empty);
+  it("имя и комментарий поменяли местами — план это видит", () => {
+    const swapped = patchRole("opr", (r) => ({ name: r.comment, comment: r.name }))(empty);
+    expect(planOf(empty, swapped, words)[0]?.text).toContain("access.role.plan.card");
+  });
   it("план называет имя, комментарий и расписание: было → стало", () => {
     const [line] = planOf(empty, to, words);
     expect(line?.text).toContain('"name":"Оператор"');

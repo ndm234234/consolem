@@ -16,7 +16,13 @@ import "./role.css";
 
 /** Имя, которое не годится: живёт до исправления или «Отменить», в черновик не идёт. */
 const BAD_NAME = "acc:role.name";
-const same = (r: AccessRole) => [r.name, r.comment, r.loginSchedule, r.scheduleId];
+// Запись, а не список: equal сравнивает списки без порядка, и обмен имени с комментарием прошёл бы незаметно
+const same = ({ name, comment, loginSchedule, scheduleId }: AccessRole) => ({
+  name,
+  comment,
+  loginSchedule,
+  scheduleId,
+});
 
 /** «Роль»: имя, комментарий и расписание входа. Поля открыты сразу, имя и комментарий уходят в черновик с поля. */
 export function RoleCard({ role, locked }: Props) {
