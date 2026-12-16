@@ -25,6 +25,7 @@ import { useLanded } from "./landing";
 import { useGo } from "./useGo";
 import { useIssues } from "./useIssues";
 import { useAgo, useWords } from "./useWords";
+import { useStartUser } from "./useLoginRules";
 import { startWizard } from "./wizardStore";
 
 export function Aside() {
@@ -41,6 +42,7 @@ export function Aside() {
 function Create() {
   const t = useT();
   const { can } = useSystem();
+  const startUser = useStartUser();
   if (!can("applyAccess")) return null;
   const button = (label: string, title: string, onClick: () => void) => (
     <Button small title={title} onClick={onClick}>
@@ -52,7 +54,7 @@ function Create() {
     <div className="box">
       <div className="acc-create" role="toolbar" aria-label={t("access.add")}>
         {button(t("access.role"), t("access.newRole"), () => startWizard("role"))}
-        {button(t("access.user"), t("access.newUser"), () => startWizard("user"))}
+        {button(t("access.user"), t("access.newUser"), () => startUser())}
         {can("listAccessGroups") && button(t("access.group"), t("access.newGroup"), () => startGroup())}
       </div>
     </div>

@@ -72,8 +72,8 @@ test("без групп и сроков: их нет на экране и в з�
 
   // Назначить роль выбранному: окно без срока
   await page.getByRole("button", { name: "Назначить роль…" }).click();
-  await page.getByRole("menuitem", { name: /^Оператор/ }).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: /^Оператор/ }).check();
   await expect(dialog.getByLabel(/Роль действует до/)).toHaveCount(0);
   await dialog.getByRole("button", { name: /^В черновик/ }).click();
 

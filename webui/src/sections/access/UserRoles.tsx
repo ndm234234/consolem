@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
@@ -6,12 +6,15 @@ import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 
 import { EndDate } from "./Controls";
-import { addMembers, assign, removeMembers, setRoleEnd, unassign } from "./edits";
+import { isFixed } from "./dropRoles";
+import { addMembers, removeMembers, setRoleEnd } from "./edits";
 import { catalogOf, groupOf, groupsOf, roleOf, type User } from "./model";
 import { Card } from "./Page";
 import { isPast, roleEnd, roleSources } from "./people";
 import { isSupervised, supervision } from "./plan";
-import { AddRole, EndChip, GroupRoles, GroupSource, GroupTerm, NodeLink, Via } from "./UserParts";
+import { useDropRoles } from "./useDropRoles";
+import { UserRolesDialog } from "./UserRolesDialog";
+import { EndChip, GroupRoles, GroupSource, GroupTerm, NodeLink, Via } from "./UserParts";
 import { useWords } from "./useWords";
 
 function Section({
@@ -50,16 +53,22 @@ export function UserRoles({ user }: { user: User }) {
   // Система без сроков назначений (с 0.77.0): столбца срока нет
   const until = feature("accessRoleUntil");
   const list = roleSources(state, user);
-  const give = (id: string) => {
-    // Пароль задал не администратор — сервер откажет назначить такого администратором
-    if (roleOf(state, id)?.global.unr && user.passwordByAdmin === false && !user.password)
-      toast(t("access.password.notAdmin"));
-    change(assign(user.id, id));
-  };
+  const [editing, setEditing] = useState(false);
+  const { drop, window: lastRole } = useDropRoles();
   return (
     <Section
       title={t("access.rolesCount", { n: list.length })}
-      add={write && <AddRole taken={user.roleIds} label={t("access.giveRole")} onPick={give} />}
+      add={
+        write && (
+          <>
+            <Button small onClick={() => setEditing(true)}>
+              {t("access.roles.edit")}
+            </Button>
+            {editing && <UserRolesDialog user={user} drop={drop} onClose={() => setEditing(false)} />}
+            {lastRole}
+          </>
+        )
+      }
       empty={!list.length && t("access.noRolesYet")}
       head={
         <tr>
@@ -113,7 +122,12 @@ export function UserRoles({ user }: { user: User }) {
             )}
             <td style={{ textAlign: "end" }}>
               {write && !source.via && (
-                <Button small onClick={() => change(unassign(user.id, role.id))}>
+                <Button
+                  small
+                  disabled={isFixed(state, user, role.id)}
+                  title={isFixed(state, user, role.id) ? t("access.builtin.keepRole") : undefined}
+                  onClick={() => drop({ ids: [user.id], roleIds: [role.id] })}
+                >
                   {t("access.take")}
                 </Button>
               )}

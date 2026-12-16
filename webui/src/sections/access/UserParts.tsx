@@ -2,9 +2,11 @@ import { Fragment, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useAccess } from "./AccessProvider";
 import { catalogOf, groupOf, roleOf, type User, type UserGroup } from "./model";
-import { isActive, isPast, isSoon, roleEnd, roleSources, type RoleSource } from "./people";
+import { allRoleIds, isActive, isPast, isSoon, roleEnd, roleSources, type RoleSource } from "./people";
+import { isForever, isLocked } from "./lock";
 import { useGo } from "./useGo";
-import { useAccessReference, useDate } from "./useWords";
+import { useNow } from "../../core/now";
+import { useAccessReference, useDate, useMoment } from "./useWords";
 import { type Selection } from "./Picks";
 
 export function NodeLink({ node, tab, children }: { node: string; tab?: string; children: ReactNode }) {
@@ -28,9 +30,19 @@ export function UserState({ user }: { user: User }) {
   const date = useDate();
   const { today } = useAccess();
   const { expiringSoonDays } = useAccessReference();
+  const moment = useMoment();
+  const now = useNow();
   const end = user.expiresDate;
   if (!user.enabled) return <span className="bd off">{t("access.userOff")}</span>;
   if (end && isPast(end, today)) return <span className="bd off">{t("access.expiredOn", { date: date(end) })}</span>;
+  if (isLocked(user, now))
+    return (
+      <span className="bd off">
+        {isForever(user)
+          ? t("access.lock.stateForever")
+          : t("access.lock.state", { when: moment(user.lockedUntil ?? "") })}
+      </span>
+    );
   if (end && isSoon(end, today, expiringSoonDays))
     return <span className="bd">{t("access.until", { date: date(end) })}</span>;
   return <span className="bd">{t("access.userOn")}</span>;
@@ -80,6 +92,14 @@ export function RoleChips({ user }: { user: User }) {
       </Fragment>
     );
   });
+}
+/** Сколько ролей; имена — в подсказке. */
+export function RoleCount({ user }: { user: User }) {
+  const t = useT();
+  const { state } = useAccess();
+  const ids = allRoleIds(state, user);
+  const names = ids.map((id) => roleOf(state, id)?.name ?? id).join(", ");
+  return <span title={names || undefined}>{t("access.roles.n", { n: ids.length })}</span>;
 }
 export function EndChip({ end }: { end: string | null }) {
   const t = useT();

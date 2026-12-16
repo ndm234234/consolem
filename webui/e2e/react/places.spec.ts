@@ -47,7 +47,9 @@ const tabbed = (section: string, name: string, tab: string, go?: Go): Section =>
 const SECTIONS: Section[] = [
   searched("Оборудование", "Детекторы", "Имя, вид, камера или модель…", (page) => slice(page, /^Детекторы/)),
   tabbed("Оборудование", "Хранилища", "Встроенные хранилища", (page) => slice(page, /^Хранилища/)),
-  searched("Права", "Пользователи", "Поиск по логину, имени и роли", (page) => aside(page, "Пользователи").click()),
+  searched("Права", "Пользователи", "Поиск по логину, имени, e-mail и роли", (page) =>
+    aside(page, "Пользователи").click(),
+  ),
   tabbed("Права", "роль", "История", (page) => aside(page, "Оператор").click()),
   titled("Автоматизация", "Расписания", "Рабочие дни"),
   titled("Опции", "Лицензии", "Лицензии"),

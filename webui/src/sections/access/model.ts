@@ -16,8 +16,10 @@ export interface AccessState {
   users: readonly User[];
   groups: readonly UserGroup[];
   catalogs: readonly Catalog[];
+  /** Только в черновике: кого удалили, потому что сняли последние роли, и какие. Серверу это не уходит */
+  bare?: Readonly<Record<string, readonly string[]>>;
 }
-export type Part = keyof AccessState;
+export type Part = Exclude<keyof AccessState, "bare">;
 
 interface Index {
   roles: ReadonlyMap<string, AccessRole>;

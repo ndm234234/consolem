@@ -1,23 +1,27 @@
+import "./user.css";
 import { useKept } from "../../core/kept";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { useNow } from "../../core/now";
 import { Button } from "../../ui/Button";
 import { useAccess } from "./AccessProvider";
 import { editedUsers } from "./changes";
 import { Filters } from "./Controls";
 import { List } from "./List";
+import { isLocked } from "./lock";
 import { groupOf, groupsOf, roleOf, type User } from "./model";
 import { Card, ListPage } from "./Page";
 import { activeRoles, allRoleIds, isPast, isSoon, isStale, roleEnd } from "./people";
 import { RowMenu } from "./TreeMenu";
 import { useGo } from "./useGo";
-import { LdapChip, RoleChips, rowClass, UserState } from "./UserParts";
+import { useStartUser } from "./useLoginRules";
+import { LdapChip, RoleChips, RoleCount, rowClass, UserState } from "./UserParts";
 import { PickAll, PickOne, useSelection } from "./Picks";
 import { UsersBar } from "./UsersBar";
 import { useAccessReference, useAgo } from "./useWords";
 import { startWizard } from "./wizardStore";
 
-const FILTERS = ["all", "noRoles", "off", "stale", "expired", "soon", "ldap", "many"] as const;
+const FILTERS = ["all", "noRoles", "off", "locked", "stale", "expired", "soon", "ldap", "many"] as const;
 type Filter = (typeof FILTERS)[number];
 
 export function UsersPage() {
@@ -25,6 +29,8 @@ export function UsersPage() {
   const { can, feature } = useSystem();
   const { state, today, myId } = useAccess();
   const { staleDays, expiringSoonDays } = useAccessReference();
+  const startUser = useStartUser();
+  const now = useNow();
   const [filter, setFilter] = useKept<Filter>("acc:users.filter", "all");
   const [wantedRole, setRoleId] = useKept("acc:users.role", "");
   const roleId = roleOf(state, wantedRole) ? wantedRole : "";
@@ -37,6 +43,7 @@ export function UsersPage() {
     all: () => true,
     noRoles: (u) => !activeRoles(state, u, today).length,
     off: (u) => !u.enabled,
+    locked: (u) => isLocked(u, now),
     stale: (u) => isStale(u, today, staleDays),
     expired: (u) => ends(u).some((d) => isPast(d, today)),
     soon: (u) => ends(u).some((d) => isSoon(d, today, expiringSoonDays)),
@@ -67,7 +74,7 @@ export function UsersPage() {
             <Button small onClick={() => startWizard("import")}>
               {t("access.importCsv")}
             </Button>
-            <Button small primary onClick={() => startWizard("user")}>
+            <Button small primary onClick={() => startUser()}>
               {t("access.newUser")}
             </Button>
           </>
@@ -136,6 +143,7 @@ function UserTable({ users, selection }: { users: readonly User[]; selection: Re
   const { staleDays } = useAccessReference();
   const edited = editedUsers(server, state);
   const write = can("applyAccess");
+  const [view, setView] = useKept<"names" | "count">("acc:users.roles", "names");
   return (
     <Card title={t("access.users")}>
       <List
@@ -144,10 +152,11 @@ function UserTable({ users, selection }: { users: readonly User[]; selection: Re
         text={(u) => [
           u.login,
           u.name,
+          u.email,
           ...allRoleIds(state, u).map((id) => roleOf(state, id)?.name),
           ...groupsOf(state, u.id).map((g) => g.name),
         ]}
-        placeholder={t("access.findUserRole")}
+        placeholder={t("access.user.findAll")}
         empty={t(state.users.length ? "access.noSuchUsers" : "access.noUsers")}
         bar={write ? (found) => <UsersBar found={found} selection={selection} /> : undefined}
         unit="access.unit.users"
@@ -156,7 +165,24 @@ function UserTable({ users, selection }: { users: readonly User[]; selection: Re
             {write && <PickAll title="access.pickPageAll" page={page} selection={selection} />}
             <th>{t("access.login")}</th>
             <th>{t("access.name")}</th>
-            <th>{t("access.roles")}</th>
+            <th>
+              <span className="acc-roles-head">
+                {t("access.roles")}
+                <span className="acc-seg" role="group" aria-label={t("access.roles.view")}>
+                  {(["names", "count"] as const).map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={id === view ? "on" : ""}
+                      aria-pressed={id === view}
+                      onClick={() => setView(id)}
+                    >
+                      {t(id === "names" ? "access.roles.asNames" : "access.roles.asCount")}
+                    </button>
+                  ))}
+                </span>
+              </span>
+            </th>
             <th>{t("access.lastLogin")}</th>
             <th>{t("access.state")}</th>
           </tr>
@@ -181,9 +207,7 @@ function UserTable({ users, selection }: { users: readonly User[]; selection: Re
                   {edited.has(u.id) && <span className="acc-mod"> ●</span>}
                 </td>
                 <td>{u.name}</td>
-                <td>
-                  <RoleChips user={u} />
-                </td>
+                <td>{view === "names" ? <RoleChips user={u} /> : <RoleCount user={u} />}</td>
                 <td className={isStale(u, today, staleDays) ? "acc-warn" : "sub"}>{ago(u.lastLoginDate)}</td>
                 <td>
                   <UserState user={u} />
