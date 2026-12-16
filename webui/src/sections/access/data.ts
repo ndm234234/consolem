@@ -9,7 +9,7 @@ import {
   listRules,
   listUnits,
 } from "../../core/api/gen/contract";
-import type { RoleRow, Unit } from "../../core/api/gen/contract.schemas";
+import type { AccessFailedObject, RoleRow, Rule, Unit } from "../../core/api/gen/contract.schemas";
 import { useDomains } from "../../core/domain/domain";
 import { isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
@@ -24,14 +24,19 @@ export interface Snapshot {
   state: AccessState;
   /** Где права роли ещё не применились */
   spread: { role: string; cluster: string; state: string }[];
+  /** Права на объекты, которые не дошли до их серверов */
+  failed: readonly AccessFailedObject[];
 }
 interface Page<T> {
   items: T[];
   nextCursor?: string;
 }
 type Ask = { limit: number; cursor?: string };
-/** Перечень целиком, страницами; max — не больше стольких страниц. */
-export async function readAll<T>(read: (ask: Ask) => Promise<Page<T>>, limit: number, max = Infinity): Promise<T[]> {
+/** Перечень целиком, страницами. */
+export const readAll = async <T>(read: (ask: Ask) => Promise<Page<T>>, limit: number): Promise<T[]> =>
+  (await readPages(read, limit)).items;
+/** Не больше max страниц; cut — за ними есть ещё. */
+async function readPages<T>(read: (ask: Ask) => Promise<Page<T>>, limit: number, max = Infinity) {
   const items: T[] = [];
   let cursor: string | undefined;
   for (let n = 0; n < max; n++) {
@@ -40,7 +45,7 @@ export async function readAll<T>(read: (ask: Ask) => Promise<Page<T>>, limit: nu
     cursor = page.nextCursor;
     if (cursor === undefined) break;
   }
-  return items;
+  return { items, cut: cursor !== undefined };
 }
 
 export const ACCESS = ["access"] as const;
@@ -50,7 +55,7 @@ export const accessQuery = ({ can, limits: { pageMax } }: Pick<System, "can" | "
     queryKey: ACCESS,
     queryFn: async (): Promise<Snapshot> => {
       // Версия — первой: если права сменились по ходу чтения, «Применить» получит отказ, а не затрёт чужое
-      const { version, roles, catalogs } = await getAccess();
+      const { version, roles, catalogs, failedObjects: failed = [] } = await getAccess();
       const [users, groups, full] = await Promise.all([
         readAll(listAccessUsers, pageMax),
         // Система без групп не объявляет их перечня (с 0.77.0)
@@ -60,7 +65,7 @@ export const accessQuery = ({ can, limits: { pageMax } }: Pick<System, "can" | "
       const spread = roles.flatMap((r) =>
         (r.spread ?? []).map(({ cluster, state }) => ({ role: r.name, cluster, state })),
       );
-      return { version, spread, state: { roles: full, users, groups, catalogs } };
+      return { version, spread, failed, state: { roles: full, users, groups, catalogs } };
     },
   });
 async function readRole(row: RoleRow, pageMax: number) {
@@ -122,20 +127,23 @@ export function useFolders() {
 
 // Больше не читаем: расчёт последствий покажет прочитанное
 const MAX_PAGES = 20;
+const TARGETS = ["units", "accessTargets"];
 /** Объекты, по которым считают итоговый доступ и последствия: читаются, когда понадобились. */
 export function unitsQuery(system: System) {
   const { can, limits } = system;
   return queryOptions({
-    queryKey: ["units", "accessTargets"],
+    queryKey: TARGETS,
     staleTime: 60_000,
     queryFn: async () => {
-      const [units, rules] = await Promise.all([
-        readAll((ask) => listUnits(ask), limits.pageMax, MAX_PAGES),
+      const [{ items: units, cut }, rules] = await Promise.all([
+        readPages((ask) => listUnits(ask), limits.pageMax, MAX_PAGES),
         can("listRules") ? listRules().then((r) => r.items) : [],
       ]);
       const own = scenarioKinds(system);
       const scenarios = units.filter((u) => own.includes(u.kind));
       return {
+        // Система больше предела: прочитана только часть объектов
+        cut,
         units: units.filter((u) => !isOf(system, u.kind, "vms.stream/1")).map(brief),
         rules: withNames(rules, scenarios).map(named),
       };
@@ -149,15 +157,24 @@ export function exceptionsQuery(system: System, keys: readonly string[]) {
     queryKey: ["units", "accessExceptions", keys],
     staleTime: 60_000,
     placeholderData: keepPreviousData,
-    queryFn: async () => {
-      const units: Unit[] = [];
+    queryFn: async ({ client }) => {
+      // Весь перечень уже прочитан: по одному спрашиваем только то, чего в нём нет
+      const all = client.getQueryState<{ units: UnitBrief[] }>(TARGETS);
+      const read = new Map((all?.isInvalidated ? [] : (all?.data?.units ?? [])).map((u) => [u.uid, u]));
+      const units: UnitBrief[] = [];
       const asked = new Set<string>();
       let ids = keys.filter((k) => !/^(plug|macro):/.test(k)).map((k) => k.replace("vw:", ""));
       while (ids.length) {
         for (const id of ids) asked.add(id);
-        const found = await unitsByIds(ids, limits.idsMax);
+        const missing = ids.filter((id) => !read.has(id));
+        const found = [
+          ...ids.flatMap((id) => read.get(id) ?? []),
+          ...(missing.length ? (await unitsByIds(missing, limits.idsMax)).map(brief) : []),
+        ];
         units.push(...found);
-        ids = [...new Set(found.flatMap((u) => u.parentId ?? []))].filter((id) => !asked.has(id));
+        ids = [...new Set(found.flatMap((u) => [u.parentId ?? [], u.serverId ?? []].flat()))].filter(
+          (id) => !asked.has(id),
+        );
       }
       const macros = can("listRules") && keys.some((k) => k.startsWith("macro:"));
       const own = macros ? scenarioKinds(system) : [];
@@ -165,18 +182,25 @@ export function exceptionsQuery(system: System, keys: readonly string[]) {
         macros ? listRules().then((r) => r.items) : [],
         own.length ? allUnits({ kind: own.join(",") }) : [],
       ]);
-      return { units: units.map(brief), rules: withNames(rules, scenarios).map(named) };
+      return { cut: false, units, rules: withNames(rules, scenarios).map(named) };
     },
   });
 }
-const brief = ({ uid, kind, name, parentId, domainId, folders, properties }: Unit) => ({
-  uid,
-  kind,
-  name,
-  short: properties["short"],
-  parentId,
-  domainId,
-  folders,
-});
-const named = ({ id, name }: { id: string; name: string }) => ({ id, name });
+const serverId = ({ properties: { serverId: id } }: Unit) => (typeof id === "string" ? id : undefined);
+const brief = (unit: Unit) => {
+  const { uid, kind, name, parentId, domainId, folders, properties, status } = unit;
+  return {
+    uid,
+    kind,
+    name,
+    short: properties["short"],
+    parentId,
+    domainId,
+    folders,
+    serverId: serverId(unit),
+    offline: status?.link === "offline",
+  };
+};
+const named = ({ id, name, start }: Rule) => ({ id, name, start });
+export type RuleBrief = ReturnType<typeof named>;
 export type UnitBrief = ReturnType<typeof brief>;

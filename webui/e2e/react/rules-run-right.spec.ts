@@ -47,6 +47,8 @@ test("права не прочитать — кнопка есть, отказ �
   await runButton(page).click();
   await page.getByRole("dialog").getByRole("button", { name: "Запустить", exact: true }).click();
   await expect(
-    page.getByText("Нет права запускать это правило вручную. Право даёт роль с уровнем «Выполнение» на это правило"),
+    page.getByText(
+      "Нет права запускать это правило вручную. Право даёт роль с уровнем «Запуск разрешён» на это правило",
+    ),
   ).toBeVisible();
 });

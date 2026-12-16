@@ -21,7 +21,7 @@ import { historyOf } from "./plan";
 import { useRefusal } from "./refusal";
 import { signInChanged } from "./signIn";
 import { syncOffer } from "./offerStore";
-import { useTargets } from "./targets";
+import { useExceptions, useTargets, useTargetsRead } from "./targets";
 import { useCatalogs } from "./useCatalogs";
 import { usePlan, usePlanTo } from "./usePlan";
 import { useRich } from "./useRich";
@@ -41,7 +41,16 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
   const catalogs = useCatalogs();
   const bare = useMemo(() => bareGroups(server, state), [server, state]);
   const [asking, setAsking] = useState(false);
-  const targets = useTargets();
+  const all = useTargets();
+  const exceptions = useExceptions();
+  const { cut } = useTargetsRead();
+  // Большая система прочитана не вся: объекты исключений считаем всегда
+  const targets = useMemo(() => {
+    if (!all || !exceptions) return undefined;
+    const known = new Set(all.map((x) => x.id));
+    const rest = exceptions.filter((x) => !known.has(x.id));
+    return rest.length ? [...all, ...rest] : all;
+  }, [all, exceptions]);
   const impact = useMemo(() => targets && impactOf(world, server, state, targets), [world, server, state, targets]);
   const badEmail = state.users.find((u) => u.email !== userOf(server, u.id)?.email && emailProblem(u.email));
   const refresh = () => client.invalidateQueries({ queryKey: ACCESS });
@@ -53,7 +62,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
         history: historyOf(planTo(sent), sent),
         cellHistory: cellHistoryOf(server, sent),
       }),
-    onSuccess: async ({ notApplied = [], clusters = 0 }, sent) => {
+    onSuccess: async ({ notApplied = [], clusters = 0, failedObjects = [] }, sent) => {
       await Promise.all([
         refresh(),
         client.invalidateQueries({ queryKey: ["accessKeys"] }),
@@ -65,7 +74,10 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
       const failed = new Set(notApplied.map((x) => x.cluster)).size;
       const left = bareGroups(fresh, accessDraft.getState().edit?.draft ?? fresh).length;
       const done = left ? t("ldap.bare.left", { n: left }) : t("access.applied");
-      toast(failed ? t("access.appliedPartly", { failed, n: clusters }) : done);
+      const lost = new Set(failedObjects.map((x) => x.objectId)).size;
+      if (failed) toast(t("access.appliedPartly", { failed, n: clusters }));
+      if (lost) toast(t("access.obj.appliedLost", { n: lost }));
+      if (!failed && !lost) toast(done);
       const ids = catalogs && can("syncCatalog") ? worthSync(server, sent) : [];
       if (ids.length) syncOffer.setState({ ids });
       onClose();
@@ -120,11 +132,12 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
       <div id="confirmMsg">
         <div className="acc-plan-h">{t("access.willWrite")}</div>
         <ol className="acc-plan">
-          {lines.map(({ text }, i) => (
-            <li key={i}>{text}</li>
+          {lines.map(({ text, full }, i) => (
+            <PlanText key={i} text={text} full={full} />
           ))}
         </ol>
         {impact ? <Consequences list={impact} /> : <p className="sub">{t("common.loading")}</p>}
+        {impact && cut && <p className="sub">{t("access.obj.impactCut", { n: targets?.length ?? 0 })}</p>}
       </div>
       <div className="cwarn" />
     </Dialog>
@@ -175,6 +188,25 @@ function BareAsk({ groups, rest, onBack, onApply }: BareProps) {
   );
 }
 
+/** Строка плана; названы не все объекты — их можно показать. */
+function PlanText({ text, full }: { text: string; full: string | undefined }) {
+  const t = useT();
+  const [all, setAll] = useState(false);
+  return (
+    <li>
+      {all ? full : text}
+      {full !== undefined && (
+        <>
+          {" "}
+          <button type="button" className="lk lk-act" aria-expanded={all} onClick={() => setAll(!all)}>
+            {t(all ? "access.obj.plan.less" : "access.obj.plan.all")}
+          </button>
+        </>
+      )}
+    </li>
+  );
+}
+
 function Consequences({ list }: { list: Impact[] }) {
   const t = useT();
   const rich = useRich();
@@ -204,12 +236,13 @@ function Consequences({ list }: { list: Impact[] }) {
       )}
     </>
   );
-  if (!list.length) return signIn || <p className="sub">{t("access.noImpact")}</p>;
+  if (!list.length) return signIn || <p className="sub">{t("access.obj.noImpact")}</p>;
   const sees = (x: Impact) => x.lose > 0 || x.gain > 0;
   const all = [
     ["access.impactIn", list.filter((x) => x.in).length],
     ["access.impactOut", list.filter((x) => x.out).length],
     ["access.impactSees", list.filter(sees).length],
+    ["access.obj.impactLevels", list.filter((x) => x.up > 0 || x.down > 0).length],
   ] as const;
   const counts = all.filter(([, n]) => n > 0);
   const effects = (x: Impact) =>
@@ -220,6 +253,8 @@ function Consequences({ list }: { list: Impact[] }) {
           x.in && t("access.canSignIn"),
           x.lose > 0 && t("access.willLose", { n: x.lose }),
           x.gain > 0 && t("access.willSee", { n: x.gain }),
+          x.down > 0 && t("access.obj.willDrop", { n: x.down }),
+          x.up > 0 && t("access.obj.willGrow", { n: x.up }),
         ]
           .filter(Boolean)
           .join(", ");
@@ -239,7 +274,7 @@ function Consequences({ list }: { list: Impact[] }) {
       )}
       <ul className="acc-impact">
         {list.slice(0, SHOWN).map((x) => (
-          <li key={x.user.id} className={x.deleted || x.out || x.lose > 0 ? "bad" : "good"}>
+          <li key={x.user.id} className={x.deleted || x.out || x.lose > 0 || x.down > 0 ? "bad" : "good"}>
             <b>{x.user.login}</b> {effects(x)}
           </li>
         ))}

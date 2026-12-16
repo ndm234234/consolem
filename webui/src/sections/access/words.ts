@@ -19,11 +19,17 @@ export interface Words {
   sync?: (schedule: Catalog["schedule"]) => string;
   /** Вход и экспорт может подтверждать другая роль */
   supervised?: boolean;
+  /** Права роли по умолчанию, которые что-то дают: «Камеры — Просмотр» */
+  defaults?: (role: AccessRole) => readonly string[];
   /** Подпись кода: функции, уровня, ограничения */
   label: (key: string, code: string) => string;
 }
 export interface PlanLine {
   text: string;
+  /** То же, но объекты названы все: text называет первые */
+  full?: string;
+  /** Текст записи истории, если он длиннее text */
+  history?: string;
   roleIds: string[];
   userId?: string;
   groupId?: string;

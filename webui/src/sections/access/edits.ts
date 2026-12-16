@@ -51,6 +51,23 @@ export const setFolderLevel = (roleId: string, folder: string, cls: string, leve
   patchRole(roleId, (r) => ({ folderAccess: withCell(r.folderAccess, folder, cls, level) }));
 export const setObjectLevel = (roleId: string, object: string, cls: string, level: string) =>
   patchRole(roleId, (r) => ({ objectAccess: withCell(r.objectAccess, object, cls, level) }));
+/** Уровень класса доступа у объекта; "" — снять исключение. */
+export interface LevelEdit {
+  object: string;
+  cls: string;
+  level: string;
+}
+/** Много исключений одной правкой: таблицу роли копируют один раз. */
+export const setObjectLevels = (roleId: string, list: readonly LevelEdit[]) =>
+  patchRole(roleId, (r) => {
+    const objectAccess = { ...r.objectAccess };
+    for (const { object, cls, level } of list) {
+      const row = level ? { ...objectAccess[object], [cls]: level } : without(objectAccess[object] ?? {}, cls);
+      if (Object.keys(row).length) objectAccess[object] = row;
+      else Reflect.deleteProperty(objectAccess, object);
+    }
+    return { objectAccess };
+  });
 export const dropException = (roleId: string, object: string) =>
   patchRole(roleId, (r) => ({ objectAccess: without(r.objectAccess, object) }));
 export const patchGlobal = (roleId: string, patch: (g: AccessRole["global"]) => Partial<AccessRole["global"]>) =>

@@ -1,4 +1,4 @@
-import { combine, isVisible, roleLevel, type Target, type World } from "./levels";
+import { combine, isVisible, rank, roleLevel, type Target, type World } from "./levels";
 import { userOf, type AccessState, type User } from "./model";
 import { activeRoles, canSignIn } from "./people";
 
@@ -13,12 +13,17 @@ export interface Impact {
   /** Сколько объектов перестанет и начнёт видеть */
   lose: number;
   gain: number;
+  /** У скольких видимых объектов уровень вырастет и снизится */
+  up: number;
+  down: number;
 }
 
-/** Что увидит человек: объекты, где итог не ниже порога показа. У одинаковых наборов ролей ответ один. */
+/** Объекты, где итог не ниже порога показа, и уровень каждого класса числом. */
+type Sight = ReadonlyMap<string, readonly number[]>;
+/** Что увидит человек. У одинаковых наборов ролей ответ один. */
 function createSight(world: World, state: AccessState, targets: readonly Target[]) {
-  const known = new Map<string, ReadonlySet<string>>();
-  return (user: User): ReadonlySet<string> => {
+  const known = new Map<string, Sight>();
+  return (user: User): Sight => {
     const roles = activeRoles(state, user, world.today);
     const key = roles
       .map((r) => r.id)
@@ -27,14 +32,22 @@ function createSight(world: World, state: AccessState, targets: readonly Target[
     const ready = known.get(key);
     if (ready) return ready;
     const { rules, folders } = world;
-    const seen = targets.filter((target) => {
-      const cls = target.classes[0] ?? "";
-      const parts = roles.map((role) => ({ role, ...roleLevel(rules, folders, role, target, cls) }));
-      return parts.length > 0 && isVisible(rules, cls, combine(rules, cls, parts).level);
-    });
-    const ids = new Set(seen.map((x) => x.id));
-    known.set(key, ids);
-    return ids;
+    const seen: [string, number[]][] = [];
+    for (const target of roles.length ? targets : []) {
+      const level = (cls: string) =>
+        combine(
+          rules,
+          cls,
+          roles.map((role) => ({ role, ...roleLevel(rules, folders, role, target, cls) })),
+        ).level;
+      const [main = "", ...rest] = target.classes;
+      const first = level(main);
+      if (isVisible(rules, main, first))
+        seen.push([target.id, [rank(rules, main, first), ...rest.map((c) => rank(rules, c, level(c)))]]);
+    }
+    const sight = new Map(seen);
+    known.set(key, sight);
+    return sight;
   };
 }
 
@@ -42,7 +55,7 @@ function createSight(world: World, state: AccessState, targets: readonly Target[
 export function impactOf(world: World, from: AccessState, to: AccessState, targets: readonly Target[]): Impact[] {
   const before = createSight(world, from, targets);
   const after = createSight(world, to, targets);
-  const nothing: ReadonlySet<string> = new Set();
+  const nothing: Sight = new Map();
   const here = to.users.flatMap((user): Impact[] => {
     const was = userOf(from, user.id);
     const wasIn = !!was && canSignIn(from, was, world.today);
@@ -51,13 +64,30 @@ export function impactOf(world: World, from: AccessState, to: AccessState, targe
     const b = after(user);
     const out = wasIn && !isIn;
     // Кто потерял вход, тому уже всё равно, что он видит
-    const lose = out || a === b ? 0 : [...a].filter((id) => !b.has(id)).length;
-    const gain = !isIn || a === b ? 0 : [...b].filter((id) => !a.has(id)).length;
+    const lose = out || a === b ? 0 : [...a.keys()].filter((id) => !b.has(id)).length;
+    const gain = !isIn || a === b ? 0 : [...b.keys()].filter((id) => !a.has(id)).length;
     const came = !wasIn && isIn;
-    return out || came || lose || gain ? [{ user, deleted: false, out, in: came, lose, gain }] : [];
+    // Кто только что получил вход, тому все объекты новые
+    const both =
+      a === b || out || came ? [] : [...b].flatMap(([id, now]) => (a.has(id) ? [[a.get(id) ?? [], now]] : []));
+    const moved = (sign: 1 | -1) =>
+      both.filter(([then = [], now = []]) => now.some((x, i) => Math.sign(x - (then[i] ?? x)) === sign)).length;
+    const [up, down] = [moved(1), moved(-1)];
+    return out || came || lose || gain || up || down
+      ? [{ user, deleted: false, out, in: came, lose, gain, up, down }]
+      : [];
   });
   const gone = from.users
     .filter((u) => !userOf(to, u.id))
-    .map((user) => ({ user, deleted: true, out: canSignIn(from, user, world.today), in: false, lose: 0, gain: 0 }));
+    .map((user) => ({
+      user,
+      deleted: true,
+      out: canSignIn(from, user, world.today),
+      in: false,
+      lose: 0,
+      gain: 0,
+      up: 0,
+      down: 0,
+    }));
   return [...here, ...gone];
 }

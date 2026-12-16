@@ -1,0 +1,105 @@
+/* Права роли на объекты: дерево, панель отмеченных, пометки */
+.obj-view {
+  margin-inline-start: auto;
+}
+.obj-tbl .acc-cam {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.obj-tbl tr.eff-node td {
+  overflow: visible;
+}
+.obj-tbl tr.obj-context .acc-cam {
+  color: var(--mu);
+}
+.obj-tbl {
+  table-layout: fixed;
+  width: 100%;
+}
+.obj-tbl .acc-ck {
+  width: 36px;
+}
+.obj-tbl .obj-name {
+  width: 29%;
+}
+.obj-tbl tr:not(.eff-node) > td {
+  vertical-align: top;
+}
+.obj-tbl .acc-ex {
+  min-width: 0;
+}
+.obj-tbl .acc-exf {
+  flex-basis: 92px;
+  overflow-wrap: anywhere;
+}
+.obj-tbl .acc-exwo {
+  flex: 1 1 100px;
+  max-width: 220px;
+  white-space: normal;
+}
+.obj-tbl .acc-exrow select {
+  flex: 0 0 226px;
+}
+.obj-tbl :is(.acc-exov, .acc-excut) {
+  margin-inline-start: 100px;
+}
+.obj-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-block-start: 4px;
+  font-size: 12px;
+}
+.obj-note {
+  padding-inline-start: 26px;
+}
+.obj-off {
+  margin-inline-start: 8px;
+  color: var(--one-warning-icon);
+  font-size: 11px;
+}
+.obj-lost {
+  display: block;
+  color: var(--one-warning-icon);
+  font-size: 11px;
+}
+.obj-along {
+  margin-block: 4px;
+  padding: 6px 10px;
+  max-width: 520px;
+  font-size: 12px;
+}
+.obj-like {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.obj-levels {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.obj-levels label > span {
+  display: block;
+  color: var(--mu);
+  font-size: 11px;
+}
+.obj-levels select {
+  min-width: 170px;
+}
+.obj-mics {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.obj-export {
+  margin-block-start: 12px;
+}
+.nt.obj-lost-note {
+  margin-block-end: 16px;
+}
