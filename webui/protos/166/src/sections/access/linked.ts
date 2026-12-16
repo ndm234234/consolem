@@ -32,8 +32,9 @@ const real = (role: AccessRole, list: readonly LevelEdit[]) => list.filter((e) =
 /** Те же места с нынешними уровнями: вернуть как было. */
 export const undoOf = (role: AccessRole, list: readonly LevelEdit[]): LevelEdit[] =>
   list.map((e) => ({ ...e, level: ownLevel(role, e) }));
-/** Правки стоят в роли: после новой правки или сброса «Вернуть как было» ничего не значит. */
-export const stands = (role: AccessRole, list: readonly LevelEdit[]) => list.length > 0 && !real(role, list).length;
+/** Что из сделанного вместе с камерой ещё стоит: своё изменение человека и сброс заметку о нём снимают. */
+export const standing = (role: AccessRole, list: readonly LevelEdit[]) =>
+  list.filter((e) => ownLevel(role, e) === e.level);
 
 /** Что меняется вместе с уровнем камеры: её телеметрия и её микрофоны. */
 export function withCamera(

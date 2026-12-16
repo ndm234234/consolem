@@ -20,7 +20,7 @@
   width: 36px;
 }
 .obj-tbl .obj-name {
-  width: 33%;
+  width: 29%;
 }
 .obj-tbl tr:not(.eff-node) > td {
   vertical-align: top;
@@ -33,12 +33,12 @@
   overflow-wrap: anywhere;
 }
 .obj-tbl .acc-exwo {
-  flex: 1 1 110px;
+  flex: 1 1 100px;
   max-width: 220px;
   white-space: normal;
 }
 .obj-tbl .acc-exrow select {
-  flex: 0 1 190px;
+  flex: 0 0 226px;
 }
 .obj-tbl :is(.acc-exov, .acc-excut) {
   margin-inline-start: 86px;
@@ -65,6 +65,7 @@
 }
 .obj-along {
   margin-block: 4px;
+  padding: 6px 10px;
   max-width: 520px;
   font-size: 12px;
 }
@@ -98,4 +99,7 @@
 }
 .obj-export {
   margin-block-start: 12px;
+}
+.nt.obj-lost-note {
+  margin-block-end: 16px;
 }

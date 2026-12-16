@@ -3,7 +3,7 @@ import type { ReferenceAccess } from "../../core/api/gen/contract.schemas";
 import * as edit from "./edits";
 import { impactOf } from "./impact";
 import { rulesOf, type Target } from "./levels";
-import { bulkEdits, levelWith, pickBulk, stands, undoOf, withCamera } from "./linked";
+import { bulkEdits, levelWith, pickBulk, standing, undoOf, withCamera } from "./linked";
 import type { AccessRole, AccessState } from "./model";
 import { countsOf, filtered, toggled, type Facts } from "./objectFilter";
 import { flat, range, treeOf } from "./objectTree";
@@ -66,9 +66,9 @@ describe("микрофон и телеметрия вслед за камеро�
     const made = withCamera(rules, now, cam, "MON", all);
     expect(made).toEqual([{ object: "cam1", cls: "tel", level: "NORMAL" }]);
     expect(undoOf(now, made)).toEqual([{ object: "cam1", cls: "tel", level: "LOW" }]);
-    expect(stands(now, made)).toBe(false);
+    expect(standing(now, made)).toEqual([]);
     const { roles } = edit.setObjectLevels("r", made)({ roles: [now], users: [], groups: [], catalogs: [] });
-    expect(stands(roles[0] ?? now, made)).toBe(true);
+    expect(standing(roles[0] ?? now, made)).toEqual(made);
   });
   it("не камера никого за собой не ведёт", () => {
     expect(withCamera(rules, role(), mic, "FULL", all)).toEqual([]);

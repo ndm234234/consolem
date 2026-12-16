@@ -13,6 +13,7 @@ import { roleOf } from "./model";
 import { useTargetsByKey } from "./targets";
 import { useGo } from "./useGo";
 import { useLabel } from "./useWords";
+import "./objects.css";
 
 /** Что записано, но ещё не дошло: до кластеров и до отдельных объектов. */
 export function SpreadNote() {
@@ -96,7 +97,7 @@ function FailedObjects() {
     flashAt(`obj|${roleId}|${objectId}`);
   };
   return (
-    <div className="nt bk-warn" role="status">
+    <div className="nt bk-warn obj-lost-note" role="status">
       <b>{t("access.obj.lostTitle", { n: failed.length })}</b>
       <div>{t("access.obj.lostHint")}</div>
       {failed.slice(0, all ? failed.length : SHOWN).map((x) => {

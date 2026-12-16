@@ -47,6 +47,7 @@
   "access.obj.plan.default": "{cls} — {level}",
   "access.obj.plan.defaults": "Права по умолчанию роли «{name}»: {list}",
   "access.obj.plan.noDefaults": "Права по умолчанию роли «{name}»: нет доступа к объектам",
+  "access.obj.plan.same": "{places}, {cls}: {from} → {to}",
   "access.obj.noImpact": "Изменения не затрагивают вход пользователей и их доступ к объектам",
   "access.obj.impactLevels": "<b>{n}</b> изменится уровень доступа",
   "access.obj.willGrow": "{n, plural, one {уровень вырастет у # объекта} few {уровень вырастет у # объектов} other {уровень вырастет у # объектов}}",

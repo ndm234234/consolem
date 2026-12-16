@@ -31,6 +31,28 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     const shown = list.slice(0, 3).join("; ");
     return list.length > 3 ? t("access.andMoreCells", { list: shown, n: list.length - 3 }) : shown;
   };
+  // Один уровень дают многим объектам сразу: одинаковые изменения — вместе, и каждое названо
+  const exceptions = (was: AccessRole["objectAccess"], now: AccessRole["objectAccess"]) => {
+    const none = t("access.noException");
+    const same = new Map<string, { cls: string; from: string; to: string; places: string[] }>();
+    for (const c of cellsOf(was, now, true)) {
+      const [before, after] = [c.from, c.to].map((code) => (code ? w.level(c.cls, code) : none));
+      const key = JSON.stringify([c.cls, before, after]);
+      const group = same.get(key) ?? { cls: c.cls, from: before ?? none, to: after ?? none, places: [] };
+      group.places.push(w.place(c.key));
+      same.set(key, group);
+    }
+    return [...same.values()]
+      .map(({ cls, from: before, to: after, places }) =>
+        t("access.obj.plan.same", {
+          places: someOf(places.map(quoted), w),
+          cls: w.cls(cls).toLowerCase(),
+          from: before,
+          to: after,
+        }),
+      )
+      .join("; ");
+  };
   const line = (r: AccessRole, text: string): PlanLine => ({ text, roleIds: [r.id] });
   return [
     ...added.flatMap((r) => {
@@ -82,7 +104,7 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       if (rights.length) lines.push(line(b, t("access.plan.roleRights", { name, rights: rights.join("; ") })));
       const folders = cells(a.folderAccess, b.folderAccess, t("access.notSet"));
       if (folders) lines.push(line(b, t("access.plan.roleFolders", { name, cells: folders })));
-      const objects = cells(a.objectAccess, b.objectAccess, t("access.noException"));
+      const objects = exceptions(a.objectAccess, b.objectAccess);
       if (objects) lines.push(line(b, t("access.plan.roleObjects", { name, cells: objects })));
       return lines;
     }),

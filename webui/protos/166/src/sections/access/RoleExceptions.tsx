@@ -11,7 +11,7 @@ import { useAccess } from "./AccessProvider";
 import { dropException, setObjectLevels, together, type LevelEdit } from "./edits";
 import { useFlashKey } from "./flash";
 import { roleLevel, type Target } from "./levels";
-import { stands, undoOf, withCamera } from "./linked";
+import { standing, undoOf, withCamera } from "./linked";
 import type { AccessRole } from "./model";
 import { ObjectBulk } from "./ObjectBulk";
 import { filtered, isEmpty, type Facts, type ObjectFilter } from "./objectFilter";
@@ -117,7 +117,7 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
   const [like, setLike] = useState<string | null>(null);
   const [along, setAlong] = useState<{ camera: string; made: LevelEdit[]; undo: LevelEdit[] } | null>(null);
   const lastPick = useRef<string | null>(null);
-  const shownAlong = along && stands(role, along.made) ? along : null;
+  const stays = along ? standing(role, along.made) : [];
 
   // Пришли по ссылке на объект: показать его, что бы ни было отобрано
   const key = useFlashKey();
@@ -135,7 +135,7 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
 
   const facts = useFacts(role, targets);
   const sample = useMemo(() => (like === null ? undefined : targets.find((x) => x.id === like)), [targets, like]);
-  const alongCamera = shownAlong?.camera;
+  const alongCamera = stays.length > 0 ? along?.camera : undefined;
   const exceptions = useMemo(
     () => targets.filter((x) => role.objectAccess[x.id] !== undefined || x.id === alongCamera),
     [targets, role, alongCamera],
@@ -289,9 +289,7 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
                       locked={locked}
                       picked={picked.has(x.id)}
                       along={
-                        shownAlong?.camera === x.id
-                          ? shownAlong.made.map((e) => ({ ...e, name: names.get(e.object) ?? e.object }))
-                          : []
+                        alongCamera === x.id ? stays.map((e) => ({ ...e, name: names.get(e.object) ?? e.object })) : []
                       }
                       onPick={(on, shift) => {
                         put(shift ? range(visible(), lastPick.current, x.id) : [x.id], on);
@@ -306,7 +304,11 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
                         setLike(x.id);
                       }}
                       onUndo={() => {
-                        if (shownAlong) change(setObjectLevels(role.id, shownAlong.undo));
+                        if (!along) return;
+                        const back = along.undo.filter((e) =>
+                          stays.some((x) => x.object === e.object && x.cls === e.cls),
+                        );
+                        change(setObjectLevels(role.id, back));
                       }}
                     />
                   );

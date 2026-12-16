@@ -58,6 +58,11 @@ test("камера: телеметрия и микрофон меняются в
   const along = page.getByRole("status").filter({ hasText: "Вместе с камерой изменены" });
   await expect(along).toContainText("Телеметрия → Обычный приоритет");
   await expect(level(page, "Главный вход", "телеметрия")).toHaveValue("NORMAL");
+  // Телеметрию сменили отдельно: заметка о микрофонах остаётся
+  await level(page, "Главный вход", "телеметрия").selectOption({ label: "Нет" });
+  await expect(along).toContainText("«Микрофон» → Прослушивание");
+  await expect(along).not.toContainText("Телеметрия");
+  await level(page, "Главный вход", "телеметрия").selectOption({ label: "Обычный приоритет" });
   await along.getByRole("button", { name: "Вернуть как было" }).click();
   await expect(along).toHaveCount(0);
   await expect(level(page, "Главный вход", "телеметрия")).toHaveValue("");
@@ -115,6 +120,25 @@ test("права на макрос: правила стоят по запуск�
   await find(page, "");
   await expect(row(page, rule)).toBeVisible();
   await apply(page);
+  // План называет каждое изменение: и четыре одинаковых, и снятое исключение
+  await page.getByRole("button", { name: /^Все объекты/ }).click();
+  await find(page, "Правило автоматизации");
+  await page.getByRole("checkbox", { name: "Выбрать все объекты: Вручную" }).check();
+  await bar(page).getByLabel("Правила автоматизации").selectOption({ label: "Без исключения" });
+  await bar(page)
+    .getByRole("button", { name: /^Задать уровень/ })
+    .click();
+  await page.getByRole("checkbox", { name: "Выбрать все объекты: По событию" }).check();
+  await bar(page).getByLabel("Правила автоматизации").selectOption({ label: "Выполнение" });
+  await bar(page)
+    .getByRole("button", { name: /^Задать уровень/ })
+    .click();
+  await page.getByRole("button", { name: "Применить…" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "«Открыть шлагбаум», правила автоматизации: Выполнение → без исключения",
+  );
+  await expect(page.getByRole("dialog")).toContainText(/и ещё \d+, правила автоматизации: без исключения → Выполнение/);
+  await page.getByRole("dialog").getByRole("button", { name: "Закрыть" }).last().click();
   expect((await rights(stand.url))["macro:70000005-0000-4000-8000-000000000000"]).toEqual({ macro: "FULL" });
 });
 

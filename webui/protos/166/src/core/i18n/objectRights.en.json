@@ -47,6 +47,7 @@
   "access.obj.plan.default": "{cls} — {level}",
   "access.obj.plan.defaults": "Default rights of the role “{name}”: {list}",
   "access.obj.plan.noDefaults": "Default rights of the role “{name}”: no access to objects",
+  "access.obj.plan.same": "{places}, {cls}: {from} → {to}",
   "access.obj.noImpact": "The changes do not affect user sign-in or user access to objects",
   "access.obj.impactLevels": "<b>{n}</b> will get a different access level",
   "access.obj.willGrow": "{n, plural, one {the level will increase for # object} other {the level will increase for # objects}}",

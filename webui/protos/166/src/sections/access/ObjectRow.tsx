@@ -84,7 +84,7 @@ export function ObjectRow({ role, row, locked, picked, along, onPick, onLevel, o
           />
         ))}
         {along.length > 0 && (
-          <div className="obj-along" role="status">
+          <div className="nt obj-along" role="status">
             {t("access.obj.along", {
               list: along
                 .map((e) =>
