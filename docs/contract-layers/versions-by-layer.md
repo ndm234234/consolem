@@ -101,6 +101,7 @@
 | 0.91.0 | Пароль каталога LDAP только на запись: `CatalogWrite.password`, возможность `accessCatalogPassword` (пробел F308). | механизм | `CatalogWrite`, `AccessChange.value`, `Feature` |
 | 0.92.0 | Каталог LDAP: `searchMode`, `groupFilter`, `dnAttr`, `rolesForNewUsers` (возможность `accessCatalogSearch`), проверка подключения `testCatalog`, функция лицензии `ldap` (пробелы F307, F309, F310, F311, F338). | механизм | `Catalog`, `CatalogWrite`, `CatalogTestRequest`, `CatalogTestResult`, `Feature`, `License.kind`, `POST /access/catalogs/test` |
 | 0.93.0 | Смена пароля при следующем входе, проверка текущего пароля, признак встроенного пользователя: `mustChangePassword`, `oldPassword`, `builtin`, возможность `accessPasswordChange` (пробелы F301, F302, F322). | механизм | `AccessUser`, `AccessUserWrite`, `Feature` |
+| 0.94.0 | Права на объект, которые не дошли до его сервера: `failedObjects` в снимке прав и в итоге применения, повтор `retryObjects` (пробел F341). | механизм | `Access`, `AccessApplyRequest`, `AccessApplyResult`, `AccessFailedObject` |
 
 Версии 0.86.0 и 0.87.0 сняты по просьбе владельца контракта (2026-12-16). Из 0.86.0 остался `runWork` обычного правила и `Reference.ruleControls[].starts` (механизм) — `api/README.md`, «Снято: 0.86.0 и 0.87.0».
 

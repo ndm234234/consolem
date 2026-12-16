@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.93.0
+ * OpenAPI spec version: 0.94.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1538,6 +1538,18 @@ export interface AccessHistoryEntry {
   groupId?: string;
 }
 
+/**
+ * Права роли на объект, которые не дошли до его сервера (с 0.94.0). Снятое исключение тоже может не дойти: строки в GET /access/roles/{roleId}/objects у него уже нет
+ */
+export interface AccessFailedObject {
+  roleId: string;
+  /** Объект, как в RoleObject.objectId */
+  objectId: string;
+  code: ProblemCode;
+  /** Когда система пробовала в последний раз */
+  at?: string;
+}
+
 export type RoleRowSpreadItemState = typeof RoleRowSpreadItemState[keyof typeof RoleRowSpreadItemState];
 
 
@@ -1611,6 +1623,8 @@ export interface Access {
   version: string;
   roles: RoleRow[];
   catalogs: Catalog[];
+  /** Необязательно (с 0.94.0): права на отдельные объекты, которые записаны в системе, но ещё не дошли до сервера объекта. Это состояние, как связь: version от него не меняется. Связь появилась — система доставляет права сама и убирает строку; повтор сразу — retryObjects в POST /access/apply. Нет поля — всё дошло или система этого не сообщает */
+  failedObjects?: AccessFailedObject[];
 }
 
 export type SettingsValuesSec2fa = typeof SettingsValuesSec2fa[keyof typeof SettingsValuesSec2fa];
@@ -3206,6 +3220,11 @@ export interface AccessCellWrite {
   to: string | null;
 }
 
+export type AccessApplyRequestRetryObjectsItem = {
+  roleId: string;
+  objectId: string;
+};
+
 export type AccessChangeKind = typeof AccessChangeKind[keyof typeof AccessChangeKind];
 
 
@@ -3321,6 +3340,8 @@ export interface AccessApplyRequest {
   changes: AccessChange[];
   /** Повторить расход прав ролей на эти кластеры. changes может быть пустым */
   retryClusters?: string[];
+  /** Необязательно (с 0.94.0): повторить запись прав на эти объекты — пары из Access.failedObjects. changes может быть пустым. Пара, которой в failedObjects уже нет, ничего не меняет и отказа не даёт. Повторяет администратор или человек с USERS_RIGHTS_SETUP, остальным — 403 PERMISSION_DENIED */
+  retryObjects?: AccessApplyRequestRetryObjectsItem[];
 }
 
 export type AccessApplyResultNotAppliedItem = {
@@ -3344,6 +3365,8 @@ export interface AccessApplyResult {
      * @minimum 0
      */
   clusters?: number;
+  /** Необязательно (с 0.94.0): права на отдельные объекты из этого запроса (changes с kind: roleObject и retryObjects), которые не дошли до сервера объекта. Запись в системе остаётся: отказ одного объекта не откатывает прочие. Нет поля или пусто — дошли все или система этого не сообщает */
+  failedObjects?: AccessFailedObject[];
 }
 
 export interface CatalogSyncRequest {

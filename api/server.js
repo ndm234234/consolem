@@ -2739,7 +2739,48 @@
       ["users", "groups", "history", "cellHistory"].forEach((k) => delete a[k]);
       a.roles = a.roles.map(({ objectAccess, ...r }) => Object.assign(r, { objectAccessCount: Object.keys(objectAccess || {}).length }, (a.spread || {})[r.id] ? { spread: a.spread[r.id] } : {}));
       delete a.spread;
+      const failed = failedObjects();
+      if (failed.length) a.failedObjects = clone(failed);
+      else delete a.failedObjects;
       return a;
+    }
+    // С 0.94.0. Сервер объекта прав: сам сервер, сервер видеостены (vw:<uid>) или сервер объекта либо тех, под кем он стоит.
+    // У плагина и правила (plug:, macro:) сервера нет
+    function serverOfRight(objectId) {
+      const seen = new Set();
+      for (let u = store.get(objectId.replace(/^vw:/, "")); u && !seen.has(u.uid); u = u.parentId == null ? null : store.get(u.parentId)) {
+        if (kinds.profileOf(u.kind, "vms.server/1")) return u;
+        const s = store.get(serverOfUnit(u));
+        if (s) return s;
+        seen.add(u.uid);
+      }
+      return null;
+    }
+    // Почему права на объект не дошли до его сервера; null — дошли. Отказ без потери связи задаёт стенд: stand.refuseObjects {objectId: код}
+    function rightRefusal(objectId) {
+      const s = serverOfRight(objectId);
+      if (s && s.status && s.status.link === "offline") return "SERVER_OFFLINE";
+      return (db.stand.refuseObjects || {})[objectId] || null;
+    }
+    // Что ещё не дошло. Связь появилась — сервер получил права сам; роли или объекта не стало — доставлять нечего
+    function failedObjects() {
+      const was = db.access.failedObjects || [];
+      const there = (id) => /^plug:/.test(id) || (id.startsWith("macro:") && db.rules.some((r) => `macro:${r.id}` === id)) || !!store.get(id.replace(/^vw:/, ""));
+      const left = was.filter((x) => db.access.roles.some((r) => r.id === x.roleId) && there(x.objectId) && rightRefusal(x.objectId));
+      if (left.length !== was.length) db.access.failedObjects = left;
+      return left;
+    }
+    // Запись одна и остаётся; здесь — объекты, чей сервер её не принял. Пары {roleId, objectId} — из changes и retryObjects
+    function deliverObjects(pairs) {
+      const key = (x) => JSON.stringify([x.roleId, x.objectId]);
+      const asked = new Map(pairs.map((x) => [key(x), x]));
+      const at = iso(now());
+      const out = [...asked.values()].flatMap(({ roleId, objectId }) => {
+        const code = rightRefusal(objectId);
+        return code && db.access.roles.some((r) => r.id === roleId) ? [{ roleId, objectId, code, at }] : [];
+      });
+      db.access.failedObjects = failedObjects().filter((x) => !asked.has(key(x))).concat(out);
+      return out;
     }
     // Кластер — начало имени сервера. Записи кластера в контракте нет
     const clusterOf = (s) => (s.name.includes("/") ? s.name.slice(0, s.name.indexOf("/")) : null);
@@ -6108,6 +6149,17 @@
           const refused = applierProblem(a, next, passwords, catalogPasswords) || passwordProblem(a, next, passwords);
           if (refused) return refused;
           const admin = holdsAdmin(a, me);
+          // Повторяет тот, кто применяет права: администратор или управляющий людьми (0.94.0)
+          if ((body.retryObjects || []).length && !admin && !managesUsers(a, me)) return problem(403, "PERMISSION_DENIED", "Нет права повторять запись прав", { field: "retryObjects" });
+          // Доставлять нужно то, что изменилось, и то, что уже ждёт: пустая правка права не пишет
+          const waiting = failedObjects();
+          const waits = (roleId, objectId) => waiting.some((f) => f.roleId === roleId && f.objectId === objectId);
+          const rightsOf = (list, roleId, objectId) => JSON.stringify(((list.find((r) => r.id === roleId) || {}).objectAccess || {})[objectId] || null);
+          const written = body.changes
+            .filter((c) => c.kind === "roleObject")
+            .map((c) => ({ roleId: c.id, objectId: c.value.objectId }))
+            .concat(body.retryObjects || [])
+            .filter(({ roleId, objectId }) => waits(roleId, objectId) || rightsOf(a.roles, roleId, objectId) !== rightsOf(next.roles, roleId, objectId));
           next.catalogs.forEach((c) => catalogPasswords.has(c.id) && (c.hasPassword = true));
           next.users.forEach((u) => {
             if (!passwords.has(u.id)) return;
@@ -6123,9 +6175,10 @@
             cellHistory: body.cellHistory.map((h) => stamp("history", h)).concat(a.cellHistory || []),
           });
           const spread = roleSpread(touched, again);
+          const failed = deliverObjects(written);
           bump(a);
           send("entity.changed", { kind: "access", version: a.version });
-          return { status: 200, body: Object.assign({ applied: true, access: accessSnapshot(), clusters: clusterNames().length }, spread.length ? { notApplied: spread } : {}), headers: { ETag: etag(a) } };
+          return { status: 200, body: Object.assign({ applied: true, access: accessSnapshot(), clusters: clusterNames().length }, spread.length ? { notApplied: spread } : {}, failed.length ? { failedObjects: failed } : {}), headers: { ETag: etag(a) } };
         },
       ],
       [
@@ -7268,8 +7321,11 @@
             // Только сервер: у устройства связь меняет device.signal (причина, встроенное хранилище)
             if (!kinds.profileOf(u.kind, "vms.server/1")) return problem(422, "NOT_SUPPORTED", `Вид ${u.kind} не реализует vms.server/1: связь устройства — device.signal`, { field: "/kind", params: { kind: u.kind, profile: "vms.server/1" } });
             if (typeof body.online !== "boolean") return problem(422, "VALIDATION_FAILED", "Нужно online", { field: "online" });
+            const waited = (db.access.failedObjects || []).length;
             (u.status || (u.status = {})).link = body.online ? "online" : "offline";
             send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
+            // Права на объекты этого сервера, которые ждали связи, дошли (0.94.0)
+            if (failedObjects().length !== waited) send("entity.changed", { kind: "access", version: db.access.version, payload: { status: true } });
             return { status: 200, body: { applied: true } };
           }
           // С 0.85.0: исполнитель сообщил исход работы по шагу (core.work/1): дочерней или корневой, которую запустило правило
