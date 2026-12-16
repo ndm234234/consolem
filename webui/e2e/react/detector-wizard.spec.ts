@@ -225,3 +225,38 @@ test("мастер: одноимённые папки разных домено�
   await expect(page.getByText("Правило создано: «Пересечение линии — записывать»")).toBeVisible();
   await expect(all).toHaveText(new RegExp(String(47 + n)));
 });
+
+test("мастер: окно одного размера на всех шагах, кнопка стоит на месте", async ({ page, openApp }) => {
+  await openApp(`#node=${CAMERA}&tab=det`);
+  await page.getByRole("button", { name: "Детектор", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Далее" })).toBeVisible();
+  /** Окно и правый нижний угол главной кнопки. Без ожидания: размер не меняется и на мгновение. */
+  const place = async () => {
+    const box = await dialog.boundingBox();
+    const button = await dialog.getByRole("button", { name: /^(Далее|Создать \d)/ }).boundingBox();
+    return [box?.x, box?.y, box?.width, box?.height, (button?.x ?? 0) + (button?.width ?? 0), button?.y].map((n) =>
+      Math.round(n ?? -1),
+    );
+  };
+  const first = await place();
+  await kindRadio(page, "Движение").check();
+  expect(await place()).toEqual(first);
+  // Выбор потока и повтора появился над подвалом, а не под ним; поиск его не сдвигает
+  const stream = dialog.getByRole("combobox", { name: "Поток камеры" });
+  await expect(stream).toBeInViewport({ ratio: 1 });
+  const below = (await stream.boundingBox())?.y ?? Infinity;
+  expect(below).toBeLessThan(first[5] ?? 0);
+  await dialog.getByPlaceholder("Найти вид детектора").fill("движ");
+  expect((await stream.boundingBox())?.y).toBe(below);
+  await next(page);
+  await expect(page.getByRole("application")).toBeVisible();
+  expect(await place()).toEqual(first);
+  await next(page);
+  await page.getByRole("button", { name: /^Настроить подробно/ }).click();
+  await expect(dialog.getByRole("button", { name: /^Настроить подробно/ })).toHaveCount(0);
+  expect(await place()).toEqual(first);
+  await next(page);
+  await expect(dialog.getByRole("button", { name: /^Создать \d/ })).toBeVisible();
+  expect(await place()).toEqual(first);
+});
