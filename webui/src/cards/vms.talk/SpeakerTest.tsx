@@ -9,6 +9,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toasts";
 import { asFiles, fileName } from "./files";
+import { uuid } from "../../core/uuid";
 
 const REFUSED = ["noAudio", "noMode", "disabled"] as const;
 
@@ -28,7 +29,7 @@ export function SpeakerTest({ unit }: { unit: Unit }) {
   const run = async () => {
     setBusy(true);
     try {
-      const answer = await runUnitAction(unit.uid, "check", { idempotencyKey: crypto.randomUUID() });
+      const answer = await runUnitAction(unit.uid, "check", { idempotencyKey: uuid() });
       const played = "result" in answer ? answer.result["file"] : undefined;
       const first = asFiles(unit.properties["audioFiles"])[0];
       const file = typeof played === "string" ? { path: played } : first;

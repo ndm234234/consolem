@@ -10,6 +10,7 @@ import { useProblemText } from "../../../core/i18n/useProblemText";
 import { textOf } from "../textOf";
 import { useCertStep } from "./useWebText";
 import { CERT, certificateOf, REMOVE, SET } from "./web";
+import { uuid } from "../../../core/uuid";
 
 export const PARTS = ["certificate", "privateKey"] as const;
 export type Part = (typeof PARTS)[number];
@@ -90,7 +91,7 @@ export function useCertificate(unit: Unit, undone: number) {
     const params = paramsOf(next);
     const { at } = working.getState();
     try {
-      const body = { idempotencyKey: crypto.randomUUID(), params: { ...params, check: true } };
+      const body = { idempotencyKey: uuid(), params: { ...params, check: true } };
       const answer = await runUnitAction(unit.uid, SET, body);
       const info = ("result" in answer ? answer.result : {}) as unknown as WebCertificate;
       // Пока сервер проверял, выбрали другие файлы: этот итог уже не о них

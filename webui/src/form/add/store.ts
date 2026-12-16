@@ -5,6 +5,7 @@ import { useKept } from "../../core/kept";
 import type { CsvRow } from "./csv";
 import type { Device } from "./device";
 import { addressOf } from "./issues";
+import { uuid } from "../../core/uuid";
 
 export type TabId = "net" | "hand" | "file" | "system";
 export interface PlanRow {
@@ -151,7 +152,7 @@ export function addRows(rows: readonly Omit<PlanRow, "id">[]): number {
     const key = keyOf(row);
     if (key && seen.has(key)) return [];
     seen.add(key);
-    return [{ ...row, id: crypto.randomUUID() }];
+    return [{ ...row, id: uuid() }];
   });
   wizard.setState({ rows: [...was, ...fresh], added: [] });
   return fresh.length;

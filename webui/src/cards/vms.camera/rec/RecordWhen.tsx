@@ -26,6 +26,7 @@ import { toast } from "../../../ui/toasts";
 import { rowsOf, type RecordMode } from "./recording";
 import type { Recording } from "./useRecording";
 import type { RecordingRule } from "./useRecordingRules";
+import { uuid } from "../../../core/uuid";
 
 interface Props {
   recording: Recording;
@@ -256,7 +257,7 @@ async function createDetector(system: System, unit: Unit, name: string) {
   const made = newMotionDetector(system, unit, name);
   if (!made) return undefined;
   const { failed } = await createUnits({
-    idempotencyKey: crypto.randomUUID(),
+    idempotencyKey: uuid(),
     items: [{ ...made, ...(unit.domainId && { domainId: unit.domainId }) }],
   });
   return failed[0];

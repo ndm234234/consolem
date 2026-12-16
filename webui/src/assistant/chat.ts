@@ -6,6 +6,7 @@ import type {
   AssistPlanItem,
   AssistRuleEdit,
 } from "../core/api/gen/contract.schemas";
+import { uuid } from "../core/uuid";
 
 export interface Found {
   id: string;
@@ -76,7 +77,7 @@ export interface Chat {
 }
 
 export const newChat = (): Chat => ({
-  id: crypto.randomUUID(),
+  id: uuid(),
   title: "",
   at: Date.now(),
   entries: [],
@@ -156,7 +157,7 @@ export function entryOf(m: AssistEvent): Entry | null {
       return {
         type: "found",
         found: {
-          id: crypto.randomUUID(),
+          id: uuid(),
           text,
           conditions,
           ...(ids && { ids }),
@@ -171,7 +172,7 @@ export function entryOf(m: AssistEvent): Entry | null {
       return {
         type: "plan",
         plan: {
-          id: crypto.randomUUID(),
+          id: uuid(),
           summary: m.summary ?? "",
           ...(m.items?.length && { items: m.items }),
           ...(m.rules?.length && { rules: m.rules }),

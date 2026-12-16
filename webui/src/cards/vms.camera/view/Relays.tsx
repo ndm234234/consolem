@@ -4,6 +4,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { toast } from "../../../ui/toasts";
+import { uuid } from "../../../core/uuid";
 
 const COMMANDS = {
   close: { state: true },
@@ -19,7 +20,7 @@ export function Relays({ relays }: { relays: Unit[] }) {
   if (!relays.length) return <p className="sub">{t("view.relays.empty")}</p>;
   const run = async ({ uid, name }: Unit, command: Command) => {
     try {
-      await runUnitAction(uid, "output", { params: COMMANDS[command], idempotencyKey: crypto.randomUUID() });
+      await runUnitAction(uid, "output", { params: COMMANDS[command], idempotencyKey: uuid() });
       toast(t(`view.relay.${command}.done`, { name }));
     } catch (e) {
       toast(problemText(e));

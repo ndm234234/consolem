@@ -10,6 +10,7 @@ import { useGo } from "./useGo";
 import { Summary, useProblem, Wizard, WizardField } from "./Wizard";
 import { dropWizard, useForm } from "./wizardStore";
 import { useAccessReference } from "./useWords";
+import { uuid } from "../../core/uuid";
 
 const EMPTY = { step: 0, name: "", host: "", port: "636", ssl: true, bindDn: "", baseDn: "" };
 
@@ -43,7 +44,7 @@ export function CatalogWizard() {
   );
   const done = () => {
     const catalog: Catalog = {
-      id: crypto.randomUUID(),
+      id: uuid(),
       name: text.name.trim(),
       host: text.host.trim(),
       port: portOf(text.port),

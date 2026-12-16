@@ -6,6 +6,7 @@ import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Help } from "../../form/detectors/rows";
 import { Button } from "../../ui/Button";
+import { uuid } from "../../core/uuid";
 
 interface Props {
   server: string | null;
@@ -23,7 +24,7 @@ export function NeuralPath({ server, serverName, dir, file, locked, onChange }: 
   const problemText = useProblemText();
   const check = useMutation({
     mutationFn: (path: string) =>
-      runUnitAction(server ?? "", "neural.checkModel", { idempotencyKey: crypto.randomUUID(), params: { path } }),
+      runUnitAction(server ?? "", "neural.checkModel", { idempotencyKey: uuid(), params: { path } }),
   });
   const now = check.variables === file;
   const why = (): string | null => {

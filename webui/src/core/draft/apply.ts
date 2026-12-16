@@ -32,6 +32,7 @@ import {
   type DraftStep,
   type Undo,
 } from "./drafts";
+import { uuid } from "../uuid";
 
 export interface UnitPlan {
   unit: Unit;
@@ -158,7 +159,7 @@ export function createApply(
       if (step.send) undo = await step.send();
       else if (step.op === "putUnitRecordingTarget")
         await putUnitRecordingTarget(uid, params as unknown as RecordingTargetRequest);
-      else await runUnitAction(uid, action, { idempotencyKey: crypto.randomUUID(), params });
+      else await runUnitAction(uid, action, { idempotencyKey: uuid(), params });
       dropSteps([step]);
       void client.invalidateQueries({ queryKey: unitKey(uid) });
       return undo;

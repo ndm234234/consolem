@@ -21,6 +21,7 @@ import { NeuralPath } from "./NeuralPath";
 import { NeuralProblem } from "./NeuralProblem";
 import { useDevices } from "./kinds/Processor";
 import { useFieldError as useOwnError } from "./kinds/useKind";
+import { uuid } from "../../core/uuid";
 
 /** Файл нейросети на сервере. */
 export interface Model {
@@ -42,7 +43,7 @@ export function useModels(server: string | null, on: boolean) {
     retry: false,
     queryFn: async () => {
       const answer = await runUnitAction(server ?? "", "neural.listModels", {
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: uuid(),
         params: {},
       });
       return "result" in answer ? ((answer.result as { items?: Model[] }).items ?? []) : [];

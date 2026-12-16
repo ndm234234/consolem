@@ -52,6 +52,7 @@ core  ←  ui  ←  tree, form, subsystem  ←  cards, sections, assistant  ← 
 10. Нет `any`, `dangerouslySetInnerHTML`, поиска по DOM вне `ui/`, изменяемых переменных модуля. ✔
 11. Текст — только по ключу словаря: `const t = useT(); t("rail.hardware")`. Фразу из кусков не склеивай. ✔
 12. «Начало/конец» вместо «лево/право»: `margin-inline-start`. ✔
+13. Идентификатор — `uuid()` из `core/uuid.ts`, не `crypto.randomUUID()`: по HTTP его в браузере нет. ✔
 
 Правило с ✔ не обходи через `eslint-disable`. Новое такое правило — с нарочным нарушением в `guards/` и строкой в `tests/guards.test.ts`. Новая библиотека — только по решению joynickray; версия точная, в lock-файле.
 

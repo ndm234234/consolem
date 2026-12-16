@@ -11,6 +11,7 @@ import { toast } from "../../../ui/toasts";
 import { useDomainSchema } from "../useSettings";
 import { dropDraft, NO_DRAFT, setDraft, useDrafts } from "./draft";
 import { BLOCKS, changes, FILES, initialTemplate, patchOf, templateOf, withEdits, type Template } from "./model";
+import { uuid } from "../../../core/uuid";
 
 /** Шаблон домена с правками. */
 export function useTemplate(domain: Unit) {
@@ -36,7 +37,7 @@ export function useTemplate(domain: Unit) {
       // Как в старой консоли: шаг операции — правку видно в истории операций и её можно отменить
       const op = await createOperation(
         {
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: uuid(),
           items: [{ uid: domain.uid, patch: { properties } }],
           expectedVersions: { [domain.uid]: domain.version },
           wait: true,

@@ -38,6 +38,10 @@ const banned = [
     selector: ":matches(Program, Program > ExportNamedDeclaration) > VariableDeclaration[kind!='const']",
     message: "Общая изменяемая переменная модуля запрещена: состояние — в хранилище.",
   },
+  {
+    selector: "MemberExpression[property.name='randomUUID']",
+    message: "По HTTP в браузере нет crypto.randomUUID: бери uuid() из core/uuid.ts.",
+  },
 ];
 
 export default tseslint.config(

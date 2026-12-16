@@ -9,6 +9,7 @@ import { unitQuery } from "../../core/units/queries";
 import type { FieldSchema } from "../schema";
 import { useValueText } from "../useValueText";
 import type { FieldChecks, FileCheck, ServerFacts, Why } from "./passField";
+import { uuid } from "../../core/uuid";
 
 /** Что известно о сервере: система и устройства для нейросети. */
 export function factsOf(server: Unit | undefined): ServerFacts | null {
@@ -40,7 +41,7 @@ export function useFieldChecks() {
         const was = files.get(key);
         if (was) return was;
         const asked = runUnitAction(server.uid, "neural.checkModel", {
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: uuid(),
           params: { path },
         }).then(
           (answer): FileCheck => {

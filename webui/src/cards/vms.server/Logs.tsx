@@ -18,6 +18,7 @@ import { Confirm } from "../../ui/Confirm";
 import { Tiles, type Tile } from "../../ui/Tiles";
 import { toast } from "../../ui/toasts";
 import { textOf } from "./textOf";
+import { uuid } from "../../core/uuid";
 
 const SET = "setLogLevel";
 const CLEAR = "clearLogs";
@@ -145,7 +146,7 @@ function Files({ unit, offline, canClear }: { unit: Unit; offline: boolean; canC
   const clear = async () => {
     setBusy(true);
     try {
-      const answer = await runUnitAction(uid, CLEAR, { idempotencyKey: crypto.randomUUID(), params: {} });
+      const answer = await runUnitAction(uid, CLEAR, { idempotencyKey: uuid(), params: {} });
       const { removed, freedBytes } = "result" in answer ? answer.result : {};
       toast(t("server.log.cleared", { n: Number(removed ?? 0), size: size(Number(freedBytes ?? 0)) }));
     } catch (e) {

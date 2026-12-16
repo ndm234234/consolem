@@ -5,6 +5,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toasts";
+import { uuid } from "../../core/uuid";
 
 const PULSE_MS = 1000;
 
@@ -20,7 +21,7 @@ export function RelayTest({ unit }: { unit: Unit }) {
     try {
       await runUnitAction(unit.uid, "output", {
         params: { state: norm !== "closed", pulseMs: PULSE_MS },
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: uuid(),
       });
       toast(t("periph.tested", { name: unit.name }));
     } catch (e) {

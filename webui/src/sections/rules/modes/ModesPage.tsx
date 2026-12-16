@@ -13,6 +13,7 @@ import { ModeRow } from "./ModeRow";
 import { overlapOf } from "./overlap";
 import { TurnOnDialog } from "./TurnOnDialog";
 import { useModes } from "./useModes";
+import { uuid } from "../../../core/uuid";
 
 const PALETTE = ["teal", "purple", "magenta", "amber", "green"].map((c) => `var(--one-palette-${c})`);
 
@@ -32,7 +33,7 @@ export function ModesPage() {
   const add = async () => {
     const label = t("rules.mode.new");
     const color = PALETTE.find((c) => !modes.some((m) => m.color === c)) ?? PALETTE[0] ?? null;
-    const id = crypto.randomUUID();
+    const id = uuid();
     const added = { id, name: label, scheduleId: null, color, off: { all: false, ruleIds: [] } };
     if (await save((was) => [...was, added], t("rules.mode.added", { name: label }))) setFresh(id);
   };

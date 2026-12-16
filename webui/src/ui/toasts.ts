@@ -1,4 +1,5 @@
 import { createStore } from "zustand/vanilla";
+import { uuid } from "../core/uuid";
 
 export interface Toast {
   id: string;
@@ -15,7 +16,7 @@ export function hideToast(id: string) {
 }
 /** Уведомление внизу экрана; с кнопкой ведёт отсчёт само. Тот же текст — не новая строка, а «×2». */
 export function toast(text: string, action?: Toast["action"]) {
-  const id = crypto.randomUUID();
+  const id = uuid();
   toasts.setState(({ list }) => {
     const same = list.find((t) => t.text === text);
     const count = (same?.count ?? 0) + 1;
@@ -26,7 +27,7 @@ export function toast(text: string, action?: Toast["action"]) {
 }
 /** Уведомление, которое держится, пока его не снимут (hideToast): состояние, а не событие. */
 export function note(text: string) {
-  const id = crypto.randomUUID();
+  const id = uuid();
   toasts.setState(({ list }) => ({ list: [...list.filter((t) => t.text !== text), { id, text, count: 1 }] }));
   return id;
 }

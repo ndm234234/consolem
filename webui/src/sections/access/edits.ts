@@ -1,6 +1,7 @@
 import type { UserGroupSource } from "../../core/api/gen/contract.schemas";
 import { groupsOf, omit, type AccessRole, type AccessState, type Catalog, type User, type UserGroup } from "./model";
 import { withoutGone } from "./merge";
+import { uuid } from "../../core/uuid";
 
 /** Правка черновика: прежнее состояние → новое. */
 export type Change = (state: AccessState) => AccessState;
@@ -140,7 +141,7 @@ export const newGroup = ({
   memberIds = [],
   source = null,
 }: NewGroup): UserGroup => ({
-  id: crypto.randomUUID(),
+  id: uuid(),
   name,
   comment,
   roleIds,
@@ -149,7 +150,7 @@ export const newGroup = ({
   source,
 });
 export const newUser = (login: string, rest: Partial<User> = {}): User => ({
-  id: crypto.randomUUID(),
+  id: uuid(),
   login,
   name: "",
   email: "",
@@ -198,7 +199,7 @@ export const emptyRights = (): AccessRole["global"] => ({
   restr: {},
 });
 export const newRole = (name: string, rest: Partial<AccessRole> = {}): AccessRole => ({
-  id: crypto.randomUUID(),
+  id: uuid(),
   name,
   comment: "",
   loginSchedule: 0,

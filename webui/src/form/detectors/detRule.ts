@@ -15,6 +15,7 @@ import { usesOf } from "../rules/uses";
 import { reaches, type Places } from "../storage/rules";
 import type { DetectorEvent } from "./events";
 import { writeOf } from "./wizard/rules";
+import { uuid } from "../../core/uuid";
 
 // ── Правило детектора (прототип 153, пункт D9) ──
 // Правило детектора — обычное правило по событию: событие одно, в нём match.detector — этот детектор.
@@ -254,7 +255,7 @@ export function changedParts(s: DetRuleModel, x: DetRuleModel) {
 // ── Правило детектора: запросы ──
 /** Удалить правило: у /rules/{ruleId} нет DELETE, как и в старой — POST /objects/delete. */
 export async function dropRule(id: string, version: string) {
-  const res = await deleteObjects({ idempotencyKey: crypto.randomUUID(), items: [{ id, version }] });
+  const res = await deleteObjects({ idempotencyKey: uuid(), items: [{ id, version }] });
   const [failed] = res.failed;
   if (failed) throw new ApiError(409, { code: failed.code, message: "" });
 }

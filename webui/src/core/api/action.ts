@@ -1,4 +1,5 @@
 import { ApiError } from "./problem";
+import { uuid } from "../uuid";
 
 /**
  * Действие человека с idempotencyKey: повтор после обрыва уходит с прежним ключом, и сервер не выполнит его дважды.
@@ -6,7 +7,7 @@ import { ApiError } from "./problem";
  */
 export function createAction<B extends object, R>(
   run: (body: Omit<B, "idempotencyKey"> & { idempotencyKey: string }) => Promise<R>,
-  newKey: () => string = () => crypto.randomUUID(),
+  newKey: () => string = uuid,
 ) {
   let pending: { text: string; key: string } | null = null;
   return async (body: Omit<B, "idempotencyKey">): Promise<R> => {

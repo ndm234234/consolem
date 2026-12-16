@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { uuid } from "../uuid";
 
 /** Удаление после подтверждения: до конца отсчёта его отменяют. */
 interface Pending {
@@ -23,7 +24,7 @@ export const useIsPending = (uid: string) => useStore(deletions, (s) => s.list.s
 export function scheduleDelete(ids: readonly string[], label: string, commit: () => void) {
   const totalMs = ids.length > FEW ? 15_000 : 10_000;
   const pending: Pending = {
-    key: crypto.randomUUID(),
+    key: uuid(),
     ids,
     label,
     leftMs: totalMs,

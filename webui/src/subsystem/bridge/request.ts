@@ -1,6 +1,7 @@
 import type { BridgeOp } from "../../core/api/gen/bridgeOps";
 import { isRecord, type Json } from "../messages";
 import { invalid } from "./refusal";
+import { uuid } from "../../core/uuid";
 
 interface BridgeRequest {
   method: string;
@@ -44,7 +45,7 @@ export function toRequest(name: string, op: BridgeOp, params: Json, body: unknow
 function bodyOf(name: string, op: BridgeOp, body: unknown): unknown {
   if (KEYED.has(name)) {
     if (body !== undefined && !isRecord(body)) throw invalid("/body");
-    return { idempotencyKey: crypto.randomUUID(), ...body };
+    return { idempotencyKey: uuid(), ...body };
   }
   if (op.body && body !== undefined) return body;
   return op.method === "GET" || op.method === "DELETE" ? undefined : {};

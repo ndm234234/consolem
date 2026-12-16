@@ -14,6 +14,7 @@ import { asFields, refOf, solve } from "../../../form/schema";
 import { serverOf } from "../MainFields";
 import { copyChange, fieldsOf, type GroupId } from "./plan";
 import { useRows, ZONES, type Place, type Row } from "./useRows";
+import { uuid } from "../../../core/uuid";
 
 export type Mode = "all" | "visual" | "config";
 /** Сколько детекторов план читает сразу, как в старой (DAC_STEP) */
@@ -83,7 +84,7 @@ export function useActionPlan() {
   const readDefaults = async (uid: string, mode: Mode) => {
     const [unit, answer] = await Promise.all([
       fresh(uid),
-      runUnitAction(uid, "defaults", { idempotencyKey: crypto.randomUUID(), params: { mode } }),
+      runUnitAction(uid, "defaults", { idempotencyKey: uuid(), params: { mode } }),
     ]);
     const result = "result" in answer && isRecord(answer.result) ? answer.result["properties"] : null;
     const fields = isRecord(result) ? Object.keys(result) : [];

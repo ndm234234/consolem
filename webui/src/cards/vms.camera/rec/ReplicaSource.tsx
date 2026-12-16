@@ -11,6 +11,7 @@ import { Labelled } from "../../../ui/Labelled";
 import { toast } from "../../../ui/toasts";
 import { EDGE, rowsOf, sourcesOf, type changeRow, type Row } from "./recording";
 import type { Recording } from "./useRecording";
+import { uuid } from "../../../core/uuid";
 
 interface Props {
   recording: Recording;
@@ -115,7 +116,7 @@ function PullDialog({ recording: { unit, archiveName }, from, to, onClose }: Pul
     setBusy(true);
     try {
       const answer = await runUnitAction(to, "replicateFrom", {
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: uuid(),
         params: {
           sourceId: from,
           cameraIds: [unit.uid],

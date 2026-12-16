@@ -12,6 +12,7 @@ import { useDisks } from "./useVolumes";
 import { NasFields, NasPath, useNasOwner, VolumeFields } from "./VolumeFields";
 import { defaultVolume, nasProblem, str, volumeProblem, type VolumePlace, type VolumeProps } from "./volume";
 import type { VolumeDraft } from "./volumeDraft";
+import { uuid } from "../../core/uuid";
 
 /** Том, который получится, и что мешает его взять. */
 export function useNewVolume(place: VolumePlace, siblings: readonly VolumeProps[], draft: VolumeDraft) {
@@ -157,7 +158,7 @@ function FoundList({ place, list, draft, onChange }: Omit<Props, "value"> & { li
   const sizeText = useSizeText();
   const server = useNames(place.serverId === null ? [] : [place.serverId]).get(place.serverId ?? "");
   const day = (at: string) => intl.formatDate(at, { dateStyle: "short" });
-  const [name] = useState(() => crypto.randomUUID());
+  const [name] = useState(uuid);
   const isForeign = (f: FoundVolume) =>
     f.recordsVisible === undefined ? !!server && f.serverName !== server : !f.recordsVisible;
   // Первым выбран том этого сервера: его записи консоль точно покажет

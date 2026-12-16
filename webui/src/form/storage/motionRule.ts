@@ -11,6 +11,7 @@ import { toast } from "../../ui/toasts";
 import { canMotionRule, motionRuleOf } from "./motionRuleBody";
 import { recordsMotion } from "./rules";
 import { rulePlace } from "./rulePlace";
+import { uuid } from "../../core/uuid";
 
 // ── Правило записи по движению, которое заводит консоль ──
 // Сервер с возможностью autoRules заводит правило сам (флаг autoRules у операции). Без неё правило создаёт консоль, как
@@ -103,7 +104,7 @@ export const dropMadeRules =
     if (!rules.length) return;
     try {
       const { done, failed } = await deleteObjects({
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: uuid(),
         items: rules.map(({ id, version }) => ({ id, version })),
       });
       if (done.length) toast(t("rec.rule.dropped"));
