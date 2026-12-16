@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
+import { useDomainChoice } from "../../core/domain/domain";
 import { useT } from "../../core/i18n/I18n";
 import { useAccess } from "./AccessProvider";
 import { byDefault } from "./levels";
 import { equal, groupOf, roleOf, userOf, type AccessRole } from "./model";
 import { letsIn } from "./people";
-import { cardText } from "./plan";
-import { CAMERAS } from "./roleBase";
+import { cardText, limitsText } from "./plan";
+import { CAMERAS, wizardFolders } from "./roleBase";
 import { receivers, type Who } from "./roleWho";
-import { useBaseRights } from "./useBaseRights";
+import { useBaseRights, useHidden } from "./useBaseRights";
 import { useRich } from "./useRich";
 import { useLabel, useWords } from "./useWords";
 
@@ -17,7 +18,7 @@ export function useBaseText(role: AccessRole, base: string): string {
   const label = useLabel();
   const { state } = useAccess();
   const start = useBaseRights()(base);
-  const rights = (r: AccessRole) => [r.global, r.kindAccess, r.folderAccess];
+  const rights = (r: AccessRole) => [r.global, r.kindAccess, r.folderAccess, r.objectAccess];
   const edited = !equal(rights(start), rights(role));
   const [, what, id = ""] = /^(role|tpl):(.*)$/.exec(base) ?? [];
   if (!what) return t(edited ? "access.base.byHand" : "access.base.blank");
@@ -26,6 +27,18 @@ export function useBaseText(role: AccessRole, base: string): string {
       ? t("access.base.role", { name: roleOf(state, id)?.name ?? id })
       : t("access.base.template", { name: label("template", id) });
   return edited ? `${text}, ${t("access.base.edited")}` : text;
+}
+
+/** «Ещё 4 папки и 4 исключения из роли «Оператор»»: что копия несёт сверх шага «Права». null — нечего назвать. */
+export function useMoreText(role: AccessRole, base: string): string | null {
+  const t = useT();
+  const { state } = useAccess();
+  const { folders, objects } = useHidden(role);
+  if (!folders && !objects) return null;
+  const from = base.startsWith("role:") ? roleOf(state, base.slice(5)) : undefined;
+  return from
+    ? t("access.role.copy.more", { folders, objects, name: from.name })
+    : t("access.role.copy.moreOwn", { folders, objects });
 }
 
 const SHOWN = 15;
@@ -80,20 +93,29 @@ function useWho(who: Who, name: string): ReactNode[] {
 export function RoleWizardReview({ role, base, who }: { role: AccessRole; base: string; who: Who }) {
   const t = useT();
   const words = useWords();
+  const domain = useDomainChoice();
   const { state, world } = useAccess();
   const name = role.name.trim();
   const from = useBaseText(role, base);
   const people = useWho(who, name);
+  const more = useMoreText(role, base);
+  const limits = limitsText(role, words);
   const level = (code: string | null) => words.level(CAMERAS, code).toLowerCase();
-  const folders = Object.entries(role.folderAccess).map(
-    ([id, levels]) => `«${words.placeOf(id)}» — ${level(levels[CAMERAS] ?? null)}`,
+  // Те же папки, что на шаге «Права»; остальные считает строка «Ещё…»
+  const shown = new Set(wizardFolders(world.folders, domain).map((f) => f.id));
+  const folders = Object.entries(role.folderAccess).flatMap(([id, levels]) =>
+    shown.has(id) && levels[CAMERAS] ? [`«${words.placeOf(id)}» — ${level(levels[CAMERAS])}`] : [],
   );
   const steps: ReactNode[] = [
     t("access.review.role", { card: cardText({ ...role, name, comment: role.comment.trim() }, state, words) }),
     ...people,
     t("access.review.base", { text: from.charAt(0).toLowerCase() + from.slice(1) }),
     t("access.review.rights", { list: words.rights(role), level: level(byDefault(world.rules, role, CAMERAS)) }),
-    t("access.review.folders", { list: folders.join(", ") || t("access.review.noFolders") }),
+    ...(folders.length || !more
+      ? [t("access.review.folders", { list: folders.join(", ") || t("access.review.noFolders") })]
+      : []),
+    ...(more ? [more] : []),
+    ...(limits ? [t("access.role.copy.limits", { list: limits })] : []),
   ];
   return (
     <>

@@ -1,38 +1,124 @@
+import { useId, useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { scheduleDelete } from "../../core/deletion/deletion";
 import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { deleteGroup, deleteRole, deleteUsers, type Change } from "./edits";
+import { deleteGroup, deleteUsers, type Change } from "./edits";
 import { lossOf } from "./loss";
-import { roleOf, type AccessRole, type User, type UserGroup } from "./model";
-import { holders } from "./people";
+import { roleOf, userOf, type AccessRole, type User, type UserGroup } from "./model";
+import { deletable, deleteRoles, leftBare, losers, unguarded } from "./roleDelete";
 import { useRich } from "./useRich";
 import { someOf } from "./words";
 import { useWords } from "./useWords";
+import "./role.css";
 
-/** Удаление в черновик: вопрос с вводом числа, потом отсчёт с «Отменить». */
-export function DeleteRole({ role, onClose }: { role: AccessRole; onClose: () => void }) {
+/** Почему роль удалить нельзя. null — можно. */
+export function useKeepReason() {
   const t = useT();
-  const { state, change } = useAccess();
+  const { isMine, state, myId } = useAccess();
+  // Роль, которую взяли себе в черновике, — тоже своя
+  return (role: AccessRole) =>
+    role.global.unr
+      ? t("access.role.delete.builtin")
+      : isMine(role.id) || !deletable(state, [role.id], myId).length
+        ? t("access.role.delete.mine")
+        : null;
+}
+
+const NAMED = 5;
+/**
+ * Удалить роли одной правкой: кто что потеряет и что сделать с теми, у кого других ролей нет. Решение принимает
+ * человек, по умолчанию пользователи остаются. Потом — отсчёт с «Отменить», после него изменение уходит в черновик.
+ */
+export function DeleteRoles({ roles, onClose }: { roles: readonly AccessRole[]; onClose: () => void }) {
+  const t = useT();
+  const words = useWords();
+  const { state, myId, change } = useAccess();
+  const reasonOf = useKeepReason();
+  const group = useId();
+  const [withUsers, setWithUsers] = useState(false);
+  const quoted = (list: readonly AccessRole[], max?: number) =>
+    someOf(
+      list.map((r) => t("access.role.schedule.named", { name: r.name })),
+      words,
+      max,
+    );
+  const ids = roles.map((r) => r.id);
+  const bare = leftBare(state, ids, myId);
+  const open = unguarded(state, ids);
+  const users = withUsers ? bare.map((u) => u.id) : [];
+  const synced = withUsers ? bare.filter((u) => u.catalogId).length : 0;
+  const one = roles.length === 1 && roles[0];
+  const commit = () => {
+    let after = state;
+    const done = change((s) => {
+      after = deleteRoles(ids, users, myId)(s);
+      return after;
+    });
+    if (!done) return;
+    const left = roles.filter((r) => roleOf(after, r.id));
+    if (left.length) toast(t("access.role.delete.skipped", { n: left.length, list: quoted(left, NAMED) }));
+    const kept = users.filter((id) => userOf(after, id)).length;
+    if (kept) toast(t("access.role.delete.kept", { n: kept }));
+  };
+  const choice = (on: boolean, text: string) => (
+    <label className="acc-chk">
+      <input type="radio" name={group} checked={withUsers === on} onChange={() => setWithUsers(on)} /> {text}
+    </label>
+  );
   return (
     <Confirm
-      title={t("access.deleteRoleAsk")}
+      title={t("access.role.delete.ask", { n: roles.length })}
       action={t("delete.action")}
       danger
-      count={1}
+      off={roles.map(reasonOf).find((x) => x !== null) ?? undefined}
+      count={roles.length + users.length}
+      countText={t(users.length ? "access.role.delete.countUsers" : "access.role.delete.count")}
+      warn={open.length ? t("access.role.delete.boss", { n: open.length, list: quoted(open, NAMED) }) : undefined}
       onClose={onClose}
       onConfirm={() =>
-        scheduleDelete([role.id], t("access.roleTitle", { name: role.name }), () => {
-          change(deleteRole(role.id));
-        })
+        scheduleDelete(
+          [...ids, ...users],
+          one && !users.length
+            ? t("access.roleTitle", { name: one.name })
+            : t("access.role.delete.label", { roles: ids.length, users: users.length }),
+          commit,
+        )
       }
     >
-      {t("access.deleteRoleNote", { name: role.name, n: holders(state, role.id).length })}
+      <div className="role-del">
+        <p>{quoted(roles, NAMED)}</p>
+        <p>{t("access.role.delete.lose", { users: losers(state, ids).length, roles: roles.length })}</p>
+        {bare.length > 0 && (
+          <>
+            <p>
+              {t("access.role.delete.bare", {
+                n: bare.length,
+                list: someOf(
+                  bare.map((u) => u.login),
+                  words,
+                  NAMED,
+                ),
+              })}
+            </p>
+            <div className="role-del-what" role="radiogroup" aria-label={t("access.role.delete.what")}>
+              {choice(false, t("access.role.delete.keep"))}
+              {choice(true, t("access.role.delete.users"))}
+            </div>
+            {synced > 0 && <p className="sub">{t("access.role.delete.ldap", { n: synced })}</p>}
+          </>
+        )}
+        <p className="sub">{t("access.role.delete.draft")}</p>
+      </div>
     </Confirm>
   );
 }
+export const DeleteRole = ({ role, onClose }: { role: AccessRole; onClose: () => void }) => (
+  <DeleteRoles roles={[role]} onClose={onClose} />
+);
 
+/** Удаление в черновик: вопрос с вводом числа, потом отсчёт с «Отменить». */
 export function DeleteUser({ user, onClose }: { user: User; onClose: () => void }) {
   const t = useT();
   const { change } = useAccess();

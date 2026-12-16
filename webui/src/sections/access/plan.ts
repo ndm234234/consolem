@@ -1,6 +1,8 @@
 import type { AccessHistoryWrite } from "../../core/api/gen/contract.schemas";
 import { cellsOf, pairs } from "./changes";
 import { groupPlan } from "./planGroups";
+import { depthText } from "./depth";
+import { allRoleIds, roleEnd } from "./people";
 import { rightsChange } from "./planRights";
 import { someOf, until, type PlanLine, type Words } from "./words";
 import { equal, roleOf, userOf, type AccessRole, type AccessState, type User } from "./model";
@@ -35,8 +37,10 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       const name = r.name;
       const folders = Object.keys(r.folderAccess).length;
       const objects = Object.keys(r.objectAccess).length;
+      const limits = limitsText(r, w);
       return [
         line(r, t("access.plan.newRole", { card: cardText(r, to, w), rights: w.rights(r) })),
+        ...(limits ? [line(r, t("access.role.plan.newLimits", { name, list: limits }))] : []),
         ...(folders ? [line(r, t("access.plan.newRoleFolders", { name, n: folders }))] : []),
         ...(objects ? [line(r, t("access.plan.newRoleObjects", { name, n: objects }))] : []),
       ];
@@ -44,8 +48,25 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     ...changed.flatMap(({ from: a, to: b }) => {
       const name = b.name;
       const lines: PlanLine[] = [];
-      const card = (r: AccessRole) => [r.name, r.comment, r.loginSchedule, r.supervision];
-      if (!equal(card(a), card(b))) lines.push(line(b, t("access.plan.roleCard", { card: cardText(b, to, w) })));
+      // Запись, а не список: equal сравнивает списки без порядка
+      const card = ({ name, comment, loginSchedule, scheduleId, supervision }: AccessRole) => ({
+        name,
+        comment,
+        loginSchedule,
+        scheduleId,
+        supervision,
+      });
+      if (!equal(card(a), card(b))) {
+        const changes = cardChange(a, b, from, to, w).join("; ");
+        lines.push(
+          line(
+            b,
+            changes
+              ? t("access.role.plan.card", { name: a.name, changes })
+              : t("access.plan.roleCard", { card: cardText(b, to, w) }),
+          ),
+        );
+      }
       const rights = rightsChange(a, b, w);
       if (rights.length) lines.push(line(b, t("access.plan.roleRights", { name, rights: rights.join("; ") })));
       const folders = cells(a.folderAccess, b.folderAccess, t("access.notSet"));
@@ -57,15 +78,36 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     ...removed.map((r) => line(r, t("access.plan.deleteRole", { name: r.name }))),
   ];
 }
+/** Что изменилось в имени, комментарии, расписании входа и подтверждении: «было → стало». */
+function cardChange(a: AccessRole, b: AccessRole, from: AccessState, to: AccessState, w: Words): string[] {
+  const { t } = w;
+  const comment = (r: AccessRole) => (r.comment ? quoted(r.comment) : t("access.role.plan.noComment"));
+  const boss = (r: AccessRole, s: AccessState) =>
+    supervision(r, r.supervision.roleId ? roleOf(s, r.supervision.roleId)?.name : undefined, w);
+  const diff = (what: "comment" | "schedule" | "supervision", was: string, now: string) =>
+    was === now ? [] : [t(`access.role.plan.${what}`, { from: was, to: now })];
+  return [
+    ...(a.name === b.name ? [] : [t("access.role.plan.name", { from: a.name, to: b.name })]),
+    ...diff("comment", comment(a), comment(b)),
+    ...(w.schedule ? diff("schedule", w.schedule(a, true), w.schedule(b, true)) : []),
+    ...(w.supervised ? diff("supervision", boss(a, from), boss(b, to)) : []),
+  ];
+}
 /** «Имя» — комментарий; вход: расписание; кто подтверждает. */
 export function cardText(r: AccessRole, state: AccessState, w: Words): string {
   const boss = r.supervision.roleId ? roleOf(state, r.supervision.roleId)?.name : undefined;
   return [
     r.comment ? `${quoted(r.name)} — ${r.comment}` : quoted(r.name),
-    ...(w.schedule ? [w.t("access.loginWhen", { when: w.schedule(r.loginSchedule).toLowerCase() })] : []),
+    ...(w.schedule ? [w.t("access.loginWhen", { when: w.schedule(r, true) })] : []),
     ...(w.supervised ? [supervision(r, boss, w)] : []),
   ].join("; ");
 }
+/** Глубина архива и запреты роли; пусто — ограничений нет. */
+export const limitsText = ({ global: { depth, restr } }: AccessRole, w: Words): string =>
+  [
+    ...(depth ? [w.t("access.role.copy.depth", { depth: depthText(depth, w.t) })] : []),
+    ...Object.entries(restr).flatMap(([code, on]) => (on ? [w.label("restriction", code)] : [])),
+  ].join(", ");
 export const isSupervised = ({ supervision: s }: AccessRole) => s.login || s.export;
 export function supervision({ supervision: s }: AccessRole, boss: string | undefined, { t }: Words): string {
   if (!boss || !(s.login || s.export)) return t("access.noSupervision");
@@ -81,6 +123,13 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     u.roleIds
       .map((id) => (u.roleUntil[id] ? `${quoted(roleName(id))} ${until(u.roleUntil[id], w)}` : quoted(roleName(id))))
       .join(", ") || t("common.no");
+  const viaGroups = (u: User) =>
+    allRoleIds(to, u)
+      .map((id) => {
+        const end = roleEnd(to, u, id);
+        return end ? `${quoted(roleName(id))} ${until(end, w)}` : quoted(roleName(id));
+      })
+      .join(", ");
   const limits = (u: User) => t("access.plan.limits", { web: u.webSessions, mobile: u.mobileSessions });
 
   // Одна и та же правка → кого касается
@@ -115,7 +164,10 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       lines.push(
         line(
           b,
-          t("access.plan.userRoles", { login, roles: roles(b) }),
+          // «Роли: нет» у человека с ролью через группу читается как потеря всех прав
+          !b.roleIds.length && viaGroups(b)
+            ? t("access.role.plan.viaGroups", { login, list: viaGroups(b) })
+            : t("access.plan.userRoles", { login, roles: roles(b) }),
           // Как в старой: роли строки — названные в ней, по порядку; снятая — следом, чтобы её история не молчала
           [...new Set([...b.roleIds, ...left.map((e) => e.roleId)])],
         ),

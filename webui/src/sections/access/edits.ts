@@ -101,11 +101,6 @@ export const addGroup =
 export const addCatalog =
   (catalog: Catalog): Change =>
   (s) => ({ ...s, catalogs: [...s.catalogs, catalog] });
-/** Удалить роль: её снимают у людей и групп, у ролей — подтверждение ею. Встроенная остаётся. */
-export const deleteRole =
-  (id: string): Change =>
-  (s) =>
-    withoutGone({ ...s, roles: s.roles.filter((r) => r.id !== id || r.global.unr) });
 export const deleteUsers =
   (ids: readonly string[]): Change =>
   (s) =>

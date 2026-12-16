@@ -3,7 +3,7 @@ import { pageOption } from "../../../core/nav/rulesPage";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Card } from "../parts";
-import { useLists } from "../queries";
+import { useLists, useScheduleRoles } from "../queries";
 import { usePage, useView } from "../view";
 import { usesOf } from "./uses";
 
@@ -12,16 +12,17 @@ export function UsesCard({ id, links = false }: { id: string; links?: boolean })
   const t = useT();
   const { can } = useSystem();
   const { rules, modes } = useLists();
+  const { roles, unread } = useScheduleRoles();
   const { open } = usePage();
   // Правка правила, которую ещё не применили, тоже считается
   const kept = useView((s) => s.kept);
   const now = rules.map((r) =>
     kept?.option === pageOption({ type: "rule", id: r.id }) ? { ...r, ...kept.content } : r,
   );
-  const uses = usesOf(id, now, modes);
+  const uses = usesOf(id, now, modes, roles);
   return (
     <Card title={t("rules.uses")}>
-      {(["mode", "rule"] as const).map((type) => {
+      {(["mode", "rule", "role"] as const).map((type) => {
         const list = uses.filter((u) => u.type === type);
         if (!list.length) return null;
         return (
@@ -30,7 +31,7 @@ export function UsesCard({ id, links = false }: { id: string; links?: boolean })
             {list.map((u, i) => (
               <Fragment key={u.id}>
                 {i > 0 && ", "}
-                {links ? (
+                {links && u.type !== "role" ? (
                   <button
                     type="button"
                     className="lk"
@@ -47,7 +48,14 @@ export function UsesCard({ id, links = false }: { id: string; links?: boolean })
         );
       })}
       <p className="sub">
-        {t(!uses.length ? "rules.uses.none" : can("getModes") ? "rules.uses.hint" : "rules.uses.hint.noModes")}
+        {[
+          !uses.length && !unread && t("rules.uses.none"),
+          uses.some((u) => u.type !== "role") && t(can("getModes") ? "rules.uses.hint" : "rules.uses.hint.noModes"),
+          uses.some((u) => u.type === "role") && t("access.role.sch.usesHint"),
+          unread && t("access.role.sch.unread"),
+        ]
+          .filter(Boolean)
+          .join(" ")}
       </p>
     </Card>
   );

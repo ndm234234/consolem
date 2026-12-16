@@ -87,7 +87,7 @@ export function UserRoles({ user }: { user: User }) {
             </td>
             <td className="sub">{words.rights(role)}</td>
             <td className="sub">
-              {words.schedule?.(role.loginSchedule)}
+              {words.schedule?.(role)}
               {isSupervised(role) && boss && (
                 <>
                   <br />

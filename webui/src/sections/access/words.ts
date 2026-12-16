@@ -13,8 +13,8 @@ export interface Words {
   placeOf: (key: string) => string;
   /** Права роли одной строкой */
   rights: (role: AccessRole) => string;
-  /** Нет — расписания входа система не ведёт */
-  schedule?: ((code: number) => string) | undefined;
+  /** Расписание входа роли; inline — посреди фразы. Нет — расписания входа система не ведёт */
+  schedule?: ((role: Pick<AccessRole, "loginSchedule" | "scheduleId">, inline?: boolean) => string) | undefined;
   /** Расписание синхронизации каталога */
   sync?: (schedule: Catalog["schedule"]) => string;
   /** Вход и экспорт может подтверждать другая роль */

@@ -65,6 +65,28 @@ export function PickAll({ page, selection, title = "access.pickPage" }: PickAllP
     </th>
   );
 }
+interface PickCellProps {
+  id: string;
+  label: string;
+  selection: Selection;
+  /** Почему строку не выбрать */
+  off?: string | undefined;
+}
+/** Галочка строки. Причину говорит ячейка: погашенный флажок указатель не видит. */
+export function PickCell({ id, label, selection, off }: PickCellProps) {
+  return (
+    <td className="acc-ck" title={off} onClick={(e) => e.stopPropagation()}>
+      <input
+        type="checkbox"
+        className="acc-rowchk"
+        aria-label={off === undefined ? label : `${label}. ${off}`}
+        disabled={off !== undefined}
+        checked={selection.ids.has(id)}
+        onChange={(e) => selection.put(id, e.target.checked)}
+      />
+    </td>
+  );
+}
 interface PickOneProps {
   user: User;
   selection: Selection;
@@ -73,26 +95,23 @@ interface PickOneProps {
 export function PickOne({ user, selection, disabled = false }: PickOneProps) {
   const t = useT();
   return (
-    <td className="acc-ck" onClick={(e) => e.stopPropagation()}>
-      <input
-        type="checkbox"
-        className="acc-rowchk"
-        aria-label={t("access.pickUser", { login: user.login })}
-        title={disabled ? t("access.notYourself") : undefined}
-        disabled={disabled}
-        checked={selection.ids.has(user.id)}
-        onChange={(e) => selection.put(user.id, e.target.checked)}
-      />
-    </td>
+    <PickCell
+      id={user.id}
+      label={t("access.pickUser", { login: user.login })}
+      selection={selection}
+      off={disabled ? t("access.notYourself") : undefined}
+    />
   );
 }
 interface BarProps {
-  found: readonly User[];
+  found: Items;
+  /** Подпись «выбрать всех», если не «всех найденных» */
+  all?: MessageKey;
   selection: Selection;
   children: ReactNode;
 }
 /** Сколько выбрано и что с выбранными сделать. */
-export function PickBar({ found, selection, children }: BarProps) {
+export function PickBar({ found, all: allText = "access.pickFound", selection, children }: BarProps) {
   const t = useT();
   const n = selection.ids.size;
   const all = selection.can(found);
@@ -114,7 +133,7 @@ export function PickBar({ found, selection, children }: BarProps) {
         </span>
         {all.some((u) => !selection.ids.has(u.id)) && (
           <Button small onClick={() => selection.putAll(found, true)}>
-            {t("access.pickFound", { n: all.length })}
+            {t(allText, { n: all.length })}
           </Button>
         )}
         {n > 0 && (

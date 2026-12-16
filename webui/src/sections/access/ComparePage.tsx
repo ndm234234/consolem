@@ -4,6 +4,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useAccess } from "./AccessProvider";
 import { byDefault } from "./levels";
+import { depthText } from "./depth";
 import { roleOf, type AccessRole, type Levels } from "./model";
 import { Card, Page } from "./Page";
 import { activeHolders } from "./people";
@@ -150,8 +151,6 @@ function useLines(a: AccessRole, b: AccessRole): Line[] {
       .join(" · ") || "—";
   const common = t("access.cmp.common");
   const level = (r: AccessRole, key: string) => (r.global as unknown as Record<string, string>)[key] ?? "";
-  const depth = ({ global: { depth: h } }: AccessRole) =>
-    !h ? t("access.noLimit") : h % 24 ? t("access.hours", { n: h }) : t("access.days", { n: h / 24 });
   const boss = (r: AccessRole) => supervision(r, roleOf(state, r.supervision.roleId ?? "")?.name ?? "", words);
   const used = (ids: (r: AccessRole) => object, id: string) => id in ids(a) || id in ids(b);
   return [
@@ -162,10 +161,8 @@ function useLines(a: AccessRole, b: AccessRole): Line[] {
     ...globals.map(({ key, levels }) =>
       line(common, label("global", key), (r) => label(`level.${levels}`, level(r, key))),
     ),
-    ...(feature("accessDepth") ? [line(common, t("access.cmp.depth"), depth)] : []),
-    ...(words.schedule
-      ? [line(common, t("access.loginSchedule"), (r) => words.schedule?.(r.loginSchedule) ?? "")]
-      : []),
+    ...(feature("accessDepth") ? [line(common, t("access.cmp.depth"), (r) => depthText(r.global.depth, t))] : []),
+    ...(words.schedule ? [line(common, t("access.loginSchedule"), (r) => words.schedule?.(r) ?? "")] : []),
     ...(feature("accessSupervision") ? [line(common, t("access.cmp.boss"), boss)] : []),
     ...features.map((f) => line(t("access.featureAccess"), label("feature", f), (r) => yes(r.global.feat.includes(f)))),
     ...(feature("accessRestrictions") ? restrictions : []).map((x) =>

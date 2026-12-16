@@ -7,7 +7,16 @@ import type { Who } from "./roleWho";
 
 /** Введённое в мастерах раздела. */
 export interface Forms {
-  role: { step: number; base: string; role: AccessRole; who: Who };
+  role: {
+    step: number;
+    base: string;
+    role: AccessRole;
+    /** Имя, которое предложила консоль: пока его не правили, с основой меняется и оно */
+    offered: string;
+    /** На первом шаге что-то ввели или выбрали */
+    touched: boolean;
+    who: Who;
+  };
   user: NewUserForm & { step: number; roleIds: string[]; until: string };
   catalog: {
     step: number;
@@ -66,7 +75,7 @@ export const WIZARDS: { [K in WizardId]: Spec<Forms[K]> } = {
       ["who", "access.toWhom"],
       ["end", "access.review"],
     ],
-    work: (f) => f.step > 0 || !!f.role.name.trim(),
+    work: (f) => f.step > 0 || f.touched,
     sum: (f) => (f.role.name.trim() ? `«${f.role.name.trim()}»` : ""),
   },
   user: {

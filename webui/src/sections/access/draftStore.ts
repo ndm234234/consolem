@@ -14,14 +14,17 @@ export function dropAccessDraft() {
 const put = (server: AccessState, draft: AccessState) =>
   accessDraft.setState({ edit: isChanged(server, draft) ? { base: server, draft } : null });
 
-/** Права на сервере сменились: черновик ложится на них. true — человек и кто-то другой изменили одно и то же. */
-export function settleDraft(server: AccessState): boolean {
+/**
+ * Права на сервере сменились: черновик ложится на них. true — человек и кто-то другой изменили одно и то же.
+ * onKept — скольких пользователей черновик больше не удаляет вместе с ролями.
+ */
+export function settleDraft(server: AccessState, onKept?: (n: number) => void): boolean {
   const { edit } = accessDraft.getState();
   if (!edit || edit.base === server) return false;
   let clash = false;
   put(
     server,
-    rebase(edit.base, edit.draft, server, () => (clash = true)),
+    rebase(edit.base, edit.draft, server, () => (clash = true), onKept),
   );
   return clash;
 }

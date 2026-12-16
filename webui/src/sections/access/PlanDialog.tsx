@@ -16,9 +16,12 @@ import { impactOf, type Impact } from "./impact";
 import { userOf, type AccessState } from "./model";
 import { emailProblem } from "./checks";
 import { historyOf } from "./plan";
+import { signInChanged } from "./signIn";
 import { useTargets } from "./targets";
 import { usePlan } from "./usePlan";
 import { useRich } from "./useRich";
+import { useWords } from "./useWords";
+import { someOf } from "./words";
 
 const SHOWN = 8;
 /** План изменений: что запишется и что станет с людьми. Черновик уходит одним запросом. */
@@ -93,7 +96,13 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
 function Consequences({ list }: { list: Impact[] }) {
   const t = useT();
   const rich = useRich();
-  if (!list.length) return <p className="sub">{t("access.noImpact")}</p>;
+  const words = useWords();
+  const { server, state } = useAccess();
+  const roles = signInChanged(server, state).map((r) => t("access.role.schedule.named", { name: r.name }));
+  const signIn = roles.length > 0 && (
+    <p className="sub">{t("access.role.signInChanged", { n: roles.length, list: someOf(roles, words) })}</p>
+  );
+  if (!list.length) return signIn || <p className="sub">{t("access.noImpact")}</p>;
   const sees = (x: Impact) => x.lose > 0 || x.gain > 0;
   const all = [
     ["access.impactIn", list.filter((x) => x.in).length],
@@ -101,7 +110,7 @@ function Consequences({ list }: { list: Impact[] }) {
     ["access.impactSees", list.filter(sees).length],
   ] as const;
   const counts = all.filter(([, n]) => n > 0);
-  const words = (x: Impact) =>
+  const effects = (x: Impact) =>
     x.deleted
       ? t("access.willDelete")
       : [
@@ -115,6 +124,7 @@ function Consequences({ list }: { list: Impact[] }) {
   return (
     <>
       <div className="acc-plan-h">{t("access.impact")}</div>
+      {signIn}
       {counts.length > 0 && (
         <p className="acc-impact-sum">
           {counts.map(([key, n], i) => (
@@ -128,7 +138,7 @@ function Consequences({ list }: { list: Impact[] }) {
       <ul className="acc-impact">
         {list.slice(0, SHOWN).map((x) => (
           <li key={x.user.id} className={x.deleted || x.out || x.lose > 0 ? "bad" : "good"}>
-            <b>{x.user.login}</b> {words(x)}
+            <b>{x.user.login}</b> {effects(x)}
           </li>
         ))}
         {list.length > SHOWN && <li className="sub">{t("access.more", { n: list.length - SHOWN })}</li>}

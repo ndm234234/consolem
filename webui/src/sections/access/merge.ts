@@ -1,5 +1,6 @@
 import { isRecord } from "../../core/draft/draft";
 import { equal, isCodes, type AccessState } from "./model";
+import { allRoleIds } from "./people";
 
 /** Одно и то же изменили и человек, и кто-то на сервере. */
 type OnClash = () => void;
@@ -47,9 +48,46 @@ function mergedList<T extends { id: string }>(
   return [...kept, ...mine.filter((x) => !was.has(x.id) && !fresh.has(x.id))];
 }
 
+/**
+ * Пользователя удаляли вместе со всеми его ролями, а на сервере у него появилась другая: он остаётся, и в своих
+ * группах тоже. Не изменилось — та же запись.
+ */
+function withRehired(base: AccessState, draft: AccessState, fresh: AccessState, onKept: (n: number) => void) {
+  const roles = new Set(draft.roles.map((r) => r.id));
+  const gone = new Set(base.roles.filter((r) => !roles.has(r.id)).map((r) => r.id));
+  if (!gone.size) return draft;
+  const left = new Set(draft.users.map((u) => u.id));
+  const now = new Map(fresh.users.map((u) => [u.id, u]));
+  const back = base.users.filter((u) => {
+    const next = !left.has(u.id) && now.get(u.id);
+    if (!next) return false;
+    const had = allRoleIds(base, u);
+    return had.length > 0 && had.every((id) => gone.has(id)) && allRoleIds(fresh, next).some((id) => !gone.has(id));
+  });
+  if (!back.length) return draft;
+  onKept(back.length);
+  const ids = new Set(back.map((u) => u.id));
+  const was = new Map(base.groups.map((g) => [g.id, g.memberIds.filter((id) => ids.has(id))]));
+  return {
+    ...draft,
+    users: [...draft.users, ...back],
+    groups: draft.groups.map((g) => {
+      const members = was.get(g.id) ?? [];
+      return members.length ? { ...g, memberIds: [...g.memberIds, ...members] } : g;
+    }),
+  };
+}
+
 /** Черновик поверх свежих прав: правки человека остаются, чужие приходят. */
-export function rebase(base: AccessState, draft: AccessState, fresh: AccessState, onClash = quiet): AccessState {
-  if (base === fresh) return draft;
+export function rebase(
+  base: AccessState,
+  edited: AccessState,
+  fresh: AccessState,
+  onClash = quiet,
+  onKept: (n: number) => void = quiet,
+): AccessState {
+  if (base === fresh) return edited;
+  const draft = withRehired(base, edited, fresh, onKept);
   return withoutGone({
     roles: mergedList(base.roles, draft.roles, fresh.roles, onClash),
     users: mergedList(base.users, draft.users, fresh.users, onClash),

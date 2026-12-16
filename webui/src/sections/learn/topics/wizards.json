@@ -150,13 +150,13 @@
         "do": "click"
       },
       {
-        "ru": "Шаги те же. Пока имя пусто, итог в подвале говорит, чего не хватает.",
-        "en": "The steps are the same. While the name is empty, the footer says what is missing.",
-        "at": "dialog > text заполните поле"
+        "ru": "Шаги те же. Консоль уже дала роли имя по умолчанию.",
+        "en": "The steps are the same. The console already gave the role a default name.",
+        "at": "dialog > textbox Имя роли"
       },
       {
-        "ru": "Вводим имя: итог в подвале сразу меняется, и «Далее» становится активной.",
-        "en": "We enter the name: the summary in the footer changes at once, and “Next” becomes active.",
+        "ru": "Вводим своё имя: итог в подвале сразу меняется.",
+        "en": "We enter our own name: the summary in the footer changes at once.",
         "at": "dialog > textbox Имя роли",
         "do": "type",
         "text": "Дежурные"
