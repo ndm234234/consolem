@@ -2827,12 +2827,14 @@ html[data-theme="light"] .busy-chip{background:var(--one-control-hover);color:va
 .cp-pick{user-select:none}
 .cp-hint{flex:none;margin:4px 0 0;font-size:11px;line-height:16px}
 .cp-hid{margin:0 0 8px}
-/* Окно мастера по умолчанию: высота — по содержимому. Верх окна стоит на месте, чтобы полоса шагов не прыгала */
+/* Мастер: ширина — от шага, высота — по содержимому (dcFit). Верх окна стоит на месте, чтобы полоса шагов не прыгала */
 .bbox.bbox-copy.dc-box{width:min(1040px,96vw);height:auto;max-height:92vh;transition:width .26s cubic-bezier(.2,.7,.2,1),height .26s cubic-bezier(.2,.7,.2,1)}
-/* Мастер «Добавить детекторы»: один размер на все шаги, «Далее» не уезжает из-под курсора (проход за человека, 2026-12-16).
-   Размер задаёт «Настройка»: кадру нужно всё место между списком камер и свойствами (пробел F126) */
-.bbox.bbox-copy.dc-box.dc-w-all{width:96vw;height:92vh}
-.dc-w-text .dc-body{width:100%;max-width:1040px;margin-inline:auto}
+.bbox.bbox-copy.dc-box.dc-w-what{width:min(820px,96vw)}
+/* Пробел F126: шаг «Настройка» — окно во всю ширину экрана, кадр берёт всё место между списком камер и свойствами */
+.bbox.bbox-copy.dc-box.dc-w-zones{width:96vw;height:92vh}
+/* «Правило» и «Проверка» одного размера: «Создать» встаёт туда же, где была «Далее», второй щелчок не уходит мимо (проход за человека, 2026-12-10) */
+.bbox.bbox-copy.dc-box.dc-w-rule,.bbox.bbox-copy.dc-box.dc-w-end{width:min(860px,96vw);height:min(640px,92vh)}
+.bbox.bbox-copy.dc-box.dc-w-rule-adv,.bbox.bbox-copy.dc-box.dc-w-end-adv{width:min(1040px,96vw);height:min(640px,92vh)}
 .dc-anim .cp-scroll,.dc-anim .cp-list,.dc-anim .dc-z-list,.dc-anim .dc-z-main,.dc-anim .dc-scope{overflow:hidden}
 .dc-fade{animation:dcFade .22s ease}
 @keyframes dcFade{from{opacity:0}to{opacity:1}}
@@ -4188,7 +4190,7 @@ body:has(.ttu) #tst:not(.in-fs){bottom:144px}
 /* Прототип 150: три кнопки направления с подписями не обрезаются в узкой панели окна — переносятся */
 .dw-seg{flex-wrap:wrap}
 /* Прототип 152: виды на шаге «Что создать» — группами по задаче, столбец групп слева */
-.dc-gwrap{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;min-height:0;flex:1 1 0}
+.dc-gwrap{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;min-height:0;flex:0 1 auto}
 .dc-g{margin:0 0 16px;break-inside:avoid}
 .dc-g[hidden],.dc-gn[hidden]{display:none}
 .dc-g .dc-sec{margin-top:0}

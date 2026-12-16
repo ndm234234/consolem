@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { SubKindNote } from "../SubKindNote";
@@ -21,6 +21,13 @@ const models = (list: readonly string[]) =>
 export function WhatStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan }) {
   const t = useT();
   const [query, setQuery] = useState("");
+  // Поиск и группа не сжимают окно: поле поиска и столбец групп не уезжают из-под курсора
+  const wrap = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState(0);
+  useLayoutEffect(() => {
+    const h = wrap.current?.offsetHeight ?? 0;
+    if (h > tall) setTall(h);
+  }, [tall, plan.ready, plan.choices.length]);
   const locked = draft.camera ? plan.cameras[0] : undefined;
   // На одной камере вид, который уже есть, значит «ещё один»: повтор включается сам.
   // Действие правила идёт за видом, пока правило — то, что предложила консоль
@@ -129,7 +136,7 @@ export function WhatStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
       )}
       <SubKindNote query={query} shown={byGroup.flatMap((g) => g.found.map((l) => l.choice.name))} />
       {!shown && <p className="sub rl-tpl-none">{t("common.nothing")}</p>}
-      <div className="dc-gwrap">
+      <div className="dc-gwrap" ref={wrap} style={tall ? { minBlockSize: tall } : undefined}>
         <nav className="dc-gnav" aria-label={t("det.wz.groups")}>
           {nav("", t("det.wz.allKinds"), shown)}
           {byGroup.map((g) => nav(g.id, title(g.id), g.found.length))}

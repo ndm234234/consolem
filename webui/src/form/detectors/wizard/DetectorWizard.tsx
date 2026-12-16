@@ -36,6 +36,14 @@ const LABEL: Record<StepId, MessageKey> = {
   rule: "det.wz.step.rule",
   end: "det.wz.step.end",
 };
+// Ширину окна для шага знает общая таблица стилей
+const WIDTH: Record<StepId, string> = {
+  what: "dc-w-what",
+  cams: "dc-w-cams",
+  setup: "dc-w-zones",
+  rule: "dc-w-rule",
+  end: "dc-w-end",
+};
 const stepsOf = ({ camera }: WizardDraft) => STEPS.filter((s) => s !== "cams" || !camera);
 
 /** Мастер добавления детекторов: окно, а пока оно закрыто — строка с черновиком. */
@@ -172,8 +180,8 @@ function Window({ draft, kind, onDrop }: { draft: WizardDraft; kind: UnitKind; o
       current={step}
       onStep={(id) => void forward(steps.find((s) => s === id))}
       note={t("det.wz.saved")}
-      // Один размер на все шаги: «Далее» стоит на месте. Текстовые шаги уже окна: длинную строку трудно читать
-      className={step === "setup" ? "dc-w-all" : "dc-w-all dc-w-text"}
+      // Подробное правило шире простого; «Проверка» после него того же размера: «Создать» встаёт на место «Далее»
+      className={(step === "rule" || step === "end") && draft.rule.detailed ? `dc-w-${step}-adv` : WIDTH[step]}
       closeLabel={t("det.wz.close")}
       onClose={closeWizard}
       foot={
