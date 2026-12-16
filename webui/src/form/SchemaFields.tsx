@@ -84,6 +84,8 @@ export function UnitField({
   const origin = unit.inherited?.[top];
   const bound = schema["x-bound-to"];
   const now = shown(unit, draft, path);
+  // Сервер могли сменить в этом же черновике: «Обзор…» покажет папки нового
+  const server = shown(unit, draft, ["properties", "serverId"]);
   const value =
     fixed !== undefined && typeof now === "number" && same(now, valueAt(unit, path)) && !held
       ? now.toFixed(fixed)
@@ -115,7 +117,12 @@ export function UnitField({
       changed={!same(now, valueAt(unit, path))}
       inherited={origin && t(`field.inherited.${origin.from}`)}
       resets={bound === undefined ? undefined : fieldText.label(bound, parent.properties?.[bound])}
-      self={{ uid: unit.uid, domainId: unit.domainId ?? null }}
+      self={{
+        uid: unit.uid,
+        domainId: unit.domainId ?? null,
+        serverId: typeof server === "string" && server ? server : undefined,
+        parentId: unit.parentId,
+      }}
       onChange={(next) => {
         const outside =
           typeof next === "number" &&

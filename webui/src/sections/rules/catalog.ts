@@ -157,6 +157,14 @@ export function eventOf(
 /** «Конвейер: сбой, Агент: сбой» */
 export const eventName = (o: EventOption, text: (label: Text) => string) => o.labels.map(text).join(", ");
 
+const isCamera = (kinds: Kinds, kind: string) => kinds.get(kind)?.implements?.includes("vms.camera/1") === true;
+/** Код шага в словаре: «Выключить камеру», а если команда есть и у других видов — «…Any», «Выключить устройство» */
+export const stepCode = (kinds: Kinds, id: string): string =>
+  STEPS[id]?.anyKind &&
+  [...kinds.values()].some((k) => !isCamera(kinds, k.kind) && k.actions?.some((a) => a.id === id && a.ruleAction))
+    ? `${id}Any`
+    : id;
+
 /** Команды видов: сначала те, что консоль знает, в её порядке. */
 export function actionOptions(kinds: Kinds): ActionOption[] {
   const found = new Map<string, ActionOption>();
@@ -173,10 +181,10 @@ export function actionOptions(kinds: Kinds): ActionOption[] {
   for (const o of found.values()) {
     const known = STEPS[o.id];
     if (!known) continue;
-    o.labels = [{ key: `rules.step.${o.id}`, text: o.id }];
     o.group = { key: `rules.stepg.${known.group}`, text: known.group };
-    // «Выключить камеру» у датчика и детектора — другая команда
-    if (known.group === "camera") o.kinds = o.kinds.filter((k) => kinds.get(k)?.implements?.includes("vms.camera/1"));
+    o.labels = [{ key: `rules.step.${stepCode(kinds, o.id)}`, text: o.id }];
+    // У других видов команда с тем же кодом — своя, кроме тех, что у всех одинаковы (anyKind)
+    if (known.group === "camera" && !known.anyKind) o.kinds = o.kinds.filter((k) => isCamera(kinds, k));
   }
   return [...found.values()];
 }

@@ -5,7 +5,7 @@ import { useWord } from "../../core/i18n/useWord";
 import { localInput } from "../../core/zone";
 import { asFields } from "../../form/schema";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { actionFields, eventName, eventOf, systemKey, type EventOption } from "./catalog";
+import { actionFields, eventName, eventOf, stepCode, systemKey, type EventOption } from "./catalog";
 import { isUnitStep, type SystemStep, type UnitStep } from "./model";
 import { useReference } from "./queries";
 import { isUntil, relayState, STEPS } from "./stepTable";
@@ -54,7 +54,8 @@ export function useStepWords({ events, unit, role, rule }: Names) {
     }
     if (!isUnitStep(s) && key === "rule.runrule")
       return t("rules.short.rule.runrule", { name: s.ruleId ? rule(s.ruleId) : "—" });
-    const label = word(`rules.short.${key}`, word(`rules.step.${key}`, ""));
+    const code = stepCode(kinds, key);
+    const label = word(`rules.short.${code}`, word(`rules.step.${code}`, ""));
     if (label && STEPS[key]) return label;
     const own = [...kinds.values()].flatMap((k) => k.actions ?? []).find((a) => a.id === s.action && a.ruleAction);
     return own ? text(own.label) : `${"source" in s ? s.source : "unit"}/${s.action}`;

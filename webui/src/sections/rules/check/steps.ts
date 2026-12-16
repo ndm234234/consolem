@@ -1,6 +1,6 @@
 import type { RuleContent, RuleStep, RuleTarget } from "../../../core/api/gen/contract.schemas";
 import { asFields } from "../../../form/schema";
-import { actionFields, eventOf, MAIN_VARS, systemKey } from "../catalog";
+import { actionFields, eventOf, MAIN_VARS, stepCode, systemKey } from "../catalog";
 import {
   allSteps,
   branchesOf,
@@ -50,8 +50,8 @@ const placed = (steps: readonly RuleStep[], depth = 0, checks: readonly string[]
 
 const keyOf = (s: Action) => (isUnitStep(s) ? s.action : systemKey(s));
 const valuesOf = (s: Action): Values => (isUnitStep(s) ? s.params : { ...s });
-export const stepName = (s: Action, { word, words }: Pick<Tools, "word" | "words">) =>
-  word(`rules.step.${keyOf(s)}`, words.actionHead(s));
+export const stepName = (s: Action, { word, words, kinds }: Pick<Tools, "word" | "words" | "kinds">) =>
+  word(`rules.step.${stepCode(kinds, keyOf(s))}`, words.actionHead(s));
 
 export function stepsProblem(c: RuleContent, self: string | null, tools: Tools): string {
   if (allSteps(c.steps).every((s) => isControl(s) && s.control !== "runWork"))

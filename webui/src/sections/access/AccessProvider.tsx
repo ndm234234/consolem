@@ -4,7 +4,8 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Rea
 import { useStore } from "zustand";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
-import { meQuery, referenceQuery } from "../../core/kinds/queries";
+import { ApiError } from "../../core/api/problem";
+import { accessDeniedQuery, meQuery, referenceQuery } from "../../core/kinds/queries";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toasts";
@@ -51,6 +52,12 @@ export function AccessProvider({ wait, children }: { wait: ReactNode; children: 
   const system = useSystem();
   const access = useQuery(accessQuery(system));
   const { folders, error: foldersError, refetch: readFolders } = useFolders();
+  // Право отняли, пока консоль открыта: SystemProvider спросит снова и уберёт раздел из меню
+  const client = useQueryClient();
+  const denied = access.error instanceof ApiError && access.error.status === 403;
+  useEffect(() => {
+    if (denied) void client.invalidateQueries({ queryKey: accessDeniedQuery.queryKey });
+  }, [client, denied]);
   if (access.data && folders)
     return (
       <Ready snapshot={access.data} folders={folders}>

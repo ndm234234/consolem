@@ -2,27 +2,66 @@ import { useMemo } from "react";
 import { createAction } from "../../core/api/action";
 import { ApiError } from "../../core/api/problem";
 import { createOperation, validateUnits } from "../../core/api/gen/contract";
-import type { Operation, OperationRequest } from "../../core/api/gen/contract.schemas";
+import type { Operation, OperationRequest, Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { showRefused, type JobRow } from "../../core/ops/queue";
+import { unitsByIds } from "../../core/units/lists";
 import { useFieldError } from "../../form/errorText";
+import { asFields, type FieldSchema } from "../../form/schema";
 import { useJob } from "../../form/useJob";
 import { toast } from "../../ui/toasts";
+import { pairClashes } from "./clash";
 import { stepOf, type BulkPlan, type Change, type Skip, type Target } from "./plan";
 
 /** Проверка сервером до записи: отказ одного шага отклонил бы всю операцию. */
 export function useCheck() {
-  const { can, limits } = useSystem();
+  const t = useT();
+  const system = useSystem();
   const errorText = useFieldError();
-  return (plan: BulkPlan) => checked(plan, { can, limits }, errorText);
+  return async (plan: BulkPlan) => {
+    const { limits, kinds } = system;
+    const by = new Map<string, readonly string[]>();
+    const passed = await checked(plan, system, errorText, by);
+    // Детекторы, которые не работают вместе: сервер называет работающий, пару из самой выборки находит консоль
+    const on = passed.targets.flatMap(({ unit, item }) =>
+      item.patch?.properties?.["enabled"] === true && isOf(system, unit.kind, "vms.detector/1") ? [unit] : [],
+    );
+    if (!by.size && on.length < 2) return passed;
+    const rivals = new Map((await unitsByIds([...new Set([...by.values()].flat())], limits.idsMax)).map(byUid));
+    const parents = [...on, ...rivals.values()].flatMap((u) => u.parentId ?? []);
+    const cameras = new Map((await unitsByIds([...new Set(parents)], limits.idsMax)).map(byUid));
+    const pairs = pairClashes(on, {
+      cameras,
+      conflictsOf: (kind) => conflictsIn(asFields(kinds.get(kind)?.schema)),
+    });
+    const named = ({ name, parentId }: Unit) => ({ name, camera: cameras.get(parentId ?? "")?.name ?? "" });
+    const skips = passed.skips.map((s): Skip => {
+      const rival = by.get(s.unit.uid)?.flatMap((uid) => rivals.get(uid) ?? [])[0];
+      return rival && s.reason === "refused" ? { ...s, text: t("bulk.skip.clash", named(rival)) } : s;
+    });
+    for (const { unit } of passed.targets) {
+      const rival = pairs.get(unit.uid);
+      if (rival) skips.push({ unit, reason: "refused", text: t("bulk.skip.clashPicked", named(rival)) });
+    }
+    return { targets: passed.targets.filter((x) => !pairs.has(x.unit.uid)), skips };
+  };
 }
+const byUid = (u: Unit) => [u.uid, u] as const;
+const conflictsIn = (schema: FieldSchema) => {
+  const field: (FieldSchema & { "x-conflicts"?: Record<string, string[]> }) | undefined =
+    schema.properties?.["analyticsKind"];
+  return field?.["x-conflicts"];
+};
+/** clashes — сюда: кому какие работающие детекторы мешают */
 async function checked(
   { targets, skips }: BulkPlan,
   { can, limits }: Pick<System, "can" | "limits">,
   errorText: ReturnType<typeof useFieldError>,
+  clashes: Map<string, readonly string[]>,
 ): Promise<BulkPlan> {
   const patched = targets.flatMap((t) => (t.item.patch ? [{ ...t, patch: t.item.patch }] : []));
   if (!can("validateUnits") || !patched.length) return { targets, skips };
@@ -33,6 +72,8 @@ async function checked(
     for (const { index, ok, errors } of items) {
       const unit = part[index]?.unit;
       const text = errors?.[0] && errorText(errors[0]);
+      const { reason, with: rivals } = errors?.[0]?.params ?? {};
+      if (unit && reason === "incompatible" && Array.isArray(rivals)) clashes.set(unit.uid, rivals.map(String));
       if (!ok && unit) refused.set(unit.uid, { unit, reason: "refused", ...(text && { text }) });
     }
   }

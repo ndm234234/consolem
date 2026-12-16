@@ -1,7 +1,8 @@
 import { setZone } from "../zone";
 import { queryOptions } from "@tanstack/react-query";
-import { getListKindsUrl, getMe, getReference } from "../api/gen/contract";
+import { getAccess, getListKindsUrl, getMe, getReference } from "../api/gen/contract";
 import type { KindsList } from "../api/gen/contract.schemas";
+import { ApiError } from "../api/problem";
 import { request } from "../api/send";
 
 export const referenceQuery = queryOptions({ queryKey: ["reference"], queryFn: () => getReference() });
@@ -11,6 +12,19 @@ export const meQuery = queryOptions({
     const me = await getMe();
     setZone(me.timezone);
     return me;
+  },
+});
+
+/** Сервер не даёт читать права (403). Другой отказ — не запрет: о нём скажет сам раздел. */
+export const accessDeniedQuery = queryOptions({
+  queryKey: ["access", "denied"],
+  queryFn: async () => {
+    try {
+      await getAccess();
+      return false;
+    } catch (e) {
+      return e instanceof ApiError && e.status === 403;
+    }
   },
 });
 

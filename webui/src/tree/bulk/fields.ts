@@ -11,7 +11,7 @@ const OWN = new Set(
     "detectorKind analyticsKind builtin template params sizeBytes confirmShrinkBytes title ptzAddress"
   ).split(" "),
 );
-const SIMPLE = new Set(["text", "switch", "select", "number", "password"]);
+const SIMPLE = new Set(["text", "path", "switch", "select", "number", "password"]);
 
 const VIDEO = ["res", "fps"];
 export const RECORD = ["archiveId", "recordMode", "recordScheduleId", "preRecordSec"];

@@ -3,6 +3,7 @@ import { useIntl } from "react-intl";
 import { useT } from "../core/i18n/I18n";
 import { Suggest } from "../ui/Suggest";
 import { ChangedMark } from "./ChangedMark";
+import { PathInput, type PathOwner } from "./files/PathInput";
 import { RefField, useNames } from "./RefField";
 import { ScheduleField } from "./ScheduleField";
 import { isNullable, refOf, typeOf, widgetOf, type FieldSchema } from "./schema";
@@ -36,7 +37,7 @@ export interface FieldProps {
   emptyLabel?: string | undefined;
   /** Единица — справа от поля, а не в подписи */
   unitAfter?: boolean | undefined;
-  self?: { uid: string; domainId: string | null } | null;
+  self?: ({ uid: string; domainId: string | null } & PathOwner) | null;
   /** Значение другое, чем на сервере */
   changed?: boolean;
 }
@@ -181,6 +182,18 @@ export function Field(props: FieldProps) {
       return box(<ScheduleField id={id} bad={bad} value={string} onChange={onChange} />);
     case "upload":
       return box(<UploadField id={id} bad={bad} value={string} onChange={onChange} />, true);
+    case "path":
+      return box(
+        <PathInput
+          {...common}
+          mode={schema.format === "server-file" ? "file" : "folder"}
+          owner={props.self ?? null}
+          placeholder={schema.examples?.map(String)[0]}
+          maxLength={schema.maxLength}
+          value={string}
+          onChange={(next) => onChange(next === "" && isNullable(schema) ? null : next)}
+        />,
+      );
     case "textarea":
       return box(
         <textarea

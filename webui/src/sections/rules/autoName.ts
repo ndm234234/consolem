@@ -2,7 +2,8 @@ import type { RuleContent, RuleRunWork, RuleTrigger } from "../../core/api/gen/c
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useWord } from "../../core/i18n/useWord";
-import { eventOf, healthOf, systemKey } from "./catalog";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { eventOf, healthOf, stepCode, systemKey } from "./catalog";
 import { allSteps, isControl, isEmptyTarget, isUnitStep, type SystemStep, type UnitStep } from "./model";
 import { isTask } from "./work/flow";
 import type { RuleWords } from "./words";
@@ -13,6 +14,7 @@ export function useAutoName(words: RuleWords) {
   const t = useT();
   const word = useWord();
   const text = useText();
+  const { kinds } = useSystem();
   /** Группа события для имени: подгруппы «Работоспособности» — одна группа */
   const groupOf = (x: RuleTrigger) => {
     const o = eventOf(words.events, x);
@@ -47,7 +49,12 @@ export function useAutoName(words: RuleWords) {
         ? `${eventOn}: ${what}`
         : t(`rules.start.${c.start}`);
     const key = act && (isTask(act) ? "runWork" : isUnitStep(act) ? act.action : systemKey(act));
-    const did = act && key ? (isTask(act) ? words.step(act) : word(`rules.auto.${key}`, words.actionHead(act))) : "";
+    const did =
+      act && key
+        ? isTask(act)
+          ? words.step(act)
+          : word(`rules.auto.${stepCode(kinds, key)}`, words.actionHead(act))
+        : "";
     const tail = key === "output" ? actOn || did : actOn && actOn !== eventOn ? `${did} ${actOn}` : did;
     const more = (many ? 0 : Math.max(0, c.triggers.length - 1)) + Math.max(0, acts.length - 1);
     const end = more ? ` +${more}` : "";

@@ -2,11 +2,15 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useT } from "../../../core/i18n/I18n";
 import { useWord } from "../../../core/i18n/useWord";
+import { isOf } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { unitQuery } from "../../../core/units/queries";
-import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
+import { unitsByIds } from "../../../core/units/lists";
+import type { RuleContent, RuleTarget } from "../../../core/api/gen/contract.schemas";
+import { useNames } from "../../../form/RefField";
 import { asFields } from "../../../form/schema";
 import { takesRecords } from "../../../form/storage/archive";
+import { namedUnits, sharedArchives } from "../archives";
 import { actionFields, eventOf, systemKey } from "../catalog";
 import { isScenario, isUnitStep, without } from "../model";
 import { useLists, useReference } from "../queries";
@@ -91,7 +95,16 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
         false,
       );
     case "archive":
-      return <ArchiveSelect step={key} value={str(value)} label={label} onChange={set} />;
+      return (
+        <ArchiveSelect
+          step={key}
+          target={isUnitStep(step) ? step.target : null}
+          content={content}
+          value={str(value)}
+          label={label}
+          onChange={set}
+        />
+      );
     case "preset":
     case "operation": {
       const target = isUnitStep(step) ? step.target : null;
@@ -170,14 +183,52 @@ function Choice({ label, value, options, onChange }: ChoiceProps) {
   );
 }
 
-/** Архив: у записи — свой архив камеры, у проверки — основная запись. */
-function ArchiveSelect({ step, ...props }: Omit<ChoiceProps, "options"> & { step: string }) {
+/** Свойства объекта, когда он в цели один. */
+function useOnlyUnit(target: RuleTarget | null): Values | undefined {
+  const only = target?.include.length === 1 && !target.include[0]?.area ? target.include[0]?.uid : undefined;
+  const { data } = useQuery({ ...unitQuery(only ?? ""), enabled: only !== undefined });
+  return only === undefined ? undefined : data?.properties;
+}
+interface ArchiveProps extends Omit<ChoiceProps, "options"> {
+  step: string;
+  target: RuleTarget | null;
+  content: RuleContent;
+}
+function ArchiveSelect({ step, target, content, ...props }: ArchiveProps) {
+  return step === "scan" ? (
+    <WrittenSelect cameras={namedUnits(target, content)} {...props} />
+  ) : (
+    <AnyArchive step={step} {...props} />
+  );
+}
+/** Что проверить: основная запись или другой архив камеры; камер несколько — архив, куда пишут все. */
+function WrittenSelect({
+  cameras,
+  ...props
+}: Omit<ArchiveProps, "step" | "target" | "content"> & { cameras: string[] }) {
+  const t = useT();
+  const system = useSystem();
+  const { data } = useQuery({
+    queryKey: ["units", "archivesOf", cameras],
+    enabled: cameras.length > 0,
+    queryFn: () => unitsByIds(cameras, system.limits.idsMax),
+  });
+  // Датчик из другого события правила проверку не получит: сервер берёт только камеры
+  const own = sharedArchives((data ?? []).filter((u) => isOf(system, u.kind, "vms.camera/1")).map((u) => u.properties));
+  // Уже выбранный виден и после смены камеры
+  const ids = [...new Set(props.value ? [...own, props.value] : own)];
+  const names = useNames(ids);
+  const options = ids.map((id): Option => [id, names.get(id) ?? id]);
+  return <Choice {...props} options={[["", t("rules.arch.main")], ...options]} />;
+}
+/** Куда писать: у записи по умолчанию — свой архив камеры. */
+function AnyArchive({ step, ...props }: Omit<ArchiveProps, "target" | "content">) {
   const t = useT();
   const system = useSystem();
   const units = useUnitsOf({ implements: ["vms.archive/1"] }).units.filter(
     (a) => takesRecords(system, a) || a.uid === props.value,
   );
-  const own = t(step === "scan" ? "rules.arch.main" : step === "replicate" ? "rules.arch.replica" : "rules.arch.own");
+  const own = t(step === "replicate" ? "rules.arch.replica" : "rules.arch.own");
   const unknown: Option[] =
     props.value && !units.some((u) => u.uid === props.value) ? [[props.value, props.value]] : [];
   return <Choice {...props} options={[["", own], ...units.map((u): Option => [u.uid, u.name]), ...unknown]} />;
@@ -191,9 +242,7 @@ interface OfUnitProps extends Omit<ChoiceProps, "options"> {
 function UnitOptions({ id, target, ...props }: OfUnitProps) {
   const t = useT();
   const word = useWord();
-  const only = target?.include.length === 1 && !target.include[0]?.area ? target.include[0]?.uid : undefined;
-  const { data } = useQuery({ ...unitQuery(only ?? ""), enabled: only !== undefined });
-  const own = only === undefined ? undefined : data?.properties;
+  const own = useOnlyUnit(target);
   const options =
     id === "preset"
       ? presetOptions(own)

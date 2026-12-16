@@ -24,6 +24,8 @@ export interface StepField {
 }
 interface StepDesc {
   group: StepGroup;
+  /** Команда есть не только у камер: у детектора и входа она та же */
+  anyKind?: true;
   fields: readonly StepField[];
   /** С чем начинают новый шаг */
   start?: Values;
@@ -60,7 +62,7 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
       field("archive")("archive", optional),
     ],
   },
-  disable: { group: "camera", fields: [text("minutes")] },
+  disable: { group: "camera", anyKind: true, fields: [text("minutes")] },
   replicate: {
     group: "camera",
     start: { period: "offline" },

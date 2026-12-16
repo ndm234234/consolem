@@ -23,6 +23,6 @@ export function domainProblem(c: RuleContent, tools: Tools): string {
   if (home && domains.size === 1 && !domains.has(home)) return t("rules.bad.domain");
   const step = crossStep(c, tools);
   if (!step) return "";
-  const name = isControl(step) ? t(`rules.ctl.${step.control}`) : stepName(step, { word, words });
+  const name = isControl(step) ? t(`rules.ctl.${step.control}`) : stepName(step, { word, words, kinds: tools.kinds });
   return t("rules.bad.cross", { name });
 }

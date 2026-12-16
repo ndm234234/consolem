@@ -53,6 +53,8 @@ const SECTIONS = new Map<string, { app: KnownApp; needs: string[] }>([
 export function buildSystem(
   reference: Pick<Reference, "capabilities" | "limits" | "ruleControls">,
   list: KindsList,
+  /** Сервер отказал в чтении прав (403): раздела «Права» у этого человека нет */
+  accessDenied = false,
 ): System {
   const { capabilities } = reference;
   const operations = new Set(capabilities.operations);
@@ -68,7 +70,7 @@ export function buildSystem(
     control: (code) => controls.has(code),
     kinds,
     layouts: list.layouts,
-    apps: [...appsOf(capabilities, can), ...learnApp(kinds)],
+    apps: [...appsOf(capabilities, can).filter((a) => a.id !== "acc" || !accessDenied), ...learnApp(kinds)],
     slices: slicesOf(list.layouts, kinds),
   };
 }

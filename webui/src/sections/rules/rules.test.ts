@@ -84,6 +84,15 @@ describe("каталог из видов", () => {
   test("команда с одним кодом — один пункт с подписями всех видов", () => {
     expect(actionOptions(kinds).map((o) => [o.id, o.labels.length, o.kinds])).toEqual([["off", 2, ["cam", "in"]]]);
   });
+  test("«Выключить» есть и у детектора — пункт «…устройство» над всеми видами; только у камеры — прежний", () => {
+    const camera = { ...kind("cam", [], [["disable", "Выключить"]]), implements: ["vms.camera/1"] };
+    const found = (...list: UnitKind[]) =>
+      actionOptions(new Map(list.map((k) => [k.kind, k]))).map((o) => [o.labels[0]?.key, o.kinds]);
+    expect(found(camera)).toEqual([["rules.step.disable", ["cam"]]]);
+    expect(found(camera, kind("det", [], [["disable", "Выключить детектор"]]))).toEqual([
+      ["rules.step.disableAny", ["cam", "det"]],
+    ]);
+  });
 });
 
 describe("модель правила", () => {

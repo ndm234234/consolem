@@ -73,7 +73,8 @@ type Widget =
   | "json"
   | "group"
   | "schedule"
-  | "upload";
+  | "upload"
+  | "path";
 
 /** Чем показать поле; null — нечем: поле только для чтения. */
 export function widgetOf(p: FieldSchema): Widget | null {
@@ -108,6 +109,7 @@ export function widgetOf(p: FieldSchema): Widget | null {
   if (type === "array" && p.items?.enum) return "multiselect";
   if (type === "boolean") return "switch";
   if (type === "integer" || type === "number") return "number";
+  if (p.format === "server-file" || p.format === "server-folder") return "path";
   if (type === "string") return p.format === "file" ? "upload" : "text";
   if (type === "object" && p.properties && entries(p).length) return "group";
   return null;
