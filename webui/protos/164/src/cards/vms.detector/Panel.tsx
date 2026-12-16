@@ -1,7 +1,7 @@
 import { FormattedMessage } from "react-intl";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import type { Unit } from "../../core/api/gen/contract.schemas";
-import { draftRows, isRecord, type Path } from "../../core/draft/draft";
+import { draftRows, isRecord, pointerPath, type Path } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -18,6 +18,17 @@ import { RodSection } from "../../form/detectors/RodSection";
 import { RuleFields } from "../../form/detectors/RuleFields";
 import type { Marks } from "../../form/detectors/useMarks";
 import type { Frame, Shape } from "../../form/detectors/useFrame";
+import { useFieldError as useErrorText } from "../../form/errorText";
+import {
+  fieldOf,
+  firstOf,
+  isPipeline,
+  missingOf,
+  pipelineOf,
+  refusalOf,
+  type PipeErrors,
+} from "../../form/detectors/pipeline/pipeline";
+import { PipelineForm } from "../../form/detectors/pipeline/PipelineForm";
 import { zoneModeOf } from "../../form/detectors/zoneMode";
 import { ZoneSection } from "../../form/detectors/ZoneSection";
 import { Switch } from "../../form/Field";
@@ -33,7 +44,7 @@ import { FaceFields } from "./kinds/FaceFields";
 import { KindBody } from "./kinds/KindBody";
 import { ModeSection } from "./kinds/Processor";
 import { ScanWindow } from "./kinds/ScanWindow";
-import { useKind } from "./kinds/useKind";
+import { useFieldError, useKind } from "./kinds/useKind";
 import { planLines } from "./planLines";
 import { Recognition } from "./Recognition";
 import { RulesTab, useDetectorRules } from "./RulesTab";
@@ -123,6 +134,8 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
   });
   const on = settings.values["enabled"] !== false;
   const license = useDetectorLicense(unit, on);
+  // Причину пишет полоса над окном (StatusNotes): здесь — только что детектор не работает
+  const fault = on && Boolean(unit.status?.observed?.["faultText"]);
   return (
     <section className="dw-sec dw-head">
       <div className="dw-name">
@@ -156,7 +169,12 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
             <FormattedMessage id="card.unapplied" values={{ n: edits, b: (x) => x }} />
           </span>
         ) : (
-          !license?.lacks && <span className="sub">{t("det.works")}</span>
+          !license?.lacks &&
+          (fault ? (
+            <span className="pipe-fault">{t("pipe.fault")}</span>
+          ) : (
+            <span className="sub">{t("det.works")}</span>
+          ))
         )}
       </div>
     </section>
@@ -220,6 +238,16 @@ function DetectorTab(props: Props) {
       </Button>
     </section>
   );
+  if (isPipeline(settings.values) && settings.has("pipeline"))
+    return (
+      <>
+        <PipelinePart {...props} />
+        <Section title={t("det.params")}>
+          <MainFields {...fields} full />
+        </Section>
+        {all}
+      </>
+    );
   if (family === "other")
     return (
       <>
@@ -311,5 +339,33 @@ function DetectorTab(props: Props) {
       <FineSection settings={settings} frame={frame} title={t("det.fine", { type })} />
       {all}
     </>
+  );
+}
+
+/** Составной детектор: форма условий. Отказ сервера — у поля, которое он назвал. */
+function PipelinePart({ unit, schema, settings, frame, shapes }: Props) {
+  const t = useT();
+  const errorText = useErrorText();
+  const refused = useDrafts((s) => s.errors[unit.uid]);
+  const errors: PipeErrors = Object.fromEntries(
+    (refused ?? [])
+      .map((e) => [pointerPath(e.field ?? ""), e] as const)
+      .filter(([at]) => at[1] === "pipeline")
+      .map(([at, e]) => [fieldOf(at), refusalOf(e, t) ?? errorText(e)]),
+  );
+  const saved = unit.properties["pipeline"];
+  useFieldError(
+    unit.uid,
+    "pipeline",
+    firstOf(missingOf(pipelineOf(settings.values["pipeline"]), pipelineOf(saved), t)),
+  );
+  return (
+    <PipelineForm
+      settings={settings}
+      schema={schema}
+      saved={saved}
+      errors={errors}
+      zones={<ZoneSection settings={settings} frame={frame} shapes={shapes} />}
+    />
   );
 }

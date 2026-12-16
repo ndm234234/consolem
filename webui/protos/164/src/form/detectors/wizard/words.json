@@ -14,6 +14,7 @@
     "s:disappeared": "disappeared кража пропажа унесли",
     "a:unattendedMoney": "money деньги касса",
     "a:objectPresence": "classifier классификатор объект",
+    "a:rulePipeline": "pipeline vlm составной слова описание каска признак поиск",
     "a:floatingObjects": "floating вода мусор",
     "a:faceVA": "face лицо",
     "a:faceVL": "face лицо",

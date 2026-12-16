@@ -14,6 +14,7 @@ import { byDefault, formOf, isShown } from "./kindFields";
 import type { Choice } from "./plan";
 import type { WizardPlan } from "./usePlan";
 import type { FieldSchema } from "../../schema";
+import { fieldOf, firstOf, isPipeline, missingOf, pipelineOf, refusalOf } from "../pipeline/pipeline";
 
 /** Поля формы вида, которые изменил человек и которые сейчас видны: они уходят серверу. */
 export function formValues(schema: FieldSchema, choice: Choice, values: Values): Values {
@@ -39,7 +40,14 @@ export function useCheck() {
   const check = async (draft: WizardDraft, { choice, fit, kind, schema }: WizardPlan): Promise<boolean> => {
     const camera = fit[0];
     if (!choice || !camera || !can("validateUnits")) return true;
-    const own = formValues(schema, choice, draft.values);
+    const rule = isPipeline(choice.values) ? pipelineOf(draft.values["pipeline"]) : null;
+    // Чего не хватает, форма уже пишет у поля: сервер не спрашиваем
+    const missing = firstOf(missingOf(rule, null, t));
+    if (missing !== null) {
+      toast(missing);
+      return false;
+    }
+    const own = { ...formValues(schema, choice, draft.values), ...(rule && { pipeline: rule }) };
     if (!Object.keys(own).length) return true;
     const solved = formOf(schema, choice)?.schema;
     setBusy(true);
@@ -52,7 +60,12 @@ export function useCheck() {
       if (now?.step !== draft.step || now.choice !== draft.choice) return false;
       const errors: Record<string, string> = {};
       for (const e of items[0]?.errors ?? []) {
-        const [, name] = pointerPath(e.field ?? "");
+        const at = pointerPath(e.field ?? "");
+        const [, name] = at;
+        if (name === "pipeline" && rule) {
+          errors[fieldOf(at)] ??= refusalOf(e, t) ?? errorText(e);
+          continue;
+        }
         const p = name === undefined ? undefined : solved?.properties?.[name];
         if (name !== undefined && name in own && p)
           errors[name] ??= t("field.error", { label: label(name, p), why: errorText(e) });

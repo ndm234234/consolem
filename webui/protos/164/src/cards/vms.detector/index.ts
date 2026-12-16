@@ -1,4 +1,6 @@
 import type { PlanLine, ProfileCard } from "../../core/kinds/card";
+import { pointerPath } from "../../core/draft/draft";
+import { fieldOf, refusalOf } from "../../form/detectors/pipeline/pipeline";
 import { actionItems } from "./actions/request";
 import { planLines } from "./planLines";
 import { planWords } from "./planWords";
@@ -22,6 +24,11 @@ export const detectorCard: ProfileCard = {
   planAbsent: ABSENT,
   planWords,
   planLines,
+  planError: (_, error, { t }) => {
+    const at = pointerPath(error.field ?? "");
+    const why = at[1] === "pipeline" ? refusalOf(error, t) : null;
+    return why === null ? null : { field: t(`pipe.f.${fieldOf(at)}`), why };
+  },
   planFoot: "det.plan.foot",
   PlanNote,
   planText: ([, name, field], _, t) => {

@@ -7,7 +7,17 @@ import type { Choice } from "./plan";
 export const GROUPS = [
   { id: "move", keys: ["s:motion", "s:linecross", "a:wrongDirection", "a:stoppedObject"] },
   { id: "people", keys: ["a:fight", "a:pose", "s:crowd", "a:queue", "a:ppe", "a:humanTracker"] },
-  { id: "items", keys: ["s:abandoned", "s:disappeared", "a:unattendedMoney", "a:objectPresence", "a:floatingObjects"] },
+  {
+    id: "items",
+    keys: [
+      "s:abandoned",
+      "s:disappeared",
+      "a:unattendedMoney",
+      "a:objectPresence",
+      "a:rulePipeline",
+      "a:floatingObjects",
+    ],
+  },
   { id: "ident", keys: ["a:faceVA", "a:faceVL", "a:faceTV", "s:lpr", "a:vehicleRR", "a:barcode"] },
   { id: "count", keys: ["a:visitorsCounter", "a:peopleCounter", "a:neuralCounter", "a:heatmap"] },
   { id: "env", keys: ["a:fireSmoke", "a:waterLevel", "a:audio"] },
@@ -46,6 +56,7 @@ export const DESCRIBED = [
   "privacy",
   "ppe",
   "objectPresence",
+  "rulePipeline",
 ] as const;
 export type Described = (typeof DESCRIBED)[number];
 export const describedOf = ({ key, option }: Choice): Described | undefined =>
@@ -76,6 +87,6 @@ export function isAlarm({ key, option }: Choice): boolean {
 }
 
 // Виды аналитики без своих событий (x-events), у которых событие — other (api/README.md, «x-events»; решение D2)
-const OTHER_EVENT: ReadonlySet<unknown> = new Set(["wrongDirection", "stoppedObject"]);
+const OTHER_EVENT: ReadonlySet<unknown> = new Set(["wrongDirection", "stoppedObject", "rulePipeline"]);
 /** Вид поднимает событие other: правило слушает только новый детектор и ждёт его создания. */
 export const firesOther = ({ values }: Pick<Choice, "values">) => OTHER_EVENT.has(values["analyticsKind"]);

@@ -18,6 +18,9 @@ import { KindForm, RuleForm } from "./KindForm";
 import { changedCount } from "./kindFields";
 import { needsLine, type Choice } from "./plan";
 import type { WizardPlan } from "./usePlan";
+import { useWizard } from "./draft";
+import { isPipeline, type PipeErrors } from "../pipeline/pipeline";
+import { PipelineForm } from "../pipeline/PipelineForm";
 import { zoneOf, zoneText } from "./zone";
 
 // Границы столбцов и меньше чего свойства не станут
@@ -103,7 +106,14 @@ export function SetupStep({ draft, plan: { fit, choice, schema }, onNext }: Prop
           max={(total) => total - (columns.l ?? 220) - GAPS - PROPS_MIN}
           onWidth={(px) => put("v", px)}
         />
-        <Properties choice={choice} draft={draft} settings={common} schema={schema} total={fit.length} />
+        <Properties
+          choice={choice}
+          draft={draft}
+          settings={common}
+          schema={schema}
+          total={fit.length}
+          zoned={draft.zones[camera.uid]?.values["zone"] !== undefined}
+        />
       </div>
     </section>
   );
@@ -169,15 +179,19 @@ interface PropertiesProps {
   settings: Settings;
   schema: FieldSchema;
   total: number;
+  zoned: boolean;
 }
-function Properties({ choice, draft, settings, schema, total }: PropertiesProps) {
+function Properties({ choice, draft, settings, schema, total, zoned }: PropertiesProps) {
   const t = useT();
   const changed = changedCount(draft.values);
   const { family } = settings;
   const option = choice.option;
+  const errors: PipeErrors = useWizard((s) => s.errors) ?? {};
   const body =
     option?.profileM && option.ruleSchema ? (
       <RuleForm schema={option.ruleSchema} draft={draft} />
+    ) : isPipeline(choice.values) ? (
+      <PipelineForm settings={settings} schema={schema} saved={undefined} errors={errors} zoned={zoned} />
     ) : SET_HERE.has(family) || settings.builtin ? (
       <>
         <ClassSection settings={settings} />

@@ -3,7 +3,7 @@ import type { Settings } from "./family";
 /** Зоны других видов: какие фигуры рисуют детектору вида other (пробелы F129, F180, F226, F134, F135). */
 export interface ZoneMode {
   /** Заголовок раздела */
-  title: "det.zm.zones" | "det.zm.area" | "det.zm.areas" | "det.zm.lineArea" | "det.zm.ignore";
+  title: "det.zm.zones" | "det.zm.area" | "det.zm.areas" | "det.zm.lineArea" | "det.zm.ignore" | "pipe.zone";
   /** Одна область: новая заменяет прежнюю */
   one?: true;
   /** Прямоугольники: only — только прямоугольник, pick — прямоугольник или многоугольник на выбор */
@@ -32,6 +32,8 @@ const MODES: Readonly<Record<string, ZoneMode>> = {
   unattendedMoney: { title: "det.zm.zones" },
   floatingObjects: { title: "det.zm.area", one: true, area: true, noEx: true },
   humanTracker: { title: "det.zm.zones" },
+  // Составной детектор (профиль 1.25): одна зона, исключений нет. Зовётся зоной, а не областью: рядом — «Время в зоне»
+  rulePipeline: { title: "pipe.zone", one: true, rect: "pick", noEx: true },
   heatmap: { title: "det.zm.ignore", exOnly: true },
 };
 /** Режим зон детектора; нет режима или у схемы вида нет поля zone — зон окно не рисует. */

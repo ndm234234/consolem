@@ -3,6 +3,7 @@ import { isRecord, same } from "../../../core/draft/draft";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { Values } from "../../../form/detectors/family";
+import { changesOf, pipelineOf } from "../../../form/detectors/pipeline/pipeline";
 import { useZoneText } from "../../../form/detectors/useZoneText";
 import type { FieldSchema } from "../../../form/schema";
 import { serverLabels, useAlarmKinds } from "../../../form/serverLabels";
@@ -243,6 +244,10 @@ export function useRows() {
     for (const field of changed) {
       if (ZONES.includes(field)) continue;
       const [was, now] = [before[field], after[field]];
+      if (field === "pipeline") {
+        rows.push(...changesOf(pipelineOf(was), pipelineOf(now), t).map((r) => ({ field, ...r })));
+        continue;
+      }
       const keys = SPLIT.has(field)
         ? [...new Set([was, now].flatMap((v) => (isRecord(v) ? Object.keys(v) : [])))]
         : [null];

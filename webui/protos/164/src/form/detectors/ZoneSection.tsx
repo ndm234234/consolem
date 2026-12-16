@@ -134,8 +134,8 @@ function ModeSection({ settings, frame, shapes, mode }: Props & { mode: ZoneMode
         />
       )}
       {mode.line && !line && <p className="sub">{t("det.zone.noLine")}</p>}
-      {mode.rect === "pick" && !areas.length && <p className="sub">{t("det.zm.noAreas")}</p>}
-      {(mode.one || mode.line) && noArea && <p className="sub">{t("det.zm.noArea")}</p>}
+      {mode.rect === "pick" && !mode.one && !areas.length && <p className="sub">{t("det.zm.noAreas")}</p>}
+      {(mode.one || mode.line) && noArea && <p className="sub">{t(mode.area ? "det.zm.noArea" : "det.zone.none")}</p>}
       {!mode.rect && !mode.line && !mode.one && !mode.exOnly && noArea && <p className="sub">{t("det.zone.none")}</p>}
       {!locked && (
         <div className="dw-row">
@@ -167,7 +167,7 @@ function ModeSection({ settings, frame, shapes, mode }: Props & { mode: ZoneMode
           )}
         </div>
       )}
-      {mode.rect === "pick" && <Help>{t("det.zm.pickHelp")}</Help>}
+      {mode.rect === "pick" && !mode.one && <Help>{t("det.zm.pickHelp")}</Help>}
     </Section>
   );
 }
