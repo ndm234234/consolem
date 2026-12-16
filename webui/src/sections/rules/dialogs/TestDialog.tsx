@@ -3,6 +3,7 @@ import { testRule } from "../../../core/api/gen/contract";
 import type { RuleContent, RuleFire, RuleTestRequest } from "../../../core/api/gen/contract.schemas";
 import { wallMs, wallNow } from "../../../core/zone";
 import { useT } from "../../../core/i18n/I18n";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
@@ -37,6 +38,7 @@ const minute = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d
 /** «Пробный запуск»: считает сервер, ничего не выполняет. */
 export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) {
   const t = useT();
+  const { can } = useSystem();
   const act = useAct();
   const { clock } = useStamps();
   const { openTab } = usePage();
@@ -202,7 +204,7 @@ export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) 
               />
             </div>
           </div>
-          <p className="sub">{t("rules.testHint")}</p>
+          <p className="sub">{t(can("getModes") ? "rules.testHint" : "rules.testHint.noModes")}</p>
         </>
       )}
     </Dialog>

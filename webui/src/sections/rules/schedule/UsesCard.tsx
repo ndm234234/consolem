@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { pageOption } from "../../../core/nav/rulesPage";
 import { useT } from "../../../core/i18n/I18n";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Card } from "../parts";
 import { useLists } from "../queries";
 import { usePage, useView } from "../view";
@@ -9,6 +10,7 @@ import { usesOf } from "./uses";
 /** «Где используется»; в окне — без ссылок. */
 export function UsesCard({ id, links = false }: { id: string; links?: boolean }) {
   const t = useT();
+  const { can } = useSystem();
   const { rules, modes } = useLists();
   const { open } = usePage();
   // Правка правила, которую ещё не применили, тоже считается
@@ -44,7 +46,9 @@ export function UsesCard({ id, links = false }: { id: string; links?: boolean })
           </div>
         );
       })}
-      <p className="sub">{t(uses.length ? "rules.uses.hint" : "rules.uses.none")}</p>
+      <p className="sub">
+        {t(!uses.length ? "rules.uses.none" : can("getModes") ? "rules.uses.hint" : "rules.uses.hint.noModes")}
+      </p>
     </Card>
   );
 }

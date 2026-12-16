@@ -42,6 +42,7 @@ export function RulesMain() {
 
 function PageBody({ page }: { page: Page }) {
   const t = useT();
+  const { can } = useSystem();
   const problemText = useProblemText();
   const { rules, schedules, loading, failed } = useLists();
   if (loading) return <div className="sc" aria-busy="true" />;
@@ -56,7 +57,7 @@ function PageBody({ page }: { page: Page }) {
     case "overview":
       return <Overview />;
     case "modes":
-      return <ModesPage />;
+      return can("getModes") ? <ModesPage /> : <Overview />;
     case "days":
       return <DaysPage />;
     case "between":

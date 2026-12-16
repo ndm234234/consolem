@@ -77,3 +77,36 @@ test("предел выбора 0 не зацикливает деление н�
   });
   expect(s.limits.selectMax).toBe(1);
 });
+
+describe("группы возможностей: целиком или никак", () => {
+  const without = (...drop: string[]) =>
+    load("demo", ({ reference: { capabilities: c } }) => {
+      c.operations = c.operations.filter((op) => !drop.includes(op));
+      c.features = c.features.filter((f) => !drop.includes(f));
+    });
+  const MODES = ["getModes", "getModeCurrent", "putModes", "setModeCurrent"];
+
+  test("в наборе demo все группы есть", () => {
+    const s = load("demo");
+    expect([...MODES, "createSchedule", "createDayGroup", "assistTurn"].filter((op) => !s.can(op))).toEqual([]);
+    expect(s.feature("assist")).toBe(true);
+  });
+  test.each(["listRules", "getModes", "getModeCurrent"])("режимов без %s нет", (op) => {
+    const s = without(op);
+    expect(MODES.filter(s.can)).toEqual([]);
+    expect(s.can("listSchedules")).toBe(true);
+  });
+  test("режимы только для чтения", () => {
+    const s = without("putModes", "setModeCurrent");
+    expect(MODES.filter(s.can)).toEqual(["getModes", "getModeCurrent"]);
+  });
+  test("расписания и особые дни — без своего списка их нет, режимы остаются", () => {
+    const s = without("listSchedules", "listDayGroups");
+    expect(["createSchedule", "putSchedule", "createDayGroup", "putDayGroup"].filter(s.can)).toEqual([]);
+    expect(s.can("getModes")).toBe(true);
+  });
+  test.each(["assist", "assistTurn"])("ассистента без %s нет", (code) => {
+    const s = without(code);
+    expect([s.feature("assist"), s.can("assistTurn")]).toEqual([false, false]);
+  });
+});

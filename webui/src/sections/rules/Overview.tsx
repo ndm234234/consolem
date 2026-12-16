@@ -2,6 +2,7 @@ import { compareText } from "../../core/i18n/compare";
 import { Fragment } from "react";
 import type { Rule } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { useModeOff, useTill, windowOff } from "./idle";
 import { modeOf, isMuted, type RuleFilter } from "./model";
 import { Card, PageHead } from "./parts";
@@ -100,29 +101,45 @@ interface IdleProps {
   now: number;
   link: (r: Rule) => React.ReactNode;
 }
+interface IdleGroup {
+  label: string;
+  filter?: RuleFilter;
+  list: Rule[];
+  why: (r: Rule) => string;
+}
 const SHOWN = 3;
 function Idle({ rules, now, link }: IdleProps) {
   const t = useT();
+  const { can } = useSystem();
+  const hasModes = can("getModes");
   const till = useTill();
   const modeOff = useModeOff();
   const { open } = usePage();
-  const groups: { label: string; filter?: RuleFilter; list: Rule[]; why: (r: Rule) => string }[] = [
+  const groups: IdleGroup[] = [
     {
       label: t("rules.filter.muted"),
       filter: "muted",
       list: rules.filter((r) => isMuted(r, now)),
       why: (r) => t("rules.over.mutedUntil", { at: till(r.mute?.until ?? "") }),
     },
-    {
-      label: t("rules.over.byMode"),
-      list: rules.filter((r) => modeOff(r)),
-      why: (r) => t("rules.over.mode", { name: modeOff(r)?.name ?? "" }),
-    },
-    {
-      label: t("rules.over.byWindow"),
-      list: rules.filter((r) => windowOff(r) !== undefined),
-      why: (r) => windowOff(r) ?? "",
-    },
+    ...(hasModes
+      ? [
+          {
+            label: t("rules.over.byMode"),
+            list: rules.filter((r) => modeOff(r)),
+            why: (r: Rule) => t("rules.over.mode", { name: modeOff(r)?.name ?? "" }),
+          },
+        ]
+      : []),
+    ...(can("listMaintenanceWindows")
+      ? [
+          {
+            label: t("rules.over.byWindow"),
+            list: rules.filter((r) => windowOff(r) !== undefined),
+            why: (r: Rule) => windowOff(r) ?? "",
+          },
+        ]
+      : []),
     {
       label: t("rules.filter.watch"),
       filter: "watch",
@@ -176,10 +193,15 @@ function Idle({ rules, now, link }: IdleProps) {
         </tbody>
       </table>
       <p className="sub">
-        {t("rules.over.idleHint")}{" "}
-        <button type="button" className="lk" onClick={() => open({ type: "modes" })}>
-          {t("rules.modes")}
-        </button>
+        {t("rules.over.idleHint")}
+        {hasModes && (
+          <>
+            {" "}
+            <button type="button" className="lk" onClick={() => open({ type: "modes" })}>
+              {t("rules.modes")}
+            </button>
+          </>
+        )}
       </p>
     </Card>
   );

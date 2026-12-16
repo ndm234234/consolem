@@ -1,4 +1,5 @@
 import { learnCatalog } from "../learn/catalog";
+import { declaredBy } from "./declared";
 import type {
   AppSection,
   Capabilities,
@@ -57,8 +58,7 @@ export function buildSystem(
   accessDenied = false,
 ): System {
   const { capabilities } = reference;
-  const operations = new Set(capabilities.operations);
-  const features = new Set<string>(capabilities.features);
+  const { operations, features } = declaredBy(capabilities);
   const controls = new Set<string>(reference.ruleControls.map((c) => c.control));
   const kinds = new Map(list.items.map((k) => [k.kind, k]));
   const can = (operation: string) => operations.has(operation);

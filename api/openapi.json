@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.85.0",
+    "version": "0.88.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -12484,7 +12484,7 @@
           "serverRoles": "Роль сервера: свойство role вида сервера (профиль vms.server/1): основной, узел, резервный",
           "serverNetwork": "Сетевые настройки сервера: свойства netmask, gateway, dns вида сервера (профиль vms.server/1)",
           "archiveEncryption": "Шифрование хранилища: свойство encrypted (true) видов хранилища (профиль vms.archive/1), при создании и правке",
-          "assist": "Ассистент конфигурирования (POST /assist/turns): без него режим ассистента в интерфейсе скрыт",
+          "assist": "Ассистент конфигурирования (POST /assist/turns). Объявляют только вместе с операцией assistTurn; одно без другого клиент считает необъявленным, и ассистента в интерфейсе нет",
           "accessCatalogs": "Каталоги LDAP: Access.catalogs, UserGroup.source, AccessUser.catalogId, POST /access/catalogs/{id}/sync. Без неё каталогов в интерфейсе нет, непустое значение — 422 NOT_SUPPORTED, field — путь поля",
           "accessSupervision": "Правка Role.supervision в разделе прав: кто подтверждает вход и экспорт. Без неё значение не по умолчанию — 422 NOT_SUPPORTED. Надзор над выгрузкой от неё не зависит: его признак — ExportGrant.supervisorRequired",
           "accessLoginSchedule": "Расписание входа: Role.loginSchedule. Без неё значение не 0 — 422 NOT_SUPPORTED",
@@ -12582,7 +12582,7 @@
             "items": {
               "type": "string"
             },
-            "description": "operationId операций контракта, которые система выполняет. Остальные отвечают 404 NO_ROUTE. getMe, getReference и stream есть всегда; служебные операции стенда (test-support) сюда не входят"
+            "description": "operationId операций контракта, которые система выполняет. Остальные отвечают 404 NO_ROUTE. getMe, getReference и stream есть всегда; служебные операции стенда (test-support) сюда не входят. С 0.88.0 часть операций объявляют группами (api/BACKEND.md, «Группы возможностей»). Режимы: listRules, getModes и getModeCurrent — только вместе, putModes и setModeCurrent — по желанию и только с ними; объявлять режимы может система, которая не запускает правила, выключенные режимом (ObjectMode.off). Расписания: createSchedule, getSchedule, putSchedule, deleteSchedule — только с listSchedules. Особые дни: createDayGroup, getDayGroup, putDayGroup, deleteDayGroup — только с listDayGroups. Ассистент: assistTurn — только вместе с возможностью assist. Неполную группу клиент считает необъявленной целиком"
           },
           "features": {
             "type": "array",

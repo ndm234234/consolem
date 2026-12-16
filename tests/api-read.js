@@ -249,6 +249,27 @@
     return `операций ${caps.operations.length}, видов: ${kinds.length}; необязательные: ${caps.features.join(", ") || "нет"}`;
   });
 
+  // Те же группы — GROUPS в webui/src/core/kinds/declared.ts и таблица в api/BACKEND.md: меняя одно, поменять и другие
+  const CAPABILITY_GROUPS = {
+    "режимы": { whole: ["listRules", "getModes", "getModeCurrent"], own: ["getModes", "getModeCurrent"], extra: ["putModes", "setModeCurrent"] },
+    "расписания": { whole: ["listSchedules"], own: ["listSchedules"], extra: ["createSchedule", "getSchedule", "putSchedule", "deleteSchedule"] },
+    "особые дни": { whole: ["listDayGroups"], own: ["listDayGroups"], extra: ["createDayGroup", "getDayGroup", "putDayGroup", "deleteDayGroup"] },
+  };
+  test("Группы возможностей: объявлены целиком или никак", async () => {
+    const env = await makeEnv();
+    const { operations, features } = (await env.ok("GET", "/reference")).capabilities;
+    const has = (id) => operations.includes(id);
+    const there = [];
+    for (const [name, { whole, own, extra }] of Object.entries(CAPABILITY_GROUPS)) {
+      if (![...own, ...extra].some(has)) continue;
+      assert.eq(whole.filter((id) => !has(id)), [], `${name}: группа объявлена не целиком, не хватает`);
+      there.push(name);
+    }
+    assert.eq(features.includes("assist"), has("assistTurn"), "ассистент: возможность assist и операция assistTurn — только вместе");
+    if (has("assistTurn")) there.push("ассистент");
+    return `есть: ${there.join(", ") || "ни одной"}`;
+  }, { needs: ["getReference"] });
+
   test("Неподдержанные вид устройства и настройки — 422 NOT_SUPPORTED, ничего не меняется", async () => {
     const env = await makeEnv();
     const caps = ApiTest.caps();

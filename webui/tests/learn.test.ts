@@ -29,6 +29,14 @@ test("темы карточки, которой в системе нет, скр
   expect(topics.find((t) => t.id === "edge-rep")?.chapters).toEqual(["edge-rep.overview", "edge-rep.camera"]);
 });
 
+test("без режимов нет глав о режимах, остальные главы о правилах есть", () => {
+  const system = load();
+  const topics = topicsOf({ ...system, can: (op) => op !== "getModes" && system.can(op) });
+  const chapters = topics.flatMap((t) => t.chapters);
+  expect(chapters.filter((c) => c.startsWith("rules.modes"))).toEqual([]);
+  expect(chapters.some((c) => c.startsWith("rules."))).toBe(true);
+});
+
 test("адрес темы, главы и незнакомый", () => {
   const topics = topicsOf(load());
   expect(findPlace(topics, "tree").topic?.id).toBe("tree");

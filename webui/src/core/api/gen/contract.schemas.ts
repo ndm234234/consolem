@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.85.0
+ * OpenAPI spec version: 0.88.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1921,7 +1921,7 @@ export const Feature = {
   serverNetwork: 'serverNetwork',
   /** Шифрование хранилища: свойство encrypted (true) видов хранилища (профиль vms.archive\/1), при создании и правке */
   archiveEncryption: 'archiveEncryption',
-  /** Ассистент конфигурирования (POST \/assist\/turns): без него режим ассистента в интерфейсе скрыт */
+  /** Ассистент конфигурирования (POST \/assist\/turns). Объявляют только вместе с операцией assistTurn; одно без другого клиент считает необъявленным, и ассистента в интерфейсе нет */
   assist: 'assist',
   /** Каталоги LDAP: Access.catalogs, UserGroup.source, AccessUser.catalogId, POST \/access\/catalogs\/{id}\/sync. Без неё каталогов в интерфейсе нет, непустое значение — 422 NOT_SUPPORTED, field — путь поля */
   accessCatalogs: 'accessCatalogs',
@@ -2033,7 +2033,7 @@ export interface AppSection {
  * Что умеет эта система. Контракт один для всех систем, но система может поддерживать его часть: интерфейс прячет неподдержанное, тесты API его пропускают, покрытие считается по объявленному. Объявленное обязано работать по контракту целиком
  */
 export interface Capabilities {
-  /** operationId операций контракта, которые система выполняет. Остальные отвечают 404 NO_ROUTE. getMe, getReference и stream есть всегда; служебные операции стенда (test-support) сюда не входят */
+  /** operationId операций контракта, которые система выполняет. Остальные отвечают 404 NO_ROUTE. getMe, getReference и stream есть всегда; служебные операции стенда (test-support) сюда не входят. С 0.88.0 часть операций объявляют группами (api/BACKEND.md, «Группы возможностей»). Режимы: listRules, getModes и getModeCurrent — только вместе, putModes и setModeCurrent — по желанию и только с ними; объявлять режимы может система, которая не запускает правила, выключенные режимом (ObjectMode.off). Расписания: createSchedule, getSchedule, putSchedule, deleteSchedule — только с listSchedules. Особые дни: createDayGroup, getDayGroup, putDayGroup, deleteDayGroup — только с listDayGroups. Ассистент: assistTurn — только вместе с возможностью assist. Неполную группу клиент считает необъявленной целиком */
   operations: string[];
   /** Необязательные возможности, которые есть. Незнакомый код клиент пропускает */
   features: Feature[];

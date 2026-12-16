@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Rule, RuleCondition, RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useWord } from "../../../core/i18n/useWord";
 import { useNow } from "../../../core/now";
 import { wallDate } from "../../../core/zone";
@@ -151,6 +152,7 @@ interface TimeProps {
 /** Условие «Время»: расписание, его правка и что в нём сейчас. */
 function TimeFields({ n, condition: c, rule, name, onChange }: TimeProps) {
   const t = useT();
+  const { can } = useSystem();
   const now = useNow(30_000);
   const { schedules, groups } = useLists();
   const { full } = useScheduleText();
@@ -175,7 +177,9 @@ function TimeFields({ n, condition: c, rule, name, onChange }: TimeProps) {
       <div className="sub rl-cond-sub">
         {schedule ? `${full(schedule)} · ${t(active ? "rules.nowOn" : "rules.nowOff")}` : t("rules.cond.gone")}
       </div>
-      <div className="sub rl-cond-sub">{t("rules.cond.timeHint")}</div>
+      <div className="sub rl-cond-sub">
+        {t(can("getModes") ? "rules.cond.timeHint" : "rules.cond.timeHint.noModes")}
+      </div>
       {open && schedule && (
         <ScheduleDialog
           schedule={schedule}
