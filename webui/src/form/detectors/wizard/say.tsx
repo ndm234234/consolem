@@ -3,11 +3,13 @@ import type { RuleCreate } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import type { WizardDraft } from "./draft";
 import { useRuleParts } from "./ruleParts";
+import { useOtherEvent } from "../useOtherEvent";
 import type { WizardPlan } from "./usePlan";
 
 /** Событие other словами (прототип 152): вид нового детектора, камеры и «новый детектор», а не «Детектор: другой вид». */
 export function useOtherWhen({ choice, fit }: WizardPlan): string {
   const t = useT();
+  const { named } = useOtherEvent();
   if (!choice) return "";
   const names = fit.map((c) => c.name);
   const where =
@@ -20,8 +22,7 @@ export function useOtherWhen({ choice, fit }: WizardPlan): string {
               ? t("det.wz.otherMore", { names: names.slice(0, 2).join(", "), n: names.length - 2 })
               : names.join(", "),
         });
-  const kind = choice.name.charAt(0).toLocaleLowerCase() + choice.name.slice(1);
-  return t("det.wz.otherWhen", { kind, where, n: fit.length });
+  return t("det.wz.otherWhen", { event: named(choice.name), where, n: fit.length });
 }
 
 /** Правила мастера: события и действия; у события other — своя подпись. */

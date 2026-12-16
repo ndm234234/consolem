@@ -1,8 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import type { Rule, RuleCondition, Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useWord } from "../../core/i18n/useWord";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { unitsByIds } from "../../core/units/lists";
+import { useOtherEvent } from "../detectors/useOtherEvent";
 import { useNames } from "../RefField";
 import { asFields } from "../schema";
 import { useValueText } from "../useValueText";
@@ -18,7 +21,17 @@ export function useUseText(unit: Unit, rules: readonly Rule[]) {
   const text = useText();
   const word = useWord();
   const valueText = useValueText();
-  const kind = useSystem().kinds.get(unit.kind);
+  const { kinds, limits } = useSystem();
+  const kind = kinds.get(unit.kind);
+  const otherEvent = useOtherEvent();
+  // Событие other одного детектора называют его видом
+  const others = othersIn(rules);
+  const detectors = useQuery({
+    queryKey: ["names", "detectors", others],
+    enabled: others.length > 0,
+    staleTime: 60_000,
+    queryFn: () => unitsByIds(others, limits.idsMax),
+  }).data;
   const names = useNames(uidsIn(rules));
   const name = (uid: string) => names.get(uid) ?? uid;
 
@@ -33,7 +46,8 @@ export function useUseText(unit: Unit, rules: readonly Rule[]) {
       if (fields[key]?.["x-ref"] && typeof v === "string") return [name(v)];
       return [id === "io.input" && v === "active" ? t("cam.rules.active") : valueText(fields[key] ?? {}, v)];
     });
-    return [eventLabel(id), more.join(" ")].filter(Boolean).join(" · ");
+    const own = id === "other" ? otherEvent.of(detectors?.find((d) => d.uid === match["detector"])) : undefined;
+    return [own ?? eventLabel(id), more.join(" ")].filter(Boolean).join(" · ");
   };
   const action = (id: string, p: Readonly<Record<string, unknown>>, rule: Rule) => {
     const a = kind?.actions?.find((x) => x.id === id);
@@ -116,6 +130,14 @@ export function useUseText(unit: Unit, rules: readonly Rule[]) {
     return t(`cam.rules.${what}`, { name: said });
   };
 }
+
+/** Детекторы событий other. */
+const othersIn = (rules: readonly Rule[]): string[] =>
+  [
+    ...new Set(
+      rules.flatMap((r) => r.triggers.flatMap((x) => (x.event === "other" ? uidsOf(x.match["detector"]) : []))),
+    ),
+  ].sort();
 
 /** Чьи имена нужны словам: цели условий, детекторы событий, хранилища. */
 function uidsIn(rules: readonly Rule[]): string[] {

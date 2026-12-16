@@ -10,10 +10,12 @@ import type {
   RuleTarget,
   RuleTrigger,
   Schedule,
+  Unit,
 } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { useOtherEvent } from "../../form/detectors/useOtherEvent";
 import { asFields, type FieldSchema } from "../../form/schema";
 import type { Slot } from "./areas";
 import { actionOptions, eventName, eventOf, eventOptions, kindsWith } from "./catalog";
@@ -85,6 +87,8 @@ export interface UnitBrief {
   kind: string;
   parentId: string | null;
   domainId: string | null | undefined;
+  /** По ним называют событие детектора */
+  properties?: Unit["properties"];
 }
 /** Имя и вид объектов, которые называют правила. */
 export const useUnits = (ids: readonly string[]): ReadonlyMap<string, UnitBrief> => useUnitsRead(ids).found;
@@ -107,8 +111,8 @@ export function useUnitsRead(ids: readonly string[]): UnitsRead {
         for (let i = 0; i < want.length; i += limits.idsMax) {
           const { items } = await listUnits({ ids: want.slice(i, i + limits.idsMax).join(","), limit: limits.idsMax });
           for (const u of items) {
-            const { name, kind, parentId, domainId } = u;
-            found.set(u.uid, { name, kind, parentId, domainId });
+            const { name, kind, parentId, domainId, properties } = u;
+            found.set(u.uid, { name, kind, parentId, domainId, properties });
           }
         }
       };
@@ -135,6 +139,7 @@ export function useRuleWords(
   const text = useText();
   const word = useWord();
   const named = useNamed();
+  const otherEvent = useOtherEvent();
   const { kinds } = useSystem();
   const { rules, schedules } = useLists();
   const reference = useReference();
@@ -194,7 +199,11 @@ export function useRuleWords(
     );
   const joined = (parts: readonly (string | undefined)[]) => parts.filter(Boolean).join(" · ");
 
-  const eventLabel = (x: Pick<RuleTrigger, "event" | "kinds">) => {
+  const eventLabel = (x: Pick<RuleTrigger, "event" | "kinds" | "match">) => {
+    // Событие other одного детектора называют его видом
+    const detector = x.event === "other" ? units.get(plain(x.match["detector"])) : undefined;
+    const own = detector && otherEvent.of({ kind: detector.kind, properties: detector.properties ?? {} });
+    if (own) return own;
     const option = eventOf(events, x);
     return option ? eventName(option, text) : `unit/${x.event}`;
   };

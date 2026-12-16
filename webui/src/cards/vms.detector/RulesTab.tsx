@@ -136,7 +136,7 @@ export function RulesTab({ unit, camera, lists }: Props) {
             <h4>
               {camOnly
                 ? t("det.drl.camList", { name: camera?.name ?? "", n: cam.length })
-                : t("det.drl.list", { n: det.length })}
+                : t(own ? "det.drl.listOther" : "det.drl.list", { n: det.length })}
             </h4>
             {newButton}
           </div>

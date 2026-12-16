@@ -7,7 +7,7 @@ import { asFields } from "../schema";
 export function useTypeText() {
   const text = useText();
   const { kinds } = useSystem();
-  return (unit: Unit, field = "detectorKind"): string => {
+  return (unit: Pick<Unit, "kind" | "properties">, field = "detectorKind"): string => {
     const fields = asFields(kinds.get(unit.kind)?.schema).properties;
     const label = (name: string) => {
       const code = unit.properties[name];
