@@ -91,6 +91,8 @@ test(`скорость на наборе ${FIXTURE}`, async ({ page }) => {
       () => main.locator("th .gtbl-th-txt").nth(1).click(),
       main.locator("th.on"),
     );
+    // Домен открывается на той же вкладке, что и сервер: уходим с «Устройств», чтобы их чтение замерил свой шаг
+    await tab("Службы").click();
     await step("открыть домен", LIMIT.click, () => rows.nth(0).click(), tab("Топология"));
     await step("домен: устройства", LIMIT.click, () => tab("Устройства").click(), main.locator("tbody tr"));
     await step("домен: папки", 1000, () => tab("Папки").click(), main.locator("tbody tr"));

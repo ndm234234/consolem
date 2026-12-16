@@ -7,6 +7,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { unitsQuery } from "../../../core/units/lists";
 import { unitNode } from "../../../core/units/queries";
 import { nodeStatus } from "../../../tree/nodeStatus";
+import { useDomainUnits, useNewcomers } from "./useDomainUnits";
 
 type State = "run" | "nosignal" | "off" | "none";
 /** Где устройство: here — в папке или сервер домена, none — ещё не в системе. */
@@ -32,24 +33,27 @@ export interface DeviceRow {
   found: DiscoveryCandidate | null;
 }
 
-// Оборудование, кроме камер, по видам и профилям
-const KINDS = ["ipsrv", "eventsrc", "acfa", "input.keyboard"];
+/** Серверы и устройства домена, сколько прочитано; rows undefined — ещё читаются. */
+export function useDeviceRows(domainId: string, candidates: readonly DiscoveryCandidate[], q: string) {
+  const read = useDomainUnits(domainId, q);
+  return { ...read, rows: useRows(domainId, candidates, read) };
+}
 
-/** Серверы и устройства домена; undefined — ещё читаются. */
-export function useDeviceRows(domainId: string, candidates: readonly DiscoveryCandidate[]): DeviceRow[] | undefined {
+function useRows(
+  domainId: string,
+  candidates: readonly DiscoveryCandidate[],
+  { ready, devices, parents, partly }: ReturnType<typeof useDomainUnits>,
+): DeviceRow[] | undefined {
   const t = useT();
   const text = useText();
   const system = useSystem();
   const of = (params: Parameters<typeof unitsQuery>[0]) => unitsQuery({ ...params, domainId });
-  const known = KINDS.filter((k) => system.kinds.has(k));
   const servers = useQuery(of({ implements: "vms.server/1" })).data;
-  const cameras = useQuery(of({ implements: "vms.camera/1" })).data;
-  const hardware = useQuery({ ...of({ kind: known.join(",") }), enabled: known.length > 0 }).data;
   const folders = useQuery(of({ implements: "core.folder/1" })).data;
-  if (!servers || !cameras || !folders || (known.length > 0 && !hardware)) return undefined;
+  const newcomers = useNewcomers(domainId, candidates, devices, partly);
+  if (!servers || !ready || !folders) return undefined;
 
-  const devices = [...cameras, ...(hardware ?? [])];
-  const byId = new Map([...servers, ...devices, ...folders].map((u) => [u.uid, u]));
+  const byId = new Map([...parents, ...servers, ...devices, ...folders].map((u) => [u.uid, u]));
   const pathOf = (uid: string): string => {
     const folder = byId.get(uid);
     if (!folder) return "";
@@ -113,23 +117,20 @@ export function useDeviceRows(domainId: string, candidates: readonly DiscoveryCa
       found: null,
     };
   };
-  const taken = new Set(devices.flatMap(({ properties: { ip, mac } }) => [ip, mac].map(String)));
   return [
     ...[...servers, ...devices].map(rowOf),
-    ...candidates
-      .filter((c) => !taken.has(c.ip) && !taken.has(c.mac))
-      .map((c): DeviceRow => ({
-        ...textsOf({ ...c }),
-        id: c.id,
-        name: c.name || c.ip,
-        type: text(system.kinds.get(c.type)?.label) || c.type,
-        server: "",
-        state: "none",
-        place: "none",
-        where: t("domain.notInSystem"),
-        isServer: false,
-        found: c,
-      })),
+    ...newcomers.map((c): DeviceRow => ({
+      ...textsOf({ ...c }),
+      id: c.id,
+      name: c.name || c.ip,
+      type: text(system.kinds.get(c.type)?.label) || c.type,
+      server: "",
+      state: "none",
+      place: "none",
+      where: t("domain.notInSystem"),
+      isServer: false,
+      found: c,
+    })),
   ];
 }
 

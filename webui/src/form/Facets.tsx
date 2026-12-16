@@ -30,6 +30,8 @@ interface Props<T> {
   always?: boolean;
   /** «Показано N из M»: M — сколько до поиска словами; нет — сколько в list */
   of?: number;
+  /** Прочитано не всё: счёт — по прочитанному, «750+» */
+  more?: boolean;
 }
 /** «Показать: все или уточните» — значения признаков со счётчиками. */
 export function Facets<T>({
@@ -41,6 +43,7 @@ export function Facets<T>({
   max = Infinity,
   always = false,
   of,
+  more = false,
 }: Props<T>) {
   const t = useT();
   const [open, setOpen] = useState<readonly string[]>([]);
@@ -62,7 +65,12 @@ export function Facets<T>({
     <div className={`bk-sum bk-scope ${className}`.trimEnd()}>
       <div className="bk-scope-h">
         <span className="bk-scope-l">{t("cam.io.show")}</span>
-        <Chip text={t("cam.io.all")} n={list.length} on={!chosen.length} onPick={() => onChange({})} />
+        <Chip
+          text={t("cam.io.all")}
+          n={more ? `${list.length}+` : list.length}
+          on={!chosen.length}
+          onPick={() => onChange({})}
+        />
         {rows.length > 0 && <span className="sub bk-scope-or">{t("cam.io.narrow")}</span>}
       </div>
       {rows.map(({ id, label, values, text }) => {
@@ -107,7 +115,7 @@ export function Facets<T>({
   );
 }
 
-function Chip({ text, n, on, onPick }: { text: string; n: number; on: boolean; onPick: () => void }) {
+function Chip({ text, n, on, onPick }: { text: string; n: number | string; on: boolean; onPick: () => void }) {
   return (
     <button type="button" className={on ? "stchip bk-chip on" : "stchip bk-chip"} aria-pressed={on} onClick={onPick}>
       <span className="stchip-lab">{text}</span>

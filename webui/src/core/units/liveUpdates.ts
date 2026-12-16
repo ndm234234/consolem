@@ -107,6 +107,8 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
       predicate: ({ queryKey: [, what], state: { data } }) =>
         // Новый детектор приходит в дерево: таблица среза «Детекторы» читает его заново
         (moved && (what === "storages" || what === "fill" || what === "detectors")) ||
+        // Устройства домена страницами: удалённое уходит из таблицы
+        (what === "domain" && deleted.size > 0 && uidsIn(data).some((uid) => deleted.has(uid))) ||
         (what !== "runs" &&
           Array.isArray(data) &&
           (data as Partial<Unit>[]).some(({ uid = "", version }) => {

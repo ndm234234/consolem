@@ -1,8 +1,10 @@
 import { compareText } from "../../../core/i18n/compare";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useKept } from "../../../core/kept";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { useWatchRows } from "../../../core/units/Live";
 import { useNav } from "../../../core/nav/nav";
 import { editAdd, openPlan, useAdd } from "../../../form/add/store";
 import { useDiscovery } from "../../../form/add/useDiscovery";
@@ -37,16 +39,17 @@ type Search = ReturnType<typeof useDiscovery>;
 
 function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
   const t = useT();
+  const problemText = useProblemText();
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
   const mark = useMark();
   const marked = useSelection((s) => s.ids);
   const picked = useAdd((s) => s.marked);
-  const rows = useDeviceRows(unit.uid, search?.data?.candidates ?? []);
   const facts = useFacts(unit.uid);
   const found = useFound(facts, search?.data?.candidates ?? [], "");
   const owner = `${unit.uid}:domain`;
   const [q, setQ] = useKept("lan.q", "", owner);
+  const { rows, busy, more, partly, asked, error } = useDeviceRows(unit.uid, search?.data?.candidates ?? [], q);
   const [filter, setFilter] = useKept<Filter>("lan.filter", {}, owner);
   const [sort, setSort] = useKept<{ by: Column; down: boolean }>("lan.sort", { by: "name", down: false }, owner);
   const facets = useFacets();
@@ -70,7 +73,16 @@ function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
     setFilter({});
     pages.setPage(1);
   };
-  if (!rows) return <p className="sub lan-dom-note">{t("domain.readingDevices")}</p>;
+  useWatchRows(pageIds);
+  const failed = error && (
+    <p className="sub lan-dom-note" role="alert">
+      {problemText(error)}{" "}
+      <button type="button" className="lk" onClick={() => more?.()}>
+        {t("common.retry")}
+      </button>
+    </p>
+  );
+  if (!rows) return failed || <p className="sub lan-dom-note">{t("domain.readingDevices")}</p>;
   const searching = search?.busy ? Math.round(search.data?.progress ?? 0) : null;
   return (
     <div className="card" id="lanCard">
@@ -81,6 +93,7 @@ function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
           list={list}
           facets={facets}
           filter={filter}
+          more={partly}
           onChange={(f) => {
             setFilter(f["vendor"] === filter["vendor"] ? f : { ...without(f, "model") });
             pages.setPage(1);
@@ -176,13 +189,37 @@ function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
               {!shown.length && (
                 <tr>
                   <td className="empty" colSpan={COLUMNS.length + 2}>
-                    {searching === null ? t("common.nothing") : t("domain.searchingNow", { n: searching })}
+                    {busy
+                      ? t("domain.readingDevices")
+                      : asked === "part"
+                        ? t("domain.notFoundYet")
+                        : searching === null
+                          ? t("common.nothing")
+                          : t("domain.searchingNow", { n: searching })}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+        {failed ||
+          (busy && shown.length > 0 ? (
+            <p className="sub lan-dom-note" role="status">
+              {t("domain.readingDevices")}
+            </p>
+          ) : (
+            partly &&
+            !busy && (
+              <p className="sub lan-dom-note" role="status">
+                {t(NOTE[asked ?? "none"])}{" "}
+                {more && (
+                  <button type="button" className="lk" onClick={more}>
+                    {t(asked ? "domain.searchMore" : "domain.readMore")}
+                  </button>
+                )}
+              </p>
+            )
+          ))}
         <Pager
           {...pages}
           noun={t("domain.nDevices", { n: pages.total })}
@@ -199,6 +236,9 @@ function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
     </div>
   );
 }
+
+/** Что прочитано, а что проверил поиск. */
+const NOTE = { none: "domain.readPartly", part: "domain.searchedPart", whole: "domain.searchedWhole" } as const;
 
 /** По чему отбирают строки. */
 function useFacets(): Facet<DeviceRow>[] {
