@@ -2,7 +2,7 @@ import { FormattedMessage } from "react-intl";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { draftRows, isRecord, pointerPath, type Path } from "../../core/draft/draft";
-import { editUnit, useDrafts } from "../../core/draft/drafts";
+import { dropPaths, editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Conditions, IndoorCount } from "../../form/detectors/Conditions";
@@ -20,8 +20,10 @@ import type { Marks } from "../../form/detectors/useMarks";
 import type { Frame, Shape } from "../../form/detectors/useFrame";
 import { useFieldError as useErrorText } from "../../form/errorText";
 import {
+  draftedOf,
   fieldOf,
   firstOf,
+  isPipeEdit,
   isPipeline,
   missingOf,
   pipelineOf,
@@ -75,6 +77,14 @@ export function Panel(props: Props) {
   const t = useT();
   const { apps } = useSystem();
   const rules = useDetectorRules(unit, camera);
+  // Неполные условия держат «Применить» на любой вкладке окна
+  const conditions = usePipeline(props);
+  useFieldError(
+    unit.uid,
+    "pipeline",
+    conditions &&
+      firstOf(missingOf(pipelineOf(conditions.values["pipeline"]), pipelineOf(unit.properties["pipeline"]), t)),
+  );
   const clash = useClash(unit, schema, camera);
   const tabs: { id: PanelTab; label: string; n?: number }[] = [{ id: "det", label: t("det.tab.det") }];
   if (list.kinds.length || list.subs.length) tabs.push({ id: "sub", label: t("det.tab.sub"), n: list.subs.length });
@@ -206,6 +216,7 @@ function ProfileM({ settings: { builtin, option, values, set, locked } }: { sett
 }
 
 function DetectorTab(props: Props) {
+  const conditions = usePipeline(props);
   const { unit, schema, camera, settings, frame, marks, shapes, sizes, onSizes, onAll } = props;
   const t = useT();
   const type = useTypeText()(unit);
@@ -238,10 +249,10 @@ function DetectorTab(props: Props) {
       </Button>
     </section>
   );
-  if (isPipeline(settings.values) && settings.has("pipeline"))
+  if (conditions)
     return (
       <>
-        <PipelinePart {...props} />
+        <PipelinePart {...props} settings={conditions} />
         <Section title={t("det.params")}>
           <MainFields {...fields} full />
         </Section>
@@ -342,6 +353,26 @@ function DetectorTab(props: Props) {
   );
 }
 
+/** Условия составного детектора со всеми правками черновика; у другого вида — null. */
+function usePipeline({ unit, settings }: Pick<Props, "unit" | "settings">): Settings | null {
+  const edits = useDrafts((s) => s.drafts[unit.uid])?.edits ?? [];
+  if (!isPipeline(settings.values) || !settings.has("pipeline")) return null;
+  return {
+    ...settings,
+    values: { ...settings.values, pipeline: draftedOf(unit.properties, edits) },
+    set: (name, value, byDefault) => {
+      // Форма пишет условия целиком: правки по ключам из «Все параметры» уже в них
+      const inner = name === "pipeline" ? edits.filter((e) => isPipeEdit(e) && e.path.length > 2) : [];
+      settings.set(name, value, byDefault);
+      if (inner.length)
+        dropPaths(
+          unit.uid,
+          inner.map((e) => e.path),
+        );
+    },
+  };
+}
+
 /** Составной детектор: форма условий. Отказ сервера — у поля, которое он назвал. */
 function PipelinePart({ unit, schema, settings, frame, shapes }: Props) {
   const t = useT();
@@ -353,17 +384,11 @@ function PipelinePart({ unit, schema, settings, frame, shapes }: Props) {
       .filter(([at]) => at[1] === "pipeline")
       .map(([at, e]) => [fieldOf(at), refusalOf(e, t) ?? errorText(e)]),
   );
-  const saved = unit.properties["pipeline"];
-  useFieldError(
-    unit.uid,
-    "pipeline",
-    firstOf(missingOf(pipelineOf(settings.values["pipeline"]), pipelineOf(saved), t)),
-  );
   return (
     <PipelineForm
       settings={settings}
       schema={schema}
-      saved={saved}
+      saved={unit.properties["pipeline"]}
       errors={errors}
       zones={<ZoneSection settings={settings} frame={frame} shapes={shapes} />}
     />

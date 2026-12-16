@@ -10,7 +10,9 @@ export const PIPE_RU = {
   "pipe.say.dwell": "Цель должна пробыть {zone, select, yes {в зоне} other {в кадре}} {n} с.",
   "pipe.say.always": "Модель VLM проверяет каждую сработку.",
   "pipe.say.uncertain":
-    "Модель VLM проверяет сработки с оценкой от {low} до {high} %. Если оценка ниже, сработки нет. Если выше, сработка проходит без проверки.",
+    "Модель VLM проверяет сработки с оценкой от {low} до {high} %. Если оценка ниже, сработки нет. Если оценка {high} % или выше, сработка проходит без проверки.",
+  "pipe.say.unchecked":
+    "Модель VLM не проверит ни одной сработки: порог детектора {entry} % не ниже верхней границы {high} %. Уменьшить порог или увеличить верхнюю границу.",
   "pipe.say.cooldown": "На ту же цель детектор сработает снова не раньше чем через {n} с.",
   "pipe.say.repeat": "На ту же цель детектор может сработать снова сразу.",
 
@@ -63,6 +65,7 @@ export const PIPE_RU = {
   "pipe.onError.drop": "Не показывать сработку",
   "pipe.onError.help": "То же действует, когда VLM не может определить ответ.",
   "pipe.backend.usual": "По умолчанию",
+  "pipe.backend.gone": "{code} (в системе нет)",
   "pipe.quote": "«{text}»",
   "pipe.sec": "{n} с",
   "pipe.pct": "{n} %",
@@ -74,7 +77,10 @@ export const PIPE_RU = {
   "pipe.no.noModel": "В системе нет модели VLM. Выключить проверку или добавить модель.",
   "pipe.no.unknownBackend": "В системе нет этого движка. Выбрать другой из списка.",
   "pipe.fault": "Детектор не работает",
-  "det.wz.desc.rulePipeline": "Ищет объекты по описанию словами: например, человека без каски в зоне крана.",
+  "det.wz.desc.rulePipeline":
+    "Детектор сработает, когда найдёт объект по описанию словами: например, человека без каски в зоне дольше 10 секунд. Спорные сработки может перепроверить ИИ (модель VLM).",
+  "det.wz.desc.ppe":
+    "Детектор сработает, когда на человеке нет каски, жилета или другого средства защиты. Свою нейросеть задают в окне детектора. Чтобы задать время в зоне и перепроверку через ИИ, выбрать «Составной детектор».",
 } as const;
 
 export const PIPE_EN: Record<keyof typeof PIPE_RU, string> = {
@@ -88,7 +94,9 @@ export const PIPE_EN: Record<keyof typeof PIPE_RU, string> = {
   "pipe.say.dwell": "The target must stay {zone, select, yes {in the zone} other {in the frame}} for {n} s.",
   "pipe.say.always": "The VLM checks each detection.",
   "pipe.say.uncertain":
-    "The VLM checks detections with a score from {low} to {high}%. If the score is lower, the detector does not trigger. If it is higher, the detector triggers without this check.",
+    "The VLM checks detections with a score from {low} to {high}%. If the score is lower, the detector does not trigger. If the score is {high}% or higher, the detector triggers without this check.",
+  "pipe.say.unchecked":
+    "The VLM will not check any detections: the detector threshold of {entry}% is not below the upper limit of {high}%. Decrease the threshold or increase the upper limit.",
   "pipe.say.cooldown": "The detector triggers again on the same target after {n} s or later.",
   "pipe.say.repeat": "The detector can trigger again on the same target immediately.",
 
@@ -141,6 +149,7 @@ export const PIPE_EN: Record<keyof typeof PIPE_RU, string> = {
   "pipe.onError.drop": "Do not show the detection",
   "pipe.onError.help": "This also applies when the VLM cannot find the answer.",
   "pipe.backend.usual": "Default",
+  "pipe.backend.gone": "{code} (not in the system)",
   "pipe.quote": "“{text}”",
   "pipe.sec": "{n} s",
   "pipe.pct": "{n}%",
@@ -154,5 +163,7 @@ export const PIPE_EN: Record<keyof typeof PIPE_RU, string> = {
   "pipe.no.unknownBackend": "The system does not have this engine. Select a different one from the list.",
   "pipe.fault": "The detector does not work",
   "det.wz.desc.rulePipeline":
-    "Finds objects by a description in words: for example, a person without a helmet near a crane.",
+    "The detector triggers when it finds an object that you describe in words: for example, a person without a helmet in the zone for more than 10 seconds. AI (a VLM) can check uncertain detections again.",
+  "det.wz.desc.ppe":
+    "The detector triggers when a person wears no helmet, vest or other protective equipment. You set your own neural network in the detector window. To set the time in the zone and a second check by AI, select “Составной детектор”.",
 };

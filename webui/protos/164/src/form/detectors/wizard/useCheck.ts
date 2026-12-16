@@ -39,14 +39,16 @@ export function useCheck() {
   const [busy, setBusy] = useState(false);
   const check = async (draft: WizardDraft, { choice, fit, kind, schema }: WizardPlan): Promise<boolean> => {
     const camera = fit[0];
-    if (!choice || !camera || !can("validateUnits")) return true;
+    if (!choice || !camera) return true;
     const rule = isPipeline(choice.values) ? pipelineOf(draft.values["pipeline"]) : null;
     // Чего не хватает, форма уже пишет у поля: сервер не спрашиваем
     const missing = firstOf(missingOf(rule, null, t));
     if (missing !== null) {
+      setFieldErrors({});
       toast(missing);
       return false;
     }
+    if (!can("validateUnits")) return true;
     const own = { ...formValues(schema, choice, draft.values), ...(rule && { pipeline: rule }) };
     if (!Object.keys(own).length) return true;
     const solved = formOf(schema, choice)?.schema;
@@ -63,7 +65,9 @@ export function useCheck() {
         const at = pointerPath(e.field ?? "");
         const [, name] = at;
         if (name === "pipeline" && rule) {
-          errors[fieldOf(at)] ??= refusalOf(e, t) ?? errorText(e);
+          const why = (errors[fieldOf(at)] ??= refusalOf(e, t) ?? errorText(e));
+          // Поле может быть прокручено или скрыто: причину говорим и здесь
+          toast(t("field.error", { label: t(`pipe.f.${fieldOf(at)}`), why }));
           continue;
         }
         const p = name === undefined ? undefined : solved?.properties?.[name];

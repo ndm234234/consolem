@@ -13,13 +13,13 @@ import { FineSection } from "../FineSection";
 import { ArchiveSection, ClassSection, SizeSection } from "../sections";
 import { CameraZones, type Look } from "./CameraZones";
 import { useColumns } from "./columns";
-import { editWizard, putField, type WizardDraft } from "./draft";
+import { editWizard, putField, setFieldErrors, type WizardDraft } from "./draft";
 import { KindForm, RuleForm } from "./KindForm";
 import { changedCount } from "./kindFields";
 import { needsLine, type Choice } from "./plan";
 import type { WizardPlan } from "./usePlan";
 import { useWizard } from "./draft";
-import { isPipeline, type PipeErrors } from "../pipeline/pipeline";
+import { changesOf, isPipeline, pipelineOf, type PipeErrors } from "../pipeline/pipeline";
 import { PipelineForm } from "../pipeline/PipelineForm";
 import { zoneOf, zoneText } from "./zone";
 
@@ -183,7 +183,8 @@ interface PropertiesProps {
 }
 function Properties({ choice, draft, settings, schema, total, zoned }: PropertiesProps) {
   const t = useT();
-  const changed = changedCount(draft.values);
+  const { pipeline, ...rest } = draft.values;
+  const changed = changedCount(rest) + changesOf(null, pipelineOf(pipeline), t).length;
   const { family } = settings;
   const option = choice.option;
   const errors: PipeErrors = useWizard((s) => s.errors) ?? {};
@@ -191,7 +192,20 @@ function Properties({ choice, draft, settings, schema, total, zoned }: Propertie
     option?.profileM && option.ruleSchema ? (
       <RuleForm schema={option.ruleSchema} draft={draft} />
     ) : isPipeline(choice.values) ? (
-      <PipelineForm settings={settings} schema={schema} saved={undefined} errors={errors} zoned={zoned} />
+      <PipelineForm
+        // Правка снимает отказ сервера: верны ли условия теперь, скажет следующее «Далее»
+        settings={{
+          ...settings,
+          set: (...change) => {
+            setFieldErrors({});
+            settings.set(...change);
+          },
+        }}
+        schema={schema}
+        saved={undefined}
+        errors={errors}
+        zoned={zoned}
+      />
     ) : SET_HERE.has(family) || settings.builtin ? (
       <>
         <ClassSection settings={settings} />

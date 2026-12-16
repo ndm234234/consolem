@@ -1,5 +1,5 @@
 // ── Составной детектор: объект pipeline (профиль vms.detector/1 1.25) ──
-import { isRecord, same } from "../../../core/draft/draft";
+import { isRecord, same, withValue, type Edit } from "../../../core/draft/draft";
 import type { ProblemError } from "../../../core/api/gen/contract.schemas";
 import type { useT } from "../../../core/i18n/I18n";
 import type { Values } from "../family";
@@ -42,6 +42,33 @@ const FIELDS = [
   "verify.onError",
 ] as const;
 export type PipeField = (typeof FIELDS)[number];
+
+/** pipeline вместе со всеми правками черновика: «Все параметры» правят его по ключам, эта форма — целиком. */
+export const draftedOf = (properties: Values, edits: readonly Edit[]): unknown =>
+  isRecord(properties["pipeline"]) || edits.some(isPipeEdit)
+    ? edits.filter(isPipeEdit).reduce((all, e) => withValue(all, e.path.slice(1), e.value), properties)["pipeline"]
+    : undefined;
+export const isPipeEdit = ({ path }: Edit) => path[0] === "properties" && path[1] === "pipeline";
+
+/** Порог входа: ниже него кандидат не доходит до проверки через VLM (api/BACKEND.md, «Составной детектор»). */
+export const entryOf = (p: Pipeline | null, confidence: unknown): number =>
+  p?.["attribute"] !== undefined
+    ? numberAt(p, "attribute.threshold")
+    : typeof confidence === "number"
+      ? confidence
+      : 60;
+
+/** Включить или выключить проверку. Границы, которые сервер отклонит, при выключении снимаем: их полей на экране нет. */
+export function withVerify(p: Pipeline | null, saved: Pipeline | null, on: boolean): Pipeline | undefined {
+  const next = withField(p, saved, "verify.enabled", on);
+  if (on || numberAt(next ?? null, "verify.lowScore") <= numberAt(next ?? null, "verify.highScore")) return next;
+  const low = withField(next ?? null, saved, "verify.lowScore", undefined);
+  return withField(low ?? null, saved, "verify.highScore", undefined);
+}
+
+// Подписи движков система отдаёт в схеме объекта, а строки плана схемы не получают: форма запоминает их здесь
+const engines = new Map<string, string>();
+export const nameEngine = (field: PipeField, code: string, name: string) => engines.set(`${field}:${code}`, name);
 
 /** Объект без снятых полей: в черновике они null. */
 export function pipelineOf(value: unknown): Pipeline | null {
@@ -137,6 +164,8 @@ export function refusalOf({ params }: ProblemError, t: T): string | null {
 }
 
 function wordsOf(field: PipeField, v: unknown, t: T): string {
+  if (field === "detectBackend" || field === "attribute.backend")
+    return typeof v === "string" ? (engines.get(`${field}:${v}`) ?? v) : t("pipe.backend.usual");
   if (v === undefined) return "—";
   const word = typeof v === "string" || typeof v === "number" ? String(v) : "";
   switch (field) {

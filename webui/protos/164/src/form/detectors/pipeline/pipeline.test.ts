@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { changesOf, fieldOf, missingOf, pipelineOf, refusalOf, withField } from "./pipeline";
+import {
+  changesOf,
+  draftedOf,
+  entryOf,
+  fieldOf,
+  missingOf,
+  nameEngine,
+  pipelineOf,
+  refusalOf,
+  withField,
+  withVerify,
+} from "./pipeline";
 
 const t = ((key: string, values?: Record<string, unknown>) =>
   values ? `${key}(${Object.values(values).join(",")})` : key) as Parameters<typeof missingOf>[2];
@@ -53,5 +64,40 @@ describe("условия составного детектора", () => {
     ]);
     expect(fields(HELMET, { ...HELMET, attribute: null })).toHaveLength(3);
     expect(fields({ prompts: ["person"] }, { prompts: ["person"], dwellSec: 0 })).toEqual([]);
+  });
+
+  it("правки «Все параметры» по ключам и правка целиком складываются", () => {
+    const at = (path: string, value: unknown) => ({ path: ["properties", ...path.split("/")], value });
+    const unit = { name: "x", pipeline: HELMET };
+    expect(draftedOf(unit, [at("pipeline/dwellSec", 20), at("name", "y")])).toEqual({ ...HELMET, dwellSec: 20 });
+    expect(draftedOf(unit, [at("pipeline", { prompts: ["car"] }), at("pipeline/dwellSec", 5)])).toEqual({
+      prompts: ["car"],
+      dwellSec: 5,
+    });
+    expect(draftedOf({}, [])).toBeUndefined();
+  });
+
+  it("выключение проверки снимает границы, которые сервер отклонит, верные оставляет", () => {
+    const verify = { enabled: true, question: "q" };
+    expect(withVerify({ verify: { ...verify, lowScore: 90 } }, null, false)).toEqual({ verify: { question: "q" } });
+    expect(withVerify({ verify: { ...verify, lowScore: 50 } }, null, false)).toEqual({
+      verify: { question: "q", lowScore: 50 },
+    });
+  });
+
+  it("порог входа: признака, без него — поиска", () => {
+    expect(entryOf({ attribute: { threshold: 75 } }, 40)).toBe(75);
+    expect(entryOf({ attribute: {} }, 40)).toBe(55);
+    expect(entryOf({ prompts: ["person"] }, 40)).toBe(40);
+    expect(entryOf(null, undefined)).toBe(60);
+  });
+
+  it("движок в строке изменений — подписью, а не кодом; модель VLM правка поля не трогает", () => {
+    nameEngine("detectBackend", "tracker", "Нейросетевой трекер");
+    expect(changesOf(HELMET, { ...HELMET, detectBackend: "tracker" }, t)).toEqual([
+      { label: "pipe.f.detectBackend", from: "pipe.backend.usual", to: "Нейросетевой трекер" },
+    ]);
+    const own = { verify: { enabled: true, question: "q", model: "m1" } };
+    expect(withField(own, own, "verify.lowScore", 50)).toMatchObject({ verify: { model: "m1", lowScore: 50 } });
   });
 });

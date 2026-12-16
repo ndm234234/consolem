@@ -148,7 +148,7 @@ test("архив: проверка берёт неприменённые усл�
 test("мастер: условия задают при создании, отказ сервера не пускает дальше", async ({ page, openApp, stand }) => {
   await openApp(`#node=${CAMERA}&tab=det`);
   await page.getByRole("button", { name: "Детектор", exact: true }).click();
-  const kind = page.locator(".cp-det", { hasText: "Составной детектор" });
+  const kind = page.locator(".cp-det").filter({ has: page.getByText(/^Составной детектор/) });
   await expect(kind).not.toContainText("не поднимает событий");
   await kind.getByRole("radio").check();
   const next = () => page.getByRole("button", { name: "Далее" }).click();
@@ -175,4 +175,79 @@ test("мастер: условия задают при создании, отк�
       return items.find((u) => u.properties["analyticsKind"] === "rulePipeline")?.properties["pipeline"];
     })
     .toMatchObject({ prompts: ["person"], verify: { enabled: true, question: "Человек на кадре без каски?" } });
+  // Правило слушает этот детектор: вкладка «Автоматизация» его показывает
+  const { items } = await read<{ items: Unit[] }>(`${stand.url}/units?parentId=${CAMERA}`);
+  const uid = items.find((u) => u.properties["analyticsKind"] === "rulePipeline")?.uid ?? "";
+  await expect(page.getByText("Правило создано")).toBeVisible();
+  await page.goto(`${page.url().split("#")[0] ?? ""}#node=${uid}`);
+  await page
+    .locator(".dw-ptabs")
+    .getByRole("tab", { name: /^Автоматизация/ })
+    .click();
+  await expect(page.locator(".dw-rules")).toContainText("Записывать видео");
+  await expect(page.getByText("не поднимает событий")).toHaveCount(0);
+});
+
+test("мастер: выключенная проверка не держит плохие границы, правка снимает отказ", async ({ page, openApp }) => {
+  await openApp(`#node=${CAMERA}&tab=det`);
+  await page.getByRole("button", { name: "Детектор", exact: true }).click();
+  await page
+    .locator(".cp-det")
+    .filter({ has: page.getByText(/^Составной детектор/) })
+    .getByRole("radio")
+    .check();
+  const next = () => page.getByRole("button", { name: "Далее" }).click();
+  const check = page.getByRole("switch", { name: "Проверять сработки через VLM" });
+  await next();
+  await input(page, "prompts").fill("person");
+  await check.click();
+  await input(page, "verify.question").fill("Человек на кадре без каски?");
+  // Порог поиска выше верхней границы: на VLM не уйдёт ничего
+  await input(page, "verify.highScore").fill("50");
+  await input(page, "verify.highScore").blur();
+  await expect(when(page)).toContainText("Модель VLM не проверит ни одной сработки");
+  await input(page, "verify.lowScore").fill("90");
+  await input(page, "verify.lowScore").blur();
+  await next();
+  await expect(field(page, "verify.lowScore").getByRole("alert")).toBeVisible();
+  await input(page, "verify.question").fill("Без каски?");
+  await expect(field(page, "verify.lowScore").getByRole("alert")).toHaveCount(0);
+  await check.click();
+  await next();
+  await expect(page.getByRole("radio", { name: /Записывать видео/ })).toBeVisible();
+});
+
+test("окно: правка из «Все параметры» остаётся, движок в плане назван подписью", async ({ page, openApp, stand }) => {
+  await openApp();
+  const uid = await seed(page, stand.url, PIPELINE);
+  await expect(when(page)).toContainText("с оценкой от 60 до 70 %");
+  await page.getByRole("button", { name: "Все параметры" }).click();
+  await page.getByLabel("Время в зоне").first().fill("20");
+  await page.getByLabel("Время в зоне").first().blur();
+  await page.getByRole("button", { name: "Вернуться к настройке" }).click();
+  await expect(input(page, "dwellSec")).toHaveValue("20");
+  await input(page, "cooldownSec").fill("90");
+  await input(page, "cooldownSec").blur();
+  await expect(page.getByRole("region", { name: "Проверка на архиве" })).toContainText("войдут 2 неприменённых");
+  await page.getByLabel("Движок поиска").selectOption({ label: "Нейросетевой трекер" });
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Нейросетевой трекер");
+  await page.getByRole("button", { name: /^Применить \(/ }).click();
+  await expect
+    .poll(async () => (await unit(stand.url, uid)).properties["pipeline"])
+    .toEqual({ ...PIPELINE, dwellSec: 20, cooldownSec: 90, detectBackend: "tracker" });
+});
+
+test("окно: без цели не применить и с вкладки «Автоматизация»", async ({ page, openApp, stand }) => {
+  await openApp();
+  await seed(page, stand.url, { prompts: ["person"] });
+  await input(page, "prompts").fill("");
+  await page
+    .locator(".dw-ptabs")
+    .getByRole("tab", { name: /^Автоматизация/ })
+    .click();
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("Ввести хотя бы одну цель");
+  await expect(dialog.getByRole("button", { name: /^Применить/ })).toBeDisabled();
 });

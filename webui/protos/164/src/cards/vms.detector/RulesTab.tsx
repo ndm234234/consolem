@@ -8,6 +8,7 @@ import { pagePlace } from "../../core/nav/rulesPage";
 import { useNamedRules } from "../../core/rules";
 import { detRuleLists, type DetRuleLists } from "../../form/detectors/detRule";
 import { asEvents, eventsOf } from "../../form/detectors/events";
+import { isPipeline } from "../../form/detectors/pipeline/pipeline";
 import { AddToRule } from "../../form/rules/AddToRule";
 import { ruleState } from "../../form/rules/ruleState";
 import { asFields } from "../../form/schema";
@@ -30,14 +31,16 @@ export function useDetectorRules(
   const at = usePlaces(camera ?? unit);
   const own = usePlaces(unit);
   const byKind = asEvents(asFields(kinds.get(unit.kind)?.schema));
-  const events = eventsOf(unit.properties, byKind);
+  // У составного детектора своих событий нет, он поднимает other: то же считает мастер
+  const other = unit.properties["builtin"] !== true && isPipeline(unit.properties);
+  const events = other ? [{ event: "other", match: {} }] : eventsOf(unit.properties, byKind);
   const lists = detRuleLists(
     data ?? [],
     { uid: unit.uid, kind: kinds.get(unit.kind), places: own },
     camera ? { uid: camera.uid, kind: kinds.get(camera.kind), places: at } : null,
     events,
   );
-  return { ...lists, events, silent: silentOf(unit, byKind) };
+  return { ...lists, events, silent: !other && silentOf(unit, byKind) };
 }
 
 /** Вид аналитики без своих событий (x-events пуст; трекер — и без схемы): вкладке «Автоматизация» нечего настраивать. */

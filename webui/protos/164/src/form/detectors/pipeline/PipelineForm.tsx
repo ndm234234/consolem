@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { isRecord, same } from "../../../core/draft/draft";
 import { useT } from "../../../core/i18n/I18n";
 import type { MessageKey } from "../../../core/i18n/languages";
@@ -10,7 +10,9 @@ import type { Settings } from "../family";
 import { Help, NumberRow, RangeRow, Section, SegRow, SwitchRow } from "../rows";
 import "./pipeline.css";
 import {
+  entryOf,
   missingOf,
+  nameEngine,
   numberAt,
   pipelineOf,
   promptsOf,
@@ -18,6 +20,7 @@ import {
   textAt,
   valueAt,
   withField,
+  withVerify,
   without,
   type PipeErrors,
   type PipeField,
@@ -81,7 +84,7 @@ export function PipelineForm({ settings, schema, saved: stored, errors: refused,
   return (
     <>
       <Section title={t("pipe.when")}>
-        <Say p={p} zoned={zoned ?? isRecord(values["zone"])} />
+        <Say p={p} zoned={zoned ?? isRecord(values["zone"])} entry={entryOf(p, values["confidence"])} />
       </Section>
       <Section title={t("pipe.f.prompts")}>
         <Prompts
@@ -173,7 +176,7 @@ export function PipelineForm({ settings, schema, saved: stored, errors: refused,
           on={verify}
           help={verify ? undefined : t("pipe.verify.off")}
           disabled={locked}
-          onChange={(on) => put("verify.enabled", on)}
+          onChange={(on) => write(withVerify(p, saved, on))}
         />
         <Wrong text={errors["verify.enabled"]} />
         {verify && (
@@ -221,7 +224,7 @@ export function PipelineForm({ settings, schema, saved: stored, errors: refused,
 }
 
 /** Настройки словами: когда детектор сработает. */
-function Say({ p, zoned }: { p: Pipeline | null; zoned: boolean }) {
+function Say({ p, zoned, entry }: { p: Pipeline | null; zoned: boolean; entry: number }) {
   const t = useT();
   const prompts = promptsOf(p);
   if (!prompts.length) return <div className="nt bk-warn">{t("pipe.idle")}</div>;
@@ -229,6 +232,10 @@ function Say({ p, zoned }: { p: Pipeline | null; zoned: boolean }) {
   const sign = textAt(p, "attribute.prompt").trim();
   const dwell = numberAt(p, "dwellSec");
   const pause = numberAt(p, "cooldownSec");
+  const high = numberAt(p, "verify.highScore");
+  const always = textAt(p, "verify.mode") === "always";
+  // Порог входа действует раньше границ: до VLM могут не дойти и спорные
+  const idle = !always && entry >= high;
   return (
     <ol className="pipe-say">
       <li>{t("pipe.say.find", { list: quoted(prompts, t), zone })}</li>
@@ -241,10 +248,12 @@ function Say({ p, zoned }: { p: Pipeline | null; zoned: boolean }) {
       )}
       <li>{dwell ? t("pipe.say.dwell", { n: dwell, zone }) : t("pipe.say.atOnce")}</li>
       {valueAt(p, "verify.enabled") === true && (
-        <li>
-          {textAt(p, "verify.mode") === "always"
+        <li className={idle ? "pipe-warn" : undefined}>
+          {always
             ? t("pipe.say.always")
-            : t("pipe.say.uncertain", { low: numberAt(p, "verify.lowScore"), high: numberAt(p, "verify.highScore") })}
+            : idle
+              ? t("pipe.say.unchecked", { entry, high })
+              : t("pipe.say.uncertain", { low: Math.max(numberAt(p, "verify.lowScore"), entry), high })}
         </li>
       )}
       <li>{pause ? t("pipe.say.cooldown", { n: pause }) : t("pipe.say.repeat")}</li>
@@ -275,6 +284,7 @@ const clean = (list: readonly string[]) => list.map((s) => s.trim()).filter(Bool
 function Prompts({ value, max, length, error, disabled, onChange }: PromptsProps) {
   const t = useT();
   const [typed, setTyped] = useState<readonly string[] | null>(null);
+  const fields = useRef<(HTMLInputElement | null)[]>([]);
   // Настройки сменились не здесь (сброс, отмена) — показываем их
   const rows = typed && same(clean(typed), value) ? typed : value.length ? value : [""];
   const put = (next: readonly string[]) => {
@@ -296,9 +306,11 @@ function Prompts({ value, max, length, error, disabled, onChange }: PromptsProps
             placeholder={t("pipe.target.hint")}
             maxLength={length}
             lang="en"
+            aria-invalid={error !== undefined && !text.trim()}
             disabled={disabled}
             // Новая строка — сразу с курсором
             ref={(el) => {
+              fields.current[i] = el;
               if (el && typed && i > 0 && i === rows.length - 1 && text === "" && !el.dataset["met"]) el.focus();
               if (el) el.dataset["met"] = "1";
             }}
@@ -315,7 +327,11 @@ function Prompts({ value, max, length, error, disabled, onChange }: PromptsProps
               aria-label={t("pipe.target.remove", { n: i + 1 })}
               title={t("pipe.target.remove", { n: i + 1 })}
               disabled={disabled}
-              onClick={() => put(rows.filter((_, j) => j !== i))}
+              onClick={() => {
+                put(rows.filter((_, j) => j !== i));
+                // Кнопка исчезает вместе со строкой: курсор — в соседнюю цель
+                requestAnimationFrame(() => fields.current[Math.max(0, i - 1)]?.focus());
+              }}
             >
               <Icon name="x" size={14} />
             </button>
@@ -443,14 +459,23 @@ interface BackendProps {
 function Backend({ field, schema, p, error, locked, onPut }: BackendProps) {
   const t = useT();
   const text = useFieldText();
-  if (!schema.enum?.length) return null;
+  const codes = (schema.enum ?? []).map(String);
+  const names = codes.map((v) => [v, text.value(schema, v)] as const);
+  useEffect(() => {
+    for (const [code, name] of names) nameEngine(field, code, name);
+  });
+  const now = textAt(p, field);
+  // Движок, которого в системе уже нет: видно, что стоит, и можно выбрать другой
+  const gone = now !== "" && !codes.includes(now);
+  if (!codes.length && !gone) return null;
   return (
     <Pick
       label={t(`pipe.f.${field}`)}
-      value={textAt(p, field)}
+      value={now}
       options={[
         ["", t("pipe.backend.usual")],
-        ...schema.enum.map((v) => [String(v), text.value(schema, String(v))] as const),
+        ...names,
+        ...(gone ? [[now, t("pipe.backend.gone", { code: now })] as const] : []),
       ]}
       error={error[field]}
       disabled={locked}
