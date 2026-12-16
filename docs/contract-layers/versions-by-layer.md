@@ -96,6 +96,7 @@
 | 0.84.0 | Проходки архива (шаг 2): пропуски детектора, сравнение двух прогонов по правилу ±2 с и IoU от 0,5, перенос разметки `carryFrom`, `passIds` в ходе ассистента (П-К7, запрос w2c 165526Z). | `video` | `ArchivePassMiss*`, `ArchivePassMatch`, `ArchivePassCompare`, `ArchivePassCreate.carryFrom`, `AssistTurnRequest.passIds`, `/archive-passes/{id}/misses…`, `/archive-passes/{id}/compare` |
 | 0.85.0 | Сценарии задач: `start: work`, шаги `runWork`, `loop`, `continue`, `break`, предел `ruleDepth`, `IN_USE`, `onDelete: refuse`, `format: file` (запросы w2c 131854Z и 201400Z). | механизм | `core.task/1`, `core.step/1`, `core.work/1`, `RuleRunWork`, `RuleLoop`, `RuleLoopJump`, `RuleFire.workId`, `Reference.limits.ruleDepth`, `ProblemCode.IN_USE` |
 | 0.88.0 | Группы возможностей: ассистент, режимы, расписания и особые дни объявляют целиком или никак (решение владельца 2026-12-16). Путей и полей нет, только правило объявления. | механизм | `Capabilities`, `Feature` |
+| 0.89.0 | Расписание входа роли из расписаний системы: `scheduleId`, возможность `accessRoleSchedule`. Роль без поля в запросе хранит прежнее расписание; удалённое расписание меняется на «Никогда». | механизм | `Role`, `RoleRow`, `Feature` |
 
 Версии 0.86.0 и 0.87.0 сняты по просьбе владельца контракта (2026-12-16). Из 0.86.0 остался `runWork` обычного правила и `Reference.ruleControls[].starts` (механизм) — `api/README.md`, «Снято: 0.86.0 и 0.87.0».
 

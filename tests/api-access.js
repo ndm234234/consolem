@@ -413,6 +413,79 @@
     assert.status(await send(fresh()), 200);
   }, { needs: ["kind:camera"] });
 
+  test("Расписание входа роли: ставится и снимается; запрос без scheduleId его не меняет; чужой id и встроенная роль — отказ", async () => {
+    const env = await makeEnv();
+    const version = async () => (await env.access()).version;
+    const rowOf = async (id) => (await env.call("GET", "/access")).body.roles.find((r) => r.id === id);
+    const send = async (value) => env.call("POST", "/access/apply", { version: await version(), changes: [{ kind: "role", id: value.id, op: "set", value }], history: [], cellHistory: [] });
+    const list = (await env.call("GET", "/schedules")).body.items;
+    const week = list.find((s) => !s.builtin);
+    const start = (await env.call("GET", "/access")).body.roles;
+    const role = start.find((r) => !r.global.unr);
+    assert.status(await send(Object.assign({}, role, { scheduleId: week.id })), 200);
+    assert.eq((await rowOf(role.id)).scheduleId, week.id, "расписание записано");
+    // Клиент до 0.89.0 поля не знает: правка комментария расписание не снимает
+    const { scheduleId, ...old } = await rowOf(role.id);
+    assert.status(await send(Object.assign({}, old, { comment: "Правка старым клиентом" })), 200);
+    const kept = await rowOf(role.id);
+    assert.eq(kept.comment, "Правка старым клиентом", "комментарий");
+    assert.eq(kept.scheduleId, week.id, "расписание осталось");
+    const { scheduleId: gone, objectAccessCount, ...bare } = kept;
+    const again = await env.call("POST", "/access/apply", { version: await version(), changes: [{ kind: "role", id: role.id, op: "delete" }, { kind: "role", id: role.id, op: "set", value: Object.assign({ objectAccessCount }, bare) }], history: [], cellHistory: [] });
+    assert.status(again, 200);
+    assert.eq((await rowOf(role.id)).scheduleId, week.id, "удалить и записать снова в одном пакете — расписание осталось");
+    assert.status(await send(Object.assign({}, kept, { scheduleId: null })), 200);
+    assert.ok(!(await rowOf(role.id)).scheduleId, "расписание снято");
+    const miss = await send(Object.assign({}, kept, { scheduleId: "9fff0009-0000-4000-8000-000000000009" }));
+    assert.status(miss, 422, "VALIDATION_FAILED");
+    assert.eq(miss.body.field, "scheduleId", "путь поля");
+    const builtin = await send(Object.assign({}, start.find((r) => r.global.unr), { scheduleId: week.id }));
+    assert.status(builtin, 409, "BUILTIN");
+  }, { needs: ["feature:accessRoleSchedule", "listSchedules"] });
+
+  test("Расписание входа роли: без возможности — 422 NOT_SUPPORTED; роль без поля проходит, как раньше", async () => {
+    const env = await makeEnv({ fixturePatch: { reference: { capabilities: { features: FX.reference.capabilities.features.filter((f) => f !== "accessRoleSchedule") } } } });
+    const a = (await env.call("GET", "/access")).body;
+    const role = a.roles.find((r) => !r.global.unr);
+    const week = FX.schedules.find((s) => !s.builtin);
+    const send = (value) => env.call("POST", "/access/apply", { version: a.version, changes: [{ kind: "role", id: role.id, op: "set", value }], history: [], cellHistory: [] });
+    const res = await send(Object.assign({}, role, { scheduleId: week.id }));
+    assert.status(res, 422, "NOT_SUPPORTED");
+    assert.eq(res.body.field, "scheduleId", "путь поля");
+    const unknown = await send(Object.assign({}, role, { scheduleId: "9fff0009-0000-4000-8000-000000000009" }));
+    assert.status(unknown, 422, "NOT_SUPPORTED");
+    const same = await send(Object.assign({}, role, { comment: "Без расписания" }));
+    assert.status(same, 200);
+    assert.ok(!("scheduleId" in same.body.access.roles.find((r) => r.id === role.id)), "поля в ответе нет");
+  }, { needs: ["feature:accessRoleSchedule", "listSchedules"] });
+
+  test("Расписание входа роли: удалённое расписание — «Никогда», а не «в любое время»; версия прав растёт", async () => {
+    const env = await makeEnv();
+    const a = (await env.call("GET", "/access")).body;
+    const role = a.roles.find((r) => !r.global.unr);
+    const list = (await env.call("GET", "/schedules")).body.items;
+    const { id, version, builtin, ...body } = list.find((s) => !s.builtin);
+    const made = (await env.call("POST", "/schedules", Object.assign({}, body, { name: "Вход смены", owner: null }))).body;
+    const set = await env.call("POST", "/access/apply", { version: a.version, changes: [{ kind: "role", id: role.id, op: "set", value: Object.assign({}, role, { scheduleId: made.id }) }], history: [], cellHistory: [] });
+    assert.status(set, 200);
+    const seen = [];
+    const stop = ApiTest.subscribeForTest((m) => m.type === "entity.changed" && m.kind === "access" && seen.push(m));
+    await ApiTest.settle();
+    assert.status(await env.call("DELETE", `/schedules/${made.id}`, undefined, { "If-Match": `"${made.version}"` }), 204);
+    await ApiTest.settle();
+    stop();
+    assert.eq(seen.length, 1, "событие о правах");
+    const after = (await env.call("GET", "/access")).body;
+    assert.eq(after.roles.find((r) => r.id === role.id).scheduleId, list.find((s) => s.builtin && s.kind === "never").id, "расписание входа");
+    assert.ok(after.version !== set.body.access.version, "версия прав");
+    // Встроенного «Никогда» нет — удалить нельзя: роль осталась бы без расписания, то есть со входом в любое время
+    if (!env.builtin) return;
+    const bare = await makeEnv({ fixturePatch: { schedules: FX.schedules.filter((s) => s.kind !== "never"), access: { roles: FX.access.roles.map((r) => (r.id === role.id ? Object.assign({}, r, { scheduleId: id }) : r)) } } });
+    const refused = await bare.call("DELETE", `/schedules/${id}`, undefined, { "If-Match": await bare.etag(`/schedules/${id}`) });
+    assert.status(refused, 409, "IN_USE");
+    assert.eq(refused.body.params.usedBy.map((x) => `${x.kind}:${x.id}`).join(), `role:${role.id}`, "кто держит");
+  }, { needs: ["feature:accessRoleSchedule", "listSchedules", "deleteSchedule"] });
+
   // Уровни класса cam без ONLY_ARCHIVE: и в описаниях видов, и в справочнике
   const camLess = (levels) => levels.filter((x) => x !== "ONLY_ARCHIVE");
   const withoutLevel = () => ({

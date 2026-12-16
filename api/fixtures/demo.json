@@ -83682,6 +83682,7 @@
     "accessCatalogs",
     "accessSupervision",
     "accessLoginSchedule",
+    "accessRoleSchedule",
     "accessSessions",
     "accessDepth",
     "accessRestrictions",

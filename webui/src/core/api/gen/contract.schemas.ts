@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.88.0
+ * OpenAPI spec version: 0.89.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -129,7 +129,7 @@ export const ProblemCode = {
   FILE_TOO_LARGE: 'FILE_TOO_LARGE',
   FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED',
   FILE_EXPIRED: 'FILE_EXPIRED',
-  /** Удалить или сменить нельзя: этим пользуются (409). params.usedBy — [{kind, id, name}], кто держит: объект со ссылкой x-ref onDelete: refuse, правило, чей сценарий зовёт шаг (kind: rule), задача, к которой привязан сценарий. В POST \/objects\/delete — код строки в failed, без params. С 0.85.0 */
+  /** Удалить или сменить нельзя: этим пользуются (409). params.usedBy — [{kind, id, name}], кто держит: объект со ссылкой x-ref onDelete: refuse, правило, чей сценарий зовёт шаг (kind: rule), задача, к которой привязан сценарий, роль с этим расписанием входа (kind: role, с 0.89.0). В POST \/objects\/delete — код строки в failed, без params. С 0.85.0 */
   IN_USE: 'IN_USE',
 } as const;
 
@@ -1230,8 +1230,13 @@ export interface Role {
   id: string;
   name: string;
   comment: string;
-  /** Расписание входа (reference.access.loginSchedules) */
+  /** Расписание входа (reference.access.loginSchedules). Задан scheduleId — не действует */
   loginSchedule: number;
+  /**
+     * Расписание входа — расписание системы (GET /schedules): вне его роль входа не даёт. null или нет поля — расписания нет, действует loginSchedule. В POST /access/apply нет поля — прежнее значение остаётся, null — снять. Непустое — по возможности accessRoleSchedule, иначе 422 NOT_SUPPORTED; расписания нет — 422 VALIDATION_FAILED. С 0.89.0
+     * @nullable
+     */
+  scheduleId?: string | null;
   /** Чьё подтверждение нужно для входа и экспорта */
   supervision: RoleSupervision;
   global: RoleGlobal;
@@ -1461,8 +1466,13 @@ export interface RoleRow {
   id: string;
   name: string;
   comment: string;
-  /** Расписание входа (reference.access.loginSchedules) */
+  /** Расписание входа (reference.access.loginSchedules). Задан scheduleId — не действует */
   loginSchedule: number;
+  /**
+     * Расписание входа — расписание системы (GET /schedules): вне его роль входа не даёт. null или нет поля — расписания нет, действует loginSchedule. В POST /access/apply нет поля — прежнее значение остаётся, null — снять. Непустое — по возможности accessRoleSchedule, иначе 422 NOT_SUPPORTED; расписания нет — 422 VALIDATION_FAILED. С 0.89.0
+     * @nullable
+     */
+  scheduleId?: string | null;
   /** Чьё подтверждение нужно для входа и экспорта */
   supervision: RoleRowSupervision;
   global: RoleGlobal;
@@ -1929,6 +1939,8 @@ export const Feature = {
   accessSupervision: 'accessSupervision',
   /** Расписание входа: Role.loginSchedule. Без неё значение не 0 — 422 NOT_SUPPORTED */
   accessLoginSchedule: 'accessLoginSchedule',
+  /** Расписание входа из расписаний системы: Role.scheduleId. Объявляют вместе с listSchedules. Без неё непустое значение — 422 NOT_SUPPORTED */
+  accessRoleSchedule: 'accessRoleSchedule',
   /** Лимиты сессий: AccessUser.webSessions, mobileSessions. Без неё значение не 0 — 422 NOT_SUPPORTED */
   accessSessions: 'accessSessions',
   /** Глубина просмотра архива: RoleGlobal.depth. Без неё значение не 0 — 422 NOT_SUPPORTED */

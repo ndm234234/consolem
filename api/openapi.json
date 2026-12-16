@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.88.0",
+    "version": "0.89.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -1670,7 +1670,7 @@
           "automation"
         ],
         "summary": "Schedule: удалить",
-        "description": "После отсчёта «Отменить» в интерфейсе. Где использовалось: режим объекта — только вручную, условие «Время» правила и окно обслуживания — «Никогда». Встроенные — 409 BUILTIN",
+        "description": "После отсчёта «Отменить» в интерфейсе. Где использовалось: режим объекта — только вручную, условие «Время» правила, окно обслуживания и Role.scheduleId — «Никогда»; встроенного «Никогда» в системе нет, а расписание держит роль — 409 IN_USE. Встроенные — 409 BUILTIN",
         "parameters": [
           {
             "name": "scheduleId",
@@ -11098,7 +11098,15 @@
           },
           "loginSchedule": {
             "type": "integer",
-            "description": "Расписание входа (reference.access.loginSchedules)"
+            "description": "Расписание входа (reference.access.loginSchedules). Задан scheduleId — не действует"
+          },
+          "scheduleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Расписание входа — расписание системы (GET /schedules): вне его роль входа не даёт. null или нет поля — расписания нет, действует loginSchedule. В POST /access/apply нет поля — прежнее значение остаётся, null — снять. Непустое — по возможности accessRoleSchedule, иначе 422 NOT_SUPPORTED; расписания нет — 422 VALIDATION_FAILED. С 0.89.0"
           },
           "supervision": {
             "type": "object",
@@ -12450,6 +12458,7 @@
           "accessCatalogs",
           "accessSupervision",
           "accessLoginSchedule",
+          "accessRoleSchedule",
           "accessSessions",
           "accessDepth",
           "accessRestrictions",
@@ -12488,6 +12497,7 @@
           "accessCatalogs": "Каталоги LDAP: Access.catalogs, UserGroup.source, AccessUser.catalogId, POST /access/catalogs/{id}/sync. Без неё каталогов в интерфейсе нет, непустое значение — 422 NOT_SUPPORTED, field — путь поля",
           "accessSupervision": "Правка Role.supervision в разделе прав: кто подтверждает вход и экспорт. Без неё значение не по умолчанию — 422 NOT_SUPPORTED. Надзор над выгрузкой от неё не зависит: его признак — ExportGrant.supervisorRequired",
           "accessLoginSchedule": "Расписание входа: Role.loginSchedule. Без неё значение не 0 — 422 NOT_SUPPORTED",
+          "accessRoleSchedule": "Расписание входа из расписаний системы: Role.scheduleId. Объявляют вместе с listSchedules. Без неё непустое значение — 422 NOT_SUPPORTED",
           "accessSessions": "Лимиты сессий: AccessUser.webSessions, mobileSessions. Без неё значение не 0 — 422 NOT_SUPPORTED",
           "accessDepth": "Глубина просмотра архива: RoleGlobal.depth. Без неё значение не 0 — 422 NOT_SUPPORTED",
           "accessRestrictions": "Запреты роли: RoleGlobal.restr. Без неё непустое значение — 422 NOT_SUPPORTED",
@@ -13416,7 +13426,7 @@
           "CERTIFICATE_EXPIRED": "Срок сертификата кончился или ещё не начался (422), field: /params/certificate",
           "KEY_MISMATCH": "Закрытый ключ не подходит к сертификату (422), field: /params/privateKey",
           "NO_SPACE": "С 0.56.0: том на диске сервера больше свободного места диска (422), field: /properties/sizeBytes, params {freeBytes, disk}. Свободное место тома, который уже на диске, включает его нынешний объём. Когда сервер обязан так отказать — правило профиля vms.volume/1 (с его версии, которая это называет); сервер, который свободного места диска не знает, не проверяет",
-          "IN_USE": "Удалить или сменить нельзя: этим пользуются (409). params.usedBy — [{kind, id, name}], кто держит: объект со ссылкой x-ref onDelete: refuse, правило, чей сценарий зовёт шаг (kind: rule), задача, к которой привязан сценарий. В POST /objects/delete — код строки в failed, без params. С 0.85.0"
+          "IN_USE": "Удалить или сменить нельзя: этим пользуются (409). params.usedBy — [{kind, id, name}], кто держит: объект со ссылкой x-ref onDelete: refuse, правило, чей сценарий зовёт шаг (kind: rule), задача, к которой привязан сценарий, роль с этим расписанием входа (kind: role, с 0.89.0). В POST /objects/delete — код строки в failed, без params. С 0.85.0"
         }
       },
       "ObjectsDeleteRequest": {
@@ -18472,7 +18482,15 @@
           },
           "loginSchedule": {
             "type": "integer",
-            "description": "Расписание входа (reference.access.loginSchedules)"
+            "description": "Расписание входа (reference.access.loginSchedules). Задан scheduleId — не действует"
+          },
+          "scheduleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Расписание входа — расписание системы (GET /schedules): вне его роль входа не даёт. null или нет поля — расписания нет, действует loginSchedule. В POST /access/apply нет поля — прежнее значение остаётся, null — снять. Непустое — по возможности accessRoleSchedule, иначе 422 NOT_SUPPORTED; расписания нет — 422 VALIDATION_FAILED. С 0.89.0"
           },
           "supervision": {
             "type": "object",

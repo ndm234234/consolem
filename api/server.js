@@ -2402,11 +2402,11 @@
     // Владелец расписания — существующее окно обслуживания или правило
     const ownerProblem = (o) =>
       o && !byId(o.kind === "rule" ? "rules" : "maintenanceWindows", o.id) ? problem(422, "VALIDATION_FAILED", `Владельца расписания ${o.id} нет`, { field: "owner" }) : null;
-    // Где используется расписание: режимы, условия «Время», окна обслуживания
+    // Где используется расписание: режимы, условия «Время», окна обслуживания, вход ролей
     const scheduleUsed = (id) =>
       db.modes.items.some((m) => m.scheduleId === id) || db.maintenanceWindows.some((w) => w.scheduleId === id) ||
       db.rules.some((r) => r.conditions.some((c) => c.kind === "time" && c.scheduleId === id)) ||
-      db.devices.some((d) => d.recordScheduleId === id);
+      db.devices.some((d) => d.recordScheduleId === id) || db.access.roles.some((r) => r.scheduleId === id);
     const never = () => (db.schedules.find((s) => s.builtin && s.kind === "never") || {}).id || null;
     function removeSchedule(sc) {
       db.schedules = db.schedules.filter((x) => x !== sc);
@@ -2430,6 +2430,16 @@
         bump(w);
         changed("maintenanceWindow", w);
       });
+      // Вход роли закрывается, а не открывается: «в любое время» дало бы больше, чем было
+      const held = db.access.roles.filter((r) => r.scheduleId === sc.id);
+      if (held.length) {
+        held.forEach((r) => {
+          r.scheduleId = never();
+          db.access.history.unshift({ id: uuid("history"), at: iso(now()), actor: "система", text: `роль «${r.name}»: расписание входа «${sc.name}» удалено, теперь «Никогда»`, roleId: r.id });
+        });
+        bump(db.access);
+        send("entity.changed", { kind: "access", version: db.access.version });
+      }
     }
     // Ручное включение режима (или «Обычной работы», modeId null) на срок — пока срок не вышел и режим существует
     const modeManualLive = () => {
@@ -2543,6 +2553,8 @@
         const urFree = on("accessUserRights");
         if (urFree ? !lv("ur", g.ur) : g.ur !== (g.feat.includes("USERS_RIGHTS_SETUP") ? "ALL" : "NO")) return no("global.ur", r.id, "права на права пользователей");
         if (!ref.loginSchedules.includes(r.loginSchedule) || (r.loginSchedule && !on("accessLoginSchedule"))) return no("loginSchedule", r.id, "расписание входа");
+        if (r.scheduleId && !on("accessRoleSchedule")) return no("scheduleId", r.id, "расписание входа из расписаний системы");
+        if (r.scheduleId && !byId("schedules", r.scheduleId)) return problem(422, "VALIDATION_FAILED", "Ссылка никуда не ведёт: scheduleId", { field: "scheduleId" });
         if ((r.supervision.roleId || r.supervision.login || r.supervision.export) && !on("accessSupervision")) return no("supervision", r.id, "подтверждение входа и экспорта");
       }
       if (!on("accessSessions")) {
@@ -2592,6 +2604,7 @@
       for (const k of ["name", "comment", "loginSchedule", "supervision", "global", "folderAccess", "objectAccess"]) {
         if (!sameJson(r[k], was[k])) return problem(409, "BUILTIN", "У встроенной роли меняются только назначения", { field: k });
       }
+      if ((r.scheduleId || null) !== (was.scheduleId || null)) return problem(409, "BUILTIN", "У встроенной роли меняются только назначения", { field: "scheduleId" });
       return null;
     }
     // Назначение встроенной роли: личное или через группу, срок не истёк
@@ -2771,6 +2784,10 @@
         if (c.kind === "role") {
           delete value.objectAccessCount;
           value.objectAccess = i >= 0 ? next.roles[i].objectAccess : {};
+          // С 0.89.0: клиент, который не знает scheduleId, не снимает расписание входа — иначе роль открылась бы в любое время
+          // Прежнее значение — из записи до пакета: роль могли удалить и записать снова в одном пакете
+          const was = value.scheduleId === undefined && (i >= 0 ? next.roles[i] : a.roles.find((r) => r.id === c.id));
+          if (was && was.scheduleId) value.scheduleId = was.scheduleId;
         }
         if (i >= 0) next[table][i] = value;
         else next[table].push(value);
@@ -6287,6 +6304,9 @@
           const bad = precondition(sc, headers);
           if (bad) return bad;
           if (sc.builtin) return problem(409, "BUILTIN", "Встроенное расписание не удаляется");
+          // Нет встроенного «Никогда» — роль осталась бы без расписания, то есть со входом в любое время
+          const held = never() ? [] : db.access.roles.filter((r) => r.scheduleId === sc.id);
+          if (held.length) return problem(409, "IN_USE", "Расписание держит роль: сначала смените её расписание входа", { params: { usedBy: held.map((r) => ({ kind: "role", id: r.id, name: r.name })) } });
           removeSchedule(sc);
           return { status: 204 };
         },
