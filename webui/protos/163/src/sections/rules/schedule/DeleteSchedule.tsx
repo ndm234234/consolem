@@ -1,0 +1,63 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { deleteSchedule } from "../../../core/api/gen/contract";
+import type { Schedule } from "../../../core/api/gen/contract.schemas";
+import { ifMatch } from "../../../core/api/request";
+import { scheduleDelete } from "../../../core/deletion/deletion";
+import { useT } from "../../../core/i18n/I18n";
+import { nav } from "../../../core/nav/nav";
+import { Confirm } from "../../../ui/Confirm";
+import { toast } from "../../../ui/toasts";
+import { schedulesQuery } from "../../../core/schedules";
+import { useAct, useLists } from "../queries";
+import { pageOption, pagePlace } from "../../../core/nav/rulesPage";
+import { useScheduleText } from "./useScheduleText";
+import { usesOf } from "./uses";
+
+/** Удалить расписание: где используется и что изменится; потом отсчёт. */
+export function DeleteSchedule({ schedule: s, onClose }: { schedule: Schedule; onClose: () => void }) {
+  const t = useT();
+  const text = useScheduleText();
+  const client = useQueryClient();
+  const { rules, modes } = useLists();
+  const act = useAct();
+  const uses = usesOf(s.id, rules, modes);
+  const commit = async () => {
+    const fresh = client.getQueryData(schedulesQuery.queryKey)?.find((x) => x.id === s.id) ?? s;
+    const { place, go } = nav.getState();
+    const here = place.app === "rules" && place.option === pageOption({ type: "schedule", id: s.id });
+    const res = await act(["schedules", "rules", "modes", "modeCurrent"], () =>
+      deleteSchedule(s.id, ifMatch(fresh.version)),
+    );
+    if (!res) return;
+    toast(t("rules.sch.deleted"));
+    if (here) go(pagePlace({ type: "overview" }));
+  };
+  return (
+    <Confirm
+      danger
+      title={t("rules.sch.deleteTitle")}
+      action={t("rules.deleteDo", { n: 1 })}
+      count={1}
+      onConfirm={() => scheduleDelete([s.id], `«${s.name}»`, () => void commit())}
+      onClose={onClose}
+    >
+      <p>{t("rules.deleteLoss")}</p>
+      <ul className="bk-del">
+        <li>{`«${s.name}» — ${text.full(s)}`}</li>
+      </ul>
+      {uses.length ? (
+        <>
+          <p>{t("rules.sch.deleteUses")}</p>
+          <ul className="bk-del">
+            {uses.map((u) => (
+              <li key={u.id}>{t(`rules.sch.deleteUse.${u.type}`, { name: u.name })}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>{t("rules.sch.deleteFree")}</p>
+      )}
+      <p>{t("rules.sch.deleteStays")}</p>
+    </Confirm>
+  );
+}
