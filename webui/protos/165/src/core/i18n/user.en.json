@@ -79,5 +79,7 @@
   "opt.loginDigits": "Minimum number of digits in the login",
   "opt.loginNotRole": "The login is different from all role names",
   "opt.loginRules.help": "The server checks the logins of new local users. Existing logins do not change",
-  "opt.unit.digits": "digits"
+  "opt.unit.digits": "digits",
+  "access.lock.now": "“Unlock” takes effect immediately. You do not need “Apply…”",
+  "access.plan.renewed": "{n, plural, one {This user can sign in only with the new data} other {These users can sign in only with the new data}}: {list}"
 }

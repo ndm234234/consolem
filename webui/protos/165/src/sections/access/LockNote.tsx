@@ -44,7 +44,7 @@ export function LockNote({ user }: { user: User }) {
     <div className="nt err acc-locked">
       <span>
         {forever ? t("access.lock.forever") : t("access.lock.until", { when: moment(user.lockedUntil ?? "") })}
-        {why !== undefined && <small>{why}</small>}
+        {can("unlockAccessUser") && <small>{why ?? t("access.lock.now")}</small>}
       </span>
       {can("unlockAccessUser") && (
         <Button small busy={unlock.isPending} disabled={why !== undefined} title={why} onClick={() => unlock.mutate()}>

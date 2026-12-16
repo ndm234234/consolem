@@ -186,6 +186,7 @@ test("F322: логин меняют на странице пользовател
   await login.press("Enter");
   await page.getByRole("button", { name: "Применить…" }).click();
   await expect(dialog(page)).toContainText("Логин пользователя guard3: сменить на guard33");
+  await expect(dialog(page)).toContainText("Пользователь войдёт только с новыми данными: guard33");
   await dialog(page).getByRole("button", { name: "Применить", exact: true }).click();
   await noDraft(page);
   expect(await user(stand.url, "guard3")).toBeUndefined();

@@ -67,3 +67,9 @@
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 0 8px;
 }
+/* Галочка стоит в строке требования: выполненное требование высоту полей не меняет */
+.acc-rules span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

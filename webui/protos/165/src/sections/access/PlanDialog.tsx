@@ -109,8 +109,28 @@ function Consequences({ list }: { list: Impact[] }) {
   const words = useWords();
   const { server, state } = useAccess();
   const roles = signInChanged(server, state).map((r) => t("access.role.schedule.named", { name: r.name }));
-  const signIn = roles.length > 0 && (
-    <p className="sub">{t("access.role.signInChanged", { n: roles.length, list: someOf(roles, words) })}</p>
+  // Новый логин или пароль: со старыми человек больше не войдёт
+  const renewed = state.users.filter((u) => {
+    const was = userOf(server, u.id);
+    return was && (was.login !== u.login || !!u.password);
+  });
+  const signIn = (roles.length > 0 || renewed.length > 0) && (
+    <>
+      {roles.length > 0 && (
+        <p className="sub">{t("access.role.signInChanged", { n: roles.length, list: someOf(roles, words) })}</p>
+      )}
+      {renewed.length > 0 && (
+        <p className="sub">
+          {t("access.plan.renewed", {
+            n: renewed.length,
+            list: someOf(
+              renewed.map((u) => u.login),
+              words,
+            ),
+          })}
+        </p>
+      )}
+    </>
   );
   if (!list.length) return signIn || <p className="sub">{t("access.noImpact")}</p>;
   const sees = (x: Impact) => x.lose > 0 || x.gain > 0;
