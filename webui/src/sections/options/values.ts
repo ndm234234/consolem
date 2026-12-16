@@ -14,8 +14,15 @@ export function schemaOf(setting: Setting, domain: FieldSchema): FieldSchema | u
 }
 
 /** Опция с пределами и умолчанием, как их объявила система. null — опции нет. */
-export function declared(setting: Setting, domain: FieldSchema, policy: AccessPolicy | undefined): Setting | null {
-  if (setting.policy) return policy && setting.policy in policy ? setting : null;
+export function declared(
+  setting: Setting,
+  domain: FieldSchema,
+  policy: AccessPolicy | undefined,
+  /** reference.access.policyFields: какие поля политики система исполняет. Списка нет — все */
+  policyFields?: readonly string[],
+): Setting | null {
+  if (setting.policy)
+    return policy && setting.policy in policy && (policyFields?.includes(setting.policy) ?? true) ? setting : null;
   const schema = schemaOf(setting, domain);
   if (!schema) return null;
   const initial: unknown =

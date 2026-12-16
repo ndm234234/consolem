@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.89.0
+ * OpenAPI spec version: 0.90.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1770,6 +1770,8 @@ export type ReferenceAccess = {
   passwordPolicy: ReferenceAccessPasswordPolicy;
   /** Пары уровней, которые вместе дают уровень выше обоих, а не наибольший по порядку. Сейчас одна: MON и ONLY_ARCHIVE дают ARCHIVE: живое видео из одного источника и архив из другого складываются. Действует и между папками одной роли, и между ролями. Нет поля — только порядок levels */
   joins?: ReferenceAccessJoinsItem[];
+  /** С 0.90.0. Поля политики паролей и входа (AccessPolicy), которые система исполняет, по именам схемы. Поля вне списка GET /access/policy по-прежнему отдаёт — со значением, которое ничего не требует, — клиент их не показывает, а PATCH с другим значением — 422 NOT_SUPPORTED, field — имя поля. Требования к логину, кроме того, зависят от возможности accessLoginRules. Нет поля — система исполняет все поля, как до 0.90.0 */
+  policyFields?: string[];
 };
 
 export type ReferenceLimits = {
@@ -2045,7 +2047,7 @@ export interface AppSection {
  * Что умеет эта система. Контракт один для всех систем, но система может поддерживать его часть: интерфейс прячет неподдержанное, тесты API его пропускают, покрытие считается по объявленному. Объявленное обязано работать по контракту целиком
  */
 export interface Capabilities {
-  /** operationId операций контракта, которые система выполняет. Остальные отвечают 404 NO_ROUTE. getMe, getReference и stream есть всегда; служебные операции стенда (test-support) сюда не входят. С 0.88.0 часть операций объявляют группами (api/BACKEND.md, «Группы возможностей»). Режимы: listRules, getModes и getModeCurrent — только вместе, putModes и setModeCurrent — по желанию и только с ними; объявлять режимы может система, которая не запускает правила, выключенные режимом (ObjectMode.off). Расписания: createSchedule, getSchedule, putSchedule, deleteSchedule — только с listSchedules. Особые дни: createDayGroup, getDayGroup, putDayGroup, deleteDayGroup — только с listDayGroups. Ассистент: assistTurn — только вместе с возможностью assist. Неполную группу клиент считает необъявленной целиком */
+  /** operationId операций контракта, которые система выполняет. Остальные отвечают 404 NO_ROUTE. getMe, getReference, stream и listKinds есть всегда: без них консоль не открывается (listKinds — уточнено в 0.90.0); служебные операции стенда (test-support) сюда не входят. С 0.88.0 часть операций объявляют группами (api/BACKEND.md, «Группы возможностей»). Режимы: listRules, getModes и getModeCurrent — только вместе, putModes и setModeCurrent — по желанию и только с ними; объявлять режимы может система, которая не запускает правила, выключенные режимом (ObjectMode.off). Расписания: createSchedule, getSchedule, putSchedule, deleteSchedule — только с listSchedules. Особые дни: createDayGroup, getDayGroup, putDayGroup, deleteDayGroup — только с listDayGroups. Ассистент: assistTurn — только вместе с возможностью assist. С 0.90.0 группами объявляют ещё выгрузку (createExport, listExports, getExport, getExportReference), поиск в сети (startDiscovery, getDiscovery, stopDiscovery), поворот камеры (putUnitPtz, deleteUnitPtz), архив камеры (getUnitTimeline, getUnitPlayback) и права (getAccess, listAccessUsers, listRoleObjects). Неполную группу клиент считает необъявленной целиком */
   operations: string[];
   /** Необязательные возможности, которые есть. Незнакомый код клиент пропускает */
   features: Feature[];
@@ -2071,6 +2073,8 @@ export interface Reference {
   ruleFeatures?: ReferenceRuleFeaturesItem[];
   /** С 0.78.0. Поля правила, которые система хранит, но не исполняет: ratePerMinute — ограничение частоты запусков, repeat — что делать с новым событием во время прежнего запуска. Поле хранится и читается как прежде, отказа нет; клиент показывает его с пометкой «система не исполняет» или прячет. Нет поля или пустой список — система исполняет оба поля, как до 0.78.0 */
   ruleStoredOnly?: ReferenceRuleStoredOnlyItem[];
+  /** С 0.90.0. Необязательные свойства правила, которые система исполняет: logOnly — «Только журнал» (Rule.logOnly, logOnlySince), mute — приглушение на срок (Rule.mute, RulesUpdate set.mute), operatorMenu — кнопка в меню оператора, validForSec — срок годности действия, runAsRoleId — выполнение с правами роли, labels — метки серверов, где правило работает. Чего нет в списке, того клиент не показывает и не меняет; в записи поле остаётся со значением «нет»: logOnly и operatorMenu — false, logOnlySince, runAsRoleId и mute — null, validForSec — 30, labels — пусто. Другое значение в записи правила — 422 NOT_SUPPORTED, field — имя поля; в POST /rules/update — NOT_SUPPORTED у строки. Незнакомый код клиент пропускает. Нет поля — система исполняет всё перечисленное, как до 0.90.0. Система, которая только хранит logOnly или mute, но запускает правило как обычно, объявлять их не должна */
+  ruleFields?: string[];
   /** Какие способы запуска исполняет система. Другой в правиле — как шаг вне справочника (описание ruleActions). work (с 0.85.0) — сценарии задач */
   ruleStarts: ReferenceRuleStartsItem[];
   /** Какие цели понимает система. Другая цель в правиле — как шаг вне справочника (описание ruleActions) */

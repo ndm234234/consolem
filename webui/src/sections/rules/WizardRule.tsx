@@ -1,3 +1,4 @@
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { useEffect } from "react";
 import type { RuleCreate } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
@@ -73,6 +74,7 @@ export function WizardEditor({ rule, onChange, onBroken }: EditorProps) {
   const t = useT();
   const words = useRuleWords([rule]);
   const example = useExample(null, rule, words);
+  const { ruleField } = useSystem();
   const put = (change: Partial<RuleCreate>) => {
     const { conditions, condLogic, steps, logOnly } = { ...rule, ...change };
     onChange({ conditions, steps, logOnly, ...(condLogic && { condLogic }) });
@@ -92,13 +94,15 @@ export function WizardEditor({ rule, onChange, onBroken }: EditorProps) {
         onChange={(steps) => put({ steps })}
       />
       <WizardIssues rule={rule} onBroken={onBroken} />
-      <label className="dc-on">
-        <input type="checkbox" checked={rule.logOnly} onChange={(e) => put({ logOnly: e.target.checked })} />
-        <span>
-          {t("det.wz.watch")}
-          <small>{t("det.wz.watchAbout")}</small>
-        </span>
-      </label>
+      {(ruleField("logOnly") || rule.logOnly) && (
+        <label className="dc-on">
+          <input type="checkbox" checked={rule.logOnly} onChange={(e) => put({ logOnly: e.target.checked })} />
+          <span>
+            {t("det.wz.watch")}
+            <small>{t("det.wz.watchAbout")}</small>
+          </span>
+        </label>
+      )}
     </>
   );
 }

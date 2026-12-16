@@ -316,6 +316,6 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
     eventsOf: eventsBy,
     toArchive: asFields(parent?.actions?.find((a) => a.id === "record")?.params).properties?.["archive"] !== undefined,
     withRules: system.can("createRule") && parent?.actions?.some((a) => a.id === "record" && a.ruleAction) === true,
-    rules: system.can("putRule") ? (rules.data ?? []).filter((r) => suits(r, events)) : [],
+    rules: system.can("putRule") && system.can("getRule") ? (rules.data ?? []).filter((r) => suits(r, events)) : [],
   };
 }

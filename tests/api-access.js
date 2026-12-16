@@ -765,6 +765,16 @@
   /* Политика паролей и входа (0.46.0, пункты D23, D24, F306, F334): GET/PATCH /access/policy, блокировка пользователя.
      Умолчания — прежнее поведение: тесты выше идут без правки политики */
   const policyPatch = async (env, body, headers) => env.call("PATCH", "/access/policy", body, headers || { "If-Match": await env.etag("/access/policy") });
+  test("Политика по access.policyFields: поле вне списка не меняется — 422 NOT_SUPPORTED, прежнее значение принимается", async () => {
+    const env = await makeEnv({ fixturePatch: { reference: { access: Object.assign({}, FX.reference.access, { policyFields: ["pwdMinLength"] }) } } });
+    const was = await env.ok("GET", "/access/policy");
+    const bad = await policyPatch(env, { lockAfterFails: was.lockAfterFails + 3 });
+    assert.status(bad, 422, "NOT_SUPPORTED");
+    assert.eq(bad.body.field, "lockAfterFails", "поле");
+    assert.status(await policyPatch(env, { pwdMinLength: 12, lockAfterFails: was.lockAfterFails }), 200, null, "объявленное поле и прежнее значение");
+    assert.eq((await env.ok("GET", "/access/policy")).pwdMinLength, 12, "записано");
+  }, { needs: ["getAccessPolicy", "patchAccessPolicy"] });
+
   const newUser = (id, login, roleId, extra) => Object.assign({ id, login, name: login, email: "", enabled: true, roleIds: [roleId], roleUntil: {}, lastLoginDate: null, expiresDate: null, webSessions: 0, mobileSessions: 0, catalogId: null }, extra || {});
   const plainRole = (a) => a.roles.find((r) => !r.global.unr);
 

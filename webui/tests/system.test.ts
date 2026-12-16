@@ -105,8 +105,28 @@ describe("группы возможностей: целиком или ника�
     expect(["createSchedule", "putSchedule", "createDayGroup", "putDayGroup"].filter(s.can)).toEqual([]);
     expect(s.can("getModes")).toBe(true);
   });
+  // Группы 0.90.0: без одной операции нет всей группы, соседние остаются
+  test.each([
+    ["getExportReference", ["createExport", "listExports", "getExport", "checkExport"]],
+    ["stopDiscovery", ["startDiscovery", "getDiscovery"]],
+    ["deleteUnitPtz", ["putUnitPtz"]],
+    ["getUnitPlayback", ["getUnitTimeline", "getUnitRecordingDays"]],
+    ["listAccessUsers", ["getAccess", "applyAccess", "listRoleObjects"]],
+  ])("без %s группы нет", (op, gone) => {
+    const s = without(op);
+    expect(gone.filter(s.can)).toEqual([]);
+    expect(s.can("listRules")).toBe(true);
+  });
   test.each(["assist", "assistTurn"])("ассистента без %s нет", (code) => {
     const s = without(code);
     expect([s.feature("assist"), s.can("assistTurn")]).toEqual([false, false]);
   });
+});
+
+test("свойства правила: списка нет — есть все, есть список — только названные", () => {
+  expect(load("demo").ruleField("logOnly")).toBe(true);
+  const s = load("demo", ({ reference }) => {
+    reference.ruleFields = ["mute"];
+  });
+  expect([s.ruleField("mute"), s.ruleField("logOnly")]).toEqual([true, false]);
 });

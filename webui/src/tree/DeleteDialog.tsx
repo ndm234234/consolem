@@ -108,7 +108,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
   // Правила удалённых детекторов (прототип 153): сервер убрал из них match.detector — консоль удаляет их следом.
   // Детектор остался (удаление не прошло) — правило тоже
   const dropDetRules = async (list: readonly Rule[]) => {
-    if (!list.length) return;
+    if (!list.length || !system.can("getRule") || !system.can("deleteObjects")) return;
     const gone = await Promise.all(
       list.map((r) =>
         getUnit(String(r.triggers[0]?.match.detector)).then(

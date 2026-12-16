@@ -1,3 +1,4 @@
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { findUnits } from "../../core/units/lists";
@@ -22,7 +23,8 @@ export function Cameras({ ordering }: { ordering: Ordering }) {
   const { order, set, units, detectors, grant, errorsAt, reference } = ordering;
   const { cameras, live, detectorIds } = order;
   const nameOf = (uid: string) => units.find((u) => u.uid === uid)?.name ?? uid;
-  const max = reference.limits.maxCameras;
+  const { feature } = useSystem();
+  const max = feature("exportMultiCamera") ? reference.limits.maxCameras : 1;
   const remove = (uid: string) => {
     const own = detectors?.find((d) => d.camera === uid)?.items.map((d) => d.uid) ?? [];
     set({
@@ -78,23 +80,25 @@ export function Cameras({ ordering }: { ordering: Ordering }) {
       {live ? (
         <p className="sub">{t("exp.liveNote")}</p>
       ) : (
-        <div className="exp-anchor">
-          <Popover
-            className="exp-pop"
-            gap={4}
-            button={
-              <button type="button" className="btn s">
-                <Icon name="plus" />
-                {t("exp.addCameras")}
-              </button>
-            }
-          >
-            <Picker chosen={cameras.map((c) => c.uid)} onToggle={toggle} />
-            <PopoverFoot>
-              <FolderCameras onAdd={addAll} />
-            </PopoverFoot>
-          </Popover>
-        </div>
+        (max > 1 || !cameras.length) && (
+          <div className="exp-anchor">
+            <Popover
+              className="exp-pop"
+              gap={4}
+              button={
+                <button type="button" className="btn s">
+                  <Icon name="plus" />
+                  {t("exp.addCameras")}
+                </button>
+              }
+            >
+              <Picker chosen={cameras.map((c) => c.uid)} onToggle={toggle} />
+              <PopoverFoot>
+                <FolderCameras onAdd={addAll} />
+              </PopoverFoot>
+            </Popover>
+          </div>
+        )
       )}
       <Errors ordering={ordering} list={errorsAt("/cameras", true)} />
     </Card>

@@ -40,7 +40,7 @@ export function UserPage({ user }: { user: User }) {
     { id: "access", label: t("access.effective") },
     // У пользователя из черновика ключей ещё нет
     ...(can("listAccessKeys") && was ? [{ id: "keys", label: t("access.keys") }] : []),
-    { id: "history", label: t("access.history") },
+    ...(can("listAccessHistory") ? [{ id: "history", label: t("access.history") }] : []),
   ];
   const own = (text: string, title?: string) => (
     <>
@@ -78,7 +78,7 @@ export function UserPage({ user }: { user: User }) {
       {tab === "account" && <UserAccount user={user} />}
       {tab === "access" && <EffectiveAccess user={user} />}
       {tab === "keys" && <UserKeys user={user} />}
-      {tab === "history" && <History about={{ userId: user.id }} />}
+      {tab === "history" && can("listAccessHistory") && <History about={{ userId: user.id }} />}
     </Page>
   );
 }

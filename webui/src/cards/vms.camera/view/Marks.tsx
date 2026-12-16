@@ -19,7 +19,7 @@ const PAD_SEC = 30;
 export function Marks({ unit, player, timeline }: { unit: Unit; player: Player; timeline: Timeline }) {
   const t = useT();
   const time = useTime();
-  const { can } = useSystem();
+  const { can, feature } = useSystem();
   const { data, error } = timeline.marks;
   const openOrder = useOpenOrder();
   const pad = (useReference().data?.limits.bookmarkPadSec ?? PAD_SEC) * 1000;
@@ -50,7 +50,7 @@ export function Marks({ unit, player, timeline }: { unit: Unit; player: Player; 
                   </span>{" "}
                   {m.note} <span className="sub">{m.by}</span>
                 </button>{" "}
-                {can("createExport") && (
+                {can("createExport") && feature("exportVideo") && (
                   <button type="button" className="lk" onClick={() => exportMark(m)}>
                     {t("rail.export")}
                   </button>

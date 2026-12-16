@@ -1,3 +1,4 @@
+import { useSystem } from "../core/kinds/SystemProvider";
 import { useQuery } from "@tanstack/react-query";
 import type { AssistRuleEdit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
@@ -45,7 +46,8 @@ function NewRule({ edit, schedules }: Props) {
   const t = useT();
   const { Rule } = useRuleParts();
   const nameOf = useEditName();
-  const now = ruleAfter(edit, null, useToday() ?? "");
+  const { ruleField } = useSystem();
+  const now = ruleAfter(edit, null, useToday() ?? "", ruleField);
   return (
     <div>
       <div className="asst-dev">{nameOf(edit)}</div>
@@ -55,6 +57,7 @@ function NewRule({ edit, schedules }: Props) {
   );
 }
 function EditedRule({ planId, edit, id, schedules }: Props & { planId: string; id: string }) {
+  const { ruleField } = useSystem();
   const t = useT();
   const problemText = useProblemText();
   const { Rule } = useRuleParts();
@@ -64,8 +67,10 @@ function EditedRule({ planId, edit, id, schedules }: Props & { planId: string; i
     <div>
       <div className="asst-dev">{nameOf(edit, rule?.name)}</div>
       {error && <div className="asst-chg bad">{problemText(error)}</div>}
-      {rule && <Rule was={contentOf(rule)} now={ruleAfter(edit, rule, "")} schedules={schedules} />}
-      {rule && <div className="asst-note">{t("asst.rules.atOnce")}</div>}
+      {rule && <Rule was={contentOf(rule)} now={ruleAfter(edit, rule, "", ruleField)} schedules={schedules} />}
+      {rule && (
+        <div className="asst-note">{t(ruleField("logOnly") ? "asst.rules.atOnce" : "asst.rules.atOnce.noWatch")}</div>
+      )}
     </div>
   );
 }

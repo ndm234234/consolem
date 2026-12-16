@@ -1,3 +1,4 @@
+import { fitRule } from "../../../core/ruleContent";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
@@ -67,12 +68,12 @@ function useSeedNotes(
   edge: Partial<RuleContent> | undefined,
 ) {
   const t = useT();
-  const { kinds } = useSystem();
+  const { kinds, ruleField } = useSystem();
   const { data: object } = useQuery({
     ...unitQuery(seed?.unit ?? ""),
     enabled: !!seed?.unit && !seed.unit.includes(","),
   });
-  const base = { ...emptyRule(start, ""), ...template, start };
+  const base = fitRule({ ...emptyRule(start, ""), ...template, start }, ruleField);
   const seeded = seed?.unit
     ? seed.from
       ? startWith(seed.from, kinds, seed.unit, start, seed.match)
@@ -111,6 +112,7 @@ function useSeedNotes(
 /** «Новое правило»: как запускается, потом — с нуля или по шаблону. Закрытое окно помнит выбранное. */
 function NewDialog({ onCancel }: { onCancel: () => void }) {
   const t = useT();
+  const { ruleField } = useSystem();
   const { open } = usePage();
   const { starts, now, started } = useNewRule();
   const { step, start, template, q, seed } = now;
@@ -241,7 +243,7 @@ function NewDialog({ onCancel }: { onCancel: () => void }) {
                 </div>
                 <Preview content={shape} blank={!template && !shape.triggers.length && !shape.steps.length} />
               </div>
-              <p className="sub">{t("rules.new.hint")}</p>
+              <p className="sub">{t(ruleField("logOnly") ? "rules.new.hint" : "rules.new.hint.noWatch")}</p>
             </>
           ) : (
             <div className="rl-opts" role="radiogroup" aria-label={t("rules.new.start")}>

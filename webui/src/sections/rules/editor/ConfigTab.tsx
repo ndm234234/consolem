@@ -1,3 +1,4 @@
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useId } from "react";
 import { useIntl } from "react-intl";
 import type { Rule, RuleContent } from "../../../core/api/gen/contract.schemas";
@@ -75,12 +76,17 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
   );
 }
 const NO_CHECKS: readonly string[] = [];
+const MODES = ["off", "watch", "work"] as const;
 
 function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "error" | "locked">) {
   const t = useT();
   const intl = useIntl();
   // Поля, которые система хранит, но не исполняет (с 0.78.0): у NGP правило исполняет сама VMS
-  const storedOnly = useReference()?.ruleStoredOnly ?? [];
+  const reference = useReference();
+  const storedOnly = reference?.ruleStoredOnly ?? [];
+  const { ruleField } = useSystem();
+  // Запускать правило другим правилам нечем — разрешать нечего
+  const chains = reference?.ruleActions.some((a) => a.source === "rule" && a.action === "runrule") ?? false;
   const idle = (field: "ratePerMinute" | "repeat") =>
     storedOnly.includes(field) && <p className="sub">{t("rules.storedOnly")}</p>;
   const id = useId();
@@ -133,20 +139,22 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
             {idle("repeat")}
           </div>
         )}
-        <div>
-          <label>{t("rules.f.valid")}</label>
-          <div className="rl-rate">
-            <NumberInput
-              label={t("rules.c.valid")}
-              min={10}
-              max={600}
-              free
-              value={c.validForSec ?? 30}
-              onChange={(validForSec) => onChange({ ...c, validForSec })}
-            />{" "}
-            {t("rules.valid.after")}
+        {ruleField("validForSec") && (
+          <div>
+            <label>{t("rules.f.valid")}</label>
+            <div className="rl-rate">
+              <NumberInput
+                label={t("rules.c.valid")}
+                min={10}
+                max={600}
+                free
+                value={c.validForSec ?? 30}
+                onChange={(validForSec) => onChange({ ...c, validForSec })}
+              />{" "}
+              {t("rules.valid.after")}
+            </div>
           </div>
-        </div>
+        )}
       </div>
       {byEvent && <p className="sub">{t("rules.rate.hint")}</p>}
       <div className="rl-st">
@@ -154,7 +162,10 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
         <Segment<RuleMode>
           label={t("rules.stateOf")}
           value={mode}
-          options={(["off", "watch", "work"] as const).map((m) => ({ id: m, label: t(`rules.mode.${m}`) }))}
+          options={MODES.filter((m) => m !== "watch" || mode === "watch" || ruleField("logOnly")).map((m) => ({
+            id: m,
+            label: t(`rules.mode.${m}`),
+          }))}
           onChange={(m) => {
             // Срок «в наблюдении» считают с каждого входа в режим; «Работает» его снимает, «Выключено» не трогает
             const since =
@@ -175,20 +186,24 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
       {/* Сценарий не запускают ни кнопкой, ни другим правилом */}
       {!isScenario(c) && (
         <>
-          <SwitchLine
-            label={t("rules.f.menu")}
-            hint={t("rules.menuHint")}
-            title={t(c.operatorMenu ? "rules.menu.remove" : "rules.menu.add")}
-            on={c.operatorMenu}
-            onChange={(operatorMenu) => onChange({ ...c, operatorMenu })}
-          />
-          <SwitchLine
-            label={t("rules.f.chain")}
-            hint={t("rules.chainHint")}
-            title={t(c.allowChain ? "rules.chain.forbid" : "rules.chain.allow")}
-            on={c.allowChain}
-            onChange={(allowChain) => onChange({ ...c, allowChain })}
-          />
+          {ruleField("operatorMenu") && (
+            <SwitchLine
+              label={t("rules.f.menu")}
+              hint={t("rules.menuHint")}
+              title={t(c.operatorMenu ? "rules.menu.remove" : "rules.menu.add")}
+              on={c.operatorMenu}
+              onChange={(operatorMenu) => onChange({ ...c, operatorMenu })}
+            />
+          )}
+          {chains && (
+            <SwitchLine
+              label={t("rules.f.chain")}
+              hint={t("rules.chainHint")}
+              title={t(c.allowChain ? "rules.chain.forbid" : "rules.chain.allow")}
+              on={c.allowChain}
+              onChange={(allowChain) => onChange({ ...c, allowChain })}
+            />
+          )}
         </>
       )}
     </Card>

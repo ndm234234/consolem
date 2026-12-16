@@ -14,10 +14,12 @@ export function ExportButtons({ onExport }: { onExport: (what: ExportWhat) => vo
     <>
       <span className="vw-sep" aria-hidden="true" />
       <span className="vw-expg" role="group" aria-label={t("rail.export")}>
-        <Button small title={t("view.export.hint")} onClick={() => onExport("video")}>
-          <Icon name="download" size={14} />
-          {t("view.export")}
-        </Button>
+        {feature("exportVideo") && (
+          <Button small title={t("view.export.hint")} onClick={() => onExport("video")}>
+            <Icon name="download" size={14} />
+            {t("view.export")}
+          </Button>
+        )}
         {feature("exportLiveFrame") && (
           <Button small title={t("view.frameExport.hint")} onClick={() => onExport("frame")}>
             <Icon name="camera" size={14} />

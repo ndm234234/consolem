@@ -28,7 +28,7 @@ export const ruleServersQuery = queryOptions({
 export function PassportTab({ content: c, rule, error, onChange }: EditProps) {
   const t = useT();
   const id = useId();
-  const { can, kinds } = useSystem();
+  const { can, kinds, ruleField } = useSystem();
   const { stamp } = useStamps();
   const roles = useRoles();
   const users = useQuery({
@@ -80,30 +80,34 @@ export function PassportTab({ content: c, rule, error, onChange }: EditProps) {
             ))}
           </select>
         </div>
-        <div>
-          <label htmlFor={`${id}r`}>{t("rules.f.role")}</label>
-          <select
-            id={`${id}r`}
-            value={c.runAsRoleId ?? ""}
-            onChange={(e) => onChange({ ...c, runAsRoleId: e.target.value || null })}
-          >
-            <option value="">{t("rules.roleSystem")}</option>
-            {roles.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label>{t("rules.f.labels")}</label>
-          <Chips
-            label={t("rules.f.labels")}
-            options={[...new Set(labels)].map((x) => ({ id: x, label: x }))}
-            value={c.labels ?? []}
-            onChange={(next) => onChange({ ...c, labels: next })}
-          />
-        </div>
+        {ruleField("runAsRoleId") && (
+          <div>
+            <label htmlFor={`${id}r`}>{t("rules.f.role")}</label>
+            <select
+              id={`${id}r`}
+              value={c.runAsRoleId ?? ""}
+              onChange={(e) => onChange({ ...c, runAsRoleId: e.target.value || null })}
+            >
+              <option value="">{t("rules.roleSystem")}</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {ruleField("labels") && (
+          <div>
+            <label>{t("rules.f.labels")}</label>
+            <Chips
+              label={t("rules.f.labels")}
+              options={[...new Set(labels)].map((x) => ({ id: x, label: x }))}
+              value={c.labels ?? []}
+              onChange={(next) => onChange({ ...c, labels: next })}
+            />
+          </div>
+        )}
         {rule && (
           <>
             <div>

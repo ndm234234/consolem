@@ -20,13 +20,22 @@ test("окна обслуживания и их расписания выпад�
 
 test("новое правило само не работает", () => {
   const rule = (body: Record<string, unknown>) =>
-    ruleAfter({ table: "scenarios", op: "create", body: { start: "event", ...body } }, null, "2026-12-08");
+    ruleAfter({ table: "scenarios", op: "create", body: { start: "event", ...body } }, null, "2026-12-08", () => true);
   expect(rule({ logOnly: false, enabled: true })).toMatchObject({
     enabled: true,
     logOnly: true,
     logOnlySince: "2026-12-08",
   });
   expect(rule({ enabled: false })).toMatchObject({ enabled: false, logOnly: false, logOnlySince: null });
+});
+
+test("без «Только журнал» новое правило — выключено, а не работает", () => {
+  const edit: AssistRuleEdit = { table: "scenarios", op: "create", body: { start: "event", enabled: true } };
+  expect(ruleAfter(edit, null, "2026-12-08", (name) => name !== "logOnly")).toMatchObject({
+    enabled: false,
+    logOnly: false,
+    logOnlySince: null,
+  });
 });
 
 test("день — по часам системы", () => {

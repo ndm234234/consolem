@@ -110,18 +110,22 @@ interface IdleGroup {
 const SHOWN = 3;
 function Idle({ rules, now, link }: IdleProps) {
   const t = useT();
-  const { can } = useSystem();
+  const { can, ruleField } = useSystem();
   const hasModes = can("getModes");
   const till = useTill();
   const modeOff = useModeOff();
   const { open } = usePage();
   const groups: IdleGroup[] = [
-    {
-      label: t("rules.filter.muted"),
-      filter: "muted",
-      list: rules.filter((r) => isMuted(r, now)),
-      why: (r) => t("rules.over.mutedUntil", { at: till(r.mute?.until ?? "") }),
-    },
+    ...(ruleField("mute")
+      ? [
+          {
+            label: t("rules.filter.muted"),
+            filter: "muted" as const,
+            list: rules.filter((r) => isMuted(r, now)),
+            why: (r: Rule) => t("rules.over.mutedUntil", { at: till(r.mute?.until ?? "") }),
+          },
+        ]
+      : []),
     ...(hasModes
       ? [
           {
@@ -140,12 +144,16 @@ function Idle({ rules, now, link }: IdleProps) {
           },
         ]
       : []),
-    {
-      label: t("rules.filter.watch"),
-      filter: "watch",
-      list: rules.filter((r) => modeOf(r) === "watch"),
-      why: () => t("rules.over.watch"),
-    },
+    ...(ruleField("logOnly")
+      ? [
+          {
+            label: t("rules.filter.watch"),
+            filter: "watch" as const,
+            list: rules.filter((r) => modeOf(r) === "watch"),
+            why: () => t("rules.over.watch"),
+          },
+        ]
+      : []),
     {
       label: t("rules.filter.off"),
       filter: "off",

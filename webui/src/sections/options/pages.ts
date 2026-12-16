@@ -1,5 +1,6 @@
 import type { MessageKey } from "../../core/i18n/languages";
 import { hasProfile, type System } from "../../core/kinds/system";
+import { asFields } from "../../form/schema";
 import type { IconName } from "../../ui/Icon";
 
 export type PageId =
@@ -13,7 +14,12 @@ export interface Page {
   /** Профили, без которых страницы нет */
   needs?: readonly string[];
   operations?: readonly string[];
+  /** Есть ли что показать, когда профиля и операции мало */
+  on?: (system: Pick<System, "kinds" | "can">) => boolean;
 }
+const ofDomain = (kinds: System["kinds"], name: string) =>
+  [...kinds.values()].some((k) => k.implements?.includes("core.domain/1") && asFields(k.schema).properties?.[name]);
+
 const PAGES: readonly Page[] = [
   { id: "region", group: "place", icon: "sun-moon" },
   { id: "session", group: "place", icon: "user", words: "opt.words.session" },
@@ -21,7 +27,12 @@ const PAGES: readonly Page[] = [
   { id: "keep", group: "domain", icon: "database", needs: ["vms.domain.storage/1"] },
   { id: "alarm", group: "domain", icon: "siren", needs: ["vms.camera/1", "vms.domain.alarms/1"] },
   { id: "ptz", group: "domain", icon: "move", needs: ["vms.ptz/1", "vms.domain.ptz/1"] },
-  { id: "sec", group: "domain", icon: "shield-check" },
+  {
+    id: "sec",
+    group: "domain",
+    icon: "shield-check",
+    on: ({ kinds, can }) => can("getAccessPolicy") || ofDomain(kinds, "privacyMask"),
+  },
   { id: "ntp", group: "domain", icon: "clock", needs: ["vms.domain.time/1"] },
   {
     id: "export",
@@ -31,7 +42,7 @@ const PAGES: readonly Page[] = [
     needs: ["vms.domain.export/1"],
     operations: ["listExports"],
   },
-  { id: "mail", group: "domain", icon: "mail" },
+  { id: "mail", group: "domain", icon: "mail", on: ({ kinds }) => kinds.has("email") },
   { id: "maps", group: "domain", icon: "layout-grid", needs: ["vms.camera/1", "vms.domain.maps/1"] },
   { id: "lic", group: "license", icon: "id-card", operations: ["listLicenses"] },
 ];
@@ -40,5 +51,6 @@ export const pageLabel = (id: PageId): MessageKey => `opt.page.${id}`;
 
 export const pagesOf = ({ kinds, can }: Pick<System, "kinds" | "can">): readonly Page[] =>
   PAGES.filter(
-    ({ needs = [], operations = [] }) => needs.every((p) => hasProfile(kinds, p)) && operations.every((o) => can(o)),
+    ({ needs = [], operations = [], on }) =>
+      needs.every((p) => hasProfile(kinds, p)) && operations.every((o) => can(o)) && (on?.({ kinds, can }) ?? true),
   );

@@ -30,7 +30,7 @@ OPEN_CODES = (("RuleCondition", ("kind",)), ("RuleCheck", ("what",)), ("RuleTarg
 LAYOUT_PATHS = ("/tree/children", "/tree/paths")
 # B3, B4: ключи справочника механизма; справочники VMS — в описаниях видов и в ответах путей профилей (с 0.32.0). Те же
 # списки — REFERENCE_KEYS и LIMIT_KEYS в tests/api-read.js (тест «Справочник механизма…»): меняя один, поменять и другой
-REFERENCE_KEYS = ("ruleActions", "ruleConditions", "ruleChecks", "ruleControls", "ruleFeatures", "ruleStoredOnly", "ruleStarts", "ruleTargets",
+REFERENCE_KEYS = ("ruleActions", "ruleConditions", "ruleChecks", "ruleControls", "ruleFeatures", "ruleStoredOnly", "ruleFields", "ruleStarts", "ruleTargets",
                   "ruleCrossDomainActions", "templateVars", "access", "limits", "capabilities")
 LIMIT_KEYS = ("pageMax", "idsMax", "selectMax", "watchMax", "scanPartsMax", "fileMaxBytes", "filesPerTurnMax", "fileTypes", "ruleDepth")
 

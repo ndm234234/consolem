@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { referenceQuery } from "../../core/kinds/queries";
 import { useT } from "../../core/i18n/I18n";
 import { setQuery, useTreeFilter } from "../../tree/filter";
 import { Icon } from "../../ui/Icon";
@@ -14,13 +16,14 @@ import { Where } from "./Where";
 export function SettingsPage({ page, target }: { page: Page; target: string | undefined }) {
   const t = useT();
   const policy = usePolicy();
+  const policyFields = useQuery(referenceQuery).data?.access.policyFields;
   const schema = useDomainSchema();
   const domains = useShownDomains();
   const q = useTreeFilter((s) => s.q);
   const place = page.group === "place";
   if (!place && !domains.length) return null;
   const all = SETTINGS.filter((s) => s.page === page.id).flatMap((s) =>
-    place ? s : (declared(s, schema, policy) ?? []),
+    place ? s : (declared(s, schema, policy, policyFields) ?? []),
   );
   const settings = hitsOf(page, all, q, t);
   const Row = place ? PlaceRow : SettingRow;

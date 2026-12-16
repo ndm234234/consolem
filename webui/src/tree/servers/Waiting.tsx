@@ -3,6 +3,7 @@ import { useIntl } from "react-intl";
 import { cancelOperation } from "../../core/api/gen/contract";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
@@ -12,6 +13,7 @@ import { useWaiting } from "./useWaiting";
 export function Waiting({ domainId }: { domainId: string }) {
   const t = useT();
   const intl = useIntl();
+  const { can } = useSystem();
   const client = useQueryClient();
   const problemText = useProblemText();
   const rows = useWaiting(domainId);
@@ -40,13 +42,15 @@ export function Waiting({ domainId }: { domainId: string }) {
           <span className="lnk-nm">{name}</span>
           <span className="lnk-ad">{[properties["ip"], properties["port"]].filter(Boolean).join(":")}</span>
           <span className="sub lnk-since">{t("addsrv.wait.since", { time: since(createdAt) })}</span>
-          <Button
-            small
-            busy={cancel.isPending && cancel.variables.id === id}
-            onClick={() => cancel.mutate({ id, name })}
-          >
-            {t("addsrv.wait.cancel")}
-          </Button>
+          {can("cancelOperation") && (
+            <Button
+              small
+              busy={cancel.isPending && cancel.variables.id === id}
+              onClick={() => cancel.mutate({ id, name })}
+            >
+              {t("addsrv.wait.cancel")}
+            </Button>
+          )}
         </div>
       ))}
     </div>

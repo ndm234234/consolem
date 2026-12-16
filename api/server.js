@@ -1986,8 +1986,19 @@
       if (!hit) walk(c.steps);
       return hit;
     }
+    // Необязательные свойства правила (с 0.90.0): чего нет в reference.ruleFields, у того только значение «нет». Нет списка — есть всё
+    const RULE_FIELD_OFF = {
+      logOnly: (c) => !c.logOnly && !c.logOnlySince,
+      operatorMenu: (c) => !c.operatorMenu,
+      validForSec: (c) => c.validForSec == null || c.validForSec === 30,
+      runAsRoleId: (c) => !c.runAsRoleId,
+      labels: (c) => !(c.labels || []).length,
+    };
+    const ruleFieldOn = (name) => !db.reference.ruleFields || db.reference.ruleFields.includes(name);
     function ruleProblem(c) {
       if (!String(c.name || "").trim()) return problem(422, "NAME_REQUIRED", "Укажите название правила", { field: "name" });
+      const extra = Object.keys(RULE_FIELD_OFF).find((name) => !ruleFieldOn(name) && !RULE_FIELD_OFF[name](c));
+      if (extra) return problem(422, "NOT_SUPPORTED", `Система этого не исполняет: ${extra}`, { field: extra });
       const det = detectorProblem(c) || listProblem(c) || rangeProblem(c);
       if (det) return det;
       if (c.runAsRoleId && !db.access.roles.some((x) => x.id === c.runAsRoleId)) return problem(422, "VALIDATION_FAILED", `Роли ${c.runAsRoleId} нет`, { field: "runAsRoleId" });
@@ -6059,6 +6070,10 @@
             if (seen.has(k)) return problem(422, "VALIDATION_FAILED", `Диапазон ${k} повторяется`, { field: `clientIpAllow/${i}`, params: { reason: "duplicate" } });
             seen.add(k);
           }
+          // Поля, которых система не исполняет (с 0.90.0, reference.access.policyFields), не меняются. Нет списка — исполняет все
+          const fields = db.reference.access.policyFields;
+          const alien = fields && Object.keys(body).find((k) => !fields.includes(k) && JSON.stringify(body[k]) !== JSON.stringify(P[k]));
+          if (alien) return problem(422, "NOT_SUPPORTED", `Система этого не исполняет: ${alien}`, { field: alien });
           // Требования к логину — по возможности accessLoginRules (с 0.76.0): без неё только умолчания
           if (!db.reference.capabilities.features.includes("accessLoginRules")) {
             const dflt = { loginMinLength: 0, loginMinDigits: 0, loginNotRoleName: false };
@@ -6152,6 +6167,7 @@
             if (!r) return failed.push({ ruleId: x.ruleId, code: "NOT_FOUND" });
             if (r.version !== x.version) return failed.push({ ruleId: x.ruleId, code: "VERSION_MISMATCH" });
             const set = x.set, was = stateNote(r).params.mode, meta = ruleMeta(r);
+            if ((set.logOnly && !ruleFieldOn("logOnly")) || (set.mute && !ruleFieldOn("mute"))) return failed.push({ ruleId: x.ruleId, code: "NOT_SUPPORTED" });
             const next = Object.assign({}, r, "enabled" in set ? { enabled: set.enabled } : {}, "logOnly" in set ? { logOnly: set.logOnly } : {});
             if (next.enabled && !r.enabled && (engine.undeclared(next, db.reference) || engine.crossDomain(next, db.reference))) return failed.push({ ruleId: x.ruleId, code: "NOT_SUPPORTED" });
             if (next.enabled && !r.enabled && engine.issue(next)) return failed.push({ ruleId: x.ruleId, code: "RULE_INVALID" });

@@ -6,6 +6,10 @@ interface Group {
   /** Операции группы: уходят вместе с ней */
   own: string[];
 }
+const EXPORT = ["createExport", "listExports", "getExport", "getExportReference"];
+const DISCOVERY = ["startDiscovery", "getDiscovery", "stopDiscovery"];
+const PTZ = ["putUnitPtz", "deleteUnitPtz"];
+const ARCHIVE = ["getUnitTimeline", "getUnitPlayback"];
 // Группы объявляют целиком или никак: api/BACKEND.md, «Группы возможностей». Те же — в tests/api-read.js
 const GROUPS: Group[] = [
   {
@@ -14,6 +18,25 @@ const GROUPS: Group[] = [
   },
   { whole: ["listSchedules"], own: ["createSchedule", "getSchedule", "putSchedule", "deleteSchedule"] },
   { whole: ["listDayGroups"], own: ["createDayGroup", "getDayGroup", "putDayGroup", "deleteDayGroup"] },
+  {
+    whole: EXPORT,
+    own: [
+      ...EXPORT,
+      "checkExport",
+      "cancelExport",
+      "retryExport",
+      "deleteExport",
+      "getExportFileLink",
+      "getExportGrant",
+    ],
+  },
+  { whole: DISCOVERY, own: DISCOVERY },
+  { whole: PTZ, own: PTZ },
+  { whole: ARCHIVE, own: [...ARCHIVE, "getUnitRecordingDays", "fetchUnitArchive"] },
+  {
+    whole: ["getAccess", "listAccessUsers", "listRoleObjects"],
+    own: ["getAccess", "listRoleObjects", "applyAccess", "listAccessHistory", "listAccessCellHistory"],
+  },
 ];
 
 /** Что система объявила. Неполная группа — необъявленная: экраны спрашивают одну операцию и не видят половины. */

@@ -152,7 +152,7 @@ interface HeadProps {
 }
 function Head({ rules, now, fires, issues }: HeadProps) {
   const t = useT();
-  const { can } = useSystem();
+  const { can, ruleField } = useSystem();
   const create = useCreate();
   const filter = useView((s) => s.filter);
   const found = useAudit().found.length + (issues.get("")?.length ?? 0);
@@ -172,21 +172,23 @@ function Head({ rules, now, fires, issues }: HeadProps) {
         {t("rules.checkAll", { n: found })}
       </Button>
       <div className="rl-chips" role="toolbar" aria-label={t("rules.filter")}>
-        {FILTERS.map((f) => {
-          const n = rules.filter((r) => passes(r, f, fired(fires, r.id), now, !!issues.get(r.id)?.length)).length;
-          return (
-            <button
-              key={f}
-              type="button"
-              className={f === filter ? "stchip on" : "stchip"}
-              aria-pressed={f === filter}
-              onClick={() => view.setState({ filter: f })}
-            >
-              <span className="stchip-lab">{t(`rules.filter.${f}`)}</span>
-              <span className="stchip-cnt">{n}</span>
-            </button>
-          );
-        })}
+        {FILTERS.filter((f) => (f !== "watch" || ruleField("logOnly")) && (f !== "muted" || ruleField("mute"))).map(
+          (f) => {
+            const n = rules.filter((r) => passes(r, f, fired(fires, r.id), now, !!issues.get(r.id)?.length)).length;
+            return (
+              <button
+                key={f}
+                type="button"
+                className={f === filter ? "stchip on" : "stchip"}
+                aria-pressed={f === filter}
+                onClick={() => view.setState({ filter: f })}
+              >
+                <span className="stchip-lab">{t(`rules.filter.${f}`)}</span>
+                <span className="stchip-cnt">{n}</span>
+              </button>
+            );
+          },
+        )}
       </div>
       <MarkBar />
     </div>
@@ -195,7 +197,7 @@ function Head({ rules, now, fires, issues }: HeadProps) {
 
 function MarkBar() {
   const t = useT();
-  const { can } = useSystem();
+  const { can, ruleField } = useSystem();
   const marked = useView((s) => s.marked);
   if (!marked.size) return null;
   const ids = [...marked];
@@ -212,9 +214,9 @@ function MarkBar() {
       {can("updateRules") && (
         <>
           {link(t("rules.turnOn"), () => openDialog({ type: "state", ids, mode: "work" }))}
-          {link(t("rules.mode.watch"), () => openDialog({ type: "state", ids, mode: "watch" }))}
+          {ruleField("logOnly") && link(t("rules.mode.watch"), () => openDialog({ type: "state", ids, mode: "watch" }))}
           {link(t("rules.turnOff"), () => openDialog({ type: "state", ids, mode: "off" }))}
-          {link(t("rules.mute"), () => openDialog({ type: "mute", ids }))}
+          {ruleField("mute") && link(t("rules.mute"), () => openDialog({ type: "mute", ids }))}
         </>
       )}
       {can("deleteObjects") && link(t("rules.delete"), () => openDialog({ type: "delete", ids }))}

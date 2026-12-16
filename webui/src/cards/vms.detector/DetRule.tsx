@@ -74,7 +74,7 @@ export function DetRuleBlock({ unit, camera, own, event, handled }: Props) {
   const forced = !!step || !!loose;
   const shown = forced || open;
   const has = !!own || model.rec || model.alarm;
-  const off = !event || busy || !can(own ? "putRule" : "createRule");
+  const off = !event || busy || !can(own ? "putRule" : "createRule") || !can("getRule") || !can("deleteObjects");
   const lenText = (len: string) => (len === "event" ? t("det.wz.whileEvent") : t("det.wz.minutes", { n: Number(len) }));
   const archiveName = (uid: string) => archives.find((a) => a.uid === uid)?.name ?? uid;
   const scheduleName = (id: string) => schedules.find((s) => s.id === id)?.name ?? t("det.drl.scheduleGone");

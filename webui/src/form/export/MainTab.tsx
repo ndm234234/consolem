@@ -26,7 +26,11 @@ function FileCard({ ordering }: { ordering: Ordering }) {
   const { feature } = useSystem();
   const { order, set, reference, grant, check, errorsAt, noName } = ordering;
   const format = formatOf(order, reference);
-  const formats = reference.formats.filter((f) => f.entries.includes(order.live ? "live" : "archive"));
+  // Кадр архива и видео — разные возможности; живой кадр открывают только с exportLiveFrame
+  const declared = (kind: string) => order.live || feature(kind === "video" ? "exportVideo" : "exportFrame");
+  const formats = reference.formats.filter(
+    (f) => f.entries.includes(order.live ? "live" : "archive") && declared(f.kind),
+  );
   const glue = canGlue(order, reference, feature);
   const files = order.cameras.length > 1 && !(glue && order.single) ? (check?.files ?? []) : [];
   const ownName = check?.files[0]?.name.replace(/\.[^.]+$/, "") ?? "";

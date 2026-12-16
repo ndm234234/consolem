@@ -72,12 +72,14 @@ export function useRuleMenu(
         ...(mode === "watch" ? [to("work", t("rules.toWork"))] : []),
         ...(mode !== "off" ? [to("off", t("rules.turnOff"))] : []),
         // «Только журнал» сценарию не помогает: его запуски просто ждут
-        ...(mode !== "watch" && start !== "work" ? [to("watch", t("rules.toWatch"))] : []),
+        ...(mode !== "watch" && start !== "work" && system.ruleField("logOnly")
+          ? [to("watch", t("rules.toWatch"))]
+          : []),
       ]
     : [];
   const more: MenuEntry[] = [
     // Приглушают уведомления; работу сценария приглушение не останавливает
-    ...(can("updateRules") && (start !== "work" || isMuted(rule, now))
+    ...(can("updateRules") && (isMuted(rule, now) || (start !== "work" && system.ruleField("mute")))
       ? [
           isMuted(rule, now)
             ? { id: "unmute", label: t("rules.unmute"), onPick: () => void unmute([rule.id]) }

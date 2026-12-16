@@ -1,3 +1,4 @@
+import type { System } from "./kinds/system";
 import type { Rule, RuleContent } from "./api/gen/contract.schemas";
 
 /** Содержимое правила без служебных полей: его правят, сохраняют и сравнивают. */
@@ -26,6 +27,20 @@ export function contentOf(r: Rule | RuleContent): RuleContent {
     allowChain: r.allowChain,
     ...(r.labels && { labels: r.labels }),
     ...(r.validForSec !== undefined && { validForSec: r.validForSec }),
+  };
+}
+
+/** Правило без свойств, которых система не исполняет. «Только журнал» ей не сказать — правило остаётся выключенным. */
+export function fitRule(r: RuleContent, has: System["ruleField"]): RuleContent {
+  const watch = r.logOnly && !has("logOnly");
+  const { labels, validForSec, ...rest } = r;
+  return {
+    ...rest,
+    ...(watch && { enabled: false, logOnly: false, logOnlySince: null }),
+    ...(!has("operatorMenu") && { operatorMenu: false }),
+    ...(!has("runAsRoleId") && { runAsRoleId: null }),
+    ...(labels && has("labels") && { labels }),
+    ...(validForSec !== undefined && has("validForSec") && { validForSec }),
   };
 }
 

@@ -1,3 +1,4 @@
+import { useSystem } from "../core/kinds/SystemProvider";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createRule, createSchedule, getMe, getRule, putRule } from "../core/api/gen/contract";
 import type { AssistRuleEdit } from "../core/api/gen/contract.schemas";
@@ -44,11 +45,12 @@ export function useApplyRules() {
   const client = useQueryClient();
   const problemText = useProblemText();
   const nameOf = useEditName();
+  const { ruleField } = useSystem();
 
   const write = async (planId: string, edit: AssistRuleEdit, ids: Map<string, string>): Promise<string> => {
     if (edit.op === "update") {
       const before = await client.query(plannedRuleQuery(planId, edit.id));
-      await putRule(edit.id, withIds(ruleAfter(edit, before, ""), ids), ifMatch(before.version));
+      await putRule(edit.id, withIds(ruleAfter(edit, before, "", ruleField), ids), ifMatch(before.version));
       return t("asst.rules.applied");
     }
     if (edit.table === "schedules") {
@@ -56,7 +58,7 @@ export function useApplyRules() {
       if (edit.ref !== undefined) ids.set(edit.ref, id);
       return t("asst.rules.applied");
     }
-    const rule = withIds(ruleAfter(edit, null, await client.query(todayQuery)), ids);
+    const rule = withIds(ruleAfter(edit, null, await client.query(todayQuery), ruleField), ids);
     await createRule(rule);
     return t(rule.enabled ? "asst.rules.watching" : "asst.rules.off");
   };

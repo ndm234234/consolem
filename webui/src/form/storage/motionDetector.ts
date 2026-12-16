@@ -100,6 +100,9 @@ export const motionSteps: NonNullable<ProfileCard["planSteps"]> = async (draft, 
   if (drafted || !canMotionRule(system) || (await hasMotionRule(client, draft.base))) return { steps: detector };
   const step = motionRuleStep(system, client, t, draft.base, await ownerLogin(client));
   // Правило — к режиму этой правки: правка не прошла, а шаг createRule — да, правило консоль удаляет
-  const rule = step.item.createRule ? { ...step, ifEditFails: dropMadeRules(client, t) } : step;
+  const rule =
+    step.item.createRule && system.can("getRule") && system.can("deleteObjects")
+      ? { ...step, ifEditFails: dropMadeRules(client, t) }
+      : step;
   return { ...(rule.late && { note: "plan.ruleAfter" }), steps: [...detector, rule] };
 };

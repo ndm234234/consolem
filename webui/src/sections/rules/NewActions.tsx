@@ -24,7 +24,7 @@ interface Props {
 /** Кнопки нового правила: те же, что у сохранённого. Запускать, приглушать и копировать ещё нечего. */
 export function NewActions({ name, operatorMenu, broken, untestable, onTest, onDelete }: Props) {
   const t = useT();
-  const { can } = useSystem();
+  const { can, ruleField } = useSystem();
   const [asking, setAsking] = useState(false);
   const item = (id: string, label: string, onPick?: () => void) => ({
     id,
@@ -52,7 +52,7 @@ export function NewActions({ name, operatorMenu, broken, untestable, onTest, onD
       <Menu
         align="end"
         items={[
-          item("mute", t("rules.mute")),
+          ...(ruleField("mute") ? [item("mute", t("rules.mute"))] : []),
           item("copy", t("rules.duplicate")),
           { id: "gap", gap: true as const },
           item("delete", t("rules.delete"), () => setAsking(true)),

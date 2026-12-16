@@ -116,7 +116,7 @@ export function RolePage({ role }: { role: AccessRole }) {
             </>
           ),
         },
-        { id: "history", label: t("access.history") },
+        ...(can("listAccessHistory") ? [{ id: "history", label: t("access.history") }] : []),
       ]}
       actions={<RoleActions roleId={role.id} />}
     >
@@ -153,7 +153,7 @@ export function RolePage({ role }: { role: AccessRole }) {
         </div>
       )}
       {tab === "members" && <Members role={role} locked={own || readOnly || (unr && !admin)} />}
-      {tab === "history" && <History about={{ roleId: role.id }} />}
+      {tab === "history" && can("listAccessHistory") && <History about={{ roleId: role.id }} />}
       {tab === "perm" && part === "global" && <RoleFunctions role={role} locked={locked} />}
       {tab === "perm" && part === "defs" && <RoleDefaults role={role} locked={locked} />}
       {tab === "perm" && part === "groups" && <RoleFolders role={role} locked={locked} />}

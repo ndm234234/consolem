@@ -1,3 +1,4 @@
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { useKeptQuery } from "../../core/kept";
 import { Fragment, useEffect } from "react";
 import type { Rule, RuleFire } from "../../core/api/gen/contract.schemas";
@@ -30,7 +31,9 @@ interface Props {
   whyNot: string | null;
 }
 /** Вкладка «Запуски». */
+const TRACES = ["all", "fail", "skip", "watch"] as const;
 export function FiresTab({ rule, fires, words, whyNot }: Props) {
+  const { ruleField } = useSystem();
   const t = useT();
   const { clock, stamp } = useStamps();
   const resultText = useResultText();
@@ -62,11 +65,13 @@ export function FiresTab({ rule, fires, words, whyNot }: Props) {
         <FilterChips
           label={t("rules.fires.filter")}
           value={filter}
-          options={(["all", "fail", "skip", "watch"] as const).map((id) => ({
-            id,
-            label: t(`rules.fires.${id}`),
-            n: fires.filter(TESTS[id]).length,
-          }))}
+          options={TRACES.filter((id) => id !== "watch" || ruleField("logOnly") || fires.some(TESTS.watch)).map(
+            (id) => ({
+              id,
+              label: t(`rules.fires.${id}`),
+              n: fires.filter(TESTS[id]).length,
+            }),
+          )}
           onChange={(trace) => {
             view.setState({ trace });
             pages.setPage(1);

@@ -33,6 +33,26 @@
     assert.eq([h.length, h[h.length - 1].number, h[h.length - 1].rule.name], [was.length + 1, was[was.length - 1].number + 1, "Ночь — вход"], "версия истории");
   }, { needs: ["kind:camera", "putRule", "listRuleVersions"] });
 
+  // reference.ruleFields (с 0.90.0): чего нет в списке, того система не исполняет и в записи не принимает
+  test("Свойства правила по reference.ruleFields: необъявленное — 422 NOT_SUPPORTED, в списке правил — строкой; объявленное принимается", async () => {
+    const env = await makeEnv({ fixturePatch: { reference: { ruleFields: ["operatorMenu"] } } });
+    for (const [field, over] of [["logOnly", { logOnly: true }], ["validForSec", { validForSec: 60 }], ["runAsRoleId", { runAsRoleId: FX.access.roles[0].id }], ["labels", { labels: ["x"] }]]) {
+      const bad = await env.call("POST", "/rules", blank(over));
+      assert.status(bad, 422, "NOT_SUPPORTED", field);
+      assert.eq(bad.body.field, field, `${field}: поле`);
+    }
+    const made = await env.call("POST", "/rules", blank({ operatorMenu: true, validForSec: 30, labels: [] }));
+    assert.status(made, 201, null, "объявленное и значения «нет»");
+    const upd = async (set) => {
+      const now = await env.ok("GET", `/rules/${made.body.id}`);
+      const res = await env.ok("POST", "/rules/update", { idempotencyKey: key(), items: [{ ruleId: now.id, version: now.version, set }] });
+      return res.failed.map((x) => x.code);
+    };
+    assert.eq(await upd({ mute: { until: "2099-01-01T00:00:00Z", reason: "" } }), ["NOT_SUPPORTED"], "приглушить нельзя");
+    assert.eq(await upd({ logOnly: true }), ["NOT_SUPPORTED"], "«Только журнал» нельзя");
+    assert.eq(await upd({ mute: null, logOnly: false }), [], "значения «нет» принимаются");
+  }, { needs: ["kind:camera", "createRule", "updateRules"] });
+
   test("Правило: выключенное сохраняется незаконченным; включённое с ошибкой — 422 RULE_INVALID; 428, 412, 404, 422", async () => {
     const env = await makeEnv();
     assert.status(await env.call("PUT", `/rules/${r1.id}`, body(r1, { enabled: false, steps: [] }), etag(r1)), 200, null, "выключенное без действий");

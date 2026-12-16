@@ -28,6 +28,8 @@ export type KnownSlice = "all" | "cam" | "acfa" | "srv" | "arch" | "det";
 export type SliceId = KnownSlice | `lay:${string}`;
 export type Grouping = "folder" | "server" | "kind" | "layout";
 
+export type RuleField = "logOnly" | "mute" | "operatorMenu" | "validForSec" | "runAsRoleId" | "labels";
+
 /** Что умеет система: GET /reference и GET /kinds. Чего она не объявила, того нет на экране и в запросах (правило 6). */
 export interface System {
   can: (operation: string) => boolean;
@@ -35,6 +37,8 @@ export interface System {
   limits: ReferenceLimits;
   /** Управляющий шаг хода правила: reference.ruleControls */
   control: (code: string) => boolean;
+  /** Свойство правила, которое система исполняет: reference.ruleFields. Списка нет — исполняет все */
+  ruleField: (name: RuleField) => boolean;
   kinds: ReadonlyMap<string, UnitKind>;
   layouts: TreeLayout[];
   apps: App[];
@@ -52,7 +56,7 @@ const SECTIONS = new Map<string, { app: KnownApp; needs: string[] }>([
 ]);
 
 export function buildSystem(
-  reference: Pick<Reference, "capabilities" | "limits" | "ruleControls">,
+  reference: Pick<Reference, "capabilities" | "limits" | "ruleControls" | "ruleFields">,
   list: KindsList,
   /** Сервер отказал в чтении прав (403): раздела «Права» у этого человека нет */
   accessDenied = false,
@@ -68,6 +72,7 @@ export function buildSystem(
     // Предел меньше 1 — не предел: по нему делят выбор на части
     limits: { ...reference.limits, selectMax: Math.max(1, reference.limits.selectMax) },
     control: (code) => controls.has(code),
+    ruleField: (name) => reference.ruleFields?.includes(name) ?? true,
     kinds,
     layouts: list.layouts,
     apps: [...appsOf(capabilities, can).filter((a) => a.id !== "acc" || !accessDenied), ...learnApp(kinds)],

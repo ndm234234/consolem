@@ -182,7 +182,7 @@
   // Справочник механизма (с 0.32.0): ключи reference и reference.limits — только механизма (tools/mechanism.py, B3 и B4).
   // Справочники VMS — в описаниях видов и в ответах путей профилей; ruleChecks обязательно. Те же списки — REFERENCE_KEYS и
   // LIMIT_KEYS в tools/mechanism.py: меняя один, поменять и другой
-  const REFERENCE_KEYS = ["ruleActions", "ruleConditions", "ruleChecks", "ruleControls", "ruleFeatures", "ruleStoredOnly", "ruleStarts", "ruleTargets",
+  const REFERENCE_KEYS = ["ruleActions", "ruleConditions", "ruleChecks", "ruleControls", "ruleFeatures", "ruleStoredOnly", "ruleFields", "ruleStarts", "ruleTargets",
     "ruleCrossDomainActions", "templateVars", "access", "limits", "capabilities"];
   const LIMIT_KEYS = ["pageMax", "idsMax", "selectMax", "watchMax", "scanPartsMax", "fileMaxBytes", "filesPerTurnMax", "fileTypes", "ruleDepth"];
   test("Справочник механизма: ключи reference и reference.limits — только механизма, ruleChecks есть", async () => {
@@ -254,6 +254,13 @@
     "режимы": { whole: ["listRules", "getModes", "getModeCurrent"], own: ["getModes", "getModeCurrent"], extra: ["putModes", "setModeCurrent"] },
     "расписания": { whole: ["listSchedules"], own: ["listSchedules"], extra: ["createSchedule", "getSchedule", "putSchedule", "deleteSchedule"] },
     "особые дни": { whole: ["listDayGroups"], own: ["listDayGroups"], extra: ["createDayGroup", "getDayGroup", "putDayGroup", "deleteDayGroup"] },
+    // С 0.90.0
+    "выгрузка": { whole: ["createExport", "listExports", "getExport", "getExportReference"], own: ["createExport", "listExports", "getExport", "getExportReference"],
+      extra: ["checkExport", "cancelExport", "retryExport", "deleteExport", "getExportFileLink", "getExportGrant"] },
+    "поиск в сети": { whole: ["startDiscovery", "getDiscovery", "stopDiscovery"], own: ["startDiscovery", "getDiscovery", "stopDiscovery"], extra: [] },
+    "поворот камеры": { whole: ["putUnitPtz", "deleteUnitPtz"], own: ["putUnitPtz", "deleteUnitPtz"], extra: [] },
+    "архив камеры": { whole: ["getUnitTimeline", "getUnitPlayback"], own: ["getUnitTimeline", "getUnitPlayback"], extra: ["getUnitRecordingDays", "fetchUnitArchive"] },
+    "права": { whole: ["getAccess", "listAccessUsers", "listRoleObjects"], own: ["getAccess", "listRoleObjects"], extra: ["applyAccess", "listAccessHistory", "listAccessCellHistory"] },
   };
   test("Группы возможностей: объявлены целиком или никак", async () => {
     const env = await makeEnv();

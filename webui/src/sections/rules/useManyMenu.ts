@@ -6,7 +6,7 @@ import { clearMarks, openDialog, useView } from "./view";
 /** Меню отмеченного правила, когда отмечено несколько: действия над всеми. */
 export function useManyMenu(id: string): MenuEntry[] | null {
   const t = useT();
-  const { can } = useSystem();
+  const { can, ruleField } = useSystem();
   const marked = useView((s) => s.marked);
   if (marked.size < 2 || !marked.has(id)) return null;
   const ids = [...marked];
@@ -20,10 +20,16 @@ export function useManyMenu(id: string): MenuEntry[] | null {
     ...(can("updateRules")
       ? [
           item("work", t("rules.turnOn"), () => openDialog({ type: "state", ids, mode: "work" })),
-          item("watch", t("rules.mode.watch"), () => openDialog({ type: "state", ids, mode: "watch" })),
+          ...(ruleField("logOnly")
+            ? [item("watch", t("rules.mode.watch"), () => openDialog({ type: "state", ids, mode: "watch" }))]
+            : []),
           item("off", t("rules.turnOff"), () => openDialog({ type: "state", ids, mode: "off" })),
-          { id: "gap1", gap: true as const },
-          item("mute", t("rules.mute"), () => openDialog({ type: "mute", ids })),
+          ...(ruleField("mute")
+            ? [
+                { id: "gap1", gap: true as const },
+                item("mute", t("rules.mute"), () => openDialog({ type: "mute", ids })),
+              ]
+            : []),
         ]
       : []),
     { id: "unmark", label: t("rules.unmark"), onPick: clearMarks },

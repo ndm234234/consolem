@@ -35,7 +35,7 @@ export function Filters() {
         {events && search && <Saved />}
         {events &&
           !search &&
-          CATEGORIES.map((id) => (
+          CATEGORIES.filter((id) => id !== "audit" || feature("journalAudit")).map((id) => (
             <Row
               key={id ?? "all"}
               icon="scroll-text"

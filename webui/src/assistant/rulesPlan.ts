@@ -1,5 +1,6 @@
+import type { System } from "../core/kinds/system";
 import type { AssistEvent, AssistRuleEdit, Rule, RuleContent, ScheduleWrite } from "../core/api/gen/contract.schemas";
-import { contentOf, emptyRule } from "../core/ruleContent";
+import { contentOf, emptyRule, fitRule } from "../core/ruleContent";
 
 /** Ссылки «@имя» на новые расписания плана. */
 export function refsIn(v: unknown): string[] {
@@ -28,18 +29,26 @@ export function withoutWindows(m: AssistEvent): AssistEvent | null {
 }
 
 /** Правило после записи. Новое работать само не начинает: «Только журнал» или выключено, что бы ни пришло в плане. */
-export function ruleAfter(edit: AssistRuleEdit, before: Rule | null, today: string): RuleContent {
+export function ruleAfter(
+  edit: AssistRuleEdit,
+  before: Rule | null,
+  today: string,
+  has: System["ruleField"],
+): RuleContent {
   // Тело — поля правила словами контракта, остальное проверит сервер
   const body = edit.body as Partial<RuleContent>;
-  if (before) return contentOf({ ...before, ...body });
+  if (before) return fitRule(contentOf({ ...before, ...body }), has);
   const off = body.enabled === false;
-  return {
-    ...emptyRule(body.start ?? "event", body.name ?? ""),
-    ...body,
-    enabled: !off,
-    logOnly: !off,
-    logOnlySince: off ? null : today,
-  };
+  return fitRule(
+    {
+      ...emptyRule(body.start ?? "event", body.name ?? ""),
+      ...body,
+      enabled: !off,
+      logOnly: !off,
+      logOnlySince: off ? null : today,
+    },
+    has,
+  );
 }
 export const scheduleOf = (edit: AssistRuleEdit) => edit.body as unknown as ScheduleWrite;
 

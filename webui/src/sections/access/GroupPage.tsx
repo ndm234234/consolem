@@ -28,7 +28,8 @@ export function GroupPage({ group }: { group: UserGroup }) {
   const { can } = useSystem();
   const { state, server } = useAccess();
   const at = useNav((s) => s.place.tab);
-  const tab = TABS.find((x) => x === at) ?? "members";
+  const tabs = TABS.filter((x) => x !== "history" || can("listAccessHistory"));
+  const tab = tabs.find((x) => x === at) ?? "members";
   const { source } = group;
   const count = { members: group.memberIds.length, roles: group.roleIds.length, history: null };
   return (
@@ -52,7 +53,7 @@ export function GroupPage({ group }: { group: UserGroup }) {
       sub={[group.comment, source && t("access.catalogGroup", { dn: source.dn })].filter(Boolean).join(" · ")}
       tab={tab}
       onTab={(id) => go(`ug:${group.id}`, id, false)}
-      tabs={TABS.map((id) => ({
+      tabs={tabs.map((id) => ({
         id,
         label: (
           <>
