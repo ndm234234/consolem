@@ -110,7 +110,7 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
   const edits = useDrafts((s) => {
     const own = s.drafts[unit.uid];
     // Как в старой: правки полей карточки (имя, «Включён», вид, поток, «Дополнительно») счёт окна не меняют
-    const rows = own ? draftRows(own).filter(({ path }) => !isCardField(path)) : [];
+    const rows = own ? draftRows(own, s.accepted[unit.uid]).filter(({ path }) => !isCardField(path)) : [];
     const lines = own ? planLines(own.base, rows, t, camera ?? undefined) : null;
     // Одно свойство бывает в плане несколькими строками
     const extra = lines

@@ -6,6 +6,7 @@ import { useT } from "../core/i18n/I18n";
 import { deletions } from "../core/deletion/deletion";
 import { useKeptDrafts } from "../core/draft/keep";
 import { leaveGuards } from "../core/draft/leave";
+import { useAccepted } from "../core/draft/useAccepted";
 import { learning } from "../core/learn/mode";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { nav, useNav } from "../core/nav/nav";
@@ -58,6 +59,7 @@ export function Console() {
   useLeaveWarning();
   useNoFileOpen();
   useIdleExit();
+  useAccepted();
   useKeptDrafts((n, lost) => {
     toast([n && t("draft.back", { n }), lost && t("draft.lost", { n: lost })].filter(Boolean).join(". "));
   });

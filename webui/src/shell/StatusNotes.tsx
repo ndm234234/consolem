@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import type { Unit } from "../core/api/gen/contract.schemas";
+import { isKept } from "../core/api/problem";
+import { useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { isOf } from "../core/kinds/abilities";
@@ -23,10 +25,15 @@ function NotApplied({ uid }: { uid: string }) {
   const problemText = useProblemText();
   const { retry } = useJob();
   const job = useQueue((s) => (s.hushed.has(uid) ? null : s.job));
+  const waits = useDrafts((s) => uid in s.accepted);
   if (!job || !isDone(job)) return null;
   const failed = job.rows.filter((r) => r.uid === uid && rowState(job, r) === "fail");
-  const why = failed.map((r) => {
+  // «Принято, применится» — не отказ: о нём говорит Later
+  const refused = failed.filter((r) => !isKept(itemOf(job, r)));
+  const why = refused.map((r) => {
     const { code, params } = itemOf(job, r) ?? {};
+    // Вторая правка до применения первой
+    if (waits && code === "VERSION_MISMATCH") return t("note.earlier");
     return problemText(job.refused?.error ?? r.own?.error ?? { code: code ?? "", ...(params && { params }) }).replace(
       /[.\s]+$/,
       "",
@@ -46,6 +53,19 @@ function NotApplied({ uid }: { uid: string }) {
         {t("queue.report")}
       </Button>
     </div>
+  );
+}
+
+/** Сервер принял правку, но ещё не применил. */
+function Later({ uid }: { uid: string }) {
+  const t = useT();
+  const waits = useDrafts((s) => s.accepted[uid]?.some((a) => !a.unread) === true);
+  return (
+    waits && (
+      <div className="nt" role="status">
+        {t("note.accepted")}
+      </div>
+    )
   );
 }
 
@@ -77,6 +97,7 @@ export function StatusNotes({ unit, tab }: { unit: Unit; tab: string }) {
           {t("note.busy")}
         </div>
       )}
+      <Later uid={unit.uid} />
       <NotApplied uid={unit.uid} />
       {mark && mark !== "license" && (
         <FaultNote fault={mark}>

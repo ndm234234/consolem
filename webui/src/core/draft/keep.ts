@@ -3,15 +3,18 @@ import { useEffect, useEffectEvent } from "react";
 import { meQuery } from "../kinds/queries";
 import { learning } from "../learn/mode";
 import { useSystem } from "../kinds/SystemProvider";
+import type { Unit } from "../api/gen/contract.schemas";
 import type { System } from "../kinds/system";
 import { unitsByIds } from "../units/lists";
-import type { Draft, Path } from "./draft";
+import { isRecord, type Accepted, type Draft, type Path } from "./draft";
 import { drafts } from "./drafts";
 
 const KEY = "consolem.webui.draft";
 interface Kept {
   userId: string;
   drafts: Record<string, Draft>;
+  /** Принятые, но не применённые правки, и без черновика: без них возврат поля к прежнему значению — не правка */
+  accepted?: Record<string, readonly Accepted[]>;
   /** Сколько правок не сохраняем: секреты и шаги своих страниц */
   lost: number;
 }
@@ -25,6 +28,44 @@ function isSecret({ kinds }: Pick<System, "kinds">, kind: string, path: Path): b
   return field?.["writeOnly"] === true || field?.["format"] === "password";
 }
 
+/** Объект без секретов: применённый пароль остаётся в базе правки. */
+function bare(system: Pick<System, "kinds">, unit: Unit): Unit {
+  const clean = (of: unknown, path: Path): unknown =>
+    isRecord(of)
+      ? Object.fromEntries(
+          Object.entries(of).flatMap(([key, v]) =>
+            isSecret(system, unit.kind, [...path, key]) ? [] : [[key, clean(v, [...path, key])]],
+          ),
+        )
+      : of;
+  return { ...unit, properties: clean(unit.properties, ["properties"]) as Unit["properties"] };
+}
+
+/** Чего bare не сохранил — из свежего объекта: имя пользователя сервер отдаёт. */
+function refilled(system: Pick<System, "kinds">, base: Unit, now: Unit): Unit {
+  const fill = (of: unknown, from: unknown, path: Path): unknown => {
+    if (!isRecord(of) || !isRecord(from)) return of;
+    const own = Object.entries(of).map(([key, v]) => [key, fill(v, from[key], [...path, key])] as const);
+    const lost = Object.entries(from).filter(([key]) => !(key in of) && isSecret(system, base.kind, [...path, key]));
+    return Object.fromEntries([...own, ...lost]);
+  };
+  return { ...base, properties: fill(base.properties, now.properties, ["properties"]) as Unit["properties"] };
+}
+
+/** Что вернуть из хранилища: черновики и принятые правки объектов, которые ещё есть. */
+export function backOf(system: Pick<System, "kinds">, kept: Pick<Kept, "drafts" | "accepted">, units: readonly Unit[]) {
+  const alive = new Map(units.map((u) => [u.uid, u]));
+  return {
+    drafts: Object.fromEntries(
+      Object.entries(kept.drafts).flatMap(([uid, draft]) => {
+        const now = alive.get(uid);
+        return now ? [[uid, { ...draft, base: refilled(system, draft.base, now) }] as const] : [];
+      }),
+    ),
+    accepted: Object.fromEntries(Object.entries(kept.accepted ?? {}).filter(([uid]) => alive.has(uid))),
+  };
+}
+
 /** Что из черновика можно положить в хранилище; null — нечего. */
 export function keptOf(system: Pick<System, "kinds">, userId: string, state = drafts.getState()): Kept | null {
   let lost = Object.values(state.steps).flat().length;
@@ -33,10 +74,21 @@ export function keptOf(system: Pick<System, "kinds">, userId: string, state = dr
     lost += draft.edits.length - edits.length;
     // undefined («снято») в JSON не живёт, null для плана — то же
     return edits.length
-      ? [[uid, { ...draft, edits: edits.map((e) => ({ ...e, value: e.value ?? null })) }] as const]
+      ? [
+          [
+            uid,
+            { ...draft, base: bare(system, draft.base), edits: edits.map((e) => ({ ...e, value: e.value ?? null })) },
+          ] as const,
+        ]
       : [];
   });
-  return kept.length || lost ? { userId, drafts: Object.fromEntries(kept), lost } : null;
+  const accepted = Object.entries(state.accepted).flatMap(([uid, all]) => {
+    const own = all.filter((a) => !isSecret(system, a.kind, a.path));
+    return own.length ? [[uid, own] as const] : [];
+  });
+  return kept.length || lost || accepted.length
+    ? { userId, drafts: Object.fromEntries(kept), accepted: Object.fromEntries(accepted), lost }
+    : null;
 }
 
 /** Черновик переживает перезагрузку вкладки. Сколько объектов вернулось и сколько правок нет — onBack. */
@@ -50,12 +102,19 @@ export function useKeptDrafts(onBack: (back: number, lost: number) => void) {
     const kept = JSON.parse(saved) as Kept;
     // В той же вкладке вошёл другой человек
     if (userId !== kept.userId) return;
-    const units = await unitsByIds(Object.keys(kept.drafts), system.limits.idsMax);
-    const alive = new Set(units.map((u) => u.uid));
-    const back = Object.entries(kept.drafts).filter(([uid]) => alive.has(uid));
-    const gone = Object.entries(kept.drafts).flatMap(([uid, d]) => (alive.has(uid) ? [] : d.edits));
-    drafts.setState((s) => ({ drafts: { ...Object.fromEntries(back), ...s.drafts } }));
-    onBack(back.length, kept.lost + gone.length);
+    const units = await unitsByIds(
+      [...new Set([...Object.keys(kept.drafts), ...Object.keys(kept.accepted ?? {})])],
+      system.limits.idsMax,
+    );
+    const back = backOf(system, kept, units);
+    const gone = Object.entries(kept.drafts).flatMap(([uid, d]) => (uid in back.drafts ? [] : d.edits));
+    drafts.setState((s) => ({
+      drafts: { ...back.drafts, ...s.drafts },
+      accepted: { ...back.accepted, ...s.accepted },
+    }));
+    const n = Object.keys(back.drafts).length;
+    const lost = kept.lost + gone.length;
+    if (n || lost) onBack(n, lost);
   });
   const keep = useEffectEvent(() => {
     const kept = keptOf(system, userId);

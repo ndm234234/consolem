@@ -8,6 +8,7 @@ import {
   samePath,
   valueAt,
   withValue,
+  type Accepted,
   type BlockRef,
   type Draft,
   type Edit,
@@ -60,13 +61,15 @@ interface Drafts {
   steps: Readonly<Record<string, readonly DraftStep[]>>;
   /** Поля, чьи правки сейчас применяют: запись на каждую отправку объекта */
   sending: readonly Sent[];
+  /** Правки, которые сервер принял и применит позже, по объектам. Живут и без черновика: сбросом их не отменить */
+  accepted: Readonly<Record<string, readonly Accepted[]>>;
 }
 interface Sent {
   uid: string;
   paths: readonly Path[];
 }
 /** Один черновик на вкладку браузера: правки всех объектов ждут «Применить». */
-export const drafts = createStore<Drafts>(() => ({ drafts: {}, errors: {}, steps: {}, sending: [] }));
+export const drafts = createStore<Drafts>(() => ({ drafts: {}, errors: {}, steps: {}, sending: [], accepted: {} }));
 export const useDrafts = <T>(pick: (s: Drafts) => T): T => useStore(drafts, pick);
 
 const without = <T>(all: Readonly<Record<string, T>>, uid: string) =>
@@ -82,7 +85,7 @@ export function editUnit(unit: Unit, path: Path, value: unknown, follows?: strin
       path,
       value,
       working.getState().at,
-      isSending(s.sending, unit.uid, path),
+      isSending(s.sending, unit.uid, path) || isAccepted(s.accepted, unit.uid, path),
     );
     const left = (s.errors[unit.uid] ?? []).filter((e) => !covers(e, path));
     return {
@@ -98,7 +101,15 @@ export function replaceProperties(unit: Unit, edits: readonly Edit[]) {
     const base = was?.base ?? unit;
     const kept = was?.edits.filter((e) => e.path[0] !== "properties") ?? [];
     const draft = edits.reduce<Draft | null>(
-      (d, { path, value }) => edit(d ?? undefined, base, path, value),
+      (d, { path, value }) =>
+        edit(
+          d ?? undefined,
+          base,
+          path,
+          value,
+          null,
+          isSending(s.sending, unit.uid, path) || isAccepted(s.accepted, unit.uid, path),
+        ),
       kept.length ? { base, edits: kept } : null,
     );
     return {
@@ -120,6 +131,10 @@ export function dropPaths(uid: string, paths: readonly Path[]) {
 }
 /** Строки применены: их правок больше нет. Поле успели изменить ещё раз — новая правка ждёт, уже против применённого. */
 export function dropApplied(uid: string, rows: readonly PlanRow[]) {
+  forgetAccepted(
+    uid,
+    rows.map((r) => r.path),
+  );
   const edits = drafts.getState().drafts[uid]?.edits ?? [];
   const isNewer = ({ path, to }: PlanRow) => edits.some((e) => samePath(e.path, path) && !same(e.value, to));
   for (const { path, to } of rows.filter(isNewer)) keepMine(uid, path, to);
@@ -129,18 +144,19 @@ export function dropApplied(uid: string, rows: readonly PlanRow[]) {
   );
 }
 /** План начали применять: до ответа (его и зовут в конце) возврат поля к прежнему значению — тоже правка.
- * План не применился — такой возврат снова не правка. */
+ * План не применился — такой возврат снова не правка; применится позже (acceptLater) — остаётся. */
 export function startSending(uid: string, rows: readonly PlanRow[]): () => void {
   const own: Sent = { uid, paths: rows.map((r) => r.path) };
   drafts.setState((s) => ({ sending: [...s.sending, own] }));
   return () => {
     if (!drafts.getState().sending.includes(own)) return;
     drafts.setState((s) => ({ sending: s.sending.filter((x) => x !== own) }));
-    const { drafts: all, sending } = drafts.getState();
+    const { drafts: all, sending, accepted } = drafts.getState();
     const was = all[uid];
     const back = own.paths.filter(
       (path) =>
         !isSending(sending, uid, path) &&
+        !isAccepted(accepted, uid, path) &&
         was?.edits.some((e) => samePath(e.path, path) && same(valueAt(was.base, path), e.value)),
     );
     if (back.length) dropPaths(uid, back);
@@ -151,6 +167,58 @@ export const anySending = (sending: readonly Sent[], uids: readonly string[]) =>
   sending.some((x) => uids.includes(x.uid));
 const isSending = (sending: readonly Sent[], uid: string, path: Path) =>
   sending.some((x) => x.uid === uid && x.paths.some((p) => samePath(p, path)));
+const isAccepted = (accepted: Drafts["accepted"], uid: string, path: Path) =>
+  accepted[uid]?.some((a) => samePath(a.path, path)) === true;
+/** Сервер принял строки и применит их позже. unit — объект до отправки; unread — итог не прочитался. */
+export function acceptLater(unit: Unit, rows: readonly PlanRow[], unread = false) {
+  const { uid, version, kind } = unit;
+  const fresh = rows
+    .map(({ path, to }): Accepted => ({
+      path,
+      from: valueAt(unit, path),
+      to,
+      version,
+      kind,
+      ...(unread && { unread }),
+    }))
+    // Возврат к тому, что на сервере сейчас: ждать нечего
+    .filter(({ from, to }) => !same(from, to));
+  if (!fresh.length) return;
+  // Прежняя принятая правка того же поля ждёт дальше: сервер применит её раньше новой
+  const isRepeat = (a: Accepted) => fresh.some((f) => samePath(f.path, a.path) && same(f.to, a.to));
+  drafts.setState((s) => ({
+    accepted: { ...s.accepted, [uid]: [...(s.accepted[uid] ?? []).filter((a) => !isRepeat(a)), ...fresh] },
+  }));
+}
+/** Принятые правки этих полей (без paths — всего объекта) больше не ждут. */
+export function forgetAccepted(uid: string, paths?: readonly Path[]) {
+  const was = drafts.getState().accepted[uid];
+  if (!was) return;
+  const left = paths ? was.filter((a) => !paths.some((p) => samePath(p, a.path))) : [];
+  drafts.setState((s) => ({ accepted: left.length ? { ...s.accepted, [uid]: left } : without(s.accepted, uid) }));
+}
+/** Пришёл свежий объект: принятые правки, которые сервер применил, больше не ждут. Сама правка уходит из плана, а
+ * новая правка того же поля стоит против применённого. true — у объекта больше ничего не ждёт. */
+export function settleAccepted(unit: Unit): boolean {
+  const { uid } = unit;
+  const { accepted, drafts: all } = drafts.getState();
+  const own = accepted[uid];
+  if (!own) return false;
+  for (const { path, from, to, version } of own) {
+    const now = valueAt(unit, path);
+    // Секрет сервер не отдаёт ни до, ни после: что его сменили, видно только по версии
+    const [top, key = ""] = path;
+    const hidden = top === "properties" && unit.secrets?.[key] !== undefined && unit.version !== version;
+    if (same(now, from) && !hidden) continue;
+    forgetAccepted(uid, [path]);
+    const edit = all[uid]?.edits.find((e) => samePath(e.path, path));
+    if (!edit) continue;
+    if (!same(edit.value, to)) keepMine(uid, path, to);
+    // Там третье значение — его записал другой: решает человек
+    else if (hidden || same(now, to)) dropPaths(uid, [path]);
+  }
+  return !drafts.getState().accepted[uid];
+}
 /** «Оставить моё»: правка теперь — против того, что на сервере. */
 export function keepMine(uid: string, path: Path, server: unknown) {
   drafts.setState((s) => {

@@ -30,6 +30,15 @@ export interface PlanRow {
   /** Пока правили, другой поменял это же: что теперь на сервере */
   theirs?: { value: unknown };
 }
+/** Правка, которую сервер принял, но ещё не применил («принято, применится») */
+export interface Accepted extends Pick<PlanRow, "path" | "from" | "to"> {
+  /** Версия объекта, с которой правка ушла */
+  version: string;
+  /** Вид объекта: по нему видно, секрет ли поле */
+  kind: string;
+  /** Итог не прочитался: применит ли её сервер, точно не известно */
+  unread?: true;
+}
 
 // Порядок ключей не важен: сервер может отдать объект с другим
 function canonical(v: unknown): string {
@@ -63,7 +72,7 @@ function baseOf(draft: Draft | undefined, unit: Unit, path: Path): Unit {
 }
 
 /** Правка поля. Вернули прежнее значение — правки нет; правок не осталось — черновика нет.
- * sending — прежнюю правку поля сейчас применяют: тогда и возврат — правка, против того, что применится. */
+ * sending — прежнюю правку поля применяют или сервер её принял и применит: тогда и возврат — правка, против того, что применится. */
 export function edit(
   draft: Draft | undefined,
   unit: Unit,
@@ -134,15 +143,26 @@ function ordered({ base, edits }: Draft): Edit[] {
   return [...sorted.filter((e) => !late(e)), ...sorted.filter(late)];
 }
 
+/** Принятая правка этого поля, которую изменили ещё раз: новая — против значения, которое применится. */
+const overtaken = (accepted: readonly Accepted[], { path, value }: Edit) =>
+  accepted.find((a) => samePath(a.path, path) && !same(a.to, value));
+
 /** Правки черновика строками плана. */
-export const draftRows = (draft: Draft): PlanRow[] =>
-  ordered(draft).map(({ path, value }) => ({ path, from: valueAt(draft.base, path), to: value }));
+export const draftRows = (draft: Draft, accepted: readonly Accepted[] = []): PlanRow[] =>
+  ordered(draft).map((e) => {
+    const was = overtaken(accepted, e);
+    return { path: e.path, from: was ? was.to : valueAt(draft.base, e.path), to: e.value };
+  });
 
 /** План против свежего объекта. Другой уже записал то же — строки нет. */
-export function plan(draft: Draft, server: Unit): PlanRow[] {
-  return ordered(draft).flatMap(({ path, value }) => {
-    const from = valueAt(draft.base, path);
-    const now = valueAt(server, path);
+export function plan(draft: Draft, server: Unit, accepted: readonly Accepted[] = []): PlanRow[] {
+  return ordered(draft).flatMap((e) => {
+    const { path, value } = e;
+    const was = overtaken(accepted, e);
+    const from = was ? was.to : valueAt(draft.base, path);
+    const read = valueAt(server, path);
+    // Принятая правка ещё не применилась: сервер отдаёт прежнее значение, и чужим оно не считается
+    const now = was && same(read, was.from) ? was.to : read;
     if (same(now, value)) return [];
     return [{ path, from, to: value, ...(!same(now, from) && { theirs: { value: now } }) }];
   });

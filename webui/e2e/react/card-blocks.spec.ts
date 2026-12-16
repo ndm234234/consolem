@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../stand.ts";
 test.use({ ui: "new" });
@@ -131,6 +133,89 @@ test("полю вернули прежнее значение, пока план
   const row = page.getByRole("dialog").locator("tbody tr");
   await expect(row).toContainText(["192.168.2.99"]);
   await expect(row).toContainText([was]);
+});
+
+/** Камера за NAT: сервер принимает правку сразу, а применяет через минуту своих часов (SERVER_OFFLINE с kept). */
+async function openNat(page: Page, url: string) {
+  const file = path.resolve(import.meta.dirname, "../../../api/fixtures/demo.json");
+  const { units } = JSON.parse(readFileSync(file, "utf8")) as {
+    units: { uid: string; status?: { observed?: object } }[];
+  };
+  const fixturePatch = {
+    units: units.map((u) =>
+      u.uid === CAMERA ? { ...u, status: { ...u.status, observed: { ...u.status?.observed, direct: false } } } : u,
+    ),
+  };
+  await post(`${url}/test/reset`, { fixture: "demo", freezeClock: false, fixturePatch });
+  await page.goto(`${url}/webui/dist/e2e/index.html#node=${CAMERA}&tab=gen`);
+}
+async function post(url: string, body: object) {
+  const headers = { "Content-Type": "application/json" };
+  const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  expect(res.ok).toBe(true);
+}
+const LATER = "Сервер принял изменение и применит его позже";
+
+test("сервер применит правку позже, а имя вернули: возврат ждёт в плане", async ({ page, stand }) => {
+  await openNat(page, stand.url);
+  const name = page.getByRole("region", { name: "Идентификация объекта" }).getByRole("textbox", { name: /^Имя/ });
+  const was = await name.inputValue();
+  await name.fill("Новое имя");
+  const free = await applyHeld(page);
+  await name.fill(was);
+  free();
+  await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  await expect(page.getByText(LATER)).toBeVisible();
+  await expect(page.getByText(/Принято, применится/)).toHaveCount(0);
+  await expect(name).toHaveValue(was);
+  const show = page.getByRole("button", { name: /^Показать план/ });
+  const row = page.getByRole("dialog").locator("tbody tr");
+  // Вторую правку до применения первой сервер не берёт: она ждёт дальше, карточка говорит почему
+  await show.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Применить/ })
+    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  await expect(page.getByText("предыдущее изменение ещё не применено")).toBeVisible();
+  // До применения и после него строка одна и та же
+  for (const applied of [false, true]) {
+    if (applied) {
+      await post(`${stand.url}/test/clock`, { advanceSec: 61 });
+      await expect(page.getByRole("checkbox", { name: "Отметить «Новое имя»" }).first()).toBeVisible();
+      await expect(page.getByText(/объект изменился|ещё не применено\. Подождать/)).toHaveCount(0);
+    }
+    await show.click();
+    await expect(row).toHaveCount(1);
+    await expect(row.locator("td").nth(2)).toHaveText("Новое имя");
+    await expect(row.locator("td").nth(3)).toHaveText(was);
+    await page.getByRole("dialog").getByRole("button", { name: "Назад" }).click();
+  }
+});
+
+test("сервер применит правку позже: она ждёт в плане и уходит сама", async ({ page, stand }) => {
+  await openNat(page, stand.url);
+  const name = page.getByRole("region", { name: "Идентификация объекта" }).getByRole("textbox", { name: /^Имя/ });
+  await name.fill("Новое имя");
+  (await applyHeld(page))();
+  await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  const show = page.getByRole("button", { name: /^Показать план/ });
+  await expect(page.getByText(LATER)).toBeVisible();
+  await expect(show).toBeVisible();
+  // Перезагрузка страницы ожидания не прерывает
+  await page.reload();
+  await expect(page.getByText(LATER)).toBeVisible();
+  await expect(name).toHaveValue("Новое имя");
+  // Найденное поиском тоже узнаёт новое имя
+  const found = page.locator("#tree").getByRole("checkbox", { name: "Отметить «Ворота №1»" });
+  await page.getByRole("combobox", { name: "Поиск" }).fill("Ворота №1");
+  await expect(page.getByText(/^Найдено:/)).toBeVisible();
+  await expect(found.first()).toBeVisible();
+  await post(`${stand.url}/test/clock`, { advanceSec: 61 });
+  await expect(show).toHaveCount(0);
+  await expect(page.getByText(LATER)).toHaveCount(0);
+  await expect(name).toHaveValue("Новое имя");
+  await expect(found).toHaveCount(0);
 });
 
 // Операция прошла, а камеру консоль ещё перечитывает: план по прежней базе назвал бы своё же значение чужим,

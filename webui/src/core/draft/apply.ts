@@ -17,17 +17,21 @@ import type {
   UnitPatch,
 } from "../api/gen/contract.schemas";
 import { createAction } from "../api/action";
-import { ApiError } from "../api/problem";
+import { ApiError, isKept } from "../api/problem";
 import { ifMatch } from "../api/request";
 import { unitKey } from "../units/queries";
 import type { System } from "../kinds/system";
 import { plan, samePath, toPatch, valueAt, type Draft, type PlanRow } from "./draft";
 import {
+  acceptLater,
+  drafts,
   dropApplied,
   dropDraft,
   dropEdits,
   dropSteps,
+  forgetAccepted,
   setErrors,
+  settleAccepted,
   startSending,
   type DraftStep,
   type Undo,
@@ -69,12 +73,13 @@ export async function makePlan(client: QueryClient, all: Draft[], steps: DraftSt
       try {
         const unit = await getUnit(uid);
         client.setQueryData(unitKey(uid), unit);
-        const rows = plan(draft, unit);
+        const rows = plan(draft, unit, drafts.getState().accepted[uid]);
         if (rows.length) units.push({ unit, rows });
         else dropEdits(uid);
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) throw e;
         dropDraft(uid);
+        forgetAccepted(uid);
         gone.push(draft);
       }
     }),
@@ -169,13 +174,22 @@ export function createApply(
       out.steps.push({ owner: step.owner, step: step.step, state: "ok" });
     }
     if (!units.length && !steps.length) return out;
+    const later = (at: UnitPlan, unread = false) => {
+      acceptLater(at.unit, at.rows, unread);
+      // Пока ждали ответа, сервер мог уже применить
+      const now = client.getQueryData<Unit>(unitKey(at.unit.uid));
+      if (now) settleAccepted(now);
+    };
     const settle = async (at: UnitPlan, error: unknown) => {
       // Сначала новое значение, потом снять правку: иначе поле на миг показывает старое
       await client.invalidateQueries({ queryKey: unitKey(at.unit.uid) });
       if (error === null) {
         dropApplied(at.unit.uid, at.rows);
         out.ok.push(at);
-      } else out.failed.push({ unit: at.unit, error });
+      } else {
+        out.failed.push({ unit: at.unit, error });
+        if (isKept(error instanceof ApiError ? error.problem : (error as OperationItem))) later(at);
+      }
       sent(at);
     };
     if (!can("createOperation")) {
@@ -224,6 +238,12 @@ export function createApply(
       }
       // Шаги после операции не начинались: повтор возьмёт и их
       if (!out.shown) onRefused?.({ units, steps: [...steps, ...late] });
+      // Операцию сервер принял, а итог не прочитался: она применится или уже применилась
+      else
+        for (const at of units) {
+          later(at, true);
+          void client.invalidateQueries({ queryKey: unitKey(at.unit.uid) });
+        }
       throw e;
     }
     const settled: Promise<void>[] = [];
@@ -254,9 +274,7 @@ export function createApply(
 /** Шаги ifEditFails, которые прошли, когда правка их объекта в той же операции не прошла. */
 export async function editFailed(units: UnitPlan[], steps: DraftStep[], items: readonly OperationItem[]) {
   // «Принято, применится» (SERVER_OFFLINE с params.kept, камера за NAT) — не отказ
-  const failed = new Set(
-    items.filter((i) => units[i.index] && i.state !== "ok" && !i.params?.["kept"]).map((i) => i.targetId),
-  );
+  const failed = new Set(items.filter((i) => units[i.index] && i.state !== "ok" && !isKept(i)).map((i) => i.targetId));
   for (const item of items) {
     const step = steps[item.index - units.length];
     if (!step?.ifEditFails || item.state !== "ok" || !failed.has(item.targetId)) continue;

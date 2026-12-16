@@ -28,13 +28,13 @@ const NAMES = 3;
 export function CardFoot({ uid }: { uid: string }) {
   const t = useT();
   const system = useSystem();
-  const { drafts, steps, sending } = useDrafts((s) => s);
+  const { drafts, steps, sending, accepted } = useDrafts((s) => s);
   // Слова сброса — карточки страницы, даже если правки только у вложенных (поддетекторы у детектора)
   const page = useQuery(unitQuery(uid)).data;
   const fieldName = useFieldName();
   const linesOf = usePlanLines();
   const labelsOf = (d: Draft) =>
-    linesOf(d.base, draftRows(d)).map(({ row, own }) => {
+    linesOf(d.base, draftRows(d, accepted[d.base.uid])).map(({ row, own }) => {
       const field = own?.label ?? fieldName(d.base, row.path);
       const { name } = d.base;
       if (d.base.uid === uid || own?.whole) return field;

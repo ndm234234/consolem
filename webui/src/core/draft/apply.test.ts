@@ -1,7 +1,12 @@
-import { expect, test } from "vitest";
-import type { OperationItem, Unit } from "../api/gen/contract.schemas";
-import { editFailed, parentsFirst } from "./apply";
-import type { DraftStep } from "./drafts";
+import { QueryClient } from "@tanstack/react-query";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { Operation, OperationItem, Unit } from "../api/gen/contract.schemas";
+import { createApply, editFailed, parentsFirst } from "./apply";
+import { draftRows, plan } from "./draft";
+import { acceptLater, drafts, dropEdits, editUnit, replaceProperties, settleAccepted, type DraftStep } from "./drafts";
+
+const server = vi.hoisted(() => ({ createOperation: vi.fn(), patchUnit: vi.fn(), getUnit: vi.fn() }));
+vi.mock("../api/gen/contract", async (load) => ({ ...(await load<object>()), ...server }));
 
 const at = (uid: string, name: string, parentId: string | null = null) => ({
   unit: { uid, name, parentId } as Unit,
@@ -54,4 +59,127 @@ test("ifEditFails: шаг прошёл, правка его объекта — �
     ],
   );
   expect(seen).toEqual([["r1"]]);
+});
+
+const PORT = ["properties", "port"];
+const cam = (port = 80): Unit => ({
+  uid: "cam",
+  kind: "camera",
+  name: "Камера",
+  parentId: null,
+  version: "1",
+  properties: { port },
+});
+const done = (item: Partial<OperationItem>) =>
+  ({ id: "op", state: "done", items: [{ index: 0, targetId: "cam", state: "fail", ...item }] }) as Operation;
+/** Применить 81 вместо 80; пока план отправляют, человек набрал typed. show — чем кончилась операция. */
+async function applyWhile(typed: number, show: (o: Operation) => Promise<Operation>) {
+  editUnit(cam(), PORT, 81);
+  server.createOperation.mockResolvedValue({ id: "op", state: "running", items: [] });
+  const apply = createApply(new QueryClient(), { can: () => true, feature: () => false }, (operation) => {
+    editUnit(cam(), PORT, typed);
+    return show(operation);
+  });
+  await apply({ units: [{ unit: cam(), rows: [{ path: PORT, from: 80, to: 81 }] }], steps: [] }).catch(() => undefined);
+  return drafts.getState().drafts["cam"];
+}
+beforeEach(() => {
+  drafts.setState({ drafts: {}, steps: {}, errors: {}, sending: [], accepted: {} });
+});
+
+const waits = () => drafts.getState().accepted["cam"];
+const KEPT = { code: "SERVER_OFFLINE", params: { targetId: "cam", kept: "k1" } } as const;
+
+test("«принято, применится», а поле вернули: возврат ждёт против значения, которое применится", async () => {
+  const draft = await applyWhile(80, () => Promise.resolve(done(KEPT)));
+  expect(draft && draftRows(draft, waits())).toEqual([{ path: PORT, from: 81, to: 80 }]);
+  // Сервер ещё не применил: строка плана не пропала, и своё же 80 не названо чужим
+  expect(draft && plan(draft, cam(80), waits())).toEqual([{ path: PORT, from: 81, to: 80 }]);
+  expect(draft && plan(draft, cam(81), waits())).toEqual([{ path: PORT, from: 81, to: 80 }]);
+});
+
+test("итог принятой операции не прочитался, а поле вернули: возврат ждёт", async () => {
+  const draft = await applyWhile(80, () => Promise.reject(new Error("нет связи")));
+  expect(draft && plan(draft, cam(80), waits())).toEqual([{ path: PORT, from: 81, to: 80 }]);
+  expect(draft && plan(draft, cam(81), waits())).toEqual([{ path: PORT, from: 81, to: 80 }]);
+});
+
+test("обычный отказ, а поле вернули: пустой правки нет", async () => {
+  expect(await applyWhile(80, () => Promise.resolve(done({ code: "SERVER_OFFLINE" })))).toBeUndefined();
+});
+
+test("принятую правку не трогали: ждёт в плане и уходит сама, когда сервер её применил", async () => {
+  const draft = await applyWhile(81, () => Promise.resolve(done(KEPT)));
+  expect(draft && draftRows(draft, waits())).toEqual([{ path: PORT, from: 80, to: 81 }]);
+  expect(settleAccepted(cam(80))).toBe(false);
+  expect(drafts.getState().drafts["cam"]).toBeDefined();
+  expect(settleAccepted(cam(81))).toBe(true);
+  expect(drafts.getState()).toMatchObject({ drafts: {}, accepted: {} });
+});
+
+test("поле вернули уже после «принято, применится»: возврат — правка и после применения", async () => {
+  await applyWhile(81, () => Promise.resolve(done(KEPT)));
+  editUnit(cam(), PORT, 80);
+  settleAccepted(cam(81));
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && draftRows(draft, waits())).toEqual([{ path: PORT, from: 81, to: 80 }]);
+  // Дальше — как обычно: вернули применённое — правки нет
+  editUnit(cam(81), PORT, 81);
+  expect(drafts.getState().drafts["cam"]).toBeUndefined();
+});
+
+test("вместо принятого на сервере третье значение: спор виден", async () => {
+  const draft = await applyWhile(80, () => Promise.resolve(done(KEPT)));
+  expect(draft && plan(draft, cam(90), waits())).toEqual([{ path: PORT, from: 81, to: 80, theirs: { value: 90 } }]);
+});
+
+test("сброс правок принятую не отменяет: новая правка — против неё", async () => {
+  await applyWhile(81, () => Promise.resolve(done(KEPT)));
+  dropEdits("cam");
+  editUnit(cam(), PORT, 82);
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && draftRows(draft, waits())).toEqual([{ path: PORT, from: 81, to: 82 }]);
+});
+
+test("принятый секрет сервер не отдаёт: правка уходит по новой версии", () => {
+  const pass = ["properties", "pass"];
+  editUnit(cam(), pass, "x");
+  drafts.setState({ accepted: { cam: [{ path: pass, from: undefined, to: "x", version: "1", kind: "camera" }] } });
+  const of = (version: string): Unit => ({ ...cam(), version, secrets: { pass: { set: true } } as never });
+  expect(settleAccepted(of("1"))).toBe(false);
+  expect(settleAccepted(of("2"))).toBe(true);
+  expect(drafts.getState().drafts["cam"]).toBeUndefined();
+});
+
+test("поле было пустым, а версия сменилась из-за другой правки: принятая правка ждёт дальше", () => {
+  const note = ["properties", "note"];
+  drafts.setState({ accepted: { cam: [{ path: note, from: undefined, to: "x", version: "1", kind: "camera" }] } });
+  editUnit(cam(), note, undefined);
+  expect(settleAccepted({ ...cam(), version: "2" })).toBe(false);
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && plan(draft, cam(), waits())).toEqual([{ path: note, from: "x", to: undefined }]);
+});
+
+test("итог возврата тоже не прочитался: своё значение не названо чужим", async () => {
+  await applyWhile(81, () => Promise.resolve(done(KEPT)));
+  editUnit(cam(), PORT, 80);
+  acceptLater(cam(), [{ path: PORT, from: 81, to: 80 }]);
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && plan(draft, cam(81), waits())).toEqual([{ path: PORT, from: 81, to: 80 }]);
+});
+
+test("правки своей страницы: возврат, пока сервер не применил принятое, — тоже правка", async () => {
+  await applyWhile(81, () => Promise.resolve(done(KEPT)));
+  replaceProperties(cam(), [{ path: PORT, value: 80 }]);
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && draftRows(draft, waits())).toEqual([{ path: PORT, from: 81, to: 80 }]);
+});
+
+test("второе изменение тоже ушло без итога: первое, применившись, не названо чужим", async () => {
+  await applyWhile(81, () => Promise.resolve(done(KEPT)));
+  editUnit(cam(), PORT, 82);
+  acceptLater(cam(), [{ path: PORT, from: 81, to: 82 }], true);
+  settleAccepted(cam(81));
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && plan(draft, cam(81), waits())).toEqual([{ path: PORT, from: 81, to: 82 }]);
 });

@@ -31,7 +31,7 @@ const edits = (uid: string) => drafts.getState().drafts[uid]?.edits.map((e) => [
 const labels = (owner: string) => drafts.getState().steps[owner]?.map((s) => s.label);
 
 beforeEach(() => {
-  drafts.setState({ drafts: {}, steps: {}, errors: {}, sending: [] });
+  drafts.setState({ drafts: {}, steps: {}, errors: {}, sending: [], accepted: {} });
   workIn(null);
 });
 
