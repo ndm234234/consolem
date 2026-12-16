@@ -5,7 +5,7 @@ import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { setObjectLevels } from "./edits";
 import { levelsOf, type Target } from "./levels";
-import { bulkEdits, isCamera, levelWith, micsOf, pickBulk, type BulkLevels } from "./linked";
+import { bulkEdits, isCamera, levelWith, micsFor, micsOf, pickBulk, type BulkLevels } from "./linked";
 import type { AccessRole } from "./model";
 import { useWords } from "./useWords";
 
@@ -37,14 +37,18 @@ export function ObjectBulk({ role, targets, found, picked, first, onPick, onDone
   const cameras = new Set(list.filter(isCamera).map((x) => x.id));
   const camera = chosen["cam"];
   const micLevel = camera === undefined ? undefined : levelWith(rules, camera, "mic");
-  const mics = micLevel === undefined ? [] : micsOf(targets, cameras).filter((x) => !picked.has(x.id));
+  const mics =
+    micLevel === undefined
+      ? []
+      : micsFor(rules, role, micsOf(targets, cameras), micLevel).filter((x) => !picked.has(x.id));
   const n = list.filter((x) => x.classes.some((c) => chosen[c] !== undefined)).length;
   const hidden = list.length - found.filter((x) => picked.has(x.id)).length;
   const levelText = (cls: string, level: string) =>
     level ? words.level(cls, level) : t("access.obj.inherit").toLowerCase();
   const apply = () => {
-    if (!change(setObjectLevels(role.id, bulkEdits(rules, list, chosen, withMics ? mics : [])))) return;
-    toast(t("access.obj.given", { n }));
+    const edits = bulkEdits(rules, list, chosen, withMics ? mics : []);
+    if (!change(setObjectLevels(role.id, edits))) return;
+    toast(t("access.obj.given", { n: new Set(edits.map((e) => e.object)).size }));
     onDone();
   };
   return (

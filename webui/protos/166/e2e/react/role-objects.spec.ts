@@ -157,6 +157,75 @@ test("дерево: поиск и фильтр, «Убрать» возвращ�
   await expect(page.getByText("Черновик: 1 изменение")).toBeVisible();
 });
 
+test("«Убрать» у камеры не снимает исключение, которое микрофону дали отдельно", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openRole(page, "Оператор", false);
+  const role = "80000003-0000-4000-8000-000000000000";
+  const before = await rights(stand.url, role);
+  await row(page, "Главный вход").getByRole("button", { name: "Убрать", exact: true }).click();
+  await expect(row(page, "Микрофон")).toBeVisible();
+  await apply(page);
+  const gone = Object.keys(before).filter((id) => before[id]?.["cam"] === "FORBID");
+  const after = await rights(stand.url, role);
+  expect(after).toEqual(Object.fromEntries(Object.entries(before).filter(([id]) => !gone.includes(id))));
+});
+
+test("отбор считает по применённым правам: строка с правкой остаётся на месте", async ({ page, openApp }) => {
+  await openApp();
+  await openRole(page);
+  await find(page, "Главный вход");
+  await page.getByRole("button", { name: "Фильтр", exact: true }).click();
+  await page.getByRole("button", { name: /^Папка устройств \d/ }).click();
+  await level(page, "Главный вход", "камеры").selectOption({ label: "Просмотр" });
+  await expect(page.getByRole("status").filter({ hasText: "Вместе с камерой изменены" })).toBeVisible();
+  await expect(level(page, "Главный вход", "камеры")).toHaveValue("MON");
+});
+
+test("Shift отмечает только найденное; «Применить к другим…» возвращает прежний поиск", async ({ page, openApp }) => {
+  await openApp();
+  await openRole(page);
+  await page.getByRole("button", { name: "Фильтр", exact: true }).click();
+  await page.getByRole("group", { name: "тип" }).getByRole("button", { name: /^ещё/ }).click();
+  await page.getByRole("button", { name: /^Микрофон \d/ }).click();
+  const mics = page.getByRole("checkbox", { name: /^Выбрать объект «Микрофон/ });
+  await expect(mics).toHaveCount(3);
+  // Камеры стоят здесь ради микрофонов: отметить их нельзя
+  await expect(page.getByRole("checkbox", { name: "Выбрать объект «Главный вход»" })).toHaveCount(0);
+  await mics.first().click();
+  await mics.last().click({ modifiers: ["Shift"] });
+  await expect(bar(page)).toContainText("Выбрано 3");
+  await find(page, "панели");
+  await row(page, "Микрофон панели").getByRole("button", { name: "Применить к другим…" }).click();
+  await expect(page.getByText("У всех объектов этого типа уже такой же уровень")).toBeVisible();
+  await page.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(page.getByPlaceholder("Поиск: объект, тип или сервер")).toHaveValue("панели");
+  await expect(mics).toHaveCount(1);
+});
+
+test("много объектов: план показывает всех, история называет каждого", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openRole(page);
+  await find(page, "Парковка");
+  await page.getByRole("checkbox", { name: /^Выбрать все объекты: .*Парковка/ }).check();
+  await bar(page).getByLabel("Камеры").selectOption({ label: "Полный" });
+  await bar(page)
+    .getByRole("button", { name: /^Задать уровень/ })
+    .click();
+  await page.getByRole("button", { name: "Применить…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(/и ещё \d+, камеры: без исключения → Полный/);
+  await dialog.getByRole("button", { name: "Показать все объекты" }).click();
+  await expect(dialog).not.toContainText(/и ещё \d+, камеры/);
+  await dialog.getByRole("button", { name: "Применить", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
+  const { items } = await get<{ items: { text: string }[] }>(`${stand.url}/access/history?limit=1`);
+  const given = Object.entries(await rights(stand.url)).filter(([, levels]) => levels["cam"] === "FULL");
+  const cams = new Map((await units(stand.url, "camera")).map((x) => [x.uid, x.name]));
+  expect(given.length).toBeGreaterThan(3);
+  const added = given.filter(([id]) => id !== "30000038-0000-4000-8000-000000000000");
+  for (const [id] of added) expect(items[0]?.text).toContain(`«${cams.get(id) ?? ""}»`);
+});
+
 test("сервер без связи: права сохранены, консоль называет объект и повторяет запись", async ({
   page,
   openApp,
@@ -174,6 +243,8 @@ test("сервер без связи: права сохранены, консо�
   await page.getByRole("button", { name: "Повторить" }).click();
   await expect(page.getByText("Права всё ещё не дошли до 1 объекта")).toBeVisible();
   const cam = (await units(stand.url, "camera")).find((x) => x.name === "Котёл 1");
+  const server = page.getByRole("row").filter({ has: page.getByRole("button", { name: /Сервер — Котельная$/ }) });
+  await expect(server).toContainText("Нет связи с сервером");
   await fetch(`${stand.url}/test/events`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -181,6 +252,8 @@ test("сервер без связи: права сохранены, консо�
   });
   await expect(page.getByRole("button", { name: "Повторить" })).toHaveCount(0);
   expect(await failed()).toEqual([]);
+  // Пометка у сервера уходит сама, вслед за событием
+  await expect(server).not.toContainText("Нет связи с сервером");
 });
 
 test("новая роль: план называет права по умолчанию", async ({ page, openApp }) => {
@@ -193,4 +266,20 @@ test("новая роль: план называет права по умолч�
   await dialog.getByRole("button", { name: "В черновик" }).click();
   await page.getByRole("button", { name: "Применить…" }).click();
   await expect(page.getByRole("dialog")).toContainText("Права по умолчанию роли «Патруль»");
+});
+
+test("сервер отказал: консоль не обещает, что права дойдут сами", async ({ page, openApp }) => {
+  await page.route(/\/access$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const failedObjects = [
+      { roleId: GUARD, objectId: "30000013-0000-4000-8000-000000000000", code: "PERMISSION_DENIED" },
+    ];
+    return route.fulfill({ response, json: { ...((await response.json()) as object), failedObjects } });
+  });
+  await openApp();
+  await openRole(page);
+  const note = page.getByRole("status").filter({ hasText: "Права не дошли до 1 объекта" });
+  await expect(note).toContainText("сервер их не принял");
+  await expect(note).not.toContainText("когда связь появится");
 });

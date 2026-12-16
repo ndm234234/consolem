@@ -36,6 +36,18 @@ export const undoOf = (role: AccessRole, list: readonly LevelEdit[]): LevelEdit[
 export const standing = (role: AccessRole, list: readonly LevelEdit[]) =>
   list.filter((e) => ownLevel(role, e) === e.level);
 
+/**
+ * Камеру возвращают без исключения: вместе с ней уходит только то, что ей соответствует. Запрет, который человек
+ * дал микрофону отдельно, остаётся.
+ */
+const inPair = (rules: Rules, role: AccessRole, camera: string, edit: LevelEdit) => {
+  const was = ownLevel(role, { object: camera, cls: CAMERA, level: "" });
+  return edit.level !== "" || (was !== "" && ownLevel(role, edit) === levelWith(rules, was, edit.cls as typeof MIC));
+};
+/** Микрофоны, которым вместе с камерами дадут этот уровень. */
+export const micsFor = (rules: Rules, role: AccessRole, mics: readonly Target[], level: string) =>
+  mics.filter((x) => inPair(rules, role, x.parent ?? "", { object: x.id, cls: MIC, level }));
+
 /** Что меняется вместе с уровнем камеры: её телеметрия и её микрофоны. */
 export function withCamera(
   rules: Rules,
@@ -51,7 +63,7 @@ export function withCamera(
   return real(role, [
     ...(tel === undefined ? [] : [{ object: camera.id, cls: PTZ, level: tel }]),
     ...mics.map((x) => ({ object: x.id, cls: MIC, level: mic ?? "" })),
-  ]);
+  ]).filter((e) => inPair(rules, role, camera.id, e));
 }
 
 /** Уровни для отмеченных: класс → уровень, "" — снять исключение. Класса нет — не менять. */

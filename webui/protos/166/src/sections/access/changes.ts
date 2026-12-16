@@ -132,19 +132,21 @@ export function cellsOf(was: AccessRole["folderAccess"], now: AccessRole["folder
 export function cellHistoryOf(from: AccessState, to: AccessState): AccessCellWrite[] {
   const { added, changed } = pairs(from.roles, to.roles);
   const all = [
-    ...added.map((r) => ({ was: {}, now: r })),
-    ...changed.map((c) => ({ was: c.from.folderAccess, now: c.to })),
+    ...added.map((r) => ({ was: { folders: {}, objects: {} }, now: r })),
+    ...changed.map((c) => ({ was: { folders: c.from.folderAccess, objects: c.from.objectAccess }, now: c.to })),
   ];
   // Как в старой: последняя ячейка — первой, как и записи истории
   return all
     .flatMap(({ was, now }) =>
-      cellsOf(was, now.folderAccess).map(({ key, cls, from: f, to: t }) => ({
-        roleId: now.id,
-        key,
-        field: cls,
-        from: f,
-        to: t,
-      })),
+      [...cellsOf(was.folders, now.folderAccess), ...cellsOf(was.objects, now.objectAccess)].map(
+        ({ key, cls, from: f, to: t }) => ({
+          roleId: now.id,
+          key,
+          field: cls,
+          from: f,
+          to: t,
+        }),
+      ),
     )
     .reverse();
 }

@@ -64,6 +64,7 @@ function Clusters() {
 }
 
 const SHOWN = 5;
+const OFFLINE = "SERVER_OFFLINE";
 /** Права на объекты, которые не дошли до их серверов: какие, почему и «Повторить». */
 function FailedObjects() {
   const t = useT();
@@ -73,6 +74,8 @@ function FailedObjects() {
   const { can } = useSystem();
   const { failed, version, server, state } = useAccess();
   const [all, setAll] = useState(false);
+  const offline = failed.some((x) => x.code === OFFLINE);
+  const refused = failed.some((x) => x.code !== OFFLINE);
   const keys = useMemo(() => [...new Set(failed.map((x) => x.objectId))].sort(), [failed]);
   const targets = useTargetsByKey(keys);
   const retry = useMutation({
@@ -86,7 +89,11 @@ function FailedObjects() {
       }),
     onSuccess: async ({ failedObjects = [] }) => {
       await client.invalidateQueries({ queryKey: ACCESS });
-      toast(failedObjects.length ? t("access.obj.stillLost", { n: failedObjects.length }) : t("access.obj.delivered"));
+      toast(
+        failedObjects.length
+          ? t("access.obj.stillLost", { n: new Set(failedObjects.map((x) => x.objectId)).size })
+          : t("access.obj.delivered"),
+      );
     },
     onError: (e) => toast(problemText(e)),
   });
@@ -98,8 +105,9 @@ function FailedObjects() {
   };
   return (
     <div className="nt bk-warn obj-lost-note" role="status">
-      <b>{t("access.obj.lostTitle", { n: failed.length })}</b>
-      <div>{t("access.obj.lostHint")}</div>
+      <b>{t("access.obj.lostTitle", { n: keys.length })}</b>
+      {offline && <div>{t("access.obj.lostHint")}</div>}
+      {refused && <div>{t("access.obj.refusedHint")}</div>}
       {failed.slice(0, all ? failed.length : SHOWN).map((x) => {
         const target = named.get(x.objectId);
         const role = roleOf(state, x.roleId)?.name ?? roleOf(server, x.roleId)?.name ?? "";

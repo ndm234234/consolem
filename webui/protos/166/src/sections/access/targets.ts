@@ -4,6 +4,7 @@ import type { UnitKind } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useDomainChoice } from "../../core/domain/domain";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { unitsQuery as listQuery } from "../../core/units/lists";
 import { useAccess } from "./AccessProvider";
 import { exceptionsQuery, unitsQuery, type RuleBrief, type UnitBrief } from "./data";
 import { kindClasses, type Rules, type Target } from "./levels";
@@ -79,13 +80,34 @@ export function targetsOf(
   ];
 }
 
+/** Связь серверов: этот список обновляет поток событий, а перечень объектов — нет. */
+function useLinks(): ReadonlyMap<string, boolean> | undefined {
+  const { can } = useSystem();
+  const { data } = useQuery({
+    ...listQuery({ implements: "vms.server/1" }),
+    staleTime: 60_000,
+    enabled: can("listUnits"),
+  });
+  const down = data
+    ?.filter((s) => s.status?.link === "offline")
+    .map((s) => s.uid)
+    .join();
+  const all = data?.map((s) => s.uid).join();
+  // Событие о сервере меняет и то, что здесь не нужно: объекты считаем заново, только когда сменилась связь
+  return useMemo(() => {
+    if (all === undefined) return undefined;
+    const lost = new Set(down?.split(","));
+    return new Map(all.split(",").map((uid) => [uid, lost.has(uid)]));
+  }, [all, down]);
+}
 type Read = { units: UnitBrief[]; rules: RuleBrief[] };
 function useTargetsOf(data: Read | undefined): readonly Target[] | undefined {
   const t = useT();
   const { kinds } = useSystem();
   const { world } = useAccess();
   const plugins = usePluginNames();
-  return useMemo(
+  const links = useLinks();
+  const list = useMemo(
     () =>
       data &&
       targetsOf(data.units, kinds, world.rules, {
@@ -95,6 +117,16 @@ function useTargetsOf(data: Read | undefined): readonly Target[] | undefined {
         wall: (name) => t("access.videoWall", { name }),
       }),
     [data, kinds, world.rules, world.folders, plugins, t],
+  );
+  return useMemo(
+    () =>
+      list?.map((x) => {
+        const offline = links?.get(x.server?.id ?? "");
+        return x.server && offline !== undefined && offline !== x.server.offline
+          ? { ...x, server: { ...x.server, offline } }
+          : x;
+      }),
+    [list, links],
   );
 }
 /** Все объекты прав — читается вся система; undefined — ещё читаются. */
@@ -114,8 +146,11 @@ export function useExceptions(): readonly Target[] | undefined {
 export function useTargetsByKey(keys: readonly string[]): readonly Target[] | undefined {
   return useTargetsOf(useQuery(exceptionsQuery(useSystem(), keys)).data);
 }
-/** Система больше предела чтения: в перечне не все объекты. */
-export const useTargetsCut = () => useQuery(unitsQuery(useSystem())).data?.cut === true;
+/** Прочитан ли перечень: не весь (система больше предела чтения) или ошибка. */
+export function useTargetsRead() {
+  const { data, error, isFetching, refetch } = useQuery(unitsQuery(useSystem()));
+  return { cut: data?.cut === true, error: data ? null : error, isFetching, refetch };
+}
 /** Объекты домена, выбранного в рельсе, и то, что вне доменов. */
 export function useDomainTargets(): readonly Target[] | undefined {
   const all = useTargets();

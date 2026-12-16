@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDomainChoice } from "../../core/domain/domain";
 import { keep, useKept } from "../../core/kept";
 import { useT } from "../../core/i18n/I18n";
+import { useProblemText } from "../../core/i18n/useProblemText";
 import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
@@ -12,7 +13,7 @@ import { dropException, setObjectLevels, together, type LevelEdit } from "./edit
 import { useFlashKey } from "./flash";
 import { roleLevel, type Target } from "./levels";
 import { standing, undoOf, withCamera } from "./linked";
-import type { AccessRole } from "./model";
+import { roleOf, type AccessRole } from "./model";
 import { ObjectBulk } from "./ObjectBulk";
 import { filtered, isEmpty, type Facts, type ObjectFilter } from "./objectFilter";
 import { ObjectFilterBar } from "./ObjectFilterBar";
@@ -21,7 +22,7 @@ import { ObjectRow } from "./ObjectRow";
 import "./objects.css";
 import { flat, range, treeOf, type TreeGroup } from "./objectTree";
 import { Card } from "./Page";
-import { useDomainTargets, useExceptions, useTargetsCut } from "./targets";
+import { useDomainTargets, useExceptions, useTargetsRead } from "./targets";
 import { useDomainName } from "./useDomainName";
 import { useGo } from "./useGo";
 import { useRich } from "./useRich";
@@ -34,13 +35,22 @@ interface Props {
 /** Роль, «Исключения»: значение для одного объекта вместо значения его папок. */
 export function RoleExceptions({ role, locked }: Props) {
   const t = useT();
+  const problemText = useProblemText();
   const targets = useRoleTargets(role);
+  const { error, isFetching, refetch } = useTargetsRead();
   if (role.global.unr) return <div className="nt">{t("access.adminExceptions")}</div>;
   return (
     <>
       <p className="acc-hint">{t("access.exceptionsHint")}</p>
       {targets ? (
         <Objects role={role} locked={locked} targets={targets} />
+      ) : error ? (
+        <div className="nt err" role="status">
+          {t("access.obj.unreadable", { reason: problemText(error) })}{" "}
+          <Button small busy={isFetching} onClick={() => void refetch()}>
+            {t("common.retry")}
+          </Button>
+        </div>
       ) : (
         <p className="sub">{t("common.loading")}</p>
       )}
@@ -62,7 +72,10 @@ function useRoleTargets(role: AccessRole): readonly Target[] | undefined {
   }, [all, exceptions, domain, role.objectAccess]);
 }
 
-/** Признаки объектов словами экрана. В большой системе объектов тысячи: считаем заново, только когда сменилась роль. */
+/**
+ * Признаки объектов словами экрана — по применённым правам: правка в черновике строку из отбора не уводит, и в большой
+ * системе тысячи объектов не считаются заново на каждую правку.
+ */
 function useFacts(role: AccessRole, targets: readonly Target[]): ReadonlyMap<string, Facts> {
   const t = useT();
   const words = useWords();
@@ -105,8 +118,8 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
   const go = useGo();
   const rich = useRich();
   const domain = useDomainName();
-  const cut = useTargetsCut();
-  const { world, change } = useAccess();
+  const { cut } = useTargetsRead();
+  const { world, server, change } = useAccess();
   const { rules, folders } = world;
   const [view, setView] = useKept<View>("acc:objects.view", "exceptions", role.id);
   const [q, setQ] = useKept("acc:objects.q", "", role.id);
@@ -115,6 +128,8 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
   const [limits, setLimits] = useState<Readonly<Record<string, number>>>({});
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [like, setLike] = useState<string | null>(null);
+  // Поиск и отбор, с которых ушли в «Применить к другим…»: потом вернуть
+  const [asked, setAsked] = useState<{ q: string; filter: ObjectFilter } | null>(null);
   const [along, setAlong] = useState<{ camera: string; made: LevelEdit[]; undo: LevelEdit[] } | null>(null);
   const lastPick = useRef<string | null>(null);
   const stays = along ? standing(role, along.made) : [];
@@ -133,7 +148,7 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
     keep("acc:objects.filter", {}, role.id);
   }, [aimView, role.id]);
 
-  const facts = useFacts(role, targets);
+  const facts = useFacts(roleOf(server, role.id) ?? role, targets);
   const sample = useMemo(() => (like === null ? undefined : targets.find((x) => x.id === like)), [targets, like]);
   const alongCamera = stays.length > 0 ? along?.camera : undefined;
   const exceptions = useMemo(
@@ -174,29 +189,41 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
   };
   const visible = () => {
     const rows = (g: TreeGroup): string[] =>
-      isOpen(g) ? [...g.kids.flatMap(rows), ...g.rows.slice(0, limit(g)).map((r) => r.target.id)] : [];
+      isOpen(g)
+        ? [...g.kids.flatMap(rows), ...g.rows.slice(0, limit(g)).flatMap((r) => (r.context ? [] : r.target.id))]
+        : [];
     return groups.flatMap(rows);
   };
   const reset = () => {
     setPicked(new Set());
     setLike(null);
     lastPick.current = null;
+    if (!asked) return;
+    setQ(asked.q);
+    setFilter(asked.filter);
+    setAsked(null);
   };
   const show = (next: View) => {
     reset();
     setAimed(null);
     setView(next);
   };
-  const remember = (camera: Target, level: string) => {
-    const made = withCamera(rules, role, camera, level, targets);
+  const remember = (camera: Target, made: LevelEdit[]) => {
     setAlong(made.length ? { camera: camera.id, made, undo: undoOf(role, made) } : null);
     return made;
   };
   const setLevel = (x: Target, cls: string, level: string) =>
     change(
-      setObjectLevels(role.id, [{ object: x.id, cls, level }, ...(cls === x.classes[0] ? remember(x, level) : [])]),
+      setObjectLevels(role.id, [
+        { object: x.id, cls, level },
+        ...(cls === x.classes[0] ? remember(x, withCamera(rules, role, x, level, targets)) : []),
+      ]),
     );
-  const drop = (x: Target) => change(together(setObjectLevels(role.id, remember(x, "")), dropException(role.id, x.id)));
+  // «Убрать» снимает всё исключение камеры; рядом говорим только о её микрофонах
+  const drop = (x: Target) => {
+    const mics = withCamera(rules, role, x, "", targets).filter((e) => e.object !== x.id);
+    change(together(setObjectLevels(role.id, remember(x, mics)), dropException(role.id, x.id)));
+  };
   const names = useMemo(() => new Map(targets.map((x) => [x.id, x.name])), [targets]);
   const first = sample
     ? Object.fromEntries(sample.classes.map((c) => [c, roleLevel(rules, folders, role, sample, c).level]))
@@ -299,6 +326,7 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
                       onDrop={() => drop(x)}
                       onLike={() => {
                         reset();
+                        setAsked(asked ?? { q, filter });
                         setQ("");
                         setFilter({});
                         setLike(x.id);

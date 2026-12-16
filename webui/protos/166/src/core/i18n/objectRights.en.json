@@ -15,7 +15,7 @@
   "access.obj.group.plug": "Plugins",
   "access.obj.group.macro": "Automation rules",
   "access.obj.otherStart": "Other start",
-  "access.obj.macroNote": "The “Run” level lets a user start the rule manually. The “Automation setup” function lets a user create rules, but not start them",
+  "access.obj.macroNote": "The “{level}” level lets a user start the rule manually. The “{feature}” function lets a user create rules, but not start them",
   "access.obj.more": "Show {n} more",
   "access.obj.pick": "Select object “{name}”",
   "access.obj.pickAll": "Select all objects: {name}",
@@ -51,5 +51,10 @@
   "access.obj.noImpact": "The changes do not affect user sign-in or user access to objects",
   "access.obj.impactLevels": "<b>{n}</b> will get a different access level",
   "access.obj.willGrow": "{n, plural, one {the level will increase for # object} other {the level will increase for # objects}}",
-  "access.obj.willDrop": "{n, plural, one {the level will decrease for # object} other {the level will decrease for # objects}}"
+  "access.obj.willDrop": "{n, plural, one {the level will decrease for # object} other {the level will decrease for # objects}}",
+  "access.obj.refusedHint": "The system saved the rights, but the server did not accept them. Remove the cause and select “Retry”",
+  "access.obj.unreadable": "Could not read the objects: {reason}",
+  "access.obj.plan.all": "Show all objects",
+  "access.obj.plan.less": "Show the first objects",
+  "access.obj.impactCut": "The system is large. The effects are calculated for the objects that were read: {n}"
 }

@@ -26,6 +26,10 @@ export interface Words {
 }
 export interface PlanLine {
   text: string;
+  /** То же, но объекты названы все: text называет первые */
+  full?: string;
+  /** Текст записи истории, если он длиннее text */
+  history?: string;
   roleIds: string[];
   userId?: string;
   groupId?: string;

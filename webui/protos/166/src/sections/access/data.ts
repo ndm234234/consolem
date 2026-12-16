@@ -32,8 +32,11 @@ interface Page<T> {
   nextCursor?: string;
 }
 type Ask = { limit: number; cursor?: string };
-/** Перечень целиком, страницами; max — не больше стольких страниц. */
-export async function readAll<T>(read: (ask: Ask) => Promise<Page<T>>, limit: number, max = Infinity): Promise<T[]> {
+/** Перечень целиком, страницами. */
+export const readAll = async <T>(read: (ask: Ask) => Promise<Page<T>>, limit: number): Promise<T[]> =>
+  (await readPages(read, limit)).items;
+/** Не больше max страниц; cut — за ними есть ещё. */
+async function readPages<T>(read: (ask: Ask) => Promise<Page<T>>, limit: number, max = Infinity) {
   const items: T[] = [];
   let cursor: string | undefined;
   for (let n = 0; n < max; n++) {
@@ -42,7 +45,7 @@ export async function readAll<T>(read: (ask: Ask) => Promise<Page<T>>, limit: nu
     cursor = page.nextCursor;
     if (cursor === undefined) break;
   }
-  return items;
+  return { items, cut: cursor !== undefined };
 }
 
 export const ACCESS = ["access"] as const;
@@ -131,15 +134,15 @@ export function unitsQuery(system: System) {
     queryKey: ["units", "accessTargets"],
     staleTime: 60_000,
     queryFn: async () => {
-      const [units, rules] = await Promise.all([
-        readAll((ask) => listUnits(ask), limits.pageMax, MAX_PAGES),
+      const [{ items: units, cut }, rules] = await Promise.all([
+        readPages((ask) => listUnits(ask), limits.pageMax, MAX_PAGES),
         can("listRules") ? listRules().then((r) => r.items) : [],
       ]);
       const own = scenarioKinds(system);
       const scenarios = units.filter((u) => own.includes(u.kind));
       return {
         // Система больше предела: прочитана только часть объектов
-        cut: units.length >= limits.pageMax * MAX_PAGES,
+        cut,
         units: units.filter((u) => !isOf(system, u.kind, "vms.stream/1")).map(brief),
         rules: withNames(rules, scenarios).map(named),
       };

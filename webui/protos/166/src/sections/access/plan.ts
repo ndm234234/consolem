@@ -9,6 +9,8 @@ import { equal, roleOf, userOf, type AccessRole, type AccessState, type User } f
 
 /** Одинаковая правка у стольких людей — уже одна строка. */
 const MANY = 5;
+/** Столько объектов называет запись истории. Каждый объект отдельно — в истории ячеек (cellHistoryOf). */
+const HISTORY_NAMES = 200;
 const quoted = (name: string) => `«${name}»`;
 
 /** Что запишет «Применить» — по строке на правку. */
@@ -42,16 +44,17 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       group.places.push(w.place(c.key));
       same.set(key, group);
     }
-    return [...same.values()]
-      .map(({ cls, from: before, to: after, places }) =>
-        t("access.obj.plan.same", {
-          places: someOf(places.map(quoted), w),
-          cls: w.cls(cls).toLowerCase(),
-          from: before,
-          to: after,
-        }),
-      )
-      .join("; ");
+    return (max?: number) =>
+      [...same.values()]
+        .map(({ cls, from: before, to: after, places }) =>
+          t("access.obj.plan.same", {
+            places: someOf(places.map(quoted), w, max),
+            cls: w.cls(cls).toLowerCase(),
+            from: before,
+            to: after,
+          }),
+        )
+        .join("; ");
   };
   const line = (r: AccessRole, text: string): PlanLine => ({ text, roleIds: [r.id] });
   return [
@@ -105,7 +108,12 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       const folders = cells(a.folderAccess, b.folderAccess, t("access.notSet"));
       if (folders) lines.push(line(b, t("access.plan.roleFolders", { name, cells: folders })));
       const objects = exceptions(a.objectAccess, b.objectAccess);
-      if (objects) lines.push(line(b, t("access.plan.roleObjects", { name, cells: objects })));
+      const text = (max?: number) => t("access.plan.roleObjects", { name, cells: objects(max) });
+      if (objects())
+        lines.push({
+          ...line(b, text()),
+          ...(text() !== text(Infinity) && { full: text(Infinity), history: text(HISTORY_NAMES) }),
+        });
       return lines;
     }),
     ...removed.map((r) => line(r, t("access.plan.deleteRole", { name: r.name }))),
@@ -302,9 +310,9 @@ function roleEdits(a: User, b: User): RoleEdit[] {
 /** Записи истории: у строки плана — одна, у каждого задетого ею человека — своя короткая. */
 export function historyOf(lines: readonly PlanLine[], to: AccessState): AccessHistoryWrite[] {
   return lines
-    .flatMap(({ text, roleIds, userId, groupId, people = [] }) => [
+    .flatMap(({ text, history = text, roleIds, userId, groupId, people = [] }) => [
       {
-        text,
+        text: history,
         ...(roleIds[0] && { roleId: roleIds[0], roleIds }),
         ...(userId && { userId }),
         ...(groupId && { groupId }),

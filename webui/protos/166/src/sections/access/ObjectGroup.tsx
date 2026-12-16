@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { Button } from "../../ui/Button";
 import { Icon, type IconName } from "../../ui/Icon";
+import { useAccess } from "./AccessProvider";
 import { Ici } from "./Ici";
-import type { Target } from "./levels";
+import { levelsOf, type Target } from "./levels";
 import type { TreeGroup } from "./objectTree";
+import { useWords } from "./useWords";
 
 const ICONS: Partial<Record<TreeGroup["kind"], IconName>> = { server: "server", plug: "puzzle", macro: "zap" };
 const PORTION = 50;
@@ -23,6 +25,8 @@ export interface GroupProps {
 /** Ветка дерева прав: сервер, объекты без сервера, плагины или правила. Строки — порциями. */
 export function ObjectGroup({ group, depth = 0, ...rest }: GroupProps & { group: TreeGroup; depth?: number }) {
   const t = useT();
+  const words = useWords();
+  const { world } = useAccess();
   const { locked, picked, isOpen, limit, onToggle, onMore, onPick, row } = rest;
   const { kind, server, start, found, rows, kids } = group;
   const name =
@@ -57,7 +61,7 @@ export function ObjectGroup({ group, depth = 0, ...rest }: GroupProps & { group:
           {icon && <Ici name={icon} />} <span className="eff-node-n">{name}</span>{" "}
           <span className="acc-tabcnt">{found.length}</span>
           {server?.offline && (
-            <span className="obj-off" title={t("access.obj.offlineHint")}>
+            <span className="obj-off" tabIndex={0} data-tip={t("access.obj.offlineHint")}>
               {t("access.obj.offline")}
             </span>
           )}
@@ -66,7 +70,10 @@ export function ObjectGroup({ group, depth = 0, ...rest }: GroupProps & { group:
       {open && kind === "macro" && (
         <tr>
           <td colSpan={span} className="sub obj-note">
-            {t("access.obj.macroNote")}
+            {t("access.obj.macroNote", {
+              level: words.level("macro", levelsOf(world.rules, "macro").at(-1) ?? null),
+              feature: words.label("feature", "PROGRAMMING_SETUP"),
+            })}
           </td>
         </tr>
       )}

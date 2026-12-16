@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ReferenceAccess } from "../../core/api/gen/contract.schemas";
+import { cellHistoryOf } from "./changes";
 import * as edit from "./edits";
 import { impactOf } from "./impact";
 import { rulesOf, type Target } from "./levels";
-import { bulkEdits, levelWith, pickBulk, standing, undoOf, withCamera } from "./linked";
+import { bulkEdits, levelWith, micsFor, pickBulk, standing, undoOf, withCamera } from "./linked";
 import type { AccessRole, AccessState } from "./model";
 import { countsOf, filtered, toggled, type Facts } from "./objectFilter";
 import { flat, range, treeOf } from "./objectTree";
@@ -70,6 +71,19 @@ describe("микрофон и телеметрия вслед за камеро�
     const { roles } = edit.setObjectLevels("r", made)({ roles: [now], users: [], groups: [], catalogs: [] });
     expect(standing(roles[0] ?? now, made)).toEqual(made);
   });
+  it("без исключения у камеры: уходит только то, что ей соответствует", () => {
+    // Запрет слушать дали отдельно: он остаётся
+    const own = role({ cam1: { cam: "MON", tel: "HIGH" }, mic1: { mic: "FORBID" } });
+    expect(withCamera(rules, own, cam, "", all)).toEqual([]);
+    expect(micsFor(rules, own, [mic], "")).toEqual([]);
+    const pair = role({ cam1: { cam: "MON", tel: "NORMAL" }, mic1: { mic: "MON" } });
+    expect(withCamera(rules, pair, cam, "", all)).toEqual([
+      { object: "cam1", cls: "tel", level: "" },
+      { object: "mic1", cls: "mic", level: "" },
+    ]);
+    expect(micsFor(rules, pair, [mic], "")).toEqual([mic]);
+    expect(micsFor(rules, own, [mic], "FULL")).toEqual([mic]);
+  });
   it("не камера никого за собой не ведёт", () => {
     expect(withCamera(rules, role(), mic, "FULL", all)).toEqual([]);
   });
@@ -95,6 +109,20 @@ describe("уровень отмеченным", () => {
       { object: "cam2", cls: "cam", level: "FORBID" },
       { object: "mic1", cls: "mic", level: "FULL" },
     ]);
+  });
+  it("история ячеек называет каждый объект", () => {
+    const from: AccessState = { roles: [role({ mic1: { mic: "MON" } })], users: [], groups: [], catalogs: [] };
+    const to = edit.setObjectLevels("r", [
+      { object: "mic1", cls: "mic", level: "" },
+      { object: "cam2", cls: "cam", level: "FULL" },
+    ])(from);
+    expect(cellHistoryOf(from, to)).toHaveLength(2);
+    expect(cellHistoryOf(from, to)).toEqual(
+      expect.arrayContaining([
+        { roleId: "r", key: "mic1", field: "mic", from: "MON", to: null },
+        { roleId: "r", key: "cam2", field: "cam", from: null, to: "FULL" },
+      ]),
+    );
   });
   it("«Без исключения» убирает строку объекта целиком", () => {
     const from: AccessState = { roles: [role({ cam2: { cam: "MON" } })], users: [], groups: [], catalogs: [] };

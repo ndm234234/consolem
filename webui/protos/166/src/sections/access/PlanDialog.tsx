@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { applyAccess } from "../../core/api/gen/contract";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
@@ -17,7 +17,7 @@ import { userOf, type AccessState } from "./model";
 import { emailProblem } from "./checks";
 import { historyOf } from "./plan";
 import { signInChanged } from "./signIn";
-import { useTargets } from "./targets";
+import { useExceptions, useTargets, useTargetsRead } from "./targets";
 import { usePlan } from "./usePlan";
 import { useRich } from "./useRich";
 import { useWords } from "./useWords";
@@ -32,7 +32,16 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
   const { feature, can } = useSystem();
   const { server, state, version, world } = useAccess();
   const lines = usePlan();
-  const targets = useTargets();
+  const all = useTargets();
+  const exceptions = useExceptions();
+  const { cut } = useTargetsRead();
+  // Большая система прочитана не вся: объекты исключений считаем всегда
+  const targets = useMemo(() => {
+    if (!all || !exceptions) return undefined;
+    const known = new Set(all.map((x) => x.id));
+    const rest = exceptions.filter((x) => !known.has(x.id));
+    return rest.length ? [...all, ...rest] : all;
+  }, [all, exceptions]);
   const impact = useMemo(() => targets && impactOf(world, server, state, targets), [world, server, state, targets]);
   const badEmail = state.users.find((u) => u.email !== userOf(server, u.id)?.email && emailProblem(u.email));
   const refresh = () => client.invalidateQueries({ queryKey: ACCESS });
@@ -85,14 +94,34 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
       <div id="confirmMsg">
         <div className="acc-plan-h">{t("access.willWrite")}</div>
         <ol className="acc-plan">
-          {lines.map(({ text }, i) => (
-            <li key={i}>{text}</li>
+          {lines.map(({ text, full }, i) => (
+            <PlanText key={i} text={text} full={full} />
           ))}
         </ol>
         {impact ? <Consequences list={impact} /> : <p className="sub">{t("common.loading")}</p>}
+        {impact && cut && <p className="sub">{t("access.obj.impactCut", { n: targets?.length ?? 0 })}</p>}
       </div>
       <div className="cwarn" />
     </Dialog>
+  );
+}
+
+/** Строка плана; названы не все объекты — их можно показать. */
+function PlanText({ text, full }: { text: string; full: string | undefined }) {
+  const t = useT();
+  const [all, setAll] = useState(false);
+  return (
+    <li>
+      {all ? full : text}
+      {full !== undefined && (
+        <>
+          {" "}
+          <button type="button" className="lk lk-act" aria-expanded={all} onClick={() => setAll(!all)}>
+            {t(all ? "access.obj.plan.less" : "access.obj.plan.all")}
+          </button>
+        </>
+      )}
+    </li>
   );
 }
 

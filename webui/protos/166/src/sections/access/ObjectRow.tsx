@@ -45,13 +45,16 @@ export function ObjectRow({ role, row, locked, picked, along, onPick, onLevel, o
     >
       {!locked && (
         <td className="acc-ck">
-          <input
-            type="checkbox"
-            className="acc-rowchk"
-            aria-label={t("access.obj.pick", { name: target.name })}
-            checked={picked}
-            onChange={(e) => onPick(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)}
-          />
+          {/* Строка стоит здесь ради того, что под ней: отбор её не нашёл, и отметить её нельзя */}
+          {!context && (
+            <input
+              type="checkbox"
+              className="acc-rowchk"
+              aria-label={t("access.obj.pick", { name: target.name })}
+              checked={picked}
+              onChange={(e) => onPick(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)}
+            />
+          )}
         </td>
       )}
       <td className="acc-cam" style={{ paddingInlineStart: depth * 18 + 26 }}>
@@ -60,16 +63,17 @@ export function ObjectRow({ role, row, locked, picked, along, onPick, onLevel, o
         <small className="acc-cmt">{name}</small>
         {!locked && (
           <div className="obj-act">
-            <button type="button" className="lk lk-act" title={t("access.obj.likeHint")} onClick={onLike}>
+            <button type="button" className="lk lk-act" data-tip={t("access.obj.likeHint")} onClick={onLike}>
               {t("access.obj.like")}
             </button>
             {own && (
-              <button type="button" className="lk lk-act" title={t("access.dropExceptionHint")} onClick={onDrop}>
+              <button type="button" className="lk lk-act" data-tip={t("access.dropExceptionHint")} onClick={onDrop}>
                 {t("access.drop")}
               </button>
             )}
           </div>
         )}
+        {!lost && target.server?.offline && <small className="obj-lost">{t("access.obj.offline")}</small>}
         {lost && <small className="obj-lost">{t("access.obj.lost", { why: why(lost) })}</small>}
       </td>
       <td className="acc-ex">
