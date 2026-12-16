@@ -115,7 +115,9 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
     case "preset":
     case "operation": {
       const target = isUnitStep(step) ? step.target : null;
-      return <UnitOptions id={field.type} label={label} target={target} value={str(value)} onChange={set} />;
+      return (
+        <UnitOptions id={field.type} label={label} target={target} schema={limits} value={str(value)} onChange={set} />
+      );
     }
     case "endEvents":
       return <EndEvents value={value} until={values["duration"] === "endEvent"} words={words} onChange={set} />;
@@ -283,12 +285,14 @@ function AnyArchive({ step, ...props }: Omit<ArchiveProps, "target" | "content">
   return <Choice {...props} options={[["", own], ...units.map((u): Option => [u.uid, u.name]), ...unknown]} />;
 }
 
-interface OfUnitProps extends Omit<ChoiceProps, "options"> {
+interface OfUnitProps extends Omit<ChoiceProps, "options" | "onChange"> {
   id: "preset" | "operation";
   target: RuleTarget | null;
+  schema: FieldSchema | undefined;
+  onChange: (v: unknown) => void;
 }
 /** Что умеет сама цель: её пресеты или команды. Цель не одна — значение набирают. */
-function UnitOptions({ id, target, ...props }: OfUnitProps) {
+function UnitOptions({ id, target, schema, ...props }: OfUnitProps) {
   const t = useT();
   const word = useWord();
   const own = useOnlyUnit(target);
@@ -296,8 +300,17 @@ function UnitOptions({ id, target, ...props }: OfUnitProps) {
     id === "preset"
       ? presetOptions(own)
       : strings(own?.["operations"]).map((x): Option => [x, word(`unit.op.${x}`, x)]);
+  const numeric = isNumeric(schema);
   if (options.length)
-    return <Choice {...props} options={props.value ? options : [["", t("rules.pick")], ...options]} />;
+    return (
+      <Choice
+        {...props}
+        options={props.value ? options : [["", t("rules.pick")], ...options]}
+        // Номер пресета система ждёт числом, а список отдаёт строку
+        onChange={(v) => props.onChange(numeric && v !== "" ? Number(v) : v)}
+      />
+    );
+  if (numeric) return <LimitedNumber {...props} schema={schema} />;
   return (
     <div className="rl-f">
       <input

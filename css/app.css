@@ -1183,6 +1183,10 @@ html[data-theme="light"] .lst-sq:focus-within{border-color:var(--one-editor-bord
    уезжает под край. */
 .rl-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--ln)}
 .rl-row:last-of-type{border-bottom:0}
+/* Кнопки шага — всегда в конце первой строки: поля переносятся, а «×» не уезжает под них */
+/* По первой строке текста, а не по центру: подпись или ошибка под полем не уводят кнопки от списка */
+.rl-row:has(>.rl-acts){position:relative;padding-inline-end:120px;align-items:baseline}
+.rl-acts{position:absolute;inset-block-start:6px;inset-inline-end:0;display:flex;gap:8px}
 .rl-n{flex:none;min-width:34px;color:var(--mu);font-size:12px;text-transform:lowercase}
 .rl-f{flex:1 1 140px;min-width:0}
 .rl-f input,.rl-f select{width:100%}
@@ -1264,7 +1268,9 @@ select:not([multiple]){white-space:nowrap;overflow:hidden}:root select:not([mult
 /* Высота окна выбора постоянная: окно по центру, и новый чип или строка «Выбрано отдельно» иначе меняли бы высоту и сдвигали
    весь список (проход за человека 2026-12-10) */
 .bbox-pick{height:min(720px,90vh)}
-.bbox-pick .cbody{display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.bbox-pick .evp-where{flex:none}
+/* Тело занимает всю высоту окна: подвал стоит на месте, сколько бы строк ни было в списке */
+.bbox-pick .cbody{flex:1 1 auto;display:flex;flex-direction:column;overflow:hidden;min-height:0}
 .bbox-pick .rl-pkw{display:flex;flex-direction:column;min-height:0;flex:1}
 .bbox-pick .rl-pq{flex:none}
 .bbox-pick .rl-pq-row{flex:none}.bbox-pick .rl-pq-row .rl-pq{flex:1 1 auto}

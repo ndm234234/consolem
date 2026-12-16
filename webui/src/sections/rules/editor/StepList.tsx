@@ -110,27 +110,29 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
                 onAdd={(next) => onChange(steps.toSpliced(i + 1, 0, next))}
                 {...ctx}
               />
-              <IconButton
-                icon="arrow-up"
-                label={t("rules.stepUp", { n: num })}
-                tip={t("rules.up")}
-                disabled={i === 0}
-                ref={taker(i, "up")}
-                onClick={() => move(i, -1)}
-              />
-              <IconButton
-                icon="arrow-down"
-                label={t("rules.stepDown", { n: num })}
-                tip={t("rules.down")}
-                disabled={i === steps.length - 1}
-                ref={taker(i, "down")}
-                onClick={() => move(i, 1)}
-              />
-              <IconButton
-                icon="x"
-                label={t("rules.stepRemove", { n: num, k: nestedCount(step) })}
-                onClick={() => withQuestion("dropStep", step, () => onChange(steps.toSpliced(i, 1)))}
-              />
+              <div className="rl-acts">
+                <IconButton
+                  icon="arrow-up"
+                  label={t("rules.stepUp", { n: num })}
+                  tip={t("rules.up")}
+                  disabled={i === 0}
+                  ref={taker(i, "up")}
+                  onClick={() => move(i, -1)}
+                />
+                <IconButton
+                  icon="arrow-down"
+                  label={t("rules.stepDown", { n: num })}
+                  tip={t("rules.down")}
+                  disabled={i === steps.length - 1}
+                  ref={taker(i, "down")}
+                  onClick={() => move(i, 1)}
+                />
+                <IconButton
+                  icon="x"
+                  label={t("rules.stepRemove", { n: num, k: nestedCount(step) })}
+                  onClick={() => withQuestion("dropStep", step, () => onChange(steps.toSpliced(i, 1)))}
+                />
+              </div>
             </Row>
             {hasBranches(step) &&
               (["yes", "no"] as const).map((b) => (

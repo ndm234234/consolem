@@ -28,14 +28,15 @@ export function declaredFields(
 export const isNumeric = (schema: FieldSchema | undefined): schema is FieldSchema =>
   !!schema && ["integer", "number"].includes(typeOf(schema));
 
-export type LimitError = "between" | "least" | "most";
-/** Число вне пределов схемы. Пустое поле — не число: о нём скажет проверка обязательных. */
+export type LimitError = "between" | "least" | "most" | "whole";
+/** Число вне пределов схемы или дробное там, где нужно целое. Пустое поле — не число: о нём скажет проверка обязательных. */
 export function limitError(schema: FieldSchema | undefined, value: unknown): LimitError | null {
   if (!isNumeric(schema) || isBlank(value)) return null;
   const { minimum: lo, maximum: hi } = schema;
   const n = Number(value);
   // Не число (NaN) не подходит ни под один предел
-  if ((lo === undefined || n >= lo) && (hi === undefined || n <= hi)) return null;
+  if ((lo === undefined || n >= lo) && (hi === undefined || n <= hi))
+    return typeOf(schema) === "integer" && !Number.isInteger(n) ? "whole" : null;
   return lo === undefined ? "most" : hi === undefined ? "least" : "between";
 }
 export const limitValues = ({ minimum, maximum }: FieldSchema) => ({ min: minimum ?? "", max: maximum ?? "" });

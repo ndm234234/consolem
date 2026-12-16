@@ -204,7 +204,6 @@ interface ListProps {
 function PickList({ map, pick, kinds, words, single, opened, fold, q, hit, folders, tail }: ListProps) {
   const t = useT();
   const rows = usePickRows({ map, pick, kinds, words, single, isOpen: (key) => opened.has(key) });
-  const { value } = pick;
   const servers = words.noun(kinds) === "server";
   const tree = (label: string, list: readonly PickRowData[], none?: string) => (
     <>
@@ -227,7 +226,6 @@ function PickList({ map, pick, kinds, words, single, opened, fold, q, hit, folde
     </>
   );
   const body = () => {
-    if (value.fromEvent) return null;
     if (q)
       return (
         <>
