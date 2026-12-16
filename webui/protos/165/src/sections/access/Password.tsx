@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import "./user.css";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
@@ -38,57 +39,63 @@ export function PasswordField({ login, value, again, error, tried = false, onlyT
   const differs = againProblem(value, again);
   return (
     <div className="acc-wz-f" style={{ marginBlockStart: 12 }}>
-      <Labeled label={t("access.password.label")}>
-        {(id) => (
-          <div className="acc-pwd">
-            <input
-              id={id}
-              type={shown ? "text" : "password"}
-              autoComplete="new-password"
-              value={value}
-              onChange={(e) => put(e.target.value)}
-            />
-            <Button small onClick={() => setShown(!shown)}>
-              {t(shown ? "common.hide" : "access.password.show")}
-            </Button>
-            <Button
-              small
-              onClick={() => {
-                setShown(true);
-                setTouched(true);
-                const password = makePassword(Math.max(10, passwordPolicy.minLength));
-                onChange({ password, again: password });
-              }}
-            >
-              {t("access.password.make")}
-            </Button>
+      <div className="acc-pwd-two">
+        <div>
+          <Labeled label={t("access.password.label")}>
+            {(id) => (
+              <div className="acc-pwd">
+                <input
+                  id={id}
+                  type={shown ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={value}
+                  onChange={(e) => put(e.target.value)}
+                />
+                <Button small onClick={() => setShown(!shown)}>
+                  {t(shown ? "common.hide" : "access.password.show")}
+                </Button>
+                <Button
+                  small
+                  onClick={() => {
+                    setShown(true);
+                    setTouched(true);
+                    const password = makePassword(Math.max(10, passwordPolicy.minLength));
+                    onChange({ password, again: password });
+                  }}
+                >
+                  {t("access.password.make")}
+                </Button>
+              </div>
+            )}
+          </Labeled>
+          <div className="acc-rules">
+            {passwordRules(passwordPolicy, value, login).map(([key, ok]) => (
+              <span key={key} className={value ? (ok ? "ok" : "bad") : ""}>
+                {ok && value && <Icon name="check" size={12} />}
+                {`${ok && value ? "" : "•"} ${t(key, { n: passwordPolicy.minLength })}`}
+              </span>
+            ))}
           </div>
-        )}
-      </Labeled>
-      <div className="acc-rules">
-        {passwordRules(passwordPolicy, value, login).map(([key, ok]) => (
-          <span key={key} className={value ? (ok ? "ok" : "bad") : ""}>
-            {ok && value && <Icon name="check" size={12} />}
-            {`${ok && value ? "" : "•"} ${t(key, { n: passwordPolicy.minLength })}`}
-          </span>
-        ))}
+          <div className="fld-err">{((touched && !onlyTried) || tried) && error}</div>
+        </div>
+        <div>
+          <Labeled label={t("access.password.again")}>
+            {(id) => (
+              <input
+                id={id}
+                type={shown ? "text" : "password"}
+                autoComplete="new-password"
+                value={again}
+                onChange={(e) => {
+                  setRepeated(true);
+                  onChange({ again: e.target.value });
+                }}
+              />
+            )}
+          </Labeled>
+          <div className="fld-err">{((repeated && !onlyTried) || tried) && differs && t(differs)}</div>
+        </div>
       </div>
-      <div className="fld-err">{((touched && !onlyTried) || tried) && error}</div>
-      <Labeled label={t("access.password.again")}>
-        {(id) => (
-          <input
-            id={id}
-            type={shown ? "text" : "password"}
-            autoComplete="new-password"
-            value={again}
-            onChange={(e) => {
-              setRepeated(true);
-              onChange({ again: e.target.value });
-            }}
-          />
-        )}
-      </Labeled>
-      <div className="fld-err">{((repeated && !onlyTried) || tried) && differs && t(differs)}</div>
       <p className="acc-hint" style={{ marginBlockStart: 8 }}>
         {t("access.password.note")}
       </p>

@@ -1,15 +1,19 @@
 /* Группа «Пользователь и пароль» раздела «Права» */
-.acc-lock {
+.acc-locked {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
 }
-.acc-lock small {
+.acc-locked > span {
+  flex: 1;
+  min-width: 0;
+}
+.acc-locked small {
   display: block;
   color: var(--mu);
 }
-.acc-lock .btn {
+.acc-locked .btn {
   flex: none;
 }
 /* Поля ответа стоят под ним всегда: выбор другого ответа окно не двигает */
@@ -56,4 +60,10 @@
 }
 .acc-move {
   align-items: start;
+}
+/* Пароль и он же ещё раз — рядом; в узком окне — друг под другом */
+.acc-pwd-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0 8px;
 }

@@ -41,7 +41,7 @@ export function LockNote({ user }: { user: User }) {
         ? undefined
         : t("access.lock.manager");
   return (
-    <div className="nt err acc-lock">
+    <div className="nt err acc-locked">
       <span>
         {forever ? t("access.lock.forever") : t("access.lock.until", { when: moment(user.lockedUntil ?? "") })}
         {why !== undefined && <small>{why}</small>}

@@ -135,7 +135,9 @@ export function LastRole({ what, onClose }: { what: Drop; onClose: () => void })
           {choice("delete", t("access.lastRole.delete", { n }))}
           <div className="acc-last-f">
             <label>
-              {t("access.lastRole.count")}: <b>{n}</b>
+              <span>
+                {t("access.lastRole.count")}: <b>{n}</b>
+              </span>
               <input
                 type="text"
                 inputMode="numeric"
