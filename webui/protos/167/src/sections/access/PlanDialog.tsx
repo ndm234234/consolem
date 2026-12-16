@@ -132,6 +132,7 @@ function BareAsk({ groups, rest, onBack, onApply }: BareProps) {
   return (
     <Dialog
       title={t("ldap.bare", { n: groups.length })}
+      wide
       onClose={onBack}
       foot={
         <>

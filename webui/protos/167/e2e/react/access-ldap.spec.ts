@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test, type Stand } from "../stand.ts";
+import { expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
@@ -20,7 +20,26 @@ interface Access {
   users: { id: string; login: string; catalogId: string | null }[];
   groups: { name: string; roleIds: string[]; source: { dn: string; catalogId: string } | null }[];
 }
-const read = async ({ url }: Stand) => (await (await fetch(`${url}/access`)).json()) as Access;
+interface Stand {
+  url: string;
+}
+const get = async <T>(url: string) => (await (await fetch(url)).json()) as T;
+async function pages<T>(url: string): Promise<T[]> {
+  const all: T[] = [];
+  for (let cursor: string | null | undefined = ""; cursor !== null && cursor !== undefined;) {
+    const page: { items: T[]; nextCursor?: string | null } = await get(
+      `${url}?limit=200${cursor && `&cursor=${encodeURIComponent(cursor)}`}`,
+    );
+    all.push(...page.items);
+    cursor = page.nextCursor;
+  }
+  return all;
+}
+const read = async ({ url }: Stand): Promise<Access> => ({
+  catalogs: (await get<Access>(`${url}/access`)).catalogs,
+  users: await pages(`${url}/access/users`),
+  groups: await pages(`${url}/access/groups`),
+});
 const catalog = async (stand: Stand, name: string) => (await read(stand)).catalogs.find((c) => c.name === name);
 
 const openCatalogs = async (page: Page) => {
@@ -32,13 +51,9 @@ const openTab = async (page: Page, tab: string) => {
   await page.locator("main").getByRole("button", { name: "corp.local" }).click();
   await page.locator("main").getByRole("tab", { name: tab }).click();
 };
-/** Значение списка — щелчком по строке, как человек. */
-const pick = async (page: Page, where: ReturnType<Page["locator"]>, label: string, option: string) => {
-  const select = where.getByLabel(label, { exact: true });
-  await select.focus();
-  const value = await select.locator("option", { hasText: new RegExp(`^${option}$`) }).getAttribute("value");
-  await select.selectOption(value);
-  await expect(select).toHaveValue(value ?? "");
+/** Значение списка по его подписи. */
+const pick = async (where: ReturnType<Page["locator"]>, label: string, option: string) => {
+  await where.getByLabel(label, { exact: true }).selectOption({ label: option });
 };
 const openPlan = async (page: Page) => {
   await page.getByRole("button", { name: "Применить…" }).click();
@@ -62,13 +77,13 @@ test("F309, F310: режим, шаблон и роли новых пользов
   await expect(main.getByLabel("Режим поиска")).toHaveValue("groups");
   await expect(main.getByLabel("Фильтр пользователей")).toBeDisabled();
   await expect(main).toContainText("В режиме «Группы» роли даёт подключённая группа");
-  await pick(page, main, "Режим поиска", "Пользователи");
+  await pick(main, "Режим поиска", "Пользователи");
   await expect(main.getByLabel("Фильтр групп")).toBeDisabled();
   await expect(main.getByLabel("Фильтр пользователей")).toBeEnabled();
 
   // Своё значение шаблон не трогает, обычные — меняет
   await main.getByLabel("Фильтр пользователей").fill("(department=security)");
-  await pick(page, main, "Шаблон", "OpenLDAP");
+  await pick(main, "Шаблон", "OpenLDAP");
   await expect(main.getByLabel("Фильтр пользователей")).toHaveValue("(department=security)");
   await expect(main.getByLabel("Атрибут логина")).toHaveValue("uid");
   await expect(main.getByLabel("Атрибут DN")).toHaveValue("entryDN");
@@ -216,7 +231,7 @@ test("F313: в другом режиме подключить группу не�
   await openApp();
   await openTab(page, "Подключение");
   const main = page.locator("main");
-  await pick(page, main, "Режим поиска", "Пользователи в группах");
+  await pick(main, "Режим поиска", "Пользователи в группах");
   await main.getByRole("tab", { name: "Группы каталога" }).click();
   await expect(main).toContainText("Сейчас режим — «Пользователи в группах»");
   await expect(main.getByRole("button", { name: "Добавить группу по DN" })).toHaveCount(0);
