@@ -28,3 +28,13 @@
   justify-content: space-between;
   gap: 12px;
 }
+.ldap-del [role="radiogroup"] {
+  display: grid;
+  gap: 8px;
+}
+.ldap-del label.acc-chk {
+  align-items: flex-start;
+}
+.ldap-del label.acc-chk input {
+  margin-top: 2px;
+}

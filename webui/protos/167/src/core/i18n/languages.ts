@@ -2,7 +2,9 @@ import type ru from "../../../lang/ru.json";
 import enFile from "../../../lang/en.json?url";
 import serverFile from "../../../lang/server/en.json?url";
 import ruFile from "../../../lang/ru.json?url";
-import { CATALOG_EN, CATALOG_RU } from "./catalog";
+// Прототип 167: строки каталога LDAP. При переносе уходят в lang/ru.json и lang/en.json
+import CATALOG_EN from "./catalog.en.json";
+import CATALOG_RU from "./catalog.ru.json";
 
 export type MessageKey = keyof typeof ru | keyof typeof CATALOG_RU;
 export type Messages = Partial<Record<MessageKey, string>>;
