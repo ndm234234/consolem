@@ -1,5 +1,6 @@
-import type { AccessState, UserGroup } from "./model";
-import { catalogOf, equal, omit, roleOf, userOf } from "./model";
+import type { AccessState, Catalog, UserGroup } from "./model";
+import { catalogOf, equal, roleOf, userOf } from "./model";
+import { modeOf } from "./catalogModes";
 import { pairs } from "./changes";
 import { someOf, until, type PlanLine, type Words } from "./words";
 
@@ -90,22 +91,41 @@ export function groupPlan(from: AccessState, to: AccessState, w: Words): PlanLin
   ];
 }
 
+/** Что и как каталог ищет. */
+const searchOf = (c: Catalog) => ({
+  mode: modeOf(c),
+  filter: c.filter,
+  groupFilter: c.groupFilter,
+  attrs: { login: c.loginAttr, name: c.nameAttr, dn: c.dnAttr },
+  others: c.importOthers,
+});
+const connectionOf = ({ host, port, ssl, bindDn, baseDn }: Catalog) => ({ host, port, ssl, bindDn, baseDn });
 function catalogPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
   const { t } = w;
   const { added, changed, removed } = pairs(from.catalogs, to.catalogs);
   const plain = (text: string): PlanLine => ({ text, roleIds: [] });
+  const newRoles = ({ name, rolesForNewUsers: ids = [] }: Catalog): PlanLine => {
+    const roles = ids.map((id) => `«${roleOf(to, id)?.name ?? id}»`).join(", ");
+    return {
+      text: ids.length ? t("ldap.plan.roles", { name, roles }) : t("ldap.plan.noRoles", { name }),
+      roleIds: [...ids],
+    };
+  };
   return [
     ...added.flatMap((c) => [
       plain(t("access.plan.newCatalog", { name: c.name, address: `${c.host}:${c.port}` })),
       ...(c.password ? [plain(t("access.plan.catalogPasswordNew", { name: c.name }))] : []),
+      ...(c.rolesForNewUsers?.length ? [newRoles(c)] : []),
     ]),
     ...changed.flatMap(({ from: a, to: b }) => {
       const schedule = JSON.stringify(a.schedule) !== JSON.stringify(b.schedule);
-      const connection = !equal(omit(a, "name", "password", "schedule"), omit(b, "name", "password", "schedule"));
+      const connection = !equal(connectionOf(a), connectionOf(b));
       const password = b.hasPassword ? "access.plan.catalogPassword" : "access.plan.catalogPasswordNew";
       return [
         ...(a.name !== b.name ? [plain(t("access.plan.catalogRenamed", { from: a.name, name: b.name }))] : []),
         ...(connection ? [plain(t("access.plan.catalogConnection", { name: b.name }))] : []),
+        ...(equal(searchOf(a), searchOf(b)) ? [] : [plain(t("ldap.plan.search", { name: b.name }))]),
+        ...(equal(a.rolesForNewUsers, b.rolesForNewUsers) ? [] : [newRoles(b)]),
         // Значение пароля план и «История» не называют
         ...(b.password ? [plain(t(password, { name: b.name }))] : []),
         ...(schedule
@@ -113,6 +133,12 @@ function catalogPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
           : []),
       ];
     }),
-    ...removed.map((c) => plain(t("access.plan.catalogDeleted", { name: c.name }))),
+    ...removed.flatMap((c) => {
+      const kept = from.users.filter((u) => u.catalogId === c.id && userOf(to, u.id)).length;
+      return [
+        plain(t("access.plan.catalogDeleted", { name: c.name })),
+        ...(kept ? [plain(t("ldap.plan.kept", { name: c.name, n: kept }))] : []),
+      ];
+    }),
   ];
 }

@@ -1,9 +1,11 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { MessageKey } from "../../core/i18n/languages";
-import type { AccessRole } from "./model";
+import type { Search } from "./catalogModes";
+import type { AccessRole, Catalog } from "./model";
 import type { NewUserForm } from "./newUserForm";
 import type { Who } from "./roleWho";
+import { syncOffer } from "./offerStore";
 
 /** Введённое в мастерах раздела. */
 export interface Forms {
@@ -29,12 +31,25 @@ export interface Forms {
     /** Пароль вводили: сам он свёрнутое окно не переживает */
     typed: boolean;
     baseDn: string;
+    search: Search;
+    /** Роли новых пользователей */
+    roleIds: string[];
+    importOthers: boolean;
+    /** Нет — обычное расписание нового каталога */
+    schedule: Catalog["schedule"] | null;
+    /** С какого каталога копия */
+    copyOf: string;
+    copyName: string;
+    /** Что-то ввели или выбрали */
+    touched: boolean;
   };
   group: { step: number; name: string; comment: string; memberIds: readonly string[] };
   connect: {
     step: number;
     catalogId: string;
     dn: string;
+    /** DN ввели сами: в списке каталога группы может не быть */
+    byDn?: boolean;
     /** Имя, которое предложила консоль */
     offered: string;
     name: string;
@@ -94,10 +109,10 @@ export const WIZARDS: { [K in WizardId]: Spec<Forms[K]> } = {
     lost: "access.wz.lost.catalog",
     steps: [
       ["connection", "access.catalogTab.connection"],
-      ["read", "access.catalogRead"],
+      ["read", "ldap.searchStep"],
       ["end", "access.review"],
     ],
-    work: (f) => f.step > 0 || !!f.name.trim() || !!f.host.trim(),
+    work: (f) => f.step > 0 || f.touched,
     sum: (f) => f.name.trim(),
   },
   group: {
@@ -167,9 +182,12 @@ wizards.subscribe(({ kept }, was) => {
   }
 });
 export const useWizards = () => useStore(wizards);
-/** Мастер открыт, свёрнут или о нём спрашивают */
-export const useAnyWizard = () =>
-  useStore(wizards, (s) => !!s.open || !!s.replacing || WIZARD_IDS.some((id) => !!s.kept[id]));
+/** Мастер открыт, свёрнут или о нём спрашивают; или предлагают синхронизацию */
+export const useAnyWizard = () => {
+  const begun = useStore(wizards, (s) => !!s.open || !!s.replacing || WIZARD_IDS.some((id) => !!s.kept[id]));
+  const offered = useStore(syncOffer, (s) => s.ids.length + s.running.length > 0);
+  return begun || offered;
+};
 
 /** Незаконченный мастер, в котором есть что терять. */
 export function begun<K extends WizardId>(id: K, kept = wizards.getState().kept): Forms[K] | null {

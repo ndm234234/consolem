@@ -15,6 +15,7 @@ import { catalogOf, groupOf, roleOf, userOf } from "./model";
 import { RolePage } from "./RolePage";
 import { RolesPage } from "./RolesPage";
 import { PageMenu } from "./TreeMenu";
+import { useCatalogs } from "./useCatalogs";
 import { UserPage } from "./UserPage";
 import { UsersPage } from "./UsersPage";
 
@@ -41,11 +42,16 @@ const LISTS = {
 };
 // Без групп (с 0.77.0) нет их страниц и каталогов, откуда группы берут
 const GROUP_PLACES = new Set(["ugroups", "ug", "cats", "cat"]);
+const CATALOG_PLACES = new Set(["cats", "cat"]);
 function Open({ node }: { node: string }) {
   const { can } = useSystem();
   const { state, world } = useAccess();
+  const catalogs = useCatalogs();
   const [what = "", id = ""] = node.split(/:(.*)/s);
   if (!can("listAccessGroups") && GROUP_PLACES.has(what)) return <RolesPage />;
+  // Лицензия не даёт каталогов — нет и их страниц
+  if (CATALOG_PLACES.has(what) && !catalogs)
+    return catalogs === null ? <div className="sc" aria-busy="true" /> : <GroupsPage />;
   if (what in LISTS) {
     const List = LISTS[what as keyof typeof LISTS];
     return <List />;
@@ -68,6 +74,7 @@ function Gone({ list }: { list: string }) {
   const t = useT();
   if (list === "user") return <UsersPage />;
   if (list === "ug") return <GroupsPage />;
+  if (list === "cat") return <CatalogsPage />;
   if (list === "role") return <RolesPage />;
   return (
     <div className="sc">

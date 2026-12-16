@@ -88,12 +88,28 @@ export function rebase(
 ): AccessState {
   if (base === fresh) return edited;
   const draft = withRehired(base, edited, fresh, onKept);
-  return withoutGone({
-    roles: mergedList(base.roles, draft.roles, fresh.roles, onClash),
-    users: mergedList(base.users, draft.users, fresh.users, onClash),
-    groups: mergedList(base.groups, draft.groups, fresh.groups, onClash),
-    catalogs: mergedList(base.catalogs, draft.catalogs, fresh.catalogs, onClash),
-  });
+  const kept = new Set(draft.catalogs.map((c) => c.id));
+  const gone = new Set(base.catalogs.filter((c) => !kept.has(c.id)).map((c) => c.id));
+  return withoutGone(
+    detached(
+      {
+        roles: mergedList(base.roles, draft.roles, fresh.roles, onClash),
+        users: mergedList(base.users, draft.users, fresh.users, onClash),
+        groups: mergedList(base.groups, draft.groups, fresh.groups, onClash),
+        catalogs: mergedList(base.catalogs, draft.catalogs, fresh.catalogs, onClash),
+      },
+      gone,
+    ),
+  );
+}
+/** Каталог удалён в черновике, а синхронизация тем временем привела из него людей и группы: они становятся обычными. */
+function detached(state: AccessState, gone: ReadonlySet<string>): AccessState {
+  if (!gone.size) return state;
+  return {
+    ...state,
+    users: state.users.map((u) => (u.catalogId && gone.has(u.catalogId) ? { ...u, catalogId: null } : u)),
+    groups: state.groups.map((g) => (g.source && gone.has(g.source.catalogId) ? { ...g, source: null } : g)),
+  };
 }
 
 /** Ссылки на роли и людей, которых больше нет. Не изменилось — та же запись. */
@@ -125,6 +141,11 @@ export function withoutGone(state: AccessState): AccessState {
             roleIds: g.roleIds.filter((id) => roles.has(id)),
             memberIds: g.memberIds.filter((id) => users.has(id)),
           },
+    ),
+    catalogs: state.catalogs.map((c) =>
+      known(c.rolesForNewUsers ?? [], roles)
+        ? c
+        : { ...c, rolesForNewUsers: c.rolesForNewUsers?.filter((id) => roles.has(id)) ?? [] },
     ),
   };
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { applyAccess } from "../../core/api/gen/contract";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
@@ -9,16 +9,20 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { cellHistoryOf, changesOf } from "./changes";
+import { bareGroups, withoutBare } from "./bareGroups";
+import { worthSync } from "./catalogModes";
+import { cellHistoryOf, changesOf, isChanged } from "./changes";
 import { ACCESS, type Snapshot } from "./data";
-import { settleSent } from "./draftStore";
+import { accessDraft, settleSent } from "./draftStore";
 import { impactOf, type Impact } from "./impact";
-import { userOf, type AccessState } from "./model";
+import { userOf, type AccessState, type UserGroup } from "./model";
 import { emailProblem } from "./checks";
 import { historyOf } from "./plan";
 import { signInChanged } from "./signIn";
+import { syncOffer } from "./offerStore";
 import { useTargets } from "./targets";
-import { usePlan } from "./usePlan";
+import { useCatalogs } from "./useCatalogs";
+import { usePlan, usePlanTo } from "./usePlan";
 import { useRich } from "./useRich";
 import { useWords } from "./useWords";
 import { someOf } from "./words";
@@ -32,6 +36,10 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
   const { feature, can } = useSystem();
   const { server, state, version, world } = useAccess();
   const lines = usePlan();
+  const planTo = usePlanTo();
+  const catalogs = useCatalogs();
+  const bare = useMemo(() => bareGroups(server, state), [server, state]);
+  const [asking, setAsking] = useState(false);
   const targets = useTargets();
   const impact = useMemo(() => targets && impactOf(world, server, state, targets), [world, server, state, targets]);
   const badEmail = state.users.find((u) => u.email !== userOf(server, u.id)?.email && emailProblem(u.email));
@@ -41,14 +49,19 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
       applyAccess({
         version,
         changes: changesOf(server, sent, feature("accessUserRights")),
-        history: historyOf(lines, sent),
+        history: historyOf(planTo(sent), sent),
         cellHistory: cellHistoryOf(server, sent),
       }),
     onSuccess: async ({ notApplied = [], clusters = 0 }, sent) => {
       await Promise.all([refresh(), client.invalidateQueries({ queryKey: ["accessKeys"] })]);
-      settleSent(sent, client.getQueryData<Snapshot>(ACCESS)?.state ?? sent);
+      const fresh = client.getQueryData<Snapshot>(ACCESS)?.state ?? sent;
+      settleSent(sent, fresh);
       const failed = new Set(notApplied.map((x) => x.cluster)).size;
-      toast(failed ? t("access.appliedPartly", { failed, n: clusters }) : t("access.applied"));
+      const left = bareGroups(fresh, accessDraft.getState().edit?.draft ?? fresh).length;
+      const done = left ? t("ldap.bare.left", { n: left }) : t("access.applied");
+      toast(failed ? t("access.appliedPartly", { failed, n: clusters }) : done);
+      const ids = catalogs && can("syncCatalog") ? worthSync(server, sent) : [];
+      if (ids.length) syncOffer.setState({ ids });
       onClose();
     },
     onError: (e) => {
@@ -58,6 +71,18 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
       toast(stale ? t("access.stale") : problemText(e));
     },
   });
+  if (asking)
+    return (
+      <BareAsk
+        groups={bare}
+        rest={isChanged(server, withoutBare(server, state, bare))}
+        onBack={() => setAsking(false)}
+        onApply={(all) => {
+          setAsking(false);
+          apply.mutate(all ? state : withoutBare(server, state, bare));
+        }}
+      />
+    );
   return (
     <Dialog
       title={t("access.planTitle")}
@@ -70,7 +95,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
               primary
               busy={apply.isPending}
               disabled={!lines.length || !!badEmail}
-              onClick={() => apply.mutate(state)}
+              onClick={() => (bare.length ? setAsking(true) : apply.mutate(state))}
             >
               {t("access.applyNow")}
             </Button>
@@ -89,6 +114,49 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
         {impact ? <Consequences list={impact} /> : <p className="sub">{t("common.loading")}</p>}
       </div>
       <div className="cwarn" />
+    </Dialog>
+  );
+}
+
+interface BareProps {
+  groups: readonly UserGroup[];
+  /** В черновике есть и другие правки */
+  rest: boolean;
+  onBack: () => void;
+  onApply: (all: boolean) => void;
+}
+/** Группы каталога без ролей: применить их, оставить в черновике или вернуться. */
+function BareAsk({ groups, rest, onBack, onApply }: BareProps) {
+  const t = useT();
+  const words = useWords();
+  return (
+    <Dialog
+      title={t("ldap.bare", { n: groups.length })}
+      onClose={onBack}
+      foot={
+        <>
+          <Button onClick={onBack}>{t("ldap.bare.back")}</Button>
+          <Button onClick={() => onApply(true)}>{t("ldap.bare.all")}</Button>
+          <Button
+            primary
+            disabled={!rest}
+            title={rest ? undefined : t("ldap.bare.nothing")}
+            onClick={() => onApply(false)}
+          >
+            {t("ldap.bare.skip")}
+          </Button>
+        </>
+      }
+    >
+      <p>
+        {t("ldap.bare.note", {
+          list: someOf(
+            groups.map((g) => g.name),
+            words,
+          ),
+        })}
+      </p>
+      <p className="sub">{t("ldap.bare.without")}</p>
     </Dialog>
   );
 }

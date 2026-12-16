@@ -2,12 +2,19 @@ import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import type { CatalogEntry } from "../../core/api/gen/contract.schemas";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
 import { Popover } from "../../ui/Popover";
+import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
+import { useGuarded } from "./CatalogActions";
+import { dnName, isDn, modeOf } from "./catalogModes";
 import { startConnect } from "./ConnectGroup";
+import { Foot, TextField } from "./Controls";
+import { patchCatalog } from "./edits";
 import { DeleteGroup } from "./Delete";
 import { List } from "./List";
-import { catalogOf, equal, roleOf, type Catalog, type UserGroup } from "./model";
+import { catalogOf, equal, roleOf, userOf, type Catalog, type UserGroup } from "./model";
 import { Card } from "./Page";
 import { SyncButton, SyncState, useSyncAgo } from "./SyncState";
 import { NodeLink } from "./UserParts";
@@ -18,23 +25,70 @@ import { useMoment } from "./useWords";
 export function CatalogGroups({ catalog }: { catalog: Catalog }) {
   const t = useT();
   const { can } = useSystem();
-  const { state } = useAccess();
+  const { state, change } = useAccess();
+  const guarded = useGuarded(catalog);
+  const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState<UserGroup | null>(null);
   const logins = new Set(state.users.map((u) => u.login.toLowerCase()));
   const isNew = (login: string) => !logins.has(login.toLowerCase());
   const groupFor = ({ dn }: CatalogEntry) =>
     state.groups.find((g) => g.source?.catalogId === catalog.id && g.source.dn === dn);
+  const mode = modeOf(catalog);
+  const byGroups = mode === "groups";
+  const write = can("applyAccess");
+  // Подключённой группы нет в списке каталога: её добавили по DN или каталог сменил режим поиска
+  const listed = new Set(catalog.entries.map((e) => e.dn));
+  const unlisted = state.groups.flatMap(({ source, memberIds }): CatalogEntry[] =>
+    source?.catalogId === catalog.id && !listed.has(source.dn)
+      ? [
+          {
+            dn: source.dn,
+            name: dnName(source.dn),
+            kind: source.kind,
+            logins: memberIds.flatMap((id) => userOf(state, id)?.login ?? []),
+          },
+        ]
+      : [],
+  );
+  const all = [...unlisted, ...catalog.entries];
+  const entries = byGroups ? all : all.filter(groupFor);
+  const turnOn = () => {
+    if (change(patchCatalog(catalog.id, () => ({ searchMode: "groups" })))) toast(t("ldap.groupsOff.done"));
+  };
   return (
     <>
       <Status catalog={catalog} />
-      <p className="acc-hint">{t("access.connectHint")}</p>
-      <Card title={t("access.catalogEntries", { n: catalog.entries.length })}>
+      {byGroups ? (
+        <p className="acc-hint">{t("access.connectHint")}</p>
+      ) : (
+        <div className="nt ldap-turn">
+          <span>{t("ldap.groupsOff", { mode: t(`ldap.mode.${mode}`) })}</span>
+          {write && !guarded && (
+            <Button small onClick={turnOn}>
+              {t("ldap.groupsOff.turn")}
+            </Button>
+          )}
+        </div>
+      )}
+      <Card
+        title={
+          byGroups ? t("access.catalogEntries", { n: entries.length }) : t("ldap.connected", { n: entries.length })
+        }
+        head={
+          byGroups &&
+          write && (
+            <Button small onClick={() => setAdding(true)}>
+              {t("ldap.byDn")}
+            </Button>
+          )
+        }
+      >
         <List
           name={`acc:catalog:${catalog.id}`}
-          items={catalog.entries}
+          items={entries}
           text={(e) => [e.name, e.dn]}
           placeholder={t("access.findEntry")}
-          empty={t("access.noEntries")}
+          empty={t(byGroups ? "access.noEntries" : "ldap.noConnected")}
           unit="access.unit.groups"
           head={() => (
             <tr>
@@ -97,8 +151,42 @@ export function CatalogGroups({ catalog }: { catalog: Catalog }) {
           }}
         />
       </Card>
+      {adding && <AddByDn catalog={catalog} onClose={() => setAdding(false)} />}
       {leaving && <DeleteGroup group={leaving} onClose={() => setLeaving(null)} />}
     </>
+  );
+}
+
+/** Группа, которой в списке нет: её называют по DN. */
+function AddByDn({ catalog, onClose }: { catalog: Catalog; onClose: () => void }) {
+  const t = useT();
+  const { state } = useAccess();
+  const [typed, setTyped] = useState("");
+  const dn = typed.trim();
+  const is = (other: string) => other.toLowerCase() === dn.toLowerCase();
+  const taken = state.groups.some((g) => g.source?.catalogId === catalog.id && is(g.source.dn));
+  const why = dn && (!isDn(dn) ? t("ldap.byDn.bad") : taken ? t("ldap.byDn.taken") : null);
+  const done = () => {
+    if (!dn || why) return;
+    const known = catalog.entries.find((e) => is(e.dn));
+    onClose();
+    startConnect(catalog, known ?? { dn, name: dnName(dn) }, !known);
+  };
+  return (
+    <Dialog
+      title={t("ldap.byDn")}
+      onClose={onClose}
+      onEnter={done}
+      foot={<Foot action={t("access.next")} disabled={!dn || !!why} onClose={onClose} onDone={done} />}
+    >
+      <TextField
+        label={t("ldap.byDn.dn")}
+        value={typed}
+        placeholder="CN=Operators,OU=Groups,DC=corp,DC=local"
+        error={why || null}
+        onChange={setTyped}
+      />
+    </Dialog>
   );
 }
 

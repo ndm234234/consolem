@@ -8,6 +8,7 @@ import { ConnectGroup } from "./ConnectGroup";
 import { GroupWizard } from "./GroupDialog";
 import { ImportWizard } from "./ImportWizard";
 import { RoleWizard } from "./RoleWizard";
+import { SyncOffer } from "./SyncOffer";
 import { UserWizard } from "./UserWizard";
 import {
   askDrop,
@@ -49,6 +50,7 @@ export function Wizards() {
           <Open />
         </AccessProvider>
       )}
+      <SyncOffer />
       {WIZARD_IDS.filter((id) => id !== open && begun(id, kept)).map((id) => (
         <Dock
           key={id}

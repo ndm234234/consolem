@@ -6,13 +6,14 @@ import { ContextMenu, PlaceMenu } from "../../ui/ContextMenu";
 import { Icon } from "../../ui/Icon";
 import type { MenuEntry } from "../../ui/Menu";
 import { useAccess } from "./AccessProvider";
+import { useCatalogActions } from "./CatalogActions";
 import { DeleteRole, useKeepReason } from "./Delete";
 import { startGroup } from "./GroupDialog";
 import { offeredName } from "./roleName";
 import { NO_ONE } from "./roleWho";
 import { useBaseRights } from "./useBaseRights";
 import { useGroupActions } from "./GroupPage";
-import { groupOf, roleOf, userOf, type AccessRole, type User, type UserGroup } from "./model";
+import { catalogOf, groupOf, roleOf, userOf, type AccessRole, type Catalog, type User, type UserGroup } from "./model";
 import { useCompare, useGo } from "./useGo";
 import { useUserActions } from "./UserPage";
 import { startWizard } from "./wizardStore";
@@ -23,7 +24,7 @@ interface Props {
   /** Что показать с пунктами меню */
   draw: Draw;
 }
-/** Меню роли, пользователя или группы. */
+/** Меню роли, пользователя, группы или каталога. */
 function NodeMenu({ node, draw }: Props) {
   const { can } = useSystem();
   const { state } = useAccess();
@@ -34,6 +35,8 @@ function NodeMenu({ node, draw }: Props) {
   if (user) return <UserMenu user={user} draw={draw} />;
   const group = can("applyAccess") && can("listAccessGroups") && what === "ug" && groupOf(state, id);
   if (group) return <GroupMenu group={group} draw={draw} />;
+  const catalog = can("listAccessGroups") && what === "cat" && catalogOf(state, id);
+  if (catalog) return <CatalogMenu catalog={catalog} draw={draw} />;
   return draw([], null);
 }
 function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
@@ -81,6 +84,10 @@ function UserMenu({ user, draw }: { user: User; draw: Draw }) {
 }
 function GroupMenu({ group, draw }: { group: UserGroup; draw: Draw }) {
   const { items, windows } = useGroupActions(group);
+  return draw(items, windows);
+}
+function CatalogMenu({ catalog, draw }: { catalog: Catalog; draw: Draw }) {
+  const { items, windows } = useCatalogActions(catalog);
   return draw(items, windows);
 }
 

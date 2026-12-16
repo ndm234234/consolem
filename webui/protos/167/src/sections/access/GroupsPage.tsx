@@ -11,6 +11,7 @@ import { catalogOf, roleOf, type UserGroup } from "./model";
 import { Card, ListPage } from "./Page";
 import { SyncState } from "./SyncState";
 import { RowMenu } from "./TreeMenu";
+import { useCatalogs } from "./useCatalogs";
 import { useGo } from "./useGo";
 import { GroupRoles, GroupSource, GroupTerm, NodeLink } from "./UserParts";
 
@@ -32,7 +33,7 @@ export function GroupsPage() {
   const { can, feature } = useSystem();
   const { state, server } = useAccess();
   const [filter, setFilter] = useKept<Filter>("acc:groups.filter", "all");
-  const catalogs = feature("accessCatalogs");
+  const catalogs = useCatalogs() === true;
   const edited = editedIds(server.groups, state.groups);
   return (
     <ListPage
