@@ -127,11 +127,12 @@ export function useFolders() {
 
 // Больше не читаем: расчёт последствий покажет прочитанное
 const MAX_PAGES = 20;
+const TARGETS = ["units", "accessTargets"];
 /** Объекты, по которым считают итоговый доступ и последствия: читаются, когда понадобились. */
 export function unitsQuery(system: System) {
   const { can, limits } = system;
   return queryOptions({
-    queryKey: ["units", "accessTargets"],
+    queryKey: TARGETS,
     staleTime: 60_000,
     queryFn: async () => {
       const [{ items: units, cut }, rules] = await Promise.all([
@@ -156,15 +157,22 @@ export function exceptionsQuery(system: System, keys: readonly string[]) {
     queryKey: ["units", "accessExceptions", keys],
     staleTime: 60_000,
     placeholderData: keepPreviousData,
-    queryFn: async () => {
-      const units: Unit[] = [];
+    queryFn: async ({ client }) => {
+      // Весь перечень уже прочитан: по одному спрашиваем только то, чего в нём нет
+      const all = client.getQueryState<{ units: UnitBrief[] }>(TARGETS);
+      const read = new Map((all?.isInvalidated ? [] : (all?.data?.units ?? [])).map((u) => [u.uid, u]));
+      const units: UnitBrief[] = [];
       const asked = new Set<string>();
       let ids = keys.filter((k) => !/^(plug|macro):/.test(k)).map((k) => k.replace("vw:", ""));
       while (ids.length) {
         for (const id of ids) asked.add(id);
-        const found = await unitsByIds(ids, limits.idsMax);
+        const missing = ids.filter((id) => !read.has(id));
+        const found = [
+          ...ids.flatMap((id) => read.get(id) ?? []),
+          ...(missing.length ? (await unitsByIds(missing, limits.idsMax)).map(brief) : []),
+        ];
         units.push(...found);
-        ids = [...new Set(found.flatMap((u) => [u.parentId ?? [], serverId(u) ?? []].flat()))].filter(
+        ids = [...new Set(found.flatMap((u) => [u.parentId ?? [], u.serverId ?? []].flat()))].filter(
           (id) => !asked.has(id),
         );
       }
@@ -174,7 +182,7 @@ export function exceptionsQuery(system: System, keys: readonly string[]) {
         macros ? listRules().then((r) => r.items) : [],
         own.length ? allUnits({ kind: own.join(",") }) : [],
       ]);
-      return { cut: false, units: units.map(brief), rules: withNames(rules, scenarios).map(named) };
+      return { cut: false, units, rules: withNames(rules, scenarios).map(named) };
     },
   });
 }
