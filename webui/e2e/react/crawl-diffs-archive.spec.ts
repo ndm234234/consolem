@@ -84,6 +84,8 @@ test("сетевое хранилище: ссылка на домен откры
   openApp,
 }) => {
   await openApp(`#node=${id(50000009)}&tab=arch`);
+  // Раскладку дерева консоль меняет, когда сервер ответил, где стоит хранилище: ссылка берёт ту, что на экране
+  await expect(page.getByRole("treeitem", { selected: true })).toContainText("Сетевое хранилище — NAS");
   const note = page.getByRole("main").getByText("Сетевое хранилище домена");
   await note.getByRole("button").click();
   await expect(page.getByRole("main").locator(".tab.on").first()).toHaveText(/Общие/);
