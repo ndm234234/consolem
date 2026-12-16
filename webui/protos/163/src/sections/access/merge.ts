@@ -1,0 +1,92 @@
+import { isRecord } from "../../core/draft/draft";
+import { equal, isCodes, type AccessState } from "./model";
+
+/** Одно и то же изменили и человек, и кто-то на сервере. */
+type OnClash = () => void;
+const quiet: OnClash = () => undefined;
+
+/** Трёхсторонняя сверка: что изменил человек — его, остальное — с сервера. */
+function merged(base: unknown, mine: unknown, theirs: unknown, onClash: OnClash): unknown {
+  if (equal(mine, base) || equal(mine, theirs)) return theirs;
+  if (equal(theirs, base)) return mine;
+  if (isCodes(mine) && isCodes(theirs)) {
+    const was = isCodes(base) ? base : [];
+    const removed = new Set(was.filter((x) => !mine.includes(x)));
+    const added = mine.filter((x) => !was.includes(x) && !theirs.includes(x));
+    return [...theirs.filter((x) => !removed.has(x)), ...added];
+  }
+  if (isRecord(mine) && isRecord(theirs)) {
+    const was = isRecord(base) ? base : {};
+    const keys = new Set([...Object.keys(mine), ...Object.keys(theirs)]);
+    const entries = [...keys].map((key) => [key, merged(was[key], mine[key], theirs[key], onClash)] as const);
+    return Object.fromEntries(entries.filter(([, v]) => v !== undefined));
+  }
+  onClash();
+  return mine;
+}
+
+function mergedList<T extends { id: string }>(
+  base: readonly T[],
+  mine: readonly T[],
+  theirs: readonly T[],
+  onClash: OnClash,
+): T[] {
+  const was = new Map(base.map((x) => [x.id, x]));
+  const own = new Map(mine.map((x) => [x.id, x]));
+  const kept = theirs.flatMap((x) => {
+    const b = was.get(x.id);
+    const m = own.get(x.id);
+    // Я удалил то, что другой тем временем изменил
+    if (b && !m && !equal(b, x)) onClash();
+    if (!m) return b ? [] : [x];
+    return [merged(b, m, x, onClash) as T];
+  });
+  const fresh = new Set(theirs.map((x) => x.id));
+  if (mine.some((x) => was.has(x.id) && !fresh.has(x.id) && !equal(was.get(x.id), x))) onClash();
+  // Новые — мои; чего больше нет на сервере, того нет и в черновике
+  return [...kept, ...mine.filter((x) => !was.has(x.id) && !fresh.has(x.id))];
+}
+
+/** Черновик поверх свежих прав: правки человека остаются, чужие приходят. */
+export function rebase(base: AccessState, draft: AccessState, fresh: AccessState, onClash = quiet): AccessState {
+  if (base === fresh) return draft;
+  return withoutGone({
+    roles: mergedList(base.roles, draft.roles, fresh.roles, onClash),
+    users: mergedList(base.users, draft.users, fresh.users, onClash),
+    groups: mergedList(base.groups, draft.groups, fresh.groups, onClash),
+    catalogs: mergedList(base.catalogs, draft.catalogs, fresh.catalogs, onClash),
+  });
+}
+
+/** Ссылки на роли и людей, которых больше нет. Не изменилось — та же запись. */
+export function withoutGone(state: AccessState): AccessState {
+  const roles = new Set(state.roles.map((r) => r.id));
+  const users = new Set(state.users.map((u) => u.id));
+  const known = (ids: string[], all: ReadonlySet<string>) => ids.every((id) => all.has(id));
+  return {
+    ...state,
+    roles: state.roles.map((r) =>
+      !r.supervision.roleId || roles.has(r.supervision.roleId)
+        ? r
+        : { ...r, supervision: { roleId: null, login: false, export: false } },
+    ),
+    users: state.users.map((u) =>
+      known(u.roleIds, roles) && known(Object.keys(u.roleUntil), roles)
+        ? u
+        : {
+            ...u,
+            roleIds: u.roleIds.filter((id) => roles.has(id)),
+            roleUntil: Object.fromEntries(Object.entries(u.roleUntil).filter(([id]) => roles.has(id))),
+          },
+    ),
+    groups: state.groups.map((g) =>
+      known(g.roleIds, roles) && known(g.memberIds, users)
+        ? g
+        : {
+            ...g,
+            roleIds: g.roleIds.filter((id) => roles.has(id)),
+            memberIds: g.memberIds.filter((id) => users.has(id)),
+          },
+    ),
+  };
+}
