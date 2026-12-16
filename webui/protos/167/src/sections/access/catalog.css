@@ -38,3 +38,8 @@
 .ldap-del label.acc-chk input {
   margin-top: 2px;
 }
+.ldap-turn .btn {
+  flex: none;
+  width: auto;
+  white-space: nowrap;
+}

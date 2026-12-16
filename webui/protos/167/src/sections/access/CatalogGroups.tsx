@@ -240,9 +240,9 @@ function Status({ catalog }: { catalog: Catalog }) {
   const ago = useSyncAgo();
   const { server } = useAccess();
   const { lastSyncAt } = catalog;
-  // Расписание ещё в черновике — следующий запуск по часам, как на вкладке «Расписание»
+  // Расписание в черновике или сервер не назвал запуск — по часам, как на вкладке «Расписание»
   const saved = equal(catalogOf(server, catalog.id)?.schedule, catalog.schedule);
-  const nextSyncAt = saved ? catalog.nextSyncAt : nextRun(catalog.schedule, new Date());
+  const nextSyncAt = (saved && catalog.nextSyncAt) || nextRun(catalog.schedule, new Date());
   return (
     <Card title={t("access.syncState")} head={<SyncButton catalogId={catalog.id} status={catalog.status} />}>
       <div className="g acc-g3">
