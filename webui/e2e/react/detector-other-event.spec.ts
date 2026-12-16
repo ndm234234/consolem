@@ -41,6 +41,12 @@ for (const analyticsKind of ["wrongDirection", "stoppedObject"])
       .click();
     await expect(page.getByRole("button", { name: "Записывать видео при срабатывании", exact: true })).toBeEnabled();
     await expect(page.getByText("не поднимает событий")).toHaveCount(0);
+    // Правило выключает камеру: оно среди правил камеры, а не с меткой «этот детектор»
+    await expect(page.getByRole("heading", { name: "Правила камеры «Запасной вход» (5)" })).toBeVisible();
+    await expect(page.locator(".drl-list li", { hasText: "Обслуживание — выключить камеры входа" })).toContainText(
+      "камера «Запасной вход»",
+    );
+    await expect(page.getByText("этот детектор", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Записывать видео при срабатывании", exact: true }).click();
     await page.getByRole("button", { name: /^Показать план/ }).click();
     await page.getByRole("button", { name: /^Применить \(/ }).click();

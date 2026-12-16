@@ -64,8 +64,10 @@ export function detRuleLists(
     if (d) return d === det.uid;
     return cam !== null && events.some((e) => sameKind(e, x)) && reaches(x.target, cam.uid, cam.places);
   };
+  // Шаг по камере, папке или серверу — правило камеры, хотя команда («Выключить») есть и у детектора: детектор называют сам
+  const places: Places = cam ? new Set([det.uid]) : det.places;
   const withDet = rules.filter(
-    (r) => r.triggers.some(mine) || (det.kind !== undefined && usesOf(r, det.kind, det.uid, det.places).length > 0),
+    (r) => r.triggers.some(mine) || (det.kind !== undefined && usesOf(r, det.kind, det.uid, places).length > 0),
   );
   // Правило ловит событие любого детектора этого вида: его удаление детектора не изменит
   const kindOnly = (r: Rule) =>

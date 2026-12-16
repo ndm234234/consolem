@@ -96,4 +96,20 @@ describe("правило детектора", () => {
     expect(lists.det).toEqual([{ rule: kindRule, tag: "kind" }]);
     expect(lists.cam.map((r) => r.id)).toEqual(["cam"]);
   });
+
+  it("команда камере — правило камеры, команда детектору — правило с детектором", () => {
+    const off = [{ id: "disable" }];
+    const detKind = { kind: "det", actions: off } as unknown as UnitKind;
+    const camKind = { kind: "camera", implements: ["vms.camera/1"], actions: off } as unknown as UnitKind;
+    const turnOff = (id: string, uid: string) =>
+      rule(id, { triggers: [], steps: [{ type: "unitAction", action: "disable", target: at(uid), params: {} }] });
+    const lists = detRuleLists(
+      [turnOff("toCam", CAM), turnOff("toFolder", "folder"), turnOff("toDet", DET)],
+      { uid: DET, kind: detKind, places: new Set([DET, CAM, "folder"]) },
+      { uid: CAM, kind: camKind, places: new Set([CAM, "folder"]) },
+      [{ event: "motion", match: {} }],
+    );
+    expect(lists.det.map((x) => [x.rule.id, x.tag])).toEqual([["toDet", "det"]]);
+    expect(lists.cam.map((r) => r.id)).toEqual(["toCam", "toFolder"]);
+  });
 });
