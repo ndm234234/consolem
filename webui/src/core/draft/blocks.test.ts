@@ -2,8 +2,21 @@ import { beforeEach, expect, test } from "vitest";
 import type { Unit } from "../api/gen/contract.schemas";
 import { undoBlock } from "./blocks";
 import { clearPlan } from "./clear";
-import { draftRows, type BlockRef } from "./draft";
-import { addSteps, drafts, dropApplied, editUnit, setErrors, startSending, type DraftStep } from "./drafts";
+import { draftRows, plan, type BlockRef } from "./draft";
+import {
+  acceptLater,
+  addSteps,
+  drafts,
+  dropApplied,
+  editUnit,
+  setErrors,
+  startSending,
+  type DraftStep,
+  dropPaths,
+  forgetGone,
+  openDrafts,
+  settleAccepted,
+} from "./drafts";
 import { workedIn, workIn, working } from "./working";
 
 const unit = (uid: string, parentId: string | null = null): Unit => ({
@@ -48,6 +61,76 @@ test("«Отменить» блока убирает его правки и ша
   expect(edits("cam")).toEqual([["name", "Имя"]]);
   expect(edits("stream")).toBeUndefined();
   expect(labels("cam")).toEqual(["не блока"]);
+});
+
+test("принятую сервером правку «Отменить» блока и «Сбросить» не трогают, «Вернуть» возвращает остальное", () => {
+  workIn(conn);
+  editUnit(unit("cam"), port, 81);
+  acceptLater(unit("cam"), [{ path: port, from: 80, to: 81 }]);
+  editUnit(unit("cam"), ip, "b");
+  undoBlock(conn);
+  expect(edits("cam")).toEqual([["port", 81]]);
+  editUnit(unit("cam"), ip, "b");
+  const restore = clearPlan("cam");
+  expect(edits("cam")).toEqual([["port", 81]]);
+  restore();
+  expect(edits("cam")).toHaveLength(2);
+  expect(edits("cam")).toContainEqual(["ip", "b"]);
+  clearPlan();
+  expect(edits("cam")).toEqual([["port", 81]]);
+});
+
+test("новую правку поверх принятой убрали: поле снова показывает принятое, «Вернуть» возвращает новую", () => {
+  const start = () => {
+    drafts.setState({ drafts: {}, accepted: {} });
+    workIn(conn);
+    editUnit(unit("cam"), port, 81);
+    acceptLater(unit("cam"), [{ path: port, from: 80, to: 81 }]);
+    editUnit(unit("cam"), port, 82);
+  };
+  start();
+  undoBlock(conn);
+  expect(edits("cam")).toEqual([["port", 81]]);
+  start();
+  dropPaths("cam", [port]);
+  expect(edits("cam")).toEqual([["port", 81]]);
+  start();
+  const restore = clearPlan("cam");
+  expect(edits("cam")).toEqual([["port", 81]]);
+  expect(openDrafts(drafts.getState())).toEqual({});
+  restore();
+  expect(edits("cam")).toEqual([["port", 82]]);
+});
+
+test("«Вернуть» не возвращает принятое, которое сервер за это время применил; новая правка — против него", () => {
+  const now = { ...unit("cam"), version: "2", properties: { port: 81, ip: "a" } };
+  const accept = () => {
+    editUnit(unit("cam"), port, 81);
+    acceptLater(unit("cam"), [{ path: port, from: 80, to: 81 }]);
+  };
+  accept();
+  editUnit(unit("cam"), ip, "b");
+  let restore = clearPlan("cam");
+  settleAccepted(now);
+  expect(edits("cam")).toBeUndefined();
+  restore();
+  expect(edits("cam")).toEqual([["ip", "b"]]);
+
+  drafts.setState({ drafts: {}, accepted: {} });
+  accept();
+  editUnit(unit("cam"), port, 82);
+  restore = clearPlan("cam");
+  settleAccepted(now);
+  restore();
+  const draft = drafts.getState().drafts["cam"];
+  expect(draft && plan(draft, now)).toEqual([{ path: port, from: 81, to: 82 }]);
+});
+
+test("объекта с принятой правкой больше нет: сама она новой правкой не становится", () => {
+  editUnit(unit("cam"), port, 81);
+  acceptLater(unit("cam"), [{ path: port, from: 80, to: 81 }]);
+  forgetGone("cam");
+  expect(drafts.getState()).toMatchObject({ drafts: {}, accepted: {} });
 });
 
 test("поле правили в двух блоках — правка принадлежит последнему", () => {

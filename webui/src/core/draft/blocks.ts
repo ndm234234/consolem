@@ -1,13 +1,16 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { samePath, type BlockRef } from "./draft";
-import { covers, drafts, useDrafts } from "./drafts";
+import { covers, drafts, isTaken, openDrafts, useDrafts, withoutEdits } from "./drafts";
 
 export const keyOf = ({ owner, tab, id }: BlockRef) => `${owner}|${tab}|${id}`;
 const isOf = (key: string) => (x: { block?: BlockRef }) => x.block !== undefined && keyOf(x.block) === key;
 
-type State = Pick<ReturnType<typeof drafts.getState>, "drafts" | "steps">;
-const everything = (s: State) => [...Object.values(s.drafts).flatMap((d) => d.edits), ...Object.values(s.steps).flat()];
+type State = Pick<ReturnType<typeof drafts.getState>, "drafts" | "steps" | "accepted">;
+const everything = (s: State) => [
+  ...Object.values(openDrafts(s)).flatMap((d) => d.edits),
+  ...Object.values(s.steps).flat(),
+];
 /** Есть ли в плане правки этого блока. */
 export function useBlockChanged(block: BlockRef | null): boolean {
   const key = block && keyOf(block);
@@ -71,14 +74,14 @@ export function undoBlock(block: BlockRef) {
     // Отказ сервера относился к правке, которой больше нет
     errors: Object.fromEntries(
       Object.entries(s.errors).map(([uid, errors]) => {
-        const gone = s.drafts[uid]?.edits.filter(mine) ?? [];
+        const gone = s.drafts[uid]?.edits.filter((e) => mine(e) && !isTaken(s.accepted[uid], e)) ?? [];
         return [uid, errors.filter((e) => !gone.some(({ path }) => covers(e, path)))];
       }),
     ),
     drafts: Object.fromEntries(
       Object.entries(s.drafts).flatMap(([uid, d]) => {
-        const edits = d.edits.filter((e) => !mine(e));
-        return edits.length ? [[uid, { ...d, edits }] as const] : [];
+        const left = withoutEdits(d, s.accepted[uid], mine);
+        return left ? [[uid, left] as const] : [];
       }),
     ),
     steps: Object.fromEntries(

@@ -1,13 +1,31 @@
 import { renewBlocks } from "./blocks";
-import { samePath, type Draft } from "./draft";
-import { cardUids, drafts, dropDraft, dropSteps, pageSteps, type DraftStep } from "./drafts";
+import { same, samePath, valueAt, withValue, type Accepted, type Draft, type Path } from "./draft";
+import {
+  cardUids,
+  drafts,
+  dropDraft,
+  dropSteps,
+  isTaken,
+  openDrafts,
+  pageSteps,
+  withoutEdits,
+  type DraftStep,
+} from "./drafts";
 
-/** Очистить план карточки uid, без uid — всех объектов. Ответ — как вернуть. */
+/** Очистить план карточки uid, без uid — всех объектов. Принятое сервером остаётся: сбросом его не отменить.
+ * Ответ — как вернуть. */
 export function clearPlan(uid?: string): () => void {
   const was = drafts.getState();
-  const own = uid === undefined ? Object.keys(was.drafts) : [uid, ...cardUids(was.drafts, uid)];
+  const open = openDrafts(was);
+  const own = uid === undefined ? Object.keys(open) : [uid, ...cardUids(open, uid)];
   dropSteps(uid === undefined ? Object.values(was.steps).flat() : pageSteps(was.steps, uid));
   for (const id of own) dropDraft(id);
+  const taken = own.flatMap((id) => {
+    const draft = was.drafts[id];
+    const left = draft && withoutEdits(draft, was.accepted[id], () => true);
+    return left ? [[id, left] as const] : [];
+  });
+  drafts.setState((s) => ({ drafts: { ...s.drafts, ...Object.fromEntries(taken) } }));
   const left = drafts.getState();
   // Набранное в полях верно только для этого черновика: блоки рисуются заново
   renewBlocks();
@@ -20,17 +38,39 @@ export function clearPlan(uid?: string): () => void {
         const gone = list.filter((x) => !left.steps[owner]?.includes(x) && !now.some((y) => sameStep(x, y)));
         if (gone.length) steps[owner] = [...gone, ...now];
       }
-      const back = Object.entries(was.drafts)
-        .filter(([id]) => !(id in left.drafts))
-        .map(([id, draft]) => [id, merged(draft, s.drafts[id])] as const);
+      const back = own.flatMap((id) => {
+        const draft = was.drafts[id];
+        // Принятое не убирали: его и не возвращаем, сервер мог его уже применить
+        const gone = open[id]?.edits ?? [];
+        const now = draft && merged({ ...draft, edits: gone }, s.drafts[id], was.accepted[id], s.accepted[id]);
+        return now ? [[id, now] as const] : [];
+      });
       return { steps, drafts: { ...s.drafts, ...Object.fromEntries(back) } };
     });
     renewBlocks();
   };
 }
 const sameStep = (a: DraftStep, b: DraftStep) => a.op === b.op && a.item.uid === b.item.uid && a.label === b.label;
-/** Что изменили после очистки, важнее возвращённого. */
-const merged = (was: Draft, now: Draft | undefined): Draft =>
-  now
-    ? { ...was, edits: [...was.edits.filter((e) => !now.edits.some((x) => samePath(x.path, e.path))), ...now.edits] }
-    : was;
+/** Убранные правки поверх того, что есть сейчас. Что изменили после очистки, важнее возвращённого. */
+function merged(
+  gone: Draft,
+  now: Draft | undefined,
+  before: readonly Accepted[] = [],
+  accepted: readonly Accepted[] = [],
+): Draft | null {
+  const at = (path: Path) => now?.edits.find((e) => samePath(e.path, path) && !isTaken(accepted, e));
+  const back = gone.edits.filter((e) => !at(e.path));
+  // Спор с чужой правкой виден против того, с чего правку начали
+  const started = now
+    ? back.reduce((u, { path }) => withValue(u, path, valueAt(gone.base, path)), now.base)
+    : gone.base;
+  // Пока правок не было, сервер применил принятое: теперь они против него
+  const base = before
+    .filter((a) => !accepted.some((x) => samePath(x.path, a.path)) && same(valueAt(started, a.path), a.from))
+    .reduce((u, a) => withValue(u, a.path, a.to), started);
+  const edits = [
+    ...back.filter((e) => !same(e.value, valueAt(base, e.path)) || accepted.some((a) => samePath(a.path, e.path))),
+    ...(now?.edits.filter((e) => !back.some((x) => samePath(x.path, e.path))) ?? []),
+  ];
+  return edits.length ? { ...gone, base, edits } : null;
+}

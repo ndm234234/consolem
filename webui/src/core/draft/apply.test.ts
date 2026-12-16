@@ -9,6 +9,7 @@ import {
   dropEdits,
   editUnit,
   markOf,
+  openDrafts,
   replaceProperties,
   settleAccepted,
   type DraftStep,
@@ -117,7 +118,7 @@ test("обычный отказ, а поле вернули: пустой пра
   expect(await applyWhile(80, () => Promise.resolve(done({ code: "SERVER_OFFLINE" })))).toBeUndefined();
 });
 
-test("принятую правку не трогали: ждёт в плане и уходит сама, когда сервер её применил", async () => {
+test("принятую правку не трогали: ждёт в черновике и уходит сама, когда сервер её применил", async () => {
   const draft = await applyWhile(81, () => Promise.resolve(done(KEPT)));
   expect(draft && draftRows(draft, waits())).toEqual([{ path: PORT, from: 80, to: 81 }]);
   expect(settleAccepted(cam(80))).toBe(false);
@@ -155,6 +156,25 @@ test("пометка объекта: «принято», пока ждать —
   drafts.setState({ drafts: {}, accepted: {} });
   await applyWhile(81, () => Promise.resolve(done({ code: "LICENSE_EXCEEDED" })));
   expect(mark()).toBe("draft");
+});
+
+test("что ещё применять: принятой правки там нет, значение на экране остаётся", async () => {
+  await applyWhile(81, () => Promise.resolve(done(KEPT)));
+  expect(openDrafts(drafts.getState())).toEqual({});
+  editUnit(cam(), ["name"], "Другая");
+  expect(openDrafts(drafts.getState())["cam"]?.edits.map((e) => e.path)).toEqual([["name"]]);
+  // Принятое — в base: шаги плана и проверки видят его
+  expect(openDrafts(drafts.getState())["cam"]?.base.properties["port"]).toBe(81);
+  expect(drafts.getState().drafts["cam"]?.edits).toHaveLength(2);
+  editUnit(cam(), PORT, 80);
+  expect(openDrafts(drafts.getState())["cam"]?.edits).toHaveLength(2);
+});
+
+test("после принятой правки ушла вторая, итог не прочитался: первая больше не считается последней", () => {
+  acceptLater(cam(), [{ path: PORT, from: 80, to: 81 }]);
+  acceptLater(cam(), [{ path: PORT, from: 81, to: 82 }], true);
+  editUnit(cam(), PORT, 81);
+  expect(openDrafts(drafts.getState())["cam"]?.edits).toHaveLength(1);
 });
 
 test("вместо принятого на сервере третье значение: спор виден", async () => {

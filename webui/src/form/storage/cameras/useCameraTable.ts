@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
-import { editUnit, useDrafts } from "../../../core/draft/drafts";
+import { editUnit, openDrafts, useDrafts } from "../../../core/draft/drafts";
 import { isOf } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { schedulesQuery } from "../../../core/schedules";
@@ -54,7 +54,9 @@ export function useCameraTable(place: Unit, targets: readonly string[], q: strin
   const { archives } = useStorages(domainId);
   const edges = useEdgeUnits(domainId).data ?? NONE;
   const schedules = useQuery({ ...schedulesQuery, enabled: can("listSchedules"), staleTime: 60_000 });
-  const drafts = useDrafts((s) => s.drafts);
+  const state = useDrafts((s) => s);
+  const { drafts } = state;
+  const open = openDrafts(state);
   const servers =
     useQuery({
       ...unitsQuery({ implements: "vms.server/1", ...(domainId !== null && { domainId }) }),
@@ -104,7 +106,7 @@ export function useCameraTable(place: Unit, targets: readonly string[], q: strin
     /** Регистратор камеры; нет — камера сама по себе */
     recorder: ({ unit }: CameraLine) => (unit.parentId === null ? undefined : recorders.get(unit.parentId)),
     canNewSchedule: can("createSchedule"),
-    planned: (line: CameraLine) => drafts[line.unit.uid] !== undefined,
+    planned: (line: CameraLine) => open[line.unit.uid] !== undefined,
     /** Куда камера пишет с правками: «Не пишет сюда» — у той, что пишет в другое хранилище */
     bindingNow: ({ rows }: CameraLine) => bindingOf(rows, targets),
     /** Режимы, которые бывают у этой камеры в хранилище строки */

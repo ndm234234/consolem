@@ -2,7 +2,7 @@ import { FormattedMessage } from "react-intl";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { draftRows, isRecord, type Path } from "../../core/draft/draft";
-import { editUnit, useDrafts } from "../../core/draft/drafts";
+import { editUnit, openDrafts, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Conditions, IndoorCount } from "../../form/detectors/Conditions";
@@ -108,7 +108,8 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
   const type = useTypeText()(unit);
   const ids = [unit.uid, ...list.subs.map((s) => s.id)];
   const edits = useDrafts((s) => {
-    const own = s.drafts[unit.uid];
+    const open = openDrafts(s);
+    const own = open[unit.uid];
     // Как в старой: правки полей карточки (имя, «Включён», вид, поток, «Дополнительно») счёт окна не меняют
     const rows = own ? draftRows(own, s.accepted[unit.uid]).filter(({ path }) => !isCardField(path)) : [];
     const lines = own ? planLines(own.base, rows, t, camera ?? undefined) : null;
@@ -116,9 +117,7 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
     const extra = lines
       ? [...lines].reduce((n, [name, list]) => n + (CARD_FIELDS.has(name) ? 0 : list.length - 1), 0)
       : 0;
-    const others = ids
-      .slice(1)
-      .reduce((n, id) => n + (s.drafts[id]?.edits.length ?? 0) + (s.steps[id]?.length ?? 0), 0);
+    const others = ids.slice(1).reduce((n, id) => n + (open[id]?.edits.length ?? 0) + (s.steps[id]?.length ?? 0), 0);
     return rows.length + (s.steps[unit.uid]?.length ?? 0) + others + extra;
   });
   const on = settings.values["enabled"] !== false;

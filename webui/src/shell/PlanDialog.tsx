@@ -12,7 +12,16 @@ import {
   type UnitPlan,
 } from "../core/draft/apply";
 import { pointerPath, samePath } from "../core/draft/draft";
-import { anySending, cardUids, drafts, dropPaths, dropSteps, pageSteps, type DraftStep } from "../core/draft/drafts";
+import {
+  anySending,
+  cardUids,
+  drafts,
+  dropPaths,
+  dropSteps,
+  openDrafts,
+  pageSteps,
+  type DraftStep,
+} from "../core/draft/drafts";
 import { useProblem } from "../core/draft/problems";
 import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
@@ -211,7 +220,7 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
         error,
         again: async (named) => {
           const uids = new Set(left.units.map((u) => u.unit.uid));
-          const own = Object.values(drafts.getState().drafts).filter((d) => uids.has(d.base.uid));
+          const own = Object.values(openDrafts(drafts.getState())).filter((d) => uids.has(d.base.uid));
           const fresh = await makePlan(client, own, left.steps);
           return send({ units: ownRows(fresh.units), steps: left.steps }, named);
         },
@@ -381,7 +390,8 @@ const ownRows = (units: readonly UnitPlan[]): UnitPlan[] =>
 const NO_PLAN: Plan = { units: [], gone: [], steps: [] };
 /** Правки карточки: её объекта и того, что внутри него. */
 function draftsOf(uid: string | undefined) {
-  const all = drafts.getState();
+  const { steps } = drafts.getState();
+  const all = { drafts: openDrafts(drafts.getState()), steps };
   if (uid === undefined) return { own: Object.values(all.drafts), steps: Object.values(all.steps).flat() };
   return { own: cardUids(all.drafts, uid).flatMap((id) => all.drafts[id] ?? []), steps: pageSteps(all.steps, uid) };
 }

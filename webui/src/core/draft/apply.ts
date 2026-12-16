@@ -27,7 +27,7 @@ import {
   drafts,
   dropApplied,
   dropDraft,
-  dropEdits,
+  dropPaths,
   dropSteps,
   forgetAccepted,
   setErrors,
@@ -75,7 +75,12 @@ export async function makePlan(client: QueryClient, all: Draft[], steps: DraftSt
         client.setQueryData(unitKey(uid), unit);
         const rows = plan(draft, unit, drafts.getState().accepted[uid]);
         if (rows.length) units.push({ unit, rows });
-        else dropEdits(uid);
+        // Принятых правок в draft нет (openDrafts): они ждут дальше
+        else
+          dropPaths(
+            uid,
+            draft.edits.map((e) => e.path),
+          );
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 404)) throw e;
         dropDraft(uid);

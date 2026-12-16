@@ -7,7 +7,7 @@ import { useTreeFilter } from "../tree/filter";
 import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
 import { closePlans, current, lastRequest, type Chat, type Plan } from "./chat";
-import { useDrafted } from "./planEdits";
+import { useUnapplied } from "./planEdits";
 import { isTaken, useInSelection } from "./planSelection";
 import { editChat, keepChats } from "./store";
 import { totalOf, useArrive } from "./useArrive";
@@ -157,7 +157,7 @@ interface PlanButtonProps {
 function PlanButton({ plan, items, onPlan }: PlanButtonProps) {
   const t = useT();
   const arrive = useArrive();
-  const drafted = useDrafted(items);
+  const drafted = useUnapplied(items);
   const inSelection = useInSelection(items);
   const [asking, setAsking] = useState(false);
   const open = () => void arrive.openPlan(plan);

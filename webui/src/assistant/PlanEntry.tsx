@@ -10,7 +10,7 @@ import { asFields, type FieldSchema } from "../form/schema";
 import { useFieldText } from "../form/useFieldText";
 import { useValueText } from "../form/useValueText";
 import type { Plan } from "./chat";
-import { useDrafted } from "./planEdits";
+import { useUnapplied } from "./planEdits";
 import { useInSelection } from "./planSelection";
 
 interface Props {
@@ -21,7 +21,7 @@ interface Props {
 export function PlanEntry({ plan, items }: Props) {
   const t = useT();
   const kinds = useKinds(plan.id, items);
-  const drafted = useDrafted(items);
+  const drafted = useUnapplied(items);
   const inSelection = useInSelection(items);
   return (
     <div>

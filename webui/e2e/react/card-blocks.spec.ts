@@ -193,14 +193,19 @@ test("сервер применит правку позже, а имя верн�
   }
 });
 
-test("сервер применит правку позже: она ждёт в плане и уходит сама", async ({ page, stand }) => {
+test("сервер применит правку позже: применять её не зовут, в план идёт только новое, а она применяется сама", async ({
+  page,
+  stand,
+}) => {
   await openNat(page, stand.url);
   const name = page.getByRole("region", { name: "Идентификация объекта" }).getByRole("textbox", { name: /^Имя/ });
   await name.fill("Новое имя");
   (await applyHeld(page))();
   const show = page.getByRole("button", { name: /^Показать план/ });
   await expect(page.getByText(LATER)).toBeVisible();
-  await expect(show).toBeVisible();
+  await expect(show).toHaveCount(0);
+  await expect(page.getByText(/^Не применено/)).toHaveCount(0);
+  await expect(page.getByText("В плане", { exact: true })).toHaveCount(0);
   // Дерево говорит то же, что карточка; новая правка — снова «не применено»
   const row = page.locator("#tree").getByRole("treeitem", { selected: true });
   const ip = page.getByRole("region", { name: "Подключение" }).getByLabel(/^IP-адрес/);
@@ -211,8 +216,20 @@ test("сервер применит правку позже: она ждёт в 
   await expect(chip).toHaveAttribute("title", `${LATER}.`);
   await ip.fill("192.168.2.77");
   await expect(chip).toHaveText("не применено");
-  await ip.fill(was);
+  await expect(page.locator("#cardFoot")).toContainText("Не применено: 1 изменение — IP");
+  await show.click();
+  await expect(page.getByRole("dialog").locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByRole("dialog").locator("tbody tr")).toContainText("192.168.2.77");
+  await page.getByRole("dialog").getByRole("button", { name: "Назад" }).click();
+  await page.locator("#cardFoot").getByRole("button", { name: "Сбросить" }).click();
+  await expect(ip).toHaveValue(was);
+  await expect(name).toHaveValue("Новое имя");
+  await expect(show).toHaveCount(0);
   await expect(chip).toHaveText("принято");
+  // Новая правка того же поля поверх принятой: сбросили её — поле показывает принятое
+  await name.fill("Третье имя");
+  await page.locator("#cardFoot").getByRole("button", { name: "Сбросить" }).click();
+  await expect(name).toHaveValue("Новое имя");
   // Перезагрузка страницы ожидания не прерывает
   await expect
     .poll(() => page.evaluate(() => sessionStorage.getItem("consolem.webui.draft")))

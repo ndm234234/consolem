@@ -124,10 +124,11 @@ export function dropEdits(uid: string) {
 }
 /** Снять правки этих полей; остальные ждут дальше. */
 export function dropPaths(uid: string, paths: readonly Path[]) {
-  const was = drafts.getState().drafts[uid];
-  const edits = was?.edits.filter((e) => !paths.some((p) => samePath(p, e.path))) ?? [];
-  if (!was || !edits.length) dropEdits(uid);
-  else drafts.setState((s) => ({ drafts: { ...s.drafts, [uid]: { ...was, edits } } }));
+  const { drafts: all, accepted } = drafts.getState();
+  const was = all[uid];
+  const left = was && withoutEdits(was, accepted[uid], (e) => paths.some((p) => samePath(p, e.path)));
+  if (!left) dropEdits(uid);
+  else drafts.setState((s) => ({ drafts: { ...s.drafts, [uid]: left } }));
 }
 /** Строки применены: их правок больше нет. Поле успели изменить ещё раз — новая правка ждёт, уже против применённого. */
 export function dropApplied(uid: string, rows: readonly PlanRow[]) {
@@ -171,14 +172,38 @@ const isAccepted = (accepted: Drafts["accepted"], uid: string, path: Path) =>
   accepted[uid]?.some((a) => samePath(a.path, path)) === true;
 /** Пометка объекта: draft — есть что применить; accepted — сервер всё принял и применит позже, делать нечего. */
 export function markOf({ drafts: all, steps, accepted }: Drafts, uid: string): "draft" | "accepted" | null {
-  // Итог не прочитался — применит ли сервер, неизвестно: о таком не говорим «принято»
-  const own = accepted[uid]?.filter((a) => !a.unread) ?? [];
-  const isTaken = ({ path, value }: Edit) => {
-    const last = own.findLast((a) => samePath(a.path, path));
-    return last !== undefined && same(last.to, value);
-  };
-  if (steps[uid]?.length || !(all[uid]?.edits ?? []).every(isTaken)) return "draft";
-  return own.length ? "accepted" : null;
+  if (steps[uid]?.length || all[uid]?.edits.some((e) => !isTaken(accepted[uid], e))) return "draft";
+  return accepted[uid]?.some((a) => !a.unread) ? "accepted" : null;
+}
+/** Последняя принятая правка поля. Итог не прочитался — применит ли её сервер, неизвестно: такая не в счёт. */
+function takenAt(accepted: readonly Accepted[] = [], path: Path): Accepted | null {
+  const last = accepted.findLast((a) => samePath(a.path, path));
+  return last && !last.unread ? last : null;
+}
+/** Правку сервер уже принял и применит сам: применять её ещё раз не нужно. */
+export function isTaken(accepted: readonly Accepted[] | undefined, { path, value }: Edit): boolean {
+  const last = takenAt(accepted, path);
+  return last !== null && same(last.to, value);
+}
+/** Черновики без принятых правок: что ещё применять. Принятое — в base: новые правки идут поверх него. */
+export const openDrafts = ({ drafts: all, accepted }: Pick<Drafts, "drafts" | "accepted">): Drafts["drafts"] =>
+  Object.fromEntries(
+    Object.entries(all).flatMap(([uid, draft]) => {
+      const taken = draft.edits.filter((e) => isTaken(accepted[uid], e));
+      if (!taken.length) return [[uid, draft] as const];
+      const edits = draft.edits.filter((e) => !taken.includes(e));
+      const base = taken.reduce((u, e) => withValue(u, e.path, e.value), draft.base);
+      return edits.length ? [[uid, { ...draft, base, edits }] as const] : [];
+    }),
+  );
+/** Черновик без правок, которые убрали. Под убранной была принятая — поле снова показывает её: сервер её применит. */
+export function withoutEdits(draft: Draft, accepted: readonly Accepted[] | undefined, gone: (e: Edit) => boolean) {
+  const edits = draft.edits.flatMap((e): Edit[] => {
+    if (!gone(e) || isTaken(accepted, e)) return [e];
+    const last = takenAt(accepted, e.path);
+    return last ? [{ path: e.path, value: last.to }] : [];
+  });
+  return edits.length ? { ...draft, edits } : null;
 }
 /** Сервер принял строки и применит их позже. unit — объект до отправки; unread — итог не прочитался. */
 export function acceptLater(unit: Unit, rows: readonly PlanRow[], unread = false) {
@@ -207,6 +232,12 @@ export function forgetAccepted(uid: string, paths?: readonly Path[]) {
   if (!was) return;
   const left = paths ? was.filter((a) => !paths.some((p) => samePath(p, a.path))) : [];
   drafts.setState((s) => ({ accepted: left.length ? { ...s.accepted, [uid]: left } : without(s.accepted, uid) }));
+}
+/** Объекта больше нет: принятого ждать нечего, и само оно новой правкой не становится. */
+export function forgetGone(uid: string) {
+  const { [uid]: open } = openDrafts(drafts.getState());
+  drafts.setState((s) => ({ drafts: open ? { ...s.drafts, [uid]: open } : without(s.drafts, uid) }));
+  forgetAccepted(uid);
 }
 /** Пришёл свежий объект: принятые правки, которые сервер применил, больше не ждут. Сама правка уходит из плана, а
  * новая правка того же поля стоит против применённого. true — у объекта больше ничего не ждёт. */

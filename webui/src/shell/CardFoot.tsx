@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FormattedMessage } from "react-intl";
 import type { ReactNode } from "react";
 import { draftRows, type Draft } from "../core/draft/draft";
-import { anySending, cardUids, pageSteps, useDrafts } from "../core/draft/drafts";
+import { anySending, cardUids, openDrafts, pageSteps, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { planCardFor } from "./cardFor";
@@ -28,7 +28,10 @@ const NAMES = 3;
 export function CardFoot({ uid }: { uid: string }) {
   const t = useT();
   const system = useSystem();
-  const { drafts, steps, sending, accepted } = useDrafts((s) => s);
+  const state = useDrafts((s) => s);
+  const { steps, sending, accepted } = state;
+  // Принятое сервером применять не нужно: о нём говорит пометка над карточкой
+  const drafts = openDrafts(state);
   // Слова сброса — карточки страницы, даже если правки только у вложенных (поддетекторы у детектора)
   const page = useQuery(unitQuery(uid)).data;
   const fieldName = useFieldName();

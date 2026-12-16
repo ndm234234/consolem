@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { AssistPlanItem, Unit, UnitPatch } from "../core/api/gen/contract.schemas";
 import { editsOf, plan, same, valueAt, type Draft, type Edit, samePath } from "../core/draft/draft";
-import { drafts, editUnit, useDrafts } from "../core/draft/drafts";
+import { drafts, editUnit, isTaken, useDrafts } from "../core/draft/drafts";
 import { unitQuery } from "../core/units/queries";
 
 const holds = (draft: Draft | undefined, edit: Edit) =>
@@ -36,6 +36,12 @@ export function hasOwnEdits(items: readonly AssistPlanItem[]): boolean {
 /** План лежит в черновике. */
 export function useDrafted(items: readonly AssistPlanItem[]): boolean {
   return useDrafts((s) => items.some(({ uid, patch }) => editsOf(patch).some((e) => holds(s.drafts[uid], e))));
+}
+/** Из плана в черновике есть что применять: принятое сервером он применит сам. */
+export function useUnapplied(items: readonly AssistPlanItem[]): boolean {
+  return useDrafts((s) =>
+    items.some(({ uid, patch }) => editsOf(patch).some((e) => holds(s.drafts[uid], e) && !isTaken(s.accepted[uid], e))),
+  );
 }
 /** План записан: на сервере все его значения. Секрета сервер не показывает. */
 export async function isApplied(client: QueryClient, items: readonly AssistPlanItem[]): Promise<boolean> {

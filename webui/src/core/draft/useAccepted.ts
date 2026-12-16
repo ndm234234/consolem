@@ -4,7 +4,7 @@ import { ApiError, isKept } from "../api/problem";
 import { hush, queue } from "../ops/queue";
 import { useWatchRows } from "../units/Live";
 import { unitQuery } from "../units/queries";
-import { forgetAccepted, settleAccepted, useDrafts } from "./drafts";
+import { forgetGone, settleAccepted, useDrafts } from "./drafts";
 
 /** Объекты, чьи принятые правки сервер ещё не применил: ждём их, даже когда карточка закрыта. */
 export function useAccepted() {
@@ -20,7 +20,7 @@ export function useAccepted() {
     for (const [i, { data, error }] of reads.entries()) {
       const uid = uids[i];
       // Объекта больше нет: ждать нечего
-      if (uid !== undefined && error instanceof ApiError && error.status === 404) forgetAccepted(uid);
+      if (uid !== undefined && error instanceof ApiError && error.status === 404) forgetGone(uid);
       if (!data || !settleAccepted(data)) continue;
       // Списки и дерево — как в конце обычной операции: найденное поиском поток не обновляет
       for (const key of ["units", "tree"]) void client.invalidateQueries({ queryKey: [key] });
