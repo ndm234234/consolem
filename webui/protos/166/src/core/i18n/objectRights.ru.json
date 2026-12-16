@@ -56,5 +56,22 @@
   "access.obj.unreadable": "Не удалось прочитать объекты: {reason}",
   "access.obj.plan.all": "Показать все объекты",
   "access.obj.plan.less": "Показать первые",
-  "access.obj.impactCut": "Система большая. Последствия посчитаны по прочитанным объектам, их {n}"
+  "access.obj.impactCut": "Система большая. Последствия посчитаны по прочитанным объектам, их {n}",
+  "access.level.cam.FORBID": "Нет доступа",
+  "access.level.mic.FORBID": "Нет доступа",
+  "access.level.acfa.FORBID": "Нет доступа",
+  "access.level.plug.FORBID": "Нет доступа",
+  "access.level.arch.FORBID": "Нет доступа",
+  "access.level.pos.FORBID": "Нет доступа",
+  "access.level.sens.FORBID": "Нет доступа",
+  "access.level.relay.FORBID": "Нет доступа",
+  "access.level.tel.NO": "Нет управления",
+  "access.level.vw.FORBID": "Нет управления",
+  "access.level.spk.FORBID": "Нет воспроизведения",
+  "access.level.arch.FULL": "Полный доступ",
+  "access.level.macro.FORBID": "Запуск запрещён",
+  "access.level.macro.FULL": "Запуск разрешён",
+  "access.featureNote.DEVICES_SETUP": "Одно право разрешает и просмотр, и изменение камер. Право действует, где уровень камеры не «Нет доступа». Если право по умолчанию «Нет доступа», камеру вне папок создать нельзя",
+  "access.noCameras": "Право на камеры по умолчанию — «Нет доступа». Роль не будет видеть новые камеры. Выдать права на папку или изменить право по умолчанию",
+  "problem.PERMISSION_DENIED.macro": "Нет права запускать это правило вручную. Право даёт роль с уровнем «Запуск разрешён» на это правило"
 }

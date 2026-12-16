@@ -56,5 +56,22 @@
   "access.obj.unreadable": "Could not read the objects: {reason}",
   "access.obj.plan.all": "Show all objects",
   "access.obj.plan.less": "Show the first objects",
-  "access.obj.impactCut": "The system is large. The effects are calculated for the objects that were read: {n}"
+  "access.obj.impactCut": "The system is large. The effects are calculated for the objects that were read: {n}",
+  "access.level.cam.FORBID": "No access",
+  "access.level.mic.FORBID": "No access",
+  "access.level.acfa.FORBID": "No access",
+  "access.level.plug.FORBID": "No access",
+  "access.level.arch.FORBID": "No access",
+  "access.level.pos.FORBID": "No access",
+  "access.level.sens.FORBID": "No access",
+  "access.level.relay.FORBID": "No access",
+  "access.level.tel.NO": "No control",
+  "access.level.vw.FORBID": "No control",
+  "access.level.spk.FORBID": "No playback",
+  "access.level.arch.FULL": "Full access",
+  "access.level.macro.FORBID": "Manual start not allowed",
+  "access.level.macro.FULL": "Manual start allowed",
+  "access.featureNote.DEVICES_SETUP": "One right permits both viewing and changing cameras. The right applies where the camera level is not “No access”. If the default right is “No access”, you cannot create a camera outside folders",
+  "access.noCameras": "The default right to cameras is “No access”. The role will not see new cameras. Give rights to a folder or change the default right",
+  "problem.PERMISSION_DENIED.macro": "You have no right to run this rule manually. A role with the level “Manual start allowed” on this rule gives this right"
 }

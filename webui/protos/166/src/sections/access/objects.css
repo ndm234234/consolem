@@ -29,7 +29,7 @@
   min-width: 0;
 }
 .obj-tbl .acc-exf {
-  flex-basis: 78px;
+  flex-basis: 92px;
   overflow-wrap: anywhere;
 }
 .obj-tbl .acc-exwo {
@@ -41,7 +41,7 @@
   flex: 0 0 226px;
 }
 .obj-tbl :is(.acc-exov, .acc-excut) {
-  margin-inline-start: 86px;
+  margin-inline-start: 100px;
 }
 .obj-act {
   display: flex;

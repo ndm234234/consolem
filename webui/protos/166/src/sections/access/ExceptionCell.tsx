@@ -36,7 +36,7 @@ export function ExceptionCell({ role, target, cls, locked, onChange }: Props) {
   return (
     <>
       <div className="acc-exrow">
-        <span className="acc-exf">{target.classes.length > 1 && one(cls)}</span>
+        <span className="acc-exf">{one(cls)}</span>
         <span
           className="sub acc-exwo"
           title={t("access.withoutHint", {

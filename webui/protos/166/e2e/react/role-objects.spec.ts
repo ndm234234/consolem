@@ -59,14 +59,14 @@ test("камера: телеметрия и микрофон меняются в
   await expect(along).toContainText("Телеметрия → Обычный приоритет");
   await expect(level(page, "Главный вход", "телеметрия")).toHaveValue("NORMAL");
   // Телеметрию сменили отдельно: заметка о микрофонах остаётся
-  await level(page, "Главный вход", "телеметрия").selectOption({ label: "Нет" });
+  await level(page, "Главный вход", "телеметрия").selectOption({ label: "Нет управления" });
   await expect(along).toContainText("«Микрофон» → Прослушивание");
   await expect(along).not.toContainText("Телеметрия");
   await level(page, "Главный вход", "телеметрия").selectOption({ label: "Обычный приоритет" });
   await along.getByRole("button", { name: "Вернуть как было" }).click();
   await expect(along).toHaveCount(0);
   await expect(level(page, "Главный вход", "телеметрия")).toHaveValue("");
-  await level(page, "Главный вход", "камеры").selectOption({ label: "Нет" });
+  await level(page, "Главный вход", "камеры").selectOption({ label: "Нет доступа" });
   await apply(page);
   const cam = (await units(stand.url, "camera")).find((x) => x.name === "Главный вход");
   const mic = (await units(stand.url, "mic")).find((x) => x.parentId === cam?.uid);
@@ -105,7 +105,7 @@ test("«Применить к другим…»: тот же уровень по
     expect(after[uid], name).toEqual({ cam: "FULL", tel: "HIGHEST" });
 });
 
-test("права на макрос: правила стоят по запуску, уровень «Выполнение» уходит на сервер", async ({
+test("права на макрос: правила стоят по запуску, уровень «Запуск разрешён» уходит на сервер", async ({
   page,
   openApp,
   stand,
@@ -115,7 +115,7 @@ test("права на макрос: правила стоят по запуск�
   await find(page, "Правило автоматизации");
   await expect(page.getByRole("row").filter({ hasText: /Вручную/ })).toBeVisible();
   const rule = "Открыть шлагбаум";
-  await level(page, rule, ".+").selectOption({ label: "Выполнение" });
+  await level(page, rule, ".+").selectOption({ label: "Запуск разрешён" });
   await page.getByRole("button", { name: /^Исключения · / }).click();
   await find(page, "");
   await expect(row(page, rule)).toBeVisible();
@@ -129,15 +129,17 @@ test("права на макрос: правила стоят по запуск�
     .getByRole("button", { name: /^Задать уровень/ })
     .click();
   await page.getByRole("checkbox", { name: "Выбрать все объекты: По событию" }).check();
-  await bar(page).getByLabel("Правила автоматизации").selectOption({ label: "Выполнение" });
+  await bar(page).getByLabel("Правила автоматизации").selectOption({ label: "Запуск разрешён" });
   await bar(page)
     .getByRole("button", { name: /^Задать уровень/ })
     .click();
   await page.getByRole("button", { name: "Применить…" }).click();
   await expect(page.getByRole("dialog")).toContainText(
-    "«Открыть шлагбаум», правила автоматизации: Выполнение → без исключения",
+    "«Открыть шлагбаум», правила автоматизации: Запуск разрешён → без исключения",
   );
-  await expect(page.getByRole("dialog")).toContainText(/и ещё \d+, правила автоматизации: без исключения → Выполнение/);
+  await expect(page.getByRole("dialog")).toContainText(
+    /и ещё \d+, правила автоматизации: без исключения → Запуск разрешён/,
+  );
   await page.getByRole("dialog").getByRole("button", { name: "Закрыть" }).last().click();
   expect((await rights(stand.url))["macro:70000005-0000-4000-8000-000000000000"]).toEqual({ macro: "FULL" });
 });
@@ -282,4 +284,18 @@ test("сервер отказал: консоль не обещает, что п
   const note = page.getByRole("status").filter({ hasText: "Права не дошли до 1 объекта" });
   await expect(note).toContainText("сервер их не принял");
   await expect(note).not.toContainText("когда связь появится");
+});
+
+test("уровень понятен без списка: у архива, плагина и макроса назван тип доступа", async ({ page, openApp }) => {
+  await openApp();
+  await openRole(page);
+  for (const [name, text] of [
+    ["NAS", /Архив\s*Полный доступ/],
+    ["Дашборды", /Плагин\s*Нет доступа/],
+    ["Тревога на периметре", /Правило автоматизации\s*Запуск запрещён/],
+  ] as const) {
+    await find(page, name);
+    await expect(page.locator(".obj-tbl .acc-exrow").first()).toContainText(text);
+  }
+  await expect(page.locator(".obj-tbl")).not.toContainText(/Нет ·/);
 });

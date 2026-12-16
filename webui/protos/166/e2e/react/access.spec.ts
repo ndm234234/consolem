@@ -346,8 +346,8 @@ test("исключения роли: кого и чего лишает пони�
   await tab(page, "Исключения");
   await page.getByRole("button", { name: /^Все объекты/ }).click();
   await page.getByPlaceholder("Поиск: объект, тип или сервер").fill("Главный вход");
-  await page.getByLabel(/^Исключение для «Главный вход»: камеры$/i).selectOption({ label: "Нет" });
-  await expect(page.getByText(/^Снимает права у/)).toHaveAttribute("title", /guard1: .+ → Нет/);
+  await page.getByLabel(/^Исключение для «Главный вход»: камеры$/i).selectOption({ label: "Нет доступа" });
+  await expect(page.getByText(/^Снимает права у/)).toHaveAttribute("title", /guard1: .+ → Нет доступа/);
   await page
     .getByRole("row")
     .filter({ has: page.getByRole("checkbox", { name: "Выбрать объект «Главный вход»", exact: true }) })
