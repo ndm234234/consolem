@@ -10,9 +10,13 @@ import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { ACCESS } from "./data";
 import { isForever, isLocked } from "./lock";
-import { userOf, type User } from "./model";
-import { isAdmin } from "./people";
+import { roleOf, type AccessState, type User } from "./model";
+import { allRoleIds, isPast, roleEnd } from "./people";
 import { useMoment } from "./useWords";
+
+/** Роль «Администратор» действует. Сервер судит так и о выключенном пользователе. */
+const holdsAdmin = (state: AccessState, user: User, today: string) =>
+  allRoleIds(state, user).some((id) => !!roleOf(state, id)?.global.unr && !isPast(roleEnd(state, user, id), today));
 
 /** Блокировка после неверных паролей. «Разблокировать» — команда серверу, а не изменение черновика. */
 export function LockNote({ user }: { user: User }) {
@@ -35,7 +39,7 @@ export function LockNote({ user }: { user: User }) {
   const forever = isForever(user);
   const why = admin
     ? undefined
-    : forever || isAdmin(server, userOf(server, user.id), today)
+    : forever || holdsAdmin(server, user, today)
       ? t("access.lock.adminOnly")
       : manager
         ? undefined

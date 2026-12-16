@@ -40,7 +40,8 @@ export function bareAfter(state: AccessState, ids: readonly string[], roleIds: r
 
 /**
  * Снять роли и удалить тех, кто остался без ролей. Судит по тому, что есть сейчас, а не когда спрашивали: у кого тем
- * временем появилась другая роль, остаётся; кого в вопросе не назвали — тоже.
+ * временем появилась другая роль, остаётся; кого в вопросе не назвали — тоже. Роль может появиться и позже, до
+ * «Применить»: для этого черновик помнит, из-за каких ролей удаляют (rebase).
  */
 export const takeAndDelete =
   (ids: readonly string[], roleIds: readonly string[], named: readonly string[]): Change =>
@@ -51,7 +52,8 @@ export const takeAndDelete =
         .map((u) => u.id),
     );
     const after = takeRoles(ids, roleIds)(s);
-    return withoutGone({ ...after, users: after.users.filter((u) => !dead.has(u.id)) });
+    const bare = { ...s.bare, ...Object.fromEntries([...dead].map((id) => [id, roleIds])) };
+    return withoutGone({ ...after, users: after.users.filter((u) => !dead.has(u.id)), bare });
   };
 
 /** Сменить роль тем, у кого она назначена лично. Срок прежней роли на новую не переходит. */

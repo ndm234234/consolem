@@ -49,20 +49,23 @@ function mergedList<T extends { id: string }>(
 }
 
 /**
- * Пользователя удаляли вместе со всеми его ролями, а на сервере у него появилась другая: он остаётся, и в своих
- * группах тоже. Не изменилось — та же запись.
+ * Пользователя удаляли вместе с его ролями или потому, что сняли последние, а на сервере у него появилась другая: он
+ * остаётся, и в своих группах тоже. Снятые роли к нему не возвращаются. Не изменилось — та же запись.
  */
 function withRehired(base: AccessState, draft: AccessState, fresh: AccessState, onKept: (n: number) => void) {
   const roles = new Set(draft.roles.map((r) => r.id));
   const gone = new Set(base.roles.filter((r) => !roles.has(r.id)).map((r) => r.id));
-  if (!gone.size) return draft;
+  const bare = draft.bare ?? {};
+  if (!gone.size && !Object.keys(bare).length) return draft;
   const left = new Set(draft.users.map((u) => u.id));
   const now = new Map(fresh.users.map((u) => [u.id, u]));
   const back = base.users.filter((u) => {
     const next = !left.has(u.id) && now.get(u.id);
     if (!next) return false;
+    const lost = (id: string) => gone.has(id) || !!bare[u.id]?.includes(id);
     const had = allRoleIds(base, u);
-    return had.length > 0 && had.every((id) => gone.has(id)) && allRoleIds(fresh, next).some((id) => !gone.has(id));
+    const asked = !!bare[u.id] || (had.length > 0 && had.every(lost));
+    return asked && allRoleIds(fresh, next).some((id) => !lost(id));
   });
   if (!back.length) return draft;
   onKept(back.length);
@@ -70,7 +73,15 @@ function withRehired(base: AccessState, draft: AccessState, fresh: AccessState, 
   const was = new Map(base.groups.map((g) => [g.id, g.memberIds.filter((id) => ids.has(id))]));
   return {
     ...draft,
-    users: [...draft.users, ...back],
+    users: [
+      ...draft.users,
+      ...back.map((u) => {
+        const taken = bare[u.id];
+        if (!taken) return u;
+        const roleUntil = Object.fromEntries(Object.entries(u.roleUntil).filter(([id]) => !taken.includes(id)));
+        return { ...u, roleIds: u.roleIds.filter((id) => !taken.includes(id)), roleUntil };
+      }),
+    ],
     groups: draft.groups.map((g) => {
       const members = was.get(g.id) ?? [];
       return members.length ? { ...g, memberIds: [...g.memberIds, ...members] } : g;
@@ -88,9 +99,14 @@ export function rebase(
 ): AccessState {
   if (base === fresh) return edited;
   const draft = withRehired(base, edited, fresh, onKept);
+  const users = mergedList(base.users, draft.users, fresh.users, onClash);
+  const left = new Set(users.map((u) => u.id));
+  const there = new Set(fresh.users.map((u) => u.id));
+  const bare = Object.entries(draft.bare ?? {}).filter(([id]) => there.has(id) && !left.has(id));
   return withoutGone({
+    ...(bare.length > 0 && { bare: Object.fromEntries(bare) }),
     roles: mergedList(base.roles, draft.roles, fresh.roles, onClash),
-    users: mergedList(base.users, draft.users, fresh.users, onClash),
+    users,
     groups: mergedList(base.groups, draft.groups, fresh.groups, onClash),
     catalogs: mergedList(base.catalogs, draft.catalogs, fresh.catalogs, onClash),
   });

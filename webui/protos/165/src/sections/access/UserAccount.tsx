@@ -154,7 +154,6 @@ function Account({ user }: { user: User }) {
       {user.password ? (
         <div className="nt" style={{ margin: "10px 0 0" }}>
           {t("access.password.pending")}
-          {user.mustChangePassword && `. ${t("access.password.mustChangeOn")}`}
         </div>
       ) : (
         !catalog &&
@@ -164,7 +163,7 @@ function Account({ user }: { user: User }) {
           </div>
         )
       )}
-      {!user.password && user.mustChangePassword && (
+      {user.mustChangePassword && (
         <div className="nt" style={{ margin: "10px 0 0" }}>
           {t("access.password.mustChangeOn")}
         </div>
@@ -190,7 +189,11 @@ function Sessions({ user }: { user: User }) {
   );
   return (
     <Card title={t("access.sessions")}>
-      <p className="acc-hint">{`${t("access.sessionsHint")}. ${t("access.sessionsNote")}`}</p>
+      <p className="acc-hint">
+        {t("access.sessionsHint")}
+        <br />
+        {t("access.sessionsNote")}
+      </p>
       <div className="g">
         {field("webSessions", t("access.sessionsWeb"))}
         {field("mobileSessions", t("access.sessionsMobile"))}

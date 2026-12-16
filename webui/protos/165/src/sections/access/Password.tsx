@@ -128,7 +128,7 @@ export function PasswordDialog({ user, onClose }: { user: User; onClose: () => v
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [old, setOld] = useState("");
-  const [must, setMust] = useState(false);
+  const [must, setMust] = useState(!!user.mustChangePassword);
   const [tried, setTried] = useState(false);
   const me = user.id === myId;
   const checked = feature("accessPasswordChange");

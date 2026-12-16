@@ -263,7 +263,8 @@ export const SETTINGS: readonly Setting[] = [
       policy: "loginMinLength",
       feature: "accessLoginRules",
       min: 1,
-      max: 100,
+      // Длиннее 64 знаков логин не бывает (checks.ts)
+      max: 64,
       initial: 0,
     },
     {

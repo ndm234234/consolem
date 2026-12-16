@@ -3,8 +3,8 @@ import { Fragment, useMemo } from "react";
 import { applyAccess } from "../../core/api/gen/contract";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
-import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { meQuery } from "../../core/kinds/queries";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { toast } from "../../ui/toasts";
@@ -16,6 +16,7 @@ import { impactOf, type Impact } from "./impact";
 import { userOf, type AccessState } from "./model";
 import { emailProblem } from "./checks";
 import { historyOf } from "./plan";
+import { useRefusal } from "./refusal";
 import { signInChanged } from "./signIn";
 import { useTargets } from "./targets";
 import { usePlan } from "./usePlan";
@@ -27,7 +28,7 @@ const SHOWN = 8;
 /** План изменений: что запишется и что станет с людьми. Черновик уходит одним запросом. */
 export function PlanDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
-  const problemText = useProblemText();
+  const refusal = useRefusal();
   const client = useQueryClient();
   const { feature, can } = useSystem();
   const { server, state, version, world } = useAccess();
@@ -45,7 +46,12 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
         cellHistory: cellHistoryOf(server, sent),
       }),
     onSuccess: async ({ notApplied = [], clusters = 0 }, sent) => {
-      await Promise.all([refresh(), client.invalidateQueries({ queryKey: ["accessKeys"] })]);
+      await Promise.all([
+        refresh(),
+        client.invalidateQueries({ queryKey: ["accessKeys"] }),
+        // Свой логин мог смениться: его показывают шапка, правила и мастера
+        client.invalidateQueries({ queryKey: meQuery.queryKey }),
+      ]);
       settleSent(sent, client.getQueryData<Snapshot>(ACCESS)?.state ?? sent);
       const failed = new Set(notApplied.map((x) => x.cluster)).size;
       toast(failed ? t("access.appliedPartly", { failed, n: clusters }) : t("access.applied"));
@@ -55,19 +61,11 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
       // Права сменил другой: черновик ляжет на свежие, план покажет, что осталось
       const stale = e instanceof ApiError && e.status === 412;
       if (stale) void refresh();
-      const { field, params } = (e instanceof ApiError && e.problem) || {};
-      const login = userOf(state, String(params?.["id"]))?.login ?? "";
-      toast(
-        stale
-          ? t("access.stale")
-          : field === "oldPassword" && params?.["reason"] === "wrong"
-            ? t("access.password.refused.wrong")
-            : field === "password" && params?.["reason"] === "history"
-              ? t("access.password.refused.history", { login })
-              : problemText(e),
-      );
+      // Другой отказ называет сам план: он остаётся открытым
+      if (stale) toast(t("access.stale"));
     },
   });
+  const refused = apply.error instanceof ApiError && apply.error.status === 412 ? null : apply.error;
   return (
     <Dialog
       title={t("access.planTitle")}
@@ -88,6 +86,11 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
+      {refused && (
+        <div className="nt err" role="alert">
+          {refusal(refused, state)}
+        </div>
+      )}
       {badEmail && <div className="nt err">{t("access.badEmailOf", { login: badEmail.login })}</div>}
       <div id="confirmMsg">
         <div className="acc-plan-h">{t("access.willWrite")}</div>

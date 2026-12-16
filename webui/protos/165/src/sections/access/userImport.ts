@@ -3,7 +3,7 @@ import { unquoteFormula } from "../../ui/csv";
 import { COLUMNS, parseCsv, parseDate, separatorOf } from "./csv";
 import words from "./csvWords.json";
 import { addMembers, addUser, newUser, patchUsers, removeMembers, together, type Change } from "./edits";
-import { lastingAdmins } from "./guard";
+import { lockout } from "./guard";
 import { emailProblem, loginProblem } from "./checks";
 import { loginRules, NO_LOGIN_RULES, type LoginRules } from "./loginRules";
 import { MAX_SESSIONS } from "./sessions";
@@ -87,7 +87,7 @@ export function checkImport(state: AccessState, text: string, rules: ImportRules
       return { ...base, status: "err", notes: [{ text: "access.import.repeated", values: { line: first } }] };
     return { ...base, ...checkRow(state, get, rules) };
   });
-  return { rows: guarded(state, rows), columns, unknown };
+  return { rows: guarded(state, rows, rules), columns, unknown };
 }
 
 type Verdict = Pick<ImportRow, "status" | "notes" | "change">;
@@ -205,13 +205,14 @@ function checkRow(state: AccessState, get: (c: Column) => string, rules: ImportR
   return { status: "upd", notes, change: together(...changes) };
 }
 
-// Строка, после которой не осталось бы администратора, — ошибка, а остальные проходят
-function guarded(state: AccessState, rows: ImportRow[]): ImportRow[] {
+// Строка, которую не пропустит защита от блокировки (guard.ts), — ошибка, а остальные проходят
+function guarded(state: AccessState, rows: ImportRow[], { myId, today }: ImportRules): ImportRow[] {
   let trial = state;
   return rows.map((row) => {
     if (!row.change) return row;
     const next = row.change(trial);
-    if (lastingAdmins(next).length || !lastingAdmins(trial).length) {
+    const why = lockout(trial, next, myId, today);
+    if (!why) {
       trial = next;
       return row;
     }
@@ -220,7 +221,7 @@ function guarded(state: AccessState, rows: ImportRow[]): ImportRow[] {
       login: row.login,
       name: row.name,
       status: "err",
-      notes: [{ text: "access.lockout.noAdmin" }],
+      notes: [{ text: `access.lockout.${why}` }],
     };
   });
 }

@@ -24,7 +24,7 @@
   "access.lastRole.newRole": "New role",
   "access.lastRole.pickRole": "Select a role",
   "access.lastRole.ldap": "{n, plural, one {# of them is from the LDAP directory. The synchronization can create this user again} other {# of them are from the LDAP directory. The synchronization can create these users again}}",
-  "access.lastRole.kept": "{n, plural, one {The console did not delete # user because this user got a different role} other {The console did not delete # users because these users got different roles}}",
+  "access.lastRole.kept": "{n, plural, one {The console did not delete # user because their roles changed during the countdown} other {The console did not delete # users because their roles changed during the countdown}}",
   "access.lock.until": "The server locked the user after incorrect passwords until {when}",
   "access.lock.forever": "The server locked the user after incorrect passwords. The lock stays on until an administrator removes it",
   "access.lock.state": "locked until {when}",
@@ -81,5 +81,13 @@
   "opt.loginRules.help": "The server checks the logins of new local users. Existing logins do not change",
   "opt.unit.digits": "digits",
   "access.lock.now": "“Unlock” takes effect immediately. You do not need “Apply…”",
-  "access.plan.renewed": "{n, plural, one {This user can sign in only with the new data} other {These users can sign in only with the new data}}: {list}"
+  "access.plan.renewed": "{n, plural, one {This user can sign in only with the new data} other {These users can sign in only with the new data}}: {list}",
+  "access.lastRole.none": "The roles changed while this window was open. Now nobody will be left without roles",
+  "access.lastRole.ldapOne": "This user comes from the LDAP catalog. The synchronization can create the user again",
+  "access.drop.viaGroup": "{n, plural, one {# user has this role only through a group. You cannot remove it here} other {# users have this role only through a group. You cannot remove it here}}",
+  "access.refused.login.length": "The server did not accept the login {login}: it is shorter than the policy requires. See “Options” → “Security”",
+  "access.refused.login.digits": "The server did not accept the login {login}: it has fewer digits than the policy requires. See “Options” → “Security”",
+  "access.refused.login.roleName": "The server did not accept the login {login}: it is the same as a role name",
+  "access.refused.login.taken": "The login {login} is already taken. Enter another login",
+  "access.refused.password": "The password of the user {login} does not meet the password policy. Enter another password"
 }

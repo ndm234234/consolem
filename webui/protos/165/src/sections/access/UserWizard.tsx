@@ -79,7 +79,6 @@ export function UserFields({ value, limits = false, onChange }: FieldsProps) {
       type="number"
       min={0}
       max={MAX_SESSIONS}
-      title={t("access.sessionsNote")}
       aria-label={t(key === "web" ? "access.limitWeb" : "access.limitMobile")}
       value={value[key]}
       onChange={(e) => onChange({ [key]: e.target.value })}
@@ -133,6 +132,7 @@ export function UserFields({ value, limits = false, onChange }: FieldsProps) {
               {limit("web")}
               {limit("mobile")}
             </div>
+            {sessionCount(value.web) > 0 && <p className="acc-hint">{t("access.sessionsNote")}</p>}
           </div>
         )}
       </div>

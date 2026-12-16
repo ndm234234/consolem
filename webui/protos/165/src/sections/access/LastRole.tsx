@@ -37,8 +37,9 @@ export function LastRole({ what, onClose }: { what: Drop; onClose: () => void })
   const one = n === 1 ? bare[0] : undefined;
   const past = isPast(until, today);
   const counted = typed.trim() === String(n);
-  const off =
-    way === "give"
+  const off = !n
+    ? undefined
+    : way === "give"
       ? !to
         ? t("access.lastRole.pickRole")
         : past
@@ -57,8 +58,8 @@ export function LastRole({ what, onClose }: { what: Drop; onClose: () => void })
     if (done && kept) toast(t("access.lastRole.kept", { n: kept }));
   };
   const run = () => {
-    if (way === "delete") scheduleDelete(bareIds, one ? one.login : t("access.nUsers", { n }), remove);
-    else if (way === "leave") {
+    if (n && way === "delete") scheduleDelete(bareIds, one ? one.login : t("access.nUsers", { n }), remove);
+    else if (!n || way === "leave") {
       if (change(takeRoles(ids, roleIds))) what.onDone?.();
     } else if (change(together(takeRoles(ids, roleIds), assign(bareIds, to, until || null)))) {
       toast(t(needsPassword(state, bareIds, [to]) ? "access.password.notAdmin" : "access.move.done", { n }));
@@ -71,87 +72,99 @@ export function LastRole({ what, onClose }: { what: Drop; onClose: () => void })
   );
   return (
     <Confirm
-      title={one ? t("access.lastRole.titleOne", { login: one.login }) : t("access.lastRole.titleMany", { n })}
+      title={
+        !n
+          ? t("access.drop.title")
+          : one
+            ? t("access.lastRole.titleOne", { login: one.login })
+            : t("access.lastRole.titleMany", { n })
+      }
       action={t(
-        way === "give"
+        n && way === "give"
           ? "access.move.title"
-          : way === "delete"
+          : n && way === "delete"
             ? "delete.action"
             : roleIds.length > 1
               ? "access.drop.title"
               : "access.dropRole",
       )}
-      danger={way === "delete"}
+      danger={n > 0 && way === "delete"}
       off={off}
       onClose={onClose}
       onConfirm={run}
     >
-      <div className="role-del">
-        <p>{t("access.lastRole.note")}</p>
-        {!one && (
-          <p>
-            {t("access.lastRole.who", {
-              list: someOf(
-                bare.map((u) => u.login),
-                words,
-                NAMED,
-              ),
-            })}
-          </p>
-        )}
-        {others > 0 && <p className="sub">{t("access.lastRole.others", { n: others })}</p>}
-        <div className="role-del-what" role="radiogroup" aria-label={t("access.lastRole.what")}>
-          {choice("leave", t("access.lastRole.leave"))}
-          {choice("give", t("access.lastRole.give"))}
-          <div className="acc-last-f">
-            <select
-              aria-label={t("access.lastRole.newRole")}
-              value={to}
-              disabled={way !== "give"}
-              onChange={(e) => setTo(e.target.value)}
-            >
-              <option value="">{t("access.lastRole.pickRole")}</option>
-              {state.roles
-                .filter((r) => !roleIds.includes(r.id) && (admin || !r.global.unr))
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-            </select>
-            {feature("accessRoleUntil") && (
+      {n ? (
+        <div className="role-del">
+          <p>{t("access.lastRole.note")}</p>
+          {!one && (
+            <p>
+              {t("access.lastRole.who", {
+                list: someOf(
+                  bare.map((u) => u.login),
+                  words,
+                  NAMED,
+                ),
+              })}
+            </p>
+          )}
+          {others > 0 && <p className="sub">{t("access.lastRole.others", { n: others })}</p>}
+          <div className="role-del-what" role="radiogroup" aria-label={t("access.lastRole.what")}>
+            {choice("leave", t("access.lastRole.leave"))}
+            {choice("give", t("access.lastRole.give"))}
+            <div className="acc-last-f">
+              <select
+                aria-label={t("access.lastRole.newRole")}
+                value={to}
+                disabled={way !== "give"}
+                onChange={(e) => setTo(e.target.value)}
+              >
+                <option value="">{t("access.lastRole.pickRole")}</option>
+                {state.roles
+                  .filter((r) => !roleIds.includes(r.id) && (admin || !r.global.unr))
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+              </select>
+              {feature("accessRoleUntil") && (
+                <label>
+                  {t("access.roleUntil")}
+                  <input
+                    type="date"
+                    value={until}
+                    disabled={way !== "give"}
+                    title={t("access.emptyForever")}
+                    onChange={(e) => setUntil(e.target.value)}
+                  />
+                </label>
+              )}
+            </div>
+            {choice("delete", t("access.lastRole.delete", { n }))}
+            <div className="acc-last-f">
               <label>
-                {t("access.roleUntil")}
+                <span>
+                  {t("access.lastRole.count")}: <b>{n}</b>
+                </span>
                 <input
-                  type="date"
-                  value={until}
-                  disabled={way !== "give"}
-                  title={t("access.emptyForever")}
-                  onChange={(e) => setUntil(e.target.value)}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={typed}
+                  disabled={way !== "delete"}
+                  onChange={(e) => setTyped(e.target.value)}
                 />
               </label>
-            )}
+            </div>
           </div>
-          {choice("delete", t("access.lastRole.delete", { n }))}
-          <div className="acc-last-f">
-            <label>
-              <span>
-                {t("access.lastRole.count")}: <b>{n}</b>
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                value={typed}
-                disabled={way !== "delete"}
-                onChange={(e) => setTyped(e.target.value)}
-              />
-            </label>
-          </div>
+          {synced > 0 && (
+            <p className="sub">{one ? t("access.lastRole.ldapOne") : t("access.lastRole.ldap", { n: synced })}</p>
+          )}
+          <p className="sub">{t("access.role.delete.draft")}</p>
         </div>
-        {synced > 0 && <p className="sub">{t("access.lastRole.ldap", { n: synced })}</p>}
-        <p className="sub">{t("access.role.delete.draft")}</p>
-      </div>
+      ) : (
+        <p>{t("access.lastRole.none")}</p>
+      )}
     </Confirm>
   );
 }

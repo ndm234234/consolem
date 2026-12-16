@@ -381,3 +381,87 @@ test("F323: лимит подключений — больше 99", async ({ pag
   expect((await user(stand.url, "guard3"))?.webSessions).toBe(5000);
   expect((await user(stand.url, "root"))?.roleIds).toEqual([ADMIN]);
 });
+
+/** Другой администратор меняет роли пользователя мимо этой консоли. */
+const foreign = async (url: string, login: string, roleIds: string[]) => {
+  const { version } = (await (await fetch(`${url}/access`)).json()) as { version: string };
+  const was = await user(url, login);
+  const changes = [{ kind: "user", id: was?.id, op: "set", value: { ...was, roleIds, roleUntil: {} } }];
+  await send(`${url}/access/apply`, "POST", { version, changes, history: [], cellHistory: [] });
+};
+
+test("F303: чужая правка ролей при открытом окне остаётся", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openUser(page, "guard3");
+  await main(page).getByRole("button", { name: "Изменить роли…" }).click();
+  await foreign(stand.url, "guard3", [GUARD, OPERATOR]);
+  await expect(page.locator("main table").filter({ hasText: "Оператор" }).first()).toBeAttached();
+  await expect(dialog(page).getByRole("button", { name: "В черновик (0)" })).toBeVisible();
+  await dialog(page)
+    .getByRole("checkbox", { name: /^Аудитор/ })
+    .check();
+  await toDraft(page);
+  await apply(page);
+  await noDraft(page);
+  expect((await user(stand.url, "guard3"))?.roleIds.sort()).toEqual([OPERATOR, GUARD, AUDITOR].sort());
+});
+
+test("F301: роль появилась после отсчёта, до «Применить» — пользователь остаётся", async ({ page, openApp, stand }) => {
+  await page.clock.install();
+  await openApp();
+  await openUser(page, "guard3");
+  await main(page).getByRole("button", { name: "Снять", exact: true }).click();
+  await dialog(page).getByRole("radio", { name: "Удалить пользователя" }).check();
+  await dialog(page).getByLabel("Чтобы подтвердить удаление").fill("1");
+  await dialog(page).getByRole("button", { name: "Удалить", exact: true }).click();
+  await skipCountdown(page);
+  await expect(page.getByRole("button", { name: "Применить…" })).toBeVisible();
+  await foreign(stand.url, "guard3", [GUARD, OPERATOR]);
+  await expect(page.getByText("Консоль не удалила 1 пользователя")).toBeVisible();
+  await apply(page);
+  await noDraft(page);
+  expect((await user(stand.url, "guard3"))?.roleIds).toEqual([OPERATOR]);
+});
+
+test("D24: требования меняют в «Опциях»; отказ сервера называет логин и требование", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await open(page, "Пользователи");
+  await page.getByRole("button", { name: "Пользователь", exact: true }).click();
+  await dialog(page).getByRole("button", { name: "Сгенерировать" }).click();
+  await dialog(page).getByRole("button", { name: "Далее" }).click();
+  await dialog(page)
+    .getByRole("checkbox", { name: /^Охрана/ })
+    .check();
+  await dialog(page).getByRole("button", { name: "Далее" }).click();
+  await toDraft(page);
+  const policy = `${stand.url}/access/policy`;
+  const etag = (await fetch(policy)).headers.get("ETag") ?? "";
+  await send(policy, "PATCH", { loginMinLength: 8 }, { "If-Match": etag });
+  await apply(page);
+  // Политика меняет версию прав: первая отправка может застать прежнюю
+  const alert = dialog(page).getByRole("alert");
+  await expect(async () => {
+    if (!(await alert.count())) await dialog(page).getByRole("button", { name: "Применить", exact: true }).click();
+    await expect(alert).toContainText("Сервер не принял логин User1: он короче", { timeout: 1000 });
+  }).toPass();
+  await dialog(page).getByRole("button", { name: "Закрыть" }).click();
+  await page.getByRole("tab", { name: "Опции", exact: true }).click();
+  await page.getByText("Безопасность", { exact: true }).first().click();
+  await expect(main(page)).toContainText("Требования к логину");
+  await expect(main(page).getByLabel("Длина логина, не меньше").first()).toHaveValue("8");
+});
+
+test("F322: после смены своего логина шапка показывает новый", async ({ page, openApp }) => {
+  await openApp();
+  await openUser(page, "root");
+  await main(page).getByLabel("Логин").fill("boss");
+  await main(page).getByLabel("Логин").press("Enter");
+  await apply(page);
+  await noDraft(page);
+  await expect(page.getByRole("button", { name: /boss/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^root/ })).toHaveCount(0);
+});

@@ -158,7 +158,7 @@ export function BulkDrop({ ids, drop, onClose }: DropProps) {
               ? undefined
               : fixed(r.id)
                 ? t("access.builtin.keepRole")
-                : t("access.heldVia", { n: viaGroup(r.id) }).replace(/^· /, "")
+                : t("access.drop.viaGroup", { n: viaGroup(r.id) })
           }
         />
       ) : (

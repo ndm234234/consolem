@@ -25,8 +25,9 @@ export function UserRolesDialog({ user, drop, onClose }: Props) {
   // Отбор «Назначенные» — по тому, что было до окна: снятый флажок строку не прячет
   const [given] = useState(user.roleIds);
   const [picked, setPicked] = useState<readonly string[]>(user.roleIds);
-  const added = picked.filter((id) => !user.roleIds.includes(id));
-  const gone = user.roleIds.filter((id) => !picked.includes(id));
+  // Разница — с тем, что было до окна: роль, которую тем временем дал или снял другой, окно не трогает
+  const added = picked.filter((id) => !given.includes(id));
+  const gone = given.filter((id) => !picked.includes(id));
   const groups = (roleId: string) =>
     groupsOf(state, user.id)
       .filter((g) => g.roleIds.includes(roleId))
@@ -37,8 +38,8 @@ export function UserRolesDialog({ user, drop, onClose }: Props) {
     // Новые роли есть — без ролей пользователь не останется
     if (!added.length) drop({ ids: [user.id], roleIds: gone, onDone: said });
     else {
-      const given = added.map((id) => assign(user.id, id));
-      if (!change(together(takeRoles([user.id], gone), ...given))) return;
+      const give = added.map((id) => assign(user.id, id));
+      if (!change(together(takeRoles([user.id], gone), ...give))) return;
       if (needsPassword(state, [user.id], added)) toast(t("access.password.notAdmin"));
       else said();
     }
