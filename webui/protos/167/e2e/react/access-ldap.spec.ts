@@ -225,6 +225,13 @@ test("F313: группу добавляют по DN; без ролей план 
   await dialog.getByRole("button", { name: "Применить всё" }).click();
   await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
   expect((await read(stand)).groups.some((g) => g.name.includes("Night-Guards"))).toBe(true);
+
+  // Каталог такой группы не знает: после синхронизации это видно в её строке
+  await main.getByRole("tab", { name: "Группы каталога" }).click();
+  const row = main.getByRole("row").filter({ hasText: "Night-Guards" });
+  await expect(row).not.toContainText("Каталог не вернул эту группу");
+  await main.getByRole("button", { name: "Синхронизировать сейчас" }).click();
+  await expect(row).toContainText("Каталог не вернул эту группу", { timeout: 20_000 });
 });
 
 test("F313: в другом режиме подключить группу нельзя, кнопка возвращает режим «Группы»", async ({ page, openApp }) => {
@@ -234,6 +241,7 @@ test("F313: в другом режиме подключить группу не�
   await pick(main, "Режим поиска", "Пользователи в группах");
   await main.getByRole("tab", { name: "Группы каталога" }).click();
   await expect(main).toContainText("Сейчас режим — «Пользователи в группах»");
+  await expect(main).toContainText("Пользователей из каталога: 126. При первом входе система не создаёт пользователя");
   await expect(main.getByRole("button", { name: "Добавить группу по DN" })).toHaveCount(0);
   await expect(main.getByRole("checkbox", { checked: false })).toHaveCount(0);
   await main.getByRole("button", { name: "Включить режим «Группы»" }).click();
@@ -259,6 +267,8 @@ for (const keep of [false, true])
     const go = dialog.getByRole("button", { name: "Удалить", exact: true });
     await expect(go).toBeDisabled();
     if (keep) await dialog.getByRole("radio", { name: /Оставить пользователей и группы/ }).check();
+    if (!keep) await expect(dialog).toContainText(`из ${String(people.length)}`);
+    await expect(dialog).not.toContainText("не использовавш");
     await dialog.getByRole("textbox").fill(String(keep ? 1 : 1 + people.length));
     await go.click();
     await page.clock.runFor(16_000);

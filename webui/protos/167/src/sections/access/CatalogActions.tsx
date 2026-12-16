@@ -13,10 +13,11 @@ import { catalogUsers, deleteCatalog } from "./catalogDelete";
 import { makesStrong } from "./catalogModes";
 import { TestAnswer, testOf, useCatalogTest } from "./CatalogTest";
 import { startCopy } from "./CatalogWizard";
-import { Loss } from "./Delete";
 import { lockout } from "./guard";
-import { catalogOf, type Catalog } from "./model";
+import { lossOf } from "./loss";
+import { catalogOf, roleOf, type Catalog } from "./model";
 import { useSync } from "./SyncState";
+import { useRich } from "./useRich";
 import "./catalog.css";
 
 /** Каталог, который раздаёт права администратора, другой человек не меняет. */
@@ -119,6 +120,7 @@ export function CatalogActions({ catalog }: { catalog: Catalog }) {
 /** Удалить каталог: его пользователи и группы по умолчанию уходят с ним. Потом — отсчёт, после него — черновик. */
 function DeleteCatalog({ catalog, onClose }: { catalog: Catalog; onClose: () => void }) {
   const t = useT();
+  const rich = useRich();
   const { state, myId, today, change } = useAccess();
   const group = useId();
   const [withPeople, setWithPeople] = useState(true);
@@ -128,6 +130,10 @@ function DeleteCatalog({ catalog, onClose }: { catalog: Catalog; onClose: () => 
   const doomed = withPeople ? catalogUsers(state, id, myId).map((u) => u.id) : [];
   const edit = deleteCatalog(id, withPeople, myId);
   const locked = lockout(state, edit(state), myId, today);
+  const loss = lossOf(state, edit(state), today);
+  const lostRoles = loss.roles
+    .map(([r, n]) => t("access.lossRole", { name: roleOf(state, r)?.name ?? r, n }))
+    .join(", ");
   const choice = (on: boolean, text: string) => (
     <label className="acc-chk">
       <input type="radio" name={group} checked={withPeople === on} onChange={() => setWithPeople(on)} /> {text}
@@ -141,7 +147,7 @@ function DeleteCatalog({ catalog, onClose }: { catalog: Catalog; onClose: () => 
       off={locked ? t(`access.lockout.${locked}`) : undefined}
       warn={locked ? t(`access.lockout.${locked}`) : undefined}
       count={1 + doomed.length}
-      {...(doomed.length > 0 && { countText: t("ldap.delete.count") })}
+      {...(doomed.length > 0 && { countText: t("ldap.delete.count", { n: doomed.length }) })}
       onClose={onClose}
       onConfirm={() =>
         scheduleDelete([id, ...doomed], t("ldap.delete.label", { name }), () => {
@@ -158,10 +164,16 @@ function DeleteCatalog({ catalog, onClose }: { catalog: Catalog; onClose: () => 
               {choice(false, t("ldap.delete.keep"))}
             </div>
             {withPeople && users.some((u) => u.id === myId) && <p className="sub">{t("ldap.delete.me")}</p>}
-            <Loss of={edit} />
+            {loss.users > 0 && <p>{t("access.lossRoles", { n: loss.users, list: lostRoles })}</p>}
+            {loss.noSignIn > 0 && (
+              <p>
+                {rich("ldap.delete.login", { n: loss.noSignIn, all: users.length })}
+                {loss.noSignIn < users.length && <small className="acc-cmt">{t("ldap.delete.noLogin")}</small>}
+              </p>
+            )}
           </>
         )}
-        <p className="sub">{t("access.role.delete.draft")}</p>
+        <p className="sub">{t("ldap.delete.draft")}</p>
       </div>
     </Confirm>
   );

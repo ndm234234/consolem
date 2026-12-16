@@ -19,7 +19,8 @@ import { Card } from "./Page";
 import { SyncButton, SyncState, useSyncAgo } from "./SyncState";
 import { NodeLink } from "./UserParts";
 import { nextRun } from "./useSchedule";
-import { useMoment } from "./useWords";
+import { useMoment, useWords } from "./useWords";
+import { someOf } from "./words";
 
 /** Каталог, «Группы каталога»: состояние синхронизации и что подключено. */
 export function CatalogGroups({ catalog }: { catalog: Catalog }) {
@@ -27,6 +28,7 @@ export function CatalogGroups({ catalog }: { catalog: Catalog }) {
   const { can } = useSystem();
   const { state, change } = useAccess();
   const guarded = useGuarded(catalog);
+  const words = useWords();
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState<UserGroup | null>(null);
   const logins = new Set(state.users.map((u) => u.login.toLowerCase()));
@@ -36,6 +38,8 @@ export function CatalogGroups({ catalog }: { catalog: Catalog }) {
   const mode = modeOf(catalog);
   const byGroups = mode === "groups";
   const write = can("applyAccess");
+  const people = state.users.filter((u) => u.catalogId === catalog.id).length;
+  const newRoles = (catalog.rolesForNewUsers ?? []).flatMap((id) => roleOf(state, id)?.name ?? []);
   // Подключённой группы нет в списке каталога: её добавили по DN или каталог сменил режим поиска
   const listed = new Set(catalog.entries.map((e) => e.dn));
   const unlisted = state.groups.flatMap(({ source, memberIds }): CatalogEntry[] =>
@@ -61,14 +65,21 @@ export function CatalogGroups({ catalog }: { catalog: Catalog }) {
       {byGroups ? (
         <p className="acc-hint">{t("access.connectHint")}</p>
       ) : (
-        <div className="nt ldap-turn">
-          <span>{t("ldap.groupsOff", { mode: t(`ldap.mode.${mode}`) })}</span>
-          {write && !guarded && (
-            <Button small onClick={turnOn}>
-              {t("ldap.groupsOff.turn")}
-            </Button>
-          )}
-        </div>
+        <>
+          <p className="acc-hint">
+            {newRoles.length
+              ? t("ldap.entry", { n: people, roles: someOf(newRoles, words) })
+              : t("ldap.entry.none", { n: people })}
+          </p>
+          <div className="nt ldap-turn">
+            <span>{t("ldap.groupsOff", { mode: t(`ldap.mode.${mode}`) })}</span>
+            {write && !guarded && (
+              <Button small onClick={turnOn}>
+                {t("ldap.groupsOff.turn")}
+              </Button>
+            )}
+          </div>
+        </>
       )}
       <Card
         title={
@@ -128,6 +139,9 @@ export function CatalogGroups({ catalog }: { catalog: Catalog }) {
                       </>
                     )}
                   </small>
+                  {byGroups && group?.source?.at && group.source.status === "ok" && !listed.has(e.dn) && (
+                    <small className="acc-cmt acc-bad">{t("ldap.byDn.missing")}</small>
+                  )}
                 </td>
                 <td className="sub">{t(e.kind === "ou" ? "access.unitLower" : "access.groupLower")}</td>
                 <td>{e.logins.length}</td>
