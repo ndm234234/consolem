@@ -1,6 +1,6 @@
 import { memo, useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { usePending } from "../core/deletion/deletion";
-import { drafts, useDrafts } from "../core/draft/drafts";
+import { drafts, markOf, useDrafts } from "../core/draft/drafts";
 import { useFavorites } from "../core/favorites";
 import { useT } from "../core/i18n/I18n";
 import { isOf } from "../core/kinds/abilities";
@@ -119,7 +119,7 @@ function Node({
   const short = draftShort ?? shortOf(node);
   const ruleOff = isOf(system, node.kind, "vms.camera/1") && isRuleOff(full);
   // Шаги плана карточки (новый том, удаление, команда) — тоже неприменённые правки
-  const edited = useDrafts((s) => node.id in s.drafts || Boolean(s.steps[node.id]?.length));
+  const edited = useDrafts((s) => markOf(s, node.id));
   const pending = usePending(node.id);
   const busy = useQueue((s) => busyOf(s.job).has(node.id));
   const cut = useCut().includes(node.id);
@@ -204,7 +204,12 @@ function Node({
       ) : (
         <>
           {busy && <span className="busy-chip">{t("tree.busy")}</span>}
-          {edited && (
+          {edited === "accepted" && (
+            <span className="busy-chip" title={t("note.accepted")}>
+              {t("queue.result.kept")}
+            </span>
+          )}
+          {edited === "draft" && (
             <span className="draft-chip" title={t(current ? "tree.draft.here" : "tree.draft.other")}>
               {t("card.draft")}
             </span>

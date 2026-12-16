@@ -169,6 +169,17 @@ const isSending = (sending: readonly Sent[], uid: string, path: Path) =>
   sending.some((x) => x.uid === uid && x.paths.some((p) => samePath(p, path)));
 const isAccepted = (accepted: Drafts["accepted"], uid: string, path: Path) =>
   accepted[uid]?.some((a) => samePath(a.path, path)) === true;
+/** Пометка объекта: draft — есть что применить; accepted — сервер всё принял и применит позже, делать нечего. */
+export function markOf({ drafts: all, steps, accepted }: Drafts, uid: string): "draft" | "accepted" | null {
+  // Итог не прочитался — применит ли сервер, неизвестно: о таком не говорим «принято»
+  const own = accepted[uid]?.filter((a) => !a.unread) ?? [];
+  const isTaken = ({ path, value }: Edit) => {
+    const last = own.findLast((a) => samePath(a.path, path));
+    return last !== undefined && same(last.to, value);
+  };
+  if (steps[uid]?.length || !(all[uid]?.edits ?? []).every(isTaken)) return "draft";
+  return own.length ? "accepted" : null;
+}
 /** Сервер принял строки и применит их позже. unit — объект до отправки; unread — итог не прочитался. */
 export function acceptLater(unit: Unit, rows: readonly PlanRow[], unread = false) {
   const { uid, version, kind } = unit;

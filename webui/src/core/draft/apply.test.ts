@@ -3,7 +3,16 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { Operation, OperationItem, Unit } from "../api/gen/contract.schemas";
 import { createApply, editFailed, parentsFirst } from "./apply";
 import { draftRows, plan } from "./draft";
-import { acceptLater, drafts, dropEdits, editUnit, replaceProperties, settleAccepted, type DraftStep } from "./drafts";
+import {
+  acceptLater,
+  drafts,
+  dropEdits,
+  editUnit,
+  markOf,
+  replaceProperties,
+  settleAccepted,
+  type DraftStep,
+} from "./drafts";
 
 const server = vi.hoisted(() => ({ createOperation: vi.fn(), patchUnit: vi.fn(), getUnit: vi.fn() }));
 vi.mock("../api/gen/contract", async (load) => ({ ...(await load<object>()), ...server }));
@@ -126,6 +135,26 @@ test("поле вернули уже после «принято, примени
   // Дальше — как обычно: вернули применённое — правки нет
   editUnit(cam(81), PORT, 81);
   expect(drafts.getState().drafts["cam"]).toBeUndefined();
+});
+
+test("пометка объекта: «принято», пока ждать — всё, что осталось; новая правка и непрочитанный итог — «не применено»", async () => {
+  const mark = () => markOf(drafts.getState(), "cam");
+  expect(mark()).toBeNull();
+  await applyWhile(81, () => Promise.resolve(done(KEPT)));
+  expect(mark()).toBe("accepted");
+  editUnit(cam(), ["name"], "Другая");
+  expect(mark()).toBe("draft");
+  // Сбросили черновик: принятое сервер всё равно применит
+  dropEdits("cam");
+  expect(mark()).toBe("accepted");
+  editUnit(cam(), PORT, 80);
+  expect(mark()).toBe("draft");
+  drafts.setState({ drafts: {}, accepted: {} });
+  await applyWhile(81, () => Promise.reject(new Error("нет связи")));
+  expect(mark()).toBe("draft");
+  drafts.setState({ drafts: {}, accepted: {} });
+  await applyWhile(81, () => Promise.resolve(done({ code: "LICENSE_EXCEEDED" })));
+  expect(mark()).toBe("draft");
 });
 
 test("вместо принятого на сервере третье значение: спор виден", async () => {

@@ -201,6 +201,18 @@ test("сервер применит правку позже: она ждёт в 
   const show = page.getByRole("button", { name: /^Показать план/ });
   await expect(page.getByText(LATER)).toBeVisible();
   await expect(show).toBeVisible();
+  // Дерево говорит то же, что карточка; новая правка — снова «не применено»
+  const row = page.locator("#tree").getByRole("treeitem", { selected: true });
+  const ip = page.getByRole("region", { name: "Подключение" }).getByLabel(/^IP-адрес/);
+  const was = await ip.inputValue();
+  const chip = row.locator(".busy-chip, .draft-chip");
+  await expect(row.getByText("выполняется операция")).toHaveCount(0);
+  await expect(chip).toHaveText("принято");
+  await expect(chip).toHaveAttribute("title", `${LATER}.`);
+  await ip.fill("192.168.2.77");
+  await expect(chip).toHaveText("не применено");
+  await ip.fill(was);
+  await expect(chip).toHaveText("принято");
   // Перезагрузка страницы ожидания не прерывает
   await expect
     .poll(() => page.evaluate(() => sessionStorage.getItem("consolem.webui.draft")))
@@ -218,6 +230,7 @@ test("сервер применит правку позже: она ждёт в 
   await expect(page.getByText(LATER)).toHaveCount(0);
   await expect(name).toHaveValue("Новое имя");
   await expect(found).toHaveCount(0);
+  await expect(page.locator("#tree").locator(".busy-chip, .draft-chip")).toHaveCount(0);
 });
 
 // Операция прошла, а камеру консоль ещё перечитывает: план по прежней базе назвал бы своё же значение чужим,
