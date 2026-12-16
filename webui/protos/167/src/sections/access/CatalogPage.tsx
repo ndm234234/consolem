@@ -5,7 +5,7 @@ import { PasswordInput } from "../../form/PasswordInput";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { CatalogActions, useGuarded } from "./CatalogActions";
+import { CatalogActions } from "./CatalogActions";
 import { CatalogGroups } from "./CatalogGroups";
 import { portAfterSsl, portOf } from "./catalogPort";
 import { modeOf } from "./catalogModes";
@@ -25,10 +25,9 @@ const TABS = ["connection", "schedule", "groups"] as const;
 export function CatalogPage({ catalog }: { catalog: Catalog }) {
   const t = useT();
   const go = useGo();
-  const { state, server } = useAccess();
+  const { state, server, admin } = useAccess();
   const at = useNav((s) => s.place.tab);
   const tab = TABS.find((x) => x === at) ?? "groups";
-  const guarded = useGuarded(catalog);
   const count = state.groups.filter((g) => g.source?.catalogId === catalog.id).length;
   return (
     <Page
@@ -59,7 +58,7 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
         ),
       }))}
     >
-      {guarded && <div className="nt">{t("ldap.guarded")}</div>}
+      {!admin && <div className="nt">{t("ldap.guarded")}</div>}
       {tab === "connection" && <Connection catalog={catalog} />}
       {tab === "schedule" && <Schedule catalog={catalog} />}
       {tab === "groups" && <CatalogGroups catalog={catalog} />}
@@ -78,7 +77,7 @@ function Password({ catalog, locked }: { catalog: Catalog; locked: boolean }) {
   const kept = moved ? "access.catalogPassword.kept" : "access.catalogPassword.set";
   const stored = password ? "access.password.pending" : hasPassword ? kept : "access.catalogPassword.none";
   // Пакет с паролем каталога не от администратора сервер отклоняет целиком
-  const note = locked || admin ? stored : "access.catalogPassword.adminOnly";
+  const note = admin ? stored : "access.catalogPassword.adminOnly";
   return (
     <Labeled label={t("access.password.label")}>
       {(id) => (
@@ -100,8 +99,8 @@ function Password({ catalog, locked }: { catalog: Catalog; locked: boolean }) {
 function Connection({ catalog }: { catalog: Catalog }) {
   const t = useT();
   const { can, feature } = useSystem();
-  const { state, server, change } = useAccess();
-  const locked = useGuarded(catalog) || !can("applyAccess");
+  const { state, server, change, admin } = useAccess();
+  const locked = !admin || !can("applyAccess");
   const others = state.catalogs.filter((c) => c.id !== catalog.id);
   const badName = (name: string) => {
     const why = nameProblem(others, name);
@@ -190,9 +189,9 @@ function Schedule({ catalog }: { catalog: Catalog }) {
   const label = useLabel();
   const { can } = useSystem();
   const { syncTimezones } = useAccessReference();
-  const { server, change } = useAccess();
+  const { server, change, admin } = useAccess();
   const moment = useMoment();
-  const locked = useGuarded(catalog) || !can("applyAccess");
+  const locked = !admin || !can("applyAccess");
   const { schedule } = catalog;
   // Когда следующий запуск по новому расписанию, сервер скажет после «Применить»: пока — по часам
   const saved = equal(catalogOf(server, catalog.id)?.schedule, schedule);

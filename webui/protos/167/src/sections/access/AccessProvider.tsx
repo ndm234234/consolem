@@ -18,6 +18,7 @@ import { rulesOf, type World } from "./levels";
 import { rebase } from "./merge";
 import { userOf, type AccessState, type User } from "./model";
 import { allRoleIds, isAdmin, managesUsers } from "./people";
+import { useCatalogs } from "./useCatalogs";
 
 interface AccessContext extends Snapshot {
   /** Что на сервере */
@@ -58,7 +59,9 @@ export function AccessProvider({ wait, children }: { wait: ReactNode; children: 
   useEffect(() => {
     if (denied) void client.invalidateQueries({ queryKey: accessDeniedQuery.queryKey });
   }, [client, denied]);
-  if (access.data && folders)
+  // Есть ли в системе каталоги, узнаём до первого показа: иначе их строки сдвинут дерево
+  const catalogs = useCatalogs();
+  if (access.data && folders && catalogs !== null)
     return (
       <Ready snapshot={access.data} folders={folders}>
         {children}

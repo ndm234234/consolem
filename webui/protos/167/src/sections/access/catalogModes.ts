@@ -1,4 +1,4 @@
-import { catalogOf, equal, type AccessRole, type AccessState, type Catalog } from "./model";
+import { catalogOf, equal, roleOf, type AccessRole, type AccessState, type Catalog } from "./model";
 import { USERS_RIGHT } from "./people";
 
 export const MODES = ["users", "groups", "usersInGroups", "usersAndUsersInGroups"] as const;
@@ -45,9 +45,6 @@ export function fromTemplate(now: Filled, id: Template): Partial<Filled> {
 
 /** Роль, которая даёт права администратора или управление правами. */
 export const isStrong = (role: AccessRole) => role.global.unr || role.global.feat.includes(USERS_RIGHT);
-/** Каталог даёт такую роль новым пользователям: его меняет только администратор. */
-export const makesStrong = (state: AccessState, catalog: Catalog | undefined) =>
-  state.roles.some((r) => isStrong(r) && catalog?.rolesForNewUsers?.includes(r.id));
 
 const DN = /^\s*[a-z][\w.-]*\s*=\s*[^,=]+(\s*,\s*[a-z][\w.-]*\s*=\s*[^,=]+)*\s*$/i;
 export const isDn = (text: string) => DN.test(text.replace(/\\./g, "_"));
@@ -55,11 +52,13 @@ export const isDn = (text: string) => DN.test(text.replace(/\\./g, "_"));
 export const dnName = (dn: string) =>
   (/^\s*[^=]+=((?:\\.|[^,\\])*)/.exec(dn)?.[1] ?? dn).replace(/\\(.)/g, "$1").trim();
 
-/** Новые каталоги и те, у которых сменились роли новых пользователей. */
-export const worthSync = (from: AccessState, to: AccessState): string[] =>
-  to.catalogs
+/** Новые каталоги и те, у которых сменились роли новых пользователей. Роль удалили — каталог никто не менял. */
+export const worthSync = (from: AccessState, to: AccessState): string[] => {
+  const rolesOf = (c: Catalog) => c.rolesForNewUsers?.filter((id) => roleOf(to, id)) ?? [];
+  return to.catalogs
     .filter((c) => {
       const was = catalogOf(from, c.id);
-      return !was || (modeOf(c) !== "groups" && !equal(was.rolesForNewUsers, c.rolesForNewUsers));
+      return !was || (modeOf(c) !== "groups" && !equal(rolesOf(was), rolesOf(c)));
     })
     .map((c) => c.id);
+};

@@ -7,7 +7,6 @@ import { Dialog } from "../../ui/Dialog";
 import { Popover } from "../../ui/Popover";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { useGuarded } from "./CatalogActions";
 import { dnName, isDn, modeOf } from "./catalogModes";
 import { startConnect } from "./ConnectGroup";
 import { Foot, TextField } from "./Controls";
@@ -26,8 +25,7 @@ import { someOf } from "./words";
 export function CatalogGroups({ catalog }: { catalog: Catalog }) {
   const t = useT();
   const { can } = useSystem();
-  const { state, change } = useAccess();
-  const guarded = useGuarded(catalog);
+  const { state, admin, change } = useAccess();
   const words = useWords();
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState<UserGroup | null>(null);
@@ -73,7 +71,7 @@ export function CatalogGroups({ catalog }: { catalog: Catalog }) {
           </p>
           <div className="nt ldap-turn">
             <span>{t("ldap.groupsOff", { mode: t(`ldap.mode.${mode}`) })}</span>
-            {write && !guarded && (
+            {write && admin && (
               <Button small onClick={turnOn}>
                 {t("ldap.groupsOff.turn")}
               </Button>

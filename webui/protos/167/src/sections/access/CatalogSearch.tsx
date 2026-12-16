@@ -71,24 +71,26 @@ export function SearchFields({ value, disabled = false, onChange }: FieldsProps)
         </Labeled>
         <Labeled label={t("ldap.template")}>
           {(id) => (
-            <select
-              id={id}
-              value={template ?? ""}
-              disabled={disabled}
-              title={t("ldap.template.note")}
-              onChange={(e) => onChange(fromTemplate(value, e.target.value as Template))}
-            >
-              {!template && (
-                <option value="" disabled>
-                  {t("ldap.template.own")}
-                </option>
-              )}
-              {Object.entries(TEMPLATE_NAMES).map(([x, name]) => (
-                <option key={x} value={x}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                id={id}
+                value={template ?? ""}
+                disabled={disabled}
+                onChange={(e) => onChange(fromTemplate(value, e.target.value as Template))}
+              >
+                {!template && (
+                  <option value="" disabled>
+                    {t("ldap.template.own")}
+                  </option>
+                )}
+                {Object.entries(TEMPLATE_NAMES).map(([x, name]) => (
+                  <option key={x} value={x}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <small className="acc-cmt">{t("ldap.template.note")}</small>
+            </>
           )}
         </Labeled>
       </div>
@@ -118,7 +120,7 @@ interface RolesProps {
 export function NewUserRoles({ mode, value, disabled = false, onChange }: RolesProps) {
   const t = useT();
   const words = useWords();
-  const { state, admin } = useAccess();
+  const { state } = useAccess();
   if (mode === "groups") return <p className="acc-hint">{t("ldap.newUsers.inGroups")}</p>;
   const strong = state.roles.some((r) => isStrong(r) && value.includes(r.id));
   return (
@@ -127,17 +129,12 @@ export function NewUserRoles({ mode, value, disabled = false, onChange }: RolesP
       {strong && <div className="nt err">{t("ldap.newUsers.admins")}</div>}
       <div className="acc-ulist" role="group" aria-label={t("ldap.newUsers")}>
         {state.roles.map((r) => {
-          const off = !admin && isStrong(r);
           return (
-            <label
-              key={r.id}
-              className={off ? "acc-chk dim" : "acc-chk"}
-              title={off ? t("ldap.newUsers.adminOnly") : undefined}
-            >
+            <label key={r.id} className="acc-chk">
               <input
                 type="checkbox"
                 checked={value.includes(r.id)}
-                disabled={disabled || off}
+                disabled={disabled}
                 onChange={(e) => onChange(toggle(value, r.id, e.target.checked))}
               />{" "}
               <span>

@@ -210,9 +210,6 @@ test("не администратор: поле пароля закрыто, к�
   await expect(main).toContainText(note);
 
   await openCatalogs(page);
-  await page.getByRole("button", { name: "Добавить каталог" }).click();
-  const wizard = page.getByRole("dialog");
-  await wizard.getByLabel("Название").fill("lab.local");
-  await expect(wizard.getByLabel("Пароль", { exact: true })).toBeDisabled();
-  await expect(wizard).toContainText(note);
+  // Пакет, где изменились только каталоги, сервер примет лишь от администратора
+  await expect(page.getByRole("button", { name: "Добавить каталог" })).toBeDisabled();
 });

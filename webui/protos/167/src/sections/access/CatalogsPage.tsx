@@ -18,7 +18,7 @@ export function CatalogsPage() {
   const moment = useMoment();
   const schedule = useScheduleText();
   const { can } = useSystem();
-  const { state, server } = useAccess();
+  const { state, server, admin } = useAccess();
   const edited = editedIds(server.catalogs, state.catalogs);
   return (
     <Page
@@ -30,7 +30,13 @@ export function CatalogsPage() {
       sub={t("access.intro")}
       actions={
         can("applyAccess") && (
-          <Button small primary onClick={() => startCatalog(state.catalogs, t)}>
+          <Button
+            small
+            primary
+            disabled={!admin}
+            title={admin ? undefined : t("ldap.guarded")}
+            onClick={() => startCatalog(state.catalogs, t)}
+          >
             {t("access.addCatalog")}
           </Button>
         )

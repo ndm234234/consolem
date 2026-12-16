@@ -93,7 +93,7 @@ test("F309, F310: режим, шаблон и роли новых пользов
   const roles = main.getByRole("group", { name: "Роли новых пользователей" });
   await expect(main).toContainText("Роли не выбраны: при первом входе система не создаёт пользователя");
   await roles.getByRole("checkbox", { name: /^Администратор/ }).check();
-  await expect(main).toContainText("Каждый, кого найдёт каталог, станет администратором");
+  await expect(main).toContainText("Каждый, кого найдёт каталог, получит права администратора");
   await roles.getByRole("checkbox", { name: /^Администратор/ }).uncheck();
   await roles
     .getByRole("checkbox", { name: /^Оператор/ })
@@ -111,9 +111,7 @@ test("F309, F310: режим, шаблон и роли новых пользов
   expect(saved).toMatchObject({ searchMode: "users", filter: "(department=security)", dnAttr: "myDn" });
   expect(saved?.rolesForNewUsers).toHaveLength(1);
   await offer.getByRole("button", { name: "Синхронизировать" }).click();
-  await expect(page.getByText(/Каталог corp\.local синхронизирован|corp\.local.*синхрониз/i).first()).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(page.getByText("Синхронизация corp.local завершена")).toBeVisible({ timeout: 20_000 });
 });
 
 test("F307, F344: новый каталог — имя «LDAP 1», обычный поиск; синхронизацию можно отложить", async ({
@@ -267,7 +265,7 @@ for (const keep of [false, true])
     const go = dialog.getByRole("button", { name: "Удалить", exact: true });
     await expect(go).toBeDisabled();
     if (keep) await dialog.getByRole("radio", { name: /Оставить пользователей и группы/ }).check();
-    if (!keep) await expect(dialog).toContainText(`из ${String(people.length)}`);
+    await expect(dialog).toContainText(`из ${String(people.length)}`);
     await expect(dialog).not.toContainText("не использовавш");
     await dialog.getByRole("textbox").fill(String(keep ? 1 : 1 + people.length));
     await go.click();
@@ -283,7 +281,7 @@ for (const keep of [false, true])
     expect(after.groups.some((g) => g.source?.catalogId === id)).toBe(false);
   });
 
-test("F338: лицензия без LDAP — каталогов нет ни в дереве, ни по ссылке", async ({ page, openApp }) => {
+test("F338: лицензия без LDAP — каталогов нет ни в дереве, ни у групп", async ({ page, openApp }) => {
   await page.route(/\/licenses(\?|$)/, async (route) => {
     const res = await route.fetch();
     const body = (await res.json()) as { items: { kind: string; total: number | null }[] };
@@ -297,6 +295,27 @@ test("F338: лицензия без LDAP — каталогов нет ни в �
   await expect(tree.getByRole("treeitem").filter({ hasText: "Каталоги" })).toHaveCount(0);
   await tree.getByRole("treeitem").filter({ hasText: "Группы пользователей" }).first().click();
   await expect(page.locator("main").getByRole("button", { name: "Каталоги" })).toHaveCount(0);
+});
+
+test("не администратор каталог не меняет: сервер отклонил бы весь пакет", async ({ page, openApp, stand }) => {
+  await openApp();
+  const res = await fetch(`${stand.url}/test/act-as`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ login: "olga" }),
+  });
+  expect(res.ok).toBe(true);
+  await page.reload();
+  await openTab(page, "Подключение");
+  const main = page.locator("main");
+  await expect(main).toContainText("Каталог меняет только администратор");
+  await expect(main.getByLabel("Режим поиска")).toBeDisabled();
+  await main.getByRole("button", { name: "Действия" }).click();
+  for (const name of ["Копировать каталог", "Удалить каталог…"])
+    await expect(page.getByRole("menuitem", { name })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await openCatalogs(page);
+  await expect(main.getByRole("button", { name: "Добавить каталог" })).toBeDisabled();
 });
 
 test("F345: каталоги — в дереве с числом пользователей, в списке есть поиск и меню", async ({

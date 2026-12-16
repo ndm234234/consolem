@@ -9,8 +9,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { catalogUsers, deleteCatalog } from "./catalogDelete";
-import { makesStrong } from "./catalogModes";
+import { catalogUsers, deleteCatalog, entryLoss, withoutPassword } from "./catalogDelete";
 import { TestAnswer, testOf, useCatalogTest } from "./CatalogTest";
 import { startCopy } from "./CatalogWizard";
 import { lockout } from "./guard";
@@ -19,12 +18,6 @@ import { catalogOf, roleOf, type Catalog } from "./model";
 import { useSync } from "./SyncState";
 import { useRich } from "./useRich";
 import "./catalog.css";
-
-/** Каталог, который раздаёт права администратора, другой человек не меняет. */
-export function useGuarded(catalog: Catalog) {
-  const { admin, server, state } = useAccess();
-  return !admin && (makesStrong(server, catalogOf(server, catalog.id)) || makesStrong(state, catalog));
-}
 
 /** Что делают с каталогом: пункты меню и их окна. */
 export function useCatalogActions(catalog: Catalog): { items: MenuEntry[]; windows: ReactNode } {
@@ -35,7 +28,6 @@ export function useCatalogActions(catalog: Catalog): { items: MenuEntry[]; windo
   const close = () => setOpen(null);
   const test = useCatalogTest();
   const sync = useSync(catalog.id);
-  const guarded = useGuarded(catalog);
   const saved = catalogOf(server, catalog.id);
   const asked = testOf(catalog, saved);
   const off = test.off(asked, saved);
@@ -60,14 +52,20 @@ export function useCatalogActions(catalog: Catalog): { items: MenuEntry[]; windo
       : []),
     ...(write
       ? [
-          { id: "copy", label: t("ldap.copy"), onPick: () => startCopy(catalog, state, admin, t) },
+          {
+            id: "copy",
+            label: t("ldap.copy"),
+            disabled: !admin,
+            title: admin ? undefined : t("ldap.guarded"),
+            onPick: () => startCopy(catalog, state, admin, t),
+          },
           { id: "gap", gap: true as const },
           {
             id: "delete",
             label: t("ldap.delete"),
             danger: true,
-            disabled: guarded,
-            title: guarded ? t("ldap.guarded") : undefined,
+            disabled: !admin,
+            title: !admin ? t("ldap.guarded") : undefined,
             onPick: () => setOpen("delete"),
           },
         ]
@@ -128,9 +126,13 @@ function DeleteCatalog({ catalog, onClose }: { catalog: Catalog; onClose: () => 
   const users = state.users.filter((u) => u.catalogId === id);
   const groups = state.groups.filter((g) => g.source?.catalogId === id);
   const doomed = withPeople ? catalogUsers(state, id, myId).map((u) => u.id) : [];
-  const edit = deleteCatalog(id, withPeople, myId);
-  const locked = lockout(state, edit(state), myId, today);
-  const loss = lossOf(state, edit(state), today);
+  const edit = deleteCatalog(id, withPeople ? doomed : null);
+  const after = edit(state);
+  const locked = lockout(state, after, myId, today);
+  const loss = lossOf(state, after, today);
+  const entry = entryLoss(state, after, id, today);
+  const why = locked ? t(`access.lockout.${locked}`) : entry.noAdmin ? t("ldap.delete.noAdmin") : undefined;
+  const mine = users.find((u) => u.id === myId);
   const lostRoles = loss.roles
     .map(([r, n]) => t("access.lossRole", { name: roleOf(state, r)?.name ?? r, n }))
     .join(", ");
@@ -144,8 +146,8 @@ function DeleteCatalog({ catalog, onClose }: { catalog: Catalog; onClose: () => 
       title={t("ldap.delete.ask", { name })}
       action={t("delete.action")}
       danger
-      off={locked ? t(`access.lockout.${locked}`) : undefined}
-      warn={locked ? t(`access.lockout.${locked}`) : undefined}
+      off={why}
+      warn={why ?? (mine && withoutPassword(mine) ? t("ldap.delete.mePassword") : undefined)}
       count={1 + doomed.length}
       {...(doomed.length > 0 && { countText: t("ldap.delete.count", { n: doomed.length }) })}
       onClose={onClose}
@@ -163,12 +165,14 @@ function DeleteCatalog({ catalog, onClose }: { catalog: Catalog; onClose: () => 
               {choice(true, t("ldap.delete.with"))}
               {choice(false, t("ldap.delete.keep"))}
             </div>
-            {withPeople && users.some((u) => u.id === myId) && <p className="sub">{t("ldap.delete.me")}</p>}
+            {withPeople && mine && <p className="sub">{t("ldap.delete.me")}</p>}
             {loss.users > 0 && <p>{t("access.lossRoles", { n: loss.users, list: lostRoles })}</p>}
-            {loss.noSignIn > 0 && (
+            {entry.lost > 0 && (
               <p>
-                {rich("ldap.delete.login", { n: loss.noSignIn, all: users.length })}
-                {loss.noSignIn < users.length && <small className="acc-cmt">{t("ldap.delete.noLogin")}</small>}
+                {rich("ldap.delete.login", { n: entry.lost, all: users.length })}
+                {entry.already > 0 && (
+                  <small className="acc-cmt">{t("ldap.delete.noLogin", { n: entry.already })}</small>
+                )}
               </p>
             )}
           </>
