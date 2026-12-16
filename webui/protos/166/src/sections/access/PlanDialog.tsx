@@ -3,8 +3,8 @@ import { Fragment, useMemo, useState } from "react";
 import { applyAccess } from "../../core/api/gen/contract";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
-import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { meQuery } from "../../core/kinds/queries";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { toast } from "../../ui/toasts";
@@ -16,6 +16,7 @@ import { impactOf, type Impact } from "./impact";
 import { userOf, type AccessState } from "./model";
 import { emailProblem } from "./checks";
 import { historyOf } from "./plan";
+import { useRefusal } from "./refusal";
 import { signInChanged } from "./signIn";
 import { useExceptions, useTargets, useTargetsRead } from "./targets";
 import { usePlan } from "./usePlan";
@@ -27,7 +28,7 @@ const SHOWN = 8;
 /** План изменений: что запишется и что станет с людьми. Черновик уходит одним запросом. */
 export function PlanDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
-  const problemText = useProblemText();
+  const refusal = useRefusal();
   const client = useQueryClient();
   const { feature, can } = useSystem();
   const { server, state, version, world } = useAccess();
@@ -54,7 +55,12 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
         cellHistory: cellHistoryOf(server, sent),
       }),
     onSuccess: async ({ notApplied = [], clusters = 0, failedObjects = [] }, sent) => {
-      await Promise.all([refresh(), client.invalidateQueries({ queryKey: ["accessKeys"] })]);
+      await Promise.all([
+        refresh(),
+        client.invalidateQueries({ queryKey: ["accessKeys"] }),
+        // Свой логин мог смениться: его показывают шапка, правила и мастера
+        client.invalidateQueries({ queryKey: meQuery.queryKey }),
+      ]);
       settleSent(sent, client.getQueryData<Snapshot>(ACCESS)?.state ?? sent);
       const failed = new Set(notApplied.map((x) => x.cluster)).size;
       const lost = new Set(failedObjects.map((x) => x.objectId)).size;
@@ -67,9 +73,11 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
       // Права сменил другой: черновик ляжет на свежие, план покажет, что осталось
       const stale = e instanceof ApiError && e.status === 412;
       if (stale) void refresh();
-      toast(stale ? t("access.stale") : problemText(e));
+      // Другой отказ называет сам план: он остаётся открытым
+      if (stale) toast(t("access.stale"));
     },
   });
+  const refused = apply.error instanceof ApiError && apply.error.status === 412 ? null : apply.error;
   return (
     <Dialog
       title={t("access.planTitle")}
@@ -90,6 +98,11 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
+      {refused && (
+        <div className="nt err" role="alert">
+          {refusal(refused, state)}
+        </div>
+      )}
       {badEmail && <div className="nt err">{t("access.badEmailOf", { login: badEmail.login })}</div>}
       <div id="confirmMsg">
         <div className="acc-plan-h">{t("access.willWrite")}</div>
@@ -131,8 +144,28 @@ function Consequences({ list }: { list: Impact[] }) {
   const words = useWords();
   const { server, state } = useAccess();
   const roles = signInChanged(server, state).map((r) => t("access.role.schedule.named", { name: r.name }));
-  const signIn = roles.length > 0 && (
-    <p className="sub">{t("access.role.signInChanged", { n: roles.length, list: someOf(roles, words) })}</p>
+  // Новый логин или пароль: со старыми человек больше не войдёт
+  const renewed = state.users.filter((u) => {
+    const was = userOf(server, u.id);
+    return was && (was.login !== u.login || !!u.password);
+  });
+  const signIn = (roles.length > 0 || renewed.length > 0) && (
+    <>
+      {roles.length > 0 && (
+        <p className="sub">{t("access.role.signInChanged", { n: roles.length, list: someOf(roles, words) })}</p>
+      )}
+      {renewed.length > 0 && (
+        <p className="sub">
+          {t("access.plan.renewed", {
+            n: renewed.length,
+            list: someOf(
+              renewed.map((u) => u.login),
+              words,
+            ),
+          })}
+        </p>
+      )}
+    </>
   );
   if (!list.length) return signIn || <p className="sub">{t("access.obj.noImpact")}</p>;
   const sees = (x: Impact) => x.lose > 0 || x.gain > 0;
