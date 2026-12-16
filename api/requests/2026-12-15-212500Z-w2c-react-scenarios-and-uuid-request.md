@@ -4,7 +4,7 @@
 
 Кому: mockup, владелец контракта
 
-**Статус: в работе** (по итогам проверки `consolem-webui.zip` на живом стенде w2c, ответ на [202043Z](2026-12-15-202043Z-owner-react-main-address-response.md))
+**Статус: отвечен** — [ответ mockup, 2026-12-16: сценарии вернулись, UUID без `crypto.randomUUID()`](2026-12-15-212500Z-w2c-react-scenarios-and-uuid-response.md) (по итогам проверки `consolem-webui.zip` на живом стенде w2c, ответ на [202043Z](2026-12-15-202043Z-owner-react-main-address-response.md))
 
 ## Зачем
 
