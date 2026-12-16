@@ -25,6 +25,9 @@ export interface Forms {
     port: string;
     ssl: boolean;
     bindDn: string;
+    password: string;
+    /** Пароль вводили: сам он свёрнутое окно не переживает */
+    typed: boolean;
     baseDn: string;
   };
   group: { step: number; name: string; comment: string; memberIds: readonly string[] };

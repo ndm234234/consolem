@@ -22,6 +22,13 @@ export const patchGroups =
 export const patchCatalog =
   (id: string, patch: (c: Catalog) => Partial<Catalog>): Change =>
   (s) => ({ ...s, catalogs: inList(s.catalogs, asSet(id), patch) });
+/** Новый пароль каталога; пустой — прежний остаётся. */
+export const setCatalogPassword =
+  (id: string, password: string): Change =>
+  (s) => ({
+    ...s,
+    catalogs: s.catalogs.map((c) => (c.id === id ? { ...omit(c, "password"), ...(password && { password }) } : c)),
+  });
 export const together =
   (...changes: Change[]): Change =>
   (s) =>

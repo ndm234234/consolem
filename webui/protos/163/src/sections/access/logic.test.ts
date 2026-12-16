@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { ReferenceAccess } from "../../core/api/gen/contract.schemas";
 import { cellHistoryOf, changesOf, isChanged } from "./changes";
 import * as edit from "./edits";
@@ -6,7 +6,7 @@ import { lockout } from "./guard";
 import { impactOf } from "./impact";
 import { issuesOf } from "./issues";
 import { chain, effective, folderLevel, join, roleLevel, rulesOf, type Folders, type Target } from "./levels";
-import { accessDraft, settleDraft, settleSent } from "./draftStore";
+import { accessDraft, dropAccessDraft, settleDraft, settleSent } from "./draftStore";
 import { rebase } from "./merge";
 import { equal, type AccessState } from "./model";
 import { activeRoles, canSignIn, isStale, roleEnd } from "./people";
@@ -279,6 +279,80 @@ describe("группа каталога", () => {
     expect(s.users.map((u) => u.login)).toEqual(["root", "ivan"]);
     const used = edit.patchUsers(connected.users[2]?.id ?? "", () => ({ lastLoginDate: today }))(connected);
     expect(edit.deleteGroup("g", "root")(used).users[2]).not.toHaveProperty("syncedGroupId");
+  });
+});
+
+describe("каталог LDAP", () => {
+  const catalog = {
+    id: "cat",
+    name: "corp.local",
+    host: "dc1",
+    port: 636,
+    ssl: true,
+    bindDn: "svc",
+    hasPassword: true,
+    baseDn: "DC=corp",
+    filter: "",
+    loginAttr: "",
+    nameAttr: "",
+    importOthers: false,
+    schedule: { every: "day", at: "03:00", days: [1], tz: "UTC" },
+    status: "ok",
+    lastSyncAt: null,
+    nextSyncAt: null,
+    durationSec: 0,
+    message: "",
+    entries: [],
+  } as const;
+  const from: AccessState = {
+    ...state,
+    catalogs: [{ ...catalog, schedule: { ...catalog.schedule, days: [1] }, entries: [] }],
+  };
+  const words = { t: (id: string, values?: object) => `${id} ${JSON.stringify(values ?? {})}` } as unknown as Words;
+  it("пароль уходит в запросе, в плане и «Истории» — без значения", () => {
+    const to = edit.setCatalogPassword("cat", "Ldap-Secret-41")(from);
+    expect(changesOf(from, to, true)[0]?.value).toMatchObject({ password: "Ldap-Secret-41" });
+    expect(planOf(from, to, words).map((l) => l.text)).toEqual(['access.plan.catalogPassword {"name":"corp.local"}']);
+  });
+  it("пустой пароль — правки нет", () => {
+    const typed = edit.setCatalogPassword("cat", "x")(from);
+    const cleared = edit.setCatalogPassword("cat", "")(typed);
+    expect(isChanged(from, typed)).toBe(true);
+    expect(isChanged(from, cleared)).toBe(false);
+    expect(cleared.catalogs[0]).not.toHaveProperty("password");
+  });
+  describe("черновик с паролем", () => {
+    const typed = (password: string) => edit.setCatalogPassword("cat", password);
+    const start = (draft: AccessState) => accessDraft.setState({ edit: { base: from, draft } });
+    const draftPassword = () => accessDraft.getState().edit?.draft.catalogs[0]?.password;
+    afterEach(dropAccessDraft);
+    it("другой изменил каталог — пароль остаётся, его правка тоже", () => {
+      start(typed("A")(from));
+      const fresh = edit.patchCatalog("cat", () => ({ host: "dc2" }))(from);
+      expect(settleDraft(fresh)).toBe(false);
+      expect(accessDraft.getState().edit?.draft.catalogs[0]).toMatchObject({ host: "dc2", password: "A" });
+    });
+    it("применили — пароля в черновике нет; набранное после отправки остаётся", () => {
+      const sent = typed("A")(from);
+      const server: AccessState = { ...from, catalogs: [...from.catalogs] };
+      start(sent);
+      settleSent(sent, server);
+      expect(accessDraft.getState().edit).toBeNull();
+      start(typed("B")(from));
+      settleSent(sent, server);
+      expect(draftPassword()).toBe("B");
+    });
+  });
+  it("имя, подключение и пароль — разные строки плана", () => {
+    const to = edit.together(
+      edit.patchCatalog("cat", () => ({ name: "new.local", port: 389, ssl: false })),
+      edit.setCatalogPassword("cat", "x"),
+    )(from);
+    expect(planOf(from, to, words).map((l) => l.text.split(" ")[0])).toEqual([
+      "access.plan.catalogRenamed",
+      "access.plan.catalogConnection",
+      "access.plan.catalogPassword",
+    ]);
   });
 });
 
