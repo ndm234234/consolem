@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.91.0",
+    "version": "0.92.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -4043,6 +4043,53 @@
             "$ref": "#/components/responses/Problem"
           },
           "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/access/catalogs/test": {
+      "post": {
+        "operationId": "testCatalog",
+        "tags": [
+          "access"
+        ],
+        "summary": "Проверить подключение к каталогу",
+        "description": "С 0.92.0, необязательная операция: без неё консоль кнопки не показывает. Сервер подключается к каталогу, входит под bindDn и читает запись baseDn. Ничего не сохраняет и состояние каталога не меняет. Предел ожидания — не больше 10 с. Только администратор, иначе — 403 PERMISSION_DENIED. В ответе только код причины: текст чужого сервера не передаётся",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Проверка закончена: ok или причина",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogTestResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
             "$ref": "#/components/responses/Problem"
           },
           "default": {
@@ -11499,6 +11546,32 @@
           "importOthers": {
             "type": "boolean"
           },
+          "searchMode": {
+            "type": "string",
+            "enum": [
+              "users",
+              "groups",
+              "usersInGroups",
+              "usersAndUsersInGroups"
+            ],
+            "description": "Что система ищет в каталоге (с 0.92.0): users — пользователей по filter; groups — группы по groupFilter; usersInGroups — только пользователей, которые состоят в найденных группах; usersAndUsersInGroups — всех найденных пользователей и участников найденных групп. Нет поля в ответе — groups: так система работала до 0.92.0"
+          },
+          "groupFilter": {
+            "type": "string",
+            "description": "Фильтр групп (с 0.92.0), например (objectClass=group). Не действует в режиме users. Нет поля или пустая строка — система берёт свой фильтр"
+          },
+          "dnAttr": {
+            "type": "string",
+            "description": "Атрибут, в котором каталог хранит полное имя записи, DN (с 0.92.0): distinguishedName у Active Directory, entryDN у OpenLDAP. Нет поля или пустая строка — система определяет его сама"
+          },
+          "rolesForNewUsers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Роли новых пользователей (с 0.92.0). Список не пуст: пользователь каталога, которого нет в системе, входит со своим паролем каталога, система создаёт его и даёт ему эти роли; такие же роли получают пользователи, которых создала синхронизация. Нет поля или пустой список — при первом входе система пользователя не создаёт. Не действует в режиме groups. Удалённую роль сервер убирает из списка сам"
+          },
           "schedule": {
             "type": "object",
             "properties": {
@@ -11640,6 +11713,32 @@
           },
           "importOthers": {
             "type": "boolean"
+          },
+          "searchMode": {
+            "type": "string",
+            "enum": [
+              "users",
+              "groups",
+              "usersInGroups",
+              "usersAndUsersInGroups"
+            ],
+            "description": "Что система ищет в каталоге (с 0.92.0): users — пользователей по filter; groups — группы по groupFilter; usersInGroups — только пользователей, которые состоят в найденных группах; usersAndUsersInGroups — всех найденных пользователей и участников найденных групп. Нет поля в ответе — groups: так система работала до 0.92.0. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogSearch; без неё новое значение — 422 NOT_SUPPORTED"
+          },
+          "groupFilter": {
+            "type": "string",
+            "description": "Фильтр групп (с 0.92.0), например (objectClass=group). Не действует в режиме users. Нет поля или пустая строка — система берёт свой фильтр. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogSearch; без неё новое значение — 422 NOT_SUPPORTED"
+          },
+          "dnAttr": {
+            "type": "string",
+            "description": "Атрибут, в котором каталог хранит полное имя записи, DN (с 0.92.0): distinguishedName у Active Directory, entryDN у OpenLDAP. Нет поля или пустая строка — система определяет его сама. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogSearch; без неё новое значение — 422 NOT_SUPPORTED"
+          },
+          "rolesForNewUsers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Роли новых пользователей (с 0.92.0). Список не пуст: пользователь каталога, которого нет в системе, входит со своим паролем каталога, система создаёт его и даёт ему эти роли; такие же роли получают пользователи, которых создала синхронизация. Нет поля или пустой список — при первом входе система пользователя не создаёт. Не действует в режиме groups. Удалённую роль сервер убирает из списка сам. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogSearch; без неё новое значение — 422 NOT_SUPPORTED. Роли нет — 422 VALIDATION_FAILED, field: rolesForNewUsers. Встроенную роль «Администратор» и роль с функцией USERS_RIGHTS_SETUP назначает здесь только администратор; каталог с такой ролью меняет и удаляет тоже только он, иначе — 403 PERMISSION_DENIED всему пакету"
           },
           "schedule": {
             "type": "object",
@@ -11886,7 +11985,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "Код функции лицензии: cameras, acfa, faceSearch, lpr, tagTrackPro, servers (с 0.62.0: серверы, принятые в домен)… Список открыт: незнакомый код клиент показывает подписью label или как есть"
+            "description": "Код функции лицензии: cameras, acfa, faceSearch, lpr, tagTrackPro, servers (с 0.62.0: серверы, принятые в домен), ldap (с 0.92.0: каталоги LDAP; total: 0 — лицензия их не даёт, и консоль раздела каталогов не показывает; строки нет — ограничения нет)… Список открыт: незнакомый код клиент показывает подписью label или как есть"
           },
           "used": {
             "type": "integer",
@@ -12613,6 +12712,7 @@
           "assist",
           "accessCatalogs",
           "accessCatalogPassword",
+          "accessCatalogSearch",
           "accessSupervision",
           "accessLoginSchedule",
           "accessRoleSchedule",
@@ -12653,6 +12753,7 @@
           "assist": "Ассистент конфигурирования (POST /assist/turns). Объявляют только вместе с операцией assistTurn; одно без другого клиент считает необъявленным, и ассистента в интерфейсе нет",
           "accessCatalogs": "Каталоги LDAP: Access.catalogs, UserGroup.source, AccessUser.catalogId, POST /access/catalogs/{id}/sync. Без неё каталогов в интерфейсе нет, непустое значение — 422 NOT_SUPPORTED, field — путь поля",
           "accessCatalogPassword": "Пароль учётной записи каталога (с 0.91.0): CatalogWrite.password в POST /access/apply. Объявляют вместе с accessCatalogs. Без неё консоль поля не показывает, пароль в запросе — 422 NOT_SUPPORTED, field: password",
+          "accessCatalogSearch": "Поиск в каталоге и роли новых пользователей (с 0.92.0): CatalogWrite.searchMode, groupFilter, dnAttr, rolesForNewUsers в POST /access/apply. Объявляют вместе с accessCatalogs. Без неё консоль полей не показывает, новое значение — 422 NOT_SUPPORTED, field — имя поля",
           "accessSupervision": "Правка Role.supervision в разделе прав: кто подтверждает вход и экспорт. Без неё значение не по умолчанию — 422 NOT_SUPPORTED. Надзор над выгрузкой от неё не зависит: его признак — ExportGrant.supervisorRequired",
           "accessLoginSchedule": "Расписание входа: Role.loginSchedule. Без неё значение не 0 — 422 NOT_SUPPORTED",
           "accessRoleSchedule": "Расписание входа из расписаний системы: Role.scheduleId. Объявляют вместе с listSchedules. Без неё непустое значение — 422 NOT_SUPPORTED",
@@ -14184,6 +14285,66 @@
             ],
             "format": "uuid",
             "description": "Одна группа каталога; null — каталог целиком"
+          }
+        }
+      },
+      "CatalogTestRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "host",
+          "port",
+          "ssl",
+          "bindDn",
+          "baseDn"
+        ],
+        "description": "Что проверить (с 0.92.0): данные формы, сохранённые или ещё нет",
+        "properties": {
+          "catalogId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Каталог, чей сохранённый пароль взять, если password нет. Нет поля — каталог ещё не сохранён"
+          },
+          "host": {
+            "type": "string",
+            "minLength": 1
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "ssl": {
+            "type": "boolean"
+          },
+          "bindDn": {
+            "type": "string"
+          },
+          "baseDn": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true,
+            "description": "Пароль учётной записи bindDn. Только на запись: сервер его не хранит, в ответе и журнале его нет. Нет поля — сохранённый пароль каталога catalogId, но только если host, port, ssl и bindDn те же, что сохранены. Иначе — 422 VALIDATION_FAILED, field: password, params.reason: required: проверка не шлёт сохранённый пароль по адресу, которого в каталоге нет"
+          }
+        }
+      },
+      "CatalogTestResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ok"
+        ],
+        "description": "Итог проверки (с 0.92.0). Каталог не ответил или отказал — это тоже 200: ok: false и причина",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Причина, если ok: false. host — сервер не найден или не отвечает; tls — защищённое соединение не установлено; credentials — каталог не принял учётную запись или пароль; baseDn — вход выполнен, но записи baseDn нет. Список открыт: незнакомый код клиент показывает общим текстом"
           }
         }
       },

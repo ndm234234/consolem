@@ -39205,6 +39205,36 @@
     "nas09"
    ],
    "wrongPassword": "wrong"
-  }
+  },
+  "ldapEntries": [
+   {
+    "dn": "CN=Branch-Operators,OU=Groups,DC=branch,DC=local",
+    "name": "Branch-Operators",
+    "kind": "group",
+    "logins": [
+     "br.sokolova",
+     "br.orlov",
+     "br.zaitseva"
+    ]
+   },
+   {
+    "dn": "CN=Branch-Guards,OU=Groups,DC=branch,DC=local",
+    "name": "Branch-Guards",
+    "kind": "group",
+    "logins": [
+     "br.guard1",
+     "br.guard2"
+    ]
+   },
+   {
+    "dn": "OU=Филиал,DC=branch,DC=local",
+    "name": "Филиал",
+    "kind": "ou",
+    "logins": [
+     "br.sokolova",
+     "br.manager"
+    ]
+   }
+  ]
  }
 }

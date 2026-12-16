@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.91.0
+ * OpenAPI spec version: 0.92.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1357,6 +1357,19 @@ export interface CatalogEntry {
   logins: string[];
 }
 
+/**
+ * Что система ищет в каталоге (с 0.92.0): users — пользователей по filter; groups — группы по groupFilter; usersInGroups — только пользователей, которые состоят в найденных группах; usersAndUsersInGroups — всех найденных пользователей и участников найденных групп. Нет поля в ответе — groups: так система работала до 0.92.0
+ */
+export type CatalogSearchMode = typeof CatalogSearchMode[keyof typeof CatalogSearchMode];
+
+
+export const CatalogSearchMode = {
+  users: 'users',
+  groups: 'groups',
+  usersInGroups: 'usersInGroups',
+  usersAndUsersInGroups: 'usersAndUsersInGroups',
+} as const;
+
 export type CatalogScheduleEvery = typeof CatalogScheduleEvery[keyof typeof CatalogScheduleEvery];
 
 
@@ -1404,6 +1417,14 @@ export interface Catalog {
   loginAttr: string;
   nameAttr: string;
   importOthers: boolean;
+  /** Что система ищет в каталоге (с 0.92.0): users — пользователей по filter; groups — группы по groupFilter; usersInGroups — только пользователей, которые состоят в найденных группах; usersAndUsersInGroups — всех найденных пользователей и участников найденных групп. Нет поля в ответе — groups: так система работала до 0.92.0 */
+  searchMode?: CatalogSearchMode;
+  /** Фильтр групп (с 0.92.0), например (objectClass=group). Не действует в режиме users. Нет поля или пустая строка — система берёт свой фильтр */
+  groupFilter?: string;
+  /** Атрибут, в котором каталог хранит полное имя записи, DN (с 0.92.0): distinguishedName у Active Directory, entryDN у OpenLDAP. Нет поля или пустая строка — система определяет его сама */
+  dnAttr?: string;
+  /** Роли новых пользователей (с 0.92.0). Список не пуст: пользователь каталога, которого нет в системе, входит со своим паролем каталога, система создаёт его и даёт ему эти роли; такие же роли получают пользователи, которых создала синхронизация. Нет поля или пустой список — при первом входе система пользователя не создаёт. Не действует в режиме groups. Удалённую роль сервер убирает из списка сам */
+  rolesForNewUsers?: string[];
   schedule: CatalogSchedule;
   status: CatalogStatus;
   /** @nullable */
@@ -1415,6 +1436,19 @@ export interface Catalog {
   /** Группы и подразделения, которые вернул каталог */
   entries: CatalogEntry[];
 }
+
+/**
+ * Что система ищет в каталоге (с 0.92.0): users — пользователей по filter; groups — группы по groupFilter; usersInGroups — только пользователей, которые состоят в найденных группах; usersAndUsersInGroups — всех найденных пользователей и участников найденных групп. Нет поля в ответе — groups: так система работала до 0.92.0. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogSearch; без неё новое значение — 422 NOT_SUPPORTED
+ */
+export type CatalogWriteSearchMode = typeof CatalogWriteSearchMode[keyof typeof CatalogWriteSearchMode];
+
+
+export const CatalogWriteSearchMode = {
+  users: 'users',
+  groups: 'groups',
+  usersInGroups: 'usersInGroups',
+  usersAndUsersInGroups: 'usersAndUsersInGroups',
+} as const;
 
 export type CatalogWriteScheduleEvery = typeof CatalogWriteScheduleEvery[keyof typeof CatalogWriteScheduleEvery];
 
@@ -1468,6 +1502,14 @@ export interface CatalogWrite {
   loginAttr: string;
   nameAttr: string;
   importOthers: boolean;
+  /** Что система ищет в каталоге (с 0.92.0): users — пользователей по filter; groups — группы по groupFilter; usersInGroups — только пользователей, которые состоят в найденных группах; usersAndUsersInGroups — всех найденных пользователей и участников найденных групп. Нет поля в ответе — groups: так система работала до 0.92.0. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogSearch; без неё новое значение — 422 NOT_SUPPORTED */
+  searchMode?: CatalogWriteSearchMode;
+  /** Фильтр групп (с 0.92.0), например (objectClass=group). Не действует в режиме users. Нет поля или пустая строка — система берёт свой фильтр. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogSearch; без неё новое значение — 422 NOT_SUPPORTED */
+  groupFilter?: string;
+  /** Атрибут, в котором каталог хранит полное имя записи, DN (с 0.92.0): distinguishedName у Active Directory, entryDN у OpenLDAP. Нет поля или пустая строка — система определяет его сама. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogSearch; без неё новое значение — 422 NOT_SUPPORTED */
+  dnAttr?: string;
+  /** Роли новых пользователей (с 0.92.0). Список не пуст: пользователь каталога, которого нет в системе, входит со своим паролем каталога, система создаёт его и даёт ему эти роли; такие же роли получают пользователи, которых создала синхронизация. Нет поля или пустой список — при первом входе система пользователя не создаёт. Не действует в режиме groups. Удалённую роль сервер убирает из списка сам. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogSearch; без неё новое значение — 422 NOT_SUPPORTED. Роли нет — 422 VALIDATION_FAILED, field: rolesForNewUsers. Встроенную роль «Администратор» и роль с функцией USERS_RIGHTS_SETUP назначает здесь только администратор; каталог с такой ролью меняет и удаляет тоже только он, иначе — 403 PERMISSION_DENIED всему пакету */
+  rolesForNewUsers?: string[];
   schedule: CatalogWriteSchedule;
   status: CatalogWriteStatus;
   /** @nullable */
@@ -1626,7 +1668,7 @@ export interface Text {
  * Счётчик функции лицензии. Без domainId — по всей системе (сумма ключей), с domainId — по одной области системы (домену)
  */
 export interface License {
-  /** Код функции лицензии: cameras, acfa, faceSearch, lpr, tagTrackPro, servers (с 0.62.0: серверы, принятые в домен)… Список открыт: незнакомый код клиент показывает подписью label или как есть */
+  /** Код функции лицензии: cameras, acfa, faceSearch, lpr, tagTrackPro, servers (с 0.62.0: серверы, принятые в домен), ldap (с 0.92.0: каталоги LDAP; total: 0 — лицензия их не даёт, и консоль раздела каталогов не показывает; строки нет — ограничения нет)… Список открыт: незнакомый код клиент показывает подписью label или как есть */
   kind: string;
   /** Занято. С domainId — в этой области системы (домене) */
   used: number;
@@ -2004,6 +2046,8 @@ export const Feature = {
   accessCatalogs: 'accessCatalogs',
   /** Пароль учётной записи каталога (с 0.91.0): CatalogWrite.password в POST \/access\/apply. Объявляют вместе с accessCatalogs. Без неё консоль поля не показывает, пароль в запросе — 422 NOT_SUPPORTED, field: password */
   accessCatalogPassword: 'accessCatalogPassword',
+  /** Поиск в каталоге и роли новых пользователей (с 0.92.0): CatalogWrite.searchMode, groupFilter, dnAttr, rolesForNewUsers в POST \/access\/apply. Объявляют вместе с accessCatalogs. Без неё консоль полей не показывает, новое значение — 422 NOT_SUPPORTED, field — имя поля */
+  accessCatalogSearch: 'accessCatalogSearch',
   /** Правка Role.supervision в разделе прав: кто подтверждает вход и экспорт. Без неё значение не по умолчанию — 422 NOT_SUPPORTED. Надзор над выгрузкой от неё не зависит: его признак — ExportGrant.supervisorRequired */
   accessSupervision: 'accessSupervision',
   /** Расписание входа: Role.loginSchedule. Без неё значение не 0 — 422 NOT_SUPPORTED */
@@ -3293,6 +3337,38 @@ export interface CatalogSyncRequest {
      * @nullable
      */
   groupId: string | null;
+}
+
+/**
+ * Что проверить (с 0.92.0): данные формы, сохранённые или ещё нет
+ */
+export interface CatalogTestRequest {
+  /** Каталог, чей сохранённый пароль взять, если password нет. Нет поля — каталог ещё не сохранён */
+  catalogId?: string;
+  /** @minLength 1 */
+  host: string;
+  /**
+     * @minimum 1
+     * @maximum 65535
+     */
+  port: number;
+  ssl: boolean;
+  bindDn: string;
+  baseDn: string;
+  /**
+     * Пароль учётной записи bindDn. Только на запись: сервер его не хранит, в ответе и журнале его нет. Нет поля — сохранённый пароль каталога catalogId, но только если host, port, ssl и bindDn те же, что сохранены. Иначе — 422 VALIDATION_FAILED, field: password, params.reason: required: проверка не шлёт сохранённый пароль по адресу, которого в каталоге нет
+     * @minLength 1
+     */
+  password?: string;
+}
+
+/**
+ * Итог проверки (с 0.92.0). Каталог не ответил или отказал — это тоже 200: ok: false и причина
+ */
+export interface CatalogTestResult {
+  ok: boolean;
+  /** Причина, если ok: false. host — сервер не найден или не отвечает; tls — защищённое соединение не установлено; credentials — каталог не принял учётную запись или пароль; baseDn — вход выполнен, но записи baseDn нет. Список открыт: незнакомый код клиент показывает общим текстом */
+  reason?: string;
 }
 
 /**

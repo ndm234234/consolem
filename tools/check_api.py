@@ -307,7 +307,7 @@ _OLD = "устарела"
 _TEST = "служебная операция стенда (test-support) — никогда"
 _REDO = "откат и повтор ведёт consolem: тост «Отменить», журнал операций"
 BRIDGE_CLOSED = {
-    "getMe": _ACCESS, "getAccess": _ACCESS, "applyAccess": _ACCESS, "syncCatalog": _ACCESS,
+    "getMe": _ACCESS, "getAccess": _ACCESS, "applyAccess": _ACCESS, "syncCatalog": _ACCESS, "testCatalog": _ACCESS,
     "listAccessUsers": _ACCESS, "listAccessGroups": _ACCESS, "listAccessHistory": _ACCESS, "listAccessCellHistory": _ACCESS,
     "listRoleObjects": _ACCESS, "listAccessKeys": _ACCESS, "createAccessKey": _ACCESS, "revokeAccessKey": _ACCESS,
     "getAccessPolicy": _ACCESS, "patchAccessPolicy": _ACCESS, "unlockAccessUser": _ACCESS,

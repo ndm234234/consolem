@@ -99,6 +99,7 @@
 | 0.89.0 | Расписание входа роли из расписаний системы: `scheduleId`, возможность `accessRoleSchedule`. Роль без поля в запросе хранит прежнее расписание; удалённое расписание меняется на «Никогда». | механизм | `Role`, `RoleRow`, `Feature` |
 | 0.90.0 | Система объявляет, что из необязательного исполняет: `Reference.ruleFields` (свойства правила), `Reference.access.policyFields` (поля политики входа). Группами — ещё выгрузка, поиск в сети, поворот камеры, архив камеры, права. Обязательный минимум назван (решение владельца 2026-12-16). | механизм | `Reference`, `Capabilities` |
 | 0.91.0 | Пароль каталога LDAP только на запись: `CatalogWrite.password`, возможность `accessCatalogPassword` (пробел F308). | механизм | `CatalogWrite`, `AccessChange.value`, `Feature` |
+| 0.92.0 | Каталог LDAP: `searchMode`, `groupFilter`, `dnAttr`, `rolesForNewUsers` (возможность `accessCatalogSearch`), проверка подключения `testCatalog`, функция лицензии `ldap` (пробелы F307, F309, F310, F311, F338). | механизм | `Catalog`, `CatalogWrite`, `CatalogTestRequest`, `CatalogTestResult`, `Feature`, `License.kind`, `POST /access/catalogs/test` |
 
 Версии 0.86.0 и 0.87.0 сняты по просьбе владельца контракта (2026-12-16). Из 0.86.0 остался `runWork` обычного правила и `Reference.ruleControls[].starts` (механизм) — `api/README.md`, «Снято: 0.86.0 и 0.87.0».
 

@@ -2650,6 +2650,14 @@
       if (catalogPasswords.size) return problem(403, "PERMISSION_DENIED", "Пароль каталога задаёт только администратор", { field: "password", params: { id: [...catalogPasswords][0] } });
       const byId = (list) => new Map(list.map((x) => [x.id, x]));
       const wu = byId(was.users), nu = byId(next.users), wg = byId(was.groups), ng = byId(next.groups), wr = byId(was.roles), nr = byId(next.roles);
+      // Роль новых пользователей (0.92.0) — тоже назначение: роль администратора и роль, которая управляет правами, даёт
+      // только администратор. Каталог с такой ролью другой человек не меняет совсем: сменил бы адрес — вошёл бы со своего сервера
+      const strong = (a) => { const ids = new Set(a.roles.filter((r) => r.global.unr || r.global.feat.includes("USERS_RIGHTS_SETUP")).map((r) => r.id)); return (c) => !!c && (c.rolesForNewUsers || []).some((r) => ids.has(r)); };
+      const wc = byId(was.catalogs), nc = byId(next.catalogs), strongWas = strong(was), strongNext = strong(next);
+      // Список сервер чистит сам, когда роль удаляют: это не правка каталога
+      const kept = (c) => (c && c.rolesForNewUsers ? Object.assign({}, c, { rolesForNewUsers: [...new Set(c.rolesForNewUsers)].filter((r) => nr.has(r)) }) : c || null);
+      const risky = [...new Set([...wc.keys(), ...nc.keys()])].find((id) => (strongWas(wc.get(id)) || strongNext(nc.get(id))) && !sameJson(kept(wc.get(id)), nc.get(id) || null));
+      if (risky) return problem(403, "PERMISSION_DENIED", "Каталог, который даёт новым пользователям роль администратора, меняет только администратор", { field: "rolesForNewUsers", params: { id: risky } });
       const userChanged = (id) => passwords.has(id) || !wu.has(id) || !nu.has(id) || !sameJson(bare(wu.get(id)), bare(nu.get(id)));
       const groupChanged = (id) => !wg.has(id) || !ng.has(id) || !sameJson(wg.get(id), ng.get(id));
       const roleChanged = (id) => !wr.has(id) || !nr.has(id) || !sameJson(wr.get(id), nr.get(id));
@@ -2775,6 +2783,8 @@
       Object.keys(db.access.spread).forEach((id) => { if (!db.access.spread[id].length) delete db.access.spread[id]; });
       return out;
     }
+    // Поля каталога, которые появились в 0.92.0 (возможность accessCatalogSearch)
+    const CATALOG_SEARCH = ["searchMode", "groupFilter", "dnAttr", "rolesForNewUsers"];
     // Изменения поверх нынешнего: всё, чего нет в changes, остаётся как есть
     function accessNext(a, changes) {
       const next = { roles: clone(a.roles), users: clone(a.users), groups: clone(a.groups), catalogs: clone(a.catalogs) };
@@ -2801,6 +2811,11 @@
           // Прежнее значение — из записи до пакета: роль могли удалить и записать снова в одном пакете
           const was = value.scheduleId === undefined && (i >= 0 ? next.roles[i] : a.roles.find((r) => r.id === c.id));
           if (was && was.scheduleId) value.scheduleId = was.scheduleId;
+        }
+        if (c.kind === "catalog") {
+          // С 0.92.0: клиент, который не знает новых полей, их не стирает
+          const was = i >= 0 ? next.catalogs[i] : a.catalogs.find((x) => x.id === c.id);
+          if (was) CATALOG_SEARCH.forEach((k) => { if (value[k] === undefined && was[k] !== undefined) value[k] = clone(was[k]); });
         }
         if (i >= 0) next[table][i] = value;
         else next[table].push(value);
@@ -2839,6 +2854,10 @@
       }
       for (const g of a.groups) {
         const e = miss(g.roleIds.every((x) => roles.has(x)), "groups.roleIds") || miss(g.memberIds.every((x) => users.has(x)), "memberIds") || miss(!g.source || cats.has(g.source.catalogId), "source.catalogId");
+        if (e) return e;
+      }
+      for (const c of a.catalogs) {
+        const e = miss((c.rolesForNewUsers || []).every((x) => roles.has(x)), "rolesForNewUsers");
         if (e) return e;
       }
       const part = builtinProblem(a) || accessPartProblem(a);
@@ -3091,6 +3110,8 @@
         if (!c) return;
         const at = iso(now());
         if (!s.groupId) Object.assign(c, { status: "ok", lastSyncAt: at, durationSec: 7, message: "" });
+        // Новый каталог после первой синхронизации отдаёт группы стенда (stand.ldapEntries): иначе подключать нечего
+        if (!s.groupId && !c.entries.length && c.searchMode !== "users") c.entries = clone((db.stand || {}).ldapEntries || []);
         db.access.groups.filter((g) => g.source && g.source.catalogId === cid && (!s.groupId || g.id === s.groupId)).forEach((g) => Object.assign(g.source, { status: "ok", at, message: "" }));
         bump(db.access);
         send("entity.changed", { kind: "access", version: db.access.version });
@@ -3709,14 +3730,16 @@
     }
     // Что стенд «прочёл» из ключа: серийный номер с DEMO — демо на 30 дней, иначе professional на год; 32 камеры и 4 точки СКУД.
     // Номер с начала FREE- или файл ключа с имени free… (0.60.0) — бесплатная версия: edition free, без срока, 16 камер, без СКУД
+    // Каталоги LDAP (0.92.0): бесплатная версия их не даёт (total 0), остальные — без предела
+    const licLdap = (total) => ({ code: "ldap", label: { key: "license.ldap", text: "Каталоги LDAP", lang: "ru" }, total, domains: [] });
     function keyRead(serial) {
       if (/^(FREE-|FILE-FREE)/i.test(serial)) return { product: "free", edition: "free", expiresAt: null, state: "active", stateText: null,
         features: [{ code: "cameras", label: { key: "license.cameras", text: "Камеры", lang: "ru" }, total: 16, domains: [] },
-          { code: "acfa", label: { key: "license.acfa", text: "Точки СКУД", lang: "ru" }, total: 0, domains: [] }] };
+          { code: "acfa", label: { key: "license.acfa", text: "Точки СКУД", lang: "ru" }, total: 0, domains: [] }, licLdap(0)] };
       const demo = /DEMO/i.test(serial);
       return { product: demo ? "demo" : "professional", expiresAt: iso(now() + (demo ? 30 : 365) * 86400000), state: "active", stateText: null,
         features: [{ code: "cameras", label: { key: "license.cameras", text: "Камеры", lang: "ru" }, total: demo ? 4 : 32, domains: [] },
-          { code: "acfa", label: { key: "license.acfa", text: "Точки СКУД", lang: "ru" }, total: demo ? 0 : 4, domains: [] }] };
+          { code: "acfa", label: { key: "license.acfa", text: "Точки СКУД", lang: "ru" }, total: demo ? 0 : 4, domains: [] }, licLdap(null)] };
     }
     function keyCreate(body) {
       const bySerial = body.serial !== undefined, byFile = body.fileId !== undefined, byEd = body.edition !== undefined;
@@ -6006,6 +6029,9 @@
             const was = a.catalogs.find((x) => x.id === c.id);
             c.hasPassword = !!was && was.hasPassword;
           });
+          // Роль удалили — сервер убирает её из ролей новых пользователей сам (0.92.0): прежний клиент о поле не знает
+          const rolesWere = new Set(a.roles.map((r) => r.id)), rolesNow = new Set(next.roles.map((r) => r.id));
+          next.catalogs.forEach((c) => c.rolesForNewUsers && (c.rolesForNewUsers = [...new Set(c.rolesForNewUsers)].filter((id) => rolesNow.has(id) || !rolesWere.has(id))));
           next.groups.forEach((g) => {
             const was = a.groups.find((x) => x.id === g.id);
             if (was && was.source && g.source) ["status", "at", "message"].forEach((k) => (g.source[k] = was.source[k]));
@@ -6029,6 +6055,14 @@
           if (why) return why;
           if (catalogPasswords.size && !db.reference.capabilities.features.includes("accessCatalogPassword"))
             return problem(422, "NOT_SUPPORTED", "Система этого не поддерживает: пароль каталога", { field: "password", params: { id: [...catalogPasswords][0] } });
+          if (!db.reference.capabilities.features.includes("accessCatalogSearch")) for (const c of next.catalogs) {
+            const was = a.catalogs.find((x) => x.id === c.id) || {};
+            // Обычное значение — то же, что поля нет; список, который сервер почистил сам, — не новое значение
+            const usual = { searchMode: "groups", groupFilter: "", dnAttr: "", rolesForNewUsers: [] };
+            const value = (x, k) => { const v = x[k] === undefined ? usual[k] : x[k]; return k === "rolesForNewUsers" ? [...new Set(v)].filter((id) => rolesNow.has(id) || !rolesWere.has(id)) : v; };
+            const field = CATALOG_SEARCH.find((k) => !sameJson(value(c, k), value(was, k)));
+            if (field) return problem(422, "NOT_SUPPORTED", "Система этого не поддерживает: поиск в каталоге и роли новых пользователей", { field, params: { id: c.id } });
+          }
           // Требования политики к логину (0.46.0, пункт D24) — только у нового пользователя не из каталога; по умолчанию их нет
           for (const u of next.users) {
             if (u.catalogId || a.users.some((x) => x.id === u.id)) continue;
@@ -6138,6 +6172,26 @@
             send("entity.changed", { kind: "access", version: a.version });
           }
           return { status: 200, body: accessView().users.find((x) => x.id === u.id), headers: { ETag: etag(a) } };
+        },
+      ],
+      // Проверка подключения (0.92.0). Встроенный сервер к каталогу не подключается: итог — по введённым данным, чтобы
+      // показать каждую причину. Адрес на .invalid — host; порт 636 без защиты или 389 с ней — tls; в пароле есть wrong —
+      // credentials; в baseDn нет DC= или O= — baseDn. Пароль не хранится и в журнал не попадает
+      [
+        "POST",
+        "/access/catalogs/test",
+        (p, q, body) => {
+          if (!holdsAdmin(db.access, me)) return problem(403, "PERMISSION_DENIED", "Подключение к каталогу проверяет только администратор");
+          const c = body.catalogId === undefined ? null : db.access.catalogs.find((x) => x.id === body.catalogId);
+          if (body.catalogId !== undefined && !c) return notFound("Каталог");
+          // Сохранённый пароль уходит только туда, куда его уже задали: сервер, порт, защита и учётная запись те же
+          const same = !!c && c.hasPassword && ["host", "port", "ssl", "bindDn"].every((k) => c[k] === body[k]);
+          if (body.password === undefined && !same) return problem(422, "VALIDATION_FAILED", "Нужен пароль учётной записи каталога", { field: "password", params: { reason: "required" } });
+          const reason = /\.invalid$/i.test(body.host.trim()) ? "host"
+            : (body.port === 636 && !body.ssl) || (body.port === 389 && body.ssl) ? "tls"
+            : /wrong/i.test(body.password || "") ? "credentials"
+            : !/(^|,)\s*(dc|o)\s*=/i.test(body.baseDn) ? "baseDn" : null;
+          return { status: 200, body: reason ? { ok: false, reason } : { ok: true } };
         },
       ],
       [

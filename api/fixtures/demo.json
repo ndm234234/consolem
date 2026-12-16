@@ -81602,6 +81602,10 @@
     "loginAttr": "sAMAccountName",
     "nameAttr": "displayName",
     "importOthers": false,
+    "searchMode": "groups",
+    "groupFilter": "(objectClass=group)",
+    "dnAttr": "distinguishedName",
+    "rolesForNewUsers": [],
     "schedule": {
      "every": "day",
      "at": "03:00",
@@ -82414,6 +82418,16 @@
    },
    "used": 14,
    "total": 32
+  },
+  {
+   "kind": "ldap",
+   "label": {
+    "key": "license.ldap",
+    "text": "Каталоги LDAP",
+    "lang": "ru"
+   },
+   "used": 1,
+   "total": null
   }
  ],
  "licenseKeys": [
@@ -82600,6 +82614,28 @@
        "limit": null
       }
      ]
+    },
+    {
+     "code": "ldap",
+     "label": {
+      "key": "license.ldap",
+      "text": "Каталоги LDAP",
+      "lang": "ru"
+     },
+     "used": 1,
+     "total": null,
+     "domains": [
+      {
+       "domainId": "10000001-0000-4000-8000-000000000000",
+       "used": 1,
+       "limit": null
+      },
+      {
+       "domainId": "10000002-0000-4000-8000-000000000000",
+       "used": 0,
+       "limit": null
+      }
+     ]
     }
    ],
    "domainIds": [
@@ -82633,6 +82669,24 @@
        "observedAt": "2026-10-29T07:40:00Z"
       }
      ]
+    },
+    {
+     "code": "ldap",
+     "label": {
+      "key": "license.ldap",
+      "text": "Каталоги LDAP",
+      "lang": "ru"
+     },
+     "used": 0,
+     "total": 0,
+     "domains": [
+      {
+       "domainId": "10000004-0000-4000-8000-000000000000",
+       "used": 0,
+       "limit": null,
+       "observedAt": "2026-10-29T07:40:00Z"
+      }
+     ]
     }
    ],
    "domainIds": [
@@ -82658,6 +82712,23 @@
      },
      "used": 0,
      "total": 16,
+     "domains": [
+      {
+       "domainId": "10000003-0000-4000-8000-000000000000",
+       "used": 0,
+       "limit": null
+      }
+     ]
+    },
+    {
+     "code": "ldap",
+     "label": {
+      "key": "license.ldap",
+      "text": "Каталоги LDAP",
+      "lang": "ru"
+     },
+     "used": 0,
+     "total": 0,
      "domains": [
       {
        "domainId": "10000003-0000-4000-8000-000000000000",
@@ -84279,6 +84350,7 @@
     "stream",
     "deleteObjects",
     "applyAccess",
+    "testCatalog",
     "syncCatalog",
     "listArchiveWatches",
     "createArchiveWatch",
@@ -84374,6 +84446,7 @@
     "assist",
     "accessCatalogs",
     "accessCatalogPassword",
+    "accessCatalogSearch",
     "accessSupervision",
     "accessLoginSchedule",
     "accessRoleSchedule",
@@ -85275,6 +85348,36 @@
     "nas09"
    ],
    "wrongPassword": "wrong"
-  }
+  },
+  "ldapEntries": [
+   {
+    "dn": "CN=Branch-Operators,OU=Groups,DC=branch,DC=local",
+    "name": "Branch-Operators",
+    "kind": "group",
+    "logins": [
+     "br.sokolova",
+     "br.orlov",
+     "br.zaitseva"
+    ]
+   },
+   {
+    "dn": "CN=Branch-Guards,OU=Groups,DC=branch,DC=local",
+    "name": "Branch-Guards",
+    "kind": "group",
+    "logins": [
+     "br.guard1",
+     "br.guard2"
+    ]
+   },
+   {
+    "dn": "OU=Филиал,DC=branch,DC=local",
+    "name": "Филиал",
+    "kind": "ou",
+    "logins": [
+     "br.sokolova",
+     "br.manager"
+    ]
+   }
+  ]
  }
 }

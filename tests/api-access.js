@@ -451,6 +451,132 @@
     assert.status(await send(newCatalog()), 200, undefined, "без пароля");
   }, CATALOG_PASSWORD);
 
+  // Поиск в каталоге и роли новых пользователей (0.92.0)
+  const CATALOG_SEARCH = { needs: ["feature:accessCatalogs", "feature:accessCatalogSearch", "listAccessGroups"] };
+  const SEARCH_KEYS = ["searchMode", "groupFilter", "dnAttr", "rolesForNewUsers"];
+  const searchOf = (c) => SEARCH_KEYS.map((k) => c[k]);
+  const sendChanges = async (env, changes, more) => {
+    const { version } = await env.ok("GET", "/access");
+    return env.call("POST", "/access/apply", Object.assign({ version, changes, history: [], cellHistory: [] }, more));
+  };
+  const setCatalog = (value) => ({ kind: "catalog", id: value.id, op: "set", value });
+  const catalogOf = async (env, id) => (await env.ok("GET", "/access")).catalogs.find((c) => c.id === id);
+  const oldCatalog = (extra) => { const c = newCatalog(extra); SEARCH_KEYS.forEach((k) => { if (!extra || !(k in extra)) delete c[k]; }); return c; };
+  const isStrong = (r) => r.global.unr || r.global.feat.includes("USERS_RIGHTS_SETUP");
+  const weakRole = A.roles.find((r) => !isStrong(r));
+
+  test("Каталог (0.92.0): новые поля записываются; запрос без них проходит и прежних значений не стирает; неизвестный режим — 422", async () => {
+    const env = await makeEnv();
+    assert.status(await sendChanges(env, [setCatalog(oldCatalog())]), 200, undefined, "прежний запрос");
+    const id = oldCatalog().id;
+    assert.ok(await catalogOf(env, id), "каталог записан");
+    const value = { searchMode: "usersAndUsersInGroups", groupFilter: "(cn=VMS*)", dnAttr: "entryDN", rolesForNewUsers: [weakRole.id] };
+    assert.status(await sendChanges(env, [setCatalog(oldCatalog(value))]), 200);
+    assert.eq(searchOf(await catalogOf(env, id)), searchOf(value), "записаны");
+    assert.status(await sendChanges(env, [setCatalog(oldCatalog({ name: "renamed.local" }))]), 200, undefined, "без новых полей");
+    const kept = await catalogOf(env, id);
+    assert.eq([kept.name, searchOf(kept)], ["renamed.local", searchOf(value)], "имя новое, поиск и роли прежние");
+    assert.status(await sendChanges(env, [setCatalog(oldCatalog({ searchMode: "all" }))]), 422, "VALIDATION_FAILED", "режим вне списка");
+    const alien = await sendChanges(env, [setCatalog(oldCatalog({ rolesForNewUsers: ["8fff9999-0000-4000-8000-000000000000"] }))]);
+    assert.status(alien, 422, "VALIDATION_FAILED", "роли нет");
+    assert.eq(alien.body.field, "rolesForNewUsers", "поле");
+  }, CATALOG_SEARCH);
+
+  test("Каталог (0.92.0): роль удалили — сервер убирает её из ролей новых пользователей, прежний запрос не отклоняет", async () => {
+    const env = await makeEnv();
+    const role = Object.assign(JSON.parse(JSON.stringify(weakRole)), { id: "8fff0092-0000-4000-8000-000000000001", name: "Новая роль 92", objectAccessCount: 0 });
+    delete role.objectAccess;
+    const made = await sendChanges(env, [{ kind: "role", id: role.id, op: "set", value: role }, setCatalog(oldCatalog({ searchMode: "users", rolesForNewUsers: [weakRole.id, role.id] }))]);
+    assert.status(made, 200, undefined, "роль и каталог одним пакетом");
+    assert.status(await sendChanges(env, [{ kind: "role", id: role.id, op: "delete" }]), 200, undefined, "удаление роли");
+    assert.eq((await catalogOf(env, oldCatalog().id)).rolesForNewUsers, [weakRole.id], "осталась одна");
+  }, CATALOG_SEARCH);
+
+  test("Каталог (0.92.0): роль администратора новым пользователям даёт только администратор; каталог с ней другой человек не меняет", async () => {
+    const strong = new Set(A.roles.filter(isStrong).map((r) => r.id)), admin = A.roles.find((r) => r.global.unr);
+    const man = A.users.find((u) => u.enabled && u.roleIds.length && !u.roleIds.some((r) => strong.has(r)) && !A.groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.some((r) => strong.has(r))));
+    const roles = JSON.parse(JSON.stringify(A.roles));
+    roles.find((r) => r.id === man.roleIds[0]).global.feat.push("USERS_RIGHTS_SETUP");
+    const weak = roles.find((r) => !isStrong(r));
+    const row = A.users.find((u) => u.id !== man.id && !u.roleIds.length && !A.groups.some((g) => g.memberIds.includes(u.id)));
+    const env = async (rolesForNewUsers) => makeEnv({ actAs: man.login, fixturePatch: { access: { roles, catalogs: [Object.assign({}, A.catalogs[0], { rolesForNewUsers })] } } });
+    // Управляющий правит каталог только вместе с пользователем: так было и до 0.92.0
+    const pack = async (e, value) => {
+      const { hasPassword, passwordByAdmin, ...user } = Object.assign({}, (await e.pages("/access/users")).find((u) => u.id === row.id), { name: "Другое имя" });
+      return sendChanges(e, [{ kind: "user", id: user.id, op: "set", value: user }, value]);
+    };
+    const cat = A.catalogs[0], bare = Object.assign({}, cat);
+    SEARCH_KEYS.forEach((k) => delete bare[k]);
+    for (const id of [admin.id, man.roleIds[0]]) {
+      const e = await env([]);
+      const res = await pack(e, setCatalog(Object.assign({}, bare, { rolesForNewUsers: [id] })));
+      assert.status(res, 403, "PERMISSION_DENIED", "назначить");
+      assert.eq([res.body.field, res.body.params.id], ["rolesForNewUsers", cat.id], "поле и каталог");
+      assert.eq((await catalogOf(e, cat.id)).rolesForNewUsers, [], "не записано");
+    }
+    const held = await env([admin.id]);
+    assert.status(await pack(held, setCatalog(Object.assign({}, bare, { host: "other.local" }))), 403, "PERMISSION_DENIED", "адрес каталога с ролью администратора");
+    assert.status(await pack(held, setCatalog(bare)), 200, undefined, "каталог без правки в пакете");
+    assert.status(await pack(await env([]), setCatalog(Object.assign({}, bare, { rolesForNewUsers: [weak.id] }))), 200, undefined, "обычная роль");
+  }, CATALOG_SEARCH);
+
+  test("Каталог (0.92.0): управляющий удаляет обычную роль из списка рядом с ролью администратора — 200; каталог с ней не удаляет и не пересоздаёт — 403", async () => {
+    const strong = new Set(A.roles.filter(isStrong).map((r) => r.id)), admin = A.roles.find((r) => r.global.unr);
+    const man = A.users.find((u) => u.enabled && u.roleIds.length && !u.roleIds.some((r) => strong.has(r)) && !A.groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.some((r) => strong.has(r))));
+    const roles = JSON.parse(JSON.stringify(A.roles));
+    roles.find((r) => r.id === man.roleIds[0]).global.feat.push("USERS_RIGHTS_SETUP");
+    const spare = Object.assign(JSON.parse(JSON.stringify(weakRole)), { id: "8fff0092-0000-4000-8000-000000000002", name: "Лишняя роль 92" });
+    const lone = oldCatalog({ hasPassword: false, searchMode: "users", groupFilter: "(cn=VMS*)", dnAttr: "entryDN", rolesForNewUsers: [spare.id, admin.id] });
+    const env = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles: roles.concat(spare), catalogs: A.catalogs.concat(lone) } } });
+    const drop = { kind: "catalog", id: lone.id, op: "delete" };
+    for (const changes of [[drop], [drop, setCatalog(oldCatalog({ host: "other.local" }))]]) {
+      const res = await sendChanges(env, changes);
+      assert.status(res, 403, "PERMISSION_DENIED", "каталог с ролью администратора");
+      assert.eq([res.body.field, res.body.params.id], ["rolesForNewUsers", lone.id], "поле и каталог");
+    }
+    assert.status(await sendChanges(env, [{ kind: "role", id: spare.id, op: "delete" }]), 200, undefined, "удаление обычной роли");
+    assert.eq(searchOf(await catalogOf(env, lone.id)), ["users", "(cn=VMS*)", "entryDN", [admin.id]], "роль администратора осталась");
+  }, CATALOG_SEARCH);
+
+  test("Каталог без accessCatalogSearch (0.92.0): новое значение — 422 NOT_SUPPORTED с полем; прежний запрос — 200", async () => {
+    const features = FX.reference.capabilities.features.filter((x) => x !== "accessCatalogSearch");
+    const env = await makeEnv({ fixturePatch: { reference: { capabilities: { features } } } });
+    const res = await sendChanges(env, [setCatalog(oldCatalog({ searchMode: "users" }))]);
+    assert.status(res, 422, "NOT_SUPPORTED");
+    assert.eq([res.body.field, res.body.params.id], ["searchMode", oldCatalog().id], "поле и каталог");
+    assert.status(await sendChanges(env, [setCatalog(oldCatalog())]), 200, undefined, "без новых полей");
+    assert.status(await sendChanges(env, [setCatalog(oldCatalog({ searchMode: "groups", groupFilter: "", rolesForNewUsers: [] }))]), 200, undefined, "обычные значения");
+  }, CATALOG_SEARCH);
+
+  test("Проверка подключения к каталогу (0.92.0): сохранённый пароль — только прежнему серверу; другой адрес без пароля — 422; не администратору — 403", async () => {
+    const env = await makeEnv();
+    const c = A.catalogs[0], SECRET = "Ldap-Secret-92";
+    const form = { host: c.host, port: c.port, ssl: c.ssl, bindDn: c.bindDn, baseDn: c.baseDn };
+    const run = (body, e) => (e || env).call("POST", "/access/catalogs/test", body);
+    const before = await env.ok("GET", "/access");
+    // Внешний стенд подключается по-настоящему: итог там свой, форма ответа — по контракту
+    const kept = await run(Object.assign({ catalogId: c.id }, form));
+    assert.status(kept, 200, undefined, "сохранённый пароль");
+    assert.eq(typeof kept.body.ok, "boolean", "итог");
+    for (const [k, v] of [["host", "evil.local"], ["port", c.port + 1], ["ssl", !c.ssl], ["bindDn", "other@corp.local"]]) {
+      const res = await run(Object.assign({ catalogId: c.id }, form, { [k]: v }));
+      assert.status(res, 422, "VALIDATION_FAILED", `сменили ${k}`);
+      assert.eq([res.body.field, res.body.params.reason], ["password", "required"], `${k}: нужен пароль`);
+    }
+    assert.status(await run(form), 422, "VALIDATION_FAILED", "новый каталог без пароля");
+    const typed = await run(Object.assign({}, form, { host: "evil.local", password: SECRET }));
+    assert.status(typed, 200, undefined, "пароль ввели");
+    const seen = [typed.body, await env.access(), await env.pages("/journal"), await env.pages("/access/history")];
+    assert.ok(!JSON.stringify(seen).includes(SECRET), "пароля нет в ответе, правах, журнале и истории");
+    assert.eq((await env.ok("GET", "/access")).version, before.version, "права не изменились");
+    assert.status(await run(Object.assign({ catalogId: "bfff9999-0000-4000-8000-000000000000" }, form)), 404, "NOT_FOUND");
+    const strong = new Set(A.roles.filter((r) => r.global.unr).map((r) => r.id));
+    const man = A.users.find((u) => u.enabled && u.roleIds.some((r) => A.roles.find((x) => x.id === r && !x.global.unr && isStrong(x))) && !u.roleIds.some((r) => strong.has(r)) && !A.groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.some((r) => strong.has(r))))
+      || A.users.find((u) => u.enabled && !u.roleIds.some((r) => strong.has(r)) && !A.groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.some((r) => strong.has(r))));
+    const denied = await run(Object.assign({ password: SECRET }, form), await makeEnv({ actAs: man.login }));
+    assert.status(denied, 403, "PERMISSION_DENIED", "не администратор");
+  }, { needs: ["testCatalog", "feature:accessCatalogPassword"] });
+
   // Группы необязательны (0.77.0, запрос ngp 113040Z, п. 1): система без listAccessGroups групп не хранит
   test("Группы без listAccessGroups (0.77.0): группа в POST /access/apply — 422 NOT_SUPPORTED, field changes; без групп — 200", async () => {
     const operations = FX.reference.capabilities.operations.filter((x) => x !== "listAccessGroups");
