@@ -1,0 +1,230 @@
+import type { AccessHistoryWrite } from "../../core/api/gen/contract.schemas";
+import { cellsOf, pairs } from "./changes";
+import { groupPlan } from "./planGroups";
+import { rightsChange } from "./planRights";
+import { someOf, until, type PlanLine, type Words } from "./words";
+import { equal, roleOf, userOf, type AccessRole, type AccessState, type User } from "./model";
+
+/** Одинаковая правка у стольких людей — уже одна строка. */
+const MANY = 5;
+const quoted = (name: string) => `«${name}»`;
+
+/** Что запишет «Применить» — по строке на правку. */
+export function planOf(from: AccessState, to: AccessState, w: Words): PlanLine[] {
+  return [...rolePlan(from, to, w), ...userPlan(from, to, w), ...groupPlan(from, to, w)];
+}
+
+function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
+  const { t } = w;
+  const { added, changed, removed } = pairs(from.roles, to.roles);
+  const cells = (was: AccessRole["folderAccess"], now: AccessRole["folderAccess"], none: string) => {
+    const list = cellsOf(was, now, true).map((c) =>
+      t("access.plan.cell", {
+        place: w.place(c.key),
+        cls: w.cls(c.cls).toLowerCase(),
+        from: c.from ? w.level(c.cls, c.from) : none,
+        to: c.to ? w.level(c.cls, c.to) : none,
+      }),
+    );
+    const shown = list.slice(0, 3).join("; ");
+    return list.length > 3 ? t("access.andMoreCells", { list: shown, n: list.length - 3 }) : shown;
+  };
+  const line = (r: AccessRole, text: string): PlanLine => ({ text, roleIds: [r.id] });
+  return [
+    ...added.flatMap((r) => {
+      const name = r.name;
+      const folders = Object.keys(r.folderAccess).length;
+      const objects = Object.keys(r.objectAccess).length;
+      return [
+        line(r, t("access.plan.newRole", { card: cardText(r, to, w), rights: w.rights(r) })),
+        ...(folders ? [line(r, t("access.plan.newRoleFolders", { name, n: folders }))] : []),
+        ...(objects ? [line(r, t("access.plan.newRoleObjects", { name, n: objects }))] : []),
+      ];
+    }),
+    ...changed.flatMap(({ from: a, to: b }) => {
+      const name = b.name;
+      const lines: PlanLine[] = [];
+      const card = (r: AccessRole) => [r.name, r.comment, r.loginSchedule, r.supervision];
+      if (!equal(card(a), card(b))) lines.push(line(b, t("access.plan.roleCard", { card: cardText(b, to, w) })));
+      const rights = rightsChange(a, b, w);
+      if (rights.length) lines.push(line(b, t("access.plan.roleRights", { name, rights: rights.join("; ") })));
+      const folders = cells(a.folderAccess, b.folderAccess, t("access.notSet"));
+      if (folders) lines.push(line(b, t("access.plan.roleFolders", { name, cells: folders })));
+      const objects = cells(a.objectAccess, b.objectAccess, t("access.noException"));
+      if (objects) lines.push(line(b, t("access.plan.roleObjects", { name, cells: objects })));
+      return lines;
+    }),
+    ...removed.map((r) => line(r, t("access.plan.deleteRole", { name: r.name }))),
+  ];
+}
+/** «Имя» — комментарий; вход: расписание; кто подтверждает. */
+export function cardText(r: AccessRole, state: AccessState, w: Words): string {
+  const boss = r.supervision.roleId ? roleOf(state, r.supervision.roleId)?.name : undefined;
+  return [
+    r.comment ? `${quoted(r.name)} — ${r.comment}` : quoted(r.name),
+    ...(w.schedule ? [w.t("access.loginWhen", { when: w.schedule(r.loginSchedule).toLowerCase() })] : []),
+    ...(w.supervised ? [supervision(r, boss, w)] : []),
+  ].join("; ");
+}
+export const isSupervised = ({ supervision: s }: AccessRole) => s.login || s.export;
+export function supervision({ supervision: s }: AccessRole, boss: string | undefined, { t }: Words): string {
+  if (!boss || !(s.login || s.export)) return t("access.noSupervision");
+  return t("access.supervisedBy", { what: s.login && s.export ? "both" : s.login ? "login" : "export", name: boss });
+}
+
+function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
+  const { t } = w;
+  const { added, changed, removed } = pairs(from.users, to.users);
+  const roleName = (id: string) => roleOf(to, id)?.name ?? roleOf(from, id)?.name ?? id;
+  const line = (u: User, text: string, roleIds: string[] = []): PlanLine => ({ text, userId: u.id, roleIds });
+  const roles = (u: User) =>
+    u.roleIds
+      .map((id) => (u.roleUntil[id] ? `${quoted(roleName(id))} ${until(u.roleUntil[id], w)}` : quoted(roleName(id))))
+      .join(", ") || t("common.no");
+  const limits = (u: User) => t("access.plan.limits", { web: u.webSessions, mobile: u.mobileSessions });
+
+  // Одна и та же правка → кого касается
+  const same = new Map<string, { users: User[]; edit: RoleEdit | Edit }>();
+  const collect = (u: User, edit: RoleEdit | Edit) => {
+    const key = JSON.stringify(edit);
+    const had = same.get(key);
+    if (had) had.users.push(u);
+    else same.set(key, { users: [u], edit });
+  };
+  for (const { from: a, to: b } of changed) {
+    for (const e of roleEdits(a, b)) collect(b, e);
+    if (a.enabled !== b.enabled) collect(b, { what: b.enabled ? "on" : "off" });
+    if ((a.expiresDate ?? "") !== (b.expiresDate ?? "")) collect(b, { what: "expires", date: b.expiresDate });
+  }
+  const isMany = (edit: RoleEdit | Edit) => (same.get(JSON.stringify(edit))?.users.length ?? 0) > MANY;
+
+  const own = changed.flatMap(({ from: a, to: b }) => {
+    const { login } = b;
+    const lines: PlanLine[] = [];
+    if (a.enabled !== b.enabled && !isMany({ what: b.enabled ? "on" : "off" }))
+      lines.push(line(b, t(b.enabled ? "access.plan.userOn" : "access.plan.userOff", { login })));
+    if (a.name !== b.name || a.email !== b.email)
+      lines.push(line(b, t("access.plan.userCard", { login, card: [b.name, b.email].filter(Boolean).join(", ") })));
+    if ((a.expiresDate ?? "") !== (b.expiresDate ?? "") && !isMany({ what: "expires", date: b.expiresDate }))
+      lines.push(line(b, t("access.plan.userExpires", { login, when: until(b.expiresDate, w) })));
+    if (a.webSessions !== b.webSessions || a.mobileSessions !== b.mobileSessions)
+      lines.push(line(b, t("access.plan.userLimits", { login, limits: limits(b) })));
+    if (b.password) lines.push(line(b, t("access.plan.userPassword", { login })));
+    const left = roleEdits(a, b).filter((e) => !isMany(e));
+    if (left.length)
+      lines.push(
+        line(
+          b,
+          t("access.plan.userRoles", { login, roles: roles(b) }),
+          // Как в старой: роли строки — названные в ней, по порядку; снятая — следом, чтобы её история не молчала
+          [...new Set([...b.roleIds, ...left.map((e) => e.roleId)])],
+        ),
+      );
+    return lines;
+  });
+  const mass = [...same.values()]
+    .filter(({ users }) => users.length > MANY)
+    .map(({ users, edit }): PlanLine => {
+      const values = {
+        n: users.length,
+        logins: someOf(
+          users.map((u) => u.login),
+          w,
+        ),
+        ...("roleId" in edit && { name: roleName(edit.roleId), when: until(edit.date, w) }),
+        ...(edit.what === "add" && {
+          until: edit.date ? t("access.plan.termTo", { date: w.date(edit.date) }) : "",
+          when: edit.date ? ` ${until(edit.date, w)}` : "",
+        }),
+        ...(edit.what === "expires" && { when: edit.date ? until(edit.date, w) : t("access.plan.termOff") }),
+      };
+      const text = t(`access.plan.mass.${edit.what}`, values);
+      return {
+        text,
+        roleIds: "roleId" in edit ? [edit.roleId] : [],
+        people: [{ ids: users.map((u) => u.id), text: t(`access.plan.massOne.${edit.what}`, values) }],
+      };
+    });
+  // Кого завело подключение группы каталога, назовёт строка группы
+  const bySync = (u: User) => u.syncedGroupId !== undefined && !from.groups.some((g) => g.id === u.syncedGroupId);
+  const made = added.filter((u) => !bySync(u));
+  const create = (u: User) => [
+    line(
+      u,
+      t("access.plan.newUser", {
+        card: [
+          u.name ? `${u.login} (${u.name})` : u.login,
+          u.email,
+          t(u.enabled ? "access.on" : "access.off"),
+          ...(u.expiresDate ? [t("access.plan.accountUntil", { date: w.date(u.expiresDate) })] : []),
+          ...(u.webSessions || u.mobileSessions ? [t("access.plan.newLimits", { limits: limits(u) })] : []),
+        ]
+          .filter(Boolean)
+          .join(", "),
+      }),
+    ),
+    ...(u.password ? [line(u, t("access.plan.newPassword", { login: u.login }))] : []),
+    ...(u.roleIds.length ? [line(u, t("access.plan.userRoles", { login: u.login, roles: roles(u) }), u.roleIds)] : []),
+  ];
+  const logins = (list: readonly User[]) =>
+    someOf(
+      list.map((u) => u.login),
+      w,
+    );
+  const bulk = (list: readonly User[], text: string, one: string): PlanLine => ({
+    text,
+    roleIds: [],
+    people: [{ ids: list.map((u) => u.id), text: one }],
+  });
+  const withGroup = (u: User) =>
+    u.syncedGroupId !== undefined &&
+    from.groups.some((g) => g.id === u.syncedGroupId) &&
+    !to.groups.some((g) => g.id === u.syncedGroupId);
+  const gone = removed.filter((u) => !withGroup(u));
+  return [
+    ...(made.length > MANY
+      ? [bulk(made, t("access.plan.newUsers", { n: made.length, logins: logins(made) }), t("access.plan.massOne.new"))]
+      : made.flatMap(create)),
+    ...own,
+    ...mass,
+    ...(gone.length > MANY
+      ? [{ text: t("access.plan.deleteUsers", { n: gone.length, logins: logins(gone) }), roleIds: [] }]
+      : gone.map((u) => line(u, t("access.plan.deleteUser", { login: u.login })))),
+  ];
+}
+
+interface RoleEdit {
+  what: "add" | "end" | "drop";
+  roleId: string;
+  date: string | null;
+}
+type Edit = { what: "on" | "off" } | { what: "expires"; date: string | null };
+/** Что изменилось в личных ролях. */
+function roleEdits(a: User, b: User): RoleEdit[] {
+  const end = (u: User, id: string) => u.roleUntil[id] ?? null;
+  return [
+    ...b.roleIds.flatMap((roleId): RoleEdit[] => {
+      const date = end(b, roleId);
+      if (!a.roleIds.includes(roleId)) return [{ what: "add", roleId, date }];
+      return end(a, roleId) === date ? [] : [{ what: "end", roleId, date }];
+    }),
+    ...a.roleIds
+      .filter((id) => !b.roleIds.includes(id))
+      .map((roleId): RoleEdit => ({ what: "drop", roleId, date: null })),
+  ];
+}
+
+/** Записи истории: у строки плана — одна, у каждого задетого ею человека — своя короткая. */
+export function historyOf(lines: readonly PlanLine[], to: AccessState): AccessHistoryWrite[] {
+  return lines
+    .flatMap(({ text, roleIds, userId, groupId, people = [] }) => [
+      {
+        text,
+        ...(roleIds[0] && { roleId: roleIds[0], roleIds }),
+        ...(userId && { userId }),
+        ...(groupId && { groupId }),
+      },
+      ...people.flatMap((p) => p.ids.filter((id) => userOf(to, id)).map((id) => ({ text: p.text, userId: id }))),
+    ])
+    .reverse();
+}
