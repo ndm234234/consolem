@@ -98,7 +98,7 @@
     assert.eq((await env.list(`/rules/${r2.id}/versions`)).length, FX.ruleVersions.filter((v) => v.ruleId === r2.id).length, "приглушение версии не пишет");
     const off = await env.ok("POST", "/rules/update", { idempotencyKey: key(), items: [{ ruleId: r1.id, version: a.version, set: { enabled: false } }] });
     assert.eq([off.done[0].enabled, off.done[0].logOnly], [false, true], "выключено, «Только журнал» остался отмеченным");
-  }, { needs: ["kind:camera", "updateRules", "listRuleVersions"] });
+  }, { needs: ["kind:camera", "updateRules", "listRuleVersions", "ruleField:logOnly", "ruleField:mute"] });
 
   test("Версия правила не возвращается: «Отменить» и «Вернуть версию» — новая метка; истечение приглушения версию не меняет", async () => {
     const env = await makeEnv();
@@ -120,7 +120,7 @@
     const m = (await env.ok("POST", "/rules/update", { idempotencyKey: key(), items: [{ ruleId: r1.id, version: c.version, set: { mute: { until, reason: "" } } }] })).done[0];
     await env.advance(120);
     assert.eq((await env.ok("GET", `/rules/${r1.id}`)).version, m.version, "приглушение истекло — версия та же");
-  }, { needs: ["kind:camera", "putRule", "updateRules", "listRuleVersions"] });
+  }, { needs: ["kind:camera", "putRule", "updateRules", "listRuleVersions", "ruleField:mute"] });
 
   test("«Отменить» — как не было: «Изменено» и «в наблюдении с» прежние, версия записи — новая", async () => {
     const env = await makeEnv();
@@ -140,7 +140,7 @@
     const back = (await env.ok("POST", "/rules/update", { idempotencyKey: key(), items: [{ ruleId: w.id, version: on.version, set: { enabled: true, logOnly: true },
       historyNote: { code: "undo", params: { number: hw[hw.length - 1].number, state: true } } }] })).done[0];
     assert.eq([back.logOnlySince, back.changedAt, back.changedBy], [w.logOnlySince, w.changedAt, w.changedBy], "«Отменить» — «в наблюдении» с прежней даты");
-  }, { needs: ["kind:camera", "putRule", "updateRules", "listRuleVersions"] });
+  }, { needs: ["kind:camera", "putRule", "updateRules", "listRuleVersions", "ruleField:logOnly"] });
 
   test("Расписание «только здесь» у правила: владелец — правило, удаляется вместе с ним; владельца нет — 422", async () => {
     const env = await makeEnv();

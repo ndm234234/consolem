@@ -296,6 +296,13 @@
       // type:<вид> — вид, который объявила система (GET /kinds): видов устройств в capabilities у универсальной модели нет
       if (n.startsWith("type:")) return !usableKind(n.slice(5));
       if (n.startsWith("feature:")) return !CAPS.features.includes(n.slice(8));
+      // ruleField:<свойство> — необязательное свойство правила система исполняет: оно в reference.ruleFields или списка нет (0.90.0)
+      if (n.startsWith("ruleField:")) return !!(REF && REF.ruleFields) && !REF.ruleFields.includes(n.slice(10));
+      // policyField:<поле> — поле политики входа система исполняет: оно в reference.access.policyFields или списка нет (0.90.0)
+      if (n.startsWith("policyField:")) {
+        const list = REF && REF.access && REF.access.policyFields;
+        return !!list && !list.includes(n.slice(12));
+      }
       if (n.startsWith("kind:")) return !usableKind(n.slice(5));
       // action:<вид>/<команда> — команду объявил вид (UnitKind.actions): команды, добавленные позже (defaults и readConfig
       // камеры с 0.10.0), у системы без них — SKIP, а не провал. action:<вид>/<команда>/<параметр>[=<значение>] — и параметр

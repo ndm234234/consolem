@@ -328,7 +328,7 @@
     }
     const h = await env.list(`/rules/${made.id}/versions`);
     assert.eq(h[h.length - 1].rule.validForSec, 120, "в истории");
-  }, { needs: ["kind:camera", "putRule", "listRuleVersions"] });
+  }, { needs: ["kind:camera", "putRule", "listRuleVersions", "ruleField:validForSec"] });
 
   test("Правило: состояние от сервера — следит, отказано, не годится, не проверено; у выключенного нет; в версию не входит", async () => {
     const env = await makeEnv();
@@ -473,7 +473,7 @@
     const none = await env.call("POST", "/rules", blank({ runAsRoleId: "80000099-0000-4000-8000-000000000000" }));
     assert.status(none, 422, "VALIDATION_FAILED");
     assert.eq(none.body.field, "runAsRoleId", "поле");
-  });
+  }, { needs: ["ruleField:runAsRoleId"] });
 
   /* ----- Ход с ответом оператора ----- */
 

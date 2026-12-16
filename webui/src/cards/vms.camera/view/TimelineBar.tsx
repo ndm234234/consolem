@@ -206,10 +206,10 @@ function Tip({ at, now, spans }: { at: number; now: number; spans: Span[] }) {
 
 function barAction(e: KeyboardEvent, player: Player, timeline: Timeline, onHelp: () => void): (() => void) | undefined {
   const keys: Record<string, () => void> = {
-    ArrowLeft: () => timeline.go(player.moment - 10_000),
-    ArrowRight: () => timeline.go(player.moment + 10_000),
-    PageUp: () => timeline.go(player.moment - 60_000),
-    PageDown: () => timeline.go(player.moment + 60_000),
+    ArrowLeft: () => timeline.go(timeline.moment - 10_000),
+    ArrowRight: () => timeline.go(timeline.moment + 10_000),
+    PageUp: () => timeline.go(timeline.moment - 60_000),
+    PageDown: () => timeline.go(timeline.moment + 60_000),
     Home: () => timeline.go(timeline.range.from),
     End: timeline.goLive,
     Enter: () => player.toggle(),

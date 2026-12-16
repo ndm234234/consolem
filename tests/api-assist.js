@@ -319,7 +319,7 @@
     const made = await env.ok("POST", "/rules", Object.assign({}, DEFAULTS, e.body));
     stop();
     assert.eq([made.enabled, made.logOnly, made.owner, made.serverId, made.runAsRoleId], [true, true, "", null, null], "заведено наблюдающим, умолчания перевода");
-  }, NEED);
+  }, { needs: NEED.needs.concat(["ruleField:logOnly"]) });
 
   test("План правил: просили выключенным — выключенным", async () => {
     const env = await makeEnv();
@@ -352,7 +352,7 @@
     const sc = await env.ok("POST", "/schedules", s.body);
     const made = await env.ok("POST", "/rules", Object.assign({}, DEFAULTS, r.body, { conditions: [{ kind: "time", scheduleId: sc.id }] }));
     assert.eq(made.conditions[0].scheduleId, sc.id, "ссылка подставлена");
-  }, NEED);
+  }, { needs: NEED.needs.concat(["ruleField:logOnly"]) });
 
   test("План правил: окно со ссылкой на новое расписание — строка объектом в теле окна, POST /schedules нет; новое окно выключено", async () => {
     const env = await makeEnv();

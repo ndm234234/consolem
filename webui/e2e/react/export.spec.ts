@@ -63,6 +63,21 @@ test("видео двух камер: заказ, ход, файл, ещё ра�
   expect(await jobs(stand.url)).toHaveLength(0);
 });
 
+// Проход за человека 2026-12-16: после первой отметки список уезжал вниз, и второй щелчок попадал в соседнюю камеру
+test("список камер стоит на месте, пока в нём выбирают", async ({ page, openApp }) => {
+  await openApp();
+  await page.getByRole("tab", { name: "Экспорт" }).click();
+  await page.getByRole("button", { name: "Добавить камеры" }).click();
+  const boxes = page.locator(".exp-ti input");
+  const second = await boxes.nth(1).boundingBox();
+  if (!second) throw new Error("списка нет");
+  await boxes.nth(0).check();
+  await expect(page.locator(".exp-cam")).toHaveCount(1);
+  await page.mouse.click(second.x + second.width / 2, second.y + second.height / 2);
+  await expect(page.locator(".exp-cam")).toHaveCount(2);
+  expect(await boxes.nth(1).boundingBox()).toEqual(second);
+});
+
 test("ошибки у полей: время, имя, конец раньше начала", async ({ page, openApp }) => {
   await openApp();
   await order(page, 1);

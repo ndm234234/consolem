@@ -55,6 +55,12 @@ export function useTimeline(uid: string, player: Player) {
   const center = aim ?? head ?? now;
 
   const enabled = can("getUnitTimeline");
+  // Без воспроизведения шкала двигается сама, а на кадре остаётся живое
+  const plays = can("getUnitPlayback");
+  const seek = (at: number) => {
+    if (plays) player.seek(at);
+    else setAim(at < Date.now() ? at : null);
+  };
   const read = useInfiniteQuery({ ...spansQuery(uid, range), enabled, placeholderData: keepPreviousData });
   const spans = useMemo(() => spansOf(read.data?.pages ?? []), [read.data]);
   const { dataUpdatedAt } = read;
@@ -103,11 +109,11 @@ export function useTimeline(uid: string, player: Player) {
     if (!enabled || at >= t || (window === "all" && at >= range.from) || covers(range, at, zoom, t)) {
       goes.current++;
       setAim(null);
-      player.seek(at);
+      seek(at);
       return;
     }
     setAim(at);
-    void load(around(at, zoom, t), () => player.seek(at));
+    void load(around(at, zoom, t), () => seek(at));
   };
   const show = (nextZoom: number) => {
     setZoom(nextZoom);
@@ -125,6 +131,13 @@ export function useTimeline(uid: string, player: Player) {
     window,
     day,
     center,
+    plays,
+    /** Откуда перематывать */
+    get moment() {
+      return plays ? player.moment : center;
+    },
+    /** Шкала не на «сейчас», а на кадре живое */
+    away: !plays && aim !== null,
     now,
     source,
     read,
@@ -144,6 +157,9 @@ export function useTimeline(uid: string, player: Player) {
     goLive: () => {
       goes.current++;
       setAim(null);
+      const t = Date.now();
+      // Шкала ушла далеко: у «сейчас» запись ещё не прочитана
+      if (enabled && !covers(range, t, zoom, t)) setRange(around(t, zoom, t));
       player.goLive();
     },
     scale: (larger: boolean) => {
@@ -177,7 +193,7 @@ export function useTimeline(uid: string, player: Player) {
       setDay(from);
       void load({ from, to }, (found) => {
         const first = found.find((s) => !s.fenced) ?? found[0];
-        if (first) player.seek(Math.max(first.from, from));
+        if (first) seek(Math.max(first.from, from));
         else onEmpty();
       });
     },

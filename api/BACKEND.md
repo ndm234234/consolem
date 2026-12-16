@@ -547,7 +547,7 @@ hasChildren             ⇔ область или группа; иначе ху�
 | Выгрузка (с 0.90.0) | `createExport`, `listExports`, `getExport`, `getExportReference` | `checkExport`, `cancelExport`, `retryExport`, `deleteExport`, `getExportFileLink`, `getExportGrant` |
 | Поиск в сети (с 0.90.0) | `startDiscovery`, `getDiscovery`, `stopDiscovery` | — |
 | Поворот камеры (с 0.90.0) | `putUnitPtz`, `deleteUnitPtz` | — |
-| Архив камеры (с 0.90.0) | `getUnitTimeline`, `getUnitPlayback` | `getUnitRecordingDays`, `fetchUnitArchive` |
+| Архив камеры (с 0.90.0) | `getUnitTimeline` | `getUnitPlayback` (по желанию с 0.95.0; без неё шкала есть, запись не воспроизводится), `getUnitRecordingDays`, `fetchUnitArchive` |
 | Права (с 0.90.0) | `getAccess`, `listAccessUsers`, `listRoleObjects` | `applyAccess`, `listAccessHistory`, `listAccessCellHistory` |
 
 - **Режимы — это поведение, а не список.** Объявляйте их, только если система действительно не запускает правила, которые выключает действующий режим (`ObjectMode.off`), и отдаёт у них `RuleStatus.state: off`. Хранить режимы и не исполнять их нельзя: правило сработало бы, хотя консоль пишет «выключено режимом».

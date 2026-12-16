@@ -13,6 +13,9 @@ export interface Actions {
   /** К событию шкалы: 1 — к следующему, -1 — к прежнему */
   event: (dir: 1 | -1) => void;
   frame: (dir: 1 | -1) => void;
+  live: () => void;
+  /** Шкалу увели от «сейчас», а на кадре живое */
+  away: boolean;
   help: () => void;
   full: () => void;
   isFull: boolean;
@@ -32,7 +35,7 @@ export function Controls({ player, actions, helpOpen }: { player: Player; action
   const playing = isPlaying(state);
   const { archive, paused, muted } = state;
   const idle = !playing || paused;
-  const atLive = playing && !archive;
+  const atLive = playing && !archive && !actions.away;
   const button = (icon: IconName, label: MessageKey, onClick: () => void, number?: string, main = false) => (
     <button
       type="button"
@@ -49,7 +52,7 @@ export function Controls({ player, actions, helpOpen }: { player: Player; action
   return (
     <div className="vw-ctl">
       {button(idle ? "play" : "pause", idle ? "view.play" : "view.pause", () => player.toggle(), undefined, true)}
-      {playing && can("getUnitTimeline") && (
+      {playing && can("getUnitTimeline") && can("getUnitPlayback") && (
         <span className="vw-cg">
           {button("skip-back", "view.prevEvent", () => actions.event(-1))}
           {button("rotate-ccw", "view.back10", () => actions.skip(-10_000), "10")}
@@ -69,7 +72,7 @@ export function Controls({ player, actions, helpOpen }: { player: Player; action
         aria-disabled={atLive}
         title={t(atLive ? "view.atLive" : "view.goLive")}
         onClick={() => {
-          if (!atLive) player.watch();
+          if (!atLive) actions.live();
         }}
       >
         <i className="vw-dot" aria-hidden="true" />

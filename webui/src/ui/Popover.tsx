@@ -1,6 +1,6 @@
 import { Popover as Base } from "@base-ui/react/popover";
 import { PreviewCard } from "@base-ui/react/preview-card";
-import type { ReactElement, ReactNode } from "react";
+import { useRef, useState, type ReactElement, type ReactNode } from "react";
 
 interface Props {
   button: ReactElement;
@@ -18,13 +18,31 @@ export function PopoverClose({ button }: { button: ReactElement }) {
   return <Base.Close render={button} />;
 }
 
-/** Панель у кнопки. Esc и щелчок мимо закрывают её. */
-export function Popover({ button, className, gap = 8, children }: Props & { gap?: number }) {
+/** Панель у кнопки. Esc и щелчок мимо закрывают её. still — панель стоит, где открылась, даже если кнопка сдвинулась. */
+export function Popover({
+  button,
+  className,
+  gap = 8,
+  still = false,
+  children,
+}: Props & { gap?: number; still?: boolean }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [place, setPlace] = useState<DOMRect>();
   return (
-    <Base.Root>
-      <Base.Trigger render={button} />
+    <Base.Root
+      onOpenChange={(open) => {
+        if (open && still) setPlace(trigger.current?.getBoundingClientRect());
+      }}
+    >
+      <Base.Trigger ref={trigger} render={button} />
       <Base.Portal>
-        <Base.Positioner sideOffset={gap} align="start" {...INSIDE} style={{ zIndex: 60 }}>
+        <Base.Positioner
+          {...(place && { anchor: { getBoundingClientRect: () => place } })}
+          sideOffset={gap}
+          align="start"
+          {...INSIDE}
+          style={{ zIndex: 60 }}
+        >
           <Base.Popup className={`${className} open`} style={{ position: "static" }}>
             {children}
           </Base.Popup>

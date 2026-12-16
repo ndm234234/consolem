@@ -662,7 +662,9 @@
   }, { needs: ["feature:accessRoleSchedule", "listSchedules"] });
 
   test("Расписание входа роли: без возможности — 422 NOT_SUPPORTED; роль без поля проходит, как раньше", async () => {
-    const env = await makeEnv({ fixturePatch: { reference: { capabilities: { features: FX.reference.capabilities.features.filter((f) => f !== "accessRoleSchedule") } } } });
+    // Система без возможности идёт как есть: ей этот отказ и нужен (ngp, ответ на запрос 120547Z, п. 5)
+    const own = ApiTest.caps().features;
+    const env = await makeEnv(own.includes("accessRoleSchedule") ? { fixturePatch: { reference: { capabilities: { features: own.filter((f) => f !== "accessRoleSchedule") } } } } : {});
     const a = (await env.call("GET", "/access")).body;
     const role = a.roles.find((r) => !r.global.unr);
     const week = FX.schedules.find((s) => !s.builtin);
@@ -675,7 +677,7 @@
     const same = await send(Object.assign({}, role, { comment: "Без расписания" }));
     assert.status(same, 200);
     assert.ok(!("scheduleId" in same.body.access.roles.find((r) => r.id === role.id)), "поля в ответе нет");
-  }, { needs: ["feature:accessRoleSchedule", "listSchedules"] });
+  }, { needs: ["applyAccess", "listSchedules"] });
 
   test("Расписание входа роли: удалённое расписание — «Никогда», а не «в любое время»; версия прав растёт", async () => {
     const env = await makeEnv();
@@ -1074,7 +1076,7 @@
     assert.ok(res.body.version !== P.version && res.headers.etag === `"${res.body.version}"`, "новая версия в ETag");
     assert.eq([res.body.pwdMinLength, res.body.pwdComplexity, res.body.clientIpAllow, res.body.lockMinutes, res.body.rememberMe], [12, "none", [range], 0, P.rememberMe], "заменены только присланные поля");
     assert.eq((await env.ok("GET", "/reference")).access.passwordPolicy, { minLength: 12, letter: false, digit: false, notLogin: false }, "справочник показывает политику");
-    assert.status(await policyPatch(env, { singleLogon: true }, { "If-Match": `"${P.version}"` }), 412, "VERSION_MISMATCH", "старая версия");
+    assert.status(await policyPatch(env, { pwdMinLength: 13 }, { "If-Match": `"${P.version}"` }), 412, "VERSION_MISMATCH", "старая версия");
     const dup = await policyPatch(env, { clientIpAllow: [range, Object.assign({}, range)] });
     assert.status(dup, 422, "VALIDATION_FAILED", "повтор диапазона");
     assert.eq([dup.body.field, dup.body.params.reason], ["clientIpAllow/1", "duplicate"], "поле и причина");
@@ -1088,7 +1090,7 @@
     assert.status(short, 422, "PASSWORD_POLICY", "короче pwdMinLength");
     d.users.find((u) => u.id === NEW_ID).password = "abcdefghijkl";
     assert.status(await apply(env, d, { base: a }), 200, undefined, "сложность none: без цифры");
-  }, { needs: ["getAccessPolicy", "patchAccessPolicy"] });
+  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "policyField:pwdMinLength", "policyField:pwdComplexity", "policyField:clientIpAllow", "policyField:lockMinutes"] });
 
   test("Политика входа (0.59.0): двухфакторная аутентификация twoFactor — off по умолчанию; PATCH admins меняет только её; значение вне списка — 422", async () => {
     const env = await makeEnv();
@@ -1098,7 +1100,7 @@
     assert.status(res, 200);
     assert.eq([res.body.twoFactor, res.body.pwdMinLength, res.body.pwdage], ["admins", P.pwdMinLength, P.pwdage], "изменена только twoFactor");
     assert.status(await policyPatch(env, { twoFactor: "all" }), 422, "VALIDATION_FAILED", "значение вне списка");
-  }, { needs: ["getAccessPolicy", "patchAccessPolicy"] });
+  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "policyField:twoFactor"] });
 
   test("Политика паролей (0.47.0): срок пароля один у политики и у устаревших опций sec.pwdage — правка одного меняет другое, версия и событие; длина без сложности не переписывает сложность справочника", async () => {
     const env = await makeEnv({ fixturePatch: { reference: { access: { passwordPolicy: { minLength: 8, letter: true, digit: false, notLogin: false } } } } });
@@ -1120,7 +1122,7 @@
     // Только длина: сложность справочника (буква без цифры) остаётся
     assert.status(await policyPatch(env, { pwdMinLength: 10 }), 200, undefined, "только длина");
     assert.eq((await env.ok("GET", "/reference")).access.passwordPolicy, { minLength: 10, letter: true, digit: false, notLogin: false }, "справочник: длина новая, сложность прежняя");
-  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "getSettings", "patchSettings"] });
+  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "policyField:pwdage", "policyField:pwdMinLength", "getSettings", "patchSettings"] });
 
   test("Политика паролей: повтор пароля — по умолчанию разрешён; pwdHistory N — один из N последних — 422 PASSWORD_POLICY, reason history", async () => {
     const env = await makeEnv();
@@ -1142,7 +1144,7 @@
       assert.eq([again.body.field, again.body.params.reason, again.body.params.id], ["password", "history", NEW_ID], "поле, причина, пользователь");
     }
     assert.status(await setPwd("Qwerty77"), 200, undefined, "новый пароль");
-  }, { needs: ["getAccessPolicy", "patchAccessPolicy"] });
+  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "policyField:pwdHistory"] });
 
   test("Требования к логину (0.46.0, D24): по умолчанию любой логин; length, digits, roleName — 422 у нового пользователя; прежний не проверяется; у пользователя каталога — loginInvalid", async () => {
     const env = await makeEnv();
@@ -1181,7 +1183,7 @@
     const users = await env.pages("/access/users");
     assert.eq(users.find((u) => u.id === cat.id).loginInvalid, true, "пользователь каталога — признак, не отказ");
     assert.ok(!users.find((u) => u.id === meId).loginInvalid, "у пользователя не из каталога признака нет");
-  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "kind:camera", "feature:accessLoginRules"] });
+  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "policyField:loginMinLength", "policyField:loginMinDigits", "policyField:loginNotRoleName", "kind:camera", "feature:accessLoginRules"] });
 
   // Требования к логину — необязательная возможность accessLoginRules (0.76.0, запрос ngp 133501Z, п. 2)
   test("Требования к логину без accessLoginRules (0.76.0): не умолчание — 422 NOT_SUPPORTED, field — имя поля; умолчания проходят", async () => {
@@ -1191,7 +1193,9 @@
       assert.status(res, 422, "NOT_SUPPORTED", field);
       assert.eq(res.body.field, field, "поле");
     }
-    assert.status(await policyPatch(env, { loginMinLength: 0, loginMinDigits: 0, loginNotRoleName: false, pwdHistory: 3 }), 200, undefined, "умолчания и прочие поля");
+    const fields = (await env.ok("GET", "/reference")).access.policyFields;
+    const other = !fields || fields.includes("pwdHistory") ? { pwdHistory: 3 } : {};
+    assert.status(await policyPatch(env, Object.assign({ loginMinLength: 0, loginMinDigits: 0, loginNotRoleName: false }, other)), 200, undefined, "умолчания и прочие поля");
   }, { needs: ["getAccessPolicy", "patchAccessPolicy"] });
 
   const PASSWORD_CHANGE = { needs: ["feature:accessPasswordChange", "kind:camera"] };

@@ -37,6 +37,54 @@ test("камера, «Просмотр»: живое, пауза, архив п�
   await expect(frame.getByText("Остановлено")).toBeVisible();
 });
 
+// Контракт 0.95.0: система отдаёт шкалу, но запись не воспроизводит (ngp)
+test("камера, «Просмотр»: без воспроизведения шкала двигается сама, на кадре — живое", async ({
+  page,
+  browserName,
+  stand,
+}) => {
+  const read = await fetch(`${stand.url}/reference`);
+  const { capabilities } = (await read.json()) as { capabilities: { operations: string[]; features: string[] } };
+  const operations = capabilities.operations.filter((op) => op !== "getUnitPlayback");
+  const reset = await fetch(`${stand.url}/test/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fixture: "demo",
+      freezeClock: false,
+      fixturePatch: { reference: { capabilities: { ...capabilities, operations } } },
+    }),
+  });
+  expect(reset.ok).toBe(true);
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/playback")) asked.push(r.url());
+  });
+  // Не openApp: он сбросил бы объявление
+  await page.goto(`${stand.url}/webui/dist/e2e/index.html#node=${CAMERA}&tab=view`);
+  test.skip(!!process.env["CI"] && browserName === "webkit", "видео в Safari на GitHub");
+  const frame = page.getByRole("group", { name: "Видео." });
+  await page.getByRole("button", { name: "Смотреть", exact: true }).click();
+  await expect(frame.getByText("Идёт · через")).toBeVisible();
+  await expect(frame.getByRole("button", { name: "10" })).toHaveCount(0);
+
+  const bar = page.getByRole("slider", { name: "Шкала времени" });
+  const at = async () => Number(await bar.getAttribute("aria-valuenow"));
+  const start = await at();
+  for (const key of ["PageUp", "PageUp"]) await bar.press(key);
+  await expect.poll(async () => start - (await at())).toBeGreaterThan(100_000);
+  await expect(frame.getByText("Идёт · через")).toBeVisible();
+
+  // Вчера и обратно: шкала снова читает то, что у «сейчас»
+  await page.getByRole("button", { name: "Предыдущие сутки" }).click();
+  await expect.poll(async () => start - (await at())).toBeGreaterThan(3 * 3_600_000);
+  await frame.getByRole("button", { name: "Живое" }).click();
+  await expect.poll(async () => (await at()) - start).toBeGreaterThanOrEqual(0);
+  await expect.poll(async () => Number(await bar.getAttribute("aria-valuemin"))).toBeGreaterThan(start - 86_400_000);
+  await expect(frame.getByText("Идёт · через")).toBeVisible();
+  expect(asked).toEqual([]);
+});
+
 // Запрос ngp 2026-12-15-165242Z, п. 3: молчит сервер камеры — отказ сразу и словами о сервере, без 21 повтора
 test("камера, «Просмотр»: сервер камеры без связи — «сервер не отвечает»", async ({ page, openApp, stand }) => {
   const branch = "20000003-0000-4000-8000-000000000000"; // «Сервер — Филиал»: без связи

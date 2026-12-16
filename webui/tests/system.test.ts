@@ -110,7 +110,7 @@ describe("группы возможностей: целиком или ника�
     ["getExportReference", ["createExport", "listExports", "getExport", "checkExport"]],
     ["stopDiscovery", ["startDiscovery", "getDiscovery"]],
     ["deleteUnitPtz", ["putUnitPtz"]],
-    ["getUnitPlayback", ["getUnitTimeline", "getUnitRecordingDays"]],
+    ["getUnitTimeline", ["getUnitPlayback", "getUnitRecordingDays", "fetchUnitArchive"]],
     ["listAccessUsers", ["getAccess", "applyAccess", "listRoleObjects"]],
   ])("без %s группы нет", (op, gone) => {
     const s = without(op);

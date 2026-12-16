@@ -85,6 +85,7 @@ export function Cameras({ ordering }: { ordering: Ordering }) {
             <Popover
               className="exp-pop"
               gap={4}
+              still
               button={
                 <button type="button" className="btn s">
                   <Icon name="plus" />

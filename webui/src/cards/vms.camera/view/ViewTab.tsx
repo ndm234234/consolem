@@ -51,15 +51,17 @@ export function ViewTab({ unit }: { unit: Unit }) {
   const fps = unit.properties["fps"];
 
   const actions: Actions = {
-    skip: (ms) => timeline.go(player.moment + ms),
+    skip: (ms) => timeline.go(timeline.moment + ms),
     event: (dir) => {
-      const at = player.moment;
+      const at = timeline.moment;
       const all = (timeline.events.data?.items ?? []).map((e) => eventMs(e) - PREROLL).sort((a, b) => a - b);
       const to = dir > 0 ? all.find((x) => x > at + 500) : all.findLast((x) => x < at - 1500);
       if (to === undefined) toast(t(dir > 0 ? "view.noLaterEvents" : "view.noEarlierEvents"));
       else timeline.go(to);
     },
     frame: (dir) => player.step(dir, typeof fps === "number" && fps > 0 ? fps : 25),
+    live: timeline.goLive,
+    away: timeline.away,
     help: () => setHelpOpen(!helpOpen),
     full: toggleFull,
     isFull,
