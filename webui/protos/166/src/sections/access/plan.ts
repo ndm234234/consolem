@@ -38,9 +38,20 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       const folders = Object.keys(r.folderAccess).length;
       const objects = Object.keys(r.objectAccess).length;
       const limits = limitsText(r, w);
+      const defaults = r.global.unr ? undefined : w.defaults?.(r);
       return [
         line(r, t("access.plan.newRole", { card: cardText(r, to, w), rights: w.rights(r) })),
         ...(limits ? [line(r, t("access.role.plan.newLimits", { name, list: limits }))] : []),
+        ...(defaults
+          ? [
+              line(
+                r,
+                defaults.length
+                  ? t("access.obj.plan.defaults", { name, list: defaults.join("; ") })
+                  : t("access.obj.plan.noDefaults", { name }),
+              ),
+            ]
+          : []),
         ...(folders ? [line(r, t("access.plan.newRoleFolders", { name, n: folders }))] : []),
         ...(objects ? [line(r, t("access.plan.newRoleObjects", { name, n: objects }))] : []),
       ];

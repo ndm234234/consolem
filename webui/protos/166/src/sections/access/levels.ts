@@ -1,4 +1,4 @@
-import type { ReferenceAccess, Text, UnitKind } from "../../core/api/gen/contract.schemas";
+import type { ReferenceAccess, RuleStart, Text, UnitKind } from "../../core/api/gen/contract.schemas";
 import { activeRoles } from "./people";
 import type { AccessRole, AccessState, User } from "./model";
 
@@ -113,6 +113,12 @@ export interface Target {
   /** Папки, где он лежит; вне папок — домен; в папки не кладут — пусто */
   folders: readonly string[];
   domain: string | null;
+  /** Сервер объекта; нет — объект без сервера */
+  server?: { id: string; name: string; offline: boolean } | undefined;
+  /** Объект прав, под которым он стоит: у микрофона — камера */
+  parent?: string | undefined;
+  /** Чем запускают правило автоматизации */
+  start?: RuleStart | undefined;
 }
 
 export type Source =

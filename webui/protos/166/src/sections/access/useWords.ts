@@ -7,6 +7,7 @@ import { useText } from "../../core/i18n/useText";
 import { referenceQuery } from "../../core/kinds/queries";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useAccess } from "./AccessProvider";
+import { byDefault, rank } from "./levels";
 import { daysTo, isEmptyRole } from "./people";
 import { useSchedules } from "./useSchedules";
 import type { Words } from "./words";
@@ -127,6 +128,13 @@ export function useWords(): Words {
       },
       schedule: feature("accessLoginSchedule") || feature("accessRoleSchedule") ? schedule : undefined,
       supervised: feature("accessSupervision"),
+      defaults: (role) =>
+        rules.defaults.flatMap((cls) => {
+          const code = byDefault(rules, role, cls);
+          return rank(rules, cls, code) > 0
+            ? [t("access.obj.plan.default", { cls: words.cls(cls), level: level(cls, code) })]
+            : [];
+        }),
       label,
     };
     return words;

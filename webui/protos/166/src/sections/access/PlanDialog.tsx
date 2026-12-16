@@ -44,11 +44,14 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
         history: historyOf(lines, sent),
         cellHistory: cellHistoryOf(server, sent),
       }),
-    onSuccess: async ({ notApplied = [], clusters = 0 }, sent) => {
+    onSuccess: async ({ notApplied = [], clusters = 0, failedObjects = [] }, sent) => {
       await Promise.all([refresh(), client.invalidateQueries({ queryKey: ["accessKeys"] })]);
       settleSent(sent, client.getQueryData<Snapshot>(ACCESS)?.state ?? sent);
       const failed = new Set(notApplied.map((x) => x.cluster)).size;
-      toast(failed ? t("access.appliedPartly", { failed, n: clusters }) : t("access.applied"));
+      const lost = new Set(failedObjects.map((x) => x.objectId)).size;
+      if (failed) toast(t("access.appliedPartly", { failed, n: clusters }));
+      if (lost) toast(t("access.obj.appliedLost", { n: lost }));
+      if (!failed && !lost) toast(t("access.applied"));
       onClose();
     },
     onError: (e) => {
@@ -102,12 +105,13 @@ function Consequences({ list }: { list: Impact[] }) {
   const signIn = roles.length > 0 && (
     <p className="sub">{t("access.role.signInChanged", { n: roles.length, list: someOf(roles, words) })}</p>
   );
-  if (!list.length) return signIn || <p className="sub">{t("access.noImpact")}</p>;
+  if (!list.length) return signIn || <p className="sub">{t("access.obj.noImpact")}</p>;
   const sees = (x: Impact) => x.lose > 0 || x.gain > 0;
   const all = [
     ["access.impactIn", list.filter((x) => x.in).length],
     ["access.impactOut", list.filter((x) => x.out).length],
     ["access.impactSees", list.filter(sees).length],
+    ["access.obj.impactLevels", list.filter((x) => x.up > 0 || x.down > 0).length],
   ] as const;
   const counts = all.filter(([, n]) => n > 0);
   const effects = (x: Impact) =>
@@ -118,6 +122,8 @@ function Consequences({ list }: { list: Impact[] }) {
           x.in && t("access.canSignIn"),
           x.lose > 0 && t("access.willLose", { n: x.lose }),
           x.gain > 0 && t("access.willSee", { n: x.gain }),
+          x.down > 0 && t("access.obj.willDrop", { n: x.down }),
+          x.up > 0 && t("access.obj.willGrow", { n: x.up }),
         ]
           .filter(Boolean)
           .join(", ");
@@ -137,7 +143,7 @@ function Consequences({ list }: { list: Impact[] }) {
       )}
       <ul className="acc-impact">
         {list.slice(0, SHOWN).map((x) => (
-          <li key={x.user.id} className={x.deleted || x.out || x.lose > 0 ? "bad" : "good"}>
+          <li key={x.user.id} className={x.deleted || x.out || x.lose > 0 || x.down > 0 ? "bad" : "good"}>
             <b>{x.user.login}</b> {effects(x)}
           </li>
         ))}

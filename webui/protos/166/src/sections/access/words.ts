@@ -19,6 +19,8 @@ export interface Words {
   sync?: (schedule: Catalog["schedule"]) => string;
   /** Вход и экспорт может подтверждать другая роль */
   supervised?: boolean;
+  /** Права роли по умолчанию, которые что-то дают: «Камеры — Просмотр» */
+  defaults?: (role: AccessRole) => readonly string[];
   /** Подпись кода: функции, уровня, ограничения */
   label: (key: string, code: string) => string;
 }

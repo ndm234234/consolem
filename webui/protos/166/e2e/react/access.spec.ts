@@ -332,19 +332,13 @@ test("исключения роли: кого и чего лишает пони�
   await openApp();
   await open(page, "Охрана");
   await tab(page, "Исключения");
-  await page.getByRole("button", { name: "+ Исключение" }).click();
-  await page.getByRole("searchbox", { name: "Найти объект" }).last().fill("Главный вход");
-  await page
-    .locator(".acc-expick .mi")
-    .filter({ hasText: /Главный вход.*Камера/ })
-    .first()
-    .click();
-  await page.keyboard.press("Escape");
-  await page.getByLabel(/^Исключение для «Главный вход[^»]*»: камеры$/i).selectOption({ label: "Нет" });
+  await page.getByRole("button", { name: /^Все объекты/ }).click();
+  await page.getByPlaceholder("Поиск: объект, тип или сервер").fill("Главный вход");
+  await page.getByLabel(/^Исключение для «Главный вход»: камеры$/i).selectOption({ label: "Нет" });
   await expect(page.getByText(/^Снимает права у/)).toHaveAttribute("title", /guard1: .+ → Нет/);
   await page
     .getByRole("row")
-    .filter({ hasText: "Главный вход" })
+    .filter({ has: page.getByRole("checkbox", { name: "Выбрать объект «Главный вход»", exact: true }) })
     .getByRole("button", { name: "Убрать", exact: true })
     .click();
   await noDraft(page);
