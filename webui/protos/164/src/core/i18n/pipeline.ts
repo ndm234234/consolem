@@ -4,8 +4,8 @@ export const PIPE_RU = {
   "pipe.when": "Когда сработает детектор",
   "pipe.idle": "Детектор ничего не ищет. Чтобы он заработал, ввести хотя бы одну цель в блоке «Что искать».",
   "pipe.say.find": "Детектор ищет {list} {zone, select, yes {в зоне} other {во всём кадре}}.",
-  "pipe.say.has": "У цели должен быть признак {name}.",
-  "pipe.say.hasNot": "У цели не должно быть признака {name}.",
+  "pipe.say.has": "{many, select, yes {У каждой из этих целей} other {У цели}} должен быть признак {name}.",
+  "pipe.say.hasNot": "{many, select, yes {У каждой из этих целей} other {У цели}} не должно быть признака {name}.",
   "pipe.say.atOnce": "Детектор не ждёт: время в зоне равно 0.",
   "pipe.say.dwell": "Цель должна пробыть {zone, select, yes {в зоне} other {в кадре}} {n} с.",
   "pipe.say.always": "Модель VLM проверяет каждую сработку.",
@@ -88,8 +88,9 @@ export const PIPE_EN: Record<keyof typeof PIPE_RU, string> = {
   "pipe.idle":
     "The detector does not search for anything. To make it work, enter at least one target in “What to find”.",
   "pipe.say.find": "The detector looks for {list} {zone, select, yes {in the zone} other {in the full frame}}.",
-  "pipe.say.has": "The target must have the attribute {name}.",
-  "pipe.say.hasNot": "The target must not have the attribute {name}.",
+  "pipe.say.has": "{many, select, yes {Each of these targets} other {The target}} must have the attribute {name}.",
+  "pipe.say.hasNot":
+    "{many, select, yes {Each of these targets} other {The target}} must not have the attribute {name}.",
   "pipe.say.atOnce": "The detector does not wait: the time in the zone is 0.",
   "pipe.say.dwell": "The target must stay {zone, select, yes {in the zone} other {in the frame}} for {n} s.",
   "pipe.say.always": "The VLM checks each detection.",

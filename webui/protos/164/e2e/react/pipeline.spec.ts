@@ -70,6 +70,8 @@ test("окно: условия словами, несколько целей, з
   await field(page, "prompts").locator("input").nth(1).fill("forklift");
   await expect(field(page, "prompts")).not.toContainText("Модель понимает только английский текст");
   await expect(when(page)).toContainText("«person», «forklift»");
+  // Признак один на все цели: «погрузчик без каски» — тоже сработка
+  await expect(when(page)).toContainText("У каждой из этих целей не должно быть признака «helmet»");
   await input(page, "dwellSec").fill("20");
   await input(page, "dwellSec").blur();
   await apply(page);

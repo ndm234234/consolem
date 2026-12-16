@@ -243,6 +243,8 @@ function Say({ p, zoned, entry }: { p: Pipeline | null; zoned: boolean; entry: n
         <li>
           {t(valueAt(p, "attribute.present") === false ? "pipe.say.hasNot" : "pipe.say.has", {
             name: quoted([sign], t),
+            // Признак один на все цели: «погрузчик без каски» — тоже сработка
+            many: prompts.length > 1 ? "yes" : "no",
           })}
         </li>
       )}
