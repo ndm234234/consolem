@@ -1,5 +1,5 @@
 import type { AccessState, UserGroup } from "./model";
-import { catalogOf, roleOf, userOf } from "./model";
+import { catalogOf, equal, omit, roleOf, userOf } from "./model";
 import { pairs } from "./changes";
 import { someOf, until, type PlanLine, type Words } from "./words";
 
@@ -95,12 +95,19 @@ function catalogPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
   const { added, changed, removed } = pairs(from.catalogs, to.catalogs);
   const plain = (text: string): PlanLine => ({ text, roleIds: [] });
   return [
-    ...added.map((c) => plain(t("access.plan.newCatalog", { name: c.name, address: `${c.host}:${c.port}` }))),
+    ...added.flatMap((c) => [
+      plain(t("access.plan.newCatalog", { name: c.name, address: `${c.host}:${c.port}` })),
+      ...(c.password ? [plain(t("access.plan.catalogPasswordNew", { name: c.name }))] : []),
+    ]),
     ...changed.flatMap(({ from: a, to: b }) => {
       const schedule = JSON.stringify(a.schedule) !== JSON.stringify(b.schedule);
-      const connection = JSON.stringify({ ...a, schedule: null }) !== JSON.stringify({ ...b, schedule: null });
+      const connection = !equal(omit(a, "name", "password", "schedule"), omit(b, "name", "password", "schedule"));
+      const password = b.hasPassword ? "access.plan.catalogPassword" : "access.plan.catalogPasswordNew";
       return [
+        ...(a.name !== b.name ? [plain(t("access.plan.catalogRenamed", { from: a.name, name: b.name }))] : []),
         ...(connection ? [plain(t("access.plan.catalogConnection", { name: b.name }))] : []),
+        // Значение пароля план и «История» не называют
+        ...(b.password ? [plain(t(password, { name: b.name }))] : []),
         ...(schedule
           ? [plain(t("access.plan.catalogSchedule", { name: b.name, when: w.sync?.(b.schedule) ?? "" }))]
           : []),

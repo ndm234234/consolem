@@ -1,9 +1,11 @@
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { PasswordInput } from "../../form/PasswordInput";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { portOf } from "./CatalogPage";
+import { portAfterSsl, portOf } from "./catalogPort";
 import { nameProblem } from "./checks";
-import { SwitchLine } from "./Controls";
+import { Labeled, SwitchLine } from "./Controls";
 import { addCatalog } from "./edits";
 import type { Catalog } from "./model";
 import { useGo } from "./useGo";
@@ -12,16 +14,29 @@ import { dropWizard, useForm } from "./wizardStore";
 import { useAccessReference } from "./useWords";
 import { uuid } from "../../core/uuid";
 
-const EMPTY = { step: 0, name: "", host: "", port: "636", ssl: true, bindDn: "", baseDn: "" };
+const EMPTY = {
+  step: 0,
+  name: "",
+  host: "",
+  port: "636",
+  ssl: true,
+  bindDn: "",
+  password: "",
+  typed: false,
+  baseDn: "",
+};
 
 export function CatalogWizard() {
   const t = useT();
   const go = useGo();
   const problem = useProblem();
-  const { state, change } = useAccess();
+  const { state, change, admin } = useAccess();
+  const withPassword = useSystem().feature("accessCatalogPassword");
   const { syncTimezones } = useAccessReference();
   const { value, put } = useForm("catalog", EMPTY);
-  const { step, ssl, ...text } = value;
+  const { step, ssl, password, typed, ...text } = value;
+  // Окно свернули или страницу перезагрузили: пароль консоль не хранит и просит ввести снова
+  const lost = admin && typed && !password;
   const named = nameProblem(state.catalogs, text.name);
   const empty = (key: keyof typeof text) => (text[key].trim() ? null : "access.fillIn");
   const bad = {
@@ -31,7 +46,7 @@ export function CatalogWizard() {
     bindDn: empty("bindDn"),
     baseDn: empty("baseDn"),
   } as const;
-  const address = `${text.host.trim()}:${portOf(text.port)}`;
+  const address = `${text.host.trim()}:${portOf(text.port, ssl)}`;
   const field = (key: keyof typeof text, label: string) => (
     <WizardField
       key={key}
@@ -42,15 +57,22 @@ export function CatalogWizard() {
       onChange={(v) => put({ [key]: v })}
     />
   );
+  const turnSsl = (on: boolean) => {
+    const was = portOf(text.port, ssl);
+    const port = String(portAfterSsl(was, on));
+    put({ ssl: on, port });
+    if (port !== String(was)) toast(t("access.portSwitched", { port }));
+  };
   const done = () => {
     const catalog: Catalog = {
       id: uuid(),
       name: text.name.trim(),
       host: text.host.trim(),
-      port: portOf(text.port),
+      port: portOf(text.port, ssl),
       ssl,
       bindDn: text.bindDn.trim(),
       hasPassword: false,
+      ...(withPassword && password && { password }),
       baseDn: text.baseDn.trim(),
       filter: "(objectClass=user)",
       loginAttr: "sAMAccountName",
@@ -87,7 +109,7 @@ export function CatalogWizard() {
               {field("host", t("access.server"))}
               {field("port", t("access.port"))}
               <div className="acc-wz-f">
-                <SwitchLine on={ssl} label="SSL" onChange={(on) => put({ ssl: on })} />
+                <SwitchLine on={ssl} label="SSL" onChange={turnSsl} />
               </div>
             </>
           ),
@@ -98,6 +120,23 @@ export function CatalogWizard() {
           body: (
             <>
               {field("bindDn", t("access.bindDn"))}
+              {withPassword && (
+                <div className="acc-wz-f">
+                  <Labeled label={t("access.password.label")}>
+                    {(id) => (
+                      <PasswordInput
+                        id={id}
+                        value={password}
+                        placeholder=""
+                        disabled={!admin}
+                        onChange={(v) => put({ password: v, typed: !!v })}
+                      />
+                    )}
+                  </Labeled>
+                  {!admin && <p className="acc-hint">{t("access.catalogPassword.adminOnly")}</p>}
+                  {lost && <p className="acc-hint">{t("access.catalogPassword.again")}</p>}
+                </div>
+              )}
               {field("baseDn", t("access.baseDn"))}
             </>
           ),
@@ -112,6 +151,20 @@ export function CatalogWizard() {
                   [t("access.title"), text.name.trim()],
                   [t("access.server"), address + (ssl ? " · SSL" : "")],
                   [t("access.bindDn"), text.bindDn.trim()],
+                  ...(withPassword
+                    ? [
+                        [
+                          t("access.password.label"),
+                          t(
+                            password
+                              ? "access.catalogPassword.given"
+                              : lost
+                                ? "access.catalogPassword.again"
+                                : "access.catalogPassword.none",
+                          ),
+                        ] as const,
+                      ]
+                    : []),
                   [t("access.baseDn"), text.baseDn.trim()],
                 ]}
               />

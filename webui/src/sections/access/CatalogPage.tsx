@@ -1,12 +1,15 @@
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
+import { PasswordInput } from "../../form/PasswordInput";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { CatalogGroups } from "./CatalogGroups";
-import { Labeled, SwitchLine, TextField } from "./Controls";
-import { patchCatalog, toggle } from "./edits";
+import { portAfterSsl, portOf } from "./catalogPort";
+import { nameProblem } from "./checks";
+import { EditField, Labeled, SwitchLine, TextField } from "./Controls";
+import { patchCatalog, setCatalogPassword, toggle } from "./edits";
 import { catalogOf, equal, type Catalog } from "./model";
 import { Card, Page } from "./Page";
 import { useGo } from "./useGo";
@@ -57,43 +60,84 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
   );
 }
 
-export const portOf = (text: string) => Math.min(65535, Math.max(1, Math.round(Number(text) || 636)));
+/** Новый пароль учётной записи каталога. Прежний консоль не знает: говорит только, задан ли он. */
+function Password({ catalog, locked }: { catalog: Catalog; locked: boolean }) {
+  const t = useT();
+  const { server, change, admin } = useAccess();
+  const { password = "", hasPassword = false } = catalog;
+  const saved = catalogOf(server, catalog.id);
+  // Пароль остаётся прежним и у другого сервера, и у другой учётной записи: об этом говорим
+  const moved = !!saved && (saved.host !== catalog.host || saved.bindDn !== catalog.bindDn);
+  const kept = moved ? "access.catalogPassword.kept" : "access.catalogPassword.set";
+  const stored = password ? "access.password.pending" : hasPassword ? kept : "access.catalogPassword.none";
+  // Пакет с паролем каталога не от администратора сервер отклоняет целиком
+  const note = locked || admin ? stored : "access.catalogPassword.adminOnly";
+  return (
+    <Labeled label={t("access.password.label")}>
+      {(id) => (
+        <>
+          <PasswordInput
+            id={id}
+            value={password}
+            placeholder={hasPassword ? "****" : ""}
+            disabled={locked || !admin}
+            onChange={(v) => change(setCatalogPassword(catalog.id, v))}
+          />
+          <small className="acc-cmt">{t(note)}</small>
+        </>
+      )}
+    </Labeled>
+  );
+}
 
 function Connection({ catalog }: { catalog: Catalog }) {
   const t = useT();
-  const { can } = useSystem();
-  const { change } = useAccess();
+  const { can, feature } = useSystem();
+  const { state, change } = useAccess();
   const locked = !can("applyAccess");
+  const others = state.catalogs.filter((c) => c.id !== catalog.id);
+  const badName = (name: string) => {
+    const why = nameProblem(others, name);
+    return why === "access.nameTaken" ? "access.catalogTaken" : why;
+  };
   const patch = (fields: Partial<Catalog>) => change(patchCatalog(catalog.id, () => fields));
+  const turnSsl = (ssl: boolean) => {
+    const port = portAfterSsl(catalog.port, ssl);
+    if (change(patchCatalog(catalog.id, () => ({ ssl, port }))) && port !== catalog.port)
+      toast(t("access.portSwitched", { port: String(port) }));
+  };
   const field = (key: "host" | "bindDn" | "baseDn" | "filter" | "loginAttr" | "nameAttr", label: string) => (
     <TextField label={label} value={catalog[key]} disabled={locked} onChange={(v) => patch({ [key]: v })} />
   );
   return (
     <Card title={t("access.catalogTab.connection")}>
       <div className="g acc-g3">
+        <EditField
+          label={t("access.title")}
+          value={catalog.name}
+          check={badName}
+          disabled={locked}
+          onChange={(name) => patch({ name })}
+        />
         {field("host", t("access.server"))}
-        <TextField
+        <EditField
           type="number"
           min={1}
           max={65535}
           label={t("access.port")}
           value={String(catalog.port)}
+          check={() => null}
           disabled={locked}
-          onChange={(v) => patch({ port: portOf(v) })}
+          onChange={(v) => change(patchCatalog(catalog.id, (c) => ({ port: portOf(v, c.ssl) })))}
         />
         <div>
           <label>{"SSL"}</label>
-          <SwitchLine
-            on={catalog.ssl}
-            label="SSL"
-            style={{ padding: "6px 0" }}
-            disabled={locked}
-            onChange={(ssl) => patch({ ssl })}
-          >
+          <SwitchLine on={catalog.ssl} label="SSL" style={{ padding: "6px 0" }} disabled={locked} onChange={turnSsl}>
             {t(catalog.ssl ? "access.enabled" : "access.disabled")}
           </SwitchLine>
         </div>
         {field("bindDn", t("access.bindDn"))}
+        {feature("accessCatalogPassword") && <Password catalog={catalog} locked={locked} />}
         {field("baseDn", "Base DN")}
         {field("filter", t("access.userFilter"))}
         {field("loginAttr", t("access.loginAttr"))}

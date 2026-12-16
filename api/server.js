@@ -2644,8 +2644,10 @@
     const bare = (u) => { const c = clone(u); SERVER_USER.forEach((k) => delete c[k]); return c; };
     // Кто применяет: администратор — всё; управляющий — всё, кроме администратора, отказ на весь пакет.
     // Судится разница: строки, которых пакет не меняет, не проверяются
-    function applierProblem(was, next, passwords) {
+    function applierProblem(was, next, passwords, catalogPasswords) {
       if (holdsAdmin(was, me)) return null;
+      // Пароль каталога — учётные данные чужой системы: его задаёт только администратор, в каком бы пакете он ни пришёл
+      if (catalogPasswords.size) return problem(403, "PERMISSION_DENIED", "Пароль каталога задаёт только администратор", { field: "password", params: { id: [...catalogPasswords][0] } });
       const byId = (list) => new Map(list.map((x) => [x.id, x]));
       const wu = byId(was.users), nu = byId(next.users), wg = byId(was.groups), ng = byId(next.groups), wr = byId(was.roles), nr = byId(next.roles);
       const userChanged = (id) => passwords.has(id) || !wu.has(id) || !nu.has(id) || !sameJson(bare(wu.get(id)), bare(nu.get(id)));
@@ -5995,6 +5997,15 @@
             const was = a.catalogs.find((x) => x.id === c.id);
             if (was) ["status", "lastSyncAt", "nextSyncAt", "durationSec", "message", "entries"].forEach((k) => (c[k] = clone(was[k])));
           });
+          // Пароль каталога — только на запись (0.91.0): hasPassword ведёт сервер, значения у записи нет.
+          // Встроенный сервер к каталогу не подключается, поэтому самого пароля нигде не хранит
+          const catalogPasswords = new Set();
+          next.catalogs.forEach((c) => {
+            if (c.password != null) catalogPasswords.add(c.id);
+            delete c.password;
+            const was = a.catalogs.find((x) => x.id === c.id);
+            c.hasPassword = !!was && was.hasPassword;
+          });
           next.groups.forEach((g) => {
             const was = a.groups.find((x) => x.id === g.id);
             if (was && was.source && g.source) ["status", "at", "message"].forEach((k) => (g.source[k] = was.source[k]));
@@ -6016,6 +6027,8 @@
           });
           const why = accessProblem(next);
           if (why) return why;
+          if (catalogPasswords.size && !db.reference.capabilities.features.includes("accessCatalogPassword"))
+            return problem(422, "NOT_SUPPORTED", "Система этого не поддерживает: пароль каталога", { field: "password", params: { id: [...catalogPasswords][0] } });
           // Требования политики к логину (0.46.0, пункт D24) — только у нового пользователя не из каталога; по умолчанию их нет
           for (const u of next.users) {
             if (u.catalogId || a.users.some((x) => x.id === u.id)) continue;
@@ -6034,9 +6047,10 @@
           if (body.dryRun) return { status: 200, body: { applied: false, access: null }, headers: { ETag: etag(a) } };
           // Повтор на кластеры без изменений записей: версия снимка не меняется, меняется расхождение
           const again = body.retryClusters || [];
-          const refused = applierProblem(a, next, passwords) || passwordProblem(a, next, passwords);
+          const refused = applierProblem(a, next, passwords, catalogPasswords) || passwordProblem(a, next, passwords);
           if (refused) return refused;
           const admin = holdsAdmin(a, me);
+          next.catalogs.forEach((c) => catalogPasswords.has(c.id) && (c.hasPassword = true));
           next.users.forEach((u) => {
             if (!passwords.has(u.id)) return;
             u.hasPassword = true;

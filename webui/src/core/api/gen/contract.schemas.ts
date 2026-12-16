@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.90.0
+ * OpenAPI spec version: 0.91.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1397,6 +1397,7 @@ export interface Catalog {
   port: number;
   ssl: boolean;
   bindDn: string;
+  /** Пароль учётной записи каталога (bindDn) задан. Ведёт сервер; сам пароль он не отдаёт */
   hasPassword: boolean;
   baseDn: string;
   filter: string;
@@ -1405,6 +1406,70 @@ export interface Catalog {
   importOthers: boolean;
   schedule: CatalogSchedule;
   status: CatalogStatus;
+  /** @nullable */
+  lastSyncAt: string | null;
+  /** @nullable */
+  nextSyncAt: string | null;
+  durationSec: number;
+  message: string;
+  /** Группы и подразделения, которые вернул каталог */
+  entries: CatalogEntry[];
+}
+
+export type CatalogWriteScheduleEvery = typeof CatalogWriteScheduleEvery[keyof typeof CatalogWriteScheduleEvery];
+
+
+export const CatalogWriteScheduleEvery = {
+  day: 'day',
+  week: 'week',
+} as const;
+
+export type CatalogWriteSchedule = {
+  every: CatalogWriteScheduleEvery;
+  /** @pattern ^\d\d:\d\d$ */
+  at: string;
+  /**
+     * @items.minimum 1
+     * @items.maximum 7
+     */
+  days: number[];
+  tz: string;
+};
+
+export type CatalogWriteStatus = typeof CatalogWriteStatus[keyof typeof CatalogWriteStatus];
+
+
+export const CatalogWriteStatus = {
+  ok: 'ok',
+  err: 'err',
+  run: 'run',
+  never: 'never',
+} as const;
+
+/**
+ * Каталог в черновике: Catalog и пароль на запись (с 0.91.0). hasPassword ведёт сервер
+ */
+export interface CatalogWrite {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  ssl: boolean;
+  bindDn: string;
+  /** Пароль задан. Ведёт сервер: значение из запроса он не берёт */
+  hasPassword?: boolean;
+  /**
+     * Новый пароль учётной записи bindDn (с 0.91.0): у нового каталога и при смене. Только на запись: в ответах, журнале и истории его нет, после записи hasPassword — true. Нет поля — прежний пароль остаётся. Политика паролей пользователей к нему не относится. Задаёт только администратор, иначе — 403 PERMISSION_DENIED всему пакету. Только у системы с возможностью accessCatalogPassword; без неё — 422 NOT_SUPPORTED, field: password, params.id — каталог
+     * @minLength 1
+     */
+  password?: string;
+  baseDn: string;
+  filter: string;
+  loginAttr: string;
+  nameAttr: string;
+  importOthers: boolean;
+  schedule: CatalogWriteSchedule;
+  status: CatalogWriteStatus;
   /** @nullable */
   lastSyncAt: string | null;
   /** @nullable */
@@ -1937,6 +2002,8 @@ export const Feature = {
   assist: 'assist',
   /** Каталоги LDAP: Access.catalogs, UserGroup.source, AccessUser.catalogId, POST \/access\/catalogs\/{id}\/sync. Без неё каталогов в интерфейсе нет, непустое значение — 422 NOT_SUPPORTED, field — путь поля */
   accessCatalogs: 'accessCatalogs',
+  /** Пароль учётной записи каталога (с 0.91.0): CatalogWrite.password в POST \/access\/apply. Объявляют вместе с accessCatalogs. Без неё консоль поля не показывает, пароль в запросе — 422 NOT_SUPPORTED, field: password */
+  accessCatalogPassword: 'accessCatalogPassword',
   /** Правка Role.supervision в разделе прав: кто подтверждает вход и экспорт. Без неё значение не по умолчанию — 422 NOT_SUPPORTED. Надзор над выгрузкой от неё не зависит: его признак — ExportGrant.supervisorRequired */
   accessSupervision: 'accessSupervision',
   /** Расписание входа: Role.loginSchedule. Без неё значение не 0 — 422 NOT_SUPPORTED */
@@ -3180,7 +3247,7 @@ export interface AccessChange {
   kind: AccessChangeKind;
   id: string;
   op: AccessChangeOp;
-  value?: RoleRow | AccessUserWrite | UserGroup | Catalog | RoleObjectWrite | null;
+  value?: RoleRow | AccessUserWrite | UserGroup | CatalogWrite | RoleObjectWrite | null;
 }
 
 /**

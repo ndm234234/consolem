@@ -1,10 +1,12 @@
 import { isRecord } from "../../core/draft/draft";
-import type { AccessUserWrite, Catalog, Role, RoleRow, UserGroup } from "../../core/api/gen/contract.schemas";
+import type { AccessUserWrite, CatalogWrite, Role, RoleRow, UserGroup } from "../../core/api/gen/contract.schemas";
 
 export type User = AccessUserWrite;
 /** Роль вместе с исключениями на объекты. */
 export type AccessRole = Omit<RoleRow, "objectAccessCount"> & Pick<Role, "objectAccess">;
-export type { Catalog, UserGroup };
+/** Каталог в черновике: новый пароль живёт только здесь, сервер его не отдаёт. */
+export type Catalog = CatalogWrite;
+export type { UserGroup };
 /** Класс доступа → уровень. */
 export type Levels = Readonly<Record<string, string>>;
 

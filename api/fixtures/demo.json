@@ -83680,6 +83680,7 @@
     "archiveEncryption",
     "assist",
     "accessCatalogs",
+    "accessCatalogPassword",
     "accessSupervision",
     "accessLoginSchedule",
     "accessRoleSchedule",

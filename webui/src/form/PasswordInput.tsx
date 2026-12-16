@@ -7,10 +7,19 @@ interface Props {
   value: string;
   className?: string;
   disabled?: boolean | undefined;
+  /** Знаки в пустом поле: у пароля, которого ещё нет, их не ставят */
+  placeholder?: string;
   onChange: (value: string) => void;
 }
 /** Пароль: по умолчанию скрыт, глаз показывает введённое. */
-export function PasswordInput({ id, value, className = "dev-pass-input", disabled, onChange }: Props) {
+export function PasswordInput({
+  id,
+  value,
+  className = "dev-pass-input",
+  disabled,
+  placeholder = "****",
+  onChange,
+}: Props) {
   const t = useT();
   const [shown, setShown] = useState(false);
   const label = t(shown ? "add.hidePassword" : "add.showPassword");
@@ -21,7 +30,7 @@ export function PasswordInput({ id, value, className = "dev-pass-input", disable
         className={className}
         type={shown ? "text" : "password"}
         autoComplete="new-password"
-        placeholder="****"
+        placeholder={placeholder}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}

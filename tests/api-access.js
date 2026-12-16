@@ -359,6 +359,98 @@
     assert.eq([res.body.access.catalogs[0].status, res.body.access.catalogs[0].message], [A.catalogs[0].status, A.catalogs[0].message], "у сервера");
   }, { needs: ["feature:accessCatalogs", "listAccessGroups"] });
 
+  const CATALOG_PASSWORD = { needs: ["feature:accessCatalogs", "feature:accessCatalogPassword", "listAccessGroups"] };
+  const newCatalog = (extra) => {
+    const { hasPassword, ...rest } = JSON.parse(JSON.stringify(A.catalogs[0]));
+    return Object.assign(rest, { id: "9fff0003-0000-4000-8000-000000000001", name: "new.local", entries: [], status: "never", lastSyncAt: null, nextSyncAt: null }, extra);
+  };
+  test("Пароль каталога (0.91.0): новый каталог и смена — hasPassword true, значения нет в ответах, журнале и истории; hasPassword от клиента не берётся", async () => {
+    const env = await makeEnv();
+    const SECRET = "Ldap-Secret-41", id = "9fff0003-0000-4000-8000-000000000001";
+    const send = async (catalog) => {
+      const { version } = await env.ok("GET", "/access");
+      return env.call("POST", "/access/apply", { version, changes: [{ kind: "catalog", id: catalog.id, op: "set", value: catalog }], history: [{ text: "Каталог new.local" }], cellHistory: [] });
+    };
+    const read = async () => (await env.ok("GET", "/access")).catalogs.find((c) => c.id === id);
+    const clean = async (res, what) => {
+      const seen = [res.body, await env.access(), await env.pages("/journal"), await env.pages("/access/history")];
+      assert.ok(!JSON.stringify(seen).includes(SECRET), `пароля нет: ${what}`);
+    };
+    const bare = await send(newCatalog({ hasPassword: true }));
+    assert.status(bare, 200);
+    assert.eq((await read()).hasPassword, false, "без пароля — false, что бы ни прислал клиент");
+    const set = await send(newCatalog({ password: SECRET }));
+    assert.status(set, 200);
+    const c = await read();
+    assert.eq([c.hasPassword, "password" in c], [true, false], "задан, значения нет");
+    await clean(set, "пароль задан");
+    const renamed = await send(newCatalog({ name: "renamed.local", hasPassword: false }));
+    assert.status(renamed, 200);
+    assert.eq([(await read()).name, (await read()).hasPassword], ["renamed.local", true], "имя новое, прежний пароль остался");
+    const empty = await send(newCatalog({ password: "" }));
+    assert.status(empty, 422, "VALIDATION_FAILED", "пустой пароль");
+    const taken = await send(newCatalog({ name: A.catalogs[0].name, password: SECRET }));
+    assert.status(taken, 409, "NAME_TAKEN", "имя занято");
+    await clean(taken, "отказ");
+    const stale = await env.call("POST", "/access/apply", { version: "stale", changes: [{ kind: "catalog", id, op: "set", value: newCatalog({ password: SECRET }) }], history: [], cellHistory: [] });
+    assert.status(stale, 412, "VERSION_MISMATCH", "старая версия");
+    await clean(stale, "412 со снимком");
+    const wrong = await send(newCatalog({ password: SECRET, port: "x" }));
+    assert.status(wrong, 422, "VALIDATION_FAILED", "неверное поле рядом с паролем");
+    await clean(wrong, "422");
+  }, CATALOG_PASSWORD);
+
+  test("Пароль каталога (0.91.0): dryRun его не задаёт; без права менять права — 403", async () => {
+    const bare = { access: { catalogs: [Object.assign({}, A.catalogs[0], { hasPassword: false })] } };
+    const { hasPassword, ...catalog } = A.catalogs[0];
+    const send = async (env, more) => {
+      const { version } = await env.ok("GET", "/access");
+      return env.call("POST", "/access/apply", Object.assign({ version, changes: [{ kind: "catalog", id: catalog.id, op: "set", value: Object.assign({}, catalog, { password: "Ldap-Secret-41" }) }], history: [], cellHistory: [] }, more));
+    };
+    const has = async (env) => (await env.ok("GET", "/access")).catalogs[0].hasPassword;
+    const env = await makeEnv({ fixturePatch: bare });
+    assert.status(await send(env, { dryRun: true }), 200);
+    assert.eq(await has(env), false, "dryRun ничего не записал");
+    assert.status(await send(env), 200);
+    assert.eq(await has(env), true, "администратор задал");
+    const strong = new Set(A.roles.filter((r) => r.global.unr || r.global.feat.includes("USERS_RIGHTS_SETUP")).map((r) => r.id));
+    const reader = A.users.find((u) => u.enabled && !u.roleIds.some((r) => strong.has(r)) && !A.groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.some((r) => strong.has(r))));
+    const other = await makeEnv({ actAs: reader.login, fixturePatch: bare });
+    const silent = (res) => assert.ok(!JSON.stringify(res.body).includes("Ldap-Secret-41"), "в отказе нет пароля");
+    const alone = await send(other);
+    assert.status(alone, 403, "PERMISSION_DENIED", "только пароль — тоже правка");
+    silent(alone);
+    assert.eq(await has(other), false, "пароль не задан");
+    // Управляющий: правка обычного пользователя в том же пакете пароль каталога не открывает
+    const roles = JSON.parse(JSON.stringify(A.roles));
+    const role = roles.find((r) => !r.global.unr && reader.roleIds.includes(r.id));
+    role.global.feat = [...new Set(role.global.feat.concat("USERS_RIGHTS_SETUP"))];
+    const manager = await makeEnv({ actAs: reader.login, fixturePatch: { access: { catalogs: bare.access.catalogs, roles } } });
+    const { version, catalogs } = await manager.ok("GET", "/access");
+    const row = A.users.find((u) => u.id !== reader.id && !u.roleIds.length && !A.groups.some((g) => g.memberIds.includes(u.id)));
+    const { hasPassword: h, passwordByAdmin: b, ...man } = Object.assign({}, (await manager.pages("/access/users")).find((u) => u.id === row.id), { name: "Другое имя" });
+    const changes = [{ kind: "user", id: man.id, op: "set", value: man }];
+    const pack = (more) => manager.call("POST", "/access/apply", { version, changes: changes.concat(more), history: [], cellHistory: [] });
+    const mixed = await pack([{ kind: "catalog", id: catalog.id, op: "set", value: Object.assign({}, catalogs[0], { password: "Ldap-Secret-41" }) }]);
+    assert.status(mixed, 403, "PERMISSION_DENIED", "управляющий, вместе с пользователем");
+    silent(mixed);
+    assert.eq(await has(manager), false, "пароль не задан");
+    assert.status(await pack([]), 200, undefined, "тот же пользователь без пароля каталога — можно");
+  }, CATALOG_PASSWORD);
+
+  test("Пароль каталога без accessCatalogPassword (0.91.0): 422 NOT_SUPPORTED, field password; без пароля — 200", async () => {
+    const features = FX.reference.capabilities.features.filter((x) => x !== "accessCatalogPassword");
+    const env = await makeEnv({ fixturePatch: { reference: { capabilities: { features } } } });
+    const send = async (catalog) => {
+      const { version } = await env.ok("GET", "/access");
+      return env.call("POST", "/access/apply", { version, changes: [{ kind: "catalog", id: catalog.id, op: "set", value: catalog }], history: [], cellHistory: [] });
+    };
+    const res = await send(newCatalog({ password: "Ldap-Secret-41" }));
+    assert.status(res, 422, "NOT_SUPPORTED");
+    assert.eq([res.body.field, res.body.params.id], ["password", newCatalog().id], "поле и каталог");
+    assert.status(await send(newCatalog()), 200, undefined, "без пароля");
+  }, CATALOG_PASSWORD);
+
   // Группы необязательны (0.77.0, запрос ngp 113040Z, п. 1): система без listAccessGroups групп не хранит
   test("Группы без listAccessGroups (0.77.0): группа в POST /access/apply — 422 NOT_SUPPORTED, field changes; без групп — 200", async () => {
     const operations = FX.reference.capabilities.operations.filter((x) => x !== "listAccessGroups");
