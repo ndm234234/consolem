@@ -48,6 +48,8 @@ export const ROLE_RU = {
   "access.role.plan.schedule": "вход: {from} → {to}",
   "access.role.plan.supervision": "подтверждение: {from} → {to}",
   "access.role.plan.depth": "глубина архива: {from} → {to}",
+  "access.role.plan.viaGroups": "Личные роли пользователя {login}: нет. Через группы у него остаётся: {list}",
+  "access.role.plan.newLimits": "Ограничения роли «{name}»: {list}",
 
   "access.role.pick": "Выбрать роль «{name}»",
   "access.role.pickAll": "Выбрать все роли",
@@ -140,6 +142,8 @@ export const ROLE_EN: Record<keyof typeof ROLE_RU, string> = {
   "access.role.plan.schedule": "sign-in: {from} → {to}",
   "access.role.plan.supervision": "confirmation: {from} → {to}",
   "access.role.plan.depth": "archive depth: {from} → {to}",
+  "access.role.plan.viaGroups": "Personal roles of the user {login}: none. Through groups the user keeps: {list}",
+  "access.role.plan.newLimits": "Limits of the role “{name}”: {list}",
 
   "access.role.pick": "Select the role “{name}”",
   "access.role.pickAll": "Select all roles",

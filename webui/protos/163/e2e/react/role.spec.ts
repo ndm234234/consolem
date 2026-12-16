@@ -165,6 +165,23 @@ test("F294: «Создать копию…» переносит все прав�
   expect((await users(stand.url)).filter((u) => u.roleIds.includes(copy?.id ?? ""))).toEqual([]);
 });
 
+test("F294, F318: глубину архива задают в мастере, план новой роли её называет", async ({ page, openApp, stand }) => {
+  await openApp();
+  await section(page);
+  await menu(page, "Оператор", "Создать копию…");
+  const depth = dialog(page).getByLabel("Глубина просмотра архива");
+  await expect(depth).toHaveValue("30");
+  await depth.fill("8");
+  await dialog(page).getByLabel("Единица глубины архива").selectOption("h");
+  await next(page);
+  await next(page);
+  await next(page);
+  await expect(dialog(page)).toContainText("Ограничения роли: глубина архива 8 ч");
+  await dialog(page).getByRole("button", { name: "В черновик" }).click();
+  expect(await apply(page)).toContain("Ограничения роли «Оператор (копия)»: глубина архива 8 ч");
+  expect((await named(stand.url, "Оператор (копия)"))?.global.depth).toBe(8);
+});
+
 test("F294: имя по умолчанию меняется с основой, пока его не правили; копия администратора — без его статуса", async ({
   page,
   openApp,
@@ -238,6 +255,20 @@ test("F295: две роли одной правкой, пользователи 
   expect((await user(stand.url, "contractor"))?.roleIds).toEqual([]);
   const groups = await read<{ items: { name: string; roleIds: string[] }[] }>(`${stand.url}/access/groups?limit=1000`);
   expect(groups.items.find((g) => g.name === "Подрядчики")?.roleIds).toEqual([]);
+});
+
+test("F295: план говорит, какая роль остаётся у человека через группу", async ({ page, openApp }) => {
+  await page.clock.install();
+  await openApp();
+  await section(page);
+  await pick(page, "Пусконаладчик").check();
+  await button(page, "Удалить выбранные…").click();
+  await dialog(page).getByRole("textbox").fill("1");
+  await dialog(page).getByRole("button", { name: "Удалить", exact: true }).click();
+  await skipCountdown(page);
+  expect(await apply(page)).toMatch(
+    /Личные роли пользователя installer2: нет\. Через группы у него остаётся: «Подрядчик» до /,
+  );
 });
 
 /** Удалить две роли вместе с теми, у кого других ролей нет: 2 + 3. */

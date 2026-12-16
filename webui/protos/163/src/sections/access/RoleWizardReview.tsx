@@ -1,13 +1,11 @@
 import type { ReactNode } from "react";
 import { useDomainChoice } from "../../core/domain/domain";
 import { useT } from "../../core/i18n/I18n";
-import { useSystem } from "../../core/kinds/SystemProvider";
 import { useAccess } from "./AccessProvider";
-import { depthText } from "./depth";
 import { byDefault } from "./levels";
 import { equal, groupOf, roleOf, userOf, type AccessRole } from "./model";
 import { letsIn } from "./people";
-import { cardText } from "./plan";
+import { cardText, limitsText } from "./plan";
 import { CAMERAS, wizardFolders } from "./roleBase";
 import { receivers, type Who } from "./roleWho";
 import { useBaseRights, useHidden } from "./useBaseRights";
@@ -41,17 +39,6 @@ export function useMoreText(role: AccessRole, base: string): string | null {
   return from
     ? t("access.role.copy.more", { folders, objects, name: from.name })
     : t("access.role.copy.moreOwn", { folders, objects });
-}
-/** Глубина архива и запреты, которые взяла копия: на шаге «Права» их нет. */
-function useLimits({ global: { depth, restr } }: AccessRole): string {
-  const t = useT();
-  const label = useLabel();
-  const { feature } = useSystem();
-  const bans = Object.entries(restr).flatMap(([code, on]) => (on ? [label("restriction", code)] : []));
-  return [
-    ...(feature("accessDepth") && depth ? [t("access.role.copy.depth", { depth: depthText(depth, t) })] : []),
-    ...(feature("accessRestrictions") ? bans : []),
-  ].join(", ");
 }
 
 const SHOWN = 15;
@@ -112,7 +99,7 @@ export function RoleWizardReview({ role, base, who }: { role: AccessRole; base: 
   const from = useBaseText(role, base);
   const people = useWho(who, name);
   const more = useMoreText(role, base);
-  const limits = useLimits(role);
+  const limits = limitsText(role, words);
   const level = (code: string | null) => words.level(CAMERAS, code).toLowerCase();
   // Те же папки, что на шаге «Права»; остальные считает строка «Ещё…»
   const shown = new Set(wizardFolders(world.folders, domain).map((f) => f.id));

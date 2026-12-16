@@ -4,6 +4,7 @@ import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { nameProblem } from "./checks";
 import { Labeled } from "./Controls";
+import { DepthField } from "./DepthField";
 import { addRole, addUser, assign, patchGroups, toggle, together } from "./edits";
 import { LoginSchedule } from "./LoginSchedule";
 import { roleOf, type AccessRole } from "./model";
@@ -164,6 +165,15 @@ function RoleStep({ role, base, error, onChange, onBase }: StepProps) {
       {(feature("accessLoginSchedule") || feature("accessRoleSchedule")) && (
         <div className="acc-wz-f">
           <LoginSchedule role={role} codeHint={t("access.loginScheduleHint")} onChange={onChange} />
+        </div>
+      )}
+      {feature("accessDepth") && (
+        <div className="acc-wz-f">
+          <DepthField
+            hours={role.global.depth}
+            disabled={false}
+            onChange={(depth) => onChange({ global: { ...role.global, depth } })}
+          />
         </div>
       )}
       {feature("accessSupervision") && (

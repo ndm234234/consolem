@@ -1,6 +1,8 @@
 import type { AccessHistoryWrite } from "../../core/api/gen/contract.schemas";
 import { cellsOf, pairs } from "./changes";
 import { groupPlan } from "./planGroups";
+import { depthText } from "./depth";
+import { allRoleIds, roleEnd } from "./people";
 import { rightsChange } from "./planRights";
 import { someOf, until, type PlanLine, type Words } from "./words";
 import { equal, roleOf, userOf, type AccessRole, type AccessState, type User } from "./model";
@@ -35,8 +37,10 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       const name = r.name;
       const folders = Object.keys(r.folderAccess).length;
       const objects = Object.keys(r.objectAccess).length;
+      const limits = limitsText(r, w);
       return [
         line(r, t("access.plan.newRole", { card: cardText(r, to, w), rights: w.rights(r) })),
+        ...(limits ? [line(r, t("access.role.plan.newLimits", { name, list: limits }))] : []),
         ...(folders ? [line(r, t("access.plan.newRoleFolders", { name, n: folders }))] : []),
         ...(objects ? [line(r, t("access.plan.newRoleObjects", { name, n: objects }))] : []),
       ];
@@ -91,6 +95,12 @@ export function cardText(r: AccessRole, state: AccessState, w: Words): string {
     ...(w.supervised ? [supervision(r, boss, w)] : []),
   ].join("; ");
 }
+/** Глубина архива и запреты роли; пусто — ограничений нет. */
+export const limitsText = ({ global: { depth, restr } }: AccessRole, w: Words): string =>
+  [
+    ...(depth ? [w.t("access.role.copy.depth", { depth: depthText(depth, w.t) })] : []),
+    ...Object.entries(restr).flatMap(([code, on]) => (on ? [w.label("restriction", code)] : [])),
+  ].join(", ");
 export const isSupervised = ({ supervision: s }: AccessRole) => s.login || s.export;
 export function supervision({ supervision: s }: AccessRole, boss: string | undefined, { t }: Words): string {
   if (!boss || !(s.login || s.export)) return t("access.noSupervision");
@@ -106,6 +116,13 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     u.roleIds
       .map((id) => (u.roleUntil[id] ? `${quoted(roleName(id))} ${until(u.roleUntil[id], w)}` : quoted(roleName(id))))
       .join(", ") || t("common.no");
+  const viaGroups = (u: User) =>
+    allRoleIds(to, u)
+      .map((id) => {
+        const end = roleEnd(to, u, id);
+        return end ? `${quoted(roleName(id))} ${until(end, w)}` : quoted(roleName(id));
+      })
+      .join(", ");
   const limits = (u: User) => t("access.plan.limits", { web: u.webSessions, mobile: u.mobileSessions });
 
   // Одна и та же правка → кого касается
@@ -140,7 +157,10 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       lines.push(
         line(
           b,
-          t("access.plan.userRoles", { login, roles: roles(b) }),
+          // «Роли: нет» у человека с ролью через группу читается как потеря всех прав
+          !b.roleIds.length && viaGroups(b)
+            ? t("access.role.plan.viaGroups", { login, list: viaGroups(b) })
+            : t("access.plan.userRoles", { login, roles: roles(b) }),
           // Как в старой: роли строки — названные в ней, по порядку; снятая — следом, чтобы её история не молчала
           [...new Set([...b.roleIds, ...left.map((e) => e.roleId)])],
         ),
