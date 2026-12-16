@@ -5,8 +5,12 @@ import { PasswordInput } from "../../form/PasswordInput";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
+import { CatalogActions } from "./CatalogActions";
 import { CatalogGroups } from "./CatalogGroups";
 import { portAfterSsl, portOf } from "./catalogPort";
+import { modeOf } from "./catalogModes";
+import { NewUserRoles, SearchFields } from "./CatalogSearch";
+import { TestLine } from "./CatalogTest";
 import { nameProblem } from "./checks";
 import { EditField, Labeled, SwitchLine, TextField } from "./Controls";
 import { patchCatalog, setCatalogPassword, toggle } from "./edits";
@@ -21,7 +25,7 @@ const TABS = ["connection", "schedule", "groups"] as const;
 export function CatalogPage({ catalog }: { catalog: Catalog }) {
   const t = useT();
   const go = useGo();
-  const { state, server } = useAccess();
+  const { state, server, admin } = useAccess();
   const at = useNav((s) => s.place.tab);
   const tab = TABS.find((x) => x === at) ?? "groups";
   const count = state.groups.filter((g) => g.source?.catalogId === catalog.id).length;
@@ -42,6 +46,7 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
         </>
       }
       sub={t("access.catalogSub", { host: `${catalog.host}:${catalog.port}`, n: count })}
+      actions={<CatalogActions catalog={catalog} />}
       tab={tab}
       onTab={(id) => go(`cat:${catalog.id}`, id, false)}
       tabs={TABS.map((id) => ({
@@ -53,6 +58,7 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
         ),
       }))}
     >
+      {!admin && <div className="nt">{t("ldap.guarded")}</div>}
       {tab === "connection" && <Connection catalog={catalog} />}
       {tab === "schedule" && <Schedule catalog={catalog} />}
       {tab === "groups" && <CatalogGroups catalog={catalog} />}
@@ -71,7 +77,7 @@ function Password({ catalog, locked }: { catalog: Catalog; locked: boolean }) {
   const kept = moved ? "access.catalogPassword.kept" : "access.catalogPassword.set";
   const stored = password ? "access.password.pending" : hasPassword ? kept : "access.catalogPassword.none";
   // Пакет с паролем каталога не от администратора сервер отклоняет целиком
-  const note = locked || admin ? stored : "access.catalogPassword.adminOnly";
+  const note = admin ? stored : "access.catalogPassword.adminOnly";
   return (
     <Labeled label={t("access.password.label")}>
       {(id) => (
@@ -93,8 +99,8 @@ function Password({ catalog, locked }: { catalog: Catalog; locked: boolean }) {
 function Connection({ catalog }: { catalog: Catalog }) {
   const t = useT();
   const { can, feature } = useSystem();
-  const { state, change } = useAccess();
-  const locked = !can("applyAccess");
+  const { state, server, change, admin } = useAccess();
+  const locked = !admin || !can("applyAccess");
   const others = state.catalogs.filter((c) => c.id !== catalog.id);
   const badName = (name: string) => {
     const why = nameProblem(others, name);
@@ -106,52 +112,71 @@ function Connection({ catalog }: { catalog: Catalog }) {
     if (change(patchCatalog(catalog.id, () => ({ ssl, port }))) && port !== catalog.port)
       toast(t("access.portSwitched", { port: String(port) }));
   };
-  const field = (key: "host" | "bindDn" | "baseDn" | "filter" | "loginAttr" | "nameAttr", label: string) => (
+  const field = (key: "host" | "bindDn" | "baseDn", label: string) => (
     <TextField label={label} value={catalog[key]} disabled={locked} onChange={(v) => patch({ [key]: v })} />
   );
+  const { filter, loginAttr, nameAttr, groupFilter = "", dnAttr = "" } = catalog;
+  const searchMode = modeOf(catalog);
   return (
-    <Card title={t("access.catalogTab.connection")}>
-      <div className="g acc-g3">
-        <EditField
-          label={t("access.title")}
-          value={catalog.name}
-          check={badName}
-          disabled={locked}
-          onChange={(name) => patch({ name })}
-        />
-        {field("host", t("access.server"))}
-        <EditField
-          type="number"
-          min={1}
-          max={65535}
-          label={t("access.port")}
-          value={String(catalog.port)}
-          check={() => null}
-          disabled={locked}
-          onChange={(v) => change(patchCatalog(catalog.id, (c) => ({ port: portOf(v, c.ssl) })))}
-        />
-        <div>
-          <label>{"SSL"}</label>
-          <SwitchLine on={catalog.ssl} label="SSL" style={{ padding: "6px 0" }} disabled={locked} onChange={turnSsl}>
-            {t(catalog.ssl ? "access.enabled" : "access.disabled")}
-          </SwitchLine>
+    <>
+      <Card title={t("access.catalogTab.connection")}>
+        <div className="g acc-g3">
+          <EditField
+            label={t("access.title")}
+            value={catalog.name}
+            check={badName}
+            disabled={locked}
+            onChange={(name) => patch({ name })}
+          />
+          {field("host", t("access.server"))}
+          <EditField
+            type="number"
+            min={1}
+            max={65535}
+            label={t("access.port")}
+            value={String(catalog.port)}
+            check={() => null}
+            disabled={locked}
+            onChange={(v) => change(patchCatalog(catalog.id, (c) => ({ port: portOf(v, c.ssl) })))}
+          />
+          <div>
+            <label>{"SSL"}</label>
+            <SwitchLine on={catalog.ssl} label="SSL" style={{ padding: "6px 0" }} disabled={locked} onChange={turnSsl}>
+              {t(catalog.ssl ? "access.enabled" : "access.disabled")}
+            </SwitchLine>
+          </div>
+          {field("bindDn", t("access.bindDn"))}
+          {feature("accessCatalogPassword") && <Password catalog={catalog} locked={locked} />}
+          {field("baseDn", "Base DN")}
         </div>
-        {field("bindDn", t("access.bindDn"))}
-        {feature("accessCatalogPassword") && <Password catalog={catalog} locked={locked} />}
-        {field("baseDn", "Base DN")}
-        {field("filter", t("access.userFilter"))}
-        {field("loginAttr", t("access.loginAttr"))}
-        {field("nameAttr", t("access.nameAttr"))}
-      </div>
-      <SwitchLine
-        style={{ marginBlockStart: 12 }}
-        on={catalog.importOthers}
-        label={t("access.importOthers")}
-        note={t("access.importOthersNote")}
-        disabled={locked}
-        onChange={(importOthers) => patch({ importOthers })}
-      />
-    </Card>
+        <TestLine form={catalog} saved={catalogOf(server, catalog.id)} />
+      </Card>
+      <Card title={t("ldap.search")}>
+        <SearchFields
+          value={{ searchMode, filter, groupFilter, loginAttr, nameAttr, dnAttr }}
+          disabled={locked}
+          onChange={patch}
+        />
+        <SwitchLine
+          style={{ marginBlockStart: 12 }}
+          on={catalog.importOthers}
+          label={t("access.importOthers")}
+          note={t("access.importOthersNote")}
+          disabled={locked}
+          onChange={(importOthers) => patch({ importOthers })}
+        />
+      </Card>
+      {feature("accessCatalogSearch") && (
+        <Card title={t("ldap.newUsers")}>
+          <NewUserRoles
+            mode={searchMode}
+            value={catalog.rolesForNewUsers ?? []}
+            disabled={locked}
+            onChange={(rolesForNewUsers) => patch({ rolesForNewUsers })}
+          />
+        </Card>
+      )}
+    </>
   );
 }
 
@@ -164,9 +189,9 @@ function Schedule({ catalog }: { catalog: Catalog }) {
   const label = useLabel();
   const { can } = useSystem();
   const { syncTimezones } = useAccessReference();
-  const { server, change } = useAccess();
+  const { server, change, admin } = useAccess();
   const moment = useMoment();
-  const locked = !can("applyAccess");
+  const locked = !admin || !can("applyAccess");
   const { schedule } = catalog;
   // Когда следующий запуск по новому расписанию, сервер скажет после «Применить»: пока — по часам
   const saved = equal(catalogOf(server, catalog.id)?.schedule, schedule);

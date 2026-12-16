@@ -5,6 +5,7 @@ import type { CatalogEntry } from "../../core/api/gen/contract.schemas";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { nameProblem } from "./checks";
+import { isDn, dnName } from "./catalogModes";
 import { connectGroup, newGroup, toggle } from "./edits";
 import { catalogOf, roleOf, type Catalog } from "./model";
 import { isPast } from "./people";
@@ -14,11 +15,11 @@ import { TermField, useProblem, Wizard, WizardField } from "./Wizard";
 import { dropWizard, startWizard, useForm, type Forms } from "./wizardStore";
 
 /** Подключить группу каталога: начать мастер. */
-export function startConnect(catalog: Catalog, { dn, name }: CatalogEntry) {
+export function startConnect(catalog: Catalog, { dn, name }: Pick<CatalogEntry, "dn" | "name">, byDn = false) {
   const offered = `${catalog.name.split(".")[0]?.toUpperCase() ?? ""}\\${name}`;
   startWizard(
     "connect",
-    { step: 0, catalogId: catalog.id, dn, offered, name: offered, roleIds: [], until: "" },
+    { step: 0, catalogId: catalog.id, dn, byDn, offered, name: offered, roleIds: [], until: "" },
     (f) => f.catalogId === catalog.id && f.dn === dn,
   );
 }
@@ -29,8 +30,12 @@ export function ConnectGroup() {
   const { state } = useAccess();
   const { value } = useForm("connect", EMPTY);
   const catalog = catalogOf(state, value.catalogId);
-  const entry = catalog?.entries.find((e) => e.dn === value.dn);
+  const entry = catalog?.entries.find((e) => e.dn === value.dn) ?? (value.byDn ? entryByDn(value.dn) : undefined);
   return catalog && entry ? <Connect catalog={catalog} entry={entry} /> : <Gone />;
+}
+/** Группа, которую каталог ещё не возвращал: состав придёт с синхронизацией. */
+function entryByDn(dn: string): CatalogEntry | undefined {
+  return isDn(dn) ? { dn, name: dnName(dn), kind: /^\s*ou\s*=/i.test(dn) ? "ou" : "group", logins: [] } : undefined;
 }
 function Gone() {
   const t = useT();
@@ -55,6 +60,7 @@ function Connect({ catalog, entry }: { catalog: Catalog; entry: CatalogEntry }) 
   const [tried, setTried] = useState(false);
   const known = new Set(state.users.map((u) => u.login.toLowerCase()));
   const all = entry.logins.length;
+  const later = !catalog.entries.some((e) => e.dn === entry.dn);
   const have = entry.logins.filter((l) => known.has(l.toLowerCase())).length;
   const named = nameProblem(state.groups, name);
   const why = named === "access.nameTaken" ? "access.groupTaken" : named;
@@ -70,8 +76,8 @@ function Connect({ catalog, entry }: { catalog: Catalog; entry: CatalogEntry }) 
         catalogId: catalog.id,
         dn: entry.dn,
         kind: entry.kind,
-        status: "ok",
-        at: new Date().toISOString(),
+        status: later ? "never" : "ok",
+        at: later ? null : new Date().toISOString(),
         message: "",
       },
     });
@@ -101,8 +107,12 @@ function Connect({ catalog, entry }: { catalog: Catalog; entry: CatalogEntry }) 
                 onChange={(v) => put({ name: v })}
               />
               <div className="wsec">{t("access.whoJoinsGroup")}</div>
-              <p style={{ margin: "0 0 6px" }}>{rich("access.joinCount", { n: all, have, made: all - have })}</p>
-              <div className="acc-ulist">
+              {later ? (
+                <p className="acc-hint">{t("ldap.byDn.later")}</p>
+              ) : (
+                <p style={{ margin: "0 0 6px" }}>{rich("access.joinCount", { n: all, have, made: all - have })}</p>
+              )}
+              <div className="acc-ulist" hidden={later}>
                 {entry.logins.slice(0, SHOWN).map((login) => {
                   const old = known.has(login.toLowerCase());
                   return (

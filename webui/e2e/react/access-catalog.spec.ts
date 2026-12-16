@@ -121,12 +121,13 @@ test("новый каталог: порт следует за SSL, пароль 
   await wizard.getByRole("switch", { name: "SSL" }).click();
   await expect(wizard.getByLabel("Порт")).toHaveValue("389");
   await wizard.getByLabel("Порт").fill("");
-  await next();
   await wizard.getByLabel("Учётная запись для чтения").fill("svc@lab.local");
   await wizard.getByLabel("Base DN").fill("DC=lab,DC=local");
   await next();
+  await next();
   await expect(wizard).toContainText("dc.lab.local:389");
   await expect(wizard).toContainText("Пароль не задан");
+  await wizard.getByRole("button", { name: "Назад" }).click();
   await wizard.getByRole("button", { name: "Назад" }).click();
   await wizard.getByLabel("Пароль", { exact: true }).fill(SECRET);
   const stored = () =>
@@ -138,9 +139,12 @@ test("новый каталог: порт следует за SSL, пароль 
   await page.getByRole("button", { name: "Добавить каталог" }).click();
   await expect(wizard).toContainText("Ввести его ещё раз");
   await next();
+  await next();
   await expect(wizard).toContainText("Ввести его ещё раз");
   await wizard.getByRole("button", { name: "Назад" }).click();
+  await wizard.getByRole("button", { name: "Назад" }).click();
   await wizard.getByLabel("Пароль", { exact: true }).fill(SECRET);
+  await next();
   await next();
   await expect(wizard).toContainText("Пароль задан");
   await expect(wizard).not.toContainText(SECRET);
@@ -178,10 +182,10 @@ test("система без accessCatalogPassword: поля пароля нет,
   const next = () => wizard.getByRole("button", { name: "Далее" }).click();
   await wizard.getByLabel("Название").fill("lab.local");
   await wizard.getByLabel("Сервер").fill("dc.lab.local");
-  await next();
   await expect(wizard.getByLabel("Пароль")).toHaveCount(0);
   await wizard.getByLabel("Учётная запись для чтения").fill("svc@lab.local");
   await wizard.getByLabel("Base DN").fill("DC=lab");
+  await next();
   await next();
   await expect(wizard).not.toContainText("Пароль");
   await wizard.getByRole("button", { name: "В черновик" }).click();
@@ -206,11 +210,6 @@ test("не администратор: поле пароля закрыто, к�
   await expect(main).toContainText(note);
 
   await openCatalogs(page);
-  await page.getByRole("button", { name: "Добавить каталог" }).click();
-  const wizard = page.getByRole("dialog");
-  await wizard.getByLabel("Название").fill("lab.local");
-  await wizard.getByLabel("Сервер").fill("dc.lab.local");
-  await wizard.getByRole("button", { name: "Далее" }).click();
-  await expect(wizard.getByLabel("Пароль", { exact: true })).toBeDisabled();
-  await expect(wizard).toContainText(note);
+  // Пакет, где изменились только каталоги, сервер примет лишь от администратора
+  await expect(page.getByRole("button", { name: "Добавить каталог" })).toBeDisabled();
 });

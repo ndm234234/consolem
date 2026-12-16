@@ -22,6 +22,7 @@ import { CreateMenu, TreeMenu } from "./TreeMenu";
 import { Ici } from "./Ici";
 import { catalogOf, roleOf } from "./model";
 import { useLanded } from "./landing";
+import { useCatalogs } from "./useCatalogs";
 import { useGo } from "./useGo";
 import { useIssues } from "./useIssues";
 import { useAgo, useWords } from "./useWords";
@@ -64,7 +65,8 @@ function Create() {
 const USERS_SHOWN = 12;
 function Tree() {
   const t = useT();
-  const { can, feature, limits } = useSystem();
+  const { can, limits } = useSystem();
+  const catalogs = useCatalogs() === true;
   const access = useAccess();
   const { state, server, world, today, isMine } = access;
   const words = useWords();
@@ -83,7 +85,8 @@ function Tree() {
     if (seen === at) return;
     setSeen(at);
     const [what, id = ""] = at.split(/:(.*)/s);
-    const way = what === "user" ? ["users"] : what === "grp" ? ["folders", ...chain(world.folders, id).slice(1)] : [];
+    const ways: Record<string, string[]> = { user: ["users"], cat: ["ugroups", "cats"] };
+    const way = what === "grp" ? ["folders", ...chain(world.folders, id).slice(1)] : (ways[what ?? ""] ?? []);
     if (way.some((x) => shut.has(x))) setShut(new Set([...shut].filter((x) => !way.includes(x))));
   });
   useEffect(() => reveal(), [at]);
@@ -97,6 +100,7 @@ function Tree() {
   const roles = editedRoles(server, state);
   const users = editedUsers(server, state);
   const groups = editedIds(server.groups, state.groups);
+  const editedCatalogs = editedIds(server.catalogs, state.catalogs);
   const open = (key: string) => !shut.has(key);
   const foundRoles = state.roles.filter((r) => matches(q, r.name, ...holders(state, r.id).map((u) => u.login)));
   const foundUsers = state.users.filter((u) => matches(q, u.login, u.name));
@@ -105,7 +109,9 @@ function Tree() {
   const foundGroups = state.groups.filter((g) => matches(q, g.name));
   // Система без групп (с 0.77.0): нет ни групп, ни каталогов, откуда их берут; ключи — своей строкой
   const groupsOn = can("listAccessGroups");
-  const withCatalogs = groupsOn && feature("accessCatalogs") && matches(q, t("access.catalogs"));
+  const foundCatalogs = catalogs ? state.catalogs.filter((c) => matches(q, c.name, c.host)) : [];
+  const withCatalogs = catalogs && (foundCatalogs.length > 0 || matches(q, t("access.catalogs")));
+  const inCatalog = (id: string) => state.users.filter((u) => u.catalogId === id).length;
   const withKeys = can("listAccessKeys") && matches(q, t("access.keys"));
   const folders = [...world.folders.values()].filter((f) => !domain || f.domain === domain);
   const hidden = (id: string) => chain(world.folders, id).some((f, i) => i > 0 && shut.has(f));
@@ -118,6 +124,7 @@ function Tree() {
     ...(open("users") ? shown.map((u) => `user:${u.id}`) : []),
     ...(open("ugroups") ? foundGroups.map((g) => `ug:${g.id}`) : []),
     ...(open("ugroups") && withCatalogs ? ["cats"] : []),
+    ...(open("ugroups") && open("cats") ? foundCatalogs.map((c) => `cat:${c.id}`) : []),
     ...((open("ugroups") || !groupsOn) && withKeys ? ["keys"] : []),
     ...(open("folders") ? foundFolders.map((f) => `grp:${f.id}`) : []),
   ];
@@ -197,10 +204,33 @@ function Tree() {
             </Row>
           ))}
           {withCatalogs && (
-            <Row level={1} node="cats" icon="book-user" count={state.catalogs.length}>
+            <Row
+              level={1}
+              node="cats"
+              icon="book-user"
+              count={state.catalogs.length}
+              {...(foundCatalogs.length > 0 && { open: open("cats"), onToggle: () => toggle("cats") })}
+            >
               {t("access.catalogs")}
             </Row>
           )}
+          {open("cats") &&
+            foundCatalogs.map((c) => {
+              const n = inCatalog(c.id);
+              return (
+                <Row
+                  key={c.id}
+                  level={2}
+                  node={`cat:${c.id}`}
+                  icon="book-user"
+                  count={n}
+                  edited={editedCatalogs.has(c.id)}
+                  tip={t("ldap.tipUsers", { n })}
+                >
+                  <Marked text={c.name} q={q} />
+                </Row>
+              );
+            })}
           {withKeys && (
             <Row level={1} node="keys" icon="key-round" bare count={keys.data?.items.length}>
               {t("access.keys")}
@@ -254,7 +284,7 @@ function Row({ node, level = 0, icon, bare, count, off, edited, editedTip, tip, 
   const line = useRef<HTMLDivElement>(null);
   const go = useGo();
   const at = useNav((s) => s.place.node) ?? "roles";
-  const current = !plain && (at === node || (node === "cats" && at.startsWith("cat:")));
+  const current = !plain && (at === node || (node === "cats" && !open && at.startsWith("cat:")));
   const landed = useLanded();
   useEffect(() => {
     if (current) line.current?.scrollIntoView({ block: "nearest" });
