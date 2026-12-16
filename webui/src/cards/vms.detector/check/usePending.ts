@@ -1,5 +1,7 @@
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useDrafts } from "../../../core/draft/drafts";
+import { useT } from "../../../core/i18n/I18n";
+import { changesOf, draftedOf, isPipeEdit, pipelineOf } from "../../../form/detectors/pipeline/pipeline";
 import type { Subs } from "../useDetector";
 import { LOOKS } from "./useCheck";
 
@@ -10,11 +12,15 @@ export interface Pending {
   subs: boolean;
 }
 export function usePending(unit: Unit, { subs }: Subs): Pending {
-  const own = useDrafts(
-    (s) =>
-      (s.drafts[unit.uid]?.edits ?? []).filter(({ path }) => path[0] === "properties" && !LOOKS.has(path[1] ?? ""))
-        .length,
-  );
+  const t = useT();
+  // Условия поиска — одна или несколько правок черновика, а человек изменил поля: считаем их, как план
+  const own = useDrafts((s) => {
+    const edits = s.drafts[unit.uid]?.edits ?? [];
+    const { properties } = unit;
+    const conditions = changesOf(pipelineOf(properties["pipeline"]), pipelineOf(draftedOf(properties, edits)), t);
+    const others = edits.filter((e) => e.path[0] === "properties" && !LOOKS.has(e.path[1] ?? "") && !isPipeEdit(e));
+    return others.length + conditions.length;
+  });
   const ids = subs.map((s) => s.id);
   const edited = useDrafts(
     (s) =>

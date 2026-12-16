@@ -1,8 +1,8 @@
 import { FormattedMessage } from "react-intl";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import type { Unit } from "../../core/api/gen/contract.schemas";
-import { draftRows, isRecord, type Path } from "../../core/draft/draft";
-import { editUnit, openDrafts, useDrafts } from "../../core/draft/drafts";
+import { draftRows, isRecord, pointerPath, type Path } from "../../core/draft/draft";
+import { dropPaths, editUnit, openDrafts, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Conditions, IndoorCount } from "../../form/detectors/Conditions";
@@ -18,6 +18,19 @@ import { RodSection } from "../../form/detectors/RodSection";
 import { RuleFields } from "../../form/detectors/RuleFields";
 import type { Marks } from "../../form/detectors/useMarks";
 import type { Frame, Shape } from "../../form/detectors/useFrame";
+import { useFieldError as useErrorText } from "../../form/errorText";
+import {
+  draftedOf,
+  fieldOf,
+  firstOf,
+  isPipeEdit,
+  isPipeline,
+  missingOf,
+  pipelineOf,
+  refusalOf,
+  type PipeErrors,
+} from "../../form/detectors/pipeline/pipeline";
+import { PipelineForm } from "../../form/detectors/pipeline/PipelineForm";
 import { zoneModeOf } from "../../form/detectors/zoneMode";
 import { ZoneSection } from "../../form/detectors/ZoneSection";
 import { Switch } from "../../form/Field";
@@ -33,7 +46,7 @@ import { FaceFields } from "./kinds/FaceFields";
 import { KindBody } from "./kinds/KindBody";
 import { ModeSection } from "./kinds/Processor";
 import { ScanWindow } from "./kinds/ScanWindow";
-import { useKind } from "./kinds/useKind";
+import { useFieldError, useKind } from "./kinds/useKind";
 import { planLines } from "./planLines";
 import { Recognition } from "./Recognition";
 import { RulesTab, useDetectorRules } from "./RulesTab";
@@ -64,6 +77,14 @@ export function Panel(props: Props) {
   const t = useT();
   const { apps } = useSystem();
   const rules = useDetectorRules(unit, camera);
+  // Неполные условия держат «Применить» на любой вкладке окна
+  const conditions = usePipeline(props);
+  useFieldError(
+    unit.uid,
+    "pipeline",
+    conditions &&
+      firstOf(missingOf(pipelineOf(conditions.values["pipeline"]), pipelineOf(unit.properties["pipeline"]), t)),
+  );
   const clash = useClash(unit, schema, camera);
   const tabs: { id: PanelTab; label: string; n?: number }[] = [{ id: "det", label: t("det.tab.det") }];
   if (list.kinds.length || list.subs.length) tabs.push({ id: "sub", label: t("det.tab.sub"), n: list.subs.length });
@@ -122,6 +143,8 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
   });
   const on = settings.values["enabled"] !== false;
   const license = useDetectorLicense(unit, on);
+  // Причину пишет полоса над окном (StatusNotes): здесь — только что детектор не работает
+  const fault = on && Boolean(unit.status?.observed?.["faultText"]);
   return (
     <section className="dw-sec dw-head">
       <div className="dw-name">
@@ -155,7 +178,12 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
             <FormattedMessage id="card.unapplied" values={{ n: edits, b: (x) => x }} />
           </span>
         ) : (
-          !license?.lacks && <span className="sub">{t("det.works")}</span>
+          !license?.lacks &&
+          (fault ? (
+            <span className="pipe-fault">{t("pipe.fault")}</span>
+          ) : (
+            <span className="sub">{t("det.works")}</span>
+          ))
         )}
       </div>
     </section>
@@ -187,6 +215,7 @@ function ProfileM({ settings: { builtin, option, values, set, locked } }: { sett
 }
 
 function DetectorTab(props: Props) {
+  const conditions = usePipeline(props);
   const { unit, schema, camera, settings, frame, marks, shapes, sizes, onSizes, onAll } = props;
   const t = useT();
   const type = useTypeText()(unit);
@@ -219,6 +248,16 @@ function DetectorTab(props: Props) {
       </Button>
     </section>
   );
+  if (conditions)
+    return (
+      <>
+        <PipelinePart {...props} settings={conditions} />
+        <Section title={t("det.params")}>
+          <MainFields {...fields} full />
+        </Section>
+        {all}
+      </>
+    );
   if (family === "other")
     return (
       <>
@@ -310,5 +349,47 @@ function DetectorTab(props: Props) {
       <FineSection settings={settings} frame={frame} title={t("det.fine", { type })} />
       {all}
     </>
+  );
+}
+
+/** Условия составного детектора со всеми правками черновика; у другого вида — null. */
+function usePipeline({ unit, settings }: Pick<Props, "unit" | "settings">): Settings | null {
+  const edits = useDrafts((s) => s.drafts[unit.uid])?.edits ?? [];
+  if (!isPipeline(settings.values) || !settings.has("pipeline")) return null;
+  return {
+    ...settings,
+    values: { ...settings.values, pipeline: draftedOf(unit.properties, edits) },
+    set: (name, value, byDefault) => {
+      // Форма пишет условия целиком: правки по ключам из «Все параметры» уже в них
+      const inner = name === "pipeline" ? edits.filter((e) => isPipeEdit(e) && e.path.length > 2) : [];
+      settings.set(name, value, byDefault);
+      if (inner.length)
+        dropPaths(
+          unit.uid,
+          inner.map((e) => e.path),
+        );
+    },
+  };
+}
+
+/** Составной детектор: форма условий. Отказ сервера — у поля, которое он назвал. */
+function PipelinePart({ unit, schema, settings, frame, shapes }: Props) {
+  const t = useT();
+  const errorText = useErrorText();
+  const refused = useDrafts((s) => s.errors[unit.uid]);
+  const errors: PipeErrors = Object.fromEntries(
+    (refused ?? [])
+      .map((e) => [pointerPath(e.field ?? ""), e] as const)
+      .filter(([at]) => at[1] === "pipeline")
+      .map(([at, e]) => [fieldOf(at), refusalOf(e, t) ?? errorText(e)]),
+  );
+  return (
+    <PipelineForm
+      settings={settings}
+      schema={schema}
+      saved={unit.properties["pipeline"]}
+      errors={errors}
+      zones={<ZoneSection settings={settings} frame={frame} shapes={shapes} />}
+    />
   );
 }

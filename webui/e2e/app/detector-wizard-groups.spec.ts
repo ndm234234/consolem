@@ -93,7 +93,7 @@ test("группы видов: столбец групп, счёт, описан
     await group(page, /^Предметы/).click();
     await expect(group(page, /^Предметы/)).toHaveAttribute("aria-pressed", "true");
     await expect(heads(page)).toHaveCount(1);
-    await expect(heads(page)).toHaveText(/^Предметы\s*5/);
+    await expect(heads(page)).toHaveText(/^Предметы\s*6/);
     await group(page, /^Все виды/).click();
     await expect(heads(page).first()).toHaveText(/^Движение и линии/);
   });

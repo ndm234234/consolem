@@ -6,6 +6,7 @@ import { Icon } from "../../../ui/Icon";
 import { editWizard, type WizardDraft } from "./draft";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { isRecord } from "../../../core/draft/draft";
+import { changesOf, pipelineOf } from "../pipeline/pipeline";
 import { needsLine, streamAt } from "./plan";
 import { ZoneText } from "./SetupStep";
 import { firesOther } from "./groups";
@@ -25,7 +26,7 @@ export function EndStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan 
   if (!choice) return null;
   const other = firesOther(choice) ? otherWhen : "";
   const noLine = fit.filter((c) => needsLine(choice, draft.zones[c.uid])).length;
-  const { ruleParams, ...values } = draft.values;
+  const { ruleParams, pipeline, ...values } = draft.values;
   const ruleSchema = choice.option?.ruleSchema?.properties ?? {};
   // Строка плана — «поле: значение», поля правила Profile M — по схеме устройства
   const changed = [
@@ -33,7 +34,9 @@ export function EndStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan 
     ...Object.entries(isRecord(ruleParams) ? ruleParams : {}).map(
       ([name, value]) => [ruleSchema[name] ?? {}, name, value] as const,
     ),
-  ].map(([field, name, value]) => `${text(field["x-label"]) || name}: ${valueText(field, value)}`);
+  ]
+    .map(([field, name, value]) => `${text(field["x-label"]) || name}: ${valueText(field, value)}`)
+    .concat(changesOf(null, pipelineOf(pipeline), t).map(({ label, to }) => `${label}: ${to}`));
   const streamText = (c: Unit) => {
     const list = plan.world.streams.get(c.uid);
     if (choice.option || !list?.length) return "—";

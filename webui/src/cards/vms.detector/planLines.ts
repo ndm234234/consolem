@@ -5,6 +5,7 @@ import { familyOf, optionsOf, type Values } from "../../form/detectors/family";
 import { GAUGE_NUMBERS, gaugeOf, levelOf, peopleOf, rodsOf } from "../../form/detectors/marks";
 import { sizeOf } from "../../form/detectors/size";
 import { zoneModeOf } from "../../form/detectors/zoneMode";
+import { changesOf, pipelineOf } from "../../form/detectors/pipeline/pipeline";
 import { areasOf, metaOf, polygonOf, polylineOf, zoneToOf, type Area } from "../../form/detectors/zones";
 
 type Split = NonNullable<ProfileCard["planLines"]>;
@@ -35,6 +36,7 @@ export const planLines: Split = (unit, rows, t, parent) => {
   // Подписи настроек правила Profile M — в схеме правила у камеры; камеры нет в кэше — ключ устройства
   const rule = parent && optionsOf(parent).find((o) => o.template === unit.properties["template"])?.ruleSchema;
   split(["ruleParams"], ruleLines(rule?.properties ?? {}));
+  split(["pipeline"], (a, b) => changesOf(pipelineOf(a["pipeline"]), pipelineOf(b["pipeline"]), t));
   return out;
 };
 
