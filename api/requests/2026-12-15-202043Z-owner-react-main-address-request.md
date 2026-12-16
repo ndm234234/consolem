@@ -4,7 +4,7 @@
 
 Кому: w2c, ngp
 
-**Статус: в работе** — [раздел w2c в ответе](2026-12-15-202043Z-owner-react-main-address-response.md), впереди ngp
+**Статус: отвечен** — [разделы w2c и ngp в ответе](2026-12-15-202043Z-owner-react-main-address-response.md); блокеры w2c — в [212500Z](2026-12-15-212500Z-w2c-react-scenarios-and-uuid-request.md)
 
 ## Что произошло
 
