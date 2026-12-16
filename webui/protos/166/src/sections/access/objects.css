@@ -103,3 +103,7 @@
 .nt.obj-lost-note {
   margin-block-end: 16px;
 }
+/* «↑ Нет воспроизведения» видно целиком */
+table.acc-mx td.c {
+  max-width: 180px;
+}
