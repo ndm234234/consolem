@@ -36,7 +36,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
   const refusal = useRefusal();
   const client = useQueryClient();
   const { feature, can } = useSystem();
-  const { server, state, version, world } = useAccess();
+  const { server, state, version, world, canApply } = useAccess();
   const lines = usePlan();
   const planTo = usePlanTo();
   const catalogs = useCatalogs();
@@ -111,7 +111,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
       foot={
         <>
           <Button onClick={onClose}>{t("common.close")}</Button>
-          {can("applyAccess") && (
+          {canApply && (
             <Button
               primary
               busy={apply.isPending}
