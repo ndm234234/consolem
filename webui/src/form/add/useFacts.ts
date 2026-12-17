@@ -29,7 +29,7 @@ export interface Facts {
 }
 
 export function useFacts(domainId: string): Facts {
-  const { kinds, can } = useSystem();
+  const { kinds, can, allows } = useSystem();
   const words = useArchiveWords();
   const on = domainId !== "";
   const servers = useQuery({
@@ -38,7 +38,8 @@ export function useFacts(domainId: string): Facts {
   }).data?.filter((s) => s.properties["allocated"] !== false);
   const archives = useQuery({
     ...unitsQuery({ implements: "vms.archive/1", domainId }),
-    enabled: on && hasProfile(kinds, "vms.archive/1"),
+    // Запись в архив назначает тот, кто настраивает архивы
+    enabled: on && allows("ARCHIVES_SETUP") && hasProfile(kinds, "vms.archive/1"),
   }).data?.filter((a) => {
     const spec = kinds.get(a.kind)?.["x-archive"];
     const main = !spec || spec.recordModes.some((m) => m !== "backup");

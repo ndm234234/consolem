@@ -49,8 +49,17 @@ const PAGES: readonly Page[] = [
 
 export const pageLabel = (id: PageId): MessageKey => `opt.page.${id}`;
 
-export const pagesOf = ({ kinds, can }: Pick<System, "kinds" | "can">): readonly Page[] =>
+export const pagesOf = ({
+  kinds,
+  can,
+  allows,
+  manages,
+}: Pick<System, "kinds" | "can" | "allows" | "manages">): readonly Page[] =>
   PAGES.filter(
-    ({ needs = [], operations = [], on }) =>
-      needs.every((p) => hasProfile(kinds, p)) && operations.every((o) => can(o)) && (on?.({ kinds, can }) ?? true),
+    ({ id, group, needs = [], operations = [], on }) =>
+      // Страницы этого рабочего места открыты всем, остальное — настройка системы
+      (group === "place" || allows("SETTINGS_SETUP") || (id === "sec" && manages("ALL"))) &&
+      needs.every((p) => hasProfile(kinds, p)) &&
+      operations.every((o) => can(o)) &&
+      (on?.({ kinds, can }) ?? true),
   );

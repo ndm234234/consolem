@@ -43,6 +43,7 @@ declare global {
         fixtures: Record<string, Fixture>;
         openapi: unknown;
         learn: () => unknown;
+        testSupport?: boolean;
       }): object;
     };
     CONSOLEM_FIXTURES?: Record<string, Fixture>;
@@ -82,6 +83,8 @@ function connect(): ApiClient {
     fixtures,
     openapi: window.CONSOLEM_OPENAPI,
     learn: () => learnCatalog,
+    // «Войти как» (shell/ActAs.tsx) меняет пользователя учебного сервера
+    testSupport: true,
   });
   return ConsolemApi.create({ server, latency });
 }

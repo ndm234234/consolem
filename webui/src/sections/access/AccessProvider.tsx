@@ -6,7 +6,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { ApiError } from "../../core/api/problem";
 import { accessDeniedQuery, meQuery, referenceQuery } from "../../core/kinds/queries";
-import { useSystem } from "../../core/kinds/SystemProvider";
+import { SystemPart, useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toasts";
 import { isChanged } from "./changes";
@@ -32,6 +32,9 @@ interface AccessContext extends Snapshot {
   me: User | undefined;
   /** Вошёл администратор */
   admin: boolean;
+  /** Изменения прав уходят на сервер. Роли, людей и группы меняют по `can("applyAccess")`: он закрыт тому, кто
+   * ведёт только права на папки и объекты */
+  canApply: boolean;
   /** Управляет людьми и их ключами */
   manager: boolean;
   /** Своя роль: её права менять нельзя */
@@ -39,6 +42,8 @@ interface AccessContext extends Snapshot {
   /** Правка в черновик. false — она заперла бы систему, и её нет */
   change: (change: Change) => boolean;
 }
+// Этого уровень «Права на папки и объекты» не даёт
+const WRITES = new Set(["applyAccess", "syncCatalog", "testCatalog", "unlockAccessUser"]);
 const Context = createContext<AccessContext | null>(null);
 export function useAccess(): AccessContext {
   const access = use(Context);
@@ -96,7 +101,8 @@ interface ReadyProps {
 function Ready({ snapshot, folders, children }: ReadyProps) {
   const t = useT();
   const client = useQueryClient();
-  const { kinds } = useSystem();
+  const system = useSystem();
+  const { kinds } = system;
   const { access } = useSuspenseQuery(referenceQuery).data;
   const { userId } = useSuspenseQuery(meQuery).data;
   const edit = useStore(accessDraft, (s) => s.edit);
@@ -127,6 +133,11 @@ function Ready({ snapshot, folders, children }: ReadyProps) {
     },
     [client, server, userId, today, t, settle],
   );
+  const all = system.manages("ALL");
+  const part = useMemo(
+    () => (all ? system : { ...system, can: (op: string) => !WRITES.has(op) && system.can(op) }),
+    [all, system],
+  );
   const value = useMemo((): AccessContext => {
     const state = edit ? rebase(edit.base, edit.draft, server) : server;
     const me = userOf(server, userId);
@@ -141,10 +152,15 @@ function Ready({ snapshot, folders, children }: ReadyProps) {
       myId: userId,
       me,
       admin: isAdmin(server, me, today),
-      manager: managesUsers(server, me, today),
+      manager: all && managesUsers(server, me, today),
+      canApply: system.can("applyAccess"),
       isMine: (id) => mine.includes(id),
       change,
     };
-  }, [snapshot, server, edit, rules, folders, today, userId, change]);
-  return <Context value={value}>{children}</Context>;
+  }, [snapshot, server, edit, rules, folders, today, userId, change, all, system]);
+  return (
+    <Context value={value}>
+      <SystemPart system={part}>{children}</SystemPart>
+    </Context>
+  );
 }

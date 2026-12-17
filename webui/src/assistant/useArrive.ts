@@ -90,7 +90,10 @@ export function useArrive() {
   const openPlan = async ({ id, items = [] }: Plan) => {
     const shared = sharedValues(items);
     try {
-      if (!shared) await draftPlan(client, items);
+      const denied = shared ? [] : await draftPlan(client, items);
+      if (denied.length) toast(t("rights.plan.skipped", { n: denied.length }));
+      // Менять нечего: вести в карточки незачем
+      if (denied.length === items.length && items.length) return;
     } catch (e) {
       toast(problemText(e));
       return;

@@ -13,6 +13,7 @@ import { Card } from "./Page";
 import { isEmptyRole, letsIn, LOGIN_RIGHT, USERS_RIGHT } from "./people";
 import { useAccessReference, useLabel, useNote } from "./useWords";
 import { Supervision } from "./Supervision";
+import { UserRights } from "./UserRights";
 
 export interface Props {
   role: AccessRole;
@@ -21,7 +22,6 @@ export interface Props {
 /** Роль, «Функции»: что роль даёт в системе, кроме устройств. */
 export function RoleFunctions({ role, locked }: Props) {
   const t = useT();
-  const { feature } = useSystem();
   const { server } = useAccess();
   const [setting, setSetting] = useState(false);
   if (role.global.unr) return <div className="nt">{t("access.adminHasAll")}</div>;
@@ -42,7 +42,6 @@ export function RoleFunctions({ role, locked }: Props) {
       {!letsIn(role) && <div className="nt err">{t("access.noLoginRight")}</div>}
       <Features role={role} locked={locked} />
       <Globals role={role} locked={locked} />
-      {feature("accessUserRights") && <UserRights role={role} locked={locked} />}
       <Limits role={role} locked={locked} />
     </>
   );
@@ -54,6 +53,8 @@ function Features({ role, locked }: Props) {
   const note = useNote();
   const { features } = useAccessReference();
   const { change, admin } = useAccess();
+  const { feature } = useSystem();
+  const byLevel = feature("accessUserRights");
   const [asking, setAsking] = useState(false);
   const put = (feat: string[]) => change(patchGlobal(role.id, () => ({ feat })));
   return (
@@ -62,19 +63,28 @@ function Features({ role, locked }: Props) {
         {featureParts(features).map(([part, codes]) => (
           <div className="acc-fgrp" key={part}>
             <div className="acc-fgrp-h">{label("part", part)}</div>
-            {codes.map((code) => (
-              <SwitchLine
-                key={code}
-                on={role.global.feat.includes(code)}
-                label={label("feature", code)}
-                disabled={locked || (code === USERS_RIGHT && !admin)}
-                note={note("featureNote", code)}
-                onChange={(on) => {
-                  if (!on && code === LOGIN_RIGHT) setAsking(true);
-                  else put(toggle(role.global.feat, code, on));
-                }}
-              />
-            ))}
+            {codes.map((code) =>
+              byLevel && code === USERS_RIGHT ? (
+                <UserRights
+                  key={code}
+                  role={role}
+                  locked={locked}
+                  onChange={(next) => change(patchGlobal(role.id, () => next))}
+                />
+              ) : (
+                <SwitchLine
+                  key={code}
+                  on={role.global.feat.includes(code)}
+                  label={label("feature", code)}
+                  disabled={locked || (code === USERS_RIGHT && !admin)}
+                  note={note("featureNote", code)}
+                  onChange={(on) => {
+                    if (!on && code === LOGIN_RIGHT) setAsking(true);
+                    else put(toggle(role.global.feat, code, on));
+                  }}
+                />
+              ),
+            )}
           </div>
         ))}
       </div>
@@ -151,40 +161,6 @@ function GlobalSelect({
         </option>
       ))}
     </select>
-  );
-}
-
-function UserRights({ role, locked }: Props) {
-  const t = useT();
-  const label = useLabel();
-  const { change } = useAccess();
-  return (
-    <Card title={t("access.userRights")}>
-      <div className="g">
-        <Labeled label={t("access.ur")}>
-          {(id) => (
-            <select
-              id={id}
-              aria-label={t("access.userRights")}
-              value={role.global.ur}
-              disabled={locked}
-              onChange={(e) =>
-                change(patchGlobal(role.id, () => ({ ur: e.target.value as AccessRole["global"]["ur"] })))
-              }
-            >
-              {["NO", "DEV", "ALL"].map((code) => (
-                <option key={code} value={code}>
-                  {label("level.ur", code)}
-                </option>
-              ))}
-            </select>
-          )}
-        </Labeled>
-        <p className="sub" style={{ margin: "22px 0 0" }}>
-          {t("access.userRightsNote")}
-        </p>
-      </div>
-    </Card>
   );
 }
 

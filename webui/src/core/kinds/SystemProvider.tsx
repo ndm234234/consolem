@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { TimeZone } from "../i18n/I18n";
 import { accessDeniedQuery, kindsQuery, meQuery, referenceQuery } from "./queries";
 import { buildSystem, type System } from "./system";
@@ -17,7 +17,20 @@ export function SystemProvider({ children }: { children: ReactNode }) {
   // Ответа не ждём: раздел виден, пока сервер не отказал
   const readsAccess = reference?.capabilities.operations.includes("getAccess") ?? false;
   const denied = useQuery({ ...accessDeniedQuery, enabled: readsAccess }).data === true;
-  const system = useMemo(() => reference && kinds && buildSystem(reference, kinds, denied), [reference, kinds, denied]);
+  const rights = me?.rights;
+  const system = useMemo(
+    () => reference && kinds && buildSystem(reference, kinds, denied, rights),
+    [reference, kinds, denied, rights],
+  );
+  // Права сменились, пока консоль открыта: запреты в прочитанных объектах прежние — читаем заново
+  const client = useQueryClient();
+  const key = rights && JSON.stringify(rights);
+  const seen = useRef(key);
+  useEffect(() => {
+    if (seen.current !== undefined && seen.current !== key)
+      void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "me" });
+    seen.current = key;
+  }, [client, key]);
   return (
     system &&
     me && (
@@ -30,6 +43,11 @@ export function SystemProvider({ children }: { children: ReactNode }) {
 
 // Прочитанное остаётся на экране, даже если перечитать не вышло
 const hasNoData = (_: unknown, { state }: { state: { data: unknown } }) => state.data === undefined;
+
+/** Часть экрана, где вошедшему можно меньше: карточка объекта, раздел. */
+export const SystemPart = ({ system, children }: { system: System; children: ReactNode }) => (
+  <SystemContext value={system}>{children}</SystemContext>
+);
 
 export function useSystem(): System {
   const system = useContext(SystemContext);

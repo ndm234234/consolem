@@ -14,12 +14,14 @@ import type {
   OperationRequest,
   RecordingTargetRequest,
   Unit,
+  UnitDenial,
   UnitPatch,
 } from "../api/gen/contract.schemas";
 import { createAction } from "../api/action";
 import { ApiError, isKept } from "../api/problem";
 import { ifMatch } from "../api/request";
 import { unitKey } from "../units/queries";
+import { pathDenial } from "../kinds/rights";
 import type { System } from "../kinds/system";
 import { plan, samePath, toPatch, valueAt, type Draft, type PlanRow } from "./draft";
 import {
@@ -46,6 +48,8 @@ export interface Plan {
   units: UnitPlan[];
   /** Объектов больше нет: их правки сняты */
   gone: Draft[];
+  /** Права вошедшего больше не дают этих правок: они сняты */
+  denied: { unit: Unit; denial: UnitDenial }[];
   /** Шаги своих страниц подсистем */
   steps: DraftStep[];
 }
@@ -67,16 +71,27 @@ type Can = System["can"];
 export async function makePlan(client: QueryClient, all: Draft[], steps: DraftStep[]): Promise<Plan> {
   const units: UnitPlan[] = [];
   const gone: Draft[] = [];
+  const denied: Plan["denied"] = [];
   await Promise.all(
     all.map(async (draft) => {
       const { uid } = draft.base;
       try {
         const unit = await getUnit(uid);
         client.setQueryData(unitKey(uid), unit);
-        const rows = plan(draft, unit, drafts.getState().accepted[uid]);
+        const all = plan(draft, unit, drafts.getState().accepted[uid]);
+        const closed = all.filter((r) => pathDenial(unit, r.path));
+        const denial = closed[0] && pathDenial(unit, closed[0].path);
+        if (denial) {
+          dropPaths(
+            uid,
+            closed.map((r) => r.path),
+          );
+          denied.push({ unit, denial });
+        }
+        const rows = all.filter((r) => !closed.includes(r));
         if (rows.length) units.push({ unit, rows });
         // Принятых правок в draft нет (openDrafts): они ждут дальше
-        else
+        else if (!closed.length)
           dropPaths(
             uid,
             draft.edits.map((e) => e.path),
@@ -96,7 +111,7 @@ export async function makePlan(client: QueryClient, all: Draft[], steps: DraftSt
     const at = sorted.findIndex((x) => x.unit.uid === leader.get(u.unit.uid));
     sorted.splice(at < 0 ? sorted.length : at + 1, 0, u);
   }
-  return { units: sorted, gone, steps };
+  return { units: sorted, gone, denied, steps };
 }
 
 /** По имени, но объект — после своего родителя: правка камеры открывает поля её потоков, а сервер идёт по порядку. */

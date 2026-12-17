@@ -9,6 +9,7 @@ import { ButtonChevron } from "../ui/Chevron";
 import { Icon } from "../ui/Icon";
 import { Popover } from "../ui/Popover";
 import { toast } from "../ui/toasts";
+import { ActAs } from "./ActAs";
 
 export function UserMenu() {
   const t = useT();
@@ -63,6 +64,7 @@ export function UserMenu() {
             ))}
           </select>
         </label>
+        <ActAs />
         {exit !== null && (
           <button
             type="button"

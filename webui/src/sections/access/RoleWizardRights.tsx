@@ -1,16 +1,18 @@
 import { useDomainChoice } from "../../core/domain/domain";
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { useAccess } from "./AccessProvider";
 import { LevelSelect } from "./Controls";
 import { toggle, withCell } from "./edits";
 import { byDefault } from "./levels";
 import { roleOf, type AccessRole } from "./model";
 import { featureParts } from "./parts";
-import { letsIn } from "./people";
+import { letsIn, USERS_RIGHT } from "./people";
 import { CAMERAS, wizardFolders } from "./roleBase";
 import { DefaultLevels } from "./RoleDefaults";
 import { GlobalLevels } from "./RoleFunctions";
 import { useBaseText, useMoreText } from "./RoleWizardReview";
+import { UserRights } from "./UserRights";
 import { useDomainName } from "./useDomainName";
 import { useAccessReference, useLabel, useWords } from "./useWords";
 
@@ -28,7 +30,7 @@ export function RoleWizardRights({ role, base, onChange }: Props) {
         <BaseNote role={role} base={base} />
         {!letsIn(role) && <div className="nt err">{t("access.noLoginRight")}</div>}
         <div className="wsec">{t("access.featureAccess")}</div>
-        <Features role={role} onChange={(feat) => global({ feat })} />
+        <Features role={role} onChange={global} />
         <div className="wsec">{t("access.mapsAlerts")}</div>
         <GlobalLevels role={role} locked={false} onChange={(key, level) => global({ [key]: level })} />
         <div className="wsec">{t("access.defaultRights")}</div>
@@ -62,24 +64,28 @@ function BaseNote({ role, base }: Pick<Props, "role" | "base">) {
   );
 }
 
-function Features({ role, onChange }: { role: AccessRole; onChange: (feat: string[]) => void }) {
+function Features({ role, onChange }: { role: AccessRole; onChange: (patch: Partial<AccessRole["global"]>) => void }) {
   const label = useLabel();
   const { features } = useAccessReference();
+  const byLevel = useSystem().feature("accessUserRights");
   return featureParts(features).map(([part, codes]) => (
     <div key={part} style={{ display: "contents" }}>
       <div className="acc-fgrp-h">{label("part", part)}</div>
       <div className="acc-feat-grid">
-        {codes.map((code) => (
-          <label key={code} className="acc-chk">
-            <input
-              type="checkbox"
-              checked={role.global.feat.includes(code)}
-              onChange={(e) => onChange(toggle(role.global.feat, code, e.target.checked))}
-            />
-            {` ${label("feature", code)}`}
-          </label>
-        ))}
+        {codes
+          .filter((code) => !byLevel || code !== USERS_RIGHT)
+          .map((code) => (
+            <label key={code} className="acc-chk">
+              <input
+                type="checkbox"
+                checked={role.global.feat.includes(code)}
+                onChange={(e) => onChange({ feat: toggle(role.global.feat, code, e.target.checked) })}
+              />
+              {` ${label("feature", code)}`}
+            </label>
+          ))}
       </div>
+      {byLevel && codes.includes(USERS_RIGHT) && <UserRights role={role} locked={false} onChange={onChange} />}
     </div>
   ));
 }

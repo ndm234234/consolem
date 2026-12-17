@@ -194,8 +194,32 @@ test("система без accessCatalogPassword: поля пароля нет,
   expect((await sent).postData()).not.toContain('"password"');
 });
 
+/** Роль «Охрана» получает функции — их раздел виден и не администратору. */
+async function giveGuard(url: string, feat: readonly string[], ur = "NO") {
+  const { version, roles } = (await (await fetch(`${url}/access`)).json()) as {
+    version: string;
+    roles: { id: string; name: string; global: { feat: string[] }; spread?: unknown }[];
+  };
+  const row = roles.find((r) => r.name === "Охрана");
+  if (!row) throw new Error("нет роли «Охрана»");
+  const value = { ...row, global: { ...row.global, ur, feat: [...row.global.feat, ...feat] } };
+  delete value.spread;
+  const res = await fetch(`${url}/access/apply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      version,
+      changes: [{ kind: "role", id: row.id, op: "set", value }],
+      history: [],
+      cellHistory: [],
+    }),
+  });
+  if (!res.ok) throw new Error(`права роли: ${res.status} ${await res.text()}`);
+}
+
 test("не администратор: поле пароля закрыто, консоль говорит, кто его задаёт", async ({ page, openApp, stand }) => {
   await openApp();
+  await giveGuard(stand.url, ["USERS_RIGHTS_SETUP"], "ALL");
   const res = await fetch(`${stand.url}/test/act-as`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

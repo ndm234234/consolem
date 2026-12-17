@@ -7,7 +7,8 @@ import { byDefault } from "./levels";
 import { depthText } from "./depth";
 import { roleOf, type AccessRole, type Levels } from "./model";
 import { Card, Page } from "./Page";
-import { activeHolders } from "./people";
+import { userRightsOf } from "./rightsLevel";
+import { activeHolders, USERS_RIGHT } from "./people";
 import { supervision } from "./plan";
 import { useDomainTargets } from "./targets";
 import { COMPARED } from "./useGo";
@@ -156,7 +157,7 @@ function useLines(a: AccessRole, b: AccessRole): Line[] {
   return [
     line(common, t("access.cmp.admin"), (r) => yes(r.global.unr)),
     ...(feature("accessUserRights")
-      ? [line(common, t("access.cmp.userRights"), (r) => label("level.ur", r.global.ur))]
+      ? [line(common, label("feature", USERS_RIGHT), (r) => label("level.ur", userRightsOf(r.global)))]
       : []),
     ...globals.map(({ key, levels }) =>
       line(common, label("global", key), (r) => label(`level.${levels}`, level(r, key))),
@@ -164,7 +165,9 @@ function useLines(a: AccessRole, b: AccessRole): Line[] {
     ...(feature("accessDepth") ? [line(common, t("access.cmp.depth"), (r) => depthText(r.global.depth, t))] : []),
     ...(words.schedule ? [line(common, t("access.loginSchedule"), (r) => words.schedule?.(r) ?? "")] : []),
     ...(feature("accessSupervision") ? [line(common, t("access.cmp.boss"), boss)] : []),
-    ...features.map((f) => line(t("access.featureAccess"), label("feature", f), (r) => yes(r.global.feat.includes(f)))),
+    ...features
+      .filter((f) => f !== USERS_RIGHT || !feature("accessUserRights"))
+      .map((f) => line(t("access.featureAccess"), label("feature", f), (r) => yes(r.global.feat.includes(f)))),
     ...(feature("accessRestrictions") ? restrictions : []).map((x) =>
       line(t("access.limits"), label("restriction", x), (r) => yes(r.global.restr[x] === true)),
     ),

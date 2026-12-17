@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
+import { denialOf } from "../../core/kinds/rights";
 import { canRename, inFolders } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useBusy } from "../../core/ops/queue";
@@ -42,7 +43,18 @@ export function useSelected() {
   });
   const taken = new Set(inScope(items, scope).map((i) => i.node.id));
   const offline = new Set(servers.filter((s) => s.status?.link === "offline").map((s) => s.uid));
-  return { units, items, servers, offline, targets: units.filter((u) => taken.has(u.uid)), error: read.error };
+  return {
+    units,
+    items,
+    servers,
+    offline,
+    targets: units.filter((u) => {
+      const denial = denialOf(u, "edit");
+      // Запись в хранилища может быть открыта и без права на саму камеру
+      return taken.has(u.uid) && (!denial || denial.except !== undefined);
+    }),
+    error: read.error,
+  };
 }
 export type Selected = ReturnType<typeof useSelected>;
 

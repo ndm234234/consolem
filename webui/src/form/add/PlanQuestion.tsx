@@ -28,7 +28,9 @@ export function PlanQuestion({ rows, bad, issues, onConfirm, onClose }: Props) {
     })
     .join(", ");
   const off = rows.filter((r) => lacksLogin(system, r.device)).length;
-  const noArchive = rows.filter((r) => isCamera(system, r.device.kind) && !r.device.archive).length;
+  const noArchive = !system.allows("ARCHIVES_SETUP")
+    ? 0
+    : rows.filter((r) => isCamera(system, r.device.kind) && !r.device.archive).length;
   const generic = rows.filter((r) => modelLimits(system, r.device)).length;
   const why = bad.flatMap((r) => issues.get(r.id)?.find((i) => i.bad)?.key ?? []);
   return (

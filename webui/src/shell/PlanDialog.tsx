@@ -29,6 +29,7 @@ import { useProblemText } from "../core/i18n/useProblemText";
 import { useText } from "../core/i18n/useText";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { useDenialText } from "../core/kinds/useDenialText";
 import { useNav } from "../core/nav/nav";
 import { nodePlace } from "../core/nav/usualTab";
 import { busyOf, queue, showRefused, type JobRow } from "../core/ops/queue";
@@ -63,6 +64,7 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
   const client = useQueryClient();
   const system = useSystem();
   const problemText = useProblemText();
+  const denialText = useDenialText();
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
   const job = useJob();
@@ -107,9 +109,14 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
   const plan = prepared.data?.refused === null && (cutting > 0 || !prepared.isFetching) ? prepared.data.plan : null;
   const settled = useEffectEvent(() => {
     for (const { base } of prepared.data?.plan.gone ?? []) toast(t("plan.gone", { name: base.name }));
+    for (const { unit: at, denial } of prepared.data?.plan.denied ?? [])
+      toast(t("rights.plan.denied", { name: at.name, why: denialText(denial) }));
     if (prepared.error) toast(problemText(prepared.error));
-    else if (!prepared.data?.refused) return;
-    else {
+    else if (!prepared.data?.refused) {
+      // Все правки сняты из-за прав: причину назвало уведомление, пустой план не показываем
+      const left = prepared.data?.plan;
+      if (!left?.denied.length || left.units.length || left.steps.length) return;
+    } else {
       if (prepared.data.refused === "plan.invalid") {
         tellPageErrors();
         // Первый отказ словами, как в старой: поле может быть не на экране
@@ -371,10 +378,11 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
 /** План без строки. */
 const without = (plan: Plan, row: Cut): Plan =>
   "step" in row
-    ? { ...plan, gone: [], steps: plan.steps.filter((s) => s !== row.step) }
+    ? { ...plan, gone: [], denied: [], steps: plan.steps.filter((s) => s !== row.step) }
     : {
         ...plan,
         gone: [],
+        denied: [],
         units: plan.units
           .map((u) =>
             u.unit.uid === row.uid
@@ -387,7 +395,7 @@ type Left = Pick<Plan, "units" | "steps">;
 /** Правки без строк, которые ждут решения. */
 const ownRows = (units: readonly UnitPlan[]): UnitPlan[] =>
   units.map(({ unit, rows }) => ({ unit, rows: rows.filter((r) => !r.theirs) })).filter((u) => u.rows.length);
-const NO_PLAN: Plan = { units: [], gone: [], steps: [] };
+const NO_PLAN: Plan = { units: [], gone: [], denied: [], steps: [] };
 /** Правки карточки: её объекта и того, что внутри него. */
 function draftsOf(uid: string | undefined) {
   const { steps } = drafts.getState();

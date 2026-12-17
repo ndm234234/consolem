@@ -5,6 +5,7 @@ import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useKeptQuery } from "../../core/kept";
+import { isWritable } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import type { FieldSchema } from "../../form/schema";
 import { Button } from "../../ui/Button";
@@ -31,7 +32,7 @@ export function AudioFiles({ unit, schema }: { unit: Unit; schema: FieldSchema }
   const pages = usePages(found, name);
   const field = schema.properties?.["audioFiles"];
   if (!field) return null;
-  const canEdit = can("patchUnit") && (unit.writable?.includes("audioFiles") ?? true);
+  const canEdit = can("patchUnit") && isWritable(unit, "audioFiles");
   const limits = fileLimits(field);
   const full = files.length >= limits.files;
   const set = (next: AudioFile[]) => editUnit(unit, PATH, next);

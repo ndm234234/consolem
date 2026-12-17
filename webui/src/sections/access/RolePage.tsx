@@ -38,7 +38,7 @@ export function RolePage({ role }: { role: AccessRole }) {
   const go = useGo();
   const words = useWords();
   const { can } = useSystem();
-  const { state, server, today, admin, isMine } = useAccess();
+  const { state, server, today, admin, isMine, canApply } = useAccess();
   const domain = useDomainChoice();
   const landed = useLanded();
   const at = useNav((s) => s.place.tab) ?? "global";
@@ -54,6 +54,8 @@ export function RolePage({ role }: { role: AccessRole }) {
   const { unr } = role.global;
   const readOnly = !can("applyAccess");
   const locked = own || unr || readOnly;
+  // Папки и исключения меняет и тот, кто ведёт только права на устройства
+  const devicesLocked = own || unr || !canApply;
   const boss = role.supervision.roleId ? roleOf(state, role.supervision.roleId)?.name : undefined;
   const edited = {
     global: !equal(
@@ -162,8 +164,8 @@ export function RolePage({ role }: { role: AccessRole }) {
         </>
       )}
       {tab === "perm" && part === "defs" && <RoleDefaults role={role} locked={locked} />}
-      {tab === "perm" && part === "groups" && <RoleFolders role={role} locked={locked} />}
-      {tab === "perm" && part === "objects" && <RoleExceptions role={role} locked={locked} />}
+      {tab === "perm" && part === "groups" && <RoleFolders role={role} locked={devicesLocked} />}
+      {tab === "perm" && part === "objects" && <RoleExceptions role={role} locked={devicesLocked} />}
     </Page>
   );
 }

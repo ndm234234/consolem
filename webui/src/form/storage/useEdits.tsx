@@ -1,6 +1,7 @@
 import type { ProblemError, Unit } from "../../core/api/gen/contract.schemas";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { shown } from "../../core/draft/draft";
+import { isWritable } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useFieldError } from "../errorText";
 
@@ -13,7 +14,7 @@ export function useEdits(unit: Unit) {
     set: (name: string, value: unknown) => editUnit(unit, ["properties", name], value),
     name: String(shown(unit, draft, ["name"])),
     rename: (name: string) => editUnit(unit, ["name"], name),
-    can: (name: string) => can("patchUnit") && (unit.writable?.includes(name) ?? true),
+    can: (name: string) => can("patchUnit") && isWritable(unit, name),
   };
 }
 

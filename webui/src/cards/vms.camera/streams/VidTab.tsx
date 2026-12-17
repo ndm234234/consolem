@@ -10,6 +10,7 @@ import type { Areas } from "../../../form/frame/areas";
 import type { FieldSchema } from "../../../form/schema";
 import { useCameraSections } from "../useCameraSections";
 import { UnitBadge } from "../../../form/UnitBadge";
+import { denialOf } from "../../../core/kinds/rights";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
 import { captionsOf } from "../frame/caption";
@@ -109,7 +110,10 @@ export function VidTab({ unit, schema }: Props) {
         </div>
       ),
     });
-  items.push(...(can("startUnitLive") ? [video] : []), streamsSection, ...driver);
+  items.push(...(can("startUnitLive") ? [video] : []));
+  // Без права на камеру свойства потоков не видны, как в Axxon One
+  if (!denialOf(unit, "edit")) items.push(streamsSection);
+  items.push(...driver);
   if (schema.properties?.["privacyMasks"])
     items.push({
       id: "mask",

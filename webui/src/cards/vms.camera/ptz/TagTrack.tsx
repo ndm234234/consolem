@@ -6,6 +6,7 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { shown } from "../../../core/draft/draft";
 import { covers, editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
+import { isWritable } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useFieldError } from "../../../form/errorText";
 import { useNames } from "../../../form/RefField";
@@ -43,7 +44,7 @@ export function TagTrack({ unit }: { unit: Unit }) {
   const tracking = useTracking(unit);
   const errors = useDrafts((s) => s.errors[unit.uid])?.filter((e) => covers(e, PATH));
   const { mode, objectTimeSec, overviews } = trackingOf(tracking);
-  const locked = !can("patchUnit") || (unit.writable !== undefined && !unit.writable.includes("tagTrack"));
+  const locked = !can("patchUnit") || !isWritable(unit, "tagTrack");
   const inTurn = mode !== "off" && mode !== "manual";
   const ready = useBound(unit);
   const set = (change: Tracking) => editUnit(unit, PATH, { ...tracking, ...change });

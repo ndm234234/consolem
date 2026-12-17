@@ -1,7 +1,7 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import type { Draft } from "../../core/draft/draft";
 import { drafts, type DraftStep } from "../../core/draft/drafts";
-import { isOf } from "../../core/kinds/abilities";
+import { hasAbility, isOf } from "../../core/kinds/abilities";
 import type { ProfileCard } from "../../core/kinds/card";
 import type { System } from "../../core/kinds/system";
 import { childrenQuery } from "../../core/units/queries";
@@ -30,6 +30,8 @@ const motionKind = (system: System) =>
   [...system.kinds.values()].find(
     (k) =>
       isOf(system, k.kind, "vms.detector/1") &&
+      // Без функции «Настройка детекторов» человек детектор не создаёт
+      hasAbility(system, k.kind, "create") &&
       asFields(k.schema).properties?.["detectorKind"]?.enum?.includes("motion"),
   );
 

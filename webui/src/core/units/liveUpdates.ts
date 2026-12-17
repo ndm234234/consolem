@@ -1,5 +1,5 @@
 import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
-import type { GetTreeChildren200, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
+import type { GetTreeChildren200, Me, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
 import { noteClosed } from "./closedPrompts";
 import { uidsIn, withFresh } from "./liveLists";
 import { childrenKey, observedBrief, unitKey } from "./queries";
@@ -61,6 +61,11 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     for (const key of records) void client.invalidateQueries({ queryKey: [key] });
     // Режим включает и выключает правила: от него зависит состояние правила (Rule.status)
     if (records.has("modeCurrent") || records.has("modes")) void client.invalidateQueries({ queryKey: ["rules"] });
+    // Роли могли измениться у вошедшего. Не администратору объекты называют запреты (Unit.denied): читаем и их
+    if (batch.some((m) => m.type === "entity.changed" && m.kind === "access")) {
+      if (client.getQueryData<Me>(["me"])?.rights?.admin === false) reload();
+      else void client.invalidateQueries({ queryKey: ["me"] });
+    }
     // Права меняются целиком, без номера объекта
     for (const kind of ["access", "accessKeys"])
       if (batch.some((m) => m.type === "entity.changed" && m.kind === kind))

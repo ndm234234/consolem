@@ -117,7 +117,9 @@ export function Row({
 /** Какие из строк над правилами остались по запросу. */
 export function useSpecial(q: string) {
   const t = useT();
-  const { can } = useSystem();
+  const { can, allows } = useSystem();
+  // Расписания общие для системы: их ведёт тот, кто настраивает систему
+  const sees = can("listSchedules") && allows("SETTINGS_SETUP");
   const { schedules, loading } = useLists();
   const fresh = useView((s) => s.newSchedule);
   const { page } = usePage();
@@ -127,18 +129,18 @@ export function useSpecial(q: string) {
   const hit = (s: ScheduleWrite) => self || matches(q, s.name);
   const list = schedules.filter(hit);
   const added = fresh && hit(fresh) ? fresh : null;
-  const days = can("listDayGroups") && (self || matches(q, t("rules.days")));
+  const days = can("listDayGroups") && allows("SETTINGS_SETUP") && (self || matches(q, t("rules.days")));
   // По запросу ветка раскрыта
   const open = q !== "" || (shown ?? inside);
   // До чтения списка строка открыла бы «Новое расписание», а не первое
-  const branch = can("listSchedules") && !loading && (self || days || list.length > 0 || added !== null);
+  const branch = sees && !loading && (self || days || list.length > 0 || added !== null);
   const found = {
     overview: matches(q, t("rules.overview")),
     modes: can("getModes") && matches(q, t("rules.modes")),
     between: can("getScenarios") && matches(q, t("rules.between")),
     branch,
     open,
-    list: can("listSchedules") && open ? list : [],
+    list: sees && open ? list : [],
     added: open ? added : null,
     days: days && open,
   };

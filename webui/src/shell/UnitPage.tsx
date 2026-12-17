@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { ApiError } from "../core/api/problem";
@@ -7,7 +7,9 @@ import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { useText } from "../core/i18n/useText";
 import { canDelete, isOf } from "../core/kinds/abilities";
-import { useSystem } from "../core/kinds/SystemProvider";
+import { denialOf, systemFor } from "../core/kinds/rights";
+import { SystemPart, useSystem } from "../core/kinds/SystemProvider";
+import type { System } from "../core/kinds/system";
 import { useNav } from "../core/nav/nav";
 import { rememberTab, usualTab } from "../core/nav/usualTab";
 import { unitQuery } from "../core/units/queries";
@@ -32,6 +34,7 @@ import { CardFoot } from "./CardFoot";
 import { Crumbs, UpButton } from "./Crumbs";
 import { cardFor } from "./cardFor";
 import { CARDS } from "./cards";
+import { DeniedNote } from "./DeniedNote";
 import { DeleteNote } from "./DeleteNote";
 import { FullScreenButton } from "./fullScreen";
 import { useChangedTabs } from "../core/draft/blocks";
@@ -51,7 +54,7 @@ export function UnitPage({ uid }: { uid: string }) {
   const t = useT();
   const problemText = useProblemText();
   const unit = useQuery(unitQuery(uid));
-  if (unit.data && !unit.error) return <UnitView key={uid} unit={unit.data} />;
+  if (unit.data && !unit.error) return <Allowed key={uid} unit={unit.data} />;
   if (!unit.error) return <div className="sc" aria-busy="true" />;
   const gone = unit.error instanceof ApiError && unit.error.status === 404;
   return (
@@ -63,7 +66,18 @@ export function UnitPage({ uid }: { uid: string }) {
   );
 }
 
-function UnitView({ unit }: { unit: Unit }) {
+/** Карточка видит систему без того, чего вошедшему с этим объектом нельзя. */
+function Allowed({ unit }: { unit: Unit }) {
+  const common = useSystem();
+  const system = useMemo(() => systemFor(common, unit), [common, unit]);
+  return (
+    <SystemPart system={system}>
+      <UnitView unit={unit} common={common} />
+    </SystemPart>
+  );
+}
+
+function UnitView({ unit, common }: { unit: Unit; common: System }) {
   const t = useT();
   const text = useText();
   const system = useSystem();
@@ -107,6 +121,11 @@ function UnitView({ unit }: { unit: Unit }) {
   const host = isOf(system, unit.kind, "vms.subdetector/1") && unit.parentId ? unit.parentId : unit.uid;
   const changedOn = useChangedTabs(host);
   const onPage = paged && tab === "gen";
+  // На вкладке «Архив» запрет на камеру может не касаться записи в хранилища
+  const tabSystem = useMemo(
+    () => (tab === "rec" ? systemFor(common, unit, true) : system),
+    [tab, common, unit, system],
+  );
   const Card = card?.Card;
   const AllCard = all.on ? ownCard?.AllCard : undefined;
   const HeadActions = card?.HeadActions;
@@ -117,12 +136,10 @@ function UnitView({ unit }: { unit: Unit }) {
           <UpButton unit={unit} />
           <Crumbs unit={unit} />
           <AddButton unit={unit} />
-          {HeadActions ? (
-            <HeadActions unit={unit} />
-          ) : (
-            canCopySettings(system, unit.kind) && <UnitCopyButton unit={unit} />
-          )}
-          {isOf(system, unit.kind, "vms.detector/1") && canDelete(system, unit.kind) && (
+          {HeadActions
+            ? system.allows("DEVICES_SETUP") && <HeadActions unit={unit} />
+            : canCopySettings(system, unit.kind) && !denialOf(unit, "edit") && <UnitCopyButton unit={unit} />}
+          {isOf(system, unit.kind, "vms.detector/1") && canDelete(system, unit.kind) && !denialOf(unit, "delete") && (
             <Button small danger onClick={() => openTask({ do: "remove", ids: [unit.uid] })}>
               {t("card.remove")}
             </Button>
@@ -160,6 +177,7 @@ function UnitView({ unit }: { unit: Unit }) {
       <DeleteNote uid={unit.uid} />
       <div ref={body} className={pending ? "sc pend-ro" : "sc"} inert={pending}>
         <HiddenNote unit={unit} />
+        <DeniedNote unit={unit} tab={tab} />
         <StatusNotes unit={unit} tab={tab} />
         {page.failed !== null && (
           <PageFailed
@@ -180,7 +198,9 @@ function UnitView({ unit }: { unit: Unit }) {
               {AllCard ? (
                 <AllCard unit={unit} tab={tab} onBack={() => all.set(false)} />
               ) : Card ? (
-                <Card unit={unit} tab={tab} />
+                <SystemPart system={tabSystem}>
+                  <Card unit={unit} tab={tab} />
+                </SystemPart>
               ) : all.on && ownCard && schema ? (
                 <BaseCard unit={unit} schema={schema} tab={tab} />
               ) : (
@@ -190,7 +210,8 @@ function UnitView({ unit }: { unit: Unit }) {
           </CardPlace>
         )}
       </div>
-      {!pending && <CardFoot uid={host} />}
+      {/* Здесь применяют и правки других объектов */}
+      <SystemPart system={common}>{!pending && <CardFoot uid={host} />}</SystemPart>
     </>
   );
 }

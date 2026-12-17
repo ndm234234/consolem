@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useDomainChoice } from "../../core/domain/domain";
 import { useT } from "../../core/i18n/I18n";
-import { useSystem } from "../../core/kinds/SystemProvider";
 import { MenuAt, type MenuEntry } from "../../ui/Menu";
 import { HoverAt, PopoverAt } from "../../ui/Popover";
 import { toast } from "../../ui/toasts";
@@ -66,8 +65,7 @@ export function Matrix({ rows, first, inFolder = false }: { rows: MatrixRow[]; f
   const label = useLabel();
   const note = useNote();
   const words = useWords();
-  const { can } = useSystem();
-  const { world, change } = useAccess();
+  const { world, change, canApply } = useAccess();
   const source = useSourceLink(inFolder);
   const parts = classParts(world.rules.folderClasses);
   const columns = parts.flatMap(([, list]) => list);
@@ -88,7 +86,7 @@ export function Matrix({ rows, first, inFolder = false }: { rows: MatrixRow[]; f
     if (change(setFolderLevel(row.role.id, row.folder, cls, level)))
       setEdited({ roleId: row.role.id, folder: row.folder, cls });
   };
-  const readOnly = (row: MatrixRow) => row.locked || !can("applyAccess");
+  const readOnly = (row: MatrixRow) => row.locked || !canApply;
   const onKey = (e: KeyboardEvent<HTMLElement>, row: number, col: number) => {
     const move = (r: number, c: number) => {
       const to = { row: Math.min(Math.max(r, 0), rows.length - 1), col: Math.min(Math.max(c, 0), columns.length - 1) };

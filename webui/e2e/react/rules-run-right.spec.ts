@@ -16,6 +16,29 @@ async function actAs(page: Page, url: string, login: string) {
   if (!res.ok) throw new Error(`act-as ${login}: ${res.status} ${await res.text()}`);
   await page.reload();
 }
+/** Роль «Охрана» получает функции — их раздел виден и не администратору. */
+async function giveGuard(url: string, feat: readonly string[], ur = "NO") {
+  const { version, roles } = (await (await fetch(`${url}/access`)).json()) as {
+    version: string;
+    roles: { id: string; name: string; global: { feat: string[] }; spread?: unknown }[];
+  };
+  const row = roles.find((r) => r.name === "Охрана");
+  if (!row) throw new Error("нет роли «Охрана»");
+  const value = { ...row, global: { ...row.global, ur, feat: [...row.global.feat, ...feat] } };
+  delete value.spread;
+  const res = await fetch(`${url}/access/apply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      version,
+      changes: [{ kind: "role", id: row.id, op: "set", value }],
+      history: [],
+      cellHistory: [],
+    }),
+  });
+  if (!res.ok) throw new Error(`права роли: ${res.status} ${await res.text()}`);
+}
+
 const openRule = async (page: Page) => {
   await page.getByRole("navigation", { name: "Разделы", exact: true }).getByText("Автоматизация").click();
   await page.getByRole("treeitem", { name: RULE }).click();
@@ -25,6 +48,7 @@ const runButton = (page: Page) => page.getByRole("button", { name: "Запуст
 
 test("без права на правило кнопки «Запустить сейчас» нет, с правом — есть", async ({ page, openApp, stand }) => {
   await openApp();
+  await giveGuard(stand.url, ["PROGRAMMING_SETUP"]);
   await actAs(page, stand.url, "olga");
   await openRule(page);
   // Пробный запуск действий не выполняет и права на правило не требует
@@ -42,6 +66,7 @@ test("права не прочитать — кнопка есть, отказ �
     route.fulfill({ status: 404, json: { code: "NO_ROUTE", message: "" } }),
   );
   await openApp();
+  await giveGuard(stand.url, ["PROGRAMMING_SETUP"]);
   await actAs(page, stand.url, "olga");
   await openRule(page);
   await runButton(page).click();

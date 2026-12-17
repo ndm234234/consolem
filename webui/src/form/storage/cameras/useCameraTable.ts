@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { editUnit, openDrafts, useDrafts } from "../../../core/draft/drafts";
-import { isOf } from "../../../core/kinds/abilities";
+import { isOf, isWritable } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { schedulesQuery } from "../../../core/schedules";
 import { useT } from "../../../core/i18n/I18n";
@@ -122,7 +122,7 @@ export function useCameraTable(place: Unit, targets: readonly string[], q: strin
       const backup = target && specOf(target.uid).recordModes.every((m) => m === "backup");
       return backup && server ? t("acam.far", { name: server.name }) : null;
     },
-    canEdit: (line: CameraLine) => can("patchUnit") && (line.unit.writable?.includes("recordMode") ?? true),
+    canEdit: (line: CameraLine) => can("patchUnit") && isWritable(line.unit, "recordMode"),
     setMode: (line: CameraLine, mode: RecordMode) => {
       const context = contextOf(line);
       // «Не пишет» у сервера — ни в одно из его хранилищ

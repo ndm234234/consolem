@@ -6,6 +6,7 @@ import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { compareText } from "../../core/i18n/compare";
 import { useT } from "../../core/i18n/I18n";
 import type { ProfileCard } from "../../core/kinds/card";
+import { isWritable } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useKeptQuery } from "../../core/kept";
 import { unitsByIds, unitsQuery } from "../../core/units/lists";
@@ -53,7 +54,7 @@ function MapsAndSources({ unit }: { unit: Unit }) {
   const { can, limits, kinds } = useSystem();
   const sources = asList(useDrafts((s) => shown(unit, s.drafts[unit.uid], ["properties", SOURCES])));
   const mapIds = asList(useDrafts((s) => shown(unit, s.drafts[unit.uid], ["properties", MAPS])));
-  const writable = (name: string) => can("patchUnit") && (unit.writable?.includes(name) ?? true);
+  const writable = (name: string) => can("patchUnit") && isWritable(unit, name);
   const hasMaps = kinds.has(MAP_KIND);
   const mapsQuery = useQuery({ ...unitsQuery({ kind: MAP_KIND }), enabled: hasMaps });
   const maps = (mapsQuery.data ?? [])

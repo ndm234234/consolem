@@ -190,7 +190,11 @@ function Bar({ rows, picked, busy, open, onMark, onBulk }: BarProps) {
   const quick = (
     [
       ["login", "add.pick.noLogin", rows.filter((r) => lacksLogin(system, r.device))],
-      ["archive", "add.pick.noArchive", rows.filter((r) => isCamera(system, r.device.kind) && !r.device.archive)],
+      [
+        "archive",
+        "add.pick.noArchive",
+        rows.filter((r) => system.allows("ARCHIVES_SETUP") && isCamera(system, r.device.kind) && !r.device.archive),
+      ],
     ] as const
   ).filter(([, , own]) => own.length);
   return (

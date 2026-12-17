@@ -56,10 +56,10 @@ test("«Проверка»: исправленное в черновике — �
   await expect(main(page).getByText("решено в черновике").first()).toBeVisible();
 });
 
-test("правило: «Права на управление правами» — имя выбора уровня", async ({ page, openApp }) => {
+test("правило: «Настройка прав пользователей» — имя выбора уровня", async ({ page, openApp }) => {
   await openApp();
   await open(page, "Охрана");
-  await expect(main(page).getByRole("combobox", { name: "Права на управление правами" })).toBeVisible();
+  await expect(main(page).getByRole("combobox", { name: "Настройка прав пользователей" })).toBeVisible();
 });
 
 test("расписание в окне: «Расписание «Ночь» не сохранено» — с пробелом", async ({ page, openApp }) => {

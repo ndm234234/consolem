@@ -34,7 +34,8 @@ interface Props {
 export function Page({ crumbs = [], crumbsOpen, title, icon, sub, tabs, under, tab, onTab, actions, children }: Props) {
   const t = useT();
   const go = useGo();
-  const { changed } = useAccess();
+  const { can } = useSystem();
+  const { changed, canApply } = useAccess();
   const flash = useNav((s) => s.flash);
   const landed = useLanded();
   useLandingTimer();
@@ -83,6 +84,7 @@ export function Page({ crumbs = [], crumbsOpen, title, icon, sub, tabs, under, t
       </div>
       <div className="sc">
         <SpreadNote />
+        {canApply && !can("applyAccess") && <div className="nt">{t("rights.limited")}</div>}
         {children}
       </div>
     </>
