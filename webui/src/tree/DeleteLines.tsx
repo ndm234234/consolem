@@ -83,8 +83,8 @@ interface Props {
   lost: number;
   /** Отмечены, но не удаляются: серверы и домены */
   skipped: number;
-  /** Отмечены, но не удаляются: остальные */
-  kept: number;
+  /** Отмечены, но не удаляются: остальные, по именам */
+  kept: readonly string[];
 }
 /** Что пропадёт вместе с удалёнными. */
 export function DeleteLines({ units, lost, skipped, kept }: Props) {
@@ -168,9 +168,18 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
           <span className="sub">{t("delete.skipped", { n: skipped })}</span>
         </li>
       )}
-      {kept > 0 && (
+      {kept.length > 0 && (
         <li>
-          <span className="sub">{t("delete.kept", { n: kept })}</span>
+          <span className="sub">
+            {t("delete.kept", {
+              n: kept.length,
+              names: kept
+                .slice(0, 3)
+                .map((name) => `«${name}»`)
+                .join(", "),
+              more: Math.max(0, kept.length - 3),
+            })}
+          </span>
         </li>
       )}
     </ul>

@@ -3643,7 +3643,7 @@
   "delete.folders": "folders: {n}. Their devices stay in the system",
   "delete.keepFiles": "Keep the recording files. A new storage can attach them with the recordings.",
   "delete.keepObjects": "Keep the objects in the bucket folder. A new storage can attach them with the recordings.",
-  "delete.kept": "Not deleted: {n}",
+  "delete.kept": "{n, plural, one {Stays} other {Stay}}: {names}{more, plural, =0 {} other { and # more}}",
   "delete.note": "After you confirm, the console shows a countdown and an Undo button.",
   "delete.nothing": "There is nothing to delete",
   "delete.objects.gone": "The console deleted the objects in the bucket folder too.",

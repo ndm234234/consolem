@@ -190,7 +190,7 @@ test("запрет на объект закрывает и поля, котор�
   await expect(page.getByLabel("Файл парсера")).toBeDisabled();
 });
 
-test("F256: отметили и источник IP-сервера — окно называет, сколько не удалится, без слов о серверах", async ({
+test("F256: отметили и источник IP-сервера — окно называет, что не удалится, без слов о серверах", async ({
   page,
   openApp,
 }) => {
@@ -205,9 +205,9 @@ test("F256: отметили и источник IP-сервера — окно 
     .first()
     .click({ modifiers: ["ControlOrMeta"] });
   await page.getByRole("button", { name: "Ещё" }).click();
-  await page.getByRole("menuitem", { name: /Удалить/ }).click();
+  await page.getByRole("menuitem", { name: "Удалить… (1)" }).click();
   const ask = page.getByRole("dialog");
-  await expect(ask.getByText("Не удаляются: 1", { exact: true })).toBeVisible();
+  await expect(ask.getByText(/^Не удалится: «.*Текстовый канал 2»$/)).toBeVisible();
   await expect(ask.getByText("Серверы исключают из домена")).toHaveCount(0);
 });
 

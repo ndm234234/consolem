@@ -42,6 +42,8 @@ export function useMore(selected: Selected, world: World, does: Does) {
   const [open, setOpen] = useState<"rename" | "exclude" | "remove" | "removeSolo" | null>(null);
   const { units, targets } = selected;
   const total = units.length;
+  // Источники под IP-сервером ведёт драйвер: «Удалить» их не считает
+  const driven = units.filter((u) => isDriverOwned(system, u)).length;
   const solo = useSolo(
     targets.filter((u) => soloOf(system, u.kind)),
     world,
@@ -92,7 +94,12 @@ export function useMore(selected: Selected, world: World, does: Does) {
     item("csv", all(t("bulk.menu.csv")), save),
     item("clear", t("tree.menu.clear"), clearSelection),
     ...(units.some((u) => canDelete(system, u.kind) && !isDriverOwned(system, u))
-      ? [{ id: "gap2", gap: true as const }, item("delete", all(t("tree.menu.delete")), () => setOpen("remove"))]
+      ? [
+          { id: "gap2", gap: true as const },
+          item("delete", t("bulk.menu.count", { label: t("tree.menu.delete"), n: total - driven }), () =>
+            setOpen("remove"),
+          ),
+        ]
       : []),
   ];
   const actions: SoloActions = {

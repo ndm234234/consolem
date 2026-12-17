@@ -176,7 +176,12 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
         // Как в старой: «Будет удалён «…». Правило детектора «…» удалится вместе с ним.»
         [storage.text, ...detRules.own.map((r) => t("delete.detRule", { name: r.name }))].join(" ")
       ) : (
-        <DeleteLines units={units} lost={lost} skipped={skipped.length} kept={rest.length - skipped.length} />
+        <DeleteLines
+          units={units}
+          lost={lost}
+          skipped={skipped.length}
+          kept={rest.filter((u) => !skipped.includes(u)).map((u) => u.name)}
+        />
       )}
       {withFiles.length > 0 && (
         <div className="confirm-files">
