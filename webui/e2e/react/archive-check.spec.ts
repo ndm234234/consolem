@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { lot } from "../../src/cards/vms.detector/check/pair.ts";
 import { expect, test } from "../stand.ts";
 
 // Прототип 162: проверка детектора на архиве. Сборка прототипа — на месте общей:
@@ -307,6 +308,20 @@ async function answer(page: Page, n: number, extra: number, all = 72) {
   }
 }
 
+/** Сколько ещё спросить о пропавших после второй пробы: первые 10 по жребию без тех, что отметили на первой. */
+async function leftToAsk(url: string, before: string) {
+  const after = (await passes(url, `detectorUid=${TRACKER}&source=scan`)).find(
+    (p) => p.detector.settings["confidence"] === 85,
+  );
+  const res = await fetch(`${url}/archive-passes/${after?.id ?? ""}/compare?with=${before}&kind=there&limit=200`);
+  const { items } = (await res.json()) as { items: { at: string; withVerdict?: string }[] };
+  expect(items).toHaveLength(108);
+  return items
+    .toSorted((a, b) => lot(a.at) - lot(b.at))
+    .slice(0, 10)
+    .filter((x) => !x.withVerdict).length;
+}
+
 test("сравнение с нынешними настройками: две проверки одной записи, отметки, итог; вторая проба помнит отметки", async ({
   page,
   openApp,
@@ -353,12 +368,11 @@ test("сравнение с нынешними настройками: две п
   await expect(result(page)).toContainText("Отметок из прошлых проверок: 10.");
   expect(sent.map((s) => s.settings.confidence)).toEqual([60, 75, 85]);
   expect(sent[2]?.from).toBe(sent[0]?.from);
-  // Прежних отметок мало для итога: о новых пропавших сработках ещё не спрашивали
-  await expect(result(page)).toContainText(/Отметить ещё \d+ сработ/);
-  await expect(result(page)).not.toContainText("≈");
-  // Экран называет точное число вопросов: после них итог есть, и ни одним раньше
-  const asked = Number(/Отметить ещё (\d+)/.exec(await result(page).innerText())?.[1]);
+  // Прежние отметки входят в итог, когда до них дошёл жребий, а жребий зависит от времени сработок: обычно спросить надо
+  // ещё 1–6, изредка (1 раз из 50) — ни одной. Экран называет точное число: после них итог есть, и ни одним раньше
+  const asked = await leftToAsk(stand.url, old?.id ?? "");
   expect(asked).toBeLessThan(10);
+  if (asked) await expect(result(page)).toContainText(new RegExp(`Отметить ещё ${String(asked)} сработ`));
   for (let i = 1; i <= asked; i++) {
     await expect(result(page)).not.toContainText("≈");
     await page.keyboard.press("1");

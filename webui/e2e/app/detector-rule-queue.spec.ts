@@ -63,6 +63,8 @@ test("правило детектора уходит после операции
   await expect.poll(async () => (await rulesOf(stand.url)).length, { timeout: 15_000 }).toBe(1);
   expect(await propsOf(stand.url)).not.toBe(was);
   // Запрос правила — после ответа на операцию
+  // Стенд мы читаем сами, а о запросах страницы узнаём событием: оно приходит позже
+  await expect.poll(() => order).toContain("/rules>");
   expect(order.indexOf("/rules>")).toBeGreaterThan(order.indexOf("</operations"));
   await page.getByRole("button", { name: "Отменить", exact: true }).click();
   await expect.poll(async () => (await rulesOf(stand.url)).length, { timeout: 15_000 }).toBe(0);

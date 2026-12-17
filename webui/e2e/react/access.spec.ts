@@ -37,7 +37,11 @@ const apply = async (page: Page) => {
   await page.getByRole("button", { name: "Применить…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }).click();
 };
-const noDraft = (page: Page) => expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
+/** Сервер записал черновик. Окно плана закрывается после ответа, а пока оно открыто, кнопки под ним по роли не найти. */
+async function noDraft(page: Page) {
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
+}
 
 test("черновик: новый пользователь и правка старого уходят одним «Применить»", async ({ page, openApp, stand }) => {
   await openApp();
