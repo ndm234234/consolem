@@ -1364,7 +1364,7 @@ export interface AccessUser {
   builtin?: boolean;
   /** true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога */
   loginInvalid?: boolean;
-  /** Вход по коду из приложения Google Authenticator включён (с 0.98.0): при входе человек вводит пароль и код. Нет поля — неизвестно: система об этом не сообщает. Признак ведёт сервер, присланное в POST /access/apply не берётся. Включить и выключить — POST /access/two-factor/enable и /access/two-factor/disable. Самого ключа здесь нет */
+  /** 2FA через приложение Google Authenticator включена (с 0.98.0): при входе человек вводит пароль и код. Нет поля — неизвестно: система об этом не сообщает. Признак ведёт сервер, присланное в POST /access/apply не берётся. Включить и выключить — POST /access/two-factor/enable и /access/two-factor/disable. Самого ключа здесь нет */
   twoFactorEnabled?: boolean;
 }
 
@@ -3521,7 +3521,7 @@ export interface AccessUserWrite {
   builtin?: boolean;
   /** true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога */
   loginInvalid?: boolean;
-  /** Вход по коду из приложения Google Authenticator включён (с 0.98.0): при входе человек вводит пароль и код. Нет поля — неизвестно: система об этом не сообщает. Признак ведёт сервер, присланное в POST /access/apply не берётся. Включить и выключить — POST /access/two-factor/enable и /access/two-factor/disable. Самого ключа здесь нет */
+  /** 2FA через приложение Google Authenticator включена (с 0.98.0): при входе человек вводит пароль и код. Нет поля — неизвестно: система об этом не сообщает. Признак ведёт сервер, присланное в POST /access/apply не берётся. Включить и выключить — POST /access/two-factor/enable и /access/two-factor/disable. Самого ключа здесь нет */
   twoFactorEnabled?: boolean;
 }
 
@@ -8252,7 +8252,7 @@ export interface TwoFactorSecretRequest {
 }
 
 /**
- * С 0.98.0. Новый ключ для входа по коду. Приходит только в этом ответе: сервер его не хранит, пока вход по коду не включён
+ * С 0.98.0. Новый ключ для 2FA. Приходит только в этом ответе: сервер его не хранит, пока 2FA не включена
  */
 export interface TwoFactorSecret {
   /**
@@ -8281,7 +8281,7 @@ export type TwoFactorEnableRequestAssignmentsItem = {
 };
 
 /**
- * С 0.98.0. Кому включить вход по коду
+ * С 0.98.0. Кому включить 2FA
  */
 export interface TwoFactorEnableRequest {
   /**
@@ -8338,7 +8338,7 @@ export type TwoFactorDisableRequestAssignmentsItem = {
 };
 
 /**
- * С 0.98.0. Кому выключить вход по коду
+ * С 0.98.0. Кому выключить 2FA
  */
 export interface TwoFactorDisableRequest {
   /**

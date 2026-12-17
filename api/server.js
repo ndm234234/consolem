@@ -50,7 +50,7 @@
     return walk(node);
   }
 
-  /* Вход по коду (0.98.0): код приложения Google Authenticator — TOTP (RFC 6238: HMAC-SHA-1, 6 цифр, шаг 30 с). Реализация своя:
+  /* 2FA (0.98.0): код приложения Google Authenticator — TOTP (RFC 6238: HMAC-SHA-1, 6 цифр, шаг 30 с). Реализация своя:
      по HTTP у браузера нет crypto.subtle, а в Node и в браузере код должен быть один. Верность — векторы RFC 6238 (tests/api-access.js) */
   function sha1(bytes) {
     const n = bytes.length, data = new Uint8Array(((n + 8) >> 6) * 64 + 64), view = new DataView(data.buffer);
@@ -677,7 +677,7 @@
     let rulesHit = null;
     // Пароли — отдельно от записей: в ответах их нет, только hasPassword
     let secrets = new Map();
-    // Ключи входа по коду (0.98.0): id пользователя → ключ Base32. Отдельно от db.access: ни снимок прав, ни список пользователей,
+    // Ключи 2FA (0.98.0): id пользователя → ключ Base32. Отдельно от db.access: ни снимок прав, ни список пользователей,
     // ни аудит их не видят, наружу — только признак twoFactorEnabled. Ключи набора — stand.twoFactorKeys
     let twoFactorKeys = new Map();
     const seq = {};
@@ -2718,7 +2718,7 @@
       const entry = (c) => CATALOG_ENTRY.map((k) => c[k] || null);
       const adminVia = catalogUsersOn() && was.catalogs.find((c) => !(nc.has(c.id) && sameJson(entry(c), entry(nc.get(c.id)))) && was.users.some((u) => u.catalogId === c.id && holdsAdmin(was, u.id)));
       if (adminVia) return problem(403, "PERMISSION_DENIED", "Подключение каталога, через который входит администратор, меняет только администратор", { field: "catalogs", params: { id: adminVia.id } });
-      // Удалить и записать снова без изменений — тоже правка, если стирает ключ входа по коду: иначе его снял бы кто угодно
+      // Удалить и записать снова без изменений — тоже правка, если стирает ключ 2FA: иначе её снял бы кто угодно
       const userChanged = (id) => passwords.has(id) || unkeyed.has(id) || !wu.has(id) || !nu.has(id) || !sameJson(bare(wu.get(id)), bare(nu.get(id)));
       const groupChanged = (id) => !wg.has(id) || !ng.has(id) || !sameJson(wg.get(id), ng.get(id));
       const roleChanged = (id) => !wr.has(id) || !nr.has(id) || !sameJson(wr.get(id), nr.get(id));
@@ -2788,13 +2788,13 @@
       const { secretHash, ...rest } = k;
       return Object.assign(clone(rest), { state });
     }
-    /* Вход по коду (0.98.0): действует сразу, мимо POST /access/apply. Кто меняет: администратор — всех, управляющий — всех, кроме
+    /* 2FA (0.98.0): действует сразу, мимо POST /access/apply. Кто меняет: администратор — всех, управляющий — всех, кроме
        администратора, остальные — только себя. Отказ — на весь список: не меняется никто */
     const twoFactorOn = () => caps().operations.includes("enableTwoFactor");
     function twoFactorRefused(ids) {
       const a = db.access, admin = holdsAdmin(a, me);
       const alien = admin || managesUsers(a, me) ? undefined : ids.find((id) => id !== me);
-      if (alien !== undefined) return problem(403, "PERMISSION_DENIED", "Менять вход по коду другого пользователя может администратор или тот, кто управляет пользователями", { params: { id: alien } });
+      if (alien !== undefined) return problem(403, "PERMISSION_DENIED", "Менять 2FA другого пользователя может администратор или тот, кто управляет пользователями", { params: { id: alien } });
       const strong = admin ? undefined : ids.find((id) => holdsAdmin(a, id));
       return strong === undefined ? null : problem(403, "PERMISSION_DENIED", "Менять администратора может только администратор", { params: { id: strong } });
     }
@@ -6547,7 +6547,7 @@
           if (body.dryRun) return { status: 200, body: { applied: false, access: null }, headers: { ETag: etag(a) } };
           // Повтор на кластеры без изменений записей: версия снимка не меняется, меняется расхождение
           const again = body.retryClusters || [];
-          // Удалённый пользователь теряет ключ входа по коду, даже если этот же пакет записал его снова
+          // Удалённый пользователь теряет ключ 2FA, даже если этот же пакет записал его снова
           const unkeyed = new Set(body.changes.filter((c) => c.kind === "user" && c.op === "delete" && twoFactorKeys.has(c.id)).map((c) => c.id));
           const refused = applierProblem(a, next, passwords, catalogPasswords, unkeyed) || passwordProblem(a, next, passwords);
           if (refused) return refused;
@@ -6671,8 +6671,8 @@
         "/access/two-factor/secret",
         (p, q, body) => twoFactorRefused([body.userId]) || (db.access.users.some((u) => u.id === body.userId) ? { status: 200, body: { secret: base32(randomBytes(20)) } } : notFound("Пользователь")),
       ],
-      ["POST", "/access/two-factor/enable", (p, q, body) => twoFactorChange(body.assignments, "включён вход по коду у пользователя", twoFactorEnable)],
-      ["POST", "/access/two-factor/disable", (p, q, body) => twoFactorChange(body.assignments, "выключен вход по коду у пользователя", twoFactorDisable)],
+      ["POST", "/access/two-factor/enable", (p, q, body) => twoFactorChange(body.assignments, "включена 2FA у пользователя", twoFactorEnable)],
+      ["POST", "/access/two-factor/disable", (p, q, body) => twoFactorChange(body.assignments, "выключена 2FA у пользователя", twoFactorDisable)],
       // Проверка подключения (0.92.0). Встроенный сервер к каталогу не подключается: итог — по введённым данным, чтобы
       // показать каждую причину. Адрес на .invalid — host; порт 636 без защиты или 389 с ней — tls; в пароле есть wrong —
       // credentials; в baseDn нет DC= или O= — baseDn. Пароль не хранится и в журнал не попадает
