@@ -1,31 +1,61 @@
 # Сайт https://ndm234234.github.io/consolem/: консоль на React — в корне, старая — /old/ (только для сравнения), документы —
 # по своим адресам, прототипы — /p/NN/, архив консоли для установки — /consolem-webui.zip (webui/INSTALL.md).
 # Сборка консоли та же, что в архиве; учебные данные, видео и тестовые страницы кладёт только сайт (webui/tools/site.mjs).
-# Сборка сломалась — шаг deploy не запускается, на сайте остаётся прежнее.
+# Сайт ждёт проверок (решение владельца проекта 2026-12-17): публикуется самый новый push, у которого «Проверки React» и
+# «Проверки API» зелёные, — выбирает webui/tools/site-commit.mjs. Красные — на сайте остаётся прежнее, причина — в итоге
+# прогона. Push без проверок (документы) публикуется сразу. Что сейчас на сайте — /commit.txt. Имена в workflow_run — поля name
+# в webui.yml и api.yml.
 name: Сайт
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [Проверки React, Проверки API]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
-# Публикация идёт до конца; из ждущих остаётся только последняя
+# Публикация идёт до конца; из ждущих остаётся только последняя: каждая сама выбирает, что публиковать
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Вся история: у какого коммита был последний прогон. Файлы — только нынешние
+          fetch-depth: 0
+          filter: blob:none
+      - id: pick
+        run: node webui/tools/site-commit.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: https://ndm234234.github.io/consolem/
+          AGAIN: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
   build:
+    needs: pick
+    if: needs.pick.outputs.sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.pick.outputs.sha }}
       # Как GitHub собирал сайт до Actions: из .md — страницы .html
       - uses: actions/jekyll-build-pages@v1
         with:
           source: ./
           destination: ./_site
+          build_revision: ${{ needs.pick.outputs.sha }}
       - run: sudo chown -R "$USER" _site
       - uses: pnpm/action-setup@v6
         with:
@@ -42,6 +72,7 @@ jobs:
       # Типы — по свежему контракту: забытый pnpm gen сайт не держит, о нём скажет «Проверки React»
       - run: pnpm gen && node tools/site.mjs ../_site
         working-directory: webui
+      - run: echo "${{ needs.pick.outputs.sha }}" > _site/commit.txt
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
