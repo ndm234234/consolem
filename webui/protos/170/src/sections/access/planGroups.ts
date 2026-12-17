@@ -1,5 +1,5 @@
 import type { AccessState, Catalog, UserGroup } from "./model";
-import { catalogOf, equal, roleOf, userOf } from "./model";
+import { catalogOf, equal, omit, roleOf, userOf } from "./model";
 import { modeOf } from "./catalogModes";
 import { pairs } from "./changes";
 import { someOf, until, type PlanLine, type Words } from "./words";
@@ -111,6 +111,12 @@ function catalogPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       roleIds: [...ids],
     };
   };
+  const syncServer = ({ name, schedule: { serverId } }: Catalog) => {
+    if (!serverId) return t("ldap.plan.anyServer", { name });
+    const server = w.place(serverId);
+    // Объекты ещё не прочитаны: вместо имени был бы код
+    return server === serverId ? t("ldap.plan.serverChanged", { name }) : t("ldap.plan.server", { name, server });
+  };
   return [
     ...added.flatMap((c) => [
       plain(t("access.plan.newCatalog", { name: c.name, address: `${c.host}:${c.port}` })),
@@ -118,7 +124,7 @@ function catalogPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       ...(c.rolesForNewUsers?.length ? [newRoles(c)] : []),
     ]),
     ...changed.flatMap(({ from: a, to: b }) => {
-      const schedule = JSON.stringify(a.schedule) !== JSON.stringify(b.schedule);
+      const schedule = !equal(omit(a.schedule, "serverId"), omit(b.schedule, "serverId"));
       const connection = !equal(connectionOf(a), connectionOf(b));
       const password = b.hasPassword ? "access.plan.catalogPassword" : "access.plan.catalogPasswordNew";
       return [
@@ -131,6 +137,7 @@ function catalogPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
         ...(schedule
           ? [plain(t("access.plan.catalogSchedule", { name: b.name, when: w.sync?.(b.schedule) ?? "" }))]
           : []),
+        ...((a.schedule.serverId ?? null) === (b.schedule.serverId ?? null) ? [] : [plain(syncServer(b))]),
       ];
     }),
     ...removed.flatMap((c) => {

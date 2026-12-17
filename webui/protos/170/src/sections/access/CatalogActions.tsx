@@ -48,7 +48,23 @@ export function useCatalogActions(catalog: Catalog): { items: MenuEntry[]; windo
         ]
       : []),
     ...(sync.can
-      ? [{ id: "sync", label: t("ldap.sync"), disabled: sync.busy || catalog.status === "run", onPick: sync.run }]
+      ? [
+          catalog.status === "run" && sync.canStop
+            ? {
+                id: "stop",
+                label: t("ldap.stop"),
+                disabled: sync.busy || !!sync.stopOff,
+                title: sync.stopOff,
+                onPick: sync.stop,
+              }
+            : {
+                id: "sync",
+                label: t("ldap.sync"),
+                disabled: sync.busy || catalog.status === "run" || !!sync.off,
+                title: sync.off,
+                onPick: sync.run,
+              },
+        ]
       : []),
     ...(write
       ? [

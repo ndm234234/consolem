@@ -58,8 +58,9 @@ function canonical(v: unknown): unknown {
     return list.length ? list.map((x) => JSON.stringify(x)).sort() : null;
   }
   if (!isRecord(v)) return v === "" || v === false ? null : (v ?? null);
+  // Нет enabled — включено (расписание каталога, с 0.96.0): «выключено» пустым не считаем
   const entries = Object.entries(v)
-    .map(([key, x]) => [key, canonical(x)] as const)
+    .map(([key, x]) => [key, key === "enabled" ? (x === false ? "off" : null) : canonical(x)] as const)
     .filter(([, x]) => x !== null)
     .sort(([a], [b]) => (a < b ? -1 : 1));
   return entries.length ? Object.fromEntries(entries) : null;

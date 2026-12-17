@@ -1,5 +1,5 @@
 import { isRecord } from "../../core/draft/draft";
-import { equal, isCodes, type AccessState } from "./model";
+import { equal, isCodes, omit, type AccessState } from "./model";
 import { allRoleIds } from "./people";
 
 /** Одно и то же изменили и человек, и кто-то на сервере. */
@@ -123,7 +123,9 @@ function detached(state: AccessState, gone: ReadonlySet<string>): AccessState {
   if (!gone.size) return state;
   return {
     ...state,
-    users: state.users.map((u) => (u.catalogId && gone.has(u.catalogId) ? { ...u, catalogId: null } : u)),
+    users: state.users.map((u) =>
+      u.catalogId && gone.has(u.catalogId) ? { ...omit(u, "ldapLink"), catalogId: null } : u,
+    ),
     groups: state.groups.map((g) => (g.source && gone.has(g.source.catalogId) ? { ...g, source: null } : g)),
   };
 }

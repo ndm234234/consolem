@@ -5,6 +5,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { useAccess } from "./AccessProvider";
 import { emailProblem } from "./checks";
 import { EditField, EndDate, Labeled, SwitchLine, TextField } from "./Controls";
+import { linkOf } from "./catalogLink";
 import { patchUsers } from "./edits";
 import { LockNote } from "./LockNote";
 import { catalogOf, roleOf, type User } from "./model";
@@ -13,7 +14,12 @@ import { activeRoles, allRoleIds, canSignIn, isActive, isAdmin, isPast, isSoon, 
 
 import { MAX_SESSIONS, sessionCount } from "./sessions";
 import { UserGroups, UserRoles } from "./UserRoles";
+import { Button } from "../../ui/Button";
+import { useCatalogPeople } from "./useCatalogUsers";
+import { useGo } from "./useGo";
+import { useLinkActions } from "./useLinkActions";
 import { useLoginProblem } from "./useLoginRules";
+import "./catalog.css";
 import { toast } from "../../ui/toasts";
 import { useAccessReference, useAgo, useDate } from "./useWords";
 
@@ -135,6 +141,7 @@ function Account({ user }: { user: User }) {
           />
         </div>
       </div>
+      <LdapLink user={user} />
       {catalog && (
         <p className="acc-hint" style={{ margin: "8px 0 0" }}>
           {t("access.fromCatalogNote", { name: catalog })}
@@ -169,6 +176,41 @@ function Account({ user }: { user: User }) {
         </div>
       )}
     </Card>
+  );
+}
+
+/** Связь с записью каталога: под каким логином входит, кнопки. */
+function LdapLink({ user }: { user: User }) {
+  const t = useT();
+  const go = useGo();
+  const on = useCatalogPeople();
+  const { state } = useAccess();
+  const { items, windows } = useLinkActions(user);
+  const { catalogId } = user;
+  const link = linkOf(user);
+  if (!on) return null;
+  return (
+    <>
+      {catalogId && (
+        <div className="g ldap-link">
+          <ReadOnly label={t("ldap.login")} value={link.login} />
+          <ReadOnly label="DN" value={link.dn || t("ldap.link.noDn")} />
+        </div>
+      )}
+      <div className="ldap-acts">
+        {catalogId && catalogOf(state, catalogId) && (
+          <Button small onClick={() => go(`cat:${catalogId}`, "users")}>
+            {t("ldap.link.open")}
+          </Button>
+        )}
+        {items.map((x) => (
+          <Button key={x.id} small disabled={x.disabled} data-tip={x.title} onClick={x.onPick}>
+            {x.label}
+          </Button>
+        ))}
+      </div>
+      {windows}
+    </>
   );
 }
 

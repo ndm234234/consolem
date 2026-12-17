@@ -13,6 +13,7 @@ import { offeredName } from "./roleName";
 import { NO_ONE } from "./roleWho";
 import { useBaseRights } from "./useBaseRights";
 import { useGroupActions } from "./GroupPage";
+import { useRoleSync } from "./RoleSync";
 import { catalogOf, groupOf, roleOf, userOf, type AccessRole, type Catalog, type User, type UserGroup } from "./model";
 import { useCompare, useGo } from "./useGo";
 import { useUserActions } from "./UserPage";
@@ -49,6 +50,7 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
   const startUser = useStartUser();
   const rightsOf = useBaseRights();
   const keep = useKeepReason()(role);
+  const sync = useRoleSync(role);
   const write = can("applyAccess");
   // Мастер с этой ролью-основой; начатый о другом сначала спросит
   const copy = () => {
@@ -65,6 +67,9 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
       ? [{ id: "user", label: t("access.user.create"), onPick: () => startUser(role.id) }]
       : [];
   const clone: MenuEntry[] = write ? [{ id: "copy", label: t("access.role.copy"), onPick: copy }] : [];
+  const ldap: MenuEntry[] = sync.can
+    ? [{ id: "ldap", label: sync.label, disabled: !!sync.off, title: sync.off, onPick: sync.start }]
+    : [];
   const remove: MenuEntry[] =
     role.global.unr || !write
       ? []
@@ -80,8 +85,17 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
           },
         ];
   return draw(
-    [{ id: "compare", label: t("access.compare"), onPick: () => compare(role.id) }, ...create, ...clone, ...remove],
-    deleting && <DeleteRole role={role} onClose={() => setDeleting(false)} />,
+    [
+      { id: "compare", label: t("access.compare"), onPick: () => compare(role.id) },
+      ...create,
+      ...clone,
+      ...ldap,
+      ...remove,
+    ],
+    <>
+      {deleting && <DeleteRole role={role} onClose={() => setDeleting(false)} />}
+      {sync.window}
+    </>,
   );
 }
 function UserMenu({ user, draw }: { user: User; draw: Draw }) {

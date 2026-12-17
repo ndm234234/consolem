@@ -1,6 +1,7 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { MessageKey } from "../../core/i18n/languages";
+import type { Entry } from "./catalogLink";
 import type { Search } from "./catalogModes";
 import type { AccessRole, Catalog } from "./model";
 import type { NewUserForm } from "./newUserForm";
@@ -25,6 +26,8 @@ export interface Forms {
     touched: boolean;
     roleIds: string[];
     until: string;
+    /** Из каталога LDAP: какого и чья запись. Нет — локальный */
+    ldap?: { catalogId: string; entry: Entry | null } | null;
   };
   catalog: {
     step: number;
@@ -192,7 +195,7 @@ export const useWizards = () => useStore(wizards);
 /** Мастер открыт, свёрнут или о нём спрашивают; или предлагают синхронизацию */
 export const useAnyWizard = () => {
   const begun = useStore(wizards, (s) => !!s.open || !!s.replacing || WIZARD_IDS.some((id) => !!s.kept[id]));
-  const offered = useStore(syncOffer, (s) => s.ids.length + s.running.length > 0);
+  const offered = useStore(syncOffer, (s) => s.ids.length + s.running.length > 0 || s.shown !== null);
   return begun || offered;
 };
 

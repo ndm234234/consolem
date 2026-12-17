@@ -5,7 +5,8 @@ import { depthText } from "./depth";
 import { allRoleIds, roleEnd } from "./people";
 import { rightsChange } from "./planRights";
 import { someOf, until, type PlanLine, type Words } from "./words";
-import { equal, roleOf, userOf, type AccessRole, type AccessState, type User } from "./model";
+import { linkOf } from "./catalogLink";
+import { catalogOf, equal, roleOf, userOf, type AccessRole, type AccessState, type User } from "./model";
 
 /** Одинаковая правка у стольких людей — уже одна строка. */
 const MANY = 5;
@@ -188,9 +189,34 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
   }
   const isMany = (edit: RoleEdit | Edit) => (same.get(JSON.stringify(edit))?.users.length ?? 0) > MANY;
 
+  const logins = (list: readonly User[]) =>
+    someOf(
+      list.map((u) => u.login),
+      w,
+    );
+  const bulk = (list: readonly User[], text: string, one: string): PlanLine => ({
+    text,
+    roleIds: [],
+    people: [{ ids: list.map((u) => u.id), text: one }],
+  });
+
+  const refreshed = changed.filter(({ from: a, to: b }) => linkEdit(a, b, to) === "refresh").map((x) => x.to);
+  const catalogName = (u: User) => catalogOf(to, u.catalogId)?.name ?? catalogOf(from, u.catalogId)?.name ?? "";
   const own = changed.flatMap(({ from: a, to: b }) => {
     const { login } = b;
     const lines: PlanLine[] = [];
+    const link = linkEdit(a, b, to);
+    if (link && !(link === "refresh" && refreshed.length > MANY))
+      lines.push(
+        line(
+          b,
+          t(`ldap.plan.user.${link}`, {
+            login,
+            ldap: linkOf(b).login,
+            name: catalogName(link === "unlink" ? a : b),
+          }),
+        ),
+      );
     if (a.enabled !== b.enabled && !isMany({ what: b.enabled ? "on" : "off" }))
       lines.push(line(b, t(b.enabled ? "access.plan.userOn" : "access.plan.userOff", { login })));
     if (a.login !== b.login) lines.push(line(b, t("access.plan.loginChange", { login: a.login, to: login })));
@@ -219,6 +245,13 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       );
     return lines;
   });
+  const updated = [...groupBy(refreshed.length > MANY ? refreshed : [], (u) => catalogName(u))].map(([name, list]) =>
+    bulk(
+      list,
+      t("ldap.plan.refreshMany", { n: list.length, name, logins: logins(list) }),
+      t("ldap.plan.refreshOne", { name }),
+    ),
+  );
   const mass = [...same.values()]
     .filter(({ users }) => users.length > MANY)
     .map(({ users, edit }): PlanLine => {
@@ -244,7 +277,26 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     });
   // Кого завело подключение группы каталога, назовёт строка группы
   const bySync = (u: User) => u.syncedGroupId !== undefined && !from.groups.some((g) => g.id === u.syncedGroupId);
-  const made = added.filter((u) => !bySync(u));
+  const created = added.filter((u) => !bySync(u));
+  // Синхронизация роли заводит многих одинаково: одна строка с каталогом и ролью
+  const alike = groupBy(
+    created.filter((u) => u.catalogId),
+    (u) => JSON.stringify([u.catalogId, u.roleIds, u.roleUntil]),
+  );
+  const fromCatalog = [...alike.values()].filter((list) => list.length > MANY);
+  const grouped = new Set(fromCatalog.flat());
+  const made = created.filter((u) => !grouped.has(u));
+  const manyFromCatalog = (list: readonly User[]): PlanLine[] => {
+    const [first] = list;
+    if (!first) return [];
+    const values = { n: list.length, name: catalogName(first), roles: roles(first), logins: logins(list) };
+    return [
+      {
+        ...bulk(list, t("ldap.plan.newUsers", values), t("ldap.plan.newOne", values)),
+        roleIds: [...first.roleIds],
+      },
+    ];
+  };
   const create = (u: User) => [
     line(
       u,
@@ -253,6 +305,7 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
           u.name ? `${u.login} (${u.name})` : u.login,
           u.email,
           t(u.enabled ? "access.on" : "access.off"),
+          ...(u.catalogId ? [t("access.fromCatalog", { name: catalogName(u) })] : []),
           ...(u.expiresDate ? [t("access.plan.accountUntil", { date: w.date(u.expiresDate) })] : []),
           ...(u.webSessions || u.mobileSessions ? [t("access.plan.newLimits", { limits: limits(u) })] : []),
         ]
@@ -270,31 +323,41 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       : []),
     ...(u.roleIds.length ? [line(u, t("access.plan.userRoles", { login: u.login, roles: roles(u) }), u.roleIds)] : []),
   ];
-  const logins = (list: readonly User[]) =>
-    someOf(
-      list.map((u) => u.login),
-      w,
-    );
-  const bulk = (list: readonly User[], text: string, one: string): PlanLine => ({
-    text,
-    roleIds: [],
-    people: [{ ids: list.map((u) => u.id), text: one }],
-  });
   const withGroup = (u: User) =>
     u.syncedGroupId !== undefined &&
     from.groups.some((g) => g.id === u.syncedGroupId) &&
     !to.groups.some((g) => g.id === u.syncedGroupId);
   const gone = removed.filter((u) => !withGroup(u));
   return [
+    ...fromCatalog.flatMap(manyFromCatalog),
     ...(made.length > MANY
       ? [bulk(made, t("access.plan.newUsers", { n: made.length, logins: logins(made) }), t("access.plan.massOne.new"))]
       : made.flatMap(create)),
     ...own,
+    ...updated,
     ...mass,
     ...(gone.length > MANY
       ? [{ text: t("access.plan.deleteUsers", { n: gone.length, logins: logins(gone) }), roleIds: [] }]
       : gone.map((u) => line(u, t("access.plan.deleteUser", { login: u.login })))),
   ];
+}
+
+/** Что стало со связью с каталогом. Каталог удалён — об этом говорит его строка. */
+function linkEdit(a: User, b: User, to: AccessState): "link" | "change" | "refresh" | "unlink" | null {
+  const was = a.catalogId ?? null;
+  const now = b.catalogId ?? null;
+  if (was === now && (!now || equal(a.ldapLink, b.ldapLink))) return null;
+  if (!now) return catalogOf(to, was) ? "unlink" : null;
+  if (!was) return "link";
+  // Та же запись: каталог перенёс её, или связь раньше не записали
+  const moved = was === now && linkOf(a).login.toLowerCase() === linkOf(b).login.toLowerCase();
+  return moved ? "refresh" : "change";
+}
+
+function groupBy(users: readonly User[], of: (u: User) => string): Map<string, User[]> {
+  const out = new Map<string, User[]>();
+  for (const u of users) out.set(of(u), [...(out.get(of(u)) ?? []), u]);
+  return out;
 }
 
 interface RoleEdit {

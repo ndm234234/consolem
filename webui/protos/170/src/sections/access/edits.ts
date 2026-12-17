@@ -187,13 +187,17 @@ export const newUser = (login: string, rest: Partial<User> = {}): User => ({
 export const connectGroup =
   (group: UserGroup, logins: readonly string[], today: string): Change =>
   (s) => {
+    const catalogId = group.source?.catalogId ?? null;
     const known = new Map(s.users.map((u) => [u.login.toLowerCase(), u.id]));
+    // Логин в каталоге бывает другим: такой человек уже есть в системе
+    for (const u of s.users)
+      if (catalogId && u.catalogId === catalogId && u.ldapLink) known.set(u.ldapLink.login.toLowerCase(), u.id);
     const made = logins
       .filter((login) => !known.has(login.toLowerCase()))
       .map((login) =>
         newUser(login, {
           name: login,
-          catalogId: group.source?.catalogId ?? null,
+          catalogId,
           syncedGroupId: group.id,
           createdDate: today,
         }),

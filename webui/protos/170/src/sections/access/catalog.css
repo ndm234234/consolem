@@ -43,3 +43,94 @@
   width: auto;
   white-space: nowrap;
 }
+.ldap-bar select {
+  width: auto;
+  min-width: 170px;
+  max-width: 240px;
+}
+.ldap-people {
+  table-layout: fixed;
+}
+.ldap-people th.acc-ck {
+  width: 28px;
+}
+.ldap-people td {
+  overflow-wrap: anywhere;
+}
+.ldap-dn span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ldap-more {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 8px;
+}
+.ldap-more .btn,
+.ldap-acts .btn {
+  flex: none;
+  width: auto;
+}
+.ldap-link {
+  grid-template-columns: 1fr 2fr;
+  margin-block-start: 12px;
+}
+.ldap-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+.ldap-pick {
+  margin-block-start: 12px;
+}
+.ldap-pick-list {
+  height: min(264px, 34vh);
+  margin-block-start: 8px;
+  overflow: auto;
+  border-block: 1px solid var(--ln);
+}
+.ldap-picked,
+.ldap-after {
+  min-height: 18px;
+  margin-block: 8px;
+}
+.ldap-roles {
+  display: grid;
+  gap: 8px;
+}
+.ldap-roles .acc-chk {
+  align-items: flex-start;
+}
+.ldap-role {
+  max-height: 58vh;
+  min-height: 260px;
+  margin-block-start: 12px;
+  overflow: auto;
+}
+.ldap-role section {
+  margin-block-end: 16px;
+}
+.ldap-role h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.ldap-all {
+  margin-block: 8px;
+}
+.ldap-period {
+  display: flex;
+  gap: 10px;
+}
+.ldap-period span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ldap-period input {
+  width: 56px;
+}
