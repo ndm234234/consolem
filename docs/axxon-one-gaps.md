@@ -548,3 +548,5 @@ https://ndm234234.github.io/consolem/docs/axxon-one-gaps.html
 - Пункты `F307`, `F309`–`F311`, `F313`, `F336`, `F338`, `F344`, `F345` (2026-12-16): все девять сделал прототип 167 (удалён), он перенесён
   в консоль целиком (`4ebcc84b`), пункты — в `DONE`. Их строки `NEED` сняты: контракт 0.92.0 добавил `searchMode`, `groupFilter`,
   `dnAttr`, `rolesForNewUsers`, `POST /access/catalogs/test` и функцию лицензии `ldap`.
+- Пункты `F304`, `F312`, `F314`, `F315`, `F329`, `F337` (2026-12-17): все шесть делает прототип 170 (`PROTO`). Их строки `NEED` сняты: контракт 0.96.0
+  добавил `ldapLink`, `GET /access/catalogs/{catalogId}/users`, остановку синхронизации, `lastResult` и `enabled`, `periodMinutes`, `serverId` в расписании.
