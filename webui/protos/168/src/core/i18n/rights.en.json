@@ -14,5 +14,6 @@
   "rights.but.detectors": "You can add and change the detectors of this camera.",
   "rights.but.record": "You can change the recording of this camera to archives.",
   "rights.add.noArchives": "A user with the function “Archive setup” selects the archive.",
-  "access.featureNote.DEVICES_SETUP": "One right permits both viewing and changing cameras. The right applies where the camera level is “Full”. If the default right is “No access”, you cannot create a camera outside folders"
+  "access.featureNote.DEVICES_SETUP": "The user adds, changes and deletes cameras and other devices. The user can change or delete a camera only with the access level “Full”.",
+  "access.featureNote.ARCHIVES_SETUP": "The user creates, changes and deletes storages and sets up camera recording. The user can set up the recording of a camera with any access level except “No access”."
 }
