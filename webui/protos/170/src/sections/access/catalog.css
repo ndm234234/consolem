@@ -88,7 +88,7 @@
   margin-block-start: 12px;
 }
 .ldap-pick-list {
-  height: min(264px, 34vh);
+  height: min(264px, 27vh);
   margin-block-start: 8px;
   overflow: auto;
   border-block: 1px solid var(--ln);
@@ -106,10 +106,8 @@
   align-items: flex-start;
 }
 .ldap-role {
-  max-height: 58vh;
-  min-height: 260px;
+  min-height: min(430px, 58vh);
   margin-block-start: 12px;
-  overflow: auto;
 }
 .ldap-role section {
   margin-block-end: 16px;
@@ -121,16 +119,22 @@
 .ldap-all {
   margin-block: 8px;
 }
+.ldap-len {
+  min-width: 0;
+}
 .ldap-period {
   display: flex;
-  gap: 10px;
+  gap: 8px;
 }
 .ldap-period span {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   white-space: nowrap;
 }
 .ldap-period input {
-  width: 56px;
+  width: 44px;
+}
+.ldap-people .ldap-wide {
+  width: 30%;
 }

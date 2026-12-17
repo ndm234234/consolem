@@ -61,7 +61,7 @@ export function PersonPicker({ catalogId, entry, selfId, onChange }: Props) {
                   <th className="acc-ck" />
                   <th>{t("ldap.login")}</th>
                   <th>{t("access.name")}</th>
-                  <th>{"DN"}</th>
+                  <th className="ldap-wide">{"DN"}</th>
                 </tr>
               </thead>
               <tbody>

@@ -220,7 +220,8 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
     if (a.enabled !== b.enabled && !isMany({ what: b.enabled ? "on" : "off" }))
       lines.push(line(b, t(b.enabled ? "access.plan.userOn" : "access.plan.userOff", { login })));
     if (a.login !== b.login) lines.push(line(b, t("access.plan.loginChange", { login: a.login, to: login })));
-    if (a.name !== b.name || a.email !== b.email)
+    // Имя пришло из каталога вместе со связью: о ней уже есть строка
+    if ((a.name !== b.name && !(link && b.catalogId)) || a.email !== b.email)
       lines.push(line(b, t("access.plan.userCard", { login, card: [b.name, b.email].filter(Boolean).join(", ") })));
     if ((a.expiresDate ?? "") !== (b.expiresDate ?? "") && !isMany({ what: "expires", date: b.expiresDate }))
       lines.push(line(b, t("access.plan.userExpires", { login, when: until(b.expiresDate, w) })));

@@ -1,12 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
-import { hasProfile } from "../../core/kinds/system";
-import { useSystem } from "../../core/kinds/SystemProvider";
-import { unitsQuery } from "../../core/units/lists";
 import { toast } from "../../ui/toasts";
 import { Labeled } from "./Controls";
 import { minutesOf, typedOf, type Parts } from "./schedulePeriod";
+import { useSyncServers } from "./useSyncServers";
 
 interface PeriodProps {
   /** Минуты */
@@ -28,12 +25,13 @@ export function PeriodField({ value, disabled, onChange }: PeriodProps) {
   };
   return (
     <div
+      className="ldap-len"
       role="group"
       aria-label={t("ldap.auto.length")}
       onBlur={(e) => typed && !e.currentTarget.contains(e.relatedTarget) && save()}
       onKeyDown={(e) => e.key === "Enter" && typed && save()}
     >
-      <label>{t("ldap.auto.length")}</label>
+      <label>{t("ldap.auto.limits")}</label>
       <div className="ldap-period">
         {KEYS.map((key) => (
           <span key={key}>
@@ -52,7 +50,6 @@ export function PeriodField({ value, disabled, onChange }: PeriodProps) {
           </span>
         ))}
       </div>
-      <small className={minutes === null ? "acc-bad" : "acc-cmt"}>{t("ldap.auto.limits")}</small>
     </div>
   );
 }
@@ -68,11 +65,7 @@ export function SyncServer({
   onChange: (id: string | null) => void;
 }) {
   const t = useT();
-  const { kinds } = useSystem();
-  const servers = useQuery({
-    ...unitsQuery({ implements: "vms.server/1" }),
-    enabled: hasProfile(kinds, "vms.server/1"),
-  }).data;
+  const servers = useSyncServers();
   const known = !value || servers?.some((u) => u.uid === value);
   return (
     <Labeled label={t("ldap.auto.server")}>

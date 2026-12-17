@@ -210,6 +210,29 @@ function Sections({ plan, role, added, dropped, onDrop, refresh, onRefresh, remo
     <>
       {isStrong(role) && added > 0 && <div className="nt err">{t("ldap.role.strong", { n: added })}</div>}
       {nothing && <p>{t("ldap.role.nothing")}</p>}
+      {plan.gone.length + plan.kept.length > 0 && (
+        <section>
+          <h3>{t("ldap.role.gone", { n: plan.gone.length + plan.kept.length })}</h3>
+          {plan.gone.length > 0 && (
+            <>
+              {check(remove, onRemove, t("ldap.role.remove", { n: plan.gone.length }))}
+              <p className="sub">{logins(plan.gone)}</p>
+            </>
+          )}
+          {plan.kept.map(({ user, why }) => (
+            <p key={user.id} className="sub">
+              {t("ldap.role.kept", { login: user.login, why: t(`ldap.kept.${why}`) })}
+            </p>
+          ))}
+        </section>
+      )}
+      {plan.refresh.length > 0 && (
+        <section>
+          <h3>{t("ldap.role.refresh", { n: plan.refresh.length })}</h3>
+          {check(refresh, onRefresh, t("ldap.role.refreshDo"))}
+          <p className="sub">{logins(plan.refresh.map((x) => x.user))}</p>
+        </section>
+      )}
       {plan.add.length > 0 && (
         <section>
           <h3>{t("ldap.role.add", { n: added, all: plan.add.length })}</h3>
@@ -241,7 +264,7 @@ function Sections({ plan, role, added, dropped, onDrop, refresh, onRefresh, remo
                 <th className="acc-ck" />
                 <th>{t("ldap.login")}</th>
                 <th>{t("access.name")}</th>
-                <th>{"DN"}</th>
+                <th className="ldap-wide">{"DN"}</th>
               </tr>
             )}
             row={(e) => (
@@ -263,29 +286,6 @@ function Sections({ plan, role, added, dropped, onDrop, refresh, onRefresh, remo
               </tr>
             )}
           />
-        </section>
-      )}
-      {plan.gone.length + plan.kept.length > 0 && (
-        <section>
-          <h3>{t("ldap.role.gone", { n: plan.gone.length + plan.kept.length })}</h3>
-          {plan.gone.length > 0 && (
-            <>
-              {check(remove, onRemove, t("ldap.role.remove", { n: plan.gone.length }))}
-              <p className="sub">{logins(plan.gone)}</p>
-            </>
-          )}
-          {plan.kept.map(({ user, why }) => (
-            <p key={user.id} className="sub">
-              {t("ldap.role.kept", { login: user.login, why: t(`ldap.kept.${why}`) })}
-            </p>
-          ))}
-        </section>
-      )}
-      {plan.refresh.length > 0 && (
-        <section>
-          <h3>{t("ldap.role.refresh", { n: plan.refresh.length })}</h3>
-          {check(refresh, onRefresh, t("ldap.role.refreshDo"))}
-          <p className="sub">{logins(plan.refresh.map((x) => x.user))}</p>
         </section>
       )}
       {plan.taken.length > 0 && (

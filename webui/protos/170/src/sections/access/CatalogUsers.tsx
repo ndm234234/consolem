@@ -68,6 +68,20 @@ function People({ catalog }: { catalog: Catalog }) {
           </Button>
         </div>
       )}
+      {read.items.length > 0 && (
+        <div className="ldap-more">
+          <span className="sub" role="status">
+            {read.total !== undefined && read.more
+              ? t("ldap.people.loadedOf", { n: read.items.length, all: read.total })
+              : t("ldap.people.loaded", { n: read.items.length })}
+          </span>
+          {read.more && (
+            <Button small busy={read.busy} onClick={read.more}>
+              {t("domain.readMore")}
+            </Button>
+          )}
+        </div>
+      )}
       {read.ready ? (
         <List
           name={`acc:catalogUsers:${catalog.id}`}
@@ -82,7 +96,7 @@ function People({ catalog }: { catalog: Catalog }) {
             <tr>
               <th>{t("ldap.login")}</th>
               <th>{t("access.name")}</th>
-              <th>{"DN"}</th>
+              <th className="ldap-wide">{"DN"}</th>
               <th>{t("ldap.people.inSystem")}</th>
               <th>{t("access.roles")}</th>
             </tr>
@@ -117,22 +131,6 @@ function People({ catalog }: { catalog: Catalog }) {
               </tr>
             );
           }}
-          extra={
-            read.items.length > 0 && (
-              <div className="ldap-more">
-                <span className="sub" role="status">
-                  {read.total !== undefined && read.more
-                    ? t("ldap.people.loadedOf", { n: read.items.length, all: read.total })
-                    : t("ldap.people.loaded", { n: read.items.length })}
-                </span>
-                {read.more && (
-                  <Button small busy={read.busy} onClick={read.more}>
-                    {t("domain.readMore")}
-                  </Button>
-                )}
-              </div>
-            )
-          }
         />
       ) : (
         !read.error && <p className="sub">{t("ldap.people.reading")}</p>

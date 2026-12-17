@@ -1,0 +1,254 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "../stand.ts";
+
+test.use({ ui: "new" });
+
+interface User {
+  id: string;
+  login: string;
+  name: string;
+  catalogId: string | null;
+  ldapLink?: { login: string; dn: string };
+  roleIds: string[];
+  hasPassword?: boolean;
+}
+interface Catalog {
+  id: string;
+  status: string;
+  schedule: { enabled?: boolean; periodMinutes?: number | null; serverId?: string | null; every: string };
+  lastResult?: { outcome: string; added: number; removed: number };
+}
+interface Stand {
+  url: string;
+}
+const get = async <T>(url: string) => (await (await fetch(url)).json()) as T;
+async function pages<T>(url: string): Promise<T[]> {
+  const all: T[] = [];
+  for (let cursor: string | null | undefined = ""; cursor !== null && cursor !== undefined;) {
+    const page: { items: T[]; nextCursor?: string | null } = await get(
+      `${url}?limit=200${cursor && `&cursor=${encodeURIComponent(cursor)}`}`,
+    );
+    all.push(...page.items);
+    cursor = page.nextCursor;
+  }
+  return all;
+}
+const users = (stand: Stand) => pages<User>(`${stand.url}/access/users`);
+const user = async (stand: Stand, login: string) => (await users(stand)).find((u) => u.login === login);
+const corp = async (stand: Stand) => (await get<{ catalogs: Catalog[] }>(`${stand.url}/access`)).catalogs[0];
+
+const openRights = (page: Page) => page.getByRole("tab", { name: "Права", exact: true }).click();
+const inTree = (page: Page, text: string) =>
+  page.locator("#tree").getByRole("treeitem").filter({ hasText: text }).first().click();
+const openTab = async (page: Page, tab: string) => {
+  await openRights(page);
+  await inTree(page, "Каталоги");
+  await page.locator("main").getByRole("button", { name: "corp.local" }).click();
+  await page.locator("main").getByRole("tab", { name: tab }).click();
+};
+const openUser = async (page: Page, login: string) => {
+  await openRights(page);
+  await inTree(page, "Пользователи");
+  const main = page.locator("main");
+  await main.getByPlaceholder(/Поиск по логину/).fill(login);
+  await main.getByRole("button", { name: login, exact: true }).first().click();
+};
+const toDraft = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "В черновик" }).click();
+/** Открыть план, проверить строки и применить. */
+const apply = async (page: Page, ...lines: (string | RegExp)[]) => {
+  await page.getByRole("button", { name: "Применить…" }).click();
+  const plan = page.getByRole("dialog");
+  for (const line of lines) await expect(plan).toContainText(line);
+  await plan.getByRole("button", { name: "Применить", exact: true }).click();
+  await expect(plan).toBeHidden();
+};
+
+test("F312: люди каталога — поиск, фильтр «В системе», дочитывание, занятый логин", async ({ page, openApp }) => {
+  await openApp();
+  await openTab(page, "Пользователи");
+  const main = page.locator("main");
+  await expect(main).toContainText("Загружено: 100 из 169");
+  await expect(main.getByRole("row").filter({ hasText: "commissioning" })).toContainText("логин занят");
+  await main.getByRole("button", { name: "Прочитать ещё" }).click();
+  await expect(main).toContainText("Загружено: 169");
+  await main.getByLabel("В системе").selectOption({ label: "Нет в системе" });
+  await main.getByPlaceholder("Логин, имя или DN").fill("op.");
+  await expect(main.locator("tbody tr")).toHaveCount(3);
+  await main.getByPlaceholder("Логин, имя или DN").fill("zzz");
+  await expect(main).toContainText("Нет пользователей, которые подходят");
+});
+
+test("F304: локального связывают с записью каталога, роли остаются; затем отвязывают с новым паролем", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const before = await user(stand, "auditor");
+  await openUser(page, "auditor");
+  const main = page.locator("main");
+  const dialog = page.getByRole("dialog");
+  await main.getByRole("button", { name: "Связать с LDAP…" }).click();
+  await expect(dialog.getByRole("button", { name: "В черновик" })).toBeDisabled();
+  await dialog.getByPlaceholder("Логин, имя или DN").fill("ivan");
+  await expect(dialog.getByRole("radio", { name: "ivan", exact: true })).toBeDisabled();
+  await dialog.getByPlaceholder("Логин, имя или DN").fill("fin.smirnov");
+  await dialog.getByRole("radio", { name: "fin.smirnov" }).check();
+  await expect(dialog).toContainText("Роли после связи, вместе с ролями групп каталога: «Аудитор»");
+  await dialog.getByText("Заменить ролями каталога").click();
+  await expect(dialog).toContainText("ролей не останется");
+  await dialog.getByText("Оставить личные роли").click();
+  await toDraft(page);
+  await expect(main.getByLabel("Логин LDAP")).toHaveValue("fin.smirnov");
+  await apply(page, "Связать auditor с записью fin.smirnov каталога corp.local");
+  await expect
+    .poll(async () => (await user(stand, "auditor"))?.ldapLink)
+    .toEqual({ login: "fin.smirnov", dn: "CN=Олег Смирнов,OU=Finance,DC=corp,DC=local" });
+  const linked = await user(stand, "auditor");
+  expect([linked?.roleIds, linked?.hasPassword]).toEqual([before?.roleIds, false]);
+
+  await main.getByRole("button", { name: "Отвязать…" }).click();
+  await dialog.getByLabel("Пароль", { exact: true }).fill("Qwerty-169-new");
+  await dialog.getByLabel("Пароль ещё раз").fill("Qwerty-169-new");
+  await toDraft(page);
+  await apply(page, "Отвязать auditor от каталога corp.local");
+  await expect.poll(async () => (await user(stand, "auditor"))?.catalogId).toBeNull();
+  const free = await user(stand, "auditor");
+  expect([free?.ldapLink, free?.hasPassword]).toEqual([undefined, true]);
+});
+
+test("F304: связь из черновика отменяют — черновик пуст; свою и встроенную связь менять нельзя", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  await openUser(page, "auditor");
+  const main = page.locator("main");
+  await main.getByRole("button", { name: "Связать с LDAP…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("Логин, имя или DN").fill("fin.smirnov");
+  await dialog.getByRole("radio", { name: "fin.smirnov" }).check();
+  await toDraft(page);
+  await main.getByRole("button", { name: "Отменить связь" }).click();
+  await expect(page.getByRole("button", { name: "Применить…" })).toBeHidden();
+  await openUser(page, "root");
+  await expect(main.getByRole("button", { name: "Связать с LDAP…" })).toBeDisabled();
+});
+
+test("F304: нового пользователя заводят из каталога", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openRights(page);
+  await page.getByRole("button", { name: "Пользователь", exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Из каталога LDAP" }).click();
+  await expect(dialog).toContainText("Выбрать учётную запись в каталоге");
+  await dialog.getByPlaceholder("Логин, имя или DN").fill("op.gusev");
+  await dialog.getByRole("radio", { name: "op.gusev" }).check();
+  await dialog.getByLabel("Логин в системе").fill("gusev");
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await dialog.locator("label").filter({ hasText: "Охрана" }).first().click();
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await expect(dialog).toContainText("каталог corp.local, логин op.gusev");
+  await toDraft(page);
+  await apply(page, "Создать пользователя gusev");
+  await expect.poll(async () => (await user(stand, "gusev"))?.ldapLink?.login).toBe("op.gusev");
+  expect((await user(stand, "gusev"))?.hasPassword).toBe(false);
+});
+
+test("F314: промежуток, сервер синхронизации и выключенное расписание доходят до сервера", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await openTab(page, "Расписание");
+  const main = page.locator("main");
+  await main.getByLabel("Как часто").selectOption({ label: "Через промежуток" });
+  await main.getByLabel("Часы").fill("0");
+  await main.getByLabel("Минуты").fill("5");
+  await main.getByLabel("Минуты").press("Enter");
+  await expect(page.getByText("Консоль вернула прежнее значение")).toBeVisible();
+  await expect(main.getByLabel("Часы")).toHaveValue("1");
+  await main.getByLabel("Минуты").fill("30");
+  await main.getByLabel("Минуты").press("Enter");
+  await expect(main).toContainText("с промежутком 1 ч 30 мин");
+  await main.getByLabel("Сервер синхронизации").selectOption({ index: 1 });
+  await apply(page, "1 ч 30 мин", "синхронизирует сервер");
+  await expect.poll(async () => (await corp(stand))?.schedule.periodMinutes).toBe(90);
+  expect((await corp(stand))?.schedule.serverId).toBeTruthy();
+
+  await main.getByRole("switch", { name: "Автоматическая синхронизация" }).click();
+  await expect(main).toContainText("Каталог синхронизируют вручную");
+  await apply(page, "выключено");
+  await expect.poll(async () => (await corp(stand))?.schedule.enabled).toBe(false);
+
+  await main.getByLabel("Как часто").selectOption({ label: "Каждый день" });
+  await main.getByRole("switch", { name: "Автоматическая синхронизация" }).click();
+  await apply(page);
+  await expect.poll(async () => (await corp(stand))?.schedule.periodMinutes ?? null).toBeNull();
+});
+
+test("F337, F329: все каталоги синхронизируют и останавливают; итог называет добавленных и удалённых", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await openRights(page);
+  await inTree(page, "Каталоги");
+  const main = page.locator("main");
+  await main.getByRole("button", { name: "Синхронизировать все" }).click();
+  await main.getByRole("button", { name: "Остановить все" }).click();
+  await expect(page.getByText("остановлена, изменений нет")).toBeVisible();
+  expect((await corp(stand))?.lastResult?.outcome).toBe("stopped");
+  expect(await user(stand, "s12.op5")).toBeTruthy();
+
+  await main.getByRole("button", { name: "Синхронизировать все" }).click();
+  await expect(page.getByText("добавлено 3, удалено 2, пропущено 1").first()).toBeVisible();
+  await page.getByRole("button", { name: "Показать", exact: true }).last().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("row").filter({ hasText: "s12.op5" })).toContainText("Удалён");
+  await expect(dialog.getByRole("row").filter({ hasText: "commissioning" })).toContainText("Пропущен");
+  await dialog.getByRole("button", { name: "Закрыть" }).last().click();
+  expect(await user(stand, "s12.op5")).toBeUndefined();
+  expect(await user(stand, "op.gusev")).toBeTruthy();
+});
+
+test("F315: роль синхронизируют с каталогом — добавляют отмеченных, исчезнувших удаляют с вводом числа", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await openRights(page);
+  await inTree(page, "Аудитор");
+  await page.locator("main").getByRole("button", { name: "Синхронизировать с LDAP…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Нет в каталоге: 2");
+  await dialog.getByRole("checkbox", { name: /Все найденные/ }).uncheck();
+  await dialog.getByRole("checkbox", { name: "fin.smirnov" }).check();
+  await toDraft(page);
+  await dialog.getByRole("textbox").fill("2");
+  await dialog.getByRole("button", { name: "Удалить", exact: true }).click();
+  await expect(page.getByText("Удаление пользователей добавлено в черновик: 2")).toBeVisible({ timeout: 20_000 });
+  await apply(page, "fin.smirnov", "Удалить пользователя s12.op5", "Обновить связь с каталогом corp.local у 124");
+  await expect.poll(() => user(stand, "s12.op5")).toBeUndefined();
+  const made = await user(stand, "fin.smirnov");
+  expect(made?.roleIds).toEqual((await user(stand, "auditor"))?.roleIds);
+  expect((await user(stand, "ivan"))?.ldapLink?.login).toBe("ivan");
+  expect(await user(stand, "fin.kuznetsov")).toBeUndefined();
+});
+
+test("F315: каталог не ответил — роль и пользователи не меняются", async ({ page, openApp }) => {
+  await openApp();
+  await page.route(/\/access\/catalogs\/[^/]+\/users/, (route) =>
+    route.fulfill({ json: { items: [], errors: [{ source: "users", reason: "timeout" }] } }),
+  );
+  await openRights(page);
+  await inTree(page, "Аудитор");
+  await page.locator("main").getByRole("button", { name: "Синхронизировать с LDAP…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("каталог не ответил вовремя");
+  await expect(dialog).toContainText("Консоль не меняет пользователей");
+  await expect(dialog.getByRole("button", { name: "В черновик" })).toBeDisabled();
+});
