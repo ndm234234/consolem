@@ -1,5 +1,6 @@
 import { isRecord } from "../../core/draft/draft";
 import type { Text, Unit } from "../../core/api/gen/contract.schemas";
+import { isOffline } from "./values";
 
 /** Набор водяного знака сервера (vms.domain.video/1, watermarkPresets). */
 export interface Preset {
@@ -35,3 +36,12 @@ export function presetsOf(domain: Unit | undefined): Preset[] {
     ];
   });
 }
+
+/** Наборы для списка опции: у первого домена на связи, который их отдаёт, иначе — у любого. */
+export function knownPresets(domains: readonly Unit[]): Preset[] {
+  const able = domains.filter((d) => presetsOf(d).length);
+  return presetsOf(able.find((d) => !isOffline(d)) ?? able[0]);
+}
+/** Где вид можно посмотреть и записать: домены на связи, которые отдают наборы. */
+export const watermarkDomains = (domains: readonly Unit[]) =>
+  domains.filter((d) => !isOffline(d) && presetsOf(d).length);

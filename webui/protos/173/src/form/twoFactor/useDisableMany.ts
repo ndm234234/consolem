@@ -22,8 +22,9 @@ export function useDisableMany() {
     try {
       const results = await disable(people.map((p) => ({ userId: p.id })));
       const left = people.filter((p) => !["ok", "notEnabled"].includes(results.get(p.id) ?? ""));
-      const done = people.length - left.length;
+      const done = people.filter((p) => results.get(p.id) === "ok").length;
       if (done) toast(t("twoFactor.users.offDone", { n: done }));
+      else if (!left.length) toast(t("twoFactor.users.offWas"));
       if (left.length)
         setProblems({
           title: t("twoFactor.users.offLeft", { n: left.length }),

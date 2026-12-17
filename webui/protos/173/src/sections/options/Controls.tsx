@@ -6,7 +6,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { Chips } from "../../form/Chips";
 import { toast } from "../../ui/toasts";
 import { DeviceSelect } from "./DeviceSelect";
-import { presetsOf } from "./watermark";
+import { knownPresets } from "./watermark";
 import { useShownDomains } from "./useSettings";
 import { Input } from "./Input";
 import type { Setting } from "./settings";
@@ -27,7 +27,7 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
   const t = useT();
   const textOf = useSettingText();
   const text = useText();
-  const presets = presetsOf(useShownDomains()[0]);
+  const presets = knownPresets(useShownDomains());
   const { control, min = 0, max } = setting;
   const label = t(setting.label);
   const common = { "aria-label": label, disabled: readOnly };

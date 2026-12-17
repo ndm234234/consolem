@@ -9,6 +9,7 @@
   "opt.card.watermark": "Watermark",
   "opt.watermark": "Watermark style",
   "opt.watermark.help": "The watermark text is the login of the signed-in user. Roles with the restriction “Watermark with the login on the video” see it.",
+  "opt.watermark.offline": "There is no online domain that gives watermark styles",
   "opt.watermark.preview": "Preview…",
   "wm.title": "Watermark preview",
   "wm.camera": "Camera",

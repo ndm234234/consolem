@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
-import { holdsAdmin } from "../../form/twoFactor/admins";
+import { adminsOf } from "../../form/twoFactor/admins";
 import { commandsFor, useTwoFactorRights } from "../../form/twoFactor/queries";
 import { TwoFactorWindow } from "../../form/twoFactor/TwoFactorWindow";
 import { Button } from "../../ui/Button";
@@ -97,7 +97,7 @@ export function useUserActions(user: User) {
   const { ready } = useTwoFactorRights();
   // 2FA действует сразу, мимо черновика: у пользователя из черновика его ещё нет
   const saved = userOf(server, user.id);
-  const adminOnly = !!saved && !admin && holdsAdmin(server, saved, today);
+  const adminOnly = !!saved && !admin && adminsOf(server, today)(saved);
   // Свой пароль: запрет действует по ролям на сервере. Администратора запреты не касаются
   const me = user.id === myId ? userOf(server, myId) : undefined;
   const mine = me ? activeRoles(server, me, today) : [];

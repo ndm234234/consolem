@@ -5,7 +5,7 @@ import { meQuery } from "../../core/kinds/queries";
 import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { todayIso } from "../../core/zone";
-import { holdsAdmin } from "./admins";
+import { adminsOf } from "./admins";
 
 interface Page<T> {
   items: T[];
@@ -41,25 +41,25 @@ export const peopleQuery = ({ can, limits: { pageMax: limit } }: Pick<System, "c
         readAll((ask) => listAccessUsers({ ...ask, limit })),
         can("listAccessGroups") ? readAll((ask) => listAccessGroups({ ...ask, limit })) : [],
       ]);
-      const today = todayIso();
+      const isAdmin = adminsOf({ roles, groups }, todayIso());
       return users
         .map((u) => ({
           id: u.id,
           login: u.login,
           name: u.name,
           on: u.twoFactorEnabled,
-          admin: holdsAdmin({ roles, groups }, u, today),
+          admin: isAdmin(u),
         }))
         .toSorted((a, b) => compareText(a.login, b.login, true));
     },
   });
 
-/** Что система умеет и что можно вошедшему. Операции 2FA не живут друг без друга. */
+/** Что система умеет и что можно вошедшему. Операции 2FA объявляют вместе: core/kinds/declared.ts. */
 export function useTwoFactorRights() {
   const { can, manages } = useSystem();
   const me = useQuery(meQuery).data;
   return {
-    ready: can("createTwoFactorSecret") && can("enableTwoFactor") && can("disableTwoFactor"),
+    ready: can("enableTwoFactor"),
     myId: me?.userId,
     login: me?.login ?? "",
     /** Меняет других, а себя выключает без кода */

@@ -95,7 +95,7 @@ export function UserMenu() {
         )}
       </Popover>
       {open && myId !== undefined && (
-        <TwoFactorWindow what={open} user={{ id: myId, login }} onClose={() => setOpen(null)} />
+        <TwoFactorWindow inShell what={open} user={{ id: myId, login }} onClose={() => setOpen(null)} />
       )}
     </div>
   );

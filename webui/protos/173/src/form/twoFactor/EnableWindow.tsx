@@ -17,11 +17,17 @@ export interface Target {
   id: string;
   login: string;
 }
+interface Props {
+  user: Target;
+  /** Окно живёт в оболочке: переход на другую страницу его не закрывает */
+  inShell?: boolean;
+  onClose: () => void;
+}
 /**
  * «Включить 2FA»: сервер даёт ключ, консоль показывает его один раз, затем включает. Себе — только с верным
  * кодом из приложения: ошибка в ключе не закроет вход.
  */
-export function EnableWindow({ user, onClose }: { user: Target; onClose: () => void }) {
+export function EnableWindow({ user, inShell, onClose }: Props) {
   const t = useT();
   const problemText = useProblemText();
   const { enable } = useTwoFactorCommands();
@@ -59,7 +65,7 @@ export function EnableWindow({ user, onClose }: { user: Target; onClose: () => v
       : mine && code.length < CODE_LENGTH
         ? t("twoFactor.codeFirst")
         : undefined;
-  useKeepPage(busy || (inForce(state) && !copied));
+  const held = useKeepPage(busy || (inForce(state) && !copied), inShell);
   // Пока сервер включает, ключ нельзя потерять
   const close = () => {
     if (busy) return;
@@ -172,7 +178,7 @@ export function EnableWindow({ user, onClose }: { user: Target; onClose: () => v
           )
         )}
       </Dialog>
-      {asking && <CloseQuestion n={1} onStay={() => setAsking(false)} onLeave={onClose} />}
+      {(asking || held) && <CloseQuestion n={1} held={held} onStay={() => setAsking(false)} onLeave={onClose} />}
     </>
   );
 }

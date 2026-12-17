@@ -209,3 +209,7 @@
     width: min(240px, 100%);
   }
 }
+
+.tfa-you {
+  margin-inline-start: 8px;
+}

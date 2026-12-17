@@ -41,6 +41,8 @@ export function PickWindow({ picked, onPick, onEnable, onClose }: Props) {
   const moved = useRef(false);
 
   const people = data ?? [];
+  // Сервер состояния не называет — отбирать не по чему
+  const known = people.some((p) => p.on !== undefined);
   const named = people.filter((p) => matches(q, p.login, p.name));
   const found = named.filter((p) => fits(filter, p));
   const pages = usePages(found);
@@ -48,7 +50,8 @@ export function PickWindow({ picked, onPick, onEnable, onClose }: Props) {
     p.id === myId ? t("twoFactor.users.notMe") : p.admin && !admin ? t("twoFactor.adminOnly") : undefined;
   const free = (list: readonly Person[]) => list.filter((p) => offReason(p) === undefined);
   const chosen = free(people).filter((p) => picked.has(p.id));
-  const hidden = chosen.filter((p) => !found.includes(p)).length;
+  const shown = new Set(found);
+  const hidden = chosen.filter((p) => !shown.has(p)).length;
   const toEnable = chosen.filter((p) => p.on !== true);
   const toDisable = chosen.filter((p) => p.on !== false);
   const turn = (list: readonly Person[], on: boolean) => {
@@ -133,7 +136,7 @@ export function PickWindow({ picked, onPick, onEnable, onClose }: Props) {
               onChange={(next) => narrow(() => setQ(next))}
             />
             <div className="acc-filts">
-              {FILTERS.map((id) => (
+              {(known ? FILTERS : []).map((id) => (
                 <button
                   key={id}
                   type="button"
@@ -245,7 +248,11 @@ function Row({ person: { login, name, on }, mine, off, checked, onTurn }: RowPro
         <input
           id={id}
           type="checkbox"
-          aria-label={off === undefined ? t("access.pickUser", { login }) : `${login}. ${off}`}
+          aria-label={
+            off === undefined
+              ? t("access.pickUser", { login })
+              : t("twoFactor.users.cannotPick", { login, reason: off })
+          }
           disabled={off !== undefined}
           checked={checked && off === undefined}
           onChange={(e) => onTurn(e.target.checked)}
@@ -253,7 +260,7 @@ function Row({ person: { login, name, on }, mine, off, checked, onTurn }: RowPro
       </td>
       <td title={login}>
         <label htmlFor={id}>{login}</label>
-        {mine && <span className="sub">{t("twoFactor.users.you")}</span>}
+        {mine && <span className="sub tfa-you">{t("twoFactor.users.you")}</span>}
       </td>
       <td title={name}>{name}</td>
       <td>

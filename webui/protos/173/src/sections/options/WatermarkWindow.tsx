@@ -12,11 +12,11 @@ import { Button } from "../../ui/Button";
 import { Combo } from "../../ui/Combo";
 import { Dialog } from "../../ui/Dialog";
 import { SETTINGS } from "./settings";
-import { isOffline, usePolicy, useSave, useShownDomains } from "./useSettings";
+import { usePolicy, useSave, useShownDomains } from "./useSettings";
 import { useSettingText } from "./useSettingText";
 import { same, valueOf } from "./values";
 import { WatermarkOverlay } from "./WatermarkOverlay";
-import { presetsOf } from "./watermark";
+import { presetsOf, watermarkDomains } from "./watermark";
 import "./wm.css";
 
 /** Ширина потока, пока камера её не назвала: 1080p */
@@ -35,7 +35,7 @@ export function WatermarkWindow({ onClose }: { onClose: () => void }) {
   const domains = useShownDomains();
   const save = useSave("sec.watermark");
   const login = useQuery(meQuery).data?.login ?? "";
-  const online = domains.filter((d) => !isOffline(d));
+  const online = watermarkDomains(domains);
   const read = (d: Unit) => (setting ? valueOf(setting, d, policy) : undefined);
   const first = online[0];
   const differs = online.some((d) => !same(read(d), first && read(first)));

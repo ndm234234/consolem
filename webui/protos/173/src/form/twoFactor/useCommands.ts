@@ -7,6 +7,7 @@ import type {
 } from "../../core/api/gen/contract.schemas";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
+import { nav, useNav } from "../../core/nav/nav";
 import { toast } from "../../ui/toasts";
 
 /**
@@ -71,8 +72,19 @@ export function useCopyKeys() {
   };
 }
 
-/** Закрывают вкладку, а ключи ещё нужны, — браузер спросит. */
-export function useKeepPage(needed: boolean) {
+/**
+ * Ключи ещё нужны: закрывают вкладку — спросит браузер, уходят на другую страницу консоли — переход ждёт ответа.
+ * Ответ — этот переход. inShell — окно живёт в оболочке, и переход его не закрывает.
+ */
+export function useKeepPage(needed: boolean, inShell = false): (() => void) | null {
+  const held = useNav((s) => s.held);
+  useEffect(() => {
+    if (!needed || inShell) return;
+    nav.setState({ guard: () => true });
+    return () => {
+      nav.setState({ guard: null, held: null });
+    };
+  }, [needed, inShell]);
   useEffect(() => {
     if (!needed) return;
     const ask = (e: BeforeUnloadEvent) => {
@@ -83,4 +95,5 @@ export function useKeepPage(needed: boolean) {
       window.removeEventListener("beforeunload", ask);
     };
   }, [needed]);
+  return needed && !inShell ? held : null;
 }

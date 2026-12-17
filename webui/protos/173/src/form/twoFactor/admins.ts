@@ -7,12 +7,12 @@ interface Rights {
 type Who = Pick<AccessUserWrite, "id" | "roleIds" | "roleUntil">;
 
 /** Роль «Администратор» действует: лично или от группы. 2FA такого пользователя меняет только администратор. */
-export function holdsAdmin({ roles, groups }: Rights, user: Who, today: string): boolean {
+export function adminsOf({ roles, groups }: Rights, today: string): (user: Who) => boolean {
   const admin = new Set(roles.filter((r) => r.global.unr).map((r) => r.id));
   // День окончания ещё действует
   const lasts = (until: string | null | undefined) => !until || until.slice(0, 10) >= today;
-  return (
-    user.roleIds.some((id) => admin.has(id) && lasts(user.roleUntil[id])) ||
-    groups.some((g) => g.memberIds.includes(user.id) && lasts(g.rolesUntil) && g.roleIds.some((id) => admin.has(id)))
+  const byGroup = new Set(
+    groups.filter((g) => lasts(g.rolesUntil) && g.roleIds.some((id) => admin.has(id))).flatMap((g) => g.memberIds),
   );
+  return (user) => byGroup.has(user.id) || user.roleIds.some((id) => admin.has(id) && lasts(user.roleUntil[id]));
 }

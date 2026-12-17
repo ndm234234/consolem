@@ -96,11 +96,20 @@ const actAs = (stand: Stand, login: string) =>
   fetch(`${stand.url}/test/act-as`, { method: "POST", headers: json, body: JSON.stringify({ login }) });
 
 test("F305: полоса у человека без прав администратора — только при «Предупредить всех»", async ({ page, stand }) => {
-  await actAs(stand, "dmitry");
-  await open(page, stand);
-  await expect(page.getByRole("navigation").first()).toBeVisible();
-  await page.waitForTimeout(1000);
-  await expect(page.getByRole("alert").filter({ hasText: "Целостность системы нарушена" })).toHaveCount(0);
+  // Остальные три реакции полосу ему не показывают; консоль к этому времени прочитала и серверы, и политику
+  for (const action of ["warnAdmins", "blockNonAdmins", "stopServices"]) {
+    await actAs(stand, "root");
+    await setPolicy(stand, action);
+    await actAs(stand, "dmitry");
+    const read = [
+      page.waitForResponse((r) => r.url().includes("/access/policy")),
+      page.waitForResponse((r) => /\/units\?.*vms\.server/.test(decodeURIComponent(r.url()))),
+    ];
+    await open(page, stand);
+    await Promise.all(read);
+    await page.evaluate("new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))");
+    await expect(page.getByRole("alert").filter({ hasText: "Целостность системы нарушена" })).toHaveCount(0);
+  }
   await actAs(stand, "root");
   await setPolicy(stand, "warnAll");
   await actAs(stand, "dmitry");
@@ -167,4 +176,18 @@ test("F335: у доменов разные виды — окно пишет то
   await expect.poll(() => read("10000002-0000-4000-8000-000000000000")).toBe("smallDense");
   expect(await read(DOMAIN)).toBe("large");
   expect(await read("10000003-0000-4000-8000-000000000000")).toBeUndefined();
+});
+
+test("F335: выбран домен без связи — вид показан словами, «Предпросмотр…» закрыт с причиной", async ({
+  page,
+  stand,
+}) => {
+  await open(page, stand, "#opt=sec");
+  await expect(page.getByRole("button", { name: "Предпросмотр…" })).toBeEnabled();
+  await page.getByRole("button", { name: "Все домены" }).click();
+  await page.getByRole("menuitemradio", { name: /Домен 4/ }).click();
+  const preview = page.getByRole("button", { name: "Предпросмотр…" });
+  await expect(preview).toBeDisabled();
+  await expect(preview).toHaveAttribute("title", /Нет домена на связи/);
+  await expect(page.getByLabel("Вид водяного знака").locator("option:checked")).toHaveText("Средний");
 });

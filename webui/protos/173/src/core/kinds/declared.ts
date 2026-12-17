@@ -9,6 +9,7 @@ interface Group {
 const EXPORT = ["createExport", "listExports", "getExport", "getExportReference"];
 const DISCOVERY = ["startDiscovery", "getDiscovery", "stopDiscovery"];
 const PTZ = ["putUnitPtz", "deleteUnitPtz"];
+const TWO_FACTOR = ["createTwoFactorSecret", "enableTwoFactor", "disableTwoFactor"];
 // Группы объявляют целиком или никак: api/BACKEND.md, «Группы возможностей». Те же — в tests/api-read.js
 const GROUPS: Group[] = [
   {
@@ -31,6 +32,7 @@ const GROUPS: Group[] = [
   },
   { whole: DISCOVERY, own: DISCOVERY },
   { whole: PTZ, own: PTZ },
+  { whole: TWO_FACTOR, own: TWO_FACTOR },
   { whole: ["getUnitTimeline"], own: ["getUnitPlayback", "getUnitRecordingDays", "fetchUnitArchive"] },
   {
     whole: ["getAccess", "listAccessUsers", "listRoleObjects"],

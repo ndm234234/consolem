@@ -87,7 +87,7 @@ export function KeysWindow({ people, onBack, onClose }: Props) {
   const toCopy = sent ? useful : withKey;
   const open = people.find((p) => p.id === openId);
   const shown = people.filter((p) => matches(q, p.login, p.name));
-  useKeepPage(busy || unsaved.length > 0);
+  const held = useKeepPage(busy || unsaved.length > 0);
 
   const save = (list: readonly Person[]) => setSaved((was) => new Set([...was, ...list.map((p) => p.id)]));
   const close = () => {
@@ -274,7 +274,14 @@ export function KeysWindow({ people, onBack, onClose }: Props) {
           </div>
         </div>
       </Dialog>
-      {asking && <CloseQuestion n={unsaved.length} onStay={() => setAsking(false)} onLeave={onClose} />}
+      {(asking || held) && (
+        <CloseQuestion
+          n={unsaved.length || people.length}
+          held={held}
+          onStay={() => setAsking(false)}
+          onLeave={onClose}
+        />
+      )}
     </>
   );
 }

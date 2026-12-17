@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { holdsAdmin } from "../../form/twoFactor/admins";
+import { adminsOf } from "../../form/twoFactor/admins";
 import { DisableManyWindow } from "../../form/twoFactor/DisableManyWindow";
 import { KeysWindow } from "../../form/twoFactor/KeysWindow";
 import { useTwoFactorRights, type Person } from "../../form/twoFactor/queries";
@@ -20,6 +20,7 @@ export function TwoFactorPicked({ ids }: { ids: readonly string[] }) {
   if (!ready) return null;
 
   const picked = new Set(ids);
+  const isAdmin = adminsOf(server, today);
   const people = server.users
     .filter((u) => picked.has(u.id))
     .map((u) => ({
@@ -27,7 +28,7 @@ export function TwoFactorPicked({ ids }: { ids: readonly string[] }) {
       login: u.login,
       name: u.name,
       on: u.twoFactorEnabled,
-      admin: holdsAdmin(server, u, today),
+      admin: isAdmin(u),
     }));
   const free = people.filter((p) => admin || !p.admin);
   const entry = (what: "on" | "off", list: Person[], none: string): MenuEntry => {

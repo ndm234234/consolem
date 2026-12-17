@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { holdsAdmin } from "./admins";
+import { adminsOf } from "./admins";
 import { afterAnswer, canSend, inForce } from "./keyState";
 import { commandsFor } from "./queries";
 
@@ -33,7 +33,7 @@ test("администратор: роль лично или от группы, 
   const group = { memberIds: ["ivan"], roleIds: ["adm"], rolesUntil: "2026-12-17" };
   const who = (id: string, roleIds: string[], roleUntil = {}) => ({ id, roleIds, roleUntil });
   const admin = (user: ReturnType<typeof who>, today = "2026-12-17") =>
-    holdsAdmin({ roles, groups: [group] }, user, today);
+    adminsOf({ roles, groups: [group] }, today)(user);
   expect(admin(who("root", ["adm"]))).toBe(true);
   expect(admin(who("olga", ["grd"]))).toBe(false);
   expect(admin(who("petr", ["adm"], { adm: "2026-12-16" }))).toBe(false);
