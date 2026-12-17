@@ -1,0 +1,212 @@
+{
+  "folders.list": {
+    "open": {
+      "app": "hw",
+      "node": "10000001-0000-4000-8000-000000000000",
+      "slice": "all",
+      "group": "folder"
+    },
+    "steps": [
+      {
+        "ru": "У домена есть вкладка «Папки»: список верхнего уровня. Такой же список открывается внутри любой папки.",
+        "en": "A domain has the “Folders” tab: the top-level list. The same list opens inside any folder.",
+        "at": "css:#main > css:.tabs .tab.on"
+      },
+      {
+        "ru": "В строке видно, сколько в папке объектов. Отметим строку.",
+        "en": "A row shows how many objects the folder has. Let us select the row.",
+        "at": "css:#main > row Офис на Тверской > checkbox",
+        "do": "click"
+      },
+      {
+        "ru": "Что можно сделать с отмеченным, собрано над списком: открыть, переместить, добавить ещё в одну папку, убрать.",
+        "en": "The actions for the selected rows are above the list: open, move, add to one more folder, remove.",
+        "at": "css:#main > button Переместить в… ^ css:div"
+      },
+      {
+        "ru": "Открывает имя-ссылка.",
+        "en": "The name is a link that opens the folder.",
+        "at": "css:#main > button Офис на Тверской",
+        "do": "click"
+      },
+      {
+        "ru": "Дерево идёт следом за правой частью: нужная строка раскрыта и подсвечена.",
+        "en": "The tree follows the right side: the row is visible and highlighted.",
+        "at": "tree > treeitem Офис на Тверской"
+      }
+    ]
+  },
+  "folders.content": {
+    "open": {
+      "app": "hw",
+      "node": "40000005-0000-4000-8000-000000000000",
+      "slice": "all",
+      "group": "folder"
+    },
+    "steps": [
+      {
+        "ru": "Внутри папки один список: тип, адрес и состояние видны сразу.",
+        "en": "Inside a folder there is one list: type, address and state are visible at once.",
+        "at": "css:#main > table"
+      },
+      {
+        "ru": "Фильтры оставляют только нужное. Выберем устройства без сигнала.",
+        "en": "Filters keep only what you need. Let us choose the devices with no signal.",
+        "at": "css:#main > button Нет сигнала",
+        "do": "click"
+      },
+      {
+        "ru": "Остались устройства без сигнала. Кнопка «Вверх» возвращает на уровень выше.",
+        "en": "Only the devices with no signal remain. The “Up” button goes one level up.",
+        "at": "css:#main > button Вверх",
+        "do": "click"
+      },
+      {
+        "ru": "Это уровень выше. Переключатель показывает всё, что лежит глубже, одним списком.",
+        "en": "This is the level above. The switch shows everything from the levels below as one list.",
+        "at": "css:#main > checkbox Устройства из всех подпапок",
+        "do": "click"
+      },
+      {
+        "ru": "У каждого устройства написано, в какой оно подпапке.",
+        "en": "Each device shows which subfolder it is in.",
+        "at": "css:#main > row Dahua NVR"
+      }
+    ]
+  },
+  "folders.subfolder": {
+    "open": {
+      "app": "hw",
+      "node": "40000005-0000-4000-8000-000000000000",
+      "slice": "all",
+      "group": "folder"
+    },
+    "steps": [
+      {
+        "ru": "Подпапка создаётся там, где вы находитесь: строка с именем появится в этом же списке.",
+        "en": "The subfolder is created where you are: a row with a name appears in the same list.",
+        "at": "css:#main > button Подпапка",
+        "do": "click"
+      },
+      {
+        "ru": "Вводим имя. Enter создаёт папку, Esc отменяет.",
+        "en": "Let us type the name. Enter creates the folder, Esc cancels.",
+        "at": "textbox Имя новой папки",
+        "do": "type",
+        "text": "Новая зона"
+      },
+      {
+        "ru": "Нажимаем Enter.",
+        "en": "Press Enter.",
+        "at": "textbox Имя новой папки",
+        "do": "enter"
+      },
+      {
+        "ru": "Папка появилась в этом же списке, а дерево обновилось.",
+        "en": "The folder appeared in the same list, and the tree updated.",
+        "at": "css:#main > row Новая зона"
+      }
+    ]
+  },
+  "folders.move": {
+    "open": {
+      "app": "hw",
+      "node": "40000005-0000-4000-8000-000000000000",
+      "slice": "all",
+      "group": "folder"
+    },
+    "steps": [
+      {
+        "ru": "Добавление — отдельный шаг. Откроем его.",
+        "en": "Adding is a separate step. Let us open it.",
+        "at": "css:#main > button Добавить в папку",
+        "do": "click"
+      },
+      {
+        "ru": "Папка, куда всё попадёт, всегда на виду и меняется здесь же. Источники: найденные в сети, по адресу, из файла.",
+        "en": "The folder where everything will go is always in view and can be changed here. Sources: found on the network, by address, from a file.",
+        "at": "dialog > label Папка: ^ css:div"
+      },
+      {
+        "ru": "Ещё один источник: устройства, которые уже есть в системе. Они останутся на месте и появятся ещё и в этой папке.",
+        "en": "One more source: devices that are already in the system. They stay where they are and also appear in this folder.",
+        "at": "dialog > tab Уже в системе",
+        "do": "click"
+      },
+      {
+        "ru": "Найдём устройство по имени.",
+        "en": "Find the device by its name.",
+        "at": "dialog > textbox Имя, IP или модель…",
+        "do": "type",
+        "text": "Аудитория 1"
+      },
+      {
+        "ru": "Отмечаем устройство. Рядом видно, где оно лежит сейчас.",
+        "en": "Let us select a device. Next to it you see where it is now.",
+        "at": "dialog > row Аудитория 1 > checkbox",
+        "do": "click"
+      },
+      {
+        "ru": "Сначала в план: пока план не применён, в системе ничего не меняется.",
+        "en": "First to the plan: until you apply the plan, nothing changes in the system.",
+        "at": "dialog > button В план (1)",
+        "do": "click"
+      },
+      {
+        "ru": "Следующий шаг мастера: план.",
+        "en": "The next wizard step: the plan.",
+        "at": "dialog > button Далее",
+        "do": "click"
+      },
+      {
+        "ru": "Применяем план.",
+        "en": "Apply the plan.",
+        "at": "dialog > button Добавить 1 устройство",
+        "do": "click"
+      },
+      {
+        "ru": "Устройство теперь в папке, а подпись напоминает, где ещё оно лежит.",
+        "en": "The device is now in the folder, and the label reminds you where else it is.",
+        "at": "css:#main > row Аудитория 1"
+      }
+    ]
+  },
+  "folders.unfiled": {
+    "open": {
+      "app": "hw",
+      "node": "10000001-0000-4000-8000-000000000000",
+      "slice": "all",
+      "group": "folder"
+    },
+    "steps": [
+      {
+        "ru": "Устройства вне папок работают как обычно, просто ещё не разложены. В дереве это строка «Без папки». Откроем её.",
+        "en": "Devices outside folders work as usual, they are just not arranged yet. In the tree this is the “No folder” row. Let us open it.",
+        "at": "tree > treeitem Без папки",
+        "do": "click"
+      },
+      {
+        "ru": "Это тот же список. Отметим устройство.",
+        "en": "This is the same list. Select a device.",
+        "at": "css:#main > row Выдача > checkbox",
+        "do": "click"
+      },
+      {
+        "ru": "Здесь действие одно: положить в папку.",
+        "en": "Here there is one action: put it in a folder.",
+        "at": "css:#main > button Положить в папку…",
+        "do": "click"
+      },
+      {
+        "ru": "Выбираем папку.",
+        "en": "Let us choose a folder.",
+        "at": "dialog > menuitem Входные группы",
+        "do": "click"
+      },
+      {
+        "ru": "Устройство ушло в выбранную папку и пропало из этого списка.",
+        "en": "The device moved to the folder and left this list."
+      }
+    ]
+  }
+}
