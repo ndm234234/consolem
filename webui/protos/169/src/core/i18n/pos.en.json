@@ -18,7 +18,7 @@
   "pos.parser.no.noEpilog": "The parser has no EPILOG section. Without it the server does not find the end of a receipt, and the receipt search will not work. Correct the file or select a different one.",
   "pos.parser.no.other": "The server cannot use this file. Select a different file.",
   "pos.psim": "To receive Axxon PSIM events, select the TCP protocol, the XML PROTOCOL terminal type and an XML parser. The port is the same as in Axxon PSIM.",
-  "pos.port.own": "The server does not see this port. Check the port name.",
+  "pos.port.own": "The server does not see this port. Server ports: {ports}.",
   "pos.port.none": "The server found no serial ports. You can type a port name.",
   "pos.port.failed": "The console could not read the list of server ports. You can type a port name.",
   "pos.byParser": "The parser sets the start and the end of a receipt: functions {start} and {end}.",
@@ -38,5 +38,6 @@
   "pos.elsewhere.chip": "The camera runs on a different server. Caption search is not available for it",
   "pos.delete": "Delete source",
   "pos.delete.driver": "The IP server driver created this source. You cannot delete it separately, but you can turn it off.",
-  "pos.parser.no.noServer": "The source has no server. Select the server of the source."
+  "pos.parser.no.noServer": "The source has no server. Select the server of the source.",
+  "pos.terminal.none": "Not set"
 }

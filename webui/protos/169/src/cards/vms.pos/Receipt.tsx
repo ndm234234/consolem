@@ -36,7 +36,6 @@ export function Receipt({ pos, lines, parsed }: FoundProps) {
       </div>
       {rules.byStart && <p className="sub">{t("pos.byStart")}</p>}
       <Found pos={pos} lines={lines} parsed={parsed} />
-      {parsed && <p className="sub">{t("pos.receiptSaved", { n: parsed.receiptLinesMax })}</p>}
       <div className="pos-chks">
         {FLAGS.map((name) => (
           <label key={name} className="chk pos-chk">
@@ -61,19 +60,29 @@ function Found({ pos: { rules }, lines, parsed }: FoundProps) {
     if (first < 0) return "pos.warn.startNotFound";
     return last < 0 && !rules.byStart ? "pos.warn.endNotFound" : null;
   };
+  const saved = parsed && <p className="sub">{t("pos.receiptSaved", { n: parsed.receiptLinesMax })}</p>;
   if (rules.marked) {
     const { start = [], end = [] } = parsed?.parser ?? {};
-    return <p className="sub pos-ok">{t("pos.byParser", { start: start.join(", "), end: end.join(", ") })}</p>;
+    return (
+      <>
+        <p className="sub pos-ok">{t("pos.byParser", { start: start.join(", "), end: end.join(", ") })}</p>
+        {saved}
+      </>
+    );
   }
   const why = warn();
   if (why && parsed && (why === "pos.warn.noStart" || why === "pos.warn.noWords"))
     return <div className="nt">{t(`${why}.limit`, { n: parsed.receiptLinesMax })}</div>;
-  if (why) return <div className="nt">{t(why)}</div>;
-  if (!lines.length) return null;
   return (
-    <p className="sub pos-ok">
-      {t("pos.found", { from: first + 1, to: last < 0 ? lines.length : last + 1, total: lines.length })}
-    </p>
+    <>
+      {why && <div className="nt">{t(why)}</div>}
+      {!why && lines.length > 0 && (
+        <p className="sub pos-ok">
+          {t("pos.found", { from: first + 1, to: last < 0 ? lines.length : last + 1, total: lines.length })}
+        </p>
+      )}
+      {saved}
+    </>
   );
 }
 

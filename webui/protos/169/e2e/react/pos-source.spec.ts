@@ -94,7 +94,7 @@ test("F254: порты сервера источника и тип термин�
   await expect(page.getByText("Сервер не видит этот порт.")).toBeVisible();
   await page.keyboard.press("Escape");
   await more(page);
-  await expect(page.getByLabel("Тип терминала")).toBeVisible();
+  await page.getByLabel("Тип терминала").selectOption({ label: "XML PROTOCOL" });
   await expect(page.getByText("Чтобы принимать события Axxon PSIM")).toBeVisible();
   await page.getByRole("button", { name: /Показать план/ }).click();
   await page
@@ -102,6 +102,7 @@ test("F254: порты сервера источника и тип термин�
     .getByRole("button", { name: /Применить/ })
     .click();
   await expect.poll(async () => (await read(stand.url, POS)).properties["comPort"]).toBe("COM9");
+  expect((await read(stand.url, POS)).properties["terminalType"]).toBe("XML PROTOCOL");
 });
 
 test("F255: камера на другом сервере — предупреждение, камеру добавить можно", async ({ page, openApp, stand }) => {

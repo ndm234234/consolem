@@ -47,7 +47,12 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const port = ports?.find((p) => p.name === value("comPort"));
   const portHint = failed
     ? t("pos.port.failed")
-    : ports && (ports.length ? (port ? port.description : t("pos.port.own")) : t("pos.port.none"));
+    : ports &&
+      (ports.length
+        ? port
+          ? port.description
+          : t("pos.port.own", { ports: ports.map((p) => p.name).join(", ") })
+        : t("pos.port.none"));
   // Драйвер — из перечня, в его порядке, как в старой; свой, которого в нём нет, остаётся первым
   const vendor = schema.properties?.["vendor"];
   const drivers = [...new Set([...(vendor?.examples ?? []).map(String), DRIVER])];
@@ -64,8 +69,11 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const ownServer = schema.properties?.["serverId"];
   const serverField: FieldSchema = { ...ownServer, "x-ref": { ...ownServer?.["x-ref"], scope: "domain" } };
   const portField = schema.properties?.["comPort"];
-  // Поле с вариантами, даже когда порт один: свой порт тоже можно ввести
+  // Список портов; свой порт тоже можно ввести
   const comPort = portField && ports?.length ? { comPort: { ...portField, examples: ports.map((p) => p.name) } } : {};
+  // У драйвера один тип терминала (PosXml) — выбор, а не ввод
+  const terminal = schema.properties?.["terminalType"];
+  const onlyType = terminal?.examples?.length === 1 ? String(terminal.examples[0]) : null;
   const common = {
     unit,
     schema: { ...schema, properties: { ...schema.properties, vendor: driverField, serverId: serverField, ...comPort } },
@@ -116,6 +124,19 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
             grid="g pos-g"
             top={8}
             own={{
+              ...(onlyType && {
+                terminalType: (
+                  <Field
+                    name="terminalType"
+                    schema={{ ...terminal, enum: [onlyType] }}
+                    value={value("terminalType")}
+                    readOnly={!system.can("patchUnit")}
+                    emptyLabel={t("pos.terminal.none")}
+                    changed={(value("terminalType") ?? null) !== (unit.properties["terminalType"] ?? null)}
+                    onChange={(v) => set("terminalType", v)}
+                  />
+                ),
+              }),
               parserFile: (
                 <div>
                   <FolderField
