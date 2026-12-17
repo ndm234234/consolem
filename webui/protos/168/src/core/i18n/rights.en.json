@@ -2,7 +2,7 @@
   "rights.why.feature": "You cannot change this object. You need the role function “{feature}”.",
   "rights.why.level": "You cannot change this object. You need the camera access level “{level}”.",
   "rights.why.admin": "Only an administrator changes this object.",
-  "rights.limited": "You change only the rights to folders and the exceptions. A user with “User permission setup” set to “All” changes the rest.",
+  "rights.limited": "You change only the rights to folders and the exceptions. An administrator, or a user with “User permission setup” set to “All”, changes roles, users, groups and catalogs.",
   "rights.ur.note": "“Permissions on folders and objects”: the user changes the rights of roles to folders and the exceptions. “All”: the user also changes roles, users and groups.",
   "rights.ur.admin": "Only an administrator can give or remove the right to set up rights.",
   "rights.closed.title": "No access to the console",
