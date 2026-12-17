@@ -151,7 +151,7 @@ export function CamerasTable({ place, targets, found, bar }: Props) {
         </div>
       )}
       <div className="lan-bar">
-        <SearchBox filter value={q} placeholder={t("acam.search")} onChange={search} />
+        <SearchBox value={q} placeholder={t("acam.search")} onChange={search} />
         {found && (
           <Button
             small

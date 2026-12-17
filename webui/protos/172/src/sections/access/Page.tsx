@@ -7,6 +7,7 @@ import { useAccess } from "./AccessProvider";
 import { DraftBar } from "./DraftBar";
 import { useLanded, useLandingTimer } from "./landing";
 import { SpreadNote } from "./SpreadNote";
+import { useCatalogs } from "./useCatalogs";
 import { useIssues } from "./useIssues";
 import { useGo } from "./useGo";
 
@@ -66,7 +67,7 @@ export function Page({ crumbs = [], crumbsOpen, title, icon, sub, tabs, under, t
         {sub && <p className="sub">{sub}</p>}
         {under && <div className="tabs">{under}</div>}
         {tabs && (
-          <div className="tabs" role="tablist" aria-label={t("rail.access")}>
+          <div className="tabs acc-tabs" role="tablist" aria-label={t("rail.access")}>
             {tabs.map(({ id, label }) => (
               <button
                 key={id}
@@ -102,11 +103,13 @@ export function ListPage({
   const t = useT();
   const go = useGo();
   const { can } = useSystem();
+  const catalogs = useCatalogs() === true;
   const count = useIssues().length;
   const tabs: [string, MessageKey][] = [
     ["roles", "access.roles"],
     ["users", "access.users"],
     ...(can("listAccessGroups") ? ([["ugroups", "access.groups"]] as [string, MessageKey][]) : []),
+    ...(catalogs ? ([["cats", "lists.tab.cats"]] as [string, MessageKey][]) : []),
     ["folders", "access.folders"],
     ...(can("listAccessKeys") ? ([["keys", "access.keys"]] as [string, MessageKey][]) : []),
     ["check", "access.check"],

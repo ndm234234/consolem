@@ -1,39 +1,46 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
+import type { MessageKey } from "../../core/i18n/languages";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
-import { Confirm } from "../../ui/Confirm";
 import { saveCsv } from "../../ui/csv";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { BulkAssign, BulkDrop, BulkExpires, BulkMove, BulkTerm } from "./BulkDialogs";
 import { usersCsv } from "./csv";
-import { DeleteUsers } from "./Delete";
 import { startGroup } from "./GroupDialog";
-import { addMembers, patchUsers, removeMembers } from "./edits";
+import { addMembers, removeMembers } from "./edits";
 import type { User, UserGroup } from "./model";
 import { PickBar, type Selection } from "./Picks";
-import { useDropRoles } from "./useDropRoles";
+import { useCatalogs } from "./useCatalogs";
+import { useUserChanges } from "./useUserChanges";
 
-type Open = "assign" | "drop" | "move" | "term" | "expires" | "off" | "delete" | null;
 const NOTHING = () => undefined;
 
+interface Props {
+  found: readonly User[];
+  /** Подпись «выбрать всех», если не «всех найденных» */
+  all?: MessageKey;
+  selection: Selection;
+}
 /** Действия над выбранными пользователями: всё идёт в черновик. */
-export function UsersBar({ found, selection }: { found: readonly User[]; selection: Selection }) {
+export function UsersBar({ found, all, selection }: Props) {
   const t = useT();
   const { can, feature } = useSystem();
   const { state, change } = useAccess();
-  const [open, setOpen] = useState<Open>(null);
-  const { drop, window: lastRole } = useDropRoles();
-  const close = () => setOpen(null);
+  const catalogs = useCatalogs() === true;
   const ids = [...selection.ids];
   const users = state.users.filter((u) => selection.ids.has(u.id));
   const total = ids.length;
-  const turn = (enabled: boolean) => {
-    if (change(patchUsers(ids, () => ({ enabled }))))
-      toast(t(enabled ? "access.turnedOn" : "access.turnedOff", { n: total }));
-  };
+  const { ask, turnOn, windows } = useUserChanges(ids);
+  const ldap = users.filter((u) => u.catalogId).length;
+  const picked: MessageKey = !catalogs
+    ? "access.picked"
+    : ldap === 0
+      ? "lists.picked.local"
+      : ldap === total
+        ? "lists.picked.ldap"
+        : "lists.picked.both";
   const save = () => {
     const list = total ? users : found;
     if (list.length) saveCsv("users.csv", usersCsv(state, list));
@@ -92,14 +99,14 @@ export function UsersBar({ found, selection }: { found: readonly User[]; selecti
   );
   return (
     <>
-      <PickBar found={found} selection={selection}>
-        {button(t("access.giveRole"), () => setOpen("assign"))}
-        {button(t("access.dropRoleMenu"), () => setOpen("drop"))}
-        {button(t("access.move.menu"), () => setOpen("move"))}
-        {feature("accessRoleUntil") && button(t("access.roleTerm"), () => setOpen("term"))}
-        {button(t("access.turnOn"), () => turn(true))}
-        {button(t("access.turnOff"), () => setOpen("off"))}
-        {button(t("access.accountTerm"), () => setOpen("expires"))}
+      <PickBar found={found} selection={selection} picked={picked} {...(all && { all })}>
+        {button(t("access.giveRole"), () => ask("assign"))}
+        {button(t("access.dropRoleMenu"), () => ask("drop"))}
+        {button(t("access.move.menu"), () => ask("move"))}
+        {feature("accessRoleUntil") && button(t("access.roleTerm"), () => ask("term"))}
+        {button(t("access.turnOn"), turnOn)}
+        {button(t("access.turnOff"), () => ask("off"))}
+        {button(t("access.accountTerm"), () => ask("expires"))}
         {can("listAccessGroups") && (
           <>
             {menu(t("access.toGroup"), toGroup)}
@@ -118,28 +125,12 @@ export function UsersBar({ found, selection }: { found: readonly User[]; selecti
           danger
           disabled={!removable.length}
           title={total && !removable.length ? t("access.builtin.keepUser") : undefined}
-          onClick={() => setOpen("delete")}
+          onClick={() => ask("delete")}
         >
           {t("access.deleteMenu")}
         </Button>
       </PickBar>
-      {open === "assign" && <BulkAssign ids={ids} onClose={close} />}
-      {open === "drop" && <BulkDrop ids={ids} drop={drop} onClose={close} />}
-      {open === "move" && <BulkMove ids={ids} onClose={close} />}
-      {lastRole}
-      {open === "term" && <BulkTerm ids={ids} onClose={close} />}
-      {open === "expires" && <BulkExpires ids={ids} onClose={close} />}
-      {open === "delete" && <DeleteUsers users={users} onClose={close} />}
-      {open === "off" && (
-        <Confirm
-          title={t("access.turnOffAsk", { n: total })}
-          action={t("access.turnOff")}
-          onClose={close}
-          onConfirm={() => turn(false)}
-        >
-          {t("access.turnOffNote")}
-        </Confirm>
-      )}
+      {windows}
     </>
   );
 }

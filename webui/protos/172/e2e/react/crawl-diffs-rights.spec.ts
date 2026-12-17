@@ -42,7 +42,8 @@ test("пользователи: пустой список без строки д
   await openApp();
   await open(page, "Пользователи");
   await expect(main(page).getByRole("button", { name: "Назначить роль…" })).toBeVisible();
-  await main(page).getByLabel("Роль", { exact: true }).selectOption({ label: "Роль: Диспетчер (старая)" });
+  await main(page).getByRole("button", { name: "Фильтр списка" }).click();
+  await main(page).getByLabel("Роль", { exact: true }).selectOption({ label: "Диспетчер (старая)" });
   await expect(main(page).getByText("Таких пользователей нет")).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Назначить роль…" })).toHaveCount(0);
   await expect(main(page).getByText("Ничего не выбрано")).toHaveCount(0);

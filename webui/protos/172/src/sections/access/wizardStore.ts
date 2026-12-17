@@ -3,6 +3,7 @@ import { createStore } from "zustand/vanilla";
 import type { MessageKey } from "../../core/i18n/languages";
 import type { Entry } from "./catalogLink";
 import type { Search } from "./catalogModes";
+import type { CopySource } from "./copyUser";
 import type { AccessRole, Catalog } from "./model";
 import type { NewUserForm } from "./newUserForm";
 import type { Who } from "./roleWho";
@@ -28,6 +29,10 @@ export interface Forms {
     until: string;
     /** Из каталога LDAP: какого и чья запись. Нет — локальный */
     ldap?: { catalogId: string; entry: Entry | null } | null;
+    /** Копия: с кого и что не перенесли. У мастера, свёрнутого в прежней консоли, поля нет */
+    copy?: CopySource;
+    /** Группы копии, от которых не отказались */
+    groupIds?: string[];
   };
   catalog: {
     step: number;

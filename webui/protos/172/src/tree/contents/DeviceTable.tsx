@@ -121,7 +121,7 @@ export function DeviceTable({ items, columns, name, serverId, domainId, more, bu
         onChange={restart(setFilter)}
       />
       <div className="lan-bar">
-        <SearchBox filter value={q} placeholder={t("contents.findDevice")} onChange={restart(setQ)} />
+        <SearchBox value={q} placeholder={t("contents.findDevice")} onChange={restart(setQ)} />
         <label className="lan-grp-l" htmlFor={groupId}>
           <span>{t("contents.group")}</span>
           <select id={groupId} value={group} onChange={(e) => restart(setGroup)(e.target.value as GroupBy)}>

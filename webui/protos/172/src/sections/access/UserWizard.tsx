@@ -4,10 +4,12 @@ import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { againProblem, emailProblem, loginProblem, passwordProblem } from "./checks";
 import { SwitchLine } from "./Controls";
-import { addUser, newUser, toggle } from "./edits";
+import { CopyNote, GroupPicks } from "./CopyParts";
+import { liveForm, roleTerms, rolesVia } from "./copyUser";
+import { addMembers, addUser, newUser, toggle, together } from "./edits";
 import { LoginHints } from "./LoginHints";
 import { addLinkedUser, groupsWith, ownRolesOf, type Entry } from "./catalogLink";
-import { catalogOf, omit, roleOf, type User } from "./model";
+import { catalogOf, omit, roleOf, type User, type UserGroup } from "./model";
 import { NEW_USER, type NewUserForm } from "./newUserForm";
 import { isPast } from "./people";
 import { MustChange, PasswordField } from "./Password";
@@ -184,11 +186,25 @@ export function UserWizard() {
   const catalogs = useSavedCatalogs();
   const people = useCatalogPeople();
   const { value, put } = useForm("user", EMPTY);
-  const { step, roleIds, until: asked } = value;
+  const { step, until: asked, copy } = value;
+  const { roleIds, offered, groups: joined } = liveForm(state, value, admin);
   // Система без сроков назначений (с 0.77.0): срока нет и в запросе
-  const until = feature("accessRoleUntil") ? asked : "";
-  const names = roleIds.map((id) => roleOf(state, id)?.name).join(", ");
+  const terms = feature("accessRoleUntil");
+  const until = terms ? asked : "";
+  const roleUntil = roleTerms(roleIds, until, terms ? copy?.roleUntil : undefined);
+  const names = roleIds
+    .map((id) => {
+      const name = roleOf(state, id)?.name ?? id;
+      const end = roleUntil[id];
+      return copy && end ? t("lists.copy.roleUntil", { name, date: date(end) }) : name;
+    })
+    .join(", ");
+  const groupLine = (g: UserGroup) => {
+    const list = rolesVia([g], today).map((id) => roleOf(state, id)?.name ?? id);
+    return list.length ? t("lists.copy.groupWith", { name: g.name, n: list.length, list: list.join(", ") }) : g.name;
+  };
   const past = isPast(until, today);
+  const pastOwn = !past && Object.values(roleUntil).some((d) => isPast(d, today));
   // Каталог могли удалить, пока мастер был свёрнут
   const ldap = value.ldap && catalogs.some((c) => c.id === value.ldap?.catalogId) ? value.ldap : null;
   const catalog = ldap && catalogOf(state, ldap.catalogId);
@@ -210,7 +226,6 @@ export function UserWizard() {
   };
   const problemOf = useUserProblem(value, !!ldap);
   const done = () => {
-    const roleUntil = until ? Object.fromEntries(roleIds.map((id) => [id, until])) : {};
     const local = userOfForm(value, today, { roleIds, roleUntil });
     const user: User =
       ldap && entry
@@ -221,7 +236,8 @@ export function UserWizard() {
             ldapLink: { login: entry.login, dn: entry.dn },
           }
         : local;
-    if (!change(ldap ? addLinkedUser(user) : addUser(user))) return;
+    const add = ldap ? addLinkedUser(user) : addUser(user);
+    if (!change(together(add, ...joined.map((g) => addMembers(g.id, [user.id]))))) return;
     dropWizard("user");
     toast(t("access.userAdded", { login: user.login }));
     go(`user:${user.id}`, "account");
@@ -234,7 +250,19 @@ export function UserWizard() {
     [t("access.state"), t(value.enabled ? "access.enabled" : "access.disabled")],
     [t("access.accountUntil"), value.expires && date(value.expires)],
     [t("access.password.label"), value.mustChange && !ldap ? t("access.password.mustChangeOn") : ""],
-    [t("access.roles"), (names || t("access.none")) + (until ? ` · ${t("access.until", { date: date(until) })}` : "")],
+    [
+      t("access.roles"),
+      (names || t("access.none")) + (until && !copy ? ` · ${t("access.until", { date: date(until) })}` : ""),
+    ],
+    [t("access.groups"), joined.map(groupLine).join(", ")],
+    ...(copy && feature("accessSessions") && (sessionCount(value.web) > 0 || sessionCount(value.mobile) > 0)
+      ? ([
+          [
+            t("access.sessions"),
+            t("lists.copy.limits", { web: sessionCount(value.web), mobile: sessionCount(value.mobile) }),
+          ],
+        ] as [string, string][])
+      : []),
   ];
   return (
     <Wizard
@@ -250,7 +278,8 @@ export function UserWizard() {
           why: ldap && !entry ? t("ldap.link.pickOne") : problemOf,
           body: (
             <>
-              {people && admin && catalogs[0] && (
+              {copy && <CopyNote copy={copy} />}
+              {people && admin && catalogs[0] && !copy && (
                 <div className="acc-seg" role="group" aria-label={t("access.source")}>
                   {([false, true] as const).map((on) => (
                     <button
@@ -288,9 +317,9 @@ export function UserWizard() {
         {
           size: "m",
           why:
-            !roleIds.length && !viaGroups.length
+            !roleIds.length && !viaGroups.length && !rolesVia(joined, today).length
               ? t("access.roles.needOne")
-              : past
+              : past || pastOwn
                 ? problem("access.roleTermTitle", "access.datePast")
                 : null,
           body: (
@@ -305,13 +334,38 @@ export function UserWizard() {
               <RolePicks
                 value={roleIds}
                 onToggle={(id, on) => put({ roleIds: toggle(roleIds, id, on), touched: true })}
+                {...(copy &&
+                  terms && {
+                    note: ({ id }) => {
+                      if (!roleIds.includes(id)) return undefined;
+                      const end = roleUntil[id];
+                      return end ? t("access.until", { date: date(end) }) : t("access.forever");
+                    },
+                  })}
               />
-              {feature("accessRoleUntil") && (
+              {terms && (
                 <TermField
                   label={t("access.rolesUntil")}
                   value={until}
                   error={past && t("access.datePast")}
                   onChange={(v) => put({ until: v })}
+                />
+              )}
+              {copy && terms && <p className="acc-hint">{t("lists.copy.common")}</p>}
+              {offered.length > 0 && (
+                <GroupPicks
+                  groups={offered}
+                  value={joined.map((g) => g.id)}
+                  onToggle={(id, on) =>
+                    put({
+                      groupIds: toggle(
+                        joined.map((g) => g.id),
+                        id,
+                        on,
+                      ),
+                      touched: true,
+                    })
+                  }
                 />
               )}
             </>
