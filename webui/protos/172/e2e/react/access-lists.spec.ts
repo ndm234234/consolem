@@ -290,10 +290,10 @@ test.describe("F321: выбор и команды", () => {
     await open(page, "Пользователи");
     await check(page, "ivan");
     await expect(bar(page)).toContainText("Выбрано 1");
-    await expect(bar(page).getByText("· LDAP", { exact: true })).toBeVisible();
+    await expect(bar(page).getByText("LDAP", { exact: true })).toBeVisible();
     await check(page, "auditor");
     await expect(bar(page)).toContainText("Выбрано 2");
-    await expect(bar(page).getByText("· локальные и LDAP", { exact: true })).toBeVisible();
+    await expect(bar(page).getByText("локальные и LDAP", { exact: true })).toBeVisible();
     // ivan выбран, но слова поиска его скрыли
     await expect(bar(page)).toContainText("из них 1 не в списке");
   });
