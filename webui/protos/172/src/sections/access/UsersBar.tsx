@@ -12,6 +12,7 @@ import { startGroup } from "./GroupDialog";
 import { addMembers, removeMembers } from "./edits";
 import type { User, UserGroup } from "./model";
 import { PickBar, type Selection } from "./Picks";
+import { useTwoFactorPicked } from "./TwoFactorPicked";
 import { useCatalogs } from "./useCatalogs";
 import { useUserChanges, type UserChange } from "./useUserChanges";
 
@@ -35,8 +36,9 @@ export function UsersBar({ found, all, selection }: Props) {
   const total = ids.length;
   const { ask, turnOn, windows } = useUserChanges(ids);
   const [more, setMore] = useState<HTMLButtonElement | null>(null);
-  // Список групп открывается вместо «Ещё», у той же кнопки
-  const [picking, setPicking] = useState<"to" | "from" | null>(null);
+  const twoFactor = useTwoFactorPicked(ids);
+  // Список групп и команды 2FA открываются вместо «Ещё», у той же кнопки
+  const [picking, setPicking] = useState<"to" | "from" | "twoFactor" | null>(null);
   const ldap = users.filter((u) => u.catalogId).length;
   const from: MessageKey = ldap === 0 ? "lists.from.local" : ldap === total ? "lists.from.ldap" : "lists.from.both";
   const entry = (x: { id: string; name: string }, note: string, onPick: () => void, disabled = false): MenuEntry => ({
@@ -84,6 +86,17 @@ export function UsersBar({ found, all, selection }: Props) {
     { id: "on", label: t("access.turnOn"), onPick: turnOn },
     command("off", t("access.turnOff")),
     command("expires", t("access.accountTerm")),
+    ...(twoFactor.items
+      ? [
+          {
+            id: "twoFactor",
+            label: t("lists.more.twoFactor"),
+            disabled: twoFactor.off !== undefined,
+            title: twoFactor.off ?? t("twoFactor.bulk.hint"),
+            onPick: () => setPicking("twoFactor"),
+          },
+        ]
+      : []),
     ...(can("listAccessGroups")
       ? [
           { id: "groups", gap: true as const, label: t("lists.more.groups") },
@@ -107,6 +120,7 @@ export function UsersBar({ found, all, selection }: Props) {
       title: removable ? undefined : t("access.builtin.keepUser"),
     },
   ];
+  const lists = { to: toGroup, from: fromGroup, twoFactor: twoFactor.items ?? [] };
   return (
     <>
       <PickBar found={found} selection={selection} from={catalogs ? t(from) : undefined} all={all}>
@@ -126,15 +140,10 @@ export function UsersBar({ found, all, selection }: Props) {
         />
       </PickBar>
       {picking && more && total > 0 && (
-        <MenuAt
-          look="wide"
-          align="end"
-          anchor={more}
-          items={picking === "to" ? toGroup : fromGroup}
-          onClose={() => setPicking(null)}
-        />
+        <MenuAt look="wide" align="end" anchor={more} items={lists[picking]} onClose={() => setPicking(null)} />
       )}
       {windows}
+      {twoFactor.windows}
     </>
   );
 }

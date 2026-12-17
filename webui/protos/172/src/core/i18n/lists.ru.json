@@ -45,6 +45,7 @@
   "lists.more": "Ещё {n}",
   "lists.more.export": "Экспорт выбранных в CSV ({n})",
   "lists.more.groups": "Группы",
+  "lists.more.twoFactor": "2FA…",
   "lists.pick.hintRoles": "Отметить роли, чтобы изменить несколько сразу",
   "lists.pick.hintUsers": "Отметить пользователей, чтобы изменить нескольких сразу",
   "lists.pick.notMe": "без вас",

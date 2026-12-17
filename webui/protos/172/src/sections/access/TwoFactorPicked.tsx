@@ -5,19 +5,20 @@ import { adminsOf } from "../../form/twoFactor/admins";
 import { DisableManyWindow } from "../../form/twoFactor/DisableManyWindow";
 import { KeysWindow } from "../../form/twoFactor/KeysWindow";
 import { useTwoFactorRights, type Person } from "../../form/twoFactor/queries";
-import { Button } from "../../ui/Button";
-import { Menu, type MenuEntry } from "../../ui/Menu";
+import type { MenuEntry } from "../../ui/Menu";
 import { useAccess } from "./AccessProvider";
 
-/** «2FA» у выбранных пользователей: включить с ключами или выключить. Действует сразу, мимо черновика. */
-export function TwoFactorPicked({ ids }: { ids: readonly string[] }) {
+/**
+ * «2FA» у выбранных пользователей: включить с ключами или выключить. Действует сразу, мимо черновика.
+ * items — список для меню (null — 2FA на этом домене нет), off — почему список закрыт, windows — окна команд.
+ */
+export function useTwoFactorPicked(ids: readonly string[]) {
   const t = useT();
   const { selectMax } = useSystem().limits;
   const { server, admin, today } = useAccess();
   const { ready, manager } = useTwoFactorRights();
   // Список на момент команды: включили — состояние у пользователей уже другое, а окно с ключами ещё открыто
   const [open, setOpen] = useState<{ what: "on" | "off"; people: Person[] } | null>(null);
-  if (!ready) return null;
 
   const picked = new Set(ids);
   const isAdmin = adminsOf(server, today);
@@ -49,7 +50,7 @@ export function TwoFactorPicked({ ids }: { ids: readonly string[] }) {
   const admins = people.length - free.length;
   // Нового пользователя сервер ещё не знает: он только в черновике
   const fresh = ids.length - people.length;
-  const items = [
+  const items: MenuEntry[] = [
     entry(
       "on",
       free.filter((p) => p.on !== true),
@@ -64,23 +65,14 @@ export function TwoFactorPicked({ ids }: { ids: readonly string[] }) {
     ...(fresh ? [note("fresh", t("twoFactor.bulk.skippedNew", { n: fresh }))] : []),
   ];
   const close = () => setOpen(null);
-  return (
-    <>
-      <Menu
-        look="wide"
-        button={
-          <Button
-            small
-            disabled={!ids.length || !manager}
-            title={t(manager ? "twoFactor.bulk.hint" : "twoFactor.managerOnly")}
-          >
-            {t("twoFactor.label")}
-          </Button>
-        }
-        items={items}
-      />
-      {open?.what === "on" && <KeysWindow people={open.people} onClose={close} />}
-      {open?.what === "off" && <DisableManyWindow people={open.people} onClose={close} />}
-    </>
-  );
+  return {
+    items: ready ? items : null,
+    off: manager ? undefined : t("twoFactor.managerOnly"),
+    windows: (
+      <>
+        {open?.what === "on" && <KeysWindow people={open.people} onClose={close} />}
+        {open?.what === "off" && <DisableManyWindow people={open.people} onClose={close} />}
+      </>
+    ),
+  };
 }

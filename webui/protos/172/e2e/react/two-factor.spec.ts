@@ -350,13 +350,18 @@ async function openFilter(page: Page, name: string) {
     .click();
 }
 
-/** «Права → Пользователи»: отметить в списке и открыть меню «2FA» над ним. */
+/** Команды 2FA у отмеченных: «Ещё» на полосе, потом «2FA…». */
+const openPicked = async (page: Page) => {
+  await page.getByRole("toolbar").getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: "2FA…", exact: true }).click();
+};
+/** «Права → Пользователи»: отметить в списке и открыть команды 2FA. */
 const pickInList = async (page: Page, logins: readonly string[]) => {
   await page.getByRole("tab", { name: "Права", exact: true }).click();
   await page.getByRole("treeitem").filter({ hasText: "Пользователи" }).first().click();
   await page.getByPlaceholder("Поиск по логину").fill("guard");
   for (const login of logins) await page.getByRole("checkbox", { name: new RegExp(`${login}$`) }).check();
-  await page.getByRole("toolbar").getByRole("button", { name: "2FA", exact: true }).click();
+  await openPicked(page);
 };
 
 test("F331, F332: список пользователей — включить отмеченным сразу с ключами, выключить с вопросом", async ({
@@ -379,7 +384,7 @@ test("F331, F332: список пользователей — включить �
   await expect(dialog(page).locator("li code")).toHaveCount(2);
   await dialog(page).getByRole("button", { name: "Закрыть", exact: true }).last().click();
   await expect(dialog(page)).toHaveCount(0);
-  await page.getByRole("toolbar").getByRole("button", { name: "2FA", exact: true }).click();
+  await openPicked(page);
   await expect(page.getByRole("menuitem", { name: "Включить 2FA (0)…" })).toBeDisabled();
   await page.getByRole("menuitem", { name: "Выключить 2FA (3)…" }).click();
   await expect(dialog(page)).toContainText("Старые ключи больше не подойдут");
@@ -432,7 +437,7 @@ test("F331: пользователь только в черновике — 2FA 
   await page.getByRole("treeitem").filter({ hasText: "Пользователи" }).first().click();
   await page.getByPlaceholder("Поиск по логину").fill("fresh.user");
   await page.getByRole("checkbox", { name: /fresh\.user$/ }).check();
-  await page.getByRole("toolbar").getByRole("button", { name: "2FA", exact: true }).click();
+  await openPicked(page);
   await expect(page.getByText("Новых пользователей среди отмеченных: 1. Сначала применить изменения")).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /^Включить 2FA/ })).toBeDisabled();
   await page.keyboard.press("Escape");

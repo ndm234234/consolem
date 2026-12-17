@@ -45,6 +45,7 @@
   "lists.more": "{n} more",
   "lists.more.export": "Export selected to CSV ({n})",
   "lists.more.groups": "Groups",
+  "lists.more.twoFactor": "2FA…",
   "lists.pick.hintRoles": "Select roles to change several at once",
   "lists.pick.hintUsers": "Select users to change several at once",
   "lists.pick.notMe": "without you",
