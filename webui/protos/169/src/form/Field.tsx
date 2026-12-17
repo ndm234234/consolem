@@ -35,6 +35,8 @@ export interface FieldProps {
   hint?: ReactNode;
   /** Пустой вариант списка со своей подписью: выбрать его — убрать значение (поле без умолчания) */
   emptyLabel?: string | undefined;
+  /** Пояснения к вариантам examples */
+  notes?: Readonly<Record<string, string>> | undefined;
   /** Единица — справа от поля, а не в подписи */
   unitAfter?: boolean | undefined;
   self?: ({ uid: string; domainId: string | null } & PathOwner) | null;
@@ -247,6 +249,7 @@ export function Field(props: FieldProps) {
             {...common}
             value={string}
             options={schema.examples.map(String)}
+            notes={props.notes}
             onChange={(next) => {
               onChange(next === "" && isNullable(schema) ? null : next);
             }}

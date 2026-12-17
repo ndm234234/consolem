@@ -69,14 +69,12 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const ownServer = schema.properties?.["serverId"];
   const serverField: FieldSchema = { ...ownServer, "x-ref": { ...ownServer?.["x-ref"], scope: "domain" } };
   const portField = schema.properties?.["comPort"];
-  // Список портов; свой порт тоже можно ввести
-  const comPort = portField && ports?.length ? { comPort: { ...portField, examples: ports.map((p) => p.name) } } : {};
   // У драйвера один тип терминала (PosXml) — выбор, а не ввод
   const terminal = schema.properties?.["terminalType"];
   const onlyType = terminal?.examples?.length === 1 ? String(terminal.examples[0]) : null;
   const common = {
     unit,
-    schema: { ...schema, properties: { ...schema.properties, vendor: driverField, serverId: serverField, ...comPort } },
+    schema: { ...schema, properties: { ...schema.properties, vendor: driverField, serverId: serverField } },
   };
   return (
     <>
@@ -96,7 +94,25 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
         <UnitFields
           {...common}
           fields={[...byProtocol, "encoding"]}
-          hints={{ comPort: portHint && <p className="sub">{portHint}</p> }}
+          own={{
+            // Список портов; свой порт тоже можно ввести
+            ...(portField && {
+              comPort: (
+                <div>
+                  <Field
+                    name="comPort"
+                    schema={ports?.length ? { ...portField, examples: ports.map((p) => p.name) } : portField}
+                    notes={Object.fromEntries((ports ?? []).map((p) => [p.name, p.description ?? ""]))}
+                    value={value("comPort")}
+                    readOnly={!system.can("patchUnit")}
+                    changed={(value("comPort") ?? null) !== (unit.properties["comPort"] ?? null)}
+                    onChange={(v) => set("comPort", v)}
+                  />
+                  {portHint && <p className="sub">{portHint}</p>}
+                </div>
+              ),
+            }),
+          }}
           grid="g pos-g"
           top={0}
           lead={

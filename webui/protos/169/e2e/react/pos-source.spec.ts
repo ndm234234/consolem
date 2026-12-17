@@ -88,7 +88,7 @@ test("F254: порты сервера источника и тип термин�
   await page.getByLabel("Протокол").selectOption({ label: "RS-232" });
   const port = page.getByLabel("COM-порт");
   await port.click();
-  await page.getByRole("option", { name: "COM3" }).click();
+  await page.getByRole("option", { name: "COM3 — USB Serial Port" }).click();
   await expect(page.getByText("USB Serial Port")).toBeVisible();
   await port.fill("COM9");
   await expect(page.getByText("Сервер не видит этот порт.")).toBeVisible();
