@@ -153,6 +153,10 @@
   flex: none;
   gap: 8px;
 }
+/* «Ещё» целиком на ноутбуке: «Удалить…» внизу видно без прокрутки меню */
+.acc-menu:has(> .acc-more-last) {
+  max-height: min(100vh - 16px, 560px);
+}
 /* Узкая карточка: две строки, и столько же без выбора — список и здесь не сдвигается */
 .cb:has(> .acc-pick) {
   container-type: inline-size;

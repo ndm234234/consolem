@@ -115,6 +115,7 @@ export function UsersBar({ found, all, selection }: Props) {
     { id: "deleteGap", gap: true },
     {
       ...command("delete", t("access.deleteMenu")),
+      className: "acc-more-last",
       danger: true,
       disabled: !removable,
       title: removable ? undefined : t("access.builtin.keepUser"),
