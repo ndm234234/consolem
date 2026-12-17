@@ -9,13 +9,13 @@ import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { Facets, fits, type Facet, type Filter } from "../../form/Facets";
+import { Facets, fits, varied, type Facet, type Filter } from "../../form/Facets";
 import { hasWork, useOpenDetectorWizard, useWizard } from "../../form/detectors/wizard/draft";
 import { useNames } from "../../form/RefField";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { matches } from "../../ui/pages";
-import { SearchBox } from "../../ui/SearchBox";
+import { FilterSearch } from "../../ui/FilterSearch";
 import { DetectorTable, type TableRow } from "./DetectorTable";
 import { stateOf, zoneOf, type DetectorRow, type DetectorState, type Scope, type ZoneWord } from "./rows";
 import { chooseKind, useKindChoice } from "./kindChoice";
@@ -149,19 +149,31 @@ export function DetectorsPage({ scope }: { scope: Scope }) {
           </div>
         ) : (
           <>
-            <div className="dl-tools">
-              <SearchBox value={q} placeholder={t("det.list.find")} onChange={setQ} />
-            </div>
-            <Facets
-              className=""
-              max={6}
-              list={found.map((r) => r.unit)}
-              facets={facets}
-              filter={filter}
-              onChange={({ kind: next, ...others }) => {
-                chooseKind(next ?? null);
-                setRest(others);
-              }}
+            <FilterSearch
+              value={q}
+              placeholder={t("det.list.find")}
+              onChange={setQ}
+              on={Object.keys(filter).length > 0}
+              has={varied(
+                rows.map((r) => r.unit),
+                facets,
+              )}
+              panel={(folded) => (
+                <Facets
+                  className=""
+                  folded={folded}
+                  always
+                  max={6}
+                  list={found.map((r) => r.unit)}
+                  of={rows.length}
+                  facets={facets}
+                  filter={filter}
+                  onChange={({ kind: next, ...others }) => {
+                    chooseKind(next ?? null);
+                    setRest(others);
+                  }}
+                />
+              )}
             />
             <DetectorTable rows={shown} byKind={kind !== null} />
           </>

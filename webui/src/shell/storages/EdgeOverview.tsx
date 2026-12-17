@@ -10,8 +10,8 @@ import { useEdges } from "../../form/storage/useEdgeDevices";
 import { usePullRules } from "../../form/storage/usePullRules";
 import { str } from "../../form/storage/volume";
 import { matches } from "../../ui/pages";
-import { SearchBox } from "../../ui/SearchBox";
-import { EdgeFacets, type EdgeFilter } from "./EdgeFacets";
+import { FilterSearch } from "../../ui/FilterSearch";
+import { Facets, fits, varied, type Facet, type Filter } from "../../form/Facets";
 import { aboutKey, type EdgeLine, CLASSES, isBad, Row, unknownGaps } from "./EdgeRow";
 
 /** «Сервер — Офис» → «Офис» */
@@ -22,7 +22,7 @@ export function EdgeOverview({ place }: { place: Unit }) {
   const t = useT();
   const system = useSystem();
   const [q, setQ] = useKeptQuery(`eo:${place.uid}`);
-  const [filter, setFilter] = useKept<EdgeFilter>("eo.filter", {}, place.uid);
+  const [filter, setFilter] = useKept<Filter>("eo.filter", {}, place.uid);
   const onServer = isOf(system, place.kind, "vms.server/1");
   const { list, ready, error, retry } = useEdges(
     onServer ? (place.domainId ?? null) : place.uid,
@@ -45,14 +45,19 @@ export function EdgeOverview({ place }: { place: Unit }) {
       };
     }),
   );
+  const facets: Facet<EdgeLine>[] = [
+    {
+      id: "state",
+      label: t("eov.dim.state"),
+      of: (l) => l.state,
+      text: (v) => t(`eov.state.${v as EdgeLine["state"]}`),
+    },
+    { id: "rep", label: t("eov.dim.rep"), of: (l) => l.rep, text: (v) => t(`eov.rep.${v as EdgeLine["rep"]}`) },
+    { id: "server", label: t("eov.dim.server"), of: (l) => l.server, text: (v) => v },
+  ];
   const found = lines.filter((l) => matches(q, l.camera.name, l.device.owner.name, l.server));
   const shown = found
-    .filter(
-      (l) =>
-        (!filter.state || l.state === filter.state) &&
-        (!filter.rep || l.rep === filter.rep) &&
-        (!filter.server || l.server === filter.server),
-    )
+    .filter((l) => fits(l, facets, filter))
     .toSorted(
       (a, b) =>
         OVERVIEW.indexOf(a.state) - OVERVIEW.indexOf(b.state) || compareText(a.camera.name, b.camera.name, true),
@@ -86,14 +91,25 @@ export function EdgeOverview({ place }: { place: Unit }) {
                 t("eov.good")
               )}
             </p>
-            <SearchBox value={q} placeholder={t("eov.search")} onChange={setQ} />
-            <EdgeFacets
-              lines={found}
-              filter={filter}
-              searched={q.trim() !== ""}
-              shown={shown.length}
-              total={lines.length}
-              onChange={setFilter}
+            <FilterSearch
+              value={q}
+              placeholder={t("eov.search")}
+              onChange={setQ}
+              on={Object.keys(filter).length > 0}
+              has={varied(lines, facets)}
+              panel={(folded) => (
+                <Facets
+                  className=""
+                  folded={folded}
+                  always
+                  max={6}
+                  list={found}
+                  of={lines.length}
+                  facets={facets}
+                  filter={filter}
+                  onChange={setFilter}
+                />
+              )}
             />
             <details className="eo-legend">
               <summary>{t("eov.legend")}</summary>

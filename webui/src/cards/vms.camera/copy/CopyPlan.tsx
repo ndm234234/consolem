@@ -4,7 +4,7 @@ import { useT } from "../../../core/i18n/I18n";
 import type { JobRow } from "../../../core/ops/queue";
 import { useOperationJob } from "../../../form/useOperationJob";
 import { Button } from "../../../ui/Button";
-import { Dialog } from "../../../ui/Dialog";
+import { PlanFrame } from "../../../form/PlanFrame";
 import { Icon } from "../../../ui/Icon";
 import type { CopyStep } from "./useCopySteps";
 import { useQueueFree } from "../../../form/useQueueFree";
@@ -90,13 +90,15 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
     onClose();
   };
   return (
-    <Dialog
-      wide
+    <PlanFrame
       title={t("bulk.planTitle", { n: rows.length, steps: steps.size, secs: Math.max(1, Math.round(ops * 0.25)) })}
       onClose={onClose}
+      busy={busy}
       foot={
         <>
-          <Button onClick={onBack}>{t("common.back")}</Button>
+          <Button disabled={busy} onClick={onBack}>
+            {t("common.back")}
+          </Button>
           <Button primary busy={busy} disabled={!ops} onClick={() => void apply()}>
             {t("plan.apply", { n: ops })}
           </Button>
@@ -143,7 +145,7 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
       <p className="sub" style={{ marginBlock: "10px 0" }}>
         {t("bulk.planNote")}
       </p>
-    </Dialog>
+    </PlanFrame>
   );
 }
 interface Got {

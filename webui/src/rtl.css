@@ -1124,10 +1124,6 @@
 :where([dir="rtl"]) .dc-tools {
   float: left;
 }
-:where([dir="rtl"]) .dc-saved {
-  margin-left: 0;
-  margin-right: auto;
-}
 :where([dir="rtl"]) .dc-z-row {
   text-align: right;
 }

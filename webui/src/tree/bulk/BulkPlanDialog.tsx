@@ -7,7 +7,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitsByIds } from "../../core/units/lists";
 import { useNames } from "../../form/RefField";
 import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
+import { PlanFrame } from "../../form/PlanFrame";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { allStepsOf, groupBy, opsOf, planOf, stepsOf, type Change, type Skip, type World } from "./plan";
@@ -82,13 +82,15 @@ export function BulkPlanDialog({ units, change, world, onClose, onDone }: Props)
     all.has("archiveId") && t("bulk.planArchive"),
   ].filter((x) => x !== false);
   return (
-    <Dialog
-      wide
+    <PlanFrame
       title={plan ? title : t("bulk.plan")}
       onClose={onClose}
+      busy={busy}
       foot={
         <>
-          <Button onClick={onClose}>{t("common.back")}</Button>
+          <Button disabled={busy} onClick={onClose}>
+            {t("common.back")}
+          </Button>
           <Button primary busy={busy} disabled={!ops} onClick={() => void apply()}>
             {t("plan.apply", { n: ops })}
           </Button>
@@ -145,7 +147,7 @@ export function BulkPlanDialog({ units, change, world, onClose, onDone }: Props)
           </p>
         </>
       )}
-    </Dialog>
+    </PlanFrame>
   );
 }
 const namesOf = (list: readonly Skip[]) =>

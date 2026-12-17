@@ -50,8 +50,14 @@
         "at": "css:#main > table"
       },
       {
-        "ru": "Фильтры оставляют только нужное. Выберем устройства без сигнала.",
-        "en": "Filters keep only what you need. Let us choose the devices with no signal.",
+        "ru": "Фильтр свёрнут. Его открывает воронка в строке поиска.",
+        "en": "The filter is folded. The funnel in the search field opens it.",
+        "at": "css:#main > button Фильтр списка",
+        "do": "click"
+      },
+      {
+        "ru": "Кнопки фильтра оставляют только нужное. Выберем устройства без сигнала.",
+        "en": "The filter buttons keep only what you need. Let us choose the devices with no signal.",
         "at": "css:#main > button Нет сигнала",
         "do": "click"
       },

@@ -177,7 +177,6 @@ function NewDialog({ onCancel }: { onCancel: () => void }) {
       steps={STEPS.map((id) => ({ id, label: t(`rules.new.${id}`), reach: true }))}
       current={step}
       onStep={(id) => editNewRule({ step: id === "start" ? "start" : "template" })}
-      note=""
       className={isLast ? "wz-l wz-rule" : "wz-m wz-rule"}
       closeLabel={t("rules.new.close")}
       onClose={started ? hide : onCancel}

@@ -10,10 +10,11 @@ import { editAdd, openPlan, useAdd } from "../../../form/add/store";
 import { useDiscovery } from "../../../form/add/useDiscovery";
 import { useFacts } from "../../../form/add/useFacts";
 import { useFound } from "../../../form/add/useFound";
-import { Facets, fits, type Facet, type Filter } from "../../../form/Facets";
+import { Facets, fits, varied, type Facet, type Filter } from "../../../form/Facets";
 import { MarkBanner } from "../../../tree/MarkBanner";
 import { useMark, useSelection } from "../../../tree/selection";
 import { Button } from "../../../ui/Button";
+import { FilterSearch } from "../../../ui/FilterSearch";
 import { Icon } from "../../../ui/Icon";
 import { matches } from "../../../ui/pages";
 import { Pager } from "../../../ui/Pager";
@@ -68,11 +69,6 @@ function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
     found.put(candidates);
     openPlan();
   };
-  const reset = () => {
-    setQ("");
-    setFilter({});
-    pages.setPage(1);
-  };
   useWatchRows(pageIds);
   const failed = error && (
     <p className="sub lan-dom-note" role="alert">
@@ -87,47 +83,45 @@ function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
   return (
     <div className="card" id="lanCard">
       <div className="cb">
-        <Facets
-          className="lan-scope"
-          max={4}
-          list={list}
-          facets={facets}
-          filter={filter}
-          more={partly}
-          onChange={(f) => {
-            setFilter(f["vendor"] === filter["vendor"] ? f : { ...without(f, "model") });
+        <FilterSearch
+          value={q}
+          placeholder={t("contents.findDevice")}
+          onChange={(text) => {
+            setQ(text);
             pages.setPage(1);
           }}
-        />
-        <div className="lan-bar">
-          <div className="sq lan-sq">
-            <span className="sq-lead" aria-hidden="true">
-              <Icon name="funnel" />
-            </span>
-            <input
-              value={q}
-              placeholder={t("contents.findDevice")}
-              autoComplete="off"
-              onChange={(e) => {
-                setQ(e.target.value);
+          on={Object.keys(filter).length > 0}
+          has={varied(rows, facets)}
+          panel={(folded) => (
+            <Facets
+              folded={folded}
+              always
+              of={rows.length}
+              className="lan-scope"
+              max={4}
+              list={list}
+              facets={facets}
+              filter={filter}
+              more={partly}
+              onChange={(f) => {
+                setFilter(f["vendor"] === filter["vendor"] ? f : { ...without(f, "model") });
                 pages.setPage(1);
               }}
             />
-            {q && (
-              <button type="button" className="sq-clear" title={t("common.clear")} onClick={() => setQ("")}>
-                <Icon name="x" />
-              </button>
-            )}
-          </div>
-          {search && (
-            <Button small onClick={search.start}>
-              {t("add.refresh")}
-            </Button>
           )}
-          <Button small primary disabled={!ready.length} onClick={() => put(ready)}>
-            {t("domain.toDomainN", { n: ready.length })}
-          </Button>
-        </div>
+          actions={
+            <>
+              {search && (
+                <Button small onClick={search.start}>
+                  {t("add.refresh")}
+                </Button>
+              )}
+              <Button small primary disabled={!ready.length} onClick={() => put(ready)}>
+                {t("domain.toDomainN", { n: ready.length })}
+              </Button>
+            </>
+          }
+        />
         <MarkBanner page={pageIds} all={own(shown)} />
         <div className="lan-wrap">
           <table className="gtbl-cams lan-tbl">
@@ -223,14 +217,7 @@ function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
         <Pager
           {...pages}
           noun={t("domain.nDevices", { n: pages.total })}
-          end={
-            <>
-              {searching !== null && <span className="sub">{t("domain.searching", { n: searching })}</span>}
-              <Button small disabled={!q && !Object.keys(filter).length} onClick={reset}>
-                {t("contents.resetFilter")}
-              </Button>
-            </>
-          }
+          end={<>{searching !== null && <span className="sub">{t("domain.searching", { n: searching })}</span>}</>}
         />
       </div>
     </div>

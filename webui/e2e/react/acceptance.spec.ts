@@ -513,6 +513,10 @@ test("новое расписание записи — в окне, прямо �
   const names = async () =>
     (await read<{ items: { name: string }[] }>(`${stand.url}/schedules`)).items.map((s) => s.name);
   await openApp(`#node=${id(20000001)}&tab=disk`);
+  await page
+    .locator("main")
+    .getByRole("button", { name: /^Фильтр списка/ })
+    .click();
   await page.getByRole("button", { name: /^Без записи/ }).click();
   const row = page.getByRole("table").filter({ hasText: "Прореживание" }).locator("tbody tr").first();
   await row.locator("select").first().selectOption({ label: "По расписанию" });

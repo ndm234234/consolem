@@ -2,7 +2,7 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { inFolders } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
-import type { CopyGroup } from "./CopyWindow";
+import type { CopyGroup } from "./CopyGroups";
 import { useFolderNames } from "./useOwners";
 import { asFields } from "../../../form/schema";
 import { useAllFolders } from "../../../tree/useAllFolders";

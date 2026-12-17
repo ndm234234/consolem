@@ -4,8 +4,12 @@ import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import type { Binding } from "../../form/storage/archiveCameras";
+import { FilterSum } from "../../ui/FilterSum";
 import { facets, type Dim, type Faceted, type Filter, type State } from "./items";
 import { useKindNames } from "./useKindNames";
+
+/** Есть из чего выбирать. */
+export const varied = (items: readonly Faceted[], table = false) => facets(items, {}, table).length > 0;
 
 /** Отбор над таблицей: «все» или значения, которые есть в строках. */
 export function Facets({
@@ -15,6 +19,7 @@ export function Facets({
   more,
   max = 6,
   table,
+  folded = false,
   onChange,
 }: {
   items: readonly Faceted[];
@@ -27,6 +32,8 @@ export function Facets({
   max?: number;
   /** Таблица устройств: отбор виден всегда, итог считает и поиск. total — строк без поиска */
   table?: { total: number; q: string };
+  /** Свёрнут: одна строка о выбранном */
+  folded?: boolean;
   onChange: (filter: Filter) => void;
 }) {
   const t = useT();
@@ -36,7 +43,6 @@ export function Facets({
   const [open, setOpen] = useState<readonly Dim[]>([]);
   const rows = facets(items, filter, !!table);
   const said = (Object.entries(filter) as [Dim, string][]).filter(([, value]) => value);
-  if (!rows.length && !said.length && !table) return null;
   const label = (dim: Dim, value: string) => {
     if (dim === "kind" && !table) return plural(value);
     if (dim === "kind") return text(kinds.get(value)?.labelPlural) || text(kinds.get(value)?.label) || value;
@@ -53,7 +59,9 @@ export function Facets({
       ? values
       : values.filter(({ value }, i) => i < max || filter[dim] === value);
   const total = table?.total ?? items.length;
-  const what = said.map(([dim, value]) => label(dim, value)).join(" · ");
+  const words = said.map(([dim, value]) => label(dim, value));
+  const what = words.join(" · ");
+  if (folded) return what ? <FilterSum n={shown} total={total} what={words} onReset={() => onChange({})} /> : null;
   const b = (parts: ReactNode[]) => <b>{parts}</b>;
   return (
     <div className={`bk-sum bk-scope ${table ? "lan-scope" : "fl-facets"}`}>

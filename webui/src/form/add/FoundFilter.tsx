@@ -3,6 +3,7 @@ import { FormattedMessage } from "react-intl";
 import type { DiscoveryCandidate } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { count, matches, type Dimension, type Picked } from "../detectors/wizard/facets";
+import { FilterSum } from "../../ui/FilterSum";
 import { ipNumber } from "./addresses";
 
 export interface FoundFilterState {
@@ -37,10 +38,12 @@ interface Props {
   items: readonly DiscoveryCandidate[];
   shown: number;
   onChange: (filter: FoundFilterState) => void;
+  /** Свёрнут: одна строка о выбранном */
+  folded?: boolean;
 }
 const MAX = 6;
 /** Отбор найденного: поддержка, производители, модели, диапазон адресов. */
-export function FoundFilter({ filter, items, shown, onChange }: Props) {
+export function FoundFilter({ filter, items, shown, onChange, folded = false }: Props) {
   const t = useT();
   const [more, setMore] = useState<readonly string[]>([]);
   const { picked } = filter;
@@ -58,7 +61,9 @@ export function FoundFilter({ filter, items, shown, onChange }: Props) {
   const words = [
     ...DIMS.flatMap(({ id }) => (picked[id] === undefined ? [] : [text(id, picked[id])])),
     ...(from || to ? [`${from || "…"} — ${to || "…"}`] : []),
-  ].join(" · ");
+  ];
+  if (folded)
+    return said ? <FilterSum n={shown} total={items.length} what={words} onReset={() => onChange(NO_FILTER)} /> : null;
   return (
     <div className="bk-sum bk-scope dev-scope">
       <div className="bk-scope-h">
@@ -107,7 +112,7 @@ export function FoundFilter({ filter, items, shown, onChange }: Props) {
       </div>
       <div className={said ? "bk-scope-sum on" : "bk-scope-sum"}>
         <FormattedMessage id="add.shown" values={{ b: (x) => <b>{x}</b>, n: shown, total: items.length }} />
-        {words && `: ${words}`}
+        {words.length > 0 && `: ${words.join(" · ")}`}
       </div>
     </div>
   );

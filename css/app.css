@@ -2849,7 +2849,6 @@ html[data-theme="light"] .busy-chip{background:var(--one-control-hover);color:va
 .dc-more{display:inline-block;background:none;border:0;padding:0;margin:12px 0 2px;color:var(--x-link);font:inherit;font-size:12px;cursor:pointer}
 .dc-more:hover{text-decoration:underline}
 .dc-tools{float:right;display:inline-flex;gap:2px}
-.dc-saved{margin-left:auto;font-size:11px;color:var(--mu)}
 .dc-z{flex:1;min-height:0;display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:16px;height:100%}
 .dc-z-list{overflow:auto;display:flex;flex-direction:column;gap:2px;min-height:0}
 .dc-z-row{display:flex;align-items:flex-start;gap:6px;width:100%;flex:none;text-align:left;background:none;border:0;border-radius:var(--one-radius-container);padding:7px 8px;color:inherit;font:inherit;font-size:12px;cursor:pointer;scroll-margin-top:30px}

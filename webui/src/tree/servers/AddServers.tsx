@@ -160,7 +160,6 @@ function Window({ domainId, onCancel }: { domainId: string; onCancel: () => void
         ]}
         current={onCheck ? "check" : "pick"}
         onStep={(id) => setStep(id === "check" ? "check" : "pick")}
-        note={t("addsrv.draft")}
         className={onCheck ? "wz-l" : "wz-l server-add"}
         closeLabel={t("det.wz.close")}
         onClose={closeAddServers}

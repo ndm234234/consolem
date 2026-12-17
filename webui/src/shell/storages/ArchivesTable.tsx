@@ -90,7 +90,7 @@ export function ArchivesTable({ place }: { place: Unit }) {
                 pages.setPage(1);
               }}
             />
-            <div className="as-chips">
+            <div className="lan-chips">
               {FILTERS.map((id) => {
                 const n = lines.filter((l) => fits(l, id)).length;
                 if (id === "error" && !n) return null;
@@ -98,15 +98,17 @@ export function ArchivesTable({ place }: { place: Unit }) {
                   <button
                     key={id}
                     type="button"
-                    className={`as-chip ${id === filter ? "on" : ""} ${id === "error" ? "warn" : ""}`}
+                    className={id === filter ? "stchip on" : "stchip"}
                     aria-pressed={id === filter}
                     onClick={() => {
                       setFilter(id);
                       pages.setPage(1);
                     }}
                   >
-                    {t(id === "all" || id === "error" ? `astor.filter.${id}` : `astor.filter.${of}.${id}`)}
-                    <b>{n}</b>
+                    <span className="stchip-lab">
+                      {t(id === "all" || id === "error" ? `astor.filter.${id}` : `astor.filter.${of}.${id}`)}
+                    </span>
+                    <span className={id === "error" ? "stchip-cnt bk-bad" : "stchip-cnt"}>{n}</span>
                   </button>
                 );
               })}

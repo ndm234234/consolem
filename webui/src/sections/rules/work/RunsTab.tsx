@@ -82,6 +82,14 @@ export function RunsTab({ scenario, rule, runs: read, failed, words, whyNoRetry 
       {notRead}
       <div className="wk-two">
         <Card title={t("rules.fires")}>
+          <SearchBox
+            value={q}
+            placeholder={t("work.run.find")}
+            onChange={(v) => {
+              setQ(v);
+              pages.setPage(1);
+            }}
+          />
           <FilterChips
             label={t("rules.fires.filter")}
             value={shown}
@@ -92,14 +100,6 @@ export function RunsTab({ scenario, rule, runs: read, failed, words, whyNoRetry 
             ]}
             onChange={(x) => {
               setOnly(x);
-              pages.setPage(1);
-            }}
-          />
-          <SearchBox
-            value={q}
-            placeholder={t("work.run.find")}
-            onChange={(v) => {
-              setQ(v);
               pages.setPage(1);
             }}
           />

@@ -1,17 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useRef, useState, type ReactNode } from "react";
 import type { ListUnitsParams, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import type { MessageKey } from "../../../core/i18n/languages";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { firstUnitsQuery } from "../../../core/units/lists";
 import { modelOf } from "../../../core/units/modelOf";
 import { Button } from "../../../ui/Button";
+import { FilterSearch } from "../../../ui/FilterSearch";
 import { Icon } from "../../../ui/Icon";
 import { kindIcon } from "../../../ui/kindIcon";
 import { matches } from "../../../ui/pages";
-import { Facets, fits, type Facet, type Filter } from "../../../form/Facets";
-import { StepTitle } from "../../../form/StepTitle";
+import { Facets, fits, varied, type Facet, type Filter } from "../../../form/Facets";
 import type { useOwners } from "./useOwners";
 
 /** Больше получателей консоль не читает: дальше ищет сервер */
@@ -24,14 +25,18 @@ export function useCandidates(source: Unit, params: ListUnitsParams, suits: (uni
   const q = useDeferredValue(typed.trim());
   const start = useQuery(firstUnitsQuery(params, MAX));
   const more = (start.data?.length ?? 0) > MAX;
-  const search = useQuery({ ...firstUnitsQuery({ ...params, q }, MAX), enabled: more && q !== "" });
+  const search = useQuery({
+    ...firstUnitsQuery({ ...params, q }, MAX),
+    enabled: more && q !== "",
+    placeholderData: keepPreviousData,
+  });
   const { data = [], error, isFetching } = more && q !== "" ? search : start;
-  const list = data.filter((u) => u.uid !== source.uid && suits(u)).slice(0, MAX);
-  return { list, typed, setTyped, q, more, error, busy: isFetching };
+  const others = (units: readonly Unit[]) => units.filter((u) => u.uid !== source.uid && suits(u)).slice(0, MAX);
+  // known — прочитанное без поиска: по нему видно, из чего выбирать, пока сервер ищет
+  return { list: others(data), known: others(start.data ?? []), typed, setTyped, q, more, error, busy: isFetching };
 }
 
 interface Props {
-  step: number;
   candidates: ReturnType<typeof useCandidates>;
   owners: ReturnType<typeof useOwners>;
   /** Получит хоть что-то из отмеченного */
@@ -39,6 +44,8 @@ interface Props {
   facets: readonly Facet[];
   filter: Filter;
   onFilter: (filter: Filter) => void;
+  /** Фильтр поставила консоль: причина */
+  why?: MessageKey | undefined;
   placeholder: string;
   meta: (unit: Unit) => readonly (string | undefined)[];
   /** Чего объект не получит */
@@ -47,16 +54,7 @@ interface Props {
   onChange: (next: ReadonlyMap<string, Unit>) => void;
 }
 /** «Кому»: поиск, отбор и список с галочками. */
-export function Recipients({
-  step,
-  candidates,
-  owners,
-  canGet = () => true,
-  facets,
-  filter,
-  onFilter,
-  ...rest
-}: Props) {
+export function Recipients({ candidates, owners, canGet = () => true, facets, filter, onFilter, why, ...rest }: Props) {
   const { placeholder, meta, note, value, onChange } = rest;
   const t = useT();
   const { kinds } = useSystem();
@@ -94,59 +92,71 @@ export function Recipients({
   const narrowed = q !== "" || Object.keys(filter).length > 0;
   return (
     <section className="cp-col cp-col-list">
-      <StepTitle n={step}>{t("copy.whom")}</StepTitle>
-      <div className="sq lan-sq cp-sq">
-        <input
-          value={typed}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          onChange={(e) => setTyped(e.target.value)}
-        />
-      </div>
-      <Facets className="cp-scope" max={4} list={found} facets={facets} filter={filter} onChange={onFilter} />
-      {hidden > 0 && <p className="sub cp-hint cp-hid">{t("copy.hidden", { n: hidden })}</p>}
-      <div className="cp-tools">
-        <label className="cp-all">
-          <input type="checkbox" checked={every} disabled={!list.length} onChange={() => pick(list, !every)} />
-          <span>{t(every ? "copy.unpick" : narrowed ? "copy.pickShown" : "copy.pickAll", { n: list.length })}</span>
-        </label>
-        <span className="sel-cnt">
-          {t("copy.picked")} <b>{[...value.values()].filter(canGet).length}</b>
-        </span>
-      </div>
-      <div className="cp-list">
-        {list.slice(0, limit).map((u) => {
-          const lost = note?.(u);
-          const icon = kindIcon(kinds.get(u.kind)?.icon ?? u.kind);
-          const onPick = (on: boolean, e: Event) => pickRow(u.uid, on, e instanceof MouseEvent && e.shiftKey);
-          return (
-            <Row key={u.uid} unit={u} icon={icon && <Icon name={icon} />} on={value.has(u.uid)} onPick={onPick}>
-              <span className="cp-meta">
-                {meta(u).filter(Boolean).join(" · ")}
-                {owners.serverOf(u)?.status?.link === "offline" && (
-                  <>
-                    {" · "}
-                    <span className="bk-bad">{t("copy.serverOff")}</span>
-                  </>
-                )}
-              </span>
-              {lost && <span className="cp-note">{lost}</span>}
-            </Row>
-          );
-        })}
-        {!list.length && (
-          <div className="empty">
-            {candidates.error
-              ? problemText(candidates.error)
-              : t(candidates.busy ? "common.loading" : "common.nothing")}
-          </div>
+      <FilterSearch
+        value={typed}
+        placeholder={placeholder}
+        onChange={setTyped}
+        on={Object.keys(filter).length > 0}
+        has={varied(candidates.known.filter(canGet), facets)}
+        panel={(folded) => (
+          <Facets
+            className=""
+            folded={folded}
+            always
+            max={4}
+            list={found}
+            of={all.length}
+            facets={facets}
+            filter={filter}
+            onChange={onFilter}
+            why={why}
+          />
         )}
-        {list.length > limit && (
-          <Button small onClick={() => setLimit(limit + ROWS)}>
-            {t("common.more")}
-          </Button>
-        )}
-      </div>
+      >
+        {hidden > 0 && <p className="sub cp-hint cp-hid">{t("copy.hidden", { n: hidden })}</p>}
+        <div className="cp-tools">
+          <label className="cp-all">
+            <input type="checkbox" checked={every} disabled={!list.length} onChange={() => pick(list, !every)} />
+            <span>{t(every ? "copy.unpick" : narrowed ? "copy.pickShown" : "copy.pickAll", { n: list.length })}</span>
+          </label>
+          <span className="sel-cnt">
+            {t("copy.picked")} <b>{[...value.values()].filter(canGet).length}</b>
+          </span>
+        </div>
+        <div className="cp-list">
+          {list.slice(0, limit).map((u) => {
+            const lost = note?.(u);
+            const icon = kindIcon(kinds.get(u.kind)?.icon ?? u.kind);
+            const onPick = (on: boolean, e: Event) => pickRow(u.uid, on, e instanceof MouseEvent && e.shiftKey);
+            return (
+              <Row key={u.uid} unit={u} icon={icon && <Icon name={icon} />} on={value.has(u.uid)} onPick={onPick}>
+                <span className="cp-meta">
+                  {meta(u).filter(Boolean).join(" · ")}
+                  {owners.serverOf(u)?.status?.link === "offline" && (
+                    <>
+                      {" · "}
+                      <span className="bk-bad">{t("copy.serverOff")}</span>
+                    </>
+                  )}
+                </span>
+                {lost && <span className="cp-note">{lost}</span>}
+              </Row>
+            );
+          })}
+          {!list.length && (
+            <div className="empty">
+              {candidates.error
+                ? problemText(candidates.error)
+                : t(candidates.busy ? "common.loading" : "common.nothing")}
+            </div>
+          )}
+          {list.length > limit && (
+            <Button small onClick={() => setLimit(limit + ROWS)}>
+              {t("common.more")}
+            </Button>
+          )}
+        </div>
+      </FilterSearch>
       <p className="sub cp-hint">{t("copy.shift")}</p>
     </section>
   );

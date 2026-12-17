@@ -9,9 +9,10 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { modelOf } from "../../../core/units/modelOf";
 import { unitQuery } from "../../../core/units/queries";
 import { CopyPlan, type CopyRow } from "./CopyPlan";
-import { CopyGroups, CopyWindow } from "./CopyWindow";
+import { CopyGroups } from "./CopyGroups";
 import { Recipients, useCandidates } from "./Recipients";
 import { useFolderNames, useOwners } from "./useOwners";
+import { CopyWizard, type CopyAt } from "../../../form/CopyWizard";
 import type { Facet, Filter } from "../../../form/Facets";
 import { Button } from "../../../ui/Button";
 import { toast } from "../../../ui/toasts";
@@ -70,6 +71,7 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
   const [detectors, setDetectors] = useState<Unit[]>([]);
   const [picked, setPicked] = useState<ReadonlyMap<string, Unit>>(new Map());
   const [chosen, setChosen] = useState<Filter | null>(null);
+  const [at, setAt] = useState<CopyAt>("what");
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState<CopyRow[] | null>(null);
   const children = useChildList(source.uid).filter((c) => isOf(system, c.kind, "vms.detector/1"));
@@ -94,19 +96,21 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
   const canGet = (u: Unit) => getsAny(choice, u);
   const targets = [...picked.values()].filter(canGet);
   const title = t("copy.title", { name: source.name });
-  if (plan)
-    return <CopyPlan title={title} rows={plan} server={server} onBack={() => setPlan(null)} onClose={onClose} />;
-
   const facets: Facet[] = [
     { id: "model", label: t("copy.facet.model"), of: modelOf, text: (v) => v },
     { id: "server", label: t("copy.facet.server"), of: server, text: (v) => v },
     { id: "nvr", label: t("copy.facet.nvr"), of: (u) => owners.deviceOf(u)?.name ?? "", text: (v) => v },
     { id: "folder", label: t("copy.facet.folder"), of: (u) => u.folders ?? [], text: (v) => folderName(v) || v },
   ];
-  // Сначала — камеры той же модели, если они есть
+  // Сначала — камеры той же модели, если они есть и есть другие
   const model = modelOf(source);
-  const alike = model !== "" && candidates.list.some((u) => modelOf(u) === model);
+  const able = candidates.known.filter(canGet);
+  const alike = model !== "" && [true, false].every((same) => able.some((u) => (modelOf(u) === model) === same));
   const filter = chosen ?? (alike ? { model } : {});
+  const toWhom = () => {
+    setPlan(null);
+    setAt("whom");
+  };
 
   const prepare = async () => {
     setBusy(true);
@@ -136,42 +140,55 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
     }
   };
   return (
-    <CopyWindow
+    <CopyWizard
       title={title}
-      three={own.length > 0}
-      what={groups.size + detectors.length}
-      whom={targets.length}
+      at={at}
+      onAt={setAt}
+      chosen={[
+        ...what.filter((g) => groups.has(g.id)).map((g) => g.label),
+        ...(detectors.length ? [t("det.act.count", { n: detectors.length })] : []),
+      ]}
+      count={targets.length}
+      wide={own.length > 0}
       busy={busy}
-      reading={busy && detectors.length > 0}
+      status={detectors.length ? t("copy.det.reading") : undefined}
       warn={warning(choice, targets, t)}
       onPlan={() => void prepare()}
+      onUnplan={() => setPlan(null)}
       onClose={onClose}
-    >
-      <CopyGroups
-        groups={what}
-        note={`${t("copy.source", { source: `${model || "—"}, ${server(source)}` })} ${what.some((g) => g.id === "archive") ? t("copy.archiveNote") : ""}`}
-        value={groups}
-        onChange={setGroups}
-      />
-      {own.length > 0 && <CopyDetectors camera={source} all={own} value={detectors} onChange={setDetectors} />}
-      <Recipients
-        step={own.length ? 3 : 2}
-        candidates={candidates}
-        owners={owners}
-        canGet={canGet}
-        facets={facets}
-        filter={filter}
-        onFilter={setChosen}
-        placeholder={t("copy.search")}
-        meta={(u) => [server(u), modelOf(u) || "—", typeof u.properties["ip"] === "string" ? u.properties["ip"] : ""]}
-        note={(u) => {
-          const missed = missedBy(choice, u);
-          return missed.length ? t("copy.missed", { list: missed.map((m) => missText(m, u)).join(", ") }) : "";
-        }}
-        value={picked}
-        onChange={setPicked}
-      />
-    </CopyWindow>
+      what={
+        <>
+          <CopyGroups
+            title={own.length ? t("det.act.settings") : undefined}
+            groups={what}
+            note={`${t("copy.source", { source: `${model || "—"}, ${server(source)}` })} ${what.some((g) => g.id === "archive") ? t("copy.archiveNote") : ""}`}
+            value={groups}
+            onChange={setGroups}
+          />
+          {own.length > 0 && <CopyDetectors camera={source} all={own} value={detectors} onChange={setDetectors} />}
+        </>
+      }
+      whom={
+        <Recipients
+          candidates={candidates}
+          owners={owners}
+          canGet={canGet}
+          facets={facets}
+          filter={filter}
+          onFilter={setChosen}
+          why={chosen ? undefined : "copy.wz.alike"}
+          placeholder={t("copy.search")}
+          meta={(u) => [server(u), modelOf(u) || "—", typeof u.properties["ip"] === "string" ? u.properties["ip"] : ""]}
+          note={(u) => {
+            const missed = missedBy(choice, u);
+            return missed.length ? t("copy.missed", { list: missed.map((m) => missText(m, u)).join(", ") }) : "";
+          }}
+          value={picked}
+          onChange={setPicked}
+        />
+      }
+      plan={plan && <CopyPlan title={title} rows={plan} server={server} onBack={toWhom} onClose={onClose} />}
+    />
   );
 }
 

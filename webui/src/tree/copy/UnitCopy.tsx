@@ -10,11 +10,12 @@ import { useCardRequest } from "../../core/kinds/cardRequest";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitsQuery } from "../../core/units/lists";
 import { modelOf } from "../../core/units/modelOf";
-import { Facets, fits, type Facet, type Filter } from "../../form/Facets";
+import { CopyWizard, type CopyAt } from "../../form/CopyWizard";
+import { Facets, fits, varied, type Facet, type Filter } from "../../form/Facets";
 import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
 import { kindIcon } from "../../ui/kindIcon";
+import { FilterSearch } from "../../ui/FilterSearch";
 import { matches } from "../../ui/pages";
 import { toast } from "../../ui/toasts";
 import { BulkPlanDialog } from "../bulk/BulkPlanDialog";
@@ -85,6 +86,7 @@ function UnitCopyDialog({ source, others: all, onClose }: Props) {
   const [what, setWhat] = useState(NONE);
   const [picked, setPicked] = useState(NONE);
   const [plan, setPlan] = useState<Change | null>(null);
+  const [at, setAt] = useState<CopyAt>("what");
   const kind = kinds.get(source.kind);
   const label = text(kind?.label) || source.kind;
   const { owner, server } = useOwners([source])(source);
@@ -104,39 +106,19 @@ function UnitCopyDialog({ source, others: all, onClose }: Props) {
     };
     setPlan(change);
   };
-  if (plan)
-    return (
-      <BulkPlanDialog
-        units={others.filter((u) => picked.has(u.uid))}
-        change={plan}
-        world={world}
-        onClose={() => setPlan(null)}
-        onDone={onClose}
-      />
-    );
   return (
-    <Dialog
-      className="bbox-wide bbox-copy"
+    <CopyWizard
       title={t("copyUnit.title", { name: source.name, kind: label.toLocaleLowerCase() })}
+      at={at}
+      onAt={setAt}
+      chosen={chosen.map((g) => g.label)}
+      count={picked.size}
+      busy={false}
+      onPlan={show}
+      onUnplan={() => setPlan(null)}
       onClose={onClose}
-      foot={
-        <>
-          <Button onClick={onClose}>{t("common.cancel")}</Button>
-          <span className="tfoot-gap" />
-          <Button
-            primary
-            disabled={!picked.size || !chosen.length}
-            title={chosen.length ? undefined : t("copy.pickWhat")}
-            onClick={show}
-          >
-            {t("card.showPlan", { n: picked.size })}
-          </Button>
-        </>
-      }
-    >
-      <div className="cp-wrap">
+      what={
         <section className="cp-col">
-          <StepTitle n={1}>{t("copy.what")}</StepTitle>
           <div className="cp-scroll">
             {groups.map((g) => (
               <GroupBox key={g.id} group={g} on={what.has(g.id)} onFlip={(on) => flip(g.id, on)} />
@@ -146,6 +128,8 @@ function UnitCopyDialog({ source, others: all, onClose }: Props) {
             {t("copy.source", { source: `${label}, ${server?.name ?? t("copy.noServer")}` })} {t("copyUnit.sameKind")}
           </p>
         </section>
+      }
+      whom={
         <Recipients
           others={others}
           icon={kind?.icon ?? source.kind}
@@ -154,17 +138,22 @@ function UnitCopyDialog({ source, others: all, onClose }: Props) {
           value={picked}
           onChange={setPicked}
         />
-      </div>
-    </Dialog>
-  );
-}
-
-function StepTitle({ n, children }: { n: number; children: string }) {
-  return (
-    <div className="cp-h">
-      <span className="cp-step">{n}</span>
-      {children}
-    </div>
+      }
+      plan={
+        plan && (
+          <BulkPlanDialog
+            units={others.filter((u) => picked.has(u.uid))}
+            change={plan}
+            world={world}
+            onClose={() => {
+              setPlan(null);
+              setAt("whom");
+            }}
+            onDone={onClose}
+          />
+        )
+      }
+    />
   );
 }
 
@@ -217,8 +206,10 @@ function Recipients({ others, icon, model, server, value, onChange }: Recipients
   const [q, setQ] = useState("");
   const [own, setFilter] = useState<Filter | null>(null);
   const start = (): Filter => {
-    if (model && others.some((u) => modelAbove(u) === model)) return { model };
-    return others.some((u) => serverOf(u) === server) ? { srv: server } : {};
+    // Фильтр, который никого не скрывает, не нужен
+    const splits = (same: (u: Unit) => boolean) => others.some(same) && !others.every(same);
+    if (model && splits((u) => modelAbove(u) === model)) return { model };
+    return splits((u) => serverOf(u) === server) ? { srv: server } : {};
   };
   const filter = own ?? start();
   const found = others.filter((u) => matches(q, u.name, modelOf(u), placeOf(u)));
@@ -239,61 +230,70 @@ function Recipients({ others, icon, model, server, value, onChange }: Recipients
   const limited = q !== "" || Object.keys(filter).length > 0;
   return (
     <section className="cp-col cp-col-list">
-      <StepTitle n={2}>{t("copy.whom")}</StepTitle>
-      <div className="sq lan-sq cp-sq">
-        <input value={q} placeholder={t("copyUnit.search")} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      <Facets
-        className="cp-scope"
-        max={4}
-        list={found}
-        of={others.length}
-        facets={facets}
-        filter={filter}
-        onChange={setFilter}
-      />
-      <div className="cp-tools">
-        <label className="cp-all">
-          <input type="checkbox" checked={every} disabled={!list.length} onChange={() => pick(list, !every)} />
-          <span>
-            {t(every ? "copyUnit.drop" : limited ? "copy.pickShown" : "copyUnit.pickAll", { n: list.length })}
-          </span>
-        </label>
-        <span className="sel-cnt">
-          {t("copy.picked")} <b>{value.size}</b>
-        </span>
-      </div>
-      <div className="cp-list">
-        {list.map((u) => (
-          <label key={u.uid} className="cp-row cp-pick">
-            <input
-              type="checkbox"
-              checked={value.has(u.uid)}
-              onChange={(e) =>
-                pickRow(u.uid, e.target.checked, e.nativeEvent instanceof MouseEvent && e.nativeEvent.shiftKey)
-              }
-            />
-            <span className="cp-name">
-              {look && (
-                <span className={`ici ici-${icon}`}>
-                  <Icon name={look} />
-                </span>
-              )}{" "}
-              {u.name}
-            </span>
-            <span className="cp-meta">
-              {placeOf(u)}
-              {ownersOf(u).server?.status?.link === "offline" && (
-                <>
-                  {" · "}
-                  <span className="bk-bad">{t("copy.serverOff")}</span>
-                </>
-              )}
+      <FilterSearch
+        value={q}
+        placeholder={t("copyUnit.search")}
+        onChange={setQ}
+        on={Object.keys(filter).length > 0}
+        has={varied(others, facets)}
+        panel={(folded) => (
+          <Facets
+            className=""
+            folded={folded}
+            always
+            max={4}
+            list={found}
+            of={others.length}
+            facets={facets}
+            filter={filter}
+            onChange={setFilter}
+            why={own ? undefined : filter["model"] === undefined ? "copyUnit.alikeServer" : "copyUnit.alikeModel"}
+          />
+        )}
+      >
+        <div className="cp-tools">
+          <label className="cp-all">
+            <input type="checkbox" checked={every} disabled={!list.length} onChange={() => pick(list, !every)} />
+            <span>
+              {t(every ? "copyUnit.drop" : limited ? "copy.pickShown" : "copyUnit.pickAll", { n: list.length })}
             </span>
           </label>
-        ))}
-        {!list.length && <div className="empty">{t("common.nothing")}</div>}
-      </div>
+          <span className="sel-cnt">
+            {t("copy.picked")} <b>{value.size}</b>
+          </span>
+        </div>
+        <div className="cp-list">
+          {list.map((u) => (
+            <label key={u.uid} className="cp-row cp-pick">
+              <input
+                type="checkbox"
+                checked={value.has(u.uid)}
+                onChange={(e) =>
+                  pickRow(u.uid, e.target.checked, e.nativeEvent instanceof MouseEvent && e.nativeEvent.shiftKey)
+                }
+              />
+              <span className="cp-name">
+                {look && (
+                  <span className={`ici ici-${icon}`}>
+                    <Icon name={look} />
+                  </span>
+                )}{" "}
+                {u.name}
+              </span>
+              <span className="cp-meta">
+                {placeOf(u)}
+                {ownersOf(u).server?.status?.link === "offline" && (
+                  <>
+                    {" · "}
+                    <span className="bk-bad">{t("copy.serverOff")}</span>
+                  </>
+                )}
+              </span>
+            </label>
+          ))}
+          {!list.length && <div className="empty">{t("common.nothing")}</div>}
+        </div>
+      </FilterSearch>
       <p className="sub cp-hint">{t("copy.shift")}</p>
     </section>
   );

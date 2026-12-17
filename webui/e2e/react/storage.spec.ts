@@ -63,6 +63,10 @@ test("встроенное хранилище: постоянная реплик
 test("камеры сервера: режим записи камеры — в план", async ({ page, openApp, stand }) => {
   await openApp(`#node=${SERVER}&tab=disk`);
   const table = page.getByRole("table").filter({ hasText: "Прореживание" });
+  await page
+    .locator("main")
+    .getByRole("button", { name: /^Фильтр списка/ })
+    .click();
   await page.getByRole("button", { name: /^Без записи/ }).click();
   const row = table.locator("tbody tr").first();
   await row.locator("select").first().selectOption({ label: "Всегда" });
@@ -129,6 +133,10 @@ test("срез «Хранилища»: таблица домена, отбор �
 
 test("встроенные хранилища домена: отбор по состоянию", async ({ page, openApp }) => {
   await openApp(`#node=${DOMAIN}&tab=edges&slice=arch`);
+  await page
+    .locator("main")
+    .getByRole("button", { name: /^Фильтр списка/ })
+    .click();
   await page.getByRole("button", { name: /^записи потеряны/ }).click();
   await expect(page.locator(".eo-tbl tbody tr")).toHaveCount(2);
   await expect(page.getByText("Показано 2 из 32")).toBeVisible();
@@ -222,7 +230,15 @@ test("том на NAS: сервер ищет записи, когда парол
 test("камеры сервера: отбор по производителю и таблица файлом", async ({ page, openApp }) => {
   await openApp(`#node=${SERVER}&tab=disk`);
   const rows = page.getByRole("table").filter({ hasText: "Прореживание" }).locator("tbody tr");
+  await page
+    .locator("main")
+    .getByRole("button", { name: /^Фильтр списка/ })
+    .click();
   await page.getByRole("button", { name: /^Sony/ }).click();
+  await page
+    .locator("main")
+    .getByRole("button", { name: /^Фильтр списка/ })
+    .click();
   await expect(rows).toHaveCount(1);
   await expect(page.getByText("1 из 20")).toBeVisible();
   const saved = page.waitForEvent("download");

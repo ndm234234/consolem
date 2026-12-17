@@ -183,7 +183,6 @@ function Window({ draft, onDrop }: { draft: ArchiveDraft; onDrop: () => void }) 
       steps={STEPS.map((id, i) => ({ id, label: t(`anew.step.${id}`), reach: canReach(i) }))}
       current={draft.step}
       onStep={(id) => step(STEPS.findIndex((s) => s === id))}
-      note={t("det.wz.saved")}
       className={at ? "wz-m" : "wz-l"}
       closeLabel={t("det.wz.close")}
       onClose={closeArchive}

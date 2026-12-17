@@ -9,8 +9,6 @@ interface Props {
   steps: readonly WizardStep[];
   current: string;
   onStep: (id: string) => void;
-  /** Справа от шагов */
-  note?: string;
   /** Класс ширины окна */
   className: string;
   closeLabel: string;
@@ -20,7 +18,7 @@ interface Props {
 }
 /** Мастер добавления: окно у верха экрана. Закрывает только крестик. */
 export function WizWindow(props: Props) {
-  const { title, steps, current, onStep, note, className, closeLabel, onClose, foot, children } = props;
+  const { title, steps, current, onStep, className, closeLabel, onClose, foot, children } = props;
   useEffect(() => {
     const add = (n: number) => openDialogs.setState((s) => ({ count: s.count + n }));
     add(1);
@@ -42,7 +40,7 @@ export function WizWindow(props: Props) {
               </span>
             </div>
             <div className="st wz-bar">
-              <StepBar steps={steps} current={current} onStep={onStep} {...(note && { note })} />
+              <StepBar steps={steps} current={current} onStep={onStep} />
             </div>
             <div className="db">{children}</div>
             <div className="df">{foot}</div>

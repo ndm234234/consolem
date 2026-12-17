@@ -7,7 +7,7 @@ import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { matches } from "../../ui/pages";
-import { SearchBox } from "../../ui/SearchBox";
+import { FilterSearch } from "../../ui/FilterSearch";
 import { useAccess } from "./AccessProvider";
 import { dropException, setObjectLevels, together, type LevelEdit } from "./edits";
 import { useFlashKey } from "./flash";
@@ -15,7 +15,7 @@ import { roleLevel, type Target } from "./levels";
 import { standing, undoOf, withCamera } from "./linked";
 import { roleOf, type AccessRole } from "./model";
 import { ObjectBulk } from "./ObjectBulk";
-import { filtered, isEmpty, type Facts, type ObjectFilter } from "./objectFilter";
+import { countsOf, FACTS, filtered, isEmpty, type Facts, type ObjectFilter } from "./objectFilter";
 import { ObjectFilterBar } from "./ObjectFilterBar";
 import { ObjectGroup, PORTION } from "./ObjectGroup";
 import { ObjectRow } from "./ObjectRow";
@@ -259,9 +259,23 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
         </div>
       )}
       {inView.length > 0 && (
-        <ObjectFilterBar list={searched} shown={found.length} facts={facts} value={filter} onChange={setFilter}>
-          <SearchBox value={q} placeholder={t("access.obj.search")} onChange={setQ} />
-        </ObjectFilterBar>
+        <FilterSearch
+          value={q}
+          placeholder={t("access.obj.search")}
+          onChange={setQ}
+          on={!isEmpty(filter)}
+          has={FACTS.some((id) => countsOf(inView, facts, {}, id).length > 1)}
+          panel={(folded) => (
+            <ObjectFilterBar
+              folded={folded}
+              list={searched}
+              shown={found.length}
+              facts={facts}
+              value={filter}
+              onChange={setFilter}
+            />
+          )}
+        />
       )}
       {!locked && inView.length > 0 && (picked.size > 0 || sample) && (
         <ObjectBulk

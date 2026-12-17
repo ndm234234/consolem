@@ -22,8 +22,14 @@
         "at": "css:#main > table"
       },
       {
-        "ru": "Кнопки над таблицей — фильтр со счётчиком. Второй щелчок снимает фильтр. Оставим только встроенные детекторы.",
-        "en": "The buttons above the table are a filter with counters. A second click removes the filter. Leave only the built-in detectors.",
+        "ru": "Фильтр свёрнут. Его открывает воронка в строке поиска.",
+        "en": "The filter is folded. The funnel in the search field opens it.",
+        "at": "css:#main > button Фильтр списка",
+        "do": "click"
+      },
+      {
+        "ru": "У каждой кнопки фильтра есть счётчик. Второй щелчок снимает фильтр. Оставим только встроенные детекторы.",
+        "en": "Each filter button has a counter. A second click removes the filter. Leave only the built-in detectors.",
         "at": "css:#main > button Встроенный",
         "do": "click"
       },
@@ -85,6 +91,12 @@
         "ru": "Дальше — камеры.",
         "en": "Next are the cameras.",
         "at": "dialog > button Далее",
+        "do": "click"
+      },
+      {
+        "ru": "Фильтр свёрнут. Его открывает воронка в строке поиска.",
+        "en": "The filter is folded. The funnel in the search field opens it.",
+        "at": "dialog > button Фильтр списка",
         "do": "click"
       },
       {

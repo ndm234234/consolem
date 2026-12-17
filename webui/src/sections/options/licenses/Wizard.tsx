@@ -93,7 +93,6 @@ export function Wizard({ draft, keys, domains, words, onCancel, onClose }: Props
         steps={STEPS.map((id, i) => ({ id, label: t(`lic.wz.step.${id}`), reach: reachable(i) }))}
         current={STEPS[step] ?? "key"}
         onStep={(id) => setStep(STEPS.findIndex((s) => s === id))}
-        note=""
         closeLabel={t("lic.wz.close")}
         onClose={onClose}
         foot={

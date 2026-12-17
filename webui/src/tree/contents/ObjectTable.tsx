@@ -6,11 +6,11 @@ import { nodePlace } from "../../core/nav/usualTab";
 import { useWatchRows } from "../../core/units/Live";
 import { Button } from "../../ui/Button";
 import { Pager } from "../../ui/Pager";
-import { SearchBox } from "../../ui/SearchBox";
+import { FilterSearch } from "../../ui/FilterSearch";
 import { usePages } from "../../ui/usePages";
 import { MarkBanner } from "../MarkBanner";
 import { useMark, useSelection } from "../selection";
-import { Facets } from "./Facets";
+import { Facets, varied } from "./Facets";
 import { HeadCell } from "./HeadCell";
 import { filterItems, modelOf, search, sortItems, type Column, type Filter, type Item, type State } from "./items";
 import { MarkBox } from "./MarkBox";
@@ -85,31 +85,34 @@ export function ObjectTable({ uid, items, name, nestedIn, more, busy, tools, bar
     );
   return (
     <>
-      <div className="fl-tools">
-        <SearchBox
-          value={q}
-          placeholder={t("contents.find")}
-          onChange={(v) => {
-            setQ(v);
-            pages.setPage(1);
-          }}
-        />
-        {tools(
+      <FilterSearch
+        value={q}
+        placeholder={t("contents.find")}
+        onChange={(v) => {
+          setQ(v);
+          pages.setPage(1);
+        }}
+        on={Object.values(filter).some(Boolean)}
+        has={varied(real(items))}
+        panel={(folded) => (
+          <Facets
+            folded={folded}
+            items={real(scope)}
+            shown={real(found).length}
+            filter={filter}
+            more={more !== null}
+            onChange={(f) => {
+              setFilter(f);
+              setCurrent(null);
+              pages.setPage(1);
+            }}
+          />
+        )}
+        actions={tools(
           <Button small onClick={save}>
             {t("contents.csv")}
           </Button>,
         )}
-      </div>
-      <Facets
-        items={real(scope)}
-        shown={real(found).length}
-        filter={filter}
-        more={more !== null}
-        onChange={(f) => {
-          setFilter(f);
-          setCurrent(null);
-          pages.setPage(1);
-        }}
       />
       <div className="fl-sum">
         {sum.filter(Boolean).join(" · ") || t("contents.empty")}

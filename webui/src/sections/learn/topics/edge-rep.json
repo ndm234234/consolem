@@ -42,6 +42,12 @@
         "at": "css:#main > css:summary"
       },
       {
+        "ru": "Фильтр свёрнут. Его открывает воронка в строке поиска.",
+        "en": "The filter is folded. The funnel in the search field opens it.",
+        "at": "css:#main > button Фильтр списка",
+        "do": "click"
+      },
+      {
         "ru": "Фильтр оставляет только нужные камеры. Выберем камеры без связи.",
         "en": "The filter keeps only the cameras you need. Select the cameras without a link.",
         "at": "css:#main > button нет связи",
@@ -85,8 +91,14 @@
         "do": "click"
       },
       {
-        "ru": "Здесь датчики, реле, микрофоны и карта памяти. Фильтр оставит только встроенные хранилища.",
-        "en": "Here you see sensors, relays, microphones and the memory card. The filter keeps only the built-in storages.",
+        "ru": "Здесь датчики, реле, микрофоны и карта памяти. Воронка в строке поиска открывает фильтр.",
+        "en": "Here you see sensors, relays, microphones and the memory card. The funnel in the search field opens the filter.",
+        "at": "css:#main > button Фильтр списка",
+        "do": "click"
+      },
+      {
+        "ru": "Фильтр оставит только встроенные хранилища.",
+        "en": "The filter keeps only the built-in storages.",
         "at": "css:#main > button Встроенные хранилища1",
         "do": "click"
       },

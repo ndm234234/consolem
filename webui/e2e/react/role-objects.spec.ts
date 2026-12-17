@@ -152,7 +152,7 @@ test("дерево: поиск и фильтр, «Убрать» возвращ�
   const rows = await page.getByRole("row").allInnerTexts();
   const at = (name: string) => rows.findIndex((x) => x.trim().startsWith(name));
   expect(at("1.1. Микрофон")).toBe(at("1. Главный вход") + 1);
-  await page.getByRole("button", { name: "Фильтр", exact: true }).click();
+  await page.getByRole("button", { name: /^Фильтр списка/ }).click();
   await page.getByRole("button", { name: /^Микрофон 1$/ }).click();
   await expect(row(page, "Запасной вход")).toHaveCount(0);
   await row(page, "Микрофон").getByRole("button", { name: "Убрать", exact: true }).click();
@@ -176,7 +176,7 @@ test("отбор считает по применённым правам: стр
   await openApp();
   await openRole(page);
   await find(page, "Главный вход");
-  await page.getByRole("button", { name: "Фильтр", exact: true }).click();
+  await page.getByRole("button", { name: /^Фильтр списка/ }).click();
   await page.getByRole("button", { name: /^Папка устройств \d/ }).click();
   await level(page, "Главный вход", "камеры").selectOption({ label: "Просмотр" });
   await expect(page.getByRole("status").filter({ hasText: "Вместе с камерой изменены" })).toBeVisible();
@@ -186,7 +186,7 @@ test("отбор считает по применённым правам: стр
 test("Shift отмечает только найденное; «Применить к другим…» возвращает прежний поиск", async ({ page, openApp }) => {
   await openApp();
   await openRole(page);
-  await page.getByRole("button", { name: "Фильтр", exact: true }).click();
+  await page.getByRole("button", { name: /^Фильтр списка/ }).click();
   await page.getByRole("group", { name: "тип" }).getByRole("button", { name: /^ещё/ }).click();
   await page.getByRole("button", { name: /^Микрофон \d/ }).click();
   const mics = page.getByRole("checkbox", { name: /^Выбрать объект «Микрофон/ });

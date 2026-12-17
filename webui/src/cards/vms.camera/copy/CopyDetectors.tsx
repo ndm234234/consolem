@@ -2,7 +2,6 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { optionsOf } from "../../../form/detectors/family";
 import { useTypeText } from "../../../form/detectors/useTypeText";
-import { StepTitle } from "../../../form/StepTitle";
 
 interface Props {
   /** Камера-источник: имена её встроенных детекторов */
@@ -23,10 +22,10 @@ export function CopyDetectors({ camera, all, value, onChange }: Props) {
     (isBuiltin(d) && optionsOf(camera).find((o) => o.template === d.properties["template"])?.name) || typeText(d);
   return (
     <section className="cp-col">
-      <StepTitle n={2}>
+      <div className="cp-h">
         {t("copy.detectors")}
         <span className="cp-h-cnt">{t("copy.of", { n: value.length, all: all.length })}</span>
-      </StepTitle>
+      </div>
       <label className="cp-tools cp-all">
         <input
           type="checkbox"

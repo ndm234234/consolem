@@ -5,13 +5,13 @@ import type { DiscoveryCandidate, Unit } from "../../../core/api/gen/contract.sc
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useNav } from "../../../core/nav/nav";
-import { Facets } from "../../../tree/contents/Facets";
+import { Facets, varied } from "../../../tree/contents/Facets";
 import { useMark, useSelection } from "../../../tree/selection";
 import { filterItems, type Filter as Facet } from "../../../tree/contents/items";
 import { Button } from "../../../ui/Button";
 import { matches } from "../../../ui/pages";
 import { Pager } from "../../../ui/Pager";
-import { SearchBox } from "../../../ui/SearchBox";
+import { FilterSearch } from "../../../ui/FilterSearch";
 import { usePages } from "../../../ui/usePages";
 import { byRecorder, sortLines, SORTS, type Binding, type CameraLine, type Sort } from "../archiveCameras";
 import { useRulesOf } from "../useRulesOf";
@@ -124,17 +124,47 @@ export function CamerasTable({ place, targets, found, bar }: Props) {
   return (
     <>
       {onServer && !table.lines.length && !q && <NoCameras server={place} />}
-      {onServer ? (
-        <Facets
-          items={scope}
-          shown={shownLines.length}
-          filter={facet}
-          more={table.more}
-          max={4}
-          table={{ total: table.lines.length, q: q.trim() }}
-          onChange={narrow}
-        />
-      ) : (
+      <FilterSearch
+        value={q}
+        placeholder={t("acam.search")}
+        onChange={search}
+        on={onServer && Object.values(facet).some(Boolean)}
+        has={onServer && varied(table.lines.map(facetOf), true)}
+        panel={(folded) => (
+          <Facets
+            folded={folded}
+            items={scope}
+            shown={shownLines.length}
+            filter={facet}
+            more={table.more}
+            max={4}
+            table={{ total: table.lines.length, q: q.trim() }}
+            onChange={narrow}
+          />
+        )}
+        actions={
+          <>
+            {found && (
+              <Button
+                small
+                onClick={() => {
+                  setNetChecked(new Set());
+                  found.again();
+                }}
+              >
+                {t("acam.refresh")}
+              </Button>
+            )}
+            {bar}
+            {onServer && (
+              <Button small onClick={() => void saveCsv(sorted)}>
+                {t("contents.csv")}
+              </Button>
+            )}
+          </>
+        }
+      />
+      {!onServer && (
         <div className="lan-chips">
           {FILTERS.map((value) => (
             <button
@@ -150,26 +180,6 @@ export function CamerasTable({ place, targets, found, bar }: Props) {
           ))}
         </div>
       )}
-      <div className="lan-bar">
-        <SearchBox filter value={q} placeholder={t("acam.search")} onChange={search} />
-        {found && (
-          <Button
-            small
-            onClick={() => {
-              setNetChecked(new Set());
-              found.again();
-            }}
-          >
-            {t("acam.refresh")}
-          </Button>
-        )}
-        {bar}
-        {onServer && (
-          <Button small onClick={() => void saveCsv(sorted)}>
-            {t("contents.csv")}
-          </Button>
-        )}
-      </div>
       {found?.error && <div className="nt err">{problemText(found.error)}</div>}
       {table.more && <p className="sub">{t("list.notAll")}</p>}
       {total.length > 0 && (
@@ -272,17 +282,18 @@ export function CamerasTable({ place, targets, found, bar }: Props) {
         end={
           <>
             {found?.busy && <span className="sub">{t("acam.searchingNow", { n: found.progress })}</span>}
-            <Button
-              small
-              disabled={!q.trim() && filter === "all" && !Object.values(facet).some(Boolean)}
-              onClick={() => {
-                pick("all");
-                setFacet({});
-                setQ("");
-              }}
-            >
-              {t("acam.reset")}
-            </Button>
+            {!onServer && (
+              <Button
+                small
+                disabled={!q.trim() && filter === "all"}
+                onClick={() => {
+                  pick("all");
+                  setQ("");
+                }}
+              >
+                {t("acam.reset")}
+              </Button>
+            )}
           </>
         }
       />
