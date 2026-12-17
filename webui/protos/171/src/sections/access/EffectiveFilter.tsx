@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useDomainChoice } from "../../core/domain/domain";
 import { useT } from "../../core/i18n/I18n";
-import { Button } from "../../ui/Button";
+import { FilterSum } from "../../ui/FilterSum";
 import { useAccess } from "./AccessProvider";
 import { hits, valuesOf, type Dim, type EffFilter } from "./effectiveHits";
 import { decisive, type EffRow } from "./effRows";
@@ -83,78 +83,59 @@ interface Props {
   rows: readonly EffRow[];
   value: EffFilter;
   onChange: (value: EffFilter) => void;
-  onReset: () => void;
+  /** Свёрнут: одна строка о выбранном */
+  folded: boolean;
 }
-/** Отбор объектов чипами; сначала свёрнут, чтобы дерево было на виду. */
-export function EffectiveFilter({ dims, rows, value, onChange, onReset }: Props) {
+/** Отбор объектов чипами; свёрнутый — одной строкой. */
+export function EffectiveFilter({ dims, rows, value, onChange, folded }: Props) {
   const t = useT();
-  const [open, setOpen] = useState(false);
   const [more, setMore] = useState<readonly string[]>([]);
   const used = dims.flatMap(({ id, text }) => (value[id] ? [text(value[id])] : []));
-  if (!open)
-    return (
-      <div className="eff-facet-bar">
-        <Button small aria-expanded={false} onClick={() => setOpen(true)}>
-          {t("access.showFilter")}
-          {used.length > 0 && ` · ${used.length}`}
-        </Button>
-        {used.length > 0 && (
-          <button type="button" className="lk lk-act" onClick={onReset}>
-            {t("access.resetFilter")}
-          </button>
-        )}
-      </div>
-    );
+  const shown = rows.filter((r) => hits(dims, r, value)).length;
+  if (folded)
+    return used.length ? <FilterSum n={shown} total={rows.length} what={used} onReset={() => onChange({})} /> : null;
   const lines = dims
     .map((dim) => ({ ...dim, values: valuesOf(dims, dim, rows, value) }))
     .filter(({ id, values }) => values.length > 1 || value[id]);
   return (
-    <>
-      <div className="eff-facet-bar">
-        <Button small aria-expanded onClick={() => setOpen(false)}>
-          {t("access.hideFilter")}
-        </Button>
+    <div className="bk-sum bk-scope eff-facets">
+      <div className="bk-scope-h">
+        <span className="bk-scope-l">{t("access.eff.show")}</span>
+        <Chip plain text={t("access.eff.all")} n={rows.length} on={!used.length} onPick={() => onChange({})} />
+        {lines.length > 0 && <span className="sub bk-scope-or">{t("access.eff.narrow")}</span>}
       </div>
-      <div className="bk-sum bk-scope eff-facets">
-        <div className="bk-scope-h">
-          <span className="bk-scope-l">{t("access.eff.show")}</span>
-          <Chip plain text={t("access.eff.all")} n={rows.length} on={!used.length} onPick={() => onChange({})} />
-          {lines.length > 0 && <span className="sub bk-scope-or">{t("access.eff.narrow")}</span>}
-        </div>
-        {lines.map(({ id, label, values }) => {
-          const shown =
-            more.includes(id) || values.length <= FEW + 1
-              ? values
-              : values.filter((v, i) => i < FEW || v.value === value[id]);
-          return (
-            <div key={id} className="bk-sum-row bk-facet">
-              <span className="bk-facet-l">{label}</span>
-              {shown.map((v) => (
-                <Chip
-                  key={v.value}
-                  text={v.text}
-                  n={v.n}
-                  on={value[id] === v.value}
-                  onPick={() => onChange({ ...value, [id]: value[id] === v.value ? "" : v.value })}
-                />
-              ))}
-              {values.length > shown.length && (
-                <button type="button" className="lk dl-more" onClick={() => setMore([...more, id])}>
-                  {t("access.eff.more", { n: values.length - shown.length })}
-                </button>
-              )}
-            </div>
-          );
-        })}
-        {used.length > 0 && (
-          <div className="bk-scope-sum on">
-            {t("access.eff.shown")}{" "}
-            <b>{t("access.nOf", { n: rows.filter((r) => hits(dims, r, value)).length, total: rows.length })}</b>
-            {`: ${used.join(" · ")}`}
+      {lines.map(({ id, label, values }) => {
+        const few =
+          more.includes(id) || values.length <= FEW + 1
+            ? values
+            : values.filter((v, i) => i < FEW || v.value === value[id]);
+        return (
+          <div key={id} className="bk-sum-row bk-facet">
+            <span className="bk-facet-l">{label}</span>
+            {few.map((v) => (
+              <Chip
+                key={v.value}
+                text={v.text}
+                n={v.n}
+                on={value[id] === v.value}
+                onPick={() => onChange({ ...value, [id]: value[id] === v.value ? "" : v.value })}
+              />
+            ))}
+            {values.length > few.length && (
+              <button type="button" className="lk dl-more" onClick={() => setMore([...more, id])}>
+                {t("access.eff.more", { n: values.length - few.length })}
+              </button>
+            )}
           </div>
-        )}
-      </div>
-    </>
+        );
+      })}
+      {used.length > 0 && (
+        <div className="bk-scope-sum on">
+          {t("access.eff.shown")} <b>{t("access.nOf", { n: shown, total: rows.length })}</b>
+          {`: ${used.join(" · ")}`}
+        </div>
+      )}
+    </div>
   );
 }
 

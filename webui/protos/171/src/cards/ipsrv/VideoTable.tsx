@@ -7,14 +7,14 @@ import { useKeptQuery } from "../../core/kept";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { canSwitch, ENABLED, isOn } from "../../form/enabled";
-import { Facets, fits, type Facet, type Filter } from "../../form/Facets";
+import { Facets, fits, varied, type Facet, type Filter } from "../../form/Facets";
 import { Switch } from "../../form/Field";
 import { useNames } from "../../form/RefField";
 import { clearSelection, showSelection, useMark, useSelection } from "../../tree/selection";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { matches } from "../../ui/pages";
-import { SearchBox } from "../../ui/SearchBox";
+import { FilterSearch } from "../../ui/FilterSearch";
 import { toast } from "../../ui/toasts";
 import { LinkCell, Signal } from "./LinkCell";
 import { channelNo } from "./parts";
@@ -92,10 +92,26 @@ export function VideoTable({ cameras }: { cameras: readonly Unit[] }) {
   };
   return (
     <>
-      <div className="ips-bar">
-        <SearchBox placeholder={t("ips.findChannel")} value={query} onChange={setQuery} />
-      </div>
-      <Facets list={found} facets={facets} filter={filter} onChange={setFilter} className="" max={6} always />
+      <FilterSearch
+        value={query}
+        placeholder={t("ips.findChannel")}
+        onChange={setQuery}
+        on={Object.keys(filter).length > 0}
+        has={varied(cameras, facets)}
+        panel={(folded) => (
+          <Facets
+            className=""
+            folded={folded}
+            always
+            max={6}
+            list={found}
+            of={cameras.length}
+            facets={facets}
+            filter={filter}
+            onChange={setFilter}
+          />
+        )}
+      />
       {query.trim() && <p className="sub">{t("disc.shown", { n: rows.length, m: cameras.length })}</p>}
       {picked.length > 0 && (
         <div className="ips-sel">

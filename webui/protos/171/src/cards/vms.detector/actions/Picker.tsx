@@ -2,8 +2,9 @@ import { useRef, useState } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
-import { Facets, fits, type Facet, type Filter } from "../../../form/Facets";
+import { Facets, fits, varied, type Facet, type Filter } from "../../../form/Facets";
 import { Button } from "../../../ui/Button";
+import { FilterSearch } from "../../../ui/FilterSearch";
 import { Icon } from "../../../ui/Icon";
 import { kindIcon } from "../../../ui/kindIcon";
 import type { Recipient, useRecipients } from "./useRecipients";
@@ -63,25 +64,26 @@ export function Picker({ recipients, value, onChange }: Props) {
     anchor.current = list[at]?.unit.uid ?? "";
   };
   return (
-    <>
-      <Facets
-        className="cp-scope"
-        max={4}
-        always
-        list={found}
-        of={recipients.list.length}
-        facets={facets}
-        filter={filter}
-        onChange={setFilter}
-      />
-      <div className="sq lan-sq cp-sq dac-q">
-        <input
-          value={typed}
-          placeholder={t("det.act.search")}
-          aria-label={t("det.act.search")}
-          onChange={(e) => setTyped(e.target.value)}
+    <FilterSearch
+      value={typed}
+      placeholder={t("det.act.search")}
+      onChange={setTyped}
+      on={Object.keys(filter).length > 0}
+      has={varied(recipients.list, facets)}
+      panel={(folded) => (
+        <Facets
+          className=""
+          folded={folded}
+          always
+          max={4}
+          list={found}
+          of={recipients.list.length}
+          facets={facets}
+          filter={filter}
+          onChange={setFilter}
         />
-      </div>
+      )}
+    >
       <label className="cp-row cp-all">
         <input
           type="checkbox"
@@ -124,6 +126,6 @@ export function Picker({ recipients, value, onChange }: Props) {
           </>
         )}
       </p>
-    </>
+    </FilterSearch>
   );
 }

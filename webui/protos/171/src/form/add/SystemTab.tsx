@@ -8,6 +8,7 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { kindIcon } from "../../ui/kindIcon";
 import { matches } from "../../ui/pages";
+import { SearchBox } from "../../ui/SearchBox";
 import { useNames } from "../RefField";
 import { editAdd, planSize, useAdd, useAddKept } from "./store";
 import type { Facts } from "./useFacts";
@@ -97,6 +98,12 @@ export function SystemTab({ facts, folder }: { facts: Facts; folder: string }) {
       <div className="dev-wrap">
         <div className="fa-wrap" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
           <p className="sub fa-lead">{t("add.system.about", { name })}</p>
+          <div className="fl-tools">
+            <SearchBox value={typed} placeholder={t("add.system.find")} onChange={setTyped} />
+            <Button primary small disabled={!picked.length} onClick={put}>
+              {t("add.toPlanN", { n: picked.length })}
+            </Button>
+          </div>
           <div className="lan-chips">
             {CHIPS.map((c) => (
               <button
@@ -110,23 +117,6 @@ export function SystemTab({ facts, folder }: { facts: Facts; folder: string }) {
                 <span className="stchip-cnt">{of(c).length}</span>
               </button>
             ))}
-          </div>
-          <div className="fl-tools">
-            <div className="sq lan-sq">
-              <span className="sq-lead" aria-hidden>
-                <Icon name="funnel" />
-              </span>
-              <input
-                value={typed}
-                placeholder={t("add.system.find")}
-                aria-label={t("add.system.find")}
-                autoComplete="off"
-                onChange={(e) => setTyped(e.target.value)}
-              />
-            </div>
-            <Button primary small disabled={!picked.length} onClick={put}>
-              {t("add.toPlanN", { n: picked.length })}
-            </Button>
           </div>
           <Table rows={shown} wait={isPending} marked={marked} planned={planned} onMark={mark} />
         </div>

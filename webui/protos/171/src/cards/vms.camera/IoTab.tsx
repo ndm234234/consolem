@@ -10,7 +10,7 @@ import { useNav } from "../../core/nav/nav";
 import { nodePlace } from "../../core/nav/usualTab";
 import { EditSections } from "../../form/EditSections";
 import { canSwitch, ENABLED, isOn as isUnitOn } from "../../form/enabled";
-import { Facets, fits, type Facet, type Filter } from "../../form/Facets";
+import { Facets, fits, varied, type Facet, type Filter } from "../../form/Facets";
 import { Switch } from "../../form/Field";
 import type { FieldSchema } from "../../form/schema";
 import { replicationOf } from "../../form/storage/edge";
@@ -20,7 +20,9 @@ import { useCameraSections } from "./useCameraSections";
 import { useMark } from "../../tree/selection";
 import { Button } from "../../ui/Button";
 import { useKindNames } from "../../tree/contents/useKindNames";
+import { FilterSearch } from "../../ui/FilterSearch";
 import { Icon } from "../../ui/Icon";
+import { matches } from "../../ui/pages";
 import { kindIcon } from "../../ui/kindIcon";
 import { ModeLine } from "./ModeLine";
 import { useCameraParts } from "./useChildren";
@@ -72,6 +74,7 @@ function Periphery({ camera, list, editing }: { camera: Unit; list: Unit[]; edit
   const system = useSystem();
   const drafts = useDrafts((s) => s.drafts);
   const [filter, setFilter] = useKept(`cam.io.${camera.uid}`, ALL);
+  const [q, setQ] = useKept("cam.io.q", "", camera.uid);
   const mark = useMark();
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
@@ -84,7 +87,8 @@ function Periphery({ camera, list, editing }: { camera: Unit; list: Unit[]; edit
     { id: "kind", label: t("cam.io.types"), of: (u) => u.kind, text: plural },
     { id: "state", label: t("cam.io.states"), of: stateOf, text: (v) => t(`cam.io.${v as State}`) },
   ];
-  const visible = list.filter((u) => fits(u, facets, filter));
+  const found = list.filter((u) => matches(q, u.name, label(u.kind)));
+  const visible = found.filter((u) => fits(u, facets, filter));
   // Строку скрыл фильтр — действие её не коснётся
   const chosen = editing ? visible.filter((u) => picked.has(u.uid)) : [];
   const enable = (on: boolean) => {
@@ -100,7 +104,25 @@ function Periphery({ camera, list, editing }: { camera: Unit; list: Unit[]; edit
     });
   return (
     <>
-      <Facets list={list} facets={facets} filter={filter} onChange={setFilter} />
+      <FilterSearch
+        value={q}
+        placeholder={t("access.findObject")}
+        onChange={setQ}
+        on={Object.keys(filter).length > 0}
+        has={varied(list, facets)}
+        panel={(folded) => (
+          <Facets
+            className=""
+            folded={folded}
+            always
+            list={found}
+            of={list.length}
+            facets={facets}
+            filter={filter}
+            onChange={setFilter}
+          />
+        )}
+      />
       <div className="pf-bar">
         {chosen.length ? (
           <>

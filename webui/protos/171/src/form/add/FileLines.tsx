@@ -7,7 +7,7 @@ import { FileTable, STATES, type Line, type State } from "./FileTable";
 import { FindBox } from "./FindBox";
 import { useAdd, useAddKept } from "./store";
 import type { Facts } from "./useFacts";
-import { useOutside } from "./useOutside";
+import { FilterSum } from "../../ui/FilterSum";
 import { usePush } from "./usePush";
 
 const NONE: ReadonlySet<number> = new Set();
@@ -24,15 +24,14 @@ export function FileLines({ lines, facts }: { lines: readonly Line[]; facts: Fac
   const [query, setQuery] = useAddKept(`file${file}.q`, "");
   const [only, setOnly] = useAddKept(`file${file}.only`, false);
   const [hidden, setHidden] = useAddKept<readonly State[]>(`file${file}.hidden`, ALL);
-  const { box, open, setOpen } = useOutside();
+  const [open, setOpen] = useAddKept(`file${file}.filtering`, false);
   const can = (l: Line) => l.state !== "bad" && !l.planned && !l.added;
   const picked = lines.filter((l) => can(l) && marked.has(l.n));
-  const shown = lines.filter(
-    ({ device: d, ...l }) =>
-      !hidden.includes(l.state) &&
-      (!only || !picked.length || marked.has(l.n)) &&
-      matches(query, d.ip, d.vendor, d.model, d.name, d.identifier, d.short, d.rtsp),
+  const found = lines.filter(({ device: d }) =>
+    matches(query, d.ip, d.vendor, d.model, d.name, d.identifier, d.short, d.rtsp),
   );
+  const listed = found.filter((l) => !hidden.includes(l.state));
+  const shown = listed.filter((l) => !only || !picked.length || marked.has(l.n));
   const free = shown.filter(can);
   const on = free.filter((l) => marked.has(l.n)).length;
   const all = free.length > 0 && on === free.length;
@@ -68,7 +67,6 @@ export function FileLines({ lines, facts }: { lines: readonly Line[]; facts: Fac
             />
             <span className="dev-list-head-spacer" aria-hidden />
             <FindBox
-              box={box}
               value={query}
               placeholder={t("add.file.find")}
               onChange={setQuery}
@@ -77,34 +75,13 @@ export function FileLines({ lines, facts }: { lines: readonly Line[]; facts: Fac
               onOnly={setOnly}
               all={t("add.file.showAll")}
               some={t("add.showMarked", { n: picked.length })}
-              popup={
-                open && (
-                  <div className="dev-filt-pop open">
-                    <div className="dev-statuses">
-                      {STATES.map((s) => (
-                        <label key={s}>
-                          <input
-                            type="checkbox"
-                            checked={!hidden.includes(s)}
-                            onChange={(e) =>
-                              setHidden(e.target.checked ? hidden.filter((x) => x !== s) : [...hidden, s])
-                            }
-                          />
-                          <span className={`dev-dot ${DOT[s]}`} />
-                          {t(`add.file.state.${s}`)}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )
-              }
             >
               <button
                 type="button"
                 className={["sq-focus", open && "on", hidden.length && "hot"].filter(Boolean).join(" ")}
                 title={t(hidden.length ? "add.filterOn" : "add.filter")}
                 aria-label={t("add.filter")}
-                aria-pressed={open}
+                aria-expanded={open}
                 onClick={() => setOpen(!open)}
               >
                 <Icon name="funnel" />
@@ -122,13 +99,40 @@ export function FileLines({ lines, facts }: { lines: readonly Line[]; facts: Fac
               </Button>
             </div>
           </div>
+          {!open && hidden.length > 0 && (
+            <FilterSum
+              n={listed.length}
+              total={found.length}
+              what={STATES.filter((x) => !hidden.includes(x)).map((x) => t(`add.file.state.${x}`))}
+              onReset={() => setHidden(ALL)}
+            />
+          )}
         </div>
       </div>
-      {shown.length ? (
-        <FileTable lines={shown} can={can} marked={marked} onMark={(l, add) => mark([l], add)} />
-      ) : (
-        <div className="dev-empty">{t("combo.none")}</div>
-      )}
+      <div className="dev-list-area">
+        {open && (
+          <aside className="dev-filt-side dfs-in" aria-label={t("add.filter")}>
+            <div className="dev-statuses">
+              {STATES.map((s) => (
+                <label key={s}>
+                  <input
+                    type="checkbox"
+                    checked={!hidden.includes(s)}
+                    onChange={(e) => setHidden(e.target.checked ? hidden.filter((x) => x !== s) : [...hidden, s])}
+                  />
+                  <span className={`dev-dot ${DOT[s]}`} />
+                  {t(`add.file.state.${s}`)}
+                </label>
+              ))}
+            </div>
+          </aside>
+        )}
+        {shown.length ? (
+          <FileTable lines={shown} can={can} marked={marked} onMark={(l, add) => mark([l], add)} />
+        ) : (
+          <div className="dev-empty">{t("combo.none")}</div>
+        )}
+      </div>
     </>
   );
 }

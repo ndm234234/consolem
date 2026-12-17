@@ -1,6 +1,7 @@
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { Icon } from "../../ui/Icon";
+import "../../ui/filter.css";
 
 interface Props {
   value: string;
@@ -16,29 +17,13 @@ interface Props {
   some: string;
   /** Воронка */
   children: ReactNode;
-  /** Её окошко */
-  popup?: ReactNode;
-  box?: RefObject<HTMLDivElement | null>;
 }
 /** Поиск в списке мастера: рядом — «только отмеченные» и воронка. */
-export function FindBox({
-  value,
-  placeholder,
-  title,
-  onChange,
-  marked,
-  only,
-  onOnly,
-  all,
-  some,
-  children,
-  popup,
-  box,
-}: Props) {
+export function FindBox({ value, placeholder, title, onChange, marked, only, onOnly, all, some, children }: Props) {
   const t = useT();
   const on = only && marked > 0;
   return (
-    <div className="dev-sq-wrap" ref={box}>
+    <div className="dev-sq-wrap">
       <div className="sq">
         <span className="sq-lead" aria-hidden>
           <Icon name="search" />
@@ -75,7 +60,6 @@ export function FindBox({
         </span>
         <span className="sq-focus-wrap sq-filt-wrap">{children}</span>
       </div>
-      {popup}
     </div>
   );
 }

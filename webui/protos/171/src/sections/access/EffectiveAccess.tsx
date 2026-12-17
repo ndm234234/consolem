@@ -3,7 +3,7 @@ import { useDeferredValue, useMemo } from "react";
 import { useDomainChoice } from "../../core/domain/domain";
 import { useT } from "../../core/i18n/I18n";
 import { matches } from "../../ui/pages";
-import { SearchBox } from "../../ui/SearchBox";
+import { FilterSearch } from "../../ui/FilterSearch";
 import { useAccess } from "./AccessProvider";
 import { Digest } from "./Digest";
 import { EffectiveFilter, useDims } from "./EffectiveFilter";
@@ -139,16 +139,6 @@ function Objects({ owner, rows, many, filter, onFilter, q, onSearch }: ObjectsPr
   );
   return (
     <>
-      <EffectiveFilter
-        dims={dims}
-        rows={scope}
-        value={filter}
-        onChange={onFilter}
-        onReset={() => {
-          onSearch("");
-          onFilter({});
-        }}
-      />
       <Card
         title={t("access.titleIn", { title: t(asList ? "access.foundObjects" : "access.foldersObjects"), domain })}
         head={
@@ -163,7 +153,15 @@ function Objects({ owner, rows, many, filter, onFilter, q, onSearch }: ObjectsPr
           </span>
         }
       >
-        <SearchBox value={q} placeholder={t("access.checkObject")} onChange={onSearch} />
+        <FilterSearch
+          value={q}
+          placeholder={t("access.checkObject")}
+          onChange={onSearch}
+          on={Object.values(filter).some(Boolean)}
+          panel={(folded) => (
+            <EffectiveFilter folded={folded} dims={dims} rows={scope} value={filter} onChange={onFilter} />
+          )}
+        />
         {asList ? (
           <EffectiveList rows={found} many={many} empty={t(scope.length ? "access.noObjects" : "common.nothing")} />
         ) : found.length ? (

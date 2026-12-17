@@ -3,6 +3,7 @@ import { useState } from "react";
 import { FormattedMessage } from "react-intl";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
+import { FilterSum } from "../ui/FilterSum";
 
 /** Признак, по которому сужают список; пустое значение не показываем. */
 export interface Facet<T = Unit> {
@@ -18,6 +19,10 @@ export type Filter = Readonly<Record<string, string>>;
 export const fits = <T,>(unit: T, facets: readonly Facet<T>[], filter: Filter) =>
   facets.every(({ id, of }) => filter[id] === undefined || [of(unit)].flat().includes(filter[id]));
 
+/** Есть из чего выбирать: хотя бы у одного признака два значения. */
+export const varied = <T,>(list: readonly T[], facets: readonly Facet<T>[]) =>
+  facets.some(({ of }) => new Set(list.flatMap(of).filter(Boolean)).size > 1);
+
 interface Props<T> {
   list: readonly T[];
   facets: readonly Facet<T>[];
@@ -32,6 +37,8 @@ interface Props<T> {
   of?: number;
   /** Прочитано не всё: счёт — по прочитанному, «750+» */
   more?: boolean;
+  /** Свёрнут: одна строка о выбранном */
+  folded?: boolean;
 }
 /** «Показать: все или уточните» — значения признаков со счётчиками. */
 export function Facets<T>({
@@ -44,6 +51,7 @@ export function Facets<T>({
   always = false,
   of,
   more = false,
+  folded = false,
 }: Props<T>) {
   const t = useT();
   const [open, setOpen] = useState<readonly string[]>([]);
@@ -59,8 +67,13 @@ export function Facets<T>({
       ),
     }))
     .filter(({ id, values }) => values.length > 1 || filter[id] !== undefined);
-  if (!rows.length && !always) return null;
   const chosen = facets.flatMap(({ id, text }) => (filter[id] === undefined ? [] : [text(filter[id])]));
+  const left = list.filter((u) => fits(u, facets, filter)).length;
+  if (folded)
+    return chosen.length ? (
+      <FilterSum n={left} total={of ?? list.length} what={chosen} onReset={() => onChange({})} />
+    ) : null;
+  if (!rows.length && !always) return null;
   return (
     <div className={`bk-sum bk-scope ${className}`.trimEnd()}>
       <div className="bk-scope-h">
@@ -103,7 +116,7 @@ export function Facets<T>({
           <FormattedMessage
             id="cam.io.shown"
             values={{
-              n: list.filter((u) => fits(u, facets, filter)).length,
+              n: left,
               total: of ?? list.length,
               what: chosen.join(" · "),
               b: (x) => <b>{x}</b>,

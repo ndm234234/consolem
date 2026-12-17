@@ -7,10 +7,11 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { firstUnitsQuery } from "../../../core/units/lists";
 import { modelOf } from "../../../core/units/modelOf";
 import { Button } from "../../../ui/Button";
+import { FilterSearch } from "../../../ui/FilterSearch";
 import { Icon } from "../../../ui/Icon";
 import { kindIcon } from "../../../ui/kindIcon";
 import { matches } from "../../../ui/pages";
-import { Facets, fits, type Facet, type Filter } from "../../../form/Facets";
+import { Facets, fits, varied, type Facet, type Filter } from "../../../form/Facets";
 import { StepTitle } from "../../../form/StepTitle";
 import type { useOwners } from "./useOwners";
 
@@ -95,58 +96,70 @@ export function Recipients({
   return (
     <section className="cp-col cp-col-list">
       <StepTitle n={step}>{t("copy.whom")}</StepTitle>
-      <div className="sq lan-sq cp-sq">
-        <input
-          value={typed}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          onChange={(e) => setTyped(e.target.value)}
-        />
-      </div>
-      <Facets className="cp-scope" max={4} list={found} facets={facets} filter={filter} onChange={onFilter} />
-      {hidden > 0 && <p className="sub cp-hint cp-hid">{t("copy.hidden", { n: hidden })}</p>}
-      <div className="cp-tools">
-        <label className="cp-all">
-          <input type="checkbox" checked={every} disabled={!list.length} onChange={() => pick(list, !every)} />
-          <span>{t(every ? "copy.unpick" : narrowed ? "copy.pickShown" : "copy.pickAll", { n: list.length })}</span>
-        </label>
-        <span className="sel-cnt">
-          {t("copy.picked")} <b>{[...value.values()].filter(canGet).length}</b>
-        </span>
-      </div>
-      <div className="cp-list">
-        {list.slice(0, limit).map((u) => {
-          const lost = note?.(u);
-          const icon = kindIcon(kinds.get(u.kind)?.icon ?? u.kind);
-          const onPick = (on: boolean, e: Event) => pickRow(u.uid, on, e instanceof MouseEvent && e.shiftKey);
-          return (
-            <Row key={u.uid} unit={u} icon={icon && <Icon name={icon} />} on={value.has(u.uid)} onPick={onPick}>
-              <span className="cp-meta">
-                {meta(u).filter(Boolean).join(" · ")}
-                {owners.serverOf(u)?.status?.link === "offline" && (
-                  <>
-                    {" · "}
-                    <span className="bk-bad">{t("copy.serverOff")}</span>
-                  </>
-                )}
-              </span>
-              {lost && <span className="cp-note">{lost}</span>}
-            </Row>
-          );
-        })}
-        {!list.length && (
-          <div className="empty">
-            {candidates.error
-              ? problemText(candidates.error)
-              : t(candidates.busy ? "common.loading" : "common.nothing")}
-          </div>
+      <FilterSearch
+        value={typed}
+        placeholder={placeholder}
+        onChange={setTyped}
+        on={Object.keys(filter).length > 0}
+        has={varied(all, facets)}
+        panel={(folded) => (
+          <Facets
+            className=""
+            folded={folded}
+            always
+            max={4}
+            list={found}
+            of={all.length}
+            facets={facets}
+            filter={filter}
+            onChange={onFilter}
+          />
         )}
-        {list.length > limit && (
-          <Button small onClick={() => setLimit(limit + ROWS)}>
-            {t("common.more")}
-          </Button>
-        )}
-      </div>
+      >
+        {hidden > 0 && <p className="sub cp-hint cp-hid">{t("copy.hidden", { n: hidden })}</p>}
+        <div className="cp-tools">
+          <label className="cp-all">
+            <input type="checkbox" checked={every} disabled={!list.length} onChange={() => pick(list, !every)} />
+            <span>{t(every ? "copy.unpick" : narrowed ? "copy.pickShown" : "copy.pickAll", { n: list.length })}</span>
+          </label>
+          <span className="sel-cnt">
+            {t("copy.picked")} <b>{[...value.values()].filter(canGet).length}</b>
+          </span>
+        </div>
+        <div className="cp-list">
+          {list.slice(0, limit).map((u) => {
+            const lost = note?.(u);
+            const icon = kindIcon(kinds.get(u.kind)?.icon ?? u.kind);
+            const onPick = (on: boolean, e: Event) => pickRow(u.uid, on, e instanceof MouseEvent && e.shiftKey);
+            return (
+              <Row key={u.uid} unit={u} icon={icon && <Icon name={icon} />} on={value.has(u.uid)} onPick={onPick}>
+                <span className="cp-meta">
+                  {meta(u).filter(Boolean).join(" · ")}
+                  {owners.serverOf(u)?.status?.link === "offline" && (
+                    <>
+                      {" · "}
+                      <span className="bk-bad">{t("copy.serverOff")}</span>
+                    </>
+                  )}
+                </span>
+                {lost && <span className="cp-note">{lost}</span>}
+              </Row>
+            );
+          })}
+          {!list.length && (
+            <div className="empty">
+              {candidates.error
+                ? problemText(candidates.error)
+                : t(candidates.busy ? "common.loading" : "common.nothing")}
+            </div>
+          )}
+          {list.length > limit && (
+            <Button small onClick={() => setLimit(limit + ROWS)}>
+              {t("common.more")}
+            </Button>
+          )}
+        </div>
+      </FilterSearch>
       <p className="sub cp-hint">{t("copy.shift")}</p>
     </section>
   );

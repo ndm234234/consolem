@@ -7,12 +7,12 @@ import { useNames } from "../../form/RefField";
 import { Button } from "../../ui/Button";
 import { Marked } from "../../ui/Marked";
 import { Pager } from "../../ui/Pager";
-import { SearchBox } from "../../ui/SearchBox";
+import { FilterSearch } from "../../ui/FilterSearch";
 import { usePages } from "../../ui/usePages";
 import { MarkBanner } from "../MarkBanner";
 import { useMark, useSelection } from "../selection";
 import { cellOf, findDevices, GROUPINGS, sortDevices, type DeviceColumn, type GroupBy } from "./columns";
-import { Facets } from "./Facets";
+import { Facets, varied } from "./Facets";
 import { HeadCell } from "./HeadCell";
 import { filterItems, type Filter, type Item, type State } from "./items";
 import { MarkBox } from "./MarkBox";
@@ -81,17 +81,11 @@ export function DeviceTable({ items, columns, name, serverId, domainId, more, bu
   const cls = ["gtbl-cams lan-tbl", ofServer && "lan-tbl-cams", (widths.own || !ofServer) && "lan-tbl-user"]
     .filter(Boolean)
     .join(" ");
-  const limited = q !== "" || Object.values(filter).some(Boolean);
   const restart = <T,>(set: (v: T) => void) => {
     return (v: T) => {
       set(v);
       pages.setPage(1);
     };
-  };
-  const reset = () => {
-    setQ("");
-    setFilter({});
-    pages.setPage(1);
   };
   const open = (id: string) => go({ ...place, app: "hw", node: id, tab: "gen" }, { link: true });
   // Папки знаем только у показанных строк
@@ -111,42 +105,53 @@ export function DeviceTable({ items, columns, name, serverId, domainId, more, bu
   };
   return (
     <>
-      <Facets
-        items={scope}
-        shown={found.length}
-        filter={filter}
-        more={more !== null}
-        max={4}
-        table={{ total: items.length, q: q.trim() }}
-        onChange={restart(setFilter)}
+      <FilterSearch
+        value={q}
+        placeholder={t("contents.findDevice")}
+        onChange={restart(setQ)}
+        on={Object.values(filter).some(Boolean)}
+        has={varied(facts.items, true)}
+        panel={(folded) => (
+          <Facets
+            folded={folded}
+            items={scope}
+            shown={found.length}
+            filter={filter}
+            more={more !== null}
+            max={4}
+            table={{ total: items.length, q: q.trim() }}
+            onChange={restart(setFilter)}
+          />
+        )}
+        actions={
+          <>
+            <label className="lan-grp-l" htmlFor={groupId}>
+              <span>{t("contents.group")}</span>
+              <select id={groupId} value={group} onChange={(e) => restart(setGroup)(e.target.value as GroupBy)}>
+                <option value="">{t("contents.noGroup")}</option>
+                {GROUPINGS.filter((c) => columns.includes(c)).map((c) => (
+                  <option key={c} value={c}>
+                    {t(`contents.col.${c}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              small
+              disabled={facts.busy}
+              title={facts.busy ? t("contents.streamsBusy") : undefined}
+              onClick={() =>
+                save(
+                  saved.map(label),
+                  sorted.map((i) => saved.map((c) => cell(i, c))),
+                )
+              }
+            >
+              {t("contents.csv")}
+            </Button>
+          </>
+        }
       />
-      <div className="lan-bar">
-        <SearchBox filter value={q} placeholder={t("contents.findDevice")} onChange={restart(setQ)} />
-        <label className="lan-grp-l" htmlFor={groupId}>
-          <span>{t("contents.group")}</span>
-          <select id={groupId} value={group} onChange={(e) => restart(setGroup)(e.target.value as GroupBy)}>
-            <option value="">{t("contents.noGroup")}</option>
-            {GROUPINGS.filter((c) => columns.includes(c)).map((c) => (
-              <option key={c} value={c}>
-                {t(`contents.col.${c}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          small
-          disabled={facts.busy}
-          title={facts.busy ? t("contents.streamsBusy") : undefined}
-          onClick={() =>
-            save(
-              saved.map(label),
-              sorted.map((i) => saved.map((c) => cell(i, c))),
-            )
-          }
-        >
-          {t("contents.csv")}
-        </Button>
-      </div>
       {!ofServer && (
         <>
           <SelectedBar selected={items.filter((i) => marked.has(i.node.id))} of="units" />
@@ -248,9 +253,6 @@ export function DeviceTable({ items, columns, name, serverId, domainId, more, bu
                 {t("contents.resetWidth")}
               </Button>
             )}
-            <Button small disabled={!limited} onClick={reset}>
-              {t("contents.resetFilter")}
-            </Button>
           </>
         }
       >

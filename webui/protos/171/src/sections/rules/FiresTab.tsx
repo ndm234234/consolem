@@ -62,6 +62,16 @@ export function FiresTab({ rule, fires, words, whyNot }: Props) {
     <Card title={t("rules.fires")}>
       <p className="sub">{t("rules.fires.kept")}</p>
       {fires.length > 0 && (
+        <SearchBox
+          value={q}
+          placeholder={t("rules.fires.find")}
+          onChange={(v) => {
+            setQ(v);
+            pages.setPage(1);
+          }}
+        />
+      )}
+      {fires.length > 0 && (
         <FilterChips
           label={t("rules.fires.filter")}
           value={filter}
@@ -74,16 +84,6 @@ export function FiresTab({ rule, fires, words, whyNot }: Props) {
           )}
           onChange={(trace) => {
             view.setState({ trace });
-            pages.setPage(1);
-          }}
-        />
-      )}
-      {picked.length > 0 && (
-        <SearchBox
-          value={q}
-          placeholder={t("rules.fires.find")}
-          onChange={(v) => {
-            setQ(v);
             pages.setPage(1);
           }}
         />

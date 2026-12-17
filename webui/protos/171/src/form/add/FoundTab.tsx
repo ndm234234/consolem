@@ -139,7 +139,7 @@ export function FoundTab({ facts }: { facts: Facts }) {
                     className={["sq-focus", filtering && "on", hot && "hot"].filter(Boolean).join(" ")}
                     title={t(hot ? "add.filterOn" : "add.filter")}
                     aria-label={t(hot ? "add.filterOn" : "add.filter")}
-                    aria-pressed={filtering}
+                    aria-expanded={filtering}
                     onClick={() => setFiltering(!filtering)}
                   >
                     <Icon name="funnel" />
@@ -158,6 +158,15 @@ export function FoundTab({ facts }: { facts: Facts }) {
                   {rows.length > 0 && <ViewMenu view={view} onChange={setView} />}
                 </div>
               </div>
+              {!filtering && (
+                <FoundFilter
+                  folded
+                  filter={filter}
+                  items={worded}
+                  shown={listed.length}
+                  onChange={(next) => narrow(typed, next)}
+                />
+              )}
               <SearchState search={search} n={candidates.length} />
             </div>
           </div>

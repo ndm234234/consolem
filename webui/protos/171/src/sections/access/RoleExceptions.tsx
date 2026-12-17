@@ -7,7 +7,7 @@ import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { matches } from "../../ui/pages";
-import { SearchBox } from "../../ui/SearchBox";
+import { FilterSearch } from "../../ui/FilterSearch";
 import { useAccess } from "./AccessProvider";
 import { dropException, setObjectLevels, together, type LevelEdit } from "./edits";
 import { useFlashKey } from "./flash";
@@ -259,9 +259,22 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
         </div>
       )}
       {inView.length > 0 && (
-        <ObjectFilterBar list={searched} shown={found.length} facts={facts} value={filter} onChange={setFilter}>
-          <SearchBox value={q} placeholder={t("access.obj.search")} onChange={setQ} />
-        </ObjectFilterBar>
+        <FilterSearch
+          value={q}
+          placeholder={t("access.obj.search")}
+          onChange={setQ}
+          on={!isEmpty(filter)}
+          panel={(folded) => (
+            <ObjectFilterBar
+              folded={folded}
+              list={searched}
+              shown={found.length}
+              facts={facts}
+              value={filter}
+              onChange={setFilter}
+            />
+          )}
+        />
       )}
       {!locked && inView.length > 0 && (picked.size > 0 || sample) && (
         <ObjectBulk
