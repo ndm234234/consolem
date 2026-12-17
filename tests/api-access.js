@@ -1701,12 +1701,27 @@
     assert.eq(denial(await first(await as({ login: two.login, roles }, users)), "edit"), "cam:FULL", "функция и уровень — у одной роли");
   }, { needs: ["kind:camera"] });
 
+  test("Права вошедшего (0.97.0): сценарии и задания меняет «Настройка автоматизации»", async () => {
+    if (!(await (await makeEnv()).ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
+    for (const [feat, denied] of [["PROGRAMMING_SETUP", undefined], ["DEVICES_SETUP", "PROGRAMMING_SETUP"]]) {
+      // Права дают и личная роль, и роль от группы: меняем все роли, кроме неограниченных
+      const roles = A.roles.map((r) => (r.global.unr ? r : Object.assign({}, r, { global: Object.assign({}, r.global, { feat: ["WEB_UI_LOGIN", feat] }) })));
+      const plain = new Set(roles.filter((r) => !r.global.unr).map((r) => r.id));
+      const user = A.users.find((u) => u.enabled && u.roleIds.length && u.roleIds.every((id) => plain.has(id)));
+      if (!user) ApiTest.skip("в наборе нет человека без неограниченной роли");
+      const env = await makeEnv({ actAs: user.login, fixturePatch: { access: { roles } } });
+      const [task] = (await env.ok("GET", `/units?implements=${encodeURIComponent("core.task/1")}&limit=1`)).items;
+      if (!task) ApiTest.skip("заданий нет");
+      assert.eq(denial(task, "edit"), denied, feat);
+    }
+  }, { needs: ["kind:work.task"] });
+
   test("Права вошедшего (0.97.0): своя функция у архива, детектора, сервера и домена; срок и группы ролей", async () => {
     if (!(await (await makeEnv()).ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
     const as = async ({ login, roles }, access) => makeEnv({ actAs: login, fixturePatch: { access: Object.assign({ roles }, access) } });
     const one = async (env, profile) => (await env.ok("GET", `/units?implements=${encodeURIComponent(profile)}&limit=1`)).items[0];
     const none = await as(oneRole({ feat: ["WEB_UI_LOGIN"] }, "FULL"));
-    const OWN = { "vms.archive/1": "ARCHIVES_SETUP", "vms.detector/1": "DETECTORS_SETUP", "core.domain/1": "SETTINGS_SETUP", "vms.server/1": "DEVICES_SETUP", "core.task/1": "PROGRAMMING_SETUP" };
+    const OWN = { "vms.archive/1": "ARCHIVES_SETUP", "vms.detector/1": "DETECTORS_SETUP", "core.domain/1": "SETTINGS_SETUP", "vms.server/1": "DEVICES_SETUP" };
     for (const [profile, feature] of Object.entries(OWN)) {
       const u = await one(none, profile);
       if (!u) continue;
