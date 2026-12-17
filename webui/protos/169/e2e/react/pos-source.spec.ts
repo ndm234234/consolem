@@ -149,3 +149,13 @@ test("F256: один источник удаляют из карточки и и
   await ask.getByRole("button", { name: "Удалить", exact: true }).click();
   await expect.poll(async () => (await fetch(`${stand.url}/units/${POS}`)).status, { timeout: 30_000 }).toBe(404);
 });
+
+test("«Обзор…»: крестик закрывает окно, путь прежний, фокус при открытии — в поиске", async ({ page, openApp }) => {
+  await openApp("#node=60000014-0000-4000-8000-000000000000");
+  await page.locator("main").getByRole("button", { name: "Обзор…" }).click();
+  const dialog = page.getByRole("dialog", { name: /Выбрать папку на сервере/ });
+  await expect(dialog.getByRole("searchbox")).toBeFocused();
+  await dialog.getByRole("button", { name: "Закрыть" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("#cardFoot")).toHaveCount(0);
+});
