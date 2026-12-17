@@ -15,7 +15,7 @@ export interface Column {
   id: ColumnId;
   on: boolean;
 }
-const isColumn = (id: unknown): id is ColumnId => typeof id === "string" && id in USUAL;
+const isColumn = (id: unknown): id is ColumnId => typeof id === "string" && Object.hasOwn(USUAL, id);
 
 export const usualColumns = (): Column[] =>
   Object.entries(USUAL).flatMap(([id, on]) => (isColumn(id) ? [{ id, on }] : []));

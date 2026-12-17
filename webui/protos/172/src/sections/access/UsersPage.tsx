@@ -19,7 +19,7 @@ import { useCatalogs } from "./useCatalogs";
 import { useGo } from "./useGo";
 import { useStartUser } from "./useLoginRules";
 import { LdapChip, RoleChips, RoleCount, rowClass, UserState } from "./UserParts";
-import { PickAll, PickOne } from "./Picks";
+import { PickAll, PickOne, RolesPicked } from "./Picks";
 import { COLUMN_LABELS, ColumnsMenu, useColumns, type RolesView } from "./UserColumns";
 import type { ColumnId } from "./columnOrder";
 import { UserFilter, useLiveFacets } from "./UserFilter";
@@ -107,7 +107,7 @@ function UserTable({ filter }: { filter: ListFilter<User> }) {
   const catalogs = useCatalogs() === true;
   const edited = editedUsers(server, state);
   const write = can("applyAccess");
-  const { users: selection, offUser } = usePicks();
+  const { users: selection, roles, kind, offUser } = usePicks();
   const [view, setView] = useKept<RolesView>("acc:users.roles", "names");
   const [columns, setColumns] = useColumns();
   const [sort, setSort] = useKept<Sort | null>("acc:users.sort", null);
@@ -198,7 +198,12 @@ function UserTable({ filter }: { filter: ListFilter<User> }) {
         ]}
         placeholder={t("access.user.findAll")}
         empty={t("access.noUsers")}
-        bar={write ? (found) => <UsersBar found={found} selection={selection} /> : undefined}
+        bar={
+          write
+            ? (found) =>
+                kind === "role" ? <RolesPicked n={roles.ids.size} /> : <UsersBar found={found} selection={selection} />
+            : undefined
+        }
         unit="access.unit.users"
         head={(page) => (
           <tr>

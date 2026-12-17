@@ -49,6 +49,7 @@
   "lists.pick.hintRoles": "Select roles to change several at once",
   "lists.pick.hintUsers": "Select users to change several at once",
   "lists.pick.notMe": "without you",
+  "lists.pick.roles": "Roles selected: {n}",
   "lists.pick.rolesFirst": "Roles are selected. To select users, clear the role selection",
   "lists.pick.usersFirst": "Users are selected. To select roles, clear the user selection",
   "lists.roles.count": "Users",

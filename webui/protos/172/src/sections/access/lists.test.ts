@@ -117,7 +117,7 @@ describe("сортировка", () => {
 
 describe("столбцы", () => {
   it("битое и пустое значение — обычные столбцы", () => {
-    for (const saved of [null, "", "{", "5", "[]", '[{"id":"nope","on":true}]'])
+    for (const saved of [null, "", "{", "5", "[]", '[{"id":"nope","on":true}]', '[{"id":"constructor","on":true}]'])
       expect(readColumns(saved)).toEqual(usualColumns());
   });
   it("незнакомый столбец отбрасывается, новый встаёт на своё место", () => {
@@ -180,6 +180,13 @@ describe("копия пользователя", () => {
     expect(f.copy?.catalogRoles).toEqual([]);
     expect(copyForm(s, { ...ivan, roleIds: ["grd"] }, who).copy?.catalogRoles).toEqual(["Аудитор"]);
     expect(f.copy).toMatchObject({ expired: ["Охрана"], accountEnd: "2026-06-01", groupIds: [] });
+  });
+  it("личная роль с прошедшим сроком, которую даёт и группа, не названа непереданной", () => {
+    const old = { ...ivan, roleIds: ["aud"], roleUntil: { aud: "2026-06-01" } };
+    expect(copyForm(state, old, who).copy).toMatchObject({ expired: [], catalogRoles: [] });
+    const source = { catalogId: "cat", dn: "x" } as NonNullable<UserGroup["source"]>;
+    const s = { ...state, groups: [{ ...shift, source }] };
+    expect(copyForm(s, old, who).copy).toMatchObject({ expired: [], catalogRoles: ["Аудитор"] });
   });
   it("не администратор не получает «Администратора» ни ролью, ни группой", () => {
     const f = copyForm(state, { ...ivan, roleIds: ["adm", "grd"] }, { ...who, admin: false });

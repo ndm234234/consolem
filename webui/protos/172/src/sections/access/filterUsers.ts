@@ -4,7 +4,7 @@ import { activeRoles, allRoleIds, isPast, isSoon, isStale, roleEnd } from "./peo
 
 /** Состояния, по которым отбирают, — в порядке чипов. */
 export const USER_STATES = ["noRoles", "off", "locked", "stale", "expired", "soon", "many"] as const;
-export type StateId = (typeof USER_STATES)[number];
+type StateId = (typeof USER_STATES)[number];
 /** Фильтр списка пользователей. Пустое поле никого не отбирает. */
 export interface UserFacets {
   state: "" | StateId;
@@ -66,7 +66,7 @@ export function passes(state: AccessState, f: UserFacets, u: User, terms: Terms)
 }
 
 export const SORTS = ["login", "name", "email", "source", "created", "lastLogin"] as const;
-export type SortId = (typeof SORTS)[number];
+type SortId = (typeof SORTS)[number];
 export interface Sort {
   by: SortId;
   desc: boolean;

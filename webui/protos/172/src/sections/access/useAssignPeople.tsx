@@ -9,7 +9,7 @@ import { PickUsersDialog } from "./PickUsers";
 import { useWords } from "./useWords";
 import { someOf } from "./words";
 
-/** «Назначить пользователей…» одной или нескольким ролям. off — почему нельзя: те же запреты, что на «Назначениях». */
+/** «Назначить пользователей…» одной или нескольким ролям. off — почему нельзя: своя роль или роль с полными правами, если вошёл не администратор. */
 export function useAssignPeople(roles: readonly AccessRole[]): {
   label: string;
   off: string | undefined;

@@ -70,7 +70,8 @@ export function copyForm(state: AccessState, user: User, { today, admin, login }
         roleIds.flatMap((id) => (user.roleUntil[id] ? [[id, user.roleUntil[id]] as const] : [])),
       ),
       groupIds: allowed.map((g) => g.id),
-      expired: expired.map(nameOf),
+      // Роль, которую копия получит от группы или теряет вместе с группой каталога, названа не здесь
+      expired: expired.filter((id) => !kept.has(id) && !lost.includes(id)).map(nameOf),
       admin: [...new Set([...bosses, ...lost.filter(denied)])].map(nameOf),
       adminGroups: manual.filter((g) => !allowed.includes(g)).map((g) => g.name),
       catalogRoles: lost.filter((id) => !denied(id)).map(nameOf),

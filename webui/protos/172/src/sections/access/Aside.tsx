@@ -174,6 +174,8 @@ function Tree() {
   const lookOf = useLook(q, folders, keys.data?.items.length);
   const write = can("applyAccess");
   const picks = usePicks();
+  // Выбирают в списке этого вида. На странице объекта выбор остаётся, но дерево ведёт к ней
+  const picksHere = at === (picks.kind === "role" ? "roles" : "users");
   useFreeKeys((e) => {
     if (e.key !== "Escape" || !picks.kind) return;
     e.preventDefault();
@@ -244,7 +246,8 @@ function Tree() {
               look={look}
               current={line.key === current?.key}
               picked={kind === "role" ? picks.roles.ids.has(line.id) : kind === "user" && picks.users.ids.has(line.id)}
-              picking={picks.kind !== null}
+              picking={picks.kind !== null && (picksHere || at === "roles")}
+              still={picks.kind !== null && picksHere}
               onToggle={line.open === undefined ? undefined : () => toggle(line.kind === "folder" ? line.id : line.key)}
               onOpen={(keysDown) => {
                 if (pick(line, keysDown)) return;
@@ -409,19 +412,20 @@ interface RowProps {
   look: Look;
   current: boolean;
   picked: boolean;
-  /** В разделе что-то выбрано */
+  /** Открыт список, где показан выбор: отмеченные строки и есть выбранные */
   picking: boolean;
+  /** Выбирают строки — дерево стоит: список открылся, а место, где выбирают, прежнее */
+  still: boolean;
   onToggle: (() => void) | undefined;
   onOpen: (keysDown: Modifiers) => void;
 }
-function Row({ line: { node, level, open }, look, current, picked, picking, onToggle, onOpen }: RowProps) {
+function Row({ line: { node, level, open }, look, current, picked, picking, still, onToggle, onOpen }: RowProps) {
   const { icon, count, off, bare, edited, editedTip, tip, text } = look;
   const line = useRef<HTMLDivElement>(null);
   const landed = useLanded();
-  // Выбирают строки — дерево стоит: список открылся, а место, где выбирают, прежнее
-  const still = useEffectEvent(() => picking);
+  const stays = useEffectEvent(() => still);
   useEffect(() => {
-    if (current && !still()) line.current?.scrollIntoView({ block: "nearest" });
+    if (current && !stays()) line.current?.scrollIntoView({ block: "nearest" });
   }, [current]);
   const cls = ["n", level === 0 && "srv", current && `on ${landed}`, picked && "mark", off && "off"];
   const area = (

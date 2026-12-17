@@ -84,7 +84,7 @@ export function RolesPage() {
             <tr>
               {write && (
                 <PickAll
-                  title="access.role.pickAll"
+                  title="access.pickPageAll"
                   page={page}
                   selection={selection}
                   off={kind === "user" ? t("lists.pick.usersFirst") : undefined}
@@ -247,7 +247,7 @@ function RolePeople({ role, people, rows, q, picks, onMore }: PeopleProps) {
                   disabled={off !== undefined || !able.length}
                   onClick={() => selection.putAll(people, n < able.length)}
                 >
-                  {all}
+                  {n > 0 && n === able.length ? t("access.pickNone") : all}
                 </button>
               ) : (
                 t("access.found", { n: people.length })

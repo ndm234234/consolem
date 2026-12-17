@@ -11,7 +11,7 @@ interface Folder {
 }
 type Section = "roles" | "users" | "ugroups" | "folders" | "check";
 /** person — пользователь под своей ролью, more — «Ещё N». */
-export type LineKind = Section | "role" | "person" | "user" | "more" | "group" | "cats" | "cat" | "keys" | "folder";
+type LineKind = Section | "role" | "person" | "user" | "more" | "group" | "cats" | "cat" | "keys" | "folder";
 export interface Line {
   /** Пользователь стоит в дереве и под ролями, и в «Пользователях»: ключи у строк разные */
   key: string;
@@ -27,7 +27,7 @@ export interface Line {
   branch?: string;
 }
 /** Строка, текст которой нашли: и та, что ещё не нарисована. */
-export interface Hit {
+interface Hit {
   key: string;
   node: string;
   /** Ветки, в которых она стоит */

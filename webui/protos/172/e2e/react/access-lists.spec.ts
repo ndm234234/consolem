@@ -283,6 +283,18 @@ test.describe("F321: выбор и команды", () => {
     await box(7).focus();
     await page.keyboard.press("Shift+Space");
     await expect(main(page)).toContainText("Выбрано 7");
+    await page.keyboard.press("Escape");
+    // Своя строка — внутри промежутка
+    await header(page, "Логин").getByRole("button").click();
+    await find(page).fill("ми");
+    const logins = rows(page).locator("td:nth-child(2) button");
+    await expect(logins.nth(1)).toHaveText("admin.backup");
+    const me = (await logins.allTextContents()).indexOf("root");
+    expect(me).toBeGreaterThan(0);
+    await box(me - 1).click();
+    await box(me + 1).click({ modifiers: ["Shift"] });
+    await expect(main(page)).toContainText("Выбрано 2");
+    await expect(box(me)).not.toBeChecked();
   });
 
   test("панель называет источник выбранных", async ({ page, openApp }) => {
@@ -311,7 +323,8 @@ test.describe("F321: выбор и команды", () => {
     await expect(action(page, "Назначить роль…")).toBeVisible();
     // Всех выбирают у каждой роли, общей ссылки на полосе нет
     await expect(bar(page).getByRole("button", { name: /^Выбрать всех/ })).toHaveCount(0);
-    await expect(main(page).getByRole("button", { name: /^Выбрать всех/ })).toHaveCount(2);
+    const people = main(page).getByRole("table", { name: /^Пользователи роли/ });
+    await expect(people.getByRole("button", { name: "Снять выделение" })).toHaveCount(2);
     const guard = rowOf(page, "Посты охраны").getByRole("checkbox").first();
     await expect(guard).toBeDisabled();
     await expect(guard).toHaveAccessibleName(/Выбраны пользователи/);
@@ -320,6 +333,32 @@ test.describe("F321: выбор и команды", () => {
     await expect(person.first()).toBeDisabled();
     await expect(person.first()).toHaveAccessibleName(/Выбраны роли/);
     await expect(main(page).getByRole("button", { name: "Назначить пользователей…" })).toBeEnabled();
+  });
+
+  test("выбраны роли — на вкладке «Пользователи» полоса говорит об этом и снимает выбор", async ({ page, openApp }) => {
+    await openApp();
+    await open(page, "Роли");
+    await rowOf(page, "Монтаж и наладка").getByRole("checkbox").check();
+    await tab(page, "Пользователи").click();
+    await expect(bar(page)).toContainText("Выбраны роли: 1");
+    await expect(bar(page).getByRole("button", { name: /^Выбрать всех/ })).toHaveCount(0);
+    await expect(main(page).getByRole("checkbox", { name: /admin\. Выбраны роли/ })).toBeDisabled();
+    await action(page, "Снять выделение").click();
+    await main(page)
+      .getByRole("checkbox", { name: /admin$/ })
+      .check();
+    await expect(bar(page)).toContainText("Выбрано 1");
+  });
+
+  test("«Выбрать всех» у роли называет обратное действие, когда выбраны все", async ({ page, openApp }) => {
+    await openApp();
+    await open(page, "Роли");
+    await main(page).getByRole("button", { name: "Пользователи роли «Пусконаладчик»" }).click();
+    const people = main(page).getByRole("table", { name: "Пользователи роли «Пусконаладчик»" });
+    await people.getByRole("button", { name: "Выбрать всех (2)" }).click();
+    await expect(bar(page)).toContainText("Выбрано 2");
+    await people.getByRole("button", { name: "Снять выделение" }).click();
+    await expect(bar(page)).toContainText("Отметить роли");
   });
 
   test("несколько ролей получают пользователей сразу, прежний срок роли остаётся", async ({ page, openApp, stand }) => {
@@ -652,6 +691,27 @@ test.describe("F342: дерево", () => {
     await expect(current).toHaveCount(1);
     await expect(current).toBeInViewport();
     await expect(page.getByText(/^Результат (\d+) из \1$/)).toBeVisible();
+  });
+
+  test("выбор не мешает дереву показать открытое: шаг по найденным и переход из таблицы", async ({ page, openApp }) => {
+    const current = tree(page).getByRole("treeitem", { selected: true });
+    await openApp();
+    await open(page, "Роли");
+    await node(page, "Пусконаладчик").click({ modifiers: ["ControlOrMeta"] });
+    await search(page).fill("guard");
+    await expect(page.getByText(/^Найдено: \d{3}$/)).toBeVisible();
+    await page.keyboard.press("Shift+F3");
+    await expect(page.getByText(/^Результат (\d+) из \1$/)).toBeVisible();
+    await expect(current).toHaveCount(1);
+    await expect(current).toBeInViewport();
+    await search(page).fill("");
+    await node(page, "Пользователи").click();
+    await check(page, "guard1");
+    await find(page).fill("commissioning");
+    await main(page).getByRole("button", { name: "commissioning", exact: true }).click();
+    await expect(current).toHaveCount(1);
+    await expect(current).toContainText("commissioning");
+    await expect(current).toBeInViewport();
   });
 
   test("роль раскрывает своих пользователей, «Ещё N» ведёт на «Назначения»", async ({ page, openApp }) => {

@@ -2,7 +2,7 @@ import { use, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { type User } from "./model";
-import { NOTHING, putPicks, useKeptPicks, type Kept, type PickKind } from "./pickStore";
+import { clearPicks, NOTHING, putPicks, useKeptPicks, type Kept, type PickKind } from "./pickStore";
 import { between, RowOrder } from "./rowOrder";
 
 // ── Выбор строк ──
@@ -135,6 +135,22 @@ export function PickOne({ user, selection, disabled = false, off, row }: PickOne
     />
   );
 }
+/** Вместо полосы: на другом списке выбраны роли, и пользователей пока не выбрать. */
+export function RolesPicked({ n }: { n: number }) {
+  const t = useT();
+  return (
+    <div className="acc-pick" role="toolbar" aria-label={t("access.bulk")}>
+      <div className="acc-pick-l" title={t("lists.pick.rolesFirst")}>
+        <b>{t("lists.pick.roles", { n })}</b>
+        <span aria-hidden="true">·</span>
+        <button type="button" className="lk lk-act" onClick={clearPicks}>
+          {t("access.pickNone")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface BarProps {
   found: Items;
   /** Подпись «выбрать всех», если не «всех найденных»; null — ссылки нет: всех выбирают в другом месте */
