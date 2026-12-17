@@ -57,7 +57,7 @@
 |---|---|---|---|
 | У1 | после каждой правки | `python3 tools/check_changed.py` (`--run` — выполнить) | `check_api.py`, `check_ui.py` (по умолчанию `--jobs auto`, около 4 мин), проект `old` в Playwright; `check_perf.py --quick` — только при правке дерева, кэша, поиска, выбора, списка, фильтра или потока |
 | У2 | перед push | `python3 tools/check_changed.py --level 2` | то же; для React — весь `pnpm check` и выбор тестов по файлам |
-| У3 | CI на каждый push и ночью | — | всё целиком: `check_api`, `check_ui`, `run_api_tests`, `pnpm check`, Playwright `new-chromium` и `old`. Сессия его не ждёт. Целиком локально — только по слову владельца |
+| У3 | CI на каждый push и ночью | — | всё целиком: `check_api`, `check_ui`, `run_api_tests`, `pnpm check`, Playwright `new-chromium` и `old`. Сессия его не ждёт, сайт ждёт (`pages.yml`). Целиком локально — только при переносе прототипа, по слову владельца макета: `--level 2 --full` |
 
 Правка `api/openapi.json` и `api/profiles/` — ещё `cd webui && pnpm gen:check`, правка `css/app.css` — `pnpm rtl --check`: `check_changed.py` называет их сам. Правка сценария `tests/ui-*.js` — этот сценарий: `python3 tools/check_ui.py tests/ui-<место>.js`.
 
