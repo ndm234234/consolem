@@ -5,6 +5,7 @@ import { listUnits } from "../../core/api/gen/contract";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
+import { isWritable } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { schedulesQuery } from "../../core/schedules";
@@ -61,7 +62,8 @@ export function RecTab({ unit, parts: { cameras, storage } }: TabProps) {
   const mode = common(all.map((x) => x.rec.mode));
   const set = (edits: (rec: Recording, camera: Unit) => object) => {
     for (const { camera, rec } of all)
-      for (const [name, value] of Object.entries(edits(rec, camera))) editUnit(camera, ["properties", name], value);
+      for (const [name, value] of Object.entries(edits(rec, camera)))
+        if (isWritable(camera, name)) editUnit(camera, ["properties", name], value);
   };
   const size = useStorageSize(storage) || "—";
   const { serverId } = unit.properties;

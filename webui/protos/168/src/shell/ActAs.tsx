@@ -4,13 +4,14 @@ import { drafts, dropDraft } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { meQuery } from "../core/kinds/queries";
-import { embedded } from "../core/place/place";
+import { embedded, place } from "../core/place/place";
 import { dropAccessDraft } from "../sections/access/draftStore";
 import { toast } from "../ui/toasts";
 
-/** «Войти как»: учебный сервер меняет пользователя, данные остаются. На настоящей системе списка нет. */
+/** «Войти как»: учебный сервер меняет пользователя, данные остаются. Список есть только на учебном сайте (demo: true).
+ * В учебном режиме «Обучения» на рабочей системе и на ней самой списка нет. */
 export function ActAs() {
-  return embedded() ? <Choice /> : null;
+  return place().demo && embedded() ? <Choice /> : null;
 }
 
 function Choice() {

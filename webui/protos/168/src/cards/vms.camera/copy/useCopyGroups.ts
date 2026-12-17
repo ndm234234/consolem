@@ -1,5 +1,6 @@
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { inFolders } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { CopyGroup } from "./CopyWindow";
 import { useFolderNames } from "./useOwners";
@@ -21,7 +22,8 @@ const FIELDS: Partial<Record<Group, string>> = {
 export function useCopyGroups(source: Unit, archive: Unit | undefined, server: string): CopyGroup<Group>[] {
   const t = useT();
   const folderName = useFolderNames();
-  const { kinds } = useSystem();
+  const system = useSystem();
+  const { kinds, allows } = system;
   const known = asFields(kinds.get(source.kind)?.schema).properties ?? {};
   const { recordMode, preRecordSec, res, fps, overlayTexts, enabled, login } = source.properties;
   // Порядок папок — как в дереве и в разделе «Папки», как в старой
@@ -49,7 +51,12 @@ export function useCopyGroups(source: Unit, archive: Unit | undefined, server: s
     folders: { off: !folders.length, text: folders.map(folderName).join(", ") || t("copy.noFolders") },
     login: { off: typeof login !== "string" || login === "", text: t("copy.loginText") },
   };
-  return GROUPS.filter((g) => !FIELDS[g] || known[FIELDS[g]]).map((id) => ({
+  // Группу, на которую у роли нет функции, не предлагаем
+  const mine = (g: Group) => {
+    if (g === "folders") return inFolders(system, source.kind);
+    return allows(g === "archive" || g === "record" ? "ARCHIVES_SETUP" : "DEVICES_SETUP");
+  };
+  return GROUPS.filter((g) => mine(g) && (!FIELDS[g] || known[FIELDS[g]])).map((id) => ({
     id,
     label: t(`copy.group.${id}`),
     ...about[id],

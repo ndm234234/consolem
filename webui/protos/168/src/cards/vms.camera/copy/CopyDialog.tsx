@@ -16,7 +16,7 @@ import type { Facet, Filter } from "../../../form/Facets";
 import { Button } from "../../../ui/Button";
 import { toast } from "../../../ui/toasts";
 import { useChildList } from "../useChildren";
-import { changeOf, getsAny, missedBy, type Choice, type Group } from "./copy";
+import { changeOf, getsAny, isDenied, missedBy, type Choice, type Group, type Missed } from "./copy";
 import { CopyDetectors } from "./CopyDetectors";
 import { useCopyGroups } from "./useCopyGroups";
 import { useCopySteps } from "./useCopySteps";
@@ -65,12 +65,15 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
   const problemText = useProblemText();
   const folderName = useFolderNames();
   const [groups, setGroups] = useState<ReadonlySet<Group>>(new Set(first));
+  const missText = (m: Missed, to: Unit) =>
+    t(m !== "detectors" && isDenied(to, m) ? `rights.copy.${m}` : `copy.missed.${m}`);
   const [detectors, setDetectors] = useState<Unit[]>([]);
   const [picked, setPicked] = useState<ReadonlyMap<string, Unit>>(new Map());
   const [chosen, setChosen] = useState<Filter | null>(null);
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState<CopyRow[] | null>(null);
-  const own = useChildList(source.uid).filter((c) => isOf(system, c.kind, "vms.detector/1"));
+  const children = useChildList(source.uid).filter((c) => isOf(system, c.kind, "vms.detector/1"));
+  const own = system.allows("DETECTORS_SETUP") ? children : [];
   const candidates = useCandidates(source, { implements: "vms.camera/1" });
   const owners = useOwners([source, ...candidates.list]);
   const { archiveId } = source.properties;
@@ -120,7 +123,7 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
           to,
           items: [...items, ...(part?.items ?? [])],
           gets: [...stepsOf(items, to.folders ?? []), ...(part?.steps ?? [])],
-          misses: missed.map((m) => t(`copy.missed.${m}`)),
+          misses: missed.map((m) => missText(m, to)),
         };
       });
       // Шаг с пропуском — тоже план: он называет причину, применять может быть нечего (как в старой)
@@ -163,7 +166,7 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
         meta={(u) => [server(u), modelOf(u) || "—", typeof u.properties["ip"] === "string" ? u.properties["ip"] : ""]}
         note={(u) => {
           const missed = missedBy(choice, u);
-          return missed.length ? t("copy.missed", { list: missed.map((m) => t(`copy.missed.${m}`)).join(", ") }) : "";
+          return missed.length ? t("copy.missed", { list: missed.map((m) => missText(m, u)).join(", ") }) : "";
         }}
         value={picked}
         onChange={setPicked}
@@ -174,7 +177,8 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
 
 /** Чего не получат отмеченные камеры. */
 function warning(choice: Choice, targets: readonly Unit[], t: ReturnType<typeof useT>): string {
-  const missed = targets.map((u) => missedBy(choice, u));
+  // Нехватку прав называет строка камеры
+  const missed = targets.map((u) => missedBy(choice, u).filter((m) => m === "detectors" || !isDenied(u, m)));
   const other = missed.filter((m) => m.includes("video") || m.includes("detectors")).length;
   const far = missed.filter((m) => m.includes("archive")).length;
   const builtin = choice.detectors.filter((d) => d.properties["builtin"] === true).length;

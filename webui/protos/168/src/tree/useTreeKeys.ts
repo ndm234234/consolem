@@ -9,7 +9,8 @@ import { canOpen, rowsInside } from "./marks";
 import { useStarMarked } from "./rowMenu";
 import type { NodeRow, Row } from "./rows";
 import { clearSelection, useSelection } from "./selection";
-import { openTask, renameInTree } from "./unitTasks";
+import { openTask } from "./unitTasks";
+import { useRename } from "./useRename";
 import { useStar } from "./useStar";
 
 interface Props {
@@ -30,6 +31,7 @@ export function useTreeKeys({ rows, current, at, area, move, flip, fold, mark, s
   const system = useSystem();
   const clip = useCutPaste();
   const star = useStar();
+  const rename = useRename();
   const starMarked = useStarMarked();
   const q = useTreeFilter((s) => s.q);
   const marked = useSelection((s) => s.ids);
@@ -96,7 +98,7 @@ export function useTreeKeys({ rows, current, at, area, move, flip, fold, mark, s
     if (key === "End") return () => step(rows.length, -1);
     if (key === "Delete" && !group) return () => openTask({ do: "remove", ids: marked.size ? [...marked] : [id] });
     if (key === "F2" && !busyOf(queue.getState().job).has(id) && canRename(system, { kind }))
-      return () => renameInTree({ id, field: "name" });
+      return () => void rename(id, "name");
     return;
   };
   useFreeKeys((e) => {

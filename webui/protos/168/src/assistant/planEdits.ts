@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { AssistPlanItem, Unit, UnitPatch } from "../core/api/gen/contract.schemas";
 import { editsOf, plan, same, valueAt, type Draft, type Edit, samePath } from "../core/draft/draft";
 import { drafts, editUnit, isTaken, useDrafts } from "../core/draft/drafts";
+import { pathDenial } from "../core/kinds/rights";
 import { unitQuery } from "../core/units/queries";
 
 const holds = (draft: Draft | undefined, edit: Edit) =>
@@ -9,13 +10,18 @@ const holds = (draft: Draft | undefined, edit: Edit) =>
 
 const readUnit = (client: QueryClient, uid: string) => client.query({ ...unitQuery(uid), staleTime: 0 });
 
-/** Положить план в черновик: дальше он такой же, как правка руками. */
-export async function draftPlan(client: QueryClient, items: readonly AssistPlanItem[]) {
+/** Положить план в черновик: дальше он такой же, как правка руками. Ответ — объекты, которые вошедший менять не может. */
+export async function draftPlan(client: QueryClient, items: readonly AssistPlanItem[]): Promise<Unit[]> {
   const units = await Promise.all(items.map((i) => readUnit(client, i.uid)));
+  const denied = new Set<Unit>();
   items.forEach((item, i) => {
     const unit = units[i];
-    if (unit) for (const { path, value } of editsOf(item.patch)) editUnit(unit, path, value);
+    if (unit)
+      for (const { path, value } of editsOf(item.patch))
+        if (pathDenial(unit, path)) denied.add(unit);
+        else editUnit(unit, path, value);
   });
+  return [...denied];
 }
 /** Снять план из черновика; что человек поменял сам, остаётся. */
 export function undraftPlan(items: readonly AssistPlanItem[]) {

@@ -46,7 +46,8 @@ import { useCutPaste } from "./cutPaste";
 import { canAddServers, openAddServers } from "./servers/openAddServers";
 import { rowsInside } from "./marks";
 import { archiveKinds, openNewArchive } from "../form/storage/newArchive/openNewArchive";
-import { openTask, renameInTree, tasks } from "./unitTasks";
+import { openTask, tasks } from "./unitTasks";
+import { useRename } from "./useRename";
 import { askNewSubdetector } from "../core/nav/newSubdetector";
 import { useNewFolder } from "./useNewFolder";
 import { useOpened } from "./useOpened";
@@ -115,6 +116,7 @@ export function useUnitMenu() {
   const { slice } = useTreeView();
   const clip = useCutPaste();
   const newFolder = useNewFolder();
+  const rename = useRename();
   const serversReason = useServersReason();
   const archives = useQuery({ ...unitsQuery({ implements: "vms.archive/1" }), enabled: slice === "arch" }).data;
 
@@ -404,7 +406,7 @@ export function useUnitMenu() {
             menuItem(
               "rename",
               t("tree.menu.rename"),
-              act(() => renameInTree({ id, field: "name" })),
+              act(() => rename(id, "name")),
               { why },
             ),
           ]
@@ -414,7 +416,7 @@ export function useUnitMenu() {
             menuItem(
               "short",
               t("tree.menu.renameShort"),
-              act(() => renameInTree({ id, field: "short" })),
+              act(() => rename(id, "short")),
               { why: whyShort },
             ),
           ]

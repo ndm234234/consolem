@@ -170,3 +170,81 @@ test.describe("настройка прав пользователей", () => {
     expect([feat.includes("USERS_RIGHTS_SETUP"), ur]).toEqual([true, "DEV"]);
   });
 });
+
+test.describe("обходные пути", () => {
+  const read = (url: string, uid: string) =>
+    json(`${url}/units/${uid}`) as Promise<{ name: string; properties: Record<string, unknown> }>;
+
+  test("меню строки, чью карточку не открывали: имя не правится, причина названа", async ({ page, openApp, stand }) => {
+    await openApp();
+    await engineer(stand.url, ["DEVICES_SETUP"], "ARCH_MANAGE");
+    const { uid } = await camera(stand.url);
+    await reopen(page, `#node=${uid}&tab=gen`);
+    await expect(note(page, "нужен уровень доступа к камере «Полный»")).toBeVisible();
+    const { items } = (await json(`${stand.url}/units?kind=camera&limit=200`)) as {
+      items: { uid: string; name: string }[];
+    };
+    const others = items.filter((c) => c.uid !== uid).map((c) => c.name);
+    const rows = page.getByRole("treeitem");
+    const at = (await rows.allInnerTexts()).findIndex((text) =>
+      others.includes(
+        text
+          .trim()
+          .replace(/^\d+\.\s*/, "")
+          .split("\n")[0] ?? "",
+      ),
+    );
+    expect(at).toBeGreaterThanOrEqual(0);
+    await rows.nth(at).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Переименовать" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "«Полный»" })).toBeVisible();
+    await expect(rows.getByRole("textbox")).toHaveCount(0);
+  });
+
+  test("права сняли после правки: план убирает её, сервер её не получает", async ({ page, openApp, stand }) => {
+    await openApp();
+    await engineer(stand.url, ["DEVICES_SETUP"]);
+    const { uid, name } = await camera(stand.url);
+    await reopen(page, `#node=${uid}&tab=gen`);
+    await page.getByRole("textbox", { name: "Имя", exact: true }).fill("Новое имя");
+    await page.keyboard.press("Tab");
+    const apply = page.getByRole("button", { name: /^Применить/ }).first();
+    await expect(apply).toBeVisible();
+    await actAs(stand.url, "root");
+    await engineer(stand.url, ["DEVICES_SETUP"], "ARCH_MANAGE");
+    await expect(note(page, "нужен уровень доступа к камере «Полный»")).toBeVisible();
+    await page.getByRole("button", { name: /^Показать план/ }).click();
+    await expect(page.getByText(`Консоль убрала из плана правки объекта «${name}»`)).toBeVisible();
+    expect((await read(stand.url, uid)).name).toBe(name);
+  });
+
+  test("«Применить настройки к другим»: записи без «Настройки архивов» и папок в окне нет", async ({
+    page,
+    openApp,
+    stand,
+  }) => {
+    await openApp();
+    await engineer(stand.url, ["DEVICES_SETUP"]);
+    const { uid } = await camera(stand.url);
+    await reopen(page, `#node=${uid}&tab=gen`);
+    await page.getByRole("button", { name: "Ещё" }).click();
+    await page.getByRole("menuitem", { name: /Применить настройки к другим/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("checkbox", { name: /Видео/ }).first()).toBeVisible();
+    for (const group of [/Привязка к архиву/, /Настройки записи/, /Расположение/])
+      await expect(dialog.getByRole("checkbox", { name: group })).toHaveCount(0);
+  });
+
+  test("выборка камер ниже «Полного»: запись меняется, остальное в план не идёт", async ({ page, openApp, stand }) => {
+    await openApp();
+    await engineer(stand.url, ["DEVICES_SETUP", "ARCHIVES_SETUP"], "ARCH_MANAGE");
+    const { uid } = await camera(stand.url);
+    await reopen(page, `#node=${uid}&tab=gen`);
+    await page.getByRole("checkbox", { name: "Отметить «Входные группы»" }).first().click();
+    await page.getByLabel("Имя пользователя").fill("guard");
+    await expect(page.locator("#bulkFoot")).not.toContainText(/операци/);
+    await page.getByRole("button", { name: "Архив", exact: true }).click();
+    await page.getByLabel("Режим", { exact: true }).selectOption({ label: "Всегда" });
+    await expect(page.locator("#bulkFoot")).toContainText("Изменится: 1 параметр");
+  });
+});

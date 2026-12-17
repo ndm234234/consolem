@@ -30,6 +30,7 @@ export function showsApp(rights: MyRights | undefined, id: string): boolean {
 export const showsSlice = (rights: MyRights | undefined, id: string) =>
   allowed(rights, SLICE_NEEDS[id as KnownSlice] ?? "DEVICES_SETUP");
 
+const SCHEDULE_WRITES = ["create", "put", "delete"].flatMap((x) => [`${x}Schedule`, `${x}DayGroup`]);
 const RULE_WRITES = ["createRule", "putRule", "updateRules", "reorderRules"];
 const UNIT_WRITES = ["createOperation", "createUnits", "patchUnit", "deleteUnit", "moveUnit", "deleteObjects"];
 /** Операции, которые консоль не предлагает: у человека нет функции ни для одного их применения. */
@@ -37,6 +38,8 @@ export function closedOperations(rights: MyRights | undefined): ReadonlySet<stri
   const none = (...features: string[]) => !features.some((f) => allowed(rights, f));
   return new Set([
     ...(none("PROGRAMMING_SETUP") ? RULE_WRITES : []),
+    // Расписания общие для системы
+    ...(none("SETTINGS_SETUP") ? SCHEDULE_WRITES : []),
     ...(managesRights(rights, "ALL") ? [] : ["patchAccessPolicy"]),
     ...(none("EXPORT") ? ["createExport"] : []),
     ...(none(...OBJECTS, "PROGRAMMING_SETUP", "SETTINGS_SETUP", "DOMAIN_MANAGING_OPS") ? UNIT_WRITES : []),
@@ -57,7 +60,9 @@ export function kindFor(rights: MyRights | undefined, kind: UnitKind): UnitKind 
         ? "DETECTORS_SETUP"
         : is("core.domain/1")
           ? "SETTINGS_SETUP"
-          : "DEVICES_SETUP";
+          : is("core.task/1") || is("core.step/1")
+            ? "PROGRAMMING_SETUP"
+            : "DEVICES_SETUP";
   const structure = is("vms.server/1") || is("core.domain/1") ? "DOMAIN_MANAGING_OPS" : own;
   const closed = new Set([
     // Папки и их состав ведёт администратор
@@ -76,6 +81,14 @@ export const partDenial = ({ denied }: Pick<Unit, "denied">) => denied?.find((d)
 export const deniesField = ({ denied }: Pick<Unit, "denied">, name: string) =>
   denied?.some((d) => d.ability === "edit" && (d.fields ? d.fields.includes(name) : !d.except?.includes(name))) ===
   true;
+
+/** Запрет на правку по её месту в объекте: ["name"], ["folders"], ["properties", "fps"]. */
+export function pathDenial(unit: Pick<Unit, "denied">, [first = "", name = first]: readonly string[]) {
+  if (first === "folders") return denialOf(unit, "folders");
+  return deniesField(unit, name)
+    ? unit.denied?.find((d) => d.ability === "edit" && (d.fields ? d.fields.includes(name) : true))
+    : undefined;
+}
 
 const CARD_WRITES = [
   "patchUnit",

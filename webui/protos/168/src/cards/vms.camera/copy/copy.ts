@@ -1,12 +1,13 @@
 import { modelOf } from "../../../core/units/modelOf";
 import type { OperationItemRequest, Unit } from "../../../core/api/gen/contract.schemas";
 import { same } from "../../../core/draft/draft";
+import { deniesField, denialOf } from "../../../core/kinds/rights";
 
 /** Что копируют с камеры, по порядку в окне. */
 export const GROUPS = ["archive", "record", "video", "overlay", "enabled", "folders", "login"] as const;
 export type Group = (typeof GROUPS)[number];
 /** Чего камера не получит: группа или встроенные детекторы */
-type Missed = Group | "detectors";
+export type Missed = Group | "detectors";
 
 export interface Choice {
   source: Unit;
@@ -25,6 +26,19 @@ interface Change {
 
 const DEFAULT_PRERECORD = 5;
 
+// Свойство, по которому судят право на всю группу
+const FIELD: Record<Exclude<Group, "folders">, string> = {
+  archive: "archiveId",
+  record: "recordMode",
+  video: "res",
+  overlay: "overlayTexts",
+  enabled: "enabled",
+  login: "login",
+};
+/** Группа, которую вошедший у этой камеры менять не может. */
+export const isDenied = (to: Unit, group: Group) =>
+  group === "folders" ? denialOf(to, "folders") !== undefined : deniesField(to, FIELD[group]);
+
 /** Чего из выбранного камера получить не может. */
 export function missedBy({ source, archive, groups, detectors }: Choice, to: Unit): Missed[] {
   const { serverId, archiveId } = to.properties;
@@ -42,7 +56,9 @@ export function missedBy({ source, archive, groups, detectors }: Choice, to: Uni
     enabled: false,
     login: false,
   };
-  return ([...GROUPS, "detectors"] as const).filter((m) => unfit[m]);
+  return ([...GROUPS, "detectors"] as const).filter(
+    (m) => unfit[m] || (m !== "detectors" && groups.has(m) && isDenied(to, m)),
+  );
 }
 
 /** Камера получит хоть что-то из отмеченного; не отмечено ничего — подходит любая. */

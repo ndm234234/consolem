@@ -4185,6 +4185,8 @@
       if (is("core.folder/1")) return null;
       if (is("vms.archive/1") || is("vms.volume/1")) return "ARCHIVES_SETUP";
       if (is("vms.detector/1") || is("vms.subdetector/1")) return "DETECTORS_SETUP";
+      // Сценарии и задания — часть «Автоматизации», как правила
+      if (is("core.task/1") || is("core.step/1")) return "PROGRAMMING_SETUP";
       return is("core.domain/1") ? "SETTINGS_SETUP" : "DEVICES_SETUP";
     }
     // Камера, чей уровень решает за объект: сама камера или та, на которой он стоит

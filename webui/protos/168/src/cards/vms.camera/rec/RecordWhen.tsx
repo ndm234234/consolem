@@ -187,7 +187,7 @@ function Motion({ recording: { unit, props, detectors }, rules, editing }: Omit<
     return (
       <>
         <Gap>{t("rec.motion.noDetector")}</Gap>
-        {system.can("createUnits") && (
+        {system.can("createUnits") && newMotionDetector(system, unit, "") && (
           <div className="ca-when-add">
             <Button
               small

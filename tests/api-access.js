@@ -1706,7 +1706,7 @@
     const as = async ({ login, roles }, access) => makeEnv({ actAs: login, fixturePatch: { access: Object.assign({ roles }, access) } });
     const one = async (env, profile) => (await env.ok("GET", `/units?implements=${encodeURIComponent(profile)}&limit=1`)).items[0];
     const none = await as(oneRole({ feat: ["WEB_UI_LOGIN"] }, "FULL"));
-    const OWN = { "vms.archive/1": "ARCHIVES_SETUP", "vms.detector/1": "DETECTORS_SETUP", "core.domain/1": "SETTINGS_SETUP", "vms.server/1": "DEVICES_SETUP" };
+    const OWN = { "vms.archive/1": "ARCHIVES_SETUP", "vms.detector/1": "DETECTORS_SETUP", "core.domain/1": "SETTINGS_SETUP", "vms.server/1": "DEVICES_SETUP", "core.task/1": "PROGRAMMING_SETUP" };
     for (const [profile, feature] of Object.entries(OWN)) {
       const u = await one(none, profile);
       if (!u) continue;
