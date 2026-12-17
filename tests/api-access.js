@@ -688,14 +688,29 @@
     const left = await env.pages("/access/users");
     assert.ok(left.some((u) => u.id === meId) && left.some((u) => u.id === built.id), "на месте");
     assert.eq((await env.ok("GET", "/me")).userId, meId, "сессия жива");
+    // Последний администратор — один, он из каталога, и запустил не он; обычный пользователь рядом — не «последний администратор»
+    const { man, roles } = managerOf();
+    const alone = copy(A.users), groups = copy(A.groups).map((g) => Object.assign(g, { roleIds: g.roleIds.filter((r) => r !== adminRole.id) }));
+    const last = alone.find((u) => u.id === plainUser.id), usual = alone.find((u) => u.id !== last.id && u.id !== man.id && u.id !== meId && !u.builtin);
+    alone.forEach((u) => (u.roleIds = u.roleIds.filter((r) => r !== adminRole.id)));
+    Object.assign(inCatalog(last), { enabled: true, expiresDate: null, roleIds: [adminRole.id], roleUntil: {} });
+    inCatalog(usual);
+    const foreign = Object.assign(alone.find((u) => ![last.id, usual.id, man.id, meId].includes(u.id) && !u.builtin), { catalogId: "bfff9999-0000-4000-8000-0000000000ca" });
+    const other = Object.assign(copy(cat0), { id: foreign.catalogId, name: "other.local" });
+    const single = await withPeople(people, { patch: { access: { users: alone, groups, roles, catalogs: [...copy(A.catalogs), other] } } }, { actAs: man.login });
+    const done = (await sync(single)).lastResult;
+    assert.eq(done.changes.find((x) => x.userId === last.id), { change: "kept", login: last.login, name: last.name, userId: last.id, reason: "lastAdmin" }, "последний администратор");
+    assert.eq((done.changes.find((x) => x.userId === usual.id) || {}).change, "removed", "обычный удалён");
+    assert.ok((await single.pages("/access/users")).some((u) => u.id === foreign.id), "человек другого каталога на месте");
   }, CATALOG_USERS);
 
   test("Остановка синхронизации (0.96.0): ничего не изменено, состояние прежнее, итог — stopped; не идёт — 200; не администратору — 403", async () => {
     const env = await withPeople(people0().slice(0, 1));
     const before = (await env.pages("/access/users")).map((u) => u.id);
+    const { lastSyncAt } = await catalogOf(env, cat0.id);
     await env.ok("POST", `/access/catalogs/${cat0.id}/sync`, { groupId: null });
     const c = await env.ok("POST", `/access/catalogs/${cat0.id}/sync/stop`);
-    assert.eq([c.status, c.lastSyncAt, c.lastResult.outcome], [cat0.status, (await catalogOf(env, cat0.id)).lastSyncAt, "stopped"], "остановлена");
+    assert.eq([c.status, c.lastSyncAt, c.lastResult.outcome], [cat0.status, lastSyncAt, "stopped"], "остановлена");
     if (env.frozen) await env.advance(5);
     assert.eq((await env.pages("/access/users")).map((u) => u.id), before, "пользователи те же");
     assert.eq((await env.pages("/access/groups")).map((g) => g.source && g.source.status), A.groups.map((g) => g.source && g.source.status), "группы — в прежнем состоянии");
@@ -703,6 +718,13 @@
     assert.status(await env.call("POST", "/access/catalogs/bfff9999-0000-4000-8000-000000000000/sync/stop"), 404, "NOT_FOUND");
     const denied = await makeEnv({ actAs: plainUser.login });
     assert.status(await denied.call("POST", `/access/catalogs/${cat0.id}/sync/stop`), 403, "PERMISSION_DENIED", "не администратор");
+    // Каталог целиком удаляет людей: его запускает тот, кто управляет пользователями. Группу — как раньше
+    assert.status(await denied.call("POST", `/access/catalogs/${cat0.id}/sync`, { groupId: null }), 403, "PERMISSION_DENIED", "запуск целиком");
+    const group = A.groups.find((g) => g.source && g.source.catalogId === cat0.id);
+    if (group) assert.status(await denied.call("POST", `/access/catalogs/${cat0.id}/sync`, { groupId: group.id }), 202, undefined, "одна группа");
+    const { man, roles } = managerOf();
+    const managed = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles } } });
+    assert.status(await managed.call("POST", `/access/catalogs/${cat0.id}/sync`, { groupId: null }), 202, undefined, "управляющий");
   }, CATALOG_USERS);
 
   test("Связь с записью каталога (0.96.0): пароль снят, запрос без поля её не стирает, отвязать — с новым паролем; себя, встроенного и занятую запись — нельзя", async () => {
@@ -730,6 +752,23 @@
     assert.status(await sendChanges(env, [setUser(writeOf(await userRow(env, u.id), { catalogId: null, ldapLink: null, password: "Qwerty-96-pass" }))]), 200, undefined, "отвязан");
     const back = await userRow(env, u.id);
     assert.eq([back.catalogId, back.ldapLink, back.hasPassword], [null, undefined, true], "локальный, с паролем");
+    // Прежний клиент удаляет каталог, а людей оставляет: вернул прочитанную связь с catalogId: null
+    const left = await makeEnv();
+    assert.status(await sendChanges(left, [setUser(writeOf(u, { catalogId: cat0.id, ldapLink }))]), 200, undefined, "связан ещё раз");
+    assert.status(await sendChanges(left, [setUser(writeOf(await userRow(left, u.id), { catalogId: null }))]), 200, undefined, "прежняя связь без каталога");
+    const plain = await userRow(left, u.id);
+    assert.eq([plain.catalogId, plain.ldapLink], [null, undefined], "связь снята");
+    // Пароль снимает и новая связь в том же каталоге: прежний клиент мог перевести туда человека с паролем
+    const users2 = copy(A.users);
+    Object.assign(users2.find((x) => x.id === u.id), { catalogId: cat0.id, hasPassword: true });
+    const moved = await makeEnv({ fixturePatch: { access: { users: users2 } } });
+    assert.status(await sendChanges(moved, [setUser(writeOf(await userRow(moved, u.id), { ldapLink }))]), 200, undefined, "связан в своём каталоге");
+    assert.eq((await userRow(moved, u.id)).hasPassword, false, "пароля нет");
+    // Занятую запись не отдать и тому, у кого связь не названа: его логин равен ей
+    const twin = Object.assign(writeOf(u, { id: "bfff9999-0000-4000-8000-00000000000a", login: ldapLink.login, catalogId: cat0.id, roleIds: [], roleUntil: {} }));
+    const clash = await sendChanges(moved, [setUser(twin)]);
+    assert.status(clash, 409, "LOGIN_TAKEN", "новый пользователь с логином занятой записи");
+    assert.eq(clash.body.params.id, twin.id, "кто");
   }, CATALOG_USERS);
 
   test("Связь с записью каталога (0.96.0): управляющий не связывает, не меняет связь и не отвязывает — 403; каталог, через который входит администратор, не меняет", async () => {
@@ -750,9 +789,17 @@
       assert.status(res, 403, "PERMISSION_DENIED", name);
       assert.eq(res.body.field, "ldapLink", `${name}: поле`);
     }
+    const fresh = { id: "bfff9999-0000-4000-8000-00000000000b", login: "fresh.ldap" };
+    for (const [name, changes] of [
+      ["новый пользователь сразу со связью", [await row(local.id, { ...fresh, catalogId: cat0.id, ldapLink: spare })]],
+      ["удалить и создать снова", [{ kind: "user", id: tied.id, op: "delete" }, await row(tied.id, { ldapLink: spare })]],
+      ["прежний клиент снимает каталог", [await row(tied.id, { catalogId: null })]],
+    ]) assert.status(await sendChanges(env, changes), 403, "PERMISSION_DENIED", name);
     assert.status(await sendChanges(env, [await row(tied.id, { name: "Другое имя" })]), 200, undefined, "прочее — можно");
     const chief = copy(users), adm = chief.find((u) => u.id !== meId && u.id !== man.id && u.enabled && (u.roleIds.includes(adminRole.id) || inGroups(u.id).some((g) => g.roleIds.includes(adminRole.id))));
-    Object.assign(adm, { catalogId: cat0.id, ldapLink: spare });
+    // Связь не названа: логин в каталоге равен логину, вход — так же через каталог
+    adm.catalogId = cat0.id;
+    delete adm.ldapLink;
     const guarded = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles, users: chief } } });
     const name = setUser(writeOf(await userRow(guarded, local.id), { name: "Другое имя" }));
     assert.status(await sendChanges(guarded, [name, setCatalog(Object.assign(copy(await catalogOf(guarded, cat0.id)), { host: "evil.local" }))]), 403, "PERMISSION_DENIED", "адрес каталога администратора");

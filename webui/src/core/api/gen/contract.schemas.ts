@@ -1641,7 +1641,7 @@ export const CatalogWriteStatus = {
 } as const;
 
 /**
- * Каталог в черновике: Catalog и пароль на запись (с 0.91.0). hasPassword ведёт сервер
+ * Каталог в черновике: Catalog и пароль на запись (с 0.91.0). hasPassword ведёт сервер. У системы с возможностью accessCatalogUsers подключение и поиск каталога, через который входит администратор (его catalogId, с ldapLink или без), — host, port, ssl, bindDn, baseDn, searchMode, filter, groupFilter, loginAttr, dnAttr — меняет только администратор; удаляет такой каталог тоже он, иначе — 403 PERMISSION_DENIED всему пакету, field: catalogs
  */
 export interface CatalogWrite {
   id: string;
@@ -3438,7 +3438,7 @@ export interface AccessUserWrite {
   mobileSessions: number;
   /** @nullable */
   catalogId: string | null;
-  /** Связь с записью каталога catalogId (с 0.96.0): человек входит с паролем каталога, логин в системе остаётся своим. null или нет поля у пользователя каталога — логин в каталоге равен login. В запросе нет поля: catalogId прежний — связь остаётся, другой — снята. Связать, сменить связь и снять её может только администратор, иначе — 403 PERMISSION_DENIED всему пакету. Себя — 409 SELF_LOCKOUT, встроенного пользователя — 409 BUILTIN; запись каталога уже связана с другим — 409 LOGIN_TAKEN, field: ldapLink; без catalogId — 422 VALIDATION_FAILED. Новая связь снимает прежний пароль: hasPassword — false. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED, field: ldapLink */
+  /** Связь с записью каталога catalogId (с 0.96.0): человек входит с паролем каталога, логин в системе остаётся своим. null или нет поля у пользователя каталога — логин в каталоге равен login. В запросе нет поля: catalogId прежний — связь остаётся, другой — снята. Связать, сменить связь и снять её может только администратор, иначе — 403 PERMISSION_DENIED всему пакету. Себя — 409 SELF_LOCKOUT, встроенного пользователя — 409 BUILTIN; запись каталога уже связана с другим — 409 LOGIN_TAKEN, field: ldapLink; без catalogId — 422 VALIDATION_FAILED. Новая связь снимает прежний пароль: hasPassword — false. Прежняя связь вместе с catalogId: null — связь снята: так её возвращает клиент, который поля не знает. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED, field: ldapLink */
   ldapLink?: CatalogLink | null;
   /** Создан синхронизацией группы каталога */
   syncedGroupId?: string;

@@ -2654,16 +2654,15 @@
       // только администратор. Каталог с такой ролью другой человек не меняет совсем: сменил бы адрес — вошёл бы со своего сервера
       const strong = (a) => { const ids = new Set(a.roles.filter((r) => r.global.unr || r.global.feat.includes("USERS_RIGHTS_SETUP")).map((r) => r.id)); return (c) => !!c && (c.rolesForNewUsers || []).some((r) => ids.has(r)); };
       const wc = byId(was.catalogs), nc = byId(next.catalogs), strongWas = strong(was), strongNext = strong(next);
-      // Связь с записью каталога (0.96.0) решает, под чьим паролем человек входит: её задаёт и снимает только администратор
-      const relinked = next.users.find((u) => !sameJson(u.ldapLink || null, (wu.get(u.id) || {}).ldapLink || null));
-      if (relinked) return problem(403, "PERMISSION_DENIED", "Связь пользователя с каталогом меняет только администратор", { field: "ldapLink", params: { id: relinked.id } });
-      // Каталог, через который входит администратор, — тоже: иначе сменили бы адрес и вошли под ним со своего сервера
-      const adminVia = was.catalogs.find((c) => !sameJson(c, nc.get(c.id) || null) && was.users.some((u) => u.catalogId === c.id && u.ldapLink && holdsAdmin(was, u.id)));
-      if (adminVia) return problem(403, "PERMISSION_DENIED", "Каталог, через который входит администратор, меняет только администратор", { field: "catalogs", params: { id: adminVia.id } });
       // Список сервер чистит сам, когда роль удаляют: это не правка каталога
       const kept = (c) => (c && c.rolesForNewUsers ? Object.assign({}, c, { rolesForNewUsers: [...new Set(c.rolesForNewUsers)].filter((r) => nr.has(r)) }) : c || null);
       const risky = [...new Set([...wc.keys(), ...nc.keys()])].find((id) => (strongWas(wc.get(id)) || strongNext(nc.get(id))) && !sameJson(kept(wc.get(id)), nc.get(id) || null));
       if (risky) return problem(403, "PERMISSION_DENIED", "Каталог, который даёт новым пользователям роль администратора, меняет только администратор", { field: "rolesForNewUsers", params: { id: risky } });
+      // Подключение и поиск каталога, через который входит администратор (0.96.0), меняет только администратор: иначе сменили бы адрес
+      // и вошли под ним со своего сервера. Имя, расписание и роли новых пользователей — как раньше
+      const entry = (c) => CATALOG_ENTRY.map((k) => c[k] || null);
+      const adminVia = catalogUsersOn() && was.catalogs.find((c) => !(nc.has(c.id) && sameJson(entry(c), entry(nc.get(c.id)))) && was.users.some((u) => u.catalogId === c.id && holdsAdmin(was, u.id)));
+      if (adminVia) return problem(403, "PERMISSION_DENIED", "Подключение каталога, через который входит администратор, меняет только администратор", { field: "catalogs", params: { id: adminVia.id } });
       const userChanged = (id) => passwords.has(id) || !wu.has(id) || !nu.has(id) || !sameJson(bare(wu.get(id)), bare(nu.get(id)));
       const groupChanged = (id) => !wg.has(id) || !ng.has(id) || !sameJson(wg.get(id), ng.get(id));
       const roleChanged = (id) => !wr.has(id) || !nr.has(id) || !sameJson(wr.get(id), nr.get(id));
@@ -2837,6 +2836,8 @@
        синхронизация, которая создаёт и удаляет пользователей. Настоящего каталога у стенда нет: людей задаёт набор —
        stand.ldapUsers {id каталога: [{login, name, dn, groups: [dn группы]}]}, ошибки чтения — stand.ldapErrors
        {id каталога: [{source, reason}]}. Каталог без своих людей в наборе отдаёт тех, кто из него уже в системе, и логины групп */
+    // Чем каталог решает, кто входит
+    const CATALOG_ENTRY = ["host", "port", "ssl", "bindDn", "baseDn", "searchMode", "filter", "groupFilter", "loginAttr", "dnAttr"];
     const CATALOG_SCHEDULE = ["enabled", "periodMinutes", "serverId"];
     const CATALOG_CHANGES_MAX = 200;
     const CATALOG_FAILED = { host: "сервер каталога не отвечает", tls: "защита соединения не подходит", credentials: "каталог не принял учётную запись", baseDn: "в каталоге нет записи baseDn",
@@ -2866,6 +2867,13 @@
       (c.entries.length ? c.entries : stand.ldapEntries || []).forEach((e) => e.logins.forEach((x) => put(x, x).groups.push(e.dn)));
       return { people: [...people.values()], errors };
     }
+    // Входит с паролем каталога: прежний пароль системы больше не действует
+    function byCatalog(u) {
+      u.hasPassword = false;
+      delete u.passwordByAdmin;
+      delete u.mustChangePassword;
+      pwdUsed.delete(u.id);
+    }
     // Запись каталога у пользователя: сначала по DN, потом по логину — запись могли перенести
     function catalogIndex(people) {
       const byDn = new Map(people.map((p) => [lower(p.dn), p])), byLogin = new Map(people.map((p) => [lower(p.login), p]));
@@ -2888,11 +2896,12 @@
         claimed.add(p);
         const was = u.ldapLink;
         u.ldapLink = { login: p.login, dn: p.dn };
+        if (!was) byCatalog(u);
         if (was && !sameJson(was, u.ldapLink)) row("updated", u.login, u.name, { userId: u.id });
       }
       for (const u of gone) {
         const rest = Object.assign({}, a, { users: a.users.filter((x) => x.id !== u.id) });
-        const reason = u.id === by || u.id === me ? "self" : u.builtin ? "builtin" : !provenAdmins(rest).length ? "lastAdmin" : null;
+        const reason = u.id === by || u.id === me ? "self" : u.builtin ? "builtin" : !provenAdmins(rest).length && provenAdmins(a).some((x) => x.id === u.id) ? "lastAdmin" : null;
         if (reason) { row("kept", u.login, u.name, { userId: u.id, reason }); continue; }
         a.users = rest.users;
         a.groups.forEach((g) => (g.memberIds = g.memberIds.filter((id) => id !== u.id)));
@@ -2948,6 +2957,11 @@
     // Что в черновике не так с новыми полями людей каталога
     function catalogUsersProblem(a, next) {
       const wasUsers = new Map(a.users.map((u) => [u.id, u])), wasCatalogs = new Map(a.catalogs.map((c) => [c.id, c]));
+      // Связь решает, под чьим паролем человек входит: её задаёт и снимает только администратор. Отказ — раньше остальных
+      if (!holdsAdmin(a, me)) {
+        const relinked = next.users.find((u) => !sameJson(u.ldapLink || null, (wasUsers.get(u.id) || {}).ldapLink || null));
+        if (relinked) return problem(403, "PERMISSION_DENIED", "Связь пользователя с каталогом меняет только администратор", { field: "ldapLink", params: { id: relinked.id } });
+      }
       const changed = next.users.filter((u) => u.ldapLink && !(sameJson(u.ldapLink, (wasUsers.get(u.id) || {}).ldapLink || null) && u.catalogId === wasUsers.get(u.id).catalogId));
       if (!catalogUsersOn()) {
         const no = (field, id) => problem(422, "NOT_SUPPORTED", "Система этого не поддерживает: люди каталога", { field, params: { id } });
@@ -2960,15 +2974,19 @@
         return null;
       }
       const taken = new Map();
-      if (changed.length) next.users.filter((u) => u.catalogId && !changed.includes(u)).forEach((u) => { const l = linkOf(u); taken.set(`${u.catalogId} login ${lower(l.login)}`, u.id); if (l.dn) taken.set(`${u.catalogId} dn ${lower(l.dn)}`, u.id); });
-      for (const u of changed) {
+      // Пришёл в каталог, а связь не названа: его запись — с тем же логином, и она тоже может быть занята
+      const joined = next.users.filter((u) => u.catalogId && !u.ldapLink && (wasUsers.get(u.id) || {}).catalogId !== u.catalogId);
+      const asked = new Set([...changed, ...joined]);
+      if (asked.size) next.users.filter((u) => u.catalogId && !asked.has(u)).forEach((u) => { const l = linkOf(u); taken.set(`${u.catalogId} login ${lower(l.login)}`, u.id); if (l.dn) taken.set(`${u.catalogId} dn ${lower(l.dn)}`, u.id); });
+      for (const u of asked) {
         const bad = (status, code, text, more) => problem(status, code, text, { field: "ldapLink", params: Object.assign({ id: u.id }, more) });
         if (!u.catalogId) return bad(422, "VALIDATION_FAILED", "Связь с каталогом — только вместе с catalogId");
-        if (u.id === me) return bad(409, "SELF_LOCKOUT", "Себя с каталогом не связывают: вы можете потерять вход");
-        if (u.builtin) return bad(409, "BUILTIN", "Встроенного пользователя с каталогом не связывают");
-        const keys = [`${u.catalogId} login ${lower(u.ldapLink.login)}`].concat(u.ldapLink.dn ? `${u.catalogId} dn ${lower(u.ldapLink.dn)}` : []);
+        if (u.ldapLink && u.id === me) return bad(409, "SELF_LOCKOUT", "Себя с каталогом не связывают: вы можете потерять вход");
+        if (u.ldapLink && u.builtin) return bad(409, "BUILTIN", "Встроенного пользователя с каталогом не связывают");
+        const link = linkOf(u);
+        const keys = [`${u.catalogId} login ${lower(link.login)}`].concat(link.dn ? `${u.catalogId} dn ${lower(link.dn)}` : []);
         const other = keys.map((k) => taken.get(k)).find(Boolean);
-        if (other) return bad(409, "LOGIN_TAKEN", "Эта запись каталога уже связана с другим пользователем", { value: u.ldapLink.login, userId: other });
+        if (other) return bad(409, "LOGIN_TAKEN", "Эта запись каталога уже связана с другим пользователем", { value: link.login, userId: other });
         keys.forEach((k) => taken.set(k, u.id));
       }
       for (const c of next.catalogs) {
@@ -3020,6 +3038,8 @@
           // С 0.96.0: клиент, который не знает ldapLink, связь с записью того же каталога не снимает
           const was = i >= 0 ? next.users[i] : a.users.find((x) => x.id === c.id);
           if (value.ldapLink === undefined && was && was.ldapLink && was.catalogId === value.catalogId) value.ldapLink = clone(was.ldapLink);
+          // Такой клиент удаляет каталог, а людей оставляет: вернул прочитанную связь вместе с catalogId: null — связи больше нет
+          if (!value.catalogId && was && was.catalogId && sameJson(value.ldapLink, was.ldapLink)) delete value.ldapLink;
           if (value.ldapLink == null) delete value.ldapLink;
         }
         if (i >= 0) next[table][i] = value;
@@ -6347,11 +6367,7 @@
           // Человек связан с записью каталога (0.96.0): входит с её паролем, прежний пароль больше не действует
           next.users.forEach((u) => {
             const was = a.users.find((x) => x.id === u.id);
-            if (!u.ldapLink || !was || was.catalogId === u.catalogId) return;
-            u.hasPassword = false;
-            delete u.passwordByAdmin;
-            delete u.mustChangePassword;
-            pwdUsed.delete(u.id);
+            if (u.ldapLink && was && !(was.catalogId === u.catalogId && sameJson(was.ldapLink, u.ldapLink))) byCatalog(u);
           });
           // Ближайшая синхронизация — по новым полям расписания, когда они сменились
           if (catalogUsersOn()) next.catalogs.forEach((c) => {
@@ -6467,6 +6483,8 @@
           const c = db.access.catalogs.find((x) => x.id === p.id);
           if (!c) return notFound("Каталог");
           if (body.groupId && !db.access.groups.some((g) => g.id === body.groupId && g.source && g.source.catalogId === c.id)) return notFound("Группа каталога");
+          // С 0.96.0 каталог целиком создаёт и удаляет людей: его запускает тот, кто ими управляет
+          if (!body.groupId && catalogUsersOn() && !holdsAdmin(db.access, me) && !managesUsers(db.access, me)) return problem(403, "PERMISSION_DENIED", "Синхронизировать каталог может администратор или тот, кто управляет пользователями");
           if (syncing.has(c.id)) return problem(409, "BUSY", "Синхронизация уже идёт");
           startSync(c, body.groupId, me);
           return { status: 202, body: clone(c) };
@@ -6484,7 +6502,8 @@
           if (!s) return one(clone(c));
           syncing.delete(c.id);
           db.access.groups.filter((g) => g.source && s.groups.has(g.id)).forEach((g) => (g.source.status = s.groups.get(g.id)));
-          if (!s.groupId) Object.assign(c, { status: s.status, lastResult: { at: iso(now()), outcome: "stopped", errors: [], added: 0, updated: 0, removed: 0, kept: 0, skipped: 0, changes: [] } });
+          if (!s.groupId) c.status = s.status;
+          if (!s.groupId && catalogUsersOn()) Object.assign(c, { lastResult: { at: iso(now()), outcome: "stopped", errors: [], added: 0, updated: 0, removed: 0, kept: 0, skipped: 0, changes: [] } });
           bump(db.access);
           send("entity.changed", { kind: "access", version: db.access.version });
           return one(clone(c));
