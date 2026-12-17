@@ -174,6 +174,11 @@ test("F314: промежуток, сервер синхронизации и в�
   await main.getByLabel("Минуты").press("Enter");
   await expect(page.getByText("Консоль вернула прежнее значение")).toBeVisible();
   await expect(main.getByLabel("Часы")).toHaveValue("1");
+  // Tab в соседнее поле уже записывает промежуток
+  await main.getByLabel("Часы").fill("2");
+  await main.getByLabel("Часы").press("Tab");
+  await expect(main).toContainText("с промежутком 2 ч");
+  await main.getByLabel("Часы").fill("1");
   await main.getByLabel("Минуты").fill("30");
   await main.getByLabel("Минуты").press("Enter");
   await expect(main).toContainText("с промежутком 1 ч 30 мин");

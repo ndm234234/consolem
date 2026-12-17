@@ -12,7 +12,7 @@ interface PeriodProps {
   onChange: (minutes: number) => void;
 }
 const KEYS = ["d", "h", "m"] as const;
-/** Промежуток: дни, часы и минуты. В черновик уходит, когда вышли из всех трёх полей: половина ввода — ещё не промежуток. */
+/** Промежуток: дни, часы и минуты. В черновик уходит после каждого поля; неверный ждёт, пока выйдут из всех трёх: половина ввода — ещё не промежуток. */
 export function PeriodField({ value, disabled, onChange }: PeriodProps) {
   const t = useT();
   const [typed, setTyped] = useState<Parts | null>(null);
@@ -28,7 +28,7 @@ export function PeriodField({ value, disabled, onChange }: PeriodProps) {
       className="ldap-len"
       role="group"
       aria-label={t("ldap.auto.length")}
-      onBlur={(e) => typed && !e.currentTarget.contains(e.relatedTarget) && save()}
+      onBlur={(e) => typed && (minutes !== null || !e.currentTarget.contains(e.relatedTarget)) && save()}
       onKeyDown={(e) => e.key === "Enter" && typed && save()}
     >
       <label>{t("ldap.auto.limits")}</label>

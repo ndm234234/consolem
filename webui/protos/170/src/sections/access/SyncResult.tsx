@@ -70,29 +70,34 @@ export function SyncResultDialog({
               <th>{t("ldap.result.why")}</th>
             </tr>
           )}
-          row={(x) => (
-            <tr key={`${x.change}:${x.login}`}>
-              <td>{t(`ldap.result.one.${x.change}`)}</td>
-              <td>
-                {x.userId && userOf(state, x.userId) ? (
-                  <button
-                    type="button"
-                    className="lk"
-                    onClick={() => {
-                      onClose();
-                      go(`user:${x.userId ?? ""}`, "account");
-                    }}
-                  >
-                    {x.login}
-                  </button>
-                ) : (
-                  x.login
-                )}
-              </td>
-              <td>{x.name}</td>
-              <td className="sub">{why(x)}</td>
-            </tr>
-          )}
+          row={(x) => {
+            // У пропущенного сервер называет только логин: человека с ним находим сами
+            const same = x.change === "skipped" ? state.users.find((u) => u.login === x.login) : undefined;
+            const id = x.userId ?? same?.id;
+            return (
+              <tr key={`${x.change}:${x.login}`}>
+                <td>{t(`ldap.result.one.${x.change}`)}</td>
+                <td>
+                  {id && userOf(state, id) ? (
+                    <button
+                      type="button"
+                      className="lk"
+                      onClick={() => {
+                        onClose();
+                        go(`user:${id}`, "account");
+                      }}
+                    >
+                      {x.login}
+                    </button>
+                  ) : (
+                    x.login
+                  )}
+                </td>
+                <td>{x.name}</td>
+                <td className="sub">{why(x)}</td>
+              </tr>
+            );
+          }}
           extra={
             all > result.changes.length && (
               <p className="sub">{t("ldap.result.cut", { n: result.changes.length, all })}</p>

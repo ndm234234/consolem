@@ -117,7 +117,7 @@
   "ldap.result.why.updated": "the login or the DN of the directory entry changed",
   "ldap.result.why.removed": "no longer in the directory",
   "ldap.result.why.kept": "no longer in the directory",
-  "ldap.result.why.skipped": "another system user has this login",
+  "ldap.result.why.skipped": "the system already has this login. If it is the same person, link the user to LDAP on the user page",
   "ldap.result.cut": "The first {n} of {all} are shown",
   "ldap.kept.self": "not in the directory, but this user started the synchronization",
   "ldap.kept.builtin": "not in the directory, but this is the built-in user",
