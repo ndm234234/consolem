@@ -1,0 +1,45 @@
+.ldap-test {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  min-height: 28px;
+  font-size: 12px;
+}
+.ldap-test .btn {
+  flex: none;
+}
+.ldap-test .ok {
+  color: var(--one-success-text);
+}
+.ldap-test .bad {
+  color: var(--one-danger-text);
+}
+.ldap-del {
+  display: grid;
+  gap: 8px;
+}
+.ldap-del p {
+  margin: 0;
+}
+.ldap-turn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ldap-del [role="radiogroup"] {
+  display: grid;
+  gap: 8px;
+}
+.ldap-del label.acc-chk {
+  align-items: flex-start;
+}
+.ldap-del label.acc-chk input {
+  margin-top: 2px;
+}
+.ldap-turn .btn {
+  flex: none;
+  width: auto;
+  white-space: nowrap;
+}
