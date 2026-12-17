@@ -2418,7 +2418,8 @@
     const line = await parsed(env, src.uid);
     assert.eq([line.parser, line.problem, line.skipped, line.items.map((x) => x.text)], [null, null, 0, raw.items.map((x) => x.text)], "без парсера построчно — строки как пришли");
     assert.ok(Number.isInteger(line.receiptLinesMax) && line.receiptLinesMax > 0, "предел строк чека");
-    assert.ok((await parsed(env, src.uid, { encoding: "utf8" })).items[0].text !== "ЧЕК 1", "не та кодировка — текст испорчен");
+    // В какой кодировке строка из POST /test/events доходит до драйвера, контракт не говорит: стенд — Windows-1251
+    if (env.builtin) assert.ok((await parsed(env, src.uid, { encoding: "utf8" })).items[0].text !== "ЧЕК 1", "не та кодировка — текст испорчен");
     const json = await parsed(env, src.uid, { processing: "json" });
     assert.eq([json.items.map((x) => x.text), json.skipped], [["ИТОГО 10"], 1], "JSON: строка не в JSON не передана");
     assert.eq((await parsed(env, src.uid, { limit: 1 })).items.length, 1, "limit — последние строки");
@@ -2434,7 +2435,7 @@
     const env = await makeEnv();
     const dir = "C:\\AxxonSoft\\POS\\";
     const src = (await env.pages("/units?kind=eventsrc&limit=1000")).find((u) => u.uid.startsWith("30000338"));
-    if (!src) return;
+    if (!src || !env.builtin) ApiTest.skip("файлы парсера и источник 30000338 есть только у стенда с набором demo");
     const ok = await parsed(env, src.uid, { encoding: "utf8", parserFile: `${dir}pos_xml.txt` });
     assert.eq([ok.problem, ok.parser.format, ok.parser.functions, ok.parser.start, ok.parser.end], [null, "xml", 4, ["2000"], ["2001"]], "парсер прочитан");
     assert.eq(ok.items.map((x) => [x.text, x.mark]), [["ЧЕК 4512   КАССИР Иванова", "start"], ["Молоко 3,2% 1 л   89,90", undefined], ["Хлеб бородинский   54,00", undefined], ["ИТОГО 143,90", undefined], ["КОНЕЦ ЧЕКА 4512", "end"]], "строки по шаблону");
@@ -2451,6 +2452,22 @@
     assert.eq([saved.properties.parserFile, await why()], [`${dir}nofile.txt`, "notFound"], "путь сохранён без проверки, причину называет команда");
   }, parseNeeds, "1.9");
 
+  posTest("Источник событий: pos.parse (1.9) — права: свои строки — уровень SEARCH, другой файл парсера — ещё и edit на сервер источника", async () => {
+    const base = FX.access.roles.find((r) => !r.global.unr && !Object.keys(r.folderAccess).length);
+    const src = FX.devices.find((x) => x.type === "eventsrc" && x.serverId);
+    if (!base || !src) ApiTest.skip("нет роли без прав на папки или источника с сервером");
+    const asRole = (pos) => {
+      const role = Object.assign(JSON.parse(JSON.stringify(base)), { id: "8fff0169-0000-4000-8000-000000000003", name: "Кассы", kindAccess: Object.assign({}, base.kindAccess, { pos }) });
+      const user = Object.assign(JSON.parse(JSON.stringify(FX.access.users.find((u) => u.id !== FX.me.userId))), { id: "9fff0169-0000-4000-8000-000000000004", login: "pos-view", roleIds: [role.id], roleUntil: {} });
+      return makeEnv({ actAs: user.login, fixturePatch: { access: { roles: FX.access.roles.concat([role]), users: FX.access.users.concat([user]) } } });
+    };
+    assert.status(await parse(await asRole("TITLES"), src.id), 403, "PERMISSION_DENIED", "титры без поиска");
+    const env = await asRole("SEARCH");
+    assert.status(await parse(env, src.id, { processing: "json" }), 200, null, "свои строки");
+    assert.status(await parse(env, src.id, { parserFile: "C:\\чужая\\папка\\x.txt" }), 403, "PERMISSION_DENIED", "чужой файл сервера");
+    assert.status(await parse(env, src.id, { parserFile: null }), 200, null, "без парсера");
+  }, parseNeeds, "1.9");
+
   posTest("Источник событий: удаление (1.9) — сам по себе удаляется, под IP-сервером его ведёт драйвер", async () => {
     const env = await makeEnv();
     const all = await env.pages("/units?kind=eventsrc&limit=1000");
@@ -2458,7 +2475,7 @@
     assert.status(await env.call("DELETE", U(one.uid), undefined, v(one)), 204, undefined, "источник удалён");
     assert.status(await env.call("GET", U(one.uid)), 404, undefined, "его больше нет");
     const [two] = await made(env, { kind: "eventsrc", name: "POS — удалить 2", domainId: d1.id, properties: { vendor: "PosXml", ip: "10.9.9.12", port: 2602 } });
-    const res = await env.ok("POST", "/objects/delete", { idempotencyKey: "pos-delete-0001", items: [{ id: two.uid, version: two.version }] });
+    const res = await env.ok("POST", "/objects/delete", { idempotencyKey: key(), items: [{ id: two.uid, version: two.version }] });
     assert.eq([res.done, res.failed], [[two.uid], []], "группой — тоже");
     const inside = all.find((u) => u.parentId);
     if (inside) assert.status(await env.call("DELETE", U(inside.uid), undefined, v(inside)), 422, "NOT_SUPPORTED", "источник IP-сервера не удаляется");

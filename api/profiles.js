@@ -366,7 +366,7 @@
     const addFile = (dir, f) => {
       const p = folderAt(dir, true), name = String(f.name || "");
       if (!p || p.type === "file" || !name) return;
-      const size = f.sizeBytes != null ? f.sizeBytes : f.content != null ? String(f.content).length : 0;
+      const size = f.sizeBytes != null ? f.sizeBytes : f.content != null ? new TextEncoder().encode(String(f.content)).length : 0;
       const sep = p.path.startsWith("/") ? "/" : "\\";
       p.children.set(sep === "\\" ? name.toLowerCase() : name, node(name, `${p.path.replace(/[\\/]$/, "")}${sep}${name}`, "file", Object.assign({ sizeBytes: size, modifiedAt: f.modifiedAt || at }, f.content != null ? { content: String(f.content) } : {})));
     };
@@ -508,7 +508,7 @@
       // Последовательные порты, которые видит служба сервера. Стенд: stand.serialPorts по ОС сервера
       "serialPorts.list"(u, params, ctx) {
         const all = (ctx.db.stand && ctx.db.stand.serialPorts) || {};
-        return { result: { items: clone((isWindows(props(u)) || !filesTree(u, ctx).has("/") ? all.windows : all.linux) || []) } };
+        return { result: { items: clone((isWindows(props(u)) || [...filesTree(u, ctx).keys()].some((root) => root !== "/") ? all.windows : all.linux) || []) } };
       },
     },
     beforeMove(u, parentId, params, ctx) {
@@ -3083,7 +3083,7 @@
     const lines = content.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].includes("\uFFFD")) return { problem: { reason: "encoding", line: i + 1 } };
-      const line = lines[i].replace(/\/\/.*$/, "");
+      const line = /^\s*\/\//.test(lines[i]) ? "" : lines[i];
       const head = /^\[(.+)\]$/.exec(line.trim());
       if (head) {
         keys = head[1].split(",").map((x) => x.trim());
@@ -3127,7 +3127,8 @@
     if (!legacy && !xml) return no({ reason: "driver" });
     if (legacy && xml !== (cfg.terminalType === "XML PROTOCOL")) return no({ reason: "terminalType" });
     const server = serverId ? ctx.units.get(serverId) : null;
-    const at = server ? fileAt(server, cfg.parserFile, ctx) : { reason: "notFound" };
+    if (!server) return no({ reason: "noServer" });
+    const at = fileAt(server, cfg.parserFile, ctx);
     if (at.reason || at.node.type !== "file") return no({ reason: at.reason || "notFound" });
     if (at.node.access === "none") return no({ reason: "denied" });
     const content = at.node.content || "";
@@ -3143,24 +3144,31 @@
   function posParse(u, params, ctx) {
     const cfg = Object.assign({ vendor: "PosXml", encoding: "auto", processing: "line", terminalType: null, parserFile: null }, props(u));
     ["vendor", "encoding", "processing", "terminalType", "parserFile"].forEach((k) => k in params && (cfg[k] = params[k]));
+    const home = serverOf(ctx.legacy.view(u), ctx);
+    // Файл, которого в объекте нет, читают только с правом «edit» на сервер — как neural.checkModel: иначе команда перебирала бы чужие файлы
+    if (cfg.parserFile && cfg.parserFile !== (props(u).parserFile || null) && home) {
+      const denied = ctx.rightProblem(ctx.units.get(home.id), { level: "edit" }, "Проверить другой файл парсера может тот, у кого есть уровень edit на сервер источника");
+      if (denied) return denied;
+    }
     const wire = (posStand(u.uid, ctx) || {}).encoding || "auto";
     const decoder = new TextDecoder(POS_CODEPAGE[cfg.encoding || "auto"]);
-    const read = cfg.parserFile ? posParser(cfg, props(u).serverId, ctx) : { info: null, problem: null };
+    const read = cfg.parserFile ? posParser(cfg, home && home.id, ctx) : { info: null, problem: null };
     const limit = params.limit || 50, items = [];
     let skipped = 0;
     for (const { at, text } of rawLines(u.uid, ctx).slice(-limit)) {
       const got = decoder.decode(posBytes(text, wire));
-      const push = (value, mark) => items.push(Object.assign({ at, text: value }, mark ? { mark } : {}));
+      const push = (value, mark) => items.push(Object.assign({ at: ctx.iso(Date.parse(at)), text: value }, mark ? { mark } : {}));
       if (read.xml && !read.problem) {
         // По протоколу XML строка без функции, которую знает парсер, в титры не идёт
-        const n = (/<FunctionNumber>\s*(\d+)\s*<\/FunctionNumber>/.exec(got) || [])[1];
+        const n = (/<FunctionNumber(?:\s[^>]*)?>\s*(\d+)\s*<\/FunctionNumber>/.exec(got) || [])[1];
         if (!n || !read.xml.functions.has(n)) { skipped++; continue; }
         const mark = read.xml.start.includes(n) ? "start" : read.xml.end.includes(n) ? "end" : null;
         const lines = read.xml.hidden.has(n) ? [] : read.xml.text.get(n) || [];
         if (!lines.length) skipped++;
         lines.forEach((line, i) => push(line.replace(/<([^<>/\s]+)>/g, (_, tag) => {
-          const v = got.split(`<${tag}>`)[1];
-          return v === undefined || !v.includes(`</${tag}>`) ? "" : xmlText(v.split(`</${tag}>`)[0]);
+          const name = tag.replace(/[^\w.:-]/g, "\\$&");
+          const v = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(got);
+          return v ? xmlText(v[1].replace(/<[^>]*>/g, "")) : "";
         }).trimEnd(), mark === "start" ? (i === 0 ? mark : null) : i === lines.length - 1 ? mark : null));
         continue;
       }

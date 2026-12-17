@@ -542,6 +542,8 @@
       changed: (kind, rec) => changed(kind, rec),
       lockedProblem: (ids, test) => lockedProblem(ids, test),
       // Занятость «кроме своей операции»: внутри шага операции — кроме неё самой (heldNow), иначе — любая
+      // Право вошедшего на другой объект (команда источника читает файл сервера): null или 403
+      rightProblem: (u, right, text) => rightProblem(u, right, text),
       held: (id) => (heldNow || held)(id),
       isAdmin: () => holdsAdmin(db.access, me),
       domainDown: (id) => domainDown(id),

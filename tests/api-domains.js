@@ -1197,9 +1197,10 @@
     }
   }, { needs: ["uploadFile", "getFileLink", "getUnit", "patchUnit"], layer: "profile:vms.domain.export/1", since: "1.1" });
 
-  test("Сервер: serialPorts.list (1.10) — порты по системе сервера, имя подходит полю comPort", async () => {
+  test("Сервер: serialPorts.list (1.10) — имя подходит полю comPort", async () => {
     const env = await makeEnv();
     const srv = (await env.list("/units?kind=server")).find((x) => x.status && x.status.link === "online");
+    if (!srv) ApiTest.skip("нет сервера на связи");
     const { result } = await env.ok("POST", `${U(srv.uid)}/actions/serialPorts.list`, { params: {} });
     assert.ok(Array.isArray(result.items) && result.items.every((x) => typeof x.name === "string" && x.name.length > 0 && x.name.length <= 64), "у порта есть имя до 64 знаков");
     assert.eq(new Set(result.items.map((x) => x.name)).size, result.items.length, "имена не повторяются");

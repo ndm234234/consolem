@@ -32326,7 +32326,7 @@
         ],
         "maxLength": 260,
         "pattern": "^.+\\.(txt|prl)$",
-        "description": "Файл парсера на сервере источника (serverId объекта); null — без парсера"
+        "description": "Файл парсера на сервере источника (serverId объекта); null — без парсера. Другой файл, чем в объекте, — только с уровнем edit на этот сервер, иначе 403 PERMISSION_DENIED"
        },
        "limit": {
         "type": "integer",
@@ -32405,7 +32405,7 @@
         "properties": {
          "reason": {
           "type": "string",
-          "description": "notFound — файла нет; denied — служба сервера не может читать папку; format — путь не в записи сервера; driver — драйвер не читает такой файл (PosXml — только .txt); terminalType — у POSLegacy .txt работает только с типом терминала XML PROTOCOL, а .prl — с любым другим; encoding — файл не в UTF-8; badFormat — в файле нет известных разделов или правил; noEpilog — нет раздела EPILOG: сервер не найдёт конец чека. Незнакомую причину клиент показывает как общую ошибку"
+          "description": "notFound — файла нет; noServer — у источника нет сервера; denied — служба сервера не может читать папку; format — путь не в записи сервера; driver — драйвер не читает такой файл (PosXml — только .txt); terminalType — у POSLegacy .txt работает только с типом терминала XML PROTOCOL, а .prl — с любым другим; encoding — файл не в UTF-8; badFormat — в файле нет известных разделов или правил; noEpilog — нет раздела EPILOG: сервер не найдёт конец чека. Незнакомую причину клиент показывает как общую ошибку"
          },
          "line": {
           "type": "integer",
