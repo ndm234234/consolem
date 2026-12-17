@@ -164,5 +164,5 @@
   "ldap.refused.busyBy": "The directory entry {ldap} is already linked to the user {login}. Select another entry",
   "ldap.sync.running": "The directory {name} is already synchronizing. Wait until the synchronization ends",
   "ldap.connect.taken": "login in use",
-  "ldap.connect.takenNote": "Login in use: {n}. Another person from this directory signs in with this login. That person does not join the group"
+  "ldap.connect.takenNote": "Login in use: {n}. Another person from this directory signs in with this login. The console does not add these members to the group"
 }
