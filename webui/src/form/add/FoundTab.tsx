@@ -23,11 +23,13 @@ const CATEGORIES: readonly DiscoveryCandidateCategory[] = ["ip", "acfa", "textEv
 export function FoundTab({ facts }: { facts: Facts }) {
   const t = useT();
   const start = useAdd((s) => s.server);
-  const [server, setServer] = useAddKept("net.server", start);
+  const [asked, setServer] = useAddKept("net.server", start);
+  // Сервера нет в списке (не в домене, не виден) — для окна это весь домен. Список ещё читается — верим
+  const server = !facts.servers.length || facts.servers.some((s) => s.uid === asked) ? asked : "";
   const [category, setCategory] = useAddKept<DiscoveryCandidateCategory>("net.category", "ip");
   // Идёт чужой поиск: окно показывает его сервер и категорию, как старая
-  const search = useDiscovery(facts.domainId, { ...(server && { serverId: server }), category }, (at) => {
-    setServer(facts.servers.some((s) => s.uid === at.serverId) ? at.serverId : "");
+  const search = useDiscovery(facts.domainId, { ...(asked && { serverId: asked }), category }, (at) => {
+    setServer(at.serverId);
     setCategory(at.category);
     toast(t("add.foreignSearch"));
   });
@@ -150,7 +152,12 @@ export function FoundTab({ facts }: { facts: Facts }) {
                     type="button"
                     className="ch-act"
                     title={t(search.busy ? "add.stopHint" : "add.refreshHint")}
-                    onClick={search.busy ? search.stop : search.start}
+                    onClick={() => {
+                      if (search.busy) search.stop();
+                      // Искали на сервере, которого в списке нет, а в поле — весь домен: там и искать
+                      else if (asked === server) search.start();
+                      else setServer(server);
+                    }}
                   >
                     <Icon name={search.busy ? "square" : "refresh-cw"} />
                     {t(search.busy ? "add.stop" : "add.refresh")}

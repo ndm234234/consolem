@@ -10,6 +10,7 @@ const NVR = id(30000046);
 const CONTROLLER = id(30000294);
 const SENSOR = id(30000015);
 const STORE_DOOR = id(30000323);
+const STORE_CHANNEL = id(30000321);
 const POS = id(30000082);
 const KEYPAD = id(30000328);
 const planRows = async (page: Page) => {
@@ -34,6 +35,27 @@ test("вход канала: канал выключается вслед за �
   const rows = await planRows(page);
   await expect(rows.nth(2)).toContainText("«Склад»: Включено");
   await expect(rows.nth(2)).toContainText("Вслед за входом или выходом");
+});
+
+test("вход выключили раньше, чем прочитаны соседи: канал выключается, когда они пришли", async ({ page, openApp }) => {
+  let release = () => {};
+  const held = new Promise<void>((ok) => (release = ok));
+  await page.route(
+    (url) => url.pathname.endsWith("/units") && url.searchParams.get("parentId") === STORE_CHANNEL,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
+  await openApp(`#node=${STORE_DOOR}&tab=gen`);
+  const toast = page.getByText(/Канал «Склад» останется без включённых входов и выходов/);
+  await page.locator("main").getByRole("switch").first().click();
+  await expect(page.getByRole("button", { name: "Показать план (1)" })).toBeVisible();
+  await expect(toast).toHaveCount(0);
+  release();
+  await expect(toast).toBeVisible();
+  const rows = await planRows(page);
+  await expect(rows.nth(2)).toContainText("«Склад»: Включено");
 });
 
 test("касса: протокол RS-232 — одна строка «Приём данных»", async ({ page, openApp }) => {
