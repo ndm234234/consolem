@@ -38,6 +38,8 @@ test("С-2. Пока идёт групповая операция, вторую 
     await page.getByRole("button", { name: "Показать план (1)" }).click();
     await page.getByRole("button", { name: /^Применить \(\d+\)$/ }).click();
     await expect.poll(() => posts.length).toBe(1);
+    // Окно плана закрывает ответ сервера, не запрос: пока оно открыто, Escape — его, и отметки в дереве остаются
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   // Другая камера: операция её не меняет
