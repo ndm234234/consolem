@@ -1,5 +1,6 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { useProblemText } from "../../core/i18n/useProblemText";
 import { inFolders } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Field } from "../../form/Field";
@@ -11,6 +12,7 @@ import { Card } from "../../ui/Card";
 import { ParserState } from "./ParserState";
 import { protocolEdits } from "./protocol";
 import { usePos } from "./usePos";
+import { useOwnField } from "./useOwnField";
 import { useSerialPorts } from "./useSerialPorts";
 
 const DRIVER = "PosXml";
@@ -21,8 +23,10 @@ const PRL = { label: "pos.parserFiles.pos", extensions: [".prl"] } as const;
 
 export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const t = useT();
+  const problemText = useProblemText();
   const system = useSystem();
   const pos = usePos(unit, schema);
+  const field = useOwnField(pos);
   const { value, set } = pos;
   const driver = value("vendor") ?? DRIVER;
   const protocol = value("protocol");
@@ -39,13 +43,14 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const [serverId, parserFile] = [value("serverId"), value("parserFile")];
   const server = typeof serverId === "string" && serverId ? serverId : null;
   const file = typeof parserFile === "string" ? parserFile : "";
-  // Первым — тип выбранного файла, а без файла — тот, который читает драйвер
-  const xmlFirst = file ? !/\.prl$/i.test(file) : !legacy || value("terminalType") === XML_TERMINAL;
-  const { ports, failed } = useSerialPorts(server, protocol === "rs232");
+  // Первым — тип, который читает драйвер
+  const xmlFirst = !legacy || value("terminalType") === XML_TERMINAL;
+  const { ports, error, reading } = useSerialPorts(server, protocol === "rs232" && !field("comPort").readOnly);
   const port = ports?.find((p) => p.name === value("comPort"));
-  const noPorts = failed || ports?.length === 0;
-  const portHint = failed
-    ? t("pos.port.failed")
+  // Списка нет (сервер не объявил команду, портов нет) — порт вводят текстом
+  const listed = reading || (ports ?? []).length > 0;
+  const portHint = error
+    ? t("pos.port.failed", { reason: problemText(error) })
     : ports &&
       (ports.length
         ? port
@@ -100,12 +105,11 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
                   <Field
                     name="comPort"
                     schema={{ ...portField, examples: (ports ?? []).map((p) => p.name) }}
-                    {...(!noPorts && {
+                    {...(listed && {
                       notes: Object.fromEntries((ports ?? []).map((p) => [p.name, p.description ?? ""])),
                     })}
                     value={value("comPort")}
-                    readOnly={!system.can("patchUnit")}
-                    changed={(value("comPort") ?? null) !== (unit.properties["comPort"] ?? null)}
+                    {...field("comPort")}
                     onChange={(v) => set("comPort", v)}
                   />
                   {portHint && <p className="sub">{portHint}</p>}
@@ -120,7 +124,7 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
               name="protocol"
               schema={schema.properties?.["protocol"] ?? {}}
               value={protocol}
-              readOnly={!system.can("patchUnit")}
+              {...field("protocol")}
               onChange={setProtocol}
             />
           }
@@ -146,9 +150,8 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
                     name="terminalType"
                     schema={{ ...terminal, enum: [onlyType] }}
                     value={value("terminalType")}
-                    readOnly={!system.can("patchUnit")}
+                    {...field("terminalType")}
                     emptyLabel={t("pos.terminal.none")}
-                    changed={(value("terminalType") ?? null) !== (unit.properties["terminalType"] ?? null)}
                     onChange={(v) => set("terminalType", v)}
                   />
                 ),
@@ -161,7 +164,7 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
                     moreTypes={[xmlFirst ? PRL : XML]}
                     label="pos.f.parserFile"
                     placeholder={xmlFirst ? "pos_xml.txt" : "pos_kassa.prl"}
-                    disabled={!system.can("patchUnit")}
+                    disabled={field("parserFile").readOnly}
                     source={{ serverId: server }}
                     value={file}
                     onChange={(path) => set("parserFile", path)}

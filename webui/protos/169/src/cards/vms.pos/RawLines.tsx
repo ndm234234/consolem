@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import type { PosRawLines } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
@@ -20,10 +21,13 @@ export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof
   const t = useT();
   const { rules, words, set } = pos;
   const problemText = useProblemText();
+  const { can } = useSystem();
   const [view, setView] = useState<(typeof VIEWS)[number]>("parsed");
   const came = raw.data?.items ?? [];
   const parsed = view === "parsed" ? parse.data : undefined;
-  const items = parsed?.items ?? came;
+  // Пока ответа нет, строки «как пришли» за разобранные не выдаём
+  const waiting = parse.able && view === "parsed" && !parse.data && parse.busy && !parse.error;
+  const items = waiting ? [] : (parsed?.items ?? came);
   const byParser = rules.marked !== undefined;
   const clock = useClock();
   const last = came.at(-1);
@@ -31,7 +35,13 @@ export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof
     items.map((x) => x.text),
     parsed ? rules : { ...rules, marked: byParser ? { first: -1, last: -1 } : undefined },
   );
-  const uses: readonly Use[] = byParser ? ["word"] : rules.byStart ? ["start", "word"] : ["start", "end", "word"];
+  const uses: readonly Use[] = !can("patchUnit")
+    ? []
+    : byParser
+      ? ["word"]
+      : rules.byStart
+        ? ["start", "word"]
+        : ["start", "end", "word"];
   const use = (what: Use, text: string) => {
     const name = what === "start" ? "receiptStartWords" : "receiptEndWords";
     const list = what === "word" ? words.map((w) => w.msg) : rules[what];
@@ -81,8 +91,10 @@ export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof
           {parse.error
             ? t("pos.raw.parseFailed", { reason: problemText(parse.error) })
             : [
-                t("pos.raw.parsed"),
-                parsed?.problem && t("pos.raw.noParser"),
+                waiting && t("pos.raw.parsing"),
+                parsed && t("pos.raw.parsed"),
+                parsed && parse.otherServer && t("pos.parser.otherServer"),
+                parsed?.problem && !parse.otherServer && t("pos.raw.noParser"),
                 parsed && parsed.skipped > 0 && t("pos.raw.skipped", { n: parsed.skipped }),
                 came.length > 0 && parsed && !items.length && pos.value("processing") === "json" && t("pos.raw.noJson"),
               ]

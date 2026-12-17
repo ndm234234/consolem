@@ -14,26 +14,28 @@ export function TitlesTab({ unit, schema }: { unit: Unit; schema: FieldSchema })
   const { can } = useSystem();
   const own = usePos(unit, schema);
   const raw = useRawLines(unit);
-  const parse = usePosParse(own, raw.dataUpdatedAt);
+  const parse = usePosParse(own, { rawAt: raw.dataUpdatedAt });
   // Титры и слова чека сервер берёт из строк после разбора
   const lines = (parse.data ?? raw.data)?.items.map((x) => x.text) ?? [];
   const pos: Pos = { ...own, rules: { ...own.rules, marked: markedBounds(parse.data) } };
+  // Читатель поля не меняет, но строки кассы смотрит и так, и так
+  const locked = { disabled: !can("patchUnit"), style: { display: "contents" } };
   return (
-    <fieldset
-      className="pos-grid"
-      disabled={!can("patchUnit")}
-      style={{ border: 0, padding: 0, margin: 0, minInlineSize: 0 }}
-    >
+    <div className="pos-grid">
       <div className="pos-l">
-        <Preview pos={pos} lines={lines} />
+        <fieldset {...locked}>
+          <Preview pos={pos} lines={lines} />
+        </fieldset>
       </div>
       <div className="pos-r">
-        <Look pos={pos} />
-        <Receipt pos={pos} lines={lines} parsed={parse.data} />
-        <ShowTime pos={pos} />
-        <Words pos={pos} />
+        <fieldset {...locked}>
+          <Look pos={pos} />
+          <Receipt pos={pos} lines={lines} parsed={parse.data} />
+          <ShowTime pos={pos} />
+          <Words pos={pos} />
+        </fieldset>
         {can("listUnitPosRaw") && <RawLines pos={pos} raw={raw} parse={parse} />}
       </div>
-    </fieldset>
+    </div>
   );
 }

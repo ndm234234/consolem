@@ -27,8 +27,9 @@ export interface Parsed {
 
 const asText = (v: unknown) => (typeof v === "string" && v ? v : null);
 
-/** Что сервер получит из последних строк кассы с настройками карточки, вместе с черновиком. Ничего не сохраняет. */
-export function usePosParse({ unit, schema, value }: Pos, rawAt = 0) {
+/** Что сервер получит из последних строк кассы с настройками карточки, вместе с черновиком. Ничего не сохраняет.
+ * wanted — ответ нужен экрану. */
+export function usePosParse({ unit, schema, value }: Pos, { rawAt = 0, wanted = true } = {}) {
   const { can, kinds } = useSystem();
   const able = can("runUnitAction") && kinds.get(unit.kind)?.actions?.some((a) => a.id === ACTION) === true;
   const path = asText(value("parserFile"));
@@ -46,7 +47,7 @@ export function usePosParse({ unit, schema, value }: Pos, rawAt = 0) {
   const params = usePaused(now);
   const read = useQuery({
     queryKey: ["unit", unit.uid, "posParse", params, rawAt],
-    enabled: able,
+    enabled: able && wanted,
     retry: false,
     placeholderData: keepPreviousData,
     queryFn: async () => {
@@ -60,6 +61,8 @@ export function usePosParse({ unit, schema, value }: Pos, rawAt = 0) {
   return {
     able,
     badPath,
+    /** Команда читает файл на сохранённом сервере, а в черновике — другой */
+    otherServer: path !== null && movedServer({ unit, value }),
     data: read.data ?? undefined,
     error: read.error,
     /** Ответ — на прежние настройки */
@@ -67,6 +70,9 @@ export function usePosParse({ unit, schema, value }: Pos, rawAt = 0) {
   };
 }
 export type PosParse = ReturnType<typeof usePosParse>;
+
+export const movedServer = ({ unit, value }: Pick<Pos, "unit" | "value">) =>
+  (value("serverId") ?? null) !== (unit.properties["serverId"] ?? null);
 
 /** Границы чека, которые поставил парсер XML; undefined — их ищут по словам. */
 export function markedBounds(parsed: Parsed | undefined) {

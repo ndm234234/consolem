@@ -49,7 +49,9 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
   const picked = new Set(own.map((u) => u.uid));
   // Содержимое удаляется вместе с родителем
   const units = own.filter((u) => u.parentId === null || !picked.has(u.parentId));
-  const skipped = (read.data?.length ?? 0) - own.length;
+  // Отмечены, но не удаляются; у серверов и доменов свои окна. Содержимое отмеченного родителя уйдёт вместе с ним
+  const rest = (read.data ?? []).filter((u) => !picked.has(u.uid) && !picked.has(u.parentId ?? ""));
+  const skipped = rest.filter((u) => isOf(system, u.kind, "vms.server/1") || isOf(system, u.kind, "core.domain/1"));
   const one = units.length === 1 ? units[0] : undefined;
   const label = one ? `«${one.name}»` : t("delete.count", { n: units.length });
   const storage = useStorageDelete(one);
@@ -174,7 +176,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
         // Как в старой: «Будет удалён «…». Правило детектора «…» удалится вместе с ним.»
         [storage.text, ...detRules.own.map((r) => t("delete.detRule", { name: r.name }))].join(" ")
       ) : (
-        <DeleteLines units={units} lost={lost} skipped={skipped} />
+        <DeleteLines units={units} lost={lost} skipped={skipped.length} kept={rest.length - skipped.length} />
       )}
       {withFiles.length > 0 && (
         <div className="confirm-files">

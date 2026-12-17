@@ -2,7 +2,7 @@ import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import type { Pos } from "./usePos";
-import { usePosParse } from "./usePosParse";
+import { movedServer, usePosParse } from "./usePosParse";
 
 const REASONS: Readonly<Record<string, MessageKey>> = {
   notFound: "pos.parser.no.notFound",
@@ -20,8 +20,9 @@ const REASONS: Readonly<Record<string, MessageKey>> = {
 export function ParserState({ pos }: { pos: Pos }) {
   const t = useT();
   const problemText = useProblemText();
-  const parse = usePosParse(pos);
   const file = pos.value("parserFile");
+  const moved = movedServer(pos);
+  const parse = usePosParse(pos, { wanted: typeof file === "string" && file !== "" && !moved });
   const bad = (text: string) => (
     <div className="bk-hint bk-bad" role="status">
       {text}
@@ -35,7 +36,7 @@ export function ParserState({ pos }: { pos: Pos }) {
   if (typeof file !== "string" || !file) return null;
   if (parse.badPath) return bad(t("pos.parser.no.extension"));
   if (!parse.able) return null;
-  if (pos.value("serverId") !== pos.unit.properties["serverId"]) return note(t("pos.parser.otherServer"));
+  if (moved) return note(t("pos.parser.otherServer"));
   if (parse.busy) return note(t("pos.parser.reading"));
   if (parse.error) return bad(t("pos.parser.failed", { reason: problemText(parse.error) }));
   if (!parse.data) return null;

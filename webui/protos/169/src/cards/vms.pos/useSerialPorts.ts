@@ -22,5 +22,5 @@ export function useSerialPorts(serverId: string | null, wanted: boolean) {
       return "result" in answer ? (answer.result["items"] as SerialPort[]) : [];
     },
   });
-  return { ports: read.data, failed: read.isError };
+  return { ports: read.data, error: read.error, reading: read.isFetching };
 }

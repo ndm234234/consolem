@@ -160,3 +160,53 @@ test("«Обзор…»: крестик закрывает окно, путь п
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("#cardFoot")).toHaveCount(0);
 });
+
+test("F254: сервер без списка портов — порт вводят текстом", async ({ page, openApp }) => {
+  await page.route(/\/kinds(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items: { kind: string; actions?: { id: string }[] }[] };
+    const server = body.items.find((k) => k.kind === "server");
+    if (server?.actions) server.actions = server.actions.filter((a) => a.id !== "serialPorts.list");
+    await route.fulfill({ response, json: body });
+  });
+  await openApp(`#node=${POS}&tab=gen`);
+  await page.getByLabel("Протокол").selectOption({ label: "RS-232" });
+  const port = page.getByLabel("COM-порт");
+  await expect(port).toBeEditable();
+  await expect(port).not.toHaveRole("combobox");
+});
+
+test("запрет на объект закрывает и поля, которые карточка рисует сама", async ({ page, openApp }) => {
+  await page.route(`**/units/${POS}`, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { writable?: string[]; properties: object };
+    await route.fulfill({ response, json: { ...body, writable: ["name", "protocol"] } });
+  });
+  await openApp(`#node=${POS}&tab=gen`);
+  await page.getByLabel("Протокол").selectOption({ label: "RS-232" });
+  await more(page);
+  await expect(page.getByLabel("COM-порт")).not.toBeEditable();
+  await expect(page.getByLabel("Тип терминала")).toBeDisabled();
+  await expect(page.getByLabel("Файл парсера")).toBeDisabled();
+});
+
+test("F256: отметили и источник IP-сервера — окно называет, сколько не удалится, без слов о серверах", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${CHANNEL}&tab=gen`);
+  const tree = page.locator("#tree");
+  await tree
+    .getByRole("treeitem", { name: /Текстовый канал 2/ })
+    .first()
+    .click();
+  await tree
+    .getByRole("treeitem", { name: /POS Retalix/ })
+    .first()
+    .click({ modifiers: ["ControlOrMeta"] });
+  await page.getByRole("button", { name: "Ещё" }).click();
+  await page.getByRole("menuitem", { name: /Удалить/ }).click();
+  const ask = page.getByRole("dialog");
+  await expect(ask.getByText("Не удаляются: 1", { exact: true })).toBeVisible();
+  await expect(ask.getByText("Серверы исключают из домена")).toHaveCount(0);
+});

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { UnitKind } from "../api/gen/contract.schemas";
-import { canDelete } from "./abilities";
+import { canDelete, isDriverOwned } from "./abilities";
 
 // Пробел D опыта 2 (docs/tests-reorg.md, 4.6, О22): «Удалить» — только когда система объявила операцию удаления
 const kind = (capabilities: string[], implementsList: string[] = []) =>
@@ -22,4 +22,15 @@ test("canDelete: нужна операция удаления и возможн�
 test("canDelete: сервер и домен — своими окнами", () => {
   expect(canDelete(system(["deleteObjects"], kind(["delete"], ["vms.server/1"])), "k")).toBe(false);
   expect(canDelete(system(["deleteUnit"], kind(["delete"], ["core.domain/1"])), "k")).toBe(false);
+});
+
+test("isDriverOwned: вид создают только без родителя, а объект стоит под ним", () => {
+  const of = (createParents: (string | null)[]) => ({
+    kinds: new Map([["k", { ...kind([]), createParents }]]),
+    can: () => true,
+  });
+  expect(isDriverOwned(of([null]), { kind: "k", parentId: "ip" })).toBe(true);
+  expect(isDriverOwned(of([null]), { kind: "k", parentId: null })).toBe(false);
+  expect(isDriverOwned(of([null, "x"]), { kind: "k", parentId: "ip" })).toBe(false);
+  expect(isDriverOwned(of([]), { kind: "k", parentId: "ip" })).toBe(false);
 });

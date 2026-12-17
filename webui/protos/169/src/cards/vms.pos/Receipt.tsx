@@ -65,7 +65,11 @@ function Found({ pos: { rules }, lines, parsed }: FoundProps) {
     const { start = [], end = [] } = parsed?.parser ?? {};
     return (
       <>
-        <p className="sub pos-ok">{t("pos.byParser", { start: start.join(", "), end: end.join(", ") })}</p>
+        <p className="sub pos-ok">
+          {start.length
+            ? t("pos.byParser", { start: start.join(", "), end: end.join(", ") })
+            : t("pos.byParser.end", { end: end.join(", ") })}
+        </p>
         {saved}
       </>
     );
