@@ -149,7 +149,7 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
     >
       <CopyGroups
         groups={what}
-        note={`${t("copy.source", { source: `${model || "—"}, ${server(source)}` })} ${t("copy.archiveNote")}`}
+        note={`${t("copy.source", { source: `${model || "—"}, ${server(source)}` })} ${what.some((g) => g.id === "archive") ? t("copy.archiveNote") : ""}`}
         value={groups}
         onChange={setGroups}
       />
