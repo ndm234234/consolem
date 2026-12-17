@@ -1,5 +1,5 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
-import { hasAbility } from "../../core/kinds/abilities";
+import { hasAbility, isWritable } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
 import { asFields, entries, isReadOnly, typeOf, widgetOf, type Entry } from "../../form/schema";
 import { DEFAULTS } from "./plan";
@@ -56,7 +56,7 @@ function fieldsOf(system: System, kind: string): Entry[] {
 /** Поле у объекта есть, и его можно менять. */
 export function hasField(system: System, unit: Unit, name: string): boolean {
   const p = asFields(system.kinds.get(unit.kind)?.schema).properties?.[name];
-  return !!p && !isReadOnly(p) && (unit.writable?.includes(name) ?? true);
+  return !!p && !isReadOnly(p) && isWritable(unit, name);
 }
 
 /** Команды, которые вид сам назвал групповыми: без вопросов. */

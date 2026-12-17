@@ -3,6 +3,7 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { shown } from "../../../core/draft/draft";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
+import { isWritable } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
@@ -26,7 +27,7 @@ export function TourList({ unit, onOpen }: { unit: Unit; onOpen: (tour: Tour) =>
   const presets = readPresets(unit.properties["presets"]);
   const [removing, setRemoving] = useState<Tour | null>(null);
   const max = unit.properties["tourMax"];
-  const readOnly = !can("patchUnit") || (unit.writable !== undefined && !unit.writable.includes("tours"));
+  const readOnly = !can("patchUnit") || !isWritable(unit, "tours");
   const few = presets.length < 2;
   const full = typeof max === "number" && tours.length >= max;
   if (max === 0) return <p className="sub cv-pl-empty">{t("cam.tour.unsupported")}</p>;

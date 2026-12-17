@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { denialOf } from "../../core/kinds/rights";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { BrowseAnyServer } from "../../form/files/AskServer";
 import { Control } from "./Controls";
@@ -26,7 +27,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const value = first ? read(first) : domains[0] && read(domains[0]);
   const differs = !setting.policy && online.some((d) => !same(read(d), value));
   // Политика одна на систему: домен без связи ей не мешает
-  const closed = setting.policy ? !can("patchAccessPolicy") : !can("patchUnit") || !first;
+  const closed = setting.policy ? !can("patchAccessPolicy") : !can("patchUnit") || !first || !!denialOf(first, "edit");
   // Переключатель ждёт ответа сервера: второй щелчок записал бы то же ещё раз
   const readOnly = closed || (saving && setting.control.type === "bool");
   const set = (targets: readonly Unit[]) => (next: unknown) => {

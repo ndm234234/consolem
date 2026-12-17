@@ -14,6 +14,8 @@ import {
   isOf,
 } from "../core/kinds/abilities";
 import { askCard, type CardRequest } from "../core/kinds/cardRequest";
+import { denialOf, systemFor } from "../core/kinds/rights";
+import { useDenialText } from "../core/kinds/useDenialText";
 import { hasUnitPage } from "../core/kinds/system";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { nodeLink } from "../core/nav/link";
@@ -22,6 +24,7 @@ import { nodePlace } from "../core/nav/usualTab";
 import { askNewRule } from "../core/nav/newRule";
 import { useServersReason } from "../core/licenses/useServersReason";
 import { unitKey, unitQuery } from "../core/units/queries";
+import { deviceKinds } from "../form/add/device";
 import { homeServer, placeFor } from "../form/add/entries";
 import { openAddWizard } from "../form/add/store";
 import { canAddUnder } from "../form/AddDialog";
@@ -99,8 +102,9 @@ export function useUnitMenu() {
   const t = useT();
   const openDetectorWizard = useOpenDetectorWizard();
   const client = useQueryClient();
-  const system = useSystem();
+  const common = useSystem();
   const problemText = useProblemText();
+  const denialText = useDenialText();
   const favorites = useFavorites();
   const toggleStar = useStar();
   const place = useNav((s) => s.place);
@@ -116,6 +120,10 @@ export function useUnitMenu() {
 
   return (target: MenuTarget): MenuEntry[] => {
     const { id, name, kind, domainId, free } = target;
+    const cached = client.getQueryData<Unit>(unitKey(id));
+    const system = cached ? systemFor(common, cached) : common;
+    const denial = cached && denialOf(cached, "edit");
+    const denied = denial && denialText(denial);
     const is = (profile: string) => isOf(system, kind, profile);
     const domain = is("core.domain/1");
     const server = is("vms.server/1");
@@ -123,7 +131,6 @@ export function useUnitMenu() {
     const archive = is("vms.archive/1");
     const camera = is("vms.camera/1");
     const detector = is("vms.detector/1");
-    const cached = client.getQueryData<Unit>(unitKey(id));
     const read = (run: (unit: Unit) => void, uid = id) =>
       void client.query(unitQuery(uid)).then(run, (e: unknown) => toast(problemText(e)));
     const open = () => go(nodePlace(place, id));
@@ -197,11 +204,12 @@ export function useUnitMenu() {
 
     const fromCard = cardMenu(system, kind).map(({ id: key, label, icon, why, run }) => {
       const reason = cached && why?.(cached, (uid) => client.getQueryData<Unit>(unitKey(uid)));
+      const closed = denied ?? (reason ? t(reason) : undefined);
       const pick = () => {
         if (nav.getState().place.node !== id) nav.getState().go({ ...nav.getState().place, app: "hw", node: id });
         run(id);
       };
-      return menuItem(key, t(label), pick, { ...(icon && { icon }), ...(reason && { why: t(reason) }) });
+      return menuItem(key, t(label), pick, { ...(icon && { icon }), ...(closed && { why: closed }) });
     });
 
     // Короткие меню срезов
@@ -255,7 +263,11 @@ export function useUnitMenu() {
       ]);
     }
 
-    const devices = free ? null : archive && domainId ? { domainId } : placeFor(system, { uid: id, kind, domainId });
+    const devices = free
+      ? null
+      : archive && domainId && deviceKinds(system).length
+        ? { domainId }
+        : placeFor(system, { uid: id, kind, domainId });
     const services = serviceKinds(system).length > 0;
     const acsKinds = system.can("createUnits") && hasAbility(system, "acfa", "create");
     const volumes = [...system.kinds.keys()].filter((k) => isOf(system, k, "vms.volume/1"));
@@ -352,13 +364,15 @@ export function useUnitMenu() {
     const foldered = inFolders(system, kind) && domainId !== null;
     const toFolder = (how: "move" | "add", label: string) =>
       menuItem(how, label, () => openTask({ do: "folder", task: { ids: [id], how } }), { icon: "folder" });
-    const why = !system.can("patchUnit")
-      ? t("tree.menu.noPatch")
-      : canRename(system, cached ?? { kind })
-        ? undefined
-        : t(cached?.writable ? "tree.menu.noRename" : "tree.menu.noRenameKind");
+    const why =
+      denied ??
+      (!system.can("patchUnit")
+        ? t("tree.menu.noPatch")
+        : canRename(system, cached ?? { kind })
+          ? undefined
+          : t(cached?.writable ? "tree.menu.noRename" : "tree.menu.noRenameKind"));
     const whyShort =
-      !system.can("patchUnit") || !cached?.writable
+      denied || !system.can("patchUnit") || !cached?.writable
         ? why
         : cached.writable.includes("short") || cached.writable.includes("properties.short")
           ? undefined
@@ -405,7 +419,7 @@ export function useUnitMenu() {
             ),
           ]
         : []),
-      ...(camera && system.can("createOperation")
+      ...(camera && system.can("createOperation") && system.allows("DEVICES_SETUP")
         ? [menuItem("copy", t("tree.menu.copySettings"), () => ask("copy"), { icon: "square-check" })]
         : []),
       ...params,
@@ -416,7 +430,7 @@ export function useUnitMenu() {
 
     const del: MenuEntry[] = [
       ...exclude,
-      ...(folder
+      ...(folder && canDelete(system, kind)
         ? [
             menuItem(
               "clear",

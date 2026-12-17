@@ -9,6 +9,7 @@ import { usePending } from "../../core/deletion/deletion";
 import { useT } from "../../core/i18n/I18n";
 import { useKeptQuery } from "../../core/kept";
 import { canDelete } from "../../core/kinds/abilities";
+import { denialOf } from "../../core/kinds/rights";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { useOpenDetectorWizard } from "../../form/detectors/wizard/draft";
@@ -234,7 +235,7 @@ function DetectorRow({ detector, type, hint, onRemove }: RowProps) {
         ) : (
           <>
             <UnitBadge unit={detector} />
-            {canDelete(system, detector.kind) && (
+            {canDelete(system, detector.kind) && !denialOf(detector, "delete") && (
               <Button
                 small
                 className="det-row-del"

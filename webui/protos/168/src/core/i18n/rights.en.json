@@ -1,0 +1,17 @@
+{
+  "rights.why.feature": "You cannot change this object. You need the role function “{feature}”.",
+  "rights.why.level": "You cannot change this object. You need the camera access level “{level}”.",
+  "rights.why.admin": "Only an administrator changes this object.",
+  "rights.limited": "You change only the rights to folders and the exceptions. A user with “User permission setup” set to “All” changes the rest.",
+  "rights.ur.note": "“Permissions on folders and objects”: the user changes the rights of roles to folders and the exceptions. “All”: the user also changes roles, users and groups.",
+  "rights.ur.admin": "Only an administrator can give or remove the right to set up rights.",
+  "rights.closed.title": "No access to the console",
+  "rights.closed.text": "You are signed in as “{login}”. Your roles do not give the function “Web interface sign-in”. Ask an administrator to change the role.",
+  "rights.actAs": "Sign in as",
+  "rights.actAs.done": "You are signed in as “{login}”",
+  "rights.record.feature": "You cannot change the recording of this camera. You need the role function “{feature}”.",
+  "rights.record.level": "You cannot change the recording of this camera. You need the camera access level “{level}”.",
+  "rights.but.detectors": "You can add and change the detectors of this camera.",
+  "rights.but.record": "You can change the recording of this camera to archives.",
+  "rights.add.noArchives": "A user with the function “Archive setup” selects the archive."
+}

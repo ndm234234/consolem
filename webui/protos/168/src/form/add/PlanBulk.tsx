@@ -212,21 +212,25 @@ export function PlanBulk({ rows, facts, start, onDone, onClose }: Props) {
         </Group>
         {cameras.length > 0 && (
           <Group title="add.bulk.record">
-            {field("archive", combo("archive", [{ value: NONE, label: t("add.notSet") }, ...archives]))}
-            {select(
-              "record",
-              t("add.keep"),
-              RECORD.map((m) => [m, t(`add.record.${m}`)] as const),
-              noArchive,
-            )}
-            {facts.schedules.length
-              ? select(
-                  "schedule",
-                  t("add.bulkKeep"),
-                  facts.schedules.map((s) => [s.id, s.name] as const),
+            {system.allows("ARCHIVES_SETUP") && (
+              <>
+                {field("archive", combo("archive", [{ value: NONE, label: t("add.notSet") }, ...archives]))}
+                {select(
+                  "record",
+                  t("add.keep"),
+                  RECORD.map((m) => [m, t(`add.record.${m}`)] as const),
                   noArchive,
-                )
-              : field("schedule", <p className="sub rec-sched-none">{t("add.noSchedules")}</p>)}
+                )}
+                {facts.schedules.length
+                  ? select(
+                      "schedule",
+                      t("add.bulkKeep"),
+                      facts.schedules.map((s) => [s.id, s.name] as const),
+                      noArchive,
+                    )
+                  : field("schedule", <p className="sub rec-sched-none">{t("add.noSchedules")}</p>)}
+              </>
+            )}
             {field("folder", combo("folder", [{ value: NONE, label: t("add.byDefault") }, ...facts.folders]))}
           </Group>
         )}

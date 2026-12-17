@@ -97,7 +97,10 @@ export function DeviceField(props: DeviceFieldProps) {
       : name === "port" && isGbt(system, device)
         ? t("add.f.sipPort")
         : t(`add.f.${name}`);
-  const control = <Control {...props} id={id} invalid={issue !== undefined} />;
+  // Запись в хранилища настраивает тот, у кого «Настройка архивов»
+  const noArchives = (name === "archive" || name === "record") && !system.allows("ARCHIVES_SETUP");
+  const field = <Control {...props} disabled={noArchives || props.disabled} id={id} invalid={issue !== undefined} />;
+  const control = noArchives ? <span title={t("rights.add.noArchives")}>{field}</span> : field;
   return (
     <div className={className}>
       <label htmlFor={id} className={name === "identifier" && issue ? "dev-id-bad-lb" : undefined}>
@@ -113,6 +116,7 @@ export function DeviceField(props: DeviceFieldProps) {
         control
       )}
       {below}
+      {noArchives && name === "archive" && <p className="sub">{t("rights.add.noArchives")}</p>}
       {name === "identifier" ? (
         issue && props.idNote !== false && <p className="dev-id-note err">{t(issue.key, issue.values)}</p>
       ) : (

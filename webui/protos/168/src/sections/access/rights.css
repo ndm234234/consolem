@@ -1,0 +1,9 @@
+/* «Настройка прав пользователей»: список среди переключателей функций */
+.acc-ur {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ln);
+}
+.acc-ur small {
+  display: block;
+  margin-top: 4px;
+}

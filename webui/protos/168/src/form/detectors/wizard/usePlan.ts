@@ -41,7 +41,7 @@ export function detectorKind({ kinds, can }: System): UnitKind | undefined {
 }
 /** Под объектом этого вида мастер создаёт детекторы. */
 export const takesDetectors = (system: System, kind: string) =>
-  detectorKind(system)?.createParents?.includes(kind) === true;
+  system.allows("DETECTORS_SETUP") && detectorKind(system)?.createParents?.includes(kind) === true;
 
 type NamedEvent = DetectorEvent & { label: string; ends: boolean };
 export interface WizardPlan {

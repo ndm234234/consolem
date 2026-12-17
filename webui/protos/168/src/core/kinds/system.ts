@@ -1,9 +1,11 @@
 import { learnCatalog } from "../learn/catalog";
 import { declaredBy } from "./declared";
+import { allowed, closedOperations, kindFor, managesRights, showsApp, showsSlice } from "./rights";
 import type {
   AppSection,
   Capabilities,
   KindsList,
+  MyRights,
   Reference,
   ReferenceLimits,
   Text,
@@ -33,6 +35,10 @@ export type RuleField = "logOnly" | "mute" | "operatorMenu" | "validForSec" | "r
 /** Что умеет система: GET /reference и GET /kinds. Чего она не объявила, того нет на экране и в запросах (правило 6). */
 export interface System {
   can: (operation: string) => boolean;
+  /** У вошедшего есть функция роли. Система прав не называет — есть всё */
+  allows: (feature: string) => boolean;
+  /** Вошедший настраивает права других: DEV — на папки и объекты, ALL — все */
+  manages: (level: "DEV" | "ALL") => boolean;
   feature: (code: string) => boolean;
   limits: ReferenceLimits;
   /** Управляющий шаг хода правила: reference.ruleControls */
@@ -60,14 +66,19 @@ export function buildSystem(
   list: KindsList,
   /** Сервер отказал в чтении прав (403): раздела «Права» у этого человека нет */
   accessDenied = false,
+  /** Права вошедшего: GET /me. Нет — система их не называет, консоль ничего не скрывает */
+  rights?: MyRights,
 ): System {
   const { capabilities } = reference;
   const { operations, features } = declaredBy(capabilities);
   const controls = new Set<string>(reference.ruleControls.map((c) => c.control));
-  const kinds = new Map(list.items.map((k) => [k.kind, k]));
-  const can = (operation: string) => operations.has(operation);
+  const kinds = new Map(list.items.map((k) => [k.kind, kindFor(rights, k)]));
+  const closed = closedOperations(rights);
+  const can = (operation: string) => operations.has(operation) && !closed.has(operation);
   return {
     can,
+    allows: (code) => allowed(rights, code),
+    manages: (level) => managesRights(rights, level),
     feature: (code) => features.has(code),
     // Предел меньше 1 — не предел: по нему делят выбор на части
     limits: { ...reference.limits, selectMax: Math.max(1, reference.limits.selectMax) },
@@ -75,8 +86,10 @@ export function buildSystem(
     ruleField: (name) => reference.ruleFields?.includes(name) ?? true,
     kinds,
     layouts: list.layouts,
-    apps: [...appsOf(capabilities, can).filter((a) => a.id !== "acc" || !accessDenied), ...learnApp(kinds)],
-    slices: slicesOf(list.layouts, kinds),
+    apps: [...appsOf(capabilities, can).filter((a) => a.id !== "acc" || !accessDenied), ...learnApp(kinds)].filter(
+      (a) => showsApp(rights, a.id),
+    ),
+    slices: slicesOf(list.layouts, kinds).filter((s) => showsSlice(rights, s)),
   };
 }
 

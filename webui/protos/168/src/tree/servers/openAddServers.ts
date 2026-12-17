@@ -68,6 +68,7 @@ export const probeKind = (system: System): string | null => {
   const kind = serverKind(system);
   return kind?.actions?.some((a) => a.id === "probe") && system.can("runKindAction") ? kind.kind : null;
 };
-export const canAddServers = (system: System) => system.can("createOperation") && serverKind(system) !== undefined;
+export const canAddServers = (system: System) =>
+  system.can("createOperation") && system.allows("DOMAIN_MANAGING_OPS") && serverKind(system) !== undefined;
 export const canCreateServer = (system: System) =>
   system.can("createUnits") && serverKind(system)?.capabilities?.includes("create") === true;

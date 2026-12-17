@@ -35,6 +35,7 @@ import { ConnectionNotes } from "./ConnectionNotes";
 import { FullScreenButton, useFullScreen } from "./fullScreen";
 import { LearnBar } from "./LearnBar";
 import { DetectorsPage, Dock, RULE_PARTS, SelectionPage, Wizards } from "./parts";
+import { NoAccess } from "./NoAccess";
 import { PlanDialog } from "./PlanDialog";
 import { Rail } from "./Rail";
 import { RightClickMenus } from "./RightClickMenus";
@@ -45,7 +46,7 @@ import { UserMenu } from "./UserMenu";
 import { UnitPage } from "./UnitPage";
 
 export function Console() {
-  const { apps } = useSystem();
+  const { apps, allows } = useSystem();
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
   const t = useT();
@@ -71,6 +72,7 @@ export function Console() {
   const section = SECTIONS[current];
   const pageApp = current.startsWith("sec:") ? apps.find((a) => a.id === current) : undefined;
   const hasAside = hardware || !!section?.Aside;
+  if (!allows("WEB_UI_LOGIN")) return <NoAccess />;
   return (
     <div className={learning ? "app tour-on" : "app"} {...outsideBlocks}>
       {learning && <LearnBar />}
