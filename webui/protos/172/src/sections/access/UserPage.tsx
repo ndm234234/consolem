@@ -18,6 +18,7 @@ import { PasswordDialog } from "./Password";
 import { UserAccount } from "./UserAccount";
 import { useGo } from "./useGo";
 import { useLinkActions } from "./useLinkActions";
+import { useStartCopy } from "./useStartCopy";
 import { UserKeys } from "./UserKeys";
 import { UserState } from "./UserParts";
 import { useAgo } from "./useWords";
@@ -133,6 +134,13 @@ export function useUserActions(user: User) {
 function UserActions({ user }: { user: User }) {
   const t = useT();
   const { items, windows } = useUserActions(user);
+  const copy = useStartCopy();
+  // Роли и состояние меняют на самой странице, поэтому из команд меню здесь только копия
+  const menu: MenuEntry[] = [
+    { id: "copy", label: t("access.role.copy"), onPick: () => copy(user) },
+    { id: "copyGap", gap: true },
+    ...items,
+  ];
   return (
     <>
       <Menu
@@ -143,7 +151,7 @@ function UserActions({ user }: { user: User }) {
             <ButtonChevron />
           </Button>
         }
-        items={items}
+        items={menu}
       />
       {windows}
     </>
