@@ -184,7 +184,6 @@ export function PickBar({
             )}
             {from && (
               <span className="acc-pick-from" title={from}>
-                <span aria-hidden="true">·</span>
                 {from}
               </span>
             )}

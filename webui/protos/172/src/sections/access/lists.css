@@ -138,8 +138,9 @@
 .acc-pick-l > .acc-pick-from {
   flex-shrink: 100000;
 }
-.acc-pick-from > span {
+.acc-pick-from::before {
   margin-inline-end: 6px;
+  content: "·";
 }
 .acc-pick-l > .acc-pick-hid {
   flex-shrink: 300;
