@@ -3,6 +3,7 @@ import { Fragment, useEffect, type ReactNode } from "react";
 import { useT } from "../core/i18n/I18n";
 import { openDialogs } from "./Dialog";
 import { Icon } from "./Icon";
+import "./wizardWindow.css";
 
 export interface WizardStep {
   id: string;
