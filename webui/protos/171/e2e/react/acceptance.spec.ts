@@ -150,7 +150,7 @@ test("сервер не принял операцию: отчёт с «Повт�
     .click();
   const report = page.getByRole("dialog", { name: /^Отчёт/ });
   await expect(report.getByRole("button", { name: "Повторить неудачные (1)" })).toBeVisible();
-  await report.getByRole("button", { name: "Закрыть" }).click();
+  await report.locator(".cfoot").getByRole("button", { name: "Закрыть" }).click();
   await expect(page.getByRole("main").getByLabel(/^Имя\s*(изменено)?$/)).toHaveValue("Новое имя");
   await page.unroute(/\/operations(\?|$)/);
   await page.getByRole("main").getByRole("button", { name: "Повторить" }).click();

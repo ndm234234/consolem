@@ -101,7 +101,9 @@ export function DetectorsPage({ scope }: { scope: Scope }) {
       state: state(r.unit),
     }));
   const canAdd =
-    system.can("createOperation") && [...system.kinds.values()].some((k) => isOf(system, k.kind, "vms.detector/1"));
+    system.can("createOperation") &&
+    system.allows("DETECTORS_SETUP") &&
+    [...system.kinds.values()].some((k) => isOf(system, k.kind, "vms.detector/1"));
   const add = (
     <>
       {serverDetectors(system).length > 0 && <AddToServer scope={scope} />}
