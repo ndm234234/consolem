@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import { stopFullRun } from "./e2e/full-run.ts";
 import type { Options } from "./e2e/stand.ts";
+
+// Сессия Claude не запускает весь набор случайно
+stopFullRun(process.argv);
 
 // Сборку делает pnpm e2e перед запуском. Старая консоль (old/) заморожена: её проект есть только с OLD=1, для сравнения.
 const ci = !!process.env["CI"];
@@ -11,6 +15,8 @@ if (process.argv.some((a) => a === "--project" || a.startsWith("--project="))) p
 const browsers = !!process.env["BROWSERS"];
 export default defineConfig<Options>({
   testDir: "e2e",
+  // Один полный прогон на компьютере одновременно
+  globalSetup: "./e2e/full-run.ts",
   // Скорость — отдельно: pnpm perf
   testIgnore: "perf/**",
   fullyParallel: true,

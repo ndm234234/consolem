@@ -4,7 +4,7 @@ Firefox и WebKit на Linux и Safari на Mac — дорожка браузе�
 
 **Запуск:**
 
-- локально — `pnpm e2e:browsers` (Firefox и WebKit);
+- локально — `pnpm e2e:browsers` (Firefox и WebKit; сессии Claude — с `CONSOLEM_FULL=1`);
 - GitHub — «Дорожка браузеров» (`.github/workflows/browsers.yml`): каждую ночь и вручную, Linux;
 - Safari на Mac — «Проверки React в Safari» (`.github/workflows/safari.yml`): только вручную, перед выпуском и после серии правок в местах из раздела 7.1 отчёта.
 
