@@ -5,11 +5,16 @@
 //       --files   выбор по целым файлам (перед push, У2); без него — по функциям (правка, У1)
 //       --dry     только сказать, что выбрано и почему
 //       --base X  с чем сравнивать (по умолчанию origin/main)
+//   node tools/test-map.mjs proto NN — сценарии прототипа и задетых им экранов, в его копии dist/proto/NN (proto-check.mjs)
+// Весь набор отсюда не запускают: правка задела общее или большую часть набора — идут основные сценарии (MAIN),
+// остальное проверяет CI на каждый push, и сайт ждёт его. Свежую карту раз в сутки берут из CI (нужен gh).
 // Карта объединяется с прошлой: файл, который не менялся, сохраняет прежние связи. Тест, который упал, в карту не идёт.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const webui = path.resolve(import.meta.dirname, "..");
 const repo = path.resolve(webui, "..");
@@ -17,8 +22,35 @@ const COV = path.join(webui, "node_modules/.cache/test-map/cov");
 const MAP = path.join(webui, "e2e/map.json");
 const DIST = path.join(webui, "dist/e2e");
 
-// Обходят почти весь код, но проверяют только общие признаки: выбор без «утверждающего» теста сверх них — весь прогон
+// Обходят почти весь код, но проверяют только общие признаки: нет «утверждающего» теста сверх них — ещё основные сценарии
 const BROAD = /^e2e\/react\/(walk|learn|crawl-diffs[^/]*)\.spec\.ts(:|$)/;
+
+/** Основные сценарии: по одному-двум файлам на раздел консоли, около минуты. Обходы (walk, learn) — только в CI. */
+export const MAIN = [
+  "app/detector-rule",
+  "app/hardware",
+  "app/motion-rule",
+  "app/queue-busy",
+  "react/access",
+  "react/add",
+  "react/behaviour",
+  "react/builds",
+  "react/camera",
+  "react/detector",
+  "react/domain",
+  "react/foreign-edits",
+  "react/form",
+  "react/journal",
+  "react/menu",
+  "react/rules",
+  "react/scenario-cards",
+  "react/search",
+  "react/server",
+  "react/storage",
+  "react/tree",
+].map((f) => `e2e/${f}.spec.ts`);
+/** Задето больше этой доли набора — вместо них основные сценарии */
+const MOST = 1 / 3;
 
 const sha = (text) => createHash("sha1").update(text).digest("hex").slice(0, 16);
 const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: 1 << 28 });
@@ -103,6 +135,41 @@ function readMap() {
   return fs.existsSync(MAP) ? JSON.parse(fs.readFileSync(MAP, "utf8")) : { files: {}, tests: {} };
 }
 
+const DAY = 24 * 3_600_000;
+/** Карта старше суток или её нет — взять последнюю из CI. Не вышло — работаем с той, что есть. Спрашиваем не чаще раза в час. */
+function freshMap() {
+  const age = fs.existsSync(MAP) ? Date.now() - Date.parse(readMap().built) : Infinity;
+  const asked = path.join(webui, "node_modules/.cache/test-map/asked");
+  const recent = fs.existsSync(asked) && Date.now() - fs.statSync(asked).mtimeMs < DAY / 24;
+  if (process.env.CI || age < DAY || recent) return;
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "consolem-map-"));
+  const gh = (...args) =>
+    execFileSync("gh", args, { cwd: repo, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    const { artifacts } = JSON.parse(gh("api", "repos/{owner}/{repo}/actions/artifacts?name=test-map&per_page=30"));
+    const last = artifacts
+      .filter((a) => !a.expired && a.workflow_run?.head_branch === "main")
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    if (!last) throw new Error("в CI карты ещё нет");
+    gh("run", "download", String(last.workflow_run.id), "-n", "test-map", "-D", temp);
+    const map = JSON.parse(fs.readFileSync(path.join(temp, "map.json"), "utf8"));
+    if (Date.now() - Date.parse(map.built) < age) fs.copyFileSync(path.join(temp, "map.json"), MAP);
+    console.log(`Карта из CI: ${map.commit}, ${map.built.slice(0, 16)}`);
+  } catch (e) {
+    console.log(
+      `Карту из CI взять не вышло (${
+        String(e.stderr || e.message)
+          .trim()
+          .split("\n")[0]
+      }); ${fs.existsSync(MAP) ? "выбираю по прежней" : "без неё идут основные сценарии"}`,
+    );
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(asked), { recursive: true });
+    fs.writeFileSync(asked, "");
+  }
+}
+
 function build() {
   if (!fs.existsSync(COV)) throw new Error(`Нет покрытия в ${COV}: сначала node tools/test-map.mjs map`);
   const locators = new Map();
@@ -170,7 +237,7 @@ function mapRun() {
     spawnSync(cmd, args, { cwd: webui, stdio: "inherit", env: { ...process.env, ...env } }).status ?? 1;
   if (run("pnpm", ["exec", "vite", "build", "--mode", "e2e", "--sourcemap"])) process.exit(1);
   if (run("pnpm", ["build"])) process.exit(1);
-  const code = run("pnpm", ["exec", "playwright", "test", "--project=new-chromium"], { COV: "1" });
+  const code = run("pnpm", ["exec", "playwright", "test", "--project=new-chromium"], { COV: "1", CONSOLEM_FULL: "1" });
   build();
   // Сборку без карт исходников — обратно: её берут обычные прогоны
   run("pnpm", ["exec", "vite", "build", "--mode", "e2e"]);
@@ -209,12 +276,12 @@ function changes(base) {
 
 const IGNORE_LINE = /^\s*($|\/\/|\/\*|\*|import\b|export (type|interface)\b|}\s*from\b)/;
 
-/** Что запускать по каждому изменённому файлу (таблица путей 4.2). */
+/** Что запускать по каждому изменённому файлу (таблица путей 4.2). wide — задето общее; own — сценарии из самой правки. */
 function select({ files: changed, from }, byFiles) {
   const map = readMap();
-  const plan = { allNew: false, tests: new Set(), check: false, src: [], why: [] };
+  const plan = { wide: false, groups: [], own: new Set(), check: false, src: [], why: [] };
   const all = (f, why) => {
-    plan.allNew = true;
+    plan.wide = true;
     plan.why.push(`${f}: ${why}`);
   };
   const ofFile = (f) => Object.values(map.files[f]?.fns ?? {}).flat();
@@ -243,20 +310,22 @@ function select({ files: changed, from }, byFiles) {
       }
       const base = git("show", `${from}:${f}`);
       if (byFiles || sha(base) !== entry.hash) {
-        for (const t of ofFile(w)) plan.tests.add(t);
+        plan.groups.push(ofFile(w));
         plan.why.push(`${f}: ${byFiles ? "по файлу" : "карта старше файла — по файлу"}`);
         continue;
       }
       const text = base.split("\n");
       const spans = Object.entries(entry.fns).map(([k, tests]) => [...k.split("-").map(Number), tests]);
       let miss = 0;
+      const hit = [];
       for (const [a, b] of ch.old)
         for (let l = a; l <= b; l++) {
           if (l < 1 || l > text.length || IGNORE_LINE.test(text[l - 1] ?? "")) continue;
           const inner = spans.filter(([s, e]) => s <= l && l <= e).sort((x, y) => x[1] - x[0] - (y[1] - y[0]))[0];
-          if (inner) for (const t of inner[2]) plan.tests.add(t);
+          if (inner) hit.push(...inner[2]);
           else miss++;
         }
+      plan.groups.push(hit);
       if (miss) all(f, `${String(miss)} строк вне функций карты (типы, константы, новый код)`);
       else plan.why.push(`${f}: по функциям`);
       continue;
@@ -292,7 +361,7 @@ function select({ files: changed, from }, byFiles) {
           all(f, `ключ ${k} в коде строкой не найден (собран по шаблону)`);
           break;
         }
-        for (const u of users) for (const t of ofFile(u.slice(6))) plan.tests.add(t);
+        for (const u of users) plan.groups.push(ofFile(u.slice(6)));
       }
       plan.why.push(`${f}: по ключам ${[...keys].join(", ")}`);
       continue;
@@ -304,14 +373,14 @@ function select({ files: changed, from }, byFiles) {
         ? [`e2e/app/${journal[1]}.spec.ts`]
         : fs.readdirSync(path.join(webui, "e2e/app")).flatMap((s) => (s.endsWith(".spec.ts") ? [`e2e/app/${s}`] : []));
       for (const s of specs.filter((s) => fs.existsSync(path.join(webui, s)))) {
-        plan.tests.add(s);
+        plan.own.add(s);
       }
       plan.why.push(`${f}: журнал записей — ${journal ? "его сценарий" : "все e2e/app"}`);
       continue;
     }
     if (w && /^e2e\/.+\.spec\.ts$/.test(w)) {
       if (fs.existsSync(path.join(webui, w))) {
-        plan.tests.add(w);
+        plan.own.add(w);
       }
       plan.why.push(`${f}: сам`);
       continue;
@@ -327,67 +396,142 @@ function select({ files: changed, from }, byFiles) {
     // api/, tools/serve_api.mjs, обвязка e2e, сборка, библиотеки и всё, чего нет в таблице
     all(f, "путь меняет поведение всех сценариев или его нет в таблице");
   }
-  const picked = [...plan.tests];
-  if (!plan.allNew && picked.length && picked.every((t) => BROAD.test(t))) {
+  const picked = plan.groups.flat();
+  if (!plan.wide && !plan.own.size && picked.length && picked.every((t) => BROAD.test(t))) {
     all("выбор", "только обходы без утверждающего теста");
   }
   return plan;
 }
 
+/** Сценарии new-chromium сейчас: id «файл:строка» → имя. cwd — webui/ или его копия с прототипом. */
+function listTests(cwd) {
+  const { stdout, stderr, status } = spawnSync(
+    "pnpm",
+    ["exec", "playwright", "test", "--list", "--reporter=json", "--project=new-chromium"],
+    { cwd, encoding: "utf8", maxBuffer: 1 << 28 },
+  );
+  const out = new Map();
+  const walk = (s, names) => {
+    for (const sp of s.specs ?? [])
+      out.set(`e2e/${sp.file}:${String(sp.line)}`, [...names, sp.title].filter(Boolean).join(" › "));
+    for (const c of s.suites ?? []) walk(c, [...names, c.title]);
+  };
+  // Верхний уровень — файл: его имени в имени теста нет
+  let all = {};
+  try {
+    all = JSON.parse(stdout);
+  } catch {
+    // Списка нет: причина — в stderr
+  }
+  for (const file of all.suites ?? []) walk(file, []);
+  // Один сценарий не прочитался — Playwright отдаёт пустой список: без этого проверка прошла бы без тестов
+  if (status !== 0 || all.errors?.length || !out.size) {
+    const why = (all.errors ?? []).map((e) => e.message).join("\n") || stderr;
+    console.error(`Список сценариев не прочитан:\n${why}`);
+    process.exit(1);
+  }
+  return out;
+}
+
+/**
+ * Выбор → что отдать Playwright. groups — тесты по карте, группа на каждый файл правки; listed — сценарии сейчас
+ * (listTests), titles — их имена в карте. Группы берём от узких к широким, пока они вместе — не больше доли MOST:
+ * общий файл задевает почти всё, и вместо его тестов идут основные сценарии, а тесты узких файлов остаются.
+ * Строки с тех пор сдвинулись — тест находят по имени; имени нет (переименован или удалён) — его файл целиком.
+ */
+export function arrange({ wide, groups, own }, listed, titles, rest = "в CI") {
+  const fileOf = (id) => id.replace(/:\d+$/, "");
+  const files = new Set([...listed.keys()].map(fileOf));
+  const byName = new Map([...listed].map(([id, name]) => [`${fileOf(id)} › ${name}`, id]));
+  const found = (ids) =>
+    [...ids].flatMap((id) => {
+      if (id === fileOf(id)) return files.has(id) ? [id] : [];
+      const name = titles[id]?.title;
+      const now = name === undefined ? id : byName.get(`${fileOf(id)} › ${name}`);
+      if (now !== undefined && listed.has(now)) return [now];
+      return files.has(fileOf(id)) ? [fileOf(id)] : [];
+    });
+  const count = (ids) => {
+    const set = new Set(ids);
+    return [...listed.keys()].filter((id) => set.has(id) || set.has(fileOf(id))).length;
+  };
+  const most = listed.size * MOST;
+  const main = MAIN.filter((f) => files.has(f));
+  const mine = found(own);
+  let out = count(mine) > most ? [] : mine;
+  let all = out === mine && !wide;
+  for (const group of groups.map(found).sort((a, b) => count(a) - count(b))) {
+    const next = [...out, ...group];
+    if (count(next) > most) all = false;
+    else out = next;
+  }
+  if (!all) out = [...main, ...out];
+  const note = all ? "" : `задето общее: основные сценарии и тесты узких мест, весь набор — ${rest}`;
+  const whole = new Set(out.filter((id) => id === fileOf(id)));
+  // Файл взят целиком — его строки отдельно не нужны
+  const run = [...new Set(out)].filter((id) => whole.has(id) || !whole.has(fileOf(id))).sort();
+  return { run, n: count(run), note };
+}
+
+const playwright = (cwd, args) =>
+  spawnSync("pnpm", ["exec", "playwright", "test", "--project=new-chromium", ...args], { cwd, stdio: "inherit" })
+    .status ?? 1;
+
 function changed(argv) {
   const byFiles = argv.includes("--files");
   const dry = argv.includes("--dry");
   const base = argv.includes("--base") ? argv[argv.indexOf("--base") + 1] : "origin/main";
-  if (!fs.existsSync(MAP)) {
-    console.log("Карты нет (e2e/map.json): выбор невозможен — весь new-chromium. Построить: pnpm e2e:map (~7 мин)");
-  }
-  const plan = fs.existsSync(MAP)
-    ? select(changes(base), byFiles)
-    : { allNew: true, tests: new Set(), check: false, src: [], why: ["карты нет"] };
+  freshMap();
+  const plan = select(changes(base), byFiles);
   for (const w of plan.why) console.log(`  ${w}`);
-  // Тест из карты, которого больше нет на этой строке, — не запускаем
-  const listed = JSON.parse(
-    spawnSync("pnpm", ["exec", "playwright", "test", "--list", "--reporter=json", "--project=new-chromium"], {
-      cwd: webui,
-      encoding: "utf8",
-      maxBuffer: 1 << 28,
-    }).stdout,
-  );
-  const known = new Set();
-  const walk = (s) => {
-    for (const sp of s.specs ?? []) {
-      known.add(`e2e/${sp.file}:${String(sp.line)}`);
-      known.add(`e2e/${sp.file}`);
-    }
-    for (const c of s.suites ?? []) walk(c);
-  };
-  for (const s of listed.suites ?? []) walk(s);
-  const tests = [...plan.tests].filter((t) => known.has(t)).sort();
-  const ms = tests.reduce((n, t) => n + (readMap().tests[t]?.ms ?? 0), 0);
-  console.log(
-    plan.allNew
-      ? "new-chromium: весь"
-      : `new-chromium: ${String(tests.length)} тестов (по карте ~${String(Math.round(ms / 1000))} с суммы)`,
-  );
+  const { run, n, note } = arrange(plan, listTests(webui), readMap().tests);
+  console.log(`new-chromium: ${String(n)} тестов${note && ` (${note})`}`);
   if (plan.check) console.log("и весь pnpm check");
   if (plan.src.length) console.log(`vitest related: ${plan.src.join(" ")}`);
   if (dry) return;
-  const run = (args) =>
-    spawnSync("pnpm", ["exec", "playwright", "test", ...args], { cwd: webui, stdio: "inherit" }).status ?? 1;
   const sh = (args) => spawnSync("pnpm", args, { cwd: webui, stdio: "inherit" }).status ?? 1;
   if (sh(["exec", "vite", "build", "--mode", "e2e"]) || sh(["build"])) process.exit(1);
   // Юнит-тесты задетых файлов — первыми: секунды (уровень У1)
   let code = plan.src.length ? sh(["exec", "vitest", "related", "--run", ...plan.src]) : 0;
-  if (plan.allNew) code ||= run(["--project=new-chromium"]);
-  else if (tests.length) code ||= run(["--project=new-chromium", ...tests]);
+  if (run.length) code ||= playwright(webui, run);
   process.exit(code);
 }
 
-const [cmd, ...rest] = process.argv.slice(2);
-if (cmd === "map") mapRun();
-else if (cmd === "build") build();
-else if (cmd === "changed") changed(rest);
-else {
-  console.error("node tools/test-map.mjs map | build | changed [--files] [--dry] [--base origin/main]");
-  process.exit(2);
+/** Прототип: его сценарии и по карте — тесты файлов консоли, которые он подменил. Идут в его копии, уже собранной. */
+function proto(nn, argv) {
+  const folder = path.join(webui, "protos", nn);
+  const copy = path.join(webui, "dist/proto", nn, "webui");
+  if (!/^\d+$/.test(nn ?? "") || !fs.existsSync(folder)) throw new Error(`Нет прототипа webui/protos/${String(nn)}`);
+  if (!fs.existsSync(copy)) throw new Error(`Нет копии ${copy}: сначала node tools/proto-check.mjs ${nn}`);
+  freshMap();
+  const map = readMap();
+  const plan = { wide: false, groups: [], own: new Set() };
+  for (const name of fs.readdirSync(folder, { recursive: true, encoding: "utf8" })) {
+    const f = name.replaceAll(path.sep, "/");
+    if (fs.statSync(path.join(folder, name)).isDirectory()) continue;
+    if (/^e2e\/.+\.spec\.ts$/.test(f)) plan.own.add(f);
+    else if (map.files[f]) plan.groups.push(Object.values(map.files[f].fns).flat());
+    // Подменил файл консоли, которого карта не знает: стили, данные, обвязка. Новый файл задевает то, что его берёт
+    else if (!/\.(test|stories)\.tsx?$/.test(f) && fs.existsSync(path.join(webui, f))) plan.wide = true;
+  }
+  // Карты нет — задетые экраны неизвестны
+  if (!Object.keys(map.files).length) plan.wide = true;
+  const { run, n, note } = arrange(plan, listTests(copy), map.tests, "при переносе");
+  console.log(`Прототип ${nn}, new-chromium: ${String(n)} тестов${note && ` (${note})`}`);
+  if (argv.includes("--dry")) return;
+  process.exit(run.length ? playwright(copy, run) : 0);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [cmd, ...rest] = process.argv.slice(2);
+  if (cmd === "map") mapRun();
+  else if (cmd === "build") build();
+  else if (cmd === "changed") changed(rest);
+  else if (cmd === "proto") proto(rest[0], rest.slice(1));
+  else {
+    console.error(
+      "node tools/test-map.mjs map | build | changed [--files] [--dry] [--base origin/main] | proto NN [--dry]",
+    );
+    process.exit(2);
+  }
 }

@@ -4,11 +4,14 @@
 Уровни (docs/tests-reorg.md, 4.1):
   У1 — после каждой правки, сессия запускает сама: задетое, минуты;
   У2 — перед push: шире, до ~5 мин;
-  У3 — CI на каждый push и ночь: всё целиком. Сессия его не ждёт и сама полный набор не гоняет — только по слову владельца.
+  У3 — CI на каждый push и ночь: всё целиком. Сессия его не ждёт, сайт ждёт. Локально весь набор сценариев — только при
+       переносе прототипа в консоль, по слову владельца макета (2026-12-17): --full. Задето общее (api/, стили, обвязка) —
+       тесты API и основные сценарии (webui/tools/test-map.mjs, MAIN).
 
 Запуск из корня репозитория:
   python3 tools/check_changed.py                 У1 по правке против origin/main (коммиты и рабочий каталог)
   python3 tools/check_changed.py --level 2       У2, перед push
+  python3 tools/check_changed.py --level 2 --full  перенос прототипа: вместо выбора — весь набор сценариев
   python3 tools/check_changed.py --run           то же и сразу выполнить (по порядку; итог — сколько не прошло)
   python3 tools/check_changed.py --base HEAD     правка против другого коммита
   python3 tools/check_changed.py ФАЙЛ…           для названных файлов, а не по git
@@ -30,8 +33,9 @@ LAYERS = "python3 tools/layers.py"
 GEN = "cd webui && pnpm gen:check"
 RTL = "cd webui && pnpm rtl --check"
 CHECK = "cd webui && pnpm check"
-E2E1 = "cd webui && pnpm e2e:changed"            # по функциям, с vitest related; путь вне карты — весь прогон
+E2E1 = "cd webui && pnpm e2e:changed"            # по функциям, с vitest related; путь вне карты — основные сценарии
 E2E2 = "cd webui && pnpm e2e:changed --files"    # по файлам
+E2E_FULL = "cd webui && CONSOLEM_FULL=1 pnpm e2e"  # весь new-chromium: флаг и очередь — webui/e2e/full-run.ts
 
 
 def git(*args):
@@ -53,13 +57,15 @@ def proto_checks(nn, level):
         return []  # удалён: проверять нечего
     own = sorted(os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/")
                  for d, _, names in os.walk(os.path.join(folder, "e2e")) for f in names if f.endswith(".spec.ts"))
-    # У1 — свои сценарии прототипа; нет своих или У2 — весь new-chromium: CI сценариев на прототипе не гоняет
-    specs = " ".join(["", *own]) if level == 1 else ""
+    # У1 — свои сценарии прототипа; нет своих или У2 — ещё и тесты экранов, которые он задел, по карте.
+    # Весь набор — при переносе, уже в webui/ (--full)
+    run = (f"pnpm exec playwright test --project=new-chromium {' '.join(own)}" if level == 1 and own
+           else f"node ../../../../tools/test-map.mjs proto {nn}")
     return [
         (f"cd webui && node tools/proto-check.mjs {nn}", "вид кода, TypeScript, ESLint и юнит-тесты прототипа"),
         (f"cd webui/dist/proto/{nn}/webui && CONSOLEM_PROTO={nn} pnpm exec vite build --mode e2e --outDir dist/e2e"
          # Обычную сборку берёт builds.spec.ts; прототип в копии уже на месте src
-         f" && pnpm build && pnpm exec playwright test --project=new-chromium{specs}",
+         f" && pnpm build && {run}",
          "сценарии на сборке прототипа; общая dist/e2e не меняется"),
     ]
 
@@ -101,7 +107,7 @@ def checks(path, level):
         else:
             # Сборка, обвязка сценариев, библиотеки, инструменты webui/tools — всё
             add(CHECK, "сборка, обвязка или библиотеки React")
-            add(react, "весь new-chromium (e2e:changed решит сам)")
+            add(react, "основные сценарии")
         return out
     # ── Контракт и встроенный сервер ──
     if p == "api/openapi.json" or p.startswith("api/profiles/"):
@@ -110,19 +116,19 @@ def checks(path, level):
     if p.startswith("api/") and not p.startswith("api/requests/"):
         add(CHECK_API, "целостность контракта, набора и сервера")
         add(API_TESTS, "тесты API (~35 с)")
-        add(react, "React на том же сервере: e2e:changed возьмёт весь new-chromium")
+        add(react, "React на том же сервере: основные сценарии")
         return out
     # ── Старая консоль: заморожена, её не правят и не проверяют ──
     if p.startswith("old/") or re.match(r"^tests/(ui-[^/]+|selftest)\.js$", p):
         return out
     if p.startswith("css/"):
         add(RTL, "src/rtl.css React из css/app.css")
-        add(react, "стили React: весь прогон")
+        add(react, "стили React: основные сценарии")
         return out
     if p.startswith("assets/"):
         if p == "assets/one-psim/bridge.css":
             add(RTL, "src/rtl.css React")
-        add(react, "React подключает файлы assets/ сам: весь прогон")
+        add(react, "React подключает файлы assets/ сам: основные сценарии")
         return out
     if re.match(r"^tests/api-[^/]+\.js$", p):
         add(API_TESTS, "тесты API")
@@ -139,7 +145,7 @@ def checks(path, level):
         add(CHECK_API, "целостность")
         return out
     if p == "tools/serve_api.mjs":
-        add(react, "стенд сценариев: весь new-chromium")
+        add(react, "стенд: основные сценарии")
         return out
     if p == "tools/check_changed.py":
         add("python3 tools/check_changed.py css/app.css webui/src/core/now.ts api/openapi.json docs/x.md", "сам выбор")
@@ -157,10 +163,10 @@ def checks(path, level):
 
 
 ORDER = [CHECK_API, LAYERS, GEN, RTL, API_TESTS, "cd webui && pnpm types", "cd webui && pnpm lang", CHECK,
-         E2E1, E2E2, "cd webui && node tools/proto-check.mjs", "cd webui/dist/proto"]
+         E2E1, E2E2, E2E_FULL, "cd webui && node tools/proto-check.mjs", "cd webui/dist/proto"]
 
 
-def plan(files, level):
+def plan(files, level, full=False):
     """Команды без повторов: файл → проверки, одна команда — один раз."""
     got = {}
     for f in files:
@@ -173,6 +179,8 @@ def plan(files, level):
             got[CHECK] += got.pop(cmd)
     if E2E2 in got and E2E1 in got:
         got[E2E2] += got.pop(E2E1)
+    if full:
+        got[E2E_FULL] = ["перенос прототипа: весь набор сценариев"] + got.pop(E2E2, []) + got.pop(E2E1, [])
     rank = lambda c: next((i for i, o in enumerate(ORDER) if c == o or c.startswith((o + " ", o + "/"))), len(ORDER))  # noqa: E731
     return sorted(got.items(), key=lambda kv: (rank(kv[0]), kv[0]))
 
@@ -188,6 +196,9 @@ def main():
         i = args.index("--base")
         base = args[i + 1]
         del args[i:i + 2]
+    full = "--full" in args
+    if full:
+        args.remove("--full")
     if "--run" in args:
         run = True
         args.remove("--run")
@@ -198,7 +209,7 @@ def main():
         if proto and not os.path.isdir(os.path.join(ROOT, "webui", "protos", proto[1])):
             print(f"Нет прототипа webui/protos/{proto[1]}", file=sys.stderr)
             return 2
-    steps = plan(files, level)
+    steps = plan(files, level, full)
     print(f"У{level}: файлов {len(files)}, проверок {len(steps)}"
           + ("" if args else f" (против {base})"))
     for cmd, why in steps:
