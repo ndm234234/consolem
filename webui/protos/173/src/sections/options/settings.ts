@@ -15,6 +15,8 @@ export type Control =
   | { type: "events" }
   | { type: "select"; options: readonly (readonly [value: string, label: MessageKey])[] }
   | { type: "zone" }
+  /** Наборы водяного знака из свойства домена watermarkPresets */
+  | { type: "watermark" }
   | { type: "language" }
   /** Звуковое устройство этого компьютера */
   | { type: "device"; kind: "audioinput" | "audiooutput"; none?: MessageKey }
@@ -350,6 +352,34 @@ export const SETTINGS: readonly Setting[] = [
         ],
       },
       property: ["privacyMask"],
+    },
+  ]),
+  ...at("sec", "opt.card.integrity", [
+    {
+      id: "sec.integrity",
+      label: "opt.integrity",
+      help: "opt.integrity.help",
+      control: {
+        type: "select",
+        options: [
+          ["warnAdmins", "opt.integrity.warnAdmins"],
+          ["warnAll", "opt.integrity.warnAll"],
+          ["blockNonAdmins", "opt.integrity.blockNonAdmins"],
+          ["stopServices", "opt.integrity.stopServices"],
+        ],
+      },
+      policy: "integrityAction",
+      initial: "warnAdmins",
+    },
+  ]),
+  ...at("sec", "opt.card.watermark", [
+    {
+      id: "sec.watermark",
+      label: "opt.watermark",
+      help: "opt.watermark.help",
+      control: { type: "watermark" },
+      property: ["watermarkPreset"],
+      initial: "medium",
     },
   ]),
   ...at("ntp", "opt.card.sync", [

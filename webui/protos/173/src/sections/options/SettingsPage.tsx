@@ -9,6 +9,7 @@ import type { Page } from "./pages";
 import { PlaceRow } from "./PlaceRow";
 import { SettingRow } from "./SettingRow";
 import { SETTINGS } from "./settings";
+import { presetsOf } from "./watermark";
 import { useDomainSchema, usePolicy, useShownDomains } from "./useSettings";
 import { declared } from "./values";
 import { Where } from "./Where";
@@ -24,9 +25,15 @@ export function SettingsPage({ page, target }: { page: Page; target: string | un
   const q = useTreeFilter((s) => s.q);
   const place = page.group === "place";
   if (!place && !domains.length) return null;
-  const all = SETTINGS.filter((s) => s.page === page.id && (!s.feature || feature(s.feature))).flatMap((s) =>
-    place ? s : (declared(s, schema, policy, policyFields) ?? []),
-  );
+  const hasPresets = domains.some((d) => presetsOf(d).length > 0);
+  const all = SETTINGS.filter((s) => s.page === page.id && (!s.feature || feature(s.feature))).flatMap((s) => {
+    if (place) return s;
+    // Нет поля у политики — это «предупредить администраторов»; показываем, если система исполняет поле
+    if (s.policy === "integrityAction" && policy && policyFields?.includes(s.policy)) return s;
+    // Нет списка наборов у домена — выбора знака нет
+    if (s.control.type === "watermark" && !hasPresets) return [];
+    return declared(s, schema, policy, policyFields) ?? [];
+  });
   const settings = hitsOf(page, all, q, t);
   const Row = place ? PlaceRow : SettingRow;
   const cards = [...new Set(settings.map((s) => s.card))];

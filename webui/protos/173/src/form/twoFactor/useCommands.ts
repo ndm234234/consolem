@@ -1,0 +1,86 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { disableTwoFactor, enableTwoFactor } from "../../core/api/gen/contract";
+import type {
+  TwoFactorDisableRequestAssignmentsItem,
+  TwoFactorEnableRequestAssignmentsItem,
+} from "../../core/api/gen/contract.schemas";
+import { ApiError } from "../../core/api/problem";
+import { useT } from "../../core/i18n/I18n";
+import { toast } from "../../ui/toasts";
+
+/**
+ * Включить и выключить вход по коду: сразу, мимо черновика. Ответ — итог по id пользователя.
+ * Не useMutation: её кэш хранил бы ключ и код. Ключ живёт только в состоянии открытого окна.
+ */
+export function useTwoFactorCommands() {
+  const client = useQueryClient();
+  const run = async (ask: () => Promise<{ results: { userId: string; result: string }[] }>) => {
+    try {
+      const { results } = await ask();
+      return new Map(results.map((x) => [x.userId, x.result]));
+    } finally {
+      // И после отказа: ответ мог не дойти, а сервер — выполнить команду
+      void client.invalidateQueries({ queryKey: ["access"] });
+    }
+  };
+  return {
+    enable: (assignments: TwoFactorEnableRequestAssignmentsItem[]) => run(() => enableTwoFactor({ assignments })),
+    disable: (assignments: TwoFactorDisableRequestAssignmentsItem[]) => run(() => disableTwoFactor({ assignments })),
+  };
+}
+
+/** Ответа нет или 5xx: выполнил ли сервер команду, неизвестно. */
+export const isLost = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
+
+/**
+ * Консоль, открытая по HTTP не с этого компьютера, буфера обмена не имеет, а ключ виден один раз.
+ * Поэтому второй способ — команда «копировать» самого браузера.
+ */
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const put: string[] = [];
+    const onCopy = (e: ClipboardEvent) => {
+      if (!e.clipboardData) return;
+      e.clipboardData.setData("text/plain", text);
+      e.preventDefault();
+      put.push(text);
+    };
+    document.addEventListener("copy", onCopy);
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- замены без HTTPS у браузеров нет
+    const ran = document.execCommand("copy");
+    document.removeEventListener("copy", onCopy);
+    if (!ran || !put.length) throw new Error("copy");
+  }
+}
+
+/** Скопировать ключи. Сам ключ в уведомление не идёт: оно остаётся на экране после окна. */
+export function useCopyKeys() {
+  const t = useT();
+  return async (text: string, n: number): Promise<boolean> => {
+    try {
+      await copyText(text);
+      toast(t("twoFactor.copied", { n }));
+      return true;
+    } catch {
+      toast(t("access.notCopied"));
+      return false;
+    }
+  };
+}
+
+/** Закрывают вкладку, а ключи ещё нужны, — браузер спросит. */
+export function useKeepPage(needed: boolean) {
+  useEffect(() => {
+    if (!needed) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => {
+      window.removeEventListener("beforeunload", ask);
+    };
+  }, [needed]);
+}

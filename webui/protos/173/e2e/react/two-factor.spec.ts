@@ -1,0 +1,389 @@
+import { createHmac } from "node:crypto";
+import type { Page } from "@playwright/test";
+import { expect, test } from "../stand.ts";
+
+// Вход по коду Google Authenticator: F330, F331, F332
+test.use({ ui: "new", permissions: ["clipboard-read", "clipboard-write"] });
+
+const json = async (url: string, body?: object) => {
+  const res = await fetch(
+    url,
+    body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+  );
+  if (!res.ok) throw new Error(`${url}: ${res.status} ${await res.text()}`);
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as unknown;
+};
+/** Код приложения для ключа: RFC 6238 — SHA1, 6 цифр, 30 секунд. */
+function codeOf(key: string): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = Array.from(key, (c) => alphabet.indexOf(c).toString(2).padStart(5, "0")).join("");
+  const bytes = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const hash = createHmac("sha1", bytes).update(step).digest();
+  const at = (hash.at(-1) ?? 0) & 15;
+  return String((hash.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+const wrongFor = (key: string) => String((Number(codeOf(key)) + 500_000) % 1_000_000).padStart(6, "0");
+const ENABLE = "/access/two-factor/enable";
+// Ключ guard2 в наборе demo
+const GUARD2_KEY = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+
+const byCode = async (url: string, login: string) => {
+  const { items } = (await json(`${url}/access/users?limit=1000`)) as {
+    items: { login: string; twoFactorEnabled: boolean }[];
+  };
+  return items.find((u) => u.login === login)?.twoFactorEnabled;
+};
+const dialog = (page: Page) => page.getByRole("dialog");
+const openUser = async (page: Page, login: string) => {
+  await page.getByRole("tab", { name: "Права", exact: true }).click();
+  await page.getByRole("treeitem").filter({ hasText: "Пользователи" }).first().click();
+  await page.getByPlaceholder("Поиск по логину").fill(login);
+  await page.getByRole("button", { name: login, exact: true }).click();
+};
+const action = async (page: Page, name: string) => {
+  await page.getByRole("button", { name: "Действия" }).click();
+  await page.getByRole("menuitem", { name }).click();
+};
+const ofMine = async (page: Page, name: string) => {
+  await page.locator("#ubtn").click();
+  await page.getByRole("button", { name }).click();
+};
+const keyOf = async (page: Page) => {
+  const key = dialog(page).locator("code");
+  await expect(key).toHaveText(/^([A-Z2-7]{4} )+[A-Z2-7]{1,4}$/);
+  return (await key.innerText()).replace(/\s/g, "");
+};
+const state = (page: Page) => page.locator("main").getByLabel("Вход по коду");
+const turnOn = (page: Page) => dialog(page).getByRole("button", { name: "Включить вход по коду", exact: true });
+/** Запросы на включение, которые ушли серверу. */
+const enables = (page: Page) => {
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith(ENABLE)) sent.push(r.postData() ?? "");
+  });
+  return sent;
+};
+
+test("F330: другому пользователю — ключ и QR, затем «Включить»; состояние меняется без перезагрузки", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const said: string[] = [];
+  page.on("console", (m) => said.push(m.text()));
+  await openApp();
+  await openUser(page, "guard1");
+  await expect(state(page)).toHaveValue("Не включён");
+  await action(page, "Включить вход по коду…");
+  const key = await keyOf(page);
+  await expect(dialog(page).getByRole("img", { name: "QR-код с ключом пользователя guard1" })).toBeVisible();
+  // Код из приложения есть только у самого пользователя
+  await expect(dialog(page).getByLabel("Код из приложения")).toHaveCount(0);
+  await dialog(page).getByRole("button", { name: "Копировать" }).click();
+  await expect(page.getByText("Консоль скопировала 1 ключ")).toBeVisible();
+  expect(await page.evaluate<string>("navigator.clipboard.readText()")).toBe(key);
+  await turnOn(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText("Сервер включил вход по коду пользователю guard1")).toBeVisible();
+  await expect(state(page)).toHaveValue("Включён");
+  expect(await byCode(stand.url, "guard1")).toBe(true);
+  // Ключ остался только у пользователя
+  const stored = await page.evaluate<string>("JSON.stringify({ ...localStorage, ...sessionStorage })");
+  const left = `${stored} ${page.url()} ${await page.locator("body").innerText()}`;
+  expect([left, ...said].some((text) => text.includes(key) || text.includes(key.slice(0, 8)))).toBe(false);
+});
+
+test("F330: окно закрыли без включения — вход по коду не изменился, следующий ключ другой", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const sent = enables(page);
+  await openUser(page, "guard1");
+  await action(page, "Включить вход по коду…");
+  const first = await keyOf(page);
+  await dialog(page).getByRole("button", { name: "Отмена" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await action(page, "Включить вход по коду…");
+  expect(await keyOf(page)).not.toBe(first);
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  expect(sent).toEqual([]);
+  expect(await byCode(stand.url, "guard1")).toBe(false);
+});
+
+test("F331: себе — только с верным кодом из приложения", async ({ page, openApp, stand }) => {
+  await openApp();
+  await ofMine(page, "Включить вход по коду…");
+  const key = await keyOf(page);
+  const code = dialog(page).getByLabel("Код из приложения");
+  await expect(turnOn(page)).toBeDisabled();
+  await code.fill("12 34");
+  await expect(code).toHaveValue("1234");
+  await expect(turnOn(page)).toBeDisabled();
+  await code.fill(wrongFor(key));
+  await turnOn(page).click();
+  await expect(code).toHaveAccessibleDescription(/Код не подошёл/);
+  await expect(code).toBeFocused();
+  // Окно и ключ остались
+  expect(await keyOf(page)).toBe(key);
+  expect(await byCode(stand.url, "root")).toBe(false);
+  await code.fill(codeOf(key));
+  await code.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await byCode(stand.url, "root")).toBe(true);
+  // Меню уже предлагает выключить; у администратора — без кода
+  await ofMine(page, "Выключить вход по коду…");
+  await expect(dialog(page).getByLabel("Код из приложения")).toHaveCount(0);
+  await dialog(page).getByRole("button", { name: "Выключить вход по коду" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await byCode(stand.url, "root")).toBe(false);
+});
+
+test("F330: выключение — вопрос с последствиями; «Отмена» ничего не меняет", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openUser(page, "guard2");
+  await expect(state(page)).toHaveValue("Включён");
+  await action(page, "Выключить вход по коду…");
+  await expect(dialog(page)).toContainText("guard2 сможет войти только по паролю");
+  await expect(dialog(page)).toContainText("Старый ключ больше не подойдёт");
+  await dialog(page).getByRole("button", { name: "Отмена" }).click();
+  expect(await byCode(stand.url, "guard2")).toBe(true);
+  await action(page, "Выключить вход по коду…");
+  await dialog(page).getByRole("button", { name: "Выключить вход по коду" }).click();
+  await expect(state(page)).toHaveValue("Не включён");
+  expect(await byCode(stand.url, "guard2")).toBe(false);
+});
+
+test("F331: без права на пользователей — только себя, в меню; выключить — с кодом; «Пользователи…» с причиной", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await letGuardsIn(stand.url, "NO");
+  await json(`${stand.url}/test/act-as`, { login: "guard2" });
+  await page.goto("about:blank");
+  await page.goto(`${stand.url}/webui/dist/e2e/index.html#opt=sec`);
+  const users = page.getByRole("button", { name: "Пользователи…" });
+  await expect(users).toBeDisabled();
+  await expect(users).toHaveAttribute("title", /может изменить администратор/);
+  await ofMine(page, "Выключить вход по коду…");
+  const off = dialog(page).getByRole("button", { name: "Выключить вход по коду" });
+  const code = dialog(page).getByLabel("Код из приложения");
+  await expect(off).toBeDisabled();
+  await code.fill(wrongFor(GUARD2_KEY));
+  await off.click();
+  await expect(code).toHaveAccessibleDescription(/Код не подошёл/);
+  expect(await byCode(stand.url, "guard2")).toBe(true);
+  await code.fill(codeOf(GUARD2_KEY));
+  await off.click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await byCode(stand.url, "guard2")).toBe(false);
+});
+
+test("F330: управляющий пользователями администратора не меняет — причина в подсказке", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await letGuardsIn(stand.url, "ALL");
+  await json(`${stand.url}/test/act-as`, { login: "guard1" });
+  await page.reload();
+  await openUser(page, "root");
+  await page.getByRole("button", { name: "Действия" }).click();
+  const item = page.getByRole("menuitem", { name: "Включить вход по коду…" });
+  await expect(item).toBeDisabled();
+  await expect(item).toHaveAttribute("title", "Вход по коду администратора может изменить только администратор");
+});
+
+test("ответ потерялся: ключ остаётся на экране, повтор говорит, что вход по коду включён, закрыть без ключа — вопрос", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await openUser(page, "guard1");
+  await action(page, "Включить вход по коду…");
+  const key = await keyOf(page);
+  // Сервер команду выполнил, а ответ не дошёл
+  await page.route(
+    `**${ENABLE}`,
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await turnOn(page).click();
+  await expect(dialog(page)).toContainText("Ответ сервера не пришёл");
+  expect(await keyOf(page)).toBe(key);
+  expect(await byCode(stand.url, "guard1")).toBe(true);
+  await turnOn(page).click();
+  await expect(dialog(page)).toContainText("Вероятно, сервер выполнил прошлый запрос");
+  expect(await keyOf(page)).toBe(key);
+  await dialog(page).getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  const ask = page.getByRole("dialog", { name: "Закрыть окно и потерять ключ?" });
+  await ask.getByRole("button", { name: "Вернуться к ключу" }).click();
+  await dialog(page).getByRole("button", { name: "Копировать" }).click();
+  await expect(page.getByText("Консоль скопировала 1 ключ")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("уже включён кем-то другим: новый ключ не действует, и консоль его убирает", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openUser(page, "guard1");
+  await action(page, "Включить вход по коду…");
+  await keyOf(page);
+  const { items } = (await json(`${stand.url}/access/users?limit=1000`)) as { items: { id: string; login: string }[] };
+  const userId = items.find((u) => u.login === "guard1")?.id;
+  await json(`${stand.url}${ENABLE}`, { assignments: [{ userId, secret: GUARD2_KEY }] });
+  await turnOn(page).click();
+  await expect(dialog(page)).toContainText("новый ключ не действует");
+  await expect(dialog(page).locator("code")).toHaveCount(0);
+});
+
+const openList = async (page: Page, find: string) => {
+  await page.getByRole("button", { name: "Пользователи…" }).click();
+  await dialog(page).getByPlaceholder("Поиск по логину и имени").fill(find);
+};
+const mark = (page: Page, login: string) =>
+  dialog(page)
+    .getByRole("checkbox", { name: `Выбрать ${login}`, exact: true })
+    .check();
+
+test("F332: нескольким — у каждого свой ключ; включить можно только после всех ключей; без копии — вопрос", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=sec");
+  const sent = enables(page);
+  await openList(page, "guard");
+  await mark(page, "guard3");
+  await mark(page, "guard4");
+  let release = () => {};
+  const held = new Promise<void>((ok) => (release = ok));
+  await page.route("**/access/two-factor/secret", async (route) => {
+    // guard4
+    if (route.request().postData()?.includes("90000017")) await held;
+    await route.continue();
+  });
+  await dialog(page).getByRole("button", { name: "Включить (2)…" }).click();
+  const go = dialog(page).getByRole("button", { name: "Включить вход по коду (2)" });
+  await expect(dialog(page).locator("li code")).toHaveCount(1);
+  await expect(go).toBeDisabled();
+  release();
+  await expect(dialog(page).locator("li code")).toHaveCount(2);
+  const keys = (await dialog(page).locator("li code").allInnerTexts()).map((x) => x.replace(/\s/g, ""));
+  expect(new Set(keys).size).toBe(2);
+  expect(sent).toEqual([]);
+  await go.click();
+  await expect(dialog(page)).toContainText("Вход по коду включён у 2 из 2");
+  expect(sent).toHaveLength(1);
+  expect(keys.every((key) => sent[0]?.includes(key))).toBe(true);
+  expect([await byCode(stand.url, "guard3"), await byCode(stand.url, "guard4")]).toEqual([true, true]);
+  await dialog(page).getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  const ask = page.getByRole("dialog", { name: "Закрыть окно и потерять ключи?" });
+  await expect(ask).toContainText("ключи 2 пользователей");
+  await ask.getByRole("button", { name: "Вернуться к ключам" }).click();
+  await dialog(page).getByRole("button", { name: "Копировать ключи (2)" }).click();
+  expect(await page.evaluate<string>("navigator.clipboard.readText()")).toBe(`guard3\t${keys[0]}\nguard4\t${keys[1]}`);
+  await dialog(page).getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("F331: браузер без буфера обмена (страница по HTTP) — ключи копируются; QR-код первого открыт сразу", async ({
+  page,
+  openApp,
+}) => {
+  await page.addInitScript("navigator.clipboard.writeText = () => Promise.reject(new Error('no'))");
+  await openApp("#opt=sec");
+  await openList(page, "guard");
+  await mark(page, "guard3");
+  await mark(page, "guard4");
+  await dialog(page).getByRole("button", { name: "Включить (2)…" }).click();
+  await expect(dialog(page).getByRole("img", { name: "QR-код с ключом пользователя guard3" })).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Копировать ключи (2)" }).click();
+  await expect(page.getByText("Не удалось скопировать")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate<string>("navigator.clipboard.readText()"))
+    .toMatch(/^guard3\t[A-Z2-7]{32}\nguard4\t[A-Z2-7]{32}$/);
+});
+
+test("F332: выключить у отмеченных — вопрос с числом; себя в списке не отметить; отбор по состоянию", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=sec");
+  await openList(page, "root");
+  await expect(dialog(page).getByRole("checkbox", { name: /^root\. Свой вход по коду/ })).toBeDisabled();
+  await openFilter(page, "Включён");
+  await dialog(page).getByRole("button", { name: "Выбрать всех найденных (2)" }).click();
+  await expect(dialog(page).getByRole("button", { name: /^Включить \(0\)/ })).toBeDisabled();
+  await dialog(page).getByRole("button", { name: "Выключить (2)…" }).click();
+  const ask = page.getByRole("dialog", { name: "Выключить вход по коду у 2 пользователей?" });
+  await ask.getByRole("button", { name: "Выключить (2)" }).click();
+  await expect(page.getByText("Сервер выключил вход по коду у 2 пользователей")).toBeVisible();
+  expect([await byCode(stand.url, "guard2"), await byCode(stand.url, "director")]).toEqual([false, false]);
+  // Список обновился сам
+  await expect(dialog(page).getByRole("button", { name: "Включён 0" })).toBeVisible();
+  await expect(dialog(page)).toContainText("Ничего не выбрано");
+});
+async function openFilter(page: Page, name: string) {
+  await dialog(page).getByPlaceholder("Поиск по логину и имени").fill("");
+  await dialog(page)
+    .getByRole("button", { name: new RegExp(`^${name} \\d`) })
+    .click();
+}
+
+test("система без входа по коду: ни пункта, ни кнопки, ни состояния", async ({ page, openApp, stand }) => {
+  await openApp();
+  const { capabilities } = (await json(`${stand.url}/reference`)) as { capabilities: { operations: string[] } };
+  await json(`${stand.url}/test/reset`, {
+    fixture: "demo",
+    freezeClock: false,
+    fixturePatch: {
+      reference: {
+        capabilities: { ...capabilities, operations: capabilities.operations.filter((x) => !/TwoFactor/.test(x)) },
+      },
+    },
+  });
+  await page.reload();
+  await page.locator("#ubtn").click();
+  await expect(page.getByLabel("Язык")).toBeVisible();
+  await expect(page.getByRole("button", { name: /вход по коду/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await openUser(page, "guard1");
+  await page.getByRole("button", { name: "Действия" }).click();
+  await expect(page.getByRole("menuitem", { name: "Сменить пароль…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /вход по коду/ })).toHaveCount(0);
+});
+
+/** Роль «Охрана» входит в консоль; ur — её право на пользователей, без него — только настройки домена. */
+async function letGuardsIn(url: string, ur: "NO" | "ALL") {
+  const { version, roles } = (await json(`${url}/access`)) as {
+    version: string;
+    roles: { name: string; id: string; spread?: unknown; global: { feat: string[]; ur: string } }[];
+  };
+  const found = roles.find((r) => r.name === "Охрана");
+  if (!found) throw new Error("нет роли «Охрана»");
+  const role = structuredClone(found);
+  delete role.spread;
+  const feat = [
+    ...new Set([...role.global.feat, "WEB_UI_LOGIN", ur === "ALL" ? "USERS_RIGHTS_SETUP" : "SETTINGS_SETUP"]),
+  ];
+  await json(`${url}/access/apply`, {
+    version,
+    changes: [{ kind: "role", op: "set", id: role.id, value: { ...role, global: { ...role.global, ur, feat } } }],
+    history: [],
+    cellHistory: [],
+  });
+}

@@ -1,0 +1,70 @@
+/* Окно «Предпросмотр водяного знака»: слева кадр, справа наборы */
+.cbox.wm-win {
+  /* Кадр 16:9 по высоте окна, список видов 260 и отступы: пустого места между ними нет */
+  width: min(1500px, 96vw, calc((100vh - 340px) * 16 / 9 + 318px));
+}
+.wm-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 16px;
+  align-items: start;
+  padding-block-start: 4px;
+}
+.wm-left {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.wm-frame {
+  width: min(100%, calc((100vh - 340px) * 16 / 9));
+  max-width: none;
+  margin: 0;
+}
+.wm-empty {
+  color: #dfe5ec;
+  padding: 8px;
+  text-align: center;
+}
+.wm-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.wm-grid {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  color: #fff;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 0 2px #000;
+}
+.wm-list {
+  display: grid;
+  gap: 6px;
+}
+.wm-opt {
+  display: grid;
+  gap: 2px;
+  text-align: start;
+  padding: 8px 10px;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-control);
+  background: var(--p);
+}
+.wm-opt[aria-checked="true"] {
+  border-color: var(--one-accent);
+  box-shadow: inset 0 0 0 1px var(--one-accent);
+}
+.wm-opt b {
+  font-weight: 600;
+}
+.wm-opt .wm-now {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--mu);
+}

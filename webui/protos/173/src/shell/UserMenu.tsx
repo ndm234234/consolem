@@ -1,13 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { loginPage } from "../core/api/loginPage";
 import { LANGUAGES } from "../core/i18n/languages";
 import { languageNewsShown, setLanguage, useLanguage, useLanguageNews } from "../core/i18n/language";
 import { useT } from "../core/i18n/I18n";
 import { meQuery } from "../core/kinds/queries";
+import { commandsFor, useMyTwoFactor, useTwoFactorRights } from "../form/twoFactor/queries";
+import { TwoFactorWindow } from "../form/twoFactor/TwoFactorWindow";
+import { Button } from "../ui/Button";
 import { ButtonChevron } from "../ui/Chevron";
 import { Icon } from "../ui/Icon";
-import { Popover } from "../ui/Popover";
+import { Popover, PopoverClose } from "../ui/Popover";
 import { toast } from "../ui/toasts";
 import { ActAs } from "./ActAs";
 
@@ -17,6 +20,9 @@ export function UserMenu() {
   const lang = useLanguage();
   const login = useQuery(meQuery).data?.login ?? "";
   const exit = loginPage();
+  const { myId } = useTwoFactorRights();
+  const byCode = useMyTwoFactor();
+  const [open, setOpen] = useState<"on" | "off" | null>(null);
   // Сменили язык — уведомление уже на новом языке, как в старой консоли
   const news = useLanguageNews();
   useEffect(() => {
@@ -65,6 +71,17 @@ export function UserMenu() {
           </select>
         </label>
         <ActAs />
+        {byCode &&
+          commandsFor(byCode.on).map((what) => (
+            <PopoverClose
+              key={what}
+              button={
+                <Button small onClick={() => setOpen(what)}>
+                  {t(`twoFactor.menu.${what}`)}
+                </Button>
+              }
+            />
+          ))}
         {exit !== null && (
           <button
             type="button"
@@ -77,6 +94,9 @@ export function UserMenu() {
           </button>
         )}
       </Popover>
+      {open && myId !== undefined && (
+        <TwoFactorWindow what={open} user={{ id: myId, login }} onClose={() => setOpen(null)} />
+      )}
     </div>
   );
 }

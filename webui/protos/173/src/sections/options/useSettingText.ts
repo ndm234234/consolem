@@ -1,5 +1,8 @@
 import { findLanguage } from "../../core/i18n/languages";
 import { useT } from "../../core/i18n/I18n";
+import { useText } from "../../core/i18n/useText";
+import { useShownDomains } from "./useSettings";
+import { presetsOf } from "./watermark";
 import type { Setting } from "./settings";
 import { rangeText, unitOf } from "./values";
 
@@ -11,6 +14,8 @@ const asText = (v: unknown) => (typeof v === "string" ? v : "");
 /** Значение опции словами. */
 export function useSettingText() {
   const t = useT();
+  const text = useText();
+  const presets = presetsOf(useShownDomains()[0]);
   return ({ control }: Setting, value: unknown, empty = t("opt.none")): string => {
     if (control.type === "device" && value === "" && control.none) return t(control.none);
     if (value === undefined || value === null || value === "") return empty;
@@ -34,6 +39,10 @@ export function useSettingText() {
       case "select": {
         const option = control.options.find(([v]) => v === value);
         return option ? t(option[1]) : asText(value);
+      }
+      case "watermark": {
+        const preset = presets.find((p) => p.id === value);
+        return preset ? text(preset.label) : asText(value);
       }
       case "language":
         return findLanguage(asText(value)).name;

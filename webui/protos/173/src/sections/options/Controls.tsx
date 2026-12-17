@@ -6,6 +6,8 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { Chips } from "../../form/Chips";
 import { toast } from "../../ui/toasts";
 import { DeviceSelect } from "./DeviceSelect";
+import { presetsOf } from "./watermark";
+import { useShownDomains } from "./useSettings";
 import { Input } from "./Input";
 import type { Setting } from "./settings";
 import { parsePoint, parseRanges, rangeText, unitOf, UNITS } from "./values";
@@ -24,6 +26,8 @@ interface Props {
 export function Control({ setting, value, readOnly, browse, onChange }: Props) {
   const t = useT();
   const textOf = useSettingText();
+  const text = useText();
+  const presets = presetsOf(useShownDomains()[0]);
   const { control, min = 0, max } = setting;
   const label = t(setting.label);
   const common = { "aria-label": label, disabled: readOnly };
@@ -53,16 +57,19 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
           onChange={onChange}
         />
       );
+    case "watermark":
     case "language":
     case "select":
     case "zone": {
       const known: (readonly [string, string])[] =
         control.type === "select"
           ? control.options.map(([v, key]) => [v, t(key)])
-          : control.type === "language"
-            ? LANGUAGES.map((l) => [l.code, l.name])
-            : ZONES.map((z) => [z, textOf(setting, z)]);
-      const now = typeof value === "string" ? value : "";
+          : control.type === "watermark"
+            ? presets.map((p) => [p.id, text(p.label)])
+            : control.type === "language"
+              ? LANGUAGES.map((l) => [l.code, l.name])
+              : ZONES.map((z) => [z, textOf(setting, z)]);
+      const now = typeof value === "string" ? value : typeof setting.initial === "string" ? setting.initial : "";
       return (
         <select
           {...common}

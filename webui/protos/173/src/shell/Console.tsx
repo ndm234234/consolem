@@ -27,6 +27,7 @@ import { outsideBlocks } from "../ui/useBlock";
 import { DeleteToasts } from "./DeleteToasts";
 import { DomainSwitch } from "./DomainSwitch";
 import { GroupPage } from "./GroupPage";
+import { IntegrityNote, useIntegrityNote } from "./IntegrityNote";
 import { GlobalSearch } from "./GlobalSearch";
 import { Header } from "./Header";
 import { toast } from "../ui/toasts";
@@ -58,6 +59,7 @@ export function Console() {
   usePlaceScroll(main);
   const [plan, setPlan] = useState(false);
   const deleting = useStore(deletions, (s) => s.list.length);
+  const integrity = useIntegrityNote();
   useLeaveWarning();
   useNoFileOpen();
   useIdleExit();
@@ -74,8 +76,12 @@ export function Console() {
   const hasAside = hardware || !!section?.Aside;
   if (!allows("WEB_UI_LOGIN")) return <NoAccess />;
   return (
-    <div className={learning ? "app tour-on" : "app"} {...outsideBlocks}>
+    <div
+      className={["app", learning && "tour-on", integrity && "has-integrity"].filter(Boolean).join(" ")}
+      {...outsideBlocks}
+    >
       {learning && <LearnBar />}
+      {integrity && <IntegrityNote {...integrity} />}
       <div
         className={[
           "ws",
