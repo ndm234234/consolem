@@ -139,6 +139,12 @@ describe("слова для отказа", () => {
   test("сервер не меняет имя", () => {
     expect(problemKeys(p("NOT_SUPPORTED", { field: "/name" })).keys[0]).toBe("problem.NOT_SUPPORTED.name");
   });
+  test("неоткуда забирать записи: поле — в отказе или в params итога операции", () => {
+    const key = "problem.VALIDATION_FAILED.replicaFrom";
+    const field = "/properties/replicaFrom";
+    expect(problemKeys(p("VALIDATION_FAILED", { field })).keys[0]).toBe(key);
+    expect(problemKeys({ code: "VALIDATION_FAILED", params: { field } }).keys[0]).toBe(key);
+  });
   test("итог по объекту группового запроса", () => {
     expect(problemKeys({ code: "BUSY" }).keys[0]).toBe("problem.BUSY");
   });

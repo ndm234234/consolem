@@ -2819,7 +2819,7 @@ html[data-theme="light"] .busy-chip{background:var(--one-control-hover);color:va
 .cp-row input{grid-area:c}
 .cp-name{grid-area:n;display:flex;align-items:center;gap:6px;min-width:0}
 .cp-meta{grid-area:m;color:var(--mu);font-size:11px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cp-note{grid-area:note;font-size:11px;color:var(--one-warning-text);max-width:200px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-note{grid-area:note;font-size:11px;color:var(--one-warning-text);max-width:200px;text-align:right;overflow-wrap:anywhere}
 .cp-list .empty{padding:20px;text-align:center;color:var(--mu)}
 /* Фильтр «Кому» по образцу .bk-scope; Shift + щелчок не выделяет текст строк */
 .cp-scope{flex:none;max-height:216px;overflow:auto;margin:0 0 8px;padding:8px 12px;scrollbar-width:thin}

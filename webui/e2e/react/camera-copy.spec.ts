@@ -38,6 +38,127 @@ test("камера: «Применить к другим…» — выбор, п
   await expect.poll(read).toBeUndefined();
 });
 
+// «Запасной вход» забирает записи со встроенного хранилища. У «Главного входа» оно есть, у «Переговорной» — нет
+const REPLICA = "30000041-0000-4000-8000-000000000000";
+const NO_EDGE = "30000043-0000-4000-8000-000000000000";
+
+test("«Применить к другим…»: «Репликация» — камере без встроенного хранилища запись не копируют", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const read = async (uid: string) =>
+    (await (await fetch(`${stand.url}/units/${uid}`)).json()) as {
+      properties: Record<string, unknown>;
+      folders: string[];
+    };
+  await openApp(`#node=${REPLICA}&tab=gen`);
+  await page.getByRole("button", { name: "Применить к другим…" }).click();
+  const dialog = page.getByRole("dialog");
+  const find = dialog.getByPlaceholder("Имя, IP, модель, сервер…");
+  const row = (name: string) => dialog.locator(".cp-row", { hasText: name });
+  await dialog.getByRole("checkbox", { name: /^Настройки записи/ }).check();
+  await dialog.getByRole("button", { name: "Далее" }).click();
+
+  await dialog.getByRole("button", { name: "Сбросить фильтр" }).click();
+  // Кроме записи, ничего не копируем: такой камеры в списке нет. Камеры регистратора с хранилищем — есть
+  await find.fill("Камера NVR 9");
+  await expect(row("Камера NVR 9")).toBeVisible();
+  await find.fill("Переговорная");
+  await expect(dialog.getByText("Ничего не найдено")).toBeVisible();
+  await dialog.getByRole("button", { name: /Что копировать$/ }).click();
+  await dialog.getByRole("checkbox", { name: /^Расположение/ }).check();
+  await dialog.getByRole("button", { name: "Далее" }).click();
+
+  await find.fill("Переговорная");
+  await expect(row("Переговорная")).toContainText("не получит: запись (нет встроенного хранилища)");
+  // Причина видна целиком, не обрезана
+  const cut = `(() => { const x = document.querySelector(".cp-note"); return x.scrollWidth - x.clientWidth; })()`;
+  expect(await page.evaluate(cut)).toBe(0);
+  await row("Переговорная").getByRole("checkbox").check();
+  await find.fill("Главный вход");
+  await expect(row("Главный вход").first()).not.toContainText("не получит");
+  await row("Главный вход").first().getByRole("checkbox").check();
+
+  await dialog.getByRole("button", { name: "Показать план (2)" }).click();
+  await expect(dialog.getByRole("row", { name: /Режим записи «Репликация» 1 / })).toBeVisible();
+  await expect(
+    dialog.getByText("План пропустит 1 объект: запись (нет встроенного хранилища) (Переговорная)"),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: /^Применить/ }).click();
+  await expect(page.getByText(/^Применено: /)).toBeVisible();
+  expect((await read(CAMERA)).properties).toMatchObject({ recordMode: "replica" });
+  const skipped = await read(NO_EDGE);
+  expect(skipped.properties).toMatchObject({ recordMode: "always" });
+  // Остальное отмеченное камера получила
+  expect(skipped.folders).toEqual(expect.arrayContaining((await read(REPLICA)).folders));
+});
+
+test("«Применить к другим…»: «Репликация» снимает прежний источник, который сервер хранит при другом режиме", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const url = `${stand.url}/units/${CAMERA}`;
+  const read = async () =>
+    (await (await fetch(url)).json()) as { version: string; properties: Record<string, unknown> };
+  const set = async (properties: Record<string, unknown>) => {
+    const answer = await fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${(await read()).version}"` },
+      body: JSON.stringify({ properties }),
+    });
+    expect(answer.status, await answer.text()).toBe(200);
+  };
+  // «Сетевое хранилище — NAS»
+  const nas = "50000009-0000-4000-8000-000000000000";
+  await set({
+    extraArchives: [{ archiveId: nas, recordMode: "always" }],
+    recordMode: "replica",
+    replicaFrom: nas,
+    replicaOnDemand: true,
+  });
+  await set({ recordMode: "always" });
+  await openApp(`#node=${REPLICA}&tab=gen`);
+  await page.getByRole("button", { name: "Применить к другим…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: /^Настройки записи/ }).check();
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await dialog.getByRole("button", { name: "Сбросить фильтр" }).click();
+  await dialog.getByPlaceholder("Имя, IP, модель, сервер…").fill("Главный вход");
+  await dialog.locator(".cp-row", { hasText: "Главный вход" }).first().getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Показать план (1)" }).click();
+  await dialog.getByRole("button", { name: "Применить (1)" }).click();
+  await expect(page.getByText(/^Применено: /)).toBeVisible();
+  const { properties } = await read();
+  expect(properties["recordMode"]).toBe("replica");
+  expect(properties["replicaFrom"] ?? null).toBeNull();
+  expect(properties["replicaOnDemand"] ?? false).toBe(false);
+});
+
+test("отчёт операции: отказ «неоткуда забирать записи» — словами", async ({ page, openApp }) => {
+  // Консоль прочитала, что встроенное хранилище есть, а на сервере его уже нет: отказывает сам сервер
+  await page.route(/\/units\?.*vms\.edge/, async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as { items: { parentId: string }[] };
+    const items = body.items.map((x, i) => (i ? x : { ...x, parentId: NO_EDGE }));
+    await route.fulfill({ response: answer, json: { ...body, items } });
+  });
+  await openApp(`#node=${REPLICA}&tab=gen`);
+  await page.getByRole("button", { name: "Применить к другим…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: /^Настройки записи/ }).check();
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await dialog.getByRole("button", { name: "Сбросить фильтр" }).click();
+  await dialog.getByPlaceholder("Имя, IP, модель, сервер…").fill("Переговорная");
+  await dialog.getByRole("checkbox", { name: /Переговорная/ }).check();
+  await dialog.getByRole("button", { name: "Показать план (1)" }).click();
+  await dialog.getByRole("button", { name: /^Применить/ }).click();
+  const report = page.getByRole("dialog", { name: /^Отчёт · .* не удалось 1/ });
+  await expect(report.getByText(/^камере неоткуда забирать записи: у неё нет встроенного хранилища/)).toBeVisible();
+  await expect(page.getByText("VALIDATION_FAILED")).toHaveCount(0);
+});
+
 test("камера: «Применить к другим…» — детекторы, строки подряд с Shift", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=gen`);
   await page.getByRole("button", { name: "Применить к другим…" }).click();

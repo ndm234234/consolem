@@ -40,7 +40,9 @@ export function problemKeys(error: unknown): { keys: string[]; code: string } {
   const right = problem.params?.["right"];
   if (typeof right === "object" && right !== null && "class" in right && typeof right.class === "string")
     keys.unshift(`problem.${code}.${right.class}`);
-  const field = /\/(?:properties\/)?(name|short)$/.exec(problem.field ?? "")?.[1];
+  // В итоге операции поле — в params
+  const at = problem.field ?? problem.params?.["field"];
+  const field = /\/(?:properties\/)?(name|short|replicaFrom)$/.exec(typeof at === "string" ? at : "")?.[1];
   if (field) keys.unshift(`problem.${code}.${field}`);
   return { keys, code };
 }

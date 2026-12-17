@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
@@ -15,13 +15,26 @@ import { useFolderNames, useOwners } from "./useOwners";
 import { CopyWizard, type CopyAt } from "../../../form/CopyWizard";
 import type { Facet, Filter } from "../../../form/Facets";
 import { Button } from "../../../ui/Button";
+import { asFields } from "../../../form/schema";
 import { toast } from "../../../ui/toasts";
 import { useChildList } from "../useChildren";
-import { changeOf, getsAny, isDenied, missedBy, type Choice, type Group, type Missed } from "./copy";
+import {
+  changeOf,
+  getsAny,
+  isDenied,
+  isForeign,
+  isOwnSource,
+  missedBy,
+  recordGap,
+  type Choice,
+  type Group,
+  type Missed,
+} from "./copy";
 import { CopyDetectors } from "./CopyDetectors";
 import { useCopyGroups } from "./useCopyGroups";
 import { useCopySteps } from "./useCopySteps";
 import { useDetectorCopy, type DetectorPart } from "./useDetectorCopy";
+import { edgeOwners, edgesQuery, useHasEdge } from "../../../form/storage/useHasEdge";
 import { useAskedFree, useQueueFree } from "../../../form/useQueueFree";
 
 const NONE: readonly Group[] = [];
@@ -66,8 +79,6 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
   const problemText = useProblemText();
   const folderName = useFolderNames();
   const [groups, setGroups] = useState<ReadonlySet<Group>>(new Set(first));
-  const missText = (m: Missed, to: Unit) =>
-    t(m !== "detectors" && isDenied(to, m) ? `rights.copy.${m}` : `copy.missed.${m}`);
   const [detectors, setDetectors] = useState<Unit[]>([]);
   const [picked, setPicked] = useState<ReadonlyMap<string, Unit>>(new Map());
   const [chosen, setChosen] = useState<Filter | null>(null);
@@ -81,7 +92,20 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
   const { archiveId } = source.properties;
   const main = typeof archiveId === "string" ? archiveId : "";
   const archive = useQuery({ ...unitQuery(main), enabled: main !== "" }).data;
-  const choice: Choice = { source, archive, groups, detectors };
+  // Репликация со встроенного хранилища — только камерам, у которых оно есть. Ещё не прочитали — никого не скрываем:
+  // план спросит сервер сам
+  const { recordMode, replicaFrom } = source.properties;
+  const byEdge = groups.has("record") && recordMode === "replica" && !replicaFrom;
+  const client = useQueryClient();
+  const hasEdge = useHasEdge(byEdge) ?? (() => true);
+  const knows: Choice["knows"] = (u, name) => name in (asFields(system.kinds.get(u.kind)?.schema).properties ?? {});
+  const choice: Choice = { source, archive, groups, detectors, hasEdge, knows };
+  const missText = (m: Missed, to: Unit, of = choice) => {
+    if (m !== "detectors" && isDenied(to, m)) return t(`rights.copy.${m}`);
+    if (m === "archive" && !isForeign(of, to) && isOwnSource(of, to)) return t("copy.missed.archive.source");
+    const gap = m === "record" ? recordGap(of, to) : undefined;
+    return gap === "edge" || gap === "source" ? t(`copy.missed.record.${gap}`) : t(`copy.missed.${m}`);
+  };
   const server = (u: Unit) => owners.serverOf(u)?.name ?? t("copy.noServer");
   const what = useCopyGroups(source, archive, server(source));
   const stepsOf = useCopySteps(source);
@@ -115,19 +139,20 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
   const prepare = async () => {
     setBusy(true);
     try {
+      const sure = byEdge ? { ...choice, hasEdge: edgeOwners(await client.query(edgesQuery)) } : choice;
       // Настройки детекторов, камеры и серверы получателей — с сервера. Окно закрыли — плана нет
       const parts = detectors.length
         ? await planDetectors(detectors, targets, () => open.current)
         : new Map<string, DetectorPart>();
       if (!open.current) return;
       const rows = targets.map((to): CopyRow => {
-        const { items, missed } = changeOf(choice, to);
+        const { items, missed } = changeOf(sure, to);
         const part = parts.get(to.uid);
         return {
           to,
           items: [...items, ...(part?.items ?? [])],
           gets: [...stepsOf(items, to.folders ?? []), ...(part?.steps ?? [])],
-          misses: missed.map((m) => missText(m, to)),
+          misses: missed.map((m) => missText(m, to, sure)),
         };
       });
       // Шаг с пропуском — тоже план: он называет причину, применять может быть нечего (как в старой)
@@ -197,7 +222,7 @@ function warning(choice: Choice, targets: readonly Unit[], t: ReturnType<typeof 
   // Нехватку прав называет строка камеры
   const missed = targets.map((u) => missedBy(choice, u).filter((m) => m === "detectors" || !isDenied(u, m)));
   const other = missed.filter((m) => m.includes("video") || m.includes("detectors")).length;
-  const far = missed.filter((m) => m.includes("archive")).length;
+  const far = targets.filter((u, i) => missed[i]?.includes("archive") && isForeign(choice, u)).length;
   const builtin = choice.detectors.filter((d) => d.properties["builtin"] === true).length;
   const lost = [
     choice.groups.has("video") && t("copy.missed.video"),

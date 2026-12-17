@@ -24,8 +24,8 @@ export function useCopySteps(source: Unit) {
   const { kinds } = useSystem();
   const valueText = useValueText();
   const folderName = useFolderNames();
-  const { archiveId } = source.properties;
-  const names = useNames(typeof archiveId === "string" ? [archiveId] : []);
+  const { archiveId, replicaFrom } = source.properties;
+  const names = useNames([archiveId, replicaFrom].filter((x) => typeof x === "string"));
   const fields = asFields(kinds.get(source.kind)?.schema).properties ?? {};
   const model = modelOf(source);
   return (items: readonly OperationItemRequest[], mine: readonly string[]): CopyStep[] => {
@@ -44,6 +44,18 @@ export function useCopySteps(source: Unit) {
         );
       if (p["recordMode"] !== undefined)
         step(t("bulk.step.mode", { name: valueText(fields["recordMode"] ?? {}, p["recordMode"]) }));
+      // Вместе с режимом обычный источник не называем: встроенное хранилище, забирать всегда
+      const usual = p["recordMode"] !== undefined;
+      if (p["replicaFrom"] !== undefined && !(usual && p["replicaFrom"] === null))
+        step(
+          t("copy.step.from", {
+            name: typeof p["replicaFrom"] === "string" ? (names.get(p["replicaFrom"]) ?? "") : t("cam.edge"),
+          }),
+        );
+      if (p["replicaOnDemand"] !== undefined && !(usual && p["replicaOnDemand"] === false))
+        step(t("copy.step.when", { when: t(p["replicaOnDemand"] ? "rec.when.demand" : "rec.when.always") }));
+      if (typeof p["stream"] === "string")
+        step(t("copy.step.stream", { name: p["stream"] === "main" ? t("cam.stream.main") : p["stream"] }));
       if (p["preRecordSec"] !== undefined) step(t("bulk.step.pre", { n: Number(p["preRecordSec"]) }));
       const video = (["res", "fps"] as const).filter((f) => f in p).map((f) => t(`bulk.step.${f}`));
       if (video.length)
