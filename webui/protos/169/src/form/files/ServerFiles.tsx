@@ -103,7 +103,6 @@ export function ServerFiles({ onClose, ...props }: FilesProps & { onClose: () =>
   return (
     <Dialog
       wide
-      cross
       title={
         server
           ? t(file ? "files.title.file" : "files.title.folder", { name: server })

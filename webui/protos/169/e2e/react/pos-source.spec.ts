@@ -114,6 +114,7 @@ test("F255: камера на другом сервере — предупреж
   await add.selectOption({ label: "Упаковка" });
   await expect(page.getByText(/Камера «Упаковка» работает на сервере «.*Цех»/)).toBeVisible();
   await expect(page.getByText("утилита MixForward")).toBeVisible();
+  await expect(page.getByText("сменить сервер источника на вкладке «Подключение»")).toBeVisible();
   await page.getByRole("button", { name: /Показать план/ }).click();
   await page
     .getByRole("dialog")
