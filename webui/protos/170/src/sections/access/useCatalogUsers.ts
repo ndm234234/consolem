@@ -6,7 +6,7 @@ import { ApiError } from "../../core/api/problem";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useAccess } from "./AccessProvider";
 import { ACCESS } from "./data";
-import { catalogOf } from "./model";
+import { catalogOf, type AccessState } from "./model";
 
 /** Сколько людей каталога читает одна страница */
 const PAGE = 100;
@@ -75,9 +75,11 @@ export function useCatalogUsers(catalogId: string, q: string, where: Where = {})
 interface Whole {
   items: CatalogUser[];
   errors: CatalogReadError[];
+  /** Права, какими они были, когда каталог начали читать */
+  seen: AccessState;
 }
 /** Каталог целиком: по нему судят, кого в каталоге больше нет. Права обновились — не перечитываем. */
-export function useWholeCatalog(catalogId: string) {
+export function useWholeCatalog(catalogId: string, state: AccessState) {
   const { limits } = useSystem();
   return useQuery({
     queryKey: ["catalogWhole", catalogId],
@@ -87,7 +89,7 @@ export function useWholeCatalog(catalogId: string) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     queryFn: async ({ signal }): Promise<Whole> => {
-      const out: Whole = { items: [], errors: [] };
+      const out: Whole = { items: [], errors: [], seen: state };
       let cursor: string | undefined;
       do {
         const page = await listCatalogUsers(

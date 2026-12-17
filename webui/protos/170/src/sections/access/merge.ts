@@ -109,8 +109,10 @@ export function rebase(
     detached(
       {
         ...(bare.length > 0 && { bare: Object.fromEntries(bare) }),
+        ...(draft.swapped && { swapped: draft.swapped }),
         roles: mergedList(base.roles, draft.roles, fresh.roles, onClash),
-        users,
+        // Один связь изменил, другой отвязал: без каталога связи не бывает
+        users: users.map((u) => (!u.catalogId && u.ldapLink ? omit(u, "ldapLink") : u)),
         groups: mergedList(base.groups, draft.groups, fresh.groups, onClash),
         catalogs: mergedList(base.catalogs, draft.catalogs, fresh.catalogs, onClash),
       },

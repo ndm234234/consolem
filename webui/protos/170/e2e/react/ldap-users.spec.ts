@@ -262,3 +262,184 @@ test("F315: каталог не ответил — роль и пользова�
   await expect(dialog).toContainText("Консоль не меняет пользователей");
   await expect(dialog.getByRole("button", { name: "В черновик" })).toBeDisabled();
 });
+
+const actAs = async (stand: Stand, login: string) => {
+  const res = await fetch(`${stand.url}/test/act-as`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ login }),
+  });
+  if (!res.ok) throw new Error(`act-as ${login}: ${res.status}`);
+};
+const openRole = async (page: Page, name: string) => {
+  await openRights(page);
+  await inTree(page, name);
+  await page.locator("main").getByRole("button", { name: "Синхронизировать с LDAP…" }).click();
+};
+
+test("система без accessCatalogUsers: полей и вкладки нет, людей каталога консоль не запрашивает", async ({
+  page,
+  openApp,
+}) => {
+  await page.route("**/reference", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { capabilities: { features: string[] } };
+    body.capabilities.features = body.capabilities.features.filter((f) => f !== "accessCatalogUsers");
+    await route.fulfill({ response: res, json: body });
+  });
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (/\/access\/catalogs\/[^/]+\/(users|sync\/stop)/.test(r.url())) asked.push(r.url());
+  });
+  await openApp();
+  const main = page.locator("main");
+  await openTab(page, "Расписание");
+  await expect(main.getByLabel("Как часто")).toBeVisible();
+  await expect(main.getByRole("tab", { name: "Пользователи" })).toHaveCount(0);
+  await expect(main.getByRole("switch", { name: "Автоматическая синхронизация" })).toHaveCount(0);
+  await expect(main.getByLabel("Сервер синхронизации")).toHaveCount(0);
+  await openUser(page, "petr");
+  await expect(main.getByLabel("Логин", { exact: true })).toHaveValue("petr");
+  await expect(main.getByLabel("Логин LDAP")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Отвязать…" })).toHaveCount(0);
+  await inTree(page, "Аудитор");
+  await expect(main.getByRole("button", { name: "Сравнить роли" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Синхронизировать с LDAP…" })).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
+test("не администратор связь не меняет и каталог с ролью не синхронизирует", async ({ page, openApp, stand }) => {
+  await openApp();
+  await actAs(stand, "chief.guard");
+  await page.reload();
+  await openUser(page, "petr");
+  const main = page.locator("main");
+  await expect(main.getByRole("button", { name: "Отвязать…" })).toBeDisabled();
+  await expect(main.getByRole("button", { name: "Изменить связь…" })).toBeDisabled();
+  await inTree(page, "Аудитор");
+  await expect(main.getByRole("button", { name: "Синхронизировать с LDAP…" })).toBeDisabled();
+});
+
+test("F304: связь переводят на другую запись и заменяют роли; со страницы идут к каталогу", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await openUser(page, "petr");
+  const main = page.locator("main");
+  const dialog = page.getByRole("dialog");
+  await main.getByRole("button", { name: "Изменить связь…" }).click();
+  await dialog.getByPlaceholder("Логин, имя или DN").fill("wh.op3");
+  await dialog.getByRole("radio", { name: "wh.op3" }).check();
+  await dialog.getByText("Заменить ролями каталога").click();
+  await toDraft(page);
+  await apply(page, "Связать petr с другой записью: wh.op3");
+  await expect.poll(async () => (await user(stand, "petr"))?.ldapLink?.login).toBe("wh.op3");
+  expect((await user(stand, "petr"))?.roleIds).toEqual([]);
+  await main.getByRole("button", { name: "Перейти к каталогу" }).click();
+  await expect(main.getByRole("heading", { name: "Каталог corp.local" })).toBeVisible();
+});
+
+test("F304: запись успел занять другой — отказ называет запись и пользователя", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openUser(page, "auditor");
+  const dialog = page.getByRole("dialog");
+  await page.locator("main").getByRole("button", { name: "Связать с LDAP…" }).click();
+  await dialog.getByPlaceholder("Логин, имя или DN").fill("fin.smirnov");
+  await dialog.getByRole("radio", { name: "fin.smirnov" }).check();
+  await toDraft(page);
+  const owner = await user(stand, "petr");
+  await page.route("**/access/apply", (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: "application/problem+json",
+      json: {
+        status: 409,
+        code: "LOGIN_TAKEN",
+        title: "Занято",
+        field: "ldapLink",
+        params: { value: "fin.smirnov", userId: owner?.id },
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Применить…" }).click();
+  await dialog.getByRole("button", { name: "Применить", exact: true }).click();
+  await expect(page.getByText("Запись fin.smirnov каталога уже связана с пользователем petr").first()).toBeVisible();
+});
+
+test("F312: фильтр по роли; каталог не прочитан — ошибка и повтор", async ({ page, openApp }) => {
+  await openApp();
+  await openTab(page, "Пользователи");
+  const main = page.locator("main");
+  await main.getByLabel("Роль", { exact: true }).selectOption({ label: "Администратор" });
+  await expect(main.locator("tbody tr")).toHaveCount(1);
+  await expect(main.locator("tbody tr")).toContainText("it.chief");
+  await page.route(/\/access\/catalogs\/[^/]+\/users/, (route) => route.abort());
+  await main.getByPlaceholder("Логин, имя или DN").fill("ivan");
+  await expect(main.getByRole("button", { name: "Повторить" })).toBeVisible();
+  await page.unroute(/\/access\/catalogs\/[^/]+\/users/);
+  await main.getByRole("button", { name: "Повторить" }).click();
+  await expect(main.locator(".nt.err")).toHaveCount(0);
+});
+
+test("F315: без галочки никого не удаляют; отсчёт отменяют — удаления в черновике нет", async ({ page, openApp }) => {
+  await openApp();
+  const dialog = page.getByRole("dialog");
+  const bar = page.getByRole("button", { name: "Применить…" });
+  await openRole(page, "Аудитор");
+  await dialog.getByRole("checkbox", { name: /Удалить из системы/ }).uncheck();
+  await dialog.getByRole("checkbox", { name: /Все найденные/ }).uncheck();
+  await toDraft(page);
+  await expect(dialog).toBeHidden();
+  await bar.click();
+  await expect(dialog).not.toContainText("s12.op5");
+  await dialog.getByRole("button", { name: "Закрыть" }).last().click();
+  await page.locator("main").getByRole("button", { name: "Синхронизировать с LDAP…" }).click();
+  await dialog.getByRole("checkbox", { name: /Все найденные/ }).uncheck();
+  await toDraft(page);
+  await dialog.getByRole("textbox").fill("2");
+  await dialog.getByRole("button", { name: "Удалить", exact: true }).click();
+  const undo = page.getByRole("button", { name: "Отменить", exact: true });
+  await undo.click();
+  await expect(undo).toBeHidden();
+  await bar.click();
+  await expect(dialog).not.toContainText("s12.op5");
+});
+
+test("F315: администратор из LDAP — его связь не обновляют, черновик применяется", async ({ page, openApp, stand }) => {
+  await openApp();
+  await actAs(stand, "it.chief");
+  await page.reload();
+  const dialog = page.getByRole("dialog");
+  await openRole(page, "Аудитор");
+  await expect(dialog).toContainText("Обновить связь с каталогом: 123");
+  await dialog.getByRole("checkbox", { name: /Все найденные/ }).uncheck();
+  await dialog.getByRole("checkbox", { name: /Удалить из системы/ }).uncheck();
+  await toDraft(page);
+  await apply(page, "Обновить связь с каталогом corp.local у 123");
+  await expect.poll(async () => (await user(stand, "ivan"))?.ldapLink?.login).toBe("ivan");
+});
+
+test("F337: один каталог останавливают на его странице; каталог занят — консоль говорит почему", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await openTab(page, "Группы каталога");
+  const main = page.locator("main");
+  await main.getByRole("button", { name: "Синхронизировать сейчас" }).click();
+  await main.getByRole("button", { name: "Остановить", exact: true }).click();
+  await expect(page.getByText("остановлена, изменений нет").first()).toBeVisible();
+  expect((await corp(stand))?.lastResult?.outcome).toBe("stopped");
+  await page.route(/\/access\/catalogs\/[^/]+\/sync$/, (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: "application/problem+json",
+      json: { status: 409, code: "BUSY", title: "Занято" },
+    }),
+  );
+  await main.getByRole("button", { name: "Синхронизировать сейчас" }).click();
+  await expect(page.getByText("Каталог corp.local уже синхронизируется")).toBeVisible();
+});

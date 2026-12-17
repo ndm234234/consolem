@@ -1,5 +1,6 @@
 import type { UserGroupSource } from "../../core/api/gen/contract.schemas";
 import { groupsOf, omit, type AccessRole, type AccessState, type Catalog, type User, type UserGroup } from "./model";
+import { knownLogins } from "./logins";
 import { withoutGone } from "./merge";
 import { uuid } from "../../core/uuid";
 
@@ -188,12 +189,9 @@ export const connectGroup =
   (group: UserGroup, logins: readonly string[], today: string): Change =>
   (s) => {
     const catalogId = group.source?.catalogId ?? null;
-    const known = new Map(s.users.map((u) => [u.login.toLowerCase(), u.id]));
-    // Логин в каталоге бывает другим: такой человек уже есть в системе
-    for (const u of s.users)
-      if (catalogId && u.catalogId === catalogId && u.ldapLink) known.set(u.ldapLink.login.toLowerCase(), u.id);
+    const known = knownLogins(s, catalogId ?? "");
     const made = logins
-      .filter((login) => !known.has(login.toLowerCase()))
+      .filter((login) => known(login) === undefined)
       .map((login) =>
         newUser(login, {
           name: login,
@@ -202,7 +200,7 @@ export const connectGroup =
           createdDate: today,
         }),
       );
-    const old = logins.flatMap((login) => known.get(login.toLowerCase()) ?? []);
+    const old = logins.flatMap((login) => known(login) ?? []);
     return {
       ...s,
       users: [...s.users, ...made],

@@ -135,7 +135,7 @@
   "ldap.role.refresh": "Update the link to the directory: {n}",
   "ldap.role.refreshDo": "Save the LDAP login and the DN from the directory. Roles and sign-in do not change",
   "ldap.role.taken": "Login in use: {n}",
-  "ldap.role.takenNote": "These users have the same login, but they have no link to the directory. The console does not change them: {list}",
+  "ldap.role.takenNote": "The login is already in the system or another directory entry has it. The console does not add: {list}",
   "ldap.role.other": "In the system without this role: {n}",
   "ldap.role.otherNote": "The console does not change their roles: {list}",
   "ldap.role.gone": "Not in the directory: {n}",
@@ -158,5 +158,11 @@
   "ldap.plan.refreshMany": "{n, plural, one {Update the link to the directory {name} of # user: {logins}} other {Update the link to the directory {name} of # users: {logins}}}",
   "ldap.plan.refreshOne": "The link to the directory {name} was updated",
   "ldap.plan.newUsers": "{n, plural, one {Create # user} other {Create # users}} from the directory {name}, roles: {roles} — {logins}",
-  "ldap.plan.newOne": "Created from the directory {name}, roles: {roles}"
+  "ldap.plan.newOne": "Created from the directory {name}, roles: {roles}",
+  "ldap.role.stayed": "Changed during the countdown, the console does not delete them: {n}",
+  "ldap.refused.busy": "The directory entry {ldap} is already linked to another user. Select another entry",
+  "ldap.refused.busyBy": "The directory entry {ldap} is already linked to the user {login}. Select another entry",
+  "ldap.sync.running": "The directory {name} is already synchronizing. Wait until the synchronization ends",
+  "ldap.connect.taken": "login in use",
+  "ldap.connect.takenNote": "Login in use: {n}. Another person from this directory signs in with this login. That person does not join the group"
 }

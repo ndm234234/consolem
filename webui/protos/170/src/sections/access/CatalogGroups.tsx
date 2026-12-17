@@ -7,7 +7,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Popover } from "../../ui/Popover";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { knownLogins } from "./catalogLink";
+import { knownLogins } from "./logins";
 import { dnName, isDn, modeOf } from "./catalogModes";
 import { startConnect } from "./ConnectGroup";
 import { Foot, TextField } from "./Controls";

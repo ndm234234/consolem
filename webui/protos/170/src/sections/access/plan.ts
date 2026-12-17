@@ -5,7 +5,8 @@ import { depthText } from "./depth";
 import { allRoleIds, roleEnd } from "./people";
 import { rightsChange } from "./planRights";
 import { someOf, until, type PlanLine, type Words } from "./words";
-import { linkOf } from "./catalogLink";
+import { sameEntry } from "./catalogLink";
+import { linkOf } from "./logins";
 import { catalogOf, equal, roleOf, userOf, type AccessRole, type AccessState, type User } from "./model";
 
 /** Одинаковая правка у стольких людей — уже одна строка. */
@@ -350,9 +351,8 @@ function linkEdit(a: User, b: User, to: AccessState): "link" | "change" | "refre
   if (was === now && (!now || equal(a.ldapLink, b.ldapLink))) return null;
   if (!now) return catalogOf(to, was) ? "unlink" : null;
   if (!was) return "link";
-  // Та же запись: каталог перенёс её, или связь раньше не записали
-  const moved = was === now && linkOf(a).login.toLowerCase() === linkOf(b).login.toLowerCase();
-  return moved ? "refresh" : "change";
+  // Та же запись: каталог перенёс её или сменил логин, или связь раньше не записали
+  return sameEntry(a, b) ? "refresh" : "change";
 }
 
 function groupBy(users: readonly User[], of: (u: User) => string): Map<string, User[]> {

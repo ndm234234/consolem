@@ -5,7 +5,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { useAccess } from "./AccessProvider";
 import { emailProblem } from "./checks";
 import { EditField, EndDate, Labeled, SwitchLine, TextField } from "./Controls";
-import { linkOf } from "./catalogLink";
+import { linkOf } from "./logins";
 import { patchUsers } from "./edits";
 import { LockNote } from "./LockNote";
 import { catalogOf, roleOf, type User } from "./model";

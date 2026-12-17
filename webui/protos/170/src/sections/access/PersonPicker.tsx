@@ -94,7 +94,7 @@ export function PersonPicker({ catalogId, entry, selfId, onChange }: Props) {
                         {e.name}
                         {busy && <small className="acc-cmt">{t("ldap.link.busy", { login: has.login })}</small>}
                       </td>
-                      <td className="sub ldap-dn" title={e.dn}>
+                      <td className="sub ldap-dn" data-tip={e.dn}>
                         <span>{e.dn}</span>
                       </td>
                     </tr>

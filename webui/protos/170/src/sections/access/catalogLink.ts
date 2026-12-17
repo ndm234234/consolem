@@ -2,6 +2,7 @@ import type { CatalogLink, CatalogUser } from "../../core/api/gen/contract.schem
 import { modeOf } from "./catalogModes";
 import { newUser, type Change } from "./edits";
 import { lastingAdmins } from "./guard";
+import { linkOf } from "./logins";
 import { catalogOf, equal, omit, roleOf, userOf, type AccessState, type Catalog, type User } from "./model";
 import { allRoleIds } from "./people";
 
@@ -9,13 +10,15 @@ import { allRoleIds } from "./people";
 export type Entry = Pick<CatalogUser, "login" | "name" | "dn">;
 
 const lower = (s: string) => s.toLowerCase();
-/** Под какой записью каталога входит пользователь. Связь не названа — логин в каталоге такой же. */
-export const linkOf = (u: User): CatalogLink => u.ldapLink ?? { login: u.login, dn: "" };
-
-/** Входит под той же записью каталога, что и раньше; локальный — локальным и остался. */
-export const sameEntry = (a: User, b: User) =>
-  (a.catalogId ?? null) === (b.catalogId ?? null) &&
-  (!b.catalogId || lower(linkOf(a).login) === lower(linkOf(b).login));
+/** Входит под той же записью каталога, что и раньше; локальный — локальным и остался. Логин или DN каталог мог сменить. */
+export function sameEntry(a: User, b: User) {
+  if ((a.catalogId ?? null) !== (b.catalogId ?? null)) return false;
+  const [was, now] = [linkOf(a), linkOf(b)];
+  return !b.catalogId || lower(was.login) === lower(now.login) || (!!now.dn && lower(was.dn) === lower(now.dn));
+}
+/** Связь никто не трогал. */
+export const sameLink = (was: User | undefined, now: User) =>
+  !!was && (was.catalogId ?? null) === (now.catalogId ?? null) && equal(was.ldapLink, now.ldapLink);
 
 /** Чья запись каталога: сначала по DN, потом по логину — запись в каталоге могли перенести. */
 export function ownersIn(s: AccessState, catalogId: string) {
@@ -24,13 +27,6 @@ export function ownersIn(s: AccessState, catalogId: string) {
   const byLogin = new Map(users.map((u) => [lower(linkOf(u).login), u]));
   return (e: Pick<Entry, "login" | "dn">) => byDn.get(lower(e.dn)) ?? byLogin.get(lower(e.login));
 }
-/** Логин каталога → кто под ним входит или у кого такой же логин в системе. */
-export function knownLogins(s: AccessState, catalogId: string) {
-  const known = new Map(s.users.map((u) => [lower(u.login), u.id]));
-  for (const u of s.users) if (u.catalogId === catalogId && u.ldapLink) known.set(lower(u.ldapLink.login), u.id);
-  return (login: string) => known.get(lower(login));
-}
-
 /** Роли, которые каталог даёт новому пользователю лично. В режиме «Группы» их нет. */
 export const ownRolesOf = (s: AccessState, catalog: Catalog): string[] =>
   modeOf(catalog) === "groups" ? [] : (catalog.rolesForNewUsers ?? []).filter((id) => roleOf(s, id));
@@ -85,15 +81,21 @@ export const linkUser =
   (id: string, catalogId: string, entry: Entry, replaceRoles: boolean): Change =>
   (s) => {
     const catalog = catalogOf(s, catalogId);
-    if (!catalog) return s;
-    const linked = patched(left(s, userOf(s, id)?.catalogId, id), id, (u) => ({
+    const before = userOf(s, id);
+    if (!catalog || !before) return s;
+    const given = ownRolesOf(s, catalog);
+    const linked = patched(left(s, before.catalogId, id), id, (u) => ({
       ...omit(u, "password", "oldPassword", "mustChangePassword", "syncedGroupId"),
       name: entry.name || u.name,
       catalogId,
       ldapLink: { login: entry.login, dn: entry.dn },
-      ...(replaceRoles && { roleIds: ownRolesOf(s, catalog), roleUntil: {} }),
+      ...(replaceRoles && { roleIds: given, roleUntil: {} }),
     }));
-    return joined(linked, catalogId, new Map([[id, entry.login]]));
+    const next = joined(linked, catalogId, new Map([[id, entry.login]]));
+    if (!replaceRoles) return next;
+    // Заменили дважды — до связи роли были те, что и в первый раз
+    const { roleIds, roleUntil } = s.swapped?.[id] ?? before;
+    return { ...next, swapped: { ...s.swapped, [id]: { roleIds, roleUntil, given } } };
   };
 
 /** Отвязать: пользователь входит с новым паролем и выходит из групп каталога. */
@@ -112,15 +114,17 @@ export const isLinkDraft = (server: AccessState, u: User) => {
   const was = userOf(server, u.id);
   return !!was && !!u.catalogId && (was.catalogId !== u.catalogId || !equal(was.ldapLink, u.ldapLink));
 };
-/** Вернуть связь, имя, роли и группы каталога такими, как на сервере. Прочие изменения остаются. */
+/** Вернуть связь, вход, имя и группы каталога такими, как на сервере, а роли — какими они были до замены. */
 export const cancelLink =
   (server: AccessState, id: string): Change =>
   (s) => {
     const was = userOf(server, id);
     const now = userOf(s, id);
-    const catalog = catalogOf(s, now?.catalogId);
     if (!was || !now) return s;
-    const replaced = !!catalog && equal(now.roleIds, ownRolesOf(s, catalog));
+    const { [id]: swap, ...swapped } = s.swapped ?? {};
+    const given = new Set(swap?.given);
+    // Роли, которые дали уже после замены, остаются
+    const roleIds = swap && [...new Set([...swap.roleIds, ...now.roleIds.filter((r) => !given.has(r))])];
     const inside = new Set(
       server.groups.filter((g) => g.source?.catalogId === was.catalogId && g.memberIds.includes(id)).map((g) => g.id),
     );
@@ -130,13 +134,17 @@ export const cancelLink =
       catalogId: was.catalogId,
       ...(was.ldapLink && { ldapLink: was.ldapLink }),
       ...(was.syncedGroupId !== undefined && { syncedGroupId: was.syncedGroupId }),
-      ...(replaced && {
-        roleIds: was.roleIds.filter((r) => roleOf(s, r)),
-        roleUntil: Object.fromEntries(Object.entries(was.roleUntil).filter(([r]) => roleOf(s, r))),
+      ...(was.mustChangePassword !== undefined && { mustChangePassword: was.mustChangePassword }),
+      ...(roleIds && {
+        roleIds: roleIds.filter((r) => roleOf(s, r)),
+        roleUntil: Object.fromEntries(
+          Object.entries({ ...now.roleUntil, ...swap.roleUntil }).filter(([r]) => roleOf(s, r)),
+        ),
       }),
     }));
     return {
       ...back,
+      swapped,
       groups: back.groups.map((g) =>
         inside.has(g.id) && !g.memberIds.includes(id) ? { ...g, memberIds: [...g.memberIds, id] } : g,
       ),
@@ -150,7 +158,11 @@ export const addFromCatalog =
     const owner = ownersIn(s, catalogId);
     const taken = new Set(s.users.map((u) => lower(u.login)));
     const made = entries
-      .filter((e) => !owner(e) && !taken.has(lower(e.login)))
+      .filter((e) => {
+        if (owner(e) || taken.has(lower(e.login))) return false;
+        taken.add(lower(e.login));
+        return true;
+      })
       .map((e) =>
         newUser(e.login, {
           name: e.name || e.login,
@@ -185,6 +197,15 @@ export const rolesAfter = (s: AccessState, id: string): string[] => {
   const user = userOf(s, id);
   return user ? allRoleIds(s, user) : [];
 };
+
+/** После отсчёта: удалить из черновика тех, чью связь за это время не тронули. Вернёт, кого удалит. */
+export function stillGone(s: AccessState, asked: readonly User[], myId: string): User[] {
+  const left = asked.flatMap((was) => {
+    const now = userOf(s, was.id);
+    return now && sameLink(was, now) ? [now] : [];
+  });
+  return splitGone(s, left, myId).doomed;
+}
 
 export type KeptWhy = "self" | "builtin" | "lastAdmin";
 /** Кого нельзя удалить вместе с исчезнувшими из каталога. Сервер при синхронизации судит так же. */

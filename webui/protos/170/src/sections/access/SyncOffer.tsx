@@ -61,7 +61,8 @@ function Watch({ id }: { id: string }) {
     syncOffer.setState((s) => ({ running: s.running.filter((x) => x !== id) }));
     if (!catalog) return;
     const { name, message, lastResult } = catalog;
-    if (lastResult && status !== "err") {
+    // Остановили каталог с прежней ошибкой: состояние у него по-прежнему err
+    if (lastResult && (status !== "err" || lastResult.outcome === "stopped")) {
       const text = t(lastResult.outcome === "stopped" ? "ldap.result.toastStopped" : "ldap.result.toast", {
         name,
         what: resultText(lastResult),

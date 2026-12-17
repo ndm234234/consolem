@@ -109,7 +109,7 @@ function People({ catalog }: { catalog: Catalog }) {
               <tr key={e.dn}>
                 <td>{e.login}</td>
                 <td>{e.name}</td>
-                <td className="sub ldap-dn" title={e.dn}>
+                <td className="sub ldap-dn" data-tip={e.dn}>
                   <span>{e.dn}</span>
                 </td>
                 <td>

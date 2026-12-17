@@ -18,8 +18,10 @@ export interface AccessState {
   catalogs: readonly Catalog[];
   /** Только в черновике: кого удалили, потому что сняли последние роли, и какие. Серверу это не уходит */
   bare?: Readonly<Record<string, readonly string[]>>;
+  /** Только в черновике: у кого при связи с каталогом заменили личные роли, какими они были и что дали взамен */
+  swapped?: Readonly<Record<string, Pick<User, "roleIds" | "roleUntil"> & { given: readonly string[] }>>;
 }
-export type Part = Exclude<keyof AccessState, "bare">;
+export type Part = Exclude<keyof AccessState, "bare" | "swapped">;
 
 interface Index {
   roles: ReadonlyMap<string, AccessRole>;

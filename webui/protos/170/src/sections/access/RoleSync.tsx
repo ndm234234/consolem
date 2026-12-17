@@ -9,7 +9,7 @@ import { Confirm } from "../../ui/Confirm";
 import { Dialog } from "../../ui/Dialog";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { addFromCatalog, refreshLinks, splitGone } from "./catalogLink";
+import { addFromCatalog, refreshLinks, stillGone } from "./catalogLink";
 import { isStrong } from "./catalogModes";
 import { Foot, Labeled } from "./Controls";
 import { deleteUsers, together, type Change } from "./edits";
@@ -51,10 +51,10 @@ function RoleSyncDialog({ role, onClose }: { role: AccessRole; onClose: () => vo
   const [refresh, setRefresh] = useState(true);
   const [remove, setRemove] = useState(true);
   const [asking, setAsking] = useState(false);
-  const read = useWholeCatalog(catalogId);
+  const read = useWholeCatalog(catalogId, state);
   const catalog = catalogs.find((c) => c.id === catalogId);
   const whole = read.isFetching || !read.data || read.data.errors.length || !read.data.items.length ? null : read.data;
-  const plan = whole && roleSync(state, role.id, catalogId, whole.items, myId);
+  const plan = whole && roleSync(state, role.id, catalogId, whole.items, myId, whole.seen);
   const add = plan?.add.filter((e) => !dropped.has(e.dn)) ?? [];
   const links = plan && refresh ? plan.refresh : [];
   const gone = plan && remove ? plan.gone : [];
@@ -69,12 +69,16 @@ function RoleSyncDialog({ role, onClose }: { role: AccessRole; onClose: () => vo
     const ids = gone.map((u) => u.id);
     if (ids.length)
       scheduleDelete(ids, t("ldap.role.removeLabel", { n: ids.length, name: catalog?.name ?? "" }), () => {
-        // За время отсчёта права могли смениться: последнего администратора не удаляем и тогда
+        // За время отсчёта права и связь могли смениться: судим заново
+        let n = 0;
         const drop: Change = (s) => {
-          const left = s.users.filter((u) => ids.includes(u.id) && u.catalogId === catalogId);
-          return deleteUsers(splitGone(s, left, myId).doomed.map((u) => u.id))(s);
+          const doomed = stillGone(s, gone, myId).map((u) => u.id);
+          n = doomed.length;
+          return n ? deleteUsers(doomed)(s) : s;
         };
-        if (change(drop)) toast(t("ldap.role.removed", { n: ids.length }));
+        if (!change(drop)) return;
+        if (n) toast(t("ldap.role.removed", { n }));
+        if (n < ids.length) toast(t("ldap.role.stayed", { n: ids.length - n }));
       });
   };
   if (asking && gone.length > 0)
@@ -194,7 +198,7 @@ function Sections({ plan, role, added, dropped, onDrop, refresh, onRefresh, remo
     else next.add(e.dn);
     onDrop(next);
   };
-  const logins = (users: readonly User[]) =>
+  const logins = (users: readonly Pick<User, "login">[]) =>
     someOf(
       users.map((u) => u.login),
       words,
@@ -280,7 +284,7 @@ function Sections({ plan, role, added, dropped, onDrop, refresh, onRefresh, remo
                 </td>
                 <td>{e.login}</td>
                 <td>{e.name}</td>
-                <td className="sub ldap-dn" title={e.dn}>
+                <td className="sub ldap-dn" data-tip={e.dn}>
                   <span>{e.dn}</span>
                 </td>
               </tr>
@@ -291,7 +295,7 @@ function Sections({ plan, role, added, dropped, onDrop, refresh, onRefresh, remo
       {plan.taken.length > 0 && (
         <section>
           <h3>{t("ldap.role.taken", { n: plan.taken.length })}</h3>
-          <p className="sub">{t("ldap.role.takenNote", { list: logins(plan.taken.map((x) => x.user)) })}</p>
+          <p className="sub">{t("ldap.role.takenNote", { list: logins(plan.taken) })}</p>
         </section>
       )}
       {plan.other.length > 0 && (

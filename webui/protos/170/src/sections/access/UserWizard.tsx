@@ -2,7 +2,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { againProblem, emailProblem, passwordProblem } from "./checks";
+import { againProblem, emailProblem, loginProblem, passwordProblem } from "./checks";
 import { SwitchLine } from "./Controls";
 import { addUser, newUser, toggle } from "./edits";
 import { LoginHints } from "./LoginHints";
@@ -36,12 +36,15 @@ export const userOfForm = (f: NewUserForm, today: string, rest: Partial<User> = 
     ...rest,
   });
 /** Что не так в полях нового пользователя. */
-function useUserErrors(f: NewUserForm) {
+function useUserErrors(f: NewUserForm, fromCatalog: boolean) {
+  const t = useT();
   const { passwordPolicy } = useAccessReference();
-  const loginProblem = useLoginProblem();
-  const { today } = useAccess();
+  const problemOf = useLoginProblem();
+  const { state, today } = useAccess();
+  // Логин из каталога по требованиям к логину не проверяют: только занят он или нет
+  const taken = loginProblem(f.login, state);
   return {
-    login: loginProblem(f.login),
+    login: fromCatalog ? taken && t(taken) : problemOf(f.login),
     email: emailProblem(f.email),
     password: passwordProblem(passwordPolicy, f.password, f.login),
     again: againProblem(f.password, f.again),
@@ -52,7 +55,7 @@ function useUserErrors(f: NewUserForm) {
 export function useUserProblem(f: NewUserForm, fromCatalog = false): string | null {
   const t = useT();
   const problem = useProblem();
-  const bad = useUserErrors(f);
+  const bad = useUserErrors(f, fromCatalog);
   const login =
     bad.login &&
     t("access.fieldProblem", {
@@ -82,7 +85,7 @@ interface FieldsProps {
 export function UserFields({ value, limits = false, fromCatalog = false, onChange }: FieldsProps) {
   const t = useT();
   const { feature } = useSystem();
-  const bad = useUserErrors(value);
+  const bad = useUserErrors(value, fromCatalog);
   const limit = (key: "web" | "mobile") => (
     <input
       type="number"
@@ -105,7 +108,7 @@ export function UserFields({ value, limits = false, fromCatalog = false, onChang
             error={bad.login}
             onChange={(login) => onChange({ login })}
           />
-          <LoginHints login={value.login.trim()} />
+          {!fromCatalog && <LoginHints login={value.login.trim()} />}
         </div>
         {!fromCatalog && (
           <>

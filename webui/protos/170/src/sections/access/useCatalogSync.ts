@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ApiError } from "../../core/api/problem";
 import { stopCatalogSync, syncCatalog } from "../../core/api/gen/contract";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
@@ -7,6 +8,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { ACCESS } from "./data";
+import { catalogOf } from "./model";
 import { syncOffer } from "./offerStore";
 
 const watch = (id: string) => syncOffer.setState((s) => ({ running: [...new Set([...s.running, id])] }));
@@ -17,7 +19,7 @@ export function useCatalogSync() {
   const problemText = useProblemText();
   const client = useQueryClient();
   const { can, feature } = useSystem();
-  const { admin, manager } = useAccess();
+  const { admin, manager, server } = useAccess();
   const [busy, setBusy] = useState(false);
   const refresh = () => client.invalidateQueries({ queryKey: ACCESS });
   const each = async (ids: readonly string[], act: (id: string) => Promise<void>) => {
@@ -25,7 +27,9 @@ export function useCatalogSync() {
     await Promise.all(
       ids.map((id) =>
         act(id).catch((e: unknown) => {
-          toast(problemText(e));
+          const running = e instanceof ApiError && e.problem?.code === "BUSY";
+          const name = catalogOf(server, id)?.name ?? "";
+          toast(running ? t("ldap.sync.running", { name }) : problemText(e));
           return refresh();
         }),
       ),

@@ -7,11 +7,15 @@ import {
   ownersIn,
   refreshLinks,
   rolesAfter,
+  sameEntry,
   splitGone,
+  stillGone,
   unlinkUser,
 } from "./catalogLink";
-import { emptyRights, newGroup, newRole, newUser } from "./edits";
-import { equal, userOf, type AccessState, type Catalog, type User } from "./model";
+import { connectGroup, emptyRights, newGroup, newRole, newUser } from "./edits";
+import { rebase } from "./merge";
+import { isChanged } from "./changes";
+import { equal, omit, userOf, type AccessState, type Catalog, type User } from "./model";
 import { roleSync } from "./roleDiff";
 import { minutesOf, nextRun, partsOf, typedOf } from "./schedulePeriod";
 
@@ -144,7 +148,7 @@ describe("синхронизация роли", () => {
     const entries = [entry("new"), entry("root"), { ...entry("o.smirnova"), dn: dn("moved") }].map((e) => ({ ...e }));
     const out = roleSync(state, "grd", "c1", entries, "root");
     expect(out.add.map((e) => e.login)).toEqual(["new"]);
-    expect(out.taken.map((x) => x.user.id)).toEqual(["root"]);
+    expect(out.taken.map((e) => e.login)).toEqual(["root"]);
     expect(out.refresh.map((x) => [x.user.id, x.link.dn])).toEqual([["olga", dn("moved")]]);
     expect(out.other.map((u) => u.id)).toEqual(["olga"]);
     expect(out.gone.map((u) => u.id)).toEqual(["petr"]);
@@ -166,6 +170,77 @@ describe("синхронизация роли", () => {
       ["boss", "lastAdmin"],
     ]);
     expect(doomed.map((u) => u.id)).toEqual(["bye"]);
+  });
+});
+
+const withUser = (s: AccessState, id: string, patch: Partial<User>): AccessState => ({
+  ...s,
+  users: s.users.map((u) => (u.id === id ? { ...u, ...patch } : u)),
+});
+describe("чужие и соседние правки", () => {
+  it("свою связь и связь встроенного синхронизация роли не обновляет", () => {
+    const own = withUser(state, "olga", { builtin: true });
+    const out = roleSync(own, "grd", "c1", [entry("petr"), { ...entry("o.smirnova"), dn: dn("moved") }], "petr");
+    expect(out.refresh).toEqual([]);
+  });
+  it("пришедшего после чтения каталога и того, чью связь сменили, исчезнувшими не считает", () => {
+    const now = withUser(
+      { ...state, users: [...state.users, newUser("late", { id: "late", catalogId: "c1" })] },
+      "olga",
+      { ldapLink: { login: "o2", dn: dn("o2") } },
+    );
+    expect(roleSync(now, "grd", "c1", [entry("x")], "root", state).gone.map((u) => u.id)).toEqual(["petr"]);
+  });
+  it("после отсчёта удаляет только тех, чью связь не тронули", () => {
+    const asked = [must(state, "olga"), must(state, "petr")];
+    const now = withUser(state, "olga", { ldapLink: { login: "o2", dn: dn("o2") } });
+    expect(stillGone(now, asked, "root").map((u) => u.id)).toEqual(["petr"]);
+    expect(stillGone(unlinkUser("petr", "x", false)(now), asked, "root")).toEqual([]);
+  });
+  it("две записи каталога с одним логином: вторая занята, заводят одну", () => {
+    const twins = [entry("new"), { ...entry("NEW"), dn: dn("twin") }];
+    const out = roleSync(state, "grd", "c1", twins, "root");
+    expect([out.add.length, out.taken.map((e) => e.dn)]).toEqual([1, [dn("twin")]]);
+    expect(addFromCatalog("c1", twins, [], "2026-12-17")(state).users).toHaveLength(state.users.length + 1);
+  });
+  it("каталог сменил логин, а DN прежний — запись та же", () => {
+    const olga = must(state, "olga");
+    expect(sameEntry(olga, { ...olga, ldapLink: { login: "o.new", dn: dn("O.Smirnova") } })).toBe(true);
+    expect(sameEntry(olga, { ...olga, ldapLink: { login: "o.new", dn: dn("o.new") } })).toBe(false);
+  });
+  it("группа каталога: чужой логин в системе — не тот человек", () => {
+    const s = withUser(state, "olga", { login: "ivanov" });
+    const group = newGroup({
+      name: "G",
+      source: { catalogId: "c1", dn: "CN=g", kind: "group", at: null, status: "ok", message: "" },
+    });
+    const next = connectGroup(group, ["ivanov", "O.Smirnova", "fresh"], "2026-12-17")(s);
+    expect(next.users.map((u) => u.login).slice(s.users.length)).toEqual(["fresh"]);
+    expect(next.groups.at(-1)?.memberIds).toEqual(["olga", next.users.at(-1)?.id]);
+  });
+  it("отмена связи возвращает смену пароля, роли до замены и роль, которую дали позже", () => {
+    const server = withUser(state, "ivan", { mustChangePassword: true });
+    const kept = cancelLink(server, "ivan")(linkUser("ivan", "c1", entry("i.petrov"), false)(server));
+    expect(must(kept, "ivan").mustChangePassword).toBe(true);
+    const clean = { ...server, users: server.users.map((u) => omit(u, "password")) };
+    expect(isChanged(clean, cancelLink(clean, "ivan")(linkUser("ivan", "c1", entry("i.petrov"), false)(clean)))).toBe(
+      false,
+    );
+    const swapped = linkUser("petr", "c1", entry("p3"), true)(linkUser("petr", "c1", entry("p2"), true)(server));
+    const more = withUser(swapped, "petr", { roleIds: ["grd", "adm"] });
+    expect(must(cancelLink(server, "petr")(more), "petr").roleIds).toEqual(["gst", "adm"]);
+    // Роли сменили сами, и они совпали с ролями каталога: это не замена
+    const own = withUser(server, "petr", { roleIds: ["grd"] });
+    expect(must(cancelLink(server, "petr")(linkUser("petr", "c1", entry("p2"), false)(own)), "petr").roleIds).toEqual([
+      "grd",
+    ]);
+  });
+  it("один обновил связь, другой отвязал: связи без каталога нет, замена ролей помнится", () => {
+    const mine = refreshLinks(new Map([["petr", { login: "petr", dn: dn("petr") }]]))(state);
+    const theirs = withUser(state, "petr", { catalogId: null });
+    expect(must(rebase(state, mine, theirs), "petr").ldapLink).toBeUndefined();
+    const swapped = linkUser("ivan", "c1", entry("i.petrov"), true)(state);
+    expect(rebase(state, swapped, { ...state }).swapped).toEqual(swapped.swapped);
   });
 });
 
