@@ -1633,7 +1633,7 @@
     assert.eq(off.body.lockedUntil, null, "блокировки нет");
   }, { needs: ["unlockAccessUser", "kind:camera"] });
 
-  /* ----- Права вошедшего (0.96.0): GET /me → rights и Unit.denied. Поля необязательны: система без них тест проходит ----- */
+  /* ----- Права вошедшего (0.97.0): GET /me → rights и Unit.denied. Поля необязательны: система без них тест проходит ----- */
   const loginWith = (pick) => {
     const ids = new Set(A.roles.filter((r) => !r.global.unr && pick(r.global)).map((r) => r.id));
     return (A.users.find((u) => u.enabled && u.roleIds.length === 1 && ids.has(u.roleIds[0]) && !u.roleUntil[u.roleIds[0]] && !A.groups.some((g) => g.memberIds.includes(u.id))) || {}).login;
@@ -1652,7 +1652,7 @@
     return { login, user, role: mine, roles: A.roles.map((r) => (r.id === role.id ? mine : r)) };
   };
 
-  test("Права вошедшего (0.96.0): /me называет функции и уровень настройки прав действующих ролей", async () => {
+  test("Права вошедшего (0.97.0): /me называет функции и уровень настройки прав действующих ролей", async () => {
     const boss = (await (await makeEnv()).ok("GET", "/me")).rights;
     if (!boss) ApiTest.skip("система прав вошедшего не называет");
     assert.eq([boss.admin, boss.ur], [true, "ALL"], "администратор");
@@ -1673,7 +1673,7 @@
     assert.eq((await on.ok("GET", "/me")).rights.ur, "DEV", "уровень с функцией");
   }, { needs: ["kind:camera", "feature:accessUserRights"] });
 
-  test("Права вошедшего (0.96.0): объект называет, чего нельзя и какого права нет", async () => {
+  test("Права вошедшего (0.97.0): объект называет, чего нельзя и какого права нет", async () => {
     const first = async (env) => (await env.ok("GET", "/units?kind=camera&limit=1")).items[0];
     const boss = await makeEnv();
     if (!(await boss.ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
@@ -1701,7 +1701,7 @@
     assert.eq(denial(await first(await as({ login: two.login, roles }, users)), "edit"), "cam:FULL", "функция и уровень — у одной роли");
   }, { needs: ["kind:camera"] });
 
-  test("Права вошедшего (0.96.0): своя функция у архива, детектора, сервера и домена; срок и группы ролей", async () => {
+  test("Права вошедшего (0.97.0): своя функция у архива, детектора, сервера и домена; срок и группы ролей", async () => {
     if (!(await (await makeEnv()).ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
     const as = async ({ login, roles }, access) => makeEnv({ actAs: login, fixturePatch: { access: Object.assign({ roles }, access) } });
     const one = async (env, profile) => (await env.ok("GET", `/units?implements=${encodeURIComponent(profile)}&limit=1`)).items[0];
