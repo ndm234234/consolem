@@ -162,7 +162,8 @@ test("счётчик людей: область и сектора", async ({ pag
   await expect(page.locator(".dw-pcs")).toHaveCount(2);
   await expect(page.locator("#dwRight .g select")).toHaveCount(0);
   const ray = page.getByLabel("Луч 2", { exact: true });
-  // hover ждёт, пока кадр встанет на место
+  // Кадр сдвигается, пока карточка дочитывает остальное: pixel ждёт, когда он встанет
+  await pixel(page, [0.46, 0.9]);
   await page.locator('[data-hit="people:a1"]').hover();
   await page.mouse.down();
   await page.mouse.move(...(await pixel(page, [0.46, 0.9])), { steps: 4 });

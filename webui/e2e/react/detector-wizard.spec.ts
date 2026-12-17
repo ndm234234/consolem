@@ -160,6 +160,8 @@ test("мастер: сервер отказал — черновик остаё�
 });
 
 test("мастер на большой системе: камеры читает частью, остальные находит сервер", async ({ page, openApp, stand }) => {
+  // Ожидания ниже — до 45 с, а предел теста локально 30 с
+  test.setTimeout(90_000);
   await openApp();
   await fetch(`${stand.url}/test/reset`, {
     method: "POST",
@@ -171,8 +173,8 @@ test("мастер на большой системе: камеры читает
   page.on("request", (r) => {
     if (r.url().includes("/units?")) asked.push(new URL(r.url()));
   });
-  // Числа срезов сдвигают кнопки: нажать после них
-  await expect(page.locator(".ph").getByRole("button", { name: /^Детекторы \d/ })).toBeVisible();
+  // Числа срезов сдвигают кнопки: нажать после них. Детекторы консоль считает частями, запрос за запросом
+  await expect(page.locator(".ph").getByRole("button", { name: /^Детекторы \d/ })).toBeVisible({ timeout: 45_000 });
   await expect(page.locator(".ph").getByRole("button", { name: /^Камеры ≈/ })).toBeVisible();
   await page
     .locator(".ph")

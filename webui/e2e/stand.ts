@@ -80,6 +80,8 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
     const done = /[/\\]e2e[/\\]app[/\\]/.test(testInfo.file) ? record(page, stand.url) : null;
     const started = Date.now();
     await use(page);
+    // Тест кончился, а page.route ещё отвечает на запрос страницы: его «Response has been disposed» — не сбой теста
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     if (done && testInfo.status === "passed" && testInfo.expectedStatus === "passed") check(testInfo, ui, await done());
     if (!on) return;
     const entries = await page.coverage.stopJSCoverage();

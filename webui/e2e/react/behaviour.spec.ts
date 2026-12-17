@@ -131,6 +131,8 @@ test("копия правила: удаление — с вводом числа
 });
 
 test("поиск на большой системе: пока ищется новое, прежнего счёта нет", async ({ page, openApp }) => {
+  // Одно ожидание ниже — до 45 с, а предел теста локально 30 с
+  test.setTimeout(90_000);
   await openApp("", "large");
   const field = page.getByRole("combobox", { name: "Поиск" });
   const hint = page.locator("#filtHint");

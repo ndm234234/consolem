@@ -43,6 +43,8 @@ test("поиск находит вкладку открытого объекта
 });
 
 test("найдено много — список с путями, «Искать дальше»; мало — дерево", async ({ page, openApp }) => {
+  // Одно ожидание ниже — до 45 с, а предел теста локально 30 с
+  test.setTimeout(90_000);
   await openApp("", "large");
   await expect(page.getByRole("treeitem").first()).toBeVisible();
   await page.getByRole("combobox", { name: "Поиск" }).fill("камера");

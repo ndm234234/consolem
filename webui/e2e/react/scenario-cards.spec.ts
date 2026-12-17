@@ -108,6 +108,8 @@ test("сценарий без хода открывается, говорит о
 
 test("задание: из хода сценария — в «Автоматизацию»; срок в минутах, где стоит", async ({ page, openApp, stand }) => {
   await openApp(`#rule=${RULE}`, "agents");
+  // Имена заданий приходят после карточки и сдвигают её: нажать после них
+  await expect(page.getByText(/→ Задание «Написать код»/)).toBeVisible();
   await page.getByRole("link", { name: "Открыть задание" }).first().click();
   await expect(page.getByRole("heading", { name: "Написать код" })).toBeVisible();
   await expect(row(page, /^Написать код/)).toHaveAttribute("aria-selected", "true");

@@ -89,6 +89,8 @@ test("правило по событию: задание — в общем сп�
 }) => {
   await openApp(`#rule=${EVENT_RULE}`, "agents");
   await addFix(stand.url);
+  // Задание завели мимо консоли: открытое правило читает их список, когда открывают страницу
+  await page.reload();
   const groups = add(page).locator("optgroup");
   await expect(groups.and(page.locator("[label=Задания]"))).toHaveCount(1);
   await expect(groups.and(page.locator("[label=Агент]"))).toHaveCount(1);
