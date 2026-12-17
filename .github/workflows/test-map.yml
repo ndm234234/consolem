@@ -14,7 +14,8 @@ concurrency:
 jobs:
   map:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Прогон с покрытием — до 27 мин (2026-12-17), карту разбирают после него в том же шаге
+    timeout-minutes: 90
     container: mcr.microsoft.com/playwright:v1.65.2-noble
     env:
       HOME: /root
@@ -34,10 +35,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
         env:
           HUSKY: 0
-      # Упавшие тесты в карту не идут; итог прогона — в журнале, карта выкладывается всё равно
-      - run: pnpm e2e:map || true
+      # Контейнер работает от root, а папка репозитория — чужая: без этого git отказывает («dubious ownership»), и карты нет
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # Упавшие тесты в карту не идут. Упал тест — прогон красный, но карта выкладывается; карты нет — ошибка
+      - run: pnpm e2e:map
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: test-map
           path: webui/e2e/map.json
+          if-no-files-found: error
           retention-days: 14
