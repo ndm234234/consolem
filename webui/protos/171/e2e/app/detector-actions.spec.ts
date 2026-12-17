@@ -182,7 +182,6 @@ test("применить к другим: отбор получателей, п�
   const was = await Promise.all([sb, hg].map((u) => propsOf(stand.url, u)));
   await go(page, stand.url, ui, NEURAL);
   await choose(page, "Применить к другим…");
-  await expect(recipients(page)).toHaveCount(3);
   const dialog = modal(page);
 
   await test.step("группы: зоны не отмечены, остальные — да", async () => {
@@ -195,6 +194,9 @@ test("применить к другим: отбор получателей, п�
   });
 
   await test.step("отбор по серверу, поиск не теряет выбранных, Shift — ряд", async () => {
+    await dialog.getByRole("button", { name: "Далее" }).click();
+    await expect(recipients(page)).toHaveCount(3);
+    await dialog.getByRole("button", { name: /^Фильтр списка/ }).click();
     await dialog.getByRole("button", { name: /Цех/ }).click();
     await expect(recipients(page)).toHaveCount(2);
     await dialog.getByRole("button", { name: /^все/ }).click();
@@ -262,9 +264,9 @@ test("применить к другим: лишний ключ получате
   });
   /** Отметить только эти группы и получателя. */
   const only = async (groups: RegExp) => {
-    await expect(recipients(page)).toHaveCount(1);
     for (const box of await modal(page).locator(".cp-group").all())
       await box.getByRole("checkbox").setChecked(groups.test((await box.textContent()) ?? ""));
+    await modal(page).getByRole("button", { name: "Далее" }).click();
     await recipients(page).getByRole("checkbox").check();
     await modal(page).getByRole("button", { name: "Показать план (1)" }).click();
     return planOf(page);

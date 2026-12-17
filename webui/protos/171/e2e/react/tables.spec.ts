@@ -18,7 +18,7 @@ test("устройства сервера: сортировка, группир�
   await page.getByRole("button", { name: "Сбросить ширину" }).click();
   await page.getByPlaceholder("Имя, IP, MAC, производитель, модель…").fill("192.168.1.22");
   await expect(table.locator("tr.lan-r")).toHaveCount(1);
-  await page.getByRole("button", { name: "Сбросить фильтр" }).click();
+  await page.getByPlaceholder("Имя, IP, MAC, производитель, модель…").fill("");
 
   // Отметки не уводят из таблицы: к выборке — из панели под деревом
   await table.getByRole("checkbox").nth(1).check();
@@ -36,10 +36,19 @@ test("срез «Детекторы»: таблица, отбор, поддет�
     .click();
   await expect(page.getByRole("heading", { name: "Детекторы" })).toBeVisible();
   const rows = page.locator("tr.dl-r:not(.dl-sr)");
+  // Фильтр свёрнут: под полем — что он оставил, и ссылка, которая его сбрасывает
+  await expect(page.getByRole("button", { name: /^Нет линии/ })).toHaveCount(0);
+  const funnel = page.locator("main").getByRole("button", { name: /^Фильтр списка/ });
+  await funnel.click();
   await page.getByRole("button", { name: /^Нет линии/ }).click();
   await expect(rows).toHaveCount(1);
   await expect(page.locator(".dl-warn")).toBeVisible();
-  await page.getByRole("button", { name: /^все \d+/ }).click();
+  await funnel.click();
+  await expect(page.getByRole("button", { name: /^Нет линии/ })).toHaveCount(0);
+  await expect(funnel).toHaveAccessibleName("Фильтр списка применён");
+  await expect(page.getByText(/^Показано 1 из \d+: Нет линии$/)).toBeVisible();
+  await page.getByRole("button", { name: "Сбросить фильтр" }).click();
+  await expect(funnel).toHaveAccessibleName("Фильтр списка");
   await page.getByPlaceholder("Имя, вид, камера или модель…").fill("Детектор движения");
   await page.getByRole("button", { name: "Показать поддетекторы" }).click();
   await expect(page.locator("tr.dl-sr").first()).toBeVisible();

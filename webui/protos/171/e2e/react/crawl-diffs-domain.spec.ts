@@ -39,7 +39,7 @@ test("сервер: уровень журнала — было и станет �
   await expect(plan.getByText("«Отменить» после применения нет")).toBeVisible();
 });
 
-test("email, «Применить к другим»: «без SMTP-сервера», счёт до поиска", async ({ page, openApp }) => {
+test("email, «Применить к другим»: «без SMTP-сервера», поиск без воронки", async ({ page, openApp }) => {
   await openApp(`#node=${EMAIL}&tab=gen`);
   await page
     .locator("main")
@@ -48,8 +48,12 @@ test("email, «Применить к другим»: «без SMTP-сервер�
     .click();
   const copy = page.getByRole("dialog");
   await expect(copy).toContainText("без SMTP-сервера");
+  await copy.getByRole("checkbox", { name: /^SMTP/ }).check();
+  await copy.getByRole("button", { name: "Далее" }).click();
+  // Оба получателя на одном сервере: выбирать не из чего — воронки нет
+  await expect(copy.getByRole("button", { name: /^Фильтр списка/ })).toHaveCount(0);
   await copy.getByRole("searchbox").or(copy.getByRole("textbox")).first().fill("нет такого");
-  await expect(copy).toContainText("Показано 0 из 2");
+  await expect(copy.getByText("Ничего не найдено")).toBeVisible();
 });
 
 test("домен, «Устройства»: состояние по связи — сервер без связи «нет сигнала», лицензия превышена — «работает»", async ({
@@ -58,7 +62,8 @@ test("домен, «Устройства»: состояние по связи �
 }) => {
   await openApp(`#node=${DOMAIN}&tab=cams`);
   const main = page.getByRole("main");
-  await main.getByText("нет сигнала", { exact: true }).first().click();
+  await main.getByRole("button", { name: /^Фильтр списка/ }).click();
+  await main.getByRole("button", { name: /^нет сигнала/ }).click();
   await main.locator("select").filter({ hasText: "200" }).first().selectOption("200");
   await expect(main.getByText("Склады/Сервер — КПП").first()).toBeVisible();
   await expect(main.getByText("Переговорная", { exact: true })).toHaveCount(0);
@@ -83,6 +88,7 @@ test("большой домен, «Устройства»: читает стра
   const main = page.getByRole("main");
   const all = main.getByRole("button", { name: /^все \d+\+$/ });
   await expect(main.getByText("В домене больше устройств, чем прочитано.")).toBeVisible();
+  await main.getByRole("button", { name: /^Фильтр списка/ }).click();
   expect(reads).toHaveLength(1);
   const before = Number((await all.textContent())?.replace(/\D/g, ""));
   await main.getByRole("button", { name: "Прочитать ещё" }).click();
@@ -176,6 +182,7 @@ test("домен прочитан не весь: находка с адресо�
   const rows = main.getByRole("row");
   await expect(main.getByText("В домене больше устройств, чем прочитано.")).toBeVisible();
   // Найденное стоит после устройств системы: фильтр «Нет в системе» оставляет только его
+  await main.getByRole("button", { name: /^Фильтр списка/ }).click();
   await main.getByRole("button", { name: /^Нет в системе/ }).click();
   await expect(rows.filter({ hasText: "203.0.113.7" })).toHaveCount(1);
   await expect(rows.filter({ hasText: unread?.properties.ip ?? "—" })).toHaveCount(0);

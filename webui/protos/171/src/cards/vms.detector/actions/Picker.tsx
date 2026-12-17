@@ -89,7 +89,7 @@ export function Picker({ recipients, value, onChange }: Props) {
       <div className="cp-tools">
         <label className="cp-all">
           <input type="checkbox" checked={every} disabled={!list.length} onChange={() => pick(list, !every)} />
-          <span>{t(every ? "copy.unpick" : narrowed ? "copy.pickShown" : "copy.pickAll", { n: list.length })}</span>
+          <span>{t(every ? "copy.unpick" : narrowed ? "copy.pickShown" : "det.act.pickAll", { n: list.length })}</span>
         </label>
         <span className="sel-cnt">
           {t("copy.picked")} <b>{value.size}</b>

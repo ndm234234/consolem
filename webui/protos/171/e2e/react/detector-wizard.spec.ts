@@ -205,12 +205,20 @@ test("мастер: одноимённые папки разных домено�
     .locator(".ph")
     .getByRole("button", { name: /^Детекторы/ })
     .click();
+  await page
+    .locator("main")
+    .getByRole("button", { name: /^Фильтр списка/ })
+    .click();
   const all = page.locator("main .bk-scope-h .stchip").first();
   await expect(all).toHaveText(/47/);
   await page.locator("main").getByRole("button", { name: "Добавить детекторы" }).click();
   await kindRadio(page, "Пересечение линии").check();
   await next(page);
-  const folders = page.locator(".bk-facet").filter({ hasText: "папки" });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Фильтр списка/ })
+    .click();
+  const folders = page.getByRole("dialog").locator(".bk-facet").filter({ hasText: "папки" });
   await folders.getByRole("button", { name: /^ещё/ }).click();
   await expect(folders.getByRole("button", { name: /^Входные группы/ })).toHaveCount(2);
   await page.getByPlaceholder("Имя, IP, модель, сервер…").fill("Аудитория");
