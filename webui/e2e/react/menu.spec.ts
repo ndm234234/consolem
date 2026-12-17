@@ -12,6 +12,8 @@ test("меню строки: переименовать — правка ждё�
   await openApp();
   await row(page, "Ночной обход").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Переименовать" }).click();
+  // Поле открывается, когда консоль прочитала право на объект
+  await expect(page.getByRole("treeitem").getByRole("textbox")).toBeFocused();
   await page.keyboard.type("Обход");
   await page.keyboard.press("Enter");
   await expect(row(page, /^Обход/).locator(".draft-chip")).toBeVisible();
@@ -63,4 +65,24 @@ test("микрофон переносят к другой камере чере�
   await expect(page.getByRole("dialog").getByText("Перенести к камере")).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Применить (1)" }).click();
   await expect.poll(parent).not.toBe(was);
+});
+
+test("«Ещё» открыли раньше, чем прочитан родитель: пункты приходят в открытое меню", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const mic = "30000014-0000-4000-8000-000000000000";
+  const { parentId } = (await (await fetch(`${stand.url}/units/${mic}`)).json()) as { parentId: string };
+  let release = () => {};
+  const held = new Promise<void>((ok) => (release = ok));
+  await page.route(new RegExp(`/units/${parentId}(\\?|$)`), async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openApp(`#node=${mic}&tab=gen`);
+  await page.getByRole("button", { name: "Ещё" }).click();
+  await expect(page.getByRole("menuitem", { name: "Переименовать" })).toBeVisible();
+  release();
+  await expect(page.getByRole("menuitem", { name: "Перенести к камере…" })).toBeVisible();
 });

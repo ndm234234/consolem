@@ -1,12 +1,15 @@
+import { useQuery } from "@tanstack/react-query";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { useFavorites } from "../core/favorites";
 import { useT } from "../core/i18n/I18n";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { unitQuery } from "../core/units/queries";
 import { Button } from "../ui/Button";
 import { ButtonChevron } from "../ui/Chevron";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuEntry } from "../ui/Menu";
+import { isDevicePart } from "./handKinds";
 import { isAllocated } from "./servers/useServerMove";
 import { useGroupMenu } from "./useGroupMenu";
 import { useUnitMenu } from "./useUnitMenu";
@@ -19,7 +22,10 @@ export function UnitMenu({ unit }: { unit: Unit }) {
   const menu = useUnitMenu();
   const { uid, name, kind, parentId } = unit;
   const domainId = isOf(system, kind, "core.domain/1") ? uid : (unit.domainId ?? null);
-  return <More items={() => menu({ id: uid, name, kind, domainId, parentId, free: !isAllocated(unit) })} />;
+  // «Перенести к камере…» и «Удалить» части устройства зависят от родителя: он дочитан — меню меняется и открытым
+  const parent = useQuery({ ...unitQuery(parentId ?? ""), enabled: parentId !== null && isDevicePart(kind) }).data;
+  const target = { id: uid, name, kind, domainId, parentId, parentKind: parent?.kind, free: !isAllocated(unit) };
+  return <More items={() => menu(target)} />;
 }
 
 /** То же у группы дерева. */

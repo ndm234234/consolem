@@ -61,6 +61,8 @@ export interface MenuTarget {
   kind: string;
   domainId: string | null;
   parentId: string | null;
+  /** Вид родителя, если вызывающий его знает: в кэше и в дереве родителя может ещё не быть */
+  parentKind?: string | undefined;
   /** Сервер не принят в домен */
   free: boolean;
 }
@@ -361,7 +363,8 @@ export function useUnitMenu() {
     const parentKind =
       target.parentId === null
         ? undefined
-        : (client.getQueryData<Unit>(unitKey(target.parentId))?.kind ??
+        : (target.parentKind ??
+          client.getQueryData<Unit>(unitKey(target.parentId))?.kind ??
           (above?.type === "node" ? above.node.kind : undefined));
     const foldered = inFolders(system, kind) && domainId !== null;
     const toFolder = (how: "move" | "add", label: string) =>
