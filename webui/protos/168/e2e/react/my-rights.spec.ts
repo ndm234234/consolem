@@ -215,6 +215,7 @@ test.describe("обходные пути", () => {
     await expect(note(page, "нужен уровень доступа к камере «Полный»")).toBeVisible();
     await page.getByRole("button", { name: /^Показать план/ }).click();
     await expect(page.getByText(`Консоль убрала из плана правки объекта «${name}»`)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     expect((await read(stand.url, uid)).name).toBe(name);
   });
 

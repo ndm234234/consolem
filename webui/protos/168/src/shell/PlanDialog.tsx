@@ -112,8 +112,11 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
     for (const { unit: at, denial } of prepared.data?.plan.denied ?? [])
       toast(t("rights.plan.denied", { name: at.name, why: denialText(denial) }));
     if (prepared.error) toast(problemText(prepared.error));
-    else if (!prepared.data?.refused) return;
-    else {
+    else if (!prepared.data?.refused) {
+      // Все правки сняты из-за прав: причину назвало уведомление, пустой план не показываем
+      const left = prepared.data?.plan;
+      if (!left?.denied.length || left.units.length || left.steps.length) return;
+    } else {
       if (prepared.data.refused === "plan.invalid") {
         tellPageErrors();
         // Первый отказ словами, как в старой: поле может быть не на экране
