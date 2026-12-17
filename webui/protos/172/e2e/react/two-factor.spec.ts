@@ -477,8 +477,14 @@ test("система без 2FA: ни пункта, ни кнопки, ни со
   await expect(page.getByRole("menuitem", { name: /2FA/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("treeitem").filter({ hasText: "Пользователи" }).first().click();
-  await expect(page.getByRole("toolbar").getByRole("button", { name: "Назначить роль…" })).toBeVisible();
-  await expect(page.getByRole("toolbar").getByRole("button", { name: "2FA", exact: true })).toHaveCount(0);
+  await page
+    .getByRole("checkbox", { name: /guard1$/ })
+    .first()
+    .check();
+  await page.getByRole("toolbar").getByRole("button", { name: "Ещё", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Срок учётной записи…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /2FA/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Опции", exact: true }).click();
   await page.getByText("Безопасность", { exact: true }).first().click();
   await expect(page.getByText("Двухфакторная аутентификация (2FA)")).toBeVisible();
