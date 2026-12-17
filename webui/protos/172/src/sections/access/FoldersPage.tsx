@@ -2,7 +2,7 @@ import { useDomainChoice } from "../../core/domain/domain";
 import { useT } from "../../core/i18n/I18n";
 import { useAccess } from "./AccessProvider";
 import { List } from "./List";
-import { Card, ListPage } from "./Page";
+import { ListPage, PlainCard } from "./Page";
 import { useDomainName } from "./useDomainName";
 import { Ici } from "./Ici";
 import { useGo } from "./useGo";
@@ -17,7 +17,7 @@ export function FoldersPage() {
   const domainName = useDomainName();
   return (
     <ListPage at="folders">
-      <Card title={t("access.titleIn", { title: t("access.folders"), domain: domainName })}>
+      <PlainCard label={t("access.titleIn", { title: t("access.folders"), domain: domainName })}>
         <List
           name="acc:folders"
           items={[...world.folders.values()].filter((f) => !domain || f.domain === domain)}
@@ -41,7 +41,7 @@ export function FoldersPage() {
             </button>
           )}
         />
-      </Card>
+      </PlainCard>
     </ListPage>
   );
 }

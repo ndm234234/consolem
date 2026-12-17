@@ -31,8 +31,6 @@ interface Props<T> {
   /** Слова ищут не в одном тексте, а по-своему */
   match?: (item: T, q: string) => boolean;
   filter?: ListFilter<T>;
-  /** Короткий ряд отборов под поиском */
-  quick?: (found: readonly T[]) => ReactNode;
   /** Свой порядок строк */
   order?: ((a: T, b: T) => number) | undefined;
   /** Уже этого, px, таблица не бывает: в узкой карточке она прокручивается вбок */
@@ -43,8 +41,8 @@ interface Props<T> {
   /** Строка заголовка. Нет — строки не таблица */
   head?: ((page: readonly T[]) => ReactNode) | undefined;
   row: (item: T) => ReactNode;
-  /** Рядом с поиском */
-  tools?: ReactNode;
+  /** Рядом с поиском; функция — о найденном */
+  tools?: ReactNode | ((found: readonly T[]) => ReactNode);
   /** Между поиском и строками: действия над найденным */
   bar?: ((found: readonly T[]) => ReactNode) | undefined;
   className?: string;
@@ -64,7 +62,6 @@ export function List<T>({
   text,
   match = (x, words) => matches(words, ...text(x)),
   filter,
-  quick,
   order,
   wide,
   placeholder,
@@ -97,7 +94,7 @@ export function List<T>({
     },
   };
   const search = searchable && items.length > 0 && <SearchBox {...field} />;
-  // Фильтр никого не оставил — действий над найденным нет; слова поиска выбранных не прячут
+  const side = typeof tools === "function" ? tools(found) : tools;
   const left = !filter || items.some(filter.test);
   const table = head && (
     <table className={className} {...(wide !== undefined && { style: { minWidth: wide } })}>
@@ -112,19 +109,18 @@ export function List<T>({
           {...field}
           on={filter.on}
           panel={(folded) => filter.panel(folded, worded, found.length)}
-          actions={tools}
+          actions={side}
         />
-      ) : tools ? (
+      ) : side ? (
         <div className="lst-bar">
           {search}
-          {tools}
+          {side}
         </div>
       ) : (
         search
       )}
       {/* Пустому списку действия над найденным не нужны, как и поиск */}
-      {items.length > 0 && quick?.(worded)}
-      {items.length > 0 && left && bar?.(found)}
+      {items.length > 0 && bar?.(found)}
       {!items.length ? (
         <p className="sub">{empty}</p>
       ) : (

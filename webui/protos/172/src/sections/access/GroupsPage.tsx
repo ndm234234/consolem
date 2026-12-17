@@ -8,7 +8,7 @@ import { Filters } from "./Controls";
 import { startGroup } from "./GroupDialog";
 import { List } from "./List";
 import { catalogOf, roleOf, type UserGroup } from "./model";
-import { Card, ListPage } from "./Page";
+import { ListPage, PlainCard } from "./Page";
 import { SyncState } from "./SyncState";
 import { RowMenu } from "./TreeMenu";
 import { useCatalogs } from "./useCatalogs";
@@ -61,7 +61,7 @@ export function GroupsPage() {
           (f) => [f, t(`access.groupFilter.${f}`), state.groups.filter(FILTERS[f]).length] as const,
         )}
       />
-      <Card title={t("access.groups")}>
+      <PlainCard label={t("access.groups")}>
         <List
           name="acc:groups"
           items={state.groups.filter(FILTERS[filter])}
@@ -125,7 +125,7 @@ export function GroupsPage() {
             />
           )}
         />
-      </Card>
+      </PlainCard>
     </ListPage>
   );
 }

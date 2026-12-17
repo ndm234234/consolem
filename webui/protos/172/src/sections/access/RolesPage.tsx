@@ -12,7 +12,7 @@ import { DeleteRoles } from "./Delete";
 import { List } from "./List";
 import { roleOf, type AccessRole, type User } from "./model";
 import { useRoleSync } from "./RoleSync";
-import { Card, ListPage } from "./Page";
+import { ListPage, PlainCard } from "./Page";
 import { activeHolders, holders, isEmptyRole, roleSources } from "./people";
 import { PickAll, PickBar, PickCell, PickOne, type Selection } from "./Picks";
 import { RowOrder } from "./rowOrder";
@@ -60,7 +60,7 @@ export function RolesPage() {
   return (
     <ListPage at="roles" actions={<RoleActions />}>
       {!state.roles.some((r) => !r.global.unr) && <div className="nt">{t("access.noRolesButAdmin")}</div>}
-      <Card title={t("access.roles")}>
+      <PlainCard label={t("access.roles")}>
         <List
           name={NAME}
           items={state.roles}
@@ -74,11 +74,7 @@ export function RolesPage() {
             write
               ? (found) =>
                   kind === "user" ? (
-                    <UsersBar
-                      found={[...new Set(found.flatMap(under))]}
-                      all="lists.roles.pickOpen"
-                      selection={picks.users}
-                    />
+                    <UsersBar found={[...new Set(found.flatMap(under))]} all={null} selection={picks.users} />
                   ) : (
                     <RolesBar roles={found} selection={selection} />
                   )
@@ -178,7 +174,7 @@ export function RolesPage() {
             );
           }}
         />
-      </Card>
+      </PlainCard>
     </ListPage>
   );
 }
@@ -309,12 +305,12 @@ function RolesBar({ roles, selection }: { roles: readonly AccessRole[]; selectio
   const people = useAssignPeople(picked);
   return (
     <>
-      <PickBar found={roles} all="access.role.pickAllN" selection={selection}>
-        <Button small disabled={!picked.length || people.off !== undefined} title={people.off} onClick={people.start}>
+      <PickBar found={roles} all="access.role.pickAllN" hint="lists.pick.hintRoles" selection={selection}>
+        <Button small disabled={people.off !== undefined} title={people.off} onClick={people.start}>
           {people.label}
         </Button>
-        <Button small danger disabled={!picked.length} onClick={() => setDeleting(true)}>
-          {t("access.role.deletePicked")}
+        <Button small danger onClick={() => setDeleting(true)}>
+          {t("access.deleteMenu")}
         </Button>
       </PickBar>
       {people.window}

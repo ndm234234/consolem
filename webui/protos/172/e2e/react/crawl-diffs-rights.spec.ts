@@ -38,15 +38,19 @@ test("роль: снятая роль ставит «●» на вкладку �
   await expect(tab).toContainText("●");
 });
 
-test("пользователи: пустой список без строки действий над выбранными", async ({ page, openApp }) => {
+test("пользователи: фильтр никого не оставил — полоса на месте, выбирать некого, действий нет", async ({
+  page,
+  openApp,
+}) => {
   await openApp();
   await open(page, "Пользователи");
-  await expect(main(page).getByRole("button", { name: "Назначить роль…" })).toBeVisible();
+  const bar = main(page).getByRole("toolbar", { name: "Действия над выбранными" });
+  await expect(bar.getByRole("button", { name: /^Выбрать всех найденных/ })).toBeVisible();
   await main(page).getByRole("button", { name: "Фильтр списка" }).click();
   await main(page).getByLabel("Роль", { exact: true }).selectOption({ label: "Диспетчер (старая)" });
   await expect(main(page).getByText("Таких пользователей нет")).toBeVisible();
-  await expect(main(page).getByRole("button", { name: "Назначить роль…" })).toHaveCount(0);
-  await expect(main(page).getByText("Ничего не выбрано")).toHaveCount(0);
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole("button")).toHaveCount(0);
 });
 
 test("«Проверка»: исправленное в черновике — «решено в черновике»", async ({ page, openApp }) => {

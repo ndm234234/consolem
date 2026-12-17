@@ -7,10 +7,10 @@ import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { BulkMove, BulkTerm } from "./BulkDialogs";
 import { EndDate } from "./Controls";
-import { saveCsv } from "../../ui/csv";
-import { fileName, usersCsv } from "./csv";
+import { fileName } from "./csv";
 import { isFixed } from "./dropRoles";
 import { assign, setRoleEnd } from "./edits";
+import { ExportUsers } from "./ExportUsers";
 import { List } from "./List";
 import { equal, groupOf, roleOf, userOf, type AccessRole, type User } from "./model";
 import { Card } from "./Page";
@@ -76,13 +76,21 @@ export function Members({ role, locked }: Props) {
           text={(u) => [u.login, u.name, u.email]}
           placeholder={t("access.user.find")}
           empty={t("access.roleEmptyList")}
+          tools={
+            pickable.length > 0 && (
+              <ExportUsers
+                users={people}
+                file={fileName("role", role.name)}
+                title={t("access.allOfRole", { n: people.length })}
+              />
+            )
+          }
           bar={
             pickable.length
               ? (found) => (
                   <PickBar found={found.filter(canPick)} selection={selection}>
                     <Button
                       small
-                      disabled={!picked.length}
                       onClick={() =>
                         drop({
                           ids: picked,
@@ -93,24 +101,14 @@ export function Members({ role, locked }: Props) {
                     >
                       {t("access.dropRole")}
                     </Button>
-                    <Button small disabled={!picked.length} onClick={() => setOpen("move")}>
+                    <Button small onClick={() => setOpen("move")}>
                       {t("access.move.menu")}
                     </Button>
                     {feature("accessRoleUntil") && (
-                      <Button small disabled={!picked.length} onClick={() => setOpen("term")}>
+                      <Button small onClick={() => setOpen("term")}>
                         {t("access.roleTerm")}
                       </Button>
                     )}
-                    <Button
-                      small
-                      title={t("access.allOfRole", { n: people.length })}
-                      onClick={() => {
-                        saveCsv(fileName("role", role.name), usersCsv(state, people));
-                        toast(t("access.exported", { n: people.length }));
-                      }}
-                    >
-                      {t("access.exportCsv")}
-                    </Button>
                   </PickBar>
                 )
               : undefined

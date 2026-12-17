@@ -67,8 +67,15 @@ test("без групп и сроков: их нет на экране и в з�
   await page.getByPlaceholder("Поиск по логину").fill("guard3");
   await page.getByRole("checkbox", { name: /guard3$/ }).check();
   await expect(page.getByRole("button", { name: "Назначить роль…" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "В группу…" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Срок роли…" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Ещё", exact: true }).click();
+  const more = page.getByRole("menu");
+  await expect(more.getByRole("menuitem", { name: "Сменить роль…" })).toBeVisible();
+  await expect(more.getByRole("menuitem", { name: "В группу…" })).toHaveCount(0);
+  await expect(more.getByRole("menuitem", { name: "Из группы…" })).toHaveCount(0);
+  await expect(more.getByRole("menuitem", { name: "Срок роли…" })).toHaveCount(0);
+  // И подзаголовка без пунктов нет
+  await expect(more).not.toContainText("Группы");
+  await page.keyboard.press("Escape");
 
   // Назначить роль выбранному: окно без срока
   await page.getByRole("button", { name: "Назначить роль…" }).click();

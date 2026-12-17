@@ -254,9 +254,15 @@ test("F301: встроенного пользователя не удаляют"
   await page.reload();
   await open(page, "Пользователи");
   await pick(page, "root");
-  await expect(main(page).getByRole("button", { name: "Удалить…" })).toBeDisabled();
+  const more = main(page).getByRole("button", { name: "Ещё", exact: true });
+  const remove = page.getByRole("menuitem", { name: "Удалить…" });
+  await more.click();
+  await expect(remove).toBeDisabled();
+  await expect(remove).toHaveAttribute("title", "Это встроенный пользователь. Консоль не удаляет его");
+  await page.keyboard.press("Escape");
   await pick(page, "guard3");
-  await main(page).getByRole("button", { name: "Удалить…" }).click();
+  await more.click();
+  await remove.click();
   await expect(dialog(page)).toContainText("Консоль не удалит встроенного пользователя root");
 });
 
@@ -279,7 +285,12 @@ test("F303: окно ролей — поиск, отбор, несколько �
   await open(page, "Пользователи");
   await page.getByPlaceholder("Поиск по логину").fill("post3@");
   await expect(page.getByRole("checkbox", { name: /guard3$/ })).toBeVisible();
-  await page.getByRole("button", { name: "Количество" }).click();
+  await page.getByRole("button", { name: "Столбцы" }).click();
+  await dialog(page)
+    .getByRole("group", { name: "Роли показывать" })
+    .getByRole("button", { name: "Количество" })
+    .click();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("row").filter({ hasText: "guard3" })).toContainText("1 роль");
   await page.getByRole("button", { name: "guard3", exact: true }).click();
   await page.getByRole("button", { name: "Изменить роли…" }).click();
@@ -309,16 +320,20 @@ test("F324: несколько ролей выбранным, смена рол�
   await open(page, "Пользователи");
   await pick(page, "guard3", "guard4");
   const bar = (name: string) => main(page).getByRole("button", { name, exact: true }).click();
+  const more = async (name: string) => {
+    await bar("Ещё");
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
   const check = (name: RegExp) => dialog(page).getByRole("checkbox", { name }).check();
   await bar("Назначить роль…");
   await check(/^Оператор/);
   await check(/^Аудитор/);
   await toDraft(page);
-  await bar("Сменить роль…");
+  await more("Сменить роль…");
   await dialog(page).getByLabel("С роли").selectOption({ label: "Охрана — у 2 из 2" });
   await dialog(page).getByLabel("На роль").selectOption({ label: "Только просмотр" });
   await toDraft(page);
-  await bar("Снять роль…");
+  await more("Снять роль…");
   await check(/^Оператор/);
   await check(/^Аудитор/);
   await toDraft(page);
@@ -334,6 +349,7 @@ test("D23: заблокированный пользователь виден в
 }) => {
   await openApp();
   await open(page, "Пользователи");
+  await main(page).getByRole("button", { name: "Фильтр списка" }).click();
   await main(page)
     .getByRole("button", { name: /^Заблокированы/ })
     .click();

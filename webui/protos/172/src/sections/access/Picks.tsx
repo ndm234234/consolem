@@ -1,7 +1,6 @@
 import { use, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
-import { Button } from "../../ui/Button";
 import { type User } from "./model";
 import { NOTHING, putPicks, useKeptPicks, type Kept, type PickKind } from "./pickStore";
 import { between, RowOrder } from "./rowOrder";
@@ -138,19 +137,23 @@ export function PickOne({ user, selection, disabled = false, off, row }: PickOne
 }
 interface BarProps {
   found: Items;
-  /** Подпись «выбрать всех», если не «всех найденных» */
-  all?: MessageKey;
+  /** Подпись «выбрать всех», если не «всех найденных»; null — ссылки нет: всех выбирают в другом месте */
+  all?: MessageKey | null | undefined;
   selection: Selection;
-  /** «Выбрано 3», если сказать нужно больше */
-  picked?: MessageKey | undefined;
+  /** Что сделать, чтобы выбрать; видно, пока никто не выбран */
+  hint?: MessageKey;
+  /** Откуда выбранные, словами */
+  from?: string | undefined;
+  /** Действия: без выбора их нет */
   children: ReactNode;
 }
-/** Сколько выбрано и что с выбранными сделать. */
+/** Сколько выбрано и что с выбранными сделать. Полоса стоит всегда и одной высоты: список под ней не сдвигается. */
 export function PickBar({
   found,
   all: allText = "access.pickFound",
   selection,
-  picked = "access.picked",
+  hint = "lists.pick.hintUsers",
+  from,
   children,
 }: BarProps) {
   const t = useT();
@@ -158,33 +161,56 @@ export function PickBar({
   const all = selection.can(found);
   const shown = new Set(all.map((u) => u.id));
   const hidden = [...selection.ids].filter((id) => !shown.has(id)).length;
+  const pickAll = allText !== null && all.some((u) => !selection.ids.has(u.id)) && (
+    <button
+      type="button"
+      className="lk lk-act acc-pick-all"
+      title={t(allText, { n: all.length })}
+      onClick={() => selection.putAll(found, true)}
+    >
+      {t(allText, { n: all.length })}
+    </button>
+  );
   return (
-    <div className="acc-bulk" role="toolbar" aria-label={t("access.bulk")}>
-      <div className="l">
-        <span className="cnt">
-          {n ? t(picked, { n }) : t("access.pickedNone")}
-          {hidden > 0 && (
-            <>
-              {" "}
-              <span className="sub" style={{ fontWeight: 400 }}>
+    <div className={n ? "acc-pick" : "acc-pick idle"} role="toolbar" aria-label={t("access.bulk")}>
+      <div className="acc-pick-l">
+        {n > 0 ? (
+          <>
+            <b title={from}>{t("access.picked", { n })}</b>
+            {selection.skippedMe && (
+              <span className="acc-warn" title={t("access.pickedNotMe")}>
+                {t("lists.pick.notMe")}
+              </span>
+            )}
+            {from && (
+              <span className="acc-pick-from" title={from}>
+                <span aria-hidden="true">·</span>
+                {from}
+              </span>
+            )}
+            {hidden > 0 && (
+              <span className="acc-pick-hid" title={t("access.pickedHidden", { n: hidden })}>
                 {t("access.pickedHidden", { n: hidden })}
               </span>
-            </>
-          )}
-        </span>
-        {all.some((u) => !selection.ids.has(u.id)) && (
-          <Button small onClick={() => selection.putAll(found, true)}>
-            {t(allText, { n: all.length })}
-          </Button>
+            )}
+            {pickAll && <span aria-hidden="true">·</span>}
+            {pickAll}
+            <span aria-hidden="true">·</span>
+            <button type="button" className="lk lk-act" onClick={selection.clear}>
+              {t("access.pickNone")}
+            </button>
+          </>
+        ) : (
+          <>
+            {pickAll}
+            {pickAll && <span aria-hidden="true">·</span>}
+            <span className="acc-pick-hint" title={t(hint)}>
+              {t(hint)}
+            </span>
+          </>
         )}
-        {n > 0 && (
-          <Button small onClick={selection.clear}>
-            {t("access.pickNone")}
-          </Button>
-        )}
-        {selection.skippedMe && <span className="hint">{t("access.pickedNotMe")}</span>}
       </div>
-      <div className="r">{children}</div>
+      {n > 0 && <div className="acc-pick-r">{children}</div>}
     </div>
   );
 }

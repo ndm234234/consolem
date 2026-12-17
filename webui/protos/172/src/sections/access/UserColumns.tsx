@@ -34,11 +34,15 @@ export function useColumns(): [Column[], (next: Column[]) => void] {
   ];
 }
 
+/** Роли в списке — именами или числом */
+export type RolesView = "names" | "count";
 interface Props {
   columns: readonly Column[];
   /** Столбцы, которые есть в этой системе */
   has: (id: ColumnId) => boolean;
   onChange: (next: Column[]) => void;
+  roles: RolesView;
+  onRoles: (view: RolesView) => void;
 }
 /** Куда встаёт фокус после перестановки. take новый на каждый раз. */
 interface Focus {
@@ -46,8 +50,8 @@ interface Focus {
   part: "up" | "down";
   take: (el: HTMLElement | null) => void;
 }
-/** «Столбцы»: какие видны и в каком порядке. */
-export function ColumnsMenu({ columns, has, onChange }: Props) {
+/** «Столбцы»: какие видны, в каком порядке и как показаны роли. */
+export function ColumnsMenu({ columns, has, onChange, roles, onRoles }: Props) {
   const t = useT();
   const [drag, setDrag] = useState<ColumnId | null>(null);
   const [focus, setFocus] = useState<Focus | null>(null);
@@ -136,6 +140,22 @@ export function ColumnsMenu({ columns, has, onChange }: Props) {
           </li>
         ))}
       </ul>
+      <div className="acc-cols-roles" role="group" aria-label={t("lists.cols.roles")}>
+        {t("lists.cols.roles")}
+        <span className="acc-seg">
+          {(["names", "count"] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={id === roles ? "on" : ""}
+              aria-pressed={id === roles}
+              onClick={() => onRoles(id)}
+            >
+              {t(id === "names" ? "access.roles.asNames" : "access.roles.asCount")}
+            </button>
+          ))}
+        </span>
+      </div>
       <Button small disabled={isUsual(columns)} onClick={() => onChange(usualColumns())}>
         {t("lists.cols.usual")}
       </Button>

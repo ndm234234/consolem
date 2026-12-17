@@ -1,26 +1,26 @@
-import type { ReactNode } from "react";
+import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
-import { saveCsv } from "../../ui/csv";
-import { Menu, type MenuEntry } from "../../ui/Menu";
+import { ButtonChevron } from "../../ui/Chevron";
+import { Menu, MenuAt, type MenuEntry } from "../../ui/Menu";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { usersCsv } from "./csv";
+import { useExportUsers } from "./ExportUsers";
 import { startGroup } from "./GroupDialog";
 import { addMembers, removeMembers } from "./edits";
 import type { User, UserGroup } from "./model";
 import { PickBar, type Selection } from "./Picks";
 import { useCatalogs } from "./useCatalogs";
-import { useUserChanges } from "./useUserChanges";
+import { useUserChanges, type UserChange } from "./useUserChanges";
 
 const NOTHING = () => undefined;
 
 interface Props {
   found: readonly User[];
-  /** Подпись «выбрать всех», если не «всех найденных» */
-  all?: MessageKey;
+  /** Подпись «выбрать всех», если не «всех найденных»; null — ссылки нет */
+  all?: MessageKey | null;
   selection: Selection;
 }
 /** Действия над выбранными пользователями: всё идёт в черновик. */
@@ -29,23 +29,16 @@ export function UsersBar({ found, all, selection }: Props) {
   const { can, feature } = useSystem();
   const { state, change } = useAccess();
   const catalogs = useCatalogs() === true;
+  const save = useExportUsers();
   const ids = [...selection.ids];
   const users = state.users.filter((u) => selection.ids.has(u.id));
   const total = ids.length;
   const { ask, turnOn, windows } = useUserChanges(ids);
+  const [more, setMore] = useState<HTMLButtonElement | null>(null);
+  // Список групп открывается вместо «Ещё», у той же кнопки
+  const [picking, setPicking] = useState<"to" | "from" | null>(null);
   const ldap = users.filter((u) => u.catalogId).length;
-  const picked: MessageKey = !catalogs
-    ? "access.picked"
-    : ldap === 0
-      ? "lists.picked.local"
-      : ldap === total
-        ? "lists.picked.ldap"
-        : "lists.picked.both";
-  const save = () => {
-    const list = total ? users : found;
-    if (list.length) saveCsv("users.csv", usersCsv(state, list));
-    toast(list.length ? t("access.exported", { n: list.length }) : t("access.exportNone"));
-  };
+  const from: MessageKey = ldap === 0 ? "lists.from.local" : ldap === total ? "lists.from.ldap" : "lists.from.both";
   const entry = (x: { id: string; name: string }, note: string, onPick: () => void, disabled = false): MenuEntry => ({
     id: x.id,
     label: (
@@ -58,7 +51,7 @@ export function UsersBar({ found, all, selection }: Props) {
     onPick,
   });
   // Встроенного пользователя не удаляют: остальные выбранные удаляются
-  const removable = users.filter((u) => !u.builtin);
+  const removable = users.some((u) => !u.builtin);
   const groups = state.groups.map((g) => ({ g, inside: ids.filter((id) => g.memberIds.includes(id)) }));
   // Состав группы каталога ведёт каталог
   const locked = (g: UserGroup) => entry(g, t("access.byCatalog"), NOTHING, true);
@@ -81,55 +74,66 @@ export function UsersBar({ found, all, selection }: Props) {
       };
       return entry(g, t("access.inGroupOf", { n: inside.length, total }), onPick);
     });
-  const menu = (label: string, items: MenuEntry[], empty?: ReactNode) => (
-    <Menu
-      look="wide"
-      button={
-        <Button small disabled={!total}>
-          {label}
-        </Button>
-      }
-      items={items.length ? items : [{ id: "none", gap: true, label: empty }]}
-    />
-  );
-  const button = (label: string, onClick: () => void) => (
-    <Button small disabled={!total} onClick={onClick}>
-      {label}
-    </Button>
-  );
+  const command = (id: UserChange, label: string): MenuEntry => ({ id, label, onPick: () => ask(id) });
+  const commands: MenuEntry[] = [
+    { id: "roles", gap: true, label: t("access.roles") },
+    command("drop", t("access.dropRoleMenu")),
+    command("move", t("access.move.menu")),
+    ...(feature("accessRoleUntil") ? [command("term", t("access.roleTerm"))] : []),
+    { id: "account", gap: true, label: t("access.account") },
+    { id: "on", label: t("access.turnOn"), onPick: turnOn },
+    command("off", t("access.turnOff")),
+    command("expires", t("access.accountTerm")),
+    ...(can("listAccessGroups")
+      ? [
+          { id: "groups", gap: true as const, label: t("lists.more.groups") },
+          { id: "to", label: t("access.toGroup"), onPick: () => setPicking("to") },
+          {
+            id: "from",
+            label: t("access.fromGroup"),
+            disabled: !fromGroup.length,
+            title: fromGroup.length ? undefined : t("access.pickedNoGroups"),
+            onPick: () => setPicking("from"),
+          },
+        ]
+      : []),
+    { id: "exportGap", gap: true },
+    { id: "export", label: t("lists.more.export", { n: total }), onPick: () => save(users) },
+    { id: "deleteGap", gap: true },
+    {
+      ...command("delete", t("access.deleteMenu")),
+      danger: true,
+      disabled: !removable,
+      title: removable ? undefined : t("access.builtin.keepUser"),
+    },
+  ];
   return (
     <>
-      <PickBar found={found} selection={selection} picked={picked} {...(all && { all })}>
-        {button(t("access.giveRole"), () => ask("assign"))}
-        {button(t("access.dropRoleMenu"), () => ask("drop"))}
-        {button(t("access.move.menu"), () => ask("move"))}
-        {feature("accessRoleUntil") && button(t("access.roleTerm"), () => ask("term"))}
-        {button(t("access.turnOn"), turnOn)}
-        {button(t("access.turnOff"), () => ask("off"))}
-        {button(t("access.accountTerm"), () => ask("expires"))}
-        {can("listAccessGroups") && (
-          <>
-            {menu(t("access.toGroup"), toGroup)}
-            {menu(t("access.fromGroup"), fromGroup, t("access.pickedNoGroups"))}
-          </>
-        )}
-        <Button
-          small
-          title={total ? t("access.exportPicked", { n: total }) : t("access.exportFound", { n: found.length })}
-          onClick={save}
-        >
-          {t("access.exportCsv")}
+      <PickBar found={found} selection={selection} from={catalogs ? t(from) : undefined} all={all}>
+        <Button small onClick={() => ask("assign")}>
+          {t("access.giveRole")}
         </Button>
-        <Button
-          small
-          danger
-          disabled={!removable.length}
-          title={total && !removable.length ? t("access.builtin.keepUser") : undefined}
-          onClick={() => ask("delete")}
-        >
-          {t("access.deleteMenu")}
-        </Button>
+        <Menu
+          look="wide"
+          align="end"
+          button={
+            <Button small ref={setMore}>
+              {t("common.more")}
+              <ButtonChevron />
+            </Button>
+          }
+          items={commands}
+        />
       </PickBar>
+      {picking && more && total > 0 && (
+        <MenuAt
+          look="wide"
+          align="end"
+          anchor={more}
+          items={picking === "to" ? toGroup : fromGroup}
+          onClose={() => setPicking(null)}
+        />
+      )}
       {windows}
     </>
   );

@@ -39,6 +39,14 @@
 .acc-users tr.off td > * {
   opacity: 0.6;
 }
+/* Имя — в одну строку: его ширину даёт столбец, а не текст */
+.acc-users td.acc-name {
+  width: 22%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .acc-mail {
   min-width: 190px;
   overflow-wrap: anywhere;
@@ -79,6 +87,93 @@
 .acc-fold:focus-visible {
   outline: 2px solid var(--bl);
   outline-offset: 2px;
+}
+
+/* Сколько выбрано и что сделать: полоса стоит всегда и одной высоты — список под ней не сдвигается.
+   Вид — у полосы камер (.lan-sel). При прокрутке она стоит у верха, поэтому фон непрозрачный */
+.acc-pick {
+  position: sticky;
+  /* Вплотную к вкладкам: 16 px — отступ прокрутки (.sc) */
+  top: -16px;
+  z-index: 5;
+  box-sizing: border-box;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  height: 36px;
+  padding-inline: 8px 4px;
+  margin-block-end: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--bl) 10%, var(--p));
+  border: 1px solid transparent;
+  border-radius: var(--one-radius-container);
+}
+.acc-pick.idle {
+  color: var(--mu);
+  background: var(--p);
+  border: 1px dashed var(--ln);
+}
+/* Мало места — сжимается сначала источник, потом «не в списке», последней — «Выбрать всех»; число и кнопки целые */
+.acc-pick-l {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  padding-inline: 4px;
+  margin-inline: -4px;
+  overflow: hidden;
+}
+.acc-pick-l > * {
+  flex: none;
+}
+.acc-pick-l > :is(.acc-pick-from, .acc-pick-hid, .acc-pick-hint, .acc-pick-all) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acc-pick-l > .acc-pick-from {
+  flex-shrink: 100000;
+}
+.acc-pick-from > span {
+  margin-inline-end: 6px;
+}
+.acc-pick-l > .acc-pick-hid {
+  flex-shrink: 300;
+}
+.acc-pick-hid {
+  color: var(--mu);
+}
+.acc-pick-r {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+/* Узкая карточка: две строки, и столько же без выбора — список и здесь не сдвигается */
+.cb:has(> .acc-pick) {
+  container-type: inline-size;
+}
+@container (max-width: 620px) {
+  .acc-pick {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    align-content: center;
+    height: 68px;
+  }
+  .acc-pick-l {
+    flex: 1 1 100%;
+    align-self: auto;
+    min-height: 24px;
+  }
+}
+/* Источнику совсем нет места: его называет подсказка числа */
+@container (max-width: 480px) {
+  .acc-pick-l > .acc-pick-from {
+    display: none;
+  }
 }
 
 /* «Столбцы» */
@@ -136,11 +231,39 @@
   align-self: flex-start;
 }
 
-/* Фильтр пользователей: поля стоят ровно, в широкой карточке — по два в ряд */
+/* Роли именами или числом: настройка столбца, а не ещё один столбец */
+.acc-cols-roles {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding-block-start: 8px;
+  font-size: 12px;
+  border-block-start: 1px solid var(--ln);
+}
+.acc-cols-roles .acc-seg button {
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+/* Фильтр пользователей: поля стоят ровно, в карточке обычной ширины — по два в ряд, чтобы блок был ниже */
 .acc-uflt-g {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
-  gap: 6px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 4px 16px;
+}
+.flt-block .acc-uflt .acc-uflt-row {
+  grid-column: 1 / -1;
+  align-items: baseline;
+}
+/* Чипы второй строки стоят под чипами, а не под подписью */
+.acc-uflt-v {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
 }
 .flt-block .acc-uflt .bk-facet {
   flex-wrap: wrap;
@@ -148,7 +271,7 @@
   padding-inline-start: 0;
 }
 .flt-block .acc-uflt .bk-facet-l {
-  width: 116px;
+  width: 72px;
   margin: 0;
   font-size: 12px;
 }
@@ -160,11 +283,10 @@
   padding-block: 0;
   font-size: 12px;
 }
-.acc-uflt-days > .sub {
-  align-self: center;
+.acc-uflt-days .sub {
   margin: 0;
 }
-.acc-uflt .bk-facet > input[type="date"] {
+.acc-uflt-v > input[type="date"] {
   flex: none;
   width: 136px;
   height: 28px;

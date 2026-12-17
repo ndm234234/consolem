@@ -3,7 +3,7 @@ import { assignNew } from "./assignNew";
 import { isUsual, placeColumn, readColumns, turnColumn, usualColumns } from "./columnOrder";
 import { copyForm, liveForm, roleTerms, rolesVia } from "./copyUser";
 import * as edit from "./edits";
-import { bySort, isFiltered, nextSort, NO_FACETS, passes, type Sort } from "./filterUsers";
+import { bySort, isFiltered, nextSort, NO_FACETS, passes, USER_STATES, type Sort } from "./filterUsers";
 import type { AccessState, User, UserGroup } from "./model";
 import { between } from "./rowOrder";
 import { treeLines } from "./treeLines";
@@ -36,11 +36,40 @@ const state: AccessState = {
 const names = (list: readonly User[]) => list.map((u) => u.login);
 
 describe("фильтр пользователей", () => {
-  const found = (patch: Partial<typeof NO_FACETS>) =>
-    names(state.users.filter((u) => passes(state, { ...NO_FACETS, ...patch }, u)));
+  const terms = { today, now: Date.parse(`${today}T12:00:00Z`), staleDays: 90, soonDays: 14 };
+  const found = (patch: Partial<typeof NO_FACETS>, all: AccessState = state) =>
+    names(all.users.filter((u) => passes(all, { ...NO_FACETS, ...patch }, u, terms)));
   it("роль берёт и личные, и полученные от группы", () => {
     expect(found({ role: "adm" })).toEqual(["root", "ivan"]);
     expect(found({ role: "grd", group: "g1" })).toEqual(["ivan"]);
+  });
+  it("состояние отбирает вместе с остальным фильтром и включает его", () => {
+    const people = [
+      edit.newUser("off", { id: "off", enabled: false, roleIds: ["grd"], lastLoginDate: today }),
+      edit.newUser("bare", { id: "bare", lastLoginDate: today }),
+      edit.newUser("shut", { id: "shut", roleIds: ["grd"], lastLoginDate: today, lockedUntil: "9999-12-31T00:00:00Z" }),
+      edit.newUser("old", { id: "old", roleIds: ["grd"], lastLoginDate: "2026-01-01" }),
+      edit.newUser("late", { id: "late", roleIds: ["grd"], lastLoginDate: today, expiresDate: "2026-06-14" }),
+      edit.newUser("soon", {
+        id: "soon",
+        roleIds: ["grd", "aud"],
+        roleUntil: { grd: "2026-06-20" },
+        lastLoginDate: today,
+      }),
+    ];
+    const all = { ...state, users: people };
+    const by = (id: (typeof USER_STATES)[number]) => found({ state: id }, all);
+    expect(by("off")).toEqual(["off"]);
+    // У выключенного и у того, чей срок прошёл, роли не действуют
+    expect(by("noRoles")).toEqual(["off", "bare", "late"]);
+    expect(by("locked")).toEqual(["shut"]);
+    expect(by("stale")).toEqual(["old"]);
+    expect(by("expired")).toEqual(["late"]);
+    expect(by("soon")).toEqual(["soon"]);
+    expect(by("many")).toEqual(["soon"]);
+    expect(found({ state: "soon", role: "adm" }, all)).toEqual([]);
+    expect(isFiltered({ ...NO_FACETS, state: "off" })).toBe(true);
+    expect(isFiltered(NO_FACETS)).toBe(false);
   });
   it("источник и часть почты без регистра", () => {
     expect(found({ source: "local" })).toEqual(["root", "anna"]);

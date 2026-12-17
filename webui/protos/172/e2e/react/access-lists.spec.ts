@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../stand.ts";
 
@@ -87,6 +88,20 @@ const search = (page: Page) => page.getByPlaceholder(/^Имя, IP/);
 const menu = async (page: Page, row: Locator, item: string) => {
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: item, exact: true }).click();
+};
+/** Полоса «что сделать с выбранными» */
+const bar = (page: Page) => main(page).getByRole("toolbar", { name: "Действия над выбранными" });
+const action = (page: Page, name: string) => bar(page).getByRole("button", { name, exact: true });
+/** Пункт «Ещё» на полосе */
+const more = async (page: Page, item: string) => {
+  await action(page, "Ещё").click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+};
+const check = async (page: Page, ...logins: string[]) => {
+  for (const login of logins) {
+    await find(page).fill(login);
+    await page.getByRole("checkbox", { name: new RegExp(`${login}$`) }).check();
+  }
 };
 const next = (page: Page) => dialog(page).getByRole("button", { name: "Далее" }).click();
 const toDraft = (page: Page) =>
@@ -273,14 +288,14 @@ test.describe("F321: выбор и команды", () => {
   test("панель называет источник выбранных", async ({ page, openApp }) => {
     await openApp();
     await open(page, "Пользователи");
-    const check = async (login: string) => {
-      await find(page).fill(login);
-      await page.getByRole("checkbox", { name: new RegExp(`${login}$`) }).check();
-    };
-    await check("ivan");
-    await expect(main(page)).toContainText("Выбрано 1 · LDAP");
-    await check("auditor");
-    await expect(main(page)).toContainText("Выбрано 2 · локальные и LDAP");
+    await check(page, "ivan");
+    await expect(bar(page)).toContainText("Выбрано 1");
+    await expect(bar(page).getByText("· LDAP", { exact: true })).toBeVisible();
+    await check(page, "auditor");
+    await expect(bar(page)).toContainText("Выбрано 2");
+    await expect(bar(page).getByText("· локальные и LDAP", { exact: true })).toBeVisible();
+    // ivan выбран, но слова поиска его скрыли
+    await expect(bar(page)).toContainText("из них 1 не в списке");
   });
 
   test("на вкладке «Роли» выбирают роли или пользователей, но не вместе", async ({ page, openApp }) => {
@@ -293,7 +308,10 @@ test.describe("F321: выбор и команды", () => {
     // Один пользователь в двух ролях — один выбранный
     await expect(person.nth(1)).toBeChecked();
     await expect(main(page)).toContainText("Выбрано 1");
-    await expect(main(page).getByRole("button", { name: "Сменить роль…" })).toBeVisible();
+    await expect(action(page, "Назначить роль…")).toBeVisible();
+    // Всех выбирают у каждой роли, общей ссылки на полосе нет
+    await expect(bar(page).getByRole("button", { name: /^Выбрать всех/ })).toHaveCount(0);
+    await expect(main(page).getByRole("button", { name: /^Выбрать всех/ })).toHaveCount(2);
     const guard = rowOf(page, "Посты охраны").getByRole("checkbox").first();
     await expect(guard).toBeDisabled();
     await expect(guard).toHaveAccessibleName(/Выбраны пользователи/);
@@ -346,6 +364,171 @@ test.describe("F321: выбор и команды", () => {
     await dialog(page).getByRole("button", { name: "Выключить" }).click();
     await apply(page);
     expect((await userOf(stand.url, "ivan")).enabled).toBe(false);
+  });
+});
+
+test.describe("полоса выбранных", () => {
+  for (const name of ["Пользователи", "Роли"])
+    test(`${name}: без выбора действий нет, первая галочка таблицу не двигает`, async ({ page, openApp }) => {
+      await page.setViewportSize({ width: 1366, height: 680 });
+      await openApp();
+      await open(page, name);
+      const [mainAction, hint] =
+        name === "Роли"
+          ? ["Назначить пользователей…", "Отметить роли, чтобы изменить несколько сразу"]
+          : ["Назначить роль…", "Отметить пользователей, чтобы изменить нескольких сразу"];
+      const place = async () => [await bar(page).boundingBox(), await rows(page).first().boundingBox()];
+      await expect(bar(page)).toContainText(hint);
+      await expect(bar(page).getByRole("button")).toHaveCount(1);
+      await expect(bar(page).getByRole("button")).toHaveText(/^Выбрать вс/);
+      const before = await place();
+      expect(before[0]?.height).toBe(36);
+      await rows(page).nth(1).getByRole("checkbox").check();
+      await expect(action(page, mainAction)).toBeVisible();
+      expect(await place()).toEqual(before);
+      await action(page, "Снять выделение").click();
+      await expect(action(page, mainAction)).toHaveCount(0);
+      expect(await place()).toEqual(before);
+    });
+
+  test("выбрать всех: себя консоль не берёт и говорит об этом", async ({ page, openApp }) => {
+    await openApp();
+    await open(page, "Пользователи");
+    await action(page, "Выбрать всех найденных (386)").click();
+    await expect(bar(page)).toContainText("Выбрано 386");
+    await bar(page).getByText("без вас").hover();
+    await expect(page.getByRole("tooltip")).toContainText("Консоль убрала вас из выборки");
+  });
+
+  test("отбор «Выключены» назван словами, счётчики его учитывают, «Сбросить фильтр» его снимает", async ({
+    page,
+    openApp,
+    stand,
+  }) => {
+    await openApp();
+    const off = (await get<User>(`${stand.url}/access/users?limit=1000`)).filter((u) => !u.enabled);
+    await open(page, "Пользователи");
+    await expect(main(page).getByRole("button", { name: /^Выключены/ })).toHaveCount(0);
+    await funnel(page).click();
+    const chip = main(page).getByRole("button", { name: /^Выключены/ });
+    await chip.click();
+    await expect(main(page).getByRole("button", { name: /^LDAP/ })).toContainText(
+      String(off.filter((u) => u.catalogId).length),
+    );
+    // Второй щелчок снимает
+    await chip.click();
+    await expect(main(page)).toContainText("Показано 387 из 387");
+    await chip.click();
+    await funnel(page).click();
+    await expect(main(page)).toContainText(`Показано ${off.length} из 387: Выключены`);
+    await main(page).getByRole("button", { name: "Сбросить фильтр" }).click();
+    await expect(main(page)).toContainText("из 387 пользователей");
+    await expect(main(page)).not.toContainText("Выключены");
+  });
+
+  test("«Ещё»: каждое действие открывает своё окно, файл — только с выбранными", async ({ page, openApp }) => {
+    const ask = page.locator("[role=dialog], [role=alertdialog]");
+    await openApp();
+    await open(page, "Пользователи");
+    await check(page, "guard3", "guard4");
+    for (const [item, title] of [
+      ["Снять роль…", /^Снять роли/],
+      ["Сменить роль…", /^Сменить роль/],
+      ["Срок роли…", /^Срок роли/],
+      ["Выключить", /^Выключить/],
+      ["Срок учётной записи…", /^Срок учётной записи/],
+      ["Удалить…", /^Удалить/],
+    ] as const) {
+      await more(page, item);
+      await expect(ask).toContainText(title);
+      await ask.getByRole("button", { name: /^Отмен/ }).click();
+      await expect(ask).toHaveCount(0);
+    }
+    const download = page.waitForEvent("download");
+    await more(page, "Экспорт выбранных в CSV (2)");
+    const text = await readFile(await (await download).path(), "utf8");
+    expect(text.trim().split("\n")).toHaveLength(3);
+    await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
+    await more(page, "Выключить");
+    await ask.getByRole("button", { name: "Выключить" }).click();
+    await expect(page.getByRole("button", { name: "Применить…" })).toBeVisible();
+    await more(page, "Включить");
+    await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
+  });
+
+  test("«Экспорт CSV» у поиска выгружает найденных, а не выбранных", async ({ page, openApp }) => {
+    await openApp();
+    await open(page, "Пользователи");
+    await check(page, "ivan", "guard3");
+    const button = main(page).getByRole("button", { name: "Экспорт CSV", exact: true });
+    const found = Number(
+      /из (\d+)/.exec(
+        (await main(page)
+          .getByText(/^Показано:/)
+          .textContent()) ?? "",
+      )?.[1],
+    );
+    const download = page.waitForEvent("download");
+    await button.click();
+    const text = await readFile(await (await download).path(), "utf8");
+    expect(text.trim().split("\n")).toHaveLength(found + 1);
+    expect(text).not.toMatch(/^"?ivan"?;/m);
+  });
+
+  test("в группу и из группы: список групп открыт у «Ещё», Esc возвращает фокус и не снимает выбор", async ({
+    page,
+    openApp,
+    stand,
+  }) => {
+    await openApp();
+    await open(page, "Пользователи");
+    await check(page, "auditor");
+    await action(page, "Ещё").click();
+    const from = page.getByRole("menuitem", { name: "Из группы…" });
+    await expect(from).toBeDisabled();
+    await expect(from).toHaveAttribute("title", "Выбранные пользователи не входят ни в одну группу");
+    await page.keyboard.press("Escape");
+    await expect(action(page, "Ещё")).toBeFocused();
+    await more(page, "В группу…");
+    await expect(page.getByRole("menuitem", { name: /^Стажёры/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem")).toHaveCount(0);
+    await expect(action(page, "Ещё")).toBeFocused();
+    await expect(bar(page)).toContainText("Выбрано 1");
+    await more(page, "В группу…");
+    await page.getByRole("menuitem", { name: /^Стажёры/ }).click();
+    await apply(page);
+    const { id } = await userOf(stand.url, "auditor");
+    const members = async () => (await groups(stand.url)).find((g) => g.name === "Стажёры")?.memberIds;
+    expect(await members()).toContain(id);
+    await more(page, "Из группы…");
+    await expect(page.getByRole("menuitem")).toHaveCount(1);
+    await page.getByRole("menuitem", { name: /^Стажёры/ }).click();
+    await apply(page);
+    expect(await members()).not.toContain(id);
+  });
+
+  test("участники роли: действия на полосе, «Экспорт CSV» — у поиска", async ({ page, openApp }) => {
+    await openApp();
+    await open(page, "Охрана");
+    await main(page)
+      .getByRole("tab", { name: /^Назначения/ })
+      .click();
+    await expect(action(page, "Снять роль")).toHaveCount(0);
+    await expect(main(page).getByRole("button", { name: "Экспорт CSV" })).toBeVisible();
+    await page.getByRole("checkbox", { name: /guard3$/ }).check();
+    for (const name of ["Снять роль", "Сменить роль…", "Срок роли…"]) await expect(action(page, name)).toBeVisible();
+    await expect(action(page, "Экспорт CSV")).toHaveCount(0);
+  });
+
+  test("«Действия» на странице пользователя: «Создать копию…» открывает мастер копии", async ({ page, openApp }) => {
+    await openApp();
+    await open(page, "Пользователи");
+    await find(page).fill("olga");
+    await main(page).getByRole("button", { name: "olga", exact: true }).click();
+    await main(page).getByRole("button", { name: "Действия", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Создать копию…" }).click();
+    await expect(dialog(page)).toContainText("Копия пользователя olga");
   });
 });
 
@@ -509,12 +692,12 @@ test.describe("F342: дерево", () => {
     await node(page, "Администратор").click({ modifiers: ["ControlOrMeta"] });
     await expect(main(page)).toContainText("Выбрано 2");
     await page.keyboard.press("Escape");
-    await expect(main(page)).toContainText("Ничего не выбрано");
+    await expect(bar(page)).toContainText("Отметить роли, чтобы изменить несколько сразу");
     await node(page, "Пусконаладчик").click({ modifiers: ["ControlOrMeta"] });
     await node(page, "Аудитор").click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Аудитор");
     await node(page, "Роли").click();
-    await expect(main(page)).toContainText("Ничего не выбрано");
+    await expect(bar(page)).toContainText("Отметить роли, чтобы изменить несколько сразу");
   });
 
   test("выбор пропадает, когда из раздела ушли", async ({ page, openApp }) => {
@@ -524,7 +707,7 @@ test.describe("F342: дерево", () => {
     await expect(main(page)).toContainText("Выбрано 1");
     await page.getByRole("tab", { name: "Опции", exact: true }).click();
     await page.getByRole("tab", { name: "Права", exact: true }).click();
-    await expect(main(page)).toContainText("Ничего не выбрано");
+    await expect(bar(page)).toContainText("Отметить роли, чтобы изменить несколько сразу");
   });
 });
 
@@ -543,6 +726,8 @@ test("вошедший без права менять видит списки, �
   await funnel(page).click();
   await expect(main(page).getByLabel("Группа")).toBeVisible();
   await expect(main(page).getByRole("checkbox")).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(main(page).getByRole("button", { name: "Экспорт CSV" })).toHaveCount(0);
   await rowOf(page, "ivan").click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: /копию|роли|роль|Выключить|Удалить/ })).toHaveCount(0);
 });

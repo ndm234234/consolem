@@ -140,6 +140,14 @@ export function ListPage({
     </Page>
   );
 }
+/** Единственная карточка вкладки: заголовок повторял бы вкладку, поэтому имя — только для чтения с экрана. */
+export function PlainCard({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section className="card" aria-label={label}>
+      <div className="cb">{children}</div>
+    </section>
+  );
+}
 export function Card({ title, head, children }: { title: ReactNode; head?: ReactNode; children: ReactNode }) {
   return (
     <div className="card">

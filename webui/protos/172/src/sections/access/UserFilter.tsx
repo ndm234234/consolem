@@ -6,8 +6,8 @@ import { FilterSum } from "../../ui/FilterSum";
 import { useAccess } from "./AccessProvider";
 import { groupOf, roleOf } from "./model";
 import { useCatalogs } from "./useCatalogs";
-import { hasPeriod, isTurned, NO_FACETS, type UserFacets } from "./filterUsers";
-import { useDate } from "./useWords";
+import { hasPeriod, isTurned, NO_FACETS, USER_STATES, type UserFacets } from "./filterUsers";
+import { useAccessReference, useDate } from "./useWords";
 
 /** Фильтр, каким он действует: удалённая роль и то, чего в системе нет, никого не отбирают. */
 export function useLiveFacets(f: UserFacets): UserFacets {
@@ -15,6 +15,8 @@ export function useLiveFacets(f: UserFacets): UserFacets {
   const { state } = useAccess();
   const catalogs = useCatalogs() === true;
   return {
+    // Значение могло остаться от прежнего вида фильтра, без новых полей
+    ...NO_FACETS,
     ...f,
     role: roleOf(state, f.role) ? f.role : "",
     group: can("listAccessGroups") && groupOf(state, f.group) ? f.group : "",
@@ -27,6 +29,7 @@ function useWhat(f: UserFacets): string[] {
   const t = useT();
   const date = useDate();
   const { state } = useAccess();
+  const { staleDays } = useAccessReference();
   const mail = f.email.trim();
   const period = hasPeriod(f)
     ? f.from && f.to
@@ -36,6 +39,7 @@ function useWhat(f: UserFacets): string[] {
         : t("lists.flt.till", { to: date(f.to) })
     : "";
   return [
+    f.state && t(`access.filter.${f.state}`, { days: staleDays }),
     f.role && t("access.roleIs", { name: roleOf(state, f.role)?.name ?? "" }),
     f.source && t(f.source === "ldap" ? "access.sourceLdap" : "access.sourceLocal"),
     f.group && t("access.groupIs", { name: groupOf(state, f.group)?.name ?? "" }),
@@ -52,14 +56,15 @@ interface Props {
   /** Сколько в списке и сколько всего */
   shown: number;
   total: number;
-  /** Сколько людей подходит под источник при остальном фильтре */
-  countOf: (source: UserFacets["source"]) => number;
+  /** Сколько пользователей останется, если так изменить фильтр */
+  countOf: (patch: Partial<UserFacets>) => number;
 }
 /** Фильтр списка пользователей под воронкой. */
 export function UserFilter({ value, onChange, folded, shown, total, countOf }: Props) {
   const t = useT();
   const { can } = useSystem();
   const { state } = useAccess();
+  const { staleDays } = useAccessReference();
   const catalogs = useCatalogs() === true;
   const live = useLiveFacets(value);
   const what = useWhat(live);
@@ -83,6 +88,29 @@ export function UserFilter({ value, onChange, folded, shown, total, countOf }: P
         </option>
       ))}
     </select>
+  );
+  /** Значение признака: второй щелчок его снимает */
+  const chip = (label: string, patch: Partial<UserFacets>, on: boolean, off: Partial<UserFacets>) => {
+    const n = countOf(patch);
+    return (
+      <button
+        key={label}
+        type="button"
+        className={on ? "stchip bk-chip on" : "stchip bk-chip"}
+        aria-pressed={on}
+        disabled={!n && !on}
+        onClick={() => put(on ? off : patch)}
+      >
+        <span className="stchip-lab">{label}</span>
+        <span className="stchip-cnt">{n}</span>
+      </button>
+    );
+  };
+  const chips = (label: string, items: ReactNode, className = "") => (
+    <div className={`bk-sum-row bk-facet ${className}`.trimEnd()} role="group" aria-label={label}>
+      <span className="bk-facet-l">{label}</span>
+      <div className="acc-uflt-v">{items}</div>
+    </div>
   );
   const day = (key: "from" | "to") => (
     <input
@@ -109,27 +137,22 @@ export function UserFilter({ value, onChange, folded, shown, total, countOf }: P
         <span className="sub bk-scope-or">{t("cam.io.narrow")}</span>
       </div>
       <div className="acc-uflt-g">
-        {line("role", t("access.role"), choice("role", state.roles))}
-        {catalogs && (
-          <div className="bk-sum-row bk-facet" role="group" aria-label={t("access.source")}>
-            <span className="bk-facet-l">{t("access.source")}</span>
-            {(["", "local", "ldap"] as const).map((source) => (
-              <button
-                key={source}
-                type="button"
-                className={live.source === source ? "stchip bk-chip on" : "stchip bk-chip"}
-                aria-pressed={live.source === source}
-                onClick={() => put({ source })}
-              >
-                <span className="stchip-lab">
-                  {source === "ldap" ? "LDAP" : t(source ? "access.local" : "lists.flt.anySource")}
-                </span>
-                <span className="stchip-cnt">{countOf(source)}</span>
-              </button>
-            ))}
-          </div>
+        {chips(
+          t("access.state"),
+          USER_STATES.map((id) =>
+            chip(t(`access.filter.${id}`, { days: staleDays }), { state: id }, live.state === id, { state: "" }),
+          ),
+          "acc-uflt-row",
         )}
+        {line("role", t("access.role"), choice("role", state.roles))}
         {can("listAccessGroups") && line("group", t("access.group"), choice("group", state.groups))}
+        {catalogs &&
+          chips(
+            t("access.source"),
+            (["local", "ldap"] as const).map((id) =>
+              chip(id === "ldap" ? "LDAP" : t("access.local"), { source: id }, live.source === id, { source: "" }),
+            ),
+          )}
         {line(
           "email",
           t("access.email"),
@@ -142,17 +165,20 @@ export function UserFilter({ value, onChange, folded, shown, total, countOf }: P
             onChange={(e) => put({ email: e.target.value })}
           />,
         )}
-        <div className="bk-sum-row bk-facet acc-uflt-days" role="group" aria-label={t("lists.created")}>
-          <span className="bk-facet-l">{t("lists.created")}</span>
-          {day("from")}
-          <span className="sub">—</span>
-          {day("to")}
-          {isTurned(live) && (
-            <small className="acc-bad" role="alert">
-              {t("lists.flt.turned")}
-            </small>
-          )}
-        </div>
+        {chips(
+          t("lists.created"),
+          <>
+            {day("from")}
+            <span className="sub">—</span>
+            {day("to")}
+            {isTurned(live) && (
+              <small className="acc-bad" role="alert">
+                {t("lists.flt.turned")}
+              </small>
+            )}
+          </>,
+          "acc-uflt-row acc-uflt-days",
+        )}
       </div>
       <div className={what.length ? "bk-scope-sum on" : "bk-scope-sum"}>
         <FormattedMessage

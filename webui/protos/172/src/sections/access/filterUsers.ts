@@ -1,8 +1,13 @@
 import { groupsOf, type AccessState, type User } from "./model";
-import { allRoleIds } from "./people";
+import { isLocked } from "./lock";
+import { activeRoles, allRoleIds, isPast, isSoon, isStale, roleEnd } from "./people";
 
+/** Состояния, по которым отбирают, — в порядке чипов. */
+export const USER_STATES = ["noRoles", "off", "locked", "stale", "expired", "soon", "many"] as const;
+export type StateId = (typeof USER_STATES)[number];
 /** Фильтр списка пользователей. Пустое поле никого не отбирает. */
 export interface UserFacets {
+  state: "" | StateId;
   role: string;
   source: "" | "local" | "ldap";
   group: string;
@@ -11,18 +16,47 @@ export interface UserFacets {
   from: string;
   to: string;
 }
-export const NO_FACETS: UserFacets = { role: "", source: "", group: "", email: "", from: "", to: "" };
+/** От чего считают состояния: сегодня, сейчас и сроки системы. */
+export interface Terms {
+  today: string;
+  now: number;
+  staleDays: number;
+  soonDays: number;
+}
+export const NO_FACETS: UserFacets = { state: "", role: "", source: "", group: "", email: "", from: "", to: "" };
 
 /** Конец промежутка раньше начала: такой промежуток никого не отбирает. */
 export const isTurned = ({ from, to }: UserFacets) => !!from && !!to && from > to;
 export const hasPeriod = (f: UserFacets) => (!!f.from || !!f.to) && !isTurned(f);
-export const isFiltered = (f: UserFacets) => !!f.role || !!f.source || !!f.group || !!f.email.trim() || hasPeriod(f);
+export const isFiltered = (f: UserFacets) =>
+  !!f.state || !!f.role || !!f.source || !!f.group || !!f.email.trim() || hasPeriod(f);
 
+/** В этом ли состоянии пользователь. */
+function inState(state: AccessState, id: StateId, u: User, { today, now, staleDays, soonDays }: Terms): boolean {
+  const ends = () => [u.expiresDate, ...allRoleIds(state, u).map((role) => roleEnd(state, u, role))];
+  switch (id) {
+    case "noRoles":
+      return !activeRoles(state, u, today).length;
+    case "off":
+      return !u.enabled;
+    case "locked":
+      return isLocked(u, now);
+    case "stale":
+      return isStale(u, today, staleDays);
+    case "expired":
+      return ends().some((d) => isPast(d, today));
+    case "soon":
+      return ends().some((d) => isSoon(d, today, soonDays));
+    case "many":
+      return activeRoles(state, u, today).length > 1;
+  }
+}
 /** Подходит ли пользователь под фильтр. Дата добавления неизвестна — под промежуток не подходит. */
-export function passes(state: AccessState, f: UserFacets, u: User): boolean {
+export function passes(state: AccessState, f: UserFacets, u: User, terms: Terms): boolean {
   const mail = f.email.trim().toLowerCase();
   const day = u.createdDate?.slice(0, 10);
   return (
+    (!f.state || inState(state, f.state, u, terms)) &&
     (!f.role || allRoleIds(state, u).includes(f.role)) &&
     (!f.source || (f.source === "ldap") === !!u.catalogId) &&
     (!f.group || groupsOf(state, u.id).some((g) => g.id === f.group)) &&
