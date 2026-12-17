@@ -29,6 +29,7 @@
   "ldap.link": "Link to LDAP…",
   "ldap.link.change": "Change the link…",
   "ldap.link.open": "Go to the directory",
+  "ldap.link.fromCatalog": "The name and the password come from the directory {name}. Here you can change the e-mail, roles, terms and limits",
   "ldap.link.undo": "Cancel the link",
   "ldap.link.undone": "The console removed the link of {login} from the draft",
   "ldap.link.noDn": "appears after synchronization",

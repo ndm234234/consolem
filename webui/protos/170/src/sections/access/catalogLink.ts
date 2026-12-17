@@ -12,6 +12,11 @@ const lower = (s: string) => s.toLowerCase();
 /** Под какой записью каталога входит пользователь. Связь не названа — логин в каталоге такой же. */
 export const linkOf = (u: User): CatalogLink => u.ldapLink ?? { login: u.login, dn: "" };
 
+/** Входит под той же записью каталога, что и раньше; локальный — локальным и остался. */
+export const sameEntry = (a: User, b: User) =>
+  (a.catalogId ?? null) === (b.catalogId ?? null) &&
+  (!b.catalogId || lower(linkOf(a).login) === lower(linkOf(b).login));
+
 /** Чья запись каталога: сначала по DN, потом по логину — запись в каталоге могли перенести. */
 export function ownersIn(s: AccessState, catalogId: string) {
   const users = s.users.filter((u) => u.catalogId === catalogId);

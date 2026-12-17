@@ -138,3 +138,6 @@
 .ldap-people .ldap-wide {
   width: 30%;
 }
+.ldap-pick-list.wait {
+  opacity: 0.5;
+}

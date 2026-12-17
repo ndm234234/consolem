@@ -106,6 +106,8 @@ function Account({ user }: { user: User }) {
   const write = can("applyAccess");
   const me = user.id === myId;
   const catalog = user.catalogId ? (catalogOf(state, user.catalogId)?.name ?? user.catalogId) : null;
+  // Почту такой каталог не отдаёт: её ведут здесь
+  const people = useCatalogPeople();
   const patch = (fields: Partial<User>) => change(patchUsers(user.id, () => fields));
   return (
     <Card title={t("access.account")}>
@@ -122,7 +124,7 @@ function Account({ user }: { user: User }) {
           label={t("access.email")}
           value={user.email}
           check={emailProblem}
-          disabled={!write || !!catalog}
+          disabled={!write || (!!catalog && !people)}
           onChange={(email) => patch({ email })}
         />
         <ReadOnly label={t("access.source")} value={catalog ? `LDAP · ${catalog}` : t("access.localAccount")} />
@@ -144,7 +146,7 @@ function Account({ user }: { user: User }) {
       <LdapLink user={user} />
       {catalog && (
         <p className="acc-hint" style={{ margin: "8px 0 0" }}>
-          {t("access.fromCatalogNote", { name: catalog })}
+          {t(people ? "ldap.link.fromCatalog" : "access.fromCatalogNote", { name: catalog })}
         </p>
       )}
       <SwitchLine

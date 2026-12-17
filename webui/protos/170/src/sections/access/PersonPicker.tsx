@@ -42,7 +42,7 @@ export function PersonPicker({ catalogId, entry, selfId, onChange }: Props) {
       <div className="ldap-pick">
         <SearchBox value={q} placeholder={t("ldap.people.find")} onChange={setQ} />
         <ReadErrors errors={read.errors} />
-        <div className="ldap-pick-list">
+        <div className={read.ready && read.busy ? "ldap-pick-list wait" : "ldap-pick-list"} aria-busy={read.busy}>
           {read.error ? (
             <div className="nt err" role="status">
               {t("ldap.people.unread", { why: problemText(read.error) })}{" "}

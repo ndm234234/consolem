@@ -29,6 +29,7 @@
   "ldap.link": "Связать с LDAP…",
   "ldap.link.change": "Изменить связь…",
   "ldap.link.open": "Перейти к каталогу",
+  "ldap.link.fromCatalog": "Имя и пароль приходят из каталога {name}. Здесь можно изменить e-mail, роли, сроки и лимиты",
   "ldap.link.undo": "Отменить связь",
   "ldap.link.undone": "Связь {login} с каталогом убрана из черновика",
   "ldap.link.noDn": "появится после синхронизации",

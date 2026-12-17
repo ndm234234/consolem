@@ -100,7 +100,12 @@ test("F304: локального связывают с записью катал
   await dialog.getByText("Оставить личные роли").click();
   await toDraft(page);
   await expect(main.getByLabel("Логин LDAP")).toHaveValue("fin.smirnov");
-  await apply(page, "Связать auditor с записью fin.smirnov каталога corp.local");
+  await apply(
+    page,
+    "Связать auditor с записью fin.smirnov каталога corp.local",
+    "Пользователь войдёт только с новыми данными: auditor",
+  );
+  await expect(main.getByLabel("E-mail")).toBeEditable();
   await expect
     .poll(async () => (await user(stand, "auditor"))?.ldapLink)
     .toEqual({ login: "fin.smirnov", dn: "CN=Олег Смирнов,OU=Finance,DC=corp,DC=local" });
