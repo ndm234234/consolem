@@ -43,12 +43,13 @@ export function OtherServer({ own, cameras }: ReturnType<typeof useElsewhere>) {
   if (!cameras.length || !own) return null;
   return (
     <div className="nt" role="status">
-      {cameras.map((c) => (
-        <p key={c.cameraId} style={{ margin: "0 0 4px" }}>
+      {cameras.map((c, i) => (
+        // Первая строка — в одной строке со значком сообщения
+        <div key={c.cameraId} style={i ? { marginTop: 4 } : { display: "inline" }}>
           {t("pos.elsewhere", { camera: c.camera, server: c.server, own })}
-        </p>
+        </div>
       ))}
-      <p style={{ margin: 0 }}>{t("pos.elsewhere.fix")}</p>
+      <div style={{ marginTop: 4 }}>{t("pos.elsewhere.fix")}</div>
     </div>
   );
 }
