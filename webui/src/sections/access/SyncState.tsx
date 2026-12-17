@@ -9,6 +9,7 @@ import { toast } from "../../ui/toasts";
 import { ACCESS } from "./data";
 import { useAccess } from "./AccessProvider";
 import { catalogOf, groupOf } from "./model";
+import { useCatalogSync } from "./useCatalogSync";
 
 interface Props {
   status: string;
@@ -48,13 +49,14 @@ export function useSyncAgo() {
   };
 }
 
-/** Запуск синхронизации: каталога целиком или одной группы. */
+/** Запуск и остановка синхронизации: каталога целиком или одной группы. */
 export function useSync(catalogId: string, groupId: string | null = null) {
   const t = useT();
   const problemText = useProblemText();
   const client = useQueryClient();
   const { can } = useSystem();
   const { server } = useAccess();
+  const whole = useCatalogSync();
   const run = useMutation({
     mutationFn: () => syncCatalog(catalogId, { groupId }),
     onError: (e) => toast(problemText(e)),
@@ -79,14 +81,31 @@ export function useSync(catalogId: string, groupId: string | null = null) {
     started.current = "asked";
     run.mutate();
   };
-  return { can: can("syncCatalog") && known, busy: run.isPending, run: start };
+  const common = { can: can("syncCatalog") && known, canStop: false, stopOff: undefined, stop: () => undefined };
+  if (groupId) return { ...common, busy: run.isPending, off: undefined, run: start };
+  // Об итоге каталога целиком говорит SyncOffer: страницу могли уже закрыть
+  return {
+    ...common,
+    busy: whole.busy,
+    off: whole.off,
+    run: () => void whole.start([catalogId]),
+    canStop: known && whole.canStop,
+    stopOff: whole.stopOff,
+    stop: () => void whole.stop([catalogId]),
+  };
 }
 export function SyncButton({ catalogId, groupId, status }: { catalogId: string; groupId?: string; status: string }) {
   const t = useT();
   const sync = useSync(catalogId, groupId);
   if (!sync.can) return null;
+  if (status === "run" && sync.canStop)
+    return (
+      <Button small busy={sync.busy} disabled={!!sync.stopOff} data-tip={sync.stopOff} onClick={sync.stop}>
+        {t("ldap.stop")}
+      </Button>
+    );
   return (
-    <Button small busy={sync.busy} disabled={status === "run"} onClick={sync.run}>
+    <Button small busy={sync.busy} disabled={status === "run" || !!sync.off} data-tip={sync.off} onClick={sync.run}>
       {t(groupId && status === "run" ? "access.syncBusy" : "access.syncNow")}
     </Button>
   );

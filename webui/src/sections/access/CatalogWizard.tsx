@@ -233,9 +233,11 @@ export function CatalogWizard() {
           body: (
             <>
               <p className="acc-hint">
-                {t(withSearch && search.searchMode !== "groups" ? "ldap.laterUsers" : "ldap.later", {
-                  when: when(schedule),
-                })}
+                {schedule.enabled === false
+                  ? t("ldap.auto.offLater")
+                  : t(withSearch && search.searchMode !== "groups" ? "ldap.laterUsers" : "ldap.later", {
+                      when: when(schedule),
+                    })}
               </p>
               <Summary
                 rows={[

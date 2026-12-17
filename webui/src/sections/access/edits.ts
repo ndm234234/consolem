@@ -1,5 +1,6 @@
 import type { UserGroupSource } from "../../core/api/gen/contract.schemas";
 import { groupsOf, omit, type AccessRole, type AccessState, type Catalog, type User, type UserGroup } from "./model";
+import { knownLogins } from "./logins";
 import { withoutGone } from "./merge";
 import { uuid } from "../../core/uuid";
 
@@ -187,18 +188,19 @@ export const newUser = (login: string, rest: Partial<User> = {}): User => ({
 export const connectGroup =
   (group: UserGroup, logins: readonly string[], today: string): Change =>
   (s) => {
-    const known = new Map(s.users.map((u) => [u.login.toLowerCase(), u.id]));
+    const catalogId = group.source?.catalogId ?? null;
+    const known = knownLogins(s, catalogId ?? "");
     const made = logins
-      .filter((login) => !known.has(login.toLowerCase()))
+      .filter((login) => known(login) === undefined)
       .map((login) =>
         newUser(login, {
           name: login,
-          catalogId: group.source?.catalogId ?? null,
+          catalogId,
           syncedGroupId: group.id,
           createdDate: today,
         }),
       );
-    const old = logins.flatMap((login) => known.get(login.toLowerCase()) ?? []);
+    const old = logins.flatMap((login) => known(login) ?? []);
     return {
       ...s,
       users: [...s.users, ...made],

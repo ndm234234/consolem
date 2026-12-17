@@ -10,6 +10,7 @@ import { Dialog } from "../../ui/Dialog";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { bareGroups, withoutBare } from "./bareGroups";
+import { sameEntry } from "./catalogLink";
 import { worthSync } from "./catalogModes";
 import { cellHistoryOf, changesOf, isChanged } from "./changes";
 import { ACCESS, type Snapshot } from "./data";
@@ -213,10 +214,12 @@ function Consequences({ list }: { list: Impact[] }) {
   const words = useWords();
   const { server, state } = useAccess();
   const roles = signInChanged(server, state).map((r) => t("access.role.schedule.named", { name: r.name }));
-  // Новый логин или пароль: со старыми человек больше не войдёт
+  // Новый логин, пароль или запись каталога: со старыми человек больше не войдёт
+  // Кто вход теряет, о том скажет строка ниже
+  const locked = new Set(list.filter((x) => x.out).map((x) => x.user.id));
   const renewed = state.users.filter((u) => {
     const was = userOf(server, u.id);
-    return was && (was.login !== u.login || !!u.password);
+    return was && !locked.has(u.id) && (was.login !== u.login || !!u.password || !sameEntry(was, u));
   });
   const signIn = (roles.length > 0 || renewed.length > 0) && (
     <>

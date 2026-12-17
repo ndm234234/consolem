@@ -5,7 +5,8 @@ import { Button } from "../../ui/Button";
 import { useAccess } from "./AccessProvider";
 import { editedRoles } from "./changes";
 import { DeleteRoles, useKeepReason } from "./Delete";
-import type { AccessRole, User } from "./model";
+import { roleOf, type AccessRole, type User } from "./model";
+import { useRoleSync } from "./RoleSync";
 import { Card, ListPage } from "./Page";
 import { activeHolders, isEmptyRole } from "./people";
 import { PickAll, PickBar, PickCell, useSelection, type Selection } from "./Picks";
@@ -117,8 +118,11 @@ export function RoleActions({ roleId }: { roleId?: string }) {
   const t = useT();
   const compare = useCompare();
   const { can } = useSystem();
+  const { state } = useAccess();
+  const role = roleId === undefined ? undefined : roleOf(state, roleId);
   return (
     <>
+      {role && <SyncRole role={role} />}
       <Button small onClick={() => compare(roleId)}>
         {t("access.compare")}
       </Button>
@@ -127,6 +131,19 @@ export function RoleActions({ roleId }: { roleId?: string }) {
           {t("access.newRole")}
         </Button>
       )}
+    </>
+  );
+}
+
+function SyncRole({ role }: { role: AccessRole }) {
+  const sync = useRoleSync(role);
+  if (!sync.can) return null;
+  return (
+    <>
+      <Button small disabled={!!sync.off} data-tip={sync.off} onClick={sync.start}>
+        {sync.label}
+      </Button>
+      {sync.window}
     </>
   );
 }

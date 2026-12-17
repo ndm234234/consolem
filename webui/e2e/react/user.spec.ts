@@ -193,7 +193,7 @@ test("F322: логин меняют на странице пользовател
   expect((await user(stand.url, "guard33"))?.roleIds).toEqual([GUARD]);
   // Логин пользователя LDAP ведёт каталог
   await openUser(page, "olga");
-  await expect(main(page).getByRole("textbox", { name: "Логин" })).not.toBeEditable();
+  await expect(main(page).getByRole("textbox", { name: "Логин", exact: true })).not.toBeEditable();
 });
 
 test("F326: последняя роль — окно; по умолчанию «Оставить без ролей»", async ({ page, openApp, stand }) => {

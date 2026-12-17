@@ -7,6 +7,7 @@ import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { CatalogActions } from "./CatalogActions";
 import { CatalogGroups } from "./CatalogGroups";
+import { CatalogUsers } from "./CatalogUsers";
 import { portAfterSsl, portOf } from "./catalogPort";
 import { modeOf } from "./catalogModes";
 import { NewUserRoles, SearchFields } from "./CatalogSearch";
@@ -16,18 +17,23 @@ import { EditField, Labeled, SwitchLine, TextField } from "./Controls";
 import { patchCatalog, setCatalogPassword, toggle } from "./edits";
 import { catalogOf, equal, type Catalog } from "./model";
 import { Card, Page } from "./Page";
+import { PeriodField, SyncServer } from "./PeriodField";
+import { nextRun, PERIOD } from "./schedulePeriod";
+import { useCatalogPeople } from "./useCatalogUsers";
 import { useGo } from "./useGo";
-import { nextRun, useScheduleText, useWeekday } from "./useSchedule";
+import { useScheduleText, useWeekday } from "./useSchedule";
 import { useAccessReference, useLabel, useMoment } from "./useWords";
 
-const TABS = ["connection", "schedule", "groups"] as const;
+const TABS = ["connection", "schedule", "groups", "users"] as const;
 
 export function CatalogPage({ catalog }: { catalog: Catalog }) {
   const t = useT();
   const go = useGo();
   const { state, server, admin } = useAccess();
   const at = useNav((s) => s.place.tab);
-  const tab = TABS.find((x) => x === at) ?? "groups";
+  const people = useCatalogPeople();
+  const tabs = TABS.filter((x) => x !== "users" || people);
+  const tab = tabs.find((x) => x === at) ?? "groups";
   const count = state.groups.filter((g) => g.source?.catalogId === catalog.id).length;
   return (
     <Page
@@ -49,11 +55,12 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
       actions={<CatalogActions catalog={catalog} />}
       tab={tab}
       onTab={(id) => go(`cat:${catalog.id}`, id, false)}
-      tabs={TABS.map((id) => ({
+      tabs={tabs.map((id) => ({
         id,
         label: (
           <>
-            {t(`access.catalogTab.${id}`)} {id === "groups" && <span className="acc-tabcnt">{count}</span>}
+            {id === "users" ? t("ldap.people") : t(`access.catalogTab.${id}`)}{" "}
+            {id === "groups" && <span className="acc-tabcnt">{count}</span>}
           </>
         ),
       }))}
@@ -62,6 +69,7 @@ export function CatalogPage({ catalog }: { catalog: Catalog }) {
       {tab === "connection" && <Connection catalog={catalog} />}
       {tab === "schedule" && <Schedule catalog={catalog} />}
       {tab === "groups" && <CatalogGroups catalog={catalog} />}
+      {tab === "users" && <CatalogUsers catalog={catalog} />}
     </Page>
   );
 }
@@ -187,7 +195,8 @@ function Schedule({ catalog }: { catalog: Catalog }) {
   const weekday = useWeekday();
   const text = useScheduleText();
   const label = useLabel();
-  const { can } = useSystem();
+  const { can, feature } = useSystem();
+  const people = feature("accessCatalogUsers");
   const { syncTimezones } = useAccessReference();
   const { server, change, admin } = useAccess();
   const moment = useMoment();
@@ -198,47 +207,74 @@ function Schedule({ catalog }: { catalog: Catalog }) {
   const next = saved ? catalog.nextSyncAt : nextRun(schedule, new Date());
   const patch = (fields: Partial<Catalog["schedule"]>) =>
     change(patchCatalog(catalog.id, (c) => ({ schedule: { ...c.schedule, ...fields } })));
-  const { days } = schedule;
+  const { days, periodMinutes = null } = schedule;
+  const enabled = schedule.enabled !== false;
+  const every = periodMinutes ? "period" : schedule.every;
   const zones = [...new Set([...syncTimezones, schedule.tz])];
   return (
     <Card title={t("access.schedule")}>
+      {people && (
+        <SwitchLine
+          on={enabled}
+          label={t("ldap.auto")}
+          note={t("ldap.auto.note")}
+          style={{ marginBlockEnd: 12 }}
+          disabled={locked}
+          onChange={(on) => patch({ enabled: on })}
+        />
+      )}
       <div className="g acc-g3">
         <Labeled label={t("access.howOften")}>
           {(id) => (
             <select
               id={id}
-              value={schedule.every}
+              value={every}
               disabled={locked}
               onChange={(e) => {
+                if (e.target.value === "period") return patch({ periodMinutes: PERIOD.usual });
                 const every = e.target.value === "week" ? "week" : "day";
-                patch({ every, ...(every === "week" && days.length === WEEK.length && { days: USUAL }) });
+                return patch({
+                  every,
+                  ...(people && { periodMinutes: null }),
+                  ...(every === "week" && days.length === WEEK.length && { days: USUAL }),
+                });
               }}
             >
               <option value="day">{t("access.daily")}</option>
               <option value="week">{t("access.weekly")}</option>
+              {people && <option value="period">{t("ldap.auto.period")}</option>}
             </select>
           )}
         </Labeled>
-        <TextField
-          type="time"
-          label={t("access.time")}
-          value={schedule.at}
-          disabled={locked}
-          onChange={(at) => at && patch({ at })}
-        />
-        <Labeled label={t("access.timezone")}>
-          {(id) => (
-            <select id={id} value={schedule.tz} disabled={locked} onChange={(e) => patch({ tz: e.target.value })}>
-              {zones.map((z) => (
-                <option key={z} value={z}>
-                  {label("zone", z)}
-                </option>
-              ))}
-            </select>
-          )}
-        </Labeled>
+        {periodMinutes ? (
+          <PeriodField value={periodMinutes} disabled={locked} onChange={(v) => patch({ periodMinutes: v })} />
+        ) : (
+          <TextField
+            type="time"
+            label={t("access.time")}
+            value={schedule.at}
+            disabled={locked}
+            onChange={(at) => at && patch({ at })}
+          />
+        )}
+        <div style={periodMinutes ? { visibility: "hidden" } : undefined}>
+          <Labeled label={t("access.timezone")}>
+            {(id) => (
+              <select id={id} value={schedule.tz} disabled={locked} onChange={(e) => patch({ tz: e.target.value })}>
+                {zones.map((z) => (
+                  <option key={z} value={z}>
+                    {label("zone", z)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Labeled>
+        </div>
+        {people && (
+          <SyncServer value={schedule.serverId ?? null} disabled={locked} onChange={(id) => patch({ serverId: id })} />
+        )}
       </div>
-      {schedule.every === "week" && (
+      {every === "week" && (
         <div className="acc-wz-f">
           <label>{t("access.weekdays")}</label>
           <div className="acc-chips" role="group" aria-label={t("access.weekdays")}>
@@ -261,7 +297,7 @@ function Schedule({ catalog }: { catalog: Catalog }) {
         </div>
       )}
       <div className="nt" style={{ margin: "12px 0 0" }}>
-        {t("access.syncRuns", { when: text(schedule) })}
+        {enabled ? t("access.syncRuns", { when: text(schedule) }) : t("ldap.auto.manual")}
         {next && ` ${t("access.syncNext", { when: moment(next) })}`}
       </div>
     </Card>

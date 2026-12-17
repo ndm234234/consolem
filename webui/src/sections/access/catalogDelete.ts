@@ -20,7 +20,7 @@ export const deleteCatalog =
     const plain = (u: User): User => {
       const synced = u.syncedGroupId !== undefined && groups.has(u.syncedGroupId);
       const free = synced ? omit(u, "syncedGroupId") : u;
-      return u.catalogId === id ? { ...free, catalogId: null } : free;
+      return u.catalogId === id ? { ...omit(free, "ldapLink"), catalogId: null } : free;
     };
     return withoutGone({
       ...s,

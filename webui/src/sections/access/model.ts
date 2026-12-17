@@ -18,8 +18,10 @@ export interface AccessState {
   catalogs: readonly Catalog[];
   /** Только в черновике: кого удалили, потому что сняли последние роли, и какие. Серверу это не уходит */
   bare?: Readonly<Record<string, readonly string[]>>;
+  /** Только в черновике: у кого при связи с каталогом заменили личные роли, какими они были и что дали взамен */
+  swapped?: Readonly<Record<string, Pick<User, "roleIds" | "roleUntil"> & { given: readonly string[] }>>;
 }
-export type Part = Exclude<keyof AccessState, "bare">;
+export type Part = Exclude<keyof AccessState, "bare" | "swapped">;
 
 interface Index {
   roles: ReadonlyMap<string, AccessRole>;
@@ -58,8 +60,9 @@ function canonical(v: unknown): unknown {
     return list.length ? list.map((x) => JSON.stringify(x)).sort() : null;
   }
   if (!isRecord(v)) return v === "" || v === false ? null : (v ?? null);
+  // Нет enabled — включено (расписание каталога, с 0.96.0): «выключено» пустым не считаем
   const entries = Object.entries(v)
-    .map(([key, x]) => [key, canonical(x)] as const)
+    .map(([key, x]) => [key, key === "enabled" ? (x === false ? "off" : null) : canonical(x)] as const)
     .filter(([, x]) => x !== null)
     .sort(([a], [b]) => (a < b ? -1 : 1));
   return entries.length ? Object.fromEntries(entries) : null;

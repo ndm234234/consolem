@@ -19,6 +19,13 @@ export function useRefusal() {
     (error: unknown, state: AccessState): string => {
       const { code, field, params = {} } = (error instanceof ApiError && error.problem) || {};
       const { id, reason, value } = params;
+      if (code === "LOGIN_TAKEN" && field === "ldapLink") {
+        const owner = state.users.find((u) => u.id === params.userId)?.login;
+        const ldap = typeof value === "string" ? value : "";
+        return owner === undefined
+          ? t("ldap.refused.busy", { ldap })
+          : t("ldap.refused.busyBy", { ldap, login: owner });
+      }
       if (code === "LOGIN_TAKEN" && typeof value === "string") return t("access.refused.login.taken", { login: value });
       const login = state.users.find((u) => u.id === id)?.login;
       if (login === undefined) return problemText(error);

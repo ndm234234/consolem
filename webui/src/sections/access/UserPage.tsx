@@ -17,6 +17,7 @@ import { Page } from "./Page";
 import { PasswordDialog } from "./Password";
 import { UserAccount } from "./UserAccount";
 import { useGo } from "./useGo";
+import { useLinkActions } from "./useLinkActions";
 import { UserKeys } from "./UserKeys";
 import { UserState } from "./UserParts";
 import { useAgo } from "./useWords";
@@ -96,6 +97,7 @@ export function useUserActions(user: User) {
   const ban = mine.some((r) => r.global.unr) ? undefined : mine.find((r) => r.global.restr["noPwdChange"]);
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
+  const link = useLinkActions(user);
   const items: MenuEntry[] = [
     {
       id: "password",
@@ -108,6 +110,7 @@ export function useUserActions(user: User) {
         : ban && t("access.password.banned", { name: roleOf(state, ban.id)?.name ?? ban.name }),
       onPick: () => setOpen("password"),
     },
+    ...link.menu,
     { id: "gap", gap: true },
     {
       id: "delete",
@@ -121,6 +124,7 @@ export function useUserActions(user: User) {
   const windows = (
     <>
       {open === "password" && <PasswordDialog user={user} onClose={close} />}
+      {link.windows}
       {open === "delete" && <DeleteUser user={user} onClose={close} />}
     </>
   );

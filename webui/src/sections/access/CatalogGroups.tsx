@@ -7,6 +7,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Popover } from "../../ui/Popover";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
+import { knownLogins } from "./logins";
 import { dnName, isDn, modeOf } from "./catalogModes";
 import { startConnect } from "./ConnectGroup";
 import { Foot, TextField } from "./Controls";
@@ -16,8 +17,10 @@ import { List } from "./List";
 import { catalogOf, equal, roleOf, userOf, type Catalog, type UserGroup } from "./model";
 import { Card } from "./Page";
 import { SyncButton, SyncState, useSyncAgo } from "./SyncState";
+import { syncOffer } from "./offerStore";
+import { useResultText } from "./SyncResult";
 import { NodeLink } from "./UserParts";
-import { nextRun } from "./useSchedule";
+import { nextRun } from "./schedulePeriod";
 import { useMoment, useWords } from "./useWords";
 import { someOf } from "./words";
 
@@ -29,8 +32,8 @@ export function CatalogGroups({ catalog }: { catalog: Catalog }) {
   const words = useWords();
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState<UserGroup | null>(null);
-  const logins = new Set(state.users.map((u) => u.login.toLowerCase()));
-  const isNew = (login: string) => !logins.has(login.toLowerCase());
+  const known = knownLogins(state, catalog.id);
+  const isNew = (login: string) => !known(login);
   const groupFor = ({ dn }: CatalogEntry) =>
     state.groups.find((g) => g.source?.catalogId === catalog.id && g.source.dn === dn);
   const mode = modeOf(catalog);
@@ -236,11 +239,15 @@ function Status({ catalog }: { catalog: Catalog }) {
   const t = useT();
   const moment = useMoment();
   const ago = useSyncAgo();
+  const resultText = useResultText();
   const { server } = useAccess();
   const { lastSyncAt } = catalog;
   // Расписание в черновике или сервер не назвал запуск — по часам, как на вкладке «Расписание»
   const saved = equal(catalogOf(server, catalog.id)?.schedule, catalog.schedule);
   const nextSyncAt = (saved && catalog.nextSyncAt) || nextRun(catalog.schedule, new Date());
+  const off = catalog.schedule.enabled === false;
+  const people = useSystem().feature("accessCatalogUsers");
+  const result = catalog.lastResult;
   return (
     <Card title={t("access.syncState")} head={<SyncButton catalogId={catalog.id} status={catalog.status} />}>
       <div className="g acc-g3">
@@ -250,13 +257,24 @@ function Status({ catalog }: { catalog: Catalog }) {
         </div>
         <div>
           <label>{t("access.nextSync")}</label>
-          <div>{nextSyncAt ? moment(nextSyncAt) : "—"}</div>
+          <div>{off ? t("ldap.auto.offLong") : nextSyncAt ? moment(nextSyncAt) : "—"}</div>
         </div>
         <div>
           <label>{t("access.duration")}</label>
           <div>{catalog.durationSec ? t("access.seconds", { n: catalog.durationSec }) : "—"}</div>
         </div>
       </div>
+      {people && <p className="sub ldap-what">{t("ldap.sync.what")}</p>}
+      {result && catalog.status !== "run" && (
+        <div className="ldap-turn" style={BELOW}>
+          <span>{t("ldap.result.last", { what: resultText(result) })}</span>
+          {(result.changes.length > 0 || result.errors.length > 0) && (
+            <Button small onClick={() => syncOffer.setState({ shown: catalog.id })}>
+              {t("ldap.result.show")}
+            </Button>
+          )}
+        </div>
+      )}
       {catalog.status === "err" && (
         <div className="nt err" style={BELOW}>
           {t("access.syncFailed", { reason: catalog.message })}

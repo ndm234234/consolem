@@ -10,6 +10,7 @@ import { SyncState } from "./SyncState";
 import { RowMenu } from "./TreeMenu";
 import { useGo } from "./useGo";
 import { useMoment } from "./useWords";
+import { useCatalogSync } from "./useCatalogSync";
 import { useScheduleText } from "./useSchedule";
 
 export function CatalogsPage() {
@@ -51,6 +52,7 @@ export function CatalogsPage() {
           placeholder={t("ldap.find")}
           empty={t("access.noCatalogs")}
           unit="ldap.unit"
+          tools={<SyncAll />}
           head={() => (
             <tr>
               <th>{t("access.catalog")}</th>
@@ -88,5 +90,35 @@ export function CatalogsPage() {
         />
       </Card>
     </Page>
+  );
+}
+
+/** Все каталоги сразу; пока хоть один синхронизируется — остановка. */
+function SyncAll() {
+  const t = useT();
+  const sync = useCatalogSync();
+  const { server } = useAccess();
+  const running = server.catalogs.filter((c) => c.status === "run").map((c) => c.id);
+  if (!sync.can || !server.catalogs.length) return null;
+  return running.length > 0 && sync.canStop ? (
+    <Button
+      small
+      busy={sync.busy}
+      disabled={!!sync.stopOff}
+      data-tip={sync.stopOff}
+      onClick={() => void sync.stop(running)}
+    >
+      {t("ldap.stopAll")}
+    </Button>
+  ) : (
+    <Button
+      small
+      busy={sync.busy}
+      disabled={running.length > 0 || !!sync.off}
+      data-tip={sync.off}
+      onClick={() => void sync.start(server.catalogs.map((c) => c.id))}
+    >
+      {t("ldap.syncAll")}
+    </Button>
   );
 }

@@ -5,6 +5,7 @@ import type { CatalogEntry } from "../../core/api/gen/contract.schemas";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
 import { nameProblem } from "./checks";
+import { knownLogins } from "./logins";
 import { isDn, dnName } from "./catalogModes";
 import { connectGroup, newGroup, toggle } from "./edits";
 import { catalogOf, roleOf, type Catalog } from "./model";
@@ -58,10 +59,13 @@ function Connect({ catalog, entry }: { catalog: Catalog; entry: CatalogEntry }) 
   // Система без сроков назначений (с 0.77.0): срока нет и в запросе
   const until = feature("accessRoleUntil") ? asked : "";
   const [tried, setTried] = useState(false);
-  const known = new Set(state.users.map((u) => u.login.toLowerCase()));
+  const known = knownLogins(state, catalog.id);
   const all = entry.logins.length;
   const later = !catalog.entries.some((e) => e.dn === entry.dn);
-  const have = entry.logins.filter((l) => known.has(l.toLowerCase())).length;
+  const have = entry.logins.filter((login) => known(login)).length;
+  // Логин в системе у другого человека из этого каталога: в группу он не войдёт
+  const taken = entry.logins.filter((login) => known(login) === null).length;
+  const made = all - have - taken;
   const named = nameProblem(state.groups, name);
   const why = named === "access.nameTaken" ? "access.groupTaken" : named;
   const past = isPast(until, today);
@@ -83,7 +87,7 @@ function Connect({ catalog, entry }: { catalog: Catalog; entry: CatalogEntry }) 
     });
     if (!change(connectGroup(group, entry.logins, today))) return;
     dropWizard("connect");
-    toast(t("access.groupConnected", { name: group.name, n: all, made: all - have }));
+    toast(t("access.groupConnected", { name: group.name, n: all - taken, made }));
   };
   return (
     <Wizard
@@ -110,23 +114,25 @@ function Connect({ catalog, entry }: { catalog: Catalog; entry: CatalogEntry }) 
               {later ? (
                 <p className="acc-hint">{t("ldap.byDn.later")}</p>
               ) : (
-                <p style={{ margin: "0 0 6px" }}>{rich("access.joinCount", { n: all, have, made: all - have })}</p>
+                <p style={{ margin: "0 0 6px" }}>{rich("access.joinCount", { n: all, have, made })}</p>
               )}
               <div className="acc-ulist" hidden={later}>
                 {entry.logins.slice(0, SHOWN).map((login) => {
-                  const old = known.has(login.toLowerCase());
+                  const who = known(login);
+                  const old = who !== undefined;
                   return (
                     <div key={login} style={{ padding: "5px 0", borderBlockEnd: "1px solid var(--ln)" }}>
                       {`${login} `}
                       <span className={old ? "acc-chip sm" : "acc-chip sm on"}>
-                        {t(old ? "access.existsLower" : "access.newLower")}
+                        {t(who === null ? "ldap.connect.taken" : old ? "access.existsLower" : "access.newLower")}
                       </span>
                     </div>
                   );
                 })}
                 {all > SHOWN && <p className="sub">{t("access.more", { n: all - SHOWN })}</p>}
               </div>
-              {have < all && (
+              {taken > 0 && <p className="sub">{t("ldap.connect.takenNote", { n: taken })}</p>}
+              {made > 0 && (
                 <p className="acc-hint" style={{ marginBlockStart: 6 }}>
                   {t("access.madeHint")}
                 </p>

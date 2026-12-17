@@ -1,5 +1,5 @@
 import { isRecord } from "../../core/draft/draft";
-import { equal, isCodes, type AccessState } from "./model";
+import { equal, isCodes, omit, type AccessState } from "./model";
 import { allRoleIds } from "./people";
 
 /** Одно и то же изменили и человек, и кто-то на сервере. */
@@ -109,8 +109,10 @@ export function rebase(
     detached(
       {
         ...(bare.length > 0 && { bare: Object.fromEntries(bare) }),
+        ...(draft.swapped && { swapped: draft.swapped }),
         roles: mergedList(base.roles, draft.roles, fresh.roles, onClash),
-        users,
+        // Один связь изменил, другой отвязал: без каталога связи не бывает
+        users: users.map((u) => (!u.catalogId && u.ldapLink ? omit(u, "ldapLink") : u)),
         groups: mergedList(base.groups, draft.groups, fresh.groups, onClash),
         catalogs: mergedList(base.catalogs, draft.catalogs, fresh.catalogs, onClash),
       },
@@ -123,7 +125,9 @@ function detached(state: AccessState, gone: ReadonlySet<string>): AccessState {
   if (!gone.size) return state;
   return {
     ...state,
-    users: state.users.map((u) => (u.catalogId && gone.has(u.catalogId) ? { ...u, catalogId: null } : u)),
+    users: state.users.map((u) =>
+      u.catalogId && gone.has(u.catalogId) ? { ...omit(u, "ldapLink"), catalogId: null } : u,
+    ),
     groups: state.groups.map((g) => (g.source && gone.has(g.source.catalogId) ? { ...g, source: null } : g)),
   };
 }
