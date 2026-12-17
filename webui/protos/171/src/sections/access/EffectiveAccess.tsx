@@ -7,7 +7,7 @@ import { FilterSearch } from "../../ui/FilterSearch";
 import { useAccess } from "./AccessProvider";
 import { Digest } from "./Digest";
 import { EffectiveFilter, useDims } from "./EffectiveFilter";
-import { hits, type EffFilter } from "./effectiveHits";
+import { hits, valuesOf, type EffFilter } from "./effectiveHits";
 import { EffectiveList } from "./EffectiveList";
 import { EffectiveMatrix } from "./EffectiveMatrix";
 import { effectiveRows, effectiveTree, type EffRow } from "./effRows";
@@ -158,6 +158,7 @@ function Objects({ owner, rows, many, filter, onFilter, q, onSearch }: ObjectsPr
           placeholder={t("access.checkObject")}
           onChange={onSearch}
           on={Object.values(filter).some(Boolean)}
+          has={dims.some((dim) => valuesOf(dims, dim, rows, {}).length > 1)}
           panel={(folded) => (
             <EffectiveFilter folded={folded} dims={dims} rows={scope} value={filter} onChange={onFilter} />
           )}

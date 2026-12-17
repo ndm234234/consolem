@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useT } from "../core/i18n/I18n";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -39,6 +39,9 @@ export function CopyWizard(props: Props) {
   const { onPlan, onUnplan, onClose, what, whom, plan } = props;
   const t = useT();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [sending, setSending] = useState(false);
+  const wizard = useMemo(() => ({ foot: slot, onBusy: setSending }), [slot]);
+  const still = !busy && !sending;
   const planned = plan !== null;
   const step = planned ? "plan" : at;
   const some = chosen.length > 0;
@@ -52,8 +55,8 @@ export function CopyWizard(props: Props) {
     <WizardWindow
       title={title}
       steps={[
-        { id: "what", label: t("copy.what"), reach: !busy },
-        { id: "whom", label: t("copy.whom"), reach: some && !busy },
+        { id: "what", label: t("copy.what"), reach: still },
+        { id: "whom", label: t("copy.whom"), reach: some && still },
         { id: "plan", label: t("bulk.plan"), reach: planned || (ready && !busy) },
       ]}
       current={step}
@@ -110,7 +113,7 @@ export function CopyWizard(props: Props) {
         </div>
         {whom}
       </div>
-      {planned && <PlanSlot value={slot}>{plan}</PlanSlot>}
+      {planned && <PlanSlot value={wizard}>{plan}</PlanSlot>}
     </WizardWindow>
   );
 }

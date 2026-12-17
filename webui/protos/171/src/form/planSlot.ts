@@ -1,4 +1,4 @@
 import { createContext } from "react";
 
-/** Низ мастера, куда план ставит свои кнопки; undefined — план открыт отдельным окном. */
-export const PlanSlot = createContext<HTMLElement | null | undefined>(undefined);
+/** Мастер, в котором открыт план: низ для его кнопок и «план отправляют». Нет — план открыт отдельным окном. */
+export const PlanSlot = createContext<{ foot: HTMLElement | null; onBusy: (busy: boolean) => void } | null>(null);

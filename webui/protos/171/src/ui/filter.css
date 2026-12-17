@@ -94,7 +94,8 @@
   }
   .flt-side {
     width: 100%;
-    max-height: 45%;
+    /* Доля экрана, а не места: у окна с прокруткой высоты нет, и проценты не работают */
+    max-height: 40vh;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -128,4 +129,13 @@
 .sq + .rl-chips,
 .sq + .lan-chips {
   margin-block: 0 10px;
+}
+/* Список внутри прокрутки окна («Сбросить и такие же детекторы»): своя высота у списка и у фильтра */
+.dac-also-sw .cp-list,
+.dac-also-sw .flt-side {
+  max-height: 40vh;
+}
+.dev-list-area > .dev-empty {
+  flex: 1;
+  align-self: flex-start;
 }

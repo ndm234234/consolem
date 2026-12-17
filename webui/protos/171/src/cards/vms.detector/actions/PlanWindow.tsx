@@ -58,9 +58,12 @@ export function PlanWindow({ action, plan: { targets, unread }, onBack, onClose 
     <PlanFrame
       title={t("det.act.plan", { n: targets.length, changes: t("plan.count", { n: total }) })}
       onClose={onClose}
+      busy={busy}
       foot={
         <>
-          <Button onClick={onBack}>{t("common.back")}</Button>
+          <Button disabled={busy} onClick={onBack}>
+            {t("common.back")}
+          </Button>
           <Button primary busy={busy} disabled={!total} onClick={() => void apply()}>
             {t(action === "reset" ? "det.act.doReset" : "plan.apply", { n: total })}
           </Button>

@@ -93,9 +93,12 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
     <PlanFrame
       title={t("bulk.planTitle", { n: rows.length, steps: steps.size, secs: Math.max(1, Math.round(ops * 0.25)) })}
       onClose={onClose}
+      busy={busy}
       foot={
         <>
-          <Button onClick={onBack}>{t("common.back")}</Button>
+          <Button disabled={busy} onClick={onBack}>
+            {t("common.back")}
+          </Button>
           <Button primary busy={busy} disabled={!ops} onClick={() => void apply()}>
             {t("plan.apply", { n: ops })}
           </Button>

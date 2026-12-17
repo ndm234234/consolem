@@ -101,8 +101,8 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
   ];
   // Сначала — камеры той же модели, если они есть и есть другие
   const model = modelOf(source);
-  const alike =
-    model !== "" && [true, false].every((same) => candidates.list.some((u) => (modelOf(u) === model) === same));
+  const able = candidates.known.filter(canGet);
+  const alike = model !== "" && [true, false].every((same) => able.some((u) => (modelOf(u) === model) === same));
   const filter = chosen ?? (alike ? { model } : {});
   const toWhom = () => {
     setPlan(null);

@@ -118,3 +118,25 @@ test("«Применить к другим…» по шагам: выбор и �
   await dialog.getByRole("button", { name: "Закрыть" }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test("«Применить к другим…»: фильтр по модели не включается, когда он никого не скрывает", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${CAMERA}&tab=gen`);
+  await page.getByRole("button", { name: "Применить к другим…" }).click();
+  const dialog = page.getByRole("dialog");
+  // Видео получит только та же модель: в списке и так только она
+  await dialog.getByRole("checkbox", { name: /^Видео/ }).check();
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await expect(dialog.locator(".cp-row").first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Фильтр списка", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Сбросить фильтр" })).toHaveCount(0);
+});
+
+test("«Периферия»: поиск ничего не нашёл — таблица говорит об этом", async ({ page, openApp }) => {
+  await openApp(`#node=${CAMERA}&tab=io`);
+  const main = page.getByRole("main");
+  await main.getByPlaceholder("Найти объект").fill("нет такого");
+  await expect(main.getByText("Ничего не найдено")).toBeVisible();
+});

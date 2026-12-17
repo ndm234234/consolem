@@ -97,8 +97,8 @@ async function planFor(page: Page, dets: readonly string[], cams: readonly strin
   await dialog.getByRole("button", { name: "Далее" }).click();
   const search = dialog.getByPlaceholder("Имя, IP, модель, сервер…");
   // Сначала окно показывает камеры той же модели: модель новой камеры консоль может ещё не знать
-  const reset = dialog.getByRole("button", { name: "Сбросить фильтр" });
-  if (await reset.isVisible()) await reset.click();
+  await dialog.getByRole("button", { name: /^Фильтр списка/ }).click();
+  await dialog.getByRole("button", { name: /^все/ }).click();
   for (const c of cams) {
     await search.fill(c);
     await dialog.getByRole("checkbox", { name: new RegExp(c) }).check();

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useRef, useState, type ReactNode } from "react";
 import type { ListUnitsParams, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
@@ -25,10 +25,15 @@ export function useCandidates(source: Unit, params: ListUnitsParams, suits: (uni
   const q = useDeferredValue(typed.trim());
   const start = useQuery(firstUnitsQuery(params, MAX));
   const more = (start.data?.length ?? 0) > MAX;
-  const search = useQuery({ ...firstUnitsQuery({ ...params, q }, MAX), enabled: more && q !== "" });
+  const search = useQuery({
+    ...firstUnitsQuery({ ...params, q }, MAX),
+    enabled: more && q !== "",
+    placeholderData: keepPreviousData,
+  });
   const { data = [], error, isFetching } = more && q !== "" ? search : start;
-  const list = data.filter((u) => u.uid !== source.uid && suits(u)).slice(0, MAX);
-  return { list, typed, setTyped, q, more, error, busy: isFetching };
+  const others = (units: readonly Unit[]) => units.filter((u) => u.uid !== source.uid && suits(u)).slice(0, MAX);
+  // known — прочитанное без поиска: по нему видно, из чего выбирать, пока сервер ищет
+  return { list: others(data), known: others(start.data ?? []), typed, setTyped, q, more, error, busy: isFetching };
 }
 
 interface Props {
@@ -92,7 +97,7 @@ export function Recipients({ candidates, owners, canGet = () => true, facets, fi
         placeholder={placeholder}
         onChange={setTyped}
         on={Object.keys(filter).length > 0}
-        has={varied(all, facets)}
+        has={varied(candidates.known.filter(canGet), facets)}
         panel={(folded) => (
           <Facets
             className=""

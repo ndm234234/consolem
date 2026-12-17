@@ -189,6 +189,13 @@ function Periphery({ camera, list, editing }: { camera: Unit; list: Unit[]; edit
               onSwitch={canSwitch(system, u) ? () => editUnit(u, ENABLED, !isOn(u)) : null}
             />
           ))}
+          {!visible.length && (
+            <tr>
+              <td className="empty" colSpan={5}>
+                {t("common.nothing")}
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
       <p className="sub" style={{ marginBlockStart: 8 }}>

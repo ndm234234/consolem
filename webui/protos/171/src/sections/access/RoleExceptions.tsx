@@ -15,7 +15,7 @@ import { roleLevel, type Target } from "./levels";
 import { standing, undoOf, withCamera } from "./linked";
 import { roleOf, type AccessRole } from "./model";
 import { ObjectBulk } from "./ObjectBulk";
-import { filtered, isEmpty, type Facts, type ObjectFilter } from "./objectFilter";
+import { countsOf, FACTS, filtered, isEmpty, type Facts, type ObjectFilter } from "./objectFilter";
 import { ObjectFilterBar } from "./ObjectFilterBar";
 import { ObjectGroup, PORTION } from "./ObjectGroup";
 import { ObjectRow } from "./ObjectRow";
@@ -264,6 +264,7 @@ function Objects({ role, locked, targets }: Props & { targets: readonly Target[]
           placeholder={t("access.obj.search")}
           onChange={setQ}
           on={!isEmpty(filter)}
+          has={FACTS.some((id) => countsOf(inView, facts, {}, id).length > 1)}
           panel={(folded) => (
             <ObjectFilterBar
               folded={folded}

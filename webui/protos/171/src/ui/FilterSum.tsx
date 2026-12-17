@@ -17,9 +17,21 @@ export function FilterSum({ n, total, what, onReset, why = "cam.io.shown" }: Pro
   return (
     <div className="flt-sum">
       <span>
-        <FormattedMessage id={why} values={{ n, total, what: what.join(" · "), b: (x) => <b>{x}</b> }} />
+        <FormattedMessage
+          id={what.length ? why : "contents.shown"}
+          values={{ n, total, what: what.join(" · "), b: (x) => <b>{x}</b> }}
+        />
       </span>
-      <button type="button" className="lk lk-act" onClick={onReset}>
+      <button
+        type="button"
+        className="lk lk-act"
+        onClick={(e) => {
+          // Строка исчезнет: фокус — в поле поиска над ней
+          const bar = e.currentTarget.closest(".flt, .dev-toolbar");
+          bar?.querySelector<HTMLElement>("input:not([type=checkbox])")?.focus();
+          onReset();
+        }}
+      >
         {t("access.resetFilter")}
       </button>
     </div>

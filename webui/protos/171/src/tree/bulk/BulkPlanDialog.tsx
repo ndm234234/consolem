@@ -85,9 +85,12 @@ export function BulkPlanDialog({ units, change, world, onClose, onDone }: Props)
     <PlanFrame
       title={plan ? title : t("bulk.plan")}
       onClose={onClose}
+      busy={busy}
       foot={
         <>
-          <Button onClick={onClose}>{t("common.back")}</Button>
+          <Button disabled={busy} onClick={onClose}>
+            {t("common.back")}
+          </Button>
           <Button primary busy={busy} disabled={!ops} onClick={() => void apply()}>
             {t("plan.apply", { n: ops })}
           </Button>

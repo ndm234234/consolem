@@ -30,7 +30,7 @@ export function ObjectFilterBar({ list, shown, facts, value, onChange, folded }:
       <div className="bk-scope-h">
         <span className="bk-scope-l">{t("access.eff.show")}</span>
         <Chip plain text={t("access.eff.all")} n={list.length} on={isEmpty(value)} onPick={() => onChange({})} />
-        <span className="sub bk-scope-or">{t("access.eff.narrow")}</span>
+        {lines.length > 0 && <span className="sub bk-scope-or">{t("access.eff.narrow")}</span>}
       </div>
       {lines.map(({ id, values }) => (
         <div key={id} className="bk-sum-row bk-facet" role="group" aria-label={t(`access.obj.fact.${id}`)}>
