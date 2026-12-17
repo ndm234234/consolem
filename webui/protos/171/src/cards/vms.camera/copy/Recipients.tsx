@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useRef, useState, type ReactNode } from "react";
 import type { ListUnitsParams, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import type { MessageKey } from "../../../core/i18n/languages";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { firstUnitsQuery } from "../../../core/units/lists";
@@ -12,7 +13,6 @@ import { Icon } from "../../../ui/Icon";
 import { kindIcon } from "../../../ui/kindIcon";
 import { matches } from "../../../ui/pages";
 import { Facets, fits, varied, type Facet, type Filter } from "../../../form/Facets";
-import { StepTitle } from "../../../form/StepTitle";
 import type { useOwners } from "./useOwners";
 
 /** Больше получателей консоль не читает: дальше ищет сервер */
@@ -32,7 +32,6 @@ export function useCandidates(source: Unit, params: ListUnitsParams, suits: (uni
 }
 
 interface Props {
-  step: number;
   candidates: ReturnType<typeof useCandidates>;
   owners: ReturnType<typeof useOwners>;
   /** Получит хоть что-то из отмеченного */
@@ -40,6 +39,8 @@ interface Props {
   facets: readonly Facet[];
   filter: Filter;
   onFilter: (filter: Filter) => void;
+  /** Фильтр поставила консоль: причина */
+  why?: MessageKey | undefined;
   placeholder: string;
   meta: (unit: Unit) => readonly (string | undefined)[];
   /** Чего объект не получит */
@@ -48,16 +49,7 @@ interface Props {
   onChange: (next: ReadonlyMap<string, Unit>) => void;
 }
 /** «Кому»: поиск, отбор и список с галочками. */
-export function Recipients({
-  step,
-  candidates,
-  owners,
-  canGet = () => true,
-  facets,
-  filter,
-  onFilter,
-  ...rest
-}: Props) {
+export function Recipients({ candidates, owners, canGet = () => true, facets, filter, onFilter, why, ...rest }: Props) {
   const { placeholder, meta, note, value, onChange } = rest;
   const t = useT();
   const { kinds } = useSystem();
@@ -95,7 +87,6 @@ export function Recipients({
   const narrowed = q !== "" || Object.keys(filter).length > 0;
   return (
     <section className="cp-col cp-col-list">
-      <StepTitle n={step}>{t("copy.whom")}</StepTitle>
       <FilterSearch
         value={typed}
         placeholder={placeholder}
@@ -113,6 +104,7 @@ export function Recipients({
             facets={facets}
             filter={filter}
             onChange={onFilter}
+            why={why}
           />
         )}
       >

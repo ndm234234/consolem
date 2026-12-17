@@ -4,7 +4,7 @@ import type { JobRow } from "../../../core/ops/queue";
 import { useOperationJob } from "../../../form/useOperationJob";
 import { useQueueFree } from "../../../form/useQueueFree";
 import { Button } from "../../../ui/Button";
-import { Dialog } from "../../../ui/Dialog";
+import { PlanFrame } from "../../../form/PlanFrame";
 import { Icon } from "../../../ui/Icon";
 import { RowsTable } from "./RowsTable";
 import type { Plan } from "./usePlan";
@@ -55,8 +55,7 @@ export function PlanWindow({ action, plan: { targets, unread }, onBack, onClose 
     onClose();
   };
   return (
-    <Dialog
-      wide
+    <PlanFrame
       title={t("det.act.plan", { n: targets.length, changes: t("plan.count", { n: total }) })}
       onClose={onClose}
       foot={
@@ -89,6 +88,6 @@ export function PlanWindow({ action, plan: { targets, unread }, onBack, onClose 
         </div>
       ))}
       <p className="sub">{t("det.act.foot")}</p>
-    </Dialog>
+    </PlanFrame>
   );
 }

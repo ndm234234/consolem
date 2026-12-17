@@ -3,6 +3,7 @@ import { useState } from "react";
 import { FormattedMessage } from "react-intl";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
+import type { MessageKey } from "../core/i18n/languages";
 import { FilterSum } from "../ui/FilterSum";
 
 /** Признак, по которому сужают список; пустое значение не показываем. */
@@ -39,6 +40,8 @@ interface Props<T> {
   more?: boolean;
   /** Свёрнут: одна строка о выбранном */
   folded?: boolean;
+  /** Фильтр поставила консоль: строка свёрнутого фильтра называет причину */
+  why?: MessageKey | undefined;
 }
 /** «Показать: все или уточните» — значения признаков со счётчиками. */
 export function Facets<T>({
@@ -52,6 +55,7 @@ export function Facets<T>({
   of,
   more = false,
   folded = false,
+  why,
 }: Props<T>) {
   const t = useT();
   const [open, setOpen] = useState<readonly string[]>([]);
@@ -71,7 +75,7 @@ export function Facets<T>({
   const left = list.filter((u) => fits(u, facets, filter)).length;
   if (folded)
     return chosen.length ? (
-      <FilterSum n={left} total={of ?? list.length} what={chosen} onReset={() => onChange({})} />
+      <FilterSum n={left} total={of ?? list.length} what={chosen} onReset={() => onChange({})} why={why} />
     ) : null;
   if (!rows.length && !always) return null;
   return (

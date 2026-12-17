@@ -63,6 +63,8 @@ export function Picker({ recipients, value, onChange }: Props) {
     pick(from < 0 ? list.slice(at, at + 1) : list.slice(Math.min(from, at), Math.max(from, at) + 1), on);
     anchor.current = list[at]?.unit.uid ?? "";
   };
+  const every = list.length > 0 && list.every((r) => value.has(r.unit.uid));
+  const narrowed = q !== "" || Object.keys(filter).length > 0;
   return (
     <FilterSearch
       value={typed}
@@ -84,16 +86,24 @@ export function Picker({ recipients, value, onChange }: Props) {
         />
       )}
     >
-      <label className="cp-row cp-all">
-        <input
-          type="checkbox"
-          checked={list.length > 0 && list.every((r) => value.has(r.unit.uid))}
-          disabled={!list.length}
-          onChange={(e) => pick(list, e.target.checked)}
-        />{" "}
-        <b>{t("det.act.pickAll", { n: list.length })}</b>
-      </label>
-      <div className="cp-scroll">
+      <div className="cp-tools">
+        <label className="cp-all">
+          <input type="checkbox" checked={every} disabled={!list.length} onChange={() => pick(list, !every)} />
+          <span>{t(every ? "copy.unpick" : narrowed ? "copy.pickShown" : "copy.pickAll", { n: list.length })}</span>
+        </label>
+        <span className="sel-cnt">
+          {t("copy.picked")} <b>{value.size}</b>
+          {value.size > limits.selectMax && (
+            <>
+              {" · "}
+              <span className="dfx-err" role="alert">
+                {t("det.act.tooMany", { n: limits.selectMax })}
+              </span>
+            </>
+          )}
+        </span>
+      </div>
+      <div className="cp-list">
         {list.slice(0, ROWS).map(({ unit, camera, server }, i) => {
           const icon = kindIcon(kinds.get(unit.kind)?.icon ?? unit.kind);
           return (
@@ -108,24 +118,13 @@ export function Picker({ recipients, value, onChange }: Props) {
               <span className="cp-name">
                 {icon && <Icon name={icon} />} {unit.name}
               </span>
-              <span className="sub cp-meta">{[camera.name, server].filter(Boolean).join(" · ")}</span>
+              <span className="cp-meta">{[camera.name, server].filter(Boolean).join(" · ")}</span>
             </label>
           );
         })}
         {!list.length && <div className="empty">{t(recipients.list.length ? "common.nothing" : "det.act.nobody")}</div>}
         {list.length > ROWS && <p className="sub">{t("det.act.first", { n: ROWS, all: list.length })}</p>}
       </div>
-      <p className="sub dac-cnt">
-        {t("copy.picked")} <b>{value.size}</b>
-        {value.size > limits.selectMax && (
-          <>
-            {" · "}
-            <span className="dfx-err" role="alert">
-              {t("det.act.tooMany", { n: limits.selectMax })}
-            </span>
-          </>
-        )}
-      </p>
     </FilterSearch>
   );
 }
