@@ -179,7 +179,6 @@ function Window({ draft, kind, onDrop }: { draft: WizardDraft; kind: UnitKind; o
       }))}
       current={step}
       onStep={(id) => void forward(steps.find((s) => s === id))}
-      note={t("det.wz.saved")}
       // Подробное правило шире простого; «Проверка» после него того же размера: «Создать» встаёт на место «Далее»
       className={(step === "rule" || step === "end") && draft.rule.detailed ? `dc-w-${step}-adv` : WIDTH[step]}
       closeLabel={t("det.wz.close")}

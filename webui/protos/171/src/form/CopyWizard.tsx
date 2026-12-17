@@ -65,7 +65,6 @@ export function CopyWizard(props: Props) {
         if (id === "plan") onPlan();
         else go(id === "whom" ? "whom" : "what");
       }}
-      note=""
       className={step === "what" ? (wide ? "dc-w-what" : "wz-m") : `cw-${step}`}
       closeLabel={t("common.close")}
       onClose={onClose}

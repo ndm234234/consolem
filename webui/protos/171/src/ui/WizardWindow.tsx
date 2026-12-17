@@ -18,8 +18,6 @@ interface Props {
   steps: readonly WizardStep[];
   current: string;
   onStep: (id: string) => void;
-  /** Справа от шагов */
-  note: string;
   /** Класс ширины окна */
   className: string;
   closeLabel: string;
@@ -28,12 +26,7 @@ interface Props {
   children: ReactNode;
 }
 /** Полоса шагов. */
-export function StepBar({
-  steps,
-  current,
-  onStep,
-  note,
-}: Pick<Props, "steps" | "current" | "onStep"> & { note?: string }) {
+export function StepBar({ steps, current, onStep }: Pick<Props, "steps" | "current" | "onStep">) {
   const t = useT();
   const at = steps.findIndex((s) => s.id === current);
   return (
@@ -55,14 +48,13 @@ export function StepBar({
           </button>
         </Fragment>
       ))}
-      {note && <span className="dc-saved">{note}</span>}
     </div>
   );
 }
 
 /** Мастер: окно с полосой шагов. Закрывает только крестик: Esc и щелчок мимо не должны прятать начатое. */
 export function WizardWindow(props: Props) {
-  const { title, steps, current, onStep, note, className, closeLabel, onClose, foot, children } = props;
+  const { title, steps, current, onStep, className, closeLabel, onClose, foot, children } = props;
   useEffect(() => {
     const add = (n: number) => openDialogs.setState((s) => ({ count: s.count + n }));
     add(1);
@@ -87,7 +79,7 @@ export function WizardWindow(props: Props) {
             </div>
             <div className="cbody">
               <div className="dc-step">
-                <StepBar steps={steps} current={current} onStep={onStep} note={note} />
+                <StepBar steps={steps} current={current} onStep={onStep} />
                 <div className="dc-body">{children}</div>
               </div>
             </div>
