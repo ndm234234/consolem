@@ -51,7 +51,7 @@
   }
 
   // Вид записи — первая цифра UUID (api/README.md, «Идентификаторы»): сервер продолжает номера набора
-  const KIND = { operation: "0", domain: "1", server: "2", device: "3", folder: "4", archive: "5", volume: "6", rule: "7", fire: "d", history: "e",
+  const KIND = { operation: "0", domain: "1", server: "2", device: "3", folder: "4", archive: "5", volume: "6", rule: "7", user: "9", fire: "d", history: "e",
     // «Автоматизация»: первая цифра «f», вид — во второй группе UUID
     schedule: "f-0001", dayGroup: "f-0002", mode: "f-0003", window: "f-0004", ruleVersion: "f-0005", archiveWatch: "f-0006", archiveScan: "f-0007", prompt: "f-0008", journal: "c", bookmark: "f-0009", export: "f-000a", archivePass: "f-000b" };
   const TABLES = { domains: "domain", servers: "server", devices: "device", folders: "folder", archives: "archive", volumes: "volume", rules: "rule" };
@@ -2654,6 +2654,12 @@
       // только администратор. Каталог с такой ролью другой человек не меняет совсем: сменил бы адрес — вошёл бы со своего сервера
       const strong = (a) => { const ids = new Set(a.roles.filter((r) => r.global.unr || r.global.feat.includes("USERS_RIGHTS_SETUP")).map((r) => r.id)); return (c) => !!c && (c.rolesForNewUsers || []).some((r) => ids.has(r)); };
       const wc = byId(was.catalogs), nc = byId(next.catalogs), strongWas = strong(was), strongNext = strong(next);
+      // Связь с записью каталога (0.96.0) решает, под чьим паролем человек входит: её задаёт и снимает только администратор
+      const relinked = next.users.find((u) => !sameJson(u.ldapLink || null, (wu.get(u.id) || {}).ldapLink || null));
+      if (relinked) return problem(403, "PERMISSION_DENIED", "Связь пользователя с каталогом меняет только администратор", { field: "ldapLink", params: { id: relinked.id } });
+      // Каталог, через который входит администратор, — тоже: иначе сменили бы адрес и вошли под ним со своего сервера
+      const adminVia = was.catalogs.find((c) => !sameJson(c, nc.get(c.id) || null) && was.users.some((u) => u.catalogId === c.id && u.ldapLink && holdsAdmin(was, u.id)));
+      if (adminVia) return problem(403, "PERMISSION_DENIED", "Каталог, через который входит администратор, меняет только администратор", { field: "catalogs", params: { id: adminVia.id } });
       // Список сервер чистит сам, когда роль удаляют: это не правка каталога
       const kept = (c) => (c && c.rolesForNewUsers ? Object.assign({}, c, { rolesForNewUsers: [...new Set(c.rolesForNewUsers)].filter((r) => nr.has(r)) }) : c || null);
       const risky = [...new Set([...wc.keys(), ...nc.keys()])].find((id) => (strongWas(wc.get(id)) || strongNext(nc.get(id))) && !sameJson(kept(wc.get(id)), nc.get(id) || null));
@@ -2826,6 +2832,153 @@
     }
     // Поля каталога, которые появились в 0.92.0 (возможность accessCatalogSearch)
     const CATALOG_SEARCH = ["searchMode", "groupFilter", "dnAttr", "rolesForNewUsers"];
+
+    /* Люди каталога (0.96.0, возможность accessCatalogUsers): список людей, связь пользователя с записью каталога,
+       синхронизация, которая создаёт и удаляет пользователей. Настоящего каталога у стенда нет: людей задаёт набор —
+       stand.ldapUsers {id каталога: [{login, name, dn, groups: [dn группы]}]}, ошибки чтения — stand.ldapErrors
+       {id каталога: [{source, reason}]}. Каталог без своих людей в наборе отдаёт тех, кто из него уже в системе, и логины групп */
+    const CATALOG_SCHEDULE = ["enabled", "periodMinutes", "serverId"];
+    const CATALOG_CHANGES_MAX = 200;
+    const CATALOG_FAILED = { host: "сервер каталога не отвечает", tls: "защита соединения не подходит", credentials: "каталог не принял учётную запись", baseDn: "в каталоге нет записи baseDn",
+      timeout: "каталог не ответил вовремя", partial: "каталог ответил не полностью" };
+    const catalogUsersOn = () => db.reference.capabilities.features.includes("accessCatalogUsers");
+    const linkOf = (u) => u.ldapLink || { login: u.login, dn: "" };
+    // Почему подключение не удалось бы: по введённым данным, чтобы показать каждую причину
+    const catalogReason = (c) =>
+      /\.invalid$/i.test(c.host.trim()) ? "host"
+        : (c.port === 636 && !c.ssl) || (c.port === 389 && c.ssl) ? "tls"
+        : /wrong/i.test(c.password || "") ? "credentials"
+        : !/(^|,)\s*(dc|o)\s*=/i.test(c.baseDn) ? "baseDn" : null;
+    function catalogRead(c) {
+      const stand = db.stand || {};
+      const reason = catalogReason(c);
+      if (reason) return { people: [], errors: ["users", "groups"].map((source) => ({ source, reason })) };
+      const errors = clone((stand.ldapErrors || {})[c.id] || []);
+      const given = (stand.ldapUsers || {})[c.id];
+      if (given) return { people: given, errors, given: true };
+      const people = new Map();
+      const put = (login, name, dn) => {
+        const k = lower(login);
+        if (!people.has(k)) people.set(k, { login, name, dn: dn || `CN=${login},${c.baseDn}`, groups: [] });
+        return people.get(k);
+      };
+      db.access.users.filter((u) => u.catalogId === c.id).forEach((u) => put(linkOf(u).login, u.name, linkOf(u).dn));
+      (c.entries.length ? c.entries : stand.ldapEntries || []).forEach((e) => e.logins.forEach((x) => put(x, x).groups.push(e.dn)));
+      return { people: [...people.values()], errors };
+    }
+    // Запись каталога у пользователя: сначала по DN, потом по логину — запись могли перенести
+    function catalogIndex(people) {
+      const byDn = new Map(people.map((p) => [lower(p.dn), p])), byLogin = new Map(people.map((p) => [lower(p.login), p]));
+      return (u) => { const l = linkOf(u); return (l.dn && byDn.get(lower(l.dn))) || byLogin.get(lower(l.login)) || null; };
+    }
+    // Синхронизация каталога целиком. by — кто запустил; null — по расписанию. Каталог с ошибкой или пустой никого не меняет
+    function syncPeople(c, by, at) {
+      const a = db.access, { people, errors, given } = catalogRead(c);
+      const out = { at, outcome: "done", errors, added: 0, updated: 0, removed: 0, kept: 0, skipped: 0, changes: [] };
+      if (errors.length || !people.length) return Object.assign(out, { outcome: "failed" });
+      const row = (change, login, name, more) => {
+        out[change]++;
+        if (out.changes.length < CATALOG_CHANGES_MAX) out.changes.push(Object.assign({ change, login, name }, more));
+      };
+      const find = catalogIndex(people), claimed = new Set(), gone = [];
+      for (const u of a.users.filter((x) => x.catalogId === c.id)) {
+        const p = find(u);
+        if (!p) { gone.push(u); continue; }
+        if (claimed.has(p)) continue;
+        claimed.add(p);
+        const was = u.ldapLink;
+        u.ldapLink = { login: p.login, dn: p.dn };
+        if (was && !sameJson(was, u.ldapLink)) row("updated", u.login, u.name, { userId: u.id });
+      }
+      for (const u of gone) {
+        const rest = Object.assign({}, a, { users: a.users.filter((x) => x.id !== u.id) });
+        const reason = u.id === by || u.id === me ? "self" : u.builtin ? "builtin" : !provenAdmins(rest).length ? "lastAdmin" : null;
+        if (reason) { row("kept", u.login, u.name, { userId: u.id, reason }); continue; }
+        a.users = rest.users;
+        a.groups.forEach((g) => (g.memberIds = g.memberIds.filter((id) => id !== u.id)));
+        pwdUsed.delete(u.id);
+        row("removed", u.login, u.name, { userId: u.id });
+      }
+      const linked = a.groups.filter((g) => g.source && g.source.catalogId === c.id);
+      const groupsOf = (p) => linked.filter((g) => (p.groups || []).some((dn) => lower(dn) === lower(g.source.dn)));
+      const logins = new Set(a.users.map((u) => lower(u.login)));
+      for (const p of people) {
+        if (claimed.has(p) || !(c.importOthers || groupsOf(p).length)) continue;
+        if (logins.has(lower(p.login))) { row("skipped", p.login, p.name); continue; }
+        logins.add(lower(p.login));
+        const first = groupsOf(p)[0];
+        const u = Object.assign({ id: uuid("user"), login: p.login, name: p.name, email: "", enabled: true, roleIds: c.searchMode && c.searchMode !== "groups" ? clone(c.rolesForNewUsers || []) : [], roleUntil: {},
+          lastLoginDate: null, expiresDate: null, createdDate: today(), webSessions: 0, mobileSessions: 0, catalogId: c.id, ldapLink: { login: p.login, dn: p.dn }, hasPassword: false }, first ? { syncedGroupId: first.id } : {});
+        a.users.push(u);
+        row("added", u.login, u.name, { userId: u.id });
+      }
+      a.users.filter((u) => u.catalogId === c.id).forEach((u) => { const p = find(u); if (p) groupsOf(p).forEach((g) => g.memberIds.includes(u.id) || g.memberIds.push(u.id)); });
+      if (given) c.entries.forEach((e) => (e.logins = people.filter((p) => (p.groups || []).some((dn) => lower(dn) === lower(e.dn))).map((p) => p.login)));
+      if (out.added + out.updated + out.removed) {
+        const actor = (a.users.find((u) => u.id === by) || {}).login || "система";
+        a.history.unshift({ id: uuid("history"), at, actor, text: `синхронизация каталога «${c.name}»: добавлено ${out.added}, обновлено ${out.updated}, удалено ${out.removed}` });
+        const removed = out.changes.filter((x) => x.change === "removed").map((x) => x.login);
+        if (removed.length) a.history.unshift({ id: uuid("history"), at, actor, text: `каталог «${c.name}»: в нём больше нет пользователей, они удалены: ${removed.join(", ")}` });
+      }
+      return out;
+    }
+    // Сейчас ли каталог синхронизируют сами: период задан и не выключен. Расписание по дням стенд, как и раньше, сам не запускает
+    const syncByPeriod = (c) => catalogUsersOn() && !!c.schedule.periodMinutes && c.schedule.enabled !== false;
+    // Ближайшая синхронизация по новым полям расписания
+    function nextSync(c) {
+      const { enabled, periodMinutes, every, at, days, tz } = c.schedule;
+      if (enabled === false) return null;
+      if (periodMinutes) return iso(now() + periodMinutes * 60000);
+      const clockOf = (ms) => Date.parse(new Date(ms).toLocaleString("sv-SE", { timeZone: tz }).replace(" ", "T") + "Z");
+      for (let i = 0; i <= 7; i++) {
+        const day = new Date(clockOf(now() + i * 864e5)).toISOString().slice(0, 10), local = Date.parse(`${day}T${at}:00Z`);
+        const ms = local - (clockOf(local) - local);
+        if ((every === "day" || days.includes(new Date(local).getUTCDay() || 7)) && ms > now()) return iso(ms);
+      }
+      return null;
+    }
+    function startSync(c, groupId, by) {
+      const groups = db.access.groups.filter((g) => g.source && g.source.catalogId === c.id && (!groupId || g.id === groupId));
+      syncing.set(c.id, { at: now() + SYNC_MS, groupId, by, status: c.status, groups: new Map(groups.map((g) => [g.id, g.source.status])) });
+      if (!groupId) c.status = "run";
+      groups.forEach((g) => (g.source.status = "run"));
+      bump(db.access);
+      send("entity.changed", { kind: "access", version: db.access.version });
+    }
+    // Что в черновике не так с новыми полями людей каталога
+    function catalogUsersProblem(a, next) {
+      const wasUsers = new Map(a.users.map((u) => [u.id, u])), wasCatalogs = new Map(a.catalogs.map((c) => [c.id, c]));
+      const changed = next.users.filter((u) => u.ldapLink && !(sameJson(u.ldapLink, (wasUsers.get(u.id) || {}).ldapLink || null) && u.catalogId === wasUsers.get(u.id).catalogId));
+      if (!catalogUsersOn()) {
+        const no = (field, id) => problem(422, "NOT_SUPPORTED", "Система этого не поддерживает: люди каталога", { field, params: { id } });
+        if (changed.length) return no("ldapLink", changed[0].id);
+        for (const c of next.catalogs) {
+          const was = (wasCatalogs.get(c.id) || {}).schedule || {}, usual = { enabled: true, periodMinutes: null, serverId: null };
+          const k = CATALOG_SCHEDULE.find((x) => (c.schedule[x] === undefined ? usual[x] : c.schedule[x]) !== (was[x] === undefined ? usual[x] : was[x]));
+          if (k) return no(`schedule.${k}`, c.id);
+        }
+        return null;
+      }
+      const taken = new Map();
+      if (changed.length) next.users.filter((u) => u.catalogId && !changed.includes(u)).forEach((u) => { const l = linkOf(u); taken.set(`${u.catalogId} login ${lower(l.login)}`, u.id); if (l.dn) taken.set(`${u.catalogId} dn ${lower(l.dn)}`, u.id); });
+      for (const u of changed) {
+        const bad = (status, code, text, more) => problem(status, code, text, { field: "ldapLink", params: Object.assign({ id: u.id }, more) });
+        if (!u.catalogId) return bad(422, "VALIDATION_FAILED", "Связь с каталогом — только вместе с catalogId");
+        if (u.id === me) return bad(409, "SELF_LOCKOUT", "Себя с каталогом не связывают: вы можете потерять вход");
+        if (u.builtin) return bad(409, "BUILTIN", "Встроенного пользователя с каталогом не связывают");
+        const keys = [`${u.catalogId} login ${lower(u.ldapLink.login)}`].concat(u.ldapLink.dn ? `${u.catalogId} dn ${lower(u.ldapLink.dn)}` : []);
+        const other = keys.map((k) => taken.get(k)).find(Boolean);
+        if (other) return bad(409, "LOGIN_TAKEN", "Эта запись каталога уже связана с другим пользователем", { value: u.ldapLink.login, userId: other });
+        keys.forEach((k) => taken.set(k, u.id));
+      }
+      for (const c of next.catalogs) {
+        const id = c.schedule.serverId;
+        if (!id || id === ((wasCatalogs.get(c.id) || {}).schedule || {}).serverId) continue;
+        const s = store.get(id);
+        if (!s || !kinds.profileOf(s.kind, "vms.server/1")) return problem(422, "VALIDATION_FAILED", "Ссылка никуда не ведёт: schedule.serverId", { field: "schedule.serverId", params: { id: c.id } });
+      }
+      return null;
+    }
     // Изменения поверх нынешнего: всё, чего нет в changes, остаётся как есть
     function accessNext(a, changes) {
       const next = { roles: clone(a.roles), users: clone(a.users), groups: clone(a.groups), catalogs: clone(a.catalogs) };
@@ -2857,6 +3010,17 @@
           // С 0.92.0: клиент, который не знает новых полей, их не стирает
           const was = i >= 0 ? next.catalogs[i] : a.catalogs.find((x) => x.id === c.id);
           if (was) CATALOG_SEARCH.forEach((k) => { if (value[k] === undefined && was[k] !== undefined) value[k] = clone(was[k]); });
+          // С 0.96.0 — так же поля расписания; null снимает значение
+          CATALOG_SCHEDULE.forEach((k) => {
+            if (value.schedule[k] === undefined && was && was.schedule[k] !== undefined) value.schedule[k] = was.schedule[k];
+            if (value.schedule[k] === null) delete value.schedule[k];
+          });
+        }
+        if (c.kind === "user") {
+          // С 0.96.0: клиент, который не знает ldapLink, связь с записью того же каталога не снимает
+          const was = i >= 0 ? next.users[i] : a.users.find((x) => x.id === c.id);
+          if (value.ldapLink === undefined && was && was.ldapLink && was.catalogId === value.catalogId) value.ldapLink = clone(was.ldapLink);
+          if (value.ldapLink == null) delete value.ldapLink;
         }
         if (i >= 0) next[table][i] = value;
         else next[table].push(value);
@@ -3150,13 +3314,22 @@
         const c = db.access.catalogs.find((x) => x.id === cid);
         if (!c) return;
         const at = iso(now());
-        if (!s.groupId) Object.assign(c, { status: "ok", lastSyncAt: at, durationSec: 7, message: "" });
+        // С 0.96.0 синхронизация каталога целиком меняет пользователей; каталог с ошибкой или пустой — err, ничего не изменено
+        const result = !s.groupId && catalogUsersOn() ? syncPeople(c, s.by, at) : null;
+        const failed = !!result && result.outcome === "failed";
+        const state = failed ? { status: "err", message: result.errors.length ? CATALOG_FAILED[result.errors[0].reason] : "каталог не вернул ни одного человека" } : { status: "ok", message: "" };
+        if (result) c.lastResult = result;
+        if (!s.groupId) Object.assign(c, { lastSyncAt: at, durationSec: 7 }, state);
         // Новый каталог после первой синхронизации отдаёт группы стенда (stand.ldapEntries): иначе подключать нечего
-        if (!s.groupId && !c.entries.length && c.searchMode !== "users") c.entries = clone((db.stand || {}).ldapEntries || []);
-        db.access.groups.filter((g) => g.source && g.source.catalogId === cid && (!s.groupId || g.id === s.groupId)).forEach((g) => Object.assign(g.source, { status: "ok", at, message: "" }));
+        if (!s.groupId && !failed && !c.entries.length && c.searchMode !== "users") c.entries = clone((db.stand || {}).ldapEntries || []);
+        db.access.groups.filter((g) => g.source && g.source.catalogId === cid && (!s.groupId || g.id === s.groupId)).forEach((g) => Object.assign(g.source, { at }, state));
         bump(db.access);
         send("entity.changed", { kind: "access", version: db.access.version });
         fired.push({ kind: "catalog", id: cid });
+      });
+      db.access.catalogs.filter((c) => syncByPeriod(c) && !syncing.has(c.id) && Date.parse(c.nextSyncAt) <= now()).forEach((c) => {
+        c.nextSyncAt = nextSync(c);
+        startSync(c, null, null);
       });
       tickDiscovery(fired);
       applyTick(fired);
@@ -6060,6 +6233,8 @@
           next.catalogs.forEach((c) => {
             const was = a.catalogs.find((x) => x.id === c.id);
             if (was) ["status", "lastSyncAt", "nextSyncAt", "durationSec", "message", "entries"].forEach((k) => (c[k] = clone(was[k])));
+            delete c.lastResult;
+            if (was && was.lastResult) c.lastResult = clone(was.lastResult);
           });
           // Пароль каталога — только на запись (0.91.0): hasPassword ведёт сервер, значения у записи нет.
           // Встроенный сервер к каталогу не подключается, поэтому самого пароля нигде не хранит
@@ -6109,6 +6284,8 @@
           });
           const why = accessProblem(next);
           if (why) return why;
+          const unlinked = catalogUsersProblem(a, next);
+          if (unlinked) return unlinked;
           if (catalogPasswords.size && !db.reference.capabilities.features.includes("accessCatalogPassword"))
             return problem(422, "NOT_SUPPORTED", "Система этого не поддерживает: пароль каталога", { field: "password", params: { id: [...catalogPasswords][0] } });
           if (!db.reference.capabilities.features.includes("accessCatalogSearch")) for (const c of next.catalogs) {
@@ -6166,6 +6343,21 @@
             u.hasPassword = true;
             u.passwordByAdmin = admin || u.id === me;
             pwdUsed.set(u.id, [passwords.get(u.id)].concat(pwdUsed.get(u.id) || []).slice(0, 24));
+          });
+          // Человек связан с записью каталога (0.96.0): входит с её паролем, прежний пароль больше не действует
+          next.users.forEach((u) => {
+            const was = a.users.find((x) => x.id === u.id);
+            if (!u.ldapLink || !was || was.catalogId === u.catalogId) return;
+            u.hasPassword = false;
+            delete u.passwordByAdmin;
+            delete u.mustChangePassword;
+            pwdUsed.delete(u.id);
+          });
+          // Ближайшая синхронизация — по новым полям расписания, когда они сменились
+          if (catalogUsersOn()) next.catalogs.forEach((c) => {
+            const was = a.catalogs.find((x) => x.id === c.id), of = (x) => CATALOG_SCHEDULE.slice(0, 2).map((k) => x.schedule[k]);
+            const off = c.schedule.enabled === false;
+            if (was ? !sameJson(of(was), of(c)) : off || c.schedule.periodMinutes) c.nextSyncAt = nextSync(c);
           });
           const actor = (a.users.find((u) => u.id === me) || {}).login || "";
           const at = iso(now());
@@ -6264,10 +6456,7 @@
           // Сохранённый пароль уходит только туда, куда его уже задали: сервер, порт, защита и учётная запись те же
           const same = !!c && c.hasPassword && ["host", "port", "ssl", "bindDn"].every((k) => c[k] === body[k]);
           if (body.password === undefined && !same) return problem(422, "VALIDATION_FAILED", "Нужен пароль учётной записи каталога", { field: "password", params: { reason: "required" } });
-          const reason = /\.invalid$/i.test(body.host.trim()) ? "host"
-            : (body.port === 636 && !body.ssl) || (body.port === 389 && body.ssl) ? "tls"
-            : /wrong/i.test(body.password || "") ? "credentials"
-            : !/(^|,)\s*(dc|o)\s*=/i.test(body.baseDn) ? "baseDn" : null;
+          const reason = catalogReason(body);
           return { status: 200, body: reason ? { ok: false, reason } : { ok: true } };
         },
       ],
@@ -6279,13 +6468,26 @@
           if (!c) return notFound("Каталог");
           if (body.groupId && !db.access.groups.some((g) => g.id === body.groupId && g.source && g.source.catalogId === c.id)) return notFound("Группа каталога");
           if (syncing.has(c.id)) return problem(409, "BUSY", "Синхронизация уже идёт");
-          const mine = (g) => g.source && g.source.catalogId === c.id && (!body.groupId || g.id === body.groupId);
-          if (!body.groupId) c.status = "run";
-          db.access.groups.filter(mine).forEach((g) => (g.source.status = "run"));
-          syncing.set(c.id, { at: now() + SYNC_MS, groupId: body.groupId });
+          startSync(c, body.groupId, me);
+          return { status: 202, body: clone(c) };
+        },
+      ],
+      // Остановка (0.96.0): итог пишется одним шагом в конце, поэтому остановленная синхронизация ничего не меняет
+      [
+        "POST",
+        "/access/catalogs/{id}/sync/stop",
+        (p) => {
+          if (!holdsAdmin(db.access, me)) return problem(403, "PERMISSION_DENIED", "Синхронизацию каталога останавливает только администратор");
+          const c = db.access.catalogs.find((x) => x.id === p.id);
+          if (!c) return notFound("Каталог");
+          const s = syncing.get(c.id);
+          if (!s) return one(clone(c));
+          syncing.delete(c.id);
+          db.access.groups.filter((g) => g.source && s.groups.has(g.id)).forEach((g) => (g.source.status = s.groups.get(g.id)));
+          if (!s.groupId) Object.assign(c, { status: s.status, lastResult: { at: iso(now()), outcome: "stopped", errors: [], added: 0, updated: 0, removed: 0, kept: 0, skipped: 0, changes: [] } });
           bump(db.access);
           send("entity.changed", { kind: "access", version: db.access.version });
-          return { status: 202, body: clone(c) };
+          return one(clone(c));
         },
       ],
       [
@@ -6644,6 +6846,25 @@
       ["GET", "/access/users", (p, q) => {
         const hit = (u) => !q.q || textHit(q.q, u.login, u.name, u.email);
         return pageList(q, "access/users", accessView().users.filter(hit), (u) => u.id, (u) => u);
+      }],
+      ["GET", "/access/catalogs/{id}/users", (p, q) => {
+        if (!holdsAdmin(db.access, me)) return problem(403, "PERMISSION_DENIED", "Людей каталога читает только администратор");
+        const c = db.access.catalogs.find((x) => x.id === p.id);
+        if (!c) return notFound("Каталог");
+        const { people, errors } = catalogRead(c), find = catalogIndex(people);
+        const owner = new Map(), byLogin = new Map(db.access.users.map((u) => [lower(u.login), u]));
+        db.access.users.filter((u) => u.catalogId === c.id).forEach((u) => { const x = find(u); if (x && !owner.has(x)) owner.set(x, u); });
+        const holds = (u) => u.roleIds.includes(q.roleId) || db.access.groups.some((g) => g.roleIds.includes(q.roleId) && g.memberIds.includes(u.id));
+        const hit = (x) => {
+          const u = owner.get(x);
+          return (!q.q || textHit(q.q, x.login, x.name, x.dn)) && (q.inSystem === undefined || String(q.inSystem) === String(!!u)) && (!q.roleId || (!!u && holds(u)));
+        };
+        const show = (x) => {
+          const u = owner.get(x), other = u ? null : byLogin.get(lower(x.login));
+          return Object.assign({ login: x.login, name: x.name, dn: x.dn }, u ? { userId: u.id } : {}, other ? { takenBy: other.id } : {});
+        };
+        const plain = !q.q && q.inSystem === undefined && !q.roleId;
+        return pageList(q, `access/catalogs/${c.id}/users`, people.filter(hit), (x) => `${lower(x.login)} ${lower(x.dn)}`, show, Object.assign(plain ? { total: people.length } : {}, errors.length ? { errors } : {}));
       }],
       ["GET", "/access/groups", (p, q) => pageList(q, "access/groups", db.access.groups.filter((g) => !q.q || textHit(q.q, g.name)), (g) => g.id, clone)],
       ["GET", "/access/history", (p, q) => pageList(q, "access/history", db.access.history.filter((h) => !q.q || textHit(q.q, JSON.stringify(h))), (h) => backRank(db.access.history, h), clone)],
@@ -7267,7 +7488,7 @@
           const fired = [];
           const target = now() + ms;
           for (let t = now(); ; ) {
-            const due = Math.min(target, ...[...ops.values()].filter((o) => o.state === "running").map((o) => o.nextAt), ...formatting.values(), ...[...searches.values()].map((s) => s.nextAt), ...[...syncing.values()].map((s) => s.at), ...applying.values(), ...runDue(), ...schedDue(), ...modeDue(), ...hEdge.due(pctx));
+            const due = Math.min(target, ...[...ops.values()].filter((o) => o.state === "running").map((o) => o.nextAt), ...formatting.values(), ...[...searches.values()].map((s) => s.nextAt), ...[...syncing.values()].map((s) => s.at), ...db.access.catalogs.filter((c) => syncByPeriod(c) && !syncing.has(c.id) && c.nextSyncAt).map((c) => Date.parse(c.nextSyncAt)), ...applying.values(), ...runDue(), ...schedDue(), ...modeDue(), ...hEdge.due(pctx));
             if (clock.frozenAt != null) clock.frozenAt = Math.max(t, due);
             else clock.offset += Math.max(t, due) - now();
             fired.push(...tick());

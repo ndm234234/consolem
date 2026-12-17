@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.95.0",
+    "version": "0.96.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -4105,7 +4105,7 @@
           "access"
         ],
         "summary": "Синхронизировать каталог или одну его группу",
-        "description": "Сразу — status=run; когда закончит (во встроенном сервере через 1,5 с), — ok, время, длительность; изменение снимка прав — в поток",
+        "description": "Сразу — status=run; когда закончит (во встроенном сервере через 1,5 с), — ok, время, длительность; изменение снимка прав — в поток. С 0.96.0 у системы с возможностью accessCatalogUsers синхронизация каталога целиком меняет пользователей. Создаёт людей подключённых групп (у importOthers — всех найденных) с ролями rolesForNewUsers и добавляет их в подключённые группы; человека с занятым логином пропускает. Обновляет DN связанных. Удаляет пользователей этого каталога, которых в нём больше нет, — кроме того, кто запустил, встроенного и последнего администратора. Каталог ответил с ошибкой, не полностью или не вернул ни одного человека — никого не меняет, status — err. Итог — Catalog.lastResult. Синхронизация одной группы людей не удаляет",
         "parameters": [
           {
             "name": "catalogId",
@@ -4145,6 +4145,175 @@
             "$ref": "#/components/responses/Problem"
           },
           "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/access/catalogs/{catalogId}/users": {
+      "get": {
+        "operationId": "listCatalogUsers",
+        "tags": [
+          "access"
+        ],
+        "summary": "Люди каталога: страницы",
+        "description": "С 0.96.0, необязательная операция. Сервер читает людей из каталога по его сохранённым настройкам (searchMode, filter, groupFilter) и называет, кто из них есть в системе. Ничего не сохраняет. Каталог не ответил или ответил не полностью — 200 с тем, что прочитано, и errors: причина кодом, без текста чужого сервера. Предел ожидания — не больше 10 с на страницу. Только администратор, иначе — 403 PERMISSION_DENIED. Общее правило страницы: limit, cursor, ответ {items, nextCursor?, total?}, пустые items при живом nextCursor законны",
+        "parameters": [
+          {
+            "name": "catalogId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "description": "Сколько строк на странице, по умолчанию 200"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "nextCursor прошлой страницы как есть. Просроченный или чужой — 422 INVALID_CURSOR, читать с начала"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Текст: логин, имя или DN"
+          },
+          {
+            "name": "inSystem",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "true — только связанные с пользователем системы, false — только остальные"
+          },
+          {
+            "name": "roleId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Только те, чей пользователь системы имеет эту роль: личную или через группу"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Готово",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CatalogUser"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Есть — читать дальше. Нет — конец. Непрозрачный, хранит место, а не номер строки: вставка не сдвигает страницы"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Только без фильтра. Оценка: форма пишет «≈»"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CatalogReadError"
+                      },
+                      "description": "Что не прочиталось. Нет поля или пустой список — прочитано всё"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/access/catalogs/{catalogId}/sync/stop": {
+      "post": {
+        "operationId": "stopCatalogSync",
+        "tags": [
+          "access"
+        ],
+        "summary": "Остановить синхронизацию каталога",
+        "description": "С 0.96.0, необязательная операция. Останавливает синхронизацию каталога или его группы. Система записывает итог одним шагом в конце, поэтому остановленная синхронизация ничего не меняет: status каталога и групп — прежние, у каталога lastResult.outcome — stopped. Синхронизация не идёт — 200 без изменений. Только администратор, иначе — 403 PERMISSION_DENIED",
+        "parameters": [
+          {
+            "name": "catalogId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Остановлена или не шла",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
             "$ref": "#/components/responses/Problem"
           },
           "default": {
@@ -11334,6 +11503,17 @@
             ],
             "format": "uuid"
           },
+          "ldapLink": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Связь с записью каталога catalogId (с 0.96.0): человек входит с паролем каталога, логин в системе остаётся своим. null или нет поля у пользователя каталога — логин в каталоге равен login. Только у системы с возможностью accessCatalogUsers"
+          },
           "syncedGroupId": {
             "type": "string",
             "description": "Создан синхронизацией группы каталога",
@@ -11604,6 +11784,27 @@
               },
               "tz": {
                 "type": "string"
+              },
+              "enabled": {
+                "type": "boolean",
+                "description": "Автоматическая синхронизация включена (с 0.96.0). Нет поля — включена. false — каталог синхронизируют только вручную, nextSyncAt — null. Только у системы с возможностью accessCatalogUsers"
+              },
+              "periodMinutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 10,
+                "maximum": 10080,
+                "description": "Синхронизировать через промежуток, в минутах: от 10 минут до 7 дней (с 0.96.0). Задан — every, at и days не действуют. null или нет поля — действуют они. Только у системы с возможностью accessCatalogUsers"
+              },
+              "serverId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "Сервер, который синхронизирует каталог (с 0.96.0). null или нет поля — любой сервер; сервера больше нет — тоже любой. Только у системы с возможностью accessCatalogUsers"
               }
             },
             "additionalProperties": false,
@@ -11649,6 +11850,10 @@
             "items": {
               "$ref": "#/components/schemas/CatalogEntry"
             }
+          },
+          "lastResult": {
+            "$ref": "#/components/schemas/CatalogSyncResult",
+            "description": "Итог последней синхронизации каталога целиком (с 0.96.0). Нет поля — итога ещё нет. Только у системы с возможностью accessCatalogUsers"
           }
         },
         "additionalProperties": false,
@@ -11772,6 +11977,27 @@
               },
               "tz": {
                 "type": "string"
+              },
+              "enabled": {
+                "type": "boolean",
+                "description": "Автоматическая синхронизация включена (с 0.96.0). Нет поля — включена. false — каталог синхронизируют только вручную, nextSyncAt — null. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED"
+              },
+              "periodMinutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 10,
+                "maximum": 10080,
+                "description": "Синхронизировать через промежуток, в минутах: от 10 минут до 7 дней (с 0.96.0). Задан — every, at и days не действуют. null или нет поля — действуют они. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED"
+              },
+              "serverId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "Сервер, который синхронизирует каталог (с 0.96.0). null или нет поля — любой сервер; сервера больше нет — тоже любой. В запросе нет поля — прежнее значение остаётся. Нового сервера нет — 422 VALIDATION_FAILED, field: schedule.serverId. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED"
               }
             },
             "additionalProperties": false,
@@ -11817,6 +12043,10 @@
             "items": {
               "$ref": "#/components/schemas/CatalogEntry"
             }
+          },
+          "lastResult": {
+            "$ref": "#/components/schemas/CatalogSyncResult",
+            "description": "Ведёт сервер: значение из запроса он не берёт"
           }
         },
         "additionalProperties": false,
@@ -12756,6 +12986,7 @@
           "accessCatalogs",
           "accessCatalogPassword",
           "accessCatalogSearch",
+          "accessCatalogUsers",
           "accessPasswordChange",
           "accessSupervision",
           "accessLoginSchedule",
@@ -12798,6 +13029,7 @@
           "accessCatalogs": "Каталоги LDAP: Access.catalogs, UserGroup.source, AccessUser.catalogId, POST /access/catalogs/{id}/sync. Без неё каталогов в интерфейсе нет, непустое значение — 422 NOT_SUPPORTED, field — путь поля",
           "accessCatalogPassword": "Пароль учётной записи каталога (с 0.91.0): CatalogWrite.password в POST /access/apply. Объявляют вместе с accessCatalogs. Без неё консоль поля не показывает, пароль в запросе — 422 NOT_SUPPORTED, field: password",
           "accessCatalogSearch": "Поиск в каталоге и роли новых пользователей (с 0.92.0): CatalogWrite.searchMode, groupFilter, dnAttr, rolesForNewUsers в POST /access/apply. Объявляют вместе с accessCatalogs. Без неё консоль полей не показывает, новое значение — 422 NOT_SUPPORTED, field — имя поля",
+          "accessCatalogUsers": "Люди каталога (с 0.96.0): AccessUserWrite.ldapLink, schedule.enabled, periodMinutes и serverId каталога, Catalog.lastResult, операции listCatalogUsers и stopCatalogSync. Синхронизация каталога целиком создаёт, обновляет и удаляет пользователей: пользователя каталога, которого в каталоге больше нет, система удаляет. Объявляют вместе с accessCatalogs и обеими операциями. Без неё консоль этого не показывает, новое значение — 422 NOT_SUPPORTED, field — путь поля",
           "accessSupervision": "Правка Role.supervision в разделе прав: кто подтверждает вход и экспорт. Без неё значение не по умолчанию — 422 NOT_SUPPORTED. Надзор над выгрузкой от неё не зависит: его признак — ExportGrant.supervisorRequired",
           "accessLoginSchedule": "Расписание входа: Role.loginSchedule. Без неё значение не 0 — 422 NOT_SUPPORTED",
           "accessPasswordChange": "Смена пароля при входе и проверка текущего (с 0.93.0): AccessUserWrite.mustChangePassword и oldPassword в POST /access/apply. Без неё консоль этих полей не показывает, oldPassword и mustChangePassword: true в запросе — 422 NOT_SUPPORTED",
@@ -18279,6 +18511,17 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "ldapLink": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Связь с записью каталога catalogId (с 0.96.0): человек входит с паролем каталога, логин в системе остаётся своим. null или нет поля у пользователя каталога — логин в каталоге равен login. В запросе нет поля: catalogId прежний — связь остаётся, другой — снята. Связать, сменить связь и снять её может только администратор, иначе — 403 PERMISSION_DENIED всему пакету. Себя — 409 SELF_LOCKOUT, встроенного пользователя — 409 BUILTIN; запись каталога уже связана с другим — 409 LOGIN_TAKEN, field: ldapLink; без catalogId — 422 VALIDATION_FAILED. Новая связь снимает прежний пароль: hasPassword — false. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED, field: ldapLink"
           },
           "syncedGroupId": {
             "type": "string",
@@ -24322,6 +24565,199 @@
           "control"
         ],
         "description": "С 0.85.0. continue — следующий раунд охватывающего цикла, break — шаг после цикла (без onExhausted). Вне тела цикла — 422 RULE_INVALID, control.outsideLoop"
+      },
+      "CatalogUser": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string",
+            "description": "Логин в каталоге (атрибут loginAttr)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Имя (атрибут nameAttr); пустая строка — у записи его нет"
+          },
+          "dn": {
+            "type": "string",
+            "description": "Полное имя записи, DN"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Пользователь системы, который связан с этой записью. Нет поля — связи нет"
+          },
+          "takenBy": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Пользователь системы с таким же логином, не связанный с этой записью: синхронизация его не трогает и нового не создаёт. Нет поля — логин свободен"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "login",
+          "name",
+          "dn"
+        ],
+        "description": "Человек из каталога (с 0.96.0)"
+      },
+      "CatalogReadError": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "users",
+              "groups"
+            ],
+            "description": "Что не прочиталось: люди или группы каталога"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "host",
+              "tls",
+              "credentials",
+              "baseDn",
+              "timeout",
+              "partial"
+            ],
+            "description": "host — сервер не отвечает; tls — защита соединения не подходит; credentials — каталог не принял учётную запись; baseDn — нет записи baseDn; timeout — каталог не ответил вовремя; partial — каталог ответил не полностью"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "reason"
+        ],
+        "description": "Ошибка чтения каталога (с 0.96.0). Текст чужого сервера не передаётся"
+      },
+      "CatalogLink": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Логин в каталоге; может отличаться от логина в системе"
+          },
+          "dn": {
+            "type": "string",
+            "description": "DN записи. Запись в каталоге перенесли — синхронизация меняет его сама"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "login",
+          "dn"
+        ],
+        "description": "Связь пользователя с записью каталога (с 0.96.0)"
+      },
+      "CatalogSyncChange": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "updated",
+              "removed",
+              "kept",
+              "skipped"
+            ],
+            "description": "added — создан; updated — сменился DN или логин в каталоге; removed — удалён: в каталоге его больше нет; kept — в каталоге его нет, но система его не удалила (reason); skipped — не создан: логин занят другим пользователем"
+          },
+          "login": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Пользователь системы; у removed — прежний id"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "self",
+              "builtin",
+              "lastAdmin"
+            ],
+            "description": "Только у kept: запустил синхронизацию сам; встроенный; последний администратор"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "change",
+          "login",
+          "name"
+        ],
+        "description": "Что синхронизация сделала с одним человеком (с 0.96.0)"
+      },
+      "CatalogSyncResult": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "stopped",
+              "failed"
+            ],
+            "description": "done — закончена; stopped — остановлена, ничего не изменено; failed — каталог ответил с ошибкой, не полностью или пусто, ничего не изменено"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogReadError"
+            },
+            "description": "Почему failed. Пустой список при failed — каталог не вернул ни одного человека"
+          },
+          "added": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updated": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kept": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSyncChange"
+            },
+            "description": "Люди, которых коснулась синхронизация, не больше 200; числа рядом — полные"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "outcome",
+          "errors",
+          "added",
+          "updated",
+          "removed",
+          "kept",
+          "skipped",
+          "changes"
+        ],
+        "description": "Итог последней синхронизации каталога целиком (с 0.96.0)"
       }
     }
   }

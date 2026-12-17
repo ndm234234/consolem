@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.95.0
+ * OpenAPI spec version: 0.96.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1255,6 +1255,19 @@ export interface Role {
  */
 export type AccessUserRoleUntil = {[key: string]: string};
 
+/**
+ * Связь пользователя с записью каталога (с 0.96.0)
+ */
+export interface CatalogLink {
+  /**
+     * Логин в каталоге; может отличаться от логина в системе
+     * @minLength 1
+     */
+  login: string;
+  /** DN записи. Запись в каталоге перенесли — синхронизация меняет его сама */
+  dn: string;
+}
+
 export interface AccessUser {
   id: string;
   login: string;
@@ -1280,6 +1293,8 @@ export interface AccessUser {
   mobileSessions: number;
   /** @nullable */
   catalogId: string | null;
+  /** Связь с записью каталога catalogId (с 0.96.0): человек входит с паролем каталога, логин в системе остаётся своим. null или нет поля у пользователя каталога — логин в каталоге равен login. Только у системы с возможностью accessCatalogUsers */
+  ldapLink?: CatalogLink | null;
   /** Создан синхронизацией группы каталога */
   syncedGroupId?: string;
   /** Пароль задан. Сам пароль сервер не отдаёт */
@@ -1392,6 +1407,20 @@ export type CatalogSchedule = {
      */
   days: number[];
   tz: string;
+  /** Автоматическая синхронизация включена (с 0.96.0). Нет поля — включена. false — каталог синхронизируют только вручную, nextSyncAt — null. Только у системы с возможностью accessCatalogUsers */
+  enabled?: boolean;
+  /**
+     * Синхронизировать через промежуток, в минутах: от 10 минут до 7 дней (с 0.96.0). Задан — every, at и days не действуют. null или нет поля — действуют они. Только у системы с возможностью accessCatalogUsers
+     * @minimum 10
+     * @maximum 10080
+     * @nullable
+     */
+  periodMinutes?: number | null;
+  /**
+     * Сервер, который синхронизирует каталог (с 0.96.0). null или нет поля — любой сервер; сервера больше нет — тоже любой. Только у системы с возможностью accessCatalogUsers
+     * @nullable
+     */
+  serverId?: string | null;
 };
 
 export type CatalogStatus = typeof CatalogStatus[keyof typeof CatalogStatus];
@@ -1403,6 +1432,117 @@ export const CatalogStatus = {
   run: 'run',
   never: 'never',
 } as const;
+
+/**
+ * done — закончена; stopped — остановлена, ничего не изменено; failed — каталог ответил с ошибкой, не полностью или пусто, ничего не изменено
+ */
+export type CatalogSyncResultOutcome = typeof CatalogSyncResultOutcome[keyof typeof CatalogSyncResultOutcome];
+
+
+export const CatalogSyncResultOutcome = {
+  done: 'done',
+  stopped: 'stopped',
+  failed: 'failed',
+} as const;
+
+/**
+ * Что не прочиталось: люди или группы каталога
+ */
+export type CatalogReadErrorSource = typeof CatalogReadErrorSource[keyof typeof CatalogReadErrorSource];
+
+
+export const CatalogReadErrorSource = {
+  users: 'users',
+  groups: 'groups',
+} as const;
+
+/**
+ * host — сервер не отвечает; tls — защита соединения не подходит; credentials — каталог не принял учётную запись; baseDn — нет записи baseDn; timeout — каталог не ответил вовремя; partial — каталог ответил не полностью
+ */
+export type CatalogReadErrorReason = typeof CatalogReadErrorReason[keyof typeof CatalogReadErrorReason];
+
+
+export const CatalogReadErrorReason = {
+  host: 'host',
+  tls: 'tls',
+  credentials: 'credentials',
+  baseDn: 'baseDn',
+  timeout: 'timeout',
+  partial: 'partial',
+} as const;
+
+/**
+ * Ошибка чтения каталога (с 0.96.0). Текст чужого сервера не передаётся
+ */
+export interface CatalogReadError {
+  /** Что не прочиталось: люди или группы каталога */
+  source: CatalogReadErrorSource;
+  /** host — сервер не отвечает; tls — защита соединения не подходит; credentials — каталог не принял учётную запись; baseDn — нет записи baseDn; timeout — каталог не ответил вовремя; partial — каталог ответил не полностью */
+  reason: CatalogReadErrorReason;
+}
+
+/**
+ * added — создан; updated — сменился DN или логин в каталоге; removed — удалён: в каталоге его больше нет; kept — в каталоге его нет, но система его не удалила (reason); skipped — не создан: логин занят другим пользователем
+ */
+export type CatalogSyncChangeChange = typeof CatalogSyncChangeChange[keyof typeof CatalogSyncChangeChange];
+
+
+export const CatalogSyncChangeChange = {
+  added: 'added',
+  updated: 'updated',
+  removed: 'removed',
+  kept: 'kept',
+  skipped: 'skipped',
+} as const;
+
+/**
+ * Только у kept: запустил синхронизацию сам; встроенный; последний администратор
+ */
+export type CatalogSyncChangeReason = typeof CatalogSyncChangeReason[keyof typeof CatalogSyncChangeReason];
+
+
+export const CatalogSyncChangeReason = {
+  self: 'self',
+  builtin: 'builtin',
+  lastAdmin: 'lastAdmin',
+} as const;
+
+/**
+ * Что синхронизация сделала с одним человеком (с 0.96.0)
+ */
+export interface CatalogSyncChange {
+  /** added — создан; updated — сменился DN или логин в каталоге; removed — удалён: в каталоге его больше нет; kept — в каталоге его нет, но система его не удалила (reason); skipped — не создан: логин занят другим пользователем */
+  change: CatalogSyncChangeChange;
+  login: string;
+  name: string;
+  /** Пользователь системы; у removed — прежний id */
+  userId?: string;
+  /** Только у kept: запустил синхронизацию сам; встроенный; последний администратор */
+  reason?: CatalogSyncChangeReason;
+}
+
+/**
+ * Итог последней синхронизации каталога целиком (с 0.96.0)
+ */
+export interface CatalogSyncResult {
+  at: string;
+  /** done — закончена; stopped — остановлена, ничего не изменено; failed — каталог ответил с ошибкой, не полностью или пусто, ничего не изменено */
+  outcome: CatalogSyncResultOutcome;
+  /** Почему failed. Пустой список при failed — каталог не вернул ни одного человека */
+  errors: CatalogReadError[];
+  /** @minimum 0 */
+  added: number;
+  /** @minimum 0 */
+  updated: number;
+  /** @minimum 0 */
+  removed: number;
+  /** @minimum 0 */
+  kept: number;
+  /** @minimum 0 */
+  skipped: number;
+  /** Люди, которых коснулась синхронизация, не больше 200; числа рядом — полные */
+  changes: CatalogSyncChange[];
+}
 
 /**
  * Каталог LDAP / Active Directory
@@ -1439,6 +1579,8 @@ export interface Catalog {
   message: string;
   /** Группы и подразделения, которые вернул каталог */
   entries: CatalogEntry[];
+  /** Итог последней синхронизации каталога целиком (с 0.96.0). Нет поля — итога ещё нет. Только у системы с возможностью accessCatalogUsers */
+  lastResult?: CatalogSyncResult;
 }
 
 /**
@@ -1472,6 +1614,20 @@ export type CatalogWriteSchedule = {
      */
   days: number[];
   tz: string;
+  /** Автоматическая синхронизация включена (с 0.96.0). Нет поля — включена. false — каталог синхронизируют только вручную, nextSyncAt — null. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED */
+  enabled?: boolean;
+  /**
+     * Синхронизировать через промежуток, в минутах: от 10 минут до 7 дней (с 0.96.0). Задан — every, at и days не действуют. null или нет поля — действуют они. В запросе нет поля — прежнее значение остаётся. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED
+     * @minimum 10
+     * @maximum 10080
+     * @nullable
+     */
+  periodMinutes?: number | null;
+  /**
+     * Сервер, который синхронизирует каталог (с 0.96.0). null или нет поля — любой сервер; сервера больше нет — тоже любой. В запросе нет поля — прежнее значение остаётся. Нового сервера нет — 422 VALIDATION_FAILED, field: schedule.serverId. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED
+     * @nullable
+     */
+  serverId?: string | null;
 };
 
 export type CatalogWriteStatus = typeof CatalogWriteStatus[keyof typeof CatalogWriteStatus];
@@ -1524,6 +1680,8 @@ export interface CatalogWrite {
   message: string;
   /** Группы и подразделения, которые вернул каталог */
   entries: CatalogEntry[];
+  /** Ведёт сервер: значение из запроса он не берёт */
+  lastResult?: CatalogSyncResult;
 }
 
 export interface AccessHistoryEntry {
@@ -2066,6 +2224,8 @@ export const Feature = {
   accessCatalogPassword: 'accessCatalogPassword',
   /** Поиск в каталоге и роли новых пользователей (с 0.92.0): CatalogWrite.searchMode, groupFilter, dnAttr, rolesForNewUsers в POST \/access\/apply. Объявляют вместе с accessCatalogs. Без неё консоль полей не показывает, новое значение — 422 NOT_SUPPORTED, field — имя поля */
   accessCatalogSearch: 'accessCatalogSearch',
+  /** Люди каталога (с 0.96.0): AccessUserWrite.ldapLink, schedule.enabled, periodMinutes и serverId каталога, Catalog.lastResult, операции listCatalogUsers и stopCatalogSync. Синхронизация каталога целиком создаёт, обновляет и удаляет пользователей: пользователя каталога, которого в каталоге больше нет, система удаляет. Объявляют вместе с accessCatalogs и обеими операциями. Без неё консоль этого не показывает, новое значение — 422 NOT_SUPPORTED, field — путь поля */
+  accessCatalogUsers: 'accessCatalogUsers',
   /** Смена пароля при входе и проверка текущего (с 0.93.0): AccessUserWrite.mustChangePassword и oldPassword в POST \/access\/apply. Без неё консоль этих полей не показывает, oldPassword и mustChangePassword: true в запросе — 422 NOT_SUPPORTED */
   accessPasswordChange: 'accessPasswordChange',
   /** Правка Role.supervision в разделе прав: кто подтверждает вход и экспорт. Без неё значение не по умолчанию — 422 NOT_SUPPORTED. Надзор над выгрузкой от неё не зависит: его признак — ExportGrant.supervisorRequired */
@@ -3278,6 +3438,8 @@ export interface AccessUserWrite {
   mobileSessions: number;
   /** @nullable */
   catalogId: string | null;
+  /** Связь с записью каталога catalogId (с 0.96.0): человек входит с паролем каталога, логин в системе остаётся своим. null или нет поля у пользователя каталога — логин в каталоге равен login. В запросе нет поля: catalogId прежний — связь остаётся, другой — снята. Связать, сменить связь и снять её может только администратор, иначе — 403 PERMISSION_DENIED всему пакету. Себя — 409 SELF_LOCKOUT, встроенного пользователя — 409 BUILTIN; запись каталога уже связана с другим — 409 LOGIN_TAKEN, field: ldapLink; без catalogId — 422 VALIDATION_FAILED. Новая связь снимает прежний пароль: hasPassword — false. Только у системы с возможностью accessCatalogUsers; без неё новое значение — 422 NOT_SUPPORTED, field: ldapLink */
+  ldapLink?: CatalogLink | null;
   /** Создан синхронизацией группы каталога */
   syncedGroupId?: string;
   /** Пароль задан. Сам пароль сервер не отдаёт */
@@ -8142,6 +8304,22 @@ export interface TestPartialRequest {
 }
 
 /**
+ * Человек из каталога (с 0.96.0)
+ */
+export interface CatalogUser {
+  /** Логин в каталоге (атрибут loginAttr) */
+  login: string;
+  /** Имя (атрибут nameAttr); пустая строка — у записи его нет */
+  name: string;
+  /** Полное имя записи, DN */
+  dn: string;
+  /** Пользователь системы, который связан с этой записью. Нет поля — связи нет */
+  userId?: string;
+  /** Пользователь системы с таким же логином, не связанный с этой записью: синхронизация его не трогает и нового не создаёт. Нет поля — логин свободен */
+  takenBy?: string;
+}
+
+/**
  * Ошибка
  */
 export type ProblemResponse = Problem;
@@ -8447,6 +8625,36 @@ export type UploadFileParams = {
 export type StreamParams = {
   /** Что наблюдать с открытия потока: id через запятую, до watchMax. Сверх предела — 422 VALIDATION_FAILED, field: watch. Форма открывает так поток после 404 на PUT /stream/{clientId}/watch */
   watch?: string;
+};
+
+export type ListCatalogUsersParams = {
+  /**
+   * Сколько строк на странице, по умолчанию 200
+   * @minimum 1
+   * @maximum 1000
+   */
+  limit?: number;
+  /** nextCursor прошлой страницы как есть. Просроченный или чужой — 422 INVALID_CURSOR, читать с начала */
+  cursor?: string;
+  /** Текст: логин, имя или DN */
+  q?: string;
+  /** true — только связанные с пользователем системы, false — только остальные */
+  inSystem?: boolean;
+  /** Только те, чей пользователь системы имеет эту роль: личную или через группу */
+  roleId?: string;
+};
+
+export type ListCatalogUsers200 = {
+  items: CatalogUser[];
+  /** Есть — читать дальше. Нет — конец. Непрозрачный, хранит место, а не номер строки: вставка не сдвигает страницы */
+  nextCursor?: string;
+  /**
+     * Только без фильтра. Оценка: форма пишет «≈»
+     * @minimum 0
+     */
+  total?: number;
+  /** Что не прочиталось. Нет поля или пустой список — прочитано всё */
+  errors?: CatalogReadError[];
 };
 
 export type ListArchiveWatchesParams = {

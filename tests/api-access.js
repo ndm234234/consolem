@@ -577,6 +577,240 @@
     assert.status(denied, 403, "PERMISSION_DENIED", "не администратор");
   }, { needs: ["testCatalog", "feature:accessCatalogPassword"] });
 
+  // Люди каталога (0.96.0)
+  const CATALOG_USERS = { needs: ["feature:accessCatalogUsers", "feature:accessCatalogs", "listAccessGroups", "listCatalogUsers", "stopCatalogSync", "syncCatalog"] };
+  const copy = (x) => JSON.parse(JSON.stringify(x));
+  const cat0 = A.catalogs[0];
+  const adminRole = A.roles.find((r) => r.global.unr);
+  const inGroups = (id) => A.groups.filter((g) => g.memberIds.includes(id));
+  const people0 = () => copy(((FX.stand || {}).ldapUsers || {})[cat0.id] || []);
+  const withPeople = (people, more, opts) => makeEnv(Object.assign({ fixturePatch: Object.assign({ stand: Object.assign({ ldapUsers: { [cat0.id]: people } }, (more || {}).stand) }, (more || {}).patch) }, opts));
+  const userRow = async (env, id) => (await env.pages("/access/users")).find((u) => u.id === id);
+  const writeOf = (u, more) => { const { hasPassword, passwordByAdmin, lockedUntil, builtin, loginInvalid, ...rest } = u; return Object.assign(rest, more); };
+  const setUser = (value) => ({ kind: "user", id: value.id, op: "set", value });
+  const sync = async (env) => {
+    await env.ok("POST", `/access/catalogs/${cat0.id}/sync`, { groupId: null });
+    if (env.frozen) await env.advance(2);
+    return env.until(async () => { const c = await catalogOf(env, cat0.id); return c.status !== "run" && c; }, "синхронизация закончилась");
+  };
+  // Обычный пользователь не из каталога: без ролей и групп
+  const plainUser = A.users.find((u) => u.id !== meId && !u.builtin && !u.catalogId && u.enabled && !u.roleIds.includes(adminRole.id) && !inGroups(u.id).some((g) => g.roleIds.includes(adminRole.id)));
+  const managerOf = () => {
+    const strong = new Set(A.roles.filter(isStrong).map((r) => r.id));
+    const man = A.users.find((u) => u.enabled && u.id !== plainUser.id && !u.catalogId && u.roleIds.length && !(u.roleUntil || {})[u.roleIds[0]] && !u.roleIds.some((r) => strong.has(r)) && !inGroups(u.id).some((g) => g.roleIds.some((r) => strong.has(r))));
+    const roles = copy(A.roles);
+    roles.find((r) => r.id === man.roleIds[0]).global.feat.push("USERS_RIGHTS_SETUP");
+    return { man, roles };
+  };
+
+  test("Люди каталога (0.96.0): страницы, поиск, кто есть в системе, фильтр по роли; ошибка чтения — 200 с причиной; не администратору — 403", async () => {
+    const env = await makeEnv();
+    const url = `/access/catalogs/${cat0.id}/users`;
+    const first = await env.ok("GET", `${url}?limit=2`);
+    assert.eq([first.items.length, typeof first.nextCursor], [2, "string"], "первая страница");
+    const all = await env.pages(url);
+    assert.eq(new Set(all.map((x) => x.dn)).size, all.length, "строки не повторяются");
+    assert.eq(first.total, all.length, "total — без фильтра");
+    const known = all.find((x) => x.userId);
+    const user = A.users.find((u) => u.id === known.userId);
+    assert.eq(user.catalogId, cat0.id, "userId — пользователь этого каталога");
+    assert.ok((await env.pages(`${url}?q=${encodeURIComponent(known.login.toUpperCase())}`)).some((x) => x.dn === known.dn), "поиск без учёта регистра");
+    const inside = await env.pages(`${url}?inSystem=true`), outside = await env.pages(`${url}?inSystem=false`);
+    assert.ok(inside.every((x) => x.userId) && outside.every((x) => !x.userId), "фильтр «в системе»");
+    assert.eq(inside.length + outside.length, all.length, "вместе — все");
+    const roleId = (inGroups(user.id).find((g) => g.roleIds.length) || { roleIds: user.roleIds }).roleIds[0];
+    const held = await env.pages(`${url}?roleId=${roleId}`);
+    assert.ok(held.length && held.every((x) => { const u = A.users.find((y) => y.id === x.userId); return u.roleIds.includes(roleId) || inGroups(u.id).some((g) => g.roleIds.includes(roleId)); }), "фильтр по роли: личной или через группу");
+    assert.status(await env.call("GET", "/access/catalogs/bfff9999-0000-4000-8000-000000000000/users"), 404, "NOT_FOUND");
+    const broken = await withPeople([], { stand: { ldapErrors: { [cat0.id]: [{ source: "users", reason: "timeout" }] } } });
+    const res = await broken.ok("GET", url);
+    assert.eq([res.items, res.errors], [[], [{ source: "users", reason: "timeout" }]], "ошибка с источником");
+    const denied = await makeEnv({ actAs: plainUser.login });
+    assert.status(await denied.call("GET", url), 403, "PERMISSION_DENIED", "не администратор");
+  }, CATALOG_USERS);
+
+  test("Синхронизация (0.96.0): создаёт людей подключённых групп, удаляет исчезнувших, занятый логин пропускает; итог — lastResult", async () => {
+    const people = people0().filter((p) => A.users.some((u) => u.catalogId === cat0.id && u.login === p.login));
+    const gone = people.pop();
+    // Исчезнувший — обычный человек, а не администратор
+    const group = A.groups.find((g) => g.source && g.source.catalogId === cat0.id && !g.roleIds.includes(adminRole.id));
+    people.push({ login: "new.ldap", name: "Новый Человек", dn: "CN=new.ldap,DC=corp,DC=local", groups: [group.source.dn] });
+    people.push({ login: plainUser.login.toUpperCase(), name: "Тёзка", dn: "CN=twin,DC=corp,DC=local", groups: [group.source.dn] });
+    people.push({ login: "out.ldap", name: "Вне групп", dn: "CN=out.ldap,DC=corp,DC=local", groups: [] });
+    const env = await withPeople(people);
+    const before = await env.pages("/access/users");
+    const expected = before.filter((u) => u.catalogId === cat0.id && !people.some((p) => p.login === u.login)).map((u) => u.login);
+    assert.ok(expected.includes(gone.login), "исчезнувший был в системе");
+    const c = await sync(env);
+    const r = c.lastResult;
+    assert.eq([c.status, r.outcome, r.added, r.removed, r.skipped], ["ok", "done", 1, expected.length, 1], "итог");
+    const after = await env.pages("/access/users");
+    const added = after.find((u) => u.login === "new.ldap");
+    assert.eq([added.catalogId, added.ldapLink, added.hasPassword], [cat0.id, { login: "new.ldap", dn: "CN=new.ldap,DC=corp,DC=local" }, false], "создан и связан");
+    assert.ok((await env.pages("/access/groups")).find((g) => g.id === group.id).memberIds.includes(added.id), "в подключённой группе");
+    assert.ok(!after.some((u) => expected.includes(u.login)), "исчезнувших нет");
+    const dead = before.filter((u) => expected.includes(u.login)).map((u) => u.id);
+    assert.ok((await env.pages("/access/groups")).every((g) => !g.memberIds.some((id) => dead.includes(id))), "и в группах их нет");
+    assert.ok(!after.some((u) => u.login === "out.ldap"), "вне подключённых групп не создан");
+    assert.eq((await userRow(env, plainUser.id)).catalogId, null, "локальный пользователь не тронут");
+    assert.eq(after.filter((u) => !u.catalogId).length, before.filter((u) => !u.catalogId).length, "локальные пользователи на месте");
+    const again = await sync(env);
+    assert.eq([again.lastResult.added, again.lastResult.updated, again.lastResult.removed], [0, 0, 0], "повтор ничего не меняет");
+  }, CATALOG_USERS);
+
+  test("Синхронизация (0.96.0): каталог с ошибкой, неполный или пустой — err, никто не удалён и не создан", async () => {
+    const cut = people0().slice(0, 1);
+    const cases = [
+      [cut, [{ source: "groups", reason: "partial" }]],
+      [cut, [{ source: "users", reason: "timeout" }]],
+      [[], []],
+    ];
+    for (const [people, errors] of cases) {
+      const env = await withPeople(people, { stand: { ldapErrors: { [cat0.id]: errors } } });
+      const before = (await env.pages("/access/users")).map((u) => u.id);
+      const c = await sync(env);
+      assert.eq([c.status, c.lastResult.outcome, c.lastResult.errors, c.lastResult.removed], ["err", "failed", errors, 0], "итог");
+      assert.ok(c.message, "причина словами");
+      assert.eq((await env.pages("/access/users")).map((u) => u.id), before, "пользователи те же");
+    }
+  }, CATALOG_USERS);
+
+  test("Синхронизация (0.96.0): запустившего, встроенного и последнего администратора не удаляет, хотя в каталоге их нет", async () => {
+    const people = people0().slice(0, 3);
+    const users = copy(A.users);
+    const inCatalog = (u) => Object.assign(u, { catalogId: cat0.id, ldapLink: { login: `gone.${u.login}`, dn: `CN=gone.${u.login},DC=corp,DC=local` } });
+    inCatalog(users.find((u) => u.id === meId));
+    const built = inCatalog(Object.assign(users.find((u) => u.id === plainUser.id), { builtin: true }));
+    const env = await withPeople(people, { patch: { access: { users } } });
+    const c = await sync(env);
+    const kept = Object.fromEntries(c.lastResult.changes.filter((x) => x.change === "kept").map((x) => [x.userId, x.reason]));
+    assert.eq([kept[meId], kept[built.id]], ["self", "builtin"], "причины");
+    const left = await env.pages("/access/users");
+    assert.ok(left.some((u) => u.id === meId) && left.some((u) => u.id === built.id), "на месте");
+    assert.eq((await env.ok("GET", "/me")).userId, meId, "сессия жива");
+  }, CATALOG_USERS);
+
+  test("Остановка синхронизации (0.96.0): ничего не изменено, состояние прежнее, итог — stopped; не идёт — 200; не администратору — 403", async () => {
+    const env = await withPeople(people0().slice(0, 1));
+    const before = (await env.pages("/access/users")).map((u) => u.id);
+    await env.ok("POST", `/access/catalogs/${cat0.id}/sync`, { groupId: null });
+    const c = await env.ok("POST", `/access/catalogs/${cat0.id}/sync/stop`);
+    assert.eq([c.status, c.lastSyncAt, c.lastResult.outcome], [cat0.status, (await catalogOf(env, cat0.id)).lastSyncAt, "stopped"], "остановлена");
+    if (env.frozen) await env.advance(5);
+    assert.eq((await env.pages("/access/users")).map((u) => u.id), before, "пользователи те же");
+    assert.eq((await env.pages("/access/groups")).map((g) => g.source && g.source.status), A.groups.map((g) => g.source && g.source.status), "группы — в прежнем состоянии");
+    assert.status(await env.call("POST", `/access/catalogs/${cat0.id}/sync/stop`), 200, undefined, "не идёт");
+    assert.status(await env.call("POST", "/access/catalogs/bfff9999-0000-4000-8000-000000000000/sync/stop"), 404, "NOT_FOUND");
+    const denied = await makeEnv({ actAs: plainUser.login });
+    assert.status(await denied.call("POST", `/access/catalogs/${cat0.id}/sync/stop`), 403, "PERMISSION_DENIED", "не администратор");
+  }, CATALOG_USERS);
+
+  test("Связь с записью каталога (0.96.0): пароль снят, запрос без поля её не стирает, отвязать — с новым паролем; себя, встроенного и занятую запись — нельзя", async () => {
+    const env = await makeEnv();
+    const free = (await env.pages(`/access/catalogs/${cat0.id}/users?inSystem=false`)).filter((x) => !x.takenBy)[0];
+    const ldapLink = { login: free.login, dn: free.dn };
+    const u = await userRow(env, plainUser.id);
+    assert.status(await sendChanges(env, [setUser(writeOf(u, { catalogId: cat0.id, ldapLink }))]), 200, undefined, "связан");
+    const tied = await userRow(env, u.id);
+    assert.eq([tied.login, tied.ldapLink, tied.hasPassword, tied.roleIds], [u.login, ldapLink, false, u.roleIds], "логин и роли прежние, пароля нет");
+    const { ldapLink: gone, ...old } = writeOf(tied, { name: "Другое имя" });
+    assert.status(await sendChanges(env, [setUser(old)]), 200, undefined, "прежний клиент");
+    assert.eq((await userRow(env, u.id)).ldapLink, ldapLink, "связь осталась");
+    const other = A.users.find((x) => x.id !== u.id && x.id !== meId && !x.builtin && !x.catalogId);
+    const busy = await sendChanges(env, [setUser(writeOf(await userRow(env, other.id), { catalogId: cat0.id, ldapLink }))]);
+    assert.status(busy, 409, "LOGIN_TAKEN", "запись занята");
+    assert.eq([busy.body.field, busy.body.params.id], ["ldapLink", other.id], "поле и пользователь");
+    const spare = { login: "spare.ldap", dn: "CN=spare.ldap,DC=corp,DC=local" };
+    assert.status(await sendChanges(env, [setUser(writeOf(await userRow(env, meId), { catalogId: cat0.id, ldapLink: spare }))]), 409, "SELF_LOCKOUT", "себя");
+    assert.status(await sendChanges(env, [setUser(writeOf(await userRow(env, other.id), { ldapLink: spare }))]), 422, "VALIDATION_FAILED", "без каталога");
+    const users = copy(A.users);
+    users.find((x) => x.id === other.id).builtin = true;
+    const fixed = await makeEnv({ fixturePatch: { access: { users } } });
+    assert.status(await sendChanges(fixed, [setUser(writeOf(await userRow(fixed, other.id), { catalogId: cat0.id, ldapLink: spare }))]), 409, "BUILTIN", "встроенного");
+    assert.status(await sendChanges(env, [setUser(writeOf(await userRow(env, u.id), { catalogId: null, ldapLink: null, password: "Qwerty-96-pass" }))]), 200, undefined, "отвязан");
+    const back = await userRow(env, u.id);
+    assert.eq([back.catalogId, back.ldapLink, back.hasPassword], [null, undefined, true], "локальный, с паролем");
+  }, CATALOG_USERS);
+
+  test("Связь с записью каталога (0.96.0): управляющий не связывает, не меняет связь и не отвязывает — 403; каталог, через который входит администратор, не меняет", async () => {
+    const { man, roles } = managerOf();
+    const users = copy(A.users);
+    const tied = users.find((u) => u.catalogId === cat0.id && !inGroups(u.id).some((g) => g.roleIds.some((r) => isStrong(roles.find((x) => x.id === r)))));
+    tied.ldapLink = { login: tied.login, dn: `CN=${tied.login},DC=corp,DC=local` };
+    const env = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles, users } } });
+    const spare = { login: "spare.ldap", dn: "CN=spare.ldap,DC=corp,DC=local" };
+    const local = users.find((u) => !u.catalogId && u.id !== man.id && !u.builtin && !u.roleIds.some((r) => isStrong(roles.find((x) => x.id === r))) && !inGroups(u.id).some((g) => g.roleIds.some((r) => isStrong(roles.find((x) => x.id === r)))));
+    const row = async (id, more) => setUser(writeOf(await userRow(env, id), more));
+    for (const [name, change] of [
+      ["связать", await row(local.id, { catalogId: cat0.id, ldapLink: spare })],
+      ["сменить", await row(tied.id, { ldapLink: spare })],
+      ["отвязать", await row(tied.id, { catalogId: null, ldapLink: null })],
+    ]) {
+      const res = await sendChanges(env, [change]);
+      assert.status(res, 403, "PERMISSION_DENIED", name);
+      assert.eq(res.body.field, "ldapLink", `${name}: поле`);
+    }
+    assert.status(await sendChanges(env, [await row(tied.id, { name: "Другое имя" })]), 200, undefined, "прочее — можно");
+    const chief = copy(users), adm = chief.find((u) => u.id !== meId && u.id !== man.id && u.enabled && (u.roleIds.includes(adminRole.id) || inGroups(u.id).some((g) => g.roleIds.includes(adminRole.id))));
+    Object.assign(adm, { catalogId: cat0.id, ldapLink: spare });
+    const guarded = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles, users: chief } } });
+    const name = setUser(writeOf(await userRow(guarded, local.id), { name: "Другое имя" }));
+    assert.status(await sendChanges(guarded, [name, setCatalog(Object.assign(copy(await catalogOf(guarded, cat0.id)), { host: "evil.local" }))]), 403, "PERMISSION_DENIED", "адрес каталога администратора");
+    assert.status(await sendChanges(guarded, [name]), 200, undefined, "без каталога");
+  }, CATALOG_USERS);
+
+  test("Расписание каталога (0.96.0): выключить, период, сервер; запрос без полей их не стирает; период вне предела и чужой сервер — 422; по периоду каталог синхронизируется сам", async () => {
+    const env = await makeEnv();
+    const put = async (schedule) => { const c = copy(await catalogOf(env, cat0.id)); return sendChanges(env, [setCatalog(Object.assign(c, { schedule }))]); };
+    const base = cat0.schedule, now = async () => catalogOf(env, cat0.id);
+    assert.status(await put(Object.assign({}, base, { enabled: false })), 200);
+    assert.eq([(await now()).schedule.enabled, (await now()).nextSyncAt], [false, null], "выключена");
+    assert.status(await put(base), 200, undefined, "прежний клиент");
+    assert.eq((await now()).schedule.enabled, false, "осталась выключенной");
+    assert.status(await put(Object.assign({}, base, { enabled: true })), 200);
+    assert.ok(Date.parse((await now()).nextSyncAt) > env.now, "включили — время по дням");
+    const server = FX.servers[0].id;
+    assert.status(await put(Object.assign({}, base, { enabled: true, periodMinutes: 10, serverId: server })), 200);
+    const set = await now();
+    assert.eq([set.schedule.periodMinutes, set.schedule.serverId], [10, server], "период и сервер");
+    const left = Date.parse(set.nextSyncAt) - env.now;
+    assert.ok(left > 0 && left <= 600000 + 1000, "следующая — через период");
+    assert.status(await put(Object.assign({}, base, { periodMinutes: 9 })), 422, "VALIDATION_FAILED", "меньше 10 минут");
+    assert.status(await put(Object.assign({}, base, { periodMinutes: 10081 })), 422, "VALIDATION_FAILED", "больше 7 дней");
+    const alien = await put(Object.assign({}, base, { serverId: "2fff9999-0000-4000-8000-000000000000" }));
+    assert.status(alien, 422, "VALIDATION_FAILED", "сервера нет");
+    assert.eq(alien.body.field, "schedule.serverId", "поле");
+    if (env.frozen) {
+      await env.advance(602);
+      const auto = await now();
+      assert.eq([auto.status, auto.lastResult.outcome], ["ok", "done"], "синхронизирован сам");
+      assert.ok(Date.parse(auto.nextSyncAt) > Date.parse(auto.lastSyncAt), "следующая назначена");
+    }
+    assert.status(await put(Object.assign({}, base, { periodMinutes: null, serverId: null })), 200);
+    const off = (await now()).schedule;
+    assert.eq([off.periodMinutes, off.serverId], [undefined, undefined], "null снимает");
+  }, CATALOG_USERS);
+
+  test("Без accessCatalogUsers (0.96.0): новое значение — 422 NOT_SUPPORTED с полем; прежний запрос — 200; синхронизация людей не меняет", async () => {
+    const features = FX.reference.capabilities.features.filter((x) => x !== "accessCatalogUsers");
+    const env = await withPeople(people0().slice(0, 1), { patch: { reference: { capabilities: { features } } } });
+    const u = await userRow(env, plainUser.id);
+    const tie = await sendChanges(env, [setUser(writeOf(u, { catalogId: cat0.id, ldapLink: { login: "x", dn: "" } }))]);
+    assert.status(tie, 422, "NOT_SUPPORTED");
+    assert.eq([tie.body.field, tie.body.params.id], ["ldapLink", u.id], "связь");
+    const c = await catalogOf(env, cat0.id);
+    for (const more of [{ enabled: false }, { periodMinutes: 60 }, { serverId: FX.servers[0].id }]) {
+      const res = await sendChanges(env, [setCatalog(Object.assign(copy(c), { schedule: Object.assign({}, c.schedule, more) }))]);
+      assert.status(res, 422, "NOT_SUPPORTED");
+      assert.eq(res.body.field, `schedule.${Object.keys(more)[0]}`, "поле расписания");
+    }
+    assert.status(await sendChanges(env, [setCatalog(Object.assign(copy(c), { schedule: Object.assign({}, c.schedule, { enabled: true, periodMinutes: null, serverId: null }) }))]), 200, undefined, "обычные значения");
+    const before = (await env.pages("/access/users")).map((x) => x.id);
+    const done = await sync(env);
+    assert.eq([done.status, done.lastResult], ["ok", undefined], "как до 0.96.0");
+    assert.eq((await env.pages("/access/users")).map((x) => x.id), before, "пользователи те же");
+  }, CATALOG_USERS);
+
   // Группы необязательны (0.77.0, запрос ngp 113040Z, п. 1): система без listAccessGroups групп не хранит
   test("Группы без listAccessGroups (0.77.0): группа в POST /access/apply — 422 NOT_SUPPORTED, field changes; без групп — 200", async () => {
     const operations = FX.reference.capabilities.operations.filter((x) => x !== "listAccessGroups");

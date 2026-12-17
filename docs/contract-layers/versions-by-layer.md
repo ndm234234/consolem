@@ -103,6 +103,7 @@
 | 0.93.0 | Смена пароля при следующем входе, проверка текущего пароля, признак встроенного пользователя: `mustChangePassword`, `oldPassword`, `builtin`, возможность `accessPasswordChange` (пробелы F301, F302, F322). | механизм | `AccessUser`, `AccessUserWrite`, `Feature` |
 | 0.94.0 | Права на объект, которые не дошли до его сервера: `failedObjects` в снимке прав и в итоге применения, повтор `retryObjects` (пробел F341). | механизм | `Access`, `AccessApplyRequest`, `AccessApplyResult`, `AccessFailedObject` |
 | 0.95.0 | `getUnitPlayback` в группе «Архив камеры» — по желанию: шкала, дни с записью и забор архива работают без воспроизведения (ответ ngp на запрос 120547Z, п. 1). | механизм | `Capabilities` |
+| 0.96.0 | Люди каталога LDAP: список, связь пользователя с записью (`ldapLink`), остановка синхронизации, `enabled`, `periodMinutes`, `serverId` в расписании, итог `lastResult`, удаление исчезнувших; возможность `accessCatalogUsers` (пробелы F304, F312, F314, F315, F329, F337). | механизм | `AccessUser`, `AccessUserWrite`, `Catalog`, `CatalogWrite`, `CatalogUser`, `CatalogLink`, `CatalogReadError`, `CatalogSyncResult`, `CatalogSyncChange`, `Feature`, `GET /access/catalogs/{catalogId}/users`, `POST /access/catalogs/{catalogId}/sync/stop` |
 
 Версии 0.86.0 и 0.87.0 сняты по просьбе владельца контракта (2026-12-16). Из 0.86.0 остался `runWork` обычного правила и `Reference.ruleControls[].starts` (механизм) — `api/README.md`, «Снято: 0.86.0 и 0.87.0».
 

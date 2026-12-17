@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.95.0
+ * OpenAPI spec version: 0.96.0
  */
 import type {
   Access,
@@ -104,6 +104,8 @@ import type {
   ListArchiveScansParams,
   ListArchiveWatches200,
   ListArchiveWatchesParams,
+  ListCatalogUsers200,
+  ListCatalogUsersParams,
   ListDayGroups200,
   ListEntryPage,
   ListExportsParams,
@@ -2552,7 +2554,7 @@ export const getSyncCatalogUrl = (catalogId: string,) => {
 }
 
 /**
- * Сразу — status=run; когда закончит (во встроенном сервере через 1,5 с), — ok, время, длительность; изменение снимка прав — в поток
+ * Сразу — status=run; когда закончит (во встроенном сервере через 1,5 с), — ok, время, длительность; изменение снимка прав — в поток. С 0.96.0 у системы с возможностью accessCatalogUsers синхронизация каталога целиком меняет пользователей. Создаёт людей подключённых групп (у importOthers — всех найденных) с ролями rolesForNewUsers и добавляет их в подключённые группы; человека с занятым логином пропускает. Обновляет DN связанных. Удаляет пользователей этого каталога, которых в нём больше нет, — кроме того, кто запустил, встроенного и последнего администратора. Каталог ответил с ошибкой, не полностью или не вернул ни одного человека — никого не меняет, status — err. Итог — Catalog.lastResult. Синхронизация одной группы людей не удаляет
  * @summary Синхронизировать каталог или одну его группу
  */
 export const syncCatalog = async (catalogId: string,
@@ -2562,6 +2564,65 @@ export const syncCatalog = async (catalogId: string,
   {
     ...options,
     ...jsonRequestOptions('POST', catalogSyncRequest, options?.headers)
+  }
+);}
+
+
+
+export const getListCatalogUsersUrl = (catalogId: string,
+    params?: ListCatalogUsersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/access/catalogs/${encodeURIComponent(String(catalogId))}/users?${stringifiedParams}` : `/access/catalogs/${encodeURIComponent(String(catalogId))}/users`
+}
+
+/**
+ * С 0.96.0, необязательная операция. Сервер читает людей из каталога по его сохранённым настройкам (searchMode, filter, groupFilter) и называет, кто из них есть в системе. Ничего не сохраняет. Каталог не ответил или ответил не полностью — 200 с тем, что прочитано, и errors: причина кодом, без текста чужого сервера. Предел ожидания — не больше 10 с на страницу. Только администратор, иначе — 403 PERMISSION_DENIED. Общее правило страницы: limit, cursor, ответ {items, nextCursor?, total?}, пустые items при живом nextCursor законны
+ * @summary Люди каталога: страницы
+ */
+export const listCatalogUsers = async (catalogId: string,
+    params?: ListCatalogUsersParams, options?: Parameters<typeof send>[1]): Promise<ListCatalogUsers200> => {
+
+  return send<ListCatalogUsers200>(getListCatalogUsersUrl(catalogId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getStopCatalogSyncUrl = (catalogId: string,) => {
+
+
+
+
+  return `/access/catalogs/${encodeURIComponent(String(catalogId))}/sync/stop`
+}
+
+/**
+ * С 0.96.0, необязательная операция. Останавливает синхронизацию каталога или его группы. Система записывает итог одним шагом в конце, поэтому остановленная синхронизация ничего не меняет: status каталога и групп — прежние, у каталога lastResult.outcome — stopped. Синхронизация не идёт — 200 без изменений. Только администратор, иначе — 403 PERMISSION_DENIED
+ * @summary Остановить синхронизацию каталога
+ */
+export const stopCatalogSync = async (catalogId: string, options?: Parameters<typeof send>[1]): Promise<Catalog> => {
+
+  return send<Catalog>(getStopCatalogSyncUrl(catalogId),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

@@ -84353,6 +84353,8 @@
     "applyAccess",
     "testCatalog",
     "syncCatalog",
+    "listCatalogUsers",
+    "stopCatalogSync",
     "listArchiveWatches",
     "createArchiveWatch",
     "patchArchiveWatch",
@@ -84448,6 +84450,7 @@
     "accessCatalogs",
     "accessCatalogPassword",
     "accessCatalogSearch",
+    "accessCatalogUsers",
     "accessPasswordChange",
     "accessSupervision",
     "accessLoginSchedule",
@@ -85380,6 +85383,1302 @@
      "br.manager"
     ]
    }
-  ]
+  ],
+  "ldapUsers": {
+   "b0000001-0000-4000-8000-000000000000": [
+    {
+     "login": "it.chief",
+     "name": "Андрей Ковалёв",
+     "dn": "CN=Андрей Ковалёв,OU=IT,DC=corp,DC=local",
+     "groups": [
+      "CN=IT-Admins"
+     ]
+    },
+    {
+     "login": "ivan",
+     "name": "Иван Петров",
+     "dn": "CN=Иван Петров,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "olga",
+     "name": "Ольга Смирнова",
+     "dn": "CN=Ольга Смирнова,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "petr",
+     "name": "Пётр Соколов",
+     "dn": "CN=Пётр Соколов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "anna",
+     "name": "Анна Кузнецова",
+     "dn": "CN=Анна Кузнецова,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "marina",
+     "name": "Марина Попова",
+     "dn": "CN=Марина Попова,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s1.op1",
+     "name": "Геннадий Ермаков",
+     "dn": "CN=Геннадий Ермаков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s1.op2",
+     "name": "Максим Исаев",
+     "dn": "CN=Максим Исаев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s1.op3",
+     "name": "Фёдор Миронов",
+     "dn": "CN=Фёдор Миронов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s1.op4",
+     "name": "Денис Прохоров",
+     "dn": "CN=Денис Прохоров,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s1.op5",
+     "name": "Никита Тарасов",
+     "dn": "CN=Никита Тарасов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s1.op6",
+     "name": "Юрий Андреев",
+     "dn": "CN=Юрий Андреев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s1.view1",
+     "name": "Олег Орлов",
+     "dn": "CN=Олег Орлов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s1.view2",
+     "name": "Сергей Васильев",
+     "dn": "CN=Сергей Васильев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s1.view3",
+     "name": "Юрий Миронов",
+     "dn": "CN=Юрий Миронов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s1.view4",
+     "name": "Борис Андреев",
+     "dn": "CN=Борис Андреев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s2.op1",
+     "name": "Захар Логинов",
+     "dn": "CN=Захар Логинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s2.op2",
+     "name": "Павел Орлов",
+     "dn": "CN=Павел Орлов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s2.op3",
+     "name": "Алексей Субботин",
+     "dn": "CN=Алексей Субботин,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s2.op4",
+     "name": "Игорь Филиппов",
+     "dn": "CN=Игорь Филиппов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s2.op5",
+     "name": "Роман Васильев",
+     "dn": "CN=Роман Васильев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s2.op6",
+     "name": "Борис Ермаков",
+     "dn": "CN=Борис Ермаков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s2.view1",
+     "name": "Ярослав Денисов",
+     "dn": "CN=Ярослав Денисов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s2.view2",
+     "name": "Виктор Орлов",
+     "dn": "CN=Виктор Орлов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s2.view3",
+     "name": "Егор Васильев",
+     "dn": "CN=Егор Васильев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s2.view4",
+     "name": "Кирилл Миронов",
+     "dn": "CN=Кирилл Миронов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s3.op1",
+     "name": "Леонид Родионов",
+     "dn": "CN=Леонид Родионов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s3.op2",
+     "name": "Тимур Устинов",
+     "dn": "CN=Тимур Устинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s3.op3",
+     "name": "Геннадий Беляев",
+     "dn": "CN=Геннадий Беляев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s3.op4",
+     "name": "Максим Денисов",
+     "dn": "CN=Максим Денисов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s3.op5",
+     "name": "Фёдор Зуев",
+     "dn": "CN=Фёдор Зуев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s3.op6",
+     "name": "Денис Логинов",
+     "dn": "CN=Денис Логинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s3.view1",
+     "name": "Захар Родионов",
+     "dn": "CN=Захар Родионов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s3.view2",
+     "name": "Леонид Денисов",
+     "dn": "CN=Леонид Денисов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s3.view3",
+     "name": "Олег Орлов",
+     "dn": "CN=Олег Орлов (s3.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s3.view4",
+     "name": "Сергей Васильев",
+     "dn": "CN=Сергей Васильев (s3.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s4.op1",
+     "name": "Олег Андреев",
+     "dn": "CN=Олег Андреев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s4.op2",
+     "name": "Ярослав Григорьев",
+     "dn": "CN=Ярослав Григорьев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s4.op3",
+     "name": "Захар Жуков",
+     "dn": "CN=Захар Жуков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s4.op4",
+     "name": "Павел Крылов",
+     "dn": "CN=Павел Крылов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s4.op5",
+     "name": "Алексей Назаров",
+     "dn": "CN=Алексей Назаров,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s4.op6",
+     "name": "Игорь Родионов",
+     "dn": "CN=Игорь Родионов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s4.view1",
+     "name": "Павел Жуков",
+     "dn": "CN=Павел Жуков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s4.view2",
+     "name": "Тимур Родионов",
+     "dn": "CN=Тимур Родионов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s4.view3",
+     "name": "Ярослав Денисов",
+     "dn": "CN=Ярослав Денисов (s4.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s4.view4",
+     "name": "Виктор Орлов",
+     "dn": "CN=Виктор Орлов (s4.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s5.op1",
+     "name": "Сергей Ермаков",
+     "dn": "CN=Сергей Ермаков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s5.op2",
+     "name": "Виктор Исаев",
+     "dn": "CN=Виктор Исаев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s5.op3",
+     "name": "Леонид Миронов",
+     "dn": "CN=Леонид Миронов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s5.op4",
+     "name": "Тимур Прохоров",
+     "dn": "CN=Тимур Прохоров,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s5.op5",
+     "name": "Геннадий Тарасов",
+     "dn": "CN=Геннадий Тарасов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s5.op6",
+     "name": "Максим Андреев",
+     "dn": "CN=Максим Андреев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s5.view1",
+     "name": "Алексей Тарасов",
+     "dn": "CN=Алексей Тарасов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s5.view2",
+     "name": "Геннадий Жуков",
+     "dn": "CN=Геннадий Жуков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s5.view3",
+     "name": "Захар Родионов",
+     "dn": "CN=Захар Родионов (s5.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s5.view4",
+     "name": "Леонид Денисов",
+     "dn": "CN=Леонид Денисов (s5.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s6.op1",
+     "name": "Юрий Логинов",
+     "dn": "CN=Юрий Логинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s6.op2",
+     "name": "Егор Орлов",
+     "dn": "CN=Егор Орлов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s6.op3",
+     "name": "Олег Субботин",
+     "dn": "CN=Олег Субботин,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s6.op4",
+     "name": "Ярослав Филиппов",
+     "dn": "CN=Ярослав Филиппов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s6.op5",
+     "name": "Захар Васильев",
+     "dn": "CN=Захар Васильев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s6.op6",
+     "name": "Павел Ермаков",
+     "dn": "CN=Павел Ермаков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s6.view1",
+     "name": "Игорь Исаев",
+     "dn": "CN=Игорь Исаев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s6.view2",
+     "name": "Максим Тарасов",
+     "dn": "CN=Максим Тарасов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s6.view3",
+     "name": "Павел Жуков",
+     "dn": "CN=Павел Жуков (s6.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s6.view4",
+     "name": "Тимур Родионов",
+     "dn": "CN=Тимур Родионов (s6.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s7.op1",
+     "name": "Борис Родионов",
+     "dn": "CN=Борис Родионов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s7.op2",
+     "name": "Кирилл Устинов",
+     "dn": "CN=Кирилл Устинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s7.op3",
+     "name": "Сергей Беляев",
+     "dn": "CN=Сергей Беляев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s7.op4",
+     "name": "Виктор Денисов",
+     "dn": "CN=Виктор Денисов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s7.op5",
+     "name": "Леонид Зуев",
+     "dn": "CN=Леонид Зуев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s7.op6",
+     "name": "Тимур Логинов",
+     "dn": "CN=Тимур Логинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s7.view1",
+     "name": "Роман Филиппов",
+     "dn": "CN=Роман Филиппов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s7.view2",
+     "name": "Фёдор Исаев",
+     "dn": "CN=Фёдор Исаев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s7.view3",
+     "name": "Алексей Тарасов",
+     "dn": "CN=Алексей Тарасов (s7.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s7.view4",
+     "name": "Геннадий Жуков",
+     "dn": "CN=Геннадий Жуков (s7.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s8.op1",
+     "name": "Денис Андреев",
+     "dn": "CN=Денис Андреев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s8.op2",
+     "name": "Никита Григорьев",
+     "dn": "CN=Никита Григорьев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s8.op3",
+     "name": "Юрий Жуков",
+     "dn": "CN=Юрий Жуков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s8.op4",
+     "name": "Егор Крылов",
+     "dn": "CN=Егор Крылов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s8.op5",
+     "name": "Олег Назаров",
+     "dn": "CN=Олег Назаров,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s8.op6",
+     "name": "Ярослав Родионов",
+     "dn": "CN=Ярослав Родионов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s8.view1",
+     "name": "Борис Логинов",
+     "dn": "CN=Борис Логинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s8.view2",
+     "name": "Денис Филиппов",
+     "dn": "CN=Денис Филиппов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s8.view3",
+     "name": "Игорь Исаев",
+     "dn": "CN=Игорь Исаев (s8.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s8.view4",
+     "name": "Максим Тарасов",
+     "dn": "CN=Максим Тарасов (s8.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s9.op1",
+     "name": "Игорь Ермаков",
+     "dn": "CN=Игорь Ермаков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s9.op2",
+     "name": "Роман Исаев",
+     "dn": "CN=Роман Исаев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s9.op3",
+     "name": "Борис Миронов",
+     "dn": "CN=Борис Миронов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s9.op4",
+     "name": "Кирилл Прохоров",
+     "dn": "CN=Кирилл Прохоров,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s9.op5",
+     "name": "Сергей Тарасов",
+     "dn": "CN=Сергей Тарасов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s9.op6",
+     "name": "Виктор Андреев",
+     "dn": "CN=Виктор Андреев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s9.view1",
+     "name": "Кирилл Беляев",
+     "dn": "CN=Кирилл Беляев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s9.view2",
+     "name": "Никита Логинов",
+     "dn": "CN=Никита Логинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s9.view3",
+     "name": "Роман Филиппов",
+     "dn": "CN=Роман Филиппов (s9.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s9.view4",
+     "name": "Фёдор Исаев",
+     "dn": "CN=Фёдор Исаев (s9.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s10.op1",
+     "name": "Максим Логинов",
+     "dn": "CN=Максим Логинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s10.op2",
+     "name": "Фёдор Орлов",
+     "dn": "CN=Фёдор Орлов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s10.op3",
+     "name": "Денис Субботин",
+     "dn": "CN=Денис Субботин,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s10.op4",
+     "name": "Никита Филиппов",
+     "dn": "CN=Никита Филиппов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s10.op5",
+     "name": "Юрий Васильев",
+     "dn": "CN=Юрий Васильев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s10.op6",
+     "name": "Егор Ермаков",
+     "dn": "CN=Егор Ермаков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s10.view1",
+     "name": "Сергей Назаров",
+     "dn": "CN=Сергей Назаров,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s10.view2",
+     "name": "Юрий Беляев",
+     "dn": "CN=Юрий Беляев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s10.view3",
+     "name": "Борис Логинов",
+     "dn": "CN=Борис Логинов (s10.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s10.view4",
+     "name": "Денис Филиппов",
+     "dn": "CN=Денис Филиппов (s10.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s11.op1",
+     "name": "Павел Родионов",
+     "dn": "CN=Павел Родионов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s11.op2",
+     "name": "Алексей Устинов",
+     "dn": "CN=Алексей Устинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s11.op3",
+     "name": "Игорь Беляев",
+     "dn": "CN=Игорь Беляев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s11.op4",
+     "name": "Роман Денисов",
+     "dn": "CN=Роман Денисов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s11.op5",
+     "name": "Борис Зуев",
+     "dn": "CN=Борис Зуев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s11.op6",
+     "name": "Кирилл Логинов",
+     "dn": "CN=Кирилл Логинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s11.view1",
+     "name": "Виктор Григорьев",
+     "dn": "CN=Виктор Григорьев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s11.view2",
+     "name": "Егор Назаров",
+     "dn": "CN=Егор Назаров,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s11.view3",
+     "name": "Кирилл Беляев",
+     "dn": "CN=Кирилл Беляев (s11.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s11.view4",
+     "name": "Никита Логинов",
+     "dn": "CN=Никита Логинов (s11.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s12.op1",
+     "name": "Тимур Андреев",
+     "dn": "CN=Тимур Андреев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s12.op2",
+     "name": "Геннадий Григорьев",
+     "dn": "CN=Геннадий Григорьев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s12.op3",
+     "name": "Максим Жуков",
+     "dn": "CN=Максим Жуков,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s12.op4",
+     "name": "Фёдор Крылов",
+     "dn": "CN=Фёдор Крылов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "s12.view1",
+     "name": "Леонид Прохоров",
+     "dn": "CN=Леонид Прохоров,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s12.view2",
+     "name": "Олег Григорьев",
+     "dn": "CN=Олег Григорьев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s12.view3",
+     "name": "Сергей Назаров",
+     "dn": "CN=Сергей Назаров (s12.view3),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s12.view4",
+     "name": "Юрий Беляев",
+     "dn": "CN=Юрий Беляев (s12.view4),OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "hr.ivanova",
+     "name": "Ольга Иванова",
+     "dn": "CN=Ольга Иванова,OU=HR,DC=corp,DC=local",
+     "groups": [
+      "CN=HR"
+     ]
+    },
+    {
+     "login": "hr.petrov",
+     "name": "Пётр Петров",
+     "dn": "CN=Пётр Петров,OU=HR,DC=corp,DC=local",
+     "groups": [
+      "CN=HR"
+     ]
+    },
+    {
+     "login": "fin.kuznetsov",
+     "name": "Илья Кузнецов",
+     "dn": "CN=Илья Кузнецов,OU=Finance,DC=corp,DC=local",
+     "groups": [
+      "CN=Finance"
+     ]
+    },
+    {
+     "login": "fin.sidorova",
+     "name": "Марина Сидорова",
+     "dn": "CN=Марина Сидорова,OU=Finance,DC=corp,DC=local",
+     "groups": [
+      "CN=Finance"
+     ]
+    },
+    {
+     "login": "fin.smirnov",
+     "name": "Олег Смирнов",
+     "dn": "CN=Олег Смирнов,OU=Finance,DC=corp,DC=local",
+     "groups": [
+      "CN=Finance"
+     ]
+    },
+    {
+     "login": "wh.op1",
+     "name": "Артём Белов",
+     "dn": "CN=Артём Белов,OU=Склад,DC=corp,DC=local",
+     "groups": [
+      "OU=Склад"
+     ]
+    },
+    {
+     "login": "wh.op2",
+     "name": "Роман Егоров",
+     "dn": "CN=Роман Егоров,OU=Склад,DC=corp,DC=local",
+     "groups": [
+      "OU=Склад"
+     ]
+    },
+    {
+     "login": "wh.op3",
+     "name": "Денис Жуков",
+     "dn": "CN=Денис Жуков,OU=Склад,DC=corp,DC=local",
+     "groups": [
+      "OU=Склад"
+     ]
+    },
+    {
+     "login": "wh.op4",
+     "name": "Павел Комаров",
+     "dn": "CN=Павел Комаров,OU=Склад,DC=corp,DC=local",
+     "groups": [
+      "OU=Склад"
+     ]
+    },
+    {
+     "login": "wh.op5",
+     "name": "Игорь Лазарев",
+     "dn": "CN=Игорь Лазарев,OU=Склад,DC=corp,DC=local",
+     "groups": [
+      "OU=Склад"
+     ]
+    },
+    {
+     "login": "wh.op6",
+     "name": "Никита Фомин",
+     "dn": "CN=Никита Фомин,OU=Склад,DC=corp,DC=local",
+     "groups": [
+      "OU=Склад"
+     ]
+    },
+    {
+     "login": "op.belyaeva",
+     "name": "Анна Беляева",
+     "dn": "CN=Анна Беляева,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "op.gusev",
+     "name": "Максим Гусев",
+     "dn": "CN=Максим Гусев,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "op.tarasov",
+     "name": "Кирилл Тарасов",
+     "dn": "CN=Кирилл Тарасов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Operators"
+     ]
+    },
+    {
+     "login": "commissioning",
+     "name": "Павел Литвинов",
+     "dn": "CN=Павел Литвинов,OU=Охрана,DC=corp,DC=local",
+     "groups": [
+      "CN=VMS-Viewers"
+     ]
+    },
+    {
+     "login": "s.alekseev",
+     "name": "Сергей Алексеев",
+     "dn": "CN=Сергей Алексеев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.alekseev",
+     "name": "Виктор Алексеев",
+     "dn": "CN=Виктор Алексеев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.alekseev",
+     "name": "Юрий Алексеев",
+     "dn": "CN=Юрий Алексеев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "s.borisov",
+     "name": "Сергей Борисов",
+     "dn": "CN=Сергей Борисов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.borisov",
+     "name": "Виктор Борисов",
+     "dn": "CN=Виктор Борисов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.borisov",
+     "name": "Юрий Борисов",
+     "dn": "CN=Юрий Борисов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "s.vlasov",
+     "name": "Сергей Власов",
+     "dn": "CN=Сергей Власов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.vlasov",
+     "name": "Виктор Власов",
+     "dn": "CN=Виктор Власов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.vlasov",
+     "name": "Юрий Власов",
+     "dn": "CN=Юрий Власов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "s.gromov",
+     "name": "Сергей Громов",
+     "dn": "CN=Сергей Громов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.gromov",
+     "name": "Виктор Громов",
+     "dn": "CN=Виктор Громов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.gromov",
+     "name": "Юрий Громов",
+     "dn": "CN=Юрий Громов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "s.dorofeev",
+     "name": "Сергей Дорофеев",
+     "dn": "CN=Сергей Дорофеев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.dorofeev",
+     "name": "Виктор Дорофеев",
+     "dn": "CN=Виктор Дорофеев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.dorofeev",
+     "name": "Юрий Дорофеев",
+     "dn": "CN=Юрий Дорофеев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "s.ershov",
+     "name": "Сергей Ершов",
+     "dn": "CN=Сергей Ершов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.ershov",
+     "name": "Виктор Ершов",
+     "dn": "CN=Виктор Ершов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.ershov",
+     "name": "Юрий Ершов",
+     "dn": "CN=Юрий Ершов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "s.zimin",
+     "name": "Сергей Зимин",
+     "dn": "CN=Сергей Зимин,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.zimin",
+     "name": "Виктор Зимин",
+     "dn": "CN=Виктор Зимин,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.zimin",
+     "name": "Юрий Зимин",
+     "dn": "CN=Юрий Зимин,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "s.isaev",
+     "name": "Сергей Исаев",
+     "dn": "CN=Сергей Исаев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.isaev",
+     "name": "Виктор Исаев",
+     "dn": "CN=Виктор Исаев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.isaev",
+     "name": "Юрий Исаев",
+     "dn": "CN=Юрий Исаев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "s.karpov",
+     "name": "Сергей Карпов",
+     "dn": "CN=Сергей Карпов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.karpov",
+     "name": "Виктор Карпов",
+     "dn": "CN=Виктор Карпов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.karpov",
+     "name": "Юрий Карпов",
+     "dn": "CN=Юрий Карпов,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "s.lebedev",
+     "name": "Сергей Лебедев",
+     "dn": "CN=Сергей Лебедев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "v.lebedev",
+     "name": "Виктор Лебедев",
+     "dn": "CN=Виктор Лебедев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    },
+    {
+     "login": "yu.lebedev",
+     "name": "Юрий Лебедев",
+     "dn": "CN=Юрий Лебедев,OU=Офис,DC=corp,DC=local",
+     "groups": []
+    }
+   ]
+  }
  }
 }

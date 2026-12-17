@@ -308,6 +308,7 @@ _TEST = "служебная операция стенда (test-support) — н�
 _REDO = "откат и повтор ведёт consolem: тост «Отменить», журнал операций"
 BRIDGE_CLOSED = {
     "getMe": _ACCESS, "getAccess": _ACCESS, "applyAccess": _ACCESS, "syncCatalog": _ACCESS, "testCatalog": _ACCESS,
+    "listCatalogUsers": _ACCESS, "stopCatalogSync": _ACCESS,
     "listAccessUsers": _ACCESS, "listAccessGroups": _ACCESS, "listAccessHistory": _ACCESS, "listAccessCellHistory": _ACCESS,
     "listRoleObjects": _ACCESS, "listAccessKeys": _ACCESS, "createAccessKey": _ACCESS, "revokeAccessKey": _ACCESS,
     "getAccessPolicy": _ACCESS, "patchAccessPolicy": _ACCESS, "unlockAccessUser": _ACCESS,
