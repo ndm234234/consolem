@@ -133,7 +133,7 @@
   "ldap.role.add": "Add to the system with this role: {n} of {all}",
   "ldap.role.pickAll": "All found ({n})",
   "ldap.role.refresh": "Update the link to the directory: {n}",
-  "ldap.role.refreshDo": "Save the LDAP login and the DN from the directory",
+  "ldap.role.refreshDo": "Save the LDAP login and the DN from the directory. Roles and sign-in do not change",
   "ldap.role.taken": "Login in use: {n}",
   "ldap.role.takenNote": "These users have the same login, but they have no link to the directory. The console does not change them: {list}",
   "ldap.role.other": "In the system without this role: {n}",

@@ -99,7 +99,7 @@ function People({ catalog }: { catalog: Catalog }) {
               <th>{t("access.name")}</th>
               <th className="ldap-wide">{"DN"}</th>
               <th>{t("ldap.people.inSystem")}</th>
-              <th>{t("access.roles")}</th>
+              <th className="ldap-wide">{t("access.roles")}</th>
             </tr>
           )}
           row={(e) => {
