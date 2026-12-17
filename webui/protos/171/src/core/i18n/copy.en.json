@@ -1,7 +1,0 @@
-{
-  "copy.wz.alike": "Cameras of the same model ({what}): <b>{n} of {total}</b>",
-  "copy.wz.pickWhom": "Select the recipients",
-  "copy.wz.sum": "To copy: {list}",
-  "copyUnit.alikeModel": "Objects on devices of the same model ({what}): <b>{n} of {total}</b>",
-  "copyUnit.alikeServer": "Objects on the same server ({what}): <b>{n} of {total}</b>"
-}

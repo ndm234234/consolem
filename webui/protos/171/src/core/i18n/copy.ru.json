@@ -1,7 +1,0 @@
-{
-  "copy.wz.alike": "Показаны камеры той же модели ({what}): <b>{n} из {total}</b>",
-  "copy.wz.pickWhom": "Отметить, кому копировать",
-  "copy.wz.sum": "Копируем: {list}",
-  "copyUnit.alikeModel": "Показаны объекты на устройствах той же модели ({what}): <b>{n} из {total}</b>",
-  "copyUnit.alikeServer": "Показаны объекты того же сервера ({what}): <b>{n} из {total}</b>"
-}
