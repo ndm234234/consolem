@@ -15,7 +15,8 @@ export default defineConfig<Options>({
   testIgnore: "perf/**",
   fullyParallel: true,
   // Доля ядер, а не число: 6 на 8 ядрах, 3 на машине GitHub (docs/tests-reorg.md, О10). Несколько сессий — --workers=N
-  workers: "75%",
+  // или CONSOLEM_WORKERS=N в окружении своей машины: так не надо помнить о флаге
+  workers: Number(process.env["CONSOLEM_WORKERS"]) || "75%",
   // Машины GitHub медленнее: ждём дольше, упавшее — ещё раз (в отчёте оно «flaky»)
   timeout: ci ? 90_000 : 30_000,
   expect: { timeout: ci ? 15_000 : 5_000 },
