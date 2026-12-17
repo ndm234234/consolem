@@ -26,12 +26,12 @@ export interface Person {
   id: string;
   login: string;
   name: string;
-  /** Вход по коду включён; нет — сервер состояния не называет */
+  /** 2FA включена; нет — сервер состояния не называет */
   on: boolean | undefined;
   admin: boolean;
 }
 // Ключи начинаются с «access»: событие потока и команда обновят их вместе с разделом «Права»
-/** Пользователи системы для окна «Вход по коду у пользователей». */
+/** Пользователи системы для окна «2FA у пользователей». */
 export const peopleQuery = ({ can, limits: { pageMax: limit } }: Pick<System, "can" | "limits">) =>
   queryOptions({
     queryKey: ["access", "twoFactorPeople"],
@@ -54,7 +54,7 @@ export const peopleQuery = ({ can, limits: { pageMax: limit } }: Pick<System, "c
     },
   });
 
-/** Что система умеет и что можно вошедшему. Операции входа по коду не живут друг без друга. */
+/** Что система умеет и что можно вошедшему. Операции 2FA не живут друг без друга. */
 export function useTwoFactorRights() {
   const { can, manages } = useSystem();
   const me = useQuery(meQuery).data;
@@ -68,7 +68,7 @@ export function useTwoFactorRights() {
   };
 }
 
-/** Вошедший и его вход по коду. undefined — ещё читаем, on: undefined — сервер состояния не называет. */
+/** Вошедший и его 2FA. undefined — ещё читаем, on: undefined — сервер состояния не называет. */
 export function useMyTwoFactor(): { on: boolean | undefined } | undefined {
   const {
     can,

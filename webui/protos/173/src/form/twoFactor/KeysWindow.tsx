@@ -26,11 +26,12 @@ const NEW: UserKey = { state: "ready" };
 
 interface Props {
   people: readonly Person[];
-  onBack: () => void;
+  /** Нет — вернуться не к чему: окно открыли сразу с ключами */
+  onBack?: () => void;
   onClose: () => void;
 }
 /**
- * Ключи отмеченных пользователей. Порядок безопасный: сначала все ключи на экране, потом вход по коду включают.
+ * Ключи отмеченных пользователей. Порядок безопасный: сначала все ключи на экране, потом 2FA включают.
  * Обрыв посреди включения ключей с экрана не убирает.
  */
 export function KeysWindow({ people, onBack, onClose }: Props) {
@@ -158,9 +159,11 @@ export function KeysWindow({ people, onBack, onClose }: Props) {
                 <Button disabled={busy} title={busy ? t("twoFactor.on.wait") : undefined} onClick={close}>
                   {t("common.cancel")}
                 </Button>
-                <Button disabled={busy} title={busy ? t("twoFactor.on.wait") : undefined} onClick={onBack}>
-                  {t("common.back")}
-                </Button>
+                {onBack && (
+                  <Button disabled={busy} title={busy ? t("twoFactor.on.wait") : undefined} onClick={onBack}>
+                    {t("common.back")}
+                  </Button>
+                )}
               </>
             )}
             <span className="tfoot-gap" />

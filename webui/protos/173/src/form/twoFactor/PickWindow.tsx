@@ -9,10 +9,10 @@ import { Dialog } from "../../ui/Dialog";
 import { Pager } from "../../ui/Pager";
 import { matches } from "../../ui/pages";
 import { SearchBox } from "../../ui/SearchBox";
-import { toast } from "../../ui/toasts";
 import { usePages } from "../../ui/usePages";
+import { ProblemNote } from "./ProblemNote";
 import { peopleQuery, useTwoFactorRights, type Person } from "./queries";
-import { isLost, useTwoFactorCommands } from "./useCommands";
+import { useDisableMany } from "./useDisableMany";
 
 const FILTERS = ["all", "on", "off"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -21,11 +21,11 @@ const fits = (filter: Filter, { on }: Person) => filter === "all" || on === (fil
 interface Props {
   picked: ReadonlySet<string>;
   onPick: (ids: ReadonlySet<string>) => void;
-  /** Этим пользователям включают вход по коду: дальше — их ключи */
+  /** Этим пользователям включают 2FA: дальше — их ключи */
   onEnable: (people: readonly Person[]) => void;
   onClose: () => void;
 }
-/** Пользователи и их вход по коду: поиск, отбор, отметки, «Включить» и «Выключить». */
+/** Пользователи и их 2FA: поиск, отбор, отметки, «Включить» и «Выключить». */
 export function PickWindow({ picked, onPick, onEnable, onClose }: Props) {
   const t = useT();
   const problemText = useProblemText();
@@ -33,12 +33,10 @@ export function PickWindow({ picked, onPick, onEnable, onClose }: Props) {
   const { selectMax } = system.limits;
   const { myId, admin } = useTwoFactorRights();
   const { data, error, refetch, isFetching } = useQuery(peopleQuery(system));
-  const { disable } = useTwoFactorCommands();
+  const { busy, problems, run } = useDisableMany();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problems, setProblems] = useState<{ title: string; list: string[] } | null>(null);
   // Фокус уже у окна с ключами
   const moved = useRef(false);
 
@@ -71,29 +69,12 @@ export function PickWindow({ picked, onPick, onEnable, onClose }: Props) {
   const noDisable = whyNot(toDisable, t("twoFactor.users.pickOn"));
 
   const turnOff = async () => {
-    setBusy(true);
-    setProblems(null);
-    try {
-      const results = await disable(toDisable.map((p) => ({ userId: p.id })));
-      const done = toDisable.filter((p) => ["ok", "notEnabled"].includes(results.get(p.id) ?? ""));
-      const left = toDisable.filter((p) => !done.includes(p));
-      turn(done, false);
-      if (done.length) toast(t("twoFactor.users.offDone", { n: done.length }));
-      if (left.length)
-        setProblems({
-          title: t("twoFactor.users.offLeft", { n: left.length }),
-          list: left.map(({ id, login }) =>
-            t(results.get(id) === "userNotFound" ? "twoFactor.row.missing" : "twoFactor.row.offFailed", { login }),
-          ),
-        });
-    } catch (e) {
-      setProblems({
-        title: isLost(e) ? t("twoFactor.off.lost") : t("twoFactor.off.refused", { reason: problemText(e) }),
-        list: [],
-      });
-    } finally {
-      setBusy(false);
-    }
+    const left = await run(toDisable);
+    if (left)
+      turn(
+        toDisable.filter((p) => !left.includes(p)),
+        false,
+      );
   };
   const selectable = free(found);
   const onPage = free(pages.rows);
@@ -136,18 +117,7 @@ export function PickWindow({ picked, onPick, onEnable, onClose }: Props) {
           </>
         }
       >
-        {problems && (
-          <div className="nt err" role="alert">
-            {problems.title}
-            {problems.list.length > 0 && (
-              <ul className="tfa-left">
-                {problems.list.map((text) => (
-                  <li key={text}>{text}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+        {problems && <ProblemNote {...problems} />}
         {error && !data ? (
           <div className="nt err" role="alert">
             {t("twoFactor.users.unread", { reason: problemText(error) })}{" "}
@@ -251,7 +221,7 @@ export function PickWindow({ picked, onPick, onEnable, onClose }: Props) {
           onConfirm={() => void turnOff()}
         >
           <p>{t("twoFactor.users.offText", { n: toDisable.length })}</p>
-          <p>{t("twoFactor.off.keys")}</p>
+          <p>{t(toDisable.length === 1 ? "twoFactor.off.key" : "twoFactor.off.keys")}</p>
         </Confirm>
       )}
     </>

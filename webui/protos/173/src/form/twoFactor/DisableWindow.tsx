@@ -10,7 +10,7 @@ import type { Target } from "./EnableWindow";
 import { useTwoFactorRights } from "./queries";
 import { isLost, useTwoFactorCommands } from "./useCommands";
 
-/** Вопрос «Выключить вход по коду?». Без права на пользователей выключают себя, и только с кодом из приложения. */
+/** Вопрос «Выключить 2FA?». Без права на пользователей выключают себя, и только с кодом из приложения. */
 export function DisableWindow({ user, onClose }: { user: Target; onClose: () => void }) {
   const t = useT();
   const problemText = useProblemText();

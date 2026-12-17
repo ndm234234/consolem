@@ -6,7 +6,7 @@ interface Rights {
 }
 type Who = Pick<AccessUserWrite, "id" | "roleIds" | "roleUntil">;
 
-/** Роль «Администратор» действует: лично или от группы. Вход по коду такого пользователя меняет только администратор. */
+/** Роль «Администратор» действует: лично или от группы. 2FA такого пользователя меняет только администратор. */
 export function holdsAdmin({ roles, groups }: Rights, user: Who, today: string): boolean {
   const admin = new Set(roles.filter((r) => r.global.unr).map((r) => r.id));
   // День окончания ещё действует

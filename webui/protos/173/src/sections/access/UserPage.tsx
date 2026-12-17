@@ -95,7 +95,7 @@ export function useUserActions(user: User) {
   const t = useT();
   const { state, server, myId, today, admin } = useAccess();
   const { ready } = useTwoFactorRights();
-  // Вход по коду действует сразу, мимо черновика: у пользователя из черновика его ещё нет
+  // 2FA действует сразу, мимо черновика: у пользователя из черновика его ещё нет
   const saved = userOf(server, user.id);
   const adminOnly = !!saved && !admin && holdsAdmin(server, saved, today);
   // Свой пароль: запрет действует по ролям на сервере. Администратора запреты не касаются

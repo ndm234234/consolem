@@ -1,4 +1,4 @@
-// Строки входа по коду. При переносе уходят в lang/ru.json и lang/en.json
+// Строки 2FA. При переносе уходят в lang/ru.json и lang/en.json
 import en from "./twoFactor.en.json";
 import ru from "./twoFactor.ru.json";
 

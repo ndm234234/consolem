@@ -14,6 +14,7 @@ import { startGroup } from "./GroupDialog";
 import { addMembers, patchUsers, removeMembers } from "./edits";
 import type { User, UserGroup } from "./model";
 import { PickBar, type Selection } from "./Picks";
+import { TwoFactorPicked } from "./TwoFactorPicked";
 import { useDropRoles } from "./useDropRoles";
 
 type Open = "assign" | "drop" | "move" | "term" | "expires" | "off" | "delete" | null;
@@ -100,6 +101,7 @@ export function UsersBar({ found, selection }: { found: readonly User[]; selecti
         {button(t("access.turnOn"), () => turn(true))}
         {button(t("access.turnOff"), () => setOpen("off"))}
         {button(t("access.accountTerm"), () => setOpen("expires"))}
+        <TwoFactorPicked ids={ids} />
         {can("listAccessGroups") && (
           <>
             {menu(t("access.toGroup"), toGroup)}

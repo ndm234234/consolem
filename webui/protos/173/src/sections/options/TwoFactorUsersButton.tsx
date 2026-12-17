@@ -5,7 +5,7 @@ import { useTwoFactorRights } from "../../form/twoFactor/queries";
 import { UsersWindow } from "../../form/twoFactor/UsersWindow";
 import { Button } from "../../ui/Button";
 
-/** «Пользователи…» у опции «Двухфакторная аутентификация»: вход по коду у нескольких пользователей сразу. */
+/** «Пользователи…» у опции «Двухфакторная аутентификация»: 2FA у нескольких пользователей сразу. */
 export function TwoFactorUsersButton() {
   const t = useT();
   const { can } = useSystem();

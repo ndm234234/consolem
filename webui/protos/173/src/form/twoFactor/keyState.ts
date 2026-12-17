@@ -4,7 +4,7 @@ export type KeyState =
   | "ready"
   /** Действует */
   | "on"
-  /** Ответа нет: сервер мог включить вход по коду с этим ключом */
+  /** Ответа нет: сервер мог включить 2FA с этим ключом */
   | "lost"
   /** Включён, а ответ на прошлый запрос не пришёл: скорее всего, ключ тот же */
   | "probably"
@@ -23,6 +23,6 @@ export function afterAnswer(was: KeyState, result: string | undefined): KeyState
 }
 /** Ключ действует или мог начать действовать: без него пользователь может не войти. */
 export const inForce = (state: KeyState) => state === "on" || state === "lost" || state === "probably";
-/** Этому пользователю вход по коду можно включить ещё раз. */
+/** Этому пользователю 2FA можно включить ещё раз. */
 export const canSend = (state: KeyState) =>
   state === "ready" || state === "lost" || state === "wrongCode" || state === "failed";

@@ -103,7 +103,7 @@ function Account({ user }: { user: User }) {
   const date = useDate();
   const { can } = useSystem();
   const { state, server, myId, change } = useAccess();
-  // Вход по коду меняют сразу, а не черновиком. Нет поля — состояние неизвестно
+  // 2FA меняют сразу, а не черновиком. Нет поля — состояние неизвестно
   const byCode = userOf(server, user.id)?.twoFactorEnabled;
   const write = can("applyAccess");
   const me = user.id === myId;
