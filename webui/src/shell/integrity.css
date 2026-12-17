@@ -1,0 +1,54 @@
+/* Полоса «Целостность системы нарушена»: строка сверху, под ней консоль */
+.app.has-integrity {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.app.has-integrity.tour-on {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.app.has-integrity .asst-dock {
+  margin-block-start: 32px;
+}
+.app.has-integrity.tour-on .asst-dock {
+  margin-block-start: 69px;
+}
+.int-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 12px;
+  min-width: 0;
+  background: var(--one-danger-bg);
+  color: var(--one-danger-text);
+  border-block-end: 1px solid var(--one-danger);
+  font-size: 12px;
+  line-height: 16px;
+}
+.int-note-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.int-note-b,
+.int-note-x {
+  flex: none;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.int-note-b {
+  padding: 0;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.int-note-x {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}

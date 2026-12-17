@@ -5,6 +5,7 @@ import { denialOf } from "../../core/kinds/rights";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { BrowseAnyServer } from "../../form/files/AskServer";
 import { Control } from "./Controls";
+import { EXTRAS } from "./extras";
 import { OptionRow } from "./OptionRow";
 import { SETTINGS, type Setting } from "./settings";
 import { isOffline, usePolicy, useSave, useSaving, useShownDomains } from "./useSettings";
@@ -44,6 +45,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
     });
   };
   const all = setting.policy ? domains.slice(0, 1) : online;
+  const Extra = EXTRAS[setting.id];
   const changed = setting.initial !== undefined && value !== undefined && !same(value, setting.initial);
   const initial = textOf(setting, setting.initial);
   const old = (d: Unit) => (
@@ -132,6 +134,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   return (
     <OptionRow setting={setting} changed={changed} differs={differs} flash={flash}>
       {control}
+      {Extra && <Extra />}
     </OptionRow>
   );
 }

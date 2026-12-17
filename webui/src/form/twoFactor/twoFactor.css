@@ -1,0 +1,215 @@
+/* 2FA: ключ одного пользователя, список пользователей, их ключи */
+.cbox.tfa-box {
+  width: min(680px, 94vw);
+}
+.cbox.tfa-users {
+  width: min(880px, 94vw);
+}
+.cbox.tfa-box .cbody,
+.cbox.tfa-users .cbody {
+  container: tfa / inline-size;
+  /* Тема снимает верхний отступ: без своего содержимое касается линии под заголовком */
+  padding-block-start: 12px;
+}
+.tfa-key {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px 24px;
+  align-items: start;
+}
+/* Место под код занято до ответа сервера: окно не меняет размер */
+.tfa-pic {
+  aspect-ratio: 1;
+  border-radius: var(--one-radius-container);
+  background: var(--one-surface-muted);
+  overflow: hidden;
+}
+.tfa-qr {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Код читает камера телефона: тёмное на белом в обеих темах */
+.tfa-qr path {
+  fill: #000;
+}
+.tfa-qr-bg {
+  fill: #fff;
+}
+.tfa-noqr {
+  margin: 0;
+  padding: 16px;
+}
+.tfa-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.tfa-lb {
+  color: var(--mu);
+  font-size: 12px;
+}
+.tfa-code {
+  display: block;
+  margin: 4px 0 8px;
+  font: var(--one-type-body-md);
+  font-family: var(--one-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+  user-select: all;
+}
+.tfa-steps {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+.tfa-steps li + li {
+  margin-block-start: 4px;
+}
+.tfa-field {
+  margin-block-start: 4px;
+}
+.tfa-field input {
+  width: 136px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+.tfa-why {
+  min-height: 32px;
+  margin-block-start: 4px;
+  color: var(--one-danger-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+.tfa-p {
+  margin: 0 0 8px;
+}
+.tfa-left {
+  max-height: 96px;
+  margin: 4px 0 0;
+  padding-inline-start: 20px;
+  overflow: auto;
+}
+.tfa-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 8px;
+}
+.tfa-bar .sub {
+  margin: 0;
+}
+.cbox.tfa-users .tfoot {
+  background: none;
+}
+/* Высота списка не зависит от числа строк */
+.tfa-rows {
+  height: clamp(160px, 100vh - 400px, 400px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.tfa-rows table {
+  width: 100%;
+  table-layout: fixed;
+}
+.tfa-rows td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tfa-users .tfa-rows td label {
+  display: inline;
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+}
+.tfa-rows td > .sub,
+.tfa-rows .tfa-on {
+  font-size: 12px;
+}
+.tfa-rows th:last-child {
+  width: 176px;
+}
+.tfa-on {
+  color: var(--one-success-text);
+}
+.tfa-bad {
+  color: var(--one-danger-text);
+}
+.tfa-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: 16px 24px;
+}
+.tfa-col {
+  min-width: 0;
+}
+.tfa-col > .sub {
+  margin: 8px 0 0;
+}
+.tfa-keys {
+  height: clamp(160px, 100vh - 344px, 400px);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  list-style: none;
+}
+.tfa-row {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--one-radius-control);
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: start;
+}
+.tfa-row:hover:not(:disabled) {
+  background: var(--one-control-hover);
+}
+.tfa-row.on {
+  background: var(--one-selected-neutral);
+}
+.tfa-row code {
+  display: block;
+  margin-block-start: 4px;
+  font-family: var(--one-font-mono, monospace);
+  font-size: 12px;
+  overflow-wrap: break-word;
+  user-select: text;
+}
+.tfa-who {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+.tfa-who .sub {
+  margin: 0;
+}
+.tfa-name {
+  margin-block-end: 8px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.tfa-col .tfa-key {
+  grid-template-columns: minmax(0, 240px);
+}
+@container tfa (max-width: 560px) {
+  .tfa-key,
+  .tfa-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tfa-pic {
+    width: min(240px, 100%);
+  }
+}
+
+.tfa-you {
+  margin-inline-start: 8px;
+}

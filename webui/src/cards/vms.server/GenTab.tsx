@@ -16,6 +16,8 @@ import { asFields } from "../../form/schema";
 import { NameField } from "../../form/NameField";
 import { Sections } from "../../ui/Sections";
 import { Tiles, type Tile } from "../../ui/Tiles";
+import { Integrity, useIntegrityWords } from "./Integrity";
+import { integrityOf } from "./integrityState";
 import { hasLogs, Logs } from "./Logs";
 import { Prop, useLocked } from "./Prop";
 import { useServices } from "./useServices";
@@ -28,6 +30,8 @@ export function GenTab({ unit }: { unit: Unit }) {
   const { kinds } = useSystem();
   const state = useStateText(unit);
   const { version, logLevel } = unit.properties;
+  const integrity = integrityOf(unit.status?.observed);
+  const words = useIntegrityWords();
   return (
     <Sections
       page="server"
@@ -39,6 +43,16 @@ export function GenTab({ unit }: { unit: Unit }) {
           sum: typeof version === "string" ? version : undefined,
           body: <Versions unit={unit} />,
         },
+        ...(integrity
+          ? [
+              {
+                id: "integrity",
+                title: t("server.integrity.title"),
+                sum: words(integrity.state),
+                body: <Integrity unit={unit} />,
+              },
+            ]
+          : []),
         ...(hasLogs(unit, kinds.get(unit.kind))
           ? [
               {

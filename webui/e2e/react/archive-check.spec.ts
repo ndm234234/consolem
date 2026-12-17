@@ -438,8 +438,8 @@ test("проверка нынешних настроек не вышла: экр
   await threshold(page, 75);
   await button(page, "Проверить снова").click();
   await button(page, "Начать проверку").click();
-  await expect(page.getByRole("alert")).toContainText("Сравнить не с чем");
-  await expect(page.getByRole("alert")).toContainText("Том недоступен");
+  // Вверху консоли может стоять и полоса о целостности системы
+  await expect(page.getByRole("alert").filter({ hasText: "Сравнить не с чем" })).toContainText("Том недоступен");
   await expect(scale(page)).toHaveCount(0);
   await expect(page.locator(".ck-hits")).toBeVisible();
 });
