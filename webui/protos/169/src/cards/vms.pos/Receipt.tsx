@@ -6,13 +6,20 @@ import { NumberDone } from "../../ui/NumberDone";
 import { toast } from "../../ui/toasts";
 import { bounds } from "./receiptText";
 import type { Pos } from "./usePos";
+import type { Parsed } from "./usePosParse";
 
 export const MAX_WORDS = 32;
 export const MAX_LENGTH = 128;
 const FLAGS = ["ignoreCase", "billsOnly", "eraseOnEnd"] as const;
 
+interface FoundProps {
+  pos: Pos;
+  lines: readonly string[];
+  /** Ответ сервера на разбор строк; нет — сервер разбор не показывает */
+  parsed: Parsed | undefined;
+}
 /** «Чек»: по каким словам сервер делит строки. */
-export function Receipt({ pos, lines }: { pos: Pos; lines: readonly string[] }) {
+export function Receipt({ pos, lines, parsed }: FoundProps) {
   const t = useT();
   const { value, set, rules } = pos;
   return (
@@ -28,7 +35,8 @@ export function Receipt({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
         />
       </div>
       {rules.byStart && <p className="sub">{t("pos.byStart")}</p>}
-      <Found pos={pos} lines={lines} />
+      <Found pos={pos} lines={lines} parsed={parsed} />
+      {parsed && <p className="sub">{t("pos.receiptSaved", { n: parsed.receiptLinesMax })}</p>}
       <div className="pos-chks">
         {FLAGS.map((name) => (
           <label key={name} className="chk pos-chk">
@@ -43,7 +51,7 @@ export function Receipt({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
 }
 
 /** Нашёлся ли чек в последних строках. */
-function Found({ pos: { rules }, lines }: { pos: Pos; lines: readonly string[] }) {
+function Found({ pos: { rules }, lines, parsed }: FoundProps) {
   const t = useT();
   const { first, last } = bounds(lines, rules);
   const warn = () => {
@@ -53,7 +61,13 @@ function Found({ pos: { rules }, lines }: { pos: Pos; lines: readonly string[] }
     if (first < 0) return "pos.warn.startNotFound";
     return last < 0 && !rules.byStart ? "pos.warn.endNotFound" : null;
   };
+  if (rules.marked) {
+    const { start = [], end = [] } = parsed?.parser ?? {};
+    return <p className="sub pos-ok">{t("pos.byParser", { start: start.join(", "), end: end.join(", ") })}</p>;
+  }
   const why = warn();
+  if (why && parsed && (why === "pos.warn.noStart" || why === "pos.warn.noWords"))
+    return <div className="nt">{t(`${why}.limit`, { n: parsed.receiptLinesMax })}</div>;
   if (why) return <div className="nt">{t(why)}</div>;
   if (!lines.length) return null;
   return (

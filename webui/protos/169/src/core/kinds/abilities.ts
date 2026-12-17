@@ -20,6 +20,14 @@ export const canDelete = (system: Can, kind: string) =>
   hasAbility(system, kind, "delete") &&
   !isOf(system, kind, "vms.server/1") &&
   !isOf(system, kind, "core.domain/1");
+/** Вид создают только сам по себе, а этот объект стоит под родителем: его завёл драйвер, и сервер его не удаляет. */
+export const isDriverOwned = ({ kinds }: Can, { kind, parentId }: Pick<Unit, "kind" | "parentId">) =>
+  parentId !== null && isStandalone({ kinds }, kind);
+/** Вид создают только без родителя. */
+export const isStandalone = ({ kinds }: Pick<System, "kinds">, kind: string) => {
+  const parents = kinds.get(kind)?.createParents ?? [];
+  return parents.length > 0 && parents.every((p) => p === null);
+};
 export const canExclude = (system: Can, kind: string) =>
   system.can("createOperation") && isOf(system, kind, "vms.server/1") && hasAbility(system, kind, "move");
 export const canDeleteDomain = (system: Can, kind: string) =>

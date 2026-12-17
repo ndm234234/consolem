@@ -1,28 +1,37 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import type { PosRawLines } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { useProblemText } from "../../core/i18n/useProblemText";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { toast } from "../../ui/toasts";
 import { bounds } from "./receiptText";
 import { MAX_LENGTH, MAX_WORDS } from "./Receipt";
 import type { Pos, useRawLines } from "./usePos";
+import type { PosParse } from "./usePosParse";
 import { NEW_WORD } from "./Words";
 
 type Use = "start" | "end" | "word";
+const VIEWS = ["parsed", "raw"] as const;
 
 /** «Строки от кассы»: слова чека и подсветки берут прямо из них. */
-export function RawLines({ pos, raw }: { pos: Pos; raw: ReturnType<typeof useRawLines> }) {
+export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof useRawLines>; parse: PosParse }) {
   const t = useT();
   const { rules, words, set } = pos;
-  const items = raw.data?.items ?? [];
+  const problemText = useProblemText();
+  const [view, setView] = useState<(typeof VIEWS)[number]>("parsed");
+  const came = raw.data?.items ?? [];
+  const parsed = view === "parsed" ? parse.data : undefined;
+  const items = parsed?.items ?? came;
+  const byParser = rules.marked !== undefined;
   const clock = useClock();
-  const last = items.at(-1);
+  const last = came.at(-1);
   const { first, last: end } = bounds(
     items.map((x) => x.text),
-    rules,
+    parsed ? rules : { ...rules, marked: byParser ? { first: -1, last: -1 } : undefined },
   );
+  const uses: readonly Use[] = byParser ? ["word"] : rules.byStart ? ["start", "word"] : ["start", "end", "word"];
   const use = (what: Use, text: string) => {
     const name = what === "start" ? "receiptStartWords" : "receiptEndWords";
     const list = what === "word" ? words.map((w) => w.msg) : rules[what];
@@ -51,6 +60,36 @@ export function RawLines({ pos, raw }: { pos: Pos; raw: ReturnType<typeof useRaw
           {t("pos.raw.refresh")}
         </Button>
       </p>
+      {parse.able && (
+        <div className="rl-seg" role="radiogroup" aria-label={t("pos.raw.view")}>
+          {VIEWS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={v === view}
+              className={v === view ? "on" : ""}
+              onClick={() => setView(v)}
+            >
+              {t(`pos.raw.view.${v}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      {parse.able && view === "parsed" && (
+        <p className="sub" role="status">
+          {parse.error
+            ? t("pos.raw.parseFailed", { reason: problemText(parse.error) })
+            : [
+                t("pos.raw.parsed"),
+                parsed?.problem && t("pos.raw.noParser"),
+                parsed && parsed.skipped > 0 && t("pos.raw.skipped", { n: parsed.skipped }),
+                came.length > 0 && parsed && !items.length && pos.value("processing") === "json" && t("pos.raw.noJson"),
+              ]
+                .filter(Boolean)
+                .join(" ")}
+        </p>
+      )}
       <div className="pos-raw">
         {items.map((line, i) => (
           <Line
@@ -58,7 +97,7 @@ export function RawLines({ pos, raw }: { pos: Pos; raw: ReturnType<typeof useRaw
             line={line}
             time={clock(line.at)}
             className={["pos-raw-ln", i === first && "is-s", i === end && "is-e"].filter(Boolean).join(" ")}
-            uses={rules.byStart ? ["start", "word"] : ["start", "end", "word"]}
+            uses={uses}
             onUse={use}
           />
         ))}

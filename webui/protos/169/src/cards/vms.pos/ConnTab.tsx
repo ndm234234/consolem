@@ -1,24 +1,31 @@
+import { useState } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
-import { inFolders } from "../../core/kinds/abilities";
+import { canDelete, inFolders, isDriverOwned } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Field } from "../../form/Field";
 import type { FieldSchema } from "../../form/schema";
 import { FolderField } from "../../form/storage/FolderField";
 import { ReadOnly, UnitCard, UnitFields } from "../../form/UnitCard";
+import { DeleteDialog } from "../../tree/DeleteDialog";
 import { FoldersSection } from "../../tree/FoldersSection";
 import { Card } from "../../ui/Card";
+import { ParserState } from "./ParserState";
 import { protocolEdits } from "./protocol";
 import { usePos } from "./usePos";
+import { useSerialPorts } from "./useSerialPorts";
 
 const DRIVER = "PosXml";
 const LEGACY = "POSLegacy";
-const PARSER = { label: "pos.parserFiles", extensions: [".txt", ".prl"] } as const;
+const XML_TERMINAL = "XML PROTOCOL";
+const XML = { label: "pos.parserFiles.xml", extensions: [".txt"] } as const;
+const PRL = { label: "pos.parserFiles.pos", extensions: [".prl"] } as const;
 
 export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const t = useT();
   const system = useSystem();
-  const { value, set } = usePos(unit, schema);
+  const pos = usePos(unit, schema);
+  const { value, set } = pos;
   const driver = value("vendor") ?? DRIVER;
   const protocol = value("protocol");
   const legacy = driver === LEGACY;
@@ -32,6 +39,15 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const byProtocol = { rs232: ["comPort", "baudRate", "parity"], udp: ["udpMaxPacket"] }[String(protocol)] ?? [];
   const { mac } = unit.properties;
   const [serverId, parserFile] = [value("serverId"), value("parserFile")];
+  const server = typeof serverId === "string" && serverId ? serverId : null;
+  const file = typeof parserFile === "string" ? parserFile : "";
+  // Первым — тип выбранного файла, а без файла — тот, который читает драйвер
+  const xmlFirst = file ? !/\.prl$/i.test(file) : !legacy || value("terminalType") === XML_TERMINAL;
+  const { ports, failed } = useSerialPorts(server, protocol === "rs232");
+  const port = ports?.find((p) => p.name === value("comPort"));
+  const portHint = failed
+    ? t("pos.port.failed")
+    : ports && (ports.length ? (port ? port.description : t("pos.port.own")) : t("pos.port.none"));
   // Драйвер — из перечня, в его порядке, как в старой; свой, которого в нём нет, остаётся первым
   const vendor = schema.properties?.["vendor"];
   const drivers = [...new Set([...(vendor?.examples ?? []).map(String), DRIVER])];
@@ -47,9 +63,12 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   // Касса работает на сервере своего домена
   const ownServer = schema.properties?.["serverId"];
   const serverField: FieldSchema = { ...ownServer, "x-ref": { ...ownServer?.["x-ref"], scope: "domain" } };
+  const portField = schema.properties?.["comPort"];
+  // Поле с вариантами, даже когда порт один: свой порт тоже можно ввести
+  const comPort = portField && ports?.length ? { comPort: { ...portField, examples: ports.map((p) => p.name) } } : {};
   const common = {
     unit,
-    schema: { ...schema, properties: { ...schema.properties, vendor: driverField, serverId: serverField } },
+    schema: { ...schema, properties: { ...schema.properties, vendor: driverField, serverId: serverField, ...comPort } },
   };
   return (
     <>
@@ -63,11 +82,13 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
       >
         <p className="sub">{t("pos.about")}</p>
         {driver !== DRIVER && <div className="nt">{t("pos.notPosXml")}</div>}
+        <Remove unit={unit} />
       </UnitCard>
       <Card title={t("pos.receive")}>
         <UnitFields
           {...common}
           fields={[...byProtocol, "encoding"]}
+          hints={{ comPort: portHint && <p className="sub">{portHint}</p> }}
           grid="g pos-g"
           top={0}
           lead={
@@ -85,7 +106,7 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
           <UnitFields
             {...common}
             fields={[
-              ...(legacy ? ["terminalType"] : []),
+              "terminalType",
               "parserFile",
               "processing",
               "timeoutMs",
@@ -96,20 +117,25 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
             top={8}
             own={{
               parserFile: (
-                <FolderField
-                  mode="file"
-                  type={PARSER}
-                  label="pos.f.parserFile"
-                  placeholder="pos_kassa.prl"
-                  disabled={!system.can("patchUnit")}
-                  source={{ serverId: typeof serverId === "string" ? serverId : null }}
-                  value={typeof parserFile === "string" ? parserFile : ""}
-                  onChange={(path) => set("parserFile", path)}
-                />
+                <div>
+                  <FolderField
+                    mode="file"
+                    type={xmlFirst ? XML : PRL}
+                    moreTypes={[xmlFirst ? PRL : XML]}
+                    label="pos.f.parserFile"
+                    placeholder={xmlFirst ? "pos_xml.txt" : "pos_kassa.prl"}
+                    disabled={!system.can("patchUnit")}
+                    source={{ serverId: server }}
+                    value={file}
+                    onChange={(path) => set("parserFile", path)}
+                  />
+                  <ParserState pos={pos} />
+                </div>
               ),
             }}
           />
           <p className="sub">{t("pos.parser")}</p>
+          <p className="sub">{t("pos.psim")}</p>
         </details>
       </Card>
       {inFolders(system, unit.kind) && (
@@ -118,5 +144,22 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
         </Card>
       )}
     </>
+  );
+}
+
+/** Удалить источник. Источник под IP-сервером ведёт драйвер: его только выключают. */
+function Remove({ unit }: { unit: Unit }) {
+  const t = useT();
+  const system = useSystem();
+  const [asking, setAsking] = useState(false);
+  if (!canDelete(system, unit.kind)) return null;
+  if (isDriverOwned(system, unit)) return <p className="sub">{t("pos.delete.driver")}</p>;
+  return (
+    <div className="kb-acts">
+      <button type="button" className="lk lk-act kb-del" onClick={() => setAsking(true)}>
+        {t("pos.delete")}
+      </button>
+      {asking && <DeleteDialog ids={[unit.uid]} onClose={() => setAsking(false)} />}
+    </div>
   );
 }

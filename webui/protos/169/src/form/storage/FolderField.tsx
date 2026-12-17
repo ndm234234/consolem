@@ -4,7 +4,7 @@ import type { MessageKey } from "../../core/i18n/languages";
 import { BrowseButton } from "../files/BrowseButton";
 import type { FilesProps } from "../files/ServerFiles";
 
-interface Props extends Pick<FilesProps, "source" | "allowNew" | "login" | "refuse"> {
+interface Props extends Pick<FilesProps, "source" | "moreTypes" | "allowNew" | "login" | "refuse"> {
   label: MessageKey;
   hint?: MessageKey;
   placeholder?: string;

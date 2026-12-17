@@ -3,10 +3,12 @@ import { useT } from "../../core/i18n/I18n";
 import { RefField, useNames } from "../../form/RefField";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { Icon } from "../../ui/Icon";
 import { NumberDone } from "../../ui/NumberDone";
 import { toast } from "../../ui/toasts";
 import { PRESETS, setSide, START_AREA, type Area } from "./area";
 import { AreaFrame } from "./AreaFrame";
+import { OtherServer, useElsewhere } from "./OtherServer";
 import type { Pos } from "./usePos";
 
 const SIDES = ["x", "y", "w", "h"] as const;
@@ -20,6 +22,8 @@ export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
   const [picked, setPicked] = useState<string | null>(null);
   const names = useNames(overlays.map((o) => o.cameraId));
   const now = overlays.find((o) => o.cameraId === picked) ?? overlays[0];
+  const elsewhere = useElsewhere(pos);
+  const isElsewhere = (uid: string) => elsewhere.cameras.some((c) => c.cameraId === uid);
   const add = (cameraId: string | undefined) => {
     if (cameraId === undefined) return;
     setPicked(cameraId);
@@ -36,7 +40,17 @@ export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
       <div className="pos-cams">
         {overlays.map(({ cameraId }) => (
           <span key={cameraId} className={cameraId === now?.cameraId ? "pos-cam on" : "pos-cam"}>
-            <button type="button" className="pos-cam-b" onClick={() => setPicked(cameraId)}>
+            <button
+              type="button"
+              className="pos-cam-b"
+              title={isElsewhere(cameraId) ? t("pos.elsewhere.chip") : undefined}
+              onClick={() => setPicked(cameraId)}
+            >
+              {isElsewhere(cameraId) && (
+                <span className="ic-warn-w">
+                  <Icon name="triangle-alert" />{" "}
+                </span>
+              )}
               {names.get(cameraId) ?? cameraId}
             </button>
             <button
@@ -72,6 +86,7 @@ export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
           </div>
         )}
       </div>
+      <OtherServer {...elsewhere} />
       {now ? (
         <AreaFrame
           key={now.cameraId}

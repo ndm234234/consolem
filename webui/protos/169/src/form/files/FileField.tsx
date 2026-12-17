@@ -5,18 +5,18 @@ import type { FileType } from "./ServerFiles";
 interface Props {
   mode: "folder" | "file";
   value: string;
-  type: FileType | undefined;
-  /** Показать файлы всех типов */
-  all: boolean;
+  types: readonly FileType[];
+  /** Номер типа, файлы которого видны; null — все */
+  shown: number | null;
   error: string | null;
   /** Имя, которое создаст сервер */
   fresh: string | undefined;
   onChange: (value: string) => void;
-  onAll: (all: boolean) => void;
+  onShow: (type: number | null) => void;
   onEnter: (e: KeyboardEvent) => void;
 }
 /** Выбранный путь и тип файла. */
-export function FileField({ mode, value, type, all, error, fresh, onChange, onAll, onEnter }: Props) {
+export function FileField({ mode, value, types, shown, error, fresh, onChange, onShow, onEnter }: Props) {
   const t = useT();
   const id = useId();
   const file = mode === "file";
@@ -36,11 +36,19 @@ export function FileField({ mode, value, type, all, error, fresh, onChange, onAl
           }}
         />
       </div>
-      {file && type && (
+      {file && types.length > 0 && (
         <div className="sp-ty">
           <label htmlFor={`${id}t`}>{t("files.type")}</label>
-          <select id={`${id}t`} value={all ? "all" : ""} onChange={(e) => onAll(e.target.value === "all")}>
-            <option value="">{t(type.label)}</option>
+          <select
+            id={`${id}t`}
+            value={shown ?? "all"}
+            onChange={(e) => onShow(e.target.value === "all" ? null : Number(e.target.value))}
+          >
+            {types.map((type, i) => (
+              <option key={type.label} value={i}>
+                {t(type.label)}
+              </option>
+            ))}
             <option value="all">{t("files.allTypes")}</option>
           </select>
         </div>

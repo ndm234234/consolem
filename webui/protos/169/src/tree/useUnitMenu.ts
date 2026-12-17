@@ -6,6 +6,8 @@ import { useProblemText } from "../core/i18n/useProblemText";
 import {
   canDelete,
   canDeleteDomain,
+  isDriverOwned,
+  isStandalone,
   canExclude,
   canRename,
   hasAbility,
@@ -349,6 +351,10 @@ export function useUnitMenu() {
         ? undefined
         : (client.getQueryData<Unit>(unitKey(target.parentId))?.kind ??
           (above?.type === "node" ? above.node.kind : undefined));
+    // parentId строки дерева бывает папкой: без прочитанного объекта судит вид строки выше
+    const ownedByDriver = cached
+      ? isDriverOwned(system, cached)
+      : isStandalone(system, kind) && system.kinds.get(kind)?.parents.includes(parentKind ?? "") === true;
     const foldered = inFolders(system, kind) && domainId !== null;
     const toFolder = (how: "move" | "add", label: string) =>
       menuItem(how, label, () => openTask({ do: "folder", task: { ids: [id], how } }), { icon: "folder" });
@@ -427,7 +433,9 @@ export function useUnitMenu() {
           ]
         : []),
       ...(canDeleteDomain(system, kind) ? [remove(t("domain.delete"))] : []),
-      ...(canDelete(system, kind) && !(isDevicePart(kind) && !isAcsUnit(parentKind ?? ""))
+      ...(canDelete(system, kind) &&
+      !ownedByDriver &&
+      !(isDevicePart(kind) && !isStandalone(system, kind) && !isAcsUnit(parentKind ?? ""))
         ? [
             remove(
               t(
