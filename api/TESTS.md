@@ -59,6 +59,8 @@
 | У2 | перед push | `python3 tools/check_changed.py --level 2` | то же; для React — весь `pnpm check` и выбор тестов по файлам |
 | У3 | CI на каждый push и ночью | — | всё целиком: `check_api`, `check_ui`, `run_api_tests`, `pnpm check`, Playwright `new-chromium` и `old`. Сессия его не ждёт, сайт ждёт (`pages.yml`). Целиком локально — только при переносе прототипа, по слову владельца макета: `--level 2 --full` |
 
+Упало несколько сценариев React — исправь и повтори только их: та же команда с `--last-failed`.
+
 Правка `api/openapi.json` и `api/profiles/` — ещё `cd webui && pnpm gen:check`, правка `css/app.css` — `pnpm rtl --check`: `check_changed.py` называет их сам. Правка сценария `tests/ui-*.js` — этот сценарий: `python3 tools/check_ui.py tests/ui-<место>.js`.
 
 Остальные проверки таблицы «Коротко» — если правка задевает их область (`check_changed.py` называет и их: карта кода, слои контракта, слои тестов API).

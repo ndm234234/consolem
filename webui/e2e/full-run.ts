@@ -65,7 +65,10 @@ function isFull(argv: readonly string[]) {
     .filter((f) => f.endsWith(".spec.ts") && !f.startsWith("perf"))
     .map((f) => path.join(e2e, f).replaceAll(path.sep, "/"));
   const output = path.resolve(valueOf(args, "--output") ?? path.join(e2e, "../test-results"));
-  return isFullRun(args, files, fs.existsSync(path.join(output, ".last-run.json")));
+  // Свой файл прошлых падений у tools/test-map.mjs
+  const last = valueOf(args, "--last-failed-file") ?? process.env["PLAYWRIGHT_LAST_RUN_OUTPUT_FILE"];
+  // Пустую переменную Playwright не учитывает
+  return isFullRun(args, files, fs.existsSync(path.resolve(last || path.join(output, ".last-run.json"))));
 }
 
 /**
@@ -83,7 +86,7 @@ export function stopFullRun(argv: readonly string[]) {
       "Это прогон всего набора. Сессия Claude запускает его только при переносе прототипа, по слову владельца макета: на каждый push весь набор гоняет CI.",
       "  После правки:           pnpm e2e:changed",
       "  Один сценарий:          pnpm exec playwright test --project=new-chromium e2e/react/<имя>.spec.ts",
-      "  Упавшие в прошлый раз:  тот же запуск с --last-failed (если прошлый запуск был)",
+      "  Упавшие в прошлый раз:  та же команда check_changed.py с --last-failed",
       "  Прототип:               python3 tools/check_changed.py webui/protos/NN (из корня)",
       "Переносишь прототип — python3 tools/check_changed.py --level 2 --full (из корня).",
     ].join("\n"),

@@ -13,6 +13,9 @@
   python3 tools/check_changed.py --level 2       У2, перед push
   python3 tools/check_changed.py --level 2 --full  перенос прототипа: вместо выбора — весь набор сценариев
   python3 tools/check_changed.py --run           то же и сразу выполнить (по порядку; итог — сколько не прошло)
+  python3 tools/check_changed.py … --last-failed после исправления: те же ключи и файлы, сразу выполняет, а из
+                                                 сценариев берёт только упавшие в прошлый раз. Правка большая —
+                                                 проверку целиком, без этого ключа
   python3 tools/check_changed.py --base HEAD     правка против другого коммита
   python3 tools/check_changed.py ФАЙЛ…           для названных файлов, а не по git
   python3 tools/check_changed.py webui/protos/NN прототип NN целиком, и когда он уже в origin/main
@@ -20,8 +23,11 @@
 Прототип webui/protos/NN/ проверяется сам, а не общая консоль: proto-check.mjs кладёт его поверх копии webui/ в
 webui/dist/proto/NN, там же — сборка и сценарии. Общая сборка webui/dist/e2e остаётся прежней.
 """
+import hashlib
+import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -35,7 +41,9 @@ RTL = "cd webui && pnpm rtl --check"
 CHECK = "cd webui && pnpm check"
 E2E1 = "cd webui && pnpm e2e:changed"            # по функциям, с vitest related; путь вне карты — основные сценарии
 E2E2 = "cd webui && pnpm e2e:changed --files"    # по файлам
-E2E_FULL = "cd webui && CONSOLEM_FULL=1 pnpm e2e"  # весь new-chromium: флаг и очередь — webui/e2e/full-run.ts
+# Весь new-chromium: флаг и очередь — webui/e2e/full-run.ts
+E2E_FULL = "cd webui && CONSOLEM_FULL=1 pnpm e2e:changed --all"
+E2E_LAST = "cd webui && pnpm e2e:changed --last-failed"
 
 
 def git(*args):
@@ -55,12 +63,13 @@ def proto_checks(nn, level):
     folder = os.path.join(ROOT, "webui", "protos", nn)
     if not os.path.isdir(folder):
         return []  # удалён: проверять нечего
-    own = sorted(os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/")
-                 for d, _, names in os.walk(os.path.join(folder, "e2e")) for f in names if f.endswith(".spec.ts"))
+    e2e = os.path.join(folder, "e2e")
+    # Скорость (e2e/perf) — отдельно: pnpm perf
+    own = any(f.endswith(".spec.ts") for d, _, names in os.walk(e2e) for f in names
+              if os.path.relpath(d, e2e).split(os.sep)[0] != "perf")
     # У1 — свои сценарии прототипа; нет своих или У2 — ещё и тесты экранов, которые он задел, по карте.
     # Весь набор — при переносе, уже в webui/ (--full)
-    run = (f"pnpm exec playwright test --project=new-chromium {' '.join(own)}" if level == 1 and own
-           else f"node ../../../../tools/test-map.mjs proto {nn}")
+    run = f"node ../../../../tools/test-map.mjs proto {nn}" + (" --own" if level == 1 and own else "")
     return [
         (f"cd webui && node tools/proto-check.mjs {nn}", "вид кода, TypeScript, ESLint и юнит-тесты прототипа"),
         (f"cd webui/dist/proto/{nn}/webui && CONSOLEM_PROTO={nn} pnpm exec vite build --mode e2e --outDir dist/e2e"
@@ -163,7 +172,7 @@ def checks(path, level):
 
 
 ORDER = [CHECK_API, LAYERS, GEN, RTL, API_TESTS, "cd webui && pnpm types", "cd webui && pnpm lang", CHECK,
-         E2E1, E2E2, E2E_FULL, "cd webui && node tools/proto-check.mjs", "cd webui/dist/proto"]
+         E2E1, E2E2, E2E_FULL, E2E_LAST, "cd webui && node tools/proto-check.mjs", "cd webui/dist/proto"]
 
 
 def plan(files, level, full=False):
@@ -185,8 +194,59 @@ def plan(files, level, full=False):
     return sorted(got.items(), key=lambda kv: (rank(kv[0]), kv[0]))
 
 
+def last_file(cmd, key):
+    """Итог последнего прогона сценариев этой команды (webui/tools/test-map.mjs, lastFile); None — в ней их нет.
+
+    key — какая это проверка (check_key): у другого уровня или других файлов итог свой.
+    """
+    proto = re.search(r"test-map\.mjs proto (\d+)", cmd)
+    name = f"proto-{proto[1]}" if proto else "console" if cmd in (E2E1, E2E2, E2E_FULL, E2E_LAST) else None
+    return name and os.path.join(ROOT, "webui", "node_modules", ".cache", "last-failed", f"{name}.{key}.json")
+
+
+def check_key(level, full, base, args):
+    """Имя проверки по её ключам и файлам — его получает и test-map.mjs (CONSOLEM_CHECK)."""
+    return hashlib.sha1(repr((level, full, base, sorted(args))).encode()).hexdigest()[:8]
+
+
+def last_failed(path):
+    """Сколько сценариев упало в последнем прогоне; None — прогона нет или он не дошёл до конца."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            last = json.load(f)
+        return {"passed": 0, "failed": len(last["failedTests"]) or None}.get(last["status"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def only_failed(steps, files, key):
+    """План повтора: из сценариев — только упавшие. Ошибка — строка."""
+    e2e = {cmd: last_failed(last_file(cmd, key)) for cmd, _ in steps if last_file(cmd, key)}
+    if not e2e:
+        return "В этой проверке нет сценариев: запусти её без --last-failed"
+    if all(n is None for n in e2e.values()):
+        return "Прошлой проверки с этими ключами нет, или она не дошла до конца: запусти без --last-failed"
+    if not any(e2e.values()):
+        return ("В прошлый раз сценарии прошли. Упала другая проверка — повтори её команду из итога; "
+                "менял код — запусти без --last-failed")
+    src = [f[6:] for f in files if re.match(r"^webui/src/.+\.tsx?$", f)]
+    out = []
+    for cmd, why in steps:
+        n = e2e.get(cmd)
+        if cmd not in e2e or n is None:
+            out.append((cmd, why))  # не сценарии — или до этих сценариев в прошлый раз не дошло
+            continue
+        if cmd == E2E1 and src:  # на У1 юнит-тесты идут вместе со сценариями
+            out.append((f"cd webui && pnpm exec vitest related --run {shlex.join(src)}", ["юнит-тесты правки"]))
+        if n:
+            out.append((E2E_LAST if "pnpm e2e:changed" in cmd else cmd.replace(" --own", "") + " --last-failed",
+                        [f"упавшие в прошлый раз: {n}"]))
+    return out
+
+
 def main():
     args = sys.argv[1:]
+    asked = [a for a in args if a not in ("--run", "--last-failed")]
     level, base, run = 1, "origin/main", False
     if "--level" in args:
         i = args.index("--level")
@@ -202,6 +262,10 @@ def main():
     if "--run" in args:
         run = True
         args.remove("--run")
+    again = "--last-failed" in args
+    if again:
+        run = True
+        args.remove("--last-failed")
     files = [os.path.normpath(a).replace(os.sep, "/") for a in args] or changed(base)
     # Опечатка в номере не должна дать «проверять нечего»; удалённый прототип приходит только из git
     for f in files if args else []:
@@ -210,6 +274,12 @@ def main():
             print(f"Нет прототипа webui/protos/{proto[1]}", file=sys.stderr)
             return 2
     steps = plan(files, level, full)
+    key = check_key(level, full, base, args)
+    if again:
+        steps = only_failed(steps, files, key)
+        if isinstance(steps, str):
+            print(steps, file=sys.stderr)
+            return 2
     print(f"У{level}: файлов {len(files)}, проверок {len(steps)}"
           + ("" if args else f" (против {base})"))
     for cmd, why in steps:
@@ -223,13 +293,22 @@ def main():
     if not run:
         return 0
     failed = []
+    lists = [f for f in (last_file(cmd, key) for cmd, _ in steps) if f]
+    # Старый итог не должен сойти за нынешний, если до сценариев дело не дойдёт
+    for f in lists if not again else []:
+        if os.path.exists(f):
+            os.remove(f)
     for cmd, _ in steps:
         if "<" in cmd:
             continue
         print(f"\n$ {cmd}", flush=True)
-        if subprocess.run(cmd, shell=True, cwd=ROOT).returncode:
+        if subprocess.run(cmd, shell=True, cwd=ROOT, env={**os.environ, "CONSOLEM_CHECK": key}).returncode:
             failed.append(cmd)
-    print("\nИтог: " + ("всё прошло" if not failed else "не прошло — " + "; ".join(failed)))
+    print("\nИтог: " + ("всё прошло" if not failed else "не прошло — " + "; ".join(failed))
+          + (" (сценарии — только упавшие в прошлый раз)" if again else ""))
+    if failed and any(last_failed(f) for f in lists):
+        print("Исправил — повтори только упавшие сценарии (правка большая — проверку целиком):\n  "
+              + shlex.join(["python3", "tools/check_changed.py", *asked, "--last-failed"]))
     return 1 if failed else 0
 
 
