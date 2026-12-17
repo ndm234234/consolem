@@ -1,0 +1,29 @@
+.grow.is-moving {
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  transition: height 0.26s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* Отступы содержимого входят в его высоту */
+.grow-in {
+  display: flow-root;
+}
+.one-of {
+  display: grid;
+}
+.one-of > div {
+  grid-area: 1 / 1;
+  min-width: 0;
+  visibility: hidden;
+  opacity: 0;
+}
+.one-of > .on {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .grow.is-moving,
+  .one-of > .on {
+    transition: none;
+  }
+}

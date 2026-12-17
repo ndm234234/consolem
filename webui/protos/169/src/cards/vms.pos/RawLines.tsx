@@ -6,6 +6,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { OneOf } from "../../ui/OneOf";
 import { toast } from "../../ui/toasts";
 import { bounds } from "./receiptText";
 import { MAX_LENGTH, MAX_WORDS } from "./Receipt";
@@ -24,10 +25,12 @@ export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof
   const { can } = useSystem();
   const [view, setView] = useState<(typeof VIEWS)[number]>("parsed");
   const came = raw.data?.items ?? [];
-  const parsed = view === "parsed" ? parse.data : undefined;
+  const answer = parse.data;
+  const parsed = view === "parsed" ? answer : undefined;
   // Пока ответа нет, строки «как пришли» за разобранные не выдаём
   const waiting = parse.able && view === "parsed" && !parse.data && parse.busy && !parse.error;
   const items = waiting ? [] : (parsed?.items ?? came);
+  const rows = Math.max(came.length, answer?.items.length ?? 0);
   const byParser = rules.marked !== undefined;
   const clock = useClock();
   const last = came.at(-1);
@@ -86,23 +89,35 @@ export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof
           ))}
         </div>
       )}
-      {parse.able && view === "parsed" && (
-        <p className="sub" role="status">
-          {parse.error
-            ? t("pos.raw.parseFailed", { reason: problemText(parse.error) })
-            : [
-                waiting && t("pos.raw.parsing"),
-                parsed && t("pos.raw.parsed"),
-                parsed && parse.otherServer && t("pos.parser.otherServer"),
-                parsed?.problem && !parse.otherServer && t("pos.raw.noParser"),
-                parsed && parsed.skipped > 0 && t("pos.raw.skipped", { n: parsed.skipped }),
-                came.length > 0 && parsed && !items.length && pos.value("processing") === "json" && t("pos.raw.noJson"),
-              ]
-                .filter(Boolean)
-                .join(" ")}
-        </p>
+      {parse.able && (
+        <OneOf
+          show={view}
+          of={{
+            parsed: (
+              <p className="sub" role="status">
+                {parse.error
+                  ? t("pos.raw.parseFailed", { reason: problemText(parse.error) })
+                  : [
+                      waiting && t("pos.raw.parsing"),
+                      answer && t("pos.raw.parsed"),
+                      answer && parse.otherServer && t("pos.parser.otherServer"),
+                      answer?.problem && !parse.otherServer && t("pos.raw.noParser"),
+                      answer && answer.skipped > 0 && t("pos.raw.skipped", { n: answer.skipped }),
+                      came.length > 0 &&
+                        answer?.items.length === 0 &&
+                        pos.value("processing") === "json" &&
+                        t("pos.raw.noJson"),
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+              </p>
+            ),
+            raw: <p className="sub">{t("pos.raw.asIs")}</p>,
+          }}
+        />
       )}
-      <div className="pos-raw">
+      {/* Место — по длинному из двух списков: переключатель не меняет высоту */}
+      <div className="pos-raw" style={{ minHeight: `min(300px, calc(${rows} * (1lh + 4px) + 2px))` }}>
         {items.map((line, i) => (
           <Line
             key={i}

@@ -9,6 +9,7 @@ import { FolderField } from "../../form/storage/FolderField";
 import { ReadOnly, UnitCard, UnitFields } from "../../form/UnitCard";
 import { FoldersSection } from "../../tree/FoldersSection";
 import { Card } from "../../ui/Card";
+import { Grow } from "../../ui/Grow";
 import { ParserState } from "./ParserState";
 import { protocolEdits } from "./protocol";
 import { usePos } from "./usePos";
@@ -169,7 +170,9 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
                     value={file}
                     onChange={(path) => set("parserFile", path)}
                   />
-                  <ParserState pos={pos} />
+                  <Grow>
+                    <ParserState pos={pos} />
+                  </Grow>
                 </div>
               ),
             }}

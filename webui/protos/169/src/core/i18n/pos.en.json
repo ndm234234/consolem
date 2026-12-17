@@ -40,5 +40,7 @@
   "pos.terminal.none": "Not set",
   "pos.byParser.end": "The parser sets the end of a receipt: functions {end}. It does not set the start.",
   "pos.raw.parsing": "The server is processing the lines…",
-  "delete.kept": "Not deleted: {n}"
+  "delete.kept": "Not deleted: {n}",
+  "pos.byWords": "A new receipt starts at the start word and ends at the end word.",
+  "pos.raw.asIs": "The console shows the lines exactly as the cash desk sent them."
 }

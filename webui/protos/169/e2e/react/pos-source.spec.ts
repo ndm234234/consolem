@@ -80,7 +80,7 @@ test("F241: режим JSON — сервер не получил строк в �
 
 test("F243: предел строк чека и запись в базу", async ({ page, openApp }) => {
   await openApp(`#node=${POS}&tab=overlay`);
-  await expect(page.getByText("Сервер закроет чек, когда наберёт 2000 строк")).toBeVisible();
+  await expect(page.getByText("Сервер закроет чек, когда наберёт 2000 строк").filter({ visible: true })).toBeVisible();
 });
 
 test("F254: порты сервера источника и тип терминала у PosXml", async ({ page, openApp, stand }) => {
@@ -209,4 +209,31 @@ test("F256: отметили и источник IP-сервера — окно 
   const ask = page.getByRole("dialog");
   await expect(ask.getByText("Не удаляются: 1", { exact: true })).toBeVisible();
   await expect(ask.getByText("Серверы исключают из домена")).toHaveCount(0);
+});
+
+test("«Титры»: переключатель строк и деление на чеки ничего не сдвигают", async ({ page, openApp }) => {
+  await openApp(`#node=${CHANNEL}&tab=gen`);
+  await page.getByLabel("Кодировка").selectOption({ label: "UTF-8" });
+  await more(page);
+  await page.getByLabel("Файл парсера").fill(`${FOLDER}pos_xml.txt`);
+  await page.getByRole("button", { name: "Титры", exact: true }).click();
+  await expect(row(page, "ЧЕК 4512 КАССИР Иванова")).toBeVisible();
+  // Список внизу страницы: короче он стать не должен, иначе страница прыгнет
+  const list = page.locator(".pos-raw");
+  await page.getByText("Выделить слово в строке").scrollIntoViewIfNeeded();
+  const was = await list.boundingBox();
+  for (const name of ["Как пришли", "После разбора"]) {
+    await page.getByRole("radio", { name }).click();
+    expect(await list.boundingBox()).toEqual(was);
+  }
+  await openApp(`#node=${POS}&tab=overlay`);
+  const split = page.getByLabel("Как делить строки на чеки");
+  await expect(page.getByText("Сервер закроет чек, когда наберёт").filter({ visible: true })).toBeVisible();
+  const flags = page.locator(".pos-chks");
+  await split.scrollIntoViewIfNeeded();
+  const at = await flags.boundingBox();
+  for (const index of [1, 0]) {
+    await split.selectOption({ index });
+    expect(await flags.boundingBox()).toEqual(at);
+  }
 });

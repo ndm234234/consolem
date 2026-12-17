@@ -2,7 +2,9 @@ import { useId, useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { UnitFields } from "../../form/UnitCard";
 import { Card } from "../../ui/Card";
+import { Grow } from "../../ui/Grow";
 import { NumberDone } from "../../ui/NumberDone";
+import { OneOf } from "../../ui/OneOf";
 import { toast } from "../../ui/toasts";
 import { bounds } from "./receiptText";
 import type { Pos } from "./usePos";
@@ -25,17 +27,25 @@ export function Receipt({ pos, lines, parsed }: FoundProps) {
   return (
     <Card title={t("pos.receipt")}>
       <UnitFields unit={pos.unit} schema={pos.schema} fields={["receiptSplit"]} grid="pos-wide" top={0} />
-      <div className="pos-two">
-        <WordList label={t("pos.f.receiptStartWords")} list={rules.start} set={(l) => set("receiptStartWords", l)} />
-        <WordList
-          label={t("pos.f.receiptEndWords")}
-          list={rules.end}
-          off={rules.byStart}
-          set={(l) => set("receiptEndWords", l)}
+      <Grow>
+        <div className="pos-two">
+          <WordList label={t("pos.f.receiptStartWords")} list={rules.start} set={(l) => set("receiptStartWords", l)} />
+          <WordList
+            label={t("pos.f.receiptEndWords")}
+            list={rules.end}
+            off={rules.byStart}
+            set={(l) => set("receiptEndWords", l)}
+          />
+        </div>
+        <OneOf
+          show={rules.byStart ? "start" : "words"}
+          of={{
+            start: <p className="sub">{t("pos.byStart")}</p>,
+            words: <p className="sub">{t("pos.byWords")}</p>,
+          }}
         />
-      </div>
-      {rules.byStart && <p className="sub">{t("pos.byStart")}</p>}
-      <Found pos={pos} lines={lines} parsed={parsed} />
+        <Found pos={pos} lines={lines} parsed={parsed} />
+      </Grow>
       <div className="pos-chks">
         {FLAGS.map((name) => (
           <label key={name} className="chk pos-chk">
@@ -76,7 +86,15 @@ function Found({ pos: { rules }, lines, parsed }: FoundProps) {
   }
   const why = warn();
   if (why && parsed && (why === "pos.warn.noStart" || why === "pos.warn.noWords"))
-    return <div className="nt">{t(`${why}.limit`, { n: parsed.receiptLinesMax })}</div>;
+    return (
+      <OneOf
+        show={why}
+        of={{
+          "pos.warn.noStart": <div className="nt">{t("pos.warn.noStart.limit", { n: parsed.receiptLinesMax })}</div>,
+          "pos.warn.noWords": <div className="nt">{t("pos.warn.noWords.limit", { n: parsed.receiptLinesMax })}</div>,
+        }}
+      />
+    );
   return (
     <>
       {why && <div className="nt">{t(why)}</div>}

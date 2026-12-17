@@ -3,6 +3,7 @@ import { useT } from "../../core/i18n/I18n";
 import { RefField, useNames } from "../../form/RefField";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { Grow } from "../../ui/Grow";
 import { Icon } from "../../ui/Icon";
 import { NumberDone } from "../../ui/NumberDone";
 import { toast } from "../../ui/toasts";
@@ -86,7 +87,9 @@ export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
           </div>
         )}
       </div>
-      <OtherServer {...elsewhere} />
+      <Grow>
+        <OtherServer {...elsewhere} />
+      </Grow>
       {now ? (
         <AreaFrame
           key={now.cameraId}
