@@ -1,8 +1,11 @@
+import "./twoFactor.css";
 import "./user.css";
 import { useKept } from "../../core/kept";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNow } from "../../core/now";
+import { useTwoFactorRights } from "../../form/twoFactor/queries";
+import { useTwoFactorScope } from "../../form/twoFactor/stub";
 import { Button } from "../../ui/Button";
 import { useAccess } from "./AccessProvider";
 import { editedUsers } from "./changes";
@@ -13,6 +16,8 @@ import { groupOf, groupsOf, roleOf, type User } from "./model";
 import { Card, ListPage } from "./Page";
 import { activeRoles, allRoleIds, isPast, isSoon, isStale, roleEnd } from "./people";
 import { RowMenu } from "./TreeMenu";
+import { TwoFactorMark } from "./TwoFactorState";
+import { inFilter, TFA_FILTERS, type TwoFactorFilter } from "./twoFactorNeed";
 import { useGo } from "./useGo";
 import { useStartUser } from "./useLoginRules";
 import { LdapChip, RoleChips, RoleCount, rowClass, UserState } from "./UserParts";
@@ -38,6 +43,10 @@ export function UsersPage() {
   const [wantedGroup, setGroupId] = useKept("acc:users.group", "");
   // Группы нет (или система без групп) — отбор по ней не прячет всех
   const groupId = groupOf(state, wantedGroup) ? wantedGroup : "";
+  const { ready: hasTfa } = useTwoFactorRights();
+  const scope = useTwoFactorScope();
+  const [wantedTfa, setTfa] = useKept<TwoFactorFilter | "">("acc:users.tfa", "");
+  const tfa = hasTfa ? wantedTfa : "";
   const ends = (u: User) => [u.expiresDate, ...allRoleIds(state, u).map((id) => roleEnd(state, u, id))];
   const tests: Record<Filter, (u: User) => boolean> = {
     all: () => true,
@@ -54,7 +63,8 @@ export function UsersPage() {
     (u) =>
       (!roleId || allRoleIds(state, u).includes(roleId)) &&
       (!source || (source === "ldap") === !!u.catalogId) &&
-      (!groupId || groupsOf(state, u.id).some((g) => g.id === groupId)),
+      (!groupId || groupsOf(state, u.id).some((g) => g.id === groupId)) &&
+      (!tfa || inFilter(tfa, state, u, today, scope)),
   );
   const selection = useSelection(
     state.users.filter((u) => u.id !== myId),
@@ -101,6 +111,21 @@ export function UsersPage() {
             </option>
           ))}
         </select>
+        {hasTfa && (
+          <select
+            className="acc-fsel"
+            aria-label={t("twoFactor.label")}
+            value={tfa}
+            onChange={(e) => pick(() => setTfa(e.target.value as TwoFactorFilter | ""))}
+          >
+            <option value="">{t("tfaRule.filter.any")}</option>
+            {TFA_FILTERS.map((f) => (
+              <option key={f} value={f}>
+                {t(`tfaRule.filter.${f}`)}
+              </option>
+            ))}
+          </select>
+        )}
         {feature("accessCatalogs") && (
           <select
             className="acc-fsel"
@@ -141,6 +166,7 @@ function UserTable({ users, selection }: { users: readonly User[]; selection: Re
   const { can } = useSystem();
   const { state, server, today, myId } = useAccess();
   const { staleDays } = useAccessReference();
+  const { ready: hasTfa } = useTwoFactorRights();
   const edited = editedUsers(server, state);
   const write = can("applyAccess");
   const [view, setView] = useKept<"names" | "count">("acc:users.roles", "names");
@@ -183,6 +209,7 @@ function UserTable({ users, selection }: { users: readonly User[]; selection: Re
                 </span>
               </span>
             </th>
+            {hasTfa && <th>{t("twoFactor.label")}</th>}
             <th>{t("access.lastLogin")}</th>
             <th>{t("access.state")}</th>
           </tr>
@@ -208,6 +235,11 @@ function UserTable({ users, selection }: { users: readonly User[]; selection: Re
                 </td>
                 <td>{u.name}</td>
                 <td>{view === "names" ? <RoleChips user={u} /> : <RoleCount user={u} />}</td>
+                {hasTfa && (
+                  <td className="tfr-col">
+                    <TwoFactorMark user={u} />
+                  </td>
+                )}
                 <td className={isStale(u, today, staleDays) ? "acc-warn" : "sub"}>{ago(u.lastLoginDate)}</td>
                 <td>
                   <UserState user={u} />

@@ -1,9 +1,15 @@
 import { isRecord } from "../../core/draft/draft";
 import type { AccessUserWrite, CatalogWrite, Role, RoleRow, UserGroup } from "../../core/api/gen/contract.schemas";
+import type { TwoFactorRule } from "../../form/twoFactor/stub";
 
-export type User = AccessUserWrite;
+/** twoFactorRule — поле прототипа 174: в контракте его ещё нет */
+export type User = AccessUserWrite & { twoFactorRule?: TwoFactorRule | undefined };
 /** Роль вместе с исключениями на объекты. */
-export type AccessRole = Omit<RoleRow, "objectAccessCount"> & Pick<Role, "objectAccess">;
+export type AccessRole = Omit<RoleRow, "objectAccessCount"> &
+  Pick<Role, "objectAccess"> & {
+    /** Роль требует 2FA: поле прототипа 174 */
+    twoFactorRequired?: boolean | undefined;
+  };
 /** Каталог в черновике: новый пароль живёт только здесь, сервер его не отдаёт. */
 export type Catalog = CatalogWrite;
 export type { UserGroup };

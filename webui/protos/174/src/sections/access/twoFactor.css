@@ -1,0 +1,26 @@
+/* Карточка «2FA» пользователя и роли, столбец списка */
+.tfr-col {
+  white-space: nowrap;
+}
+.tfr-col .sub {
+  margin: 0;
+}
+.tfr-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 32px;
+}
+.tfr-state .sub {
+  margin: 0;
+}
+.tfr-why {
+  margin: 8px 0 0;
+}
+.tfr-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}

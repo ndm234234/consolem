@@ -16,6 +16,7 @@ import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { scenarioKinds, withNames } from "../../core/rules";
 import { allUnits, unitsByIds } from "../../core/units/lists";
+import { withRules } from "../../form/twoFactor/stub";
 import type { Folder, Folders } from "./levels";
 import { omit, type AccessState } from "./model";
 
@@ -65,7 +66,7 @@ export const accessQuery = ({ can, limits: { pageMax } }: Pick<System, "can" | "
       const spread = roles.flatMap((r) =>
         (r.spread ?? []).map(({ cluster, state }) => ({ role: r.name, cluster, state })),
       );
-      return { version, spread, failed, state: { roles: full, users, groups, catalogs } };
+      return { version, spread, failed, state: { ...withRules(full, users), groups, catalogs } };
     },
   });
 async function readRole(row: RoleRow, pageMax: number) {

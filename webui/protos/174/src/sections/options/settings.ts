@@ -292,11 +292,13 @@ export const SETTINGS: readonly Setting[] = [
     {
       id: "sec.2fa",
       label: "opt.twoFactor",
+      help: "tfaRule.opt.help",
       control: {
         type: "select",
         options: [
-          ["off", "opt.notRequired"],
-          ["admins", "opt.twoFactor.admins"],
+          ["off", "tfaRule.opt.off"],
+          ["admins", "tfaRule.opt.admins"],
+          ["all", "tfaRule.opt.all"],
         ],
       },
       policy: "twoFactor",

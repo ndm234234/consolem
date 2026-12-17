@@ -8,6 +8,7 @@ import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitKey } from "../../core/units/queries";
 import { asFields } from "../../form/schema";
+import { readPolicy, twoFactorStub, withAll } from "../../form/twoFactor/stub";
 import { toast } from "../../ui/toasts";
 import type { Setting } from "./settings";
 export { isOffline } from "./values";
@@ -17,7 +18,7 @@ const POLICY = ["access", "policy"];
 
 export function usePolicy(): AccessPolicy | undefined {
   const { can } = useSystem();
-  return useQuery({ queryKey: POLICY, enabled: can("getAccessPolicy"), queryFn: () => getAccessPolicy() }).data;
+  return useQuery({ queryKey: POLICY, enabled: can("getAccessPolicy"), queryFn: readPolicy }).data;
 }
 
 /** Домены, выбранные в рельсе. */
@@ -54,8 +55,11 @@ export function useSave(id?: string) {
     mutationFn: async ({ setting, values }: Change) => {
       if (setting.policy) {
         const now = client.getQueryData<AccessPolicy>(POLICY) ?? (await getAccessPolicy());
-        const next = await patchAccessPolicy(policyPatch(setting, values[0]?.[1]), ifMatch(now.version));
-        client.setQueryData(POLICY, next);
+        const value = values[0]?.[1];
+        // Прототип 174: значения «всем» в контракте ещё нет
+        if (setting.policy === "twoFactor") twoFactorStub.setState({ all: value === "all" });
+        const next = value === "all" ? now : await patchAccessPolicy(policyPatch(setting, value), ifMatch(now.version));
+        client.setQueryData(POLICY, withAll(next));
         return;
       }
       for (const [unit, value] of values) {

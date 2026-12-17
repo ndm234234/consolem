@@ -52,13 +52,14 @@ export const isChanged = (from: AccessState, to: AccessState) =>
 
 // Без accessUserRights отдельного выбора нет: управление правами следует за функцией
 function roleValue(role: AccessRole, ownRights: boolean) {
-  const rest = omit(role, "objectAccess", "spread");
+  const rest = omit(role, "objectAccess", "spread", "twoFactorRequired");
   const ur = rest.global.feat.includes(USERS_RIGHT) ? ("ALL" as const) : ("NO" as const);
   const global = ownRights || rest.global.unr ? rest.global : { ...rest.global, ur };
   return { ...rest, global, objectAccessCount: Object.keys(role.objectAccess).length };
 }
 // Это ведёт сервер
-const userValue = (user: User): User => omit(user, "hasPassword", "passwordByAdmin", "lockedUntil", "loginInvalid");
+const userValue = (user: User): User =>
+  omit(user, "hasPassword", "passwordByAdmin", "lockedUntil", "loginInvalid", "twoFactorRule");
 
 /** Черновик → изменения для POST /access/apply: сначала роли, потом исключения, люди, группы, каталоги. */
 export function changesOf(from: AccessState, to: AccessState, ownRights: boolean): AccessChange[] {
