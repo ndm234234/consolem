@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.97.0
+ * OpenAPI spec version: 0.98.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1364,6 +1364,8 @@ export interface AccessUser {
   builtin?: boolean;
   /** true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога */
   loginInvalid?: boolean;
+  /** Вход по коду из приложения Google Authenticator включён (с 0.98.0): при входе человек вводит пароль и код. Нет поля — неизвестно: система об этом не сообщает. Признак ведёт сервер, присланное в POST /access/apply не берётся. Включить и выключить — POST /access/two-factor/enable и /access/two-factor/disable. Самого ключа здесь нет */
+  twoFactorEnabled?: boolean;
 }
 
 export type UserGroupSourceKind = typeof UserGroupSourceKind[keyof typeof UserGroupSourceKind];
@@ -3462,7 +3464,7 @@ export const AccessChangeOp = {
 export type AccessUserWriteRoleUntil = {[key: string]: string};
 
 /**
- * Пользователь в черновике. hasPassword, passwordByAdmin, lockedUntil, builtin и loginInvalid ведёт сервер, присланное не берётся
+ * Пользователь в черновике. hasPassword, passwordByAdmin, lockedUntil, builtin, loginInvalid и twoFactorEnabled ведёт сервер, присланное не берётся
  */
 export interface AccessUserWrite {
   id: string;
@@ -3519,6 +3521,8 @@ export interface AccessUserWrite {
   builtin?: boolean;
   /** true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога */
   loginInvalid?: boolean;
+  /** Вход по коду из приложения Google Authenticator включён (с 0.98.0): при входе человек вводит пароль и код. Нет поля — неизвестно: система об этом не сообщает. Признак ведёт сервер, присланное в POST /access/apply не берётся. Включить и выключить — POST /access/two-factor/enable и /access/two-factor/disable. Самого ключа здесь нет */
+  twoFactorEnabled?: boolean;
 }
 
 /**
@@ -8064,6 +8068,19 @@ export const AccessPolicyTwoFactor = {
 } as const;
 
 /**
+ * Что делает система, если её целостность нарушена (с 0.98.0): warnAdmins — предупреждает администраторов; warnAll — предупреждает всех пользователей; blockNonAdmins — не пускает пользователей без прав администратора; stopServices — останавливает необязательные службы: камеры, детекторы и другие объекты, которым нужна лицензия. Нет поля — warnAdmins. Предупреждение показывает консоль, остальное выполняет бэкенд. Встроенный сервер только хранит значение: вход не запрещает, службы не останавливает
+ */
+export type AccessPolicyIntegrityAction = typeof AccessPolicyIntegrityAction[keyof typeof AccessPolicyIntegrityAction];
+
+
+export const AccessPolicyIntegrityAction = {
+  warnAdmins: 'warnAdmins',
+  warnAll: 'warnAll',
+  blockNonAdmins: 'blockNonAdmins',
+  stopServices: 'stopServices',
+} as const;
+
+/**
  * Политика паролей и входа (с 0.46.0): одна на систему, как пользователи в Access. Пароли, блокировка, вход, адреса клиентов, маска приватности и требования к логину. reference.access.passwordPolicy только показывает её часть (длину и сложность пароля). Умолчания (default) сохраняют прежнее поведение: требований к логину нет, повтор пароля не проверяется. Проверку при входе (блокировку, адреса, один вход) ведёт бэкенд; встроенный сервер входа не моделирует и значения только хранит
  */
 export interface AccessPolicy {
@@ -8125,6 +8142,8 @@ export interface AccessPolicy {
   loginNotRoleName: boolean;
   /** Двухфакторная аутентификация: off — не требовать; admins — обязательна администраторам. Перенесено из /settings (sec.2fa, значения те же). С 0.59.0; нет поля — off. Встроенный сервер хранит значение и не проверяет второй фактор */
   twoFactor?: AccessPolicyTwoFactor;
+  /** Что делает система, если её целостность нарушена (с 0.98.0): warnAdmins — предупреждает администраторов; warnAll — предупреждает всех пользователей; blockNonAdmins — не пускает пользователей без прав администратора; stopServices — останавливает необязательные службы: камеры, детекторы и другие объекты, которым нужна лицензия. Нет поля — warnAdmins. Предупреждение показывает консоль, остальное выполняет бэкенд. Встроенный сервер только хранит значение: вход не запрещает, службы не останавливает */
+  integrityAction?: AccessPolicyIntegrityAction;
 }
 
 /**
@@ -8148,6 +8167,19 @@ export type AccessPolicyPatchTwoFactor = typeof AccessPolicyPatchTwoFactor[keyof
 export const AccessPolicyPatchTwoFactor = {
   off: 'off',
   admins: 'admins',
+} as const;
+
+/**
+ * Что делает система, если её целостность нарушена (с 0.98.0): warnAdmins — предупреждает администраторов; warnAll — предупреждает всех пользователей; blockNonAdmins — не пускает пользователей без прав администратора; stopServices — останавливает необязательные службы: камеры, детекторы и другие объекты, которым нужна лицензия. Нет поля — warnAdmins. Предупреждение показывает консоль, остальное выполняет бэкенд. Встроенный сервер только хранит значение: вход не запрещает, службы не останавливает
+ */
+export type AccessPolicyPatchIntegrityAction = typeof AccessPolicyPatchIntegrityAction[keyof typeof AccessPolicyPatchIntegrityAction];
+
+
+export const AccessPolicyPatchIntegrityAction = {
+  warnAdmins: 'warnAdmins',
+  warnAll: 'warnAll',
+  blockNonAdmins: 'blockNonAdmins',
+  stopServices: 'stopServices',
 } as const;
 
 /**
@@ -8207,6 +8239,146 @@ export interface AccessPolicyPatch {
   loginNotRoleName?: boolean;
   /** Двухфакторная аутентификация: off — не требовать; admins — обязательна администраторам. Перенесено из /settings (sec.2fa, значения те же). С 0.59.0; нет поля — off. Встроенный сервер хранит значение и не проверяет второй фактор */
   twoFactor?: AccessPolicyPatchTwoFactor;
+  /** Что делает система, если её целостность нарушена (с 0.98.0): warnAdmins — предупреждает администраторов; warnAll — предупреждает всех пользователей; blockNonAdmins — не пускает пользователей без прав администратора; stopServices — останавливает необязательные службы: камеры, детекторы и другие объекты, которым нужна лицензия. Нет поля — warnAdmins. Предупреждение показывает консоль, остальное выполняет бэкенд. Встроенный сервер только хранит значение: вход не запрещает, службы не останавливает */
+  integrityAction?: AccessPolicyPatchIntegrityAction;
+}
+
+/**
+ * С 0.98.0. Для кого создать ключ
+ */
+export interface TwoFactorSecretRequest {
+  /** Для кого ключ */
+  userId: string;
+}
+
+/**
+ * С 0.98.0. Новый ключ для входа по коду. Приходит только в этом ответе: сервер его не хранит, пока вход по коду не включён
+ */
+export interface TwoFactorSecret {
+  /**
+     * Ключ: 160 бит, Base32 без заполнения. Его вводят в приложение или показывают QR-кодом
+     * @pattern ^[A-Z2-7]{32}$
+     */
+  secret: string;
+}
+
+/**
+ * Кому включить и с каким ключом
+ */
+export type TwoFactorEnableRequestAssignmentsItem = {
+  /** Пользователь */
+  userId: string;
+  /**
+     * Ключ Base32 без заполнения: из POST /access/two-factor/secret. Короче 16 или длиннее 128 знаков, другие знаки — 422 VALIDATION_FAILED; знаки верные, но такой длины у Base32 не бывает — итог failed. Только на запись
+     * @pattern ^[A-Z2-7]{16,128}$
+     */
+  secret: string;
+  /**
+     * Код из приложения: 6 цифр. Есть — сервер проверяет его до включения, нет — включает без проверки
+     * @pattern ^[0-9]{6}$
+     */
+  code?: string;
+};
+
+/**
+ * С 0.98.0. Кому включить вход по коду
+ */
+export interface TwoFactorEnableRequest {
+  /**
+     * Кому: каждый пользователь — один раз
+     * @minItems 1
+     */
+  assignments: TwoFactorEnableRequestAssignmentsItem[];
+}
+
+export type TwoFactorEnableResultResultsItemResult = typeof TwoFactorEnableResultResultsItemResult[keyof typeof TwoFactorEnableResultResultsItemResult];
+
+
+export const TwoFactorEnableResultResultsItemResult = {
+  /** Вход по коду включён */
+  ok: 'ok',
+  /** Уже был включён: прежний ключ не меняется */
+  alreadyEnabled: 'alreadyEnabled',
+  /** Такого пользователя нет */
+  userNotFound: 'userNotFound',
+  /** Код не подходит к ключу: вход по коду не включён */
+  wrongCode: 'wrongCode',
+  /** Сервер не смог разобрать или записать ключ */
+  failed: 'failed',
+} as const;
+
+/**
+ * Итог одного пользователя
+ */
+export type TwoFactorEnableResultResultsItem = {
+  /** Пользователь */
+  userId: string;
+  result: TwoFactorEnableResultResultsItemResult;
+};
+
+/**
+ * С 0.98.0. Итоги включения. Незнакомый result клиент показывает как failed
+ */
+export interface TwoFactorEnableResult {
+  /** Итоги в порядке assignments */
+  results: TwoFactorEnableResultResultsItem[];
+}
+
+/**
+ * Кому выключить
+ */
+export type TwoFactorDisableRequestAssignmentsItem = {
+  /** Пользователь */
+  userId: string;
+  /**
+     * Код из приложения: 6 цифр. Нужен тому, кто выключает свой вход без права менять права
+     * @pattern ^[0-9]{6}$
+     */
+  code?: string;
+};
+
+/**
+ * С 0.98.0. Кому выключить вход по коду
+ */
+export interface TwoFactorDisableRequest {
+  /**
+     * Кому: каждый пользователь — один раз
+     * @minItems 1
+     */
+  assignments: TwoFactorDisableRequestAssignmentsItem[];
+}
+
+export type TwoFactorDisableResultResultsItemResult = typeof TwoFactorDisableResultResultsItemResult[keyof typeof TwoFactorDisableResultResultsItemResult];
+
+
+export const TwoFactorDisableResultResultsItemResult = {
+  /** Вход по коду выключен, ключ удалён */
+  ok: 'ok',
+  /** Вход по коду не был включён */
+  notEnabled: 'notEnabled',
+  /** Такого пользователя нет */
+  userNotFound: 'userNotFound',
+  /** Кода нет, или он неверный: вход по коду остаётся */
+  wrongCode: 'wrongCode',
+  /** Сервер не смог удалить ключ. Встроенный сервер так не отвечает */
+  failed: 'failed',
+} as const;
+
+/**
+ * Итог одного пользователя
+ */
+export type TwoFactorDisableResultResultsItem = {
+  /** Пользователь */
+  userId: string;
+  result: TwoFactorDisableResultResultsItemResult;
+};
+
+/**
+ * С 0.98.0. Итоги выключения. Незнакомый result клиент показывает как failed
+ */
+export interface TwoFactorDisableResult {
+  /** Итоги в порядке assignments */
+  results: TwoFactorDisableResultResultsItem[];
 }
 
 export interface TestActAsRequest {

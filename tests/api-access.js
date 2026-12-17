@@ -1383,6 +1383,25 @@
     assert.status(await policyPatch(env, { twoFactor: "all" }), 422, "VALIDATION_FAILED", "значение вне списка");
   }, { needs: ["getAccessPolicy", "patchAccessPolicy", "policyField:twoFactor"] });
 
+  test("Политика входа (0.98.0): integrityAction — warnAdmins по умолчанию; PATCH меняет только его, четыре значения; правка без поля его не трогает; вне списка — 422", async () => {
+    const env = await makeEnv();
+    const { version, integrityAction, ...P } = await env.ok("GET", "/access/policy");
+    // Поле необязательно: система, которая его не знает, не отдаёт его и может не перечислять свои поля политики
+    if (integrityAction === undefined && !(await env.ok("GET", "/reference")).access.policyFields) ApiTest.skip("система не отдаёт integrityAction");
+    assert.eq(integrityAction ?? "warnAdmins", "warnAdmins", "по умолчанию — warnAdmins (нет поля — тоже)");
+    for (const value of ["warnAll", "blockNonAdmins", "stopServices"]) {
+      const res = await policyPatch(env, { integrityAction: value });
+      assert.status(res, 200, undefined, value);
+      const { version: v, integrityAction: now, ...rest } = res.body;
+      assert.eq([now, rest], [value, P], "изменено только integrityAction");
+    }
+    const old = await policyPatch(env, { rememberMe: !P.rememberMe });
+    assert.status(old, 200, undefined, "прежняя правка");
+    assert.eq([old.body.integrityAction, old.body.rememberMe], ["stopServices", !P.rememberMe], "прежняя правка поле не трогает");
+    assert.status(await policyPatch(env, { integrityAction: "shutdown" }), 422, "VALIDATION_FAILED", "значение вне списка");
+    assert.eq((await env.ok("GET", "/access/policy")).integrityAction, "stopServices", "отказ ничего не записал");
+  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "policyField:integrityAction"] });
+
   test("Политика паролей (0.47.0): срок пароля один у политики и у устаревших опций sec.pwdage — правка одного меняет другое, версия и событие; длина без сложности не переписывает сложность справочника", async () => {
     const env = await makeEnv({ fixturePatch: { reference: { access: { passwordPolicy: { minLength: 8, letter: true, digit: false, notLogin: false } } } } });
     const P = await env.ok("GET", "/access/policy");
@@ -1632,6 +1651,287 @@
     assert.status(off, 200, undefined, "администратор снимает");
     assert.eq(off.body.lockedUntil, null, "блокировки нет");
   }, { needs: ["unlockAccessUser", "kind:camera"] });
+
+  /* ----- Вход по коду (0.98.0): ключ и код Google Authenticator. Коды считает своя реализация TOTP (RFC 6238), её сверяет первый тест ----- */
+  const sha1 = (bytes) => {
+    const rol = (x, n) => ((x << n) | (x >>> (32 - n))) >>> 0, add = (...v) => v.reduce((a, b) => (a + b) >>> 0, 0);
+    const msg = [...bytes, 0x80];
+    while (msg.length % 64 !== 56) msg.push(0);
+    const bits = BigInt(bytes.length * 8);
+    for (let i = 7n; i >= 0n; i--) msg.push(Number((bits >> (i * 8n)) & 255n));
+    let H = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
+    for (let at = 0; at < msg.length; at += 64) {
+      const w = Array.from({ length: 16 }, (_, i) => msg.slice(at + i * 4, at + i * 4 + 4).reduce((a, b) => a * 256 + b, 0));
+      for (let i = 16; i < 80; i++) w.push(rol((w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]) >>> 0, 1));
+      let [a, b, c, d, e] = H;
+      w.forEach((x, i) => {
+        const f = i < 20 ? (b & c) | (~b & d) : i >= 40 && i < 60 ? (b & c) | (b & d) | (c & d) : b ^ c ^ d;
+        const next = add(rol(a, 5), f >>> 0, e, [0x5a827999, 0x6ed9eba1, 0x8f1bbcdc, 0xca62c1d6][Math.floor(i / 20)], x);
+        [a, b, c, d, e] = [next, a, rol(b, 30), c, d];
+      });
+      H = [a, b, c, d, e].map((x, i) => add(H[i], x));
+    }
+    return H.flatMap((x) => [x >>> 24, (x >>> 16) & 255, (x >>> 8) & 255, x & 255]);
+  };
+  const totpDigits = (secret, ms, digits) => {
+    let bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join(""), key = [];
+    for (; bits.length >= 8; bits = bits.slice(8)) key.push(parseInt(bits.slice(0, 8), 2));
+    if (key.length > 64) key = sha1(key);
+    const counter = Math.floor(ms / 30000).toString(16).padStart(16, "0").match(/../g).map((x) => parseInt(x, 16));
+    const pad = (x) => Array.from({ length: 64 }, (_, i) => (key[i] || 0) ^ x);
+    const mac = sha1([...pad(0x5c), ...sha1([...pad(0x36), ...counter])]), at = mac[19] & 15;
+    return String((((mac[at] & 127) * 2 ** 24 + mac[at + 1] * 65536 + mac[at + 2] * 256 + mac[at + 3]) % 10 ** digits)).padStart(digits, "0");
+  };
+  // Ключ примеров RFC 6238 — «12345678901234567890» в Base32; настоящих ключей в тестах нет
+  const RFC_KEY = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", KEY2 = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+  const msNow = (env) => (env.frozen ? env.now : Date.now());
+  const codeOf = (env, secret, steps = 0) => totpDigits(secret, msNow(env) + steps * 30000, 6);
+  // Код, которого сервер не примет ни в каком шаге рядом
+  const badCode = (env, secret) => {
+    const near = [-3, -2, -1, 0, 1, 2, 3].map((n) => codeOf(env, secret, n));
+    return ["000000", "111111", "222222", "333333", "444444", "555555", "666666", "777777"].find((c) => !near.includes(c));
+  };
+  const TWO = { needs: ["createTwoFactorSecret", "enableTwoFactor", "disableTwoFactor"] };
+  const enable = (env, ...assignments) => env.call("POST", "/access/two-factor/enable", { assignments });
+  const disable = (env, ...assignments) => env.call("POST", "/access/two-factor/disable", { assignments });
+  const resultsOf = (res, msg) => { assert.status(res, 200, undefined, msg); return res.body.results.map((x) => x.result); };
+  const twoUsers = () => {
+    const adm = A.roles.find((r) => r.global.unr);
+    const isAdm = (u) => u.roleIds.includes(adm.id) || A.groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.includes(adm.id));
+    const roles = JSON.parse(JSON.stringify(A.roles));
+    const mgr = roles.find((r) => !r.global.unr && r.global.feat.includes("WEB_UI_LOGIN"));
+    mgr.global.feat.push("USERS_RIGHTS_SETUP");
+    mgr.global.ur = "ALL";
+    const inMgr = (u) => u.roleIds.includes(mgr.id) || A.groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.includes(mgr.id));
+    const plain = A.users.filter((u) => u.enabled && u.id !== meId && !u.catalogId && !isAdm(u));
+    const man = plain.find((u) => u.roleIds.includes(mgr.id) && !u.roleUntil[mgr.id]), others = plain.filter((u) => !inMgr(u) && !u.roleIds.some((r) => roles.find((x) => x.id === r).global.feat.includes("USERS_RIGHTS_SETUP")));
+    return { roles, man, admin2: A.users.find((u) => u.enabled && u.id !== meId && isAdm(u)), u1: others[0], u2: others[1], u3: others[2] };
+  };
+  // Исходное состояние — выключено: в наборе вход по коду у кого-то уже включён
+  const offFor = async (env, ...users) => { await disable(env, ...users.map((u) => ({ userId: u.id }))); };
+
+  test("Вход по коду (0.98.0): коды — TOTP по векторам RFC 6238; сервер принимает код нынешнего шага и соседних, другие — wrongCode; ключ длиннее блока SHA-1 тоже годится", async () => {
+    for (const [sec, code] of [[59, "94287082"], [1111111109, "07081804"], [1111111111, "14050471"], [1234567890, "89005924"], [2000000000, "69279037"], [20000000000, "65353130"]])
+      assert.eq([totpDigits(RFC_KEY, sec * 1000, 8), totpDigits(RFC_KEY, sec * 1000, 6)], [code, code.slice(2)], `вектор RFC 6238, ${sec} с`);
+    const env = await makeEnv(), { u1 } = twoUsers(), far = env.frozen ? 2 : 4;
+    await offFor(env, u1);
+    for (const secret of [RFC_KEY, RFC_KEY.repeat(4)]) {
+      const near = [-1, 0, 1].map((n) => codeOf(env, secret, n));
+      for (const n of [-far, far]) {
+        const code = codeOf(env, secret, n);
+        if (!near.includes(code)) assert.eq(resultsOf(await enable(env, { userId: u1.id, secret, code })), ["wrongCode"], `код на ${n} шага от нынешнего`);
+      }
+      // По настоящим часам шаг может смениться между расчётом и ответом: там проверяется только нынешний код
+      for (const n of env.frozen ? [-1, 0, 1] : [0]) {
+        assert.eq(resultsOf(await enable(env, { userId: u1.id, secret, code: codeOf(env, secret, n) })), ["ok"], `код на ${n} шаг от нынешнего`);
+        await offFor(env, u1);
+      }
+    }
+  }, TWO);
+
+  test("Вход по коду (0.98.0): новый ключ — 160 бит Base32, каждый раз другой, ничего не записывает; включение — итог по каждому, ok, alreadyEnabled, userNotFound, wrongCode, failed", async () => {
+    const env = await makeEnv(), { u1, u2, u3 } = twoUsers();
+    await offFor(env, u1, u2, u3);
+    const was = await env.ok("GET", "/access");
+    const [k1, k2] = [await env.ok("POST", "/access/two-factor/secret", { userId: u1.id }), await env.ok("POST", "/access/two-factor/secret", { userId: u1.id })];
+    assert.ok(/^[A-Z2-7]{32}$/.test(k1.secret) && /^[A-Z2-7]{32}$/.test(k2.secret) && k1.secret !== k2.secret, "ключи разные, Base32 без заполнения");
+    assert.eq([(await env.ok("GET", "/access")).version, (await readUser(env, u1.id)).twoFactorEnabled], [was.version, false], "создание ключа ничего не записало");
+    assert.status(await env.call("POST", "/access/two-factor/secret", { userId: NEW_ID }), 404, "NOT_FOUND");
+    const seen = [], stop = ApiTest.subscribeForTest((m) => m.type === "entity.changed" && m.kind === "access" && seen.push(m.version));
+    const res = await enable(env, { userId: u1.id, secret: k1.secret, code: codeOf(env, k1.secret) }, { userId: NEW_ID, secret: KEY2 }, { userId: u2.id, secret: KEY2, code: badCode(env, KEY2) }, { userId: u3.id, secret: KEY2 });
+    assert.eq(res.body.results, [{ userId: u1.id, result: "ok" }, { userId: NEW_ID, result: "userNotFound" }, { userId: u2.id, result: "wrongCode" }, { userId: u3.id, result: "ok" }], "итоги в порядке списка");
+    const now = (await env.ok("GET", "/access")).version;
+    assert.ok(now !== was.version && res.headers.etag === `"${now}"`, "новая версия снимка прав в ETag");
+    const flags = async () => { const all = await env.pages("/access/users"); return [u1, u2, u3].map((u) => all.find((x) => x.id === u.id).twoFactorEnabled); };
+    assert.eq(await flags(), [true, false, true], "признаки пользователей");
+    const h = (await env.pages("/access/history")).slice(0, 2);
+    assert.ok([u1, u3].every((u) => h.some((x) => x.userId === u.id && x.text.includes(u.login))), "в истории прав — запись на каждого включённого");
+    if (ApiTest.can("feature:journalAudit") && ApiTest.can("listJournal"))
+      assert.ok((await env.ok("GET", "/journal?kind=api.enableTwoFactor&limit=5")).items.some((x) => x.fields && x.fields.path === "/access/two-factor/enable"), "запись аудита");
+    // Уже включён — прежний ключ остаётся: код нового ключа его не выключит
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: KEY2 })), ["alreadyEnabled"]);
+    // Длина 17 — у Base32 такой не бывает: ключ не разобрать
+    assert.eq(resultsOf(await enable(env, { userId: u2.id, secret: KEY2.slice(0, 17) })), ["failed"]);
+    assert.eq([(await env.ok("GET", "/access")).version, await flags()], [now, [true, false, true]], "без ok ничего не меняется, и версия тоже");
+    await ApiTest.settle();
+    stop();
+    assert.eq(seen, [now], "в потоке — одно событие entity.changed (access) с новой версией");
+  }, TWO);
+
+  test("Вход по коду (0.98.0): администратор выключает без кода — ok, notEnabled, userNotFound; выключенный включается снова с другим ключом", async () => {
+    const env = await makeEnv(), { u1, u2, admin2 } = twoUsers();
+    await offFor(env, u1, u2, admin2);
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY }, { userId: admin2.id, secret: KEY2 })), ["ok", "ok"], "администратор включает и администратору");
+    const was = (await env.ok("GET", "/access")).version;
+    const res = await disable(env, { userId: u1.id }, { userId: u2.id }, { userId: NEW_ID }, { userId: admin2.id });
+    assert.eq(resultsOf(res), ["ok", "notEnabled", "userNotFound", "ok"]);
+    const now = (await env.ok("GET", "/access")).version;
+    assert.ok(now !== was && res.headers.etag === `"${now}"`, "новая версия снимка прав");
+    const h = (await env.pages("/access/history"))[0];
+    assert.ok([u1.id, admin2.id].includes(h.userId), "запись истории прав");
+    assert.eq((await readUser(env, u1.id)).twoFactorEnabled, false, "признак снят");
+    assert.eq(resultsOf(await disable(env, { userId: u1.id })), ["notEnabled"], "повтор");
+    assert.eq((await env.ok("GET", "/access")).version, now, "повтор версию не меняет");
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: KEY2, code: codeOf(env, KEY2) })), ["ok"], "снова, с другим ключом");
+  }, TWO);
+
+  test("Вход по коду (0.98.0): обычный человек — только себя: включает, выключает с верным кодом, без кода и с неверным — wrongCode; чужой в списке — 403, и не меняется никто", async () => {
+    const { u1, u2 } = twoUsers();
+    const env = await makeEnv({ actAs: u1.login });
+    assert.status(await env.call("POST", "/access/two-factor/secret", { userId: u2.id }), 403, "PERMISSION_DENIED", "ключ для другого");
+    assert.status(await env.call("POST", "/access/two-factor/secret", { userId: NEW_ID }), 403, "PERMISSION_DENIED", "есть ли такой пользователь, ответ не выдаёт");
+    const { secret } = await env.ok("POST", "/access/two-factor/secret", { userId: u1.id });
+    assert.status(await enable(env, { userId: u1.id, secret }, { userId: u2.id, secret: KEY2 }), 403, "PERMISSION_DENIED", "чужой в списке включения");
+    assert.eq((await readUser(env, u1.id)).twoFactorEnabled, false, "себя в этом списке тоже не включил");
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret, code: badCode(env, secret) })), ["wrongCode"], "код из другого приложения");
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret, code: codeOf(env, secret) })), ["ok"], "себе — с кодом");
+    assert.eq(resultsOf(await disable(env, { userId: u1.id })), ["wrongCode"], "без кода");
+    assert.eq(resultsOf(await disable(env, { userId: u1.id, code: badCode(env, secret) })), ["wrongCode"], "неверный код");
+    assert.status(await disable(env, { userId: u1.id, code: codeOf(env, secret) }, { userId: u2.id }), 403, "PERMISSION_DENIED", "чужой в списке выключения");
+    assert.eq((await readUser(env, u1.id)).twoFactorEnabled, true, "после отказов вход по коду остался");
+    assert.eq(resultsOf(await disable(env, { userId: u1.id, code: codeOf(env, secret) })), ["ok"], "верный код");
+    assert.eq((await readUser(env, u1.id)).twoFactorEnabled, false, "выключен");
+  }, TWO);
+
+  test("Вход по коду (0.98.0): пользователь в списке дважды — 422, и не меняется никто: одним запросом коды не перебрать", async () => {
+    const { u1 } = twoUsers();
+    const env = await makeEnv({ actAs: u1.login });
+    const twice = await enable(env, { userId: u1.id, secret: RFC_KEY }, { userId: u1.id, secret: KEY2 });
+    assert.status(twice, 422, "VALIDATION_FAILED");
+    assert.eq([twice.body.field, twice.body.params.reason], ["assignments/1/userId", "duplicate"], "поле и причина");
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY })), ["ok"]);
+    assert.status(await disable(env, { userId: u1.id, code: badCode(env, RFC_KEY) }, { userId: u1.id, code: codeOf(env, RFC_KEY) }), 422, "VALIDATION_FAILED");
+    assert.eq((await readUser(env, u1.id)).twoFactorEnabled, true, "вход по коду остался");
+  }, TWO);
+
+  test("Вход по коду (0.98.0): управляющий пользователями меняет других без кода, «Администратора» — нет: 403, и не меняется никто из списка", async () => {
+    const { roles, man, admin2, u1 } = twoUsers();
+    const env = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles } } });
+    await offFor(env, u1);
+    assert.status(await env.call("POST", "/access/two-factor/secret", { userId: admin2.id }), 403, "PERMISSION_DENIED", "ключ для администратора");
+    assert.status(await enable(env, { userId: u1.id, secret: RFC_KEY }, { userId: admin2.id, secret: KEY2 }), 403, "PERMISSION_DENIED", "администратор в списке включения");
+    assert.eq((await readUser(env, u1.id)).twoFactorEnabled, false, "обычного пользователя из списка тоже не включил");
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY }, { userId: man.id, secret: KEY2 })), ["ok", "ok"], "другому и себе");
+    assert.status(await disable(env, { userId: u1.id }, { userId: admin2.id }), 403, "PERMISSION_DENIED", "администратор в списке выключения");
+    assert.eq((await readUser(env, u1.id)).twoFactorEnabled, true, "обычного из списка тоже не выключил");
+    assert.eq(resultsOf(await disable(env, { userId: u1.id }, { userId: man.id })), ["ok", "ok"], "без кода");
+  }, TWO);
+
+  test("Вход по коду (0.98.0): ключа нет ни в одном ответе — права, история, журнал, поток, отказ, применение черновика; неверный ключ и код — 422 без самого значения", async () => {
+    const env = await makeEnv(), { u1 } = twoUsers();
+    await offFor(env, u1);
+    const seen = [], stop = ApiTest.subscribeForTest((m) => seen.push(m));
+    const wrong = await enable(env, { userId: u1.id, secret: `${RFC_KEY}1` });
+    assert.status(wrong, 422, "VALIDATION_FAILED", "знак не из Base32");
+    const short = await enable(env, { userId: u1.id, secret: RFC_KEY.slice(0, 15) });
+    assert.status(short, 422, "VALIDATION_FAILED", "короткий ключ");
+    const letters = await enable(env, { userId: u1.id, secret: RFC_KEY, code: "12345x" });
+    assert.status(letters, 422, "VALIDATION_FAILED", "код не из цифр");
+    assert.ok(!letters.body.message.includes("12345x"), "код в текст ошибки не попал");
+    const on = await enable(env, { userId: u1.id, secret: RFC_KEY, code: codeOf(env, RFC_KEY) });
+    assert.eq(resultsOf(on), ["ok"]);
+    const again = await enable(env, { userId: u1.id, secret: RFC_KEY });
+    const applied = await sendUser(env, Object.assign({}, await readUser(env, u1.id), { name: "Другое имя" }));
+    assert.status(applied, 200);
+    const stale = await env.call("POST", "/access/apply", { version: "net-takoi", changes: [], history: [], cellHistory: [] });
+    const reads = [await env.access(), await env.ok("GET", "/access/policy"), await env.ok("GET", "/reference"), await env.ok("GET", "/me")];
+    if (ApiTest.can("listJournal")) reads.push(await env.ok("GET", "/journal?limit=100"));
+    const off = await disable(env, { userId: u1.id });
+    reads.push(await env.pages("/access/history"));
+    await ApiTest.settle();
+    stop();
+    assert.ok(seen.length > 0, "поток шёл");
+    // Начало ключа: и обрезанное значение — утечка
+    const all = JSON.stringify([wrong, short, letters, on, again, applied, stale, off, reads, seen]);
+    assert.ok(!all.includes(RFC_KEY.slice(0, 12)), "ключа нет");
+  }, TWO);
+
+  test("Вход по коду (0.98.0): POST /access/apply признак не меняет — прочитанная запись, старая запись с другим признаком, запись без поля; новый пользователь — выключен; удаление стирает и ключ", async () => {
+    const env = await makeEnv(), { u1 } = twoUsers();
+    await offFor(env, u1);
+    const before = await readUser(env, u1.id);
+    assert.eq(before.twoFactorEnabled, false, "прочитано до включения");
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY })), ["ok"]);
+    const { twoFactorEnabled, ...bare } = before;
+    for (const [value, what] of [[await readUser(env, u1.id), "прочитанная запись"], [before, "признак сменился между чтением и применением"], [bare, "прежний запрос без поля"]]) {
+      assert.status(await sendUser(env, Object.assign({}, value, { name: `Имя — ${what}` })), 200, undefined, what);
+      const now = await readUser(env, u1.id);
+      assert.eq([now.name, now.twoFactorEnabled], [`Имя — ${what}`, true], what);
+    }
+    assert.status(await sendUser(env, Object.assign({}, bare, { id: NEW_ID, login: "novyi.chelovek", twoFactorEnabled: true })), 200, undefined, "новый пользователь с присланным признаком");
+    assert.eq((await readUser(env, NEW_ID)).twoFactorEnabled, false, "у нового пользователя вход по коду выключен");
+    // Удалили и создали с тем же id: ключ прежнего пользователя к новому не переходит
+    assert.eq(resultsOf(await enable(env, { userId: NEW_ID, secret: RFC_KEY })), ["ok"]);
+    const { version } = await env.ok("GET", "/access");
+    assert.status(await env.call("POST", "/access/apply", { version, changes: [{ kind: "user", id: NEW_ID, op: "delete" }], history: [], cellHistory: [] }), 200, undefined, "удаление");
+    assert.status(await sendUser(env, Object.assign({}, bare, { id: NEW_ID, login: "novyi.chelovek" })), 200, undefined, "создан с тем же id");
+    assert.eq((await readUser(env, NEW_ID)).twoFactorEnabled, false, "ключ удалён вместе с пользователем");
+    assert.eq(resultsOf(await disable(env, { userId: NEW_ID })), ["notEnabled"]);
+  }, TWO);
+
+  test("Вход по коду (0.98.0): удалить и записать снова одним пакетом — ключ стёрт; без права менять этого человека — 403, и вход по коду остаётся", async () => {
+    const { roles, man, admin2, u1 } = twoUsers();
+    const again = async (env, id) => {
+      const { version } = await env.ok("GET", "/access");
+      return env.call("POST", "/access/apply", { version, changes: [{ kind: "user", id, op: "delete" }, { kind: "user", id, op: "set", value: await readUser(env, id) }], history: [], cellHistory: [] });
+    };
+    const env = await makeEnv();
+    await offFor(env, u1);
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY })), ["ok"]);
+    assert.status(await again(env, u1.id), 200);
+    assert.eq([(await readUser(env, u1.id)).twoFactorEnabled, resultsOf(await disable(env, { userId: u1.id }))], [false, ["notEnabled"]], "ключ стёрт");
+    // Запись та же, но пакет снял бы вход по коду: себе — без кода, управляющий — у администратора
+    const stand = { twoFactorKeys: { [u1.id]: RFC_KEY, [admin2.id]: KEY2 } };
+    for (const [who, whom, what] of [[u1, u1, "обычный человек — себе"], [u1, admin2, "обычный человек — администратору"], [man, admin2, "управляющий — администратору"]]) {
+      const other = await makeEnv({ actAs: who.login, fixturePatch: { access: { roles }, stand } });
+      if (!(await readUser(other, whom.id)).twoFactorEnabled) ApiTest.skip("стенд не берёт ключи из stand.twoFactorKeys");
+      assert.status(await again(other, whom.id), 403, "PERMISSION_DENIED", what);
+      assert.eq((await readUser(other, whom.id)).twoFactorEnabled, true, `${what}: вход по коду остался`);
+    }
+  }, TWO);
+
+  test("Вход по коду (0.98.0): синхронизация каталога удалила человека — ключ тоже: у нового пользователя с тем же id вход по коду выключен", async () => {
+    const people = people0().filter((p) => A.users.some((u) => u.catalogId === cat0.id && u.login === p.login));
+    const gone = A.users.find((u) => u.catalogId === cat0.id && u.login === people[people.length - 1].login);
+    const env = await withPeople(people.slice(0, -1));
+    await offFor(env, gone);
+    assert.eq(resultsOf(await enable(env, { userId: gone.id, secret: RFC_KEY })), ["ok"]);
+    await sync(env);
+    assert.eq(await userRow(env, gone.id), undefined, "синхронизация удалила");
+    assert.status(await sendUser(env, Object.assign({}, copy(plainUser), { id: gone.id, login: "novyi.chelovek" })), 200, undefined, "создан с тем же id");
+    assert.eq(resultsOf(await disable(env, { userId: gone.id })), ["notEnabled"]);
+  }, { needs: [...TWO.needs, ...CATALOG_USERS.needs] });
+
+  test("Вход по коду (0.98.0): аудит называет, кого изменили и кому не удалось — логин и result; кода и ключа в записи нет", async () => {
+    const env = await makeEnv(), { u1, u2 } = twoUsers();
+    await offFor(env, u1, u2);
+    const code = codeOf(env, RFC_KEY), wrong = badCode(env, KEY2);
+    const last = async (op) => (await env.ok("GET", `/journal?kind=api.${op}&limit=1`)).items[0];
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY, code }, { userId: u2.id, secret: KEY2, code: wrong })), ["ok", "wrongCode"]);
+    const on = await last("enableTwoFactor");
+    assert.ok(on.text.includes(u1.name) && on.text.includes(`${u2.login} — wrongCode`), `включение: ${on.text}`);
+    assert.eq(resultsOf(await disable(env, { userId: u1.id, code }, { userId: u2.id, code: wrong })), ["ok", "notEnabled"]);
+    const off = await last("disableTwoFactor");
+    assert.ok(off.text.includes(u1.name) && off.text.includes(`${u2.login} — notEnabled`), `выключение: ${off.text}`);
+    // id и время записи тоже из цифр: совпасть с кодом они не должны
+    const seen = JSON.stringify([on, off].map(({ text, fields }) => [text, fields]));
+    assert.ok(![RFC_KEY.slice(0, 12), KEY2.slice(0, 12), code, wrong].some((x) => seen.includes(x)), "кода и ключа нет");
+  }, { needs: [...TWO.needs, "listJournal", "feature:journalAudit"] });
+
+  test("Вход по коду (0.98.0): признак в черновике права управляющего не расширяет — чужая запись администратора с другим признаком правкой не считается", async () => {
+    const { roles, man, admin2 } = twoUsers();
+    const env = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles } } });
+    const was = await readUser(env, admin2.id);
+    assert.status(await sendUser(env, Object.assign({}, was, { twoFactorEnabled: !was.twoFactorEnabled })), 200, undefined, "отличается только признак");
+    assert.eq((await readUser(env, admin2.id)).twoFactorEnabled, was.twoFactorEnabled, "признак прежний");
+  }, TWO);
+
+  test("Вход по коду (0.98.0): система без операций — признака у пользователей нет, прежние ответы те же", async () => {
+    const operations = FX.reference.capabilities.operations.filter((x) => !/TwoFactor/.test(x));
+    const env = await makeEnv({ fixturePatch: { reference: { capabilities: { operations } } } });
+    assert.ok((await env.pages("/access/users")).every((u) => !("twoFactorEnabled" in u)), "поля нет");
+    assert.status(await env.call("POST", "/access/two-factor/enable", { assignments: [{ userId: meId, secret: RFC_KEY }] }), 404, "NO_ROUTE");
+  }, TWO);
 
   /* ----- Права вошедшего (0.97.0): GET /me → rights и Unit.denied. Поля необязательны: система без них тест проходит ----- */
   const loginWith = (pick) => {

@@ -3843,6 +3843,21 @@
     },
   };
 
+  // Водяной знак (vms.domain.video/1 1.2): пять наборов сервера Axxon One. Записанное в состоянии старше; иначе, как у созданного
+  // домена, встроенный сервер отдаёт эти. Ключ подписи — тот же, что у значения watermarkPreset в схеме вида
+  const WATERMARK_PRESETS = [
+    ["smallDense", "Мелкий частый", 0.3, 20, 40, 116], ["smallSparse", "Мелкий редкий", 0.3, 24, 81, 85], ["medium", "Средний", 0.4, 36, 81, 19],
+    ["large", "Крупный", 0.3, 64, 80, 80], ["largeBright", "Крупный яркий", 0.6, 64, 50, 50],
+  ].map(([id, text, opacity, textHeightPx, verticalGapPx, horizontalGapPx]) =>
+    ({ id, label: { key: `enum.domain.watermarkPreset.${id}`, text, lang: "ru" }, opacity, textHeightPx, verticalGapPx, horizontalGapPx, rotateDeg: -30 }));
+  const domainVideo = {
+    view(out) {
+      const s = (out.status = out.status || {});
+      s.observed = Object.assign({ watermarkPresets: clone(WATERMARK_PRESETS) }, s.observed);
+      return out;
+    },
+  };
+
   /* ===== Опции домена — свойства вида domain (пункты B16, B20, D53, F56, F352, F383; ответ владельца 2026-11-16) ===== */
 
   // Профили по группам опций: vms.domain.storage/1 (keep), vms.domain.ptz/1 (ptz), vms.domain.time/1 (ntp) сервер только
@@ -3995,7 +4010,7 @@
   const KINDS = { "demo_gateway/GATEWAY": gateway, "recognizer.ext": recognizer, "agent.package": agentPackage };
 
   const HOOKS = {
-    "vms.domain.storage/1": {}, "vms.domain.ptz/1": {}, "vms.domain.time/1": {}, "vms.domain.video/1": {},
+    "vms.domain.storage/1": {}, "vms.domain.ptz/1": {}, "vms.domain.time/1": {}, "vms.domain.video/1": domainVideo,
     "vms.domain.alarms/1": domainAlarms, "vms.domain.maps/1": domainMaps, "vms.domain.export/1": domainExport,
     "vms.discovery/1": discovery, "vms.scenarios/1": scenarios, "vms.relays/1": relays,
     "core.domain/1": domain, "core.task/1": task, "core.step/1": step, "core.work/1": work, "vms.server/1": server, "core.folder/1": folder, "vms.archive/1": archive, "vms.volume/1": volume,

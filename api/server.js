@@ -50,6 +50,52 @@
     return walk(node);
   }
 
+  /* Вход по коду (0.98.0): код приложения Google Authenticator — TOTP (RFC 6238: HMAC-SHA-1, 6 цифр, шаг 30 с). Реализация своя:
+     по HTTP у браузера нет crypto.subtle, а в Node и в браузере код должен быть один. Верность — векторы RFC 6238 (tests/api-access.js) */
+  function sha1(bytes) {
+    const n = bytes.length, data = new Uint8Array(((n + 8) >> 6) * 64 + 64), view = new DataView(data.buffer);
+    data.set(bytes);
+    data[n] = 0x80;
+    view.setUint32(data.length - 4, n * 8);
+    const rol = (x, k) => (x << k) | (x >>> (32 - k)), h = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0], w = new Int32Array(80);
+    for (let at = 0; at < data.length; at += 64) {
+      for (let i = 0; i < 80; i++) w[i] = i < 16 ? view.getInt32(at + i * 4) : rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+      let [a, b, c, d, e] = h;
+      for (let i = 0; i < 80; i++) {
+        const [f, k] = i < 20 ? [(b & c) | (~b & d), 0x5a827999] : i < 40 ? [b ^ c ^ d, 0x6ed9eba1] : i < 60 ? [(b & c) | (b & d) | (c & d), 0x8f1bbcdc] : [b ^ c ^ d, 0xca62c1d6];
+        [a, b, c, d, e] = [(rol(a, 5) + f + e + k + w[i]) | 0, a, rol(b, 30), c, d];
+      }
+      [a, b, c, d, e].forEach((x, i) => (h[i] = (h[i] + x) | 0));
+    }
+    const out = new DataView(new ArrayBuffer(20));
+    h.forEach((x, i) => out.setInt32(i * 4, x));
+    return new Uint8Array(out.buffer);
+  }
+  function hmacSha1(key, bytes) {
+    const block = new Uint8Array(64);
+    block.set(key.length > 64 ? sha1(key) : key);
+    const pad = (x, tail) => sha1(Uint8Array.from([...block.map((b) => b ^ x), ...tail]));
+    return pad(0x5c, pad(0x36, bytes));
+  }
+  const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const base32 = (bytes) => [...bytes].map((b) => b.toString(2).padStart(8, "0")).join("").match(/.{1,5}/g).map((x) => BASE32[parseInt(x.padEnd(5, "0"), 2)]).join("");
+  // Ключ Base32 без заполнения → байты; null — не Base32: чужой знак или длина, какой у целых байтов не бывает
+  function unbase32(text) {
+    if (!/^[A-Z2-7]+$/.test(text) || [1, 3, 6].includes(text.length % 8)) return null;
+    const bits = [...text].map((c) => BASE32.indexOf(c).toString(2).padStart(5, "0")).join("");
+    return Uint8Array.from(bits.match(/.{8}/g), (x) => parseInt(x, 2));
+  }
+  // Код для шага времени: счётчик — 8 байт, старшие вперёд
+  function totpCode(key, step) {
+    const counter = new DataView(new ArrayBuffer(8));
+    counter.setUint32(0, Math.floor(step / 2 ** 32));
+    counter.setUint32(4, step % 2 ** 32);
+    const mac = hmacSha1(key, new Uint8Array(counter.buffer));
+    return String((new DataView(mac.buffer).getUint32(mac[19] & 15) & 0x7fffffff) % 1e6).padStart(6, "0");
+  }
+  // Допуск — один шаг в каждую сторону: часы телефона и сервера расходятся
+  const totpFits = (key, code, ms) => [-1, 0, 1].some((d) => totpCode(key, Math.floor(ms / 30000) + d) === code);
+
   // Вид записи — первая цифра UUID (api/README.md, «Идентификаторы»): сервер продолжает номера набора
   const KIND = { operation: "0", domain: "1", server: "2", device: "3", folder: "4", archive: "5", volume: "6", rule: "7", user: "9", fire: "d", history: "e",
     // «Автоматизация»: первая цифра «f», вид — во второй группе UUID
@@ -93,8 +139,8 @@
   const OBSERVED = {
     devices: ["fault", "faultText", "licenseExceeded", "recordState", "recordReason", "replicaLagSec", "depthDays", "armed", "disabledByRuleId", "disabledByRuleAt", "archiveJobs",
       "direct", "recordingTarget", "detectorKinds", "derived"],
-    servers: ["telemetry", "gpu", "disks", "class", "fingerprint", "webCertificate", "webReservedPorts", "ownConfig"],
-    domains: ["stateSummary"],
+    servers: ["telemetry", "gpu", "disks", "class", "fingerprint", "webCertificate", "webReservedPorts", "ownConfig", "integrity"],
+    domains: ["stateSummary", "watermarkPresets"],
     volumes: ["usedPercent", "shrinkPendingBytes", "heldBy", "incidentsLost", "incidentsAtRisk"],
     archives: [],
     folders: [],
@@ -631,6 +677,9 @@
     let rulesHit = null;
     // Пароли — отдельно от записей: в ответах их нет, только hasPassword
     let secrets = new Map();
+    // Ключи входа по коду (0.98.0): id пользователя → ключ Base32. Отдельно от db.access: ни снимок прав, ни список пользователей,
+    // ни аудит их не видят, наружу — только признак twoFactorEnabled. Ключи набора — stand.twoFactorKeys
+    let twoFactorKeys = new Map();
     const seq = {};
     let ops = new Map();
     // Стопки повтора — своя у каждого пользователя (с 0.51.0): логин → отменённые операции, последняя отменённая — в конце
@@ -682,6 +731,8 @@
       db.passMisses = db.passMisses || {};
       db.accessKeys = db.accessKeys || [];
       db.stand = db.stand || {};
+      twoFactorKeys = new Map(db.access.users.map((u) => [u.id, (db.stand.twoFactorKeys || {})[u.id]]).filter(([, key]) => key));
+      delete db.stand.twoFactorKeys;
       // Склад — из units набора; старые разделы, если набор их принёс (fixturePatch тестов старых путей), заменяют объекты
       // своих таблиц. db.domains … db.volumes дальше — представления склада
       // Новое описание вида (PUT /test/kinds/{kind}) меняет набор ссылок x-ref: объекты вида переиндексируются
@@ -1002,7 +1053,7 @@
        живое видео, разговор) того же пользователя по тому же пути за 30 с — одна запись; остальные — каждая.
        Секреты не попадают в журнал: ключи с паролем, токеном, заголовками — «••••», в адресе — без имени и пароля,
        в тексте — «Authorization: ••••» */
-    const AUDIT_SKIP = new Set(["assistTurn", "uploadFile", "putStreamWatch", "validateUnits", "checkExport", "testRule"]);
+    const AUDIT_SKIP = new Set(["assistTurn", "uploadFile", "putStreamWatch", "validateUnits", "checkExport", "testRule", "createTwoFactorSecret"]);
     const AUDIT_SAME_MS = 30000;
     const AUDIT_SAME_OPS = new Set(["putUnitPtz", "deleteUnitPtz", "startUnitLive", "moveUnitLive", "startUnitTalk"]);
     const AUDIT_HIDE = /pass(word)?|secret|token|apikey|api_key|private|credential|authorization|cookie|headers/i;
@@ -1068,7 +1119,7 @@
       const uid = params.uid || (res.body && typeof res.body.uid === "string" ? res.body.uid : null);
       const u = uid ? store.get(uid) : null;
       const pick = (o) => (o && typeof o.name === "string" ? o.name : "");
-      const name = (u && u.name) || pick(after) || pick(before) || pick(res.body) || pick(body);
+      const name = (u && u.name) || pick(after) || pick(before) || pick(res.body) || pick(body) || res.about;
       const changes = method === "PUT" || method === "PATCH" ? auditDiff(before, after) : [];
       const top = db.journal[0];
       if (AUDIT_SAME_OPS.has(operationId) && top && top.kind === kind && top.actor === actor && top.fields && top.fields.path === path && now() - Date.parse(top.at) < AUDIT_SAME_MS) return;
@@ -1258,12 +1309,13 @@
 
     // Ключ доступа к потоку (0.53.0): id — имя в адресе потока, секрет — случайный, сервер отдаёт его один раз и хранит только хеш
     let secretSeq = 0;
-    const newSecret = () => {
-      const b = new Uint8Array(24);
+    const randomBytes = (n) => {
+      const b = new Uint8Array(n);
       if (typeof crypto !== "undefined" && crypto.getRandomValues) crypto.getRandomValues(b);
       else b.forEach((x, i) => (b[i] = Math.floor(Math.random() * 256)));
-      return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      return b;
     };
+    const newSecret = () => btoa(String.fromCharCode(...randomBytes(24))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const KEYS_PER_USER = 5;
     const newKeyId = () => `key-${(now() % 2176782336).toString(36)}${(++secretSeq).toString(36)}`;
 
@@ -2641,12 +2693,13 @@
       if (!u) return false;
       return u.roleIds.some((r) => has(r) && live(u.roleUntil[r])) || a.groups.some((g) => g.memberIds.includes(id) && live(g.rolesUntil) && g.roleIds.some(has));
     }
-    // lockedUntil (0.46.0) — блокировку ведёт сервер, снимает POST /access/users/{id}/unlock; loginInvalid сервер считает при чтении
-    const SERVER_USER = ["hasPassword", "passwordByAdmin", "lockedUntil", "builtin", "loginInvalid"];
+    // lockedUntil (0.46.0) — блокировку ведёт сервер, снимает POST /access/users/{id}/unlock; loginInvalid
+    // и twoFactorEnabled (0.98.0) сервер считает при чтении
+    const SERVER_USER = ["hasPassword", "passwordByAdmin", "lockedUntil", "builtin", "loginInvalid", "twoFactorEnabled"];
     const bare = (u) => { const c = clone(u); SERVER_USER.forEach((k) => delete c[k]); return c; };
     // Кто применяет: администратор — всё; управляющий — всё, кроме администратора, отказ на весь пакет.
     // Судится разница: строки, которых пакет не меняет, не проверяются
-    function applierProblem(was, next, passwords, catalogPasswords) {
+    function applierProblem(was, next, passwords, catalogPasswords, unkeyed) {
       if (holdsAdmin(was, me)) return null;
       // Пароль каталога — учётные данные чужой системы: его задаёт только администратор, в каком бы пакете он ни пришёл
       if (catalogPasswords.size) return problem(403, "PERMISSION_DENIED", "Пароль каталога задаёт только администратор", { field: "password", params: { id: [...catalogPasswords][0] } });
@@ -2665,7 +2718,8 @@
       const entry = (c) => CATALOG_ENTRY.map((k) => c[k] || null);
       const adminVia = catalogUsersOn() && was.catalogs.find((c) => !(nc.has(c.id) && sameJson(entry(c), entry(nc.get(c.id)))) && was.users.some((u) => u.catalogId === c.id && holdsAdmin(was, u.id)));
       if (adminVia) return problem(403, "PERMISSION_DENIED", "Подключение каталога, через который входит администратор, меняет только администратор", { field: "catalogs", params: { id: adminVia.id } });
-      const userChanged = (id) => passwords.has(id) || !wu.has(id) || !nu.has(id) || !sameJson(bare(wu.get(id)), bare(nu.get(id)));
+      // Удалить и записать снова без изменений — тоже правка, если стирает ключ входа по коду: иначе его снял бы кто угодно
+      const userChanged = (id) => passwords.has(id) || unkeyed.has(id) || !wu.has(id) || !nu.has(id) || !sameJson(bare(wu.get(id)), bare(nu.get(id)));
       const groupChanged = (id) => !wg.has(id) || !ng.has(id) || !sameJson(wg.get(id), ng.get(id));
       const roleChanged = (id) => !wr.has(id) || !nr.has(id) || !sameJson(wr.get(id), nr.get(id));
       const users = [...new Set([...wu.keys(), ...nu.keys()])].filter(userChanged);
@@ -2698,7 +2752,7 @@
        Справочник её только показывает: правка политики переписывает reference.access.passwordPolicy, проверка пароля читает его.
        Вход стенд не моделирует: блокировку, адреса клиентов, один вход и «Запомнить меня» он только хранит */
     const POLICY_DEFAULTS = { pwdHistory: 0, pwdage: 0, lockAfterFails: 0, lockMinutes: 30, singleLogon: false, rememberMe: true, twoFactor: "off", clientIpAllow: [],
-      loginMinLength: 0, loginMinDigits: 0, loginNotRoleName: false };
+      loginMinLength: 0, loginMinDigits: 0, loginNotRoleName: false, integrityAction: "warnAdmins" };
     function accessPolicy() {
       if (db.accessPolicy) return db.accessPolicy;
       const P = db.reference.access.passwordPolicy || {};
@@ -2734,10 +2788,62 @@
       const { secretHash, ...rest } = k;
       return Object.assign(clone(rest), { state });
     }
+    /* Вход по коду (0.98.0): действует сразу, мимо POST /access/apply. Кто меняет: администратор — всех, управляющий — всех, кроме
+       администратора, остальные — только себя. Отказ — на весь список: не меняется никто */
+    const twoFactorOn = () => caps().operations.includes("enableTwoFactor");
+    function twoFactorRefused(ids) {
+      const a = db.access, admin = holdsAdmin(a, me);
+      const alien = admin || managesUsers(a, me) ? undefined : ids.find((id) => id !== me);
+      if (alien !== undefined) return problem(403, "PERMISSION_DENIED", "Менять вход по коду другого пользователя может администратор или тот, кто управляет пользователями", { params: { id: alien } });
+      const strong = admin ? undefined : ids.find((id) => holdsAdmin(a, id));
+      return strong === undefined ? null : problem(403, "PERMISSION_DENIED", "Менять администратора может только администратор", { params: { id: strong } });
+    }
+    // change(запись списка) → итог; ok — ключ уже записан или удалён. Повтор пользователя — отказ: иначе одним запросом перебирали бы коды
+    function twoFactorChange(list, text, change) {
+      const a = db.access, ids = list.map((x) => x.userId);
+      const twice = ids.findIndex((id, i) => ids.indexOf(id) !== i);
+      if (twice >= 0) return problem(422, "VALIDATION_FAILED", "Пользователь в списке повторяется", { field: `assignments/${twice}/userId`, params: { reason: "duplicate" } });
+      const bad = twoFactorRefused(ids);
+      if (bad) return bad;
+      const changed = [], failed = [];
+      const results = list.map((x) => {
+        const u = a.users.find((y) => y.id === x.userId);
+        const result = u ? change(x) : "userNotFound";
+        if (result === "ok") changed.push(u);
+        else failed.push(`${u ? u.login : x.userId} — ${result}`);
+        return { userId: x.userId, result };
+      });
+      if (changed.length) {
+        const at = iso(now()), actor = myLogin();
+        a.history.unshift(...changed.map((u) => ({ id: uuid("history"), at, actor, text: `${text} ${u.login}`, userId: u.id })));
+        bump(a);
+        send("entity.changed", { kind: "access", version: a.version });
+      }
+      // about — что назвать в журнале аудита: кого изменили и кому не удалось, без кода и ключа; в ответ не идёт
+      const about = [changed.map((u) => u.name).join(", "), failed.length ? `не удалось: ${failed.join(", ")}` : ""].filter(Boolean).join("; ");
+      return { status: 200, body: { results }, headers: { ETag: etag(a) }, about };
+    }
+    function twoFactorEnable(x) {
+      if (twoFactorKeys.has(x.userId)) return "alreadyEnabled";
+      const key = unbase32(x.secret);
+      if (!key) return "failed";
+      if (x.code !== undefined && !totpFits(key, x.code, now())) return "wrongCode";
+      twoFactorKeys.set(x.userId, x.secret);
+      return "ok";
+    }
+    function twoFactorDisable(x) {
+      const secret = twoFactorKeys.get(x.userId);
+      if (!secret) return "notEnabled";
+      const free = holdsAdmin(db.access, me) || managesUsers(db.access, me);
+      if (!free && !(x.code !== undefined && totpFits(unbase32(secret), x.code, now()))) return "wrongCode";
+      twoFactorKeys.delete(x.userId);
+      return "ok";
+    }
     function accessView() {
       const a = clone(db.access);
       if (!holdsAdmin(a, me) && !managesUsers(a, me)) a.users.forEach((u) => { if (u.id !== me) u.email = ""; });
       a.users.forEach((u) => { if (u.catalogId && loginReason(u.login, a.roles)) u.loginInvalid = true; });
+      if (twoFactorOn()) a.users.forEach((u) => (u.twoFactorEnabled = twoFactorKeys.has(u.id)));
       return a;
     }
     // Снимок: версия, роли без списка объектов, каталоги. Люди, группы, история и объекты роли — своими перечнями
@@ -2908,6 +3014,7 @@
         a.users = rest.users;
         a.groups.forEach((g) => (g.memberIds = g.memberIds.filter((id) => id !== u.id)));
         pwdUsed.delete(u.id);
+        twoFactorKeys.delete(u.id);
         row("removed", u.login, u.name, { userId: u.id });
       }
       const linked = a.groups.filter((g) => g.source && g.source.catalogId === c.id);
@@ -6440,7 +6547,9 @@
           if (body.dryRun) return { status: 200, body: { applied: false, access: null }, headers: { ETag: etag(a) } };
           // Повтор на кластеры без изменений записей: версия снимка не меняется, меняется расхождение
           const again = body.retryClusters || [];
-          const refused = applierProblem(a, next, passwords, catalogPasswords) || passwordProblem(a, next, passwords);
+          // Удалённый пользователь теряет ключ входа по коду, даже если этот же пакет записал его снова
+          const unkeyed = new Set(body.changes.filter((c) => c.kind === "user" && c.op === "delete" && twoFactorKeys.has(c.id)).map((c) => c.id));
+          const refused = applierProblem(a, next, passwords, catalogPasswords, unkeyed) || passwordProblem(a, next, passwords);
           if (refused) return refused;
           const admin = holdsAdmin(a, me);
           // Повторяет тот, кто применяет права: администратор или управляющий людьми (0.94.0)
@@ -6479,6 +6588,7 @@
             history: body.history.map((h) => stamp("history", h)).concat(a.history),
             cellHistory: body.cellHistory.map((h) => stamp("history", h)).concat(a.cellHistory || []),
           });
+          unkeyed.forEach((id) => twoFactorKeys.delete(id));
           const spread = roleSpread(touched, again);
           const failed = deliverObjects(written);
           bump(a);
@@ -6556,6 +6666,13 @@
           return { status: 200, body: accessView().users.find((x) => x.id === u.id), headers: { ETag: etag(a) } };
         },
       ],
+      [
+        "POST",
+        "/access/two-factor/secret",
+        (p, q, body) => twoFactorRefused([body.userId]) || (db.access.users.some((u) => u.id === body.userId) ? { status: 200, body: { secret: base32(randomBytes(20)) } } : notFound("Пользователь")),
+      ],
+      ["POST", "/access/two-factor/enable", (p, q, body) => twoFactorChange(body.assignments, "включён вход по коду у пользователя", twoFactorEnable)],
+      ["POST", "/access/two-factor/disable", (p, q, body) => twoFactorChange(body.assignments, "выключен вход по коду у пользователя", twoFactorDisable)],
       // Проверка подключения (0.92.0). Встроенный сервер к каталогу не подключается: итог — по введённым данным, чтобы
       // показать каждую причину. Адрес на .invalid — host; порт 636 без защиты или 389 с ней — tls; в пароле есть wrong —
       // credentials; в baseDn нет DC= или O= — baseDn. Пароль не хранится и в журнал не попадает

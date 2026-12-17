@@ -31,11 +31,13 @@
       out.push(`${where}: ${kind} вместо ${types.join("|")}`);
       return out;
     }
-    if (schema.enum && !schema.enum.includes(value)) out.push(`${where}: ${JSON.stringify(value)} нет в перечислении`);
+    // Значение секрета (writeOnly) в текст ошибки не идёт: ответ попадает в журналы прокси и клиента
+    const shown = schema.writeOnly ? "значение" : JSON.stringify(value);
+    if (schema.enum && !schema.enum.includes(value)) out.push(`${where}: ${shown} нет в перечислении`);
     if (kind === "string") {
       const re = FORMATS[schema.format];
-      if (re && !re.test(value)) out.push(`${where}: ${JSON.stringify(value)} — не ${schema.format}`);
-      if (schema.pattern && !new RegExp(schema.pattern).test(value)) out.push(`${where}: ${JSON.stringify(value)} не подходит под ${schema.pattern}`);
+      if (re && !re.test(value)) out.push(`${where}: ${shown} — не ${schema.format}`);
+      if (schema.pattern && !new RegExp(schema.pattern).test(value)) out.push(`${where}: ${shown} не подходит под ${schema.pattern}`);
       if (schema.minLength !== undefined && value.length < schema.minLength) out.push(`${where}: короче ${schema.minLength}`);
     }
     if (kind === "integer" || kind === "number") {

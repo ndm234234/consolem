@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.97.0
+ * OpenAPI spec version: 0.98.0
  */
 import type {
   Access,
@@ -196,6 +196,12 @@ import type {
   TestWarmupRequest,
   TestWarmupResponse,
   TimelinePage,
+  TwoFactorDisableRequest,
+  TwoFactorDisableResult,
+  TwoFactorEnableRequest,
+  TwoFactorEnableResult,
+  TwoFactorSecret,
+  TwoFactorSecretRequest,
   Unit,
   UnitActionRequest,
   UnitActionResult,
@@ -5001,6 +5007,75 @@ export const unlockAccessUser = async (userId: string, options?: Parameters<type
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export const getCreateTwoFactorSecretUrl = () => {
+
+
+
+
+  return `/access/two-factor/secret`
+}
+
+/**
+ * С 0.98.0. Новый случайный ключ для приложения Google Authenticator: 160 бит, Base32 без заполнения. Сервер ничего не записывает: вход по коду включает POST /access/two-factor/enable с этим ключом. Каждый вызов — другой ключ. Права — как у включения. Чужой вход меняет администратор или человек с USERS_RIGHTS_SETUP, вход «Администратора» — только администратор, остальные — только свой вход; иначе 403 PERMISSION_DENIED. Неизвестный пользователь — 404 NOT_FOUND; тому, кто меняет только свой вход, — 403
+ * @summary Создать ключ для входа по коду
+ */
+export const createTwoFactorSecret = async (twoFactorSecretRequest: TwoFactorSecretRequest, options?: Parameters<typeof send>[1]): Promise<TwoFactorSecret> => {
+
+  return send<TwoFactorSecret>(getCreateTwoFactorSecretUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', twoFactorSecretRequest, options?.headers)
+  }
+);}
+
+
+
+export const getEnableTwoFactorUrl = () => {
+
+
+
+
+  return `/access/two-factor/enable`
+}
+
+/**
+ * С 0.98.0. Включает вход по коду списку пользователей и сразу записывает ключ каждого. Итог — по каждому, в порядке assignments: ошибка одного не останавливает остальных. Есть code — сервер проверяет его по ключу (TOTP, RFC 6238: SHA-1, 6 цифр, 30 секунд, допуск — один шаг в каждую сторону), неверный — wrongCode, вход по коду не включается. Включён хотя бы один — меняется версия снимка прав, в поток уходит entity.changed (access), в истории прав — запись на каждого; вызов — запись в журнале аудита. Чужой вход меняет администратор или человек с USERS_RIGHTS_SETUP, вход «Администратора» — только администратор, остальные — только свой вход; иначе 403 PERMISSION_DENIED, и не меняется никто из списка. Пользователь в списке повторяется — 422 VALIDATION_FAILED, field: assignments/<i>/userId, params.reason: duplicate. Ключ сервер не отдаёт ни в ответах, ни в журнале, ни в тексте ошибки; удаление пользователя удаляет и ключ
+ * @summary Включить вход по коду
+ */
+export const enableTwoFactor = async (twoFactorEnableRequest: TwoFactorEnableRequest, options?: Parameters<typeof send>[1]): Promise<TwoFactorEnableResult> => {
+
+  return send<TwoFactorEnableResult>(getEnableTwoFactorUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', twoFactorEnableRequest, options?.headers)
+  }
+);}
+
+
+
+export const getDisableTwoFactorUrl = () => {
+
+
+
+
+  return `/access/two-factor/disable`
+}
+
+/**
+ * С 0.98.0. Выключает вход по коду списку пользователей и сразу удаляет ключ каждого. Итог — по каждому, в порядке assignments. Администратор и человек с USERS_RIGHTS_SETUP выключают без кода, присланный code у них не проверяется. Остальные выключают только свой вход и только с верным кодом из приложения: кода нет или он неверный — wrongCode, вход по коду остаётся. Версия, поток, история и аудит — как у включения. Чужой вход меняет администратор или человек с USERS_RIGHTS_SETUP, вход «Администратора» — только администратор, остальные — только свой вход; иначе 403 PERMISSION_DENIED, и не меняется никто из списка. Пользователь в списке повторяется — 422 VALIDATION_FAILED, field: assignments/<i>/userId, params.reason: duplicate. Частоту неверных кодов ограничивает бэкенд
+ * @summary Выключить вход по коду
+ */
+export const disableTwoFactor = async (twoFactorDisableRequest: TwoFactorDisableRequest, options?: Parameters<typeof send>[1]): Promise<TwoFactorDisableResult> => {
+
+  return send<TwoFactorDisableResult>(getDisableTwoFactorUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', twoFactorDisableRequest, options?.headers)
   }
 );}
 

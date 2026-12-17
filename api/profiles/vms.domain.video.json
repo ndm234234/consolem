@@ -1,6 +1,6 @@
 {
  "id": "vms.domain.video/1",
- "version": "1.1",
+ "version": "1.2",
  "label": "Опции домена: видео",
  "owner": "mockup",
  "reviewers": [
@@ -19,9 +19,96 @@
    },
    "meaning": "Вид маски приватности в видео домена: `mosaic` — мозаика (по умолчанию), `black` — чёрная заливка. У каждого домена своё значение. Перенесено из `AccessPolicy.privacyMask` (устарело в 0.47.0, снято в 0.52.0): с 0.52.0 сервер значения домена и политики не сводит",
    "since": "1.0"
+  },
+  "watermarkPreset": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "smallDense",
+     "smallSparse",
+     "medium",
+     "large",
+     "largeBright"
+    ],
+    "default": "medium"
+   },
+   "meaning": "«Вид водяного знака»: `id` набора из состояния `watermarkPresets`, нет поля — `medium`. Знак — логин вошедшего поверх видео; его видят люди, у роли которых включён запрет «Водяной знак с логином на видео». У каждого домена своё значение. Значение вне перечня — `422 VALIDATION_FAILED`",
+   "since": "1.2"
+  }
+ },
+ "status": {
+  "watermarkPresets": {
+   "schema": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "id",
+      "label",
+      "opacity",
+      "textHeightPx",
+      "verticalGapPx",
+      "horizontalGapPx",
+      "rotateDeg"
+     ],
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "label": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "text"
+       ],
+       "properties": {
+        "key": {
+         "type": "string"
+        },
+        "text": {
+         "type": "string"
+        },
+        "lang": {
+         "type": "string"
+        }
+       }
+      },
+      "opacity": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "textHeightPx": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "verticalGapPx": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "horizontalGapPx": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "rotateDeg": {
+       "type": "integer",
+       "minimum": -180,
+       "maximum": 180
+      }
+     }
+    }
+   },
+   "meaning": "Наборы водяного знака, которые умеет сервер домена: `label` — подпись (`key` — ключ словаря консоли, `text` — запасной текст), `opacity` — непрозрачность 0–1, `textHeightPx` — высота текста, `verticalGapPx` и `horizontalGapPx` — промежутки между повторами, `rotateDeg` — поворот, градусы (минус — против часовой стрелки). Размеры — в пикселях. Нет поля — сервер наборов не знает: консоль выбор не показывает",
+   "since": "1.2",
+   "absent": "unsupported"
   }
  },
  "changes": [
+  {
+   "version": "1.2",
+   "what": "Пробел F335 отчёта против Axxon One: вид водяного знака — `watermarkPreset`, и наборы сервера — состояние `watermarkPresets`. Значения пяти наборов — как в коде сервера Axxon One. Прежние поля не менялись"
+  },
   {
    "version": "1.1",
    "what": "Контракт 0.52.0: `AccessPolicy.privacyMask` снято владельцем контракта (ответ на уведомление 151219Z). Сервер больше не держит маску домена равной полю политики: у каждого домена своё значение. Поле и тип не менялись"

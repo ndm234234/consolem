@@ -898,6 +898,56 @@
        }
       },
       "description": "Вид маски приватности в видео домена. Перенесено из AccessPolicy.privacyMask (устарело в 0.47.0, снято в 0.52.0). Профиль vms.domain.video/1"
+     },
+     "watermarkPreset": {
+      "x-label": {
+       "key": "field.domain.watermarkPreset",
+       "text": "Вид водяного знака",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.video",
+       "text": "Видео",
+       "lang": "ru"
+      },
+      "x-ui-order": 2,
+      "type": "string",
+      "enum": [
+       "smallDense",
+       "smallSparse",
+       "medium",
+       "large",
+       "largeBright"
+      ],
+      "default": "medium",
+      "x-enum-labels": {
+       "smallDense": {
+        "key": "enum.domain.watermarkPreset.smallDense",
+        "text": "Мелкий частый",
+        "lang": "ru"
+       },
+       "smallSparse": {
+        "key": "enum.domain.watermarkPreset.smallSparse",
+        "text": "Мелкий редкий",
+        "lang": "ru"
+       },
+       "medium": {
+        "key": "enum.domain.watermarkPreset.medium",
+        "text": "Средний",
+        "lang": "ru"
+       },
+       "large": {
+        "key": "enum.domain.watermarkPreset.large",
+        "text": "Крупный",
+        "lang": "ru"
+       },
+       "largeBright": {
+        "key": "enum.domain.watermarkPreset.largeBright",
+        "text": "Крупный яркий",
+        "lang": "ru"
+       }
+      },
+      "description": "Вид водяного знака с логином на видео домена: id набора из status.observed.watermarkPresets. Профиль vms.domain.video/1 1.2"
      }
     }
    },
@@ -917,6 +967,73 @@
        "lang": "ru"
       },
       "description": "Профиль vms.domain.export/1 1.1: шрифты, которые сервер домена может поставить в PDF. Нет поля — имя шрифта вводят текстом"
+     },
+     "watermarkPresets": {
+      "x-label": {
+       "key": "field.domain.watermarkPresets",
+       "text": "Наборы водяного знака",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "id",
+        "label",
+        "opacity",
+        "textHeightPx",
+        "verticalGapPx",
+        "horizontalGapPx",
+        "rotateDeg"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "label": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "text"
+         ],
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "text": {
+           "type": "string"
+          },
+          "lang": {
+           "type": "string"
+          }
+         }
+        },
+        "opacity": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        },
+        "textHeightPx": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "verticalGapPx": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "horizontalGapPx": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "rotateDeg": {
+         "type": "integer",
+         "minimum": -180,
+         "maximum": 180
+        }
+       }
+      },
+      "description": "Профиль vms.domain.video/1 1.2: наборы водяного знака, которые умеет сервер домена: непрозрачность 0–1, высота текста и промежутки в пикселях, поворот в градусах. Нет поля — сервер наборов не знает, выбора вида знака нет"
      }
     }
    }
@@ -2601,6 +2718,69 @@
         }
        }
       ]
+     },
+     "right": {
+      "level": "view"
+     }
+    },
+    {
+     "id": "integrity.violation",
+     "label": {
+      "key": "event.integrity.violation",
+      "text": "Сервер: нарушена целостность системы",
+      "lang": "ru"
+     },
+     "severity": "critical",
+     "params": {
+      "type": "object",
+      "properties": {
+       "reason": {
+        "type": "string",
+        "enum": [
+         "fileNotFound",
+         "fileModified",
+         "fileForbidden",
+         "manifestSignature"
+        ],
+        "x-label": {
+         "key": "field.event.integrity.violation.reason",
+         "text": "Причина",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "fileNotFound": {
+          "key": "field.event.integrity.violation.reason.fileNotFound",
+          "text": "файл отсутствует",
+          "lang": "ru"
+         },
+         "fileModified": {
+          "key": "field.event.integrity.violation.reason.fileModified",
+          "text": "файл изменён",
+          "lang": "ru"
+         },
+         "fileForbidden": {
+          "key": "field.event.integrity.violation.reason.fileForbidden",
+          "text": "файл запрещён",
+          "lang": "ru"
+         },
+         "manifestSignature": {
+          "key": "field.event.integrity.violation.reason.manifestSignature",
+          "text": "подпись манифеста не прошла проверку",
+          "lang": "ru"
+         }
+        }
+       },
+       "path": {
+        "type": "string",
+        "maxLength": 1024,
+        "x-label": {
+         "key": "field.event.integrity.violation.path",
+         "text": "Файл",
+         "lang": "ru"
+        },
+        "description": "Путь файла, с которым связано нарушение. У причины «подпись манифеста» — путь манифеста. Нет поля в правиле — любой файл"
+       }
+      }
      },
      "right": {
       "level": "view"
@@ -17311,9 +17491,13 @@
     "text": "Опции домена: видео",
     "lang": "ru"
    },
-   "version": "1.1",
+   "version": "1.2",
    "properties": [
-    "privacyMask"
+    "privacyMask",
+    "watermarkPreset"
+   ],
+   "status": [
+    "watermarkPresets"
    ]
   },
   {
@@ -17507,7 +17691,7 @@
     "text": "Сервер",
     "lang": "ru"
    },
-   "version": "1.10",
+   "version": "1.11",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -17558,6 +17742,7 @@
     "disks",
     "fingerprint",
     "gpu",
+    "integrity",
     "ownConfig",
     "telemetry"
    ]
@@ -17964,6 +18149,73 @@
       "Roboto",
       "Times New Roman",
       "Courier New"
+     ],
+     "watermarkPresets": [
+      {
+       "id": "smallDense",
+       "label": {
+        "key": "enum.domain.watermarkPreset.smallDense",
+        "text": "Мелкий частый",
+        "lang": "ru"
+       },
+       "opacity": 0.3,
+       "textHeightPx": 20,
+       "verticalGapPx": 40,
+       "horizontalGapPx": 116,
+       "rotateDeg": -30
+      },
+      {
+       "id": "smallSparse",
+       "label": {
+        "key": "enum.domain.watermarkPreset.smallSparse",
+        "text": "Мелкий редкий",
+        "lang": "ru"
+       },
+       "opacity": 0.3,
+       "textHeightPx": 24,
+       "verticalGapPx": 81,
+       "horizontalGapPx": 85,
+       "rotateDeg": -30
+      },
+      {
+       "id": "medium",
+       "label": {
+        "key": "enum.domain.watermarkPreset.medium",
+        "text": "Средний",
+        "lang": "ru"
+       },
+       "opacity": 0.4,
+       "textHeightPx": 36,
+       "verticalGapPx": 81,
+       "horizontalGapPx": 19,
+       "rotateDeg": -30
+      },
+      {
+       "id": "large",
+       "label": {
+        "key": "enum.domain.watermarkPreset.large",
+        "text": "Крупный",
+        "lang": "ru"
+       },
+       "opacity": 0.3,
+       "textHeightPx": 64,
+       "verticalGapPx": 80,
+       "horizontalGapPx": 80,
+       "rotateDeg": -30
+      },
+      {
+       "id": "largeBright",
+       "label": {
+        "key": "enum.domain.watermarkPreset.largeBright",
+        "text": "Крупный яркий",
+        "lang": "ru"
+       },
+       "opacity": 0.6,
+       "textHeightPx": 64,
+       "verticalGapPx": 50,
+       "horizontalGapPx": 50,
+       "rotateDeg": -30
+      }
      ]
     }
    }
@@ -27134,6 +27386,9 @@
     "getAccessPolicy",
     "patchAccessPolicy",
     "unlockAccessUser",
+    "createTwoFactorSecret",
+    "enableTwoFactor",
+    "disableTwoFactor",
     "listAccessKeys",
     "createAccessKey",
     "revokeAccessKey"

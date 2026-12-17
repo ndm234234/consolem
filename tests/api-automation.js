@@ -1668,6 +1668,18 @@
     assert.status(await env.call("POST", "/rules", onEvent({ triggers: [trig("face.list", camA.id, { age: 85 })] })), 201, null, "равенство без признака — как раньше");
   }, { needs: ["kind:camera", "createRule", "ruleEvent:camera.face.list"] });
 
+  // Пробел F305: событие сервера «нарушена целостность системы» — причина и файл в уточнении правила
+  test("Целостность системы (F305): событие integrity.violation сервера — правило с причиной слышит только её, без уточнения — любую; файл — только свой", async () => {
+    const srv = FX.units.find((x) => x.kind === "server"), env = await makeEnv();
+    const rule = (match) => onEvent({ triggers: [{ source: "unit", kinds: ["server"], event: "integrity.violation", target: dev(srv.uid), match: match || {} }] });
+    const any = await env.ok("POST", "/rules", rule()), modified = await env.ok("POST", "/rules", rule({ reason: "fileModified" })), file = await env.ok("POST", "/rules", rule({ path: "/opt/a.so" }));
+    const fired = () => Promise.all([any, modified, file].map(async (r) => (await fireList(env, r.id)).length));
+    assert.status(await unitEvent(env, srv.uid, "integrity.violation", { reason: "fileModified", path: "/opt/b.so" }), 200);
+    assert.eq(await fired(), [1, 1, 0], "файл изменён");
+    assert.status(await unitEvent(env, srv.uid, "integrity.violation", { reason: "fileNotFound", path: "/opt/a.so" }), 200);
+    assert.eq(await fired(), [2, 1, 1], "файл отсутствует");
+  }, { needs: ["createRule", "kind:server"], layer: "profile:vms.server/1", since: "1.11" });
+
   // Пункт D6: «вне диапазона» — ключ outside: true в диапазоне (0.71.0, признак matchOutside)
   const srvUnit = () => (FX.units || []).find((x) => x.kind === "server");
   // Числовой percent: набор demo объявляет целое (D6); тест объявляет поле сам, чтобы не зависеть от описания вида у бэкенда

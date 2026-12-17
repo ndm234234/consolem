@@ -2398,14 +2398,60 @@ export const VmsDomainVideo1PropertiesPrivacyMask = {
 } as const;
 
 /**
+ * «Вид водяного знака»: `id` набора из состояния `watermarkPresets`, нет поля — `medium`. Знак — логин вошедшего поверх видео; его видят люди, у роли которых включён запрет «Водяной знак с логином на видео». У каждого домена своё значение. Значение вне перечня — `422 VALIDATION_FAILED`
+ */
+export type VmsDomainVideo1PropertiesWatermarkPreset = typeof VmsDomainVideo1PropertiesWatermarkPreset[keyof typeof VmsDomainVideo1PropertiesWatermarkPreset];
+
+
+export const VmsDomainVideo1PropertiesWatermarkPreset = {
+  smallDense: 'smallDense',
+  smallSparse: 'smallSparse',
+  medium: 'medium',
+  large: 'large',
+  largeBright: 'largeBright',
+} as const;
+
+/**
  * Опции домена: видео: vms.domain.video/1
  */
 export interface VmsDomainVideo1Properties {
   /** Вид маски приватности в видео домена: `mosaic` — мозаика (по умолчанию), `black` — чёрная заливка. У каждого домена своё значение. Перенесено из `AccessPolicy.privacyMask` (устарело в 0.47.0, снято в 0.52.0): с 0.52.0 сервер значения домена и политики не сводит */
   privacyMask?: VmsDomainVideo1PropertiesPrivacyMask;
+  /** «Вид водяного знака»: `id` набора из состояния `watermarkPresets`, нет поля — `medium`. Знак — логин вошедшего поверх видео; его видят люди, у роли которых включён запрет «Водяной знак с логином на видео». У каждого домена своё значение. Значение вне перечня — `422 VALIDATION_FAILED` */
+  watermarkPreset?: VmsDomainVideo1PropertiesWatermarkPreset;
 }
 
-export interface VmsDomainVideo1Status { [key: string]: unknown }
+export type VmsDomainVideo1StatusWatermarkPresetsItemLabel = {
+  key?: string;
+  text: string;
+  lang?: string;
+};
+
+export type VmsDomainVideo1StatusWatermarkPresetsItem = {
+  id: string;
+  label: VmsDomainVideo1StatusWatermarkPresetsItemLabel;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  opacity: number;
+  /** @minimum 1 */
+  textHeightPx: number;
+  /** @minimum 0 */
+  verticalGapPx: number;
+  /** @minimum 0 */
+  horizontalGapPx: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  rotateDeg: number;
+};
+
+export interface VmsDomainVideo1Status {
+  /** Наборы водяного знака, которые умеет сервер домена: `label` — подпись (`key` — ключ словаря консоли, `text` — запасной текст), `opacity` — непрозрачность 0–1, `textHeightPx` — высота текста, `verticalGapPx` и `horizontalGapPx` — промежутки между повторами, `rotateDeg` — поворот, градусы (минус — против часовой стрелки). Размеры — в пикселях. Нет поля — сервер наборов не знает: консоль выбор не показывает */
+  watermarkPresets?: VmsDomainVideo1StatusWatermarkPresetsItem[];
+}
 
 export type VmsEdge1PropertiesReplicationMode = typeof VmsEdge1PropertiesReplicationMode[keyof typeof VmsEdge1PropertiesReplicationMode];
 
@@ -3318,6 +3364,52 @@ export type VmsServer1StatusGpu = {
   load?: number;
 } | null;
 
+export type VmsServer1StatusIntegrityState = typeof VmsServer1StatusIntegrityState[keyof typeof VmsServer1StatusIntegrityState];
+
+
+export const VmsServer1StatusIntegrityState = {
+  unknown: 'unknown',
+  compromised: 'compromised',
+  trusted: 'trusted',
+} as const;
+
+export type VmsServer1StatusIntegrityManifest = typeof VmsServer1StatusIntegrityManifest[keyof typeof VmsServer1StatusIntegrityManifest];
+
+
+export const VmsServer1StatusIntegrityManifest = {
+  trusted: 'trusted',
+  notFound: 'notFound',
+  unsigned: 'unsigned',
+  signatureError: 'signatureError',
+  error: 'error',
+} as const;
+
+export type VmsServer1StatusIntegrityFilesItemError = typeof VmsServer1StatusIntegrityFilesItemError[keyof typeof VmsServer1StatusIntegrityFilesItemError];
+
+
+export const VmsServer1StatusIntegrityFilesItemError = {
+  notFound: 'notFound',
+  modified: 'modified',
+  forbidden: 'forbidden',
+} as const;
+
+export type VmsServer1StatusIntegrityFilesItem = {
+  path: string;
+  error: VmsServer1StatusIntegrityFilesItemError;
+};
+
+/**
+ * целостность системы: что показала последняя проверка файлов сервера. `state`: `trusted` — в порядке, `compromised` — нарушена, `unknown` — не проверяли или проверка не закончилась. `checkedAt` — когда проверили, `filesChecked` — сколько файлов, `manifest` — подпись списка файлов: `trusted`, `notFound` (списка нет), `unsigned` (не подписан), `signatureError` (подпись не прошла проверку), `error` (прочитать не удалось). `files` — файлы с нарушением: `path` и `error` — `notFound` (отсутствует), `modified` (изменён), `forbidden` (запрещён). О нарушении сервер сообщает событием `integrity.violation`; что делает система — `AccessPolicy.integrityAction`. Нет поля — система состояния не сообщает
+ */
+export type VmsServer1StatusIntegrity = {
+  state: VmsServer1StatusIntegrityState;
+  checkedAt?: string;
+  /** @minimum 0 */
+  filesChecked?: number;
+  manifest?: VmsServer1StatusIntegrityManifest;
+  files?: VmsServer1StatusIntegrityFilesItem[];
+};
+
 /**
  * что создали на этом сервере: макросы (macros), раскладки (layouts), карты (maps), группы объектов (groups), роли (roles), пользователи (users). Исключение из домена и перенос в другой домен удаляют это: окно подтверждения называет числа. После исключения все числа 0, откат их не возвращает
  */
@@ -3358,6 +3450,8 @@ export interface VmsServer1Status {
      * @nullable
      */
   gpu?: VmsServer1StatusGpu;
+  /** целостность системы: что показала последняя проверка файлов сервера. `state`: `trusted` — в порядке, `compromised` — нарушена, `unknown` — не проверяли или проверка не закончилась. `checkedAt` — когда проверили, `filesChecked` — сколько файлов, `manifest` — подпись списка файлов: `trusted`, `notFound` (списка нет), `unsigned` (не подписан), `signatureError` (подпись не прошла проверку), `error` (прочитать не удалось). `files` — файлы с нарушением: `path` и `error` — `notFound` (отсутствует), `modified` (изменён), `forbidden` (запрещён). О нарушении сервер сообщает событием `integrity.violation`; что делает система — `AccessPolicy.integrityAction`. Нет поля — система состояния не сообщает */
+  integrity?: VmsServer1StatusIntegrity;
   /** что создали на этом сервере: макросы (macros), раскладки (layouts), карты (maps), группы объектов (groups), роли (roles), пользователи (users). Исключение из домена и перенос в другой домен удаляют это: окно подтверждения называет числа. После исключения все числа 0, откат их не возвращает */
   ownConfig?: VmsServer1StatusOwnConfig;
   /** нагрузка сервера: процессор, память, сеть, диск */

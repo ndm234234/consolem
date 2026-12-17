@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.97.0",
+    "version": "0.98.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -9796,6 +9796,151 @@
         }
       }
     },
+    "/access/two-factor/secret": {
+      "post": {
+        "operationId": "createTwoFactorSecret",
+        "tags": [
+          "access"
+        ],
+        "summary": "Создать ключ для входа по коду",
+        "description": "С 0.98.0. Новый случайный ключ для приложения Google Authenticator: 160 бит, Base32 без заполнения. Сервер ничего не записывает: вход по коду включает POST /access/two-factor/enable с этим ключом. Каждый вызов — другой ключ. Права — как у включения. Чужой вход меняет администратор или человек с USERS_RIGHTS_SETUP, вход «Администратора» — только администратор, остальные — только свой вход; иначе 403 PERMISSION_DENIED. Неизвестный пользователь — 404 NOT_FOUND; тому, кто меняет только свой вход, — 403",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorSecretRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Готово",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorSecret"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/access/two-factor/enable": {
+      "post": {
+        "operationId": "enableTwoFactor",
+        "tags": [
+          "access"
+        ],
+        "summary": "Включить вход по коду",
+        "description": "С 0.98.0. Включает вход по коду списку пользователей и сразу записывает ключ каждого. Итог — по каждому, в порядке assignments: ошибка одного не останавливает остальных. Есть code — сервер проверяет его по ключу (TOTP, RFC 6238: SHA-1, 6 цифр, 30 секунд, допуск — один шаг в каждую сторону), неверный — wrongCode, вход по коду не включается. Включён хотя бы один — меняется версия снимка прав, в поток уходит entity.changed (access), в истории прав — запись на каждого; вызов — запись в журнале аудита. Чужой вход меняет администратор или человек с USERS_RIGHTS_SETUP, вход «Администратора» — только администратор, остальные — только свой вход; иначе 403 PERMISSION_DENIED, и не меняется никто из списка. Пользователь в списке повторяется — 422 VALIDATION_FAILED, field: assignments/<i>/userId, params.reason: duplicate. Ключ сервер не отдаёт ни в ответах, ни в журнале, ни в тексте ошибки; удаление пользователя удаляет и ключ",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorEnableRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Готово",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorEnableResult"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/access/two-factor/disable": {
+      "post": {
+        "operationId": "disableTwoFactor",
+        "tags": [
+          "access"
+        ],
+        "summary": "Выключить вход по коду",
+        "description": "С 0.98.0. Выключает вход по коду списку пользователей и сразу удаляет ключ каждого. Итог — по каждому, в порядке assignments. Администратор и человек с USERS_RIGHTS_SETUP выключают без кода, присланный code у них не проверяется. Остальные выключают только свой вход и только с верным кодом из приложения: кода нет или он неверный — wrongCode, вход по коду остаётся. Версия, поток, история и аудит — как у включения. Чужой вход меняет администратор или человек с USERS_RIGHTS_SETUP, вход «Администратора» — только администратор, остальные — только свой вход; иначе 403 PERMISSION_DENIED, и не меняется никто из списка. Пользователь в списке повторяется — 422 VALIDATION_FAILED, field: assignments/<i>/userId, params.reason: duplicate. Частоту неверных кодов ограничивает бэкенд",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorDisableRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Готово",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorDisableResult"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/test/act-as": {
       "post": {
         "operationId": "testActAs",
@@ -11610,6 +11755,10 @@
           "loginInvalid": {
             "type": "boolean",
             "description": "true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога"
+          },
+          "twoFactorEnabled": {
+            "type": "boolean",
+            "description": "Вход по коду из приложения Google Authenticator включён (с 0.98.0): при входе человек вводит пароль и код. Нет поля — неизвестно: система об этом не сообщает. Признак ведёт сервер, присланное в POST /access/apply не берётся. Включить и выключить — POST /access/two-factor/enable и /access/two-factor/disable. Самого ключа здесь нет"
           }
         },
         "additionalProperties": false,
@@ -18631,6 +18780,10 @@
           "loginInvalid": {
             "type": "boolean",
             "description": "true — логин пользователя из каталога не отвечает требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName). Отказа нет: консоль не выбирает имя пользователя каталога. Нет поля — логин отвечает требованиям или пользователь не из каталога"
+          },
+          "twoFactorEnabled": {
+            "type": "boolean",
+            "description": "Вход по коду из приложения Google Authenticator включён (с 0.98.0): при входе человек вводит пароль и код. Нет поля — неизвестно: система об этом не сообщает. Признак ведёт сервер, присланное в POST /access/apply не берётся. Включить и выключить — POST /access/two-factor/enable и /access/two-factor/disable. Самого ключа здесь нет"
           }
         },
         "additionalProperties": false,
@@ -18648,7 +18801,7 @@
           "mobileSessions",
           "catalogId"
         ],
-        "description": "Пользователь в черновике. hasPassword, passwordByAdmin, lockedUntil, builtin и loginInvalid ведёт сервер, присланное не берётся"
+        "description": "Пользователь в черновике. hasPassword, passwordByAdmin, lockedUntil, builtin, loginInvalid и twoFactorEnabled ведёт сервер, присланное не берётся"
       },
       "RuleStatus": {
         "type": "object",
@@ -24106,6 +24259,17 @@
             ],
             "default": "off",
             "description": "Двухфакторная аутентификация: off — не требовать; admins — обязательна администраторам. Перенесено из /settings (sec.2fa, значения те же). С 0.59.0; нет поля — off. Встроенный сервер хранит значение и не проверяет второй фактор"
+          },
+          "integrityAction": {
+            "type": "string",
+            "enum": [
+              "warnAdmins",
+              "warnAll",
+              "blockNonAdmins",
+              "stopServices"
+            ],
+            "default": "warnAdmins",
+            "description": "Что делает система, если её целостность нарушена (с 0.98.0): warnAdmins — предупреждает администраторов; warnAll — предупреждает всех пользователей; blockNonAdmins — не пускает пользователей без прав администратора; stopServices — останавливает необязательные службы: камеры, детекторы и другие объекты, которым нужна лицензия. Нет поля — warnAdmins. Предупреждение показывает консоль, остальное выполняет бэкенд. Встроенный сервер только хранит значение: вход не запрещает, службы не останавливает"
           }
         },
         "description": "Политика паролей и входа (с 0.46.0): одна на систему, как пользователи в Access. Пароли, блокировка, вход, адреса клиентов, маска приватности и требования к логину. reference.access.passwordPolicy только показывает её часть (длину и сложность пароля). Умолчания (default) сохраняют прежнее поведение: требований к логину нет, повтор пароля не проверяется. Проверку при входе (блокировку, адреса, один вход) ведёт бэкенд; встроенный сервер входа не моделирует и значения только хранит"
@@ -24190,9 +24354,222 @@
               "admins"
             ],
             "description": "Двухфакторная аутентификация: off — не требовать; admins — обязательна администраторам. Перенесено из /settings (sec.2fa, значения те же). С 0.59.0; нет поля — off. Встроенный сервер хранит значение и не проверяет второй фактор"
+          },
+          "integrityAction": {
+            "type": "string",
+            "enum": [
+              "warnAdmins",
+              "warnAll",
+              "blockNonAdmins",
+              "stopServices"
+            ],
+            "description": "Что делает система, если её целостность нарушена (с 0.98.0): warnAdmins — предупреждает администраторов; warnAll — предупреждает всех пользователей; blockNonAdmins — не пускает пользователей без прав администратора; stopServices — останавливает необязательные службы: камеры, детекторы и другие объекты, которым нужна лицензия. Нет поля — warnAdmins. Предупреждение показывает консоль, остальное выполняет бэкенд. Встроенный сервер только хранит значение: вход не запрещает, службы не останавливает"
           }
         },
         "description": "Изменить часть политики: переданные поля заменяются, остальные остаются. Список clientIpAllow заменяется целиком"
+      },
+      "TwoFactorSecretRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Для кого ключ"
+          }
+        },
+        "description": "С 0.98.0. Для кого создать ключ"
+      },
+      "TwoFactorSecret": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "pattern": "^[A-Z2-7]{32}$",
+            "description": "Ключ: 160 бит, Base32 без заполнения. Его вводят в приложение или показывают QR-кодом"
+          }
+        },
+        "description": "С 0.98.0. Новый ключ для входа по коду. Приходит только в этом ответе: сервер его не хранит, пока вход по коду не включён"
+      },
+      "TwoFactorEnableRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assignments"
+        ],
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "userId",
+                "secret"
+              ],
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Пользователь"
+                },
+                "secret": {
+                  "type": "string",
+                  "pattern": "^[A-Z2-7]{16,128}$",
+                  "writeOnly": true,
+                  "description": "Ключ Base32 без заполнения: из POST /access/two-factor/secret. Короче 16 или длиннее 128 знаков, другие знаки — 422 VALIDATION_FAILED; знаки верные, но такой длины у Base32 не бывает — итог failed. Только на запись"
+                },
+                "code": {
+                  "type": "string",
+                  "pattern": "^[0-9]{6}$",
+                  "writeOnly": true,
+                  "description": "Код из приложения: 6 цифр. Есть — сервер проверяет его до включения, нет — включает без проверки"
+                }
+              },
+              "description": "Кому включить и с каким ключом"
+            },
+            "description": "Кому: каждый пользователь — один раз"
+          }
+        },
+        "description": "С 0.98.0. Кому включить вход по коду"
+      },
+      "TwoFactorEnableResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "userId",
+                "result"
+              ],
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Пользователь"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "alreadyEnabled",
+                    "userNotFound",
+                    "wrongCode",
+                    "failed"
+                  ],
+                  "x-enum-descriptions": {
+                    "ok": "Вход по коду включён",
+                    "alreadyEnabled": "Уже был включён: прежний ключ не меняется",
+                    "userNotFound": "Такого пользователя нет",
+                    "wrongCode": "Код не подходит к ключу: вход по коду не включён",
+                    "failed": "Сервер не смог разобрать или записать ключ"
+                  }
+                }
+              },
+              "description": "Итог одного пользователя"
+            },
+            "description": "Итоги в порядке assignments"
+          }
+        },
+        "description": "С 0.98.0. Итоги включения. Незнакомый result клиент показывает как failed"
+      },
+      "TwoFactorDisableRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assignments"
+        ],
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "userId"
+              ],
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Пользователь"
+                },
+                "code": {
+                  "type": "string",
+                  "pattern": "^[0-9]{6}$",
+                  "writeOnly": true,
+                  "description": "Код из приложения: 6 цифр. Нужен тому, кто выключает свой вход без права менять права"
+                }
+              },
+              "description": "Кому выключить"
+            },
+            "description": "Кому: каждый пользователь — один раз"
+          }
+        },
+        "description": "С 0.98.0. Кому выключить вход по коду"
+      },
+      "TwoFactorDisableResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "userId",
+                "result"
+              ],
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Пользователь"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "notEnabled",
+                    "userNotFound",
+                    "wrongCode",
+                    "failed"
+                  ],
+                  "x-enum-descriptions": {
+                    "ok": "Вход по коду выключен, ключ удалён",
+                    "notEnabled": "Вход по коду не был включён",
+                    "userNotFound": "Такого пользователя нет",
+                    "wrongCode": "Кода нет, или он неверный: вход по коду остаётся",
+                    "failed": "Сервер не смог удалить ключ. Встроенный сервер так не отвечает"
+                  }
+                }
+              },
+              "description": "Итог одного пользователя"
+            },
+            "description": "Итоги в порядке assignments"
+          }
+        },
+        "description": "С 0.98.0. Итоги выключения. Незнакомый result клиент показывает как failed"
       },
       "RuleChange": {
         "type": "object",

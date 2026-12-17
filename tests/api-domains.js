@@ -215,6 +215,33 @@
     assert.eq([back.properties.allocated, Object.values(back.status.observed.ownConfig).filter((n) => n !== 0)], [true, []], "откат: снова в домене, настройки не вернулись");
   }, { needs: ["moveUnit", "revertOperation", "implements:vms.server/1"], since: "1.2" });
 
+  // Пробел F305: целостность системы — состояние последней проверки файлов (профиль 1.11) и событие в журнале
+  test("Серверы: целостность (F305) — state, время, манифест; нарушена — файлы с причинами; в порядке — без файлов; правка сервера её не меняет", async () => {
+    const env = await makeEnv();
+    const all = (await env.pages("/units?kind=server&limit=1000")).map((s) => [s, ((s.status || {}).observed || {}).integrity]).filter(([, x]) => x !== undefined);
+    if (!all.length) ApiTest.skip("система не отдаёт status.observed.integrity");
+    for (const [s, x] of all) {
+      assert.ok(["unknown", "compromised", "trusted"].includes(x.state), `${s.name}: состояние`);
+      if (x.state === "trusted") assert.eq([x.files || [], x.manifest ?? "trusted"], [[], "trusted"], `${s.name}: в порядке — нарушений нет`);
+      if (x.state === "compromised") assert.ok((x.files || []).length > 0 || (x.manifest ?? "trusted") !== "trusted", `${s.name}: нарушена — названа причина`);
+    }
+    const [s, x] = all[0];
+    const res = await env.call("PATCH", U(s.uid), { properties: { labels: ["целостность"] } }, v(s));
+    assert.status(res, 200, undefined, "прежняя правка");
+    assert.eq(res.body.status.observed.integrity, x, "состояние прежнее");
+  }, { needs: ["patchUnit", "implements:vms.server/1"], layer: "profile:vms.server/1", since: "1.11" });
+
+  test("Серверы: нарушение целостности в журнале (F305) — событие integrity.violation с причиной и файлом на каждый файл из status.observed.integrity", async () => {
+    const env = await makeEnv();
+    const bad = (await env.pages("/units?kind=server&limit=1000")).filter((s) => (((s.status || {}).observed || {}).integrity || {}).state === "compromised");
+    if (!bad.length) ApiTest.skip("в системе нет сервера с нарушенной целостностью");
+    const REASON = { notFound: "fileNotFound", modified: "fileModified", forbidden: "fileForbidden" };
+    for (const s of bad) {
+      const rows = (await env.pages(`/journal?kind=integrity.violation&deviceId=${s.uid}`)).map((e) => [e.fields.path, e.fields.reason]);
+      for (const f of s.status.observed.integrity.files) assert.ok(rows.some(([path, reason]) => path === f.path && reason === REASON[f.error]), `${s.name}: ${f.path} — запись журнала`);
+    }
+  }, { needs: ["listJournal", "implements:vms.server/1"], layer: "profile:vms.server/1", since: "1.11" });
+
   // Me.serverId (контракт 0.39.0) — отдельно от ownConfig: система без ownConfig отдаёт сервер сессии (запрос ngp 150535Z, п. 4)
   test("Серверы: Me.serverId — сервер сессии, объект вида server", async () => {
     const env = await makeEnv();
@@ -1036,6 +1063,38 @@
     for (const d of FX.domains)
       if (d.id !== res.body.uid) assert.eq((await env.ok("GET", U(d.id))).properties.privacyMask || "mosaic", before[d.id], `домен ${d.name} — своё значение`);
     assert.status(await domPatch(env, { privacyMask: "blur" }), 422, "VALIDATION_FAILED", "вид вне перечня");
+  }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.video/1", since: "1.0" });
+
+  test("Водяной знак домена (F335, профиль 1.2): status.observed.watermarkPresets — пять наборов с подписью и размерами; watermarkPreset — medium по умолчанию, значение вне перечня — 422; прежняя правка его не трогает", async () => {
+    const env = await makeEnv();
+    const schema = (await env.ok("GET", "/kinds/domain")).schema.properties.watermarkPreset;
+    const dom = await env.ok("GET", U(d1.id)), presets = (dom.status.observed || {}).watermarkPresets;
+    // Список необязателен: сервер без наборов его не отдаёт, консоль выбор прячет
+    if (presets === undefined) ApiTest.skip("система не отдаёт watermarkPresets");
+    assert.eq([presets.map((p) => p.id).sort(), schema.default], [schema.enum.slice().sort(), "medium"], "перечень — те же id, умолчание");
+    assert.eq(presets.map((p) => [p.id, p.opacity, p.textHeightPx, p.verticalGapPx, p.horizontalGapPx, p.rotateDeg]), [
+      ["smallDense", 0.3, 20, 40, 116, -30], ["smallSparse", 0.3, 24, 81, 85, -30], ["medium", 0.4, 36, 81, 19, -30], ["large", 0.3, 64, 80, 80, -30], ["largeBright", 0.6, 64, 50, 50, -30],
+    ], "наборы Axxon One");
+    assert.ok(presets.every((p) => p.label.text && p.label.key === schema["x-enum-labels"][p.id].key), "подпись набора — с тем же ключом, что у значения в схеме вида");
+    // Встроенный сервер: список записан у одного домена набора, остальным его отдаёт хук — наборы те же
+    if (env.builtin) for (const d of FX.domains) assert.eq((await env.ok("GET", U(d.id))).status.observed.watermarkPresets, presets, `домен ${d.name}`);
+    assert.eq(dom.properties.watermarkPreset ?? "medium", "medium", "по умолчанию");
+    const old = await domPatch(env, { privacyMask: "black" });
+    assert.status(old, 200, undefined, "прежняя правка");
+    assert.eq([old.body.properties.privacyMask, old.body.properties.watermarkPreset ?? "medium"], ["black", "medium"], "прежняя правка вид знака не трогает");
+    const res = await domPatch(env, { watermarkPreset: "largeBright" });
+    assert.status(res, 200);
+    assert.eq([res.body.properties.watermarkPreset, res.body.properties.privacyMask, res.body.status.observed.watermarkPresets], ["largeBright", "black", presets], "записан только вид знака");
+    await optField(env, { watermarkPreset: "huge" }, "/properties/watermarkPreset");
+    assert.eq((await env.ok("GET", U(d1.id))).properties.watermarkPreset, "largeBright", "отказ ничего не записал");
+  }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.video/1", since: "1.2" });
+
+  test("Опции домена: прочитанные properties целиком принимаются обратно — 200, значения прежние", async () => {
+    const env = await makeEnv();
+    const { properties } = await env.ok("GET", U(d1.id));
+    const res = await domPatch(env, properties);
+    assert.status(res, 200);
+    assert.eq(res.body.properties, properties, "свойства прежние");
   }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.video/1", since: "1.0" });
 
   test("Опции домена: хранение данных (B16) — сроки, сетевая папка метаданных; пароль папки только на запись — secrets.keepMetaPassword; пределы — 422", async () => {

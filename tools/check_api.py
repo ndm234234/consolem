@@ -312,6 +312,7 @@ BRIDGE_CLOSED = {
     "listAccessUsers": _ACCESS, "listAccessGroups": _ACCESS, "listAccessHistory": _ACCESS, "listAccessCellHistory": _ACCESS,
     "listRoleObjects": _ACCESS, "listAccessKeys": _ACCESS, "createAccessKey": _ACCESS, "revokeAccessKey": _ACCESS,
     "getAccessPolicy": _ACCESS, "patchAccessPolicy": _ACCESS, "unlockAccessUser": _ACCESS,
+    "createTwoFactorSecret": _ACCESS, "enableTwoFactor": _ACCESS, "disableTwoFactor": _ACCESS,
     "revertOperation": _REDO, "redoOperation": _REDO, "retryFailedOperation": _REDO,
     "pauseOperation": _OLD, "resumeOperation": _OLD,
     "listMaintenanceWindows": _OLD, "createMaintenanceWindow": _OLD, "getMaintenanceWindow": _OLD,

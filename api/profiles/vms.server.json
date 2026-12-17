@@ -1,6 +1,6 @@
 {
  "id": "vms.server/1",
- "version": "1.10",
+ "version": "1.11",
  "label": "Сервер",
  "owner": "mockup",
  "reviewers": [
@@ -457,6 +457,70 @@
    "since": "1.0",
    "absent": "unsupported"
   },
+  "integrity": {
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "state"
+    ],
+    "properties": {
+     "state": {
+      "type": "string",
+      "enum": [
+       "unknown",
+       "compromised",
+       "trusted"
+      ]
+     },
+     "checkedAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "filesChecked": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "manifest": {
+      "type": "string",
+      "enum": [
+       "trusted",
+       "notFound",
+       "unsigned",
+       "signatureError",
+       "error"
+      ]
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "path",
+        "error"
+       ],
+       "properties": {
+        "path": {
+         "type": "string"
+        },
+        "error": {
+         "type": "string",
+         "enum": [
+          "notFound",
+          "modified",
+          "forbidden"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   "meaning": "целостность системы: что показала последняя проверка файлов сервера. `state`: `trusted` — в порядке, `compromised` — нарушена, `unknown` — не проверяли или проверка не закончилась. `checkedAt` — когда проверили, `filesChecked` — сколько файлов, `manifest` — подпись списка файлов: `trusted`, `notFound` (списка нет), `unsigned` (не подписан), `signatureError` (подпись не прошла проверку), `error` (прочитать не удалось). `files` — файлы с нарушением: `path` и `error` — `notFound` (отсутствует), `modified` (изменён), `forbidden` (запрещён). О нарушении сервер сообщает событием `integrity.violation`; что делает система — `AccessPolicy.integrityAction`. Нет поля — система состояния не сообщает",
+   "since": "1.11",
+   "absent": "unsupported"
+  },
   "ownConfig": {
    "schema": {
     "type": "object",
@@ -523,6 +587,10 @@
   }
  },
  "changes": [
+  {
+   "version": "1.11",
+   "what": "Пробел F305 отчёта против Axxon One: `integrity` в status — целостность системы по последней проверке файлов сервера. Поле необязательное. Прежние поля не менялись"
+  },
   {
    "version": "1.10",
    "what": "Пробел F254 отчёта против Axxon One: команда вида `serialPorts.list` (`direct`) — последовательные порты, которые видит служба сервера: `items[]` — `{name, description?}`. Имя — значение `comPort` источника событий (`vms.pos/1`); порт вне списка сервер принимает, как раньше. Нет команды в `actions` — консоль оставляет ввод текстом"
