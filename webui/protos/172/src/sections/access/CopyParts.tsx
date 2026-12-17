@@ -14,6 +14,8 @@ export function CopyNote({ copy }: { copy: CopySource }) {
     names.map((name) => t("access.role.schedule.named", { name })).join(", ");
   const lines = [
     copy.ldap && t("lists.copy.ldap"),
+    !!copy.catalogRoles?.length &&
+      t("lists.copy.catalogRoles", { n: copy.catalogRoles.length, list: quoted(copy.catalogRoles) }),
     terms && copy.expired.length > 0 && t("lists.copy.expired", { n: copy.expired.length, list: quoted(copy.expired) }),
     copy.admin.length > 0 && t("lists.copy.admin", { list: quoted(copy.admin) }),
     copy.adminGroups.length > 0 &&

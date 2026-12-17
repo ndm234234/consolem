@@ -116,15 +116,15 @@ test.describe("F343: списки", () => {
     await expect(rows(page)).toContainText("it.chief");
     await expect(main(page)).toContainText("Показано 1 из 387");
     await main(page).getByLabel("Группа").selectOption({ label: "Любая" });
-    await main(page).getByLabel("Электронная почта").fill("PETROV@corp");
+    await main(page).getByLabel("E-mail", { exact: true }).fill("PETROV@corp");
     await find(page).fill("ivan");
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("ivan");
     await funnel(page).click();
-    await expect(main(page)).toContainText("Почта содержит «PETROV@corp»");
+    await expect(main(page)).toContainText("E-mail содержит «PETROV@corp»");
     await main(page).getByRole("button", { name: "Сбросить фильтр" }).click();
     await expect(find(page)).toHaveValue("ivan");
-    await expect(main(page)).not.toContainText("Почта содержит");
+    await expect(main(page)).not.toContainText("E-mail содержит");
   });
 
   test("«Добавлен» включает оба дня, перевёрнутый промежуток называет ошибку и никого не скрывает", async ({
@@ -156,15 +156,15 @@ test.describe("F343: списки", () => {
   test("столбцы и их порядок остаются после перезагрузки, обычные можно вернуть", async ({ page, openApp }) => {
     await openApp();
     await open(page, "Пользователи");
-    await expect(header(page, "Электронная почта")).toHaveCount(0);
+    await expect(header(page, "E-mail")).toHaveCount(0);
     await main(page).getByRole("button", { name: "Столбцы" }).click();
     const list = dialog(page);
     await expect(list.getByRole("checkbox", { name: "Логин" })).toBeDisabled();
-    await list.getByRole("checkbox", { name: "Электронная почта" }).check();
-    await list.getByRole("button", { name: "Выше: Электронная почта" }).click();
+    await list.getByRole("checkbox", { name: "E-mail" }).check();
+    await list.getByRole("button", { name: "Выше: E-mail" }).click();
     await list.getByRole("checkbox", { name: "Роли" }).uncheck();
     const heads = main(page).getByRole("columnheader");
-    const order = [/Логин/, /Электронная почта/, /Имя/, /Последний вход/, /Состояние/];
+    const order = [/Логин/, /E-mail/, /Имя/, /Последний вход/, /Состояние/];
     await expect(heads.filter({ hasText: /./ })).toHaveText(order);
     await page.reload();
     await open(page, "Пользователи");
@@ -408,6 +408,11 @@ test.describe("F321: копия пользователя", () => {
     for (const id of roleIds) expect(roleUntil[id]).toContain("2099-05-01");
   });
 
+  test("роль только от группы каталога: мастер называет её и просит отметить", async ({ page, openApp }) => {
+    await openApp();
+    await copyOf(page, "ivan");
+    await expect(dialog(page)).toContainText("Роль «Оператор» пользователь получает от группы каталога");
+  });
   test("не администратор: «Администратора» консоль не копирует и говорит об этом", async ({ page, openApp, stand }) => {
     await openApp();
     const chief = await roleOf(stand.url, "Старший охраны");

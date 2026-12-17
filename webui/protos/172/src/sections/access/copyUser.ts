@@ -18,6 +18,8 @@ export interface CopySource {
   /** Роли и группы с правами администратора: их даёт только администратор */
   admin: string[];
   adminGroups: string[];
+  /** Действующие роли, которые давали только группы каталога: копия их не получает. Мастер старого вида поля не знает */
+  catalogRoles?: string[];
   /** Срок учётной записи, который уже прошёл */
   accountEnd: string | null;
 }
@@ -39,6 +41,13 @@ export function copyForm(state: AccessState, user: User, { today, admin, login }
   // Состав группы каталога ведёт каталог
   const manual = groupsOf(state, user.id).filter((g) => !g.source);
   const allowed = manual.filter((g) => admin || !givesBoss(state, g));
+  const fromCatalog = rolesVia(
+    groupsOf(state, user.id).filter((g) => g.source),
+    today,
+  );
+  const kept = new Set([...roleIds, ...rolesVia(allowed, today)]);
+  const lost = fromCatalog.filter((id) => roleOf(state, id) && !kept.has(id));
+  const denied = (id: string) => !admin && isBoss(state, id);
   const past = isPast(user.expiresDate, today);
   const nameOf = (id: string) => roleOf(state, id)?.name ?? id;
   return {
@@ -62,8 +71,9 @@ export function copyForm(state: AccessState, user: User, { today, admin, login }
       ),
       groupIds: allowed.map((g) => g.id),
       expired: expired.map(nameOf),
-      admin: bosses.map(nameOf),
+      admin: [...new Set([...bosses, ...lost.filter(denied)])].map(nameOf),
       adminGroups: manual.filter((g) => !allowed.includes(g)).map((g) => g.name),
+      catalogRoles: lost.filter((id) => !denied(id)).map(nameOf),
       accountEnd: past ? user.expiresDate : null,
     },
   };

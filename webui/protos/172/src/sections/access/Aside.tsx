@@ -20,7 +20,7 @@ import { editedIds, editedRoles, editedUsers } from "./changes";
 import { keysQuery } from "./data";
 import { FoundSteps } from "./FoundSteps";
 import { startGroup } from "./GroupDialog";
-import { activeHolders, isActive } from "./people";
+import { holders, isActive } from "./people";
 import { clearPicks, type PickKind } from "./pickStore";
 import { between } from "./rowOrder";
 import { PORTION, SHOWN, treeLines, type Line } from "./treeLines";
@@ -321,7 +321,8 @@ function useLook(q: string, folders: readonly Folder[], keyCount: number | undef
         return (
           (r && {
             icon: r.global.unr ? "shield-check" : "user",
-            count: activeHolders(state, r.id, today).length,
+            // Столько же строк под раскрытой ролью: и те, у кого роль сейчас не действует
+            count: holders(state, r.id).length,
             edited: edited.roles.has(r.id),
             editedTip: t(roleOf(server, r.id) ? "access.edited" : "access.tip.newInDraft"),
             tip: words.rights(r),

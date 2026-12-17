@@ -132,7 +132,7 @@ export function UserFilter({ value, onChange, folded, shown, total, countOf }: P
         {can("listAccessGroups") && line("group", t("access.group"), choice("group", state.groups))}
         {line(
           "email",
-          t("lists.email"),
+          t("access.email"),
           <input
             id={`${id}email`}
             type="text"

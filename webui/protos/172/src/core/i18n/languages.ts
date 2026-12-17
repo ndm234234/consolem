@@ -1,7 +1,8 @@
 import type ru from "../../../lang/ru.json";
 import type lists from "./lists.ru.json";
-import listsEnFile from "./lists.en.json?url";
-import listsRuFile from "./lists.ru.json?url";
+// no-inline: файл меньше 4 КБ сборка вшила бы в код адресом data:, а его не пускает CSP
+import listsEnFile from "./lists.en.json?url&no-inline";
+import listsRuFile from "./lists.ru.json?url&no-inline";
 import enFile from "../../../lang/en.json?url";
 import serverFile from "../../../lang/server/en.json?url";
 import ruFile from "../../../lang/ru.json?url";

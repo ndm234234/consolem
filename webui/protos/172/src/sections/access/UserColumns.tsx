@@ -9,7 +9,7 @@ import { isUsual, placeColumn, readColumns, turnColumn, usualColumns, type Colum
 
 export const COLUMN_LABELS: Record<ColumnId, MessageKey> = {
   name: "access.name",
-  email: "lists.email",
+  email: "access.email",
   source: "access.source",
   roles: "access.roles",
   created: "lists.created",

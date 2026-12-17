@@ -147,6 +147,9 @@ describe("копия пользователя", () => {
     const f = copyForm(s, old, who);
     expect(f.roleIds).toEqual(["aud"]);
     expect(f.expires).toBe("");
+    // Роль «Аудитор» у него и личная: копия её получает
+    expect(f.copy?.catalogRoles).toEqual([]);
+    expect(copyForm(s, { ...ivan, roleIds: ["grd"] }, who).copy?.catalogRoles).toEqual(["Аудитор"]);
     expect(f.copy).toMatchObject({ expired: ["Охрана"], accountEnd: "2026-06-01", groupIds: [] });
   });
   it("не администратор не получает «Администратора» ни ролью, ни группой", () => {
