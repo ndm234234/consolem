@@ -1,0 +1,73 @@
+import { useQuery } from "@tanstack/react-query";
+import { referenceQuery } from "../../core/kinds/queries";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { useT } from "../../core/i18n/I18n";
+import { setQuery, useTreeFilter } from "../../tree/filter";
+import { Icon } from "../../ui/Icon";
+import { hitsOf } from "./find";
+import type { Page } from "./pages";
+import { PlaceRow } from "./PlaceRow";
+import { SettingRow } from "./SettingRow";
+import { SETTINGS } from "./settings";
+import { useDomainSchema, usePolicy, useShownDomains } from "./useSettings";
+import { declared } from "./values";
+import { Where } from "./Where";
+
+/** Страница опций домена или рабочего места. target — опция, к которой пришли. */
+export function SettingsPage({ page, target }: { page: Page; target: string | undefined }) {
+  const t = useT();
+  const policy = usePolicy();
+  const policyFields = useQuery(referenceQuery).data?.access.policyFields;
+  const { feature } = useSystem();
+  const schema = useDomainSchema();
+  const domains = useShownDomains();
+  const q = useTreeFilter((s) => s.q);
+  const place = page.group === "place";
+  if (!place && !domains.length) return null;
+  const all = SETTINGS.filter((s) => s.page === page.id && (!s.feature || feature(s.feature))).flatMap((s) =>
+    place ? s : (declared(s, schema, policy, policyFields) ?? []),
+  );
+  const settings = hitsOf(page, all, q, t);
+  const Row = place ? PlaceRow : SettingRow;
+  const cards = [...new Set(settings.map((s) => s.card))];
+  return (
+    <>
+      <Where place={place} />
+      {page.id === "audio" && (
+        <div className="op-where op-note-audio">
+          <Icon name="volume-2" />
+          <span>{t("opt.audioNote")}</span>
+        </div>
+      )}
+      {q && (
+        <p className="sub op-found">
+          {t("opt.found", { n: settings.length, total: all.length })} ·{" "}
+          <button type="button" className="lk lk-act" onClick={() => setQuery("")}>
+            {t("opt.showAll")}
+          </button>
+        </p>
+      )}
+      {cards.map((card) => (
+        <div key={card} className="card">
+          <div className="ch">{t(card)}</div>
+          <div className="cb">
+            <div className="op-list">
+              {settings
+                .filter((s) => s.card === card)
+                .map((s) => (
+                  <Row key={s.id} setting={s} flash={s.id === target} />
+                ))}
+            </div>
+          </div>
+        </div>
+      ))}
+      {page.id === "sec" && policy && <p className="sub">{t("opt.policyNote")}</p>}
+      {page.id === "mail" && (
+        <>
+          <p className="sub">{t("opt.mailNote")}</p>
+          <p className="sub">{t("opt.mailSmtp")}</p>
+        </>
+      )}
+    </>
+  );
+}
