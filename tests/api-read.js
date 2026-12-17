@@ -274,6 +274,8 @@
       extra: ["checkExport", "cancelExport", "retryExport", "deleteExport", "getExportFileLink", "getExportGrant"] },
     "поиск в сети": { whole: ["startDiscovery", "getDiscovery", "stopDiscovery"], own: ["startDiscovery", "getDiscovery", "stopDiscovery"], extra: [] },
     "поворот камеры": { whole: ["putUnitPtz", "deleteUnitPtz"], own: ["putUnitPtz", "deleteUnitPtz"], extra: [] },
+    // С 0.98.0
+    "2FA": { whole: ["createTwoFactorSecret", "enableTwoFactor", "disableTwoFactor"], own: ["createTwoFactorSecret", "enableTwoFactor", "disableTwoFactor"], extra: [] },
     "архив камеры": { whole: ["getUnitTimeline"], own: ["getUnitTimeline"], extra: ["getUnitPlayback", "getUnitRecordingDays", "fetchUnitArchive"] },
     "права": { whole: ["getAccess", "listAccessUsers", "listRoleObjects"], own: ["getAccess", "listRoleObjects"], extra: ["applyAccess", "listAccessHistory", "listAccessCellHistory"] },
   };
