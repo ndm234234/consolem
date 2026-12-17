@@ -1633,5 +1633,54 @@
     assert.eq(off.body.lockedUntil, null, "блокировки нет");
   }, { needs: ["unlockAccessUser", "kind:camera"] });
 
+  /* ----- Права вошедшего (0.96.0): GET /me → rights и Unit.denied. Поля необязательны: система без них тест проходит ----- */
+  const loginWith = (pick) => {
+    const ids = new Set(A.roles.filter((r) => !r.global.unr && pick(r.global)).map((r) => r.id));
+    return (A.users.find((u) => u.enabled && u.roleIds.length === 1 && ids.has(u.roleIds[0]) && !u.roleUntil[u.roleIds[0]] && !A.groups.some((g) => g.memberIds.includes(u.id))) || {}).login;
+  };
+  const denial = (u, ability) => (u.denied || []).find((x) => x.ability === ability);
+
+  test("Права вошедшего (0.96.0): /me называет функции и уровень настройки прав действующих ролей", async () => {
+    const boss = (await (await makeEnv()).ok("GET", "/me")).rights;
+    if (!boss) ApiTest.skip("система прав вошедшего не называет");
+    assert.eq([boss.admin, boss.ur], [true, "ALL"], "администратор");
+    const pick = (g) => g.feat.includes("DEVICES_SETUP") && g.feat.includes("WEB_UI_LOGIN") && !g.feat.includes("USERS_RIGHTS_SETUP");
+    const login = loginWith(pick);
+    const env = await makeEnv({ actAs: login });
+    const mine = (await env.ok("GET", "/me")).rights;
+    const user = A.users.find((u) => u.login === login);
+    assert.eq([mine.admin, mine.ur], [false, "NO"], "не администратор, прав пользователей не настраивает");
+    assert.eq(mine.feat.slice().sort(), A.roles.find((r) => r.id === user.roleIds[0]).global.feat.slice().sort(), "функции роли");
+    // Уровень без функции ничего не даёт; с функцией — тот, что у роли
+    const roles = A.roles.map((r) => (r.id === user.roleIds[0] ? Object.assign({}, r, { global: Object.assign({}, r.global, { ur: "DEV" }) }) : r));
+    const off = await makeEnv({ actAs: login, fixturePatch: { access: { roles } } });
+    assert.eq((await off.ok("GET", "/me")).rights.ur, "NO", "уровень без функции");
+    roles.forEach((r) => r.id === user.roleIds[0] && (r.global.feat = r.global.feat.concat("USERS_RIGHTS_SETUP")));
+    const on = await makeEnv({ actAs: login, fixturePatch: { access: { roles } } });
+    assert.eq((await on.ok("GET", "/me")).rights.ur, "DEV", "уровень с функцией");
+  }, { needs: ["kind:camera", "feature:accessUserRights"] });
+
+  test("Права вошедшего (0.96.0): объект называет, чего нельзя и какого права нет; запрос по-прежнему проходит", async () => {
+    const first = async (env) => (await env.ok("GET", "/units?kind=camera&limit=1")).items[0];
+    const boss = await makeEnv();
+    if (!(await boss.ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
+    assert.eq((await first(boss)).denied, undefined, "администратору ничего не запрещено");
+    const reader = loginWith((g) => g.feat.includes("WEB_UI_LOGIN") && !g.feat.includes("DEVICES_SETUP"));
+    const env = await makeEnv({ actAs: reader });
+    const cam = await first(env);
+    for (const ability of ["edit", "delete", "move"]) assert.eq(denial(cam, ability), { ability, feature: "DEVICES_SETUP" }, ability);
+    const done = await env.call("PATCH", `/units/${cam.uid}`, { name: cam.name + " 2" }, { "If-Match": `"${cam.version}"` });
+    assert.status(done, 200, undefined, "нового отказа нет");
+    // Функция есть, полного доступа к камере нет
+    const login = loginWith((g) => g.feat.includes("DEVICES_SETUP") && g.feat.includes("WEB_UI_LOGIN"));
+    const roleId = A.users.find((u) => u.login === login).roleIds[0];
+    const at = (level) => A.roles.map((r) => (r.id === roleId ? Object.assign({}, r, { kindAccess: Object.assign({}, r.kindAccess, { cam: level }) }) : r));
+    const half = await first(await makeEnv({ actAs: login, fixturePatch: { access: { roles: at("ARCH_MANAGE") } } }));
+    assert.eq(denial(half, "edit"), { ability: "edit", right: { class: "cam", level: "FULL" } }, "нужен полный доступ");
+    const full = await first(await makeEnv({ actAs: login, fixturePatch: { access: { roles: at("FULL") } } }));
+    assert.eq(denial(full, "edit"), undefined, "полный доступ — правка открыта");
+    assert.eq(denial(full, "folders"), { ability: "folders" }, "папки ведёт администратор");
+  }, { needs: ["kind:camera"] });
+
   ApiTest.loaded("api-access.js");
 })();

@@ -10214,6 +10214,9 @@
             "type": "string",
             "description": "Сервер, через который вошла сессия: uid объекта вида server. Исключение этого сервера из домена (POST /units/{uid}/move, parentId null) завершает вход через него: клиент предупреждает об этом и после исключения ведёт администратора на страницу входа (index.html). Нет поля — система не называет сервер сессии. С 0.39.0",
             "x-layer": "vms.server/1"
+          },
+          "rights": {
+            "$ref": "#/components/schemas/MyRights"
           }
         },
         "additionalProperties": false,
@@ -10225,6 +10228,54 @@
           "timezone"
         ],
         "description": "Текущий администратор"
+      },
+      "MyRights": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["admin", "feat", "ur"],
+        "description": "Общие права вошедшего по его действующим ролям: личным и от групп, чей срок не прошёл. По ним консоль решает, какие разделы и действия показать. Это подсказка интерфейсу: отказывает по-прежнему операция. Нет поля — система прав не называет, консоль показывает всё, что система объявила. Права вошедшего сменились — в поток идёт entity.changed вида access, клиент читает /me снова. С 0.96.0",
+        "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "Есть встроенная роль «Администратор»: разрешено всё, feat и ur можно не смотреть"
+          },
+          "feat": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Функции всех действующих ролей (reference.access.features), без повторов"
+          },
+          "ur": {
+            "type": "string",
+            "enum": ["NO", "DEV", "ALL"],
+            "description": "Наибольший уровень «Настройки прав пользователей» среди ролей с функцией USERS_RIGHTS_SETUP. DEV — только права чужих ролей на папки и объекты, ALL — всё, кроме администратора. Система без возможности accessUserRights отдаёт ALL, если функция есть, иначе NO"
+          }
+        }
+      },
+      "UnitDenial": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["ability"],
+        "description": "Чего вошедшему нельзя с объектом и какого права не хватает. Причина — feature или right; нет ни того, ни другого — это делает только администратор. С 0.96.0",
+        "properties": {
+          "ability": {
+            "type": "string",
+            "description": "Что нельзя: edit (свойства и имя), delete, move, folders (состав папок), action:<код команды>. Незнакомое значение клиент пропускает"
+          },
+          "feature": {
+            "type": "string",
+            "description": "Функция роли, которой нет (reference.access.features)"
+          },
+          "right": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["class", "level"],
+            "description": "Уровень доступа к объекту, которого не хватает",
+            "properties": {
+              "class": { "type": "string", "description": "Класс доступа" },
+              "level": { "type": "string", "description": "Наименьший уровень, с которого можно" }
+            }
+          }
+        }
       },
       "RecordMode": {
         "type": "string",
@@ -22320,6 +22371,11 @@
               "type": "string"
             },
             "description": "Что можно с объектом сейчас, с учётом прав и состояния: rename, delete, move, action:ARM…; setupUi — пользователь может открыть страницу (UnitKind.setupUi; у mode iframe — право view, у mode tab — edit). Незнакомое значение клиент пропускает"
+          },
+          "denied": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/UnitDenial" },
+            "description": "Чего вошедшему нельзя с этим объектом из-за прав. Судит сервер: по функциям роли и уровню доступа к объекту. Нет поля — запретов нет или система их не называет; отсутствие записи в capabilities запретом не считается. Консоль закрывает поля и кнопки и называет причину. С 0.96.0"
           },
           "hasChildren": {
             "type": "boolean"

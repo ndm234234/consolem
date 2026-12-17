@@ -4157,6 +4157,57 @@
       });
       return out;
     }
+    /* Права вошедшего (0.96.0): GET /me → rights и Unit.denied. Они только называют запрет: запрос, который сервер
+       принимал раньше, он принимает и теперь */
+    const UR = ["NO", "DEV", "ALL"];
+    function myRights() {
+      const admin = holdsAdmin(db.access, me);
+      const ids = myRoleIds();
+      const roles = db.access.roles.filter((r) => ids.includes(r.id));
+      const feat = [...new Set(roles.flatMap((r) => r.global.feat))];
+      const levels = roles.filter((r) => r.global.feat.includes("USERS_RIGHTS_SETUP")).map((r) => r.global.ur);
+      const own = ((db.reference.capabilities || {}).features || []).includes("accessUserRights");
+      const ur = admin ? "ALL" : own ? UR[Math.max(0, ...levels.map((x) => UR.indexOf(x)))] : levels.length ? "ALL" : "NO";
+      return { admin, feat, ur };
+    }
+    // Функция роли, которой настраивают объекты вида. null — только администратор
+    function setupFeature(kind) {
+      const is = (p) => !!kinds.profileOf(kind, p);
+      if (is("core.folder/1")) return null;
+      if (is("vms.archive/1") || is("vms.volume/1")) return "ARCHIVES_SETUP";
+      if (is("vms.detector/1") || is("vms.subdetector/1")) return "DETECTORS_SETUP";
+      return is("core.domain/1") ? "SETTINGS_SETUP" : "DEVICES_SETUP";
+    }
+    // Камера, чей уровень решает за объект: сама камера или та, на которой он стоит
+    function cameraOver(u) {
+      const seen = new Set();
+      for (let x = u; x && !seen.has(x.uid); x = x.parentId == null ? null : store.get(x.parentId)) {
+        if (kinds.profileOf(x.kind, "vms.camera/1")) return x;
+        seen.add(x.uid);
+      }
+      return null;
+    }
+    const CAMERA_EDIT = { class: "cam", level: "FULL" };
+    function deniedOf(u) {
+      if (!kinds.get(u.kind) || holdsAdmin(db.access, me)) return [];
+      const is = (p) => !!kinds.profileOf(u.kind, p);
+      const has = (f) => hasFeat(db.access, me, f);
+      const out = [];
+      const feature = setupFeature(u.kind);
+      const camera = feature === "DEVICES_SETUP" ? cameraOver(u) : null;
+      const lacks = feature === null ? {} : !has(feature) ? { feature } : camera && rightProblem(camera, CAMERA_EDIT, "") ? { right: CAMERA_EDIT } : null;
+      // Состав домена: серверы и сами домены — своя функция
+      const ofDomain = is("vms.server/1") || is("core.domain/1");
+      const structure = ofDomain ? (has("DOMAIN_MANAGING_OPS") ? null : { feature: "DOMAIN_MANAGING_OPS" }) : lacks;
+      if (lacks) out.push(Object.assign({ ability: "edit" }, lacks));
+      if (structure) ["delete", "move"].forEach((ability) => out.push(Object.assign({ ability }, structure)));
+      if ((kinds.get(u.kind).capabilities || []).includes("folders")) out.push({ ability: "folders" });
+      ((kinds.get(u.kind) || {}).actions || []).forEach((a) => {
+        const need = engine.rightOf(a, u.kind);
+        if (need && rightProblem(u, a.right, "")) out.push({ ability: `action:${a.id}`, right: { class: need.cls, level: need.level } });
+      });
+      return out;
+    }
     // Объект в ответе: значений секретов (writeOnly) нет — только secrets[имя] = true. Вид без описания — свойства как есть.
     // Наследуемые свойства (x-inherit) — со значением, откуда оно, — в inherited
     function unitView(u, extra) {
@@ -4184,6 +4235,8 @@
       // Что можно сейчас (capabilities): стенд ставит только setupUi — страница есть и у человека есть её право (setupUiLevel)
       const su = setupUiOf(u);
       if (su && !rightProblem(u, { level: setupUiLevel(su) }, "")) out.capabilities = ["setupUi"];
+      const denied = deniedOf(u);
+      if (denied.length) out.denied = denied;
       // Вычисляемое профилем (status.observed): итог круга домена, держатель тома
       hooksOf(u.kind).forEach((h) => h.view && h.view(out, pctx));
       return Object.assign(out, extra || {});
@@ -5764,6 +5817,7 @@
           // serverId — сервер, через который вошла сессия (с 0.39.0); у набора без него поля нет
           const body = { userId: u.id, login: u.login, name: u.name, serverTime: iso(now()), timezone: db.timezone };
           if (db.me.serverId) body.serverId = db.me.serverId;
+          body.rights = myRights();
           return { status: 200, body };
         },
       ],
