@@ -76,7 +76,7 @@ test("права роли на папку: план называет «было 
   await page.getByRole("button", { name: "Применить…" }).click();
   const plan = page.getByRole("dialog");
   await expect(plan).toContainText("«Инвентаризация», камеры: не задано → Полный");
-  await plan.getByRole("button", { name: "Закрыть" }).click();
+  await plan.locator(".cfoot").getByRole("button", { name: "Закрыть" }).click();
   await page.getByRole("button", { name: "Сбросить" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Сбросить" }).click();
   await noDraft(page);
@@ -298,7 +298,7 @@ test("правка, сделанная во время «Применить», �
     await route.continue();
   });
   await apply(page);
-  await page.getByRole("dialog").getByRole("button", { name: "Закрыть" }).click();
+  await page.getByRole("dialog").locator(".cfoot").getByRole("button", { name: "Закрыть" }).click();
   await page.getByLabel("Имя", { exact: true }).fill("Позже");
   await page.getByLabel("Имя", { exact: true }).press("Enter");
   held = false;

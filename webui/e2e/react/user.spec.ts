@@ -448,7 +448,7 @@ test("D24: требования меняют в «Опциях»; отказ с�
     if (!(await alert.count())) await dialog(page).getByRole("button", { name: "Применить", exact: true }).click();
     await expect(alert).toContainText("Сервер не принял логин User1: он короче", { timeout: 1000 });
   }).toPass();
-  await dialog(page).getByRole("button", { name: "Закрыть" }).click();
+  await dialog(page).locator(".cfoot").getByRole("button", { name: "Закрыть" }).click();
   await page.getByRole("tab", { name: "Опции", exact: true }).click();
   await page.getByText("Безопасность", { exact: true }).first().click();
   await expect(main(page)).toContainText("Требования к логину");

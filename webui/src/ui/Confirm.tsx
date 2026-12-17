@@ -43,6 +43,7 @@ export function Confirm(props: Props) {
   };
   return (
     <Dialog
+      cross={false}
       title={
         <>
           {asker !== undefined && <div className="sub">{asker}</div>}

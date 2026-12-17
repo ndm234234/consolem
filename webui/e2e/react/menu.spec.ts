@@ -86,3 +86,21 @@ test("«Ещё» открыли раньше, чем прочитан родит
   release();
   await expect(page.getByRole("menuitem", { name: "Перенести к камере…" })).toBeVisible();
 });
+
+test("крестик закрывает окно, план остаётся; у вопроса крестика нет", async ({ page, openApp }) => {
+  await openApp("#node=30000082-0000-4000-8000-000000000000&tab=gen");
+  await page.getByLabel("Порт", { exact: true }).fill("2556");
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const plan = page.getByRole("dialog", { name: /^План/ });
+  const cross = plan.getByRole("button", { name: "Закрыть", exact: true });
+  await expect(cross).toBeVisible();
+  await expect(cross).not.toBeFocused();
+  await cross.click();
+  await expect(plan).toHaveCount(0);
+  await expect(page.locator("#cardFoot")).toContainText("Не применено");
+  await row(page, "Ночной обход").click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Удалить/ }).click();
+  const ask = page.getByRole("dialog", { name: /Удалить/ });
+  await expect(ask).toBeVisible();
+  await expect(ask.getByRole("button", { name: "Закрыть", exact: true })).toHaveCount(0);
+});

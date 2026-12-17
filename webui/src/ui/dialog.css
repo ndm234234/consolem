@@ -1,0 +1,14 @@
+/* Крестик окна: у края шапки, на высоте первой строки заголовка */
+.cbox:has(> .dlg-x) {
+  position: relative;
+}
+.chead.chead-x {
+  padding-inline-end: 48px;
+}
+.dlg-x {
+  position: absolute;
+  top: 16px;
+  inset-inline-end: 16px;
+  height: 24px;
+  align-items: center;
+}

@@ -119,7 +119,7 @@ test("тур, вкладка и скорость: другая вкладка к
   await open("PTZ");
   await expect(page.getByLabel("Имя тура")).toHaveValue("Ночной");
   await page.getByRole("button", { name: "Отмена" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Закрыть" }).click();
+  await page.getByRole("dialog").locator(".cfoot").getByRole("button", { name: "Закрыть" }).click();
   await expect(page.getByRole("tab", { name: /Туры/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("slider", { name: /Скорость стрелок/ })).toHaveValue("8");
 });
