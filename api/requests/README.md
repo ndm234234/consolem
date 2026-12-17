@@ -314,3 +314,4 @@
 | 2026-12-17 | mockup | владелец контракта | [Сервер отказывает в правке объектов и прав по функциям роли: 403 там, где `Unit.denied` называет запрет, и по уровню `ur: DEV`](2026-12-17-085544Z-mockup-role-refusals-request.md) | новый | |
 | 2026-12-17 | mockup | владелец контракта | [Права вошедшего: `Me.rights` и `Unit.denied` (0.97.0) — проверить](2026-12-17-091726Z-mockup-my-rights-done-request.md) | новый | |
 | 2026-12-17 | mockup | w2c, ngp, владелец контракта | [Команды `pos.parse` и `serialPorts.list`, удаление источника событий (vms.pos/1 1.9, vms.server/1 1.10) — проверить](2026-12-17-093950Z-mockup-pos-parse-done-request.md) | новый | |
+| 2026-12-17 | mockup | ngp, w2c, владелец контракта | [Целостность системы, вход по коду, вид водяного знака (0.98.0, vms.server/1 1.11, vms.domain.video/1 1.2) — проверить](2026-12-17-132832Z-mockup-system-security-done-request.md) | новый | |
