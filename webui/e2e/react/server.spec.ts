@@ -5,6 +5,7 @@ test.use({ ui: "new" });
 const SERVER = "20000001-0000-4000-8000-000000000000";
 const OTHER = "20000002-0000-4000-8000-000000000000";
 const BOX = "20000013-0000-4000-8000-000000000000";
+const DOMAIN = "10000001-0000-4000-8000-000000000000";
 const FOUND = "20000014-0000-4000-8000-000000000000";
 
 interface Server {
@@ -138,6 +139,25 @@ test("нераспределённый сервер добавляют в дом
   await expect(page.getByRole("button", { name: "Службы", exact: true })).toBeVisible();
 });
 
+test("сервер добавляют раньше, чем пришло имя домена: уведомление называет домен", async ({ page, openApp }) => {
+  // Ждёт с открытия страницы: предел — время теста, а не одного действия
+  const added = page.waitForResponse((r) => r.request().method() === "POST" && /\/operations(\?|$)/.test(r.url()), {
+    timeout: 0,
+  });
+  // Имя домена отвечает после операции
+  await page.route(
+    (url) => url.pathname.endsWith("/units") && url.searchParams.get("ids") === DOMAIN,
+    async (route) => {
+      await added;
+      await route.continue();
+    },
+  );
+  await openApp(`#node=${FOUND}&tab=gen`);
+  await page.getByRole("button", { name: "Добавить в домен" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Отпечаток совпал, добавить" }).click();
+  await expect(page.getByText("Сервер добавлен в «Домен 1»")).toBeVisible();
+});
+
 test("найденная камера после приёма в домен — новый объект, консоль открывает его", async ({ page, openApp }) => {
   await openApp(`#node=${BOX}&tab=gen`);
   await page.getByRole("button", { name: "Добавить в домен" }).click();
@@ -163,7 +183,7 @@ test("сервер, «Топология»: узлы списком открыв
 });
 
 test("домен, «Топология»: узел ведут — соседи тянутся следом", async ({ page, openApp }) => {
-  await openApp("#node=10000001-0000-4000-8000-000000000000&tab=topo");
+  await openApp(`#node=${DOMAIN}&tab=topo`);
   const graph = page.getByRole("group", { name: "Топология" });
   const center = graph.getByRole("button", { name: "Центр", exact: true });
   const domain = graph.getByRole("button", { name: "Домен 1", exact: true });

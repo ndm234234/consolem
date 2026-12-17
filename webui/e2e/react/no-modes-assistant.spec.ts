@@ -23,6 +23,9 @@ test("без режимов и ассистента: их нет на экран
   ) as { reference: { capabilities: { operations: string[]; features: string[] } } };
   const { operations, features } = demo.reference.capabilities;
   await openApp();
+  const url = page.url();
+  // Открытая консоль на сброс стенда перечитывает и режимы: её запросы — не новой страницы. Сначала уходим с неё
+  await page.goto("about:blank");
   const res = await fetch(`${stand.url}/test/reset`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -41,7 +44,7 @@ test("без режимов и ассистента: их нет на экран
   });
   expect(res.ok).toBe(true);
   asked.length = 0;
-  await page.reload();
+  await page.goto(url);
 
   const header = page.getByRole("banner");
   await expect(header.getByRole("button", { name: "Сменить тему" })).toBeVisible();

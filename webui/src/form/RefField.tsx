@@ -1,9 +1,10 @@
 import { Combobox } from "@base-ui/react/combobox";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
 import { fullName } from "../core/kinds/packages";
+import type { System } from "../core/kinds/system";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { findUnits, unitsByIds } from "../core/units/lists";
 import { Icon } from "../ui/Icon";
@@ -179,18 +180,21 @@ export function RefField({
   );
 }
 
+/** Запрос имён: useNames, а вне отрисовки — client.query */
+export const namesQuery = (system: System, uids: readonly string[]) =>
+  queryOptions({
+    queryKey: ["names", uids.join(",")],
+    staleTime: 60_000,
+    queryFn: async () =>
+      (await unitsByIds([...new Set(uids)], system.limits.idsMax)).map((u) => [u.uid, fullName(system, u)] as const),
+  });
 /** Имена объектов по uid; чего нет или не видно — нет и в ответе. */
 export function useNames(uids: string[]): ReadonlyMap<string, string> {
-  const ids = uids.join(",");
   const system = useSystem();
-  const { limits } = system;
   const { data } = useQuery({
-    queryKey: ["names", ids],
-    enabled: ids !== "",
-    staleTime: 60_000,
+    ...namesQuery(system, uids),
+    enabled: uids.join(",") !== "",
     placeholderData: keepPreviousData,
-    queryFn: async () =>
-      (await unitsByIds([...new Set(uids)], limits.idsMax)).map((u) => [u.uid, fullName(system, u)] as const),
   });
   return new Map(data);
 }
