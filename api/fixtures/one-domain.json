@@ -40794,7 +40794,7 @@
     },
     {
      "name": "COM4",
-     "description": "USB Serial Port"
+     "description": "Prolific USB-to-Serial Comm Port"
     }
    ],
    "linux": [
