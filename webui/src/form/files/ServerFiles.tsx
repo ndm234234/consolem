@@ -2,7 +2,7 @@ import { useDeferredValue, useState, type KeyboardEvent, type ReactNode } from "
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { Button } from "../../ui/Button";
-import { Drawer } from "../../ui/Drawer";
+import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { useNames } from "../RefField";
@@ -13,6 +13,7 @@ import { NetLogin } from "./NetLogin";
 import { isNet, nasRoot, parentPath, samePath } from "./paths";
 import { useFolder, type FileItem, type FileSource, type Login } from "./readFolder";
 import { pickTarget } from "./target";
+import "./files.css";
 
 export interface FileType {
   label: MessageKey;
@@ -25,6 +26,8 @@ export interface FilesProps {
   /** Можно назвать папку или файл, которых ещё нет */
   allowNew?: boolean;
   type?: FileType | undefined;
+  /** Другие типы файлов в том же списке */
+  moreTypes?: readonly FileType[] | undefined;
   login?: Login | undefined;
   /** Почему этот путь брать нельзя */
   refuse?: ((path: string) => string | null) | undefined;
@@ -34,7 +37,7 @@ export interface FilesProps {
 }
 /** «Обзор…»: папка или файл на сервере, папка NAS. */
 export function ServerFiles({ onClose, ...props }: FilesProps & { onClose: () => void }) {
-  const { mode, source, start, allowNew = false, type, refuse, onPick } = props;
+  const { mode, source, start, allowNew = false, type, moreTypes = [], refuse, onPick } = props;
   const t = useT();
   const file = mode === "file";
   const first = file ? parentPath(start) : start;
@@ -42,12 +45,15 @@ export function ServerFiles({ onClose, ...props }: FilesProps & { onClose: () =>
   const [typed, setTyped] = useState<string | null>(file ? start.slice(first.length).replace(/^[\\/]+/, "") : null);
   const [picked, setPicked] = useState(file ? start : "");
   const [search, setSearch] = useState("");
-  const [all, setAll] = useState(false);
+  const types = type ? [type, ...moreTypes] : [];
+  // Номер типа в списке; null — все файлы
+  const [shown, setShown] = useState<number | null>(0);
+  const chosenType = shown === null ? undefined : types[shown];
   const [note, setNote] = useState(false);
   const [net, setNet] = useState(props.login ?? { login: "", password: "" });
   const [login, setLogin] = useState(net);
   const q = useDeferredValue(search.trim());
-  const only = file ? (all ? undefined : type?.extensions) : ("folder" as const);
+  const only = file ? chosenType?.extensions : ("folder" as const);
   const read = useFolder({ source, path, q, only, ...login }, first);
   const server = useNames(source.serverId === null ? [] : [source.serverId]).get(source.serverId ?? "");
   const top = read.data?.pages[0];
@@ -95,13 +101,14 @@ export function ServerFiles({ onClose, ...props }: FilesProps & { onClose: () =>
     else if (file) choose(item.path);
   };
   return (
-    <Drawer
+    <Dialog
+      wide
       title={
         server
           ? t(file ? "files.title.file" : "files.title.folder", { name: server })
           : t(file ? "files.file" : "files.folder")
       }
-      className="sp-win"
+      className="files-win"
       onClose={onClose}
       foot={
         <>
@@ -162,7 +169,7 @@ export function ServerFiles({ onClose, ...props }: FilesProps & { onClose: () =>
         source={source}
         picked={picked}
         foldersOnly={!file}
-        empty={file && type && !all ? "files.emptyType" : "files.empty"}
+        empty={file && chosenType ? "files.emptyType" : "files.empty"}
         onPick={pick}
         onOpen={open}
         onUp={up}
@@ -173,11 +180,14 @@ export function ServerFiles({ onClose, ...props }: FilesProps & { onClose: () =>
       <FileField
         mode={mode}
         value={field}
-        type={type}
-        all={all}
+        types={types}
+        shown={shown}
         error={read.isSuccess && field.trim() ? bad : null}
         fresh={target.path === null ? undefined : target.fresh}
-        onAll={setAll}
+        onShow={(next) => {
+          setShown(next);
+          setPicked("");
+        }}
         onChange={(v) => {
           setTyped(v);
           setPicked("");
@@ -187,6 +197,6 @@ export function ServerFiles({ onClose, ...props }: FilesProps & { onClose: () =>
           if (ready) choose();
         }}
       />
-    </Drawer>
+    </Dialog>
   );
 }

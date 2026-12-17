@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
-import { canDelete, canExclude } from "../../core/kinds/abilities";
+import { canDelete, canExclude, isDriverOwned } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitsQuery } from "../../core/units/lists";
 import type { MenuEntry } from "../../ui/Menu";
@@ -64,7 +64,7 @@ export function useSolo(solo: readonly Unit[], world: World) {
     excluded: servers.filter(isAllocated),
     removed: solo.filter((u) => {
       const code = soloOf(system, u.kind);
-      return code !== "server" && code !== "domain" && canDelete(system, u.kind);
+      return code !== "server" && code !== "domain" && canDelete(system, u.kind) && !isDriverOwned(system, u);
     }),
     markCameras: () => {
       const was = [...selection.getState().ids];

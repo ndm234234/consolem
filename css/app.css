@@ -3023,11 +3023,7 @@ p.dl-warn svg{display:inline;vertical-align:-2px}
 .gb-in{display:flex;align-items:center;gap:6px}
 .gb-in input{flex:1;min-width:0}
 /* Выбор папки NAS (пробел F94): панель под полем пути, строки — папки, внизу — «Выбрать эту папку» */
-/* Выбор файла и папки на сервере (F81): боковое окно поверх карточки, окна тома и мастера */
-.sp-mask{display:none;position:fixed;inset:0;background:#0009;z-index:56}.sp-mask.open{display:block}
-.dr.sp-win{width:min(640px,100vw)}
-.sp-db{display:flex;flex-direction:column;gap:8px;overflow:hidden;min-height:0;padding:16px}
-.sp-db>*{flex:none;min-width:0}
+/* Выбор файла и папки на сервере (F81): окно по центру поверх карточки, окна тома и мастера */
 .sp-srv{display:flex;flex-direction:column;gap:4px}.sp-srv[hidden],.sp-net[hidden]{display:none}
 .sp-bar{display:flex;align-items:center;gap:8px;min-width:0}
 .sp-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;font-weight:600}

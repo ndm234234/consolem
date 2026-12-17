@@ -1,28 +1,50 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import type { PosRawLines } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { useProblemText } from "../../core/i18n/useProblemText";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { OneOf } from "../../ui/OneOf";
 import { toast } from "../../ui/toasts";
 import { bounds } from "./receiptText";
 import { MAX_LENGTH, MAX_WORDS } from "./Receipt";
 import type { Pos, useRawLines } from "./usePos";
+import type { PosParse } from "./usePosParse";
 import { NEW_WORD } from "./Words";
 
 type Use = "start" | "end" | "word";
+const VIEWS = ["parsed", "raw"] as const;
 
 /** «Строки от кассы»: слова чека и подсветки берут прямо из них. */
-export function RawLines({ pos, raw }: { pos: Pos; raw: ReturnType<typeof useRawLines> }) {
+export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof useRawLines>; parse: PosParse }) {
   const t = useT();
   const { rules, words, set } = pos;
-  const items = raw.data?.items ?? [];
+  const problemText = useProblemText();
+  const { can } = useSystem();
+  const [view, setView] = useState<(typeof VIEWS)[number]>("parsed");
+  const came = raw.data?.items ?? [];
+  const answer = parse.data;
+  const parsed = view === "parsed" ? answer : undefined;
+  // Пока ответа нет, строки «как пришли» за разобранные не выдаём
+  const waiting = parse.able && view === "parsed" && !parse.data && parse.busy && !parse.error;
+  const items = waiting ? [] : (parsed?.items ?? came);
+  const rows = Math.max(came.length, answer?.items.length ?? 0);
+  const byParser = rules.marked !== undefined;
   const clock = useClock();
-  const last = items.at(-1);
+  const last = came.at(-1);
   const { first, last: end } = bounds(
     items.map((x) => x.text),
-    rules,
+    parsed ? rules : { ...rules, marked: byParser ? { first: -1, last: -1 } : undefined },
   );
+  const uses: readonly Use[] = !can("patchUnit")
+    ? []
+    : byParser
+      ? ["word"]
+      : rules.byStart
+        ? ["start", "word"]
+        : ["start", "end", "word"];
   const use = (what: Use, text: string) => {
     const name = what === "start" ? "receiptStartWords" : "receiptEndWords";
     const list = what === "word" ? words.map((w) => w.msg) : rules[what];
@@ -51,14 +73,58 @@ export function RawLines({ pos, raw }: { pos: Pos; raw: ReturnType<typeof useRaw
           {t("pos.raw.refresh")}
         </Button>
       </p>
-      <div className="pos-raw">
+      {parse.able && (
+        <div className="rl-seg" role="radiogroup" aria-label={t("pos.raw.view")}>
+          {VIEWS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={v === view}
+              className={v === view ? "on" : ""}
+              onClick={() => setView(v)}
+            >
+              {t(`pos.raw.view.${v}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      {parse.able && (
+        <OneOf
+          show={view}
+          of={{
+            parsed: (
+              <p className="sub" role="status">
+                {parse.error
+                  ? t("pos.raw.parseFailed", { reason: problemText(parse.error) })
+                  : [
+                      waiting && t("pos.raw.parsing"),
+                      answer && t("pos.raw.parsed"),
+                      answer && parse.otherServer && t("pos.parser.otherServer"),
+                      answer?.problem && !parse.otherServer && t("pos.raw.noParser"),
+                      answer && answer.skipped > 0 && t("pos.raw.skipped", { n: answer.skipped }),
+                      came.length > 0 &&
+                        answer?.items.length === 0 &&
+                        pos.value("processing") === "json" &&
+                        t("pos.raw.noJson"),
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+              </p>
+            ),
+            raw: <p className="sub">{t("pos.raw.asIs")}</p>,
+          }}
+        />
+      )}
+      {/* Место — по длинному из двух списков: переключатель не меняет высоту */}
+      <div className="pos-raw" style={{ minHeight: `min(300px, calc(${rows} * (1lh + 4px) + 2px))` }}>
         {items.map((line, i) => (
           <Line
             key={i}
             line={line}
             time={clock(line.at)}
             className={["pos-raw-ln", i === first && "is-s", i === end && "is-e"].filter(Boolean).join(" ")}
-            uses={rules.byStart ? ["start", "word"] : ["start", "end", "word"]}
+            uses={uses}
             onUse={use}
           />
         ))}

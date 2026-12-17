@@ -3,7 +3,7 @@ import { useDomains } from "../../core/domain/domain";
 import { toggleFavorite, useFavorites } from "../../core/favorites";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
-import { canDelete } from "../../core/kinds/abilities";
+import { canDelete, isDriverOwned } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import type { IconName } from "../../ui/Icon";
 import type { MenuEntry } from "../../ui/Menu";
@@ -91,7 +91,7 @@ export function useMore(selected: Selected, world: World, does: Does) {
     item("star", all(t("bulk.menu.star")), star, "star"),
     item("csv", all(t("bulk.menu.csv")), save),
     item("clear", t("tree.menu.clear"), clearSelection),
-    ...(units.some((u) => canDelete(system, u.kind))
+    ...(units.some((u) => canDelete(system, u.kind) && !isDriverOwned(system, u))
       ? [{ id: "gap2", gap: true as const }, item("delete", all(t("tree.menu.delete")), () => setOpen("remove"))]
       : []),
   ];

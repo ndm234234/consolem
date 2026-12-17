@@ -35,6 +35,8 @@ export interface FieldProps {
   hint?: ReactNode;
   /** Пустой вариант списка со своей подписью: выбрать его — убрать значение (поле без умолчания) */
   emptyLabel?: string | undefined;
+  /** Пояснения к вариантам examples. Есть — поле всегда список, и пока вариантов нет */
+  notes?: Readonly<Record<string, string>> | undefined;
   /** Единица — справа от поля, а не в подписи */
   unitAfter?: boolean | undefined;
   self?: ({ uid: string; domainId: string | null } & PathOwner) | null;
@@ -241,12 +243,13 @@ export function Field(props: FieldProps) {
     case "json":
       return box(<JsonInput id={id} bad={bad} value={value} onChange={onChange} />);
     default:
-      if (schema.examples && schema.examples.length > 1)
+      if (props.notes || (schema.examples && schema.examples.length > 1))
         return box(
           <Suggest
             {...common}
             value={string}
-            options={schema.examples.map(String)}
+            options={(schema.examples ?? []).map(String)}
+            notes={props.notes}
             onChange={(next) => {
               onChange(next === "" && isNullable(schema) ? null : next);
             }}

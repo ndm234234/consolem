@@ -1,0 +1,24 @@
+/* «Выбрать файл на сервере»: окно по центру. Высота не зависит от папки: список не двигает поля под собой */
+.files-win {
+  width: min(760px, 94vw);
+  height: min(640px, 90vh);
+}
+.files-win .cbody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+/* Отступ сверху: bridge.css его у окон убирает, а здесь под чертой шапки стоит кнопка */
+html .cbox.files-win > .cbody {
+  padding: 16px;
+}
+.files-win .cbody > * {
+  flex: none;
+  min-width: 0;
+}
+.files-win .cbody > .sp-list {
+  flex: 1 1 auto;
+}

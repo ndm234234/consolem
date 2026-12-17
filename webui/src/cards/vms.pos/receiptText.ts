@@ -7,6 +7,8 @@ export interface ReceiptRules {
   ignoreCase: boolean;
   billsOnly: boolean;
   eraseOnEnd: boolean;
+  /** Границы чека назвал парсер XML: слова не ищем */
+  marked?: { first: number; last: number } | undefined;
 }
 export interface Word {
   msg: string;
@@ -29,7 +31,8 @@ const has = (line: string, word: string, exact: boolean) =>
   word !== "" && (exact ? line.includes(word) : line.toLowerCase().includes(word.toLowerCase()));
 
 /** Строки начала и конца чека; -1 — нет. */
-export function bounds(lines: readonly string[], { start, end, byStart, ignoreCase }: ReceiptRules) {
+export function bounds(lines: readonly string[], { start, end, byStart, ignoreCase, marked }: ReceiptRules) {
+  if (marked) return marked;
   const find = (words: readonly string[], from: number) =>
     lines.findIndex((line, i) => i >= from && words.some((w) => has(line, w, !ignoreCase)));
   const first = find(start, 0);

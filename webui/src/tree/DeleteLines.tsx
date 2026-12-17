@@ -81,11 +81,13 @@ interface Props {
   units: readonly Unit[];
   /** Правок черновика, которые пропадут */
   lost: number;
-  /** Отмечены, но не удаляются */
+  /** Отмечены, но не удаляются: серверы и домены */
   skipped: number;
+  /** Отмечены, но не удаляются: остальные */
+  kept: number;
 }
 /** Что пропадёт вместе с удалёнными. */
-export function DeleteLines({ units, lost, skipped }: Props) {
+export function DeleteLines({ units, lost, skipped, kept }: Props) {
   const t = useT();
   const text = useText();
   const system = useSystem();
@@ -164,6 +166,11 @@ export function DeleteLines({ units, lost, skipped }: Props) {
       {skipped > 0 && (
         <li>
           <span className="sub">{t("delete.skipped", { n: skipped })}</span>
+        </li>
+      )}
+      {kept > 0 && (
+        <li>
+          <span className="sub">{t("delete.kept", { n: kept })}</span>
         </li>
       )}
     </ul>

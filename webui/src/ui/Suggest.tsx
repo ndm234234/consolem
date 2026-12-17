@@ -8,6 +8,8 @@ interface Props {
   className: string | undefined;
   value: string;
   options: string[];
+  /** Пояснение к варианту — в списке рядом с ним */
+  notes?: Readonly<Record<string, string>> | undefined;
   onChange: (value: string) => void;
 }
 /** Строк в списке, как в старой */
@@ -25,7 +27,7 @@ function search(options: readonly string[], q: string): string[] {
 }
 
 /** Поле с вариантами: можно выбрать, можно ввести своё. Открыли — весь список, сужает только набранное, как в старой. */
-export function Suggest({ id, className, value, options, onChange }: Props) {
+export function Suggest({ id, className, value, options, notes, onChange }: Props) {
   const t = useT();
   const [typed, setTyped] = useState(false);
   // Список открыт; щелчок, который его открывает, выделяет текст, как в старой: набор заменяет значение
@@ -81,6 +83,7 @@ export function Suggest({ id, className, value, options, onChange }: Props) {
               {(o: string) => (
                 <Autocomplete.Item key={o} value={o} className={o === value ? "combo-opt cur" : "combo-opt"}>
                   {o}
+                  {notes?.[o] && <span className="sub"> — {notes[o]}</span>}
                 </Autocomplete.Item>
               )}
             </Autocomplete.List>
