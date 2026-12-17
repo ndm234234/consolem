@@ -186,15 +186,18 @@ test.describe("обходные пути", () => {
     };
     const others = items.filter((c) => c.uid !== uid).map((c) => c.name);
     const rows = page.getByRole("treeitem");
-    const at = (await rows.allInnerTexts()).findIndex((text) =>
-      others.includes(
-        text
-          .trim()
-          .replace(/^\d+\.\s*/, "")
-          .split("\n")[0] ?? "",
-      ),
-    );
-    expect(at).toBeGreaterThanOrEqual(0);
+    const find = async () =>
+      (await rows.allInnerTexts()).findIndex((text) =>
+        others.includes(
+          text
+            .trim()
+            .replace(/^\d+\.\s*/, "")
+            .split("\n")[0] ?? "",
+        ),
+      );
+    // Строки дерева приходят позже карточки
+    await expect.poll(find).toBeGreaterThanOrEqual(0);
+    const at = await find();
     await rows.nth(at).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Переименовать" }).click();
     await expect(page.getByRole("status").filter({ hasText: "«Полный»" })).toBeVisible();
