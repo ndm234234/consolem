@@ -1004,7 +1004,7 @@
     const AUDIT_SAME_MS = 30000;
     const AUDIT_SAME_OPS = new Set(["putUnitPtz", "deleteUnitPtz", "startUnitLive", "moveUnitLive", "startUnitTalk"]);
     const AUDIT_HIDE = /pass(word)?|secret|token|apikey|api_key|private|credential|authorization|cookie|headers/i;
-    const AUDIT_SKIP_KEYS = new Set(["version", "status", "hasChildren", "updatedAt", "createdAt", "createdBy", "changedAt", "changedBy", "etag", "links"]);
+    const AUDIT_SKIP_KEYS = new Set(["version", "denied", "status", "hasChildren", "updatedAt", "createdAt", "createdBy", "changedAt", "changedBy", "etag", "links"]);
     const AUDIT_MASK = "••••";
     // Строка без секретов: имя и пароль в адресе, «Authorization: …», «Bearer …», «password=…»
     const auditText = (v) => String(v).replace(/(\/\/)[^/\s:@]+:[^/\s@]+@/g, `$1${AUDIT_MASK}@`)
@@ -4160,10 +4160,17 @@
     /* Права вошедшего (0.96.0): GET /me → rights и Unit.denied. Они только называют запрет: запрос, который сервер
        принимал раньше, он принимает и теперь */
     const UR = ["NO", "DEV", "ALL"];
+    // Действующие роли вошедшего: считаются один раз на запрос, иначе список объектов искал бы их заново на каждом
+    let mineNow = null;
+    function mine() {
+      if (!mineNow) {
+        const ids = myRoleIds();
+        mineNow = { admin: holdsAdmin(db.access, me), roles: db.access.roles.filter((r) => ids.includes(r.id)) };
+      }
+      return mineNow;
+    }
     function myRights() {
-      const admin = holdsAdmin(db.access, me);
-      const ids = myRoleIds();
-      const roles = db.access.roles.filter((r) => ids.includes(r.id));
+      const { admin, roles } = mine();
       const feat = [...new Set(roles.flatMap((r) => r.global.feat))];
       const levels = roles.filter((r) => r.global.feat.includes("USERS_RIGHTS_SETUP")).map((r) => r.global.ur);
       const own = ((db.reference.capabilities || {}).features || []).includes("accessUserRights");
@@ -4187,24 +4194,52 @@
       }
       return null;
     }
-    const CAMERA_EDIT = { class: "cam", level: "FULL" };
+    // Что у вида вообще можно: запрет называют только на то, что у вида есть
+    const deniableMemo = new WeakMap();
+    function deniable(kind) {
+      const desc = kinds.get(kind);
+      if (!deniableMemo.has(desc)) {
+        const caps = desc.capabilities || [];
+        deniableMemo.set(desc, {
+          edit: caps.includes("rename") || Object.values((desc.schema || {}).properties || {}).some((p) => !p.readOnly),
+          structure: ["delete", "move"].filter((c) => caps.includes(c)),
+          folders: caps.includes("folders"),
+          actions: (desc.actions || []).filter((a) => unitCommand(kind, a.id)).map((a) => ({ id: a.id, need: engine.rightOf(a, kind) })).filter((a) => a.need),
+        });
+      }
+      return deniableMemo.get(desc);
+    }
+    // Камеру меняют с полным доступом; её детекторы — где уровень даёт хоть что-то (RoleGlobal.feat)
+    function cameraNeed(feature) {
+      if (feature === "DEVICES_SETUP") return { cls: "cam", level: "FULL" };
+      const level = feature === "DETECTORS_SETUP" ? (((db.reference.access || {}).levels || {}).cam || [])[1] : null;
+      return level ? { cls: "cam", level } : null;
+    }
     function deniedOf(u) {
-      if (!kinds.get(u.kind) || holdsAdmin(db.access, me)) return [];
+      if (!kinds.get(u.kind) || mine().admin) return [];
       const is = (p) => !!kinds.profileOf(u.kind, p);
-      const has = (f) => hasFeat(db.access, me, f);
-      const out = [];
-      const feature = setupFeature(u.kind);
-      const camera = feature === "DEVICES_SETUP" ? cameraOver(u) : null;
-      const lacks = feature === null ? {} : !has(feature) ? { feature } : camera && rightProblem(camera, CAMERA_EDIT, "") ? { right: CAMERA_EDIT } : null;
+      const having = (f) => mine().roles.filter((r) => r.global.feat.includes(f));
+      const can = deniable(u.kind), named = (need) => ({ class: need.cls, level: need.level }), out = [];
+      // Функция действует вместе с уровнем той же роли: функция одной роли и уровень другой права не дают
+      const lack = (feature) => {
+        if (feature === null) return {};
+        const roles = having(feature);
+        if (!roles.length) return { feature };
+        const need = cameraNeed(feature), camera = need && cameraOver(u);
+        return camera && !roles.some((r) => engine.roleAllows(r.id, camera.uid, need)) ? { right: named(need) } : null;
+      };
+      const lacks = lack(setupFeature(u.kind));
       // Состав домена: серверы и сами домены — своя функция
       const ofDomain = is("vms.server/1") || is("core.domain/1");
-      const structure = ofDomain ? (has("DOMAIN_MANAGING_OPS") ? null : { feature: "DOMAIN_MANAGING_OPS" }) : lacks;
-      if (lacks) out.push(Object.assign({ ability: "edit" }, lacks));
-      if (structure) ["delete", "move"].forEach((ability) => out.push(Object.assign({ ability }, structure)));
-      if ((kinds.get(u.kind).capabilities || []).includes("folders")) out.push({ ability: "folders" });
-      ((kinds.get(u.kind) || {}).actions || []).forEach((a) => {
-        const need = engine.rightOf(a, u.kind);
-        if (need && rightProblem(u, a.right, "")) out.push({ ability: `action:${a.id}`, right: { class: need.cls, level: need.level } });
+      const structure = ofDomain ? lack("DOMAIN_MANAGING_OPS") : lacks;
+      if (lacks && can.edit) out.push(Object.assign({ ability: "edit" }, lacks));
+      if (structure) can.structure.forEach((ability) => out.push(Object.assign({ ability }, structure)));
+      if (can.folders) out.push({ ability: "folders" });
+      const judged = new Map();
+      can.actions.forEach(({ id, need }) => {
+        const key = `${need.cls}:${need.level}`;
+        if (!judged.has(key)) judged.set(key, mine().roles.some((r) => engine.roleAllows(r.id, u.uid, need)));
+        if (!judged.get(key)) out.push({ ability: `action:${id}`, right: named(need) });
       });
       return out;
     }
@@ -8232,6 +8267,7 @@
     const compiled = compile(ROUTES, false).concat(compile(TEST_ROUTES, true));
 
     function handle(method, url, body, headers) {
+      mineNow = null;
       const [path, query = ""] = String(url).split("?");
       const q = {};
       new URLSearchParams(query).forEach((v, k) => (q[k] = v));

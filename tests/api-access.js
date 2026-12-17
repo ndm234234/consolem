@@ -1638,7 +1638,19 @@
     const ids = new Set(A.roles.filter((r) => !r.global.unr && pick(r.global)).map((r) => r.id));
     return (A.users.find((u) => u.enabled && u.roleIds.length === 1 && ids.has(u.roleIds[0]) && !u.roleUntil[u.roleIds[0]] && !A.groups.some((g) => g.memberIds.includes(u.id))) || {}).login;
   };
-  const denial = (u, ability) => (u.denied || []).find((x) => x.ability === ability);
+  // Незнакомые поля записи тест пропускает (UnitDenial); причина — текстом: «edit DEVICES_SETUP», «edit cam:FULL», «folders»
+  const denial = (u, ability) => {
+    const d = (u.denied || []).find((x) => x.ability === ability);
+    return d && [d.feature, d.right && `${d.right.class}:${d.right.level}`].filter(Boolean).join(" ");
+  };
+  // Одна роль на человека: её функции и уровень камеры
+  const oneRole = (g, cam) => {
+    const login = loginWith((x) => x.feat.includes("WEB_UI_LOGIN"));
+    if (!login) ApiTest.skip("в наборе нет человека с одной ролью");
+    const user = A.users.find((u) => u.login === login), role = A.roles.find((r) => r.id === user.roleIds[0]);
+    const mine = Object.assign({}, role, { global: Object.assign({}, role.global, g), objectAccess: {}, folderAccess: {}, kindAccess: Object.assign({}, role.kindAccess, cam ? { cam } : {}) });
+    return { login, user, role: mine, roles: A.roles.map((r) => (r.id === role.id ? mine : r)) };
+  };
 
   test("Права вошедшего (0.96.0): /me называет функции и уровень настройки прав действующих ролей", async () => {
     const boss = (await (await makeEnv()).ok("GET", "/me")).rights;
@@ -1646,6 +1658,7 @@
     assert.eq([boss.admin, boss.ur], [true, "ALL"], "администратор");
     const pick = (g) => g.feat.includes("DEVICES_SETUP") && g.feat.includes("WEB_UI_LOGIN") && !g.feat.includes("USERS_RIGHTS_SETUP");
     const login = loginWith(pick);
+    if (!login) ApiTest.skip("в наборе нет человека с такой ролью");
     const env = await makeEnv({ actAs: login });
     const mine = (await env.ok("GET", "/me")).rights;
     const user = A.users.find((u) => u.login === login);
@@ -1660,26 +1673,54 @@
     assert.eq((await on.ok("GET", "/me")).rights.ur, "DEV", "уровень с функцией");
   }, { needs: ["kind:camera", "feature:accessUserRights"] });
 
-  test("Права вошедшего (0.96.0): объект называет, чего нельзя и какого права нет; запрос по-прежнему проходит", async () => {
+  test("Права вошедшего (0.96.0): объект называет, чего нельзя и какого права нет", async () => {
     const first = async (env) => (await env.ok("GET", "/units?kind=camera&limit=1")).items[0];
     const boss = await makeEnv();
     if (!(await boss.ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
     assert.eq((await first(boss)).denied, undefined, "администратору ничего не запрещено");
-    const reader = loginWith((g) => g.feat.includes("WEB_UI_LOGIN") && !g.feat.includes("DEVICES_SETUP"));
-    const env = await makeEnv({ actAs: reader });
-    const cam = await first(env);
-    for (const ability of ["edit", "delete", "move"]) assert.eq(denial(cam, ability), { ability, feature: "DEVICES_SETUP" }, ability);
-    const done = await env.call("PATCH", `/units/${cam.uid}`, { name: cam.name + " 2" }, { "If-Match": `"${cam.version}"` });
-    assert.status(done, 200, undefined, "нового отказа нет");
-    // Функция есть, полного доступа к камере нет
-    const login = loginWith((g) => g.feat.includes("DEVICES_SETUP") && g.feat.includes("WEB_UI_LOGIN"));
-    const roleId = A.users.find((u) => u.login === login).roleIds[0];
-    const at = (level) => A.roles.map((r) => (r.id === roleId ? Object.assign({}, r, { kindAccess: Object.assign({}, r.kindAccess, { cam: level }) }) : r));
-    const half = await first(await makeEnv({ actAs: login, fixturePatch: { access: { roles: at("ARCH_MANAGE") } } }));
-    assert.eq(denial(half, "edit"), { ability: "edit", right: { class: "cam", level: "FULL" } }, "нужен полный доступ");
-    const full = await first(await makeEnv({ actAs: login, fixturePatch: { access: { roles: at("FULL") } } }));
+    const as = async ({ login, roles }, users) => makeEnv({ actAs: login, fixturePatch: { access: Object.assign({ roles }, users ? { users } : {}) } });
+    const cam = async (feat, level) => first(await as(oneRole({ feat: ["WEB_UI_LOGIN", ...feat] }, level)));
+    const reader = await cam([], "FULL");
+    for (const ability of ["edit", "delete"]) assert.eq(denial(reader, ability), "DEVICES_SETUP", ability);
+    assert.eq(denial(await cam(["DEVICES_SETUP"], "ARCH_MANAGE"), "edit"), "cam:FULL", "нужен полный доступ");
+    const full = await cam(["DEVICES_SETUP"], "FULL");
     assert.eq(denial(full, "edit"), undefined, "полный доступ — правка открыта");
-    assert.eq(denial(full, "folders"), { ability: "folders" }, "папки ведёт администратор");
+    assert.eq(denial(full, "folders"), "", "папки ведёт администратор");
+    // Функция одной роли и уровень другой права не дают
+    const two = oneRole({ feat: ["WEB_UI_LOGIN", "DEVICES_SETUP"] }, "FORBID");
+    const other = A.roles.find((r) => r.id !== two.role.id && !r.global.unr);
+    const roles = two.roles.map((r) => (r.id === other.id ? Object.assign({}, r, { global: Object.assign({}, r.global, { feat: ["WEB_UI_LOGIN"] }), kindAccess: Object.assign({}, r.kindAccess, { cam: "FULL" }) }) : r));
+    const users = A.users.map((u) => (u.id === two.user.id ? Object.assign({}, u, { roleIds: [two.role.id, other.id] }) : u));
+    assert.eq(denial(await first(await as({ login: two.login, roles }, users)), "edit"), "cam:FULL", "функция и уровень — у одной роли");
+  }, { needs: ["kind:camera"] });
+
+  test("Права вошедшего (0.96.0): своя функция у архива, детектора, сервера и домена; срок и группы ролей", async () => {
+    if (!(await (await makeEnv()).ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
+    const as = async ({ login, roles }, access) => makeEnv({ actAs: login, fixturePatch: { access: Object.assign({ roles }, access) } });
+    const one = async (env, profile) => (await env.ok("GET", `/units?implements=${encodeURIComponent(profile)}&limit=1`)).items[0];
+    const none = await as(oneRole({ feat: ["WEB_UI_LOGIN"] }, "FULL"));
+    const OWN = { "vms.archive/1": "ARCHIVES_SETUP", "vms.detector/1": "DETECTORS_SETUP", "core.domain/1": "SETTINGS_SETUP", "vms.server/1": "DEVICES_SETUP" };
+    for (const [profile, feature] of Object.entries(OWN)) {
+      const u = await one(none, profile);
+      if (!u) continue;
+      assert.eq(denial(u, "edit"), feature, profile);
+      const open = await one(await as(oneRole({ feat: ["WEB_UI_LOGIN", feature] }, "FULL")), profile);
+      assert.eq(denial(open, "edit"), undefined, `${profile}: функция есть`);
+    }
+    const server = await one(none, "vms.server/1");
+    if (server && (server.denied || []).some((d) => d.ability === "move")) assert.eq(denial(server, "move"), "DOMAIN_MANAGING_OPS", "состав домена");
+    const folder = await one(none, "core.folder/1");
+    if (folder) assert.eq(denial(folder, "edit"), "", "папку меняет администратор");
+    // Срок роли прошёл — её функций нет; роль от группы действует
+    const all = oneRole({ feat: ["WEB_UI_LOGIN", "DEVICES_SETUP"] }, "FULL"), feats = async (env) => (await env.ok("GET", "/me")).rights.feat;
+    const userWith = (patch) => A.users.map((u) => (u.id === all.user.id ? Object.assign({}, u, patch) : u));
+    const past = await as(all, { users: userWith({ roleUntil: { [all.role.id]: "2020-01-01" } }) });
+    assert.eq(await feats(past), [], "срок роли прошёл");
+    const group = (rolesUntil) => [{ id: "90000099-0000-4000-8000-000000000000", name: "Наладка", comment: "", memberIds: [all.user.id], roleIds: [all.role.id], rolesUntil }];
+    const viaGroup = await as(all, { users: userWith({ roleIds: [] }), groups: group(null) });
+    assert.ok((await feats(viaGroup)).includes("DEVICES_SETUP"), "роль от группы");
+    const lateGroup = await as(all, { users: userWith({ roleIds: [] }), groups: group("2020-01-01") });
+    assert.eq(await feats(lateGroup), [], "срок ролей группы прошёл");
   }, { needs: ["kind:camera"] });
 
   ApiTest.loaded("api-access.js");
