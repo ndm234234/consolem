@@ -223,6 +223,10 @@ export interface UnitDenial {
   feature?: string;
   /** Уровень доступа к объекту, которого не хватает */
   right?: UnitDenialRight;
+  /** Только у edit: запрет касается одних этих свойств, остальные вошедший меняет. Пример — запись камеры в хранилища без функции ARCHIVES_SETUP. Нет поля — запрет на весь объект, кроме except */
+  fields?: string[];
+  /** Только у edit без fields: свойства, которые вошедший всё же меняет. Пример — запись камеры в хранилища с одной функцией ARCHIVES_SETUP */
+  except?: string[];
   [key: string]: unknown;
  }
 

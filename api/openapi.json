@@ -10274,6 +10274,16 @@
               "class": { "type": "string", "description": "Класс доступа" },
               "level": { "type": "string", "description": "Наименьший уровень, с которого можно" }
             }
+          },
+          "fields": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Только у edit: запрет касается одних этих свойств, остальные вошедший меняет. Пример — запись камеры в хранилища без функции ARCHIVES_SETUP. Нет поля — запрет на весь объект, кроме except"
+          },
+          "except": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Только у edit без fields: свойства, которые вошедший всё же меняет. Пример — запись камеры в хранилища с одной функцией ARCHIVES_SETUP"
           }
         }
       },

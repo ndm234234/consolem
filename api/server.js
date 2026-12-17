@@ -4209,10 +4209,12 @@
       }
       return deniableMemo.get(desc);
     }
-    // Камеру меняют с полным доступом; её детекторы — где уровень даёт хоть что-то (RoleGlobal.feat)
+    // Запись камеры в хранилища настраивает ARCHIVES_SETUP, остальное у камеры — DEVICES_SETUP
+    const RECORDING = ["archiveId", "recordMode", "stream", "replicaFrom", "replicaOnDemand", "retentionDays", "minDepthDays", "preRecordSec", "decimation", "extraArchives", "recordScheduleId", "audioDeviceId"];
+    // Камеру меняют с полным доступом; её детекторы и запись — где уровень даёт хоть что-то (RoleGlobal.feat)
     function cameraNeed(feature) {
       if (feature === "DEVICES_SETUP") return { cls: "cam", level: "FULL" };
-      const level = feature === "DETECTORS_SETUP" ? (((db.reference.access || {}).levels || {}).cam || [])[1] : null;
+      const level = feature === "DETECTORS_SETUP" || feature === "ARCHIVES_SETUP" ? (((db.reference.access || {}).levels || {}).cam || [])[1] : null;
       return level ? { cls: "cam", level } : null;
     }
     function deniedOf(u) {
@@ -4232,7 +4234,9 @@
       // Состав домена: серверы и сами домены — своя функция
       const ofDomain = is("vms.server/1") || is("core.domain/1");
       const structure = ofDomain ? lack("DOMAIN_MANAGING_OPS") : lacks;
-      if (lacks && can.edit) out.push(Object.assign({ ability: "edit" }, lacks));
+      const record = is("vms.camera/1") ? lack("ARCHIVES_SETUP") : lacks;
+      if (lacks && can.edit) out.push(Object.assign({ ability: "edit" }, lacks, record ? {} : { except: RECORDING.slice() }));
+      else if (record && can.edit) out.push(Object.assign({ ability: "edit" }, record, { fields: RECORDING.slice() }));
       if (structure) can.structure.forEach((ability) => out.push(Object.assign({ ability }, structure)));
       if (can.folders) out.push({ ability: "folders" });
       const judged = new Map();

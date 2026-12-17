@@ -1684,8 +1684,15 @@
     for (const ability of ["edit", "delete"]) assert.eq(denial(reader, ability), "DEVICES_SETUP", ability);
     assert.eq(denial(await cam(["DEVICES_SETUP"], "ARCH_MANAGE"), "edit"), "cam:FULL", "нужен полный доступ");
     const full = await cam(["DEVICES_SETUP"], "FULL");
-    assert.eq(denial(full, "edit"), undefined, "полный доступ — правка открыта");
+    const whole = (u) => (u.denied || []).find((d) => d.ability === "edit" && !d.fields);
+    const part = (u) => (u.denied || []).find((d) => d.ability === "edit" && d.fields);
+    assert.eq(whole(full), undefined, "полный доступ — правка открыта");
     assert.eq(denial(full, "folders"), "", "папки ведёт администратор");
+    // Запись в хранилища настраивает своя функция; fields и except необязательны — без них судится весь объект
+    if (part(full)) assert.ok(part(full).feature === "ARCHIVES_SETUP" && part(full).fields.includes("recordMode"), "без функции архивов запись закрыта");
+    const recorder = whole(await cam(["ARCHIVES_SETUP"], "ONLY_ARCHIVE"));
+    if (recorder.except) assert.ok(recorder.feature === "DEVICES_SETUP" && recorder.except.includes("recordMode"), "с функцией архивов открыта одна запись");
+    assert.eq((await cam(["DEVICES_SETUP", "ARCHIVES_SETUP"], "FULL")).denied.some((d) => d.ability === "edit"), false, "обе функции — открыто всё");
     // Функция одной роли и уровень другой права не дают
     const two = oneRole({ feat: ["WEB_UI_LOGIN", "DEVICES_SETUP"] }, "FORBID");
     const other = A.roles.find((r) => r.id !== two.role.id && !r.global.unr);
