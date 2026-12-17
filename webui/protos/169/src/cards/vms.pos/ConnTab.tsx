@@ -1,13 +1,11 @@
-import { useState } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
-import { canDelete, inFolders, isDriverOwned } from "../../core/kinds/abilities";
+import { inFolders } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Field } from "../../form/Field";
 import type { FieldSchema } from "../../form/schema";
 import { FolderField } from "../../form/storage/FolderField";
 import { ReadOnly, UnitCard, UnitFields } from "../../form/UnitCard";
-import { DeleteDialog } from "../../tree/DeleteDialog";
 import { FoldersSection } from "../../tree/FoldersSection";
 import { Card } from "../../ui/Card";
 import { ParserState } from "./ParserState";
@@ -45,6 +43,7 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const xmlFirst = file ? !/\.prl$/i.test(file) : !legacy || value("terminalType") === XML_TERMINAL;
   const { ports, failed } = useSerialPorts(server, protocol === "rs232");
   const port = ports?.find((p) => p.name === value("comPort"));
+  const noPorts = failed || ports?.length === 0;
   const portHint = failed
     ? t("pos.port.failed")
     : ports &&
@@ -88,7 +87,6 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
       >
         <p className="sub">{t("pos.about")}</p>
         {driver !== DRIVER && <div className="nt">{t("pos.notPosXml")}</div>}
-        <Remove unit={unit} />
       </UnitCard>
       <Card title={t("pos.receive")}>
         <UnitFields
@@ -101,8 +99,10 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
                 <div>
                   <Field
                     name="comPort"
-                    schema={ports?.length ? { ...portField, examples: ports.map((p) => p.name) } : portField}
-                    notes={Object.fromEntries((ports ?? []).map((p) => [p.name, p.description ?? ""]))}
+                    schema={{ ...portField, examples: (ports ?? []).map((p) => p.name) }}
+                    {...(!noPorts && {
+                      notes: Object.fromEntries((ports ?? []).map((p) => [p.name, p.description ?? ""])),
+                    })}
                     value={value("comPort")}
                     readOnly={!system.can("patchUnit")}
                     changed={(value("comPort") ?? null) !== (unit.properties["comPort"] ?? null)}
@@ -181,22 +181,5 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
         </Card>
       )}
     </>
-  );
-}
-
-/** Удалить источник. Источник под IP-сервером ведёт драйвер: его только выключают. */
-function Remove({ unit }: { unit: Unit }) {
-  const t = useT();
-  const system = useSystem();
-  const [asking, setAsking] = useState(false);
-  if (!canDelete(system, unit.kind)) return null;
-  if (isDriverOwned(system, unit)) return <p className="sub">{t("pos.delete.driver")}</p>;
-  return (
-    <div className="kb-acts">
-      <button type="button" className="lk lk-act kb-del" onClick={() => setAsking(true)}>
-        {t("pos.delete")}
-      </button>
-      {asking && <DeleteDialog ids={[unit.uid]} onClose={() => setAsking(false)} />}
-    </div>
   );
 }

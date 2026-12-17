@@ -36,8 +36,6 @@
   "pos.elsewhere": "Camera “{camera}” runs on server “{server}”, but the source runs on server “{own}”. Caption search is not available for this camera.",
   "pos.elsewhere.fix": "Select a camera on the server of the source. As an alternative, the MixForward utility sends the POS data to the server of the camera, and you create one more source there. The server clocks must not differ by more than 5 seconds.",
   "pos.elsewhere.chip": "The camera runs on a different server. Caption search is not available for it",
-  "pos.delete": "Delete source",
-  "pos.delete.driver": "The IP server driver created this source. You cannot delete it separately, but you can turn it off.",
   "pos.parser.no.noServer": "The source has no server. Select the server of the source.",
   "pos.terminal.none": "Not set"
 }

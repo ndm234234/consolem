@@ -10,6 +10,7 @@ import { drafts, dropDraft } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { canDelete, isDriverOwned, isOf } from "../core/kinds/abilities";
+import { denialOf } from "../core/kinds/rights";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { nav } from "../core/nav/nav";
 import { unitsByIds } from "../core/units/lists";
@@ -42,7 +43,9 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     gcTime: 0,
     queryFn: () => unitsByIds(ids, system.limits.idsMax),
   });
-  const own = (read.data ?? []).filter((u) => canDelete(system, u.kind) && !isDriverOwned(system, u));
+  const own = (read.data ?? []).filter(
+    (u) => canDelete(system, u.kind) && !isDriverOwned(system, u) && !denialOf(u, "delete"),
+  );
   const picked = new Set(own.map((u) => u.uid));
   // Содержимое удаляется вместе с родителем
   const units = own.filter((u) => u.parentId === null || !picked.has(u.parentId));

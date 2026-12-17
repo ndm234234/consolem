@@ -1,4 +1,5 @@
 import type { Unit } from "../api/gen/contract.schemas";
+import { denialOf, deniesField } from "./rights";
 import type { System } from "./system";
 
 type Can = Pick<System, "kinds" | "can">;
@@ -7,10 +8,13 @@ export const hasAbility = ({ kinds }: Can, kind: string, ability: string) =>
 export const isOf = ({ kinds }: Can, kind: string, profile: string) =>
   kinds.get(kind)?.implements?.includes(profile) === true;
 
-/** Поле этого объекта правится: сервер может разрешить меньше, чем схема вида (Unit.writable). */
-export const isWritable = ({ writable }: Pick<Unit, "writable">, name: string) => writable?.includes(name) ?? true;
+/** Поле этого объекта правится: сервер может разрешить меньше, чем схема вида (Unit.writable, Unit.denied). */
+export const isWritable = (unit: Pick<Unit, "writable" | "denied">, name: string) =>
+  !deniesField(unit, name) && (unit.writable?.includes(name) ?? true);
 /** Имя этого объекта меняется. */
-export function canRename(system: Can, { kind, writable }: Pick<Unit, "kind" | "writable">): boolean {
+export function canRename(system: Can, unit: Pick<Unit, "kind" | "writable" | "denied">): boolean {
+  const { kind, writable } = unit;
+  if (denialOf(unit, "edit")) return false;
   if (!system.can("patchUnit") && !system.can("createOperation")) return false;
   return writable ? writable.includes("name") : hasAbility(system, kind, "rename");
 }

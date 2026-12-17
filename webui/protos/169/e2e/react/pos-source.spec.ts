@@ -130,8 +130,10 @@ test("F256: один источник удаляют из карточки и и
   stand,
 }) => {
   await openApp(`#node=${CHANNEL}&tab=gen`);
-  await expect(page.getByText("Этот источник создал драйвер IP-сервера.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Удалить источник" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Ещё" }).click();
+  await expect(page.getByRole("menuitem", { name: "Переименовать" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Удалить" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await openApp(`#node=${POS}&tab=gen`);
   await page
     .getByRole("treeitem", { name: /POS Retalix/ })
@@ -139,7 +141,8 @@ test("F256: один источник удаляют из карточки и и
     .click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: /Удалить/ })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Удалить источник" }).click();
+  await page.getByRole("button", { name: "Ещё" }).click();
+  await page.getByRole("menuitem", { name: "Удалить" }).click();
   const ask = page.getByRole("dialog");
   await expect(ask.getByRole("button", { name: "Удалить", exact: true })).toBeDisabled();
   await ask.getByRole("textbox").fill("1");

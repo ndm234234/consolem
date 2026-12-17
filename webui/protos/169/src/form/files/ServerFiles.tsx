@@ -2,7 +2,7 @@ import { useDeferredValue, useState, type KeyboardEvent, type ReactNode } from "
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { Button } from "../../ui/Button";
-import { Drawer } from "../../ui/Drawer";
+import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { useNames } from "../RefField";
@@ -13,6 +13,7 @@ import { NetLogin } from "./NetLogin";
 import { isNet, nasRoot, parentPath, samePath } from "./paths";
 import { useFolder, type FileItem, type FileSource, type Login } from "./readFolder";
 import { pickTarget } from "./target";
+import "./files.css";
 
 export interface FileType {
   label: MessageKey;
@@ -100,13 +101,14 @@ export function ServerFiles({ onClose, ...props }: FilesProps & { onClose: () =>
     else if (file) choose(item.path);
   };
   return (
-    <Drawer
+    <Dialog
+      wide
       title={
         server
           ? t(file ? "files.title.file" : "files.title.folder", { name: server })
           : t(file ? "files.file" : "files.folder")
       }
-      className="sp-win"
+      className="files-win"
       onClose={onClose}
       foot={
         <>
@@ -195,6 +197,6 @@ export function ServerFiles({ onClose, ...props }: FilesProps & { onClose: () =>
           if (ready) choose();
         }}
       />
-    </Drawer>
+    </Dialog>
   );
 }
