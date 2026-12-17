@@ -141,3 +141,6 @@
 .ldap-pick-list.wait {
   opacity: 0.5;
 }
+.ldap-what {
+  margin-block: 10px 0;
+}

@@ -246,6 +246,7 @@ function Status({ catalog }: { catalog: Catalog }) {
   const saved = equal(catalogOf(server, catalog.id)?.schedule, catalog.schedule);
   const nextSyncAt = (saved && catalog.nextSyncAt) || nextRun(catalog.schedule, new Date());
   const off = catalog.schedule.enabled === false;
+  const people = useSystem().feature("accessCatalogUsers");
   const result = catalog.lastResult;
   return (
     <Card title={t("access.syncState")} head={<SyncButton catalogId={catalog.id} status={catalog.status} />}>
@@ -263,6 +264,7 @@ function Status({ catalog }: { catalog: Catalog }) {
           <div>{catalog.durationSec ? t("access.seconds", { n: catalog.durationSec }) : "—"}</div>
         </div>
       </div>
+      {people && <p className="sub ldap-what">{t("ldap.sync.what")}</p>}
       {result && catalog.status !== "run" && (
         <div className="ldap-turn" style={BELOW}>
           <span>{t("ldap.result.last", { what: resultText(result) })}</span>

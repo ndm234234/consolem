@@ -37,6 +37,7 @@ function People({ catalog }: { catalog: Catalog }) {
   const narrowed = !!q.trim() || show !== "all" || !!roleId;
   return (
     <Card title={t("ldap.people")}>
+      <p className="sub">{t("ldap.people.how")}</p>
       <div className="lst-bar ldap-bar">
         <SearchBox value={q} placeholder={t("ldap.people.find")} onChange={setQ} />
         <select
