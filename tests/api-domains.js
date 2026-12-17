@@ -1197,6 +1197,14 @@
     }
   }, { needs: ["uploadFile", "getFileLink", "getUnit", "patchUnit"], layer: "profile:vms.domain.export/1", since: "1.1" });
 
+  test("Сервер: serialPorts.list (1.10) — порты по системе сервера, имя подходит полю comPort", async () => {
+    const env = await makeEnv();
+    const srv = (await env.list("/units?kind=server")).find((x) => x.status && x.status.link === "online");
+    const { result } = await env.ok("POST", `${U(srv.uid)}/actions/serialPorts.list`, { params: {} });
+    assert.ok(Array.isArray(result.items) && result.items.every((x) => typeof x.name === "string" && x.name.length > 0 && x.name.length <= 64), "у порта есть имя до 64 знаков");
+    assert.eq(new Set(result.items.map((x) => x.name)).size, result.items.length, "имена не повторяются");
+  }, { needs: ["runUnitAction", "kind:server", "action:server/serialPorts.list"], layer: "profile:vms.server/1", since: "1.10" });
+
   // С профиля vms.server/1 1.7 (пробел F81): команда files.list — папки и файлы сервера так, как их видит служба сервера.
   // Дерево стенда — stand.serverFiles набора (D:\Video — 450 файлов, D:\Certs, D:\Secret без права читать, C:\AxxonSoft\POS),
   // тома и файлы нейросетей сервера; сетевые папки — те же, что у listFolders (\\nas09 — нет связи, пароль wrong — не принят)

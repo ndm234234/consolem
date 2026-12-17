@@ -505,6 +505,11 @@
         return ctx.problem(422, "VALIDATION_FAILED", reason === "notFound" ? "Файла нет" : "Файл не формата *.ann", { field: "path", params: { reason } });
       },
       "files.list": filesList,
+      // Последовательные порты, которые видит служба сервера. Стенд: stand.serialPorts по ОС сервера
+      "serialPorts.list"(u, params, ctx) {
+        const all = (ctx.db.stand && ctx.db.stand.serialPorts) || {};
+        return { result: { items: clone((isWindows(props(u)) || !filesTree(u, ctx).has("/") ? all.windows : all.linux) || []) } };
+      },
     },
     beforeMove(u, parentId, params, ctx) {
       // Приём меняет состав домена: судит администратор домена, а не право на кластер
@@ -1212,7 +1217,13 @@
     }
     return null;
   }
-  const deleteProblem = (d, ctx) => (d.derived || (found(d.type, ctx) && !isUnit(d, ctx)) ? ctx.problem(422, "NOT_SUPPORTED", "Запись не удаляется: её ведёт сервер", { field: "type" }) : null);
+  // Вид создают сам по себе (createParents с null), а под некоторыми родителями его заводит сервер: судит родитель объекта.
+  // Источник событий в домене удаляется, источник под IP-сервером ведёт драйвер
+  const standalone = (d, ctx) => {
+    const k = ctx.kinds.get(d.type);
+    return !d.parentId && !!k && (k.capabilities || []).includes("create") && (k.createParents || []).includes(null);
+  };
+  const deleteProblem = (d, ctx) => (d.derived || (found(d.type, ctx) && !isUnit(d, ctx) && !standalone(d, ctx)) ? ctx.problem(422, "NOT_SUPPORTED", "Запись не удаляется: её ведёт сервер", { field: "type" }) : null);
 
   // Номер устройства (ID в системе) — у камер, регистраторов, источников событий и СКУД; без своего номера считается
   // короткое имя, если оно числом. Новому без номера номер выдаёт сервер — следующий после самого большого
@@ -3053,6 +3064,127 @@
   const POS_RAW_SAMPLE = [["КАССА 3   СМЕНА 128", 20], ["ЧЕК 004512   08.11.2026 10:42", 18], ["Молоко 3,2% 1 л          89,90", 16], ["Хлеб бородинский         54,00", 15],
     ["Пиво светлое 0,5 л      129,00", 13], ["Отмена позиции: Пиво    -129,00", 11], ["СКИДКА 10%               -14,39", 10], ["ИТОГО                   129,51", 9],
     ["Оплата: карта ****1234", 8], ["СПАСИБО ЗА ПОКУПКУ", 8], ["КАССА 3   ОЖИДАНИЕ", 1]];
+  // Сервер сам закрывает чек на этой строке (CTextEventSource, MAX_TEXT_EVENT_STRING_COUNT)
+  const POS_RECEIPT_LINES = 2000;
+  const POS_CODEPAGE = { auto: "windows-1251", utf8: "utf-8", dos2win: "ibm866" };
+  const POS_SECTIONS = ["PROLOG", "BODY", "EPILOG", "HIDE_TITLES"];
+  // Байты, которые прислала касса: стенд хранит строки текстом, а кодировку кассы — в stand.posSources[uid].encoding
+  function posBytes(text, encoding) {
+    if (encoding === "utf8") return new TextEncoder().encode(text);
+    const table = new TextDecoder(POS_CODEPAGE[encoding]).decode(Uint8Array.from({ length: 256 }, (_, i) => i));
+    return Uint8Array.from([...text], (ch) => { const i = table.indexOf(ch); return i < 0 ? 63 : i; });
+  }
+  // Парсер XML (.txt) — текст UTF-8 с разделами: PROLOG, BODY, EPILOG, HIDE_TITLES называют номера функций, раздел с номерами —
+  // текст титров с полями <Тег>; // — примечание. Без EPILOG драйвер не находит конец чека
+  function posXmlParser(content) {
+    const out = { functions: new Set(), start: [], end: [], hidden: new Set(), text: new Map() };
+    let keys = [];
+    let known = false;
+    const lines = content.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].includes("\uFFFD")) return { problem: { reason: "encoding", line: i + 1 } };
+      const line = lines[i].replace(/\/\/.*$/, "");
+      const head = /^\[(.+)\]$/.exec(line.trim());
+      if (head) {
+        keys = head[1].split(",").map((x) => x.trim());
+        known = known || POS_SECTIONS.includes(keys[0]);
+        continue;
+      }
+      if (!line.trim() || !keys.length) continue;
+      const id = line.trim();
+      if (POS_SECTIONS.includes(keys[0])) {
+        if (keys[0] === "HIDE_TITLES") out.hidden.add(id);
+        else out.functions.add(id);
+        if (keys[0] === "PROLOG") out.start.push(id);
+        if (keys[0] === "EPILOG") out.end.push(id);
+      } else keys.filter((k) => /^\d+$/.test(k)).forEach((k) => out.text.set(k, (out.text.get(k) || []).concat(line)));
+    }
+    if (!known) return { problem: { reason: "badFormat" } };
+    return { parser: out, problem: out.end.length ? null : { reason: "noEpilog" } };
+  }
+  // Парсер POS (.prl) стенда: строка — регулярное выражение, табуляция, замена. Формат настоящего файла знает драйвер
+  function posTextParser(content) {
+    const rules = [];
+    const lines = content.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].trim() || lines[i].startsWith("#")) continue;
+      const [from, to] = lines[i].split("\t");
+      try {
+        if (to === undefined) throw new Error("нет замены");
+        rules.push([new RegExp(from, "g"), to]);
+      } catch (e) {
+        return { problem: { reason: "badFormat", line: i + 1 } };
+      }
+    }
+    return rules.length ? { rules, problem: null } : { problem: { reason: "badFormat" } };
+  }
+  const xmlText = (v) => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  // Файл парсера источника: {info, xml | rules, problem}. Файл читает служба сервера источника
+  function posParser(cfg, serverId, ctx) {
+    const xml = /\.txt$/i.test(cfg.parserFile), legacy = cfg.vendor === "POSLegacy";
+    const info = { path: cfg.parserFile, format: xml ? "xml" : "pos" };
+    const no = (problem) => ({ info, problem });
+    if (!legacy && !xml) return no({ reason: "driver" });
+    if (legacy && xml !== (cfg.terminalType === "XML PROTOCOL")) return no({ reason: "terminalType" });
+    const server = serverId ? ctx.units.get(serverId) : null;
+    const at = server ? fileAt(server, cfg.parserFile, ctx) : { reason: "notFound" };
+    if (at.reason || at.node.type !== "file") return no({ reason: at.reason || "notFound" });
+    if (at.node.access === "none") return no({ reason: "denied" });
+    const content = at.node.content || "";
+    if (!xml) {
+      const read = posTextParser(content);
+      return Object.assign(read, { info });
+    }
+    const read = posXmlParser(content);
+    if (read.parser) Object.assign(info, { functions: read.parser.functions.size, start: read.parser.start, end: read.parser.end });
+    return { info, xml: read.parser, problem: read.problem };
+  }
+  // Что сервер получит из строк кассы с этими настройками: ничего не сохраняет. Настройки, которых нет в params, — из объекта
+  function posParse(u, params, ctx) {
+    const cfg = Object.assign({ vendor: "PosXml", encoding: "auto", processing: "line", terminalType: null, parserFile: null }, props(u));
+    ["vendor", "encoding", "processing", "terminalType", "parserFile"].forEach((k) => k in params && (cfg[k] = params[k]));
+    const wire = (posStand(u.uid, ctx) || {}).encoding || "auto";
+    const decoder = new TextDecoder(POS_CODEPAGE[cfg.encoding || "auto"]);
+    const read = cfg.parserFile ? posParser(cfg, props(u).serverId, ctx) : { info: null, problem: null };
+    const limit = params.limit || 50, items = [];
+    let skipped = 0;
+    for (const { at, text } of rawLines(u.uid, ctx).slice(-limit)) {
+      const got = decoder.decode(posBytes(text, wire));
+      const push = (value, mark) => items.push(Object.assign({ at, text: value }, mark ? { mark } : {}));
+      if (read.xml && !read.problem) {
+        // По протоколу XML строка без функции, которую знает парсер, в титры не идёт
+        const n = (/<FunctionNumber>\s*(\d+)\s*<\/FunctionNumber>/.exec(got) || [])[1];
+        if (!n || !read.xml.functions.has(n)) { skipped++; continue; }
+        const mark = read.xml.start.includes(n) ? "start" : read.xml.end.includes(n) ? "end" : null;
+        const lines = read.xml.hidden.has(n) ? [] : read.xml.text.get(n) || [];
+        if (!lines.length) skipped++;
+        lines.forEach((line, i) => push(line.replace(/<([^<>/\s]+)>/g, (_, tag) => {
+          const v = got.split(`<${tag}>`)[1];
+          return v === undefined || !v.includes(`</${tag}>`) ? "" : xmlText(v.split(`</${tag}>`)[0]);
+        }).trimEnd(), mark === "start" ? (i === 0 ? mark : null) : i === lines.length - 1 ? mark : null));
+        continue;
+      }
+      if (cfg.processing === "json") {
+        // Строки не в формате JSON драйвер не передаёт
+        let data = null;
+        try { data = JSON.parse(got); } catch (e) { data = null; }
+        if (!data || typeof data !== "object" || Array.isArray(data)) { skipped++; continue; }
+        const titles = data.titles && typeof data.titles === "object" ? data.titles.text_message : undefined;
+        push(typeof titles === "string" ? titles : JSON.stringify(data));
+        continue;
+      }
+      const rows = cfg.processing === "event" ? [got.replace(/[\x00-\x1f]+/g, " ").trim()] : got.split(/[\r\n]+/);
+      rows.filter(Boolean).forEach((row) => push((read.problem ? [] : read.rules || []).reduce((t, [from, to]) => t.replace(from, to), row)));
+    }
+    return { result: { parser: read.info, problem: read.problem || null, items: items.slice(-200), skipped, receiptLinesMax: POS_RECEIPT_LINES } };
+  }
+  const posStand = (uid, ctx) => ((ctx.db.stand && ctx.db.stand.posSources) || {})[uid];
+  // Строки источника, пока ничего не подложили: свои из stand.posSources или общий пример чека
+  const rawLines = (uid, ctx) => {
+    const own = (posStand(uid, ctx) || {}).lines;
+    const sample = own ? own.map((text, i) => [text, own.length - i]) : POS_RAW_SAMPLE;
+    return rawOf(ctx).get(uid) || sample.map(([text, ago]) => ({ at: ctx.iso(ctx.now() - ago * 1000), text }));
+  };
   const rawOf = (ctx) => ctx.state.posRaw || (ctx.state.posRaw = new Map());
   const RS232_ONLY = ["comPort", "baudRate", "parity"];
   // Правка (или новый объект) приводится к согласованному виду: cameraId (устарело) — первая камера overlays; поля RS-232 и UDP
@@ -3114,9 +3246,9 @@
     raw(rec, q, ctx) {
       const n = q.limit === undefined ? 50 : Number(q.limit);
       if (!Number.isInteger(n) || n < 1 || n > 200) return ctx.problem(422, "VALIDATION_FAILED", "limit от 1 до 200", { field: "/limit" });
-      const list = rawOf(ctx).get(rec.id) || POS_RAW_SAMPLE.map(([text, ago]) => ({ at: ctx.iso(ctx.now() - ago * 1000), text }));
-      return { status: 200, body: { items: clone(list.slice(-n)) } };
+      return { status: 200, body: { items: clone(rawLines(rec.id, ctx).slice(-n)) } };
     },
+    actions: { "pos.parse": posParse },
     // Строка от кассы по at (позже всех — в конец); clear: true очищает список, пример чека больше не возвращается
     push(rec, body, ctx) {
       const all = rawOf(ctx);

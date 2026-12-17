@@ -1,7 +1,7 @@
 <!-- Собрано tools/build_api.py из api/profiles/vms.server.json — руками не править -->
 # `vms.server/1` — Сервер
 
-Версия 1.9 · ведёт: mockup · смотрят правку: w2c, ngp
+Версия 1.10 · ведёт: mockup · смотрят правку: w2c, ngp
 
 Использует: `vms.archive/1` с 1.0, `vms.edge/1` с 1.0, `vms.webserver/1` с 1.0
 
@@ -56,6 +56,7 @@
 
 | Версия | Что |
 |---|---|
+| 1.10 | Пробел F254 отчёта против Axxon One: команда вида `serialPorts.list` (`direct`) — последовательные порты, которые видит служба сервера: `items[]` — `{name, description?}`. Имя — значение `comPort` источника событий (`vms.pos/1`); порт вне списка сервер принимает, как раньше. Нет команды в `actions` — консоль оставляет ввод текстом |
 | 1.9 | Описания `selfDiag` и `selfDiagRules` (запрос владельца 184500Z, п. 4): система без службы не включает `selfDiag` в свой список — консоль не показывает переключатель; тексты правил переводит сервер по `Accept-Language`. Поля, типы и поведение не менялись |
 | 1.8 | Пункт A34 отчёта против Axxon One: `selfDiag` — служба самодиагностики сервера включена (правится, нет поля — включена) и `selfDiagRules` — встроенные правила службы [{id, name, when, action}], только чтение. Если в объекте полей нет, встроенный сервер отдаёт `selfDiag: true` и пять правил Axxon One (хук `serverFacts` в `api/profiles.js`). Прежние поля, запросы и ответы не менялись: правка без `selfDiag` его не трогает |
 | 1.7 | Пробел F81 отчёта против Axxon One: команда вида `files.list` (`POST /units/{uid}/actions/files.list`, право admin, `direct`: только прямым вызовом — не шаг операции и не шаг правила, потому что в параметрах пароль) — папки и файлы на сервере, как их видит служба сервера: корни (диски, у сервера Linux — и «/»), папка по `path`, сетевая папка `\\сервер\папка` с `login` и `password` (пароль сервер не хранит, не отдаёт и не пишет в журнал). Отбор `type`, `extensions`, `q`; страницы `limit` (1–1000, 200) и `cursor` → `nextCursor`, `total`; место `space`. Ошибки: 422 VALIDATION_FAILED, field /params/path, reason format, notFound, notFolder, denied; field /params/extensions, reason format; 422 CONNECTION_FAILED, reason auth (field /params/password) или unreachable; 422 INVALID_CURSOR, field /params/cursor; сервер без связи — 409 DEVICE_OFFLINE, как у любой команды объекта. Нет команды у вида — консоль не показывает выбор папки. Прежние поля и команды не менялись |

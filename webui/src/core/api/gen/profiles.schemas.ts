@@ -2687,7 +2687,7 @@ export const VmsPos1PropertiesEncoding = {
 } as const;
 
 /**
- * Разбор данных: построчно, по событию или JSON. На стенде — заглушка: значение хранится, данные не разбираются
+ * Разбор данных: построчно, по событию или JSON. Что выйдет из последних строк кассы, показывает команда pos.parse
  */
 export type VmsPos1PropertiesProcessing = typeof VmsPos1PropertiesProcessing[keyof typeof VmsPos1PropertiesProcessing];
 
@@ -2795,7 +2795,7 @@ export interface VmsPos1Properties {
   /** Приём данных: протокол. rs232 требует comPort и baudRate; comPort, baudRate, parity и udpMaxPacket в одной правке с другим протоколом — 422 VALIDATION_FAILED. Когда правка меняет протокол и не называет эти поля, сервер сам снимает поля прежнего протокола (RS-232 или UDP). ip и port нужны tcp и udp */
   protocol?: VmsPos1PropertiesProtocol;
   /**
-     * RS-232: COM-порт (COM1, /dev/ttyS0). Только при protocol = rs232
+     * RS-232: COM-порт (COM1, /dev/ttyS0). Только при protocol = rs232. Порты, которые видит сервер, — команда serialPorts.list сервера; порт вне списка сервер принимает
      * @minLength 1
      * @maxLength 64
      */
@@ -2818,12 +2818,12 @@ export interface VmsPos1Properties {
      */
   terminalType?: string;
   /**
-     * Файл шаблона разбора данных на сервере: .txt — парсер XML, .prl — парсер POS. На стенде — заглушка: имя хранится, файл не читается и данные им не разбираются
+     * Файл шаблона разбора данных на сервере: .txt — парсер XML, .prl — парсер POS. Сервер принимает путь без проверки файла; прочитал ли он файл и что в нём не так, отвечает команда pos.parse
      * @maxLength 260
      * @pattern ^.+\.(txt|prl)$
      */
   parserFile?: string;
-  /** Разбор данных: построчно, по событию или JSON. На стенде — заглушка: значение хранится, данные не разбираются */
+  /** Разбор данных: построчно, по событию или JSON. Что выйдет из последних строк кассы, показывает команда pos.parse */
   processing?: VmsPos1PropertiesProcessing;
   /**
      * Разбор данных: таймаут, мс

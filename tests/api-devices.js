@@ -2316,7 +2316,7 @@
 
   /* ----- Источник событий (vms.pos/1, контракт 0.5.0): камеры титров, вид титров, разбор чека, приём данных, строки от кассы ----- */
 
-  const posTest = (name, fn, more) => test(name, fn, { needs: ["kind:eventsrc", "implements:vms.pos/1", "patchUnit", "createUnits"].concat(more || []) });
+  const posTest = (name, fn, more, since) => test(name, fn, Object.assign({ needs: ["kind:eventsrc", "implements:vms.pos/1", "patchUnit", "createUnits"].concat(more || []) }, since ? { layer: "profile:vms.pos/1", since } : {}));
   const area = (x, y, w, h) => ({ x, y, w, h });
   const posCams = async (env) => (await env.list("/units?kind=camera&limit=1000")).filter((u) => !u.parentId).slice(0, 3);
   const posSrc = (env) => ofKind(env, "eventsrc");
@@ -2404,6 +2404,65 @@
     assert.eq(made1.properties.protocol, "rs232", "создан с RS-232");
     assert.eq(await failedOf(env, { kind: "eventsrc", name: "POS — без порта", domainId: d1.id, properties: { vendor: "POSLegacy", protocol: "rs232" } }).then((x) => x[0][0]), "VALIDATION_FAILED", "создание rs232 без comPort");
   });
+
+  const parse = (env, uid, params) => env.call("POST", `${U(uid)}/actions/pos.parse`, { params: params || {} });
+  const parsed = async (env, uid, params) => { const r = await parse(env, uid, params); assert.status(r, 200, null, `pos.parse ${JSON.stringify(params)}`); return r.body.result; };
+  const parseNeeds = ["action:eventsrc/pos.parse", "runUnitAction"];
+
+  posTest("Источник событий: pos.parse (1.9) — кодировка и режим обработки меняют строки, настройки запроса не сохраняются, pos/raw прежний", async () => {
+    const env = await makeEnv();
+    const [src] = await made(env, { kind: "eventsrc", name: "POS — разбор", domainId: d1.id, properties: { vendor: "PosXml", ip: "10.9.9.11", port: 2601 } });
+    await env.ok("POST", "/test/events", { type: "pos.raw", deviceId: src.uid, text: "ЧЕК 1" });
+    await env.ok("POST", "/test/events", { type: "pos.raw", deviceId: src.uid, text: '{"titles":{"text_message":"ИТОГО 10"}}' });
+    const raw = await env.ok("GET", `${U(src.uid)}/pos/raw`);
+    const line = await parsed(env, src.uid);
+    assert.eq([line.parser, line.problem, line.skipped, line.items.map((x) => x.text)], [null, null, 0, raw.items.map((x) => x.text)], "без парсера построчно — строки как пришли");
+    assert.ok(Number.isInteger(line.receiptLinesMax) && line.receiptLinesMax > 0, "предел строк чека");
+    assert.ok((await parsed(env, src.uid, { encoding: "utf8" })).items[0].text !== "ЧЕК 1", "не та кодировка — текст испорчен");
+    const json = await parsed(env, src.uid, { processing: "json" });
+    assert.eq([json.items.map((x) => x.text), json.skipped], [["ИТОГО 10"], 1], "JSON: строка не в JSON не передана");
+    assert.eq((await parsed(env, src.uid, { limit: 1 })).items.length, 1, "limit — последние строки");
+    const now = await get(env, src.uid);
+    assert.eq([now.version, now.properties.encoding, now.properties.processing], [src.version, src.properties.encoding, src.properties.processing], "команда ничего не сохранила");
+    assert.eq(await env.ok("GET", `${U(src.uid)}/pos/raw`), raw, "сырые строки прежние");
+    assert.status(await parse(env, src.uid, { encoding: "koi8" }), 422, "VALIDATION_FAILED", "нет такой кодировки");
+    assert.status(await parse(env, src.uid, { parserFile: "a.xml" }), 422, "VALIDATION_FAILED", "не .txt и не .prl");
+    assert.status(await parse(env, src.uid, { limit: 201 }), 422, "VALIDATION_FAILED", "limit больше 200");
+  }, parseNeeds, "1.9");
+
+  posTest("Источник событий: pos.parse (1.9) — файл парсера: функции и границы чека, причины отказа; сам путь сервер принимает без проверки", async () => {
+    const env = await makeEnv();
+    const dir = "C:\\AxxonSoft\\POS\\";
+    const src = (await env.pages("/units?kind=eventsrc&limit=1000")).find((u) => u.uid.startsWith("30000338"));
+    if (!src) return;
+    const ok = await parsed(env, src.uid, { encoding: "utf8", parserFile: `${dir}pos_xml.txt` });
+    assert.eq([ok.problem, ok.parser.format, ok.parser.functions, ok.parser.start, ok.parser.end], [null, "xml", 4, ["2000"], ["2001"]], "парсер прочитан");
+    assert.eq(ok.items.map((x) => [x.text, x.mark]), [["ЧЕК 4512   КАССИР Иванова", "start"], ["Молоко 3,2% 1 л   89,90", undefined], ["Хлеб бородинский   54,00", undefined], ["ИТОГО 143,90", undefined], ["КОНЕЦ ЧЕКА 4512", "end"]], "строки по шаблону");
+    assert.eq(ok.skipped, 1, "функция, которой парсер не знает, пропущена");
+    const why = async (params) => ((await parsed(env, src.uid, params)).problem || {}).reason;
+    assert.eq(await why({ parserFile: "C:\\AxxonSoft\\POS (черновики)\\pos_xml_no_end.txt" }), "noEpilog", "нет EPILOG");
+    assert.eq(await why({ parserFile: `${dir}nofile.txt` }), "notFound", "нет файла");
+    assert.eq(await why({ parserFile: "pos_kassa3.txt" }), "format", "имя без папки");
+    assert.eq(await why({ parserFile: `${dir}pos_kassa.prl` }), "driver", "PosXml не читает .prl");
+    assert.eq(await why({ vendor: "POSLegacy", terminalType: "None", parserFile: `${dir}pos_xml.txt` }), "terminalType", "XML — только с типом XML PROTOCOL");
+    assert.eq(await why({ vendor: "POSLegacy", terminalType: "XML PROTOCOL", parserFile: `${dir}pos_xml.txt` }), undefined, "POSLegacy с XML PROTOCOL читает .txt");
+    assert.eq(await why({ vendor: "POSLegacy", terminalType: "None", parserFile: `${dir}pos_kassa.prl` }), undefined, "POSLegacy читает .prl");
+    const saved = await env.ok("PATCH", U(src.uid), { properties: { parserFile: `${dir}nofile.txt` } }, v(src));
+    assert.eq([saved.properties.parserFile, await why()], [`${dir}nofile.txt`, "notFound"], "путь сохранён без проверки, причину называет команда");
+  }, parseNeeds, "1.9");
+
+  posTest("Источник событий: удаление (1.9) — сам по себе удаляется, под IP-сервером его ведёт драйвер", async () => {
+    const env = await makeEnv();
+    const all = await env.pages("/units?kind=eventsrc&limit=1000");
+    const [one] = await made(env, { kind: "eventsrc", name: "POS — удалить", domainId: d1.id, properties: { vendor: "PosXml", ip: "10.9.9.12", port: 2602 } });
+    assert.status(await env.call("DELETE", U(one.uid), undefined, v(one)), 204, undefined, "источник удалён");
+    assert.status(await env.call("GET", U(one.uid)), 404, undefined, "его больше нет");
+    const [two] = await made(env, { kind: "eventsrc", name: "POS — удалить 2", domainId: d1.id, properties: { vendor: "PosXml", ip: "10.9.9.12", port: 2602 } });
+    const res = await env.ok("POST", "/objects/delete", { idempotencyKey: "pos-delete-0001", items: [{ id: two.uid, version: two.version }] });
+    assert.eq([res.done, res.failed], [[two.uid], []], "группой — тоже");
+    const inside = all.find((u) => u.parentId);
+    if (inside) assert.status(await env.call("DELETE", U(inside.uid), undefined, v(inside)), 422, "NOT_SUPPORTED", "источник IP-сервера не удаляется");
+  }, ["deleteUnit", "deleteObjects"], "1.9");
 
   posTest("Источник событий: последние сырые строки кассы — порядок, limit, кладёт POST /test/events", async () => {
     const env = await makeEnv();

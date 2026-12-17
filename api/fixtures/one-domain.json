@@ -2370,6 +2370,57 @@
      "right": {
       "level": "admin"
      }
+    },
+    {
+     "id": "serialPorts.list",
+     "label": {
+      "key": "action.server.serialPorts.list",
+      "text": "Последовательные порты сервера",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "scope": [
+      "unit"
+     ],
+     "direct": true,
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "items"
+      ],
+      "properties": {
+       "items": {
+        "type": "array",
+        "description": "Порты, которые служба сервера видит сейчас",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "name"
+         ],
+         "properties": {
+          "name": {
+           "type": "string",
+           "description": "Имя порта, как в comPort источника событий: COM1, /dev/ttyS0"
+          },
+          "description": {
+           "type": "string",
+           "description": "Что за порт, по данным системы сервера"
+          }
+         }
+        }
+       }
+      }
+     },
+     "right": {
+      "level": "edit"
+     }
     }
    ],
    "events": [
@@ -14887,7 +14938,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
-      "description": "RS-232: COM-порт (COM1, /dev/ttyS0). Только при protocol = rs232"
+      "description": "RS-232: COM-порт (COM1, /dev/ttyS0). Только при protocol = rs232. Порты, которые видит сервер, — команда serialPorts.list сервера; порт вне списка сервер принимает"
      },
      "enabled": {
       "x-label": {
@@ -15094,7 +15145,7 @@
       "format": "server-file",
       "maxLength": 260,
       "pattern": "^.+\\.(txt|prl)$",
-      "description": "Файл шаблона разбора данных на сервере: .txt — парсер XML, .prl — парсер POS. На стенде — заглушка: имя хранится, файл не читается и данные им не разбираются"
+      "description": "Файл шаблона разбора данных на сервере: .txt — парсер XML, .prl — парсер POS. Сервер принимает путь без проверки файла; прочитал ли он файл и что в нём не так, отвечает команда pos.parse"
      },
      "password": {
       "x-label": {
@@ -15123,7 +15174,7 @@
        "json"
       ],
       "default": "line",
-      "description": "Разбор данных: построчно, по событию или JSON. На стенде — заглушка: значение хранится, данные не разбираются"
+      "description": "Разбор данных: построчно, по событию или JSON. Что выйдет из последних строк кассы, показывает команда pos.parse"
      },
      "protocol": {
       "type": "string",
@@ -15467,7 +15518,198 @@
      }
     }
    ],
-   "schemaPerUnit": true
+   "schemaPerUnit": true,
+   "actions": [
+    {
+     "id": "pos.parse",
+     "label": {
+      "key": "action.eventsrc.pos.parse",
+      "text": "Разобрать последние строки кассы",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "scope": [
+      "unit"
+     ],
+     "direct": true,
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "vendor": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "Драйвер. Нет поля — как у объекта; так же у остальных настроек. Команда ничего не сохраняет: ими проверяют правку до сохранения"
+       },
+       "encoding": {
+        "type": "string",
+        "enum": [
+         "auto",
+         "utf8",
+         "dos2win"
+        ],
+        "description": "Кодировка данных кассы, как свойство encoding"
+       },
+       "processing": {
+        "type": "string",
+        "enum": [
+         "line",
+         "event",
+         "json"
+        ],
+        "description": "Разбор данных, как свойство processing"
+       },
+       "terminalType": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "maxLength": 64,
+        "description": "Тип терминала; null — не задан"
+       },
+       "parserFile": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "maxLength": 260,
+        "pattern": "^.+\\.(txt|prl)$",
+        "description": "Файл парсера на сервере источника (serverId объекта); null — без парсера"
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200,
+        "default": 50,
+        "description": "Сколько последних строк кассы разобрать"
+       }
+      }
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "parser",
+       "problem",
+       "items",
+       "skipped",
+       "receiptLinesMax"
+      ],
+      "properties": {
+       "parser": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false,
+        "required": [
+         "path",
+         "format"
+        ],
+        "description": "Файл парсера; null — парсер не задан",
+        "properties": {
+         "path": {
+          "type": "string"
+         },
+         "format": {
+          "type": "string",
+          "enum": [
+           "xml",
+           "pos"
+          ],
+          "description": "xml — парсер XML (.txt), pos — парсер POS (.prl)"
+         },
+         "functions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Парсер XML: сколько функций кассы он знает. Нет поля — файл не прочитан или это парсер POS"
+         },
+         "start": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Парсер XML: функции, с которых начинается чек (PROLOG)"
+         },
+         "end": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Парсер XML: функции, которыми чек кончается (EPILOG)"
+         }
+        }
+       },
+       "problem": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false,
+        "required": [
+         "reason"
+        ],
+        "description": "Почему парсер не работает; null — работает или не задан. Строки тогда разобраны без парсера",
+        "properties": {
+         "reason": {
+          "type": "string",
+          "description": "notFound — файла нет; denied — служба сервера не может читать папку; format — путь не в записи сервера; driver — драйвер не читает такой файл (PosXml — только .txt); terminalType — у POSLegacy .txt работает только с типом терминала XML PROTOCOL, а .prl — с любым другим; encoding — файл не в UTF-8; badFormat — в файле нет известных разделов или правил; noEpilog — нет раздела EPILOG: сервер не найдёт конец чека. Незнакомую причину клиент показывает как общую ошибку"
+         },
+         "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Строка файла, если причина в ней"
+         }
+        }
+       },
+       "items": {
+        "type": "array",
+        "maxItems": 200,
+        "description": "Строки после разбора, от старых к новым",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "at",
+          "text"
+         ],
+         "properties": {
+          "at": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "text": {
+           "type": "string"
+          },
+          "mark": {
+           "type": "string",
+           "enum": [
+            "start",
+            "end"
+           ],
+           "description": "Парсер XML: строка начинает чек или кончает его"
+          }
+         }
+        }
+       },
+       "skipped": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Сколько строк кассы в титры не попало: не JSON при processing = json или функция, которой парсер не знает или которую он скрывает"
+       },
+       "receiptLinesMax": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Предел строк чека: без слова конца чека сервер закрывает чек на этой строке и тогда записывает его в базу"
+       }
+      }
+     },
+     "right": {
+      "level": "SEARCH"
+     }
+    }
+   ]
   },
   {
    "kind": "acfa",
@@ -17141,7 +17383,7 @@
     "text": "Источник событий (касса)",
     "lang": "ru"
    },
-   "version": "1.8",
+   "version": "1.9",
    "uses": [
     {
      "id": "vms.camera/1",
@@ -17265,7 +17507,7 @@
     "text": "Сервер",
     "lang": "ru"
    },
-   "version": "1.9",
+   "version": "1.10",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -39144,11 +39386,11 @@
     "C:\\AxxonSoft\\POS": [
      {
       "name": "pos_kassa.prl",
-      "sizeBytes": 4812
+      "content": "# Учебный пример стенда: выражение, табуляция, замена\nСКИДКА\\s+(\\d+)%\tСкидка $1%\n\\*+(\\d{4})\tкарта $1\n"
      },
      {
       "name": "pos_xml.txt",
-      "sizeBytes": 2210
+      "content": "// Парсер XML: учебный пример стенда\n[PROLOG]\n2000\n[BODY]\n2002\n2024\n[EPILOG]\n2001\n[2000]\nЧЕК <CheckNumber>   КАССИР <Cashier>\n[2002]\n<Item>   <Price>\n[2024]\nИТОГО <Total>\n[2001]\nКОНЕЦ ЧЕКА <CheckNumber>\n"
      }
     ],
     "D:\\Certs": [
@@ -39188,6 +39430,12 @@
      {
       "name": "camera1.sdp",
       "sizeBytes": 398
+     }
+    ],
+    "C:\\AxxonSoft\\POS (черновики)": [
+     {
+      "name": "pos_xml_no_end.txt",
+      "content": "// Парсер XML: учебный пример стенда\n[PROLOG]\n2000\n[BODY]\n2002\n2024\n[2000]\nЧЕК <CheckNumber>   КАССИР <Cashier>\n[2002]\n<Item>   <Price>\n[2024]\nИТОГО <Total>\n[2001]\nКОНЕЦ ЧЕКА <CheckNumber>\n"
      }
     ]
    },
@@ -40532,6 +40780,46 @@
      "groups": []
     }
    ]
+  },
+  "serialPorts": {
+   "$comment": "Стенд: ответ команды serialPorts.list вида server (профиль vms.server/1 1.10) по системе сервера",
+   "windows": [
+    {
+     "name": "COM1",
+     "description": "Последовательный порт"
+    },
+    {
+     "name": "COM3",
+     "description": "USB Serial Port"
+    },
+    {
+     "name": "COM4",
+     "description": "USB Serial Port"
+    }
+   ],
+   "linux": [
+    {
+     "name": "/dev/ttyS0"
+    },
+    {
+     "name": "/dev/ttyUSB0",
+     "description": "USB Serial"
+    }
+   ]
+  },
+  "posSources": {
+   "$comment": "Стенд: что шлёт касса источника (uid): encoding — кодировка кассы (нет — Windows-1251), lines — строки, пока их не подложили через POST /test/events. Источник без записи шлёт общий пример чека",
+   "30000338-0000-4000-8000-000000000000": {
+    "encoding": "utf8",
+    "lines": [
+     "<Transaction><FunctionNumber>2000</FunctionNumber><CheckNumber>4512</CheckNumber><Cashier>Иванова</Cashier></Transaction>",
+     "<Transaction><FunctionNumber>2002</FunctionNumber><Item>Молоко 3,2% 1 л</Item><Price>89,90</Price></Transaction>",
+     "<Transaction><FunctionNumber>2002</FunctionNumber><Item>Хлеб бородинский</Item><Price>54,00</Price></Transaction>",
+     "<Transaction><FunctionNumber>2099</FunctionNumber><Drawer>open</Drawer></Transaction>",
+     "<Transaction><FunctionNumber>2024</FunctionNumber><Total>143,90</Total></Transaction>",
+     "<Transaction><FunctionNumber>2001</FunctionNumber><CheckNumber>4512</CheckNumber></Transaction>"
+    ]
+   }
   }
  }
 }
