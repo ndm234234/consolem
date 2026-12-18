@@ -22,11 +22,8 @@ const queryClient = new QueryClient({
 });
 window.appReady = true; // assets/load-guard.js: модули загрузились
 theme.restore();
-// Прототип 176, только для показа: ?boot=frame|wall|radar|all — вариант анимации загрузки (src/boot.css);
-// &hold — консоль не запускается, экран загрузки стоит
-const boot = new URLSearchParams(location.search);
-if (boot.get("boot")) document.documentElement.dataset["boot"] = boot.get("boot") ?? "";
-const hold = boot.has("hold");
+// Прототип 176, только для показа: ?hold — консоль не запускается, экран загрузки стоит
+const hold = new URLSearchParams(location.search).has("hold");
 const root = document.getElementById("root");
 if (!root) throw new Error("Нет #root в index.html");
 // Учебный режим места не читает: показ идёт на встроенном сервере и к серверу места не обращается.
