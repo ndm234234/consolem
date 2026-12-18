@@ -64291,6 +64291,18 @@
        "false",
        "bad"
       ],
+      "operations": []
+     },
+     {
+      "model": "tmpl.opc.analog",
+      "name": "Аналоговый тег",
+      "type": "acfa_sensor",
+      "events": [
+       "high",
+       "low",
+       "normal",
+       "bad"
+      ],
       "operations": [],
       "eventParams": [
        {
@@ -64394,6 +64406,24 @@
      }
     ],
     "path": "Pumps.P1.Fault"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000365-0000-4000-8000-000000000000",
+   "kind": "acfa_sensor",
+   "parentId": "30000366-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Котёл 1 — давление",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.opc.analog",
+    "operations": [],
+    "commands": [],
+    "path": "Boilers.B1.Pressure"
    },
    "status": {
     "link": "online"
