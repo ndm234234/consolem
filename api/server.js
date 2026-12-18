@@ -2018,7 +2018,7 @@
       const text = (t, k) => kinds.list().some((kd) => (!(t.kinds || []).length || t.kinds.includes(kd.kind)) && (kd.events || []).some((e) => e.id === t.event &&
         [].concat((((e.params || {}).properties || {})[k] || {}).type || []).some((x) => x === "string")));
       // С профиля vms.acs/1 1.5 (пункт F265): деталь события unit — по eventParams шаблонов СКУД (в описании события вида её нет)
-      const detail = (t, k, type) => t.event === "unit" && hAcs.eventParamType(k, pctx) === type;
+      const detail = (t, k, type) => t.event === "unit" && hAcs.eventParamIs(k, type, t.kinds, pctx);
       const check = (t) => {
         for (const [k, v] of Object.entries((t && t.match) || {})) {
           // С 0.73.0 (пробел F266): {contains: [...]} — только у поля, которое событие объявило строкой; с 0.75.0 — непустой
@@ -2045,7 +2045,7 @@
     // С профиля vms.acs/1 1.5 (пункт F251): шаг unit с params.parameters — по commands каждого объекта цели (объекты по uid; область
     // и «объект из события» судит запуск шага). Отказ — 422 VALIDATION_FAILED, field steps/<n>/…/params/parameters/<ключ>,
     // params.reason: unknown, type, range, option, required; param — ключ, uid — объект. Шаг без parameters не судится, как раньше;
-    // у выключенного правила — тоже: такое значение не исполнит никто
+    // выключенное правило — тоже, как прочие проверки каталога: оно судится при включении
     function unitParamsProblem(c) {
       let hit = null;
       const check = (a, at) => {
@@ -2088,7 +2088,7 @@
       // пройти мимо своей схемы (шаг управления, команда объекта)
       const mixed = (l) => (l || []).find((a) => (a && a.source !== undefined && (a.control !== undefined || a.type !== undefined)) || (a && mixed(subSteps(a))));
       if (mixed(c.steps)) return problem(422, "VALIDATION_FAILED", "Шаг с control или type — не действие системы: поле source ему не описано", { field: "steps", params: { keyword: "additionalProperties", param: "source" } });
-      const typed = stepTypeProblem(c) || unitParamsProblem(c);
+      const typed = stepTypeProblem(c);
       if (typed) return typed;
       // Команда с секретом в params (ActionDescriptor.direct, webcert.set) — не шаг правила, и выключенного тоже: правило и его
       // история уходят в ответы GET /rules
@@ -2101,6 +2101,8 @@
       const port = portIssue(c);
       if (port) return problem(422, "RULE_INVALID", "Номер входа или выхода не совпал с записью", { params: { issue: { code: port, params: {} } } });
       if (c.enabled) {
+        const params = unitParamsProblem(c);
+        if (params) return params;
         const out = engine.undeclared(c, db.reference);
         if (out) return problem(422, "NOT_SUPPORTED", "Система этого не исполняет: правило вне каталога", { field: out.field, params: { issue: out.issue } });
         const cross = engine.crossDomain(c, db.reference);
@@ -6842,6 +6844,9 @@
             const next = Object.assign({}, r, "enabled" in set ? { enabled: set.enabled } : {}, "logOnly" in set ? { logOnly: set.logOnly } : {});
             if (next.enabled && !r.enabled && (engine.undeclared(next, db.reference) || engine.crossDomain(next, db.reference))) return failed.push({ ruleId: x.ruleId, code: "NOT_SUPPORTED" });
             if (next.enabled && !r.enabled && engine.issue(next)) return failed.push({ ruleId: x.ruleId, code: "RULE_INVALID" });
+            // Параметры команды unit (профиль vms.acs/1 1.5) судятся при включении, как при PUT
+            const params = next.enabled && !r.enabled ? unitParamsProblem(next) : null;
+            if (params) return failed.push({ ruleId: x.ruleId, code: params.body.code });
             if ("enabled" in set || "logOnly" in set) {
               if (next.enabled && next.logOnly && !(r.enabled && r.logOnly)) next.logOnlySince = sysToday();
               if (next.enabled && !next.logOnly) next.logOnlySince = null;

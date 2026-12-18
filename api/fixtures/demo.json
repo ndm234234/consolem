@@ -39255,7 +39255,7 @@
     "text": "Камера",
     "lang": "ru"
    },
-   "version": "1.17",
+   "version": "1.18",
    "uses": [
     {
      "id": "vms.archive/1",

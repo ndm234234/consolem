@@ -273,9 +273,18 @@
       if (list !== kindList || list.length !== kindMap.size) {
         kindList = list;
         kindMap = new Map(list.map((k) => [k.kind, k]));
+        hookFns.clear();
       }
       return kindMap;
     }
+    // Есть ли у хуков профилей вида функция name: кэш на тот же список видов (hooksOf не зовётся на каждое событие)
+    const hookFns = new Map();
+    const hasHook = (kind, name) => {
+      kindsNow();
+      const k = `${kind}\n${name}`;
+      if (!hookFns.has(k)) hookFns.set(k, hooksOf(kind).some((h) => typeof h[name] === "function"));
+      return hookFns.get(k);
+    };
     const kindOf = (code) => kindsNow().get(code) || null;
     const evDesc = (code, ev) => ((kindOf(code) || {}).events || []).find((e) => e.id === ev) || null;
     const actDesc = (code, id) => ((kindOf(code) || {}).actions || []).find((a) => a.id === id && a.ruleAction) || null;
@@ -375,9 +384,14 @@
       const n = devById(tok);
       return n ? [n] : [];
     }
-    function nodes(t, kinds) {
+    // code — событие или действие правила: вид, чей хук профиля ruleSingle(code, вид) скажет true, область не раскрывает, если
+    // триггер не назвал его в kinds сам (named) — объект такого вида цель только по uid (профиль vms.acs/1 1.5: система СКУД для
+    // unit; прежние правила его назвать не могли, их области — как до 1.5)
+    const groupKinds = (kinds, code, named) => (code == null ? kinds : kinds.filter((k) => (named || []).includes(k) ||
+      !(hasHook(k, "ruleSingle") && hooksOf(k).some((h) => typeof h.ruleSingle === "function" && h.ruleSingle(code, k) === true))));
+    function nodes(t, kinds, code, named) {
       if (!t) return [];
-      kinds = kinds || ruleKinds();
+      kinds = groupKinds(kinds || ruleKinds(), code, named);
       const no = new Set(t.exclude), out = new Map();
       toks(t).forEach((x) => tokNodes(x, kinds).forEach((n) => { if (!no.has(n.id)) out.set(n.id, n); }));
       return [...out.values()];
@@ -399,12 +413,16 @@
     const single = (t) => (t && !t.fromEvent && !isGroup(t) && t.include.length === 1 ? devById(t.include[0].uid) : null);
     // Цель-объект слышит событие и от объектов под ним, если так скажет хук профиля цели ruleCovers (профиль vms.acs/1 1.5, пункт
     // F265: система СКУД — событие unit своих единиц). Нет события или хук молчит — только сам объект, как раньше
-    const coversBelow = (one, id, kinds, event) => !!event && hookSays("ruleCovers", event, one, { id, kinds }) === true;
-    const covers = (t, id, kinds, event) => !!t && !!id && (single(t) ? single(t).id === id || coversBelow(single(t), id, kinds, event) : isGroup(t) && nodes(t, kinds).some((n) => n.id === id));
+    const coversBelow = (one, id, kinds, event) => !!event && hasHook(one.type, "ruleCovers") && hookSays("ruleCovers", event, one, { id, kinds }) === true;
+    const covers = (t, id, kinds, event, named) => {
+      if (!t || !id) return false;
+      const one = single(t);
+      return one ? one.id === id || coversBelow(one, id, kinds, event) : isGroup(t) && nodes(t, kinds, event, named).some((n) => n.id === id);
+    };
     // Объект, от которого пришло событие tk: из области — по номеру запуска
     function eventDevices(tk, i) {
       if (isGroup(tk.target)) {
-        const ns = nodes(tk.target, trigKinds(tk));
+        const ns = nodes(tk.target, trigKinds(tk), tk.event, tk.kinds);
         return ns.length ? [ns[(i || 0) % ns.length]] : [];
       }
       return [single(tk.target)].filter(Boolean);
@@ -613,7 +631,7 @@
         if ((r.triggers.length === 1 || any) && r.windowSec) return msg("rule.extraWindow");
         for (const t of r.triggers) {
           if (!t.target) return msg("trigger.noTarget", { event: t.event });
-          if (isGroup(t.target) && !broken(t.target) && !nodes(t.target, trigKinds(t)).length) return msg("trigger.areaEmpty", { event: t.event });
+          if (isGroup(t.target) && !broken(t.target) && !nodes(t.target, trigKinds(t), t.event, t.kinds).length) return msg("trigger.areaEmpty", { event: t.event });
         }
       } else if (r.start === "schedule") {
         if (!r.runAt || !r.runAt.days.length || !/^\d\d:\d\d$/.test(r.runAt.time || "")) return msg("rule.noRunAt");
@@ -665,7 +683,7 @@
           const miss = ((sysAction(a) || {}).fields || []).find((f) => !String(a[f] ?? "").trim());
           if (miss) return msg("action.field", { action: a.action, field: miss });
         }
-        if (unit && isGroup(a.target) && !broken(a.target) && !nodes(a.target, kinds).length) return msg("action.areaEmpty", { action: a.action });
+        if (unit && isGroup(a.target) && !broken(a.target) && !nodes(a.target, kinds, a.action).length) return msg("action.areaEmpty", { action: a.action });
         if (unit && a.target.fromEvent && !srcOk(r, kinds)) return msg("action.noEventDevice", { action: a.action });
         if (!unit && (sysAction(a) || {}).via && !notifier(sysAction(a).via, a.notifier)) return msg("action.noNotifier", { action: a.action });
         if (a.action === "record" && p.duration === "event" && !hasEnds(r)) return msg("action.recordNoEnd");
@@ -757,7 +775,7 @@
       }
       if (c.control === "waitEvent") {
         if (!c.event.target) return msg("control.noTarget", { control: c.control });
-        if (isGroup(c.event.target) && !broken(c.event.target) && !nodes(c.event.target, trigKinds(c.event)).length) return msg("control.areaEmpty", { control: c.control });
+        if (isGroup(c.event.target) && !broken(c.event.target) && !nodes(c.event.target, trigKinds(c.event), c.event.event, c.event.kinds).length) return msg("control.areaEmpty", { control: c.control });
         return sec(c) ? null : msg("control.sec", { control: c.control });
       }
       if (c.control === "ask") {
@@ -934,7 +952,7 @@
     function eventChecks(r, evs) {
       const used = new Set(), out = [];
       const any = r.whenLogic === "any" && r.triggers.length > 1;
-      const fits = (tk, e) => e.source === tk.source && e.event === tk.event && covers(tk.target, e.deviceId, trigKinds(tk), e.event) &&
+      const fits = (tk, e) => e.source === tk.source && e.event === tk.event && covers(tk.target, e.deviceId, trigKinds(tk), e.event, tk.kinds) &&
         // Поля нет в событии — не совпало (RuleTrigger.match), как в запуске правил (server.js, fits)
         Object.entries(tk.match || {}).every(([m, v]) => v === "" || v == null || ((isRange(v) || isContains(v)) ? same(v, (e.match || {})[m]) : (e.match || {})[m] === v));
       // any: каждое событие примеряется ко всем событиям правила; подошло любое — проверка пройдена, прочие события не лишние
@@ -1052,7 +1070,7 @@
       if (!isUnitAction(a)) return (sysAction(a) || {}).via ? [notifier(sysAction(a).via, a.notifier)].filter(Boolean) : [];
       const ok = actKinds(a);
       if (a.target && a.target.fromEvent) return (src || []).map(devById).filter((n) => n && ok.includes(n.type));
-      if (isGroup(a.target)) return nodes(a.target, ok);
+      if (isGroup(a.target)) return nodes(a.target, ok, a.action);
       return [single(a.target)].filter(Boolean);
     }
     function stepsFor(r, o) {
@@ -1222,7 +1240,7 @@
     // Событие из триггера (пробный запуск без событий): {contains} — значение события, слова через пробел; остальное как есть
     const sampleMatch = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [k, isContains(v) ? containsWords(v.contains).join(" ") : v]));
     // Событие подходит правилу: код события и объект
-    const hears = (t, event, id) => t.source === "unit" && t.event === event && covers(t.target, id, trigKinds(t), event);
+    const hears = (t, event, id) => t.source === "unit" && t.event === event && covers(t.target, id, trigKinds(t), event, t.kinds);
 
     // Повтор невыполненного: те же шаги (действия, как они были в том запуске) — на нынешних устройствах
     const retryable = (s) => s.state === "fail" && !s.control && s.action && s.action.action !== "runrule";
@@ -1255,11 +1273,11 @@
       // Событие поворотной камеры (ptz.*) шлёт только камера с PTZ: камеры области без PTZ это событие не шлют, их связь
       // правилу не важна (проход за человека 2026-12-10: «не проверено» называло 11 камер без PTZ)
       const sends = (t, n) => !/^ptz\./.test(t.event || "") || !!n.ptz;
-      r.triggers.forEach((t) => (t.target && !broken(t.target) ? nodes(t.target, trigKinds(t)) : []).filter((n) => sends(t, n)).forEach(down));
+      r.triggers.forEach((t) => (t.target && !broken(t.target) ? nodes(t.target, trigKinds(t), t.event, t.kinds) : []).filter((n) => sends(t, n)).forEach(down));
       items(r).forEach(({ it: a }) => {
         if (!isUnitAction(a) || !a.target || a.target.fromEvent) return;
         const p = paramsOf(a);
-        (broken(a.target) ? [] : nodes(a.target, actKinds(a))).forEach((n) => {
+        (broken(a.target) ? [] : nodes(a.target, actKinds(a), a.action)).forEach((n) => {
           down(n);
           if (a.action === "preset" && n.presetMax && p.preset > n.presetMax) unfit.push(`${name(n)}: нет пресета ${p.preset}, предел ${n.presetMax}`);
           if (a.action === "scan" && !hasRecord(n, p.archive)) unfit.push(`${name(n)}: нечего проверять, запись не ведётся`);

@@ -34,6 +34,8 @@
      выполнено, {code} — нет и почему (код строки cond.devices), undefined — условие не этого профиля. ruleCheck(what, unit,
      check, ctx) → boolean | undefined — шаг check правила: прошла проверка или нет, undefined — проверка не этого профиля.
      unit — запись движка правил (api/rule-engine.js, recOf): свойства и status.observed полями, id, type — вид; ctx — {units};
+   - ruleSingle(code, kind) → true | undefined (профиль vms.acs/1 1.5) — объекты вида kind цель-область не раскрывает для события
+     или действия code, если триггер не назвал вид в kinds сам: такой объект — цель правила по uid;
    - ruleStep(action, unit, step, ctx) → {code, params} | null | undefined (профиль vms.acs/1 1.5) — объект отклонит шаг-команду
      правила: причина кодом (шаг fail), null — выполнит, undefined — шаг не этого профиля. ruleCovers(event, unit, {id, kinds},
      ctx) → boolean | undefined — цель-объект unit слышит событие event объекта id под собой (виды события — kinds), undefined —
@@ -2794,18 +2796,17 @@
     const miss = list.find((p) => p.required && !set((values || {})[p.key]));
     return miss ? { reason: "required", key: miss.key } : null;
   }
-  // Тип детали события unit (профиль 1.5, пункт F265): из eventParams шаблонов (unitOptions) любого объекта, что их назвал. Нужен
-  // проверке диапазона и «содержит» в match: деталь не описана в EventDescriptor.params вида
-  function eventParamType(key, ctx) {
+  // Деталь события unit (профиль 1.5, пункт F265) с типом type: подходит, если хоть один шаблон (unitOptions любого объекта, что их
+  // назвал; с kinds — только шаблоны этих видов, unitOptions[].type) объявил ключ в eventParams с этим типом. Нужна проверке
+  // диапазона и «содержит» в match: деталь не описана в EventDescriptor.params вида
+  function eventParamIs(key, type, kinds, ctx) {
     for (const k of ctx.kinds.list()) {
       if (!(((k.schema || {}).properties || {}).unitOptions)) continue;
       for (const u of ctx.units.byKind(k.kind))
-        for (const o of props(u).unitOptions || []) {
-          const p = (o.eventParams || []).find((x) => x && x.key === key);
-          if (p) return p.type;
-        }
+        for (const o of props(u).unitOptions || [])
+          if ((!(kinds || []).length || kinds.includes(o.type)) && (o.eventParams || []).some((x) => x && x.key === key && x.type === type)) return true;
     }
-    return null;
+    return false;
   }
   // Событие unit объекта СКУД (профиль 1.5, пункт F265): нет model — шаблон объекта, нет phase — momentary; phase, state и детали
   // от стенда — как есть. match дополняется на месте
@@ -2837,7 +2838,10 @@
     },
     // Команды единицы — из её operations (шаблон unitOptions): нет у единицы — 409 DEVICE_REFUSED
     actions: { "*": commandAction },
-    commandParamsProblem, eventParamType, eventFill: acsEventFill,
+    commandParamsProblem, eventParamIs, eventFill: acsEventFill,
+    // Система и контроллер СКУД (вид acfa) — цель события и действия unit по uid: область их не раскрывает, если триггер не назвал
+    // acfa в kinds сам (у шага kinds нет — не раскрывает никогда); прежние правила с областью ведут себя как до 1.5
+    ruleSingle: (code, kind) => (code === "unit" && kind === "acfa" ? true : undefined),
     // Шаг unit правила с params.parameters (профиль 1.5): объект отклонит параметр не по своим commands — шаг fail, причина
     // unit.parameter {reason, param, deviceId}. Без parameters и у других шагов — undefined: шаг идёт, как раньше
     ruleStep(code, n, a) {
