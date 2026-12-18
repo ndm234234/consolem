@@ -50,6 +50,21 @@ async function apply(page: Page) {
 }
 const step = (page: Page) => page.getByRole("group", { name: "Действие 1", exact: true });
 
+test("другая цель шага: команда прежней цели уходит, список просит выбрать заново", async ({ page, openApp }) => {
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: "Детектор: движение" });
+  await page.getByLabel("Добавить действие").selectOption({ label: "Команда единицы СКУД" });
+  // Цели ещё нет: команду вводят текстом (проход за человека: текст оставался после выбора замка)
+  await step(page).getByRole("textbox", { name: "Команда", exact: true }).fill("откр");
+  await pickUnit(page, step(page), "Замок 1");
+  const command = step(page).getByRole("combobox", { name: "Команда", exact: true });
+  await expect(command).toHaveValue("");
+  await expect(page.getByRole("main")).not.toContainText("откр");
+  await command.selectOption({ label: "Открыть" });
+  await expect(step(page).getByRole("spinbutton", { name: "Время открытия, с" })).toBeVisible();
+});
+
 test("команда «Открыть» у замка: поле параметра по описанию, значение уходит в parameters", async ({
   page,
   openApp,

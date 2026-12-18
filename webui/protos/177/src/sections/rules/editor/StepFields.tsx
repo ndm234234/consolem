@@ -53,12 +53,13 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
         words={words}
         use="then"
         fromEvent={sourceFits(content, words.actionKinds(step.action), words.eventKinds)}
-        // Другая цель — возможно, другое описание команды: параметры прежней уходят (прототип 177, F251)
+        // Другая цель — другие команды и их описание: команда и параметры прежней цели уходят, список
+        // просит выбрать заново (прототип 177, F251; проход: текст команды прежней цели оставался в шаге)
         onChange={(target) =>
           onChange({
             ...step,
             target,
-            params: step.action === "unit" ? without(step.params, "parameters") : step.params,
+            params: step.action === "unit" ? without(without(step.params, "parameters"), "operation") : step.params,
           })
         }
       />
