@@ -146,6 +146,29 @@ export interface CoreWork1Status {
   reason?: CoreWork1StatusReason;
 }
 
+export type VmsAcs1PropertiesCommandsItemParamsItemType = typeof VmsAcs1PropertiesCommandsItemParamsItemType[keyof typeof VmsAcs1PropertiesCommandsItemParamsItemType];
+
+
+export const VmsAcs1PropertiesCommandsItemParamsItemType = {
+  string: 'string',
+  number: 'number',
+} as const;
+
+export type VmsAcs1PropertiesCommandsItemParamsItem = {
+  key: string;
+  name?: string;
+  type: VmsAcs1PropertiesCommandsItemParamsItemType;
+  options?: string[];
+  min?: number;
+  max?: number;
+  required?: boolean;
+};
+
+export type VmsAcs1PropertiesCommandsItem = {
+  id: string;
+  params: VmsAcs1PropertiesCommandsItemParamsItem[];
+};
+
 /**
  * Настройки единицы СКУД: ключи — из unitOptions
  */
@@ -191,6 +214,47 @@ export type VmsAcs1PropertiesUnitOptionsItemPropertiesItem = {
   multiple?: boolean;
 };
 
+export type VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItemType = typeof VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItemType[keyof typeof VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItemType];
+
+
+export const VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItemType = {
+  string: 'string',
+  number: 'number',
+} as const;
+
+export type VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItem = {
+  key: string;
+  name?: string;
+  type: VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItemType;
+  options?: string[];
+  min?: number;
+  max?: number;
+  required?: boolean;
+};
+
+export type VmsAcs1PropertiesUnitOptionsItemCommandsItem = {
+  id: string;
+  params: VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItem[];
+};
+
+export type VmsAcs1PropertiesUnitOptionsItemEventParamsItemType = typeof VmsAcs1PropertiesUnitOptionsItemEventParamsItemType[keyof typeof VmsAcs1PropertiesUnitOptionsItemEventParamsItemType];
+
+
+export const VmsAcs1PropertiesUnitOptionsItemEventParamsItemType = {
+  string: 'string',
+  number: 'number',
+} as const;
+
+export type VmsAcs1PropertiesUnitOptionsItemEventParamsItem = {
+  key: string;
+  name?: string;
+  type: VmsAcs1PropertiesUnitOptionsItemEventParamsItemType;
+  options?: string[];
+  min?: number;
+  max?: number;
+  required?: boolean;
+};
+
 export type VmsAcs1PropertiesUnitOptionsItem = {
   model: string;
   name: string;
@@ -198,6 +262,8 @@ export type VmsAcs1PropertiesUnitOptionsItem = {
   properties?: VmsAcs1PropertiesUnitOptionsItemPropertiesItem[];
   events?: string[];
   operations?: string[];
+  commands?: VmsAcs1PropertiesUnitOptionsItemCommandsItem[];
+  eventParams?: VmsAcs1PropertiesUnitOptionsItemEventParamsItem[];
 };
 
 /**
@@ -212,15 +278,17 @@ export interface VmsAcs1Properties {
   ip?: string;
   /** Модель. У единицы СКУД — шаблон из unitOptions: задаётся при создании, правка — 422 NOT_SUPPORTED, field: model */
   model?: string;
-  /** У единицы: команды. POST /units/{uid}/actions/{action}, действие unitAction в правиле (только чтение) */
+  /** У единицы: команды. POST /units/{uid}/actions/{action}, действие unit в правиле (только чтение). С 1.5 — и у системы и контроллера СКУД (`acfa`): их команды дают только шагом правила unit */
   readonly operations?: readonly string[];
+  /** У единицы, системы и контроллера СКУД: параметры команд (только чтение), форма — как `unitOptions[].commands`. У единицы — из её шаблона, у системы и контроллера (`acfa`) — свои. Шаг правила `unit` с `params.parameters` {ключ: строка | число} сервер судит по этому описанию: при создании и правке правила и при запуске шага */
+  readonly commands?: readonly VmsAcs1PropertiesCommandsItem[];
   /** «Путь»: Папка агента экспорта; адрес единицы СКУД в системе СКУД */
   path?: string;
   /** Настройки единицы СКУД: ключи — из unitOptions */
   properties?: VmsAcs1PropertiesProperties;
   /** «Короткое имя»: Номер для показа в дереве («3.3.1») */
   short?: string;
-  /** У acfa и устройств, под которыми бывают единицы: какие единицы можно завести (только чтение). С 1.4: шаблон зоны (`acfa_zone`) и группы зон (`acfa_zonegroup`); у строки `properties` — `name` (подпись настройки) и `ref` {`kinds`, `models`, `under`} с `multiple`: настройка — ссылка на объект СКУД. Значение — в `properties.properties[key]`: uid, с `multiple` — массив uid. Цель — объект той же системы СКУД (корень — `acfa` без родителя; у единиц на камере или IP-сервере — этот ближайший предок не из СКУД), вида из `kinds` и с шаблоном (`model`) из `models`; `under` — шаблон или вид предка: цель — потомок ближайшего такого предка единицы, без `under` — любой объект системы; сама единица — не цель. Цель вне условий — 422 VALIDATION_FAILED, field `/properties/properties/<key>`, `params.reason`: `type`, `duplicate`, `unknown`, `self`, `wrongKind` (не объект СКУД или вид не из `kinds`), `otherSystem`, `wrongModel`, `outside`; в дочерней строке под новым родителем цель вне нового `under` — `outside`. Цель удалили — ссылка снимается (из массива уходит uid). Кандидатов клиент находит сам: поднимается по `parentId` от единицы к ближайшему предку с `model` или видом `under` (без `under` — к корню системы), читает его потомков (`GET /units?parentId=<uid>` по уровням) и оставляет объекты из `kinds` и `models`, кроме самой единицы */
+  /** У acfa и устройств, под которыми бывают единицы: какие единицы можно завести (только чтение). С 1.4: шаблон зоны (`acfa_zone`) и группы зон (`acfa_zonegroup`); у строки `properties` — `name` (подпись настройки) и `ref` {`kinds`, `models`, `under`} с `multiple`: настройка — ссылка на объект СКУД. Значение — в `properties.properties[key]`: uid, с `multiple` — массив uid. Цель — объект той же системы СКУД (корень — `acfa` без родителя; у единиц на камере или IP-сервере — этот ближайший предок не из СКУД), вида из `kinds` и с шаблоном (`model`) из `models`; `under` — шаблон или вид предка: цель — потомок ближайшего такого предка единицы, без `under` — любой объект системы; сама единица — не цель. Цель вне условий — 422 VALIDATION_FAILED, field `/properties/properties/<key>`, `params.reason`: `type`, `duplicate`, `unknown`, `self`, `wrongKind` (не объект СКУД или вид не из `kinds`), `otherSystem`, `wrongModel`, `outside`; в дочерней строке под новым родителем цель вне нового `under` — `outside`. Цель удалили — ссылка снимается (из массива уходит uid). Кандидатов клиент находит сам: поднимается по `parentId` от единицы к ближайшему предку с `model` или видом `under` (без `under` — к корню системы), читает его потомков (`GET /units?parentId=<uid>` по уровням) и оставляет объекты из `kinds` и `models`, кроме самой единицы. С 1.5: `commands` — параметры команд шаблона: строка {`id` — команда из `operations`, `params` — описания параметров}; команда без строки — без параметров. Описание параметра (`Param`): `key`, `name` — подпись, `type` — `string` или `number`, `options` — варианты, `min`, `max` — пределы числа, `required` — обязательный. `eventParams` — детали события `unit` единиц шаблона (`Param`, без `required`, `min`, `max` — их сервер не судит): ключи `match` триггера, как поля события */
   readonly unitOptions?: readonly VmsAcs1PropertiesUnitOptionsItem[];
   /** «Производитель» */
   vendor?: string;

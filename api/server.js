@@ -2017,19 +2017,21 @@
         [].concat((((e.params || {}).properties || {})[k] || {}).type || []).some((x) => x === "integer" || x === "number")));
       const text = (t, k) => kinds.list().some((kd) => (!(t.kinds || []).length || t.kinds.includes(kd.kind)) && (kd.events || []).some((e) => e.id === t.event &&
         [].concat((((e.params || {}).properties || {})[k] || {}).type || []).some((x) => x === "string")));
+      // С профиля vms.acs/1 1.5 (пункт F265): деталь события unit — по eventParams шаблонов СКУД (в описании события вида её нет)
+      const detail = (t, k, type) => t.event === "unit" && hAcs.eventParamType(k, pctx) === type;
       const check = (t) => {
         for (const [k, v] of Object.entries((t && t.match) || {})) {
           // С 0.73.0 (пробел F266): {contains: [...]} — только у поля, которое событие объявило строкой; с 0.75.0 — непустой
           // список непустых слов (строка 0.73.0 — отказ)
           if (engine.isContains(v)) {
-            if (!text(t, k) || !engine.containsWords(v.contains).length)
+            if (!(text(t, k) || detail(t, k, "string")) || !engine.containsWords(v.contains).length)
               return problem(422, "VALIDATION_FAILED", `Слова {contains} у поля ${k}: нужно строковое поле события и непустой список непустых слов`, { field: `match.${k}`, params: { reason: "text", param: k } });
             continue;
           }
           if (!engine.isRange(v)) continue;
           const num = (x) => x == null || (typeof x === "number" && Number.isFinite(x));
           const out = !("outside" in v) || (typeof v.outside === "boolean" && (v.min != null || v.max != null));   // outside — boolean и хотя бы одна граница
-          if (!numeric(t, k) || !num(v.min) || !num(v.max) || !out || (v.min != null && v.max != null && v.min > v.max))
+          if (!(numeric(t, k) || detail(t, k, "number")) || !num(v.min) || !num(v.max) || !out || (v.min != null && v.max != null && v.min > v.max))
             return problem(422, "VALIDATION_FAILED", `Диапазон {min, max} у поля ${k}: нужно числовое поле события и min не больше max`, { field: `match.${k}`, params: { reason: "range", param: k } });
         }
         return null;
@@ -2038,6 +2040,32 @@
       (c.triggers || []).some((t) => (hit = check(t)));
       const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(subSteps(a)));
       if (!hit) walk(c.steps);
+      return hit;
+    }
+    // С профиля vms.acs/1 1.5 (пункт F251): шаг unit с params.parameters — по commands каждого объекта цели (объекты по uid; область
+    // и «объект из события» судит запуск шага). Отказ — 422 VALIDATION_FAILED, field steps/<n>/…/params/parameters/<ключ>,
+    // params.reason: unknown, type, range, option, required; param — ключ, uid — объект. Шаг без parameters не судится, как раньше;
+    // у выключенного правила — тоже: такое значение не исполнит никто
+    function unitParamsProblem(c) {
+      let hit = null;
+      const check = (a, at) => {
+        const p = (a && a.type === "unitAction" && a.action === "unit" && a.params) || {};
+        if (p.parameters == null || typeof p.parameters !== "object" || Array.isArray(p.parameters) || !a.target || a.target.fromEvent) return null;
+        for (const x of a.target.include || []) {
+          const u = x.area ? null : store.get(x.uid);
+          if (!u || !kinds.profileOf(u.kind, "vms.acs/1")) continue;
+          const bad = hAcs.commandParamsProblem(props(u).commands, p.operation, p.parameters);
+          if (bad) return problem(422, "VALIDATION_FAILED", `Параметр ${bad.key} команды ${p.operation} не по описанию объекта «${u.name}»`, { field: `${at}/params/parameters/${bad.key}`, params: { reason: bad.reason, param: bad.key, uid: u.uid } });
+        }
+        return null;
+      };
+      const walk = (list, pre) => (list || []).some((a, i) => {
+        const at = `${pre}/${i}`;
+        if ((hit = check(a, at))) return true;
+        return ["yes", "no", "steps", "onExhausted"].some((b) => Array.isArray(a && a[b]) && walk(a[b], `${at}/${b}`)) ||
+          Object.entries((a && a.on) || {}).some(([b, l]) => Array.isArray(l) && walk(l, `${at}/on/${b}`));
+      });
+      walk(c.steps, "steps");
       return hit;
     }
     // Необязательные свойства правила (с 0.90.0): чего нет в reference.ruleFields, у того только значение «нет». Нет списка — есть всё
@@ -2060,7 +2088,7 @@
       // пройти мимо своей схемы (шаг управления, команда объекта)
       const mixed = (l) => (l || []).find((a) => (a && a.source !== undefined && (a.control !== undefined || a.type !== undefined)) || (a && mixed(subSteps(a))));
       if (mixed(c.steps)) return problem(422, "VALIDATION_FAILED", "Шаг с control или type — не действие системы: поле source ему не описано", { field: "steps", params: { keyword: "additionalProperties", param: "source" } });
-      const typed = stepTypeProblem(c);
+      const typed = stepTypeProblem(c) || unitParamsProblem(c);
       if (typed) return typed;
       // Команда с секретом в params (ActionDescriptor.direct, webcert.set) — не шаг правила, и выключенного тоже: правило и его
       // история уходят в ответы GET /rules
@@ -2331,6 +2359,7 @@
     function unitEvent(u, eventId, match, fields) {
       const ev = ((kinds.get(u.kind) || {}).events || []).find((e) => e.id === eventId);
       if (!ev) return;
+      if (kinds.profileOf(u.kind, "vms.acs/1")) match = hAcs.eventFill(u, eventId, clone(match || {}));
       const at = iso(now()), owner = u.parentId ? store.get(u.parentId) : null;
       const cameraId = u.kind === "camera" ? u.uid : (fields && fields.cameraId) || (owner && owner.kind === "camera" ? owner.uid : null);
       const e = Object.assign({ id: uuid("journal"), at, occurredAt: at, category: ["alarm", "critical", "error"].includes(ev.severity) ? "alarm" : "info", level: jLevelOfSeverity(ev.severity),
@@ -7882,6 +7911,8 @@
             }
             const evDecl = ((kinds.get(u.kind) || {}).events || []).find((e) => e.id === eventId);
             if (!evDecl) return problem(422, "VALIDATION_FAILED", `У вида ${u.kind} нет события ${eventId}`, { field: "eventId" });
+            // С профиля vms.acs/1 1.5 (пункт F265): событие unit объекта СКУД несёт model объекта и phase (по умолчанию momentary)
+            if (kinds.profileOf(u.kind, "vms.acs/1")) hAcs.eventFill(u, eventId, match);
             // С профиля vms.detector/1 1.10 (пробел C22): событие, которое объявил сам вид детектора (det.triggered), сервер пишет
             // в журнал с deviceId детектора: история сработок — GET /journal?deviceId=<uid>&deviceMatch=exact&kind=det.triggered
             if (kinds.profileOf(u.kind, "vms.detector/1")) {

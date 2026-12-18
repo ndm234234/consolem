@@ -6613,6 +6613,109 @@
          "items": {
           "type": "string"
          }
+        },
+        "commands": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "id",
+           "params"
+          ],
+          "description": "Команда с параметрами: id — команда из operations, params — описания её параметров",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "params": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "required": [
+              "key",
+              "type"
+             ],
+             "description": "Описание параметра: key — ключ, name — подпись, type — string или number, options — варианты, min и max — пределы числа, required — обязательный",
+             "properties": {
+              "key": {
+               "type": "string"
+              },
+              "name": {
+               "type": "string"
+              },
+              "type": {
+               "type": "string",
+               "enum": [
+                "string",
+                "number"
+               ]
+              },
+              "options": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "min": {
+               "type": "number"
+              },
+              "max": {
+               "type": "number"
+              },
+              "required": {
+               "type": "boolean"
+              }
+             },
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         },
+         "description": "Параметры команд шаблона; команда без строки — без параметров. Профиль vms.acs/1 1.5, пункт F251"
+        },
+        "eventParams": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "key",
+           "type"
+          ],
+          "description": "Описание параметра: key — ключ, name — подпись, type — string или number, options — варианты, min и max — пределы числа, required — обязательный",
+          "properties": {
+           "key": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "type": {
+            "type": "string",
+            "enum": [
+             "string",
+             "number"
+            ]
+           },
+           "options": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "min": {
+            "type": "number"
+           },
+           "max": {
+            "type": "number"
+           },
+           "required": {
+            "type": "boolean"
+           }
+          },
+          "additionalProperties": false
+         },
+         "description": "Детали события unit единиц шаблона: ключи match триггера. Профиль vms.acs/1 1.5, пункт F265"
         }
        },
        "additionalProperties": false
@@ -32748,6 +32851,80 @@
       "description": "Модель. У единицы СКУД — шаблон из unitOptions: задаётся при создании, правка — 422 NOT_SUPPORTED, field: model",
       "x-search": true
      },
+     "operations": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Только чтение: команды системы или контроллера СКУД — действие unit в правиле. Профиль vms.acs/1 1.5, пункт F251",
+      "readOnly": true
+     },
+     "commands": {
+      "x-label": {
+       "key": "field.acs.commands",
+       "text": "Параметры команд",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "params"
+       ],
+       "description": "Команда с параметрами: id — команда из operations, params — описания её параметров",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "params": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "key",
+           "type"
+          ],
+          "description": "Описание параметра: key — ключ, name — подпись, type — string или number, options — варианты, min и max — пределы числа, required — обязательный",
+          "properties": {
+           "key": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "type": {
+            "type": "string",
+            "enum": [
+             "string",
+             "number"
+            ]
+           },
+           "options": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "min": {
+            "type": "number"
+           },
+           "max": {
+            "type": "number"
+           },
+           "required": {
+            "type": "boolean"
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "readOnly": true,
+      "description": "Только чтение: параметры команд. У единицы — из её шаблона (unitOptions[].commands), у системы и контроллера — свои. Шаг правила unit с params.parameters сервер судит по этому описанию: при создании и правке правила и при запуске шага. Профиль vms.acs/1 1.5, пункт F251"
+     },
      "password": {
       "x-label": {
        "key": "field.password",
@@ -32913,6 +33090,109 @@
          "items": {
           "type": "string"
          }
+        },
+        "commands": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "id",
+           "params"
+          ],
+          "description": "Команда с параметрами: id — команда из operations, params — описания её параметров",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "params": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "required": [
+              "key",
+              "type"
+             ],
+             "description": "Описание параметра: key — ключ, name — подпись, type — string или number, options — варианты, min и max — пределы числа, required — обязательный",
+             "properties": {
+              "key": {
+               "type": "string"
+              },
+              "name": {
+               "type": "string"
+              },
+              "type": {
+               "type": "string",
+               "enum": [
+                "string",
+                "number"
+               ]
+              },
+              "options": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "min": {
+               "type": "number"
+              },
+              "max": {
+               "type": "number"
+              },
+              "required": {
+               "type": "boolean"
+              }
+             },
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         },
+         "description": "Параметры команд шаблона; команда без строки — без параметров. Профиль vms.acs/1 1.5, пункт F251"
+        },
+        "eventParams": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "key",
+           "type"
+          ],
+          "description": "Описание параметра: key — ключ, name — подпись, type — string или number, options — варианты, min и max — пределы числа, required — обязательный",
+          "properties": {
+           "key": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "type": {
+            "type": "string",
+            "enum": [
+             "string",
+             "number"
+            ]
+           },
+           "options": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "min": {
+            "type": "number"
+           },
+           "max": {
+            "type": "number"
+           },
+           "required": {
+            "type": "boolean"
+           }
+          },
+          "additionalProperties": false
+         },
+         "description": "Детали события unit единиц шаблона: ключи match триггера. Профиль vms.acs/1 1.5, пункт F265"
         }
        },
        "additionalProperties": false
@@ -33082,6 +33362,149 @@
      }
     ]
    },
+   "actions": [
+    {
+     "id": "unit",
+     "label": {
+      "key": "action.acfa.unit",
+      "text": "Команда единицы",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "ruleAction": true,
+     "ruleOnly": true,
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "operation": {
+        "type": "string"
+       },
+       "parameters": {
+        "type": "object",
+        "additionalProperties": {
+         "type": [
+          "string",
+          "number"
+         ]
+        },
+        "description": "Параметры команды: ключ — из commands цели, значение — строка или число. Нет поля — команда без параметров, как раньше. Профиль vms.acs/1 1.5, пункт F251"
+       }
+      },
+      "required": [
+       "operation"
+      ]
+     },
+     "right": {
+      "level": "MANAGE"
+     }
+    }
+   ],
+   "events": [
+    {
+     "id": "unit",
+     "label": {
+      "key": "event.unit",
+      "text": "Единица СКУД",
+      "lang": "ru"
+     },
+     "params": {
+      "type": "object",
+      "properties": {
+       "word": {
+        "type": "string"
+       },
+       "model": {
+        "type": "string",
+        "x-label": {
+         "key": "field.event.unit.model",
+         "text": "Шаблон",
+         "lang": "ru"
+        },
+        "description": "Шаблон единицы (model); нет в событии — сервер ставит шаблон единицы. Профиль vms.acs/1 1.5, пункт F265"
+       },
+       "phase": {
+        "type": "string",
+        "enum": [
+         "momentary",
+         "began",
+         "ended",
+         "periodical"
+        ],
+        "x-label": {
+         "key": "field.event.unit.phase",
+         "text": "Фаза",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "momentary": {
+          "key": "field.event.unit.phase.momentary",
+          "text": "мгновенное",
+          "lang": "ru"
+         },
+         "began": {
+          "key": "field.event.unit.phase.began",
+          "text": "началось",
+          "lang": "ru"
+         },
+         "ended": {
+          "key": "field.event.unit.phase.ended",
+          "text": "закончилось",
+          "lang": "ru"
+         },
+         "periodical": {
+          "key": "field.event.unit.phase.periodical",
+          "text": "повторяется",
+          "lang": "ru"
+         }
+        },
+        "description": "Фаза события; нет в событии — сервер ставит momentary. Профиль vms.acs/1 1.5, пункт F265"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "normal",
+         "warning",
+         "alarm",
+         "failure"
+        ],
+        "x-label": {
+         "key": "field.event.unit.state",
+         "text": "Состояние",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "normal": {
+          "key": "field.event.unit.state.normal",
+          "text": "норма",
+          "lang": "ru"
+         },
+         "warning": {
+          "key": "field.event.unit.state.warning",
+          "text": "внимание",
+          "lang": "ru"
+         },
+         "alarm": {
+          "key": "field.event.unit.state.alarm",
+          "text": "тревога",
+          "lang": "ru"
+         },
+         "failure": {
+          "key": "field.event.unit.state.failure",
+          "text": "неисправность",
+          "lang": "ru"
+         }
+        },
+        "description": "Состояние единицы в событии. Профиль vms.acs/1 1.5, пункт F265"
+       }
+      },
+      "description": "word — слово события из unitOptions[].events; детали — другие ключи по unitOptions[].eventParams шаблона"
+     },
+     "right": {
+      "level": "MANAGE"
+     }
+    }
+   ],
    "x-ui-category": [
     {
      "group": "acfa",
@@ -33170,6 +33593,72 @@
       "description": "Только чтение, у единицы: команды. POST /devices/{id}/operations/{operation}, действие unit в правиле",
       "readOnly": true
      },
+     "commands": {
+      "x-label": {
+       "key": "field.acs.commands",
+       "text": "Параметры команд",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "params"
+       ],
+       "description": "Команда с параметрами: id — команда из operations, params — описания её параметров",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "params": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "key",
+           "type"
+          ],
+          "description": "Описание параметра: key — ключ, name — подпись, type — string или number, options — варианты, min и max — пределы числа, required — обязательный",
+          "properties": {
+           "key": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "type": {
+            "type": "string",
+            "enum": [
+             "string",
+             "number"
+            ]
+           },
+           "options": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "min": {
+            "type": "number"
+           },
+           "max": {
+            "type": "number"
+           },
+           "required": {
+            "type": "boolean"
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "readOnly": true,
+      "description": "Только чтение: параметры команд. У единицы — из её шаблона (unitOptions[].commands), у системы и контроллера — свои. Шаг правила unit с params.parameters сервер судит по этому описанию: при создании и правке правила и при запуске шага. Профиль vms.acs/1 1.5, пункт F251"
+     },
      "path": {
       "x-label": {
        "key": "field.path",
@@ -33235,6 +33724,16 @@
       "properties": {
        "operation": {
         "type": "string"
+       },
+       "parameters": {
+        "type": "object",
+        "additionalProperties": {
+         "type": [
+          "string",
+          "number"
+         ]
+        },
+        "description": "Параметры команды: ключ — из commands цели, значение — строка или число. Нет поля — команда без параметров, как раньше. Профиль vms.acs/1 1.5, пункт F251"
        }
       },
       "required": [
@@ -33283,8 +33782,92 @@
       "properties": {
        "word": {
         "type": "string"
+       },
+       "model": {
+        "type": "string",
+        "x-label": {
+         "key": "field.event.unit.model",
+         "text": "Шаблон",
+         "lang": "ru"
+        },
+        "description": "Шаблон единицы (model); нет в событии — сервер ставит шаблон единицы. Профиль vms.acs/1 1.5, пункт F265"
+       },
+       "phase": {
+        "type": "string",
+        "enum": [
+         "momentary",
+         "began",
+         "ended",
+         "periodical"
+        ],
+        "x-label": {
+         "key": "field.event.unit.phase",
+         "text": "Фаза",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "momentary": {
+          "key": "field.event.unit.phase.momentary",
+          "text": "мгновенное",
+          "lang": "ru"
+         },
+         "began": {
+          "key": "field.event.unit.phase.began",
+          "text": "началось",
+          "lang": "ru"
+         },
+         "ended": {
+          "key": "field.event.unit.phase.ended",
+          "text": "закончилось",
+          "lang": "ru"
+         },
+         "periodical": {
+          "key": "field.event.unit.phase.periodical",
+          "text": "повторяется",
+          "lang": "ru"
+         }
+        },
+        "description": "Фаза события; нет в событии — сервер ставит momentary. Профиль vms.acs/1 1.5, пункт F265"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "normal",
+         "warning",
+         "alarm",
+         "failure"
+        ],
+        "x-label": {
+         "key": "field.event.unit.state",
+         "text": "Состояние",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "normal": {
+          "key": "field.event.unit.state.normal",
+          "text": "норма",
+          "lang": "ru"
+         },
+         "warning": {
+          "key": "field.event.unit.state.warning",
+          "text": "внимание",
+          "lang": "ru"
+         },
+         "alarm": {
+          "key": "field.event.unit.state.alarm",
+          "text": "тревога",
+          "lang": "ru"
+         },
+         "failure": {
+          "key": "field.event.unit.state.failure",
+          "text": "неисправность",
+          "lang": "ru"
+         }
+        },
+        "description": "Состояние единицы в событии. Профиль vms.acs/1 1.5, пункт F265"
        }
-      }
+      },
+      "description": "word — слово события из unitOptions[].events; детали — другие ключи по unitOptions[].eventParams шаблона"
      },
      "right": {
       "level": "MANAGE"
@@ -33378,6 +33961,72 @@
       },
       "description": "Только чтение, у единицы: команды. POST /devices/{id}/operations/{operation}, действие unit в правиле",
       "readOnly": true
+     },
+     "commands": {
+      "x-label": {
+       "key": "field.acs.commands",
+       "text": "Параметры команд",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "params"
+       ],
+       "description": "Команда с параметрами: id — команда из operations, params — описания её параметров",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "params": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "key",
+           "type"
+          ],
+          "description": "Описание параметра: key — ключ, name — подпись, type — string или number, options — варианты, min и max — пределы числа, required — обязательный",
+          "properties": {
+           "key": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "type": {
+            "type": "string",
+            "enum": [
+             "string",
+             "number"
+            ]
+           },
+           "options": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "min": {
+            "type": "number"
+           },
+           "max": {
+            "type": "number"
+           },
+           "required": {
+            "type": "boolean"
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "readOnly": true,
+      "description": "Только чтение: параметры команд. У единицы — из её шаблона (unitOptions[].commands), у системы и контроллера — свои. Шаг правила unit с params.parameters сервер судит по этому описанию: при создании и правке правила и при запуске шага. Профиль vms.acs/1 1.5, пункт F251"
      },
      "path": {
       "x-label": {
@@ -33507,6 +34156,16 @@
       "properties": {
        "operation": {
         "type": "string"
+       },
+       "parameters": {
+        "type": "object",
+        "additionalProperties": {
+         "type": [
+          "string",
+          "number"
+         ]
+        },
+        "description": "Параметры команды: ключ — из commands цели, значение — строка или число. Нет поля — команда без параметров, как раньше. Профиль vms.acs/1 1.5, пункт F251"
        }
       },
       "required": [
@@ -33531,8 +34190,92 @@
       "properties": {
        "word": {
         "type": "string"
+       },
+       "model": {
+        "type": "string",
+        "x-label": {
+         "key": "field.event.unit.model",
+         "text": "Шаблон",
+         "lang": "ru"
+        },
+        "description": "Шаблон единицы (model); нет в событии — сервер ставит шаблон единицы. Профиль vms.acs/1 1.5, пункт F265"
+       },
+       "phase": {
+        "type": "string",
+        "enum": [
+         "momentary",
+         "began",
+         "ended",
+         "periodical"
+        ],
+        "x-label": {
+         "key": "field.event.unit.phase",
+         "text": "Фаза",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "momentary": {
+          "key": "field.event.unit.phase.momentary",
+          "text": "мгновенное",
+          "lang": "ru"
+         },
+         "began": {
+          "key": "field.event.unit.phase.began",
+          "text": "началось",
+          "lang": "ru"
+         },
+         "ended": {
+          "key": "field.event.unit.phase.ended",
+          "text": "закончилось",
+          "lang": "ru"
+         },
+         "periodical": {
+          "key": "field.event.unit.phase.periodical",
+          "text": "повторяется",
+          "lang": "ru"
+         }
+        },
+        "description": "Фаза события; нет в событии — сервер ставит momentary. Профиль vms.acs/1 1.5, пункт F265"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "normal",
+         "warning",
+         "alarm",
+         "failure"
+        ],
+        "x-label": {
+         "key": "field.event.unit.state",
+         "text": "Состояние",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "normal": {
+          "key": "field.event.unit.state.normal",
+          "text": "норма",
+          "lang": "ru"
+         },
+         "warning": {
+          "key": "field.event.unit.state.warning",
+          "text": "внимание",
+          "lang": "ru"
+         },
+         "alarm": {
+          "key": "field.event.unit.state.alarm",
+          "text": "тревога",
+          "lang": "ru"
+         },
+         "failure": {
+          "key": "field.event.unit.state.failure",
+          "text": "неисправность",
+          "lang": "ru"
+         }
+        },
+        "description": "Состояние единицы в событии. Профиль vms.acs/1 1.5, пункт F265"
        }
-      }
+      },
+      "description": "word — слово события из unitOptions[].events; детали — другие ключи по unitOptions[].eventParams шаблона"
      },
      "right": {
       "level": "MANAGE"
@@ -33626,6 +34369,72 @@
       },
       "description": "Только чтение, у единицы: команды. POST /devices/{id}/operations/{operation}, действие unit в правиле",
       "readOnly": true
+     },
+     "commands": {
+      "x-label": {
+       "key": "field.acs.commands",
+       "text": "Параметры команд",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "params"
+       ],
+       "description": "Команда с параметрами: id — команда из operations, params — описания её параметров",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "params": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": [
+           "key",
+           "type"
+          ],
+          "description": "Описание параметра: key — ключ, name — подпись, type — string или number, options — варианты, min и max — пределы числа, required — обязательный",
+          "properties": {
+           "key": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "type": {
+            "type": "string",
+            "enum": [
+             "string",
+             "number"
+            ]
+           },
+           "options": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "min": {
+            "type": "number"
+           },
+           "max": {
+            "type": "number"
+           },
+           "required": {
+            "type": "boolean"
+           }
+          },
+          "additionalProperties": false
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "readOnly": true,
+      "description": "Только чтение: параметры команд. У единицы — из её шаблона (unitOptions[].commands), у системы и контроллера — свои. Шаг правила unit с params.parameters сервер судит по этому описанию: при создании и правке правила и при запуске шага. Профиль vms.acs/1 1.5, пункт F251"
      },
      "path": {
       "x-label": {
@@ -33734,6 +34543,16 @@
       "properties": {
        "operation": {
         "type": "string"
+       },
+       "parameters": {
+        "type": "object",
+        "additionalProperties": {
+         "type": [
+          "string",
+          "number"
+         ]
+        },
+        "description": "Параметры команды: ключ — из commands цели, значение — строка или число. Нет поля — команда без параметров, как раньше. Профиль vms.acs/1 1.5, пункт F251"
        }
       },
       "required": [
@@ -33758,8 +34577,92 @@
       "properties": {
        "word": {
         "type": "string"
+       },
+       "model": {
+        "type": "string",
+        "x-label": {
+         "key": "field.event.unit.model",
+         "text": "Шаблон",
+         "lang": "ru"
+        },
+        "description": "Шаблон единицы (model); нет в событии — сервер ставит шаблон единицы. Профиль vms.acs/1 1.5, пункт F265"
+       },
+       "phase": {
+        "type": "string",
+        "enum": [
+         "momentary",
+         "began",
+         "ended",
+         "periodical"
+        ],
+        "x-label": {
+         "key": "field.event.unit.phase",
+         "text": "Фаза",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "momentary": {
+          "key": "field.event.unit.phase.momentary",
+          "text": "мгновенное",
+          "lang": "ru"
+         },
+         "began": {
+          "key": "field.event.unit.phase.began",
+          "text": "началось",
+          "lang": "ru"
+         },
+         "ended": {
+          "key": "field.event.unit.phase.ended",
+          "text": "закончилось",
+          "lang": "ru"
+         },
+         "periodical": {
+          "key": "field.event.unit.phase.periodical",
+          "text": "повторяется",
+          "lang": "ru"
+         }
+        },
+        "description": "Фаза события; нет в событии — сервер ставит momentary. Профиль vms.acs/1 1.5, пункт F265"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "normal",
+         "warning",
+         "alarm",
+         "failure"
+        ],
+        "x-label": {
+         "key": "field.event.unit.state",
+         "text": "Состояние",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "normal": {
+          "key": "field.event.unit.state.normal",
+          "text": "норма",
+          "lang": "ru"
+         },
+         "warning": {
+          "key": "field.event.unit.state.warning",
+          "text": "внимание",
+          "lang": "ru"
+         },
+         "alarm": {
+          "key": "field.event.unit.state.alarm",
+          "text": "тревога",
+          "lang": "ru"
+         },
+         "failure": {
+          "key": "field.event.unit.state.failure",
+          "text": "неисправность",
+          "lang": "ru"
+         }
+        },
+        "description": "Состояние единицы в событии. Профиль vms.acs/1 1.5, пункт F265"
        }
-      }
+      },
+      "description": "word — слово события из unitOptions[].events; детали — другие ключи по unitOptions[].eventParams шаблона"
      },
      "right": {
       "level": "MANAGE"
@@ -38280,7 +39183,7 @@
     "text": "Единица СКУД с командами",
     "lang": "ru"
    },
-   "version": "1.4",
+   "version": "1.5",
    "uses": [
     {
      "id": "vms.camera/1",
@@ -38293,6 +39196,7 @@
     "ip",
     "model",
     "operations",
+    "commands",
     "path",
     "properties",
     "short",
@@ -46094,6 +46998,22 @@
     "short": "8",
     "vendor": "ACFA",
     "model": "Emulator",
+    "operations": [
+     "alarm",
+     "resetAlarm"
+    ],
+    "commands": [
+     {
+      "id": "alarm",
+      "params": [
+       {
+        "key": "text",
+        "name": "Текст тревоги",
+        "type": "string"
+       }
+      ]
+     }
+    ],
     "ip": "192.168.1.80",
     "enabled": true,
     "unitOptions": [
@@ -46139,6 +47059,46 @@
        "open",
        "close",
        "block"
+      ],
+      "commands": [
+       {
+        "id": "open",
+        "params": [
+         {
+          "key": "time",
+          "name": "Время открытия, с",
+          "type": "number",
+          "min": 1,
+          "max": 60
+         }
+        ]
+       },
+       {
+        "id": "block",
+        "params": [
+         {
+          "key": "reason",
+          "name": "Причина",
+          "type": "string"
+         }
+        ]
+       }
+      ],
+      "eventParams": [
+       {
+        "key": "card",
+        "name": "Номер карты",
+        "type": "string"
+       },
+       {
+        "key": "direction",
+        "name": "Направление",
+        "type": "string",
+        "options": [
+         "Вход",
+         "Выход"
+        ]
+       }
       ]
      },
      {
@@ -46150,7 +47110,19 @@
        "denied",
        "failure"
       ],
-      "operations": []
+      "operations": [],
+      "eventParams": [
+       {
+        "key": "card",
+        "name": "Номер карты",
+        "type": "string"
+       },
+       {
+        "key": "person",
+        "name": "Сотрудник",
+        "type": "string"
+       }
+      ]
      },
      {
       "model": "tmpl.zone",
@@ -46184,6 +47156,23 @@
       "operations": [
        "arm",
        "disarm"
+      ],
+      "commands": [
+       {
+        "id": "arm",
+        "params": [
+         {
+          "key": "mode",
+          "name": "Режим охраны",
+          "type": "string",
+          "options": [
+           "Полная",
+           "Периметр"
+          ],
+          "required": true
+         }
+        ]
+       }
       ]
      },
      {
@@ -46284,6 +47273,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46328,6 +47341,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46349,6 +47386,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ],
     "properties": {
      "disarmReaders": [
@@ -46376,6 +47430,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46397,6 +47468,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46575,6 +47663,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46597,6 +47709,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46619,6 +47755,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46641,6 +47801,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46663,6 +47847,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46688,6 +47896,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46710,6 +47942,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46732,6 +47988,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46754,6 +48034,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46776,6 +48080,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46797,6 +48125,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46818,6 +48163,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46839,6 +48201,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46860,6 +48239,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46884,6 +48280,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46905,6 +48318,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46926,6 +48356,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46947,6 +48394,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -46968,6 +48432,23 @@
     "operations": [
      "arm",
      "disarm"
+    ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
     ]
    },
    "status": {
@@ -47231,6 +48712,46 @@
        "open",
        "close",
        "block"
+      ],
+      "commands": [
+       {
+        "id": "open",
+        "params": [
+         {
+          "key": "time",
+          "name": "Время открытия, с",
+          "type": "number",
+          "min": 1,
+          "max": 60
+         }
+        ]
+       },
+       {
+        "id": "block",
+        "params": [
+         {
+          "key": "reason",
+          "name": "Причина",
+          "type": "string"
+         }
+        ]
+       }
+      ],
+      "eventParams": [
+       {
+        "key": "card",
+        "name": "Номер карты",
+        "type": "string"
+       },
+       {
+        "key": "direction",
+        "name": "Направление",
+        "type": "string",
+        "options": [
+         "Вход",
+         "Выход"
+        ]
+       }
       ]
      },
      {
@@ -47242,7 +48763,19 @@
        "denied",
        "failure"
       ],
-      "operations": []
+      "operations": [],
+      "eventParams": [
+       {
+        "key": "card",
+        "name": "Номер карты",
+        "type": "string"
+       },
+       {
+        "key": "person",
+        "name": "Сотрудник",
+        "type": "string"
+       }
+      ]
      },
      {
       "model": "tmpl.zone",
@@ -47263,6 +48796,23 @@
       "operations": [
        "arm",
        "disarm"
+      ],
+      "commands": [
+       {
+        "id": "arm",
+        "params": [
+         {
+          "key": "mode",
+          "name": "Режим охраны",
+          "type": "string",
+          "options": [
+           "Полная",
+           "Периметр"
+          ],
+          "required": true
+         }
+        ]
+       }
       ]
      },
      {
@@ -52866,6 +54416,22 @@
    "version": "1",
    "properties": {
     "enabled": true,
+    "operations": [
+     "alarm",
+     "resetAlarm"
+    ],
+    "commands": [
+     {
+      "id": "alarm",
+      "params": [
+       {
+        "key": "text",
+        "name": "Текст тревоги",
+        "type": "string"
+       }
+      ]
+     }
+    ],
     "path": "ctrl/1"
    },
    "status": {
@@ -52886,6 +54452,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ],
     "path": "ctrl/1/door/1",
     "properties": {
@@ -52935,6 +54525,30 @@
      "open",
      "close",
      "block"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     },
+     {
+      "id": "block",
+      "params": [
+       {
+        "key": "reason",
+        "name": "Причина",
+        "type": "string"
+       }
+      ]
+     }
     ],
     "path": "door/intercom"
    },
@@ -62468,6 +64082,22 @@
     "identifier": "301",
     "vendor": "MQTT",
     "model": "Broker",
+    "operations": [
+     "alarm",
+     "resetAlarm"
+    ],
+    "commands": [
+     {
+      "id": "alarm",
+      "params": [
+       {
+        "key": "text",
+        "name": "Текст тревоги",
+        "type": "string"
+       }
+      ]
+     }
+    ],
     "ip": "192.168.1.84",
     "port": 1883,
     "enabled": true,
@@ -62515,6 +64145,36 @@
       "operations": [
        "open",
        "close"
+      ],
+      "commands": [
+       {
+        "id": "open",
+        "params": [
+         {
+          "key": "time",
+          "name": "Время открытия, с",
+          "type": "number",
+          "min": 1,
+          "max": 60
+         }
+        ]
+       }
+      ],
+      "eventParams": [
+       {
+        "key": "card",
+        "name": "Номер карты",
+        "type": "string"
+       },
+       {
+        "key": "direction",
+        "name": "Направление",
+        "type": "string",
+        "options": [
+         "Вход",
+         "Выход"
+        ]
+       }
       ]
      }
     ],
@@ -62572,6 +64232,20 @@
      "open",
      "close"
     ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     }
+    ],
     "path": "building/warehouse/gate/lock"
    },
    "status": {
@@ -62589,6 +64263,22 @@
     "identifier": "302",
     "vendor": "OPC DA",
     "model": "Server",
+    "operations": [
+     "alarm",
+     "resetAlarm"
+    ],
+    "commands": [
+     {
+      "id": "alarm",
+      "params": [
+       {
+        "key": "text",
+        "name": "Текст тревоги",
+        "type": "string"
+       }
+      ]
+     }
+    ],
     "ip": "192.168.1.85",
     "enabled": true,
     "unitOptions": [
@@ -62601,7 +64291,14 @@
        "false",
        "bad"
       ],
-      "operations": []
+      "operations": [],
+      "eventParams": [
+       {
+        "key": "tagValue",
+        "name": "Значение",
+        "type": "number"
+       }
+      ]
      },
      {
       "model": "tmpl.opc.alarm",
@@ -62622,6 +64319,23 @@
       "operations": [
        "arm",
        "disarm"
+      ],
+      "commands": [
+       {
+        "id": "arm",
+        "params": [
+         {
+          "key": "mode",
+          "name": "Режим охраны",
+          "type": "string",
+          "options": [
+           "Полная",
+           "Периметр"
+          ],
+          "required": true
+         }
+        ]
+       }
       ]
      }
     ],
@@ -62662,6 +64376,23 @@
      "arm",
      "disarm"
     ],
+    "commands": [
+     {
+      "id": "arm",
+      "params": [
+       {
+        "key": "mode",
+        "name": "Режим охраны",
+        "type": "string",
+        "options": [
+         "Полная",
+         "Периметр"
+        ],
+        "required": true
+       }
+      ]
+     }
+    ],
     "path": "Pumps.P1.Fault"
    },
    "status": {
@@ -62679,6 +64410,22 @@
     "identifier": "303",
     "vendor": "RISCO",
     "model": "LightSYS",
+    "operations": [
+     "alarm",
+     "resetAlarm"
+    ],
+    "commands": [
+     {
+      "id": "alarm",
+      "params": [
+       {
+        "key": "text",
+        "name": "Текст тревоги",
+        "type": "string"
+       }
+      ]
+     }
+    ],
     "ip": "192.168.1.86",
     "port": 1000,
     "enabled": true,
@@ -62799,6 +64546,22 @@
     "identifier": "304",
     "vendor": "FaceID",
     "model": "Terminal",
+    "operations": [
+     "alarm",
+     "resetAlarm"
+    ],
+    "commands": [
+     {
+      "id": "alarm",
+      "params": [
+       {
+        "key": "text",
+        "name": "Текст тревоги",
+        "type": "string"
+       }
+      ]
+     }
+    ],
     "ip": "192.168.1.87",
     "port": 8080,
     "enabled": true,
@@ -62815,6 +64578,36 @@
       "operations": [
        "open",
        "close"
+      ],
+      "commands": [
+       {
+        "id": "open",
+        "params": [
+         {
+          "key": "time",
+          "name": "Время открытия, с",
+          "type": "number",
+          "min": 1,
+          "max": 60
+         }
+        ]
+       }
+      ],
+      "eventParams": [
+       {
+        "key": "card",
+        "name": "Номер карты",
+        "type": "string"
+       },
+       {
+        "key": "direction",
+        "name": "Направление",
+        "type": "string",
+        "options": [
+         "Вход",
+         "Выход"
+        ]
+       }
       ]
      },
      {
@@ -62826,7 +64619,19 @@
        "denied",
        "unknown"
       ],
-      "operations": []
+      "operations": [],
+      "eventParams": [
+       {
+        "key": "card",
+        "name": "Номер карты",
+        "type": "string"
+       },
+       {
+        "key": "person",
+        "name": "Сотрудник",
+        "type": "string"
+       }
+      ]
      }
     ],
     "serverId": "20000001-0000-4000-8000-000000000000"
@@ -62848,6 +64653,20 @@
     "operations": [
      "open",
      "close"
+    ],
+    "commands": [
+     {
+      "id": "open",
+      "params": [
+       {
+        "key": "time",
+        "name": "Время открытия, с",
+        "type": "number",
+        "min": 1,
+        "max": 60
+       }
+      ]
+     }
     ],
     "path": "door/1"
    },

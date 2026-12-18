@@ -3346,6 +3346,149 @@
     }
   }, Object.assign({ needs: ["createUnits", "getCreatable", "implements:vms.acs/1"] }, acs14));
 
+  // Профиль vms.acs/1 1.5 (прототип 177): параметры команд (F251) и событие unit с шаблоном, фазой и деталями (F265)
+  const acs15 = { layer: "profile:vms.acs/1", since: "1.5" };
+  const acsRule = (over) => Object.assign({ name: "СКУД — тест", enabled: true, logOnly: false, logOnlySince: null, start: "event", runMode: "always", operatorMenu: false,
+    ratePerMinute: 60, windowSec: 0, runAt: null, repeat: "skip", triggers: [], conditions: [], steps: [], owner: "admin", purpose: "", serverId: null, runAsRoleId: null, allowChain: true }, over);
+  const one = (uid) => ({ include: [{ uid }], exclude: [], gone: [], fromEvent: false });
+  const onUnit = (uid, match, kinds) => Object.assign({ source: "unit", event: "unit", target: one(uid), match: match || {} }, kinds ? { kinds } : {});
+  const unitStep = (target, operation, parameters) => ({ type: "unitAction", action: "unit", target, params: Object.assign({ operation }, parameters ? { parameters } : {}) });
+  const unitEv = (env, uid, match) => env.call("POST", "/test/events", { type: "unit.event", deviceId: uid, eventId: "unit", match });
+  const firesOf = async (env, id) => (await env.list(`/rules/${id}/fires`)).length;
+  // Единица с командой, у которой есть числовой параметр с пределами, и её система (корень СКУД)
+  const withParams = async (env) => {
+    const list = await env.pages("/units?limit=1000");
+    const by = new Map(list.map((u) => [u.uid, u]));
+    const rootOf = (u) => { for (let x = u, i = 0; x && i < 32; i++, x = by.get(x.parentId)) if (x.kind === "acfa" && !x.parentId) return x; return null; };
+    for (const u of list) {
+      const cmd = (u.properties.commands || []).find((c) => c.params.some((p) => p.type === "number" && p.max != null));
+      if (u.kind !== "acfa" && cmd && rootOf(u)) return { u, cmd, num: cmd.params.find((p) => p.type === "number" && p.max != null), root: rootOf(u), list };
+    }
+    return null;
+  };
+
+  test("СКУД (1.5): прежнее правило без новых полей — шаг unit без parameters сохраняется, триггер по word срабатывает, как раньше", async () => {
+    const env = await makeEnv();
+    const { lock } = await acs(env);
+    const r = await env.ok("POST", "/rules", acsRule({ triggers: [onUnit(lock.uid, { word: "forced" })], steps: [unitStep(one(lock.uid), opsOf(lock)[0])] }));
+    assert.status(await unitEv(env, lock.uid, { word: "opened" }), 200);
+    assert.eq(await firesOf(env, r.id), 0, "другое слово — не слышит");
+    assert.status(await unitEv(env, lock.uid, { word: "forced" }), 200);
+    const fires = await env.list(`/rules/${r.id}/fires`);
+    assert.eq([fires.length, fires[0].result, fires[0].steps.map((x) => [x.deviceId, x.state])], [1, "ok", [[lock.uid, "ok"]]], "запуск по слову, шаг выполнен");
+  }, Object.assign({ needs: ["createRule", "listRuleFires", "testEvent", "kind:acfa_lock"] }, acs15));
+
+  test("СКУД (1.5, F251): параметры шага unit — по commands цели; не описан, не тот тип, вне предела, нет в options, пусто при required — 422 с reason", async () => {
+    const env = await makeEnv();
+    const got = await withParams(env);
+    if (!got) ApiTest.skip("в наборе нет единицы с числовым параметром команды");
+    const { u, cmd, num, list } = got;
+    const at = (key) => `steps/0/params/parameters/${key}`;
+    const refused = async (target, op, parameters, reason, key, msg) => {
+      const res = await env.call("POST", "/rules", acsRule({ triggers: [onUnit(u.uid)], steps: [unitStep(one(target.uid), op, parameters)] }));
+      field(res, "VALIDATION_FAILED", at(key), msg);
+      assert.eq([res.body.params.reason, res.body.params.param, res.body.params.uid], [reason, key, target.uid], `${msg}: причина`);
+    };
+    const ok = await env.call("POST", "/rules", acsRule({ triggers: [onUnit(u.uid)], steps: [unitStep(one(u.uid), cmd.id, { [num.key]: num.max })] }));
+    assert.status(ok, 201, null, "значение на границе — принято");
+    await refused(u, cmd.id, { nope: 1 }, "unknown", "nope", "ключ не описан");
+    await refused(u, cmd.id, { [num.key]: String(num.max) }, "type", num.key, "строка вместо числа");
+    await refused(u, cmd.id, { [num.key]: num.max + 1 }, "range", num.key, "выше предела");
+    // options и required — у параметра с вариантами и обязательного (шлейф: режим охраны)
+    const req = list.map((x) => ({ x, c: (x.properties.commands || []).find((c) => c.params.some((p) => p.required && (p.options || []).length)) })).find((y) => y.c);
+    if (!req) return "в наборе нет обязательного параметра с вариантами: option и required не проверены";
+    const p = req.c.params.find((y) => y.required && (y.options || []).length);
+    await refused(req.x, req.c.id, { [p.key]: `${p.options[0]}-нет` }, "option", p.key, "значения нет в options");
+    await refused(req.x, req.c.id, {}, "required", p.key, "обязательный пуст");
+    // Шаг без parameters — как раньше, required не судится; выключенное правило судится так же
+    assert.status(await env.call("POST", "/rules", acsRule({ triggers: [onUnit(u.uid)], steps: [unitStep(one(req.x.uid), req.c.id)] })), 201, null, "без parameters — как раньше");
+    const off = await env.call("POST", "/rules", acsRule({ enabled: false, steps: [unitStep(one(u.uid), cmd.id, { nope: 1 })] }));
+    field(off, "VALIDATION_FAILED", at("nope"), "выключенное");
+  }, Object.assign({ needs: ["createRule", "prop:acfa_lock.commands"] }, acs15));
+
+  test("СКУД (1.5, F251): шаг с parameters при запуске — объект из события с чужим значением: шаг fail, unit.parameter с причиной", async () => {
+    const env = await makeEnv();
+    const got = await withParams(env);
+    if (!got) ApiTest.skip("в наборе нет единицы с числовым параметром команды");
+    const { u, cmd, num } = got;
+    const fromEvent = { include: [], exclude: [], gone: [], fromEvent: true };
+    const r = await env.ok("POST", "/rules", acsRule({ triggers: [onUnit(u.uid, {}, [u.kind])], steps: [unitStep(fromEvent, cmd.id, { [num.key]: num.max + 1 })] }));
+    assert.status(await unitEv(env, u.uid, {}), 200);
+    const [f] = await env.list(`/rules/${r.id}/fires`);
+    assert.eq([f.result, f.steps[0].state, f.steps[0].reason], ["fail", "fail", { code: "unit.parameter", params: { reason: "range", param: num.key, deviceId: u.uid } }], "шаг отклонён с причиной");
+    if (!ApiTest.can("retryRuleFire")) return "повтор не проверен: системе он не объявлен";
+    const again = await env.ok("POST", `/rules/${r.id}/fires/${f.id}/retry`, { idempotencyKey: key() });
+    assert.eq(again.steps.map((x) => [x.state, x.reason && x.reason.code]), [["fail", "unit.parameter"]], "повтор отклонён так же");
+  }, Object.assign({ needs: ["createRule", "listRuleFires", "testEvent", "prop:acfa_lock.commands"] }, acs15));
+
+  test("СКУД (1.5, F265): событие unit несёт model единицы и phase momentary; phase, state и детали стенда — как есть", async () => {
+    const env = await makeEnv();
+    const { lock } = await acs(env);
+    const r = await env.ok("POST", "/rules", acsRule({ triggers: [onUnit(lock.uid, { word: "forced" })], steps: [unitStep(one(lock.uid), opsOf(lock)[0])] }));
+    assert.status(await unitEv(env, lock.uid, { word: "forced" }), 200);
+    assert.status(await unitEv(env, lock.uid, { word: "forced", phase: "began", state: "alarm", card: "0042" }), 200);
+    const got = (await env.list(`/rules/${r.id}/fires`)).map((f) => f.events[0].match).sort((a, b) => Object.keys(a).length - Object.keys(b).length);
+    assert.eq(got, [{ word: "forced", model: lock.properties.model, phase: "momentary" }, { word: "forced", model: lock.properties.model, phase: "began", state: "alarm", card: "0042" }], "model и phase от сервера, остальное — от стенда");
+    const ev = (await env.ok("GET", "/kinds/acfa_lock")).events.find((e) => e.id === "unit");
+    assert.eq([ev.params.properties.phase.enum, ev.params.properties.state.enum], [["momentary", "began", "ended", "periodical"], ["normal", "warning", "alarm", "failure"]], "фаза и состояние — в описании события");
+  }, Object.assign({ needs: ["createRule", "listRuleFires", "testEvent", "kind:acfa_lock"] }, acs15));
+
+  test("СКУД (1.5, F265): триггер с match {model, phase} и деталью диапазоном — срабатывает только на своём", async () => {
+    const env = await makeEnv();
+    const roots = (await env.list("/units?kind=acfa")).filter((x) => !x.parentId);
+    let host = null, tmpl = null, detail = null;
+    for (const x of roots) for (const o of x.properties.unitOptions || []) {
+      const d = (o.eventParams || []).find((p) => p.type === "number");
+      if (!host && d) [host, tmpl, detail] = [x, o, d];
+    }
+    if (!host) ApiTest.skip("в наборе нет шаблона с числовой деталью события");
+    const u = (await env.list(`/units?parentId=${host.uid}`)).find((x) => x.properties.model === tmpl.model);
+    const r = await env.ok("POST", "/rules", acsRule({ triggers: [onUnit(u.uid, { model: tmpl.model, phase: "began", [detail.key]: { min: 10, max: 20 } })], steps: [unitStep(one(host.uid), "alarm")] }));
+    const fired = async (match) => { const was = await firesOf(env, r.id); assert.status(await unitEv(env, u.uid, match), 200); return (await firesOf(env, r.id)) - was; };
+    assert.eq(await fired({ [detail.key]: 15 }), 0, "фаза по умолчанию momentary — не began");
+    assert.eq(await fired({ phase: "began", [detail.key]: 25 }), 0, "деталь вне диапазона");
+    assert.eq(await fired({ phase: "began", [detail.key]: 15, model: "tmpl.other" }), 0, "другой шаблон");
+    assert.eq(await fired({ phase: "began", [detail.key]: 15 }), 1, "шаблон, фаза и деталь — свои");
+    const bad = await env.call("POST", "/rules", acsRule({ triggers: [onUnit(u.uid, { [detail.key]: { contains: ["1"] } })], steps: [unitStep(one(host.uid), "alarm")] }));
+    field(bad, "VALIDATION_FAILED", `match.${detail.key}`, "«содержит» у числовой детали");
+  }, Object.assign({ needs: ["createRule", "listRuleFires", "testEvent", "ruleFeature:matchRange", "ruleFeature:matchText", "ruleEvent:acfa.unit"] }, acs15));
+
+  test("СКУД (1.5, F265): триггер на системе СКУД ловит событие unit её замка (в пределах kinds) и самой системы; замок другой системы — нет", async () => {
+    const env = await makeEnv();
+    const { root, lock, list } = await acs(env);
+    const under = (u, top) => { for (let x = u, i = 0; x && i < 32; i++, x = list.find((y) => y.uid === x.parentId)) if (x.parentId === top.uid) return true; return false; };
+    const mine = list.find((x) => x.kind === "acfa_lock" && under(x, root)) || lock;
+    const sensor = list.find((x) => x.kind === "acfa_sensor" && under(x, root));
+    const alien = list.find((x) => x.kind === "acfa_lock" && !under(x, root));
+    const any = await env.ok("POST", "/rules", acsRule({ triggers: [onUnit(root.uid)], steps: [unitStep(one(root.uid), "alarm")] }));
+    const locks = await env.ok("POST", "/rules", acsRule({ triggers: [onUnit(root.uid, {}, ["acfa_lock"])], steps: [unitStep(one(root.uid), "alarm")] }));
+    const counts = () => Promise.all([any, locks].map((r) => firesOf(env, r.id)));
+    assert.status(await unitEv(env, mine.uid, { word: "forced" }), 200);
+    assert.eq(await counts(), [1, 1], "замок системы");
+    if (sensor) {
+      assert.status(await unitEv(env, sensor.uid, { word: "granted" }), 200);
+      assert.eq(await counts(), [2, 1], "считыватель — не из kinds второго правила");
+    }
+    assert.status(await unitEv(env, root.uid, {}), 200);
+    const n = await counts();
+    assert.eq(n, [sensor ? 3 : 2, 2], "событие самой системы: цель — сама система, оба правила слышат, как раньше");
+    if (alien) {
+      assert.status(await unitEv(env, alien.uid, { word: "forced" }), 200);
+      assert.eq(await counts(), n, "замок другой системы не слышен");
+    }
+  }, Object.assign({ needs: ["createRule", "listRuleFires", "testEvent", "ruleEvent:acfa.unit", "kind:acfa_lock"] }, acs15));
+
+  test("СКУД (1.5, F251): шаг unit на системе СКУД — команда alarm с parameters.text выполняется; у системы — operations и commands", async () => {
+    const env = await makeEnv();
+    const { root, lock } = await acs(env);
+    assert.ok((root.properties.operations || []).includes("alarm") && (root.properties.commands || []).some((c) => c.id === "alarm" && c.params.some((p) => p.key === "text")), "команда alarm и её параметр text — у системы");
+    const r = await env.ok("POST", "/rules", acsRule({ triggers: [onUnit(lock.uid)], steps: [unitStep(one(root.uid), "alarm", { text: "Взлом двери" })] }));
+    assert.status(await unitEv(env, lock.uid, {}), 200);
+    const [f] = await env.list(`/rules/${r.id}/fires`);
+    assert.eq([f.result, f.steps.map((x) => [x.action.action, x.action.params, x.deviceId, x.state])], ["ok", [["unit", { operation: "alarm", parameters: { text: "Взлом двери" } }, root.uid, "ok"]]], "шаг на системе выполнен");
+    field(await env.call("POST", "/rules", acsRule({ triggers: [onUnit(lock.uid)], steps: [unitStep(one(root.uid), "alarm", { text: 1 })] })), "VALIDATION_FAILED", "steps/0/params/parameters/text", "текст — строка");
+  }, Object.assign({ needs: ["createRule", "listRuleFires", "testEvent", "prop:acfa.commands"] }, acs15));
+
 
   // С профиля vms.camera/1 1.17 (мастер создания детекторов, прототип 147): detectorLimits — сколько одинаковых детекторов на потоке
   // камеры. Одинаковые серверные — тот же detectorKind и analyticsKind и тот же поток; встроенные — тот же template

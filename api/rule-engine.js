@@ -397,7 +397,10 @@
     const brokenToks = (t) => toks(t).filter(tokBroken);
     const broken = (t) => brokenToks(t).length > 0;
     const single = (t) => (t && !t.fromEvent && !isGroup(t) && t.include.length === 1 ? devById(t.include[0].uid) : null);
-    const covers = (t, id, kinds) => !!t && !!id && (single(t) ? single(t).id === id : isGroup(t) && nodes(t, kinds).some((n) => n.id === id));
+    // Цель-объект слышит событие и от объектов под ним, если так скажет хук профиля цели ruleCovers (профиль vms.acs/1 1.5, пункт
+    // F265: система СКУД — событие unit своих единиц). Нет события или хук молчит — только сам объект, как раньше
+    const coversBelow = (one, id, kinds, event) => !!event && hookSays("ruleCovers", event, one, { id, kinds }) === true;
+    const covers = (t, id, kinds, event) => !!t && !!id && (single(t) ? single(t).id === id || coversBelow(single(t), id, kinds, event) : isGroup(t) && nodes(t, kinds).some((n) => n.id === id));
     // Объект, от которого пришло событие tk: из области — по номеру запуска
     function eventDevices(tk, i) {
       if (isGroup(tk.target)) {
@@ -931,7 +934,7 @@
     function eventChecks(r, evs) {
       const used = new Set(), out = [];
       const any = r.whenLogic === "any" && r.triggers.length > 1;
-      const fits = (tk, e) => e.source === tk.source && e.event === tk.event && covers(tk.target, e.deviceId, trigKinds(tk)) &&
+      const fits = (tk, e) => e.source === tk.source && e.event === tk.event && covers(tk.target, e.deviceId, trigKinds(tk), e.event) &&
         // Поля нет в событии — не совпало (RuleTrigger.match), как в запуске правил (server.js, fits)
         Object.entries(tk.match || {}).every(([m, v]) => v === "" || v == null || ((isRange(v) || isContains(v)) ? same(v, (e.match || {})[m]) : (e.match || {})[m] === v));
       // any: каждое событие примеряется ко всем событиям правила; подошло любое — проверка пройдена, прочие события не лишние
@@ -1136,14 +1139,15 @@
               .steps.forEach((x) => row(Object.assign({}, x, { control: true, path: "", depth: x.depth + depth + 1 })));
           return;
         }
-        // Удалённые части цели — отдельные отказавшие шаги: остальные объекты выполняются
+        // Удалённые части цели — отдельные отказавшие шаги: остальные объекты выполняются. Шаг на объекте, который объект отклонит
+        // (хук профиля ruleStep, с профиля vms.acs/1 1.5: параметр команды не по описанию), — fail с причиной хука
         (unit ? brokenToks(a.target) : []).forEach((t) => mk(null, t.startsWith("gone:") ? msg("target.gone", { name: t.slice(5), area: false }) : msg(isArea(t) ? "target.areaGone" : "target.deviceGone", { token: t })));
         if (!devs.length && !(unit && broken(a.target))) {
           if (via) return mk(null, msg("notifier.gone"));
           if (!unit) return mk(null, null);
           return mk(single(a.target) ? single(a.target).id : null, msg(!a.target ? "target.none" : a.target.fromEvent ? "target.noEventDevice" : isGroup(a.target) ? "target.areaEmpty" : "target.deviceGone"));
         }
-        devs.forEach((n) => mk(n.id, devDown(n, keep, fromWall(o.at), !o.now, !!via) || (a.action === "scan" && !hasRecord(n, p.archive) ? msg("target.noRecord", { deviceId: n.id }) : null) || (unit && r.runAsRoleId && !roleAllows(r.runAsRoleId, n, stepRight(a, n)) ? msg("role.denied", { roleId: r.runAsRoleId, deviceId: n.id }) : null) || (o.flaky && o.flaky(key) ? msg("relay.timeout") : null)));
+        devs.forEach((n) => mk(n.id, devDown(n, keep, fromWall(o.at), !o.now, !!via) || (a.action === "scan" && !hasRecord(n, p.archive) ? msg("target.noRecord", { deviceId: n.id }) : null) || (unit && r.runAsRoleId && !roleAllows(r.runAsRoleId, n, stepRight(a, n)) ? msg("role.denied", { roleId: r.runAsRoleId, deviceId: n.id }) : null) || (unit ? hookSays("ruleStep", a.action, n, a) || null : null) || (o.flaky && o.flaky(key) ? msg("relay.timeout") : null)));
       });
       walk(r.steps, [], 0);
       return { steps: out, failed: stop.fail };
@@ -1218,14 +1222,15 @@
     // Событие из триггера (пробный запуск без событий): {contains} — значение события, слова через пробел; остальное как есть
     const sampleMatch = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [k, isContains(v) ? containsWords(v.contains).join(" ") : v]));
     // Событие подходит правилу: код события и объект
-    const hears = (t, event, id) => t.source === "unit" && t.event === event && covers(t.target, id, trigKinds(t));
+    const hears = (t, event, id) => t.source === "unit" && t.event === event && covers(t.target, id, trigKinds(t), event);
 
     // Повтор невыполненного: те же шаги (действия, как они были в том запуске) — на нынешних устройствах
     const retryable = (s) => s.state === "fail" && !s.control && s.action && s.action.action !== "runrule";
     function retry(r, f, at) {
       const steps = f.steps.filter(retryable).map((s) => {
         const n = s.deviceId ? devById(s.deviceId) : null, keep = s.action.action === "disable" || s.action.action === "enable", via = isUnitAction(s.action) ? null : (sysAction(s.action) || {}).via;
-        const why = n ? devDown(n, keep, undefined, undefined, !!via) : !isUnitAction(s.action) && !s.deviceId && !(s.reason && /^target\./.test(s.reason.code)) ? null
+        // Объект, который отклонит шаг (хук ruleStep), отклонит и повтор
+        const why = n ? devDown(n, keep, undefined, undefined, !!via) || (isUnitAction(s.action) ? hookSays("ruleStep", s.action.action, n, s.action) || null : null) : !isUnitAction(s.action) && !s.deviceId && !(s.reason && /^target\./.test(s.reason.code)) ? null
           : s.reason && /^target\.(gone|areaGone)$/.test(s.reason.code) ? s.reason : msg("target.deviceGone");
         return Object.assign({}, s, { state: why ? "fail" : "ok", reason: why, depth: 0 });
       });

@@ -34,6 +34,10 @@
      выполнено, {code} — нет и почему (код строки cond.devices), undefined — условие не этого профиля. ruleCheck(what, unit,
      check, ctx) → boolean | undefined — шаг check правила: прошла проверка или нет, undefined — проверка не этого профиля.
      unit — запись движка правил (api/rule-engine.js, recOf): свойства и status.observed полями, id, type — вид; ctx — {units};
+   - ruleStep(action, unit, step, ctx) → {code, params} | null | undefined (профиль vms.acs/1 1.5) — объект отклонит шаг-команду
+     правила: причина кодом (шаг fail), null — выполнит, undefined — шаг не этого профиля. ruleCovers(event, unit, {id, kinds},
+     ctx) → boolean | undefined — цель-объект unit слышит событие event объекта id под собой (виды события — kinds), undefined —
+     как раньше: только сам объект;
    - KINDS[код вида] (не профиль) — хук вида стенда без профиля (демо-плагин набора): тот же интерфейс, сервер зовёт его после
      хуков профилей вида. Хуки профилей главнее: сервер берёт первый хук с нужной функцией или командой (actions[id] или
      actions["*"]), KINDS только добавляет то, чего у профилей вида нет. Так встроенный сервер изображает поведение плагина
@@ -2772,6 +2776,45 @@
     });
     return out;
   }
+  // Параметры команды (профиль 1.5, пункт F251): описание — commands объекта СКУД [{id, params: [{key, type, options, min, max,
+  // required}]}], значения — params.parameters шага unit {ключ: строка | число}. Команда без строки — без параметров. Пустое значение
+  // ("" или null) параметр не задаёт; required судится, только когда parameters в шаге есть. Ответ — null или {reason, key}:
+  // unknown (ключ не описан), type, range (вне min, max), option (нет в options), required
+  function commandParamsProblem(commands, operation, values) {
+    const row = (Array.isArray(commands) ? commands : []).find((c) => c && c.id === operation);
+    const list = (row && row.params) || [], set = (v) => v != null && v !== "";
+    for (const [key, v] of Object.entries(values || {})) {
+      const p = list.find((x) => x.key === key);
+      if (!p) return { reason: "unknown", key };
+      if (!set(v)) continue;
+      if (p.type === "number" ? typeof v !== "number" || !Number.isFinite(v) : typeof v !== "string") return { reason: "type", key };
+      if (p.type === "number" && ((p.min != null && v < p.min) || (p.max != null && v > p.max))) return { reason: "range", key };
+      if (Array.isArray(p.options) && !p.options.includes(String(v))) return { reason: "option", key };
+    }
+    const miss = list.find((p) => p.required && !set((values || {})[p.key]));
+    return miss ? { reason: "required", key: miss.key } : null;
+  }
+  // Тип детали события unit (профиль 1.5, пункт F265): из eventParams шаблонов (unitOptions) любого объекта, что их назвал. Нужен
+  // проверке диапазона и «содержит» в match: деталь не описана в EventDescriptor.params вида
+  function eventParamType(key, ctx) {
+    for (const k of ctx.kinds.list()) {
+      if (!(((k.schema || {}).properties || {}).unitOptions)) continue;
+      for (const u of ctx.units.byKind(k.kind))
+        for (const o of props(u).unitOptions || []) {
+          const p = (o.eventParams || []).find((x) => x && x.key === key);
+          if (p) return p.type;
+        }
+    }
+    return null;
+  }
+  // Событие unit объекта СКУД (профиль 1.5, пункт F265): нет model — шаблон объекта, нет phase — momentary; phase, state и детали
+  // от стенда — как есть. match дополняется на месте
+  function acsEventFill(u, eventId, match) {
+    if (eventId !== "unit" || !match) return match;
+    if (match.model == null && props(u).model != null) match.model = props(u).model;
+    if (match.phase == null) match.phase = "momentary";
+    return match;
+  }
   // Объект СКУД настраивают с функцией DEVICES_SETUP и уровнем «Настройка» (CONF) класса acfa на сам объект (профиль 1.4,
   // пункт F247) — как камеру с полным доступом. Сервер только называет запрет в Unit.denied: правку он принимает, как раньше
   const ACS_SETUP = { cls: "acfa", level: "CONF" };
@@ -2794,6 +2837,27 @@
     },
     // Команды единицы — из её operations (шаблон unitOptions): нет у единицы — 409 DEVICE_REFUSED
     actions: { "*": commandAction },
+    commandParamsProblem, eventParamType, eventFill: acsEventFill,
+    // Шаг unit правила с params.parameters (профиль 1.5): объект отклонит параметр не по своим commands — шаг fail, причина
+    // unit.parameter {reason, param, deviceId}. Без parameters и у других шагов — undefined: шаг идёт, как раньше
+    ruleStep(code, n, a) {
+      const p = (a && a.params) || {};
+      if (code !== "unit" || !p.parameters || typeof p.parameters !== "object") return undefined;
+      const bad = commandParamsProblem(n.commands, p.operation, p.parameters);
+      return bad ? { code: "unit.parameter", params: { reason: bad.reason, param: bad.key, deviceId: n.id } } : null;
+    },
+    // Цель триггера — система или контроллер СКУД (вид acfa): событие unit слышно и от любой единицы под ней, если вид единицы —
+    // из видов события триггера (x.kinds). Другие события — undefined: как раньше, только сам объект
+    ruleCovers(event, n, x, ctx) {
+      if (event !== "unit" || n.type !== "acfa") return undefined;
+      let u = ctx.units.get(x.id);
+      if (!u || !(x.kinds || []).includes(u.kind)) return false;
+      for (let i = 0; u && u.parentId && i < 32; i++) {
+        if (u.parentId === n.id) return true;
+        u = ctx.units.get(u.parentId);
+      }
+      return false;
+    },
   };
 
   /* ===== vms.live/1 — живое видео ===== */
