@@ -4298,8 +4298,64 @@ button.rch-node:focus-visible{outline:2px solid var(--one-focus-ring);outline-of
 /* Ветка в ветке: исходы под узлом, пока место не шире 1100 px — иначе схема уходит вправо */
 @container rch (max-width:1100px){.rch-exits .rch-row{flex-direction:column;gap:8px}.rch-exits .rch-exits{margin-left:24px}}
 @media(max-width:720px){.rch-two{grid-template-columns:1fr}.rch-prev{position:static}}
-/* ── Загрузка консоли: надпись из webui/index.html, пока #root пуст. Задержка — чтобы при быстрой загрузке она не мигала ── */
-.boot{position:fixed;inset:0;margin:0;display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:15px;animation:boot-in .2s .3s both}
-#root:not(:empty)~.boot,.boot [lang="en"],html:lang(en) .boot [lang="ru"]{display:none}
+/* ── Загрузка консоли: экран из webui/index.html, пока #root пуст. Задержка — чтобы при быстрой загрузке он не мигал ── */
+.boot{position:fixed;inset:0;margin:0;display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--mu);font-size:15px;animation:boot-in .2s .3s both}
+.boot [lang="en"],html:lang(en) .boot [lang="ru"]{display:none}
 html:lang(en) .boot [lang="en"]{display:inline}
 @keyframes boot-in{from{opacity:0}}
+/* Консоль пришла: экран загрузки уходит поверх неё за .25 с и не мешает щелчкам. Его анимации встают: он остаётся в документе, и блик иначе идёт всю работу консоли */
+#root:not(:empty)~.boot{pointer-events:none;animation:bt-out .25s both}
+#root:not(:empty)~.boot *,#root:not(:empty)~.boot *::before,#root:not(:empty)~.boot *::after{animation-play-state:paused}
+@keyframes bt-out{to{opacity:0;visibility:hidden}}
+/* Каркас консоли (прототип 176): контуры ленты, дерева и карточки появляются по очереди, по ним идёт общий блик — фон закреплён за окном. Только CSS: идёт до кода. Надпись видна, только если загрузка идёт дольше 4 с: обычная обходится каркасом; экранный диктор читает её сразу (role="status") */
+.bt-frame{position:absolute;inset:0}
+.bt-t{position:relative;margin:0;padding:8px 16px;border:1px solid var(--ln);border-radius:16px;background:var(--p);color:var(--tx);animation:bt-late .2s 4s both}
+@keyframes bt-late{from{opacity:0}}
+.bf{--sk:var(--p2);--shine:color-mix(in srgb,var(--tx) 9%,transparent);display:grid;grid-template-columns:var(--rail-w) 400px minmax(0,1fr);width:100%;height:100%}
+.bf-rail b,.bf-rail i::before,.bf-rail i::after,.bf-tabs i,.bf-bar i,.bf-tree i::before,.bf-tree i::after,.bf-head b,.bf-head i,.bf-tabsrow i,.bf-info,.bf-cards i{background:linear-gradient(100deg,transparent 35%,var(--shine) 50%,transparent 65%) var(--sk);background-size:200vw 100%;background-attachment:fixed;border-radius:4px;animation:bf-shine 1.6s linear infinite}
+@keyframes bf-shine{from{background-position:100vw 0}to{background-position:-100vw 0}}
+.bf-rail,.bf-aside,.bf-main>*,.bf-tree i{animation:bf-in .35s var(--d,0s) both}
+@keyframes bf-in{from{opacity:0;transform:translateY(6px)}}
+.bf-rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:12px;border-inline-end:1px solid var(--ln)}
+.bf-rail b{width:80px;height:14px;margin-bottom:44px}
+.bf-rail i{position:relative;width:95px;height:56px}
+.bf-rail i::before,.bf-rail i::after{content:"";position:absolute;inset-inline:0;margin-inline:auto}
+.bf-rail i::before{top:10px;width:20px;height:20px}
+.bf-rail i::after{top:36px;width:56px;height:8px}
+.bf-rail i:first-of-type{border-radius:6px;background:color-mix(in srgb,var(--bl) 22%,transparent)}
+.bf-aside{--d:.1s;display:flex;flex-direction:column;gap:12px;padding:12px 0;border-inline-end:1px solid var(--ln);overflow:hidden}
+.bf-tabs,.bf-bar{display:flex;gap:8px;padding-inline:12px}
+.bf-tabs i{width:96px;height:22px}
+.bf-bar i{width:56px;height:18px}
+.bf-bar i:nth-child(2){width:84px}
+.bf-tree i{--in:0;--w:40%;position:relative;display:block;height:32px}
+.bf-tree i::before,.bf-tree i::after{content:"";position:absolute;top:9px;height:14px}
+.bf-tree i::before{inset-inline-start:calc(16px + var(--in) * 20px);width:14px}
+.bf-tree i::after{inset-inline-start:calc(40px + var(--in) * 20px);width:var(--w);height:10px;top:11px}
+.bf-tree i:nth-child(1){--d:.15s;--w:30%}
+.bf-tree i:nth-child(2){--d:.19s;--in:1;--w:38%}
+.bf-tree i:nth-child(3){--d:.23s;--in:2;--w:22%}
+.bf-tree i:nth-child(4){--d:.27s;--in:2;--w:34%}
+.bf-tree i:nth-child(5){--d:.31s;--in:2;--w:44%}
+.bf-tree i:nth-child(6){--d:.35s;--in:3;--w:36%}
+.bf-tree i:nth-child(7){--d:.39s;--in:3;--w:26%}
+.bf-tree i:nth-child(8){--d:.43s;--in:3;--w:40%}
+.bf-tree i:nth-child(9){--d:.47s;--in:2;--w:18%}
+.bf-tree i:nth-child(10){--d:.51s;--in:2;--w:32%}
+.bf-tree i:nth-child(11){--d:.55s;--in:1;--w:42%}
+.bf-tree i:nth-child(12){--d:.59s;--in:2;--w:28%}
+.bf-tree i:nth-child(13){--d:.63s;--in:2;--w:36%}
+.bf-tree i:nth-child(14){--d:.67s;--in:1;--w:24%}
+.bf-tree i:nth-child(1)::before{background:color-mix(in srgb,var(--bl) 45%,var(--sk))}
+.bf-main{display:flex;flex-direction:column;gap:16px;padding:16px 24px;overflow:hidden}
+.bf-head{--d:.3s;display:flex;align-items:center;gap:8px}
+.bf-head b{width:160px;height:22px;margin-inline-end:auto}
+.bf-head i{width:120px;height:28px}
+.bf-tabsrow{--d:.4s;display:flex;gap:24px;padding-bottom:10px;border-bottom:1px solid var(--ln)}
+.bf-tabsrow i{width:64px;height:10px}
+.bf-info{--d:.5s;height:36px;animation:bf-in .35s var(--d) both,bf-shine 1.6s linear infinite}
+.bf-cards{--d:.6s;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bf-cards i{height:72px}
+@media (max-width:860px){.bf{grid-template-columns:var(--rail-w) minmax(0,1fr)}.bf-aside{border-inline-end:0}.bf-main{display:none}}
+/* Без движения: каркас стоит, экран появляется и уходит без перехода; надпись ждёт те же 4 с и появляется без перехода */
+@media (prefers-reduced-motion:reduce){.boot{animation-duration:0s !important}.boot *,.boot *::before,.boot *::after{animation:none !important}.boot .bt-t{animation:bt-late 0s 4s both !important}}
