@@ -3204,6 +3204,25 @@
     assert.eq((await get(env, lock.uid)).properties.cameras, [other.uid], "удалённая камера ушла, основная — следующая");
   }, Object.assign({ needs: ["createUnits", "patchUnit", "deleteUnit", "kind:camera", "kind:acfa_lock"] }, acs14));
 
+  test("СКУД (1.4, G1): камера списка, что уже в другом домене, не мешает правке — убрать другую камеру можно; вернуть её после удаления — otherDomain", async () => {
+    const lock = FX.devices.find((d) => d.type === "acfa_lock");
+    const near = lock && FX.devices.find((d) => d.type === "camera" && d.domainId === lock.domainId);
+    const far = lock && FX.devices.find((d) => d.type === "camera" && d.domainId !== lock.domainId);
+    if (!near || !far) ApiTest.skip("нет камер в двух доменах");
+    // Набор, где камера far уже в списке замка: так бывает, если камеру перенесли в другой домен после привязки
+    const env = await makeEnv({ fixturePatch: { devices: FX.devices.map((d) => (d.id === lock.id ? Object.assign({}, d, { cameras: [near.id, far.id] }) : d)) } });
+    const was = await get(env, lock.id);
+    if (!(was.properties.cameras || []).includes(far.id)) ApiTest.skip("набор не принял камеры замка");
+    const less = await env.ok("PATCH", U(lock.id), { properties: { cameras: [far.id] } }, v(was));
+    assert.eq(less.properties.cameras, [far.id], "убрали камеру своего домена — правка принята");
+    const back = await env.ok("PATCH", U(lock.id), { properties: { cameras: [far.id, near.id] } }, v(less));
+    assert.eq(back.properties.cameras, [far.id, near.id], "добавили камеру своего домена — правка принята");
+    const only = await env.ok("PATCH", U(lock.id), { properties: { cameras: [near.id] } }, v(back));
+    const res = await props(env, only, { cameras: [near.id, far.id] });
+    field(res, "VALIDATION_FAILED", P("cameras"), "камеру другого домена вернули в список");
+    assert.eq(res.body.params.reason, "otherDomain", "причина — otherDomain");
+  }, Object.assign({ needs: ["patchUnit", "kind:acfa_lock", "kind:camera"] }, acs14));
+
   // Шаблон единицы, у которого есть строка-ссылка по условию fits, и система СКУД с ним
   const refTemplate = async (env, fits) => {
     const root = await rootWith(env, (o) => (o.properties || []).some((x) => x.ref && fits(x)));

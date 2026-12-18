@@ -235,7 +235,7 @@ export interface VmsAcs1Properties {
      */
   zones?: string[];
   /**
-     * «Камеры»: камеры объекта СКУД (у всех видов профиля). Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; камера — того же домена, что объект (`x-ref` `scope: domain`). Неизвестный uid, не камера или камера другого домена — 422 VALIDATION_FAILED, field `/properties/cameras`, `params.reason`: `duplicate`, `unknown`, `notCamera`, `otherDomain`. Камеру удалили — uid уходит из списка. Объекты СКУД одной камеры — `GET /units?ref=<uid камеры>&implements=vms.acs/1`
+     * «Камеры»: камеры объекта СКУД (у всех видов профиля). Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; камера — того же домена, что объект (`x-ref` `scope: domain`). Неизвестный uid, не камера или камера другого домена — 422 VALIDATION_FAILED, field `/properties/cameras`, `params.reason`: `duplicate`, `unknown`, `notCamera`, `otherDomain`; при правке домен судится только у камер, которых в списке не было. Камеру удалили — uid уходит из списка. Объекты СКУД одной камеры — `GET /units?ref=<uid камеры>&implements=vms.acs/1`
      * @maxItems 16
      */
   cameras?: string[];
