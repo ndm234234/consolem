@@ -370,7 +370,8 @@ html[data-boot="frame"] .bt-t {
   z-index: 2;
   border-top: 2px solid var(--bl);
   background:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--mu) 22%, transparent) 0 1px, transparent 1px 3px), var(--p2);
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--mu) 22%, transparent) 0 1px, transparent 1px 3px),
+    var(--p2);
   transform: translateY(100%);
   animation:
     bw-on 3.6s var(--d) infinite,
