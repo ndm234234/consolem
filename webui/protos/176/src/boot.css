@@ -38,6 +38,12 @@
     visibility: hidden;
   }
 }
+/* Скрытый экран загрузки остаётся в документе: блик и надпись встают, иначе они идут всю работу консоли */
+#root:not(:empty) ~ .boot *,
+#root:not(:empty) ~ .boot *::before,
+#root:not(:empty) ~ .boot *::after {
+  animation-play-state: paused;
+}
 
 .bf {
   --sk: var(--p2);
@@ -313,6 +319,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Экран загрузки появляется и уходит без перехода; задержка появления (.3 с, css/app.css) остаётся */
+  .boot {
+    animation-duration: 0s !important;
+  }
   .boot *,
   .boot *::before,
   .boot *::after {

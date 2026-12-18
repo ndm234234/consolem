@@ -2,6 +2,7 @@ import { expect, test } from "../stand.ts";
 
 // Прототип 176: экран загрузки — каркас консоли (index.html, src/boot.css). Надпись «Консоль загружается…» видна,
 // только если загрузка идёт дольше 4 с; экранный диктор читает её сразу. Консоль пришла — экран загрузки уходит
+// и его анимации встают. Без движения (prefers-reduced-motion) — ни одного перехода, надпись ждёт те же 4 с
 const TEXT = "Консоль загружается…";
 
 for (const motion of ["no-preference", "reduce"] as const) {
@@ -17,7 +18,6 @@ for (const motion of ["no-preference", "reduce"] as const) {
       await held;
       await route.continue();
     });
-    const start = Date.now();
     await openApp();
     const status = page.getByRole("status");
     // Диктор: надпись в области состояния с самого начала
@@ -25,9 +25,23 @@ for (const motion of ["no-preference", "reduce"] as const) {
     const note = status.locator("p");
     await expect(note).toHaveCSS("opacity", "0");
     await expect(note).toHaveCSS("opacity", "1", { timeout: 10_000 });
-    expect(Date.now() - start).toBeGreaterThanOrEqual(4000);
+    // Надпись ждёт 4 с от начала своей анимации, а не от начала загрузки страницы; без движения — без перехода
+    // Типов DOM у сценариев нет: выражения — строкой, как в walk.spec.ts
+    const timing =
+      "[...document.querySelector('.boot p').getAnimations()].map((a) => [a.effect.getTiming().delay, a.effect.getTiming().duration])";
+    expect(await page.evaluate(timing)).toEqual([[4000, motion === "reduce" ? 0 : 200]]);
+    if (motion === "reduce") {
+      // Каркас неподвижен: в области состояния нет ни одной идущей анимации, кроме надписи
+      const moving =
+        "document.querySelector('.boot').getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && a.effect.target !== document.querySelector('.boot p')).length";
+      expect(await page.evaluate(moving)).toBe(0);
+    }
     release();
     await expect(page.getByRole("navigation").first()).toBeVisible();
     await expect(page.locator(".boot")).toBeHidden();
+    // Скрытый экран загрузки не крутит анимации всю работу консоли
+    const running =
+      "document.querySelector('.boot').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length";
+    await expect.poll(() => page.evaluate(running)).toBe(0);
   });
 }
