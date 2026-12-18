@@ -10,11 +10,10 @@
   inset: 0;
 }
 /* Надпись видна, только если загрузка идёт дольше 4 с: обычная (2–3 с) обходится каркасом. Экранный диктор читает её
-   сразу (role="status"). Место — посередине места карточки, на узком экране — места дерева */
+   сразу (role="status"). Место — по центру экрана */
 .bt-t {
   position: relative;
   margin: 0;
-  margin-inline-start: calc(var(--rail-w) + 400px);
   padding: 8px 16px;
   border: 1px solid var(--ln);
   border-radius: 16px;
@@ -25,11 +24,6 @@
 @keyframes bt-late {
   from {
     opacity: 0;
-  }
-}
-@media (max-width: 860px) {
-  .bt-t {
-    margin-inline-start: var(--rail-w);
   }
 }
 /* Консоль пришла: загрузка тает поверх неё, а не пропадает рывком */
