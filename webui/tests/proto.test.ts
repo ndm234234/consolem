@@ -37,3 +37,28 @@ test("прототип меняет надпись и добавляет фай�
     fs.rmSync(proto, { recursive: true });
   }
 });
+
+test("прототип со своим index.html: страница прототипа в корне сборки", { timeout: 60_000 }, async () => {
+  const proto = fs.mkdtempSync(path.join(os.tmpdir(), "consolem-proto-src-"));
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "consolem-proto-"));
+  try {
+    const page = fs.readFileSync(path.join(root, "index.html"), "utf8");
+    fs.writeFileSync(
+      path.join(proto, "index.html"),
+      page.replace('<div id="root"></div>', '<div id="root"></div><i class="proto-page"></i>'),
+    );
+    await build({
+      root,
+      mode: "demo",
+      logLevel: "error",
+      plugins: [protoFiles(root, proto)],
+      build: { outDir, emptyOutDir: true },
+    });
+    // Страницу ждут сайт и опись сборки: прежде она уходила в protos/NN/index.html, и сайт не собирал прототип
+    expect(fs.readFileSync(path.join(outDir, "index.html"), "utf8")).toContain('class="proto-page"');
+    expect(fs.readdirSync(outDir).filter((f) => f.endsWith(".html") || f === "protos")).toEqual(["index.html"]);
+  } finally {
+    fs.rmSync(proto, { recursive: true });
+    fs.rmSync(outDir, { recursive: true });
+  }
+});
