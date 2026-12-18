@@ -1,0 +1,674 @@
+/* Прототип 176: анимация загрузки (.boot в index.html). Только CSS и SVG: идёт до кода, CSP не даёт встроенных стилей.
+   Варианты: frame — каркас консоли, wall — стена мониторов, radar — радар устройств; без data-boot — frame.
+   Цвета — токены темы; prefers-reduced-motion — неподвижная картинка. */
+
+.boot {
+  flex-direction: column;
+  gap: 24px;
+  overflow: hidden;
+}
+.bt-t {
+  position: relative;
+  margin: 0;
+}
+.bt-v {
+  display: none;
+}
+html:not([data-boot]) .bt-frame,
+html[data-boot="frame"] .bt-frame,
+html[data-boot="wall"] .bt-wall,
+html[data-boot="radar"] .bt-radar {
+  display: block;
+}
+/* Консоль пришла: загрузка тает поверх неё, а не пропадает рывком */
+#root:not(:empty) ~ .boot {
+  display: flex;
+  pointer-events: none;
+  animation: bt-out 0.25s both;
+}
+@keyframes bt-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* ---------- Каркас консоли: контуры ленты, дерева и карточки, по ним идёт блик ---------- */
+
+html:not([data-boot]) .bt-frame,
+html[data-boot="frame"] .bt-frame {
+  position: absolute;
+  inset: 0;
+}
+html:not([data-boot]) .bt-t,
+html[data-boot="frame"] .bt-t {
+  padding: 8px 16px;
+  border: 1px solid var(--ln);
+  border-radius: 16px;
+  background: var(--p);
+  color: var(--tx);
+}
+/* Надпись — посередине места карточки (на узком экране — места дерева) */
+html:not([data-boot]) .bt-t,
+html[data-boot="frame"] .bt-t {
+  margin-inline-start: calc(var(--rail-w) + 400px);
+}
+@media (max-width: 860px) {
+  html:not([data-boot]) .bt-t,
+  html[data-boot="frame"] .bt-t {
+    margin-inline-start: var(--rail-w);
+  }
+}
+.bf {
+  --sk: var(--p2);
+  --shine: color-mix(in srgb, var(--tx) 9%, transparent);
+  display: grid;
+  grid-template-columns: var(--rail-w) 400px minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+}
+/* Каждая серая форма — с одним общим бликом: фон закреплён за окном, блик идёт по всем формам сразу */
+.bf-rail b,
+.bf-rail i::before,
+.bf-rail i::after,
+.bf-tabs i,
+.bf-bar i,
+.bf-tree i::before,
+.bf-tree i::after,
+.bf-head b,
+.bf-head i,
+.bf-tabsrow i,
+.bf-info,
+.bf-cards i {
+  background: linear-gradient(100deg, transparent 35%, var(--shine) 50%, transparent 65%) var(--sk);
+  background-size: 200vw 100%;
+  background-attachment: fixed;
+  border-radius: 4px;
+  animation: bf-shine 1.6s linear infinite;
+}
+@keyframes bf-shine {
+  from {
+    background-position: 100vw 0;
+  }
+  to {
+    background-position: -100vw 0;
+  }
+}
+.bf-rail,
+.bf-aside,
+.bf-main > *,
+.bf-tree i {
+  animation: bf-in 0.35s var(--d, 0s) both;
+}
+@keyframes bf-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.bf-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 12px;
+  border-inline-end: 1px solid var(--ln);
+}
+.bf-rail b {
+  width: 80px;
+  height: 14px;
+  margin-bottom: 44px;
+}
+.bf-rail i {
+  position: relative;
+  width: 95px;
+  height: 56px;
+}
+.bf-rail i::before,
+.bf-rail i::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  margin-inline: auto;
+}
+.bf-rail i::before {
+  top: 10px;
+  width: 20px;
+  height: 20px;
+}
+.bf-rail i::after {
+  top: 36px;
+  width: 56px;
+  height: 8px;
+}
+.bf-rail i:first-of-type {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bl) 22%, transparent);
+}
+
+.bf-aside {
+  --d: 0.1s;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0;
+  border-inline-end: 1px solid var(--ln);
+  overflow: hidden;
+}
+.bf-tabs,
+.bf-bar {
+  display: flex;
+  gap: 8px;
+  padding-inline: 12px;
+}
+.bf-tabs i {
+  width: 96px;
+  height: 22px;
+}
+.bf-bar i {
+  width: 56px;
+  height: 18px;
+}
+.bf-bar i:nth-child(2) {
+  width: 84px;
+}
+.bf-tree i {
+  --in: 0;
+  --w: 40%;
+  position: relative;
+  display: block;
+  height: 32px;
+}
+.bf-tree i::before,
+.bf-tree i::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  height: 14px;
+}
+.bf-tree i::before {
+  inset-inline-start: calc(16px + var(--in) * 20px);
+  width: 14px;
+}
+.bf-tree i::after {
+  inset-inline-start: calc(40px + var(--in) * 20px);
+  width: var(--w);
+  height: 10px;
+  top: 11px;
+}
+.bf-tree i:nth-child(1) {
+  --d: 0.15s;
+  --w: 30%;
+}
+.bf-tree i:nth-child(2) {
+  --d: 0.19s;
+  --in: 1;
+  --w: 38%;
+}
+.bf-tree i:nth-child(3) {
+  --d: 0.23s;
+  --in: 2;
+  --w: 22%;
+}
+.bf-tree i:nth-child(4) {
+  --d: 0.27s;
+  --in: 2;
+  --w: 34%;
+}
+.bf-tree i:nth-child(5) {
+  --d: 0.31s;
+  --in: 2;
+  --w: 44%;
+}
+.bf-tree i:nth-child(6) {
+  --d: 0.35s;
+  --in: 3;
+  --w: 36%;
+}
+.bf-tree i:nth-child(7) {
+  --d: 0.39s;
+  --in: 3;
+  --w: 26%;
+}
+.bf-tree i:nth-child(8) {
+  --d: 0.43s;
+  --in: 3;
+  --w: 40%;
+}
+.bf-tree i:nth-child(9) {
+  --d: 0.47s;
+  --in: 2;
+  --w: 18%;
+}
+.bf-tree i:nth-child(10) {
+  --d: 0.51s;
+  --in: 2;
+  --w: 32%;
+}
+.bf-tree i:nth-child(11) {
+  --d: 0.55s;
+  --in: 1;
+  --w: 42%;
+}
+.bf-tree i:nth-child(12) {
+  --d: 0.59s;
+  --in: 2;
+  --w: 28%;
+}
+.bf-tree i:nth-child(13) {
+  --d: 0.63s;
+  --in: 2;
+  --w: 36%;
+}
+.bf-tree i:nth-child(14) {
+  --d: 0.67s;
+  --in: 1;
+  --w: 24%;
+}
+.bf-tree i:nth-child(1)::before {
+  background: color-mix(in srgb, var(--bl) 45%, var(--sk));
+}
+
+.bf-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 24px;
+  overflow: hidden;
+}
+.bf-head {
+  --d: 0.3s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bf-head b {
+  width: 160px;
+  height: 22px;
+  margin-inline-end: auto;
+}
+.bf-head i {
+  width: 120px;
+  height: 28px;
+}
+.bf-tabsrow {
+  --d: 0.4s;
+  display: flex;
+  gap: 24px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ln);
+}
+.bf-tabsrow i {
+  width: 64px;
+  height: 10px;
+}
+.bf-info {
+  --d: 0.5s;
+  height: 36px;
+  animation:
+    bf-in 0.35s var(--d) both,
+    bf-shine 1.6s linear infinite;
+}
+.bf-cards {
+  --d: 0.6s;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.bf-cards i {
+  height: 72px;
+}
+
+@media (max-width: 860px) {
+  .bf {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  }
+  .bf-aside {
+    border-inline-end: 0;
+  }
+  .bf-main {
+    display: none;
+  }
+}
+
+/* ---------- Стена мониторов: экраны включаются по одному, полоса развёртки, точка записи ---------- */
+
+.bw {
+  --tw: min(120px, 27vw);
+  display: grid;
+  grid-template-columns: repeat(3, var(--tw));
+  gap: 6px;
+}
+.bw i {
+  --sky: color-mix(in srgb, var(--bl) 20%, var(--p));
+  --gnd: color-mix(in srgb, var(--gn) 11%, var(--p));
+  --obj: color-mix(in srgb, var(--mu) 35%, var(--p));
+  --hz: 55%;
+  --ox: 20%;
+  --oy: 30%;
+  --ow: 22%;
+  --oh: 35%;
+  --d: 0s;
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--ln);
+  border-radius: 4px;
+  overflow: hidden;
+  background:
+    linear-gradient(color-mix(in srgb, var(--tx) 55%, transparent), color-mix(in srgb, var(--tx) 55%, transparent)) 6px
+      calc(100% - 5px) / 28% 3px no-repeat,
+    linear-gradient(var(--obj), var(--obj)) var(--ox) var(--oy) / var(--ow) var(--oh) no-repeat,
+    linear-gradient(to bottom, var(--sky) 0 var(--hz), var(--gnd) var(--hz));
+}
+/* Шторка: шум, затем уходит вниз и открывает картинку; её верхний край — полоса развёртки */
+.bw i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-top: 2px solid var(--bl);
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--mu) 22%, transparent) 0 1px, transparent 1px 3px), var(--p2);
+  transform: translateY(100%);
+  animation:
+    bw-on 3.6s var(--d) infinite,
+    bw-noise 0.18s steps(3) infinite;
+}
+@keyframes bw-on {
+  0%,
+  10% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  22%,
+  86% {
+    transform: translateY(100%);
+    opacity: 1;
+  }
+  87% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@keyframes bw-noise {
+  to {
+    background-position: 0 3px;
+  }
+}
+/* Точка записи */
+.bw i::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 6px;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rd);
+  animation: bw-rec 1.2s infinite;
+}
+@keyframes bw-rec {
+  50% {
+    opacity: 0.25;
+  }
+}
+.bw i:nth-child(1) {
+  --d: 0s;
+}
+.bw i:nth-child(2) {
+  --d: 0.14s;
+  --hz: 40%;
+  --ox: 60%;
+  --oy: 55%;
+  --ow: 30%;
+  --oh: 25%;
+  --sky: color-mix(in srgb, var(--pu) 14%, var(--p));
+}
+.bw i:nth-child(3) {
+  --d: 0.28s;
+  --hz: 65%;
+  --ox: 75%;
+  --oy: 20%;
+  --ow: 14%;
+  --oh: 48%;
+  --gnd: color-mix(in srgb, var(--mu) 20%, var(--p));
+}
+.bw i:nth-child(4) {
+  --d: 0.42s;
+  --hz: 50%;
+  --ox: 40%;
+  --oy: 35%;
+  --ow: 36%;
+  --oh: 20%;
+  --sky: color-mix(in srgb, var(--gn) 13%, var(--p));
+  --gnd: color-mix(in srgb, var(--mu) 18%, var(--p));
+}
+.bw i:nth-child(5) {
+  --d: 0.56s;
+  --hz: 70%;
+  --ox: 15%;
+  --oy: 45%;
+  --ow: 20%;
+  --oh: 30%;
+}
+.bw i:nth-child(6) {
+  --d: 0.7s;
+  --hz: 45%;
+  --ox: 55%;
+  --oy: 25%;
+  --ow: 26%;
+  --oh: 40%;
+  --sky: color-mix(in srgb, var(--mu) 25%, var(--p));
+}
+.bw i:nth-child(7) {
+  --d: 0.84s;
+  --hz: 60%;
+  --ox: 70%;
+  --oy: 40%;
+  --ow: 18%;
+  --oh: 30%;
+  --gnd: color-mix(in srgb, var(--bl) 16%, var(--p));
+}
+.bw i:nth-child(8) {
+  --d: 0.98s;
+  --hz: 35%;
+  --ox: 30%;
+  --oy: 50%;
+  --ow: 40%;
+  --oh: 22%;
+  --sky: color-mix(in srgb, var(--pu) 12%, var(--p));
+  --gnd: color-mix(in srgb, var(--gn) 14%, var(--p));
+}
+.bw i:nth-child(9) {
+  --d: 1.12s;
+  --hz: 58%;
+  --ox: 45%;
+  --oy: 15%;
+  --ow: 12%;
+  --oh: 50%;
+}
+
+/* ---------- Радар устройств: луч идёт по кругу и находит устройства, линии связывают их в сеть ---------- */
+
+.br {
+  --sz: min(220px, 60vw);
+  --t: 2s;
+  position: relative;
+  width: var(--sz);
+  height: var(--sz);
+}
+.br-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.br-sweep {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: conic-gradient(transparent 0 72%, color-mix(in srgb, var(--bl) 38%, transparent));
+  animation: br-turn var(--t) linear infinite;
+}
+.br-sweep::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(50% - 1px);
+  top: 0;
+  width: 2px;
+  height: 50%;
+  background: var(--bl);
+}
+@keyframes br-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.br-ring,
+.br-cross {
+  fill: none;
+  stroke: var(--ln);
+  stroke-width: 1;
+}
+.br-core {
+  fill: var(--tx);
+}
+.br-links path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--bl) 55%, transparent);
+  stroke-width: 1.2;
+  stroke-dasharray: 1;
+  animation: br-link 0.5s var(--d) both;
+}
+@keyframes br-link {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.br-dots circle {
+  fill: var(--bl);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: br-find 0.6s var(--d) both;
+}
+@keyframes br-find {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.7);
+  }
+}
+.br-pings circle {
+  fill: none;
+  stroke: var(--bl);
+  stroke-width: 1.5;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: br-ping var(--t) var(--d) infinite;
+}
+@keyframes br-ping {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  35%,
+  100% {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+/* Задержка — когда луч доходит до устройства: угол от верха по часовой / 360 × период */
+.br :is(.br-dots, .br-pings, .br-links) > :nth-child(1) {
+  --d: 0.14s;
+}
+.br :is(.br-dots, .br-pings, .br-links) > :nth-child(2) {
+  --d: 0.33s;
+}
+.br :is(.br-dots, .br-pings, .br-links) > :nth-child(3) {
+  --d: 0.56s;
+}
+.br :is(.br-dots, .br-pings, .br-links) > :nth-child(4) {
+  --d: 0.78s;
+}
+.br :is(.br-dots, .br-pings, .br-links) > :nth-child(5) {
+  --d: 0.97s;
+}
+.br :is(.br-dots, .br-pings, .br-links) > :nth-child(6) {
+  --d: 1.19s;
+}
+.br :is(.br-dots, .br-pings, .br-links) > :nth-child(7) {
+  --d: 1.39s;
+}
+.br :is(.br-dots, .br-pings, .br-links) > :nth-child(8) {
+  --d: 1.64s;
+}
+.br :is(.br-dots, .br-pings, .br-links) > :nth-child(9) {
+  --d: 1.83s;
+}
+
+/* ---------- Три варианта рядом: только для показа в раунде (?boot=all) ---------- */
+
+html[data-boot="all"] .boot {
+  flex-flow: row wrap;
+  align-content: center;
+  gap: 16px;
+}
+html[data-boot="all"] .bt-v {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 31vw;
+  height: 56vh;
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+  overflow: hidden;
+}
+html[data-boot="all"] .bt-v::before {
+  content: attr(data-name);
+  position: absolute;
+  top: 8px;
+  inset-inline-start: 12px;
+  z-index: 3;
+  color: var(--tx);
+  font-size: 13px;
+  font-weight: 600;
+}
+html[data-boot="all"] .bf {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100vw;
+  height: 100vh;
+  transform: translate(-50%, -50%) scale(0.31);
+}
+html[data-boot="all"] .bw {
+  --tw: 8.6vw;
+}
+html[data-boot="all"] .br {
+  --sz: min(220px, 24vw);
+}
+html[data-boot="all"] .bt-t {
+  flex-basis: 100%;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot *,
+  .boot *::before,
+  .boot *::after {
+    animation: none !important;
+  }
+}

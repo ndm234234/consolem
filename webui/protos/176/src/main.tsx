@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import "../../css/app.css";
 import "../../assets/one-psim/bridge.css";
 import "./rtl.css";
+import "./boot.css";
 import { theme } from "./ui/theme";
 import { App } from "./shell/App";
 
@@ -21,6 +22,11 @@ const queryClient = new QueryClient({
 });
 window.appReady = true; // assets/load-guard.js: модули загрузились
 theme.restore();
+// Прототип 176, только для показа: ?boot=frame|wall|radar|all — вариант анимации загрузки (src/boot.css);
+// &hold — консоль не запускается, экран загрузки стоит
+const boot = new URLSearchParams(location.search);
+if (boot.get("boot")) document.documentElement.dataset["boot"] = boot.get("boot") ?? "";
+const hold = boot.has("hold");
 const root = document.getElementById("root");
 if (!root) throw new Error("Нет #root в index.html");
 // Учебный режим места не читает: показ идёт на встроенном сервере и к серверу места не обращается.
@@ -32,10 +38,11 @@ async function start(): Promise<{ problem: PlaceProblem | null; refusal: Refusal
   if (embedded() && !(await loadServer())) return { problem: { why: "server", detail: "" }, refusal: null };
   return { problem: null, refusal: null };
 }
-void start().then(({ problem, refusal }) => {
-  createRoot(root).render(
-    <StrictMode>
-      <App queryClient={queryClient} problem={problem} refusal={refusal} />
-    </StrictMode>,
-  );
-});
+if (!hold)
+  void start().then(({ problem, refusal }) => {
+    createRoot(root).render(
+      <StrictMode>
+        <App queryClient={queryClient} problem={problem} refusal={refusal} />
+      </StrictMode>,
+    );
+  });

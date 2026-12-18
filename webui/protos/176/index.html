@@ -7,10 +7,78 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- Видна, пока #root пуст: код, config.json, сервер и словарь ещё грузятся (css/app.css, .boot) -->
-    <p class="boot" role="status">
-      <span lang="ru">Консоль загружается…</span><span lang="en">The console is loading…</span>
-    </p>
+    <!-- Видна, пока #root пуст: код, config.json, сервер и словарь ещё грузятся (css/app.css, .boot).
+         Анимация — только CSS и SVG (src/boot.css): она идёт до кода, CSP не даёт встроенных стилей.
+         Прототип 176: три варианта, выбор — ?boot=frame|wall|radar|all (src/main.tsx) -->
+    <div class="boot" role="status">
+      <div class="bt-v bt-frame" aria-hidden="true" data-name="Каркас консоли">
+        <div class="bf">
+          <div class="bf-rail"><b></b><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="bf-aside">
+            <div class="bf-tabs"><i></i><i></i><i></i></div>
+            <div class="bf-bar"><i></i><i></i><i></i><i></i></div>
+            <div class="bf-tree">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+          </div>
+          <div class="bf-main">
+            <div class="bf-head"><b></b><i></i><i></i></div>
+            <div class="bf-tabsrow"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="bf-info"></div>
+            <div class="bf-cards"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="bt-v bt-wall" aria-hidden="true" data-name="Стена мониторов">
+        <div class="bw"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="bt-v bt-radar" aria-hidden="true" data-name="Радар устройств">
+        <div class="br">
+          <div class="br-sweep"></div>
+          <svg class="br-svg" viewBox="0 0 200 200">
+            <circle class="br-ring" cx="100" cy="100" r="96" />
+            <circle class="br-ring" cx="100" cy="100" r="64" />
+            <circle class="br-ring" cx="100" cy="100" r="32" />
+            <path class="br-cross" d="M100 4V196M4 100H196" />
+            <g class="br-links">
+              <path pathLength="1" d="M100 100L129.6 36.6" />
+              <path pathLength="1" d="M100 100L139 77.5" />
+              <path pathLength="1" d="M139 77.5L180.8 114.2" />
+              <path pathLength="1" d="M139 77.5L135.4 142.1" />
+              <path pathLength="1" d="M100 100L107 179.7" />
+              <path pathLength="1" d="M100 100L78.2 131.1" />
+              <path pathLength="1" d="M78.2 131.1L30.5 125.3" />
+              <path pathLength="1" d="M100 100L47.4 75.5" />
+              <path pathLength="1" d="M47.4 75.5L57 25.5" />
+            </g>
+            <g class="br-pings">
+              <circle cx="129.6" cy="36.6" r="5" />
+              <circle cx="139" cy="77.5" r="5" />
+              <circle cx="180.8" cy="114.2" r="5" />
+              <circle cx="135.4" cy="142.1" r="5" />
+              <circle cx="107" cy="179.7" r="5" />
+              <circle cx="78.2" cy="131.1" r="5" />
+              <circle cx="30.5" cy="125.3" r="5" />
+              <circle cx="47.4" cy="75.5" r="5" />
+              <circle cx="57" cy="25.5" r="5" />
+            </g>
+            <g class="br-dots">
+              <circle cx="129.6" cy="36.6" r="4" />
+              <circle cx="139" cy="77.5" r="4" />
+              <circle cx="180.8" cy="114.2" r="4" />
+              <circle cx="135.4" cy="142.1" r="4" />
+              <circle cx="107" cy="179.7" r="4" />
+              <circle cx="78.2" cy="131.1" r="4" />
+              <circle cx="30.5" cy="125.3" r="4" />
+              <circle cx="47.4" cy="75.5" r="4" />
+              <circle cx="57" cy="25.5" r="4" />
+            </g>
+            <rect class="br-core" x="93" y="93" width="14" height="14" rx="3" />
+          </svg>
+        </div>
+      </div>
+      <p class="bt-t"><span lang="ru">Консоль загружается…</span><span lang="en">The console is loading…</span></p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
