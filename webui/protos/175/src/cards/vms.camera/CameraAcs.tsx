@@ -29,7 +29,7 @@ export function CameraAcs({ unit }: { unit: Unit }) {
             {u.name}
           </button>
           <span className="sub">{text(kinds.get(u.kind)?.label) || u.kind}</span>
-          {isMain(u, unit.uid) && <span className="sub">{t("acs.cam.main")}</span>}
+          {isMain(u, unit.uid) && <span className="tag">{t("acs.cam.main")}</span>}
         </li>
       ))}
     </ul>

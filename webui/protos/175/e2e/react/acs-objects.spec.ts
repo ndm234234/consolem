@@ -9,6 +9,7 @@ const DOMAIN = id(10000001);
 const ROOT = id(30000083);
 const FLOOR = id(30000290);
 const DOOR = id(30000291);
+const CTRL_ID = id(30000290);
 const READER_IN = id(30000292);
 const ZONE = id(30000325);
 const CAM1 = id(30000048);
@@ -127,6 +128,9 @@ test("F250: вкладка «Устройства» домена — перек�
   const find = page.getByPlaceholder(/Название, адрес/);
   await find.fill("Дверь серверной");
   await expect(table.getByRole("row", { name: /Дверь серверной/ })).toContainText("Коридор 1 +1");
+  await expect(
+    table.getByRole("row", { name: /Дверь серверной/ }).locator("td[data-tip*='Коридор 2']"),
+  ).toHaveAttribute("data-tip", "Коридор 1, Коридор 2");
   await find.fill("");
   // Воронка в поле поиска: «Камеры — нет» оставляет объекты без камер
   await page.getByRole("button", { name: /Фильтр/ }).click();
@@ -175,9 +179,18 @@ test("G1: карточка объекта — камеры, главная и в
   await cams.getByRole("button", { name: "Сделать главной" }).click();
   await apply(page);
   await expect.poll(async () => (await read(stand.url, DOOR)).properties["cameras"]).toEqual([id(30000049), CAM1]);
+  await page.setViewportSize({ width: 1366, height: 520 });
   await page.goto(`${page.url().split("#")[0] ?? ""}#node=${CAM1}&tab=gen`);
   const acs = page.getByRole("region", { name: "Объекты СКУД" });
   await expect(acs.getByRole("button", { name: "Дверь серверной" })).toBeVisible();
+  // Главная камера названа тегом в строке, оглавление «На этой странице» ведёт к блоку
+  await expect(acs.getByRole("listitem").filter({ hasText: "Зона серверной" }).locator(".tag")).toHaveText("Главная");
+  await expect(acs.getByRole("listitem").filter({ hasText: "Дверь серверной" }).locator(".tag")).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "На этой странице" })
+    .getByRole("button", { name: /Объекты СКУД/ })
+    .click();
+  await expect(acs).toBeInViewport();
   await expect(acs.getByRole("button", { name: "Зона серверной" })).toBeVisible();
 });
 
@@ -222,4 +235,45 @@ test("F248: у шлейфа — считыватели снятия с охра�
       async () => ((await read(stand.url, fence)).properties["properties"] as Record<string, unknown>)["disarmReaders"],
     )
     .toEqual([id(30000084), id(30000086)]);
+});
+
+test("F250: строка таблицы открывает свой объект, меню строки — про этот объект", async ({ page, openApp }) => {
+  await openApp(`#node=${ROOT}&tab=kids`);
+  const row = page.getByRole("table").getByRole("row", { name: /Контроллер этажа/ });
+  await page.getByPlaceholder(/Название, адрес/).fill("Контроллер этажа");
+  await row.locator("td").nth(1).click();
+  await expect(page.getByLabel("Имя", { exact: true })).toHaveValue("Контроллер этажа");
+  await page.goBack();
+  await page.getByPlaceholder(/Название, адрес/).fill("Контроллер этажа");
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Все параметры" }).click();
+  await expect(page.getByText("Вернуться к настройке")).toBeVisible();
+  await expect(page.getByLabel("Имя", { exact: true })).toHaveValue("Контроллер этажа");
+});
+
+test("F250: меню строки таблицы домена — параметры объекта строки", async ({ page, openApp }) => {
+  await openApp(`#node=${DOMAIN}&tab=cams`);
+  await page.getByRole("radio", { name: /^СКУД · \d+$/ }).click();
+  await page.getByPlaceholder(/Название, адрес/).fill("Контроллер этажа");
+  await page
+    .getByRole("table")
+    .getByRole("row", { name: /Контроллер этажа/ })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Все параметры" }).click();
+  await expect(page.getByText("Вернуться к настройке")).toBeVisible();
+  await expect(page.getByLabel("Имя", { exact: true })).toHaveValue("Контроллер этажа");
+});
+
+test("F247: кнопка в шапке объекта СКУД открывает мастер единицы СКУД, а при отказе по праву её нет", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${CTRL_ID}&tab=gen`);
+  await page.getByRole("button", { name: "Добавить единицу" }).first().click();
+  await expect(page.getByRole("dialog", { name: "Добавить единицу СКУД" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await post(stand.url, "/test/act-as", { login: "commissioning" });
+  await openApp(`#node=${CTRL_ID}&tab=gen`);
+  await expect(page.getByRole("button", { name: /Добавить (единицу|ACFA)/ })).toHaveCount(0);
 });

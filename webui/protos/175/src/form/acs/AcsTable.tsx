@@ -69,7 +69,7 @@ export function AcsTable({ rows, owner, lead, actions, failed = false }: Props) 
     .filter((r) => fits(r, facets, filter))
     .toSorted((a, b) => order(a, b, sort.by) * (sort.down ? -1 : 1));
   const pages = usePages(shown, `acs:${owner}`);
-  const names = useNames([...new Set(pages.rows.flatMap((r) => r.cameras.slice(0, 1)))]);
+  const names = useNames([...new Set(pages.rows.flatMap((r) => r.cameras))]);
   const pageIds = pages.rows.map((r) => r.id);
   const allIds = shown.map((r) => r.id);
   const picked = shown.filter((r) => marked.has(r.id));
@@ -209,7 +209,7 @@ export function AcsTable({ rows, owner, lead, actions, failed = false }: Props) 
                     />
                   </td>
                   {visible.map((c) => (
-                    <td key={c} data-tip={cell(row, c, names, (n) => t("acs.tbl.cameraMore", { n }))}>
+                    <td key={c} data-tip={tip(row, c, names, (n) => t("acs.tbl.cameraMore", { n }))}>
                       <Marked text={cell(row, c, names, (n) => t("acs.tbl.cameraMore", { n }))} q={q} />
                     </td>
                   ))}
@@ -240,6 +240,13 @@ function cell(row: AcsRow, column: Column, names: ReadonlyMap<string, string>, m
   if (main === undefined) return "—";
   const rest = row.cameras.length - 1;
   return `${names.get(main) ?? "…"}${rest > 0 ? ` ${more(rest)}` : ""}`;
+}
+
+/** Подсказка ячейки: полный текст; у камер — все названия. */
+function tip(row: AcsRow, column: Column, names: ReadonlyMap<string, string>, more: (n: number) => string): string {
+  return column === "cameras" && row.cameras.length > 1
+    ? row.cameras.map((uid) => names.get(uid) ?? "…").join(", ")
+    : cell(row, column, names, more);
 }
 
 function order(a: AcsRow, b: AcsRow, by: Column): number {
