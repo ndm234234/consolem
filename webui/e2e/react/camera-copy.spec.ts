@@ -87,6 +87,12 @@ test("«Применить к другим…»: «Репликация» — к
   ).toBeVisible();
   await dialog.getByRole("button", { name: /^Применить/ }).click();
   await expect(page.getByText(/^Применено: /)).toBeVisible();
+  // Отчёт называет и то, что камера не получила
+  await page.getByRole("button", { name: /Отчёт/ }).first().click();
+  const report = page.getByRole("dialog", { name: /^Отчёт · .* пропущено 1/ });
+  await expect(
+    report.getByRole("row", { name: /Переговорная.*Настройки записи.*запись \(нет встроенного хранилища\)/ }),
+  ).toBeVisible();
   expect((await read(CAMERA)).properties).toMatchObject({ recordMode: "replica" });
   const skipped = await read(NO_EDGE);
   expect(skipped.properties).toMatchObject({ recordMode: "always" });

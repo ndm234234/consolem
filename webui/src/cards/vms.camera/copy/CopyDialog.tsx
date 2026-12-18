@@ -152,7 +152,13 @@ function CopyDialog({ source, first, onClose }: DialogProps) {
           to,
           items: [...items, ...(part?.items ?? [])],
           gets: [...stepsOf(items, to.folders ?? []), ...(part?.steps ?? [])],
-          misses: missed.map((m) => missText(m, to, sure)),
+          // Встроенные детекторы называют шаги детекторов
+          misses: missed
+            .filter((m) => m !== "detectors" || !part)
+            .map((m) => ({
+              step: m === "detectors" ? t("copy.detectors") : (what.find((g) => g.id === m)?.label ?? m),
+              why: missText(m, to, sure),
+            })),
         };
       });
       // Шаг с пропуском — тоже план: он называет причину, применять может быть нечего (как в старой)

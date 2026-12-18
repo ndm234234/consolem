@@ -14,7 +14,12 @@ export interface CopyRow {
   to: Unit;
   items: OperationItemRequest[];
   gets: readonly CopyStep[];
-  misses: readonly string[];
+  /** Чего объект не получит: группа словами и причина */
+  misses: readonly Miss[];
+}
+export interface Miss {
+  step: string;
+  why: string;
 }
 interface Props {
   /** Заголовок операции в очереди */
@@ -34,7 +39,7 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
   const items = rows.flatMap((c) => c.items);
   const steps = stepsOf(rows);
   const after = new Map(rows.flatMap((r) => r.gets.map((s) => [s.text, s.after] as const)));
-  const skips = byText(rows, (r) => r.misses);
+  const skips = byText(rows, (r) => r.misses.map((m) => m.why));
   const ops = [...steps.values()].reduce((sum, list) => sum + list.filter((x) => x.step.skip === undefined).length, 0);
   const skipped = [...steps.values()].reduce(
     (sum, list) => sum + list.filter((x) => x.step.skip !== undefined).length,
@@ -64,7 +69,7 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
     if (!free("queue.busy")) return;
     setBusy(true);
     let item = 0;
-    const report = rows.flatMap(({ to, items: own, gets }): JobRow[] => [
+    const report = rows.flatMap(({ to, items: own, gets, misses }): JobRow[] => [
       ...own.map(() => ({
         uid: to.uid,
         name: to.name,
@@ -80,6 +85,13 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
           ? []
           : [{ uid: to.uid, name: to.name, step: s.text, left: { state: "skip" as const, reason: s.skip } }],
       ),
+      // Чего камера не получит из отмеченного — тоже пропуск с причиной, как в плане
+      ...misses.map(({ step, why }) => ({
+        uid: to.uid,
+        name: to.name,
+        step,
+        left: { state: "skip" as const, reason: why },
+      })),
     ]);
     await send(
       title,
