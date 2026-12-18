@@ -4,10 +4,13 @@ import { ApiError } from "../../../core/api/problem";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { errorPlace, type ErrorPlace } from "../model";
 import { useIssueText } from "../words";
+import { refusalOf, type ParamRefusal } from "./unitParamError";
 
 export interface SaveError {
   place: ErrorPlace;
   text: string;
+  /** Отказ сервера по параметру команды единицы: его показывает поле параметра */
+  refusal: ParamRefusal | null;
 }
 /** Сохранить правило: проверяет сервер, его отказ — у своей карточки. */
 export function useSave() {
@@ -26,6 +29,7 @@ export function useSave() {
       setError({
         place: errorPlace(problem?.field, issue),
         text: issue ? `${problemText(e)}: ${issueText(issue)}` : problemText(e),
+        refusal: refusalOf(problem?.field, problem?.params?.["reason"]),
       });
       return null;
     } finally {

@@ -9,6 +9,8 @@ import { eventName, eventOf, type EventOption } from "./catalog";
 import { eventFields, isLeave, isSet, rangeError, rangeOf, type EventField } from "./eventFields";
 import { plain } from "./model";
 import { useReference } from "./queries";
+import { templatesOf } from "./editor/unitSpec";
+import { useUnitsOf } from "./useUnitsOf";
 import type { useNamed } from "./words";
 
 type Match = RuleTrigger["match"];
@@ -26,6 +28,12 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   const text = useText();
   const { messages } = useIntl();
   const features = useReference()?.ruleFeatures ?? [];
+  // Шаблоны систем СКУД: в сводке события — подпись шаблона, а не его код (прототип 177, F265)
+  const templates = new Map(
+    useUnitsOf({ kinds: ["acfa"] }).units.flatMap((u) =>
+      templatesOf(u.properties["unitOptions"]).map((x): [string, string] => [x.model, x.name]),
+    ),
+  );
 
   const label = (f: EventField) => text(named(f.name, f.schema)["x-label"]);
   const measure = (f: EventField) => {
@@ -75,6 +83,8 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   };
   const phrase = (f: EventField, v: unknown): string => {
     const field = label(f);
+    const template = f.name === "model" ? templates.get(plain(v)) : undefined;
+    if (template !== undefined) return t("rules.unit.sumTemplate", { name: template });
     const words = containsOf(v);
     if (words !== null) return t("rules.mf.contains", { field: field.toLowerCase(), words: phraseOf(words) }).trim();
     const own = named(f.name, f.schema)["x-enum-labels"]?.[plain(v)];

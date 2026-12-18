@@ -23,6 +23,7 @@ import { EndEvents } from "./EndEvents";
 import { RecipientSelect } from "./RecipientSelect";
 import { RoleSelect } from "./RoleSelect";
 import { TemplateField } from "./TemplateField";
+import { UnitParams } from "./UnitParams";
 
 type Values = Readonly<Record<string, unknown>>;
 interface Props extends StepContext {
@@ -44,10 +45,19 @@ export function StepParams(props: Props) {
       ? actionFields(kinds, step.action, undefined, values).fields.map(([id]) => id)
       : reference?.ruleActions.find((a) => systemKey(a) === key)?.fields.map((f) => f.id),
   );
-  return (STEPS[key]?.fields ?? [])
+  const fields = (STEPS[key]?.fields ?? [])
     .filter((f) => !f.on || f.on(values))
     .filter((f) => !f.optional || declared.has(f.id) || values[f.id] !== undefined)
     .map((f) => <StepInput key={f.id} field={f} {...props} />);
+  // Команда единицы: под списком команд — параметры выбранной команды (прототип 177, F251)
+  return key === "unit" && isUnitStep(step) ? (
+    <>
+      {fields}
+      <UnitParams step={step} values={values} words={props.words} content={props.content} onChange={props.onChange} />
+    </>
+  ) : (
+    fields
+  );
 }
 
 function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: StepField }) {
@@ -65,7 +75,8 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
   // Пустой импульс — всё ещё импульс: проверка скажет «не заполнено», как в старой, а не включит реле насовсем
   const keepsEmpty = id === "pulseMs";
   const set = (v: unknown) => {
-    const rest = without(values, id);
+    // Другая команда — другие параметры: прежние уходят
+    const rest = without(key === "unit" && id === "operation" ? without(values, "parameters") : values, id);
     const gone = v === undefined || (v === "" && !keepsEmpty);
     onChange(tidy(key, gone ? rest : { ...rest, [id]: v }));
   };

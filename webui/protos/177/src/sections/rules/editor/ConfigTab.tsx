@@ -17,6 +17,7 @@ import { RunAtCard } from "./RunAtCard";
 import { ServerLine } from "./ServerLine";
 import { StepList } from "./StepList";
 import { TriggersCard } from "./TriggersCard";
+import { ParamRefusalContext } from "./unitParamError";
 import { useExample } from "./useExample";
 import type { SaveError } from "./useSave";
 
@@ -42,7 +43,7 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
   const at = (place: SaveError["place"]) => (error?.place === place ? error.text : undefined);
   const ctx = { content, words, selfId: rule?.id ?? null, example, checks: NO_CHECKS };
   return (
-    <>
+    <ParamRefusalContext value={error?.refusal ?? null}>
       <fieldset disabled={locked} style={{ display: "contents" }}>
         <MainCard content={content} rule={rule} words={words} dirty={dirty} onChange={onChange} />
       </fieldset>
@@ -72,7 +73,7 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
           )}
         </fieldset>
       )}
-    </>
+    </ParamRefusalContext>
   );
 }
 const NO_CHECKS: readonly string[] = [];

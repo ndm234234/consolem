@@ -16,6 +16,7 @@ import { MatchJson } from "./MatchJson";
 import { hasOptions, MatchSelect } from "./MatchSelect";
 import { ScheduleField } from "./ScheduleField";
 import { TargetButton } from "./TargetButton";
+import { UnitEventFields } from "./UnitEvent";
 
 interface Props {
   label: string;
@@ -94,14 +95,21 @@ export function TriggerFields({ label, trigger, words, fromEvent = false, onChan
         event={trigger.event}
         onChange={(target) => onChange({ ...trigger, target })}
       />
-      {fields.map(fieldView)}
-      <MatchJson
-        key={trigger.event}
-        label={t("rules.matchJson")}
-        match={match}
-        hidden={fields.map((f) => f.name)}
-        onChange={(next) => onChange({ ...trigger, match: next })}
-      />
+      {trigger.event === "unit" ? (
+        // Единица СКУД: шаблон, фаза, состояние и детали шаблона (прототип 177, F265)
+        <UnitEventFields trigger={trigger} words={words} onChange={onChange} />
+      ) : (
+        <>
+          {fields.map(fieldView)}
+          <MatchJson
+            key={trigger.event}
+            label={t("rules.matchJson")}
+            match={match}
+            hidden={fields.map((f) => f.name)}
+            onChange={(next) => onChange({ ...trigger, match: next })}
+          />
+        </>
+      )}
     </>
   );
 }
