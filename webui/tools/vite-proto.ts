@@ -14,6 +14,14 @@ export function protoFiles(root: string, proto: string): Plugin {
   return {
     name: "consolem-proto",
     enforce: "pre",
+    // Страница прототипа: его index.html вместо общего, до остальных правок страницы (CSP, сайт)
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        const own = path.join(proto, "index.html");
+        return isFile(own) ? fs.readFileSync(own, "utf8") : html;
+      },
+    },
     async resolveId(source, importer, options) {
       const from = importer && inside(proto, importer) ? path.join(root, path.relative(proto, importer)) : importer;
       // Файл прототипа: подмена общего или новый
