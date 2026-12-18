@@ -49,15 +49,6 @@
 .acc-role-list .acc-filts {
   margin-block-end: 8px;
 }
-.acc-roles-head {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.acc-roles-head .acc-seg button {
-  padding: 2px 8px;
-  white-space: nowrap;
-}
 .acc-move {
   align-items: start;
 }

@@ -50,6 +50,7 @@ export function useStartUser() {
     startWizard(
       "user",
       { ...NEW_USER, login: free(), step: 0, touched: false, roleIds: roleId ? [roleId] : [], until: "" },
-      (f) => roleId === undefined || f.roleIds.includes(roleId),
+      // Начатая копия — о другом: сначала спросить
+      (f) => !f.copy && (roleId === undefined || f.roleIds.includes(roleId)),
     );
 }

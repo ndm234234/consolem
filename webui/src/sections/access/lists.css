@@ -1,0 +1,410 @@
+/* Списки раздела «Права»: столбцы, сортировка, фильтр, пользователи под ролью */
+/* Узкая карточка: таблица прокручивается вбок, галочка и логин стоят у начала строки */
+.acc-wide {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.acc-users td.acc-stick,
+.acc-users th.acc-stick,
+.acc-users td.acc-ck,
+.acc-users th.acc-ck {
+  position: sticky;
+  z-index: 1;
+  background: var(--p);
+}
+.acc-users td.acc-ck,
+.acc-users th.acc-ck {
+  box-sizing: border-box;
+  width: 28px;
+  min-width: 28px;
+  max-width: 28px;
+  inset-inline-start: 0;
+}
+.acc-users td.acc-stick,
+.acc-users th.acc-stick {
+  min-width: 126px;
+  inset-inline-start: 28px;
+}
+.acc-users.ro td.acc-stick,
+.acc-users.ro th.acc-stick {
+  inset-inline-start: 0;
+}
+/* Сквозь прилипшую ячейку не видно тех, что под ней, поэтому гаснет содержимое строки, а не ячейки */
+.acc-users.acc-tbl tr.off td {
+  opacity: 1;
+}
+.acc-users tr.off td:not(.sub, .acc-warn) {
+  color: color-mix(in srgb, var(--tx) 60%, transparent);
+}
+.acc-users tr.off td > * {
+  opacity: 0.6;
+}
+/* Имя — в одну строку: его ширину даёт столбец, а не текст */
+.acc-users td.acc-name {
+  width: 22%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acc-mail {
+  min-width: 190px;
+  overflow-wrap: anywhere;
+}
+.acc-day {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Место под стрелку есть всегда: сортировка столбцы не двигает */
+.acc-sort {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--one-radius-control);
+}
+.acc-sort > svg {
+  flex: none;
+  visibility: hidden;
+}
+.acc-sort:hover,
+.acc-sort.on {
+  color: var(--tx);
+}
+.acc-sort:is(:hover, :focus-visible, .on) > svg {
+  visibility: visible;
+}
+.acc-sort:not(.on) > svg {
+  color: var(--mu);
+}
+.acc-sort:focus-visible,
+.acc-fold:focus-visible {
+  outline: 2px solid var(--bl);
+  outline-offset: 2px;
+}
+
+/* Сколько выбрано и что сделать: полоса стоит всегда и одной высоты — список под ней не сдвигается.
+   Вид — у полосы камер (.lan-sel). При прокрутке она стоит у верха, поэтому фон непрозрачный */
+.acc-pick {
+  position: sticky;
+  /* Вплотную к вкладкам: 16 px — отступ прокрутки (.sc) */
+  top: -16px;
+  z-index: 5;
+  box-sizing: border-box;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  height: 36px;
+  padding-inline: 8px 4px;
+  margin-block-end: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--bl) 10%, var(--p));
+  border: 1px solid transparent;
+  border-radius: var(--one-radius-container);
+}
+.acc-pick.idle {
+  color: var(--mu);
+  background: var(--p);
+  border: 1px dashed var(--ln);
+}
+/* Мало места — сжимается сначала источник, потом «не в списке», последней — «Выбрать всех»; число и кнопки целые */
+.acc-pick-l {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  padding-inline: 4px;
+  margin-inline: -4px;
+  overflow: hidden;
+}
+.acc-pick-l > * {
+  flex: none;
+}
+.acc-pick-l > :is(.acc-pick-from, .acc-pick-hid, .acc-pick-hint, .acc-pick-all) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acc-pick-l > .acc-pick-from {
+  flex-shrink: 100000;
+}
+.acc-pick-from::before {
+  margin-inline-end: 6px;
+  content: "·";
+}
+.acc-pick-l > .acc-pick-hid {
+  flex-shrink: 300;
+}
+.acc-pick-hid {
+  color: var(--mu);
+}
+.acc-pick-r {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+/* «Ещё» целиком на ноутбуке: «Удалить…» внизу видно без прокрутки меню */
+.acc-menu:has(> .acc-more-last) {
+  max-height: min(100vh - 16px, 560px);
+}
+/* Узкая карточка: две строки, и столько же без выбора — список и здесь не сдвигается */
+.cb:has(> .acc-pick) {
+  container-type: inline-size;
+}
+@container (max-width: 620px) {
+  .acc-pick {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    align-content: center;
+    height: 68px;
+  }
+  .acc-pick-l {
+    flex: 1 1 100%;
+    align-self: auto;
+    min-height: 24px;
+  }
+}
+/* Источнику совсем нет места: его называет подсказка числа */
+@container (max-width: 480px) {
+  .acc-pick-l > .acc-pick-from {
+    display: none;
+  }
+}
+
+/* «Столбцы» */
+.filt-pop.acc-cols {
+  gap: 8px;
+  width: 280px;
+  padding: 8px;
+}
+.acc-cols ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.acc-cols li {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 28px;
+  padding-inline: 4px;
+  border-radius: var(--one-radius-control);
+}
+.acc-cols li:hover,
+.acc-cols li.on {
+  background: var(--one-control-hover);
+}
+.acc-cols-l {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--tx);
+  cursor: pointer;
+}
+.acc-cols-l.dim {
+  color: var(--mu);
+  cursor: default;
+}
+/* Ручка: шесть точек */
+.acc-cols-grip {
+  flex: none;
+  width: 8px;
+  height: 14px;
+}
+.acc-cols-grip[title],
+.acc-cols-grip[aria-describedby] {
+  touch-action: none;
+  cursor: grab;
+  background: radial-gradient(circle, var(--mu) 1px, transparent 1.5px) 0 0 / 4px 5px;
+}
+.acc-cols li.on .acc-cols-grip {
+  cursor: grabbing;
+}
+.acc-cols > .btn {
+  align-self: flex-start;
+}
+
+/* Роли именами или числом: настройка столбца, а не ещё один столбец */
+.acc-cols-roles {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding-block-start: 8px;
+  font-size: 12px;
+  border-block-start: 1px solid var(--ln);
+}
+.acc-cols-roles .acc-seg button {
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+/* Фильтр пользователей: поля стоят ровно, в карточке обычной ширины — по два в ряд, чтобы блок был ниже */
+.acc-uflt-g {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 4px 16px;
+}
+.flt-block .acc-uflt .acc-uflt-row {
+  grid-column: 1 / -1;
+  align-items: baseline;
+}
+/* Чипы второй строки стоят под чипами, а не под подписью */
+.acc-uflt-v {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+.flt-block .acc-uflt .bk-facet {
+  flex-wrap: wrap;
+  min-height: 28px;
+  padding-inline-start: 0;
+}
+.flt-block .acc-uflt .bk-facet-l {
+  width: 72px;
+  margin: 0;
+  font-size: 12px;
+}
+.acc-uflt .bk-facet > :is(select, input[type="text"]) {
+  flex: 0 1 240px;
+  width: 240px;
+  min-width: 0;
+  height: 28px;
+  padding-block: 0;
+  font-size: 12px;
+}
+.acc-uflt-days .sub {
+  margin: 0;
+}
+.acc-uflt-v > input[type="date"] {
+  flex: none;
+  width: 136px;
+  height: 28px;
+  padding-block: 0;
+  font-size: 12px;
+}
+
+/* «Роли»: раскрытие не двигает столбцы */
+.acc-roles,
+.acc-people {
+  table-layout: fixed;
+}
+.acc-roles > thead .acc-roles-nm {
+  width: 36%;
+}
+.acc-roles > thead .acc-roles-n {
+  width: 128px;
+}
+.acc-roles > tbody > tr > .acc-num {
+  width: auto;
+  color: var(--tx);
+}
+.acc-roles-l {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+}
+.acc-roles-l > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.acc-fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--mu);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--one-radius-control);
+}
+.acc-fold:hover:not(:disabled) {
+  color: var(--tx);
+  background: var(--one-control-hover);
+}
+.acc-fold:disabled {
+  cursor: default;
+}
+.acc-fold > svg {
+  width: 16px;
+  height: 16px;
+}
+.acc-sub > td {
+  padding: 0 0 8px;
+  padding-inline-start: 36px;
+  animation: acc-in 0.2s ease-out;
+}
+.acc-people td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acc-people tbody tr:last-child td {
+  border-bottom: 0;
+}
+.acc-more {
+  margin: 4px 0 0;
+  margin-inline-start: 8px;
+}
+.acc-tbl mark {
+  padding: 0 1px;
+  color: var(--one-success-text);
+  background: var(--one-success-bg);
+  border-radius: var(--one-radius-control);
+}
+@keyframes acc-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acc-sub > td {
+    animation: none;
+  }
+}
+
+/* Копия пользователя */
+.acc-copy p {
+  margin: 4px 0 0;
+}
+.acc-copy-g {
+  padding: 0;
+  margin: 16px 0 0;
+  border: 0;
+}
+.acc-copy-g > legend {
+  padding: 0;
+  margin-block-end: 4px;
+  font-size: 12px;
+  color: var(--mu);
+}
+
+/* Вкладок раздела семь: на узком экране они стоят ближе, иначе последняя уходит на вторую строку */
+@media (max-width: 1500px) {
+  .hd .acc-tabs {
+    gap: 0;
+    margin-inline: -5px;
+  }
+  .hd .acc-tabs > .tab {
+    padding-inline: 5px;
+  }
+}

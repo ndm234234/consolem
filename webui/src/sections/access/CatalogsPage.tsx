@@ -5,7 +5,7 @@ import { useAccess } from "./AccessProvider";
 import { startCatalog } from "./CatalogWizard";
 import { editedIds } from "./changes";
 import { List } from "./List";
-import { Card, Page } from "./Page";
+import { ListPage, PlainCard } from "./Page";
 import { SyncState } from "./SyncState";
 import { RowMenu } from "./TreeMenu";
 import { useGo } from "./useGo";
@@ -22,13 +22,8 @@ export function CatalogsPage() {
   const { state, server, admin } = useAccess();
   const edited = editedIds(server.catalogs, state.catalogs);
   return (
-    <Page
-      crumbs={[
-        ["", t("rail.access")],
-        ["ugroups", t("access.groups")],
-      ]}
-      title={t("access.catalogs")}
-      sub={t("access.intro")}
+    <ListPage
+      at="cats"
       actions={
         can("applyAccess") && (
           <Button
@@ -44,7 +39,7 @@ export function CatalogsPage() {
       }
     >
       <p className="acc-hint">{t("access.catalogsHint")}</p>
-      <Card title={t("access.catalogs")}>
+      <PlainCard label={t("access.catalogs")}>
         <List
           name="acc:catalogs"
           items={state.catalogs}
@@ -88,8 +83,8 @@ export function CatalogsPage() {
             />
           )}
         />
-      </Card>
-    </Page>
+      </PlainCard>
+    </ListPage>
   );
 }
 

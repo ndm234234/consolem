@@ -2192,7 +2192,6 @@ label.acc-chk.dim{color:var(--mu)}
 .acc-tbl th.acc-ck,.acc-tbl td.acc-ck{width:28px;padding-right:0}
 .acc-tbl .acc-ck input{width:auto;height:auto;margin:0;accent-color:var(--bl);cursor:pointer;vertical-align:middle}
 .acc-tbl tr.sel td{background:var(--one-selected-neutral)}
-.acc-filts select.acc-fsel{width:auto;max-width:220px;height:28px;font-size:12px;padding:0 8px;border-radius:var(--one-radius-pill)}
 .acc-ulist.tall{max-height:50vh}
 /* Мастер роли, шаг «Кому»: выбранное чипами над списком, подсказка «Назначить тем же». */
 .acc-pk-sel{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:34px;padding:6px 8px;margin:0 0 8px;border:1px solid var(--ln);border-radius:var(--one-radius-container);box-sizing:border-box}

@@ -405,7 +405,8 @@ test("группа из выбранных пользователей: сост�
   await open(page, "Пользователи");
   await page.getByPlaceholder("Поиск по логину").fill("guard3");
   await page.getByRole("checkbox", { name: /guard3$/ }).check();
-  await page.getByRole("button", { name: "В группу…" }).click();
+  await page.getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: "В группу…" }).click();
   await page.getByRole("menuitem", { name: "Новая группа пользователей" }).click();
   await page.getByRole("dialog").getByLabel("Название").fill("Патруль");
   await page.getByRole("dialog").getByRole("button", { name: "В черновик" }).click();
@@ -461,6 +462,6 @@ test("«Назначения» роли: кнопка «Снять» не ухо
   const take = page.locator("main").getByRole("button", { name: "Снять", exact: true }).first();
   await expect(take).toBeVisible();
   const right = (box: { x: number; width: number } | null) => (box ? box.x + box.width : Infinity);
-  const search = page.getByPlaceholder("Поиск по логину");
-  expect(right(await take.boundingBox())).toBeLessThanOrEqual(right(await search.boundingBox()) + 16);
+  const bar = page.getByRole("toolbar", { name: "Действия над выбранными" });
+  expect(right(await take.boundingBox())).toBeLessThanOrEqual(right(await bar.boundingBox()) + 16);
 });

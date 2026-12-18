@@ -243,7 +243,7 @@ test("F295: две роли одной правкой, пользователи 
   await section(page);
   await pick(page, "Пусконаладчик").check();
   await pick(page, "Подрядчик").check();
-  await button(page, "Удалить выбранные…").click();
+  await button(page, "Удалить…").click();
   await expect(dialog(page)).toContainText("Удалить 2 роли?");
   await expect(dialog(page)).toContainText("Эти роли назначены 3 пользователям");
   await expect(dialog(page)).toContainText("У 3 из них нет других ролей:");
@@ -266,7 +266,7 @@ test("F295: план говорит, какая роль остаётся у ч�
   await openApp();
   await section(page);
   await pick(page, "Пусконаладчик").check();
-  await button(page, "Удалить выбранные…").click();
+  await button(page, "Удалить…").click();
   await dialog(page).getByRole("textbox").fill("1");
   await dialog(page).getByRole("button", { name: "Удалить", exact: true }).click();
   await skipCountdown(page);
@@ -280,7 +280,7 @@ const removeWithUsers = async (page: Page) => {
   await section(page);
   await pick(page, "Пусконаладчик").check();
   await pick(page, "Подрядчик").check();
-  await button(page, "Удалить выбранные…").click();
+  await button(page, "Удалить…").click();
   await dialog(page)
     .getByRole("radio", { name: /^Удалить этих пользователей/ })
     .check();
@@ -363,7 +363,7 @@ test("F295: пользователей каталога LDAP окно назыв
   await openApp();
   await section(page);
   await pick(page, "Только просмотр").check();
-  await button(page, "Удалить выбранные…").click();
+  await button(page, "Удалить…").click();
   await expect(dialog(page)).not.toContainText("LDAP");
   await dialog(page)
     .getByRole("radio", { name: /^Удалить этих пользователей/ })

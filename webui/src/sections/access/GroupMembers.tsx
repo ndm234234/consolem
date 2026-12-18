@@ -5,9 +5,9 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { useAccess } from "./AccessProvider";
-import { saveCsv } from "../../ui/csv";
-import { fileName, usersCsv } from "./csv";
+import { fileName } from "./csv";
 import { addMembers, removeMembers } from "./edits";
+import { ExportUsers } from "./ExportUsers";
 import { List } from "./List";
 import { catalogOf, groupOf, roleOf, userOf, type User, type UserGroup } from "./model";
 import { Card } from "./Page";
@@ -55,23 +55,22 @@ export function GroupMembers({ group }: { group: UserGroup }) {
           placeholder={t("access.user.find")}
           empty={t("access.groupEmptyList")}
           unit="access.unit.users"
+          tools={
+            write &&
+            others(people).length > 0 && (
+              <ExportUsers
+                users={people}
+                file={fileName("group", group.name)}
+                title={t("access.exportMembers", { n: people.length })}
+              />
+            )
+          }
           bar={
             write && others(people).length
               ? (found) => (
                   <PickBar found={others(found)} selection={selection}>
                     <Button
                       small
-                      title={t("access.exportMembers", { n: people.length })}
-                      onClick={() => {
-                        saveCsv(fileName("group", group.name), usersCsv(state, people));
-                        toast(t("access.exported", { n: people.length }));
-                      }}
-                    >
-                      {t("access.exportCsv")}
-                    </Button>
-                    <Button
-                      small
-                      disabled={!selection.ids.size}
                       onClick={() => {
                         const ids = [...selection.ids];
                         if (change(removeMembers(group.id, ids)))

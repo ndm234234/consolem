@@ -17,7 +17,9 @@ import { useRoleSync } from "./RoleSync";
 import { catalogOf, groupOf, roleOf, userOf, type AccessRole, type Catalog, type User, type UserGroup } from "./model";
 import { useCompare, useGo } from "./useGo";
 import { useUserActions } from "./UserPage";
+import { useAssignPeople } from "./useAssignPeople";
 import { useStartUser } from "./useLoginRules";
+import { useUserCommands } from "./useUserCommands";
 import { startWizard } from "./wizardStore";
 
 type Draw = (items: MenuEntry[], windows: ReactNode) => ReactNode;
@@ -62,6 +64,18 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
       (f) => f.base === base,
     );
   };
+  const people = useAssignPeople([role]);
+  const give: MenuEntry[] = write
+    ? [
+        {
+          id: "assign",
+          label: people.label,
+          disabled: people.off !== undefined,
+          title: people.off,
+          onPick: people.start,
+        },
+      ]
+    : [];
   const create: MenuEntry[] =
     write && (admin || !role.global.unr)
       ? [{ id: "user", label: t("access.user.create"), onPick: () => startUser(role.id) }]
@@ -87,6 +101,7 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
   return draw(
     [
       { id: "compare", label: t("access.compare"), onPick: () => compare(role.id) },
+      ...give,
       ...create,
       ...clone,
       ...ldap,
@@ -95,12 +110,20 @@ function RoleMenu({ role, draw }: { role: AccessRole; draw: Draw }) {
     <>
       {deleting && <DeleteRole role={role} onClose={() => setDeleting(false)} />}
       {sync.window}
+      {people.window}
     </>,
   );
 }
 function UserMenu({ user, draw }: { user: User; draw: Draw }) {
+  const commands = useUserCommands(user);
   const { items, windows } = useUserActions(user);
-  return draw(items, windows);
+  return draw(
+    [...commands.items, ...items],
+    <>
+      {commands.windows}
+      {windows}
+    </>,
+  );
 }
 function GroupMenu({ group, draw }: { group: UserGroup; draw: Draw }) {
   const { items, windows } = useGroupActions(group);
