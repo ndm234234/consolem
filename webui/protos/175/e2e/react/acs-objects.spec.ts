@@ -47,7 +47,10 @@ test("C35: зона со считывателями — мастер, списо
   stand,
 }) => {
   await openApp(`#node=${FLOOR}&tab=kids`);
-  await page.getByRole("button", { name: /Добавить единицу/ }).click();
+  await page
+    .getByRole("button", { name: /Добавить единицу/ })
+    .first()
+    .click();
   const wizard = page.getByRole("dialog");
   await wizard.getByRole("button", { name: /^Зона/ }).click();
   await wizard.getByRole("button", { name: "Далее" }).click();
@@ -196,16 +199,30 @@ test("G1: карточка объекта — камеры, главная и в
 
 test("G1: событие объекта СКУД в журнале — кнопка «Видео» главной камеры", async ({ page, openApp, stand }) => {
   await openApp("#node=" + ROOT);
+  const sent = Date.now() - 20 * 60_000;
+  const when = new Date(sent).toISOString();
   await post(stand.url, "/test/events", {
     type: "journal.event",
     deviceId: READER_IN,
-    event: { text: "Доступ разрешён", kind: "io.input", level: "info", source: "acfa_sensor" },
+    event: {
+      at: when,
+      occurredAt: when,
+      text: "Доступ разрешён",
+      kind: "io.input",
+      level: "info",
+      source: "acfa_sensor",
+    },
   });
   await page.goto(`${page.url().split("#")[0] ?? ""}#log`);
   await page.locator(".pj-r").filter({ hasText: "Доступ разрешён" }).first().click();
   const panel = page.getByRole("complementary", { name: "Подробности события" });
   await panel.getByRole("button", { name: "Видео: Коридор 1" }).click();
   await expect(page.locator("main")).toContainText("Коридор 1");
+  // Не живое видео, а архив с момента события
+  // Минуты те же в любом часовом поясе; секунды — за 3 с до события
+  const minute = (ms: number) => String(new Date(ms).getUTCMinutes()).padStart(2, "0");
+  const minutes = [...new Set([minute(sent - 6000), minute(sent)])].join("|");
+  await expect(page.locator(".vw-mode.arc")).toContainText(new RegExp(`\\d{2}:(${minutes}):\\d{2}`));
 });
 
 test("G1: меню объекта в дереве — «Открыть видео» у объекта с камерами", async ({ page, openApp }) => {

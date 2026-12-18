@@ -49,6 +49,10 @@ export function EventPanel({ event }: { event: JournalEvent }) {
   const open = (node: string, tab: string) => () => {
     go({ app: "hw", node, tab }, { link: true });
   };
+  // Кнопка объекта СКУД ведёт в архив камеры к моменту события
+  const openAt = (node: string) => () => {
+    go({ app: "hw", node, tab: can("startUnitLive") ? "view" : "rec", at: new Date(at).toISOString() }, { link: true });
+  };
   const text = (key: string) => (typeof fields[key] === "string" ? fields[key] : "");
   const detector = text("detector");
   const changes = fields.changes?.length ? fields.changes : fields.change ? [fields.change] : [];
@@ -137,7 +141,7 @@ export function EventPanel({ event }: { event: JournalEvent }) {
           </Button>
         )}
         {linked.map((uid) => (
-          <Button key={uid} small primary onClick={open(uid, can("startUnitLive") ? "view" : "rec")}>
+          <Button key={uid} small primary onClick={openAt(uid)}>
             {t("acs.log.video", { name: linkedNames.get(uid) ?? uid })}
           </Button>
         ))}
