@@ -16186,6 +16186,7 @@
         "implements": [
          "vms.camera/1"
         ],
+        "scope": "domain",
         "onDelete": "clear"
        }
       },
@@ -16440,6 +16441,7 @@
         "implements": [
          "vms.camera/1"
         ],
+        "scope": "domain",
         "onDelete": "clear"
        }
       },
@@ -16636,6 +16638,7 @@
         "implements": [
          "vms.camera/1"
         ],
+        "scope": "domain",
         "onDelete": "clear"
        }
       },
@@ -16871,6 +16874,7 @@
         "implements": [
          "vms.camera/1"
         ],
+        "scope": "domain",
         "onDelete": "clear"
        }
       },

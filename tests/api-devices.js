@@ -3163,13 +3163,13 @@
     assert.eq((await get(env, d.uid)).properties.properties, { mode: "locked" }, "удалённый считыватель снят со ссылки");
   }, Object.assign({ needs: ["createUnits", "patchUnit", "deleteUnit", "implements:vms.acs/1"] }, acs14));
 
-  test("СКУД (1.4, G1): камеры объекта СКУД — ?ref камеры находит объект, не камера и повтор — 422, удалённая камера уходит из списка", async () => {
+  test("СКУД (1.4, G1): камеры объекта СКУД — ?ref камеры находит объект, не камера, повтор и камера другого домена — 422, удалённая камера уходит из списка", async () => {
     const env = await makeEnv();
     const lockKind = await env.ok("GET", "/kinds/acfa_lock");
     if (!(lockKind.schema.properties || {}).cameras) ApiTest.skip("у объектов СКУД нет камер");
     const { lock } = await acs(env);
-    const [c] = await made(env, newCam());
-    const other = await ofKind(env, "camera", (u) => u.uid !== c.uid);
+    const [c] = await made(env, newCam({}, { domainId: lock.domainId }));
+    const other = await ofKind(env, "camera", (u) => u.uid !== c.uid && u.domainId === lock.domainId);
     const linked = await env.ok("PATCH", U(lock.uid), { properties: { cameras: [c.uid, other.uid] } }, v(lock));
     assert.eq(linked.properties.cameras, [c.uid, other.uid], "камеры по порядку: первая — основная");
     const found = await env.list(`/units?ref=${c.uid}&implements=${encodeURIComponent("vms.acs/1")}`);
@@ -3182,6 +3182,18 @@
     await refused([c.uid, c.uid], "duplicate", "камера дважды");
     await refused([lock.uid], "notCamera", "не камера");
     await refused(["30009999-0000-4000-8000-000000000000"], "unknown", "объекта нет");
+    // Камера другого домена (x-ref scope: domain) — правкой, шагом операции и при создании
+    const far = await ofKind(env, "camera", (u) => u.domainId !== lock.domainId);
+    if (far) {
+      await refused([c.uid, far.uid], "otherDomain", "камера другого домена");
+      const now = await get(env, lock.uid);
+      const step = await env.call("POST", "/operations", { idempotencyKey: key(), items: [{ uid: lock.uid, patch: { properties: { cameras: [far.uid] } } }], expectedVersions: { [lock.uid]: now.version } });
+      assert.status(step, 202, null, "операция принята");
+      const [it] = (await env.finished(step.body.id)).items;
+      assert.eq([it.state, it.code, (it.params || {}).field, (it.params || {}).reason], ["fail", "VALIDATION_FAILED", "/properties/cameras", "otherDomain"], "шаг операции: камера другого домена");
+      const born = await create(env, { kind: lock.kind, name: "Замок — чужая камера", parentId: lock.parentId, properties: Object.assign({}, { model: lock.properties.model, path: "t/77", cameras: [far.uid] }) });
+      assert.eq(born.failed.map((x) => [x.code, String(x.field).endsWith("/properties/cameras"), (x.params || {}).reason]), [["VALIDATION_FAILED", true, "otherDomain"]], "создание: камера другого домена");
+    }
     const many = await props(env, await get(env, lock.uid), { cameras: Array(17).fill(other.uid) });
     field(many, "VALIDATION_FAILED", P("cameras"), "больше 16 камер");
     assert.eq(many.body.params.keyword, "maxItems", "больше 16 камер: maxItems");

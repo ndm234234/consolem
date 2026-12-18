@@ -2683,7 +2683,8 @@
   }
   // Камеры объекта СКУД (профиль 1.4, пункт G1): uid объектов с vms.camera/1, первая — основная. Отказ — 422 VALIDATION_FAILED,
   // field /properties/cameras, params.reason: duplicate, unknown (объекта нет), notCamera (не камера), params.uid
-  function acsCamerasProblem(list, ctx) {
+  // Камеры объекта — того же домена (x-ref scope: domain): камера другого домена — reason otherDomain
+  function acsCamerasProblem(list, domainId, ctx) {
     if (!Array.isArray(list)) return null;
     const bad = (reason, uid, text) => ctx.problem(422, "VALIDATION_FAILED", text, { field: "/properties/cameras", params: { reason, uid } });
     for (const [i, id] of list.entries()) {
@@ -2691,6 +2692,7 @@
       if (list.indexOf(id) !== i) return bad("duplicate", id, "Камера в списке один раз");
       if (!x) return bad("unknown", id, "Объекта нет");
       if (!ctx.kinds.profileOf(x.kind, "vms.camera/1")) return bad("notCamera", id, "Это не камера");
+      if (domainId && x.domainId !== domainId) return bad("otherDomain", id, "Камера из другого домена");
     }
     return null;
   }
@@ -2779,14 +2781,14 @@
       const own = parent && !parent.fresh ? parent : null, set = props(u).properties;
       return acsCreateProblem(specOf(u), own ? recOf(parent, ctx) : parent ? { type: parent.kind, fresh: true } : null, ctx)
         || acsZoneProblem(u.kind, own, props(u)[ZONE_REFS[u.kind]], ctx)
-        || acsCamerasProblem(props(u).cameras, ctx)
+        || acsCamerasProblem(props(u).cameras, u.domainId, ctx)
         || (parent && set && typeof set === "object" ? acsRefsProblem(u, u.kind, parent, set, Object.keys(set), ctx) : null);
     },
     beforeSet(u, patch, whole, ctx) {
       const f = ZONE_REFS[u.kind], p = patch.properties || {}, parent = u.parentId ? ctx.units.get(u.parentId) : null;
       const set = p.properties && typeof p.properties === "object" ? p.properties : null;
       return (f && f in p ? acsZoneProblem(u.kind, parent, whole[f], ctx) : null)
-        || ("cameras" in p ? acsCamerasProblem(whole.cameras, ctx) : null)
+        || ("cameras" in p ? acsCamerasProblem(whole.cameras, u.domainId, ctx) : null)
         || (set && parent && whole.properties ? acsRefsProblem(u, u.kind, parent, whole.properties, Object.keys(set), ctx) : null);
     },
     // Команды единицы — из её operations (шаблон unitOptions): нет у единицы — 409 DEVICE_REFUSED

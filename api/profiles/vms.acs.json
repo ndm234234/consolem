@@ -237,11 +237,12 @@
       "implements": [
        "vms.camera/1"
       ],
+      "scope": "domain",
       "onDelete": "clear"
      }
     }
    },
-   "meaning": "«Камеры»: камеры объекта СКУД (у всех видов профиля). Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field `/properties/cameras`, `params.reason`: `duplicate`, `unknown`, `notCamera`. Камеру удалили — uid уходит из списка. Объекты СКУД одной камеры — `GET /units?ref=<uid камеры>&implements=vms.acs/1`",
+   "meaning": "«Камеры»: камеры объекта СКУД (у всех видов профиля). Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; камера — того же домена, что объект (`x-ref` `scope: domain`). Неизвестный uid, не камера или камера другого домена — 422 VALIDATION_FAILED, field `/properties/cameras`, `params.reason`: `duplicate`, `unknown`, `notCamera`, `otherDomain`. Камеру удалили — uid уходит из списка. Объекты СКУД одной камеры — `GET /units?ref=<uid камеры>&implements=vms.acs/1`",
    "since": "1.4"
   },
   "login": {
@@ -284,7 +285,7 @@
  "changes": [
   {
    "version": "1.4",
-   "what": "Прототип 175, раздел pos, группа 2 «Объекты СКУД»: пункт C35 — шаблоны зоны и группы зон (`unitOptions[].type` `acfa_zone`, `acfa_zonegroup`); пункт F248 — ссылка в настройке шаблона (`unitOptions[].properties[].ref`, `multiple`, `name`), значение в `properties.properties[key]`; у корня снова `login`, `password`, `port` — их показывает карточка системы; пункт G1 — `cameras`, камеры объекта СКУД (`uses` vms.camera/1). Прежние поля и типы не менялись"
+   "what": "Прототип 175, раздел pos, группа 2 «Объекты СКУД»: пункт C35 — шаблоны зоны и группы зон (`unitOptions[].type` `acfa_zone`, `acfa_zonegroup`); пункт F248 — ссылка в настройке шаблона (`unitOptions[].properties[].ref`, `multiple`, `name`), значение в `properties.properties[key]`; у корня снова `login`, `password`, `port` — их показывает карточка системы; пункт G1 — `cameras`, камеры объекта СКУД того же домена (`uses` vms.camera/1). Прежние поля и типы не менялись"
   },
   {
    "version": "1.3",
