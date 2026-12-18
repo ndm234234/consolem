@@ -1,45 +1,67 @@
 import { useState } from "react";
+import type { SignInInfo } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
-import { uuid } from "../../core/uuid";
 import { Icon } from "../../ui/Icon";
+import type { Answers } from "./answer";
 import { Card } from "./Card";
-import { Domains } from "./Domains";
+import { Domains, useWrongText } from "./Domains";
 import { Field, PasswordInput } from "./fields";
-import { STUB, domainsOf, openConsole, outcomesOf, type LoginState, type Outcomes } from "./stub";
+import { keyOf, type Domain } from "./memory";
+import { openConsole } from "./state";
 
-/** Эти состояния — после попытки входа: логин уже введён */
-const AFTER = new Set<LoginState>(["busy", "partial", "wrong", "wrong1", "expired"]);
-
+/** Что человек ввёл: домены, логин и пароль */
+export interface Form {
+  domains: Domain[];
+  /** Отмеченные домены: ключи адресов */
+  picked: Set<string>;
+  login: string;
+  password: string;
+  remember: boolean;
+}
+export interface Credentials {
+  login: string;
+  password: string;
+}
 interface Props {
-  state: LoginState;
-  /** Начать вход заново: новое окно */
+  form: Form;
+  onForm: (f: Form) => void;
+  /** Ответы доменов; null — попытки ещё не было */
+  answers: Answers | null;
+  /** Идёт вход во все отмеченные домены */
+  going: boolean;
+  /** Что умеет вход; null — ещё не прочитано */
+  info: SignInInfo | null;
+  /** Сессия кончилась: строка над полями */
+  ended: boolean;
+  /** Отказ сервера на вход */
+  error: string | null;
+  onSubmit: (list: Domain[], on: Set<string>) => void;
+  /** Войти в один домен ещё раз: та же пара или своя */
+  onRetry: (id: string, own?: Credentials) => void;
+  /** Начать вход заново */
   onRestart: () => void;
 }
 /** Логин, пароль и домены: один вход во все отмеченные домены, ответ каждого домена — в его строке. */
-export function SignIn({ state, onRestart }: Props) {
+export function SignIn({ form, onForm, answers, going, info, ended, error, onSubmit, onRetry, onRestart }: Props) {
   const t = useT();
-  const [domains, setDomains] = useState(() => domainsOf(state));
+  const wrongText = useWrongText();
+  const { domains, picked, login, password } = form;
+  const set = (patch: Partial<Form>) => onForm({ ...form, ...patch });
   // Число колонок окно выбирает при открытии: домен, добавленный сейчас, не перестраивает окно
   const [cols] = useState<1 | 2>(() => (domains.length >= 2 ? 2 : 1));
-  const [picked, setPicked] = useState(() => new Set(domains.map((d) => d.id)));
-  const [outcomes, setOutcomes] = useState<Outcomes | null>(() => outcomesOf(state, domains));
-  const [going, setGoing] = useState(state === "busy");
-  const [login, setLogin] = useState(AFTER.has(state) ? STUB.login : "");
-  const [password, setPassword] = useState(state === "busy" || state === "partial" ? "secret-stub" : "");
   const [address, setAddress] = useState("");
-  const [remember, setRemember] = useState(false);
   const [tried, setTried] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
-  const done = domains.filter((d) => outcomes?.[d.id] === "done" && picked.has(d.id)).length;
-  const anyDone = domains.some((d) => outcomes?.[d.id] === "done");
+  const outcome = (d: Domain) => answers?.[d.id]?.outcome;
+  const done = domains.filter((d) => outcome(d) === "done" && picked.has(d.id)).length;
+  const anyDone = domains.some((d) => outcome(d) === "done");
+  const anyWrong = domains.some((d) => outcome(d) === "wrong");
   const fixed = going || anyDone;
   const empty = !login.trim() || !password;
+  const max = info?.domainsMax ?? null;
   // Один домен отказал: причина — под паролем, там его исправляют
-  const soloWrong = cols === 1 && domains.length === 1 && outcomes?.[domains[0]?.id ?? ""] === "wrong";
-  const settle = (id: string) => {
-    setOutcomes((o) => ({ ...o, [id]: "connecting" }));
-    setTimeout(() => setOutcomes((o) => ({ ...o, [id]: "done" })), STUB.answerMs);
-  };
+  const only = cols === 1 && domains.length === 1 ? domains[0] : undefined;
+  const soloWrong = only && answers?.[only.id]?.outcome === "wrong" ? answers[only.id] : undefined;
   const submit = () => {
     if (going) return;
     if (anyDone) {
@@ -48,34 +70,39 @@ export function SignIn({ state, onRestart }: Props) {
     }
     // Адрес в поле «Добавить» без нажатия «Добавить» — тоже домен для входа
     const typed = address.trim();
-    const list = typed ? [...domains, { id: uuid(), name: typed, address: typed }] : domains;
+    const fresh = typed && !domains.some((d) => d.id === keyOf(typed));
+    const list = fresh ? [...domains, { id: keyOf(typed), address: typed }] : domains;
     // У единственного домена в одной колонке галочки нет: он отмечен всегда
     const on =
       cols === 1 && list.length === 1
         ? new Set(list.map((d) => d.id))
-        : new Set([...picked, ...list.filter((d) => !domains.includes(d)).map((d) => d.id)]);
+        : new Set([...picked, ...(typed ? [keyOf(typed)] : [])]);
     if (typed) {
-      setDomains(list);
-      setPicked(on);
+      set({ domains: list, picked: on });
       setAddress("");
     }
     setTried(true);
-    const why = list.length === 0 ? t("login.fillAddress") : on.size === 0 ? t("login.pickOne") : null;
+    const why =
+      list.length === 0
+        ? t("login.fillAddress")
+        : on.size === 0
+          ? t("login.pickOne")
+          : max !== null && on.size > max
+            ? t("login.err.limit", { max })
+            : null;
     setListError(why);
     if (why || empty) return;
-    setGoing(true);
-    setOutcomes(Object.fromEntries(list.filter((d) => on.has(d.id)).map((d) => [d.id, "connecting"])));
-    setTimeout(openConsole, STUB.answerMs);
+    onSubmit(list, on);
   };
   return (
     <Card
       onSubmit={submit}
       fields={
         <>
-          {state === "expired" && (
+          {ended && (
             <div className="nt lg-nt" role="status">
               <Icon name="clock" size={16} />
-              <span>{t("login.expired", { min: STUB.idleMinutes })}</span>
+              <span>{t("login.expired")}</span>
             </div>
           )}
           <Field label={t("login.login")} error={tried && !login.trim() ? t("login.fillIn") : null}>
@@ -86,24 +113,18 @@ export function SignIn({ state, onRestart }: Props) {
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
-                // Заглушка: окно входа и есть страница, фокус — в первое пустое поле
+                // Окно входа и есть страница: фокус — в первое пустое поле
                 autoFocus={!login}
                 readOnly={fixed}
                 aria-invalid={tried && !login.trim()}
                 value={login}
-                onChange={(e) => setLogin(e.target.value)}
+                onChange={(e) => set({ login: e.target.value })}
               />
             )}
           </Field>
           <Field
             label={t("login.password")}
-            error={
-              tried && !password
-                ? t("login.fillIn")
-                : soloWrong
-                  ? t("login.why.wrong", { n: STUB.attemptsLeft, min: STUB.lockMinutes })
-                  : null
-            }
+            error={tried && !password ? t("login.fillIn") : soloWrong ? wrongText(soloWrong) : null}
           >
             {(id) => (
               <PasswordInput
@@ -111,9 +132,9 @@ export function SignIn({ state, onRestart }: Props) {
                 autoComplete="current-password"
                 autoFocus={!!login && !password}
                 readOnly={fixed}
-                invalid={state === "wrong" || state === "wrong1" || (tried && !password)}
+                invalid={(anyWrong && !anyDone) || (tried && !password)}
                 value={password}
-                onChange={setPassword}
+                onChange={(p) => set({ password: p })}
               />
             )}
           </Field>
@@ -121,16 +142,21 @@ export function SignIn({ state, onRestart }: Props) {
       }
       act={
         <>
-          {!anyDone && (
+          {!anyDone && info?.rememberMe && (
             <label className="lg-chk">
               <input
                 type="checkbox"
-                checked={remember}
+                checked={form.remember}
                 disabled={going}
-                onChange={(e) => setRemember(e.target.checked)}
+                onChange={(e) => set({ remember: e.target.checked })}
               />
               {t("login.remember")}
             </label>
+          )}
+          {error && (
+            <div className="fld-err" role="alert">
+              {error}
+            </div>
           )}
           {/* Своя кнопка, а не Button: Enter в поле отправляет форму только кнопкой type="submit" */}
           <button
@@ -154,9 +180,10 @@ export function SignIn({ state, onRestart }: Props) {
         <Domains
           domains={domains}
           picked={picked}
-          outcomes={outcomes}
+          answers={answers}
           going={going}
           cols={cols}
+          probe={!!info?.probe}
           address={address}
           error={listError}
           onAddress={(a) => {
@@ -164,26 +191,26 @@ export function SignIn({ state, onRestart }: Props) {
             if (a.trim() && !domains.length) setListError(null);
           }}
           onPick={(next) => {
-            setPicked(next);
+            set({ picked: next });
             if (next.size) setListError(null);
           }}
           onAdd={(d) => {
-            setDomains([...domains, d]);
-            setPicked(new Set([...picked, d.id]));
+            set({ domains: [...domains, d], picked: new Set([...picked, d.id]) });
             setListError(null);
           }}
           onRemove={(id) => {
-            setDomains(domains.filter((d) => d.id !== id));
             const next = new Set(picked);
             next.delete(id);
-            setPicked(next);
+            set({ domains: domains.filter((d) => d.id !== id), picked: next });
           }}
           onEdit={(id, a) => {
-            const next = { id: uuid(), name: a, address: a };
-            setDomains(domains.map((d) => (d.id === id ? next : d)));
-            setPicked(new Set([...[...picked].filter((x) => x !== id), next.id]));
+            const next = { id: keyOf(a), address: a };
+            set({
+              domains: domains.map((d) => (d.id === id ? next : d)),
+              picked: new Set([...[...picked].filter((x) => x !== id), next.id]),
+            });
           }}
-          onEnter={settle}
+          onRetry={onRetry}
         />
       }
       cols={cols}

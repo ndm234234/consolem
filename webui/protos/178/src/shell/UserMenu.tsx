@@ -1,10 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { signOut } from "../core/api/gen/contract";
+import { ApiError } from "../core/api/problem";
 import { loginPage } from "../core/api/loginPage";
 import { LANGUAGES } from "../core/i18n/languages";
 import { languageNewsShown, setLanguage, useLanguage, useLanguageNews } from "../core/i18n/language";
 import { useT } from "../core/i18n/I18n";
 import { meQuery } from "../core/kinds/queries";
+import { useSystem } from "../core/kinds/SystemProvider";
 import { commandsFor, useMyTwoFactor, useTwoFactorRights } from "../form/twoFactor/queries";
 import { TwoFactorWindow } from "../form/twoFactor/TwoFactorWindow";
 import { Button } from "../ui/Button";
@@ -13,15 +16,29 @@ import { Icon } from "../ui/Icon";
 import { Popover, PopoverClose } from "../ui/Popover";
 import { toast } from "../ui/toasts";
 import { ActAs } from "./ActAs";
-import { loginUrl } from "./login/stub";
+import { loginUrl } from "./login/state";
 
 export function UserMenu() {
   const t = useT();
   const client = useQueryClient();
   const lang = useLanguage();
   const login = useQuery(meQuery).data?.login ?? "";
-  // Прототип 177: на встроенном сервере страницы входа нет — «Выйти» ведёт в окно входа прототипа (заглушка)
-  const exit = loginPage() ?? loginUrl();
+  const { can } = useSystem();
+  // Прототип 177: система входит и выходит из консоли (signIn и signOut) — «Выйти» закрывает сессию и ведёт в окно входа
+  // консоли; иначе — на страницу входа системы из config.json, а без неё — в окно входа прототипа (только вид)
+  const own = can("signIn") && can("signOut");
+  const exit = own ? loginUrl() : (loginPage() ?? loginUrl());
+  const leave = async () => {
+    // Сессии уже нет (401) — выходить не из чего. Другой отказ или нет связи — сессия жива: консоль остаётся и говорит это
+    const alive =
+      own &&
+      (await signOut().then(
+        () => false,
+        (e: unknown) => !(e instanceof ApiError && e.status === 401),
+      ));
+    if (alive) toast(t("login.signOutFailed"));
+    else location.assign(exit);
+  };
   const { myId } = useTwoFactorRights();
   const byCode = useMyTwoFactor();
   const [open, setOpen] = useState<"on" | "off" | null>(null);
@@ -84,14 +101,7 @@ export function UserMenu() {
               }
             />
           ))}
-        <button
-          type="button"
-          className="usign"
-          title={t("login.exitTip")}
-          onClick={() => {
-            location.assign(exit);
-          }}
-        >
+        <button type="button" className="usign" title={t("login.exitTip")} onClick={() => void leave()}>
           {t("rail.exit")}
         </button>
       </Popover>

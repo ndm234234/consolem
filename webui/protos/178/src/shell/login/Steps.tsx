@@ -1,14 +1,30 @@
 import { useState, type ReactNode } from "react";
+import type { SignInPasswordPolicy, SignInStep } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { passwordRules } from "../../sections/access/checks";
 import { Icon } from "../../ui/Icon";
+import type { Answers } from "./answer";
 import { Card } from "./Card";
 import { DomainList, DomainRow } from "./Domains";
 import { Field, PasswordInput } from "./fields";
-import { DOMAINS, STUB, openConsole, type Domain, type Outcome } from "./stub";
+import type { Domain } from "./memory";
 
 const CODE = 6;
-const nameOf = (id: string) => DOMAINS.find((d) => d.id === id)?.name ?? id;
+
+/** Шаг одной попытки входа: домены попытки, их ответы и запросы шага. */
+interface StepProps {
+  /** Домены попытки, в порядке запроса */
+  rows: Domain[];
+  answers: Answers;
+  /** Ждём ответа сервера */
+  busy: boolean;
+  /** Отказ сервера на шаг */
+  error: string | null;
+  /** Запросы шага — по очереди */
+  onSteps: (bodies: SignInStep[]) => void;
+  /** Назад: начать вход заново */
+  onBack: () => void;
+}
 
 /** Шаг после входа: слева заголовок, текст, поля, главная кнопка и «Назад»; справа — домены. */
 function Step({
@@ -16,6 +32,7 @@ function Step({
   text,
   action,
   busy,
+  error,
   onSubmit,
   onBack,
   side,
@@ -26,6 +43,7 @@ function Step({
   text?: ReactNode;
   action: string;
   busy: boolean;
+  error: string | null;
   onSubmit: () => void;
   onBack: () => void;
   side: ReactNode;
@@ -48,6 +66,11 @@ function Step({
       }
       act={
         <>
+          {error && (
+            <div className="fld-err" role="alert">
+              {error}
+            </div>
+          )}
           <button
             type="submit"
             className="btn pri lg-wide"
@@ -66,29 +89,19 @@ function Step({
     />
   );
 }
-/** Заглушка ответа сервера: через миг — консоль. */
-function useGo() {
-  const [busy, setBusy] = useState(false);
-  return {
-    busy,
-    go: () => {
-      setBusy(true);
-      setTimeout(openConsole, STUB.answerMs);
-    },
-  };
-}
-/** Ответ домена на шаге: те, что ждут шаг, — его отметка, остальные уже вошли. */
-const stepOutcome = (id: string, waiting: string[], mark: Outcome): Outcome => (waiting.includes(id) ? mark : "done");
+const outcomeOf = (answers: Answers, d: Domain) => answers[d.id]?.outcome ?? null;
+const doneCount = (rows: Domain[], answers: Answers) => rows.filter((d) => outcomeOf(answers, d) === "done").length;
 
 /** Второй шаг входа: код 2FA в строке каждого домена, который его требует. */
-export function TwoFactor({ domains, onBack }: { domains: Domain[]; onBack: () => void }) {
+export function TwoFactor({ rows, answers, busy, error, onSteps, onBack }: StepProps) {
   const t = useT();
-  const { busy, go } = useGo();
   const [codes, setCodes] = useState<Record<string, string>>({});
+  // Коды, которые сервер уже видел: неверный код виден, пока его не изменили
+  const [sent, setSent] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
-  const waiting = STUB.twoFactor.filter((id) => domains.some((d) => d.id === id));
-  const first = waiting[0];
-  const solo = domains.length === 1;
+  const waiting = rows.filter((d) => outcomeOf(answers, d) === "code");
+  const first = waiting[0]?.id;
+  const solo = rows.length === 1;
   return (
     <Step
       title={t("login.twofaTitle")}
@@ -100,21 +113,25 @@ export function TwoFactor({ domains, onBack }: { domains: Domain[]; onBack: () =
       }
       action={t("login.confirm")}
       busy={busy}
+      error={error}
       onBack={onBack}
       onSubmit={() => {
         setTried(true);
-        if (waiting.every((id) => (codes[id] ?? "").length === CODE)) go();
+        if (!waiting.every((d) => (codes[d.id] ?? "").length === CODE)) return;
+        setSent(codes);
+        onSteps(waiting.map((d) => ({ kind: "code", addresses: [d.address], code: codes[d.id] ?? "" })));
       }}
       side={
         <DomainList
           legend={solo ? t("login.domain") : t("login.domains")}
-          count={solo ? null : t("login.inCount", { n: domains.length - waiting.length, m: domains.length })}
+          count={solo ? null : t("login.inCount", { n: doneCount(rows, answers), m: rows.length })}
         >
           <ul className={solo ? "lg-dlist lg-solo" : "lg-dlist"}>
-            {domains.map((d) => {
-              const outcome = stepOutcome(d.id, waiting, "code");
+            {rows.map((d) => {
+              const outcome = outcomeOf(answers, d);
               const code = codes[d.id] ?? "";
               const short = tried && code.length < CODE;
+              const wrong = !short && answers[d.id]?.reason === "wrongCode" && sent[d.id] === code;
               return (
                 <DomainRow key={d.id} domain={d} outcome={outcome}>
                   {outcome === "code" && (
@@ -124,18 +141,18 @@ export function TwoFactor({ domains, onBack }: { domains: Domain[]; onBack: () =
                         type="text"
                         inputMode="numeric"
                         autoComplete="one-time-code"
-                        aria-label={t("login.code", { name: d.name })}
+                        aria-label={t("login.code", { name: d.name ?? d.address })}
                         autoFocus={d.id === first}
-                        aria-invalid={short}
+                        aria-invalid={short || wrong}
                         placeholder="000000"
                         value={code}
                         onChange={(e) =>
                           setCodes({ ...codes, [d.id]: e.target.value.replace(/\D/g, "").slice(0, CODE) })
                         }
                       />
-                      {short && (
+                      {(short || wrong) && (
                         <span className="fld-err" role="alert">
-                          {t("login.codeShort")}
+                          {t(short ? "login.codeShort" : "login.codeWrong")}
                         </span>
                       )}
                     </div>
@@ -151,54 +168,92 @@ export function TwoFactor({ domains, onBack }: { domains: Domain[]; onBack: () =
   );
 }
 
-/** Срок пароля закончился: новый пароль во всех отмеченных доменах, чтобы одна пара работала везде. */
-export function NewPassword({ onBack }: { onBack: () => void }) {
+/** Строже из правил нескольких доменов: новый пароль подходит ко всем. */
+function strictest(list: SignInPasswordPolicy[]): SignInPasswordPolicy | null {
+  if (!list.length) return null;
+  return {
+    minLength: Math.max(...list.map((p) => p.minLength)),
+    letter: list.some((p) => p.letter),
+    digit: list.some((p) => p.digit),
+    notLogin: list.some((p) => p.notLogin),
+  };
+}
+
+/** Срок пароля закончился: новый пароль в доменах, которые его требуют, и в отмеченных вошедших. */
+export function NewPassword({
+  rows,
+  answers,
+  busy,
+  error,
+  onSteps,
+  onBack,
+  login,
+  others,
+}: StepProps & { login: string; others: ReadonlySet<string> }) {
   const t = useT();
-  const { busy, go } = useGo();
+  const expired = rows.filter((d) => outcomeOf(answers, d) === "expired");
+  // Сменить пароль можно и там, где вход уже есть: одна пара снова подходит ко всем доменам. Домен, вошедший своим
+  // логином («Другой логин и пароль»), не предлагаем: новый пароль меняется у логина домена, а не у этого
+  const where = rows.filter(
+    (d) => outcomeOf(answers, d) === "expired" || (outcomeOf(answers, d) === "done" && !others.has(d.id)),
+  );
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
-  const [where, setWhere] = useState(() => new Set(DOMAINS.map((d) => d.id)));
+  const [picked, setPicked] = useState(() => new Set(where.map((d) => d.id)));
   const [tried, setTried] = useState(false);
-  const rules = passwordRules(STUB.passwordPolicy, password, STUB.login);
+  const policy = strictest(expired.flatMap((d) => answers[d.id]?.passwordPolicy ?? []));
+  const rules = policy ? passwordRules(policy, password, login) : [];
   const good = !!password && rules.every(([, ok]) => ok);
   const differs = !!again && again !== password;
+  const must = expired.length === 1 && answers[expired[0]?.id ?? ""]?.reason === "mustChange";
+  const name = expired[0]?.name ?? expired[0]?.address ?? "";
   return (
     <Step
       title={t("login.pwdTitle")}
       text={
         <div className="nt bk-warn lg-nt">
           <Icon name="key-round" size={16} />
-          <span>{t("login.pwdExpired", { name: nameOf(STUB.expiredIn) })}</span>
+          <span>
+            {expired.length > 1
+              ? t("login.pwdExpiredMany", { n: expired.length })
+              : t(must ? "login.pwdMust" : "login.pwdExpired", { name })}
+          </span>
         </div>
       }
       action={t("login.pwdSubmit")}
       busy={busy}
+      error={error}
       onBack={onBack}
       onSubmit={() => {
         setTried(true);
-        if (good && again === password) go();
+        if (!good || again !== password) return;
+        const to = where.filter((d) => picked.has(d.id) || outcomeOf(answers, d) === "expired");
+        onSteps([{ kind: "newPassword", addresses: to.map((d) => d.address), newPassword: password }]);
       }}
       side={
-        <DomainList legend={t("login.pwdWhere")} count={t("login.picked", { n: where.size, m: DOMAINS.length })}>
+        <DomainList legend={t("login.pwdWhere")} count={t("login.picked", { n: picked.size, m: where.length })}>
           <ul className="lg-dlist">
-            {DOMAINS.map((d) => (
-              <DomainRow
-                key={d.id}
-                domain={d}
-                outcome={d.id === STUB.expiredIn ? "expired" : null}
-                check={{
-                  on: where.has(d.id),
-                  // Там, где срок кончился, пароль сменить нужно: без этого вход не откроется
-                  disabled: d.id === STUB.expiredIn,
-                  onChange: (on) => {
-                    const next = new Set(where);
-                    if (on) next.add(d.id);
-                    else next.delete(d.id);
-                    setWhere(next);
-                  },
-                }}
-              />
-            ))}
+            {where.map((d) => {
+              const outcome = outcomeOf(answers, d);
+              return (
+                <DomainRow
+                  key={d.id}
+                  domain={d}
+                  outcome={outcome === "expired" ? "expired" : null}
+                  check={{
+                    on: picked.has(d.id),
+                    // Там, где срок кончился, пароль сменить нужно: без этого вход не откроется
+                    disabled: outcome === "expired",
+                    onChange: (on) => {
+                      const next = new Set(picked);
+                      if (on) next.add(d.id);
+                      else next.delete(d.id);
+                      setPicked(next);
+                    },
+                  }}
+                />
+              );
+            })}
           </ul>
           <p className="lg-note">{t("login.pwdWhereNote")}</p>
         </DomainList>
@@ -215,14 +270,16 @@ export function NewPassword({ onBack }: { onBack: () => void }) {
               value={password}
               onChange={setPassword}
             />
-            <div className="acc-rules lg-rules">
-              {rules.map(([key, ok]) => (
-                <span key={key} className={password ? (ok ? "ok" : "bad") : ""}>
-                  {ok && password && <Icon name="check" size={12} />}
-                  {`${ok && password ? "" : "•"} ${t(key, { n: STUB.passwordPolicy.minLength })}`}
-                </span>
-              ))}
-            </div>
+            {policy && (
+              <div className="acc-rules lg-rules">
+                {rules.map(([key, ok]) => (
+                  <span key={key} className={password ? (ok ? "ok" : "bad") : ""}>
+                    {ok && password && <Icon name="check" size={12} />}
+                    {`${ok && password ? "" : "•"} ${t(key, { n: policy.minLength })}`}
+                  </span>
+                ))}
+              </div>
+            )}
           </>
         )}
       </Field>
@@ -239,43 +296,52 @@ export function NewPassword({ onBack }: { onBack: () => void }) {
 }
 
 /** Вход подтверждает второй человек: его логин и пароль. */
-export function Supervisor({ onBack }: { onBack: () => void }) {
+export function Supervisor({ rows, answers, busy, error, onSteps, onBack }: StepProps) {
   const t = useT();
-  const { busy, go } = useGo();
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [tried, setTried] = useState(false);
+  const waiting = rows.filter((d) => outcomeOf(answers, d) === "confirm");
+  // Сервер не принял этого человека: показываем, пока логин тот же
+  const [sentLogin, setSentLogin] = useState<string | null>(null);
+  const rejected = waiting.some((d) => answers[d.id]?.reason === "supervisorRejected") && sentLogin === login.trim();
   return (
     <Step
       title={t("login.svTitle")}
       text={
         <div className="nt lg-nt">
           <Icon name="users" size={16} />
-          <span>{t("login.svText", { role: STUB.role })}</span>
+          <span>{t("login.svText")}</span>
         </div>
       }
       action={t("login.svSubmit")}
       busy={busy}
+      error={error}
       onBack={onBack}
       onSubmit={() => {
         setTried(true);
-        if (login.trim() && password) go();
+        if (!login.trim() || !password) return;
+        setSentLogin(login.trim());
+        onSteps([{ kind: "supervisor", addresses: waiting.map((d) => d.address), login: login.trim(), password }]);
       }}
       side={
         <DomainList
           legend={t("login.domains")}
-          count={t("login.inCount", { n: DOMAINS.length - STUB.supervisorIn.length, m: DOMAINS.length })}
+          count={t("login.inCount", { n: doneCount(rows, answers), m: rows.length })}
         >
           <ul className="lg-dlist">
-            {DOMAINS.map((d) => (
-              <DomainRow key={d.id} domain={d} outcome={stepOutcome(d.id, STUB.supervisorIn, "confirm")} />
+            {rows.map((d) => (
+              <DomainRow key={d.id} domain={d} outcome={outcomeOf(answers, d)} />
             ))}
           </ul>
           <p className="lg-note">{t("login.svWhere")}</p>
         </DomainList>
       }
     >
-      <Field label={t("login.svLogin")} error={tried && !login.trim() ? t("access.fillIn") : null}>
+      <Field
+        label={t("login.svLogin")}
+        error={tried && !login.trim() ? t("access.fillIn") : rejected ? t("login.svRejected") : null}
+      >
         {(id) => (
           <input
             id={id}
@@ -283,7 +349,7 @@ export function Supervisor({ onBack }: { onBack: () => void }) {
             autoComplete="off"
             autoFocus
             spellCheck={false}
-            aria-invalid={tried && !login.trim()}
+            aria-invalid={(tried && !login.trim()) || rejected}
             value={login}
             onChange={(e) => setLogin(e.target.value)}
           />

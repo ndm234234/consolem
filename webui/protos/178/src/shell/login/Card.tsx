@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { setLanguage, useLanguage } from "../../core/i18n/language";
 import { LANGUAGES } from "../../core/i18n/languages";
@@ -30,7 +30,7 @@ export function Card({ onSubmit, fields, act, side, cols, sideFirst = false }: P
       className={`lg-card lg-c${cols}${sideFirst ? " lg-sidefirst" : ""}`}
       noValidate
       aria-labelledby="lg-title"
-      onSubmit={(e: FormEvent) => {
+      onSubmit={(e) => {
         e.preventDefault();
         onSubmit();
       }}

@@ -37,6 +37,8 @@ interface PasswordProps {
   readOnly?: boolean;
   invalid?: boolean;
   onChange: (v: string) => void;
+  /** Enter в поле — своё действие, а не отправка всей формы окна */
+  onEnter?: () => void;
 }
 /** Пароль и «глаз»: пароль виден 30 секунд, как в клиенте Axxon One. */
 export function PasswordInput({
@@ -48,6 +50,7 @@ export function PasswordInput({
   readOnly,
   invalid,
   onChange,
+  onEnter,
 }: PasswordProps) {
   const t = useT();
   const [shown, setShown] = useState(false);
@@ -71,7 +74,13 @@ export function PasswordInput({
         aria-invalid={invalid}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => setCaps(e.getModifierState("CapsLock"))}
+        onKeyDown={(e) => {
+          setCaps(e.getModifierState("CapsLock"));
+          if (e.key === "Enter" && onEnter) {
+            e.preventDefault();
+            onEnter();
+          }
+        }}
         onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
         onBlur={() => setCaps(false)}
       />

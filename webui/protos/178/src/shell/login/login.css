@@ -379,7 +379,9 @@
   color: var(--mu);
   cursor: pointer;
   opacity: 0.6;
-  transition: opacity 0.12s, color 0.12s;
+  transition:
+    opacity 0.12s,
+    color 0.12s;
 }
 .lg-row:hover .lg-x,
 .lg-x:focus-visible {
@@ -516,6 +518,12 @@
 }
 .lg-rules {
   margin-top: 4px;
+}
+/* Стили раздела прав здесь не загружены: галочка — в строке требования, как там */
+.lg-rules span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .lg-ft {
   grid-area: foot;

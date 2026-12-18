@@ -11,7 +11,7 @@ import { Console } from "./Console";
 import type { PlaceProblem } from "../core/place/place";
 import { LearnRefused } from "./LearnRefused";
 import { LoginPage } from "./login/LoginPage";
-import { loginShown } from "./login/stub";
+import { loginShown } from "./login/state";
 import { PlaceFailed } from "./PlaceFailed";
 import { StartError } from "./StartError";
 
@@ -27,7 +27,7 @@ export function App({ queryClient, problem, refusal }: Props) {
     <QueryClientProvider client={queryClient}>
       <I18n code={lang}>
         <StartError>
-          {/* Прототип 177: ?login — окно входа вместо консоли (заглушка до пути входа в контракте) */}
+          {/* Прототип 177: ?login — окно входа консоли (пути входа — контракт 0.100.0) */}
           {loginShown() ? (
             <LoginPage />
           ) : problem ? (
