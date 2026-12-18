@@ -1,6 +1,6 @@
 /* Прототип 176: анимация загрузки (.boot в index.html) — каркас консоли: контуры ленты, дерева и карточки появляются
    по очереди, по ним идёт блик. Только CSS: идёт до кода, CSP не даёт встроенных стилей. Цвета — токены темы;
-   prefers-reduced-motion — неподвижный каркас. */
+   prefers-reduced-motion — неподвижный каркас. Надпись — через 4 с, если загрузка ещё идёт. */
 
 .boot {
   overflow: hidden;
@@ -9,15 +9,28 @@
   position: absolute;
   inset: 0;
 }
-/* Надпись не видна, её читает экранный диктор (role="status") */
+/* Надпись видна, только если загрузка идёт дольше 4 с: обычная (2–3 с) обходится каркасом. Экранный диктор читает её
+   сразу (role="status"). Место — посередине места карточки, на узком экране — места дерева */
 .bt-t {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  position: relative;
+  margin: 0;
+  margin-inline-start: calc(var(--rail-w) + 400px);
+  padding: 8px 16px;
+  border: 1px solid var(--ln);
+  border-radius: 16px;
+  background: var(--p);
+  color: var(--tx);
+  animation: bt-late 0.2s 4s both;
+}
+@keyframes bt-late {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 860px) {
+  .bt-t {
+    margin-inline-start: var(--rail-w);
+  }
 }
 /* Консоль пришла: загрузка тает поверх неё, а не пропадает рывком */
 #root:not(:empty) ~ .boot {
@@ -310,5 +323,9 @@
   .boot *::before,
   .boot *::after {
     animation: none !important;
+  }
+  /* Надпись ждёт те же 4 с, но появляется без перехода */
+  .boot .bt-t {
+    animation: bt-late 0s 4s both !important;
   }
 }
