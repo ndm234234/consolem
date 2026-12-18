@@ -1,0 +1,23 @@
+import type { ProfileCard } from "../../core/kinds/card";
+import { lazyPart } from "../../ui/lazyPart";
+
+const isElement = (properties: Record<string, unknown>) => properties["model"] !== undefined;
+
+/** Порядок важен: контроллер, потом его части, среди них — реле. Зоны СКУД показывает форма по схеме. */
+export const acsCards: ProfileCard[] = [
+  {
+    for: "kind:acfa",
+    tabs: () => [
+      { id: "gen", label: "acs.tab.gen" },
+      { id: "kids", label: "acs.tab.kids" },
+    ],
+    Card: lazyPart(async () => (await import("./ControllerCard")).ControllerCard),
+  },
+  ...["vms.acs/1", "kind:relay"].map((profile): ProfileCard => ({
+    for: profile,
+    tabs: ({ properties }) => (isElement(properties) ? [{ id: "gen", label: "card.main" }] : []),
+    Card: lazyPart(async () => (await import("./ElementCard")).ElementCard),
+    // В плане — подпись поля карточки, как в старой
+    planNames: { path: "acs.address" },
+  })),
+];
