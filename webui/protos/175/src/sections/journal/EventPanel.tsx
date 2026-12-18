@@ -140,9 +140,9 @@ export function EventPanel({ event }: { event: JournalEvent }) {
             {t("log.video", { t: time.minutes(at) })}
           </Button>
         )}
-        {linked.map((uid) => (
-          <Button key={uid} small primary onClick={openAt(uid)}>
-            {t("acs.log.video", { name: linkedNames.get(uid) ?? uid })}
+        {linked.map((uid, i) => (
+          <Button key={uid} small primary={i === 0} onClick={openAt(uid)}>
+            {t(i === 0 ? "acs.log.videoMain" : "acs.log.video", { name: linkedNames.get(uid) ?? uid })}
           </Button>
         ))}
         {search && kind && (

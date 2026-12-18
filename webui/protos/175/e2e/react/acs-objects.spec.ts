@@ -216,7 +216,7 @@ test("G1: событие объекта СКУД в журнале — кноп�
   await page.goto(`${page.url().split("#")[0] ?? ""}#log`);
   await page.locator(".pj-r").filter({ hasText: "Доступ разрешён" }).first().click();
   const panel = page.getByRole("complementary", { name: "Подробности события" });
-  await panel.getByRole("button", { name: "Видео: Коридор 1" }).click();
+  await panel.getByRole("button", { name: "Видео: Коридор 1 (главная)" }).click();
   await expect(page.locator("main")).toContainText("Коридор 1");
   // Не живое видео, а архив с момента события
   // Минуты те же в любом часовом поясе; секунды — за 3 с до события

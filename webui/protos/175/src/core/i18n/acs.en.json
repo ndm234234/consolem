@@ -36,6 +36,7 @@
   "acs.link.cut": "Not all cameras fit on {n} objects. They got the first cameras of your choice.",
   "acs.link.skipped": "Skipped objects: {n}. They need the “Configuration” right for access control.",
   "acs.log.video": "Video: {name}",
+  "acs.log.videoMain": "Video: {name} (main)",
   "acs.menu.video": "Open video",
   "acs.password.saved": "The password is saved. A new password replaces it.",
   "acs.pick.find": "Search by name",
