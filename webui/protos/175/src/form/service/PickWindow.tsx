@@ -8,6 +8,8 @@ import "../acs/acs.css";
 export interface Choice {
   uid: string;
   name: string;
+  /** Вторая строка: чем отличить объекты с одним именем */
+  hint?: string;
 }
 interface Props {
   title: string;
@@ -54,13 +56,16 @@ export function PickWindow({ title, items, initial, names, max, q, onQ, lead, ac
       <ul className="acs-pick-list" aria-label={title}>
         {items === undefined && <li className="sub">{t("common.loading")}</li>}
         {items?.length === 0 && <li className="sub">{t("common.nothing")}</li>}
-        {items?.map(({ uid, name }) => {
+        {items?.map(({ uid, name, hint }) => {
           const on = chosen.includes(uid);
           return (
             <li key={uid}>
               <label>
                 <input type="checkbox" checked={on} disabled={!on && full} onChange={() => flip(uid)} />
-                <span>{name}</span>
+                <span>
+                  {name}
+                  {hint && <small className="sub acs-pick-hint">{hint}</small>}
+                </span>
               </label>
             </li>
           );

@@ -62,6 +62,7 @@ export function LinkCameras({ units, onClose }: Props) {
   };
   return (
     <CameraPicker
+      domainId={ok[0]?.domainId ?? null}
       title={t("acs.link.title", { n: units.length })}
       max={room}
       lead={

@@ -209,7 +209,7 @@ export function AcsTable({ rows, owner, lead, actions, failed = false }: Props) 
                     />
                   </td>
                   {visible.map((c) => (
-                    <td key={c} title={cell(row, c, names, (n) => t("acs.tbl.cameraMore", { n }))}>
+                    <td key={c} data-tip={cell(row, c, names, (n) => t("acs.tbl.cameraMore", { n }))}>
                       <Marked text={cell(row, c, names, (n) => t("acs.tbl.cameraMore", { n }))} q={q} />
                     </td>
                   ))}

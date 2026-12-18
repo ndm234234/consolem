@@ -139,6 +139,9 @@ test("F250: вкладка «Устройства» домена — перек�
     .check();
   await page.getByRole("button", { name: "Связать с камерами…" }).click();
   const win = page.getByRole("dialog");
+  // Только камеры домена объекта; одноимённые различает устройство над камерой
+  await expect(win.getByRole("checkbox", { name: /^Коридор 1/ })).toHaveCount(1);
+  await expect(win.getByRole("listitem").filter({ hasText: "Коридор 1" })).toContainText("Dahua NVR");
   await win.getByRole("checkbox", { name: "Коридор 2" }).first().check();
   await win.getByRole("button", { name: "Связать (1)" }).click();
   await apply(page);

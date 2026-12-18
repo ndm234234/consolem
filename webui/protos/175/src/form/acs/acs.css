@@ -65,19 +65,19 @@ table.acs-tbl td {
   text-overflow: ellipsis;
 }
 table.acs-tbl th.acs-th-name {
-  width: 22%;
+  width: 20%;
 }
 table.acs-tbl th.acs-th-type {
-  width: 12%;
-}
-table.acs-tbl th.acs-th-template {
   width: 14%;
 }
+table.acs-tbl th.acs-th-template {
+  width: 12%;
+}
 table.acs-tbl th.acs-th-address {
-  width: 10%;
+  width: 8%;
 }
 table.acs-tbl th.acs-th-system {
-  width: 16%;
+  width: 20%;
 }
 table.acs-tbl th.acs-th-cameras {
   width: 16%;
@@ -140,4 +140,8 @@ table.acs-tbl th.acs-th-model {
 }
 .acs-view {
   margin: 0 0 10px;
+}
+.acs-pick .acs-pick-hint {
+  display: block;
+  line-height: 1.2;
 }

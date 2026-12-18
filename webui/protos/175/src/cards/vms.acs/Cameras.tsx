@@ -85,6 +85,7 @@ export function Cameras({ unit }: { unit: Unit }) {
       )}
       {adding && (
         <CameraPicker
+          domainId={unit.domainId ?? null}
           title={t("acs.cam.addTitle")}
           max={max - list.length}
           skip={list}
