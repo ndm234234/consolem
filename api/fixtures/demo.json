@@ -46154,6 +46154,19 @@
        {
         "key": "threshold",
         "default": 5
+       },
+       {
+        "key": "disarmReaders",
+        "name": "Считыватели снятия с охраны",
+        "ref": {
+         "kinds": [
+          "acfa_sensor"
+         ],
+         "models": [
+          "tmpl.reader"
+         ]
+        },
+        "multiple": true
        }
       ],
       "events": [
@@ -46330,7 +46343,13 @@
     "operations": [
      "arm",
      "disarm"
-    ]
+    ],
+    "properties": {
+     "disarmReaders": [
+      "30000084-0000-4000-8000-000000000000",
+      "30000085-0000-4000-8000-000000000000"
+     ]
+    }
    },
    "status": {
     "link": "online"

@@ -4368,10 +4368,8 @@
       const level = feature === "DETECTORS_SETUP" || feature === "ARCHIVES_SETUP" ? (((db.reference.access || {}).levels || {}).cam || [])[1] : null;
       return level ? { cls: "cam", level } : null;
     }
-    // Объект СКУД меняют с уровнем «Настройка» класса acfa на сам объект (профиль vms.acs/1 1.4, пункт F247), как камеру —
-    // с полным доступом. Только называет запрет: правку, которую сервер принимал, он принимает и теперь
-    const ACS_NEED = { cls: "acfa", level: "CONF" };
-    const acsOwn = (u) => !!kinds.profileOf(u.kind, "vms.acs/1") && kinds.accessClass(u.kind) === ACS_NEED.cls;
+    // Уровень, который профиль вида требует на сам объект сверх функции (хук setupNeed: объект СКУД — CONF класса acfa), или null
+    const setupNeedOf = (u, feature) => hooksOf(u.kind).map((h) => h.setupNeed && h.setupNeed(u, feature, pctx)).find(Boolean) || null;
     function deniedOf(u) {
       if (!kinds.get(u.kind) || mine().admin) return [];
       const is = (p) => !!kinds.profileOf(u.kind, p);
@@ -4382,9 +4380,11 @@
         if (feature === null) return {};
         const roles = having(feature);
         if (!roles.length) return { feature };
-        if (feature === "DEVICES_SETUP" && acsOwn(u)) return roles.some((r) => engine.roleAllows(r.id, u.uid, ACS_NEED)) ? null : { right: named(ACS_NEED) };
         const need = cameraNeed(feature), camera = need && cameraOver(u);
-        return camera && !roles.some((r) => engine.roleAllows(r.id, camera.uid, need)) ? { right: named(need) } : null;
+        if (camera && !roles.some((r) => engine.roleAllows(r.id, camera.uid, need))) return { right: named(need) };
+        // Камера дала право (или камеры нет) — уровень, которого требует профиль объекта (с профиля vms.acs/1 1.4)
+        const own = setupNeedOf(u, feature);
+        return own && !roles.some((r) => engine.roleAllows(r.id, u.uid, own)) ? { right: named(own) } : null;
       };
       const lacks = lack(setupFeature(u.kind));
       // Состав домена: серверы и сами домены — своя функция
@@ -4997,7 +4997,8 @@
       const bad = hooksProblem(spec.kind, "beforeCreate", [draft, par]);
       if (bad) return [hookErr(bad, at, undefined, spec.kind)];
       if (par && par.fresh && par.rows) par.rows.push(draft);
-      const fresh = { fresh: true, kind: spec.kind, domainId, parentId: par && !par.fresh ? par.uid : null, rows: [], properties: spec.properties || {} };
+      // up — родитель из той же строки (тоже новый): по нему хук видит предков дочерней строки
+      const fresh = { fresh: true, kind: spec.kind, domainId, parentId: par && !par.fresh ? par.uid : null, up: par && par.fresh ? par : null, rows: [], properties: spec.properties || {} };
       for (const [i, c] of (spec.children || []).entries()) {
         const e = unitCreateErrs(c, fresh, `${at}/children/${i}`);
         if (e.length) return e;
@@ -5124,14 +5125,15 @@
         send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version });
         out.push({ uid: u.uid, properties: before, version: u.version });
       }));
-      // Ссылки в настройках единицы СКУД (строка шаблона unitOptions с ref, профиль vms.acs/1 1.4): их нет в схеме вида — какие
-      // снять, называет хук профиля. Объект, у которого уже сняли x-ref, — одной строкой отката
-      hAcs.refsGone(gone, pctx).forEach(({ u, value }) => {
+      // Ссылки, которых нет в схеме вида (настройки единицы СКУД по шаблону, профиль vms.acs/1 1.4), снимает хук профиля refsGone:
+      // он называет свойство и новое значение. Объект, у которого уже сняли x-ref, — одной строкой отката
+      [...new Set(Object.values(HOOKS))].filter((h) => h.refsGone).flatMap((h) => h.refsGone(gone, pctx)).forEach(({ u, name, value }) => {
         const was = { uid: u.uid, kind: u.kind, parentId: u.parentId, domainId: u.domainId, folders: u.folders, status: u.status, properties: Object.assign({}, u.properties) };
         let row = out.find((r) => r.uid === u.uid);
         if (!row) out.push((row = { uid: u.uid, properties: {} }));
-        if (!("properties" in row.properties)) row.properties.properties = clone(props(u).properties);
-        u.properties.properties = value;
+        if (!(name in row.properties)) row.properties[name] = clone(props(u)[name]);
+        u.properties[name] = value;
+        store.reindex(u.uid);
         bump(u);
         treeTouch(u, was);
         send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version });

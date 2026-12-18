@@ -2697,42 +2697,55 @@
   // Ссылки в настройках единицы (профиль 1.4, пункт F248): строка properties шаблона с ref — значение properties.properties[key],
   // uid объекта СКУД (с multiple — массив uid). Кандидат — объект той же системы СКУД, вида из ref.kinds и с шаблоном (model) из
   // ref.models; ref.under — шаблон или вид предка: кандидаты — потомки ближайшего такого предка единицы, без under — вся система.
-  // Сама единица — не кандидат. Отказ — 422 VALIDATION_FAILED, field /properties/properties/<key>, params.reason: type, duplicate,
-  // unknown (объекта нет), self, wrongKind, wrongModel, otherSystem (из другой системы), outside (вне under), params.uid
+  // Сама единица — не кандидат. Система — корень СКУД (acfa без родителя), у единиц вне системы СКУД — ближайший предок не из СКУД
+  // (камера, IP-сервер). Отказ — 422 VALIDATION_FAILED, field /properties/properties/<key>, params.reason: type, duplicate, self,
+  // unknown (объекта нет), wrongKind (не объект СКУД или вид не из kinds), otherSystem, wrongModel, outside (вне under), params.uid
   const templateOf = (kind, model, parent, ctx) => (model == null ? null : (unitOptionsFor(parent, ctx) || []).find((o) => o.model === model && o.type === kind) || null);
   const refRows = (t) => ((t && t.properties) || []).filter((o) => o && o.ref && typeof o.ref === "object");
-  const ancestorOf = (start, under, ctx) => {
-    for (let i = 0, x = start; x && i < 32; i++, x = x.parentId ? ctx.units.get(x.parentId) : null) if (props(x).model === under || x.kind === under) return x;
-    return null;
+  // Цепочка «объект и его предки» вверх. Родитель из той же строки создания (fresh) — тоже звено, у него нет uid: его предок —
+  // up (тоже новый) или parentId
+  const chainOf = (start, ctx) => {
+    const out = [];
+    for (let i = 0, x = start; x && i < 32; i++) {
+      out.push(x);
+      x = x.fresh && x.up ? x.up : x.parentId ? ctx.units.get(x.parentId) : null;
+    }
+    return out;
   };
-  const isUnder = (x, anc, ctx) => {
-    for (let i = 0, y = x.parentId ? ctx.units.get(x.parentId) : null; y && i < 32; i++, y = y.parentId ? ctx.units.get(y.parentId) : null) if (y.uid === anc.uid) return true;
-    return false;
+  // Система звеньев: корень СКУД, без него — ближайший предок не из СКУД; новый (fresh) — сам объект звена: с ним не совпадёт
+  // ни один существующий объект
+  const systemOf = (chain, ctx) => {
+    const top = chain.find((n) => n.kind === "acfa" && !n.parentId && !n.up) || chain.find((n) => !acsKind(n.kind, ctx));
+    return !top ? null : top.fresh ? top : top.uid;
   };
+  const isUnder = (x, anc, ctx) => chainOf(x, ctx).slice(1).some((y) => y.uid === anc.uid);
   function acsRefsProblem(self, kind, parent, set, keys, ctx) {
-    const rows = refRows(templateOf(kind, props(self).model, parent ? recOf(parent, ctx) : null, ctx)).filter((o) => keys.includes(o.key));
+    const up = chainOf(parent, ctx), host = up.find((n) => !n.fresh);
+    const rows = refRows(templateOf(kind, props(self).model, host ? recOf(host, ctx) : null, ctx)).filter((o) => keys.includes(o.key));
     for (const o of rows) {
       const v = set[o.key];
       if (v == null) continue;
       const bad = (reason, uid, text) => ctx.problem(422, "VALIDATION_FAILED", text, { field: `/properties/properties/${o.key}`, params: Object.assign({ reason }, uid ? { uid } : {}) });
       const list = o.multiple ? v : [v];
       if (!Array.isArray(list) || list.some((x) => typeof x !== "string")) return bad("type", null, o.multiple ? "Нужен список uid" : "Нужен uid");
-      const root = acsRoot(parent, ctx), scope = o.ref.under ? ancestorOf(parent, o.ref.under, ctx) : null;
+      const sys = systemOf(up, ctx);
+      const scope = o.ref.under ? up.find((n) => (n.properties || {}).model === o.ref.under || n.kind === o.ref.under) : null;
       for (const [i, id] of list.entries()) {
         const x = ctx.units.get(id);
         if (list.indexOf(id) !== i) return bad("duplicate", id, "Объект в списке один раз");
         if (self.uid && id === self.uid) return bad("self", id, "Объект не ссылается сам на себя");
         if (!x) return bad("unknown", id, "Объекта нет");
-        if (!acsKind(x.kind, ctx) || acsRoot(x, ctx) !== root) return bad("otherSystem", id, "Объект из другой системы СКУД");
-        if (o.ref.kinds && !o.ref.kinds.includes(x.kind)) return bad("wrongKind", id, "Объект не того вида");
+        if (!acsKind(x.kind, ctx) || (o.ref.kinds && !o.ref.kinds.includes(x.kind))) return bad("wrongKind", id, "Объект не того вида");
+        if (sys === null || systemOf(chainOf(x, ctx), ctx) !== sys) return bad("otherSystem", id, "Объект из другой системы СКУД");
         if (o.ref.models && !o.ref.models.includes(props(x).model)) return bad("wrongModel", id, "Объект не того шаблона");
-        if (o.ref.under && !(scope && isUnder(x, scope, ctx))) return bad("outside", id, "Объект вне своего контроллера");
+        // Предок under — новый (из той же строки): существующих объектов под ним нет
+        if (o.ref.under && !(scope && !scope.fresh && isUnder(x, scope, ctx))) return bad("outside", id, "Объект вне своего контроллера");
       }
     }
     return null;
   }
-  // Удалили объекты (gone — uid): ссылки настроек на них снимаются, как x-ref с onDelete: clear. Ответ — [{u, value}]:
-  // единица и её новые настройки (properties.properties); правку, версию и событие делает сервер
+  // Удалили объекты (gone — uid): ссылки настроек на них снимаются, как x-ref с onDelete: clear. Ответ — [{u, name, value}]:
+  // единица, свойство (properties) и его новое значение; правку, версию и событие делает сервер
   function acsRefsGone(gone, ctx) {
     const out = [];
     ctx.kinds.implementers("vms.acs/1").flatMap((k) => ctx.units.byKind(k)).forEach((u) => {
@@ -2752,18 +2765,22 @@
           hit = true;
         }
       });
-      if (hit) out.push({ u, value });
+      if (hit) out.push({ u, name: "properties", value });
     });
     return out;
   }
+  // Объект СКУД настраивают с функцией DEVICES_SETUP и уровнем «Настройка» (CONF) класса acfa на сам объект (профиль 1.4,
+  // пункт F247) — как камеру с полным доступом. Сервер только называет запрет в Unit.denied: правку он принимает, как раньше
+  const ACS_SETUP = { cls: "acfa", level: "CONF" };
   const acs = {
     unitOptionsFor, createProblem: acsCreateProblem, refsGone: acsRefsGone,
+    setupNeed: (u, feature, ctx) => (feature === "DEVICES_SETUP" && ctx.kinds.accessClass(u.kind) === ACS_SETUP.cls ? ACS_SETUP : null),
     beforeCreate(u, parent, ctx) {
       const own = parent && !parent.fresh ? parent : null, set = props(u).properties;
       return acsCreateProblem(specOf(u), own ? recOf(parent, ctx) : parent ? { type: parent.kind, fresh: true } : null, ctx)
         || acsZoneProblem(u.kind, own, props(u)[ZONE_REFS[u.kind]], ctx)
         || acsCamerasProblem(props(u).cameras, ctx)
-        || (own && set && typeof set === "object" ? acsRefsProblem(u, u.kind, own, set, Object.keys(set), ctx) : null);
+        || (parent && set && typeof set === "object" ? acsRefsProblem(u, u.kind, parent, set, Object.keys(set), ctx) : null);
     },
     beforeSet(u, patch, whole, ctx) {
       const f = ZONE_REFS[u.kind], p = patch.properties || {}, parent = u.parentId ? ctx.units.get(u.parentId) : null;

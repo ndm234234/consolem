@@ -2099,23 +2099,35 @@
     assert.eq(denial(await first(await as({ login: two.login, roles }, users)), "edit"), "cam:FULL", "функция и уровень — у одной роли");
   }, { needs: ["kind:camera"] });
 
-  test("Права вошедшего, СКУД (vms.acs/1 1.4, F247): объект СКУД без уровня CONF класса acfa — edit и delete с правом acfa:CONF; правка принимается, как раньше", async () => {
+  test("Права вошедшего, СКУД (vms.acs/1 1.4, F247): объект СКУД без уровня CONF класса acfa — edit и delete с правом acfa:CONF; уровень из исключения объекта и папки; замок на камере — сначала cam:FULL; правка принимается, как раньше", async () => {
     const boss = await makeEnv();
     if (!(await boss.ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
-    const lockOf = async (env) => (await env.ok("GET", "/units?kind=acfa_lock&limit=1")).items[0];
-    assert.eq((await lockOf(boss)).denied, undefined, "администратору ничего не запрещено");
-    const as = (acfa) => {
-      const one = oneRole({ feat: ["WEB_UI_LOGIN", "DEVICES_SETUP"] }, "FULL");
-      one.roles = one.roles.map((r) => (r.id === one.role.id ? Object.assign({}, r, { kindAccess: Object.assign({}, r.kindAccess, { acfa }) }) : r));
+    const unitOf = async (env, uid) => env.ok("GET", `/units/${uid}`);
+    // Замок системы СКУД и замок на камере (камера-домофон), если он есть в наборе
+    const byId = new Map(FX.devices.map((d) => [d.id, d]));
+    const lock = FX.devices.find((d) => d.type === "acfa_lock" && byId.get(d.parentId)?.type === "acfa");
+    const onCam = FX.devices.find((d) => d.type === "acfa_lock" && byId.get(d.parentId)?.type === "camera");
+    assert.eq((await unitOf(boss, lock.id)).denied, undefined, "администратору ничего не запрещено");
+    // Одна роль с DEVICES_SETUP: уровни cam и acfa по умолчанию роли, исключения объекта и папки
+    const as = (cam, acfa, more) => {
+      const one = oneRole({ feat: ["WEB_UI_LOGIN", "DEVICES_SETUP"] }, cam);
+      one.roles = one.roles.map((r) => (r.id === one.role.id ? Object.assign({}, r, { kindAccess: Object.assign({}, r.kindAccess, { acfa }) }, more || {}) : r));
       return makeEnv({ actAs: one.login, fixturePatch: { access: { roles: one.roles } } });
     };
-    const low = await as("MANAGE");
-    const lock = await lockOf(low);
-    for (const ability of ["edit", "delete"]) assert.eq(denial(lock, ability), "acfa:CONF", ability);
+    const both = (u, want, msg) => ["edit", "delete"].forEach((ability) => assert.eq(denial(u, ability), want, `${msg}: ${ability}`));
+    const low = await as("FULL", "MANAGE");
+    const u = await unitOf(low, lock.id);
+    both(u, "acfa:CONF", "уровень ниже CONF");
     // Только называет запрет: прежний запрос сервер принимает
-    assert.eq((await low.ok("PATCH", `/units/${lock.uid}`, { name: "Замок — правка" }, { "If-Match": `"${lock.version}"` })).name, "Замок — правка", "правка принята");
-    const conf = await lockOf(await as("CONF"));
-    for (const ability of ["edit", "delete"]) assert.eq(denial(conf, ability), undefined, `уровень CONF: ${ability}`);
+    assert.eq((await low.ok("PATCH", `/units/${lock.id}`, { name: "Замок — правка" }, { "If-Match": `"${u.version}"` })).name, "Замок — правка", "правка принята");
+    both(await unitOf(await as("FULL", "CONF"), lock.id), undefined, "уровень CONF");
+    both(await unitOf(await as("FULL", "FORBID", { objectAccess: { [lock.id]: { acfa: "CONF" } } }), lock.id), undefined, "CONF в исключении объекта");
+    both(await unitOf(await as("FULL", "FORBID", { folderAccess: { [lock.domainId]: { acfa: "CONF" } } }), lock.id), undefined, "CONF у домена объекта");
+    if (onCam) {
+      // Замок на камере: камера решает первой (cam:FULL, как до 1.4), затем уровень самого замка
+      both(await unitOf(await as("MON", "CONF"), onCam.id), "cam:FULL", "замок на камере без полного доступа к камере");
+      both(await unitOf(await as("FULL", "FORBID"), onCam.id), "acfa:CONF", "замок на камере без уровня CONF");
+    }
   }, { needs: ["kind:acfa_lock", "patchUnit"], layer: "profile:vms.acs/1", since: "1.4" });
 
   test("Права вошедшего (0.97.0): сценарии и задания меняет «Настройка автоматизации»", async () => {

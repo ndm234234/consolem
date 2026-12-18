@@ -3182,12 +3182,138 @@
     await refused([c.uid, c.uid], "duplicate", "камера дважды");
     await refused([lock.uid], "notCamera", "не камера");
     await refused(["30009999-0000-4000-8000-000000000000"], "unknown", "объекта нет");
+    const many = await props(env, await get(env, lock.uid), { cameras: Array(17).fill(other.uid) });
+    field(many, "VALIDATION_FAILED", P("cameras"), "больше 16 камер");
+    assert.eq(many.body.params.keyword, "maxItems", "больше 16 камер: maxItems");
     // Прежняя правка без cameras камер не трогает
     const renamed = await env.ok("PATCH", U(lock.uid), { name: "Замок с камерами" }, v(await get(env, lock.uid)));
     assert.eq(renamed.properties.cameras, [c.uid, other.uid], "правка имени камер не трогает");
     assert.status(await env.call("DELETE", U(c.uid), undefined, v(c)), 204);
     assert.eq((await get(env, lock.uid)).properties.cameras, [other.uid], "удалённая камера ушла, основная — следующая");
   }, Object.assign({ needs: ["createUnits", "patchUnit", "deleteUnit", "kind:camera", "kind:acfa_lock"] }, acs14));
+
+  // Шаблон единицы, у которого есть строка-ссылка по условию fits, и система СКУД с ним
+  const refTemplate = async (env, fits) => {
+    const root = await rootWith(env, (o) => (o.properties || []).some((x) => x.ref && fits(x)));
+    if (!root) return {};
+    const t = root.properties.unitOptions.find((o) => (o.properties || []).some((x) => x.ref && fits(x)));
+    const row = t.properties.find((x) => x.ref && fits(x));
+    return { root, t, row, target: root.properties.unitOptions.find((o) => o.model === row.ref.models[0]) };
+  };
+  // Объект СКУД другой системы: под другим корнем acfa
+  const otherSystemUnit = async (env, root, kind) => {
+    const roots = new Set((await env.list("/units?kind=acfa")).filter((u) => !u.parentId && u.uid !== root.uid).map((u) => u.uid));
+    return (await env.pages(`/units?kind=${kind}&limit=1000`)).find((u) => roots.has(u.parentId));
+  };
+
+  test("СКУД (1.4, F248): список ссылок (multiple) — не список, повтор, не тот вид, другая система — 422; удалённая цель уходит из списка", async () => {
+    const env = await makeEnv();
+    const { root, t, row, target } = await refTemplate(env, (x) => x.multiple && (x.ref.models || []).length && (x.ref.kinds || []).length && !x.ref.under);
+    if (!root) ApiTest.skip("у систем СКУД нет шаблона со списком ссылок");
+    const [r1] = await made(env, unitRow(target.type, "Считыватель 1 — тест", { model: target.model, path: "r/81" }, root));
+    const [r2] = await made(env, unitRow(target.type, "Считыватель 2 — тест", { model: target.model, path: "r/82" }, root));
+    const [f] = await made(env, unitRow(t.type, "Объект со списком", { model: t.model, properties: { [row.key]: [r1.uid, r2.uid] } }, root));
+    assert.eq(f.properties.properties[row.key], [r1.uid, r2.uid], "список сохранён");
+    const at = `/properties/properties/${row.key}`;
+    const refused = async (value, reason, msg) => {
+      const res = await props(env, await get(env, f.uid), { properties: { [row.key]: value } });
+      field(res, "VALIDATION_FAILED", at, msg);
+      assert.eq(res.body.params.reason, reason, `${msg}: причина`);
+    };
+    await refused(r1.uid, "type", "один uid вместо списка");
+    await refused([r1.uid, r1.uid], "duplicate", "объект дважды");
+    const lock = (await env.list(`/units?parentId=${root.uid}&kind=acfa_lock`))[0];
+    if (lock && !row.ref.kinds.includes("acfa_lock")) await refused([lock.uid], "wrongKind", "не тот вид");
+    const cam1 = await ofKind(env, "camera");
+    await refused([cam1.uid], "wrongKind", "не объект СКУД");
+    const alien = await otherSystemUnit(env, root, row.ref.kinds[0]);
+    if (alien) await refused([alien.uid], "otherSystem", "объект другой системы");
+    assert.status(await env.call("DELETE", U(r1.uid), undefined, v(r1)), 204);
+    assert.eq((await get(env, f.uid)).properties.properties[row.key], [r2.uid], "удалённый считыватель ушёл из списка");
+  }, Object.assign({ needs: ["createUnits", "patchUnit", "deleteUnit", "implements:vms.acs/1"] }, acs14));
+
+  test("СКУД (1.4, F248): откат удаления цели возвращает ссылку в настройке единицы", async () => {
+    // Цель, удаление которой откатывается, — зона (возможность restore); строку-ссылку на зону шаблону шлейфа добавляет тест
+    const root0 = FX.devices.find((d) => d.type === "acfa" && !d.parentId && (d.unitOptions || []).some((o) => o.type === "acfa_fence"));
+    if (!root0 || !ApiTest.can("cap:acfa_zone:restore")) ApiTest.skip("нет системы СКУД с шаблоном шлейфа или зона не откатывается");
+    const fenceT = root0.unitOptions.find((o) => o.type === "acfa_fence");
+    const unitOptions = root0.unitOptions.map((o) => (o === fenceT ? Object.assign({}, o, { properties: (o.properties || []).concat({ key: "zone", ref: { kinds: ["acfa_zone"] } }) }) : o));
+    const env = await makeEnv({ fixturePatch: { devices: FX.devices.map((d) => (d.id === root0.id ? Object.assign({}, d, { unitOptions }) : d)) } });
+    const [z] = await made(env, { kind: "acfa_zone", name: "Зона — откат", parentId: root0.id, properties: {} });
+    const [f] = await made(env, unitRow("acfa_fence", "Шлейф зоны", { model: fenceT.model, properties: { zone: z.uid } }, { uid: root0.id }));
+    assert.eq(f.properties.properties.zone, z.uid, "ссылка на зону");
+    assert.status(await env.call("DELETE", U(z.uid), undefined, v(z)), 204);
+    assert.eq("zone" in (await get(env, f.uid)).properties.properties, false, "удалённая зона снята со ссылки");
+    const del = (await env.ok("GET", "/operations")).items[0];
+    const back = await env.finished((await env.ok("POST", `/operations/${del.id}/revert`)).id);
+    assert.eq(back.items.map((x) => x.state), ["ok"], "откат удаления выполнен");
+    assert.eq((await get(env, f.uid)).properties.properties.zone, z.uid, "откат вернул ссылку");
+  }, Object.assign({ needs: ["createUnits", "deleteUnit", "listOperations", "revertOperation", "kind:acfa_zone", "kind:acfa_fence"] }, acs14));
+
+  test("СКУД (1.4, F248): ссылка в дочерней строке под новым контроллером — цель вне нового контроллера, нет объекта — 422; список без under — по системе нового контроллера", async () => {
+    const env = await makeEnv();
+    const one = await refTemplate(env, (x) => x.ref.under === "acfa" && !x.multiple && (x.ref.models || []).length);
+    if (!one.root) ApiTest.skip("у систем СКУД нет шаблона со ссылкой на объект контроллера");
+    const { root, t, row, target } = one;
+    const [r] = await made(env, unitRow(target.type, "Считыватель системы", { model: target.model, path: "r/91" }, root));
+    const ctrl = (children) => ({ kind: "acfa", name: "Новый контроллер", parentId: root.uid, properties: { path: "c/91" }, children });
+    const child = (value) => ({ kind: t.type, name: "Дверь нового контроллера", properties: { model: t.model, properties: { [row.key]: value } } });
+    const failed = async (rowSpec, reason, msg, name = row.key) => {
+      const res = await create(env, rowSpec);
+      assert.eq(res.failed.length, 1, `${msg}: отказ`);
+      const [x] = res.failed;
+      assert.ok(x.code === "VALIDATION_FAILED" && String(x.field).endsWith(`/properties/properties/${name}`), `${msg}: ${x.code} ${x.field}`);
+      if (x.params && x.params.reason) assert.eq(x.params.reason, reason, `${msg}: причина`);
+    };
+    await failed(ctrl([child(r.uid)]), "outside", "под новым контроллером существующих объектов нет");
+    await failed(ctrl([child("30009999-0000-4000-8000-000000000000")]), "unknown", "объекта нет");
+    const list = await refTemplate(env, (x) => x.multiple && !x.ref.under && (x.ref.models || []).includes(target.model));
+    if (list.root && list.root.uid === root.uid) {
+      const kid = { kind: list.t.type, name: "Шлейф нового контроллера", properties: { model: list.t.model, properties: { [list.row.key]: [r.uid] } } };
+      const res = await create(env, ctrl([kid]));
+      assert.eq(res.failed, [], "список без under — объект той же системы");
+      const alien = await otherSystemUnit(env, root, list.row.ref.kinds ? list.row.ref.kinds[0] : target.type);
+      if (alien) await failed(Object.assign(ctrl([Object.assign({}, kid, { properties: { model: list.t.model, properties: { [list.row.key]: [alien.uid] } } })]), { name: "Контроллер 2" }), "otherSystem", "объект другой системы", list.row.key);
+    }
+  }, Object.assign({ needs: ["createUnits", "implements:vms.acs/1"] }, acs14));
+
+  test("СКУД (1.4, F248): единицы на камерах — система по камере: считыватель той же камеры подходит, другой камеры — otherSystem, сама камера — wrongKind", async () => {
+    const host = FX.devices.find((d) => d.type === "camera" && (d.unitOptions || []).some((o) => o.type === "acfa_lock") && (d.unitOptions || []).some((o) => o.type === "acfa_sensor"));
+    if (!host) ApiTest.skip("в наборе нет камеры с шаблонами единиц СКУД");
+    const lockT = host.unitOptions.find((o) => o.type === "acfa_lock"), readerT = host.unitOptions.find((o) => o.type === "acfa_sensor");
+    const unitOptions = host.unitOptions.map((o) => (o === lockT ? Object.assign({}, o, { properties: (o.properties || []).concat({ key: "readerIn", ref: { models: [readerT.model] } }) }) : o));
+    const env = await makeEnv({ fixturePatch: { devices: FX.devices.map((d) => (d.id === host.id ? Object.assign({}, d, { unitOptions }) : d)) } });
+    const other = FX.devices.find((d) => d.type === "camera" && d.id !== host.id && !d.unitOptions);
+    const [mine] = await made(env, unitRow("acfa_sensor", "Считыватель камеры", { model: readerT.model }, { uid: host.id }));
+    const [far] = await made(env, unitRow("acfa_sensor", "Считыватель другой камеры", { model: readerT.model }, { uid: other.id }));
+    const [d] = await made(env, unitRow("acfa_lock", "Замок камеры", { model: lockT.model, properties: { readerIn: mine.uid } }, { uid: host.id }));
+    assert.eq(d.properties.properties.readerIn, mine.uid, "считыватель той же камеры");
+    for (const [uid, reason] of [[far.uid, "otherSystem"], [host.id, "wrongKind"]]) {
+      const res = await props(env, await get(env, d.uid), { properties: { readerIn: uid } });
+      field(res, "VALIDATION_FAILED", "/properties/properties/readerIn", reason);
+      assert.eq(res.body.params.reason, reason, `${reason}: причина`);
+    }
+  }, Object.assign({ needs: ["createUnits", "patchUnit", "kind:acfa_lock", "kind:camera"] }, acs14));
+
+  test("СКУД (1.4, C35): у каждой системы СКУД с шаблонами /creatable разрешает виды шаблонов; у корня — login и port, пароль в ответе не виден", async () => {
+    const env = await makeEnv();
+    const roots = (await env.list("/units?kind=acfa")).filter((u) => !u.parentId && (u.properties.unitOptions || []).length);
+    if (!roots.length) ApiTest.skip("систем СКУД с шаблонами нет");
+    for (const root of roots) {
+      const items = (await env.ok("GET", `${U(root.uid)}/creatable`)).items;
+      const types = [...new Set(root.properties.unitOptions.map((o) => o.type))].filter((k) => items.some((x) => x.kind === k));
+      assert.eq(types.filter((k) => !items.find((x) => x.kind === k).allowed), [], `${root.name}: виды шаблонов разрешены`);
+    }
+    const kind = await env.ok("GET", "/kinds/acfa");
+    if (!["login", "password", "port"].every((n) => (kind.schema.properties || {})[n])) return "у корня СКУД нет login, password, port";
+    const serverId = roots[0].properties.serverId;
+    const [r] = await made(env, { kind: "acfa", name: "Система — тест", domainId: roots[0].domainId, properties: Object.assign({ vendor: "MQTT", ip: "10.9.9.84", port: 1883, login: "svc", password: "секрет" }, serverId ? { serverId } : {}) });
+    const again = await get(env, r.uid);
+    for (const x of [r, again]) {
+      assert.eq([x.properties.login, x.properties.port, "password" in x.properties, (x.secrets || {}).password], ["svc", 1883, false, true], "логин и порт видны, пароль — только secrets.password");
+      assert.ok(!JSON.stringify(x).includes("секрет"), "значения пароля в ответе нет");
+    }
+  }, Object.assign({ needs: ["createUnits", "getCreatable", "implements:vms.acs/1"] }, acs14));
 
 
   // С профиля vms.camera/1 1.17 (мастер создания детекторов, прототип 147): detectorLimits — сколько одинаковых детекторов на потоке
