@@ -18,6 +18,7 @@ import { RoleCard } from "./RoleCard";
 import { RoleDefaults } from "./RoleDefaults";
 import { RoleExceptions } from "./RoleExceptions";
 import { RoleFunctions } from "./RoleFunctions";
+import { RoleTwoFactor } from "./RoleTwoFactor";
 import { RoleActions } from "./RolesPage";
 import { useExceptions } from "./targets";
 import { useDomainName } from "./useDomainName";
@@ -59,8 +60,24 @@ export function RolePage({ role }: { role: AccessRole }) {
   const boss = role.supervision.roleId ? roleOf(state, role.supervision.roleId)?.name : undefined;
   const edited = {
     global: !equal(
-      [was?.global, was?.name, was?.comment, was?.supervision, was?.loginSchedule, was?.scheduleId],
-      [role.global, role.name, role.comment, role.supervision, role.loginSchedule, role.scheduleId],
+      [
+        was?.global,
+        was?.name,
+        was?.comment,
+        was?.supervision,
+        was?.loginSchedule,
+        was?.scheduleId,
+        !!was?.twoFactorRequired,
+      ],
+      [
+        role.global,
+        role.name,
+        role.comment,
+        role.supervision,
+        role.loginSchedule,
+        role.scheduleId,
+        !!role.twoFactorRequired,
+      ],
     ),
     defs: !was || !equal(was.kindAccess, role.kindAccess),
     groups: !equal(was?.folderAccess ?? {}, role.folderAccess),
@@ -160,6 +177,7 @@ export function RolePage({ role }: { role: AccessRole }) {
       {tab === "perm" && part === "global" && (
         <>
           <RoleCard role={role} locked={locked} />
+          <RoleTwoFactor role={role} locked={locked} />
           <RoleFunctions role={role} locked={locked} />
         </>
       )}

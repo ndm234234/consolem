@@ -1,12 +1,11 @@
 import "./twoFactor.css";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { useTwoFactorScope, type TwoFactorRule } from "../../form/twoFactor/stub";
+import { useTwoFactorScope, type TwoFactorRule } from "../../form/twoFactor/scope";
 import { Button } from "../../ui/Button";
 import { useAccess } from "./AccessProvider";
 import { Labeled } from "./Controls";
-import { patchUsers } from "./edits";
-import { userOf, type User } from "./model";
+import { omit, userOf, type User } from "./model";
 import { Card } from "./Page";
 import { PolicyLink } from "./PolicyLink";
 import { TwoFactorMark } from "./TwoFactorState";
@@ -17,7 +16,7 @@ import { NodeLink } from "./UserParts";
 /** «2FA» в карточке пользователя: требование, кто его задал, состояние и команда. */
 export function UserTwoFactor({ user }: { user: User }) {
   const t = useT();
-  const { can } = useSystem();
+  const { can, feature } = useSystem();
   const { state, server, today, myId, change } = useAccess();
   const scope = useTwoFactorScope();
   const { ready, adminOnly, menu, windows } = useTwoFactorActions(user);
@@ -26,7 +25,14 @@ export function UserTwoFactor({ user }: { user: User }) {
   const byRoles = need.roles.length > 0;
   const me = user.id === myId;
   const was = userOf(server, user.id);
-  const set = (rule: TwoFactorRule | undefined) => change(patchUsers(user.id, () => ({ twoFactorRule: rule })));
+  // Нет требования — нет поля: как в ролях
+  const set = (rule: TwoFactorRule | undefined) =>
+    change((s) => ({
+      ...s,
+      users: s.users.map((u) =>
+        u.id !== user.id ? u : rule ? { ...u, twoFactorRule: rule } : omit(u, "twoFactorRule"),
+      ),
+    }));
   const changed = !!was && was.twoFactorRule !== user.twoFactorRule;
   return (
     <Card
@@ -35,7 +41,7 @@ export function UserTwoFactor({ user }: { user: User }) {
         changed && (
           <span className="blk-acts">
             <span className="blk-plan">{t("block.inPlan")}</span>
-            <Button small onClick={() => set(was.twoFactorRule)}>
+            <Button small onClick={() => set(was.twoFactorRule ?? undefined)}>
               {t("common.undo")}
             </Button>
           </span>
@@ -43,26 +49,28 @@ export function UserTwoFactor({ user }: { user: User }) {
       }
     >
       <div className="g">
-        <Labeled label={t("tfaRule.user.label")}>
-          {(id) => (
-            <select
-              id={id}
-              value={user.twoFactorRule ?? ""}
-              disabled={!can("applyAccess") || me || adminOnly}
-              data-tip={me ? t("tfaRule.user.self") : adminOnly ? t("twoFactor.adminOnly") : undefined}
-              onChange={(e) => set((e.target.value || undefined) as TwoFactorRule | undefined)}
-            >
-              <option value="">{t(byRoles ? "tfaRule.user.rolesYes" : "tfaRule.user.rolesNo")}</option>
-              <option value="required">{t("tfaRule.user.required")}</option>
-              <option value="exempt" disabled={need.system !== null}>
-                {t("tfaRule.user.exemptOption")}
-              </option>
-            </select>
-          )}
-        </Labeled>
+        {feature("accessTwoFactorRule") && (
+          <Labeled label={t("tfaRule.user.label")}>
+            {(id) => (
+              <select
+                id={id}
+                value={user.twoFactorRule ?? ""}
+                disabled={!can("applyAccess") || me || adminOnly}
+                data-tip={me ? t("tfaRule.user.self") : adminOnly ? t("twoFactor.adminOnly") : undefined}
+                onChange={(e) => set((e.target.value || undefined) as TwoFactorRule | undefined)}
+              >
+                <option value="">{t(byRoles ? "tfaRule.user.rolesYes" : "tfaRule.user.rolesNo")}</option>
+                <option value="required">{t("tfaRule.user.required")}</option>
+                <option value="exempt" disabled={need.system !== null}>
+                  {t("tfaRule.user.exemptOption")}
+                </option>
+              </select>
+            )}
+          </Labeled>
+        )}
         <div>
           <label>{t("tfaRule.state")}</label>
-          <div className="tfr-state">
+          <div className="tfr-state" role="group" aria-label={t("twoFactor.label")}>
             <TwoFactorMark user={user} />
             {menu.map((x) => (
               <Button key={x.id} small disabled={x.disabled} data-tip={x.title} onClick={x.onPick}>

@@ -21,8 +21,16 @@ export function declared(
   /** reference.access.policyFields: какие поля политики система исполняет. Списка нет — все */
   policyFields?: readonly string[],
 ): Setting | null {
-  if (setting.policy)
-    return policy && setting.policy in policy && (policyFields?.includes(setting.policy) ?? true) ? setting : null;
+  if (setting.policy) {
+    if (!policy || !(setting.policy in policy) || !(policyFields?.includes(setting.policy) ?? true)) return null;
+    // «Всем пользователям» — поле twoFactorAll (0.99.0): система без него этого значения не предлагает
+    if (setting.policy === "twoFactor" && setting.control.type === "select" && !twoFactorAllOn(policy, policyFields))
+      return {
+        ...setting,
+        control: { ...setting.control, options: setting.control.options.filter(([v]) => v !== "all") },
+      };
+    return setting;
+  }
   const schema = schemaOf(setting, domain);
   if (!schema) return null;
   const initial: unknown =
@@ -39,14 +47,27 @@ export function declared(
   };
 }
 
+/** Система исполняет AccessPolicy.twoFactorAll (0.99.0). */
+export const twoFactorAllOn = (policy: AccessPolicy | undefined, policyFields?: readonly string[]) =>
+  !!policy && "twoFactorAll" in policy && (policyFields?.includes("twoFactorAll") ?? true);
+
 export function valueOf(setting: Setting, unit: Unit, policy: AccessPolicy | undefined): unknown {
+  if (setting.policy === "twoFactor" && policy?.twoFactorAll) return "all";
   if (setting.policy) return policy?.[setting.policy];
   const value = dig(unit.properties, setting.property ?? []);
   if (setting.item === undefined) return value ?? setting.initial;
   return Array.isArray(value) ? value.includes(setting.item) : setting.initial;
 }
 
-export const policyPatch = (setting: Setting, value: unknown): AccessPolicyPatch => ({ [setting.policy ?? ""]: value });
+/** «Всем» — twoFactorAll вместе с twoFactor: admins: система, которая поля не знает, требует 2FA хотя бы у администраторов. */
+export function policyPatch(setting: Setting, value: unknown, now?: AccessPolicy): AccessPolicyPatch {
+  if (setting.policy !== "twoFactor") return { [setting.policy ?? ""]: value };
+  if (value === "all") return { twoFactor: "admins", twoFactorAll: true };
+  return {
+    twoFactor: value as NonNullable<AccessPolicyPatch["twoFactor"]>,
+    ...(now?.twoFactorAll && { twoFactorAll: false }),
+  };
+}
 
 /** Правка домена: Merge Patch заменяет список целиком. */
 export function unitPatch(setting: Setting, unit: Unit, schema: FieldSchema | undefined, value: unknown): UnitPatch {

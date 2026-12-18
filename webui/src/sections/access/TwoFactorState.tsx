@@ -1,5 +1,5 @@
 import { useT } from "../../core/i18n/I18n";
-import { useTwoFactorScope } from "../../form/twoFactor/stub";
+import { useTwoFactorScope } from "../../form/twoFactor/scope";
 import { useAccess } from "./AccessProvider";
 import type { User } from "./model";
 import { isExempt, needOf, stateOf } from "./twoFactorNeed";

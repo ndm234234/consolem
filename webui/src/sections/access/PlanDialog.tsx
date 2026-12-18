@@ -26,6 +26,7 @@ import { useExceptions, useTargets, useTargetsRead } from "./targets";
 import { useCatalogs } from "./useCatalogs";
 import { usePlan, usePlanTo } from "./usePlan";
 import { useRich } from "./useRich";
+import { TwoFactorImpact, useTwoFactorImpact } from "./TwoFactorImpact";
 import { useWords } from "./useWords";
 import { someOf } from "./words";
 
@@ -137,6 +138,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
             <PlanText key={i} text={text} full={full} />
           ))}
         </ol>
+        <TwoFactorImpact />
         {impact ? <Consequences list={impact} /> : <p className="sub">{t("common.loading")}</p>}
         {impact && cut && <p className="sub">{t("access.obj.impactCut", { n: targets?.length ?? 0 })}</p>}
       </div>
@@ -212,6 +214,7 @@ function Consequences({ list }: { list: Impact[] }) {
   const t = useT();
   const rich = useRich();
   const words = useWords();
+  const tfa = useTwoFactorImpact();
   const { server, state } = useAccess();
   const roles = signInChanged(server, state).map((r) => t("access.role.schedule.named", { name: r.name }));
   // Новый логин, пароль или запись каталога: со старыми человек больше не войдёт
@@ -239,6 +242,7 @@ function Consequences({ list }: { list: Impact[] }) {
       )}
     </>
   );
+  if (!list.length && tfa) return signIn;
   if (!list.length) return signIn || <p className="sub">{t("access.obj.noImpact")}</p>;
   const sees = (x: Impact) => x.lose > 0 || x.gain > 0;
   const all = [

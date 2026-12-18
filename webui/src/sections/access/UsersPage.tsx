@@ -1,3 +1,4 @@
+import "./twoFactor.css";
 import "./user.css";
 import type { ReactNode } from "react";
 import { compareText } from "../../core/i18n/compare";
@@ -5,6 +6,8 @@ import { useT } from "../../core/i18n/I18n";
 import { keep, useKept } from "../../core/kept";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNow } from "../../core/now";
+import { useTwoFactorRights } from "../../form/twoFactor/queries";
+import { useTwoFactorScope } from "../../form/twoFactor/scope";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { useAccess } from "./AccessProvider";
@@ -15,6 +18,7 @@ import { catalogOf, groupsOf, roleOf, type User } from "./model";
 import { ListPage, PlainCard } from "./Page";
 import { allRoleIds, isStale } from "./people";
 import { RowMenu } from "./TreeMenu";
+import { TwoFactorMark } from "./TwoFactorState";
 import { useCatalogs } from "./useCatalogs";
 import { useGo } from "./useGo";
 import { useStartUser } from "./useLoginRules";
@@ -37,6 +41,7 @@ const WIDTHS: Record<ColumnId | "login" | "check", number> = {
   email: 190,
   source: 150,
   roles: 230,
+  twoFactor: 130,
   created: 100,
   lastLogin: 110,
   state: 110,
@@ -51,7 +56,8 @@ export function UsersPage() {
   const now = useNow();
   const [facets, setFacets] = useKept("acc:users.facets", NO_FACETS);
   const live = useLiveFacets(facets);
-  const terms = { today, now, staleDays, soonDays: expiringSoonDays };
+  const scope = useTwoFactorScope();
+  const terms = { today, now, staleDays, soonDays: expiringSoonDays, scope };
   const selection = usePicks().users;
   // Отбор сменили — выбранное сбрасывается: действие не заденет тех, кого уже не видно
   const pick = (next: UserFacets) => {
@@ -105,13 +111,14 @@ function UserTable({ filter }: { filter: ListFilter<User> }) {
   const { state, server, today, myId } = useAccess();
   const { staleDays } = useAccessReference();
   const catalogs = useCatalogs() === true;
+  const { ready: tfa } = useTwoFactorRights();
   const edited = editedUsers(server, state);
   const write = can("applyAccess");
   const { users: selection, roles, kind, offUser } = usePicks();
   const [view, setView] = useKept<RolesView>("acc:users.roles", "names");
   const [columns, setColumns] = useColumns();
   const [sort, setSort] = useKept<Sort | null>("acc:users.sort", null);
-  const has = (id: ColumnId) => id !== "source" || catalogs;
+  const has = (id: ColumnId) => (id !== "source" || catalogs) && (id !== "twoFactor" || tfa);
   const shown = columns.filter((c) => c.on && has(c.id)).map((c) => c.id);
   const sourceOf = (u: User) =>
     u.catalogId ? `LDAP: ${catalogOf(state, u.catalogId)?.name ?? u.catalogId}` : t("ldap.new.local");
@@ -119,7 +126,7 @@ function UserTable({ filter }: { filter: ListFilter<User> }) {
   const sorted = sort && (sort.by === "login" || shown.includes(sort.by)) ? sort : null;
   const head = (id: ColumnId | "login", className?: string) => {
     const label = t(id === "login" ? "access.login" : COLUMN_LABELS[id]);
-    if (id === "roles" || id === "state") return <th key={id}>{label}</th>;
+    if (id === "roles" || id === "twoFactor" || id === "state") return <th key={id}>{label}</th>;
     const on = sorted?.by === id;
     return (
       <th key={id} className={className} aria-sort={on ? (sorted.desc ? "descending" : "ascending") : "none"}>
@@ -158,6 +165,11 @@ function UserTable({ filter }: { filter: ListFilter<User> }) {
       );
     },
     roles: (u) => <td key="roles">{view === "names" ? <RoleChips user={u} /> : <RoleCount user={u} />}</td>,
+    twoFactor: (u) => (
+      <td key="twoFactor" className="tfr-col">
+        <TwoFactorMark user={u} />
+      </td>
+    ),
     created: (u) => (
       <td key="created" className="sub acc-day">
         {u.createdDate ? date(u.createdDate) : "—"}

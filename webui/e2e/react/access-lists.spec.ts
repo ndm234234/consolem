@@ -179,14 +179,21 @@ test.describe("F343: списки", () => {
     await list.getByRole("button", { name: "Выше: E-mail" }).click();
     await list.getByRole("checkbox", { name: "Роли" }).uncheck();
     const heads = main(page).getByRole("columnheader");
-    const order = [/Логин/, /E-mail/, /Имя/, /Последний вход/, /Состояние/];
+    const order = [/Логин/, /E-mail/, /Имя/, /2FA/, /Последний вход/, /Состояние/];
     await expect(heads.filter({ hasText: /./ })).toHaveText(order);
     await page.reload();
     await open(page, "Пользователи");
     await expect(heads.filter({ hasText: /./ })).toHaveText(order);
     await main(page).getByRole("button", { name: "Столбцы" }).click();
     await dialog(page).getByRole("button", { name: "Вернуть обычные столбцы" }).click();
-    await expect(heads.filter({ hasText: /./ })).toHaveText([/Логин/, /Имя/, /Роли/, /Последний вход/, /Состояние/]);
+    await expect(heads.filter({ hasText: /./ })).toHaveText([
+      /Логин/,
+      /Имя/,
+      /Роли/,
+      /2FA/,
+      /Последний вход/,
+      /Состояние/,
+    ]);
   });
 
   test("порядок столбцов меняет мышь", async ({ page, openApp }) => {

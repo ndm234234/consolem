@@ -6,6 +6,7 @@ const USUAL = {
   email: false,
   source: false,
   roles: true,
+  twoFactor: true,
   created: false,
   lastLogin: true,
   state: true,

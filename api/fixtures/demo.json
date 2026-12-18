@@ -85620,6 +85620,7 @@
     "accessUserRights",
     "accessLoginRules",
     "accessRoleUntil",
+    "accessTwoFactorRule",
     "exportVideo",
     "exportFrame",
     "exportLiveFrame",

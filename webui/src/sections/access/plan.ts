@@ -79,6 +79,7 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
               ),
             ]
           : []),
+        ...(r.twoFactorRequired ? [line(r, t("tfaRule.plan.roleOn", { name }))] : []),
         ...(folders ? [line(r, t("access.plan.newRoleFolders", { name, n: folders }))] : []),
         ...(objects ? [line(r, t("access.plan.newRoleObjects", { name, n: objects }))] : []),
       ];
@@ -105,6 +106,8 @@ function rolePlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
           ),
         );
       }
+      if (!a.twoFactorRequired !== !b.twoFactorRequired)
+        lines.push(line(b, t(b.twoFactorRequired ? "tfaRule.plan.roleOn" : "tfaRule.plan.roleOff", { name })));
       const rights = rightsChange(a, b, w);
       if (rights.length) lines.push(line(b, t("access.plan.roleRights", { name, rights: rights.join("; ") })));
       const folders = cells(a.folderAccess, b.folderAccess, t("access.notSet"));
@@ -220,6 +223,8 @@ function userPlan(from: AccessState, to: AccessState, w: Words): PlanLine[] {
       );
     if (a.enabled !== b.enabled && !isMany({ what: b.enabled ? "on" : "off" }))
       lines.push(line(b, t(b.enabled ? "access.plan.userOn" : "access.plan.userOff", { login })));
+    if (a.twoFactorRule !== b.twoFactorRule)
+      lines.push(line(b, t(`tfaRule.plan.user.${b.twoFactorRule ?? "roles"}`, { login })));
     if (a.login !== b.login) lines.push(line(b, t("access.plan.loginChange", { login: a.login, to: login })));
     // Имя пришло из каталога вместе со связью: о ней уже есть строка
     if ((a.name !== b.name && !(link && b.catalogId)) || a.email !== b.email)

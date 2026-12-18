@@ -3,7 +3,7 @@ import { useT } from "../../core/i18n/I18n";
 import { adminsOf } from "../../form/twoFactor/admins";
 import { commandsFor, useTwoFactorRights } from "../../form/twoFactor/queries";
 import { ResetWindow } from "../../form/twoFactor/ResetWindow";
-import { useTwoFactorScope } from "../../form/twoFactor/stub";
+import { useTwoFactorScope } from "../../form/twoFactor/scope";
 import { TwoFactorWindow } from "../../form/twoFactor/TwoFactorWindow";
 import { useAccess } from "./AccessProvider";
 import { userOf, type User } from "./model";

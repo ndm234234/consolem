@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.98.0",
+    "version": "0.99.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -11511,6 +11511,10 @@
       "Role": {
         "type": "object",
         "properties": {
+          "twoFactorRequired": {
+            "type": "boolean",
+            "description": "С 0.99.0. Роль требует 2FA у своих пользователей: у назначенных лично и через группу, пока назначение действует. Хватает одной такой роли. Нет поля — false. Отменяет требование для одного человека AccessUser.twoFactorRule: exempt. Только у системы с возможностью accessTwoFactorRule, иначе true — 422 NOT_SUPPORTED. Нет поля в запросе POST /access/apply — требование прежнее, снимает его false. Требование роли, которую держит администратор, меняет только администратор; у встроенной роли «Администратор» оно не меняется (409 BUILTIN). Снять обязательную себе 2FA ролью, сроком роли или группой нельзя — 403 PERMISSION_DENIED, field: twoFactorRequired. Сервер хранит требование; спросить второй фактор при входе и выдать QR-код человеку без ключа — дело бэкенда"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -11644,6 +11648,14 @@
       "AccessUser": {
         "type": "object",
         "properties": {
+          "twoFactorRule": {
+            "type": "string",
+            "enum": [
+              "required",
+              "exempt"
+            ],
+            "description": "С 0.99.0. Требование 2FA у одного пользователя: required — требовать, даже если роли не требуют; exempt — не требовать, даже если требует роль. Нет поля — как в ролях. exempt не отменяет требование политики входа (AccessPolicy.twoFactor, twoFactorAll). Нет поля в запросе POST /access/apply — требование прежнее, снимает его null. Своё требование человек не меняет — 403 PERMISSION_DENIED, field: twoFactorRule. Только у системы с возможностью accessTwoFactorRule, иначе значение — 422 NOT_SUPPORTED, field: twoFactorRule"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -13210,6 +13222,7 @@
           "accessUserRights",
           "accessLoginRules",
           "accessRoleUntil",
+          "accessTwoFactorRule",
           "exportVideo",
           "exportFrame",
           "exportLiveFrame",
@@ -13252,6 +13265,7 @@
           "accessRestrictions": "Запреты роли: RoleGlobal.restr. Без неё непустое значение — 422 NOT_SUPPORTED",
           "accessUserRights": "Права на права пользователей: выбор RoleGlobal.ur. Без неё ur следует за функцией: ALL при USERS_RIGHTS_SETUP, иначе NO; другое значение — 422 NOT_SUPPORTED",
           "accessRoleUntil": "Сроки назначений ролей (с 0.77.0): AccessUser.roleUntil, UserGroup.rolesUntil. Без неё roleUntil пуст, rolesUntil — null; другое значение в POST /access/apply — 422 NOT_SUPPORTED, field — имя поля",
+          "accessTwoFactorRule": "Требование 2FA у роли и пользователя (с 0.99.0): Role.twoFactorRequired, AccessUser.twoFactorRule. Без неё такие поля со значением в POST /access/apply — 422 NOT_SUPPORTED, field — имя поля",
           "accessLoginRules": "Требования к логину (с 0.76.0): AccessPolicy.loginMinLength, loginMinDigits, loginNotRoleName. Без неё поля только по умолчанию (0, 0, false), другое значение в PATCH /access/policy — 422 NOT_SUPPORTED, field — имя поля",
           "exportVideo": "Выгрузка видео: видеоформаты и отрезки",
           "exportFrame": "Кадр архива и печать",
@@ -18656,6 +18670,21 @@
       "AccessUserWrite": {
         "type": "object",
         "properties": {
+          "twoFactorRule": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "required",
+                  "exempt"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "С 0.99.0. Требование 2FA у одного пользователя: required — требовать, даже если роли не требуют; exempt — не требовать, даже если требует роль. Нет поля — как в ролях. exempt не отменяет требование политики входа (AccessPolicy.twoFactor, twoFactorAll). Нет поля в запросе POST /access/apply — требование прежнее, снимает его null. Своё требование человек не меняет — 403 PERMISSION_DENIED, field: twoFactorRule. Только у системы с возможностью accessTwoFactorRule, иначе значение — 422 NOT_SUPPORTED, field: twoFactorRule"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -19336,6 +19365,10 @@
       "RoleRow": {
         "type": "object",
         "properties": {
+          "twoFactorRequired": {
+            "type": "boolean",
+            "description": "С 0.99.0. Роль требует 2FA у своих пользователей: у назначенных лично и через группу, пока назначение действует. Хватает одной такой роли. Нет поля — false. Отменяет требование для одного человека AccessUser.twoFactorRule: exempt. Только у системы с возможностью accessTwoFactorRule, иначе true — 422 NOT_SUPPORTED. Нет поля в запросе POST /access/apply — требование прежнее, снимает его false. Требование роли, которую держит администратор, меняет только администратор; у встроенной роли «Администратор» оно не меняется (409 BUILTIN). Снять обязательную себе 2FA ролью, сроком роли или группой нельзя — 403 PERMISSION_DENIED, field: twoFactorRequired. Сервер хранит требование; спросить второй фактор при входе и выдать QR-код человеку без ключа — дело бэкенда"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -24165,6 +24198,11 @@
           "loginNotRoleName"
         ],
         "properties": {
+          "twoFactorAll": {
+            "type": "boolean",
+            "default": false,
+            "description": "С 0.99.0. 2FA обязательна всем пользователям, что бы ни задавали twoFactor, роли и пользователи (exempt тоже не действует). Нет поля — false. PATCH с twoFactor без twoFactorAll снимает «всем» (так пишет клиент до 0.99.0). Клиент, который знает поле, пишет вместе с ним twoFactor: admins: система, которая поля не знает, требует 2FA хотя бы у администраторов. Система, которая поле не исполняет, не называет его в reference.access.policyFields"
+          },
           "version": {
             "type": "string",
             "pattern": "^[!#-~]+$",
@@ -24278,6 +24316,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "twoFactorAll": {
+            "type": "boolean",
+            "description": "С 0.99.0. 2FA обязательна всем пользователям, что бы ни задавали twoFactor, роли и пользователи (exempt тоже не действует). Нет поля — false. PATCH с twoFactor без twoFactorAll снимает «всем» (так пишет клиент до 0.99.0). Клиент, который знает поле, пишет вместе с ним twoFactor: admins: система, которая поля не знает, требует 2FA хотя бы у администраторов. Система, которая поле не исполняет, не называет его в reference.access.policyFields"
+          },
           "pwdMinLength": {
             "type": "integer",
             "minimum": 8,

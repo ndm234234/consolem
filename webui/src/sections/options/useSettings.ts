@@ -54,7 +54,7 @@ export function useSave(id?: string) {
     mutationFn: async ({ setting, values }: Change) => {
       if (setting.policy) {
         const now = client.getQueryData<AccessPolicy>(POLICY) ?? (await getAccessPolicy());
-        const next = await patchAccessPolicy(policyPatch(setting, values[0]?.[1]), ifMatch(now.version));
+        const next = await patchAccessPolicy(policyPatch(setting, values[0]?.[1], now), ifMatch(now.version));
         client.setQueryData(POLICY, next);
         return;
       }

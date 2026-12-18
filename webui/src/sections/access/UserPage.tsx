@@ -2,9 +2,6 @@ import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
-import { adminsOf } from "../../form/twoFactor/admins";
-import { commandsFor, useTwoFactorRights } from "../../form/twoFactor/queries";
-import { TwoFactorWindow } from "../../form/twoFactor/TwoFactorWindow";
 import { Button } from "../../ui/Button";
 import { ButtonChevron } from "../../ui/Chevron";
 import { Icon } from "../../ui/Icon";
@@ -22,6 +19,7 @@ import { UserAccount } from "./UserAccount";
 import { useGo } from "./useGo";
 import { useLinkActions } from "./useLinkActions";
 import { useStartCopy } from "./useStartCopy";
+import { useTwoFactorActions } from "./useTwoFactorActions";
 import { UserKeys } from "./UserKeys";
 import { UserState } from "./UserParts";
 import { useAgo } from "./useWords";
@@ -90,15 +88,12 @@ export function UserPage({ user }: { user: User }) {
   );
 }
 
-type Open = "password" | "delete" | "on" | "off" | null;
+type Open = "password" | "delete" | null;
 /** «Действия» пользователя и их окна. */
 export function useUserActions(user: User) {
   const t = useT();
-  const { state, server, myId, today, admin } = useAccess();
-  const { ready } = useTwoFactorRights();
-  // 2FA действует сразу, мимо черновика: у пользователя из черновика его ещё нет
-  const saved = userOf(server, user.id);
-  const adminOnly = !!saved && !admin && adminsOf(server, today)(saved);
+  const { state, server, myId, today } = useAccess();
+  const twoFactor = useTwoFactorActions(user);
   // Свой пароль: запрет действует по ролям на сервере. Администратора запреты не касаются
   const me = user.id === myId ? userOf(server, myId) : undefined;
   const mine = me ? activeRoles(server, me, today) : [];
@@ -118,13 +113,7 @@ export function useUserActions(user: User) {
         : ban && t("access.password.banned", { name: roleOf(state, ban.id)?.name ?? ban.name }),
       onPick: () => setOpen("password"),
     },
-    ...(ready && saved ? commandsFor(saved.twoFactorEnabled) : []).map((what) => ({
-      id: `twoFactor.${what}`,
-      label: t(`twoFactor.menu.${what}`),
-      disabled: adminOnly,
-      title: adminOnly ? t("twoFactor.adminOnly") : undefined,
-      onPick: () => setOpen(what),
-    })),
+    ...twoFactor.menu,
     ...link.menu,
     { id: "gap", gap: true },
     {
@@ -139,7 +128,7 @@ export function useUserActions(user: User) {
   const windows = (
     <>
       {open === "password" && <PasswordDialog user={user} onClose={close} />}
-      {(open === "on" || open === "off") && saved && <TwoFactorWindow what={open} user={saved} onClose={close} />}
+      {twoFactor.windows}
       {link.windows}
       {open === "delete" && <DeleteUser user={user} onClose={close} />}
     </>

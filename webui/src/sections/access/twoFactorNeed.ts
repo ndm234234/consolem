@@ -1,4 +1,4 @@
-import type { TwoFactorScope } from "../../form/twoFactor/stub";
+import type { TwoFactorScope } from "../../form/twoFactor/scope";
 import type { AccessRole, AccessState, User } from "./model";
 import { allRoleIds, isPast, roleEnd } from "./people";
 import { roleOf } from "./model";
@@ -38,7 +38,7 @@ export const stateOf = (user: User, need: TwoFactorNeed): TwoFactorState =>
 export const isExempt = (user: User, need: TwoFactorNeed) =>
   user.twoFactorRule === "exempt" && need.roles.length > 0 && !need.required;
 
-/** Отборы списка: каждый пользователь — ровно в одном. */
+/** Отборы списка: пользователь с известным состоянием — ровно в одном; неизвестное («—») — ни в одном. */
 export const TFA_FILTERS = ["on", "wait", "off", "exempt"] as const;
 export type TwoFactorFilter = (typeof TFA_FILTERS)[number];
 export function inFilter(

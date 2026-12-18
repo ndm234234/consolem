@@ -8,12 +8,13 @@ import { EditField, EndDate, Labeled, SwitchLine, TextField } from "./Controls";
 import { linkOf } from "./logins";
 import { patchUsers } from "./edits";
 import { LockNote } from "./LockNote";
-import { catalogOf, roleOf, userOf, type User } from "./model";
+import { catalogOf, roleOf, type User } from "./model";
 import { Card } from "./Page";
 import { activeRoles, allRoleIds, canSignIn, isActive, isAdmin, isPast, isSoon, isStale, roleEnd } from "./people";
 
 import { MAX_SESSIONS, sessionCount } from "./sessions";
 import { UserGroups, UserRoles } from "./UserRoles";
+import { UserTwoFactor } from "./UserTwoFactor";
 import { Button } from "../../ui/Button";
 import { useCatalogPeople } from "./useCatalogUsers";
 import { useGo } from "./useGo";
@@ -31,6 +32,7 @@ export function UserAccount({ user }: { user: User }) {
       <LockNote user={user} />
       <Warnings user={user} />
       <Account user={user} />
+      <UserTwoFactor user={user} />
       {feature("accessSessions") && <Sessions user={user} />}
       <UserRoles user={user} />
       {can("listAccessGroups") && <UserGroups user={user} />}
@@ -102,9 +104,7 @@ function Account({ user }: { user: User }) {
   const ago = useAgo();
   const date = useDate();
   const { can } = useSystem();
-  const { state, server, myId, change } = useAccess();
-  // 2FA меняют сразу, а не черновиком. Нет поля — состояние неизвестно
-  const byCode = userOf(server, user.id)?.twoFactorEnabled;
+  const { state, myId, change } = useAccess();
   const write = can("applyAccess");
   const me = user.id === myId;
   const catalog = user.catalogId ? (catalogOf(state, user.catalogId)?.name ?? user.catalogId) : null;
@@ -144,9 +144,6 @@ function Account({ user }: { user: User }) {
             onChange={(expiresDate) => patch({ expiresDate })}
           />
         </div>
-        {byCode !== undefined && (
-          <ReadOnly label={t("twoFactor.label")} value={t(byCode ? "twoFactor.state.on" : "twoFactor.state.off")} />
-        )}
       </div>
       <LdapLink user={user} />
       {catalog && (

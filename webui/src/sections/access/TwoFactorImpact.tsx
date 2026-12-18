@@ -1,5 +1,5 @@
 import { useT } from "../../core/i18n/I18n";
-import { useTwoFactorScope } from "../../form/twoFactor/stub";
+import { useTwoFactorScope } from "../../form/twoFactor/scope";
 import { useAccess } from "./AccessProvider";
 import { userOf } from "./model";
 import { needOf } from "./twoFactorNeed";
@@ -12,8 +12,8 @@ export function useTwoFactorImpact() {
   const scope = useTwoFactorScope();
   const asked: string[] = [];
   const freed: string[] = [];
+  // Выключенные тоже: QR-код они получат, когда их включат. Так числа плана совпадают с числами роли
   for (const user of state.users) {
-    if (!user.enabled) continue;
     const old = userOf(server, user.id);
     const was = !!old && needOf(server, old, today, scope).required;
     const is = needOf(state, user, today, scope).required;

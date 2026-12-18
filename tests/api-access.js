@@ -1933,6 +1933,104 @@
     assert.status(await env.call("POST", "/access/two-factor/enable", { assignments: [{ userId: meId, secret: RFC_KEY }] }), 404, "NO_ROUTE");
   }, TWO);
 
+  /* ----- Требование 2FA у роли и пользователя (0.99.0): хранится в снимке прав, своё не меняется ----- */
+  const RULE = { needs: ["feature:accessTwoFactorRule"] };
+  const sendRole = async (env, value) => {
+    const { version } = await env.ok("GET", "/access");
+    return env.call("POST", "/access/apply", { version, changes: [{ kind: "role", id: value.id, op: "set", value }], history: [], cellHistory: [] });
+  };
+  const readRole = async (env, id) => (await env.ok("GET", "/access")).roles.find((r) => r.id === id);
+
+  test("Требование 2FA (0.99.0): роль и пользователь хранят требование; запрос без поля его оставляет, false и null снимают; значение вне списка — 422", async () => {
+    const env = await makeEnv(), { u1 } = twoUsers();
+    const role = await readRole(env, weakRole.id);
+    assert.eq(role.twoFactorRequired ?? false, false, "нет поля — не требует");
+    assert.status(await sendRole(env, Object.assign({}, role, { twoFactorRequired: true })), 200, undefined, "роль требует");
+    assert.eq((await readRole(env, role.id)).twoFactorRequired, true, "роль записана");
+    const { twoFactorRequired, ...bareRole } = await readRole(env, role.id);
+    assert.status(await sendRole(env, Object.assign({}, bareRole, { comment: "без поля" })), 200, undefined, "прежний запрос роли");
+    assert.eq((await readRole(env, role.id)).twoFactorRequired, true, "клиент до 0.99.0 требование не снимает");
+    assert.status(await sendRole(env, Object.assign({}, bareRole, { twoFactorRequired: false })), 200, undefined, "false");
+    assert.eq(Boolean((await readRole(env, role.id)).twoFactorRequired), false, "false снимает требование");
+    const user = await readUser(env, u1.id);
+    for (const rule of ["required", "exempt"]) {
+      assert.status(await sendUser(env, Object.assign({}, user, { twoFactorRule: rule })), 200, undefined, rule);
+      assert.eq((await readUser(env, u1.id)).twoFactorRule, rule, `записано ${rule}`);
+    }
+    assert.status(await sendUser(env, Object.assign({}, user, { twoFactorRule: "always" })), 422, "VALIDATION_FAILED", "значение вне списка");
+    assert.status(await sendUser(env, Object.assign({}, user, { name: "Без поля" })), 200, undefined, "запрос без поля");
+    assert.eq((await readUser(env, u1.id)).twoFactorRule, "exempt", "клиент до 0.99.0 требование не снимает");
+    assert.status(await sendUser(env, Object.assign({}, user, { twoFactorRule: null })), 200, undefined, "null");
+    assert.eq((await readUser(env, u1.id)).twoFactorRule, undefined, "null снимает: как в ролях");
+  }, RULE);
+
+  test("Требование 2FA (0.99.0): своё требование не меняет и администратор — 403 PERMISSION_DENIED; чужое — меняет", async () => {
+    const env = await makeEnv(), { admin2 } = twoUsers();
+    const mine = await readUser(env, meId);
+    assert.status(await sendUser(env, Object.assign({}, mine, { twoFactorRule: "exempt" })), 403, "PERMISSION_DENIED", "освободить себя");
+    assert.eq((await readUser(env, meId)).twoFactorRule, undefined, "своё не изменилось");
+    assert.status(await sendUser(env, Object.assign({}, mine, { name: "Другое имя" })), 200, undefined, "остальное в своей записи меняется");
+    const other = await readUser(env, admin2.id);
+    assert.status(await sendUser(env, Object.assign({}, other, { twoFactorRule: "exempt" })), 200, undefined, "другой администратор");
+  }, RULE);
+
+  test("Требование 2FA (0.99.0): система без accessTwoFactorRule — требование у роли или пользователя — 422 NOT_SUPPORTED", async () => {
+    const features = FX.reference.capabilities.features.filter((x) => x !== "accessTwoFactorRule");
+    const env = await makeEnv({ fixturePatch: { reference: { capabilities: { features } } } }), { u1 } = twoUsers();
+    const role = await readRole(env, weakRole.id);
+    const res = await sendRole(env, Object.assign({}, role, { twoFactorRequired: true }));
+    assert.status(res, 422, "NOT_SUPPORTED", "роль");
+    assert.eq(res.body.field, "twoFactorRequired", "поле роли");
+    const user = await readUser(env, u1.id);
+    assert.status(await sendUser(env, Object.assign({}, user, { twoFactorRule: "required" })), 422, "NOT_SUPPORTED", "пользователь");
+    assert.status(await sendRole(env, Object.assign({}, role, { twoFactorRequired: false })), 200, undefined, "false — прежнее поведение");
+  }, RULE);
+
+  test("Требование 2FA (0.99.0): обязательную себе 2FA не снять ролью; требование роли администратора меняет только администратор; у «Администратора» не меняется", async () => {
+    const admin = A.roles.find((r) => r.global.unr);
+    const env = await makeEnv();
+    // Своя роль: требование включить можно, снять его или уйти из роли — нет
+    const me0 = await readUser(env, meId);
+    assert.status(await sendUser(env, Object.assign({}, me0, { roleIds: [...me0.roleIds, weakRole.id] })), 200, undefined, "себе ещё роль");
+    const role = await readRole(env, weakRole.id);
+    assert.status(await sendRole(env, Object.assign({}, role, { twoFactorRequired: true })), 200, undefined, "своей роли — требовать");
+    assert.status(await sendRole(env, Object.assign({}, role, { twoFactorRequired: false })), 403, "PERMISSION_DENIED", "своей роли — снять");
+    assert.status(await sendUser(env, me0), 403, "PERMISSION_DENIED", "уйти из роли, которая требует 2FA");
+    const builtin = await readRole(env, admin.id);
+    assert.status(await sendRole(env, Object.assign({}, builtin, { twoFactorRequired: true })), 409, "BUILTIN", "у «Администратора»");
+    // Управляющий не меняет требование роли, которую держит администратор
+    const { roles: mgrRoles, man, admin2 } = twoUsers();
+    // Роль, которую держит администратор: её требование управляющий не меняет; роль без администраторов — меняет
+    const users = JSON.parse(JSON.stringify(A.users));
+    users.find((u) => u.id === admin2.id).roleIds.push(weakRole.id);
+    const managed = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles: mgrRoles, users } } });
+    const held = await readRole(managed, weakRole.id);
+    assert.status(await sendRole(managed, Object.assign({}, held, { twoFactorRequired: true })), 403, "PERMISSION_DENIED", "роль администратора");
+    const alone = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles: mgrRoles } } });
+    const adminIds = new Set(A.users.filter((u) => u.roleIds.includes(admin.id)).map((u) => u.id));
+    const free = (await alone.ok("GET", "/access")).roles.find((r) => !r.global.unr && !r.global.feat.includes("USERS_RIGHTS_SETUP") && !A.users.some((u) => adminIds.has(u.id) && u.roleIds.includes(r.id)) && !A.groups.some((g) => g.roleIds.includes(r.id) && (g.roleIds.includes(admin.id) || g.memberIds.some((m) => adminIds.has(m)))));
+    assert.ok(free, "есть роль без администраторов");
+    assert.status(await sendRole(alone, Object.assign({}, free, { twoFactorRequired: true })), 200, undefined, "роль без администраторов");
+  }, RULE);
+
+  test("Политика входа (0.99.0): PATCH только с twoFactor (клиент до 0.99.0) снимает twoFactorAll", async () => {
+    const env = await makeEnv();
+    assert.status(await policyPatch(env, { twoFactor: "admins", twoFactorAll: true }), 200, undefined, "всем");
+    const res = await policyPatch(env, { twoFactor: "off" });
+    assert.status(res, 200);
+    assert.eq([res.body.twoFactor, res.body.twoFactorAll], ["off", false], "прежний клиент выключил 2FA");
+  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "policyField:twoFactorAll"] });
+
+  test("Политика входа (0.99.0): twoFactorAll — false по умолчанию; PATCH меняет только её; не boolean — 422", async () => {
+    const env = await makeEnv();
+    const P = await env.ok("GET", "/access/policy");
+    assert.eq(P.twoFactorAll ?? false, false, "по умолчанию — false");
+    const res = await policyPatch(env, { twoFactor: "admins", twoFactorAll: true });
+    assert.status(res, 200);
+    assert.eq([res.body.twoFactor, res.body.twoFactorAll, res.body.pwdMinLength], ["admins", true, P.pwdMinLength], "изменены twoFactor и twoFactorAll");
+    assert.status(await policyPatch(env, { twoFactorAll: "yes" }), 422, "VALIDATION_FAILED", "не boolean");
+  }, { needs: ["getAccessPolicy", "patchAccessPolicy", "policyField:twoFactorAll"] });
+
   /* ----- Права вошедшего (0.97.0): GET /me → rights и Unit.denied. Поля необязательны: система без них тест проходит ----- */
   const loginWith = (pick) => {
     const ids = new Set(A.roles.filter((r) => !r.global.unr && pick(r.global)).map((r) => r.id));

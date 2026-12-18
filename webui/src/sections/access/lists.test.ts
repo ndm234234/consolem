@@ -144,7 +144,12 @@ describe("столбцы", () => {
     expect(moved[0]?.id).toBe("state");
     expect(isUsual(moved)).toBe(false);
     expect(isUsual(placeColumn(moved, "state", "lastLogin"))).toBe(true);
-    expect(turnColumn(usualColumns(), "email", true).filter((c) => c.on)).toHaveLength(5);
+    expect(turnColumn(usualColumns(), "email", true).filter((c) => c.on)).toHaveLength(6);
+  });
+  it("новый столбец 2FA встаёт после «Ролей» в запомненном порядке", () => {
+    const saved = usualColumns().filter((c) => c.id !== "twoFactor");
+    const ids = readColumns(JSON.stringify(saved)).map((c) => c.id);
+    expect(ids.indexOf("twoFactor")).toBe(ids.indexOf("roles") + 1);
   });
 });
 

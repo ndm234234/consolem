@@ -2,16 +2,17 @@ import "./twoFactor.css";
 import { useT } from "../../core/i18n/I18n";
 import { keep } from "../../core/kept";
 import { useTwoFactorRights } from "../../form/twoFactor/queries";
-import { useTwoFactorScope } from "../../form/twoFactor/stub";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { useTwoFactorScope } from "../../form/twoFactor/scope";
 import { Button } from "../../ui/Button";
 import { useAccess } from "./AccessProvider";
 import { SwitchLine } from "./Controls";
-import { patchRole } from "./edits";
-import { roleOf } from "./model";
+import { omit, roleOf } from "./model";
 import { Card } from "./Page";
 import { allRoleIds } from "./people";
 import { PolicyLink } from "./PolicyLink";
 import type { Props } from "./RoleFunctions";
+import { NO_FACETS } from "./filterUsers";
 import { inFilter, TFA_FILTERS, type TwoFactorFilter } from "./twoFactorNeed";
 import { useGo } from "./useGo";
 
@@ -21,24 +22,33 @@ export function RoleTwoFactor({ role, locked }: Props) {
   const go = useGo();
   const { state, server, today, change } = useAccess();
   const { ready } = useTwoFactorRights();
+  const { feature } = useSystem();
   const scope = useTwoFactorScope();
-  if (!ready) return null;
+  // Требование у роли — возможность accessTwoFactorRule (0.99.0)
+  if (!ready || !feature("accessTwoFactorRule")) return null;
   const { unr } = role.global;
   // Те же люди, что покажет список по ссылке: выключенные тоже
   const people = state.users.filter((u) => allRoleIds(state, u).includes(role.id));
   const on = scope === "all" || (unr && scope === "admins") || !!role.twoFactorRequired;
   const was = roleOf(server, role.id);
-  const set = (next: boolean) => change(patchRole(role.id, () => ({ twoFactorRequired: next })));
+  // Не требует — нет поля, как у роли с сервера
+  const set = (next: boolean) =>
+    change((s) => ({
+      ...s,
+      roles: s.roles.map((r) =>
+        r.id !== role.id
+          ? r
+          : next
+            ? { ...r, twoFactorRequired: true }
+            : // Сервер прислал false — вернуть его, иначе черновик отличался бы без правки
+              was && "twoFactorRequired" in was
+              ? { ...r, twoFactorRequired: false }
+              : omit(r, "twoFactorRequired"),
+      ),
+    }));
   const show = (filter: TwoFactorFilter) => {
-    for (const [key, value] of [
-      ["filter", "all"],
-      ["role", role.id],
-      ["source", ""],
-      ["group", ""],
-      ["tfa", filter],
-      ["q", ""],
-    ] as const)
-      keep(`acc:users.${key}`, value);
+    keep("acc:users.facets", { ...NO_FACETS, role: role.id, tfa: filter });
+    keep("acc:users.q", "");
     keep("acc:users.page", 1);
     go("users");
   };

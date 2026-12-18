@@ -1,6 +1,8 @@
 import { groupsOf, type AccessState, type User } from "./model";
 import { isLocked } from "./lock";
+import type { TwoFactorScope } from "../../form/twoFactor/scope";
 import { activeRoles, allRoleIds, isPast, isSoon, isStale, roleEnd } from "./people";
+import { inFilter, type TwoFactorFilter } from "./twoFactorNeed";
 
 /** Состояния, по которым отбирают, — в порядке чипов. */
 export const USER_STATES = ["noRoles", "off", "locked", "stale", "expired", "soon", "many"] as const;
@@ -11,6 +13,8 @@ export interface UserFacets {
   role: string;
   source: "" | "local" | "ldap";
   group: string;
+  /** Состояние 2FA (прототип 174) */
+  tfa: "" | TwoFactorFilter;
   email: string;
   /** Добавлен с — по, включительно */
   from: string;
@@ -22,14 +26,25 @@ export interface Terms {
   now: number;
   staleDays: number;
   soonDays: number;
+  /** Кому 2FA обязательна по политике входа; нет — политика не прочитана */
+  scope?: TwoFactorScope | undefined;
 }
-export const NO_FACETS: UserFacets = { state: "", role: "", source: "", group: "", email: "", from: "", to: "" };
+export const NO_FACETS: UserFacets = {
+  state: "",
+  role: "",
+  source: "",
+  group: "",
+  tfa: "",
+  email: "",
+  from: "",
+  to: "",
+};
 
 /** Конец промежутка раньше начала: такой промежуток никого не отбирает. */
 export const isTurned = ({ from, to }: UserFacets) => !!from && !!to && from > to;
 export const hasPeriod = (f: UserFacets) => (!!f.from || !!f.to) && !isTurned(f);
 export const isFiltered = (f: UserFacets) =>
-  !!f.state || !!f.role || !!f.source || !!f.group || !!f.email.trim() || hasPeriod(f);
+  !!f.state || !!f.role || !!f.source || !!f.group || !!f.tfa || !!f.email.trim() || hasPeriod(f);
 
 /** В этом ли состоянии пользователь. */
 function inState(state: AccessState, id: StateId, u: User, { today, now, staleDays, soonDays }: Terms): boolean {
@@ -60,6 +75,7 @@ export function passes(state: AccessState, f: UserFacets, u: User, terms: Terms)
     (!f.role || allRoleIds(state, u).includes(f.role)) &&
     (!f.source || (f.source === "ldap") === !!u.catalogId) &&
     (!f.group || groupsOf(state, u.id).some((g) => g.id === f.group)) &&
+    (!f.tfa || inFilter(f.tfa, state, u, terms.today, terms.scope)) &&
     (!mail || u.email.toLowerCase().includes(mail)) &&
     (!hasPeriod(f) || (!!day && (!f.from || day >= f.from) && (!f.to || day <= f.to)))
   );

@@ -57,8 +57,11 @@ function roleValue(role: AccessRole, ownRights: boolean) {
   const global = ownRights || rest.global.unr ? rest.global : { ...rest.global, ur };
   return { ...rest, global, objectAccessCount: Object.keys(role.objectAccess).length };
 }
-// Это ведёт сервер
-const userValue = (user: User): User => omit(user, "hasPassword", "passwordByAdmin", "lockedUntil", "loginInvalid");
+// Это ведёт сервер. Нет требования 2FA, а у сервера оно было — снимаем явно: запрос без поля его оставляет (0.99.0)
+const userValue = (user: User, was?: User): User => {
+  const value = omit(user, "hasPassword", "passwordByAdmin", "lockedUntil", "loginInvalid");
+  return was?.twoFactorRule && !user.twoFactorRule ? { ...value, twoFactorRule: null } : value;
+};
 
 /** Черновик → изменения для POST /access/apply: сначала роли, потом исключения, люди, группы, каталоги. */
 export function changesOf(from: AccessState, to: AccessState, ownRights: boolean): AccessChange[] {
@@ -76,7 +79,11 @@ export function changesOf(from: AccessState, to: AccessState, ownRights: boolean
     objectChanges(x.id, {}, x.objectAccess);
   }
   for (const { from: a, to: b } of r.changed) {
-    const value = roleValue(b, ownRights);
+    // Снятое требование 2FA — явно false: запрос без поля его оставляет (0.99.0)
+    const value = {
+      ...roleValue(b, ownRights),
+      ...(a.twoFactorRequired && !b.twoFactorRequired && { twoFactorRequired: false }),
+    };
     // Одни исключения идут своими строками, запись роли для них не нужна
     if (!equal({ ...roleValue(a, ownRights), objectAccessCount: 0 }, { ...value, objectAccessCount: 0 }))
       roles.push({ kind: "role", id: b.id, op: "set", value });
@@ -104,7 +111,12 @@ export function changesOf(from: AccessState, to: AccessState, ownRights: boolean
   return [
     ...roles,
     ...objects,
-    ...list("user", from.users, to.users, userValue),
+    ...list("user", from.users, to.users, (u) =>
+      userValue(
+        u,
+        from.users.find((x) => x.id === u.id),
+      ),
+    ),
     ...list("group", from.groups, to.groups, (g) => g),
     ...list("catalog", from.catalogs, to.catalogs, (c) => c),
   ];

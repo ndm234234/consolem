@@ -32,6 +32,13 @@ export function SettingsPage({ page, target }: { page: Page; target: string | un
     if (s.policy === "integrityAction" && policy && policyFields?.includes(s.policy)) return s;
     // Нет списка наборов у домена — выбора знака нет
     if (s.control.type === "watermark" && !hasPresets) return [];
+    // Без требования у ролей и пользователей (0.99.0) у 2FA прежние подпись и значение «Не требуется»
+    if (s.id === "sec.2fa" && s.control.type === "select" && !feature("accessTwoFactorRule")) {
+      const options = s.control.options.map(([v, l]) => [v, v === "off" ? "opt.notRequired" : l] as const);
+      const plain = { ...s, control: { ...s.control, options } };
+      delete plain.help;
+      return declared(plain, schema, policy, policyFields) ?? [];
+    }
     return declared(s, schema, policy, policyFields) ?? [];
   });
   const settings = hitsOf(page, all, q, t);

@@ -2622,6 +2622,13 @@
         if (r.scheduleId && !byId("schedules", r.scheduleId)) return problem(422, "VALIDATION_FAILED", "Ссылка никуда не ведёт: scheduleId", { field: "scheduleId" });
         if ((r.supervision.roleId || r.supervision.login || r.supervision.export) && !on("accessSupervision")) return no("supervision", r.id, "подтверждение входа и экспорта");
       }
+      // Требование 2FA у роли и пользователя — по возможности accessTwoFactorRule (с 0.99.0)
+      if (!on("accessTwoFactorRule")) {
+        const r = a.roles.find((x) => x.twoFactorRequired);
+        if (r) return no("twoFactorRequired", r.id, "требование 2FA у роли");
+        const u = a.users.find((x) => x.twoFactorRule);
+        if (u) return no("twoFactorRule", u.id, "требование 2FA у пользователя");
+      }
       if (!on("accessSessions")) {
         const u = a.users.find((x) => x.webSessions || x.mobileSessions);
         if (u) return no(u.webSessions ? "webSessions" : "mobileSessions", u.id, "лимиты сессий");
@@ -2670,6 +2677,7 @@
         if (!sameJson(r[k], was[k])) return problem(409, "BUILTIN", "У встроенной роли меняются только назначения", { field: k });
       }
       if ((r.scheduleId || null) !== (was.scheduleId || null)) return problem(409, "BUILTIN", "У встроенной роли меняются только назначения", { field: "scheduleId" });
+      if (!r.twoFactorRequired !== !was.twoFactorRequired) return problem(409, "BUILTIN", "У встроенной роли меняются только назначения", { field: "twoFactorRequired" });
       return null;
     }
     // Назначение встроенной роли: личное или через группу, срок не истёк
@@ -2681,6 +2689,20 @@
       if (!u) return false;
       return u.roleIds.some((r) => unr.has(r) && live(u.roleUntil[r])) || a.groups.some((g) => g.memberIds.includes(id) && live(g.rolesUntil) && g.roleIds.some((r) => unr.has(r)));
     }
+    // Обязательна ли человеку 2FA (0.99.0): политика входа, своё требование или действующая роль, личная или через группу
+    function twoFactorNeeded(a, id) {
+      const P = accessPolicy();
+      if (P.twoFactorAll || (P.twoFactor === "admins" && holdsAdmin(a, id))) return true;
+      const u = a.users.find((x) => x.id === id);
+      if (!u || u.twoFactorRule === "exempt") return false;
+      if (u.twoFactorRule === "required") return true;
+      const t = today();
+      const live = (until) => !until || until >= t;
+      const asks = (rid) => !!(a.roles.find((r) => r.id === rid) || {}).twoFactorRequired;
+      return u.roleIds.some((r) => asks(r) && live(u.roleUntil[r])) || a.groups.some((g) => g.memberIds.includes(id) && live(g.rolesUntil) && g.roleIds.some(asks));
+    }
+    // Кто получает роль: лично или через группу
+    const holdersOf = (a, rid) => new Set([...a.users.filter((u) => u.roleIds.includes(rid)).map((u) => u.id), ...a.groups.filter((g) => g.roleIds.includes(rid)).flatMap((g) => g.memberIds)]);
     // Функция роли у человека: через действующую роль, личную или группы
     const managesUsers = (a, id) => hasFeat(a, id, "USERS_RIGHTS_SETUP");
     // Встроенный сервер права на камеру не считает: admin на камеру — администратор или DEVICES_SETUP
@@ -2700,6 +2722,13 @@
     // Кто применяет: администратор — всё; управляющий — всё, кроме администратора, отказ на весь пакет.
     // Судится разница: строки, которых пакет не меняет, не проверяются
     function applierProblem(was, next, passwords, catalogPasswords, unkeyed) {
+      // Своё требование 2FA (0.99.0) не меняет никто, и администратор тоже: иначе освободил бы себя сам.
+      // Так же нельзя снять обязательную себе 2FA ролью, её сроком или группой
+      const mine = (a) => (a.users.find((u) => u.id === me) || {}).twoFactorRule || null;
+      if (was.users.some((u) => u.id === me) && next.users.some((u) => u.id === me) && mine(was) !== mine(next))
+        return problem(403, "PERMISSION_DENIED", "Своё требование 2FA менять нельзя", { field: "twoFactorRule", params: { id: me } });
+      if (twoFactorNeeded(was, me) && next.users.some((u) => u.id === me) && !twoFactorNeeded(next, me))
+        return problem(403, "PERMISSION_DENIED", "Снять обязательную себе 2FA нельзя", { field: "twoFactorRequired", params: { id: me } });
       if (holdsAdmin(was, me)) return null;
       // Пароль каталога — учётные данные чужой системы: его задаёт только администратор, в каком бы пакете он ни пришёл
       if (catalogPasswords.size) return problem(403, "PERMISSION_DENIED", "Пароль каталога задаёт только администратор", { field: "password", params: { id: [...catalogPasswords][0] } });
@@ -2735,6 +2764,10 @@
       if (groups.some((id) => hits(wg.get(id)) || hits(ng.get(id)))) return deny();
       const mgr = (r) => !!r && r.global.feat.includes("USERS_RIGHTS_SETUP");
       if (roles.some((id) => mgr(wr.get(id)) !== mgr(nr.get(id)))) return deny();
+      // Требование 2FA роли, которую держит администратор, меняет только администратор (0.99.0)
+      const asks = (r) => !!r && !!r.twoFactorRequired;
+      const adminHolds = (id) => [was, next].some((a) => [...holdersOf(a, id)].some((u) => holdsAdmin(was, u) || holdsAdmin(next, u)));
+      if (roles.some((id) => asks(wr.get(id)) !== asks(nr.get(id)) && adminHolds(id))) return deny();
       return null;
     }
     // «Администратора» не назначить тому, чей последний пароль задал не он сам и не администратор
@@ -2751,7 +2784,7 @@
        она собирается из reference.access.passwordPolicy и sec.pwdage опций, прочее — умолчания контракта: прежнее поведение.
        Справочник её только показывает: правка политики переписывает reference.access.passwordPolicy, проверка пароля читает его.
        Вход стенд не моделирует: блокировку, адреса клиентов, один вход и «Запомнить меня» он только хранит */
-    const POLICY_DEFAULTS = { pwdHistory: 0, pwdage: 0, lockAfterFails: 0, lockMinutes: 30, singleLogon: false, rememberMe: true, twoFactor: "off", clientIpAllow: [],
+    const POLICY_DEFAULTS = { pwdHistory: 0, pwdage: 0, lockAfterFails: 0, lockMinutes: 30, singleLogon: false, rememberMe: true, twoFactor: "off", twoFactorAll: false, clientIpAllow: [],
       loginMinLength: 0, loginMinDigits: 0, loginNotRoleName: false, integrityAction: "warnAdmins" };
     function accessPolicy() {
       if (db.accessPolicy) return db.accessPolicy;
@@ -3132,6 +3165,10 @@
           // Прежнее значение — из записи до пакета: роль могли удалить и записать снова в одном пакете
           const was = value.scheduleId === undefined && (i >= 0 ? next.roles[i] : a.roles.find((r) => r.id === c.id));
           if (was && was.scheduleId) value.scheduleId = was.scheduleId;
+          // С 0.99.0: клиент, который не знает twoFactorRequired, требование 2FA не снимает; снимает false
+          const had = i >= 0 ? next.roles[i] : a.roles.find((r) => r.id === c.id);
+          if (value.twoFactorRequired === undefined && had && had.twoFactorRequired) value.twoFactorRequired = true;
+          if (!value.twoFactorRequired) delete value.twoFactorRequired;
         }
         if (c.kind === "catalog") {
           // С 0.92.0: клиент, который не знает новых полей, их не стирает
@@ -3150,6 +3187,9 @@
           // Такой клиент удаляет каталог, а людей оставляет: вернул прочитанную связь вместе с catalogId: null — связи больше нет
           if (!value.catalogId && was && was.catalogId && sameJson(value.ldapLink, was.ldapLink)) delete value.ldapLink;
           if (value.ldapLink == null) delete value.ldapLink;
+          // С 0.99.0: клиент, который не знает twoFactorRule, требование не снимает; снимает null
+          if (value.twoFactorRule === undefined && was && was.twoFactorRule) value.twoFactorRule = was.twoFactorRule;
+          if (value.twoFactorRule == null) delete value.twoFactorRule;
         }
         if (i >= 0) next[table][i] = value;
         else next[table].push(value);
@@ -6622,6 +6662,8 @@
           }
           const loginWas = JSON.stringify([P.loginMinLength, P.loginMinDigits, P.loginNotRoleName]);
           Object.assign(P, clone(body));
+          // Клиент до 0.99.0 знает только twoFactor: его выбор действует, «всем» снимается
+          if ("twoFactor" in body && !("twoFactorAll" in body)) P.twoFactorAll = false;
           bump(P);
           // Справочник показывает длину и сложность пароля из политики: меняется только то, что есть в теле
           const ref = db.reference.access.passwordPolicy || (db.reference.access.passwordPolicy = {});

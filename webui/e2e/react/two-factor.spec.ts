@@ -60,7 +60,8 @@ const keyOf = async (page: Page) => {
   await expect(key).toHaveText(/^([A-Z2-7]{4} )+[A-Z2-7]{1,4}$/);
   return (await key.innerText()).replace(/\s/g, "");
 };
-const state = (page: Page) => page.locator("main").getByLabel("2FA");
+// Состояние 2FA в карточке пользователя (прототип 174: блок «Двухфакторная аутентификация»)
+const state = (page: Page) => page.locator("main").getByRole("group", { name: "2FA", exact: true });
 const turnOn = (page: Page) => dialog(page).getByRole("button", { name: "Включить 2FA", exact: true });
 /** Запросы на включение, которые ушли серверу. */
 const enables = (page: Page) => {
@@ -80,7 +81,7 @@ test("F330: другому пользователю — ключ и QR, зате
   page.on("console", (m) => said.push(m.text()));
   await openApp();
   await openUser(page, "guard1");
-  await expect(state(page)).toHaveValue("Не включена");
+  await expect(state(page)).toContainText("Не включена");
   await action(page, "Включить 2FA…");
   const key = await keyOf(page);
   await expect(dialog(page).getByRole("img", { name: "QR-код с ключом пользователя guard1" })).toBeVisible();
@@ -92,7 +93,7 @@ test("F330: другому пользователю — ключ и QR, зате
   await turnOn(page).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByText("Сервер включил 2FA пользователю guard1")).toBeVisible();
-  await expect(state(page)).toHaveValue("Включена");
+  await expect(state(page)).toContainText("Включена");
   expect(await byCode(stand.url, "guard1")).toBe(true);
   // Ключ остался только у пользователя
   const stored = await page.evaluate<string>("JSON.stringify({ ...localStorage, ...sessionStorage })");
@@ -151,7 +152,7 @@ test("F331: себе — только с верным кодом из прило
 test("F332: выключение — вопрос с последствиями; «Отмена» ничего не меняет", async ({ page, openApp, stand }) => {
   await openApp();
   await openUser(page, "guard2");
-  await expect(state(page)).toHaveValue("Включена");
+  await expect(state(page)).toContainText("Включена");
   await action(page, "Выключить 2FA…");
   await expect(dialog(page)).toContainText("guard2 сможет войти только по паролю");
   await expect(dialog(page)).toContainText("Старый ключ больше не подойдёт");
@@ -159,7 +160,7 @@ test("F332: выключение — вопрос с последствиями;
   expect(await byCode(stand.url, "guard2")).toBe(true);
   await action(page, "Выключить 2FA…");
   await dialog(page).getByRole("button", { name: "Выключить 2FA" }).click();
-  await expect(state(page)).toHaveValue("Не включена");
+  await expect(state(page)).toContainText("Не включена");
   expect(await byCode(stand.url, "guard2")).toBe(false);
 });
 

@@ -24,3 +24,7 @@
   align-items: baseline;
   gap: 4px 16px;
 }
+/* 2FA — сокращение, его не пишут строчными (как PTZ) */
+.bk-facet-l.tfr-caps {
+  text-transform: none;
+}

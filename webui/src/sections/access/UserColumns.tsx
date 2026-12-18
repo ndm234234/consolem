@@ -12,6 +12,7 @@ export const COLUMN_LABELS: Record<ColumnId, MessageKey> = {
   email: "access.email",
   source: "access.source",
   roles: "access.roles",
+  twoFactor: "twoFactor.label",
   created: "lists.created",
   lastLogin: "access.lastLogin",
   state: "access.state",

@@ -1,12 +1,15 @@
+import "./twoFactor.css";
 import { useId, type ReactNode } from "react";
 import { FormattedMessage } from "react-intl";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { useTwoFactorRights } from "../../form/twoFactor/queries";
 import { FilterSum } from "../../ui/FilterSum";
 import { useAccess } from "./AccessProvider";
 import { groupOf, roleOf } from "./model";
 import { useCatalogs } from "./useCatalogs";
 import { hasPeriod, isTurned, NO_FACETS, USER_STATES, type UserFacets } from "./filterUsers";
+import { TFA_FILTERS } from "./twoFactorNeed";
 import { useAccessReference, useDate } from "./useWords";
 
 /** Фильтр, каким он действует: удалённая роль и то, чего в системе нет, никого не отбирают. */
@@ -14,6 +17,7 @@ export function useLiveFacets(f: UserFacets): UserFacets {
   const { can } = useSystem();
   const { state } = useAccess();
   const catalogs = useCatalogs() === true;
+  const { ready: tfa } = useTwoFactorRights();
   return {
     // Значение могло остаться от прежнего вида фильтра, без новых полей
     ...NO_FACETS,
@@ -21,6 +25,7 @@ export function useLiveFacets(f: UserFacets): UserFacets {
     role: roleOf(state, f.role) ? f.role : "",
     group: can("listAccessGroups") && groupOf(state, f.group) ? f.group : "",
     source: catalogs ? f.source : "",
+    tfa: tfa ? f.tfa : "",
   };
 }
 
@@ -43,6 +48,7 @@ function useWhat(f: UserFacets): string[] {
     f.role && t("access.roleIs", { name: roleOf(state, f.role)?.name ?? "" }),
     f.source && t(f.source === "ldap" ? "access.sourceLdap" : "access.sourceLocal"),
     f.group && t("access.groupIs", { name: groupOf(state, f.group)?.name ?? "" }),
+    f.tfa && t(`tfaRule.filter.${f.tfa}`),
     mail && t("lists.flt.mail", { text: mail }),
     period,
   ].filter(Boolean);
@@ -62,10 +68,11 @@ interface Props {
 /** Фильтр списка пользователей под воронкой. */
 export function UserFilter({ value, onChange, folded, shown, total, countOf }: Props) {
   const t = useT();
-  const { can } = useSystem();
+  const { can, feature } = useSystem();
   const { state } = useAccess();
   const { staleDays } = useAccessReference();
   const catalogs = useCatalogs() === true;
+  const { ready: tfa } = useTwoFactorRights();
   const live = useLiveFacets(value);
   const what = useWhat(live);
   const id = useId();
@@ -106,9 +113,10 @@ export function UserFilter({ value, onChange, folded, shown, total, countOf }: P
       </button>
     );
   };
-  const chips = (label: string, items: ReactNode, className = "") => (
+  /** caps — подпись-сокращение, её не пишут строчными (2FA) */
+  const chips = (label: string, items: ReactNode, className = "", caps = false) => (
     <div className={`bk-sum-row bk-facet ${className}`.trimEnd()} role="group" aria-label={label}>
-      <span className="bk-facet-l">{label}</span>
+      <span className={caps ? "bk-facet-l tfr-caps" : "bk-facet-l"}>{label}</span>
       <div className="acc-uflt-v">{items}</div>
     </div>
   );
@@ -152,6 +160,15 @@ export function UserFilter({ value, onChange, folded, shown, total, countOf }: P
             (["local", "ldap"] as const).map((id) =>
               chip(id === "ldap" ? "LDAP" : t("access.local"), { source: id }, live.source === id, { source: "" }),
             ),
+          )}
+        {tfa &&
+          chips(
+            t("twoFactor.label"),
+            TFA_FILTERS.filter((id) => id !== "exempt" || feature("accessTwoFactorRule")).map((id) =>
+              chip(t(`tfaRule.state.${id}`), { tfa: id }, live.tfa === id, { tfa: "" }),
+            ),
+            "",
+            true,
           )}
         {line(
           "email",

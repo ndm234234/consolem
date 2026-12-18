@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.98.0
+ * OpenAPI spec version: 0.99.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1279,6 +1279,8 @@ export type RoleSpreadItem = {
 export type RoleKindAccess = {[key: string]: string};
 
 export interface Role {
+  /** С 0.99.0. Роль требует 2FA у своих пользователей: у назначенных лично и через группу, пока назначение действует. Хватает одной такой роли. Нет поля — false. Отменяет требование для одного человека AccessUser.twoFactorRule: exempt. Только у системы с возможностью accessTwoFactorRule, иначе true — 422 NOT_SUPPORTED. Нет поля в запросе POST /access/apply — требование прежнее, снимает его false. Требование роли, которую держит администратор, меняет только администратор; у встроенной роли «Администратор» оно не меняется (409 BUILTIN). Снять обязательную себе 2FA ролью, сроком роли или группой нельзя — 403 PERMISSION_DENIED, field: twoFactorRequired. Сервер хранит требование; спросить второй фактор при входе и выдать QR-код человеку без ключа — дело бэкенда */
+  twoFactorRequired?: boolean;
   id: string;
   name: string;
   comment: string;
@@ -1303,6 +1305,17 @@ export interface Role {
 }
 
 /**
+ * С 0.99.0. Требование 2FA у одного пользователя: required — требовать, даже если роли не требуют; exempt — не требовать, даже если требует роль. Нет поля — как в ролях. exempt не отменяет требование политики входа (AccessPolicy.twoFactor, twoFactorAll). Нет поля в запросе POST /access/apply — требование прежнее, снимает его null. Своё требование человек не меняет — 403 PERMISSION_DENIED, field: twoFactorRule. Только у системы с возможностью accessTwoFactorRule, иначе значение — 422 NOT_SUPPORTED, field: twoFactorRule
+ */
+export type AccessUserTwoFactorRule = typeof AccessUserTwoFactorRule[keyof typeof AccessUserTwoFactorRule];
+
+
+export const AccessUserTwoFactorRule = {
+  required: 'required',
+  exempt: 'exempt',
+} as const;
+
+/**
  * Срок назначения: id роли → дата. Только у системы с возможностью accessRoleUntil (с 0.77.0); без неё — пустой объект, непустой — 422 NOT_SUPPORTED, field: roleUntil
  */
 export type AccessUserRoleUntil = {[key: string]: string};
@@ -1321,6 +1334,8 @@ export interface CatalogLink {
 }
 
 export interface AccessUser {
+  /** С 0.99.0. Требование 2FA у одного пользователя: required — требовать, даже если роли не требуют; exempt — не требовать, даже если требует роль. Нет поля — как в ролях. exempt не отменяет требование политики входа (AccessPolicy.twoFactor, twoFactorAll). Нет поля в запросе POST /access/apply — требование прежнее, снимает его null. Своё требование человек не меняет — 403 PERMISSION_DENIED, field: twoFactorRule. Только у системы с возможностью accessTwoFactorRule, иначе значение — 422 NOT_SUPPORTED, field: twoFactorRule */
+  twoFactorRule?: AccessUserTwoFactorRule;
   id: string;
   login: string;
   name: string;
@@ -1798,6 +1813,8 @@ export type RoleRowSpreadItem = {
 export type RoleRowKindAccess = {[key: string]: string};
 
 export interface RoleRow {
+  /** С 0.99.0. Роль требует 2FA у своих пользователей: у назначенных лично и через группу, пока назначение действует. Хватает одной такой роли. Нет поля — false. Отменяет требование для одного человека AccessUser.twoFactorRule: exempt. Только у системы с возможностью accessTwoFactorRule, иначе true — 422 NOT_SUPPORTED. Нет поля в запросе POST /access/apply — требование прежнее, снимает его false. Требование роли, которую держит администратор, меняет только администратор; у встроенной роли «Администратор» оно не меняется (409 BUILTIN). Снять обязательную себе 2FA ролью, сроком роли или группой нельзя — 403 PERMISSION_DENIED, field: twoFactorRequired. Сервер хранит требование; спросить второй фактор при входе и выдать QR-код человеку без ключа — дело бэкенда */
+  twoFactorRequired?: boolean;
   id: string;
   name: string;
   comment: string;
@@ -2300,6 +2317,8 @@ export const Feature = {
   accessLoginRules: 'accessLoginRules',
   /** Сроки назначений ролей (с 0.77.0): AccessUser.roleUntil, UserGroup.rolesUntil. Без неё roleUntil пуст, rolesUntil — null; другое значение в POST \/access\/apply — 422 NOT_SUPPORTED, field — имя поля */
   accessRoleUntil: 'accessRoleUntil',
+  /** Требование 2FA у роли и пользователя (с 0.99.0): Role.twoFactorRequired, AccessUser.twoFactorRule. Без неё такие поля со значением в POST \/access\/apply — 422 NOT_SUPPORTED, field — имя поля */
+  accessTwoFactorRule: 'accessTwoFactorRule',
   /** Выгрузка видео: видеоформаты и отрезки */
   exportVideo: 'exportVideo',
   /** Кадр архива и печать */
@@ -3459,6 +3478,17 @@ export const AccessChangeOp = {
 } as const;
 
 /**
+ * С 0.99.0. Требование 2FA у одного пользователя: required — требовать, даже если роли не требуют; exempt — не требовать, даже если требует роль. Нет поля — как в ролях. exempt не отменяет требование политики входа (AccessPolicy.twoFactor, twoFactorAll). Нет поля в запросе POST /access/apply — требование прежнее, снимает его null. Своё требование человек не меняет — 403 PERMISSION_DENIED, field: twoFactorRule. Только у системы с возможностью accessTwoFactorRule, иначе значение — 422 NOT_SUPPORTED, field: twoFactorRule
+ */
+export type AccessUserWriteTwoFactorRule = typeof AccessUserWriteTwoFactorRule[keyof typeof AccessUserWriteTwoFactorRule] | null;
+
+
+export const AccessUserWriteTwoFactorRule = {
+  required: 'required',
+  exempt: 'exempt',
+} as const;
+
+/**
  * Срок назначения: id роли → дата. Только у системы с возможностью accessRoleUntil (с 0.77.0); без неё — пустой объект, непустой — 422 NOT_SUPPORTED, field: roleUntil
  */
 export type AccessUserWriteRoleUntil = {[key: string]: string};
@@ -3467,6 +3497,8 @@ export type AccessUserWriteRoleUntil = {[key: string]: string};
  * Пользователь в черновике. hasPassword, passwordByAdmin, lockedUntil, builtin, loginInvalid и twoFactorEnabled ведёт сервер, присланное не берётся
  */
 export interface AccessUserWrite {
+  /** С 0.99.0. Требование 2FA у одного пользователя: required — требовать, даже если роли не требуют; exempt — не требовать, даже если требует роль. Нет поля — как в ролях. exempt не отменяет требование политики входа (AccessPolicy.twoFactor, twoFactorAll). Нет поля в запросе POST /access/apply — требование прежнее, снимает его null. Своё требование человек не меняет — 403 PERMISSION_DENIED, field: twoFactorRule. Только у системы с возможностью accessTwoFactorRule, иначе значение — 422 NOT_SUPPORTED, field: twoFactorRule */
+  twoFactorRule?: AccessUserWriteTwoFactorRule;
   id: string;
   /** У нового пользователя не из каталога — по требованиям AccessPolicy (loginMinLength, loginMinDigits, loginNotRoleName): нарушение — 422 VALIDATION_FAILED, field: login, params.id — пользователь, params.reason: length, digits или roleName. По умолчанию требований нет. Прежнего пользователя и пользователя из каталога сервер по ним не проверяет */
   login: string;
@@ -8084,6 +8116,8 @@ export const AccessPolicyIntegrityAction = {
  * Политика паролей и входа (с 0.46.0): одна на систему, как пользователи в Access. Пароли, блокировка, вход, адреса клиентов, маска приватности и требования к логину. reference.access.passwordPolicy только показывает её часть (длину и сложность пароля). Умолчания (default) сохраняют прежнее поведение: требований к логину нет, повтор пароля не проверяется. Проверку при входе (блокировку, адреса, один вход) ведёт бэкенд; встроенный сервер входа не моделирует и значения только хранит
  */
 export interface AccessPolicy {
+  /** С 0.99.0. 2FA обязательна всем пользователям, что бы ни задавали twoFactor, роли и пользователи (exempt тоже не действует). Нет поля — false. PATCH с twoFactor без twoFactorAll снимает «всем» (так пишет клиент до 0.99.0). Клиент, который знает поле, пишет вместе с ним twoFactor: admins: система, которая поля не знает, требует 2FA хотя бы у администраторов. Система, которая поле не исполняет, не называет его в reference.access.policyFields */
+  twoFactorAll?: boolean;
   /**
      * Версия записи — непрозрачная метка: клиент сравнивает её только на равенство и возвращает в If-Match, не разбирая и не упорядочивая. Уходит в ETag (в кавычках). Сервер обязан: менять её при любом изменении того, что видно в записи (в том числе любой из частей, из которых запись собрана); никогда не возвращать прежнее значение той же записи; не менять её без изменений (чтение, связь, нагрузка). Символы — печатные ASCII без пробела и кавычек
      * @pattern ^[!#-~]+$
@@ -8186,6 +8220,8 @@ export const AccessPolicyPatchIntegrityAction = {
  * Изменить часть политики: переданные поля заменяются, остальные остаются. Список clientIpAllow заменяется целиком
  */
 export interface AccessPolicyPatch {
+  /** С 0.99.0. 2FA обязательна всем пользователям, что бы ни задавали twoFactor, роли и пользователи (exempt тоже не действует). Нет поля — false. PATCH с twoFactor без twoFactorAll снимает «всем» (так пишет клиент до 0.99.0). Клиент, который знает поле, пишет вместе с ним twoFactor: admins: система, которая поля не знает, требует 2FA хотя бы у администраторов. Система, которая поле не исполняет, не называет его в reference.access.policyFields */
+  twoFactorAll?: boolean;
   /**
      * Наименьшая длина пароля. Её показывает reference.access.passwordPolicy.minLength
      * @minimum 8
