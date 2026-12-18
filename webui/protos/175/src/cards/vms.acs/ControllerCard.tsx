@@ -2,16 +2,11 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { inFolders } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { canAddUnder } from "../../form/AddDialog";
 import { useNames } from "../../form/RefField";
-import { rightDenial } from "../../form/service/acsScope";
-import { openAddAcs } from "../../form/service/wizard";
 import { ReadOnly, UnitCard } from "../../form/UnitCard";
 import { useUnitSchema } from "../../form/useUnitSchema";
 import { FoldersSection } from "../../tree/FoldersSection";
-import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
-import { Icon } from "../../ui/Icon";
 import { AcsTable } from "../../form/acs/AcsTable";
 import { Cameras } from "./Cameras";
 import { useAcsRows } from "../../form/acs/useAcsRows";
@@ -75,24 +70,16 @@ export function ControllerCard({ unit, tab }: { unit: Unit; tab: string }) {
 
 /** Подобъекты контроллера: все уровни одной таблицей. */
 function Elements({ unit }: { unit: Unit }) {
+  // Без домена таблицу не прочитать: объекты СКУД ищут по домену
+  return unit.domainId ? <ElementsOf unit={unit} domainId={unit.domainId} /> : null;
+}
+function ElementsOf({ unit, domainId }: { unit: Unit; domainId: string }) {
   const t = useT();
-  const system = useSystem();
-  const { rows, error } = useAcsRows(unit.domainId ?? "");
-  const add = canAddUnder(system, unit.kind) && rightDenial(unit) === undefined;
+  const { rows, error } = useAcsRows(domainId);
+  // «Добавить единицу» — в шапке карточки
   return (
     <>
-      <AcsTable
-        rows={rows?.filter((r) => r.up.includes(unit.uid))}
-        owner={unit.uid}
-        failed={error !== null}
-        actions={
-          add && (
-            <Button small onClick={() => openAddAcs(unit.uid, unit.domainId ?? "")}>
-              <Icon name="plus" /> {t("acs.add")}
-            </Button>
-          )
-        }
-      />
+      <AcsTable rows={rows?.filter((r) => r.up.includes(unit.uid))} owner={unit.uid} failed={error !== null} />
       <p className="sub">{t("acs.about")}</p>
     </>
   );

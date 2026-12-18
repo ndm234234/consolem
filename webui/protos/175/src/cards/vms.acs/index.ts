@@ -4,7 +4,7 @@ import { planLines } from "./planLines";
 
 const isElement = (properties: Record<string, unknown>) => properties["model"] !== undefined;
 
-/** Порядок важен: контроллер, потом его части, среди них — реле. Зоны СКУД показывает форма по схеме. */
+/** Порядок важен: контроллер, потом его части, среди них — реле. Зоны и группы зон — тот же объект СКУД: карточка ElementCard. */
 export const acsCards: ProfileCard[] = [
   {
     for: "kind:acfa",

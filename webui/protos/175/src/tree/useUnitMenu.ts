@@ -155,7 +155,7 @@ export function useUnitMenu() {
 
     const links = linkItems(id);
     // Объект СКУД с камерами: видео главной камеры, как у «Открыть» камеры
-    const main = cached && isAcsUnit(kind) ? mainCamera(cached) : undefined;
+    const main = cached && is("vms.acs/1") ? mainCamera(cached) : undefined;
     const video: MenuEntry[] = main
       ? [
           menuItem(

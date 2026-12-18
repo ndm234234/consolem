@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 import { isRecord } from "../../core/draft/draft";
 import { useT } from "../../core/i18n/I18n";
+import { useDenialText } from "../../core/kinds/useDenialText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { asFields } from "../schema";
 import { useNav } from "../../core/nav/nav";
@@ -28,6 +29,8 @@ export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () =
   const problemText = useProblemText();
   const system = useSystem();
   const id = useId();
+  const client = useQueryClient();
+  const denialText = useDenialText();
   const go = useNav((s) => s.go);
   const { list, label, about, parents, kindText } = useAcsKinds();
   const { kind, domainId, values } = draft;
@@ -64,6 +67,17 @@ export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () =
       dropObject();
     },
   });
+  // Другой родитель — другая система: считыватели и зоны прежней не подходят. Родителя без права не берут
+  const chooseParent = async (uid: string) => {
+    const next = uid ? await client.query(unitQuery(uid)) : undefined;
+    const denial = next && rightDenial(next);
+    if (denial) {
+      toast(denialText(denial));
+      return;
+    }
+    const rest = Object.entries(values).filter(([key]) => key !== "readers" && key !== "zones");
+    editObject({ at: uid, values: Object.fromEntries(rest) });
+  };
   const submit = () => {
     if (!parent) toast(t("acs.noParent"));
     else
@@ -109,10 +123,10 @@ export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () =
               bad={false}
               required
               self={{ uid: "", domainId }}
-              onChange={([uid]) => editObject({ at: uid ?? "" })}
+              onChange={([uid]) => void chooseParent(uid ?? "")}
             />
           ) : (
-            <select id={id} value={parent?.uid ?? ""} onChange={(e) => editObject({ at: e.target.value })}>
+            <select id={id} value={parent?.uid ?? ""} onChange={(e) => void chooseParent(e.target.value)}>
               {found && !options.length && <option value="">{t("acs.noParents")}</option>}
               {options.map((u) => (
                 <option key={u.uid} value={u.uid}>

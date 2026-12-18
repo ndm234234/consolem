@@ -56,7 +56,8 @@ function WithAcs({ unit }: { unit: Unit }) {
   const [view, setView] = useKept<View>("lan.view", "devices", owner);
   const acs = useAcsRows(unit.uid);
   const devices = useDeviceRows(unit.uid, [], "").rows?.length;
-  const count = (n: number | undefined) => (n === undefined ? "" : ` · ${n}`);
+  // Пока число читается, стоит «…»: переключатель не сдвигается
+  const count = (n: number | undefined) => String(n ?? "…");
   const lead = (
     <div className="rl-seg acs-view" role="radiogroup" aria-label={t("acs.view")}>
       {(["devices", "acs"] as const).map((v) => (
@@ -68,7 +69,9 @@ function WithAcs({ unit }: { unit: Unit }) {
           className={v === view ? "on" : ""}
           onClick={() => setView(v)}
         >
-          {`${t(v === "devices" ? "acs.view.devices" : "acs.view.acs")}${count(v === "devices" ? devices : acs.rows?.length)}`}
+          {t(v === "devices" ? "acs.view.devicesN" : "acs.view.acsN", {
+            n: count(v === "devices" ? devices : acs.rows?.length),
+          })}
         </button>
       ))}
     </div>

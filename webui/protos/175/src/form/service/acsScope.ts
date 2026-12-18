@@ -27,6 +27,9 @@ export function ruleOf(x: unknown): RefRule | undefined {
   return { ...(k && { kinds: k }), ...(m && { models: m }), ...(typeof under === "string" && { under }) };
 }
 
+/** Объект СКУД: виды acfa и реле с шаблоном. */
+const isAcs = ({ kind, properties }: Unit) =>
+  kind.startsWith("acfa") || (kind === "relay" && properties["model"] !== undefined);
 const is = (unit: Unit, name: string) => unit.kind === name || unit.properties["model"] === name;
 
 /** Предки от parentId вверх, ближний первым. */
@@ -41,6 +44,13 @@ async function ancestors(client: QueryClient, parentId: string | null): Promise<
   return out;
 }
 
+/** Система без under: цепочка объектов СКУД над родителем, до первого чужого предка; её верх — корень системы. */
+function acsRoot(up: readonly Unit[]): Unit | undefined {
+  const run = up.findIndex((u) => !isAcs(u));
+  const chain = run < 0 ? up : up.slice(0, run);
+  return chain.at(-1) ?? up[0];
+}
+
 /**
  * Объекты, которые предлагает ссылка: от родителя вверх до ближнего предка вида или шаблона under (нет under — до корня
  * системы СКУД), вниз по уровням; остаются виды kinds и шаблоны models, сам объект — нет.
@@ -52,9 +62,7 @@ export async function candidatesOf(
   self: string,
 ): Promise<Unit[]> {
   const up = await ancestors(client, from);
-  const top = rule.under
-    ? up.find((u) => is(u, rule.under ?? ""))
-    : (up.findLast((u) => u.kind === "acfa") ?? up.at(-1));
+  const top = rule.under ? up.find((u) => is(u, rule.under ?? "")) : acsRoot(up);
   if (!top) return [];
   const out: Unit[] = [];
   let level = [top.uid];
@@ -83,6 +91,6 @@ export function useCandidates(from: string | null, rule: RefRule | undefined, se
   }).data;
 }
 
-/** Правка запрещена из-за права на объекты СКУД: вход «Пусконаладчик». Сервер пишет и так, консоль не предлагает. */
+/** Правка запрещена из-за права на объекты СКУД: вход «Пусконаладчик». Отказ на часть полей (камеры) не в счёт. */
 export const rightDenial = ({ denied }: Pick<Unit, "denied">): UnitDenial | undefined =>
-  denied?.find((d) => d.ability === "edit" && d.right !== undefined);
+  denied?.find((d) => d.ability === "edit" && d.right !== undefined && d.fields === undefined);

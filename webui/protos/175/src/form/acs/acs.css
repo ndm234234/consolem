@@ -9,7 +9,7 @@
   overflow: auto;
 }
 .acs-pick .acs-pick-list li {
-  padding: 4px 10px;
+  padding: 4px 8px;
 }
 .acs-pick .acs-pick-list li:hover {
   background: var(--one-control-hover);
@@ -90,7 +90,7 @@ table.acs-tbl th.acs-th-model {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-block-size: 34px;
+  min-block-size: 32px;
 }
 .acs-sel .ts-banner {
   margin: 0;
@@ -105,7 +105,7 @@ table.acs-tbl th.acs-th-model {
 .acs-cams li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .acs-cams li .lk {
   min-inline-size: 0;
@@ -119,7 +119,7 @@ table.acs-tbl th.acs-th-model {
 .acs-cams-act {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .vid.acs-vid {
@@ -139,7 +139,7 @@ table.acs-tbl th.acs-th-model {
   gap: 8px;
 }
 .acs-view {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 .acs-pick .acs-pick-hint {
   display: block;

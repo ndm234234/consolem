@@ -47,10 +47,7 @@ test("C35: зона со считывателями — мастер, списо
   stand,
 }) => {
   await openApp(`#node=${FLOOR}&tab=kids`);
-  await page
-    .getByRole("button", { name: /Добавить единицу/ })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Добавить единицу" }).click();
   const wizard = page.getByRole("dialog");
   await wizard.getByRole("button", { name: /^Зона/ }).click();
   await wizard.getByRole("button", { name: "Далее" }).click();
@@ -72,11 +69,11 @@ test("C35: зона со считывателями — мастер, списо
 
 test("F247: пусконаладчик не добавляет единицу СКУД, карточка называет право", async ({ page, openApp, stand }) => {
   await openApp(`#node=${FLOOR}&tab=kids`);
-  await expect(page.getByRole("button", { name: /Добавить единицу/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Добавить единицу" })).toBeVisible();
   await post(stand.url, "/test/act-as", { login: "commissioning" });
   await page.reload();
   await expect(page.getByRole("table")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Добавить единицу/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Добавить единицу" })).toHaveCount(0);
   await page.goto(`${page.url().split("#")[0] ?? ""}#node=${ZONE}&tab=gen`);
   await page.reload();
   await expect(page.getByRole("note").filter({ hasText: "уровень доступа к СКУД" })).toBeVisible();
@@ -293,4 +290,100 @@ test("F247: кнопка в шапке объекта СКУД открывае�
   await post(stand.url, "/test/act-as", { login: "commissioning" });
   await openApp(`#node=${CTRL_ID}&tab=gen`);
   await expect(page.getByRole("button", { name: /Добавить (единицу|ACFA)/ })).toHaveCount(0);
+});
+
+test("C35: группа зон — окно «Зоны», объект на сервере", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${FLOOR}&tab=kids`);
+  await page.getByRole("button", { name: "Добавить единицу" }).click();
+  const wizard = page.getByRole("dialog");
+  await wizard.getByRole("button", { name: /^Группа зон/ }).click();
+  await wizard.getByRole("button", { name: "Далее" }).click();
+  await wizard.getByLabel("Имя", { exact: true }).fill("Группа проходной");
+  await wizard.getByRole("button", { name: "Выбрать…" }).click();
+  const pick = page.getByRole("dialog", { name: "Зоны" });
+  await pick.getByRole("checkbox", { name: "Зона серверной" }).check();
+  await pick.getByRole("button", { name: "Выбрать (1)" }).click();
+  await wizard.getByRole("button", { name: /^Добавить$/ }).click();
+  await expect
+    .poll(
+      async () =>
+        (await list(stand.url, "kind=acfa_zonegroup")).find((u) => u.name === "Группа проходной")?.properties["zones"],
+    )
+    .toEqual([ZONE]);
+});
+
+test("F247: в окне добавления у пусконаладчика нет родителей с отказом по праву", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${DOMAIN}&tab=cams`);
+  await post(stand.url, "/test/act-as", { login: "commissioning" });
+  await page.reload();
+  await page.getByRole("button", { name: "Добавить другое" }).click();
+  await page.getByRole("menuitem", { name: "Единицу СКУД…" }).click();
+  const wizard = page.getByRole("dialog");
+  await wizard.getByRole("button", { name: /^Замок/ }).click();
+  await wizard.getByRole("button", { name: "Далее" }).click();
+  const parents = wizard.getByLabel("Родительский объект");
+  await expect(parents).toContainText("Коридор 1 (Камера)");
+  await expect(parents).not.toContainText("Контроллер этажа");
+  await expect(parents).not.toContainText("Эмулятор СКУД");
+});
+
+test("F250: «Заменить» заменяет камеры объекта, а не дополняет", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${DOMAIN}&tab=cams`);
+  await page.getByRole("radio", { name: /^СКУД · \d+$/ }).click();
+  await page.getByPlaceholder(/Название, адрес/).fill("Дверь серверной");
+  await page
+    .getByRole("table")
+    .getByRole("row", { name: /Дверь серверной/ })
+    .getByRole("checkbox")
+    .check();
+  await page.getByRole("button", { name: "Связать с камерами…" }).click();
+  const win = page.getByRole("dialog");
+  await win.getByRole("radio", { name: "Заменить" }).click();
+  await win.getByRole("checkbox", { name: "Коридор 2" }).first().check();
+  await win.getByRole("button", { name: /^Связать/ }).click();
+  await apply(page);
+  await expect.poll(async () => (await read(stand.url, DOOR)).properties["cameras"]).toEqual([id(30000049)]);
+});
+
+test("G1: «Открыть видео» есть и у зоны, и время из журнала не переходит на другую камеру", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${ZONE}&tab=gen`);
+  await page
+    .locator("#tree")
+    .getByRole("treeitem", { name: /Зона серверной/ })
+    .first()
+    .click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Открыть видео" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const when = new Date(Date.now() - 20 * 60_000).toISOString();
+  await post(stand.url, "/test/events", {
+    type: "journal.event",
+    deviceId: READER_IN,
+    event: {
+      at: when,
+      occurredAt: when,
+      text: "Доступ разрешён",
+      kind: "io.input",
+      level: "info",
+      source: "acfa_sensor",
+    },
+  });
+  await page.goto(`${page.url().split("#")[0] ?? ""}#log`);
+  await page.locator(".pj-r").filter({ hasText: "Доступ разрешён" }).first().click();
+  await page
+    .getByRole("complementary", { name: "Подробности события" })
+    .getByRole("button", { name: "Видео: Коридор 1" })
+    .click();
+  await expect(page.locator(".vw-mode.arc")).toBeVisible();
+  // Другая камера из дерева открывается на живом видео
+  await page
+    .locator("#tree")
+    .getByRole("treeitem", { name: /Коридор 2/ })
+    .first()
+    .click();
+  await expect(page.locator("main")).toContainText("Коридор 2");
+  await expect(page.locator(".vw-mode.arc")).toHaveCount(0);
 });

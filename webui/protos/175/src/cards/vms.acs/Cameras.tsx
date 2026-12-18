@@ -4,6 +4,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { shown } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
+import { useDenialText } from "../../core/kinds/useDenialText";
 import { isWritable } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
@@ -24,6 +25,7 @@ const uids = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is st
 /** Камеры объекта СКУД: первая — главная, её видео стоит рядом. */
 export function Cameras({ unit }: { unit: Unit }) {
   const t = useT();
+  const denialText = useDenialText();
   const { kinds, can } = useSystem();
   const go = useNav((s) => s.go);
   const [adding, setAdding] = useState(false);
@@ -36,6 +38,9 @@ export function Cameras({ unit }: { unit: Unit }) {
   if (max === undefined) return null;
   const locked = !can("patchUnit") || rightDenial(unit) !== undefined || !isWritable(unit, "cameras");
   const put = (next: string[]) => editUnit(unit, PATH, next);
+  const denial = rightDenial(unit);
+  const why = !locked ? "" : denial ? denialText(denial) : t("acs.cam.locked");
+  const reason = (extra: string) => why || extra;
   return (
     <Card title={t("acs.cam.title")}>
       {list.length === 0 ? (
@@ -54,7 +59,12 @@ export function Cameras({ unit }: { unit: Unit }) {
               {i === 0 ? (
                 <span className="sub">{t("acs.cam.main")}</span>
               ) : (
-                <Button small disabled={locked} onClick={() => put([uid, ...list.filter((x) => x !== uid)])}>
+                <Button
+                  small
+                  disabled={locked}
+                  {...(why && { "data-tip": why })}
+                  onClick={() => put([uid, ...list.filter((x) => x !== uid)])}
+                >
                   {t("acs.cam.makeMain")}
                 </Button>
               )}
@@ -63,7 +73,7 @@ export function Cameras({ unit }: { unit: Unit }) {
                 className="btn-icon"
                 disabled={locked}
                 aria-label={t("acs.cam.remove", { name: names.get(uid) ?? uid })}
-                title={t("acs.cam.remove", { name: names.get(uid) ?? uid })}
+                data-tip={why || t("acs.cam.remove", { name: names.get(uid) ?? uid })}
                 onClick={() => put(list.filter((x) => x !== uid))}
               >
                 <Icon name="x" />
@@ -73,7 +83,14 @@ export function Cameras({ unit }: { unit: Unit }) {
         </ol>
       )}
       <div className="acs-cams-act">
-        <Button small disabled={locked || list.length >= max} onClick={() => setAdding(true)}>
+        <Button
+          small
+          disabled={locked || list.length >= max}
+          {...((locked || list.length >= max) && {
+            "data-tip": reason(t("acs.cam.full", { max })),
+          })}
+          onClick={() => setAdding(true)}
+        >
           {t("acs.cam.add")}
         </Button>
         <span className="sub">{t("acs.cam.limit", { n: list.length, max })}</span>

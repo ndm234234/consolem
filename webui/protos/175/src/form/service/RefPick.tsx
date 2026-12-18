@@ -61,7 +61,7 @@ export function RefMulti({ label, value, list, max, disabled = false, onChange }
     <div>
       <label htmlFor={id}>{label}</label>
       <div className="acs-multi">
-        <span id={id} className="acs-multi-sum" title={shown.join(", ")}>
+        <span id={id} className="acs-multi-sum" data-tip={shown.join(", ")}>
           {sum}
         </span>
         <Button small disabled={disabled} onClick={() => setOpen(true)}>

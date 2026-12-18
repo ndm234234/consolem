@@ -152,7 +152,12 @@ export function AcsTable({ rows, owner, lead, actions, failed = false }: Props) 
           {picked.length > 0 && (
             <>
               <span className="tfoot-gap" />
-              <Button small disabled={!can("patchUnit")} onClick={() => setDialog("link")}>
+              <Button
+                small
+                disabled={!can("patchUnit")}
+                {...(!can("patchUnit") && { "data-tip": t("acs.tbl.noRight") })}
+                onClick={() => setDialog("link")}
+              >
                 {t("acs.tbl.link")}
               </Button>
               <Button small danger onClick={() => setDialog("delete")}>
@@ -171,7 +176,7 @@ export function AcsTable({ rows, owner, lead, actions, failed = false }: Props) 
                     className="ts-chk"
                     checked={full}
                     disabled={!pageIds.length}
-                    title={t("tree.allOnPage")}
+                    data-tip={t("tree.allOnPage")}
                     aria-label={t("tree.markPage")}
                     onChange={() => mark(pageIds, !full)}
                   />

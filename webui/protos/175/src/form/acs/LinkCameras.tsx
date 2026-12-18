@@ -7,6 +7,8 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { asFields } from "../schema";
 import { CameraPicker } from "../service/CameraPicker";
 import { rightDenial } from "../service/acsScope";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
 import { toast } from "../../ui/toasts";
 
 type Mode = "add" | "replace";
@@ -60,6 +62,17 @@ export function LinkCameras({ units, onClose }: Props) {
         .join(" "),
     );
   };
+  // Все отмеченные только для чтения: выбирать камеры не для чего
+  if (!ok.length)
+    return (
+      <Dialog
+        title={t("acs.link.title", { n: units.length })}
+        onClose={onClose}
+        foot={<Button onClick={onClose}>{t("common.close")}</Button>}
+      >
+        <p>{t("acs.link.nothing")}</p>
+      </Dialog>
+    );
   return (
     <CameraPicker
       domainId={ok[0]?.domainId ?? null}

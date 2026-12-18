@@ -51,7 +51,7 @@ export function EventPanel({ event }: { event: JournalEvent }) {
   };
   // Кнопка объекта СКУД ведёт в архив камеры к моменту события
   const openAt = (node: string) => () => {
-    go({ app: "hw", node, tab: can("startUnitLive") ? "view" : "rec", at: new Date(at).toISOString() }, { link: true });
+    go({ app: "hw", node, tab: "view", at: new Date(at).toISOString() }, { link: true });
   };
   const text = (key: string) => (typeof fields[key] === "string" ? fields[key] : "");
   const detector = text("detector");
@@ -140,11 +140,12 @@ export function EventPanel({ event }: { event: JournalEvent }) {
             {t("log.video", { t: time.minutes(at) })}
           </Button>
         )}
-        {linked.map((uid, i) => (
-          <Button key={uid} small primary={i === 0} onClick={openAt(uid)}>
-            {t(i === 0 ? "acs.log.videoMain" : "acs.log.video", { name: linkedNames.get(uid) ?? uid })}
-          </Button>
-        ))}
+        {can("startUnitLive") &&
+          linked.map((uid, i) => (
+            <Button key={uid} small primary={i === 0} onClick={openAt(uid)}>
+              {t(i === 0 ? "acs.log.videoMain" : "acs.log.video", { name: linkedNames.get(uid) ?? uid })}
+            </Button>
+          ))}
         {search && kind && (
           <Button
             small

@@ -72,13 +72,18 @@ export function PickWindow({ title, items, initial, names, max, q, onQ, lead, ac
         })}
       </ul>
       <p className="sub acs-pick-sum">
-        {t("acs.pick.sum", { n: chosen.length, max })}
-        {chosen.length > 0 &&
-          ` · ${chosen
-            .map((uid) => names.get(uid) ?? items?.find((x) => x.uid === uid)?.name ?? "")
-            .filter(Boolean)
-            .slice(0, 3)
-            .join(", ")}${chosen.length > 3 ? "…" : ""}`}
+        {chosen.length > 0
+          ? t("acs.pick.sumNames", {
+              n: chosen.length,
+              max,
+              names:
+                chosen
+                  .map((uid) => names.get(uid) ?? items?.find((x) => x.uid === uid)?.name ?? "")
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .join(", ") + (chosen.length > 3 ? "…" : ""),
+            })
+          : t("acs.pick.sum", { n: chosen.length, max })}
       </p>
     </Dialog>
   );
