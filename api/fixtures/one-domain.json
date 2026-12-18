@@ -40363,6 +40363,11 @@
   "capabilities": {
    "operations": [
     "getMe",
+    "getSignIn",
+    "signIn",
+    "probeSignIn",
+    "continueSignIn",
+    "signOut",
     "getExportGrant",
     "getReference",
     "listOperations",

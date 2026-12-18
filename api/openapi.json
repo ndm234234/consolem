@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.99.0",
+    "version": "0.100.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -29,6 +29,10 @@
     {
       "name": "session",
       "description": "Текущий администратор"
+    },
+    {
+      "name": "signin",
+      "description": "Вход в домены и выход: окно входа консоли (с 0.100.0)"
     },
     {
       "name": "units",
@@ -109,6 +113,210 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/signin": {
+      "get": {
+        "operationId": "getSignIn",
+        "tags": [
+          "signin"
+        ],
+        "summary": "Что умеет вход системы",
+        "description": "С 0.100.0. Без сессии: окно входа спрашивает это до входа. Нет пути — 404 NO_ROUTE: входа в API у системы нет, клиент ведёт на страницу входа из config.json (login), как раньше. Ответ не называет ни доменов, ни пользователей",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Готово",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "signIn",
+        "tags": [
+          "signin"
+        ],
+        "summary": "Войти в домены одним логином и паролем",
+        "description": "С 0.100.0. Без сессии. Одна пара логин и пароль — во все домены из списка; каждый домен отвечает сам, ответ — в domains, в порядке запроса (DomainSignIn). Домены сервер спрашивает одновременно и ждёт каждый не дольше своего предела, затем noAnswer. Неизвестный логин — wrong во всех доменах, как неверный пароль: ответ не говорит, какие логины есть. Ответ — всегда 200, если запрос верный: отказ домена — его outcome, а не код ответа.\n\nВошёл хотя бы один домен — session: true и cookie session (заголовок Set-Cookie): сессия одна на все домены попытки и заменяет прежнюю сессию этого браузера. Домены, которые ждут шаг (code, expired, confirm) или отказали, доводят шагами POST /signin/{attemptId}/steps, пока попытка жива (expiresAt).\n\nОтказы: доменов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: domains, params.reason: limit, params.max; адрес повторяется (без учёта регистра) — 422 VALIDATION_FAILED, field: domains/<i>/address, params.reason: duplicate; remember: true, когда политика его не разрешает (SignInInfo.rememberMe: false), — 422 NOT_SUPPORTED, field: remember. Слишком много попыток с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter (секунды) и заголовок Retry-After.\n\nКаждый ответ домена — запись в журнале аудита: login (вошёл) или login.fail (отказ) с адресом клиента. Пароль сервер не пишет ни в журнал, ни в ответ, ни в текст ошибки и после ответа не хранит",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ответ каждого домена",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInAttempt"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "cookie session, когда вошёл хотя бы один домен (session: true в ответе): HttpOnly, Secure, SameSite=Strict, Path — путь API. С remember: true — постоянная на срок, который задаёт бэкенд; иначе — до закрытия браузера",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/signin/probe": {
+      "post": {
+        "operationId": "probeSignIn",
+        "tags": [
+          "signin"
+        ],
+        "summary": "Отвечают ли домены до входа",
+        "description": "С 0.100.0. Без сессии, только при SignInInfo.probe: true. Сервер проверяет, отвечает ли сервер домена по адресу, и отдаёт только up, down или refused — ни имени домена, ни версии, ни текста чужого сервера. Адрес, на который бэкенд не пошёл бы и при входе (вне его списка разрешённых адресов или сетей), — refused без обращения к нему. Ответ — в порядке запроса. Адресов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: addresses, params.reason: limit; повтор адреса — field: addresses/<i>, params.reason: duplicate. Слишком часто с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter и Retry-After",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInProbeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Готово",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInProbeResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/signin/{attemptId}/steps": {
+      "post": {
+        "operationId": "continueSignIn",
+        "tags": [
+          "signin"
+        ],
+        "summary": "Шаг входа в домены попытки",
+        "description": "С 0.100.0. Без сессии: попытку называет её id. Шаг kind — для доменов addresses:\n- credentials — снова войти парой login и password (той же или другой) в домены с ответом wrong или noAnswer: «Повторить» и «Другой логин и пароль»;\n- code — код 2FA одного домена с ответом code (в addresses ровно один адрес): неверный код — снова code, reason: wrongCode, и это неудачная попытка для блокировки (AccessPolicy.lockAfterFails);\n- newPassword — новый пароль в доменах с ответом expired (вход завершается) и, если клиент их назвал, в доменах done этой попытки (пароль меняется, вход остаётся): одна пара снова подходит ко всем доменам. Пароль не по политике — 422 PASSWORD_POLICY, field: newPassword, params.reason (length, complexity, history), и не меняется ни в одном домене;\n- supervisor — логин и пароль второго человека для доменов с ответом confirm: не тот человек, тот же, кто входит, или неверный пароль — снова confirm, reason: supervisorRejected.\nОтвет — вся попытка, как в POST /signin; первый вошедший домен ставит cookie session. Каждый шаг продлевает попытку на SignInInfo.attemptSec. Попытки нет или срок вышел — 404 NOT_FOUND. Отказы шага: адреса нет в попытке — 422 VALIDATION_FAILED, field: addresses/<i>, params.reason: unknown; домен не ждёт этот шаг — то же, params.reason: state, params.outcome — его ответ; у code не один адрес — field: addresses, params.reason: one; нет поля, которое нужно шагу, — field: имя поля, params.reason: required",
+        "security": [],
+        "parameters": [
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInStep"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ответ каждого домена попытки",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInAttempt"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "cookie session, когда вошёл хотя бы один домен (session: true в ответе): HttpOnly, Secure, SameSite=Strict, Path — путь API. С remember: true — постоянная на срок, который задаёт бэкенд; иначе — до закрытия браузера",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/session": {
+      "delete": {
+        "operationId": "signOut",
+        "tags": [
+          "session"
+        ],
+        "summary": "Выйти из всех доменов",
+        "description": "С 0.100.0. Закрывает сессию во всех доменах, в которые она вошла, и снимает cookie session (Set-Cookie с истёкшим сроком). Дальше запросы этой cookie — 401 UNAUTHORIZED, поток закрывается. Запись в журнале аудита: logout. Система без операции — выход только через свою страницу входа",
+        "responses": {
+          "204": {
+            "description": "Сессии больше нет"
           },
           "401": {
             "$ref": "#/components/responses/Problem"
@@ -10373,6 +10581,346 @@
           "timezone"
         ],
         "description": "Текущий администратор"
+      },
+      "SignInInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "domainsMax",
+          "rememberMe",
+          "probe",
+          "attemptSec"
+        ],
+        "description": "С 0.100.0. Что умеет вход системы: окно входа читает это до входа",
+        "properties": {
+          "domainsMax": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Больше стольких доменов одна попытка и одна проверка не берут"
+          },
+          "rememberMe": {
+            "type": "boolean",
+            "description": "Политика разрешает «Запомнить меня» (AccessPolicy.rememberMe). false — клиент галочку не показывает"
+          },
+          "probe": {
+            "type": "boolean",
+            "description": "Работает POST /signin/probe. false — проверки до входа нет, клиент меток доступности не показывает"
+          },
+          "attemptSec": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Сколько секунд живёт попытка входа после последнего шага"
+          }
+        }
+      },
+      "SignInAddress": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Адрес сервера домена: имя или IP-адрес, через двоеточие — порт (10.0.11.40:20109, kzn.vms.local). Адреса сервер сравнивает без учёта регистра"
+      },
+      "SignInProbeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "addresses"
+        ],
+        "description": "С 0.100.0. Адреса доменов для проверки до входа",
+        "properties": {
+          "addresses": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/SignInAddress"
+            }
+          }
+        }
+      },
+      "SignInProbeResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "description": "С 0.100.0. Ответ на проверку: по пункту на адрес, в порядке запроса",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInProbeItem"
+            }
+          }
+        }
+      },
+      "SignInProbeItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address",
+          "state"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/SignInAddress"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "refused"
+            ],
+            "x-enum-descriptions": {
+              "up": "Сервер домена отвечает",
+              "down": "Не ответил за предел бэкенда",
+              "refused": "Бэкенд на этот адрес не ходит: адрес вне его списка"
+            },
+            "description": "Незнакомое значение клиент показывает как down"
+          }
+        }
+      },
+      "SignInRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "login",
+          "password",
+          "domains"
+        ],
+        "description": "С 0.100.0. Один логин и пароль на все домены",
+        "properties": {
+          "login": {
+            "type": "string",
+            "minLength": 1
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Только на запись: сервер его не хранит и не отдаёт"
+          },
+          "remember": {
+            "type": "boolean",
+            "default": false,
+            "description": "«Запомнить меня»: постоянная cookie. Только при SignInInfo.rememberMe"
+          },
+          "domains": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/SignInDomain"
+            }
+          }
+        }
+      },
+      "SignInDomain": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address"
+        ],
+        "description": "Домен попытки: адрес его сервера. Адреса помнит браузер: до входа сервер имён доменов не раскрывает",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/SignInAddress"
+          }
+        }
+      },
+      "SignInAttempt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "expiresAt",
+          "session",
+          "remembered",
+          "domains"
+        ],
+        "description": "С 0.100.0. Попытка входа: ответ каждого домена",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Номер попытки для шагов POST /signin/{attemptId}/steps"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "До этого момента попытка принимает шаги"
+          },
+          "session": {
+            "type": "boolean",
+            "description": "Сессия есть: хотя бы один домен вошёл (done), cookie session поставлена"
+          },
+          "remembered": {
+            "type": "boolean",
+            "description": "Cookie постоянная: remember: true, и политика это разрешает"
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DomainSignIn"
+            },
+            "description": "В порядке запроса"
+          }
+        }
+      },
+      "DomainSignIn": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address",
+          "outcome"
+        ],
+        "description": "С 0.100.0. Ответ одного домена на вход",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/SignInAddress"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "wrong",
+              "noAnswer",
+              "locked",
+              "schedule",
+              "code",
+              "confirm",
+              "expired",
+              "refused"
+            ],
+            "x-enum-descriptions": {
+              "done": "Вошёл: домен в сессии",
+              "wrong": "Неверный логин или пароль. attemptsLeft — сколько неверных попыток осталось до блокировки",
+              "noAnswer": "Сервер домена не ответил за предел бэкенда",
+              "locked": "Пользователь заблокирован. lockedUntil — до какого момента; нет поля — пока не снимет администратор",
+              "schedule": "Расписание входа роли сейчас вход не даёт. opensAt — когда откроет; нет поля — сегодня не откроет",
+              "code": "Домен ждёт код 2FA: шаг code",
+              "confirm": "Роль требует подтверждения вторым человеком (Role.supervision): шаг supervisor",
+              "expired": "Пароль надо сменить: срок кончился (reason: age) или администратор потребовал смену (reason: mustChange); шаг newPassword",
+              "refused": "Домен не пускает по другой причине, reason — её код: address (бэкенд не ходит на этот адрес), twoFactorSetup (2FA обязательна, а ключа нет: его выдаёт своя страница входа бэкенда), ipNotAllowed (адрес клиента вне AccessPolicy.clientIpAllow), disabled (пользователь выключен), sessions (предел сессий). Незнакомый reason клиент показывает общим текстом"
+            },
+            "description": "Незнакомое значение клиент показывает как refused: новое значение потом не ломает клиента"
+          },
+          "domainId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Только у done: uid объекта домена в сессии (GET /units). Нет — система его не называет"
+          },
+          "name": {
+            "type": "string",
+            "description": "Имя домена: только после входа (done и шаги после пароля). До верного пароля сервер имя не раскрывает"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Код причины: у refused — обязательно (address, twoFactorSetup, ipNotAllowed, disabled, sessions); у expired — age или mustChange; у code — wrongCode после неверного кода; у confirm — supervisorRejected после отказа. Незнакомый код клиент показывает общим текстом"
+          },
+          "attemptsLeft": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Только у wrong: сколько неверных попыток осталось до блокировки. Нет поля — блокировки по числу попыток нет"
+          },
+          "lockedUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Только у locked: до какого момента. Нет поля — до снятия администратором"
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Только у schedule: когда расписание откроет вход. Нет поля — сегодня не откроет"
+          },
+          "lockMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Только у wrong вместе с attemptsLeft: на сколько минут домен закроет вход, когда попытки кончатся (AccessPolicy.lockMinutes); 0 — пока не снимет администратор"
+          },
+          "passwordPolicy": {
+            "$ref": "#/components/schemas/SignInPasswordPolicy"
+          }
+        }
+      },
+      "SignInPasswordPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "minLength",
+          "letter",
+          "digit",
+          "notLogin"
+        ],
+        "description": "С 0.100.0. Только у expired: каким должен быть новый пароль в этом домене — клиент показывает правила до шага newPassword. Поля — как reference.access.passwordPolicy; history — сколько прежних паролей нельзя задать снова (AccessPolicy.pwdHistory), нет поля — не проверяется. Сервер всё равно проверяет пароль сам",
+        "properties": {
+          "minLength": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "letter": {
+            "type": "boolean"
+          },
+          "digit": {
+            "type": "boolean"
+          },
+          "notLogin": {
+            "type": "boolean"
+          },
+          "history": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SignInStep": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "addresses"
+        ],
+        "description": "С 0.100.0. Шаг входа: что сделать с доменами попытки",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "credentials",
+              "code",
+              "newPassword",
+              "supervisor"
+            ],
+            "x-enum-descriptions": {
+              "credentials": "Снова войти парой login и password: в домены wrong или noAnswer",
+              "code": "Код 2FA (code) одного домена code",
+              "newPassword": "Новый пароль (newPassword) в доменах expired и done",
+              "supervisor": "Логин и пароль второго человека (login, password) для доменов confirm"
+            }
+          },
+          "addresses": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/SignInAddress"
+            }
+          },
+          "login": {
+            "type": "string",
+            "minLength": 1,
+            "description": "credentials — кто входит; supervisor — кто подтверждает"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Только на запись"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "description": "Код из приложения-аутентификатора (TOTP)"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Только на запись"
+          }
+        }
       },
       "MyRights": {
         "type": "object",

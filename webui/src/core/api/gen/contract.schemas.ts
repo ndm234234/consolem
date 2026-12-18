@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.99.0
+ * OpenAPI spec version: 0.100.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -201,6 +201,224 @@ export interface Me {
   /** Сервер, через который вошла сессия: uid объекта вида server. Исключение этого сервера из домена (POST /units/{uid}/move, parentId null) завершает вход через него: клиент предупреждает об этом и после исключения ведёт администратора на страницу входа (index.html). Нет поля — система не называет сервер сессии. С 0.39.0 */
   serverId?: string;
   rights?: MyRights;
+}
+
+/**
+ * С 0.100.0. Что умеет вход системы: окно входа читает это до входа
+ */
+export interface SignInInfo {
+  /**
+     * Больше стольких доменов одна попытка и одна проверка не берут
+     * @minimum 1
+     */
+  domainsMax: number;
+  /** Политика разрешает «Запомнить меня» (AccessPolicy.rememberMe). false — клиент галочку не показывает */
+  rememberMe: boolean;
+  /** Работает POST /signin/probe. false — проверки до входа нет, клиент меток доступности не показывает */
+  probe: boolean;
+  /**
+     * Сколько секунд живёт попытка входа после последнего шага
+     * @minimum 1
+     */
+  attemptSec: number;
+}
+
+/**
+ * Адрес сервера домена: имя или IP-адрес, через двоеточие — порт (10.0.11.40:20109, kzn.vms.local). Адреса сервер сравнивает без учёта регистра
+ * @minLength 1
+ */
+export type SignInAddress = string;
+
+/**
+ * С 0.100.0. Адреса доменов для проверки до входа
+ */
+export interface SignInProbeRequest {
+  /** @minItems 1 */
+  addresses: SignInAddress[];
+}
+
+/**
+ * Незнакомое значение клиент показывает как down
+ */
+export type SignInProbeItemState = typeof SignInProbeItemState[keyof typeof SignInProbeItemState];
+
+
+export const SignInProbeItemState = {
+  /** Сервер домена отвечает */
+  up: 'up',
+  /** Не ответил за предел бэкенда */
+  down: 'down',
+  /** Бэкенд на этот адрес не ходит: адрес вне его списка */
+  refused: 'refused',
+} as const;
+
+export interface SignInProbeItem {
+  address: SignInAddress;
+  /** Незнакомое значение клиент показывает как down */
+  state: SignInProbeItemState;
+}
+
+/**
+ * С 0.100.0. Ответ на проверку: по пункту на адрес, в порядке запроса
+ */
+export interface SignInProbeResult {
+  items: SignInProbeItem[];
+}
+
+/**
+ * Домен попытки: адрес его сервера. Адреса помнит браузер: до входа сервер имён доменов не раскрывает
+ */
+export interface SignInDomain {
+  address: SignInAddress;
+}
+
+/**
+ * С 0.100.0. Один логин и пароль на все домены
+ */
+export interface SignInRequest {
+  /** @minLength 1 */
+  login: string;
+  /**
+     * Только на запись: сервер его не хранит и не отдаёт
+     * @minLength 1
+     */
+  password: string;
+  /** «Запомнить меня»: постоянная cookie. Только при SignInInfo.rememberMe */
+  remember?: boolean;
+  /** @minItems 1 */
+  domains: SignInDomain[];
+}
+
+/**
+ * Незнакомое значение клиент показывает как refused: новое значение потом не ломает клиента
+ */
+export type DomainSignInOutcome = typeof DomainSignInOutcome[keyof typeof DomainSignInOutcome];
+
+
+export const DomainSignInOutcome = {
+  /** Вошёл: домен в сессии */
+  done: 'done',
+  /** Неверный логин или пароль. attemptsLeft — сколько неверных попыток осталось до блокировки */
+  wrong: 'wrong',
+  /** Сервер домена не ответил за предел бэкенда */
+  noAnswer: 'noAnswer',
+  /** Пользователь заблокирован. lockedUntil — до какого момента; нет поля — пока не снимет администратор */
+  locked: 'locked',
+  /** Расписание входа роли сейчас вход не даёт. opensAt — когда откроет; нет поля — сегодня не откроет */
+  schedule: 'schedule',
+  /** Домен ждёт код 2FA: шаг code */
+  code: 'code',
+  /** Роль требует подтверждения вторым человеком (Role.supervision): шаг supervisor */
+  confirm: 'confirm',
+  /** Пароль надо сменить: срок кончился (reason: age) или администратор потребовал смену (reason: mustChange); шаг newPassword */
+  expired: 'expired',
+  /** Домен не пускает по другой причине, reason — её код: address (бэкенд не ходит на этот адрес), twoFactorSetup (2FA обязательна, а ключа нет: его выдаёт своя страница входа бэкенда), ipNotAllowed (адрес клиента вне AccessPolicy.clientIpAllow), disabled (пользователь выключен), sessions (предел сессий). Незнакомый reason клиент показывает общим текстом */
+  refused: 'refused',
+} as const;
+
+/**
+ * С 0.100.0. Только у expired: каким должен быть новый пароль в этом домене — клиент показывает правила до шага newPassword. Поля — как reference.access.passwordPolicy; history — сколько прежних паролей нельзя задать снова (AccessPolicy.pwdHistory), нет поля — не проверяется. Сервер всё равно проверяет пароль сам
+ */
+export interface SignInPasswordPolicy {
+  /** @minimum 0 */
+  minLength: number;
+  letter: boolean;
+  digit: boolean;
+  notLogin: boolean;
+  /** @minimum 0 */
+  history?: number;
+}
+
+/**
+ * С 0.100.0. Ответ одного домена на вход
+ */
+export interface DomainSignIn {
+  address: SignInAddress;
+  /** Незнакомое значение клиент показывает как refused: новое значение потом не ломает клиента */
+  outcome: DomainSignInOutcome;
+  /**
+     * Только у done: uid объекта домена в сессии (GET /units). Нет — система его не называет
+     * @minLength 1
+     */
+  domainId?: string;
+  /** Имя домена: только после входа (done и шаги после пароля). До верного пароля сервер имя не раскрывает */
+  name?: string;
+  /** Код причины: у refused — обязательно (address, twoFactorSetup, ipNotAllowed, disabled, sessions); у expired — age или mustChange; у code — wrongCode после неверного кода; у confirm — supervisorRejected после отказа. Незнакомый код клиент показывает общим текстом */
+  reason?: string;
+  /**
+     * Только у wrong: сколько неверных попыток осталось до блокировки. Нет поля — блокировки по числу попыток нет
+     * @minimum 0
+     */
+  attemptsLeft?: number;
+  /** Только у locked: до какого момента. Нет поля — до снятия администратором */
+  lockedUntil?: string;
+  /** Только у schedule: когда расписание откроет вход. Нет поля — сегодня не откроет */
+  opensAt?: string;
+  /**
+     * Только у wrong вместе с attemptsLeft: на сколько минут домен закроет вход, когда попытки кончатся (AccessPolicy.lockMinutes); 0 — пока не снимет администратор
+     * @minimum 0
+     */
+  lockMinutes?: number;
+  passwordPolicy?: SignInPasswordPolicy;
+}
+
+/**
+ * С 0.100.0. Попытка входа: ответ каждого домена
+ */
+export interface SignInAttempt {
+  /** Номер попытки для шагов POST /signin/{attemptId}/steps */
+  id: string;
+  /** До этого момента попытка принимает шаги */
+  expiresAt: string;
+  /** Сессия есть: хотя бы один домен вошёл (done), cookie session поставлена */
+  session: boolean;
+  /** Cookie постоянная: remember: true, и политика это разрешает */
+  remembered: boolean;
+  /** В порядке запроса */
+  domains: DomainSignIn[];
+}
+
+export type SignInStepKind = typeof SignInStepKind[keyof typeof SignInStepKind];
+
+
+export const SignInStepKind = {
+  /** Снова войти парой login и password: в домены wrong или noAnswer */
+  credentials: 'credentials',
+  /** Код 2FA (code) одного домена code */
+  code: 'code',
+  /** Новый пароль (newPassword) в доменах expired и done */
+  newPassword: 'newPassword',
+  /** Логин и пароль второго человека (login, password) для доменов confirm */
+  supervisor: 'supervisor',
+} as const;
+
+/**
+ * С 0.100.0. Шаг входа: что сделать с доменами попытки
+ */
+export interface SignInStep {
+  kind: SignInStepKind;
+  /** @minItems 1 */
+  addresses: SignInAddress[];
+  /**
+     * credentials — кто входит; supervisor — кто подтверждает
+     * @minLength 1
+     */
+  login?: string;
+  /**
+     * Только на запись
+     * @minLength 1
+     */
+  password?: string;
+  /**
+     * Код из приложения-аутентификатора (TOTP)
+     * @pattern ^[0-9]{6}$
+     */
+  code?: string;
+  /**
+     * Только на запись
+     * @minLength 1
+     */
+  newPassword?: string;
 }
 
 /**

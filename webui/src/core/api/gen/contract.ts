@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.99.0
+ * OpenAPI spec version: 0.100.0
  */
 import type {
   Access,
@@ -180,6 +180,12 @@ import type {
   Settings,
   SettingsPatch,
   SetupUiLink,
+  SignInAttempt,
+  SignInInfo,
+  SignInProbeRequest,
+  SignInProbeResult,
+  SignInRequest,
+  SignInStep,
   StreamMessage,
   StreamParams,
   StreamWatch,
@@ -700,6 +706,137 @@ export const getMe = async ( options?: Parameters<typeof send>[1]): Promise<Me> 
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getGetSignInUrl = () => {
+
+
+
+
+  return `/signin`
+}
+
+/**
+ * С 0.100.0. Без сессии: окно входа спрашивает это до входа. Нет пути — 404 NO_ROUTE: входа в API у системы нет, клиент ведёт на страницу входа из config.json (login), как раньше. Ответ не называет ни доменов, ни пользователей
+ * @summary Что умеет вход системы
+ */
+export const getSignIn = async ( options?: Parameters<typeof send>[1]): Promise<SignInInfo> => {
+
+  return send<SignInInfo>(getGetSignInUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSignInUrl = () => {
+
+
+
+
+  return `/signin`
+}
+
+/**
+ * С 0.100.0. Без сессии. Одна пара логин и пароль — во все домены из списка; каждый домен отвечает сам, ответ — в domains, в порядке запроса (DomainSignIn). Домены сервер спрашивает одновременно и ждёт каждый не дольше своего предела, затем noAnswer. Неизвестный логин — wrong во всех доменах, как неверный пароль: ответ не говорит, какие логины есть. Ответ — всегда 200, если запрос верный: отказ домена — его outcome, а не код ответа.
+ *
+ * Вошёл хотя бы один домен — session: true и cookie session (заголовок Set-Cookie): сессия одна на все домены попытки и заменяет прежнюю сессию этого браузера. Домены, которые ждут шаг (code, expired, confirm) или отказали, доводят шагами POST /signin/{attemptId}/steps, пока попытка жива (expiresAt).
+ *
+ * Отказы: доменов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: domains, params.reason: limit, params.max; адрес повторяется (без учёта регистра) — 422 VALIDATION_FAILED, field: domains/<i>/address, params.reason: duplicate; remember: true, когда политика его не разрешает (SignInInfo.rememberMe: false), — 422 NOT_SUPPORTED, field: remember. Слишком много попыток с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter (секунды) и заголовок Retry-After.
+ *
+ * Каждый ответ домена — запись в журнале аудита: login (вошёл) или login.fail (отказ) с адресом клиента. Пароль сервер не пишет ни в журнал, ни в ответ, ни в текст ошибки и после ответа не хранит
+ * @summary Войти в домены одним логином и паролем
+ */
+export const signIn = async (signInRequest: SignInRequest, options?: Parameters<typeof send>[1]): Promise<SignInAttempt> => {
+
+  return send<SignInAttempt>(getSignInUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', signInRequest, options?.headers)
+  }
+);}
+
+
+
+export const getProbeSignInUrl = () => {
+
+
+
+
+  return `/signin/probe`
+}
+
+/**
+ * С 0.100.0. Без сессии, только при SignInInfo.probe: true. Сервер проверяет, отвечает ли сервер домена по адресу, и отдаёт только up, down или refused — ни имени домена, ни версии, ни текста чужого сервера. Адрес, на который бэкенд не пошёл бы и при входе (вне его списка разрешённых адресов или сетей), — refused без обращения к нему. Ответ — в порядке запроса. Адресов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: addresses, params.reason: limit; повтор адреса — field: addresses/<i>, params.reason: duplicate. Слишком часто с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter и Retry-After
+ * @summary Отвечают ли домены до входа
+ */
+export const probeSignIn = async (signInProbeRequest: SignInProbeRequest, options?: Parameters<typeof send>[1]): Promise<SignInProbeResult> => {
+
+  return send<SignInProbeResult>(getProbeSignInUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', signInProbeRequest, options?.headers)
+  }
+);}
+
+
+
+export const getContinueSignInUrl = (attemptId: string,) => {
+
+
+
+
+  return `/signin/${encodeURIComponent(String(attemptId))}/steps`
+}
+
+/**
+ * С 0.100.0. Без сессии: попытку называет её id. Шаг kind — для доменов addresses:
+ * - credentials — снова войти парой login и password (той же или другой) в домены с ответом wrong или noAnswer: «Повторить» и «Другой логин и пароль»;
+ * - code — код 2FA одного домена с ответом code (в addresses ровно один адрес): неверный код — снова code, reason: wrongCode, и это неудачная попытка для блокировки (AccessPolicy.lockAfterFails);
+ * - newPassword — новый пароль в доменах с ответом expired (вход завершается) и, если клиент их назвал, в доменах done этой попытки (пароль меняется, вход остаётся): одна пара снова подходит ко всем доменам. Пароль не по политике — 422 PASSWORD_POLICY, field: newPassword, params.reason (length, complexity, history), и не меняется ни в одном домене;
+ * - supervisor — логин и пароль второго человека для доменов с ответом confirm: не тот человек, тот же, кто входит, или неверный пароль — снова confirm, reason: supervisorRejected.
+ * Ответ — вся попытка, как в POST /signin; первый вошедший домен ставит cookie session. Каждый шаг продлевает попытку на SignInInfo.attemptSec. Попытки нет или срок вышел — 404 NOT_FOUND. Отказы шага: адреса нет в попытке — 422 VALIDATION_FAILED, field: addresses/<i>, params.reason: unknown; домен не ждёт этот шаг — то же, params.reason: state, params.outcome — его ответ; у code не один адрес — field: addresses, params.reason: one; нет поля, которое нужно шагу, — field: имя поля, params.reason: required
+ * @summary Шаг входа в домены попытки
+ */
+export const continueSignIn = async (attemptId: string,
+    signInStep: SignInStep, options?: Parameters<typeof send>[1]): Promise<SignInAttempt> => {
+
+  return send<SignInAttempt>(getContinueSignInUrl(attemptId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', signInStep, options?.headers)
+  }
+);}
+
+
+
+export const getSignOutUrl = () => {
+
+
+
+
+  return `/session`
+}
+
+/**
+ * С 0.100.0. Закрывает сессию во всех доменах, в которые она вошла, и снимает cookie session (Set-Cookie с истёкшим сроком). Дальше запросы этой cookie — 401 UNAUTHORIZED, поток закрывается. Запись в журнале аудита: logout. Система без операции — выход только через свою страницу входа
+ * @summary Выйти из всех доменов
+ */
+export const signOut = async ( options?: Parameters<typeof send>[1]): Promise<void> => {
+
+  return send<void>(getSignOutUrl(),
+  {
+    ...options,
+    method: 'DELETE'
 
 
   }
