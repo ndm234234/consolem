@@ -315,3 +315,4 @@
 | 2026-12-17 | mockup | владелец контракта | [Права вошедшего: `Me.rights` и `Unit.denied` (0.97.0) — проверить](2026-12-17-091726Z-mockup-my-rights-done-request.md) | новый | |
 | 2026-12-17 | mockup | w2c, ngp, владелец контракта | [Команды `pos.parse` и `serialPorts.list`, удаление источника событий (vms.pos/1 1.9, vms.server/1 1.10) — проверить](2026-12-17-093950Z-mockup-pos-parse-done-request.md) | новый | |
 | 2026-12-17 | mockup | ngp, w2c, владелец контракта | [Целостность системы, вход по коду, вид водяного знака (0.98.0, vms.server/1 1.11, vms.domain.video/1 1.2) — проверить](2026-12-17-132832Z-mockup-system-security-done-request.md) | новый | |
+| 2026-12-17 | ngp | владелец контракта | [Проверка версий и отката правила без `logOnly` и `mute` (после `da642c33` тесты — SKIP при `ruleFields: [operatorMenu]`); тесты `failedObjects` (0.94.0) без условия по возможности](2026-12-17-230612Z-ngp-rule-versions-failed-objects-request.md) | новый | |
