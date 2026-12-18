@@ -1,0 +1,96 @@
+import { useEffect, useId, useState, type ReactNode, type RefObject } from "react";
+import { useT } from "../../core/i18n/I18n";
+import { Icon } from "../../ui/Icon";
+
+/** Подпись над полем, место под ошибку занято всегда: ошибка не двигает форму. */
+export function Field({
+  label,
+  hint,
+  error = null,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  error?: string | null;
+  children: (id: string) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="lg-f">
+      <label htmlFor={id}>{label}</label>
+      {children(id)}
+      {hint && <div className="lg-hint">{hint}</div>}
+      <div className="fld-err" role="alert">
+        {error}
+      </div>
+    </div>
+  );
+}
+
+const SHOW_MS = 30_000;
+interface PasswordProps {
+  id: string;
+  value: string;
+  autoComplete: "current-password" | "new-password" | "off";
+  input?: RefObject<HTMLInputElement | null>;
+  autoFocus?: boolean;
+  readOnly?: boolean;
+  invalid?: boolean;
+  onChange: (v: string) => void;
+}
+/** Пароль и «глаз»: пароль виден 30 секунд, как в клиенте Axxon One. */
+export function PasswordInput({
+  id,
+  value,
+  autoComplete,
+  input,
+  autoFocus,
+  readOnly,
+  invalid,
+  onChange,
+}: PasswordProps) {
+  const t = useT();
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!shown) return;
+    const timer = setTimeout(() => setShown(false), SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [shown]);
+  const tip = t(shown ? "login.hide" : "login.show");
+  return (
+    <div className="lg-pwd">
+      <input
+        ref={input}
+        id={id}
+        type={shown ? "text" : "password"}
+        autoComplete={autoComplete}
+        autoFocus={autoFocus}
+        readOnly={readOnly}
+        aria-invalid={invalid}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <button
+        type="button"
+        className="lg-eye"
+        aria-label={tip}
+        aria-pressed={shown}
+        title={tip}
+        onClick={() => setShown(!shown)}
+      >
+        <Icon name={shown ? "eye-off" : "eye"} size={16} />
+      </button>
+    </div>
+  );
+}
+
+/** Ход «подключения» у домена. */
+export function Connecting() {
+  const t = useT();
+  return (
+    <span className="lg-going">
+      <span className="lg-spin" aria-hidden="true" />
+      {t("login.connecting")}
+    </span>
+  );
+}
