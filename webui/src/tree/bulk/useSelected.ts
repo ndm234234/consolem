@@ -1,3 +1,4 @@
+import { cardFieldOff } from "../../core/kinds/cardMenu";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
@@ -71,6 +72,7 @@ export function useWorld(offline: ReadonlySet<string>): World {
     busy,
     archives: new Map(archives.map((a) => [a.uid, a])),
     has: (unit, field) => hasField(system, unit, field),
+    off: (unit, field, values) => cardFieldOff(system, unit, field, values) !== null,
     canRename: (unit) => {
       const code = soloOf(system, unit.kind);
       return code !== "domain" && code !== "folder" && code !== "volume" && canRename(system, unit);

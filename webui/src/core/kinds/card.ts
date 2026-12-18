@@ -99,6 +99,9 @@ export interface ProfileCard {
   planFoot?: MessageKey;
   /** Под таблицей плана: чем грозят правки объекта */
   PlanNote?: ComponentType<{ unit: Unit; rows: readonly PlanRow[] }>;
+  /** Почему поле у объекта сейчас не действует; null — действует. Правка нескольких его не предлагает
+   * (скорость порта при протоколе TCP). unit — со значениями черновика */
+  fieldOff?: (unit: Unit, name: string) => MessageKey | null;
   /** Слова плана о месте правки и его значениях, если схема их не даёт */
   planText?: (
     path: Path,

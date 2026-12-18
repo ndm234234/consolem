@@ -56,6 +56,7 @@ export function GlobalSearch() {
 
   const { groups, ask } = useSearchTargets(q, typed, open);
   const targets = groups.flatMap((g) => g.targets);
+  const stay = groups.some((g) => (g.inTree ?? 0) > 0);
   const apply = (value: string) => {
     clearTimeout(timer.current);
     setQuery(value);
@@ -89,7 +90,8 @@ export function GlobalSearch() {
     } else if (e.key === "Enter") {
       const target = open ? targets[at] : undefined;
       if (target) choose(target);
-      else if (ask) {
+      // Дерево нашло — список обещает «Enter — остаться в дереве», а не вопрос ассистенту. Пока ищет — вопрос, как раньше
+      else if (ask && !stay) {
         choose(ask);
         e.currentTarget.blur();
       } else {

@@ -1,8 +1,12 @@
 import { useId } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import type { MessageKey } from "../../core/i18n/languages";
 import { hasAbility } from "../../core/kinds/abilities";
+import { cardFieldOff, withCardWords } from "../../core/kinds/cardMenu";
+import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { useFieldText } from "../../form/useFieldText";
 import { Card } from "../../ui/Card";
 import { useKindNames } from "../contents/useKindNames";
 import { useAllFolders } from "../useAllFolders";
@@ -21,6 +25,8 @@ interface Props {
 /** Общие параметры: раздел виден, если он есть у всех; чего нет — сказано, у кого. */
 export function GeneralTab({ units, world, focus }: Props) {
   const t = useT();
+  const text = useText();
+  const fieldText = useFieldText();
   const system = useSystem();
   const kindName = useKindNames();
   const fields = bulkFields(system, units);
@@ -28,7 +34,21 @@ export function GeneralTab({ units, world, focus }: Props) {
   const password = fields.find(([name]) => name === "password")?.[1];
   const kinds = tally(units, (u) => u.kind);
   const [only] = kinds.length === 1 ? (kinds[0] ?? []) : [];
-  const params = only === undefined ? [] : paramsOf(only, fields);
+  const values = useBulk((s) => s.change.values);
+  // Поле, которое у части отмеченных не действует после правки, сервер у них отклонит: его нет, причина — в «Скрыто»
+  const offWhy = (name: string) =>
+    units.map((u) => cardFieldOff(system, u, name, values)).find((why) => why !== null) ?? null;
+  const all = only === undefined ? [] : paramsOf(only, fields);
+  const params = all.filter(([name]) => offWhy(name) === null);
+  const off = new Map<MessageKey, string[]>();
+  for (const [name, schema] of all) {
+    const why = offWhy(name);
+    if (why)
+      off.set(why, [
+        ...(off.get(why) ?? []),
+        fieldText.label(name, withCardWords(system, only ?? "", name, schema, t, text)),
+      ]);
+  }
   const lack = (has: (u: Unit) => boolean) =>
     tally(
       units.filter((u) => !has(u)),
@@ -44,6 +64,9 @@ export function GeneralTab({ units, world, focus }: Props) {
     noAccess && t("bulk.miss.access", { kinds: noAccess }),
     noFolders && t("bulk.miss.folders", { kinds: noFolders }),
     kinds.length > 1 ? t("bulk.miss.params") : "",
+    ...[...off].map(([why, names]) =>
+      t("bulk.miss.off", { names: names.map((n) => `«${n}»`).join(", "), why: t(why) }),
+    ),
   ].filter(Boolean);
   return (
     <>
@@ -67,7 +90,13 @@ export function GeneralTab({ units, world, focus }: Props) {
         <Card title={t("bulk.params", { kind: kindName(only ?? "").toLowerCase() })}>
           <div className="g">
             {params.map(([name, schema]) => (
-              <BulkField key={name} units={units} name={name} schema={schema} />
+              // Подписи, которых нет в схеме, знает карточка вида
+              <BulkField
+                key={name}
+                units={units}
+                name={name}
+                schema={withCardWords(system, only ?? "", name, schema, t, text)}
+              />
             ))}
           </div>
         </Card>

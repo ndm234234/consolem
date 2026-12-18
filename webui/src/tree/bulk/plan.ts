@@ -51,6 +51,8 @@ export interface World {
   archives: ReadonlyMap<string, Unit>;
   /** Поле у объекта есть, и его можно менять */
   has: (unit: Unit, field: string) => boolean;
+  /** Поле у объекта не действует, если правка values его применит: сервер такое отклонит */
+  off?: (unit: Unit, field: string, values: Readonly<Record<string, unknown>>) => boolean;
   canRename: (unit: Unit) => boolean;
   kindName: (unit: Unit) => string;
   /** Домен папки; объект чужого домена в неё не положить */
@@ -153,9 +155,11 @@ function changeOf(unit: Unit, change: Change, world: World): { target: Target | 
   return { target: parts.length ? { unit, item: { uid, patch }, parts } : null, reasons };
 }
 
-function valuesOf(unit: Unit, values: Change["values"], { has, archives }: World) {
+function valuesOf(unit: Unit, values: Change["values"], { has, off, archives }: World) {
   const now = unit.properties;
-  let wanted: Record<string, unknown> = Object.fromEntries(Object.entries(values).filter(([f]) => has(unit, f)));
+  let wanted: Record<string, unknown> = Object.fromEntries(
+    Object.entries(values).filter(([f]) => has(unit, f) && !off?.(unit, f, values)),
+  );
   const reasons: Reason[] = [];
   if (wanted["archiveId"] !== undefined) {
     const archive = typeof wanted["archiveId"] === "string" && archives.get(wanted["archiveId"]);

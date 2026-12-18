@@ -3,13 +3,18 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 // Сколько нашло дерево или список раздела: об этом говорит и список под полем поиска
-const found = createStore(() => ({ count: 0, shown: "", inTree: null as ReadonlySet<string> | null }));
+const found = createStore(() => ({ count: 0, busy: false, shown: "", inTree: null as ReadonlySet<string> | null }));
 /** Что показывает суженное дерево; null — не сужено или ищет. */
 export const setInTree = (inTree: ReadonlySet<string> | null) => {
   found.setState({ inTree });
 };
 export const useHiddenInTree = (id: string) => useStore(found, (s) => s.inTree !== null && !s.inTree.has(id));
 export const useFoundCount = () => useStore(found, (s) => s.count);
+/** Дерево ещё ищет набранное: число найденного — прежнее. */
+export const useFoundBusy = () => useStore(found, (s) => s.busy);
+export const setFoundBusy = (busy: boolean) => {
+  found.setState({ busy });
+};
 export const setFoundCount = (count: number) => {
   found.setState({ count });
 };

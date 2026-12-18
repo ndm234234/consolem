@@ -1,6 +1,7 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
+import { withCardWords } from "../../core/kinds/cardMenu";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNames } from "../../form/RefField";
 import { asFields } from "../../form/schema";
@@ -19,7 +20,8 @@ export function useStepText(units: readonly Unit[], change: Change) {
   const text = useText();
   const fieldText = useFieldText();
   const valueText = useValueText();
-  const { kinds } = useSystem();
+  const system = useSystem();
+  const { kinds } = system;
   const { values, addTo, addMore = [], removeFrom, addDetector, action } = change;
   const { archiveId, recordScheduleId, recordMode, preRecordSec } = values;
   const names = useNames(
@@ -59,7 +61,7 @@ export function useStepText(units: readonly Unit[], change: Change) {
       case "preRecordSec":
         return { text: t("bulk.step.pre", { n: Number(preRecordSec) }) };
     }
-    const schema = fields[step] ?? {};
+    const schema = withCardWords(system, kind?.kind ?? "", step, fields[step] ?? {}, t, text);
     const value = values[step];
     const said = typeof value === "string" ? (names.get(value) ?? value) : value;
     return { text: `${fieldText.label(step, schema)}: ${valueText(schema, said)}` };

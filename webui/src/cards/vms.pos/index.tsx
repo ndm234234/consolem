@@ -9,6 +9,9 @@ import { planText, withLabels } from "./labels";
 import { asWords } from "./receiptText";
 import { lazyPart } from "../../ui/lazyPart";
 
+// Сервер принимает эти поля только при своём протоколе
+const RS232 = ["comPort", "baudRate", "parity"];
+
 const ConnTab = lazyPart(async () => (await import("./ConnTab")).ConnTab);
 const TitlesTab = lazyPart(async () => (await import("./TitlesTab")).TitlesTab);
 
@@ -104,5 +107,10 @@ export const posCard: ProfileCard = {
     overlayBgTransparency: "pos.plan.bgClear",
   },
   planText: ([, name = ""], kind) => planText(name, kind?.schema),
+  fieldOff: (unit, name) => {
+    const protocol = unit.properties["protocol"] ?? "tcp";
+    if (RS232.includes(name) && protocol !== "rs232") return "pos.off.rs232";
+    return name === "udpMaxPacket" && protocol !== "udp" ? "pos.off.udp" : null;
+  },
   planLines: receiveLines,
 };

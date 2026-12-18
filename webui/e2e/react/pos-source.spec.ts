@@ -237,3 +237,99 @@ test("«Титры»: переключатель строк и деление н
     expect(await flags.boundingBox()).toEqual(at);
   }
 });
+
+test("правка нескольких источников: подписи карточки, полей RS-232 у TCP нет, план применяется", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${CHANNEL}&tab=gen`);
+  const tree = page.locator("#tree");
+  await tree
+    .getByRole("treeitem", { name: /Текстовый канал 2/ })
+    .first()
+    .click();
+  await tree
+    .getByRole("treeitem", { name: /POS Retalix/ })
+    .first()
+    .click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.getByLabel("Кодировка")).toBeVisible();
+  // Оба источника на TCP: скорость порта сервер у них отклонил бы
+  await expect(page.getByLabel("Скорость, бит/с")).toHaveCount(0);
+  for (const raw of ["baudRate", "encoding", "ignoreCase"])
+    await expect(page.getByText(raw, { exact: true })).toHaveCount(0);
+  await page.getByLabel("Кодировка").selectOption({ label: "UTF-8" });
+  await page.getByRole("button", { name: "Показать план (1)" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Кодировка: UTF-8");
+  await dialog.getByRole("button", { name: "Применить (2)" }).click();
+  await expect.poll(async () => (await read(stand.url, POS)).properties["encoding"]).toBe("utf8");
+  expect((await read(stand.url, CHANNEL)).properties["encoding"]).toBe("utf8");
+});
+
+test("поиск в шапке: пока запрос не ушёл, список говорит «Ищем…»; Enter оставляет найденное в дереве", async ({
+  page,
+  openApp,
+}) => {
+  await page.clock.install();
+  await openApp();
+  const search = page.getByRole("combobox", { name: "Поиск" });
+  await search.click();
+  // Часы стоят: запрос уходит только через 0,25 с после последней буквы
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await search.pressSequentially("Текстовый канал");
+  const list = page.getByRole("listbox");
+  await expect(list.getByText("Ищем…")).toBeVisible();
+  await expect(list.getByText("Разделы", { exact: true })).toHaveCount(0);
+  await page.clock.runFor(300);
+  await page.clock.resume();
+  await expect(list.getByText("В дереве: 2")).toBeVisible();
+  const found = page.locator("#tree").getByRole("treeitem", { name: /Текстовый канал 1/ });
+  await expect(found).toBeVisible();
+  // Enter — остаться в дереве: найденное не пропадает, ассистент не открывается
+  await search.press("Enter");
+  await expect(search).toHaveValue("Текстовый канал");
+  await expect(found).toBeVisible();
+  await expect(page.getByText("Ассистент · проверить по разделу")).toHaveCount(0);
+});
+
+test("правка нескольких источников на RS-232: скорость порта есть и применяется; на TCP — причина в «Скрыто»", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  // openApp загружает набор заново: правка — после, затем страница заново
+  await openApp(`#node=${CHANNEL}&tab=gen`);
+  for (const uid of [POS, CHANNEL]) {
+    const { version } = await read(stand.url, uid);
+    const r = await fetch(`${stand.url}/units/${uid}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "If-Match": version },
+      body: JSON.stringify({ properties: { protocol: "rs232", comPort: "COM1", baudRate: 9600 } }),
+    });
+    expect(r.ok).toBe(true);
+  }
+  await page.reload();
+  const tree = page.locator("#tree");
+  await tree
+    .getByRole("treeitem", { name: /Текстовый канал 2/ })
+    .first()
+    .click();
+  await tree
+    .getByRole("treeitem", { name: /POS Retalix/ })
+    .first()
+    .click({ modifiers: ["ControlOrMeta"] });
+  await page.getByLabel("Скорость, бит/с").selectOption({ label: "19200" });
+  // Протокол TCP в той же правке: скорость у TCP не действует — поля нет, причина названа
+  await page.getByLabel("Протокол").selectOption({ label: "TCP" });
+  await expect(page.getByLabel("Скорость, бит/с")).toHaveCount(0);
+  await expect(page.getByText(/«Скорость, бит\/с».* — только при протоколе RS-232/)).toBeVisible();
+  await page.getByLabel("Протокол").selectOption({ index: 0 });
+  await expect(page.getByLabel("Скорость, бит/с")).toBeVisible();
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Скорость, бит/с: 19200");
+  await dialog.getByRole("button", { name: "Применить (2)" }).click();
+  await expect.poll(async () => (await read(stand.url, POS)).properties["baudRate"]).toBe(19200);
+  expect((await read(stand.url, CHANNEL)).properties["baudRate"]).toBe(19200);
+});

@@ -4,7 +4,7 @@ import { useProblemText } from "../core/i18n/useProblemText";
 import { Icon } from "../ui/Icon";
 import { useFreeKeys } from "../ui/useFreeKeys";
 import { setPicked, useTreeFilter, type Picked } from "./filter";
-import { setFoundCount, setInTree } from "./foundCount";
+import { setFoundBusy, setFoundCount, setInTree } from "./foundCount";
 import type { NodeRow } from "./rows";
 import type { useFound } from "./useFound";
 
@@ -47,6 +47,13 @@ export function FoundBar({ found: { rows, hits, found }, slice, onStep, onShow }
       setFoundCount(0);
     };
   }, [n]);
+  const busy = found.isPending || found.isPlaceholderData;
+  useEffect(() => {
+    setFoundBusy(busy);
+    return () => {
+      setFoundBusy(false);
+    };
+  }, [busy]);
   const whole = found.isSuccess && !found.isPlaceholderData && !found.hasNextPage;
   useEffect(() => {
     setInTree(whole ? new Set([...hits.keys(), ...rows.map((r) => r.node.id)]) : null);

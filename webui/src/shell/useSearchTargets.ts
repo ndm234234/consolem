@@ -8,7 +8,7 @@ import { useText } from "../core/i18n/useText";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
 import { setQuery, useTreeFilter } from "../tree/filter";
-import { useFoundCount, useShownHere } from "../tree/foundCount";
+import { useFoundBusy, useFoundCount, useShownHere } from "../tree/foundCount";
 import type { IconName } from "../ui/Icon";
 import { kindIcon } from "../ui/kindIcon";
 import { matches } from "../ui/pages";
@@ -43,7 +43,11 @@ export interface TargetGroup {
 }
 
 /** Что предложить в списке поиска. ask — вопрос ассистенту. */
-export function useSearchTargets(q: string, typed: string, open: boolean): { groups: TargetGroup[]; ask?: Target } {
+export function useSearchTargets(
+  q: string,
+  typed: string,
+  open: boolean,
+): { groups: TargetGroup[]; ask?: Target; busy?: boolean } {
   const t = useT();
   const text = useText();
   const { messages } = useIntl();
@@ -54,6 +58,7 @@ export function useSearchTargets(q: string, typed: string, open: boolean): { gro
   const go = useNav((s) => s.go);
   const exact = useTreeFilter((s) => s.exactNumber);
   const inTree = useFoundCount();
+  const treeBusy = useFoundBusy();
   const shown = useShownHere();
   const favorites = useFavorites();
   const opened = useOpenTabs();
@@ -83,7 +88,7 @@ export function useSearchTargets(q: string, typed: string, open: boolean): { gro
       go({ app: "hw", node: f.id, slice: f.slice }, { link: true });
     },
   }));
-  if (!q)
+  if (!q && !typed.trim())
     return {
       groups: [
         { head: t("search.mark.favorite"), targets: stars.slice(0, FAVORITES) },
@@ -161,6 +166,13 @@ export function useSearchTargets(q: string, typed: string, open: boolean): { gro
           },
         }
       : undefined;
+  // Набранное ещё не стало запросом или дерево ещё ищет: прежний список читали бы как «ничего не найдено»
+  if (typed.trim() !== q || treeBusy)
+    return {
+      ...(ask && { ask }),
+      busy: true,
+      groups: [...(ask ? [{ targets: [ask] }] : []), { head: t("tree.found.busy"), targets: [] }],
+    };
   const first = [...(ask ? [ask] : []), ...number];
   // Всё найденное уже в дереве — список закрыл бы собой дерево
   if (!first.length && !targets.length && inTree) return { groups: [] };
