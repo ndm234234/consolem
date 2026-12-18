@@ -17,9 +17,11 @@ export function protoFiles(root: string, proto: string): Plugin {
     // Страница прототипа: его index.html вместо общего, до остальных правок страницы (CSP, сайт)
     transformIndexHtml: {
       order: "pre",
-      handler(html) {
+      handler(html, { filename }) {
         const own = path.join(proto, "index.html");
-        return isFile(own) ? fs.readFileSync(own, "utf8") : html;
+        return path.resolve(filename) === path.join(root, "index.html") && isFile(own)
+          ? fs.readFileSync(own, "utf8")
+          : html;
       },
     },
     async resolveId(source, importer, options) {
