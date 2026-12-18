@@ -24,6 +24,7 @@ import { RecipientSelect } from "./RecipientSelect";
 import { RoleSelect } from "./RoleSelect";
 import { TemplateField } from "./TemplateField";
 import { UnitParams } from "./UnitParams";
+import { useStepUnits, type StepUnits } from "./useStepUnits";
 
 type Values = Readonly<Record<string, unknown>>;
 interface Props extends StepContext {
@@ -88,6 +89,8 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
       onChange={set}
     />
   );
+  // Единицы шага «Команда единицы»: их общие команды — список «Команда»
+  const stepUnits = useStepUnits(isUnitStep(step) ? step : null, content, words);
   const limits = declaredFields(
     kinds,
     reference,
@@ -127,7 +130,16 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
     case "operation": {
       const target = isUnitStep(step) ? step.target : null;
       return (
-        <UnitOptions id={field.type} label={label} target={target} schema={limits} value={str(value)} onChange={set} />
+        <UnitOptions
+          id={field.type}
+          label={label}
+          target={target}
+          units={stepUnits}
+          fromEvent={target?.fromEvent === true}
+          schema={limits}
+          value={str(value)}
+          onChange={set}
+        />
       );
     }
     case "endEvents":
@@ -314,18 +326,25 @@ function AnyArchive({ step, ...props }: Omit<ArchiveProps, "target" | "content">
 interface OfUnitProps extends Omit<ChoiceProps, "options" | "onChange"> {
   id: "preset" | "operation";
   target: RuleTarget | null;
+  /** Единицы шага: у «Команды единицы» команды — общие у всех */
+  units: StepUnits;
+  /** Цель — «Устройство из события» */
+  fromEvent: boolean;
   schema: FieldSchema | undefined;
   onChange: (v: unknown) => void;
 }
 /** Что умеет сама цель: её пресеты или команды. Цель не одна — значение набирают. */
-function UnitOptions({ id, target, schema, ...props }: OfUnitProps) {
+function UnitOptions({ id, target, units, fromEvent, schema, ...props }: OfUnitProps) {
   const t = useT();
   const word = useWord();
   const own = useOnlyUnit(target);
   const options =
     id === "preset"
       ? presetOptions(own)
-      : strings(own?.["operations"]).map((x): Option => [x, word(`unit.op.${x}`, x)]);
+      : commonOperations(units.units ?? (own ? [{ properties: own }] : [])).map((x): Option => [
+          x,
+          word(`unit.op.${x}`, x),
+        ]);
   const numeric = isNumeric(schema);
   if (options.length)
     return (
@@ -338,18 +357,28 @@ function UnitOptions({ id, target, schema, ...props }: OfUnitProps) {
     );
   if (numeric) return <LimitedNumber {...props} schema={schema} />;
   return (
-    <div className="rl-f">
-      <input
-        type="text"
-        placeholder={props.label}
-        aria-label={props.label}
-        title={props.label}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-      />
-    </div>
+    <>
+      <div className="rl-f">
+        <input
+          type="text"
+          placeholder={props.label}
+          aria-label={props.label}
+          title={props.label}
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+      </div>
+      {id === "operation" && fromEvent && units.none && (
+        <div className="sub rl-cond-sub">{t("rules.unit.pickInEvent")}</div>
+      )}
+    </>
   );
 }
+/** Команды, которые есть у каждой из единиц. */
+const commonOperations = (units: readonly { properties: Values }[]): string[] => {
+  const [first, ...rest] = units.map((u) => strings(u.properties["operations"]));
+  return (first ?? []).filter((x) => rest.every((list) => list.includes(x)));
+};
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
 interface Preset {
   n: number;

@@ -6,7 +6,7 @@ test.use({ ui: "new" });
 
 interface Step {
   action: string;
-  target: { include: { uid: string }[] } | null;
+  target: { include: { uid: string }[]; fromEvent?: boolean } | null;
   params: Record<string, unknown>;
 }
 interface Trigger {
@@ -138,4 +138,26 @@ test("событие «Единица СКУД»: шаблон, фаза и де
   const match = rule?.triggers[0]?.match ?? {};
   expect(match["model"]).toEqual(expect.any(String));
   expect(match).toMatchObject({ phase: "began", card: { contains: ["0042"] } });
+});
+
+test("действие на устройстве из события: команды и параметры — у единиц цели события", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: "Единица СКУД: событие" });
+  await page.getByLabel("Добавить действие").selectOption({ label: "Команда единицы СКУД" });
+  // Цели события нет: команду вводят текстом, подсказка говорит, что делать
+  await expect(step(page).getByRole("textbox", { name: "Команда", exact: true })).toBeVisible();
+  await expect(step(page).getByText("Выберите устройство в событии правила, чтобы увидеть его команды.")).toBeVisible();
+  await pickUnit(page, page.getByRole("main"), "Замок 1");
+  const command = step(page).getByRole("combobox", { name: "Команда", exact: true });
+  await command.selectOption({ label: "Открыть" });
+  await step(page).getByRole("spinbutton", { name: "Время открытия, с" }).fill("5");
+  await apply(page);
+  const rule = (await rulesOf(stand.url)).find((r) => r.triggers.some((x) => x.event === "unit"));
+  expect(rule?.steps[0]?.target?.fromEvent).toBe(true);
+  expect(rule?.steps[0]?.params).toMatchObject({ operation: "open", parameters: { time: 5 } });
 });

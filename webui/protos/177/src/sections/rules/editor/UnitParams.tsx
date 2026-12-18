@@ -1,9 +1,6 @@
 import { useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { isRecord } from "../../../core/draft/draft";
 import { useT } from "../../../core/i18n/I18n";
-import { useSystem } from "../../../core/kinds/SystemProvider";
-import { unitsByIds } from "../../../core/units/lists";
 import type { FieldSchema } from "../../../form/schema";
 import { limitError, limitValues } from "../limits";
 import { without, type UnitStep } from "../model";
@@ -11,6 +8,7 @@ import type { RuleWords } from "../words";
 import type { StepContext } from "./context";
 import { commandsOf, sameParams, type Param } from "./unitSpec";
 import { useParamRefusal } from "./unitParamError";
+import { useStepUnits } from "./useStepUnits";
 import "./unit.css";
 
 type Parameters = Readonly<Record<string, unknown>>;
@@ -20,27 +18,12 @@ interface Props extends Pick<StepContext, "content"> {
   words: RuleWords;
   onChange: (values: Record<string, unknown>) => void;
 }
-/** Столько единиц цели сравниваем: цель из тысяч единиц одним запросом не читают */
-const MOST_UNITS = 100;
-
 /** Параметры команды единицы: описание берётся у единиц цели, поля пишут params.parameters. */
 export function UnitParams({ step, values, words, content, onChange }: Props) {
   const t = useT();
-  const system = useSystem();
   const refusal = useParamRefusal();
   const operation = typeof values["operation"] === "string" ? values["operation"] : "";
-  const uids = step.target
-    ? words
-        .devices(step.target, words.actionKinds(step.action))
-        .map((u) => u.uid)
-        .slice(0, MOST_UNITS)
-    : [];
-  const { data } = useQuery({
-    queryKey: ["units", "ruleUnitCommands", uids],
-    enabled: uids.length > 0 && operation !== "",
-    staleTime: 10_000,
-    queryFn: () => unitsByIds(uids, system.limits.idsMax),
-  });
+  const { units: data } = useStepUnits(step, content, words);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   if (!data || data.length === 0 || operation === "") return null;
   const described = data.map((u) => commandsOf(u.properties["commands"]).find((c) => c.id === operation)?.params ?? []);

@@ -16,6 +16,7 @@
   "rules.unit.phase.ended": "Закончилось",
   "rules.unit.phase.momentary": "Мгновенное",
   "rules.unit.phase.periodical": "Повторяется",
+  "rules.unit.pickInEvent": "Выберите устройство в событии правила, чтобы увидеть его команды.",
   "rules.unit.pickTemplate": "Выберите шаблон, чтобы уточнить детали события.",
   "rules.unit.refused.option": "Единица отклонила параметр «{name}»: значения нет в списке.",
   "rules.unit.refused.other": "Единица отклонила параметр «{name}».",

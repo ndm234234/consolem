@@ -16,6 +16,7 @@
   "rules.unit.phase.ended": "Ended",
   "rules.unit.phase.momentary": "Momentary",
   "rules.unit.phase.periodical": "Repeats",
+  "rules.unit.pickInEvent": "Choose a device in the rule event to see its commands.",
   "rules.unit.pickTemplate": "Choose a template to set the event details.",
   "rules.unit.refused.option": "The unit rejected the parameter “{name}”: the value is not in the list.",
   "rules.unit.refused.other": "The unit rejected the parameter “{name}”.",
