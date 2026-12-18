@@ -16080,6 +16080,8 @@
           "acfa_sensor",
           "acfa_lock",
           "acfa_fence",
+          "acfa_zone",
+          "acfa_zonegroup",
           "export",
           "email",
           "sms"
@@ -16106,6 +16108,36 @@
            },
            "default": {
             "type": "integer"
+           },
+           "name": {
+            "type": "string",
+            "description": "Подпись настройки; нет — ключ"
+           },
+           "ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Настройка — ссылка на объект СКУД: значение properties.properties[key] — uid (с multiple — массив uid) объекта той же системы СКУД. kinds — виды цели, models — шаблоны (model) цели; under — шаблон (model) или вид предка: цель — потомок ближайшего такого предка единицы, без under — любой объект системы. Сама единица — не цель. Цель вне условий — 422 VALIDATION_FAILED, field /properties/properties/<key>; цель удалили — ссылка снимается. Профиль vms.acs/1 1.4, пункт F248",
+            "properties": {
+             "kinds": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "models": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "under": {
+              "type": "string"
+             }
+            }
+           },
+           "multiple": {
+            "type": "boolean",
+            "description": "Только с ref: значение — массив uid; без него — один uid"
            }
           },
           "additionalProperties": false
@@ -16139,6 +16171,25 @@
       },
       "type": "string",
       "x-search": true
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     },
     "allOf": [
@@ -16180,6 +16231,92 @@
         "model": {
          "examples": [
           "Emulator"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "vendor": {
+         "const": "MQTT"
+        }
+       },
+       "required": [
+        "vendor"
+       ]
+      },
+      "then": {
+       "properties": {
+        "model": {
+         "examples": [
+          "Broker"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "vendor": {
+         "const": "OPC DA"
+        }
+       },
+       "required": [
+        "vendor"
+       ]
+      },
+      "then": {
+       "properties": {
+        "model": {
+         "examples": [
+          "Server"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "vendor": {
+         "const": "RISCO"
+        }
+       },
+       "required": [
+        "vendor"
+       ]
+      },
+      "then": {
+       "properties": {
+        "model": {
+         "examples": [
+          "LightSYS",
+          "ProSYS Plus",
+          "Agility"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "vendor": {
+         "const": "FaceID"
+        }
+       },
+       "required": [
+        "vendor"
+       ]
+      },
+      "then": {
+       "properties": {
+        "model": {
+         "examples": [
+          "Terminal"
          ]
         }
        }
@@ -16288,6 +16425,25 @@
       "description": "Номер для показа в дереве («3.3.1»)",
       "x-immutable": true,
       "x-search": true
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     }
    },
@@ -16465,6 +16621,25 @@
       "description": "Номер для показа в дереве («3.3.1»)",
       "x-immutable": true,
       "x-search": true
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     }
    },
@@ -16681,6 +16856,25 @@
       "description": "Номер для показа в дереве («3.3.1»)",
       "x-immutable": true,
       "x-search": true
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     }
    },
@@ -17178,7 +17372,13 @@
     "text": "Единица СКУД с командами",
     "lang": "ru"
    },
-   "version": "1.3",
+   "version": "1.4",
+   "uses": [
+    {
+     "id": "vms.camera/1",
+     "version": "1.0"
+    }
+   ],
    "properties": [
     "enabled",
     "identifier",
@@ -17189,7 +17389,11 @@
     "properties",
     "short",
     "unitOptions",
-    "vendor"
+    "vendor",
+    "cameras",
+    "login",
+    "password",
+    "port"
    ],
    "status": [
     "fault"

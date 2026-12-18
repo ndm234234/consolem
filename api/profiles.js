@@ -2681,15 +2681,96 @@
     }
     return null;
   }
+  // Камеры объекта СКУД (профиль 1.4, пункт G1): uid объектов с vms.camera/1, первая — основная. Отказ — 422 VALIDATION_FAILED,
+  // field /properties/cameras, params.reason: duplicate, unknown (объекта нет), notCamera (не камера), params.uid
+  function acsCamerasProblem(list, ctx) {
+    if (!Array.isArray(list)) return null;
+    const bad = (reason, uid, text) => ctx.problem(422, "VALIDATION_FAILED", text, { field: "/properties/cameras", params: { reason, uid } });
+    for (const [i, id] of list.entries()) {
+      const x = ctx.units.get(id);
+      if (list.indexOf(id) !== i) return bad("duplicate", id, "Камера в списке один раз");
+      if (!x) return bad("unknown", id, "Объекта нет");
+      if (!ctx.kinds.profileOf(x.kind, "vms.camera/1")) return bad("notCamera", id, "Это не камера");
+    }
+    return null;
+  }
+  // Ссылки в настройках единицы (профиль 1.4, пункт F248): строка properties шаблона с ref — значение properties.properties[key],
+  // uid объекта СКУД (с multiple — массив uid). Кандидат — объект той же системы СКУД, вида из ref.kinds и с шаблоном (model) из
+  // ref.models; ref.under — шаблон или вид предка: кандидаты — потомки ближайшего такого предка единицы, без under — вся система.
+  // Сама единица — не кандидат. Отказ — 422 VALIDATION_FAILED, field /properties/properties/<key>, params.reason: type, duplicate,
+  // unknown (объекта нет), self, wrongKind, wrongModel, otherSystem (из другой системы), outside (вне under), params.uid
+  const templateOf = (kind, model, parent, ctx) => (model == null ? null : (unitOptionsFor(parent, ctx) || []).find((o) => o.model === model && o.type === kind) || null);
+  const refRows = (t) => ((t && t.properties) || []).filter((o) => o && o.ref && typeof o.ref === "object");
+  const ancestorOf = (start, under, ctx) => {
+    for (let i = 0, x = start; x && i < 32; i++, x = x.parentId ? ctx.units.get(x.parentId) : null) if (props(x).model === under || x.kind === under) return x;
+    return null;
+  };
+  const isUnder = (x, anc, ctx) => {
+    for (let i = 0, y = x.parentId ? ctx.units.get(x.parentId) : null; y && i < 32; i++, y = y.parentId ? ctx.units.get(y.parentId) : null) if (y.uid === anc.uid) return true;
+    return false;
+  };
+  function acsRefsProblem(self, kind, parent, set, keys, ctx) {
+    const rows = refRows(templateOf(kind, props(self).model, parent ? recOf(parent, ctx) : null, ctx)).filter((o) => keys.includes(o.key));
+    for (const o of rows) {
+      const v = set[o.key];
+      if (v == null) continue;
+      const bad = (reason, uid, text) => ctx.problem(422, "VALIDATION_FAILED", text, { field: `/properties/properties/${o.key}`, params: Object.assign({ reason }, uid ? { uid } : {}) });
+      const list = o.multiple ? v : [v];
+      if (!Array.isArray(list) || list.some((x) => typeof x !== "string")) return bad("type", null, o.multiple ? "Нужен список uid" : "Нужен uid");
+      const root = acsRoot(parent, ctx), scope = o.ref.under ? ancestorOf(parent, o.ref.under, ctx) : null;
+      for (const [i, id] of list.entries()) {
+        const x = ctx.units.get(id);
+        if (list.indexOf(id) !== i) return bad("duplicate", id, "Объект в списке один раз");
+        if (self.uid && id === self.uid) return bad("self", id, "Объект не ссылается сам на себя");
+        if (!x) return bad("unknown", id, "Объекта нет");
+        if (!acsKind(x.kind, ctx) || acsRoot(x, ctx) !== root) return bad("otherSystem", id, "Объект из другой системы СКУД");
+        if (o.ref.kinds && !o.ref.kinds.includes(x.kind)) return bad("wrongKind", id, "Объект не того вида");
+        if (o.ref.models && !o.ref.models.includes(props(x).model)) return bad("wrongModel", id, "Объект не того шаблона");
+        if (o.ref.under && !(scope && isUnder(x, scope, ctx))) return bad("outside", id, "Объект вне своего контроллера");
+      }
+    }
+    return null;
+  }
+  // Удалили объекты (gone — uid): ссылки настроек на них снимаются, как x-ref с onDelete: clear. Ответ — [{u, value}]:
+  // единица и её новые настройки (properties.properties); правку, версию и событие делает сервер
+  function acsRefsGone(gone, ctx) {
+    const out = [];
+    ctx.kinds.implementers("vms.acs/1").flatMap((k) => ctx.units.byKind(k)).forEach((u) => {
+      const set = props(u).properties;
+      if (!set || typeof set !== "object" || gone.has(u.uid)) return;
+      const parent = u.parentId ? ctx.units.get(u.parentId) : null;
+      const rows = refRows(templateOf(u.kind, props(u).model, parent ? recOf(parent, ctx) : null, ctx));
+      const value = Object.assign({}, set);
+      let hit = false;
+      rows.forEach((o) => {
+        const v = set[o.key];
+        if (typeof v === "string" && gone.has(v)) {
+          delete value[o.key];
+          hit = true;
+        } else if (Array.isArray(v) && v.some((x) => gone.has(x))) {
+          value[o.key] = v.filter((x) => !gone.has(x));
+          hit = true;
+        }
+      });
+      if (hit) out.push({ u, value });
+    });
+    return out;
+  }
   const acs = {
-    unitOptionsFor, createProblem: acsCreateProblem,
+    unitOptionsFor, createProblem: acsCreateProblem, refsGone: acsRefsGone,
     beforeCreate(u, parent, ctx) {
-      return acsCreateProblem(specOf(u), parent && !parent.fresh ? recOf(parent, ctx) : parent ? { type: parent.kind, fresh: true } : null, ctx)
-        || acsZoneProblem(u.kind, parent && !parent.fresh ? parent : null, props(u)[ZONE_REFS[u.kind]], ctx);
+      const own = parent && !parent.fresh ? parent : null, set = props(u).properties;
+      return acsCreateProblem(specOf(u), own ? recOf(parent, ctx) : parent ? { type: parent.kind, fresh: true } : null, ctx)
+        || acsZoneProblem(u.kind, own, props(u)[ZONE_REFS[u.kind]], ctx)
+        || acsCamerasProblem(props(u).cameras, ctx)
+        || (own && set && typeof set === "object" ? acsRefsProblem(u, u.kind, own, set, Object.keys(set), ctx) : null);
     },
     beforeSet(u, patch, whole, ctx) {
-      const f = ZONE_REFS[u.kind];
-      return f && patch.properties && f in patch.properties ? acsZoneProblem(u.kind, u.parentId ? ctx.units.get(u.parentId) : null, whole[f], ctx) : null;
+      const f = ZONE_REFS[u.kind], p = patch.properties || {}, parent = u.parentId ? ctx.units.get(u.parentId) : null;
+      const set = p.properties && typeof p.properties === "object" ? p.properties : null;
+      return (f && f in p ? acsZoneProblem(u.kind, parent, whole[f], ctx) : null)
+        || ("cameras" in p ? acsCamerasProblem(whole.cameras, ctx) : null)
+        || (set && parent && whole.properties ? acsRefsProblem(u, u.kind, parent, whole.properties, Object.keys(set), ctx) : null);
     },
     // Команды единицы — из её operations (шаблон unitOptions): нет у единицы — 409 DEVICE_REFUSED
     actions: { "*": commandAction },

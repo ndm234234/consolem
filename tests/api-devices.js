@@ -3111,6 +3111,84 @@
     assert.eq(left.name, "Считыватель 0", "считыватель остался");
   }, { needs: ["createUnits", "patchUnit", "deleteUnit", "kind:acfa_zone", "kind:acfa_zonegroup"], layer: "profile:vms.acs/1", since: "1.2" });
 
+  // Профиль vms.acs/1 1.4 (прототип 175): шаблоны зон (C35), ссылка в настройке шаблона (F248), камеры объекта СКУД (G1)
+  const acs14 = { layer: "profile:vms.acs/1", since: "1.4" };
+  const rootWith = async (env, fits) => (await env.list("/units?kind=acfa")).find((u) => !u.parentId && (u.properties.unitOptions || []).some(fits));
+
+  test("СКУД (1.4, C35): шаблоны зоны и группы зон — /creatable их разрешает, зона и группа создаются по шаблону", async () => {
+    const env = await makeEnv();
+    const root = await rootWith(env, (o) => o.type === "acfa_zone");
+    if (!root) ApiTest.skip("у систем СКУД нет шаблона зоны");
+    const tmpl = (type) => root.properties.unitOptions.find((o) => o.type === type);
+    const allowed = (await env.ok("GET", `${U(root.uid)}/creatable`)).items.filter((x) => x.allowed).map((x) => x.kind);
+    assert.ok(allowed.includes("acfa_zone"), `зону можно завести: ${allowed}`);
+    const readers = (await env.list(`/units?parentId=${root.uid}&kind=acfa_sensor`)).filter((u) => u.properties.model === "tmpl.reader");
+    const [zone] = await made(env, { kind: "acfa_zone", name: "Зона по шаблону", parentId: root.uid, properties: { model: tmpl("acfa_zone").model, readers: readers.slice(0, 1).map((u) => u.uid) } });
+    assert.eq(zone.properties.model, tmpl("acfa_zone").model, "шаблон зоны");
+    if (tmpl("acfa_zonegroup")) {
+      const [group] = await made(env, { kind: "acfa_zonegroup", name: "Группа по шаблону", parentId: root.uid, properties: { model: tmpl("acfa_zonegroup").model, zones: [zone.uid] } });
+      assert.eq(group.properties.zones, [zone.uid], "группа по шаблону");
+    }
+    assert.eq(await failedOf(env, { kind: "acfa_zone", name: "Чужой шаблон", parentId: root.uid, properties: { model: "tmpl.door" } }), [["VALIDATION_FAILED", P("model")]], "шаблон другого вида");
+  }, Object.assign({ needs: ["createUnits", "getCreatable", "kind:acfa_zone"] }, acs14));
+
+  test("СКУД (1.4, F248): ссылка в настройке шаблона — цель под контроллером; чужой шаблон, вне контроллера, сам на себя, нет объекта — 422; удалённая цель снимается", async () => {
+    const env = await makeEnv();
+    const pick = (o) => o.type === "acfa_lock" && (o.properties || []).some((x) => x.ref && x.ref.under === "acfa" && (x.ref.models || []).length && !x.multiple);
+    const root = await rootWith(env, pick);
+    if (!root) ApiTest.skip("у систем СКУД нет шаблона двери со ссылкой на считыватель контроллера");
+    const door = root.properties.unitOptions.find(pick), row = door.properties.find((x) => x.ref && x.ref.under === "acfa");
+    const reader = root.properties.unitOptions.find((o) => o.model === row.ref.models[0]);
+    const [ctrl] = await made(env, unitRow("acfa", "Контроллер — тест", { path: "c/77" }, root));
+    const [r1] = await made(env, unitRow(reader.type, "Считыватель — тест", { model: reader.model, path: "c/77/r/1" }, ctrl));
+    const [far] = await made(env, unitRow(reader.type, "Считыватель вне контроллера", { model: reader.model, path: "r/77" }, root));
+    const [d] = await made(env, unitRow("acfa_lock", "Дверь — тест", { model: door.model, properties: { [row.key]: r1.uid } }, ctrl));
+    assert.eq(d.properties.properties[row.key], r1.uid, "ссылка сохранена");
+    const at = `/properties/properties/${row.key}`;
+    const refused = async (value, reason, msg) => {
+      const res = await props(env, await get(env, d.uid), { properties: { [row.key]: value } });
+      field(res, "VALIDATION_FAILED", at, msg);
+      assert.eq(res.body.params.reason, reason, `${msg}: причина`);
+    };
+    await refused(far.uid, "outside", "считыватель другого контроллера");
+    await refused(d.uid, "self", "сама на себя");
+    await refused(ctrl.uid, "wrongModel", "не тот шаблон");
+    await refused("30009999-0000-4000-8000-000000000000", "unknown", "объекта нет");
+    await refused([r1.uid], "type", "одна ссылка — не список");
+    assert.eq(await failedOf(env, unitRow("acfa_lock", "Дверь вне", { model: door.model, properties: { [row.key]: far.uid } }, ctrl)), [["VALIDATION_FAILED", at]], "создание судится так же");
+    // Прежняя правка настроек без ссылки — как раньше
+    const kept = await env.ok("PATCH", U(d.uid), { properties: { properties: { mode: "locked" } } }, v(await get(env, d.uid)));
+    assert.eq([kept.properties.properties.mode, kept.properties.properties[row.key]], ["locked", r1.uid], "настройка без ссылки правится, ссылка на месте");
+    assert.status(await env.call("DELETE", U(r1.uid), undefined, v(r1)), 204);
+    assert.eq((await get(env, d.uid)).properties.properties, { mode: "locked" }, "удалённый считыватель снят со ссылки");
+  }, Object.assign({ needs: ["createUnits", "patchUnit", "deleteUnit", "implements:vms.acs/1"] }, acs14));
+
+  test("СКУД (1.4, G1): камеры объекта СКУД — ?ref камеры находит объект, не камера и повтор — 422, удалённая камера уходит из списка", async () => {
+    const env = await makeEnv();
+    const lockKind = await env.ok("GET", "/kinds/acfa_lock");
+    if (!(lockKind.schema.properties || {}).cameras) ApiTest.skip("у объектов СКУД нет камер");
+    const { lock } = await acs(env);
+    const [c] = await made(env, newCam());
+    const other = await ofKind(env, "camera", (u) => u.uid !== c.uid);
+    const linked = await env.ok("PATCH", U(lock.uid), { properties: { cameras: [c.uid, other.uid] } }, v(lock));
+    assert.eq(linked.properties.cameras, [c.uid, other.uid], "камеры по порядку: первая — основная");
+    const found = await env.list(`/units?ref=${c.uid}&implements=${encodeURIComponent("vms.acs/1")}`);
+    assert.ok(found.some((u) => u.uid === lock.uid), "объект СКУД камеры — по ref");
+    const refused = async (list, reason, msg) => {
+      const res = await props(env, await get(env, lock.uid), { cameras: list });
+      field(res, "VALIDATION_FAILED", P("cameras"), msg);
+      if (reason) assert.eq(res.body.params.reason, reason, `${msg}: причина`);
+    };
+    await refused([c.uid, c.uid], "duplicate", "камера дважды");
+    await refused([lock.uid], "notCamera", "не камера");
+    await refused(["30009999-0000-4000-8000-000000000000"], "unknown", "объекта нет");
+    // Прежняя правка без cameras камер не трогает
+    const renamed = await env.ok("PATCH", U(lock.uid), { name: "Замок с камерами" }, v(await get(env, lock.uid)));
+    assert.eq(renamed.properties.cameras, [c.uid, other.uid], "правка имени камер не трогает");
+    assert.status(await env.call("DELETE", U(c.uid), undefined, v(c)), 204);
+    assert.eq((await get(env, lock.uid)).properties.cameras, [other.uid], "удалённая камера ушла, основная — следующая");
+  }, Object.assign({ needs: ["createUnits", "patchUnit", "deleteUnit", "kind:camera", "kind:acfa_lock"] }, acs14));
+
 
   // С профиля vms.camera/1 1.17 (мастер создания детекторов, прототип 147): detectorLimits — сколько одинаковых детекторов на потоке
   // камеры. Одинаковые серверные — тот же detectorKind и analyticsKind и тот же поток; встроенные — тот же template

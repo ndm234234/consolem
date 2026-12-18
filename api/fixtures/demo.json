@@ -32837,6 +32837,8 @@
           "acfa_sensor",
           "acfa_lock",
           "acfa_fence",
+          "acfa_zone",
+          "acfa_zonegroup",
           "export",
           "email",
           "sms"
@@ -32863,6 +32865,36 @@
            },
            "default": {
             "type": "integer"
+           },
+           "name": {
+            "type": "string",
+            "description": "Подпись настройки; нет — ключ"
+           },
+           "ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Настройка — ссылка на объект СКУД: значение properties.properties[key] — uid (с multiple — массив uid) объекта той же системы СКУД. kinds — виды цели, models — шаблоны (model) цели; under — шаблон (model) или вид предка: цель — потомок ближайшего такого предка единицы, без under — любой объект системы. Сама единица — не цель. Цель вне условий — 422 VALIDATION_FAILED, field /properties/properties/<key>; цель удалили — ссылка снимается. Профиль vms.acs/1 1.4, пункт F248",
+            "properties": {
+             "kinds": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "models": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "under": {
+              "type": "string"
+             }
+            }
+           },
+           "multiple": {
+            "type": "boolean",
+            "description": "Только с ref: значение — массив uid; без него — один uid"
            }
           },
           "additionalProperties": false
@@ -32896,6 +32928,25 @@
       },
       "type": "string",
       "x-search": true
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     },
     "allOf": [
@@ -32937,6 +32988,92 @@
         "model": {
          "examples": [
           "Emulator"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "vendor": {
+         "const": "MQTT"
+        }
+       },
+       "required": [
+        "vendor"
+       ]
+      },
+      "then": {
+       "properties": {
+        "model": {
+         "examples": [
+          "Broker"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "vendor": {
+         "const": "OPC DA"
+        }
+       },
+       "required": [
+        "vendor"
+       ]
+      },
+      "then": {
+       "properties": {
+        "model": {
+         "examples": [
+          "Server"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "vendor": {
+         "const": "RISCO"
+        }
+       },
+       "required": [
+        "vendor"
+       ]
+      },
+      "then": {
+       "properties": {
+        "model": {
+         "examples": [
+          "LightSYS",
+          "ProSYS Plus",
+          "Agility"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "vendor": {
+         "const": "FaceID"
+        }
+       },
+       "required": [
+        "vendor"
+       ]
+      },
+      "then": {
+       "properties": {
+        "model": {
+         "examples": [
+          "Terminal"
          ]
         }
        }
@@ -33057,6 +33194,25 @@
       "description": "Номер для показа в дереве («3.3.1»)",
       "x-immutable": true,
       "x-search": true
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     }
    },
@@ -33246,6 +33402,25 @@
       "description": "Номер для показа в дереве («3.3.1»)",
       "x-immutable": true,
       "x-search": true
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     }
    },
@@ -33474,6 +33649,25 @@
       "description": "Номер для показа в дереве («3.3.1»)",
       "x-immutable": true,
       "x-search": true
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     }
    },
@@ -36480,6 +36674,17 @@
       },
       "type": "boolean"
      },
+     "model": {
+      "x-label": {
+       "key": "field.model",
+       "text": "Модель",
+       "lang": "ru"
+      },
+      "type": "string",
+      "description": "Модель. У единицы СКУД — шаблон из unitOptions: задаётся при создании, правка — 422 NOT_SUPPORTED, field: model",
+      "x-immutable": true,
+      "x-search": true
+     },
      "readers": {
       "x-label": {
        "key": "field.acfa_zone.readers",
@@ -36497,6 +36702,25 @@
        }
       },
       "description": "Считыватели зоны: объекты вида acfa_sensor с шаблоном tmpl.reader из той же системы СКУД. Считыватель в списке один раз; другой вид, чужая система или неизвестный uid — 422 VALIDATION_FAILED, field /properties/readers. Объект удалили — uid уходит из списка. Axxon One: вид «Зона» (Area)"
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     }
    }
@@ -36556,6 +36780,17 @@
       },
       "type": "boolean"
      },
+     "model": {
+      "x-label": {
+       "key": "field.model",
+       "text": "Модель",
+       "lang": "ru"
+      },
+      "type": "string",
+      "description": "Модель. У единицы СКУД — шаблон из unitOptions: задаётся при создании, правка — 422 NOT_SUPPORTED, field: model",
+      "x-immutable": true,
+      "x-search": true
+     },
      "zones": {
       "x-label": {
        "key": "field.acfa_zonegroup.zones",
@@ -36573,6 +36808,25 @@
        }
       },
       "description": "Зоны группы: объекты вида acfa_zone той же системы СКУД. Зона в списке один раз; другой вид, чужая система или неизвестный uid — 422 VALIDATION_FAILED, field /properties/zones. Объект удалили — uid уходит из списка. Axxon One: вид «Группа зон» (Group area)"
+     },
+     "cameras": {
+      "x-label": {
+       "key": "field.acs.cameras",
+       "text": "Камеры",
+       "lang": "ru"
+      },
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+       "type": "string",
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ],
+        "onDelete": "clear"
+       }
+      },
+      "description": "Камеры объекта СКУД: объекты с профилем vms.camera/1. Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field /properties/cameras, params.reason duplicate, unknown, notCamera. Камеру удалили — uid уходит из списка. Объекты СКУД камеры — GET /units?ref=<uid камеры>&implements=vms.acs/1. Профиль vms.acs/1 1.4, пункт G1"
      }
     }
    }
@@ -38020,7 +38274,13 @@
     "text": "Единица СКУД с командами",
     "lang": "ru"
    },
-   "version": "1.3",
+   "version": "1.4",
+   "uses": [
+    {
+     "id": "vms.camera/1",
+     "version": "1.0"
+    }
+   ],
    "properties": [
     "enabled",
     "identifier",
@@ -38033,7 +38293,11 @@
     "unitOptions",
     "vendor",
     "readers",
-    "zones"
+    "zones",
+    "cameras",
+    "login",
+    "password",
+    "port"
    ],
    "status": [
     "fault"
@@ -45838,6 +46102,26 @@
          "normal",
          "locked"
         ]
+       },
+       {
+        "key": "readerIn",
+        "name": "Считыватель входа",
+        "ref": {
+         "models": [
+          "tmpl.reader"
+         ],
+         "under": "acfa"
+        }
+       },
+       {
+        "key": "readerOut",
+        "name": "Считыватель выхода",
+        "ref": {
+         "models": [
+          "tmpl.reader"
+         ],
+         "under": "acfa"
+        }
        }
       ],
       "events": [
@@ -45892,6 +46176,20 @@
        "on",
        "off"
       ]
+     },
+     {
+      "model": "tmpl.area",
+      "name": "Зона доступа",
+      "type": "acfa_zone",
+      "events": [],
+      "operations": []
+     },
+     {
+      "model": "tmpl.areagroup",
+      "name": "Группа зон доступа",
+      "type": "acfa_zonegroup",
+      "events": [],
+      "operations": []
      }
     ],
     "serverId": "20000001-0000-4000-8000-000000000000"
@@ -52564,7 +52862,15 @@
      "close",
      "block"
     ],
-    "path": "ctrl/1/door/1"
+    "path": "ctrl/1/door/1",
+    "properties": {
+     "readerIn": "30000292-0000-4000-8000-000000000000",
+     "readerOut": "30000350-0000-4000-8000-000000000000"
+    },
+    "cameras": [
+     "30000048-0000-4000-8000-000000000000",
+     "30000049-0000-4000-8000-000000000000"
+    ]
    },
    "status": {
     "link": "online"
@@ -52581,7 +52887,10 @@
     "enabled": true,
     "model": "tmpl.reader",
     "operations": [],
-    "path": "ctrl/1/reader/1"
+    "path": "ctrl/1/reader/1",
+    "cameras": [
+     "30000048-0000-4000-8000-000000000000"
+    ]
    },
    "status": {
     "link": "online"
@@ -62077,6 +62386,11 @@
     "enabled": true,
     "readers": [
      "30000292-0000-4000-8000-000000000000"
+    ],
+    "model": "tmpl.area",
+    "cameras": [
+     "30000048-0000-4000-8000-000000000000",
+     "30000043-0000-4000-8000-000000000000"
     ]
    },
    "status": {
@@ -62094,7 +62408,440 @@
     "enabled": true,
     "zones": [
      "30000325-0000-4000-8000-000000000000"
-    ]
+    ],
+    "model": "tmpl.areagroup"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000350-0000-4000-8000-000000000000",
+   "kind": "acfa_sensor",
+   "parentId": "30000290-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Считыватель выхода серверной",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.reader",
+    "operations": [],
+    "path": "ctrl/1/reader/2"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000349-0000-4000-8000-000000000000",
+   "kind": "acfa",
+   "parentId": null,
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "MQTT-брокер здания",
+   "version": "1",
+   "properties": {
+    "identifier": "301",
+    "vendor": "MQTT",
+    "model": "Broker",
+    "ip": "192.168.1.84",
+    "port": 1883,
+    "enabled": true,
+    "unitOptions": [
+     {
+      "model": "tmpl.mqtt.sensor",
+      "name": "Датчик (топик состояния)",
+      "type": "acfa_sensor",
+      "properties": [
+       {
+        "key": "qos",
+        "name": "Качество доставки (QoS)",
+        "options": [
+         "0",
+         "1",
+         "2"
+        ]
+       }
+      ],
+      "events": [
+       "on",
+       "off"
+      ],
+      "operations": []
+     },
+     {
+      "model": "tmpl.mqtt.lock",
+      "name": "Замок (топик команды)",
+      "type": "acfa_lock",
+      "properties": [
+       {
+        "key": "qos",
+        "name": "Качество доставки (QoS)",
+        "options": [
+         "0",
+         "1",
+         "2"
+        ]
+       }
+      ],
+      "events": [
+       "opened",
+       "closed"
+      ],
+      "operations": [
+       "open",
+       "close"
+      ]
+     }
+    ],
+    "serverId": "20000001-0000-4000-8000-000000000000"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000352-0000-4000-8000-000000000000",
+   "kind": "acfa_sensor",
+   "parentId": "30000349-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Датчик открытия ворот склада",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.mqtt.sensor",
+    "operations": [],
+    "path": "building/warehouse/gate/state"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000353-0000-4000-8000-000000000000",
+   "kind": "acfa_sensor",
+   "parentId": "30000349-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Датчик протечки в серверной",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.mqtt.sensor",
+    "operations": [],
+    "path": "building/server/leak"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000354-0000-4000-8000-000000000000",
+   "kind": "acfa_lock",
+   "parentId": "30000349-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Замок ворот склада",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.mqtt.lock",
+    "operations": [
+     "open",
+     "close"
+    ],
+    "path": "building/warehouse/gate/lock"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000366-0000-4000-8000-000000000000",
+   "kind": "acfa",
+   "parentId": null,
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "OPC DA сервер АСУ ТП",
+   "version": "1",
+   "properties": {
+    "identifier": "302",
+    "vendor": "OPC DA",
+    "model": "Server",
+    "ip": "192.168.1.85",
+    "enabled": true,
+    "unitOptions": [
+     {
+      "model": "tmpl.opc.tag",
+      "name": "Дискретный тег",
+      "type": "acfa_sensor",
+      "events": [
+       "true",
+       "false",
+       "bad"
+      ],
+      "operations": []
+     },
+     {
+      "model": "tmpl.opc.alarm",
+      "name": "Тревожный тег",
+      "type": "acfa_fence",
+      "properties": [
+       {
+        "key": "threshold",
+        "name": "Порог",
+        "default": 1
+       }
+      ],
+      "events": [
+       "alarm",
+       "normal",
+       "bad"
+      ],
+      "operations": [
+       "arm",
+       "disarm"
+      ]
+     }
+    ],
+    "serverId": "20000001-0000-4000-8000-000000000000"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000356-0000-4000-8000-000000000000",
+   "kind": "acfa_sensor",
+   "parentId": "30000366-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Насос 1 — работа",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.opc.tag",
+    "operations": [],
+    "path": "Pumps.P1.Run"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000357-0000-4000-8000-000000000000",
+   "kind": "acfa_fence",
+   "parentId": "30000366-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Насос 1 — авария",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.opc.alarm",
+    "operations": [
+     "arm",
+     "disarm"
+    ],
+    "path": "Pumps.P1.Fault"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000358-0000-4000-8000-000000000000",
+   "kind": "acfa",
+   "parentId": null,
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Панель RISCO LightSYS",
+   "version": "1",
+   "properties": {
+    "identifier": "303",
+    "vendor": "RISCO",
+    "model": "LightSYS",
+    "ip": "192.168.1.86",
+    "port": 1000,
+    "enabled": true,
+    "unitOptions": [
+     {
+      "model": "tmpl.risco.partition",
+      "name": "Раздел охраны",
+      "type": "acfa_fence",
+      "events": [
+       "armed",
+       "disarmed",
+       "alarm"
+      ],
+      "operations": [
+       "arm",
+       "disarm"
+      ]
+     },
+     {
+      "model": "tmpl.risco.zone",
+      "name": "Зона панели",
+      "type": "acfa_fence",
+      "properties": [
+       {
+        "key": "bypass",
+        "name": "Обход",
+        "options": [
+         "no",
+         "yes"
+        ]
+       }
+      ],
+      "events": [
+       "alarm",
+       "tamper",
+       "restore"
+      ],
+      "operations": [
+       "arm",
+       "disarm"
+      ]
+     }
+    ],
+    "serverId": "20000001-0000-4000-8000-000000000000"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000359-0000-4000-8000-000000000000",
+   "kind": "acfa_fence",
+   "parentId": "30000358-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Раздел 1 — офис",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.risco.partition",
+    "operations": [
+     "arm",
+     "disarm"
+    ],
+    "path": "partition/1"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000360-0000-4000-8000-000000000000",
+   "kind": "acfa_fence",
+   "parentId": "30000358-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Зона 1 — входная дверь",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.risco.zone",
+    "operations": [
+     "arm",
+     "disarm"
+    ],
+    "path": "zone/1"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000361-0000-4000-8000-000000000000",
+   "kind": "acfa_fence",
+   "parentId": "30000358-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Зона 2 — окно бухгалтерии",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.risco.zone",
+    "operations": [
+     "arm",
+     "disarm"
+    ],
+    "path": "zone/2"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000362-0000-4000-8000-000000000000",
+   "kind": "acfa",
+   "parentId": null,
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Терминал FaceID проходной",
+   "version": "1",
+   "properties": {
+    "identifier": "304",
+    "vendor": "FaceID",
+    "model": "Terminal",
+    "ip": "192.168.1.87",
+    "port": 8080,
+    "enabled": true,
+    "unitOptions": [
+     {
+      "model": "tmpl.faceid.door",
+      "name": "Дверь терминала",
+      "type": "acfa_lock",
+      "events": [
+       "opened",
+       "closed",
+       "forced"
+      ],
+      "operations": [
+       "open",
+       "close"
+      ]
+     },
+     {
+      "model": "tmpl.faceid.face",
+      "name": "Распознавание лица",
+      "type": "acfa_sensor",
+      "events": [
+       "granted",
+       "denied",
+       "unknown"
+      ],
+      "operations": []
+     }
+    ],
+    "serverId": "20000001-0000-4000-8000-000000000000"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000363-0000-4000-8000-000000000000",
+   "kind": "acfa_lock",
+   "parentId": "30000362-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Турникет проходной",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.faceid.door",
+    "operations": [
+     "open",
+     "close"
+    ],
+    "path": "door/1"
+   },
+   "status": {
+    "link": "online"
+   }
+  },
+  {
+   "uid": "30000364-0000-4000-8000-000000000000",
+   "kind": "acfa_sensor",
+   "parentId": "30000362-0000-4000-8000-000000000000",
+   "domainId": "10000001-0000-4000-8000-000000000000",
+   "name": "Распознавание лиц на входе",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "model": "tmpl.faceid.face",
+    "operations": [],
+    "path": "face/1"
    },
    "status": {
     "link": "online"

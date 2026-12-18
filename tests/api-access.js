@@ -2099,6 +2099,25 @@
     assert.eq(denial(await first(await as({ login: two.login, roles }, users)), "edit"), "cam:FULL", "функция и уровень — у одной роли");
   }, { needs: ["kind:camera"] });
 
+  test("Права вошедшего, СКУД (vms.acs/1 1.4, F247): объект СКУД без уровня CONF класса acfa — edit и delete с правом acfa:CONF; правка принимается, как раньше", async () => {
+    const boss = await makeEnv();
+    if (!(await boss.ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
+    const lockOf = async (env) => (await env.ok("GET", "/units?kind=acfa_lock&limit=1")).items[0];
+    assert.eq((await lockOf(boss)).denied, undefined, "администратору ничего не запрещено");
+    const as = (acfa) => {
+      const one = oneRole({ feat: ["WEB_UI_LOGIN", "DEVICES_SETUP"] }, "FULL");
+      one.roles = one.roles.map((r) => (r.id === one.role.id ? Object.assign({}, r, { kindAccess: Object.assign({}, r.kindAccess, { acfa }) }) : r));
+      return makeEnv({ actAs: one.login, fixturePatch: { access: { roles: one.roles } } });
+    };
+    const low = await as("MANAGE");
+    const lock = await lockOf(low);
+    for (const ability of ["edit", "delete"]) assert.eq(denial(lock, ability), "acfa:CONF", ability);
+    // Только называет запрет: прежний запрос сервер принимает
+    assert.eq((await low.ok("PATCH", `/units/${lock.uid}`, { name: "Замок — правка" }, { "If-Match": `"${lock.version}"` })).name, "Замок — правка", "правка принята");
+    const conf = await lockOf(await as("CONF"));
+    for (const ability of ["edit", "delete"]) assert.eq(denial(conf, ability), undefined, `уровень CONF: ${ability}`);
+  }, { needs: ["kind:acfa_lock", "patchUnit"], layer: "profile:vms.acs/1", since: "1.4" });
+
   test("Права вошедшего (0.97.0): сценарии и задания меняет «Настройка автоматизации»", async () => {
     if (!(await (await makeEnv()).ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
     for (const [feat, denied] of [["PROGRAMMING_SETUP", undefined], ["DEVICES_SETUP", "PROGRAMMING_SETUP"]]) {

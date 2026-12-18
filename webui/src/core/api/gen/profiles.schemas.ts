@@ -169,15 +169,26 @@ export const VmsAcs1PropertiesUnitOptionsItemType = {
   acfa_sensor: 'acfa_sensor',
   acfa_lock: 'acfa_lock',
   acfa_fence: 'acfa_fence',
+  acfa_zone: 'acfa_zone',
+  acfa_zonegroup: 'acfa_zonegroup',
   export: 'export',
   email: 'email',
   sms: 'sms',
 } as const;
 
+export type VmsAcs1PropertiesUnitOptionsItemPropertiesItemRef = {
+  kinds?: string[];
+  models?: string[];
+  under?: string;
+};
+
 export type VmsAcs1PropertiesUnitOptionsItemPropertiesItem = {
   key: string;
   options?: string[];
   default?: number;
+  name?: string;
+  ref?: VmsAcs1PropertiesUnitOptionsItemPropertiesItemRef;
+  multiple?: boolean;
 };
 
 export type VmsAcs1PropertiesUnitOptionsItem = {
@@ -209,7 +220,7 @@ export interface VmsAcs1Properties {
   properties?: VmsAcs1PropertiesProperties;
   /** «Короткое имя»: Номер для показа в дереве («3.3.1») */
   short?: string;
-  /** У acfa и устройств, под которыми бывают единицы: какие единицы можно завести (только чтение) */
+  /** У acfa и устройств, под которыми бывают единицы: какие единицы можно завести (только чтение). С 1.4: шаблон зоны (`acfa_zone`) и группы зон (`acfa_zonegroup`); у строки `properties` — `name` (подпись настройки) и `ref` {`kinds`, `models`, `under`} с `multiple`: настройка — ссылка на объект СКУД. Значение — в `properties.properties[key]`: uid, с `multiple` — массив uid. Цель — объект той же системы СКУД (корень — `acfa` без родителя), вида из `kinds` и с шаблоном (`model`) из `models`; `under` — шаблон или вид предка: цель — потомок ближайшего такого предка единицы, без `under` — любой объект системы; сама единица — не цель. Цель вне условий — 422 VALIDATION_FAILED, field `/properties/properties/<key>`, `params.reason`: `type`, `duplicate`, `unknown`, `self`, `wrongKind`, `wrongModel`, `otherSystem`, `outside`. Цель удалили — ссылка снимается (из массива уходит uid). Кандидатов клиент находит сам: поднимается по `parentId` от единицы к ближайшему предку с `model` или видом `under` (без `under` — к корню системы), читает его потомков (`GET /units?parentId=<uid>` по уровням) и оставляет объекты из `kinds` и `models`, кроме самой единицы */
   readonly unitOptions?: readonly VmsAcs1PropertiesUnitOptionsItem[];
   /** «Производитель» */
   vendor?: string;
@@ -223,6 +234,17 @@ export interface VmsAcs1Properties {
      * @maxItems 64
      */
   zones?: string[];
+  /**
+     * «Камеры»: камеры объекта СКУД (у всех видов профиля). Первая — основная: её видео консоль показывает у объекта. Камера в списке один раз; неизвестный uid или не камера — 422 VALIDATION_FAILED, field `/properties/cameras`, `params.reason`: `duplicate`, `unknown`, `notCamera`. Камеру удалили — uid уходит из списка. Объекты СКУД одной камеры — `GET /units?ref=<uid камеры>&implements=vms.acs/1`
+     * @maxItems 16
+     */
+  cameras?: string[];
+  /** «Имя пользователя»: вход в систему СКУД; только у корня системы (`acfa` без родителя) */
+  login?: string;
+  /** «Пароль»: вход в систему СКУД, только запись; в ответе — `secrets.password` */
+  password?: string;
+  /** «Порт»: порт системы СКУД; только у корня системы */
+  port?: number;
 }
 
 /**
