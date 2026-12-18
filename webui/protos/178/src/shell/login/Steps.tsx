@@ -1,14 +1,16 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { passwordRules } from "../../sections/access/checks";
 import { Icon } from "../../ui/Icon";
+import { Card } from "./Card";
+import { DomainList, DomainRow } from "./Domains";
 import { Field, PasswordInput } from "./fields";
-import { DOMAINS, STUB, openConsole } from "./stub";
+import { DOMAINS, STUB, openConsole, type Outcome } from "./stub";
 
 const CODE = 6;
 const nameOf = (id: string) => DOMAINS.find((d) => d.id === id)?.name ?? id;
 
-/** Шаг после входа: заголовок, текст, поля, главная кнопка и «Назад». */
+/** Шаг после входа: слева заголовок, текст, поля, главная кнопка и «Назад»; справа — домены. */
 function Step({
   title,
   text,
@@ -16,6 +18,7 @@ function Step({
   busy,
   onSubmit,
   onBack,
+  side,
   children,
 }: {
   title: string;
@@ -24,33 +27,39 @@ function Step({
   busy: boolean;
   onSubmit: () => void;
   onBack: () => void;
-  children: ReactNode;
+  side: ReactNode;
+  children?: ReactNode;
 }) {
   const t = useT();
   return (
-    <form
-      className="lg-form"
-      noValidate
-      onSubmit={(e: FormEvent) => {
-        e.preventDefault();
+    <Card
+      onSubmit={() => {
         if (!busy) onSubmit();
       }}
-    >
-      <h2 className="lg-h2">{title}</h2>
-      {text}
-      {children}
-      <button
-        type="submit"
-        className="btn pri lg-wide"
-        {...(busy && { "data-loading": "", "aria-busy": true, "aria-disabled": true })}
-      >
-        {action}
-      </button>
-      <button type="button" className="lk lg-back" onClick={onBack}>
-        <Icon name="chevron-left" size={14} />
-        {t("common.back")}
-      </button>
-    </form>
+      fields={
+        <>
+          <h2 className="lg-h2">{title}</h2>
+          {text}
+          {children}
+        </>
+      }
+      act={
+        <>
+          <button
+            type="submit"
+            className="btn pri lg-wide"
+            {...(busy && { "data-loading": "", "aria-busy": true, "aria-disabled": true })}
+          >
+            {action}
+          </button>
+          <button type="button" className="lk lg-back" onClick={onBack}>
+            <Icon name="chevron-left" size={14} />
+            {t("common.back")}
+          </button>
+        </>
+      }
+      side={side}
+    />
   );
 }
 /** Заглушка ответа сервера: через миг — консоль. */
@@ -64,17 +73,25 @@ function useGo() {
     },
   };
 }
+/** Ответ домена на шаге: те, что ждут шаг, — его отметка, остальные уже вошли. */
+const stepOutcome = (id: string, waiting: string[], mark: Outcome): Outcome => (waiting.includes(id) ? mark : "done");
 
-/** Второй шаг входа: код 2FA у каждого домена, который его требует. */
+/** Второй шаг входа: код 2FA в строке каждого домена, который его требует. */
 export function TwoFactor({ onBack }: { onBack: () => void }) {
   const t = useT();
   const { busy, go } = useGo();
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
+  const first = STUB.twoFactor[0];
   return (
     <Step
       title={t("login.twofaTitle")}
-      text={<p className="lg-p">{t("login.twofaText")}</p>}
+      text={
+        <>
+          <p className="lg-p">{t("login.twofaText")}</p>
+          <p className="lg-p lg-small">{t("login.codeHint")}</p>
+        </>
+      }
       action={t("login.confirm")}
       busy={busy}
       onBack={onBack}
@@ -82,36 +99,48 @@ export function TwoFactor({ onBack }: { onBack: () => void }) {
         setTried(true);
         if (STUB.twoFactor.every((id) => (codes[id] ?? "").length === CODE)) go();
       }}
-    >
-      {STUB.twoFactor.map((id, i) => {
-        const code = codes[id] ?? "";
-        const short = tried && code.length < CODE;
-        return (
-          <Field
-            key={id}
-            label={t("login.code", { name: nameOf(id) })}
-            hint={i === STUB.twoFactor.length - 1 ? t("login.codeHint") : undefined}
-            error={short ? t("login.codeShort") : null}
-          >
-            {(fid) => (
-              <input
-                id={fid}
-                className="lg-code"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus={i === 0}
-                aria-invalid={short}
-                placeholder="000000"
-                value={code}
-                // Приложение показывает код с пробелом посередине
-                onChange={(e) => setCodes({ ...codes, [id]: e.target.value.replace(/\D/g, "").slice(0, CODE) })}
-              />
-            )}
-          </Field>
-        );
-      })}
-    </Step>
+      side={
+        <DomainList
+          legend={t("login.domains")}
+          count={t("login.inCount", { n: DOMAINS.length - STUB.twoFactor.length, m: DOMAINS.length })}
+        >
+          <ul className="lg-dlist">
+            {DOMAINS.map((d) => {
+              const outcome = stepOutcome(d.id, STUB.twoFactor, "code");
+              const code = codes[d.id] ?? "";
+              const short = tried && code.length < CODE;
+              return (
+                <DomainRow key={d.id} domain={d} outcome={outcome}>
+                  {outcome === "code" && (
+                    <div className="lg-why">
+                      <input
+                        className="lg-code"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        aria-label={t("login.code", { name: d.name })}
+                        autoFocus={d.id === first}
+                        aria-invalid={short}
+                        placeholder="000000"
+                        value={code}
+                        onChange={(e) =>
+                          setCodes({ ...codes, [d.id]: e.target.value.replace(/\D/g, "").slice(0, CODE) })
+                        }
+                      />
+                      {short && (
+                        <span className="fld-err" role="alert">
+                          {t("login.codeShort")}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </DomainRow>
+              );
+            })}
+          </ul>
+        </DomainList>
+      }
+    />
   );
 }
 
@@ -142,6 +171,31 @@ export function NewPassword({ onBack }: { onBack: () => void }) {
         setTried(true);
         if (good && again === password) go();
       }}
+      side={
+        <DomainList legend={t("login.pwdWhere")} count={t("login.picked", { n: where.size, m: DOMAINS.length })}>
+          <ul className="lg-dlist">
+            {DOMAINS.map((d) => (
+              <DomainRow
+                key={d.id}
+                domain={d}
+                outcome={d.id === STUB.expiredIn ? "expired" : null}
+                check={{
+                  on: where.has(d.id),
+                  // Там, где срок кончился, пароль сменить нужно: без этого вход не откроется
+                  disabled: d.id === STUB.expiredIn,
+                  onChange: (on) => {
+                    const next = new Set(where);
+                    if (on) next.add(d.id);
+                    else next.delete(d.id);
+                    setWhere(next);
+                  },
+                }}
+              />
+            ))}
+          </ul>
+          <p className="lg-note">{t("login.pwdWhereNote")}</p>
+        </DomainList>
+      }
     >
       <Field label={t("login.pwdNew")} error={tried && !good ? t("access.password.bad") : null}>
         {(id) => (
@@ -173,38 +227,6 @@ export function NewPassword({ onBack }: { onBack: () => void }) {
           <PasswordInput id={id} autoComplete="new-password" invalid={differs} value={again} onChange={setAgain} />
         )}
       </Field>
-      <fieldset className="lg-doms">
-        <legend>
-          <span>{t("login.pwdWhere")}</span>
-          <span className="lg-count">{t("login.picked", { n: where.size, m: DOMAINS.length })}</span>
-        </legend>
-        <ul className="lg-dlist">
-          {DOMAINS.map((d) => (
-            <li key={d.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={where.has(d.id)}
-                  // Там, где срок кончился, пароль сменить нужно: без этого вход не откроется
-                  disabled={d.id === STUB.expiredIn}
-                  onChange={(e) => {
-                    const next = new Set(where);
-                    if (e.target.checked) next.add(d.id);
-                    else next.delete(d.id);
-                    setWhere(next);
-                  }}
-                />
-                <span className="lg-dn">
-                  <span className="lg-dname">{d.name}</span>
-                  {d.id === STUB.expiredIn && <span className="tag lg-tag-warn">{t("login.pwdEnded")}</span>}
-                </span>
-                <span className="lg-da">{d.address}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-        <p className="lg-note">{t("login.pwdWhereNote")}</p>
-      </fieldset>
     </Step>
   );
 }
@@ -232,6 +254,19 @@ export function Supervisor({ onBack }: { onBack: () => void }) {
         setTried(true);
         if (login.trim() && password) go();
       }}
+      side={
+        <DomainList
+          legend={t("login.domains")}
+          count={t("login.inCount", { n: DOMAINS.length - STUB.supervisorIn.length, m: DOMAINS.length })}
+        >
+          <ul className="lg-dlist">
+            {DOMAINS.map((d) => (
+              <DomainRow key={d.id} domain={d} outcome={stepOutcome(d.id, STUB.supervisorIn, "confirm")} />
+            ))}
+          </ul>
+          <p className="lg-note">{t("login.svWhere")}</p>
+        </DomainList>
+      }
     >
       <Field label={t("login.svLogin")} error={tried && !login.trim() ? t("access.fillIn") : null}>
         {(id) => (

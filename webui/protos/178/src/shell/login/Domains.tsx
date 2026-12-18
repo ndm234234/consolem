@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { uuid } from "../../core/uuid";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -40,33 +40,35 @@ export function Domains(p: Props) {
     ? t("login.inCount", { n: domains.filter((d) => outcomes[d.id] === "done").length, m: domains.length })
     : t("login.picked", { n: domains.filter((d) => picked.has(d.id)).length, m: domains.length });
   return (
-    <fieldset className="lg-doms">
-      <legend>
-        <span>{t("login.domains")}</span>
-        {!first && <span className="lg-count">{count}</span>}
-      </legend>
+    <DomainList legend={t("login.domains")} count={first ? null : count}>
       {first && <p className="lg-p lg-small">{t("login.firstNote")}</p>}
       {!first && (
         <ul className="lg-dlist">
-          {domains.map((d) => (
-            <Row
-              key={d.id}
-              domain={d}
-              on={picked.has(d.id)}
-              outcome={outcomes?.[d.id] ?? null}
-              going={going}
-              removable={!outcomes && !going}
-              other={anyDone}
-              onPick={(on) => {
-                const next = new Set(picked);
-                if (on) next.add(d.id);
-                else next.delete(d.id);
-                p.onPick(next);
-              }}
-              onRemove={() => p.onRemove(d.id)}
-              onEnter={() => p.onEnter(d.id)}
-            />
-          ))}
+          {domains.map((d) => {
+            const outcome = outcomes?.[d.id] ?? null;
+            // Другие домены вход приняли: домен без входа консоль не откроет, его галочка ничего не решает
+            const off = anyDone && outcome !== null && outcome !== "done" && outcome !== "connecting";
+            return (
+              <DomainRow
+                key={d.id}
+                domain={d}
+                outcome={outcome}
+                check={{
+                  on: picked.has(d.id) && !off,
+                  disabled: going || off,
+                  onChange: (on) => {
+                    const next = new Set(picked);
+                    if (on) next.add(d.id);
+                    else next.delete(d.id);
+                    p.onPick(next);
+                  },
+                }}
+                {...(!outcomes && !going && { onRemove: () => p.onRemove(d.id) })}
+              >
+                {outcome && <Why outcome={outcome} other={anyDone} onEnter={() => p.onEnter(d.id)} />}
+              </DomainRow>
+            );
+          })}
         </ul>
       )}
       {!outcomes &&
@@ -117,6 +119,19 @@ export function Domains(p: Props) {
             : t("login.domainsNote")}
         </p>
       )}
+    </DomainList>
+  );
+}
+
+/** Рамка списка доменов: заголовок со счётчиком и содержимое. */
+export function DomainList({ legend, count, children }: { legend: string; count: string | null; children: ReactNode }) {
+  return (
+    <fieldset className="lg-doms">
+      <legend>
+        <span>{legend}</span>
+        {count && <span className="lg-count">{count}</span>}
+      </legend>
+      {children}
     </fieldset>
   );
 }
@@ -127,41 +142,51 @@ const ICONS: Record<Exclude<Outcome, "connecting">, IconName> = {
   noAnswer: "unplug",
   locked: "lock",
   schedule: "calendar-days",
+  code: "shield-check",
+  confirm: "users",
+  expired: "key-round",
 };
 interface RowProps {
   domain: Domain;
-  on: boolean;
   outcome: Outcome | null;
-  going: boolean;
-  removable: boolean;
-  /** Свой логин и пароль у домена с отказом: только когда другие домены пару приняли */
-  other: boolean;
-  onPick: (on: boolean) => void;
-  onRemove: () => void;
-  onEnter: () => void;
+  /** Галочка строки; без неё строка только показывает ответ домена */
+  check?: { on: boolean; disabled: boolean; onChange: (on: boolean) => void };
+  onRemove?: () => void;
+  /** Под именем: почему нет входа и что сделать */
+  children?: ReactNode;
 }
-function Row({ domain, on, outcome, going, removable, other, onPick, onRemove, onEnter }: RowProps) {
+/** Строка домена: галочка, имя и адрес, ответ домена, «Убрать»; ниже — что сделать. */
+export function DomainRow({ domain, outcome, check, onRemove, children }: RowProps) {
   const t = useT();
   const id = useId();
-  // Другие домены вход приняли: домен без входа консоль не откроет, его галочка ничего не решает
-  const off = other && outcome !== null && outcome !== "done" && outcome !== "connecting";
+  const name = (
+    <>
+      <span className="lg-dname" title={domain.name}>
+        {domain.name}
+      </span>
+      <span className="lg-da">{domain.address}</span>
+    </>
+  );
   return (
-    <li className={outcome ? `lg-row lg-o-${outcome}` : "lg-row"}>
-      <input
-        id={id}
-        type="checkbox"
-        checked={on && !off}
-        disabled={going || off}
-        onChange={(e) => onPick(e.target.checked)}
-      />
-      <label htmlFor={id} className="lg-rmain">
-        <span className="lg-dname" title={domain.name}>
-          {domain.name}
-        </span>
-        <span className="lg-da">{domain.address}</span>
-      </label>
-      {outcome === "connecting" ? <Connecting /> : outcome && <Status outcome={outcome} />}
-      {removable && (
+    <li className={`lg-row${check ? "" : " lg-ro"}${outcome ? ` lg-o-${outcome}` : ""}`}>
+      {check && (
+        <input
+          id={id}
+          type="checkbox"
+          checked={check.on}
+          disabled={check.disabled}
+          onChange={(e) => check.onChange(e.target.checked)}
+        />
+      )}
+      {check ? (
+        <label htmlFor={id} className="lg-rmain">
+          {name}
+        </label>
+      ) : (
+        <span className="lg-rmain">{name}</span>
+      )}
+      {outcome === "connecting" ? <Connecting /> : outcome ? <Status outcome={outcome} /> : <span />}
+      {onRemove ? (
         <button
           type="button"
           className="lg-x"
@@ -171,10 +196,10 @@ function Row({ domain, on, outcome, going, removable, other, onPick, onRemove, o
         >
           <Icon name="x" size={14} />
         </button>
+      ) : (
+        <span />
       )}
-      {outcome && outcome !== "done" && outcome !== "connecting" && (
-        <Why outcome={outcome} other={other} onEnter={onEnter} />
-      )}
+      {children}
     </li>
   );
 }
@@ -187,6 +212,9 @@ function Status({ outcome }: { outcome: Exclude<Outcome, "connecting"> }) {
     noAnswer: t("login.st.noAnswer"),
     locked: t("login.st.locked"),
     schedule: t("login.st.schedule"),
+    code: t("login.st.code"),
+    confirm: t("login.st.confirm"),
+    expired: t("login.st.expired"),
   }[outcome];
   return (
     <span className="lg-st">
@@ -197,15 +225,7 @@ function Status({ outcome }: { outcome: Exclude<Outcome, "connecting"> }) {
 }
 
 /** Почему домен не принял вход и что сделать. */
-function Why({
-  outcome,
-  other,
-  onEnter,
-}: {
-  outcome: "wrong" | "noAnswer" | "locked" | "schedule";
-  other: boolean;
-  onEnter: () => void;
-}) {
+function Why({ outcome, other, onEnter }: { outcome: Outcome; other: boolean; onEnter: () => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [login, setLogin] = useState(STUB.login);
@@ -227,6 +247,7 @@ function Why({
         {t("login.why.schedule", { schedule: STUB.schedule, role: STUB.role, when: STUB.scheduleOpens })}
       </div>
     );
+  if (outcome !== "wrong") return null;
   return (
     <div className="lg-why">
       <span>{t("login.why.wrong", { n: STUB.attemptsLeft, min: STUB.lockMinutes })}</span>

@@ -21,8 +21,9 @@ export interface Domain {
   name: string;
   address: string;
 }
-/** Как домен ответил на вход */
-export type Outcome = "connecting" | "done" | "wrong" | "noAnswer" | "locked" | "schedule";
+/** Как домен ответил на вход; code, confirm, expired — домен ждёт второй шаг входа */
+export type Outcome =
+  "connecting" | "done" | "wrong" | "noAnswer" | "locked" | "schedule" | "code" | "confirm" | "expired";
 export type Outcomes = Record<string, Outcome>;
 
 /** Домены, которые браузер запомнил с прошлого входа. Имена доменов сервер до входа не раскрывает. */
@@ -68,6 +69,8 @@ export const STUB = {
   scheduleOpens: "сегодня в 08:00",
   /** Домены, которые требуют код 2FA */
   twoFactor: ["hq", "wh"],
+  /** Домены, где роль требует подтверждения второго человека */
+  supervisorIn: ["hq"],
   /** Домен, где кончился срок пароля */
   expiredIn: "wh",
   passwordPolicy: { minLength: 8, letter: true, digit: true, notLogin: true },

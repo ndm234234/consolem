@@ -20,7 +20,7 @@
   "login.openN": "Open the console: {n, plural, one {# domain} other {# domains}}",
   "login.partialNote": "The console shows the domains without sign-in in the domain list. You can sign in to them later.",
   "login.twofaTitle": "Verification code",
-  "login.twofaText": "These domains require a second sign-in step. Enter the code from the authenticator app for each domain.",
+  "login.twofaText": "The domains marked “Code needed” require a second sign-in step. Enter the code from the authenticator app in the row of each such domain.",
   "login.code": "Code of the domain “{name}”",
   "login.codeHint": "6 digits. The app changes the code every 30 seconds.",
   "login.codeShort": "Enter 6 digits",
@@ -31,7 +31,6 @@
   "login.pwdAgain": "Password again",
   "login.pwdWhere": "Where to change the password",
   "login.pwdWhereNote": "The console changes the password in all selected domains. Then one password works in all domains.",
-  "login.pwdEnded": "expired",
   "login.pwdSubmit": "Change the password and sign in",
   "login.svTitle": "Sign-in approval",
   "login.svText": "The role “{role}” requires a second person to approve the sign-in. This person enters their login and password here.",
@@ -68,5 +67,9 @@
   "login.exitTip": "The console signs out of all domains",
   "login.state.first": "First sign-in",
   "login.inCount": "Signed in: {n} of {m}",
-  "login.again": "Start the sign-in again"
+  "login.again": "Start the sign-in again",
+  "login.st.code": "Code needed",
+  "login.st.confirm": "Waits for confirmation",
+  "login.st.expired": "The password expired",
+  "login.svWhere": "The domains marked “Waits for confirmation” require the confirmation."
 }
