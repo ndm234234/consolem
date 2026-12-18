@@ -1,52 +1,73 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useT } from "../../core/i18n/I18n";
+import { uuid } from "../../core/uuid";
 import { Icon } from "../../ui/Icon";
 import { Domains } from "./Domains";
-import { PasswordInput, Field } from "./fields";
-import { DOMAINS, MANY, STUB, openConsole, type Domain, type LoginState } from "./stub";
+import { Field, PasswordInput } from "./fields";
+import { STUB, domainsOf, openConsole, outcomesOf, type LoginState, type Outcomes } from "./stub";
 
-const domainsOf = (state: LoginState): Domain[] =>
-  state === "many" ? MANY : state === "one" ? DOMAINS.slice(0, 1) : DOMAINS;
 /** Эти состояния — после попытки входа: логин уже введён */
-const AFTER = new Set<LoginState>(["busy", "wrong", "noanswer", "locked", "schedule", "expired"]);
+const AFTER = new Set<LoginState>(["busy", "partial", "wrong", "expired"]);
 
 interface Props {
   state: LoginState;
-  onState: (s: LoginState) => void;
+  /** Начать вход заново: новое окно */
+  onRestart: () => void;
 }
-/** Логин, пароль и домены: один вход на все отмеченные домены. */
-export function SignIn({ state, onState }: Props) {
+/** Логин, пароль и домены: один вход во все отмеченные домены, ответ каждого домена — в его строке. */
+export function SignIn({ state, onRestart }: Props) {
   const t = useT();
   const [domains, setDomains] = useState(() => domainsOf(state));
   const [picked, setPicked] = useState(() => new Set(domains.map((d) => d.id)));
+  const [outcomes, setOutcomes] = useState<Outcomes | null>(() => outcomesOf(state, domains));
+  const [going, setGoing] = useState(state === "busy");
   const [login, setLogin] = useState(AFTER.has(state) ? STUB.login : "");
-  const [password, setPassword] = useState(state === "busy" || state === "noanswer" ? "secret-stub" : "");
+  const [password, setPassword] = useState(state === "busy" || state === "partial" ? "secret-stub" : "");
+  const [address, setAddress] = useState("");
   const [remember, setRemember] = useState(false);
   const [tried, setTried] = useState(false);
-  const passwordInput = useRef<HTMLInputElement>(null);
-  const busy = state === "busy";
-  const closed = state === "locked" || state === "schedule";
-  const closedTip =
-    state === "locked"
-      ? t("login.lockedTip", { time: STUB.lockedUntil })
-      : state === "schedule"
-        ? t("login.scheduleTip", { when: STUB.scheduleOpens })
-        : undefined;
+  const [listError, setListError] = useState<string | null>(null);
+  const done = domains.filter((d) => outcomes?.[d.id] === "done" && picked.has(d.id)).length;
+  const anyDone = domains.some((d) => outcomes?.[d.id] === "done");
+  const fixed = going || anyDone;
   const empty = !login.trim() || !password;
+  const settle = (id: string) => {
+    setOutcomes((o) => ({ ...o, [id]: "connecting" }));
+    setTimeout(() => setOutcomes((o) => ({ ...o, [id]: "done" })), STUB.answerMs);
+  };
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    if (busy || closed) return;
-    if (empty) {
-      setTried(true);
+    if (going) return;
+    if (anyDone) {
+      if (done) openConsole();
       return;
     }
-    onState("busy");
+    // Адрес в поле «Добавить» без нажатия «Добавить» — тоже домен для входа
+    const typed = address.trim();
+    const list = typed ? [...domains, { id: uuid(), name: typed, address: typed }] : domains;
+    const on = new Set([...picked, ...list.filter((d) => !domains.includes(d)).map((d) => d.id)]);
+    if (typed) {
+      setDomains(list);
+      setPicked(on);
+      setAddress("");
+    }
+    setTried(true);
+    const why = list.length === 0 ? t("login.addFirst") : on.size === 0 ? t("login.pickOne") : null;
+    setListError(why);
+    if (why || empty) return;
+    setGoing(true);
+    setOutcomes(Object.fromEntries(list.filter((d) => on.has(d.id)).map((d) => [d.id, "connecting"])));
     setTimeout(openConsole, STUB.answerMs);
   };
   return (
     <form className="lg-form" onSubmit={submit} noValidate>
-      <Notes state={state} onRetry={submit} />
-      <Field label={t("login.login")}>
+      {state === "expired" && (
+        <div className="nt lg-nt" role="status">
+          <Icon name="clock" size={16} />
+          <span>{t("login.expired", { min: STUB.idleMinutes })}</span>
+        </div>
+      )}
+      <Field label={t("login.login")} error={tried && !login.trim() ? t("login.fillIn") : null}>
         {(id) => (
           <input
             id={id}
@@ -56,105 +77,73 @@ export function SignIn({ state, onState }: Props) {
             spellCheck={false}
             // Заглушка: окно входа и есть страница, фокус — в первое пустое поле
             autoFocus={!login}
-            readOnly={busy}
+            readOnly={fixed}
             aria-invalid={tried && !login.trim()}
             value={login}
             onChange={(e) => setLogin(e.target.value)}
           />
         )}
       </Field>
-      <Field label={t("login.password")} error={tried && empty ? t("login.fillIn") : null}>
+      <Field label={t("login.password")} error={tried && !password ? t("login.fillIn") : null}>
         {(id) => (
           <PasswordInput
             id={id}
-            input={passwordInput}
             autoComplete="current-password"
             autoFocus={!!login && !password}
-            readOnly={busy}
+            readOnly={fixed}
             invalid={state === "wrong" || (tried && !password)}
             value={password}
             onChange={setPassword}
           />
         )}
       </Field>
-      {domains.length > 1 && (
-        <Domains
-          domains={domains}
-          picked={picked}
-          busy={busy}
-          onPick={setPicked}
-          onAdd={(d) => {
-            setDomains([...domains, d]);
-            setPicked(new Set([...picked, d.id]));
-          }}
-        />
+      <Domains
+        domains={domains}
+        picked={picked}
+        outcomes={outcomes}
+        going={going}
+        address={address}
+        error={listError}
+        onAddress={setAddress}
+        onPick={(next) => {
+          setPicked(next);
+          if (next.size) setListError(null);
+        }}
+        onAdd={(d) => {
+          setDomains([...domains, d]);
+          setPicked(new Set([...picked, d.id]));
+          setListError(null);
+        }}
+        onRemove={(id) => {
+          setDomains(domains.filter((d) => d.id !== id));
+          const next = new Set(picked);
+          next.delete(id);
+          setPicked(next);
+        }}
+        onEnter={settle}
+      />
+      {!anyDone && (
+        <label className="lg-chk">
+          <input type="checkbox" checked={remember} disabled={going} onChange={(e) => setRemember(e.target.checked)} />
+          {t("login.remember")}
+        </label>
       )}
-      <label className="lg-chk">
-        <input type="checkbox" checked={remember} disabled={busy} onChange={(e) => setRemember(e.target.checked)} />
-        {t("login.remember")}
-      </label>
       {/* Своя кнопка, а не Button: Enter в поле отправляет форму только кнопкой type="submit" */}
       <button
         type="submit"
         className="btn pri lg-wide"
-        disabled={closed}
-        title={closedTip}
-        {...(busy && { "data-loading": "", "aria-busy": true, "aria-disabled": true })}
+        disabled={anyDone && !done}
+        title={anyDone && !done ? t("login.pickOne") : undefined}
+        {...(going && { "data-loading": "", "aria-busy": true, "aria-disabled": true })}
       >
-        {t("login.submit")}
+        {anyDone ? t("login.openN", { n: done }) : t("login.submit")}
       </button>
+      {anyDone && (
+        <button type="button" className="lk lg-back" onClick={onRestart}>
+          <Icon name="rotate-ccw" size={14} />
+          {t("login.again")}
+        </button>
+      )}
     </form>
   );
-}
-
-/** Сообщение над полями: почему вход не удался или закрыт. */
-function Notes({ state, onRetry }: { state: LoginState; onRetry: () => void }) {
-  const t = useT();
-  if (state === "expired")
-    return (
-      <div className="nt lg-nt" role="status">
-        <Icon name="clock" size={16} />
-        <span>{t("login.expired", { min: STUB.idleMinutes })}</span>
-      </div>
-    );
-  if (state === "wrong")
-    return (
-      <div className="nt err lg-nt" role="alert">
-        <Icon name="circle-x" size={16} />
-        <span>{t("login.wrong", { n: STUB.attemptsLeft, min: STUB.lockMinutes })}</span>
-      </div>
-    );
-  if (state === "noanswer")
-    return (
-      <div className="nt err lg-nt" role="alert">
-        <Icon name="unplug" size={16} />
-        <span>
-          {t("login.noAnswer", { address: STUB.server })}{" "}
-          <button type="button" className="btn s" onClick={onRetry}>
-            {t("common.retry")}
-          </button>
-        </span>
-      </div>
-    );
-  if (state === "locked")
-    return (
-      <div className="nt err lg-nt" role="alert">
-        <Icon name="lock" size={16} />
-        <span>
-          {t("login.locked", { login: STUB.login, time: STUB.lockedUntil, n: STUB.fails })}
-          <small>{t("login.lockedHelp")}</small>
-        </span>
-      </div>
-    );
-  if (state === "schedule")
-    return (
-      <div className="nt bk-warn lg-nt" role="alert">
-        <Icon name="calendar-days" size={16} />
-        <span>
-          {t("login.schedule", { schedule: STUB.schedule, role: STUB.role })}{" "}
-          {t("login.scheduleOpen", { when: STUB.scheduleOpens })}
-        </span>
-      </div>
-    );
-  return null;
 }

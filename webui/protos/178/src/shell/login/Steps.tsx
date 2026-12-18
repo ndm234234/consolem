@@ -2,8 +2,8 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { passwordRules } from "../../sections/access/checks";
 import { Icon } from "../../ui/Icon";
-import { Connecting, Field, PasswordInput } from "./fields";
-import { DOMAINS, PARTIAL, PARTIAL_DOMAINS, STUB, openConsole, type Domain, type Outcome } from "./stub";
+import { Field, PasswordInput } from "./fields";
+import { DOMAINS, STUB, openConsole } from "./stub";
 
 const CODE = 6;
 const nameOf = (id: string) => DOMAINS.find((d) => d.id === id)?.name ?? id;
@@ -63,102 +63,6 @@ function useGo() {
       setTimeout(openConsole, STUB.answerMs);
     },
   };
-}
-
-/** Вошли не во все домены: строка у каждого, свой логин и пароль у домена с отказом. */
-export function Partial({ onBack }: { onBack: () => void }) {
-  const t = useT();
-  const [outcome, setOutcome] = useState<Record<string, Outcome>>(PARTIAL);
-  const done = PARTIAL_DOMAINS.filter((d) => outcome[d.id] === "done").length;
-  const settle = (id: string) => {
-    setOutcome((o) => ({ ...o, [id]: "connecting" }));
-    setTimeout(() => setOutcome((o) => ({ ...o, [id]: "done" })), STUB.answerMs);
-  };
-  return (
-    <div className="lg-form">
-      <h2 className="lg-h2">{t("login.partialTitle")}</h2>
-      <p className="lg-p">{t("login.partialSum", { n: done, m: PARTIAL_DOMAINS.length })}</p>
-      <ul className="lg-res">
-        {PARTIAL_DOMAINS.map((d) => (
-          <Result key={d.id} domain={d} outcome={outcome[d.id] ?? "done"} onEnter={() => settle(d.id)} />
-        ))}
-      </ul>
-      <p className="lg-note">{t("login.partialNote")}</p>
-      <button type="button" className="btn pri lg-wide" onClick={openConsole}>
-        {t("login.openN", { n: done })}
-      </button>
-      <button type="button" className="lk lg-back" onClick={onBack}>
-        <Icon name="chevron-left" size={14} />
-        {t("common.back")}
-      </button>
-    </div>
-  );
-}
-
-function Result({ domain, outcome, onEnter }: { domain: Domain; outcome: Outcome; onEnter: () => void }) {
-  const t = useT();
-  const [login, setLogin] = useState(STUB.login);
-  const [password, setPassword] = useState("");
-  const icon = outcome === "done" ? "circle-check" : outcome === "refused" ? "circle-x" : "triangle-alert";
-  return (
-    <li className={`lg-r lg-r-${outcome}`}>
-      <span className="lg-r-ic">
-        {outcome === "connecting" ? <span className="lg-spin" /> : <Icon name={icon} size={16} />}
-      </span>
-      <span className="lg-r-main">
-        <span className="lg-dname" title={domain.name}>
-          {domain.name}
-        </span>
-        <span className="lg-da">{domain.address}</span>
-      </span>
-      <span className="lg-r-st">
-        {outcome === "done" && t("login.done")}
-        {outcome === "connecting" && <Connecting />}
-      </span>
-      {outcome === "refused" && (
-        <form
-          className="lg-r-more"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (login.trim() && password) onEnter();
-          }}
-        >
-          <p className="lg-r-why">{t("login.refused")}</p>
-          <div className="lg-two">
-            <Field label={t("login.login")}>
-              {(id) => (
-                <input
-                  id={id}
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={login}
-                  onChange={(e) => setLogin(e.target.value)}
-                />
-              )}
-            </Field>
-            <Field label={t("login.password")}>
-              {(id) => (
-                <PasswordInput id={id} autoComplete="current-password" value={password} onChange={setPassword} />
-              )}
-            </Field>
-          </div>
-          <button type="submit" className="btn s" disabled={!login.trim() || !password}>
-            {t("login.enter")}
-          </button>
-        </form>
-      )}
-      {outcome === "noAnswer" && (
-        <div className="lg-r-more lg-r-line">
-          <p className="lg-r-why">{t("login.domainNoAnswer", { address: domain.address })}</p>
-          <button type="button" className="btn s" onClick={onEnter}>
-            {t("common.retry")}
-          </button>
-        </div>
-      )}
-    </li>
-  );
 }
 
 /** Второй шаг входа: код 2FA у каждого домена, который его требует. */

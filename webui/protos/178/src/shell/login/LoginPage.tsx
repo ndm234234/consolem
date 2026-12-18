@@ -6,52 +6,44 @@ import { Icon } from "../../ui/Icon";
 import { theme } from "../../ui/theme";
 import { Tips } from "../../ui/Tips";
 import "./login.css";
-import { NewPassword, Partial, Supervisor, TwoFactor } from "./Steps";
+import { NewPassword, Supervisor, TwoFactor } from "./Steps";
 import { SignIn } from "./SignIn";
-import { DOMAINS, STATES, STUB, keepState, stateFromUrl, type LoginState } from "./stub";
+import { STATES, keepState, stateFromUrl, type LoginState } from "./stub";
 
 const STATE_NAMES: Record<LoginState, MessageKey> = {
   start: "login.state.start",
+  first: "login.state.first",
   one: "login.state.one",
   many: "login.state.many",
   busy: "login.state.busy",
-  wrong: "login.state.wrong",
-  noanswer: "login.state.noanswer",
   partial: "login.state.partial",
+  wrong: "login.state.wrong",
   twofa: "login.state.twofa",
   password: "login.state.password",
   supervisor: "login.state.supervisor",
-  locked: "login.state.locked",
-  schedule: "login.state.schedule",
   expired: "login.state.expired",
 };
 
 /** Окно входа: один логин и пароль на все домены системы. ?login=<состояние> открывает шаг сразу. */
 export function LoginPage() {
   const t = useT();
-  // key меняет полоса заглушки: шаг начинается заново. Шаги сами меняют только state
+  // key меняет полоса заглушки и «Назад»: шаг начинается заново
   const [view, setView] = useState({ state: stateFromUrl(), key: 0 });
-  const go = (state: LoginState) => {
-    keepState(state);
-    setView((v) => ({ state, key: v.key }));
-  };
   const show = (state: LoginState) => {
     keepState(state);
     setView((v) => ({ state, key: v.key + 1 }));
   };
   const { state, key } = view;
-  const one = state === "one";
+  const back = () => show("start");
   const step =
-    state === "partial" ? (
-      <Partial key={key} onBack={() => show("start")} />
-    ) : state === "twofa" ? (
-      <TwoFactor key={key} onBack={() => show("start")} />
+    state === "twofa" ? (
+      <TwoFactor key={key} onBack={back} />
     ) : state === "password" ? (
-      <NewPassword key={key} onBack={() => show("start")} />
+      <NewPassword key={key} onBack={back} />
     ) : state === "supervisor" ? (
-      <Supervisor key={key} onBack={() => show("start")} />
+      <Supervisor key={key} onBack={back} />
     ) : (
-      <SignIn key={key} state={state} onState={go} />
+      <SignIn key={key} state={state} onRestart={back} />
     );
   return (
     <div className="lg-page">
@@ -60,14 +52,7 @@ export function LoginPage() {
           <span className="lg-logo" aria-hidden="true">
             <Icon name="cctv" size={20} />
           </span>
-          <div className="lg-hd-t">
-            <h1 id="lg-title">{t("login.title")}</h1>
-            <div className="lg-sub">
-              {one
-                ? t("login.oneDomain", { name: DOMAINS[0]?.name ?? "" })
-                : t("login.server", { address: STUB.server })}
-            </div>
-          </div>
+          <h1 id="lg-title">{t("login.title")}</h1>
         </header>
         {step}
         <Foot />

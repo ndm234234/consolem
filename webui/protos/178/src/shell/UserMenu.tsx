@@ -13,13 +13,15 @@ import { Icon } from "../ui/Icon";
 import { Popover, PopoverClose } from "../ui/Popover";
 import { toast } from "../ui/toasts";
 import { ActAs } from "./ActAs";
+import { loginUrl } from "./login/stub";
 
 export function UserMenu() {
   const t = useT();
   const client = useQueryClient();
   const lang = useLanguage();
   const login = useQuery(meQuery).data?.login ?? "";
-  const exit = loginPage();
+  // Прототип 177: на встроенном сервере страницы входа нет — «Выйти» ведёт в окно входа прототипа (заглушка)
+  const exit = loginPage() ?? loginUrl();
   const { myId } = useTwoFactorRights();
   const byCode = useMyTwoFactor();
   const [open, setOpen] = useState<"on" | "off" | null>(null);
@@ -82,17 +84,16 @@ export function UserMenu() {
               }
             />
           ))}
-        {exit !== null && (
-          <button
-            type="button"
-            className="usign"
-            onClick={() => {
-              location.assign(exit);
-            }}
-          >
-            {t("rail.exit")}
-          </button>
-        )}
+        <button
+          type="button"
+          className="usign"
+          title={t("login.exitTip")}
+          onClick={() => {
+            location.assign(exit);
+          }}
+        >
+          {t("rail.exit")}
+        </button>
       </Popover>
       {open && myId !== undefined && (
         <TwoFactorWindow inShell what={open} user={{ id: myId, login }} onClose={() => setOpen(null)} />
