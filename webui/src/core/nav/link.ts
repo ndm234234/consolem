@@ -17,6 +17,8 @@ export interface Place {
   job?: string;
   /** Глава «Обучения» */
   topic?: string;
+  /** Момент, с которого смотреть архив камеры: ISO-время */
+  at?: string;
   /** Ход правила: списком или схемой */
   look?: "list" | "scheme";
 }
@@ -60,6 +62,7 @@ export function parseLink(hash: string): Place | null {
     : (SLICE_OF_APP[p.get("app") ?? ""] ?? (view ? (SLICE_OF_VIEW[view] ?? view) : undefined));
   const group = p.get("group");
   const form = p.get("form");
+  const at = p.get("at");
   return {
     app: "hw",
     node,
@@ -67,10 +70,11 @@ export function parseLink(hash: string): Place | null {
     ...(slice && { slice }),
     ...(group && { group }),
     ...(form && { form }),
+    ...(at && Number.isFinite(Date.parse(at)) && { at }),
   };
 }
 
 /** Ссылка на объект для «Открыть в новой вкладке» и «Копировать ссылку». */
-export function nodeLink(place: { node: string; slice: string; group: string; tab: string }): string {
+export function nodeLink(place: { node: string; slice: string; group: string; tab: string; at?: string }): string {
   return `#${new URLSearchParams(place).toString()}`;
 }

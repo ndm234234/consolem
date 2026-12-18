@@ -2,7 +2,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 
-const KINDS = ["acfa", "acfa_sensor", "acfa_lock", "acfa_fence", "relay"] as const;
+const KINDS = ["acfa", "acfa_sensor", "acfa_lock", "acfa_fence", "acfa_zone", "acfa_zonegroup", "relay"] as const;
 const isKnown = (kind: string): kind is (typeof KINDS)[number] => KINDS.some((k) => k === kind);
 
 /** Единицы СКУД: что создают и под чем. */

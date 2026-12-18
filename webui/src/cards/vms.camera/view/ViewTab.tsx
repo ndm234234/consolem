@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
@@ -6,6 +6,7 @@ import { useKept } from "../../../core/kept";
 import { useT } from "../../../core/i18n/I18n";
 import { isOf } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { nav, useNav } from "../../../core/nav/nav";
 import { Player, type Sound } from "../../../core/video/player";
 import { toast } from "../../../ui/toasts";
 import { RulesCard } from "../../../form/rules/RulesCard";
@@ -49,6 +50,17 @@ export function ViewTab({ unit }: { unit: Unit }) {
       k.properties["enabled"] !== false,
   );
   const fps = unit.properties["fps"];
+  // Ссылка с временем (кнопка «Видео» у события СКУД): архив с этого момента, за 3 с до него
+  const at = useNav((s) => (s.place.node === uid ? s.place.at : undefined));
+  const seekAt = useEffectEvent((iso: string) => timeline.go(Date.parse(iso) - PREROLL));
+  useEffect(() => {
+    if (!at) return;
+    seekAt(at);
+    // Время разовое: другая камера из дерева или меню откроется на живом видео
+    const place = { ...nav.getState().place };
+    delete place.at;
+    nav.setState({ place });
+  }, [at, uid]);
 
   const actions: Actions = {
     skip: (ms) => timeline.go(timeline.moment + ms),

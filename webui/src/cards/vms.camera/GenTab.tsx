@@ -15,6 +15,7 @@ import { useAllFolders } from "../../tree/useAllFolders";
 import { ByRecorder, ConnectionForm, ConnectionView, useConnectionFields } from "./Connection";
 import { MainSwitches, SWITCH_PATHS, useSound } from "./MainSwitches";
 import { RulesCard } from "../../form/rules/RulesCard";
+import { CameraAcs } from "./CameraAcs";
 import { CameraTime } from "./CameraTime";
 import { withAfter } from "./withAfter";
 import { useSendMode } from "./sendMode";
@@ -105,6 +106,9 @@ export function GenTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
       edits: pathsOf(geo),
       body: (editing) => <GeoFields unit={unit} schema={schema} fields={geo} editing={editing} />,
     });
+  // Виды СКУД есть не у каждой системы
+  if (system.kinds.has("acfa"))
+    items.push({ id: "acs", title: t("acs.cam.acsTitle"), body: <CameraAcs unit={unit} /> });
   return (
     <>
       <EditSections unit={unit} page="camera.gen" items={[...items, ...driver]} />

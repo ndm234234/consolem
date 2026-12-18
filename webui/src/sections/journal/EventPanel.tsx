@@ -9,6 +9,7 @@ import { pagePlace } from "../../core/nav/rulesPage";
 import { useWithNames } from "../../core/rules";
 import { useNav } from "../../core/nav/nav";
 import { allPages } from "../../core/units/queries";
+import { useNames } from "../../form/RefField";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toasts";
 import { START, withValue, type Field } from "./conditions";
@@ -28,6 +29,9 @@ export function EventPanel({ event }: { event: JournalEvent }) {
   const camera = event.cameraId ?? deviceId;
   const names = useNamesOf(useObjects([...new Set([deviceId, camera].flatMap((id) => id ?? []))]));
   const server = camera && names.isCamera(camera) ? names.unit(camera)?.properties["serverId"] : undefined;
+  // Событие объекта СКУД: у объекта могут быть камеры
+  const linked = acsCameras(deviceId ? names.unit(deviceId)?.properties["cameras"] : undefined);
+  const linkedNames = useNames(linked);
   const serverNames = useNamesOf(useObjects(typeof server === "string" ? [server] : []));
   const problem = useProblemText();
   const openUser = async (login: string) => {
@@ -44,6 +48,10 @@ export function EventPanel({ event }: { event: JournalEvent }) {
   const search = feature("journalSearch");
   const open = (node: string, tab: string) => () => {
     go({ app: "hw", node, tab }, { link: true });
+  };
+  // Кнопка объекта СКУД ведёт в архив камеры к моменту события
+  const openAt = (node: string) => () => {
+    go({ app: "hw", node, tab: "view", at: new Date(at).toISOString() }, { link: true });
   };
   const text = (key: string) => (typeof fields[key] === "string" ? fields[key] : "");
   const detector = text("detector");
@@ -132,6 +140,12 @@ export function EventPanel({ event }: { event: JournalEvent }) {
             {t("log.video", { t: time.minutes(at) })}
           </Button>
         )}
+        {can("startUnitLive") &&
+          linked.map((uid, i) => (
+            <Button key={uid} small primary={i === 0} onClick={openAt(uid)}>
+              {t(i === 0 ? "acs.log.videoMain" : "acs.log.video", { name: linkedNames.get(uid) ?? uid })}
+            </Button>
+          ))}
         {search && kind && (
           <Button
             small
@@ -157,6 +171,9 @@ export function EventPanel({ event }: { event: JournalEvent }) {
     </div>
   );
 }
+
+const acsCameras = (x: unknown): string[] =>
+  Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : [];
 
 async function userOf(login: string, limit: number) {
   const found = await allPages((page) => listAccessUsers({ q: login, limit, ...page }));

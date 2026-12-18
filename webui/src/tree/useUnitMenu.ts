@@ -16,6 +16,7 @@ import {
   isOf,
 } from "../core/kinds/abilities";
 import { askCard, type CardRequest } from "../core/kinds/cardRequest";
+import { rightDenial } from "../form/service/acsScope";
 import { denialOf, systemFor } from "../core/kinds/rights";
 import { useDenialText } from "../core/kinds/useDenialText";
 import { hasUnitPage } from "../core/kinds/system";
@@ -153,6 +154,22 @@ export function useUnitMenu() {
     const danger = { danger: true } as const;
 
     const links = linkItems(id);
+    // Объект СКУД с камерами: видео главной камеры, как у «Открыть» камеры
+    const main = cached && is("vms.acs/1") ? mainCamera(cached) : undefined;
+    const video: MenuEntry[] = main
+      ? [
+          menuItem(
+            "video",
+            t("acs.menu.video"),
+            () =>
+              go(
+                { ...place, app: "hw", node: main, tab: system.can("startUnitLive") ? "view" : "rec" },
+                { link: true },
+              ),
+            { icon: "circle-play" },
+          ),
+        ]
+      : [];
     const starred = favorites.some((f) => f.id === id);
     const star = menuItem(
       "favorite",
@@ -348,7 +365,11 @@ export function useUnitMenu() {
             ),
           ]
         : []),
-      ...(acsKinds && domainId && (camera || ["acfa", "acfa_lock", "ipsrv"].includes(kind))
+      // Нет права настройки СКУД у этого объекта: единицу под ним не добавить
+      ...(acsKinds &&
+      domainId &&
+      !(cached && rightDenial(cached)) &&
+      (camera || ["acfa", "acfa_lock", "ipsrv"].includes(kind))
         ? [
             menuItem(
               "acs",
@@ -470,6 +491,13 @@ export function useUnitMenu() {
           ]
         : []),
     ];
-    return menuGroups(links, collapseItem(id), add, edit, del);
+    return menuGroups([...links, ...video], collapseItem(id), add, edit, del);
   };
+}
+
+/** Главная камера объекта СКУД — первая в списке. */
+function mainCamera({ properties }: Unit): string | undefined {
+  const list: unknown = properties["cameras"];
+  const first: unknown = Array.isArray(list) ? list[0] : undefined;
+  return typeof first === "string" ? first : undefined;
 }

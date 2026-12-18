@@ -10,6 +10,7 @@ import { homeServer, otherGroups, placeFor } from "../form/add/entries";
 import { openAddWizard } from "../form/add/store";
 import { canAddUnder } from "../form/AddDialog";
 import { serviceKinds } from "../form/service/kinds";
+import { rightDenial } from "../form/service/acsScope";
 import { openAddAcs, openAddService } from "../form/service/wizard";
 import { archiveKinds, openNewArchive } from "../form/storage/newArchive/openNewArchive";
 import { Button } from "../ui/Button";
@@ -72,15 +73,17 @@ function ForeignAdd({ unit }: { unit: Unit }) {
         <Plus label={t("tree.menu.addService")} onClick={() => openAddService(unit, false)} />
       )
     );
+  // Объект СКУД: свой мастер, а при отказе по праву кнопки нет, как и у «+»
+  if (
+    isAcsUnit(unit.kind) ||
+    isOf(system, unit.kind, "vms.acs/1") ||
+    (unit.kind === "relay" && unit.properties["model"] !== undefined)
+  )
+    return rightDenial(unit) ? null : <Plus label={t("acs.add")} onClick={() => openAddAcs(unit.uid, domainId)} />;
   if (!deviceKinds(system).length) return null;
   return (
     <Plus
-      // Реле с шаблоном — часть контроллера СКУД, как его замок
-      label={t(
-        isAcsUnit(unit.kind) || (unit.kind === "relay" && unit.properties["model"] !== undefined)
-          ? "add.acfa"
-          : "add.title",
-      )}
+      label={t("add.title")}
       onClick={() =>
         void homeServer(client, system, unit).then((serverId) =>
           openAddWizard({ domainId, ...(serverId && { serverId }) }),
