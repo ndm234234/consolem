@@ -1,4 +1,5 @@
 import { isRecord } from "../../../core/draft/draft";
+import type { useT } from "../../../core/i18n/I18n";
 
 /** Параметр команды или события единицы СКУД, как его описывает профиль vms.acs/1 (1.5). */
 export interface Param {
@@ -63,3 +64,35 @@ export const templatesOf = (v: unknown): Template[] =>
 
 /** Описание параметров одно и то же: по ключам, типам, пределам и спискам. */
 export const sameParams = (a: readonly Param[], b: readonly Param[]) => JSON.stringify(a) === JSON.stringify(b);
+
+type Say = ReturnType<typeof useT>;
+/** Подпись фазы события; значения, которых нет в словаре, — как есть. */
+export function phaseText(t: Say, v: string): string {
+  switch (v) {
+    case "momentary":
+      return t("rules.unit.phase.momentary");
+    case "began":
+      return t("rules.unit.phase.began");
+    case "ended":
+      return t("rules.unit.phase.ended");
+    case "periodical":
+      return t("rules.unit.phase.periodical");
+    default:
+      return v;
+  }
+}
+/** Подпись состояния события. */
+export function stateText(t: Say, v: string): string {
+  switch (v) {
+    case "normal":
+      return t("rules.unit.state.normal");
+    case "warning":
+      return t("rules.unit.state.warning");
+    case "alarm":
+      return t("rules.unit.state.alarm");
+    case "failure":
+      return t("rules.unit.state.failure");
+    default:
+      return v;
+  }
+}

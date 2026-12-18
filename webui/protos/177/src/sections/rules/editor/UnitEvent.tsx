@@ -11,7 +11,7 @@ import { useUnitsOf } from "../useUnitsOf";
 import type { RuleWords } from "../words";
 import { CommitInput, NumberField } from "./EventField";
 import { MatchJson } from "./MatchJson";
-import { templatesOf, type Param, type Template } from "./unitSpec";
+import { phaseText, stateText, templatesOf, type Param, type Template } from "./unitSpec";
 import "./unit.css";
 
 type Match = RuleTrigger["match"];
@@ -116,37 +116,6 @@ export function UnitEventFields({ trigger, words, onChange }: Props) {
       />
     </>
   );
-}
-
-type Say = ReturnType<typeof useT>;
-/** Подпись значения из схемы; значения, которых нет в словаре, показаны как есть. */
-function phaseText(t: Say, v: string): string {
-  switch (v) {
-    case "momentary":
-      return t("rules.unit.phase.momentary");
-    case "began":
-      return t("rules.unit.phase.began");
-    case "ended":
-      return t("rules.unit.phase.ended");
-    case "periodical":
-      return t("rules.unit.phase.periodical");
-    default:
-      return v;
-  }
-}
-function stateText(t: Say, v: string): string {
-  switch (v) {
-    case "normal":
-      return t("rules.unit.state.normal");
-    case "warning":
-      return t("rules.unit.state.warning");
-    case "alarm":
-      return t("rules.unit.state.alarm");
-    case "failure":
-      return t("rules.unit.state.failure");
-    default:
-      return v;
-  }
 }
 
 interface ChoiceProps {

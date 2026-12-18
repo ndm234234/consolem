@@ -132,6 +132,12 @@ test("событие «Единица СКУД»: шаблон, фаза и де
   await main.getByRole("textbox", { name: "Номер карты", exact: true }).fill("0042");
   await main.getByRole("textbox", { name: "Номер карты", exact: true }).blur();
   await expect(main).toContainText("Шаблон: Дверь с замком");
+  // План называет каждую деталь своей фразой
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const plan = page.getByRole("dialog");
+  await expect(plan).toContainText("Номер карты содержит 0042");
+  await expect(plan).toContainText("Фаза: Началось");
+  await plan.getByRole("button", { name: "Назад" }).click();
   await apply(page);
   const rule = (await rulesOf(stand.url)).find((r) => r.triggers.some((x) => x.event === "unit"));
   expect(rule?.triggers[0]?.event).toBe("unit");

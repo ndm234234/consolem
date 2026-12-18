@@ -9,7 +9,7 @@ import { eventName, eventOf, type EventOption } from "./catalog";
 import { eventFields, isLeave, isSet, rangeError, rangeOf, type EventField } from "./eventFields";
 import { plain } from "./model";
 import { useReference } from "./queries";
-import { templatesOf } from "./editor/unitSpec";
+import { phaseText, stateText, templatesOf, type Param, type Template } from "./editor/unitSpec";
 import { useUnitsOf } from "./useUnitsOf";
 import type { useNamed } from "./words";
 
@@ -31,7 +31,7 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   // Шаблоны систем СКУД: в сводке события — подпись шаблона, а не его код (прототип 177, F265)
   const templates = new Map(
     useUnitsOf({ kinds: ["acfa"] }).units.flatMap((u) =>
-      templatesOf(u.properties["unitOptions"]).map((x): [string, string] => [x.model, x.name]),
+      templatesOf(u.properties["unitOptions"]).map((x): [string, Template] => [x.model, x]),
     ),
   );
 
@@ -83,8 +83,6 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   };
   const phrase = (f: EventField, v: unknown): string => {
     const field = label(f);
-    const template = f.name === "model" ? templates.get(plain(v)) : undefined;
-    if (template !== undefined) return t("rules.unit.sumTemplate", { name: template });
     const words = containsOf(v);
     if (words !== null) return t("rules.mf.contains", { field: field.toLowerCase(), words: phraseOf(words) }).trim();
     const own = named(f.name, f.schema)["x-enum-labels"]?.[plain(v)];
@@ -98,8 +96,32 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
     if (f.type === "text") return `${field.toLowerCase()} ${plain(v)}`;
     return f.name === "word" ? plain(v) : plain(v) && `${field} ${plain(v)}`;
   };
+  /** Событие «Единица СКУД»: шаблон, событие, фаза, состояние и детали шаблона — каждое своей фразой (прототип 177, F265) */
+  const unitMatched = (match: Match): string => {
+    const template = templates.get(plain(match["model"]));
+    const detail = (p: Param, v: unknown): string => {
+      const words = containsOf(v);
+      if (words !== null) return t("rules.unit.sumContains", { name: p.name, words: phraseOf(words) });
+      if (isRecord(v)) {
+        const { min, max } = rangeOf(v);
+        if (min !== undefined && max !== undefined) return t("rules.unit.sumBoth", { name: p.name, min, max });
+        if (min !== undefined) return t("rules.unit.sumMin", { name: p.name, min });
+        if (max !== undefined) return t("rules.unit.sumMax", { name: p.name, max });
+      }
+      return t("rules.unit.sumParam", { name: p.name, value: plain(v) });
+    };
+    const parts = [
+      template && t("rules.unit.sumTemplate", { name: template.name }),
+      isSet(match["word"]) && plain(match["word"]),
+      isSet(match["phase"]) && t("rules.unit.sumPhase", { name: phaseText(t, plain(match["phase"])) }),
+      isSet(match["state"]) && t("rules.unit.sumState", { name: stateText(t, plain(match["state"])) }),
+      ...(template?.eventParams ?? []).flatMap((p) => (isSet(match[p.key]) ? [detail(p, match[p.key])] : [])),
+    ];
+    return parts.filter((x): x is string => typeof x === "string" && x !== "").join(", ");
+  };
   /** Уточнения события */
   const matched = (x: Pick<RuleTrigger, "event" | "kinds" | "match">): string => {
+    if (x.event === "unit") return unitMatched(x.match);
     const set = eventFields(eventOf(events, x), x.match).filter((f) => isSet(x.match[f.name]));
     // Порог нагрузки сам говорит направление
     const load = set.some((f) => f.load);

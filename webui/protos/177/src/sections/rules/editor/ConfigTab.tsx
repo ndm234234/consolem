@@ -19,6 +19,7 @@ import { StepList } from "./StepList";
 import { TriggersCard } from "./TriggersCard";
 import { ParamRefusalContext } from "./unitParamError";
 import { useExample } from "./useExample";
+import { useWatched } from "./useWatched";
 import type { SaveError } from "./useSave";
 
 interface TabProps extends EditProps {
@@ -95,11 +96,7 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
   const byEvent = c.start === "event";
   const status = rule?.status;
   // «Следит за событиями» — с числом устройств, чьи события правило ждёт: то же число, что в «Составе» (68cef2e5)
-  const watched = new Set(
-    c.triggers.flatMap((x) =>
-      x.target && !x.target.fromEvent ? words.devices(x.target, words.eventKinds(x)).map((u) => u.uid) : [],
-    ),
-  ).size;
+  const watched = useWatched(c, words);
   return (
     <Card title={t("rules.rule")}>
       <div className="g">
