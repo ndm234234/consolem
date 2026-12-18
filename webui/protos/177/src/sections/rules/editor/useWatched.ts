@@ -3,8 +3,8 @@ import { listUnits } from "../../../core/api/gen/contract";
 import type { RuleContent, Unit } from "../../../core/api/gen/contract.schemas";
 import type { RuleWords } from "../words";
 
-const SYSTEM = "acfa";
-const under = (u: Unit, system: string, byId: ReadonlyMap<string, Unit>): boolean => {
+export const SYSTEM = "acfa";
+export const under = (u: Unit, system: string, byId: ReadonlyMap<string, Unit>): boolean => {
   for (let at = u.parentId, n = 0; at && n < 16; n++) {
     if (at === system) return true;
     at = byId.get(at)?.parentId ?? null;

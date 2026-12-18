@@ -167,3 +167,33 @@ test("действие на устройстве из события: коман
   expect(rule?.steps[0]?.target?.fromEvent).toBe(true);
   expect(rule?.steps[0]?.params).toMatchObject({ operation: "open", parameters: { time: 5 } });
 });
+
+test("действие на устройстве из события: цель события — система и шаблон, команды — у единиц шаблона", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: "Единица СКУД: событие" });
+  await page.getByLabel("Добавить действие").selectOption({ label: "Команда единицы СКУД" });
+  const main = page.getByRole("main");
+  await pickUnit(page, main, "Эмулятор СКУД");
+  const template = main.getByRole("combobox", { name: "Шаблон", exact: true });
+  const door = await template
+    .locator("option")
+    .filter({ hasText: /^Дверь с замком/ })
+    .first()
+    .getAttribute("value");
+  await template.selectOption(door ?? "");
+  const command = step(page).getByRole("combobox", { name: "Команда", exact: true });
+  await expect(command.locator("option")).toContainText(["Открыть", "Закрыть", "Заблокировать"]);
+  await expect(command.locator("option", { hasText: "Тревога" })).toHaveCount(0);
+  await command.selectOption({ label: "Открыть" });
+  await step(page).getByRole("spinbutton", { name: "Время открытия, с" }).fill("5");
+  await apply(page);
+  const rule = (await rulesOf(stand.url)).find((r) => r.triggers.some((x) => x.event === "unit"));
+  expect(rule?.triggers[0]?.match["model"]).toBe(door);
+  expect(rule?.steps[0]?.target?.fromEvent).toBe(true);
+  expect(rule?.steps[0]?.params).toMatchObject({ operation: "open", parameters: { time: 5 } });
+});
