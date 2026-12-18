@@ -22,7 +22,8 @@ export default defineConfig<Options>({
   fullyParallel: true,
   // Доля ядер, а не число: 6 на 8 ядрах, 3 на машине GitHub (docs/tests-reorg.md, О10). Несколько сессий — --workers=N
   // или CONSOLEM_WORKERS=N в окружении своей машины: так не надо помнить о флаге
-  workers: Number(process.env["CONSOLEM_WORKERS"]) || "75%",
+  // Сценарии целей на чужом сервере (CONSOLEM_API) — один воркер: сервер у них общий, две цели не берут один объект
+  workers: process.env["CONSOLEM_API"] ? 1 : Number(process.env["CONSOLEM_WORKERS"]) || "75%",
   // Машины GitHub медленнее: ждём дольше, упавшее — ещё раз (в отчёте оно «flaky»)
   timeout: ci ? 90_000 : 30_000,
   expect: { timeout: ci ? 15_000 : 5_000 },
@@ -37,7 +38,7 @@ export default defineConfig<Options>({
           {
             name: "old",
             use: { ...devices["Desktop Chrome"], ...view, ui: "old" as const },
-            testIgnore: ["perf/**", "react/**"],
+            testIgnore: ["perf/**", "react/**", "goals/**"],
           },
         ]
       : []),

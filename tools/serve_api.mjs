@@ -10,6 +10,10 @@
    ASSIST_BRIDGE_URL=http://127.0.0.1:18600 — ход ассистента идёт в мост Пилота (настоящая модель), без
    неё — прежняя заглушка. Проверка связки на этой машине, не приёмка.
    POST /__report — принять отчёт страницы (?report=…) и напечатать его; с --exit-on-report — и выйти.
+   --proxy URL — API не свой, а чужого сервера контракта (стенд w2c, NGP): пути без расширения стенд пересылает на URL как
+   есть, поток SSE тоже; страницы (--page) отдаёт сам. Страница под CSP default-src 'self' ходит только на свой адрес,
+   поэтому чужой сервер — через стенд. Так сценарии целей (webui/e2e/goals/, CONSOLEM_API) идут на чужом сервере.
+   Сервер с входом: CONSOLEM_API_COOKIE="session=…" в окружении — стенд добавляет её к каждому запросу.
 
    --webui DIR — ещё и консоль VMS так, как её видит WebUI (tools/build_webui.py, tools/check_webui.py):
    сборка DIR — под /backend/ с заголовком CSP консоли, API — под /backend/api/…, сценарии самопроверки —
@@ -18,6 +22,7 @@
    отчёт»), стенд печатает их строкой CSP-VIOLATION. */
 import fs from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -128,6 +133,31 @@ function serveFile(req, res) {
 // модели длится минуты. Клиент ушёл — соединение с мостом закрывается, ход снимается. Мост не ответил —
 // событие error по контракту
 const BRIDGE = process.env.ASSIST_BRIDGE_URL || "";
+// --proxy URL — пересылать API на чужой сервер (заголовок файла)
+const PROXY = arg("proxy", "");
+// Сессия на чужом сервере (Cookie: session=…): её получают входом там и передают стенду в окружении, а не в аргументах
+const PROXY_COOKIE = process.env.CONSOLEM_API_COOKIE || "";
+function proxy(req, res) {
+  // Путь всегда под адресом сервера: «//хост/…» не уводит запрос на другой хост и не теряет префикс
+  const target = new URL(req.url.replace(/^\/+/, ""), PROXY.endsWith("/") ? PROXY : PROXY + "/");
+  const headers = { ...req.headers, host: target.host };
+  // Запрос идёт от стенда, а не со страницы: чужой сервер не должен проверять адрес страницы
+  delete headers.origin;
+  delete headers.referer;
+  if (PROXY_COOKIE) headers.cookie = headers.cookie ? `${headers.cookie}; ${PROXY_COOKIE}` : PROXY_COOKIE;
+  const up = (target.protocol === "https:" ? https : http).request(target, { method: req.method, headers }, (r) => {
+    res.writeHead(r.statusCode || 502, r.headers);
+    r.pipe(res);
+  });
+  up.on("error", (e) => {
+    if (res.headersSent) return res.end();
+    res.writeHead(502, { "Content-Type": "application/problem+json" });
+    res.end(JSON.stringify({ code: "INTERNAL", message: `Сервер ${PROXY}: ${e.message}` }));
+  });
+  // Страница ушла (закрыла вкладку, перезагрузилась) — закрыть и запрос к серверу: иначе поток /stream там висит до конца
+  res.on("close", () => up.destroy());
+  req.pipe(up);
+}
 function assistBridge(raw, res) {
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
   const fail = (why) => {
@@ -164,6 +194,7 @@ http
     if (req.method === "OPTIONS") return res.writeHead(204).end();
     if (serveFile(req, res)) return;
     if (servePage(req, res)) return;
+    if (PROXY && !/^\/__(csp|report)/.test(req.url)) return proxy(req, res);
     // API консоли — под /backend/api/
     if (webui && req.url.startsWith("/backend/api/")) req.url = req.url.slice("/backend/api".length);
     const chunks = [];
