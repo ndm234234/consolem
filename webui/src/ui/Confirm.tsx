@@ -12,6 +12,8 @@ interface Props {
   danger?: boolean;
   /** Подпись отказа, если не «Отменить» */
   cancel?: string;
+  /** Отказ безопаснее действия (действие теряет секрет, которого сервер больше не отдаст): отказ — главная кнопка справа, фокус и Enter на нём. Не вместе с count */
+  safe?: boolean;
   /** Почему действие недоступно */
   off?: string | undefined;
   /** Сколько объектов удалят: число надо ввести */
@@ -28,7 +30,7 @@ interface Props {
 }
 /** Вопрос перед действием. */
 export function Confirm(props: Props) {
-  const { asker, title, action, off, count, countText, warn, onConfirm, onClose, children } = props;
+  const { asker, title, action, safe, off, count, countText, warn, onConfirm, onClose, children } = props;
   const t = useT();
   const [typed, setTyped] = useState("");
   const cancel = useRef<HTMLButtonElement>(null);
@@ -50,18 +52,29 @@ export function Confirm(props: Props) {
           {title}
         </>
       }
-      focus={props.focus ?? (asker !== undefined ? cancel : count !== undefined ? input : ok)}
-      {...(asker === undefined && { onEnter: go })}
+      focus={props.focus ?? (asker !== undefined || safe ? cancel : count !== undefined ? input : ok)}
+      {...(asker === undefined && { onEnter: safe ? onClose : go })}
       onClose={onClose}
       foot={
-        <>
-          <Button ref={cancel} onClick={onClose}>
-            {props.cancel ?? t("common.undo")}
-          </Button>
-          <Button ref={ok} primary title={off} disabled={!ready} onClick={go}>
-            {action}
-          </Button>
-        </>
+        safe ? (
+          <>
+            <Button ref={ok} title={off} disabled={!ready} onClick={go}>
+              {action}
+            </Button>
+            <Button ref={cancel} primary onClick={onClose}>
+              {props.cancel ?? t("common.undo")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button ref={cancel} onClick={onClose}>
+              {props.cancel ?? t("common.undo")}
+            </Button>
+            <Button ref={ok} primary title={off} disabled={!ready} onClick={go}>
+              {action}
+            </Button>
+          </>
+        )
       }
     >
       <div id="confirmMsg">{children}</div>
@@ -83,7 +96,7 @@ export function Confirm(props: Props) {
               setTyped(e.target.value);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && asker !== undefined) go();
+              if (e.key === "Enter" && asker !== undefined && !safe) go();
             }}
           />
         </div>

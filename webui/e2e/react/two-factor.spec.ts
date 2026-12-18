@@ -298,7 +298,13 @@ test("F330, F331: нескольким — у каждого свой ключ; 
   await dialog(page).getByRole("button", { name: "Закрыть", exact: true }).last().click();
   const ask = page.getByRole("dialog", { name: "Закрыть окно и потерять ключи?" });
   await expect(ask).toContainText("ключи 2 пользователей");
-  await ask.getByRole("button", { name: "Вернуться к ключам" }).click();
+  // Отказ безопаснее: он главный, на нём фокус, Enter возвращает к ключам
+  const stay = ask.getByRole("button", { name: "Вернуться к ключам" });
+  await expect(stay).toBeFocused();
+  await expect(stay).toHaveClass(/\bpri\b/);
+  await expect(ask.getByRole("button", { name: "Закрыть без ключей" })).not.toHaveClass(/\bpri\b/);
+  await page.keyboard.press("Enter");
+  await expect(ask).toHaveCount(0);
   await dialog(page).getByRole("button", { name: "Копировать ключи (2)" }).click();
   expect(await page.evaluate<string>("navigator.clipboard.readText()")).toBe(`guard3\t${keys[0]}\nguard4\t${keys[1]}`);
   await dialog(page).getByRole("button", { name: "Закрыть", exact: true }).last().click();

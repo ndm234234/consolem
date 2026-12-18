@@ -17,6 +17,7 @@ export function CloseQuestion({ n, held, onStay, onLeave }: Props) {
       title={t("twoFactor.leave.title", { n })}
       action={t("twoFactor.leave.go", { n })}
       cancel={t("twoFactor.leave.stay", { n })}
+      safe
       onConfirm={() => {
         onLeave();
         held?.();
