@@ -34,7 +34,8 @@ export function protoFiles(root: string, proto: string): Plugin {
         }
       }
       const found = await this.resolve(source, from, { ...options, skipSelf: true });
-      if (!found || !inside(root, found.id)) return found;
+      // Страницу меняет transformIndexHtml: подмена самого файла увела бы её в сборке в protos/NN/index.html
+      if (!found || !inside(root, found.id) || found.id.endsWith(".html")) return found;
       const own = path.join(proto, path.relative(root, found.id));
       return isFile(own) ? own : found;
     },
