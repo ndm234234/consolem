@@ -8,7 +8,7 @@ import { Field, PasswordInput } from "./fields";
 import { STUB, domainsOf, openConsole, outcomesOf, type LoginState, type Outcomes } from "./stub";
 
 /** Эти состояния — после попытки входа: логин уже введён */
-const AFTER = new Set<LoginState>(["busy", "partial", "wrong", "expired"]);
+const AFTER = new Set<LoginState>(["busy", "partial", "wrong", "wrong1", "expired"]);
 
 interface Props {
   state: LoginState;
@@ -19,6 +19,8 @@ interface Props {
 export function SignIn({ state, onRestart }: Props) {
   const t = useT();
   const [domains, setDomains] = useState(() => domainsOf(state));
+  // Число колонок окно выбирает при открытии: домен, добавленный сейчас, не перестраивает окно
+  const [cols] = useState<1 | 2>(() => (domains.length >= 2 ? 2 : 1));
   const [picked, setPicked] = useState(() => new Set(domains.map((d) => d.id)));
   const [outcomes, setOutcomes] = useState<Outcomes | null>(() => outcomesOf(state, domains));
   const [going, setGoing] = useState(state === "busy");
@@ -32,6 +34,8 @@ export function SignIn({ state, onRestart }: Props) {
   const anyDone = domains.some((d) => outcomes?.[d.id] === "done");
   const fixed = going || anyDone;
   const empty = !login.trim() || !password;
+  // Один домен отказал: причина — под паролем, там его исправляют
+  const soloWrong = cols === 1 && domains.length === 1 && outcomes?.[domains[0]?.id ?? ""] === "wrong";
   const settle = (id: string) => {
     setOutcomes((o) => ({ ...o, [id]: "connecting" }));
     setTimeout(() => setOutcomes((o) => ({ ...o, [id]: "done" })), STUB.answerMs);
@@ -45,14 +49,18 @@ export function SignIn({ state, onRestart }: Props) {
     // Адрес в поле «Добавить» без нажатия «Добавить» — тоже домен для входа
     const typed = address.trim();
     const list = typed ? [...domains, { id: uuid(), name: typed, address: typed }] : domains;
-    const on = new Set([...picked, ...list.filter((d) => !domains.includes(d)).map((d) => d.id)]);
+    // У единственного домена в одной колонке галочки нет: он отмечен всегда
+    const on =
+      cols === 1 && list.length === 1
+        ? new Set(list.map((d) => d.id))
+        : new Set([...picked, ...list.filter((d) => !domains.includes(d)).map((d) => d.id)]);
     if (typed) {
       setDomains(list);
       setPicked(on);
       setAddress("");
     }
     setTried(true);
-    const why = list.length === 0 ? t("login.addFirst") : on.size === 0 ? t("login.pickOne") : null;
+    const why = list.length === 0 ? t("login.fillAddress") : on.size === 0 ? t("login.pickOne") : null;
     setListError(why);
     if (why || empty) return;
     setGoing(true);
@@ -87,14 +95,23 @@ export function SignIn({ state, onRestart }: Props) {
               />
             )}
           </Field>
-          <Field label={t("login.password")} error={tried && !password ? t("login.fillIn") : null}>
+          <Field
+            label={t("login.password")}
+            error={
+              tried && !password
+                ? t("login.fillIn")
+                : soloWrong
+                  ? t("login.why.wrong", { n: STUB.attemptsLeft, min: STUB.lockMinutes })
+                  : null
+            }
+          >
             {(id) => (
               <PasswordInput
                 id={id}
                 autoComplete="current-password"
                 autoFocus={!!login && !password}
                 readOnly={fixed}
-                invalid={state === "wrong" || (tried && !password)}
+                invalid={state === "wrong" || state === "wrong1" || (tried && !password)}
                 value={password}
                 onChange={setPassword}
               />
@@ -139,9 +156,13 @@ export function SignIn({ state, onRestart }: Props) {
           picked={picked}
           outcomes={outcomes}
           going={going}
+          cols={cols}
           address={address}
           error={listError}
-          onAddress={setAddress}
+          onAddress={(a) => {
+            setAddress(a);
+            if (a.trim() && !domains.length) setListError(null);
+          }}
           onPick={(next) => {
             setPicked(next);
             if (next.size) setListError(null);
@@ -157,9 +178,16 @@ export function SignIn({ state, onRestart }: Props) {
             next.delete(id);
             setPicked(next);
           }}
+          onEdit={(id, a) => {
+            const next = { id: uuid(), name: a, address: a };
+            setDomains(domains.map((d) => (d.id === id ? next : d)));
+            setPicked(new Set([...[...picked].filter((x) => x !== id), next.id]));
+          }}
           onEnter={settle}
         />
       }
+      cols={cols}
+      sideFirst
     />
   );
 }

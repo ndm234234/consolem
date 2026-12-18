@@ -5,7 +5,7 @@ import { Tips } from "../../ui/Tips";
 import "./login.css";
 import { NewPassword, Supervisor, TwoFactor } from "./Steps";
 import { SignIn } from "./SignIn";
-import { STATES, keepState, stateFromUrl, type LoginState } from "./stub";
+import { STATES, domainsOf, keepState, stateFromUrl, type LoginState } from "./stub";
 
 const STATE_NAMES: Record<LoginState, MessageKey> = {
   start: "login.state.start",
@@ -15,7 +15,9 @@ const STATE_NAMES: Record<LoginState, MessageKey> = {
   busy: "login.state.busy",
   partial: "login.state.partial",
   wrong: "login.state.wrong",
+  wrong1: "login.state.wrong1",
   twofa: "login.state.twofa",
+  twofa1: "login.state.twofa1",
   password: "login.state.password",
   supervisor: "login.state.supervisor",
   expired: "login.state.expired",
@@ -32,8 +34,8 @@ export function LoginPage() {
   const { state, key } = view;
   const back = () => show("start");
   const step =
-    state === "twofa" ? (
-      <TwoFactor key={key} onBack={back} />
+    state === "twofa" || state === "twofa1" ? (
+      <TwoFactor key={key} domains={domainsOf(state)} onBack={back} />
     ) : state === "password" ? (
       <NewPassword key={key} onBack={back} />
     ) : state === "supervisor" ? (

@@ -9,7 +9,9 @@ export const STATES = [
   "busy",
   "partial",
   "wrong",
+  "wrong1",
   "twofa",
+  "twofa1",
   "password",
   "supervisor",
   "expired",
@@ -38,12 +40,22 @@ export const MANY: Domain[] = [
   { id: "ekb", name: "Филиал Екатеринбург", address: "ekb-vms01.corp.local" },
   { id: "nsk", name: "Новосибирск — стоянка грузовиков", address: "10.40.0.7" },
   { id: "arch", name: "Архив видео (только чтение)", address: "archive.vms.local:20111" },
+  { id: "msk2", name: "Москва — бизнес-центр «Северный»", address: "10.0.21.5" },
+  { id: "tula", name: "Тула — склад готовой продукции", address: "tula-vms.corp.local" },
+  { id: "rnd", name: "Ростов-на-Дону — офис продаж", address: "10.60.1.12" },
+  { id: "kld", name: "Калининград — порт, терминал 3", address: "10.70.3.2:20109" },
+  { id: "lab", name: "Тестовый стенд", address: "lab.vms.local" },
 ];
+
+/** Домены, которые не ответили на проверку до входа */
+export const UNREACHABLE = ["spb"];
+/** Список доменов от стольких пунктов — с поиском (docs/design-rules.md, «Длинный список — с поиском») */
+export const SEARCH_MIN = 8;
 
 /** Какие домены в каком состоянии */
 export function domainsOf(state: LoginState): Domain[] {
   if (state === "first") return [];
-  if (state === "one") return DOMAINS.slice(0, 1);
+  if (state === "one" || state === "wrong1" || state === "twofa1") return DOMAINS.slice(0, 1);
   if (state === "many") return MANY;
   if (state === "partial") return MANY.slice(0, 6);
   return DOMAINS;
@@ -51,7 +63,7 @@ export function domainsOf(state: LoginState): Domain[] {
 /** Ответы доменов в состоянии после попытки входа */
 export function outcomesOf(state: LoginState, domains: Domain[]): Outcomes | null {
   if (state === "busy") return Object.fromEntries(domains.map((d) => [d.id, "connecting"]));
-  if (state === "wrong") return Object.fromEntries(domains.map((d) => [d.id, "wrong"]));
+  if (state === "wrong" || state === "wrong1") return Object.fromEntries(domains.map((d) => [d.id, "wrong"]));
   if (state === "partial")
     return { hq: "done", wh: "done", kzn: "wrong", spb: "noAnswer", ekb: "locked", nsk: "schedule" };
   return null;
@@ -69,6 +81,11 @@ export const STUB = {
   scheduleOpens: "сегодня в 08:00",
   /** Домены, которые требуют код 2FA */
   twoFactor: ["hq", "wh"],
+  /** Последний вход в домен из этого браузера: браузер помнит его сам */
+  lastIn: { hq: "вчера в 18:40, admin", wh: "15 декабря в 09:12, admin", kzn: "10 декабря в 14:05, admin" } as Record<
+    string,
+    string
+  >,
   /** Домены, где роль требует подтверждения второго человека */
   supervisorIn: ["hq"],
   /** Домен, где кончился срок пароля */
@@ -76,6 +93,8 @@ export const STUB = {
   passwordPolicy: { minLength: 8, letter: true, digit: true, notLogin: true },
   /** Через столько заглушка «отвечает» */
   answerMs: 1200,
+  /** Через столько заглушка отвечает на проверку домена до входа */
+  checkMs: 700,
 };
 
 /** Состояние окна — из адреса: ?login=<состояние>. */

@@ -1,9 +1,10 @@
 /* Окно входа (прототип 177): карточка по центру страницы, содержательная поверхность — 14/20, поля — 12/16 */
+/* Окно стоит на 12% высоты сверху: растёт только вниз, верх под курсором не сдвигается */
 .lg-page {
   min-height: 100vh;
   display: grid;
-  place-items: center;
-  padding: 24px 16px 72px;
+  place-items: start center;
+  padding: max(24px, 12vh) 16px 72px;
   box-sizing: border-box;
   background: var(--bg);
   color: var(--tx);
@@ -11,14 +12,22 @@
 .lg-main {
   width: 100%;
   display: grid;
-  place-items: center;
+  justify-items: center;
 }
 /* Две колонки: слева — что ввести и кнопка, справа — домены. Лишняя высота уходит в пустую строку над языком */
 .lg-card {
   width: 100%;
-  max-width: 880px;
   box-sizing: border-box;
   display: grid;
+  overflow: hidden;
+  background: var(--one-surface);
+  border: 1px solid var(--one-border-dialog);
+  border-radius: var(--one-radius-window);
+  box-shadow: var(--one-shadow);
+  font: var(--one-type-body-md);
+}
+.lg-c2 {
+  max-width: 880px;
   grid-template-columns: 360px minmax(0, 1fr);
   grid-template-rows: auto auto auto 1fr auto;
   grid-template-areas:
@@ -27,12 +36,15 @@
     "act side"
     "gap side"
     "foot side";
-  overflow: hidden;
-  background: var(--one-surface);
-  border: 1px solid var(--one-border-dialog);
-  border-radius: var(--one-radius-window);
-  box-shadow: var(--one-shadow);
-  font: var(--one-type-body-md);
+}
+/* Один домен: одна узкая колонка, домен над полями — сначала куда, потом кто */
+.lg-c1 {
+  max-width: 440px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "head" "fields" "side" "act" "foot";
+}
+.lg-c1.lg-sidefirst {
+  grid-template-areas: "head" "side" "fields" "act" "foot";
 }
 .lg-card > .lg-hd {
   grid-area: head;
@@ -59,6 +71,20 @@
   padding: 32px;
   background: var(--one-surface-muted);
   border-inline-start: 1px solid var(--ln);
+}
+.lg-c1 .lg-side {
+  padding: 16px 32px 0;
+  background: none;
+  border: 0;
+}
+.lg-c1.lg-sidefirst .lg-side {
+  padding-top: 24px;
+}
+.lg-c1.lg-sidefirst .lg-fields {
+  padding-top: 16px;
+}
+.lg-c1 .lg-dlist {
+  max-height: 200px;
 }
 /* header консоли рисует черту и отступы шапки: у окна их нет */
 .lg-hd {
@@ -122,6 +148,20 @@
 }
 .lg-pwd input {
   padding-inline-end: 40px;
+}
+.lg-capson input {
+  padding-inline-end: 168px;
+}
+.lg-caps {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--ctrl-h);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: var(--one-type-caption);
+  color: var(--one-warning-icon);
+  pointer-events: none;
 }
 .lg-eye {
   position: absolute;
@@ -251,6 +291,17 @@
 .lg-row:has(.lg-rmain:hover) {
   background: var(--one-control-bg);
 }
+/* Единственный домен — карточка на подложке */
+.lg-solo .lg-row {
+  padding: 12px;
+  background: var(--one-surface-muted);
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+}
+.lg-chg {
+  font: var(--one-type-body-sm);
+  white-space: nowrap;
+}
 /* Строка без галочки: только ответ домена */
 .lg-row.lg-ro {
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -289,6 +340,32 @@
 .lg-o-confirm .lg-st,
 .lg-o-expired .lg-st {
   color: var(--one-warning-icon);
+}
+.lg-up {
+  color: var(--mu);
+}
+.lg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--one-success-text);
+}
+.lg-search {
+  margin-bottom: 4px;
+}
+.lg-search .sq {
+  width: 100%;
+}
+.lg-shown {
+  font: var(--one-type-caption);
+  color: var(--mu);
+}
+.lg-dname mark,
+.lg-da mark {
+  background: var(--one-success-bg);
+  color: var(--one-success-text);
+  border-radius: var(--one-radius-control);
+  padding: 0 1px;
 }
 .lg-x {
   display: grid;
@@ -367,6 +444,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lg-da.lg-wrap {
+  white-space: normal;
+}
 .lg-dn .tag {
   flex: none;
   max-width: none;
@@ -404,12 +484,11 @@
     border-color: var(--bl);
   }
 }
-.lg-addlk {
+.lg-addbtn {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: var(--one-type-body-sm);
 }
 .lg-add {
   display: grid;
@@ -417,7 +496,11 @@
   gap: 8px;
   align-items: start;
 }
-.lg-add > .btn {
+/* Кнопки — на уровне поля: подпись 16 px и зазор 4 px над ним */
+.lg-addact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-top: 20px;
 }
 .lg-note {
@@ -469,7 +552,10 @@
 }
 /* Узкий экран: одна колонка — поля, домены, кнопка */
 @media (max-width: 760px) {
-  .lg-card {
+  .lg-page {
+    padding-top: 24px;
+  }
+  .lg-c2 {
     max-width: 440px;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
@@ -481,11 +567,14 @@
   .lg-fields {
     padding: 16px 24px 0;
   }
-  .lg-side {
+  .lg-c2 .lg-side {
     margin-top: 16px;
     padding: 16px 24px;
     border-inline-start: 0;
     border-block: 1px solid var(--ln);
+  }
+  .lg-c1 .lg-side {
+    padding-inline: 24px;
   }
   .lg-act {
     padding: 16px 24px 0;
@@ -494,7 +583,7 @@
     margin: 16px 24px 0;
     padding-bottom: 16px;
   }
-  .lg-dlist {
+  .lg-c2 .lg-dlist {
     max-height: none;
   }
 }

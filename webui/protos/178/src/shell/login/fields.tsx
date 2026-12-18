@@ -51,6 +51,8 @@ export function PasswordInput({
 }: PasswordProps) {
   const t = useT();
   const [shown, setShown] = useState(false);
+  // Caps Lock браузер сообщает только с нажатием клавиши
+  const [caps, setCaps] = useState(false);
   useEffect(() => {
     if (!shown) return;
     const timer = setTimeout(() => setShown(false), SHOW_MS);
@@ -58,7 +60,7 @@ export function PasswordInput({
   }, [shown]);
   const tip = t(shown ? "login.hide" : "login.show");
   return (
-    <div className="lg-pwd">
+    <div className={caps ? "lg-pwd lg-capson" : "lg-pwd"}>
       <input
         ref={input}
         id={id}
@@ -69,7 +71,17 @@ export function PasswordInput({
         aria-invalid={invalid}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => setCaps(e.getModifierState("CapsLock"))}
+        onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
+        onBlur={() => setCaps(false)}
       />
+      {/* Внутри поля, у «глаза»: метка не сдвигает форму */}
+      {caps && (
+        <span className="lg-caps" role="status">
+          <Icon name="triangle-alert" size={12} />
+          {t("login.caps")}
+        </span>
+      )}
       <button
         type="button"
         className="lg-eye"
@@ -85,12 +97,12 @@ export function PasswordInput({
 }
 
 /** Ход «подключения» у домена. */
-export function Connecting() {
+export function Connecting({ label }: { label?: string }) {
   const t = useT();
   return (
     <span className="lg-going">
       <span className="lg-spin" aria-hidden="true" />
-      {t("login.connecting")}
+      {label ?? t("login.connecting")}
     </span>
   );
 }

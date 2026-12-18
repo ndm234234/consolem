@@ -5,7 +5,7 @@ import { Icon } from "../../ui/Icon";
 import { Card } from "./Card";
 import { DomainList, DomainRow } from "./Domains";
 import { Field, PasswordInput } from "./fields";
-import { DOMAINS, STUB, openConsole, type Outcome } from "./stub";
+import { DOMAINS, STUB, openConsole, type Domain, type Outcome } from "./stub";
 
 const CODE = 6;
 const nameOf = (id: string) => DOMAINS.find((d) => d.id === id)?.name ?? id;
@@ -19,6 +19,7 @@ function Step({
   onSubmit,
   onBack,
   side,
+  cols = 2,
   children,
 }: {
   title: string;
@@ -28,6 +29,8 @@ function Step({
   onSubmit: () => void;
   onBack: () => void;
   side: ReactNode;
+  /** Один домен — одна колонка, домен под текстом шага */
+  cols?: 1 | 2;
   children?: ReactNode;
 }) {
   const t = useT();
@@ -59,6 +62,7 @@ function Step({
         </>
       }
       side={side}
+      cols={cols}
     />
   );
 }
@@ -77,18 +81,20 @@ function useGo() {
 const stepOutcome = (id: string, waiting: string[], mark: Outcome): Outcome => (waiting.includes(id) ? mark : "done");
 
 /** Второй шаг входа: код 2FA в строке каждого домена, который его требует. */
-export function TwoFactor({ onBack }: { onBack: () => void }) {
+export function TwoFactor({ domains, onBack }: { domains: Domain[]; onBack: () => void }) {
   const t = useT();
   const { busy, go } = useGo();
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
-  const first = STUB.twoFactor[0];
+  const waiting = STUB.twoFactor.filter((id) => domains.some((d) => d.id === id));
+  const first = waiting[0];
+  const solo = domains.length === 1;
   return (
     <Step
       title={t("login.twofaTitle")}
       text={
         <>
-          <p className="lg-p">{t("login.twofaText")}</p>
+          <p className="lg-p">{t(solo ? "login.twofaOne" : "login.twofaText")}</p>
           <p className="lg-p lg-small">{t("login.codeHint")}</p>
         </>
       }
@@ -97,16 +103,16 @@ export function TwoFactor({ onBack }: { onBack: () => void }) {
       onBack={onBack}
       onSubmit={() => {
         setTried(true);
-        if (STUB.twoFactor.every((id) => (codes[id] ?? "").length === CODE)) go();
+        if (waiting.every((id) => (codes[id] ?? "").length === CODE)) go();
       }}
       side={
         <DomainList
-          legend={t("login.domains")}
-          count={t("login.inCount", { n: DOMAINS.length - STUB.twoFactor.length, m: DOMAINS.length })}
+          legend={solo ? t("login.domain") : t("login.domains")}
+          count={solo ? null : t("login.inCount", { n: domains.length - waiting.length, m: domains.length })}
         >
-          <ul className="lg-dlist">
-            {DOMAINS.map((d) => {
-              const outcome = stepOutcome(d.id, STUB.twoFactor, "code");
+          <ul className={solo ? "lg-dlist lg-solo" : "lg-dlist"}>
+            {domains.map((d) => {
+              const outcome = stepOutcome(d.id, waiting, "code");
               const code = codes[d.id] ?? "";
               const short = tried && code.length < CODE;
               return (
@@ -140,6 +146,7 @@ export function TwoFactor({ onBack }: { onBack: () => void }) {
           </ul>
         </DomainList>
       }
+      cols={solo ? 1 : 2}
     />
   );
 }

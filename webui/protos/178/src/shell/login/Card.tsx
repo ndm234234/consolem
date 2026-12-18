@@ -13,16 +13,21 @@ interface Props {
   act: ReactNode;
   /** Домены и ответ каждого */
   side: ReactNode;
+  /** Две колонки — от двух доменов; один домен — одна узкая колонка */
+  cols: 1 | 2;
+  /** В одной колонке домен — над полями: сначала куда, потом кто */
+  sideFirst?: boolean;
 }
 /**
  * Окно входа в две колонки: слева — что ввести и кнопка, справа — домены. Одна форма: Enter в любом поле
- * отправляет её. На узком экране — одна колонка: поля, домены, кнопка.
+ * отправляет её. Один домен или узкий экран — одна колонка. Число колонок окно выбирает при открытии и
+ * не меняет, пока открыто: ничего не прыгает под курсором.
  */
-export function Card({ onSubmit, fields, act, side }: Props) {
+export function Card({ onSubmit, fields, act, side, cols, sideFirst = false }: Props) {
   const t = useT();
   return (
     <form
-      className="lg-card"
+      className={`lg-card lg-c${cols}${sideFirst ? " lg-sidefirst" : ""}`}
       noValidate
       aria-labelledby="lg-title"
       onSubmit={(e: FormEvent) => {
