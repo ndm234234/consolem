@@ -38,11 +38,15 @@ export interface Unit {
   writable?: string[] | null;
   denied?: unknown[] | null;
   properties: Record<string, unknown>;
+  /** link — связь с объектом: offline — сервер не применит правку */
+  status?: { link?: string } | null;
 }
 export interface Kind {
   kind: string;
   label: string | { text?: string };
   capabilities?: string[];
+  /** Профили вида: vms.volume/1 */
+  implements?: string[];
   events?: { id: string }[];
   actions?: { id: string; params?: { properties?: Record<string, { enum?: string[] }> } }[];
   createParents?: string[];

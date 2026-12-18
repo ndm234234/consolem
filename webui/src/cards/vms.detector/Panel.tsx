@@ -1,9 +1,10 @@
 import { FormattedMessage } from "react-intl";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import type { Unit } from "../../core/api/gen/contract.schemas";
-import { draftRows, isRecord, pointerPath, type Path } from "../../core/draft/draft";
+import { draftRows, isRecord, pointerPath, shown, type Path } from "../../core/draft/draft";
 import { dropPaths, editUnit, openDrafts, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
+import { canRename } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Conditions, IndoorCount } from "../../form/detectors/Conditions";
 import type { Settings } from "../../form/detectors/family";
@@ -37,6 +38,7 @@ import { Switch } from "../../form/Field";
 import type { FieldSchema } from "../../form/schema";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
+import { useFocusable } from "../../ui/fieldFocus";
 import { toast } from "../../ui/toasts";
 import { ClashNote, useClash } from "./Clash";
 import { LicenseNote, useDetectorLicense } from "./License";
@@ -126,6 +128,10 @@ const isCardField = (path: Path) => path[0] === "name" || (path[0] === "properti
 type HeadProps = Pick<Props, "unit" | "camera" | "settings" | "list"> & { blocked: boolean };
 function Head({ unit, camera, settings, list, blocked }: HeadProps) {
   const t = useT();
+  const system = useSystem();
+  // Имя детектора правят здесь же: щелчок по имени — ввод, как в поле «Имя» других карточек
+  const name = useDrafts((s) => shown(unit, s.drafts[unit.uid], ["name"]));
+  const focusable = useFocusable(unit.uid, ["name"]);
   const type = useTypeText()(unit);
   const ids = [unit.uid, ...list.subs.map((s) => s.id)];
   const edits = useDrafts((s) => {
@@ -148,7 +154,15 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
   return (
     <section className="dw-sec dw-head">
       <div className="dw-name">
-        <input type="text" value={unit.name} aria-label={t("card.name")} readOnly />
+        <input
+          {...focusable}
+          type="text"
+          value={typeof name === "string" ? name : unit.name}
+          aria-label={t("card.name")}
+          maxLength={system.kinds.get(unit.kind)?.nameSchema?.maxLength}
+          readOnly={!canRename(system, unit)}
+          onChange={(e) => editUnit(unit, ["name"], e.target.value)}
+        />
         <span id="detOn" hidden>
           {t("det.enabled")}
         </span>

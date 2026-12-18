@@ -6,7 +6,7 @@ import { useSystem } from "../kinds/SystemProvider";
 import type { Unit } from "../api/gen/contract.schemas";
 import type { System } from "../kinds/system";
 import { unitsByIds } from "../units/lists";
-import { isRecord, type Accepted, type Draft, type Path } from "./draft";
+import { isRecord, plan, samePath, type Accepted, type Draft, type Path } from "./draft";
 import { drafts } from "./drafts";
 
 const KEY = "consolem.webui.draft";
@@ -52,17 +52,26 @@ function refilled(system: Pick<System, "kinds">, base: Unit, now: Unit): Unit {
   return { ...base, properties: fill(base.properties, now.properties, ["properties"]) as Unit["properties"] };
 }
 
-/** Что вернуть из хранилища: черновики и принятые правки объектов, которые ещё есть. */
+/** Что вернуть из хранилища: черновики и принятые правки объектов, которые ещё есть. Правку, которую сервер уже
+ * записал, не возвращаем: вкладку перезагрузили, когда операция прошла, а консоль ещё не сняла её правки (тост
+ * «Применено» приходит раньше, чем консоль перечитает объект). Иначе применённое вернулось бы черновиком, и следующий
+ * щелчок только отменил бы его. gone — правки объектов, которых больше нет. */
 export function backOf(system: Pick<System, "kinds">, kept: Pick<Kept, "drafts" | "accepted">, units: readonly Unit[]) {
   const alive = new Map(units.map((u) => [u.uid, u]));
+  const accepted = Object.fromEntries(Object.entries(kept.accepted ?? {}).filter(([uid]) => alive.has(uid)));
   return {
     drafts: Object.fromEntries(
       Object.entries(kept.drafts).flatMap(([uid, draft]) => {
         const now = alive.get(uid);
-        return now ? [[uid, { ...draft, base: refilled(system, draft.base, now) }] as const] : [];
+        if (!now) return [];
+        // План против свежего объекта: строки нет — сервер уже записал это значение
+        const open = plan(draft, now, accepted[uid]);
+        const edits = draft.edits.filter((e) => open.some((r) => samePath(r.path, e.path)));
+        return edits.length ? [[uid, { ...draft, base: refilled(system, draft.base, now), edits }] as const] : [];
       }),
     ),
-    accepted: Object.fromEntries(Object.entries(kept.accepted ?? {}).filter(([uid]) => alive.has(uid))),
+    accepted,
+    gone: Object.entries(kept.drafts).flatMap(([uid, draft]) => (alive.has(uid) ? [] : draft.edits)),
   };
 }
 
@@ -107,13 +116,12 @@ export function useKeptDrafts(onBack: (back: number, lost: number) => void) {
       system.limits.idsMax,
     );
     const back = backOf(system, kept, units);
-    const gone = Object.entries(kept.drafts).flatMap(([uid, d]) => (uid in back.drafts ? [] : d.edits));
     drafts.setState((s) => ({
       drafts: { ...back.drafts, ...s.drafts },
       accepted: { ...back.accepted, ...s.accepted },
     }));
     const n = Object.keys(back.drafts).length;
-    const lost = kept.lost + gone.length;
+    const lost = kept.lost + back.gone.length;
     if (n || lost) onBack(n, lost);
   });
   const keep = useEffectEvent(() => {

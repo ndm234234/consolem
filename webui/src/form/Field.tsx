@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { useIntl } from "react-intl";
 import { useT } from "../core/i18n/I18n";
+import type { useFocusable } from "../ui/fieldFocus";
 import { Suggest } from "../ui/Suggest";
 import { ChangedMark } from "./ChangedMark";
 import { PathInput, type PathOwner } from "./files/PathInput";
@@ -42,6 +43,8 @@ export interface FieldProps {
   self?: ({ uid: string; domainId: string | null } & PathOwner) | null;
   /** Значение другое, чем на сервере */
   changed?: boolean;
+  /** Фокус снаружи: «Изменить короткое имя» из меню, когда строки объекта нет в дереве */
+  focus?: ReturnType<typeof useFocusable> | undefined;
 }
 
 /** Поле формы по схеме. */
@@ -258,6 +261,7 @@ export function Field(props: FieldProps) {
       return box(
         <input
           {...common}
+          {...props.focus}
           type="text"
           placeholder={schema.examples?.map(String)[0]}
           maxLength={schema.maxLength}

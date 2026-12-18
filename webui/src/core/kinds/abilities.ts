@@ -14,7 +14,7 @@ export const isWritable = (unit: Pick<Unit, "writable" | "denied">, name: string
 /** Имя этого объекта меняется. */
 export function canRename(system: Can, unit: Pick<Unit, "kind" | "writable" | "denied">): boolean {
   const { kind, writable } = unit;
-  if (denialOf(unit, "edit")) return false;
+  if (denialOf(unit, "edit") || deniesField(unit, "name")) return false;
   if (!system.can("patchUnit") && !system.can("createOperation")) return false;
   return writable ? writable.includes("name") : hasAbility(system, kind, "rename");
 }

@@ -34,7 +34,7 @@ export function useNewFolder() {
       void client.invalidateQueries({ queryKey: ["tree"] });
       void client.invalidateQueries({ queryKey: ["units"] });
       go({ ...place, app: "hw", node: unit.uid, tab: "gen" });
-      renameInTree({ id: unit.uid, field: "name" });
+      renameInTree({ id: unit.uid, field: "name", inline: true });
     } catch (e) {
       toast(problemText(e));
     }

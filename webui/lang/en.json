@@ -3164,7 +3164,7 @@
   "card.module": "Module",
   "card.name": "Name",
   "card.nameByServer": "by default, the server sets it",
-  "card.nameNote": "Change the name in the settings",
+  "card.nameNote.volume": "The volume name is the volume location. To change the name, change the volume location on its card",
   "card.noAdd": "Cannot create — {reason}",
   "card.noFields": "No fields",
   "card.noKind": "no kind description, so view only",

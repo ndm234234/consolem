@@ -3,6 +3,9 @@ import { expect, test } from "../stand.ts";
 test.use({ ui: "new" });
 const CAMERA = "30000013-0000-4000-8000-000000000000";
 const UNKNOWN = "30000299-0000-4000-8000-000000000000";
+const OTHER = "30000122-0000-4000-8000-000000000000";
+/** Черновик вкладки в sessionStorage */
+const KEPT = "consolem.webui.draft";
 
 test("черновик переживает перезагрузку, пароль — нет", async ({ page, openApp }) => {
   page.on("dialog", (d) => void d.accept());
@@ -15,6 +18,51 @@ test("черновик переживает перезагрузку, парол
   await expect(page.getByLabel("Заголовок")).toHaveValue("После перезагрузки");
   await expect(page.getByText("Не применено: 1 изменение")).toBeVisible();
   expect(await page.evaluate("JSON.stringify([localStorage, sessionStorage])")).not.toContain("secret-1");
+});
+
+// Тост «Применено» приходит раньше, чем консоль перечитает объект и снимет его правки: вкладку перезагрузили в этот
+// миг — применённое не возвращается черновиком (находка сценариев целей 2026-12-18, docs/tests-reorg.md, 10.6). Миг
+// короткий, и событие потока его сокращает: черновик вкладки сценарий берёт в этот миг и кладёт в новую загрузку
+test("перезагрузка сразу после «Применить» не возвращает применённое черновиком", async ({ page, openApp }) => {
+  // Правка другой камеры ждёт в черновике: по ней видно, что консоль вернула черновик, и только её
+  await openApp(`#node=${OTHER}&tab=gen`);
+  const ip = () => page.getByRole("region", { name: "Подключение" }).getByLabel(/^IP-адрес/);
+  await ip().fill("192.168.2.96");
+  await page.evaluate(`location.hash = "#node=${CAMERA}&tab=gen"`);
+  await expect(ip()).not.toHaveValue("192.168.2.96");
+  await ip().fill("192.168.2.97");
+  let sent = false;
+  let free = () => {};
+  const held = new Promise<void>((go) => (free = go));
+  // После операции объект консоль перечитает не сразу: правка остаётся в черновике вкладки
+  await page.route(
+    (url) => url.pathname === "/operations" || url.pathname === `/units/${CAMERA}`,
+    async (route) => {
+      if (route.request().method() === "POST") sent = true;
+      else if (sent) await held;
+      await route.continue().catch(() => undefined);
+    },
+  );
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Применить/ })
+    .click();
+  await expect(page.getByText(/^Применено/)).toBeVisible();
+  const kept = () => page.evaluate((key) => sessionStorage.getItem(key), KEPT);
+  const atApply = await kept();
+  expect(atApply).toContain("192.168.2.97");
+  expect(atApply).toContain("192.168.2.96");
+  free();
+  await expect.poll(kept).not.toContain("192.168.2.97");
+  await page.addInitScript(({ key, value }) => sessionStorage.setItem(key, value), { key: KEPT, value: atApply ?? "" });
+  await page.reload();
+  await expect(page.getByText("Консоль вернула черновик вкладки: 1 объект")).toBeVisible();
+  await expect(ip()).toHaveValue("192.168.2.97");
+  await expect(page.getByText(/^Не применено/)).toHaveCount(0);
+  await page.evaluate(`location.hash = "#node=${OTHER}&tab=gen"`);
+  await expect(ip()).toHaveValue("192.168.2.96");
+  await expect(page.getByText(/^Не применено: 1 изменение/)).toBeVisible();
 });
 
 test("скрытые разделы остаются скрытыми", async ({ page, openApp }) => {

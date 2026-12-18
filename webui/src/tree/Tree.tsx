@@ -16,9 +16,10 @@ import { keep } from "../core/kept";
 import { groupPlace } from "../core/units/group";
 import { unitQuery } from "../core/units/queries";
 import { ContextMenu } from "../ui/ContextMenu";
+import { askFocus } from "../ui/fieldFocus";
 import { MenuAt } from "../ui/Menu";
 import { useT } from "../core/i18n/I18n";
-import { useNav } from "../core/nav/nav";
+import { nav, useNav } from "../core/nav/nav";
 import { nodePlace } from "../core/nav/usualTab";
 import { useDomains } from "../core/domain/domain";
 import { useWatch } from "../core/units/Live";
@@ -35,7 +36,8 @@ import { FoundBar, FoundEnd } from "./FoundBar";
 import { useSliceCounts } from "./useSliceCounts";
 import { TreeHead } from "./TreeHead";
 import { TreeRow, type Part } from "./TreeRow";
-import { renameInTree, tasks, useTasks } from "./unitTasks";
+import { renameInTree, rowAppears, tasks, useTasks, type Renaming } from "./unitTasks";
+import { renamePath } from "./useRename";
 import { setOpen, treeState } from "./treeState";
 import { useEmptyMenu } from "./useEmptyMenu";
 import { useFound } from "./useFound";
@@ -222,8 +224,26 @@ export function Tree({ note }: { note?: ReactNode }) {
   useEffect(() => {
     tasks.setState({ rows, fold: foldRow });
   }, [rows, foldRow]);
+  // «Переименовать», а строки объекта нет: раскрыть путь к ней в этом же срезе и группировке. Дерево её здесь не покажет
+  // (хранилище в «Папках», поток, объект без родителя) — имя правят в поле «Все параметры»: срез человека не меняем
+  const renameElsewhere = useEffectEvent(async ({ id, field, inline }: Renaming) => {
+    if (rows.some((r) => r.type === "node" && r.node.id === id)) return;
+    if (inline) {
+      showHidden(id);
+      return;
+    }
+    const from = nav.getState().place.node;
+    // Путь сервер даёт и туда, где ветка строку не рисует: ждём саму строку
+    const shown = !found && (await reveal.show(id, "slice")) && (await rowAppears(id));
+    if (shown || tasks.getState().renaming?.id !== id) return;
+    renameInTree(null);
+    // Пока консоль ждала строку, человек открыл другой объект: его переход не отменять
+    if (nav.getState().place.node !== from) return;
+    askFocus(id, renamePath(field));
+    nav.getState().go({ ...nav.getState().place, app: "hw", node: id, tab: "gen", form: "all" });
+  });
   useEffect(() => {
-    if (renaming) showHidden(renaming.id);
+    if (renaming) void renameElsewhere(renaming);
   }, [renaming]);
   const onRename = (uid: string, field: "name" | "short") => (value: string | null) => {
     // Фокус ушёл из поля вслед за Esc или Enter: ответ уже дан

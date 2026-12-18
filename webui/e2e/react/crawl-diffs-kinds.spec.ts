@@ -148,16 +148,13 @@ test("ACFA: путь над карточкой — «Без папки», ког
   await expect(path).not.toContainText("Без папки");
 });
 
-test("«Все параметры» реле: имя только для просмотра, без команд и состояния, как в старой", async ({
-  page,
-  openApp,
-}) => {
+test("«Все параметры» реле: имя меняют здесь, без команд и состояния, как в старой", async ({ page, openApp }) => {
   await openApp(`#node=${id(30000088)}&tab=gen`);
   const main = page.locator("main");
   await page.getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByText("Все параметры", { exact: true }).click();
-  await expect(main.getByText("Имя меняют в настройке")).toBeVisible();
-  await expect(main.getByLabel("Имя", { exact: true })).toBeDisabled();
+  await expect(main.getByText("Имя меняют в настройке")).toHaveCount(0);
+  await expect(main.getByLabel("Имя", { exact: true })).toBeEditable();
   await expect(main.getByText("Команды", { exact: true })).toHaveCount(0);
   await expect(main.getByText(/^Вид:/)).toHaveCount(0);
 });

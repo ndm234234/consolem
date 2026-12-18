@@ -104,3 +104,77 @@ test("крестик закрывает окно, план остаётся; у 
   await expect(ask).toBeVisible();
   await expect(ask.getByRole("button", { name: "Закрыть", exact: true })).toHaveCount(0);
 });
+
+// Находки сценариев целей 2026-12-18 (docs/tests-reorg.md, 10.6): «Переименовать» без строки в дереве ничего не делал,
+// у детектора пути не было, у тома пункт молча пропадал
+test.describe("«Переименовать», а строки в дереве нет", () => {
+  const nameIn = (page: Page) => page.getByRole("main").getByRole("textbox", { name: "Имя", exact: true });
+  const rename = async (page: Page) => {
+    await page.getByRole("main").getByRole("button", { name: "Ещё", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Переименовать", exact: true }).click();
+  };
+
+  test("поток и объект без родителя: фокус в поле «Имя» карточки", async ({ page, openApp }) => {
+    for (const uid of ["30000013-0001-4000-8000-000000000000", "30000301-0000-4000-8000-000000000000"]) {
+      await openApp(`#node=${uid}`);
+      await expect(page.getByRole("treeitem", { selected: true })).toHaveCount(0);
+      await rename(page);
+      await expect(nameIn(page)).toBeFocused();
+      await page.keyboard.type("Новое имя");
+      await expect(page.locator("#cardFoot")).toContainText(/Не применено: 1 изменение — имя/i);
+    }
+  });
+
+  test("хранилище в «Папках»: «Все параметры» и фокус в поле «Имя»", async ({ page, openApp }) => {
+    await openApp("#node=50000003-0000-4000-8000-000000000000&slice=all&group=folder");
+    await expect(page.getByRole("navigation", { name: "Путь к объекту" })).toContainText("Хранилище — Филиал");
+    // Группировку дерева выбрал человек: «Переименовать» её не меняет
+    const folders = await page.locator("#viewBtn").getAttribute("aria-pressed");
+    await rename(page);
+    // Ссылка уже раскрыла путь по серверам, а ветка сервера без связи строку не рисует: дерево ждёт её до 3 с
+    await expect(nameIn(page)).toBeFocused({ timeout: 10_000 });
+    await expect(page.getByText(/^Все параметры вида/)).toBeVisible();
+    await expect(nameIn(page)).toHaveValue("Хранилище — Филиал");
+    await expect(page.locator("#viewBtn")).toHaveAttribute("aria-pressed", folders ?? "");
+  });
+
+  test("короткое имя, строку скрыл поиск: фокус в поле короткого имени", async ({ page, openApp }) => {
+    await openApp("#node=30000121-0000-4000-8000-000000000000&tab=gen");
+    await page.getByRole("combobox", { name: "Поиск" }).fill("Склад");
+    await expect(page.getByRole("treeitem", { selected: true })).toHaveCount(0);
+    await page.getByRole("main").getByRole("button", { name: "Ещё", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Изменить короткое имя", exact: true }).click();
+    const field = page.getByRole("main").getByRole("textbox").and(page.locator(":focus"));
+    await expect(field).toHaveValue("21");
+    await page.keyboard.type("7");
+    await expect(page.locator("#cardFoot")).toContainText(/Не применено: 1 изменение/i);
+  });
+
+  test("детектор: пункт в меню строки, «Имя» в «Все параметры» правится", async ({ page, openApp }) => {
+    const det = "30000016-0000-4000-8000-000000000000";
+    await openApp(`#node=${det}`);
+    // Имя в шапке окна детектора правится сразу, как поле «Имя» других карточек
+    const head = page.getByRole("main").getByRole("textbox", { name: "Имя", exact: true }).first();
+    await head.fill("Движение у входа");
+    await expect(page.locator("#cardFoot")).toContainText(/Не применено: 1 изменение/i);
+    await page.locator("#cardFoot").getByRole("button", { name: "Сбросить", exact: true }).click();
+    await expect(head).toHaveValue("Детектор движения");
+    await page.getByRole("treeitem", { selected: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Переименовать", exact: true }).click();
+    await expect(page.getByRole("treeitem").getByRole("textbox")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await openApp(`#node=${det}&form=all`);
+    await expect(nameIn(page)).toBeEditable();
+    await expect(page.getByText("Имя меняют в настройке")).toHaveCount(0);
+  });
+
+  test("том: пункт недоступен и называет путь", async ({ page, openApp }) => {
+    await openApp("#node=60000001-0000-4000-8000-000000000000");
+    await page.getByRole("main").getByRole("button", { name: "Ещё", exact: true }).click();
+    const item = page.getByRole("menuitem", { name: /^Переименовать/ });
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await expect(item).toContainText(
+      "Имя тома совпадает с его местом. Чтобы изменить имя, изменить место тома в его карточке",
+    );
+  });
+});

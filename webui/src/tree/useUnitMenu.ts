@@ -235,6 +235,22 @@ export function useUnitMenu() {
       return menuItem(key, t(label), pick, { ...(icon && { icon }), ...(closed && { why: closed }) });
     });
 
+    const why =
+      denied ??
+      (!system.can("patchUnit")
+        ? t("tree.menu.noPatch")
+        : canRename(system, cached ?? { kind })
+          ? undefined
+          : t(cached?.writable ? "tree.menu.noRename" : "tree.menu.noRenameKind"));
+    // Имя тома — его место: его меняет место тома в карточке тома. Пункт есть, причина — в подсказке
+    const volume = is("vms.volume/1");
+    const renameItem = menuItem(
+      "rename",
+      t("tree.menu.rename"),
+      act(() => rename(id, "name")),
+      { why: volume ? (why ?? t("card.nameNote.volume")) : why },
+    );
+
     // Короткие меню срезов
     if (detector)
       return menuGroups(
@@ -251,6 +267,7 @@ export function useUnitMenu() {
               ]
             : []),
           ...rules,
+          renameItem,
           ...params,
           ...fromCard,
         ],
@@ -396,20 +413,12 @@ export function useUnitMenu() {
     const foldered = inFolders(system, kind) && domainId !== null;
     const toFolder = (how: "move" | "add", label: string) =>
       menuItem(how, label, () => openTask({ do: "folder", task: { ids: [id], how } }), { icon: "folder" });
-    const why =
-      denied ??
-      (!system.can("patchUnit")
-        ? t("tree.menu.noPatch")
-        : canRename(system, cached ?? { kind })
-          ? undefined
-          : t(cached?.writable ? "tree.menu.noRename" : "tree.menu.noRenameKind"));
     const whyShort =
       denied || !system.can("patchUnit") || !cached?.writable
         ? why
         : cached.writable.includes("short") || cached.writable.includes("properties.short")
           ? undefined
           : t("problem.NOT_SUPPORTED.short");
-    const named = !is("vms.volume/1");
     const edit: MenuEntry[] = [
       ...(clip.movable(kind) && (foldered || folder)
         ? [menuItem("cut", t("tree.menu.cut"), () => void clip.cut([id]), { icon: "scissors", keys: "Ctrl+X" })]
@@ -431,17 +440,8 @@ export function useUnitMenu() {
             }),
           ]
         : []),
-      ...(named && !free
-        ? [
-            menuItem(
-              "rename",
-              t("tree.menu.rename"),
-              act(() => rename(id, "name")),
-              { why },
-            ),
-          ]
-        : []),
-      ...(named && !free && !domain && !server && !folder && !archive
+      ...(!free ? [renameItem] : []),
+      ...(!volume && !free && !domain && !server && !folder && !archive
         ? [
             menuItem(
               "short",
@@ -483,7 +483,7 @@ export function useUnitMenu() {
                   ? "tree.menu.deleteFolder"
                   : archive
                     ? "tree.menu.deleteStorage"
-                    : is("vms.volume/1")
+                    : volume
                       ? "tree.menu.deleteVolume"
                       : "tree.menu.deleteOne",
               ),

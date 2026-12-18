@@ -6,6 +6,7 @@ import { covers, dropPaths, editUnit, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { isWritable } from "../core/kinds/abilities";
 import { useFieldError } from "./errorText";
+import { useFocusable } from "../ui/fieldFocus";
 import { Field } from "./Field";
 import { useFieldText } from "./useFieldText";
 import { entries, isReadOnly, widgetOf, type Entry, type FieldSchema } from "./schema";
@@ -68,6 +69,7 @@ export function UnitField({
   const errors = useDrafts((s) => s.errors[unit.uid]) ?? NO_ERRORS;
   // Введённое, которое в черновик не пошло: число вне пределов или пусто
   const [held, setHeld] = useState<{ v: number | undefined } | null>(null);
+  const focus = useFocusable(unit.uid, path);
   const name = path.at(-1) ?? "";
   const top = path[0] === "name" ? "name" : (path[1] ?? "");
   // Вложенный объект — своя группа: без заголовка «min» и «max» ничего не значат
@@ -108,6 +110,7 @@ export function UnitField({
         )
       }
       unitAfter={unitAfter}
+      focus={focus}
       schema={schema}
       value={held ? held.v : value === undefined ? (absent ?? (byDefault ? schema.default : undefined)) : value}
       readOnly={locked || isReadOnly(schema) || !isWritable(unit, top)}

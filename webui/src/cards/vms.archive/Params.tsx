@@ -17,6 +17,7 @@ import { useNames } from "../../form/RefField";
 import { Icon } from "../../ui/Icon";
 import { Tiles } from "../../ui/Tiles";
 import { Card } from "../../ui/Card";
+import { useFocusable } from "../../ui/fieldFocus";
 
 /** Параметры хранилища. */
 export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[] }) {
@@ -26,6 +27,7 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
   const go = useNav((s) => s.go);
   const { kindFull } = useArchiveWords();
   const edits = useEdits(unit);
+  const nameFocus = useFocusable(unit.uid, ["name"]);
   const spec = archiveSpec(system, unit.kind);
   const modes = useModeOptions(spec);
   const cameras = useQuery(unitsQuery({ implements: "vms.camera/1", archiveId: unit.uid })).data;
@@ -48,7 +50,7 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
         <Refusals unit={unit} />
         <Owner unit={unit} />
         <div className="g" style={{ marginBlockStart: 10 }}>
-          <Input label="card.name" value={edits.name} onChange={edits.rename} />
+          <Input label="card.name" value={edits.name} onChange={edits.rename} focus={nameFocus} />
           <Input
             label="arc.days"
             hint="rec.retentionHint"

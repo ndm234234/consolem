@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
+import type { useFocusable } from "../../ui/fieldFocus";
 import { NumberDone } from "../../ui/NumberDone";
 
 interface InputProps {
@@ -10,9 +11,11 @@ interface InputProps {
   placeholder?: string;
   value: unknown;
   onChange: (value: string) => void;
+  /** Поле, в которое ставят фокус снаружи (текстовое) */
+  focus?: ReturnType<typeof useFocusable>;
 }
 /** Подпись, поле и пояснение под ним. */
-export function Input({ label, hint, type = "text", placeholder, value, onChange }: InputProps) {
+export function Input({ label, hint, type = "text", placeholder, value, onChange, focus }: InputProps) {
   const t = useT();
   const id = useId();
   const shown = typeof value === "string" || typeof value === "number" ? value : "";
@@ -23,6 +26,7 @@ export function Input({ label, hint, type = "text", placeholder, value, onChange
         <NumberDone id={id} placeholder={placeholder} autoComplete="off" value={shown} onDone={onChange} />
       ) : (
         <input
+          {...focus}
           id={id}
           type={type}
           placeholder={placeholder}

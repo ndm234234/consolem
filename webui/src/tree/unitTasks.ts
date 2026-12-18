@@ -19,9 +19,11 @@ type UnitTask =
   | { do: "accept"; domainId: string; at: number }
   | { do: "clear"; folder: { uid: string; name: string } };
 /** Имя, которое правят в строке дерева. */
-interface Renaming {
+export interface Renaming {
   id: string;
   field: "name" | "short";
+  /** Только в строке дерева: новая папка, её имя правят там, где она появится */
+  inline?: boolean;
 }
 interface Tasks {
   task: UnitTask | null;
@@ -42,3 +44,22 @@ export const tasks = createStore<Tasks>(() => ({
 export const useTasks = <T>(pick: (s: Tasks) => T): T => useStore(tasks, pick);
 export const openTask = (task: UnitTask | null) => tasks.setState({ task });
 export const renameInTree = (renaming: Renaming | null) => tasks.setState({ renaming });
+/** Сколько ждать строку, к которой дерево раскрыло путь: ветку оно дочитывает (docs/design-rules.md, раздел 1). */
+const ROW_WAIT_MS = 3_000;
+/** Строка объекта появилась в дереве. false — за ROW_WAIT_MS её нет. */
+export function rowAppears(id: string): Promise<boolean> {
+  const has = () => tasks.getState().rows.some((r) => r.type === "node" && r.node.id === id);
+  if (has()) return Promise.resolve(true);
+  return new Promise((done) => {
+    const stop = tasks.subscribe(() => {
+      if (!has()) return;
+      stop();
+      clearTimeout(late);
+      done(true);
+    });
+    const late = setTimeout(() => {
+      stop();
+      done(false);
+    }, ROW_WAIT_MS);
+  });
+}

@@ -16,7 +16,7 @@ import { useTreeView } from "./useTree";
 
 const NO_NAMES = { nofolder: "", unalloc: "", svcs: "", norec: "", asnet: "", asbare: "", unlinked: "" };
 
-/** «Показать в дереве»: раскрыть путь к объекту. Нет его в этом срезе — открыть срез, где он есть: по ссылке (stay) к хранилищу среза не меняют, а сразу после выбора среза («slice») не меняют ни среза, ни папок. */
+/** «Показать в дереве»: раскрыть путь к объекту. Нет его в этом срезе — открыть срез, где он есть: по ссылке (stay) к хранилищу среза не меняют, а сразу после выбора среза («slice») не меняют ни среза, ни папок. Ответ show — false, если строки объекта дерево не покажет; true — покажет или человек уже ушёл с объекта. */
 export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
   const client = useQueryClient();
   const system = useSystem();
@@ -26,7 +26,7 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
   const wish = useStore(treeState, (s) => s.wish);
 
   const show = useCallback(
-    async (node: string, stay: boolean | "slice" = false) => {
+    async (node: string, stay: boolean | "slice" = false): Promise<boolean> => {
       // Пока сервер отвечал, человек ушёл с этого объекта или выбрал другой срез: его переход не отменять
       const left = () => {
         const now = nav.getState().place;
@@ -41,17 +41,18 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
       // Внешний распознаватель и мультикамерный трекер: строки у них только в «Детекторах» по видам, как в старой
       if (server === null && (await isServerDetector(client, system, id))) {
         const there = slice === "det" && group === "kind";
-        if (left()) return;
-        if (!there && stay !== "slice" && system.slices.includes("det"))
-          go({ ...nav.getState().place, slice: "det", group: "kind" });
-        return;
+        if (left()) return true;
+        if (there) return true;
+        if (stay === "slice" || !system.slices.includes("det")) return false;
+        go({ ...nav.getState().place, slice: "det", group: "kind" });
+        return true;
       }
       // Строка тома — только в раскладках системы
       const volume = await isOne(client, system, id, "vms.volume/1");
       for (const at of viewsFrom(system, slice, group)) {
         if (server !== null && at.group !== "server") continue;
         if (volume && !at.slice.startsWith("lay:")) continue;
-        if (stay === "slice" && (at.slice !== slice || at.group !== group)) return;
+        if (stay === "slice" && (at.slice !== slice || at.group !== group)) return false;
         // Том ведут в раскладку системы, поэтому здесь — только хранилище
         if (
           stay &&
@@ -59,7 +60,7 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
           STORAGE_SLICES.has(slice) &&
           (await isOne(client, system, id, "vms.archive/1"))
         )
-          return;
+          return false;
         const layout = layoutOf(at.slice, at.group);
         const path = await client
           .query({
@@ -81,14 +82,15 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
                 return shape.shows(stepNode(step, true), parent ? stepNode(parent, true) : null);
               }),
           );
-        if (left()) return;
+        if (left()) return true;
         if (!chains.length) continue;
         const { open, pins } = waysTo(system, chains, layout);
         setOpen(`${at.slice}|${at.group}`, [...open, ...(server !== null ? [server] : [])], true);
         if (at.slice !== slice || at.group !== group) go({ ...nav.getState().place, slice: at.slice, group: at.group });
         treeState.setState((s) => ({ pinned: pins, wish: s.wish + 1 }));
-        return;
+        return true;
       }
+      return false;
     },
     [client, system, slice, group, go, place],
   );

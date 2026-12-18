@@ -42,6 +42,24 @@ test("принятая, но не применённая правка переж
   expect(keptOf({ kinds }, "u", { ...state, drafts: {} })?.accepted).toEqual({ c: [own("port")] });
 });
 
+test("правка, которую сервер уже записал, после перезагрузки черновиком не возвращается", () => {
+  const base = { uid: "c", kind: "camera", name: "К", parentId: null, version: "1", properties: { on: true } } as Unit;
+  const at = (key: string, value: unknown) => ({ path: ["properties", key], value });
+  const kept = { drafts: { c: { base, edits: [at("on", false), at("port", 2)] } } };
+  // Операция записала «Выключен», а порт — нет: вкладку перезагрузили до того, как консоль сняла правки
+  const now = { ...base, version: "2", properties: { on: false } };
+  expect(backOf({ kinds }, kept, [now]).drafts["c"]?.edits).toEqual([at("port", 2)]);
+  // Записал всё — черновика нет, и это не потеря
+  const all = { ...now, properties: { on: false, port: 2 } };
+  expect(backOf({ kinds }, kept, [all])).toEqual({ drafts: {}, accepted: {}, gone: [] });
+  // Объекта нет — его правки потеряны
+  expect(backOf({ kinds }, kept, []).gone).toHaveLength(2);
+  // Принятая правка ещё не применилась: правка поверх неё ждёт дальше
+  const accepted = { c: [{ path: ["properties", "on"], from: true, to: false, version: "1", kind: "camera" }] };
+  const again = { drafts: { c: { base, edits: [at("on", true)] } }, accepted };
+  expect(backOf({ kinds }, again, [base]).drafts["c"]?.edits).toEqual([at("on", true)]);
+});
+
 test("применённый пароль в базе правки в хранилище браузера не попадает", () => {
   const properties = { port: 1, pass: "S3CRET", pin: "S3CRET", smtp: { host: "h", password: "S3CRET" } };
   const base = { uid: "c", kind: "camera", name: "К", parentId: null, version: "1", properties } as Unit;

@@ -1,7 +1,9 @@
 import { type RefObject } from "react";
-import { canRename } from "../core/kinds/abilities";
+import { useT } from "../core/i18n/I18n";
+import { canRename, isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { busyOf, queue } from "../core/ops/queue";
+import { toast } from "../ui/toasts";
 import { useFreeKeys } from "../ui/useFreeKeys";
 import { useCutPaste } from "./cutPaste";
 import { setQuery, useTreeFilter } from "./filter";
@@ -28,6 +30,7 @@ interface Props {
 }
 /** Клавиши дерева: действуют во всём «Оборудовании», где бы ни щёлкнули. */
 export function useTreeKeys({ rows, current, at, area, move, flip, fold, mark, slice }: Props) {
+  const t = useT();
   const system = useSystem();
   const clip = useCutPaste();
   const star = useStar();
@@ -97,6 +100,8 @@ export function useTreeKeys({ rows, current, at, area, move, flip, fold, mark, s
     if (key === "Home") return () => move(0);
     if (key === "End") return () => step(rows.length, -1);
     if (key === "Delete" && !group) return () => openTask({ do: "remove", ids: marked.size ? [...marked] : [id] });
+    // Имя тома — его место: F2 его не правит и называет причину, как меню (useUnitMenu)
+    if (key === "F2" && isOf(system, kind, "vms.volume/1")) return () => toast(t("card.nameNote.volume"));
     if (key === "F2" && !busyOf(queue.getState().job).has(id) && canRename(system, { kind }))
       return () => void rename(id, "name");
     return;

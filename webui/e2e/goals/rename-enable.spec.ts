@@ -11,34 +11,23 @@ import { type Api, applyPlan, expect, type Kind, openConsole, strict, test, type
 const PARTS = Number(process.env["GOALS_PARTS"] ?? 3);
 const ONLY = process.env["GOALS_KIND"]?.split(",") ?? null;
 
-/** Известная ошибка: «Ещё» → «Переименовать» ничего не делает, когда строки объекта нет в дереве (поле имени живёт
- * в строке). Сценарий узнаёт её по поведению, но только у этих видов: хранилище бывает вне раскладки «Оборудование»,
- * поток — вне «Папок», у объекта вида test.perunit нет родителя. У другого вида та же картина — провал: значит, ссылка
- * перестала выделять строку. Исправят — заметка пропадёт сама. */
-const NO_ROW_KINDS = new Set(["archive.local", "stream", "test.perunit"]);
-const NO_ROW =
-  "известная ошибка — «Ещё» → «Переименовать» ничего не делает и ничего не говорит, когда строки объекта нет в дереве (2026-12-18); имя не проверено";
-
 /** Ошибки вида, которые сценарий уже нашёл: шаг вида должен падать именно так (fails — начало текста ошибки). Прошёл —
  * ошибку исправили, строку снимите. */
-const KNOWN: Record<string, { why: string; fails: string }> = {
-  "rename:det": {
-    why: "/kinds объявляет rename, а в интерфейсе пути нет: в меню строки нет «Переименовать», «Имя» в карточке и в «Все параметры» только для чтения (2026-12-18)",
-    fails: "det: поле «Имя» в «Все параметры»",
-  },
-  "rename:volume": {
-    why: "/kinds объявляет rename, а меню прячет «Переименовать» у тома (useUnitMenu, named), «Имя» в «Все параметры» только для чтения (2026-12-18)",
-    fails: "volume: поле «Имя» в «Все параметры»",
-  },
+const KNOWN: Record<string, { why: string; fails: string }> = {};
+/** Профили, у которых консоль объявленное переименование не даёт по замыслу: пункт «Переименовать» есть, недоступен
+ * и называет причину. У другого вида такой пункт — провал. */
+const REFUSED_BY_DESIGN: Record<string, string> = {
+  // Имя тома — его место: его меняет место тома в карточке тома (решение владельца макета 2026-12-18)
+  "vms.volume/1": "имя тома — его место",
 };
 /** Виды без объекта в наборе demo: там шаг не проверяет ничего, и это не провал. */
 const EMPTY_IN_DEMO = new Set(["rename:archive.cloud"]);
 
 /** Открыть консоль по ссылке в новой вкладке (прежняя закрывается): черновик вкладки в неё не переходит. */
 type Open = (hash: string) => Promise<Page>;
-/** Итог шага вида: проверен, не проверен (нет объекта) или упёрся в известную ошибку. */
-type Checked = "checked" | "skipped" | "known";
-type Check = (open: Open, api: Api, kind: string, notes: string[]) => Promise<Checked>;
+/** Итог шага вида: проверен, не проверен (нет объекта) или консоль по замыслу не даёт действие и называет причину. */
+type Checked = "checked" | "skipped" | "refused";
+type Check = (open: Open, api: Api, kind: Kind, notes: string[]) => Promise<Checked>;
 
 const skip = (notes: string[], why: string): Checked => {
   notes.push(why);
@@ -51,6 +40,13 @@ const may = (u: Unit, field: string) =>
   !u.parentId?.startsWith("unalloc:") &&
   !u.denied?.length &&
   (!u.writable || u.writable.includes(field) || u.writable.includes(`properties.${field}`));
+/** Первый объект, который на связи сам и чей родитель на связи: без связи сервер правку не применит (SERVER_OFFLINE). */
+async function reachable(api: Api, units: readonly Unit[]) {
+  const offline = (u: Unit | null) => u?.status?.link === "offline";
+  for (const u of units)
+    if (!offline(u) && (u.parentId === null || !offline(await api.unit(u.parentId).catch(() => null)))) return u;
+  return undefined;
+}
 const main = (page: Page) => page.getByRole("main");
 const nameField = (page: Page) => main(page).getByRole("textbox", { name: "Имя", exact: true }).first();
 /** Путь над карточкой: последний пункт — имя открытого объекта. */
@@ -59,15 +55,22 @@ const path = (page: Page) => page.getByRole("navigation", { name: "Путь к �
 /** Меню «Ещё» карточки; есть пункт — нажать его, нет — закрыть меню. */
 async function moreItem(page: Page, name: string) {
   await main(page).getByRole("button", { name: "Ещё", exact: true }).first().click();
+  return menuItem(page, name);
+}
+
+/** Пункт открытого меню: нажат (true), его нет (false) или он недоступен — тогда причина, текст за подписью. */
+async function menuItem(page: Page, name: string): Promise<boolean | { why: string }> {
   await expect(page.getByRole("menu")).toBeVisible();
   const item = page.getByRole("menuitem", { name, exact: true });
   if (await item.count()) {
     await item.click();
     return true;
   }
+  const off = page.getByRole("menuitem", { disabled: true }).filter({ hasText: new RegExp(`^${name}\\S`) });
+  const why = (await off.count()) ? ((await off.first().textContent()) ?? "").slice(name.length).trim() : "";
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
-  return false;
+  return why ? { why } : false;
 }
 
 /** Строка объекта в дереве: консоль открыта ссылкой на него, строка выбрана. */
@@ -86,15 +89,7 @@ async function rowItem(page: Page, unit: Unit, name: string) {
   )
     return false;
   await row(page, unit.name).click({ button: "right" });
-  await expect(page.getByRole("menu")).toBeVisible();
-  const item = page.getByRole("menuitem", { name, exact: true });
-  if (await item.count()) {
-    await item.click();
-    return true;
-  }
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(0);
-  return false;
+  return menuItem(page, name);
 }
 
 /** Новое имя видно: в пути над карточкой, в строке дерева или в поле «Имя». */
@@ -104,29 +99,33 @@ const shown = async (page: Page, name: string) =>
   ((await nameField(page).count()) > 0 && (await nameField(page).inputValue()) === name);
 
 /** Переименовать, как пользователь: меню строки дерева → «Ещё» карточки → поле «Имя» карточки → «Все параметры». */
-const rename: Check = async (open, api, kind, notes) => {
-  const unit = (await api.units(`kind=${encodeURIComponent(kind)}&limit=50`)).find((u) => may(u, "name"));
+const rename: Check = async (open, api, { kind, implements: profiles = [] }, notes) => {
+  const unit = await reachable(
+    api,
+    (await api.units(`kind=${encodeURIComponent(kind)}&limit=50`)).filter((u) => may(u, "name")),
+  );
   if (!unit) return skip(notes, `${kind}: на сервере нет объекта, которому можно сменить имя, — не проверено`);
   await api.keep(unit.uid);
   const page = await open(`#node=${encodeURIComponent(unit.uid)}`);
   const name = api.mark("Новое имя");
-  const via = (await rowItem(page, unit, "Переименовать"))
-    ? "меню строки"
-    : (await moreItem(page, "Переименовать"))
-      ? "«Ещё» карточки"
-      : "";
-  if (via) {
-    const field = page.getByRole("treeitem").getByRole("textbox");
-    const opened = await field.waitFor({ timeout: wait(5_000) }).then(
-      () => true,
-      () => false,
+  const fromRow = await rowItem(page, unit, "Переименовать");
+  const fromMore = fromRow === true ? false : await moreItem(page, "Переименовать");
+  const via = fromRow === true ? "меню строки" : fromMore === true ? "«Ещё» карточки" : "";
+  const refused = [fromRow, fromMore].find((x) => typeof x === "object");
+  const design = profiles.map((p) => REFUSED_BY_DESIGN[p]).find(Boolean);
+  if (!via && refused) {
+    expect(design, `${kind}: «Переименовать» недоступен — ${refused.why}`).toBeDefined();
+    notes.push(
+      `${kind}: «Переименовать» недоступен по замыслу (${design ?? ""}), консоль называет причину — ${refused.why}`,
     );
-    if (!opened && via === "«Ещё» карточки" && !(await row(page, unit.name).count())) {
-      expect(NO_ROW_KINDS.has(kind), `${kind}: ссылка на объект не выделила строку в дереве`).toBe(true);
-      notes.push(`${kind}: ${NO_ROW}`);
-      return "known";
-    }
-    await expect(field, `${kind}: «Переименовать» из ${via} открыл поле имени`).toBeFocused();
+    return "refused";
+  }
+  if (via) {
+    // Поле имени — в строке дерева, а строки нет — в карточке или в «Все параметры»: фокус уже в нём
+    const field = page.getByRole("textbox", { name: /^(Переименовать|Имя)$/ }).and(page.locator(":focus"));
+    // Строки нет — дерево ждёт её до 3 с, потом открывает поле в карточке
+    await expect(field, `${kind}: «Переименовать» из ${via} открыл поле имени`).toBeEditable({ timeout: wait(10_000) });
+    await expect(field, `${kind}: в поле — имя объекта`).toHaveValue(unit.name);
     await field.fill(name);
     await page.keyboard.press("Enter");
   } else if ((await nameField(page).count()) && (await nameField(page).isEditable())) {
@@ -161,13 +160,20 @@ async function switchOf(page: Page, unit: Unit) {
   return mine ? own : any;
 }
 
-/** Выключить и включить обратно (или наоборот): обе стороны, каждая — до сервера и экрана после перезагрузки. */
-const toggle: Check = async (open, api, kind, notes) => {
+/** Выключить и включить обратно (или наоборот): обе стороны, каждая — до сервера и экрана после перезагрузки той же
+ * вкладки. */
+const toggle: Check = async (open, api, { kind }, notes) => {
   const all = (await api.units(`kind=${encodeURIComponent(kind)}&limit=50`)).filter((u) => may(u, "enabled"));
   // Вид объявил enable: свойства нет — объект включён. Сперва объект, где оно записано явно
   const unit =
-    all.find((u) => typeof u.properties["enabled"] === "boolean") ??
-    all.find((u) => u.properties["enabled"] === undefined);
+    (await reachable(
+      api,
+      all.filter((u) => typeof u.properties["enabled"] === "boolean"),
+    )) ??
+    (await reachable(
+      api,
+      all.filter((u) => u.properties["enabled"] === undefined),
+    ));
   if (!unit) return skip(notes, `${kind}: нет объекта, который можно включать, — не проверено`);
   const was = unit.properties["enabled"] !== false;
   // Выключение каскадом выключает вложенные (датчики и реле канала), включение их не возвращает: уборка — и им.
@@ -175,8 +181,7 @@ const toggle: Check = async (open, api, kind, notes) => {
   for (const child of await api.units(`parentId=${encodeURIComponent(unit.uid)}&limit=200`))
     if (typeof child.properties["enabled"] === "boolean") await api.keep(child.uid, ["enabled"]);
   await api.keep(unit.uid, ["enabled"]);
-  const hash = `#node=${encodeURIComponent(unit.uid)}`;
-  let page = await open(hash);
+  const page = await open(`#node=${encodeURIComponent(unit.uid)}`);
   let sw = await switchOf(page, unit);
   await expect(sw, `${kind}: переключатель в карточке`).toHaveAttribute("aria-checked", String(was));
   for (const to of [!was, was]) {
@@ -188,11 +193,11 @@ const toggle: Check = async (open, api, kind, notes) => {
         message: `${kind}: ${word} — enabled на сервере`,
       })
       .toBe(to);
-    // Экран — в новой вкладке, а не перезагрузкой: после перезагрузки консоль иногда возвращает применённое черновиком
-    // (находка 2026-12-18, docs/tests-reorg.md, 10.6), и следующий щелчок только отменил бы его
-    page = await open(hash);
+    // Экран — после перезагрузки той же вкладки: применённое черновиком не возвращается, и следующий щелчок меняет
+    // значение, а не отменяет правку (находка 2026-12-18, docs/tests-reorg.md, 10.6)
+    await page.reload();
     sw = await switchOf(page, unit);
-    await expect(sw, `${kind}: ${word} — переключатель в новой вкладке`).toHaveAttribute("aria-checked", String(to));
+    await expect(sw, `${kind}: ${word} — переключатель после перезагрузки`).toHaveAttribute("aria-checked", String(to));
   }
   return "checked";
 };
@@ -234,7 +239,7 @@ for (const [what, ability, check] of [
             return page;
           };
           try {
-            result = await check(open, api, kind.kind, notes);
+            result = await check(open, api, kind, notes);
           } catch (e) {
             // Снимок вида, который упал, — в отчёт теста: по нему видно, что было на экране
             await page

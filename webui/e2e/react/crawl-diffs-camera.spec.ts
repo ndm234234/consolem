@@ -112,7 +112,7 @@ test("камера, «Обмен с камерой»: в правке пусто
   await expect(page.locator("#cardFoot")).toContainText("Обмен с камерой: Тайм-аут");
 });
 
-test("детектор, «Все параметры»: свойства этого детектора, имя и вид только для просмотра", async ({
+test("детектор, «Все параметры»: свойства этого детектора, вид только для просмотра, имя меняют здесь", async ({
   page,
   openApp,
 }) => {
@@ -120,9 +120,10 @@ test("детектор, «Все параметры»: свойства этог
   await main(page).getByRole("button", { name: "Все параметры", exact: true }).first().click();
   await expect(main(page)).toContainText("Здесь свойства этого детектора по его схеме.");
   await expect(main(page)).toContainText(/Свойства детектора «Движение»: \d+ из \d+\./);
-  await expect(main(page)).toContainText("Имя меняют в настройке");
   await expect(main(page)).toContainText("Вид детектора меняют в настройке");
-  await expect(main(page).getByRole("textbox", { name: "Имя" }).first()).toBeDisabled();
+  // Имя детектора больше нигде не меняют: «Имя меняют в настройке» вело в тупик (docs/tests-reorg.md, 10.6).
+  await expect(main(page)).not.toContainText("Имя меняют в настройке");
+  await expect(main(page).getByRole("textbox", { name: "Имя" }).first()).toBeEditable();
   await main(page).getByRole("button", { name: "Вернуться к настройке" }).click();
   await more(page, "Все параметры");
   await expect(main(page)).toContainText(/Свойства детектора «Движение»/);
@@ -159,12 +160,12 @@ test("камера: с «Видео» на «PTZ» живое видео идё�
   expect(live).toHaveLength(1);
 });
 
-test("камера, «Все параметры»: имя только для чтения, свойства сверх профиля отмечены", async ({ page, openApp }) => {
+test("камера, «Все параметры»: имя меняют здесь, свойства сверх профиля отмечены", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=gen`);
   await more(page, "Все параметры");
   await expect(main(page)).toContainText("Режим для опытных.");
-  await expect(main(page)).toContainText("Имя меняют в настройке");
-  await expect(main(page).getByRole("textbox", { name: "Имя" }).first()).toBeDisabled();
+  await expect(main(page)).not.toContainText("Имя меняют в настройке");
+  await expect(main(page).getByRole("textbox", { name: "Имя" }).first()).toBeEditable();
   await expect(main(page).getByText("сверх профиля").first()).toBeVisible();
 });
 

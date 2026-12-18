@@ -9,6 +9,7 @@ import { useSystem } from "../core/kinds/SystemProvider";
 import { ChangedMark } from "./ChangedMark";
 import { domainNameError, domainsQuery } from "./domainName";
 import { useFieldError } from "./errorText";
+import { useFocusable } from "../ui/fieldFocus";
 
 /** Имя объекта: правка — в черновик. */
 export function NameField({ unit }: { unit: Unit }) {
@@ -31,6 +32,7 @@ export function NameField({ unit }: { unit: Unit }) {
   // Отказ сервера словами у поля, как в старой после «Применить»
   const error = own ? t(own) : refusal ? errorText(refusal) : null;
   const bad = refused || error !== null;
+  const focusable = useFocusable(unit.uid, ["name"]);
   return (
     <div>
       <label htmlFor={id}>
@@ -38,6 +40,7 @@ export function NameField({ unit }: { unit: Unit }) {
         {edited && <ChangedMark />}
       </label>
       <input
+        {...focusable}
         id={id}
         type="text"
         className={bad ? "bad sf-bad" : undefined}
