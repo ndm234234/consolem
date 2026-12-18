@@ -1,0 +1,190 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "../stand.ts";
+
+// Прототип 175: объекты СКУД — зоны, права, ссылки в шаблоне, таблица, камеры (пункты C35, F247, F248, F250, G1)
+test.use({ ui: "new" });
+
+const id = (n: number) => `${n}-0000-4000-8000-000000000000`;
+const DOMAIN = id(10000001);
+const ROOT = id(30000083);
+const FLOOR = id(30000290);
+const DOOR = id(30000291);
+const READER_IN = id(30000292);
+const ZONE = id(30000325);
+const CAM1 = id(30000048);
+
+interface Unit {
+  uid: string;
+  kind: string;
+  name: string;
+  parentId: string | null;
+  properties: Record<string, unknown>;
+}
+const read = async (url: string, uid: string) => (await (await fetch(`${url}/units/${uid}`)).json()) as Unit;
+const list = async (url: string, query: string) =>
+  ((await (await fetch(`${url}/units?limit=1000&${query}`)).json()) as { items: Unit[] }).items;
+const post = (url: string, path: string, body: object) =>
+  fetch(`${url}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+const apply = async (page: Page) => {
+  await page
+    .getByRole("button", { name: /Показать (план|все правки)/ })
+    .first()
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Применить/ })
+    .click();
+};
+
+test("C35: зона со считывателями — мастер, список считывателей той же системы, объект на сервере", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${FLOOR}&tab=kids`);
+  await page.getByRole("button", { name: /Добавить единицу/ }).click();
+  const wizard = page.getByRole("dialog");
+  await wizard.getByRole("button", { name: /^Зона/ }).click();
+  await wizard.getByRole("button", { name: "Далее" }).click();
+  await wizard.getByLabel("Имя", { exact: true }).fill("Зона проходной");
+  await expect(wizard.getByText("Не выбрано")).toBeVisible();
+  await wizard.getByRole("button", { name: "Выбрать…" }).click();
+  const pick = page.getByRole("dialog", { name: "Считыватели" });
+  await expect(pick.getByText("Считыватель серверной", { exact: true })).toBeVisible();
+  await expect(pick.getByText("Датчик открытия ворот склада")).toHaveCount(0);
+  await pick.getByRole("checkbox", { name: "Считыватель серверной" }).check();
+  await pick.getByRole("button", { name: "Выбрать (1)" }).click();
+  await wizard.getByRole("button", { name: /^Добавить$/ }).click();
+  await expect
+    .poll(async () => (await list(stand.url, "kind=acfa_zone")).map((u) => u.name))
+    .toContain("Зона проходной");
+  const zone = (await list(stand.url, "kind=acfa_zone")).find((u) => u.name === "Зона проходной");
+  expect(zone?.properties["readers"]).toEqual([READER_IN]);
+});
+
+test("F247: пусконаладчик не добавляет единицу СКУД, карточка называет право", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${FLOOR}&tab=kids`);
+  await expect(page.getByRole("button", { name: /Добавить единицу/ })).toBeVisible();
+  await post(stand.url, "/test/act-as", { login: "commissioning" });
+  await page.reload();
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Добавить единицу/ })).toHaveCount(0);
+  await page.goto(`${page.url().split("#")[0] ?? ""}#node=${ZONE}&tab=gen`);
+  await page.reload();
+  await expect(page.getByRole("note").filter({ hasText: "уровень доступа к СКУД" })).toBeVisible();
+});
+
+test("F248: у двери — считыватели входа и выхода списком из той же системы", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${DOOR}&tab=gen`);
+  const select = page.getByLabel("Считыватель выхода", { exact: true });
+  await expect(select.locator("option")).toHaveText([
+    "Не выбран",
+    "Считыватель выхода серверной",
+    "Считыватель серверной",
+  ]);
+  await select.selectOption({ label: "Считыватель серверной" });
+  await apply(page);
+  await expect
+    .poll(async () => ((await read(stand.url, DOOR)).properties["properties"] as Record<string, unknown>)["readerOut"])
+    .toBe(READER_IN);
+});
+
+test("F248: контроллер — порт, имя пользователя и пароль", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${ROOT}&tab=gen`);
+  await expect(page.getByLabel("Порт", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Имя пользователя", { exact: true })).toBeVisible();
+  await page.getByLabel("Порт", { exact: true }).fill("4443");
+  await apply(page);
+  await expect.poll(async () => (await read(stand.url, ROOT)).properties["port"]).toBe(4443);
+});
+
+test("F250: вкладка «Устройства» домена — переключатель, фильтр, связь с камерами через план", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${DOMAIN}&tab=cams`);
+  await page.getByRole("radio", { name: /^СКУД · \d+$/ }).click();
+  const table = page.getByRole("table");
+  const find = page.getByPlaceholder(/Название, адрес/);
+  await find.fill("Дверь серверной");
+  await expect(table.getByRole("row", { name: /Дверь серверной/ })).toContainText("Коридор 1 +1");
+  await find.fill("");
+  // Воронка в поле поиска: «Камеры — нет» оставляет объекты без камер
+  await page.getByRole("button", { name: /Фильтр/ }).click();
+  await page.getByRole("button", { name: /^нет \d+$/ }).click();
+  await expect(table.getByRole("row", { name: /Дверь серверной/ })).toHaveCount(0);
+  await find.fill("Датчик открытия ворот");
+  await table
+    .getByRole("row", { name: /Датчик открытия ворот/ })
+    .getByRole("checkbox")
+    .check();
+  await page.getByRole("button", { name: "Связать с камерами…" }).click();
+  const win = page.getByRole("dialog");
+  await win.getByRole("checkbox", { name: "Коридор 2" }).first().check();
+  await win.getByRole("button", { name: "Связать (1)" }).click();
+  await apply(page);
+  await expect
+    .poll(async () => {
+      const [gate] = await list(stand.url, "q=Датчик открытия ворот");
+      const cameras = gate?.properties["cameras"];
+      return Array.isArray(cameras) && cameras.length === 1 ? String(cameras[0]) : "";
+    })
+    .toMatch(/^[\d]{8}-0000-4000-8000-000000000000$/);
+});
+
+test("F250: «Подобъекты» контроллера — та же таблица, все уровни", async ({ page, openApp }) => {
+  await openApp(`#node=${ROOT}&tab=kids`);
+  const table = page.getByRole("table");
+  await page.getByPlaceholder(/Название, адрес/).fill("Контроллер этажа");
+  await expect(table.getByRole("row", { name: /Контроллер этажа/ })).toBeVisible();
+  await page.getByPlaceholder(/Название, адрес/).fill("Дверь серверной");
+  await expect(table.getByRole("row", { name: /Дверь серверной/ })).toBeVisible();
+});
+
+test("G1: карточка объекта — камеры, главная и видео; карточка камеры — объекты СКУД", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${DOOR}&tab=gen`);
+  const cams = page.getByRole("region", { name: "Камеры" });
+  await expect(cams.getByText("Главная")).toBeVisible();
+  await expect(cams.locator("video")).toBeVisible();
+  await cams.getByRole("button", { name: "Сделать главной" }).click();
+  await apply(page);
+  await expect.poll(async () => (await read(stand.url, DOOR)).properties["cameras"]).toEqual([id(30000049), CAM1]);
+  await page.goto(`${page.url().split("#")[0] ?? ""}#node=${CAM1}&tab=gen`);
+  const acs = page.getByRole("region", { name: "Объекты СКУД" });
+  await expect(acs.getByRole("button", { name: "Дверь серверной" })).toBeVisible();
+  await expect(acs.getByRole("button", { name: "Зона серверной" })).toBeVisible();
+});
+
+test("G1: событие объекта СКУД в журнале — кнопка «Видео» главной камеры", async ({ page, openApp, stand }) => {
+  await openApp("#node=" + ROOT);
+  await post(stand.url, "/test/events", {
+    type: "journal.event",
+    deviceId: READER_IN,
+    event: { text: "Доступ разрешён", kind: "io.input", level: "info", source: "acfa_sensor" },
+  });
+  await page.goto(`${page.url().split("#")[0] ?? ""}#log`);
+  await page.locator(".pj-r").filter({ hasText: "Доступ разрешён" }).first().click();
+  const panel = page.getByRole("complementary", { name: "Подробности события" });
+  await panel.getByRole("button", { name: "Видео: Коридор 1" }).click();
+  await expect(page.locator("main")).toContainText("Коридор 1");
+});
+
+test("G1: меню объекта в дереве — «Открыть видео» у объекта с камерами", async ({ page, openApp }) => {
+  await openApp(`#node=${READER_IN}&tab=gen`);
+  await page
+    .locator("#tree")
+    .getByRole("treeitem", { name: /Считыватель серверной/ })
+    .first()
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Открыть видео" }).click();
+  await expect(page.locator("main")).toContainText("Коридор 1");
+});

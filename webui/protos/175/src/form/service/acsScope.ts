@@ -1,6 +1,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Unit, UnitDenial } from "../../core/api/gen/contract.schemas";
 import { isRecord } from "../../core/draft/draft";
+import { compareText } from "../../core/i18n/compare";
 import { unitsQuery } from "../../core/units/lists";
 import { unitQuery } from "../../core/units/queries";
 
@@ -62,12 +63,14 @@ export async function candidatesOf(
     out.push(...next);
     level = next.filter((u) => u.hasChildren !== false).map((u) => u.uid);
   }
-  return out.filter(
-    (u) =>
-      u.uid !== self &&
-      (!rule.kinds || rule.kinds.includes(u.kind)) &&
-      (!rule.models || rule.models.some((m) => m === u.properties["model"])),
-  );
+  return out
+    .filter(
+      (u) =>
+        u.uid !== self &&
+        (!rule.kinds || rule.kinds.includes(u.kind)) &&
+        (!rule.models || rule.models.some((m) => m === u.properties["model"])),
+    )
+    .toSorted((a, b) => compareText(a.name, b.name, true));
 }
 
 /** Кандидаты ссылки; пока читаются — undefined. */

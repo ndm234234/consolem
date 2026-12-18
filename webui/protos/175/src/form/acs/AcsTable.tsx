@@ -162,7 +162,7 @@ export function AcsTable({ rows, owner, lead, actions, failed = false }: Props) 
           )}
         </div>
         <div className="lan-wrap">
-          <table className="gtbl-cams lan-tbl acs-tbl">
+          <table className="gtbl-cams lan-tbl lan-tbl-user acs-tbl">
             <thead>
               <tr className="gtbl-h">
                 <th className="lan-chk">

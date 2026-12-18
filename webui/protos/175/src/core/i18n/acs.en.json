@@ -59,5 +59,7 @@
   "acs.view": "Object view",
   "acs.view.devices": "Devices",
   "acs.view.acs": "Access control",
-  "rights.why.level.acfa": "You cannot change this object. You need the access control level “{level}”."
+  "rights.why.level.acfa": "You cannot change this object. You need the access control level “{level}”.",
+  "acs.zone.title": "Zone members",
+  "acs.group.title": "Group members"
 }

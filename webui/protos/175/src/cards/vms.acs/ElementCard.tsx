@@ -170,7 +170,7 @@ function Members({ unit }: { unit: Unit }) {
   const value = uids(useDrafts((s) => shown(unit, s.drafts[unit.uid], path)));
   if (max === undefined) return null;
   return (
-    <Card title={t(zone ? "acs.readers" : "acs.zones")}>
+    <Card title={t(zone ? "acs.zone.title" : "acs.group.title")}>
       <RefMulti
         label={t(zone ? "acs.readers" : "acs.zones")}
         value={value}
