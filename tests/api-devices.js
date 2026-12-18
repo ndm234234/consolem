@@ -3408,6 +3408,19 @@
     field(await env.call("PUT", `/rules/${off.body.id}`, Object.assign(acsRule({ triggers: off.body.triggers, steps: off.body.steps }), { enabled: true }), { "If-Match": `"${off.body.version}"` }), "VALIDATION_FAILED", at("nope"), "включение");
   }, Object.assign({ needs: ["createRule", "prop:acfa_lock.commands"] }, acs15));
 
+  test("СКУД (1.5, F251): POST /rules/update — включение правила с плохими parameters: строка failed с VALIDATION_FAILED; хорошее правило пачки — done", async () => {
+    const env = await makeEnv();
+    const got = await withParams(env);
+    if (!got) ApiTest.skip("в наборе нет единицы с числовым параметром команды");
+    const { u, cmd, num } = got;
+    const make = (parameters) => env.ok("POST", "/rules", acsRule({ enabled: false, triggers: [onUnit(u.uid)], steps: [unitStep(one(u.uid), cmd.id, parameters)] }));
+    const bad = await make({ [num.key]: num.max + 1 }), good = await make({ [num.key]: num.max });
+    const up = await env.ok("POST", "/rules/update", { idempotencyKey: ApiTest.key(), items: [bad, good].map((r) => ({ ruleId: r.id, version: r.version, set: { enabled: true } })) });
+    assert.eq(up.failed, [{ ruleId: bad.id, code: "VALIDATION_FAILED" }], "плохое правило — failed");
+    assert.eq(up.done.map((r) => [r.id, r.enabled]), [[good.id, true]], "хорошее правило — done");
+    assert.eq((await env.ok("GET", `/rules/${bad.id}`)).enabled, false, "плохое правило осталось выключенным");
+  }, Object.assign({ needs: ["createRule", "updateRules", "prop:acfa_lock.commands"] }, acs15));
+
   test("СКУД (1.5, F251): шаг с parameters при запуске — объект из события с чужим значением: шаг fail, unit.parameter с причиной", async () => {
     const env = await makeEnv();
     const got = await withParams(env);
@@ -3497,6 +3510,19 @@
     assert.status(await unitEv(env, root.uid, {}), 200);
     assert.eq(await firesOf(env, named.id), 1, "kinds: [acfa] — область слышит систему");
   }, Object.assign({ needs: ["createRule", "listRuleFires", "testEvent", "ruleEvent:acfa.unit", "kind:acfa_lock"] }, acs15));
+
+  test("СКУД (1.5): триггер на области с kinds [acfa, acfa_sensor, acfa_lock, acfa_fence] (так ставит консоль) не слышит событие самой системы; замок — слышит", async () => {
+    const env = await makeEnv();
+    const { root, lock } = await acs(env);
+    if (!root || !lock) ApiTest.skip("в наборе нет системы СКУД с замком");
+    const area = { include: [{ area: "domain", uid: root.domainId }], exclude: [], gone: [], fromEvent: false };
+    const kinds = ["acfa", "acfa_sensor", "acfa_lock", "acfa_fence"];
+    const r = await env.ok("POST", "/rules", acsRule({ triggers: [{ source: "unit", kinds, event: "unit", target: area, match: {} }], steps: [unitStep(one(lock.uid), opsOf(lock)[0])] }));
+    assert.status(await unitEv(env, root.uid, {}), 200);
+    assert.eq(await firesOf(env, r.id), 0, "kinds вперемешку — область не раскрывает систему");
+    assert.status(await unitEv(env, lock.uid, {}), 200);
+    assert.eq(await firesOf(env, r.id), 1, "замок области — слышит");
+  }, Object.assign({ needs: ["createRule", "listRuleFires", "testEvent", "ruleEvent:acfa.unit", "kind:acfa_lock", "kind:acfa_sensor", "kind:acfa_fence"] }, acs15));
 
   test("СКУД (1.5, F251): шаг unit на системе СКУД — команда alarm с parameters.text выполняется; у системы — operations и commands", async () => {
     const env = await makeEnv();

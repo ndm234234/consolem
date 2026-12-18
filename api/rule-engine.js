@@ -384,11 +384,16 @@
       const n = devById(tok);
       return n ? [n] : [];
     }
-    // code — событие или действие правила: вид, чей хук профиля ruleSingle(code, вид) скажет true, область не раскрывает, если
-    // триггер не назвал его в kinds сам (named) — объект такого вида цель только по uid (профиль vms.acs/1 1.5: система СКУД для
-    // unit; прежние правила его назвать не могли, их области — как до 1.5)
-    const groupKinds = (kinds, code, named) => (code == null ? kinds : kinds.filter((k) => (named || []).includes(k) ||
-      !(hasHook(k, "ruleSingle") && hooksOf(k).some((h) => typeof h.ruleSingle === "function" && h.ruleSingle(code, k) === true))));
+    // code — событие или действие правила: вид, чей хук профиля ruleSingle(code, вид) скажет true, область не раскрывает — объект
+    // такого вида цель только по uid (профиль vms.acs/1 1.5: система СКУД для unit; прежние правила его назвать не могли, их
+    // области — как до 1.5). Исключение — триггер, чьи kinds (named) состоят только из таких видов (kinds: ["acfa"]): он просит
+    // именно их. kinds вперемешку с другими видами (консоль сливает виды с одним событием) область не раскрывают
+    const singleKind = (k, code) => hasHook(k, "ruleSingle") && hooksOf(k).some((h) => typeof h.ruleSingle === "function" && h.ruleSingle(code, k) === true);
+    const groupKinds = (kinds, code, named) => {
+      if (code == null) return kinds;
+      const only = !!named && named.length > 0 && named.every((k) => singleKind(k, code));
+      return kinds.filter((k) => (only && named.includes(k)) || !singleKind(k, code));
+    };
     function nodes(t, kinds, code, named) {
       if (!t) return [];
       kinds = groupKinds(kinds || ruleKinds(), code, named);

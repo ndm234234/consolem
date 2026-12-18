@@ -6842,11 +6842,11 @@
             const set = x.set, was = stateNote(r).params.mode, meta = ruleMeta(r);
             if ((set.logOnly && !ruleFieldOn("logOnly")) || (set.mute && !ruleFieldOn("mute"))) return failed.push({ ruleId: x.ruleId, code: "NOT_SUPPORTED" });
             const next = Object.assign({}, r, "enabled" in set ? { enabled: set.enabled } : {}, "logOnly" in set ? { logOnly: set.logOnly } : {});
-            if (next.enabled && !r.enabled && (engine.undeclared(next, db.reference) || engine.crossDomain(next, db.reference))) return failed.push({ ruleId: x.ruleId, code: "NOT_SUPPORTED" });
-            if (next.enabled && !r.enabled && engine.issue(next)) return failed.push({ ruleId: x.ruleId, code: "RULE_INVALID" });
-            // Параметры команды unit (профиль vms.acs/1 1.5) судятся при включении, как при PUT
+            // Параметры команды unit (профиль vms.acs/1 1.5) судятся при включении, как при PUT, и в том же порядке
             const params = next.enabled && !r.enabled ? unitParamsProblem(next) : null;
             if (params) return failed.push({ ruleId: x.ruleId, code: params.body.code });
+            if (next.enabled && !r.enabled && (engine.undeclared(next, db.reference) || engine.crossDomain(next, db.reference))) return failed.push({ ruleId: x.ruleId, code: "NOT_SUPPORTED" });
+            if (next.enabled && !r.enabled && engine.issue(next)) return failed.push({ ruleId: x.ruleId, code: "RULE_INVALID" });
             if ("enabled" in set || "logOnly" in set) {
               if (next.enabled && next.logOnly && !(r.enabled && r.logOnly)) next.logOnlySince = sysToday();
               if (next.enabled && !next.logOnly) next.logOnlySince = null;

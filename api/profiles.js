@@ -35,7 +35,7 @@
      check, ctx) → boolean | undefined — шаг check правила: прошла проверка или нет, undefined — проверка не этого профиля.
      unit — запись движка правил (api/rule-engine.js, recOf): свойства и status.observed полями, id, type — вид; ctx — {units};
    - ruleSingle(code, kind) → true | undefined (профиль vms.acs/1 1.5) — объекты вида kind цель-область не раскрывает для события
-     или действия code, если триггер не назвал вид в kinds сам: такой объект — цель правила по uid;
+     или действия code, если kinds триггера не состоят только из таких видов: такой объект — цель правила по uid;
    - ruleStep(action, unit, step, ctx) → {code, params} | null | undefined (профиль vms.acs/1 1.5) — объект отклонит шаг-команду
      правила: причина кодом (шаг fail), null — выполнит, undefined — шаг не этого профиля. ruleCovers(event, unit, {id, kinds},
      ctx) → boolean | undefined — цель-объект unit слышит событие event объекта id под собой (виды события — kinds), undefined —

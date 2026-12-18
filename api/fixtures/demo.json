@@ -64422,7 +64422,6 @@
     "enabled": true,
     "model": "tmpl.opc.analog",
     "operations": [],
-    "commands": [],
     "path": "Boilers.B1.Pressure"
    },
    "status": {
