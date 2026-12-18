@@ -37,8 +37,11 @@ jobs:
           HUSKY: 0
       # Контейнер работает от root, а папка репозитория — чужая: без этого git отказывает («dubious ownership»), и карты нет
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      # Упавшие тесты в карту не идут. Упал тест — прогон красный, но карта выкладывается; карты нет — ошибка
+      # Упавшие тесты в карту не идут. Упал тест — прогон красный, но карта выкладывается; карты нет — ошибка.
+      # GOALS_FIELDS: поля каждой карточки (Ц-4, e2e/goals/fields.spec.ts) идут только здесь, ночью, не на каждый push
       - run: pnpm e2e:map
+        env:
+          GOALS_FIELDS: "1"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
