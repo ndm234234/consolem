@@ -1,5 +1,5 @@
 {
-  "url": "webui/dist/site/p/175/index.html?api=http://localhost:PORT",
+  "url": "webui/dist/site/p/175/index.html?api=http://localhost:18275",
   "prelude": "window.__act=async(l)=>{await fetch('/test/act-as',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:l})})};\nwindow.__b=(t)=>[...document.querySelectorAll('button')].find(b=>b.offsetParent&&b.textContent.trim().startsWith(t));",
   "shots": [
     {
@@ -67,6 +67,18 @@
       "w": 1366,
       "h": 680,
       "js": "await __open(\"30000048-0000-4000-8000-000000000000\",\"gen\");await __sl(1000);\nconst c=__card(\"Объекты СКУД\");__to(c,0);\n__mk([[[c],\"G1: что нового — объекты СКУД в карточке камеры\"]]);"
+    },
+    {
+      "name": "g1-journal-video",
+      "w": 1366,
+      "h": 680,
+      "js": "location.hash='#log';await __sl(1500);await __calm();const r=__own('Дверь серверной открыта дольше 30 секунд');r.click();await __sl(800);const b=[...document.querySelectorAll('button')].filter(x=>x.offsetParent&&/^Видео: /.test(x.textContent.trim()));__mk([[b,'G1: что нового — видео камер объекта СКУД на время события, главная первой']]);"
+    },
+    {
+      "name": "f250-table-wide",
+      "w": 1920,
+      "h": 950,
+      "js": "await __open(\"10000001-0000-4000-8000-000000000000\",\"cams\");await __sl(500);\n[...document.querySelectorAll('[role=radio]')].find(b=>/^СКУД/.test(b.textContent.trim())).click();await __sl(1200);\n__mk([[[document.querySelector('table.acs-tbl')],\"F250: что нового — таблица объектов СКУД, 1920×950\"]]);"
     }
   ]
 }
