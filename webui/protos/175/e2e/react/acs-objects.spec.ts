@@ -188,3 +188,21 @@ test("G1: меню объекта в дереве — «Открыть виде�
   await page.getByRole("menuitem", { name: "Открыть видео" }).click();
   await expect(page.locator("main")).toContainText("Коридор 1");
 });
+
+test("F248: у шлейфа — считыватели снятия с охраны списком с галочками в окне", async ({ page, openApp, stand }) => {
+  const fence = id(30000090);
+  await openApp(`#node=${fence}&tab=gen`);
+  await expect(page.getByText("Датчик 0, Датчик 1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Выбрать…" }).click();
+  const win = page.getByRole("dialog", { name: "Считыватели снятия с охраны" });
+  await win.getByRole("checkbox", { name: "Датчик 1", exact: true }).uncheck();
+  await win.getByRole("checkbox", { name: "Датчик 2", exact: true }).check();
+  await win.getByRole("button", { name: "Выбрать (2)" }).click();
+  await expect(page.getByText("Датчик 0, Датчик 2", { exact: true })).toBeVisible();
+  await apply(page);
+  await expect
+    .poll(
+      async () => ((await read(stand.url, fence)).properties["properties"] as Record<string, unknown>)["disarmReaders"],
+    )
+    .toEqual([id(30000084), id(30000086)]);
+});

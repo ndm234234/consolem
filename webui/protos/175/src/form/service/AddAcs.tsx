@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { isRecord } from "../../core/draft/draft";
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { asFields } from "../schema";
 import { useNav } from "../../core/nav/nav";
 import { firstUnitsQuery, NO_KINDS } from "../../core/units/lists";
 import { unitQuery } from "../../core/units/queries";
@@ -24,6 +26,7 @@ const SHORT = 200;
 export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () => void }) {
   const t = useT();
   const problemText = useProblemText();
+  const system = useSystem();
   const id = useId();
   const go = useNav((s) => s.go);
   const { list, label, about, parents, kindText } = useAcsKinds();
@@ -42,7 +45,13 @@ export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () =
   const offer = useOffer(parent);
   const refused = offer.data?.find((x) => x.kind === kind && !x.allowed);
   const members = useAcsMembers(kind, parent?.uid ?? null);
-  const name = draft.name ?? t("svc.newName", { label: label(kind).toLowerCase() });
+  const name =
+    draft.name ??
+    (kind === "acfa_zone" || kind === "acfa_zonegroup"
+      ? t(kind === "acfa_zone" ? "acs.newZone" : "acs.newGroup")
+      : t("svc.newName", { label: label(kind).toLowerCase() }));
+  // Адрес — у видов, где схема его объявила
+  const addressed = asFields(system.kinds.get(kind)?.schema).properties?.["path"] !== undefined;
   const path = typeof values["path"] === "string" ? values["path"] : "";
   const model = (templates.find((x) => x.model === values["model"]) ?? templates[0])?.model;
   const { add, busy } = useCreate({
@@ -64,7 +73,7 @@ export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () =
         parentId: parent.uid,
         domainId: parent.domainId ?? domainId,
         properties: {
-          ...(path.trim() && { path: path.trim() }),
+          ...(addressed && path.trim() && { path: path.trim() }),
           ...(model && { model }),
           ...(members && members.value(values).length > 0 && { [members.name]: members.value(values) }),
         },
@@ -117,11 +126,13 @@ export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () =
       <div className="wsec">{t("svc.params", { label: label(kind) })}</div>
       <div className="g">
         <TextLine label={t("card.name")} value={name} onChange={(v) => editObject({ name: v })} />
-        <TextLine
-          label={t("acs.address")}
-          value={path}
-          onChange={(v) => editObject({ values: { ...values, path: v } })}
-        />
+        {addressed && (
+          <TextLine
+            label={t("acs.address")}
+            value={path}
+            onChange={(v) => editObject({ values: { ...values, path: v } })}
+          />
+        )}
         {members && (
           <RefMulti
             label={members.label}

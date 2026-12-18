@@ -1,5 +1,5 @@
 {
-  "acs.about.acfa_zone": "Access area. Choose the readers from the same access control system",
+  "acs.about.acfa_zone": "Access area with its own readers",
   "acs.about.acfa_zonegroup": "Several zones under one name",
   "acs.kind.acfa_zone": "Zone",
   "acs.kind.acfa_zonegroup": "Zone group",
@@ -61,5 +61,7 @@
   "acs.view.acs": "Access control",
   "rights.why.level.acfa": "You cannot change this object. You need the access control level “{level}”.",
   "acs.zone.title": "Zone members",
-  "acs.group.title": "Group members"
+  "acs.group.title": "Group members",
+  "acs.newZone": "New zone",
+  "acs.newGroup": "New zone group"
 }

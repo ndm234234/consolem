@@ -1,5 +1,5 @@
 {
-  "acs.about.acfa_zone": "Область доступа. Считыватели выбирают из той же системы СКУД",
+  "acs.about.acfa_zone": "Область доступа со своими считывателями",
   "acs.about.acfa_zonegroup": "Несколько зон под одним именем",
   "acs.kind.acfa_zone": "Зона",
   "acs.kind.acfa_zonegroup": "Группа зон",
@@ -61,5 +61,7 @@
   "acs.view.acs": "СКУД",
   "rights.why.level.acfa": "Вы не можете изменить этот объект. Для этого нужен уровень доступа к СКУД «{level}».",
   "acs.zone.title": "Состав зоны",
-  "acs.group.title": "Состав группы"
+  "acs.group.title": "Состав группы",
+  "acs.newZone": "Новая зона",
+  "acs.newGroup": "Новая группа зон"
 }
