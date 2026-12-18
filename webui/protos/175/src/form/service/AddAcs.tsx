@@ -5,8 +5,13 @@ import { useT } from "../../core/i18n/I18n";
 import { useNav } from "../../core/nav/nav";
 import { firstUnitsQuery, NO_KINDS } from "../../core/units/lists";
 import { unitQuery } from "../../core/units/queries";
+import { useAcsMembers } from "./useAcsMembers";
 import { toast } from "../../ui/toasts";
+import { useProblemText } from "../../core/i18n/useProblemText";
+import { useOffer } from "../AddDialog";
 import { RefField } from "../RefField";
+import { rightDenial } from "./acsScope";
+import { RefMulti } from "./RefPick";
 import { useAcsKinds } from "./acsKinds";
 import { ObjectWindow, TextLine } from "./ObjectWindow";
 import { useCreate } from "./useCreate";
@@ -18,17 +23,25 @@ const SHORT = 200;
 /** Мастер «Добавить единицу СКУД»: что добавить, затем родитель, имя и адрес. */
 export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () => void }) {
   const t = useT();
+  const problemText = useProblemText();
   const id = useId();
   const go = useNav((s) => s.go);
   const { list, label, about, parents, kindText } = useAcsKinds();
   const { kind, domainId, values } = draft;
   const kinds = parents(kind);
-  const found = useQuery(firstUnitsQuery({ kind: kinds.join(",") || NO_KINDS, domainId }, SHORT)).data;
+  // Объект, на который у вошедшего нет права настройки СКУД, родителем не предлагают
+  const found = useQuery(firstUnitsQuery({ kind: kinds.join(",") || NO_KINDS, domainId }, SHORT)).data?.filter(
+    (u) => rightDenial(u) === undefined,
+  );
   const from = useQuery(unitQuery(draft.at)).data;
-  const own = from && kinds.includes(from.kind) ? from : undefined;
+  const own = from && kinds.includes(from.kind) && rightDenial(from) === undefined ? from : undefined;
   const parent = own ?? found?.[0];
   const options = [...(own && !found?.some((u) => u.uid === own.uid) ? [own] : []), ...(found ?? [])];
   const templates = useTemplates(parent?.uid ?? "", kind);
+  // Что сервер разрешает создать под этим родителем
+  const offer = useOffer(parent);
+  const refused = offer.data?.find((x) => x.kind === kind && !x.allowed);
+  const members = useAcsMembers(kind, parent?.uid ?? null);
   const name = draft.name ?? t("svc.newName", { label: label(kind).toLowerCase() });
   const path = typeof values["path"] === "string" ? values["path"] : "";
   const model = (templates.find((x) => x.model === values["model"]) ?? templates[0])?.model;
@@ -50,7 +63,11 @@ export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () =
         name: name.trim() || t("acs.newObject"),
         parentId: parent.uid,
         domainId: parent.domainId ?? domainId,
-        properties: { ...(path.trim() && { path: path.trim() }), ...(model && { model }) },
+        properties: {
+          ...(path.trim() && { path: path.trim() }),
+          ...(model && { model }),
+          ...(members && members.value(values).length > 0 && { [members.name]: members.value(values) }),
+        },
       });
   };
   return (
@@ -62,6 +79,11 @@ export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () =
       ]}
       valuesOf={() => ({})}
       busy={busy}
+      blocked={
+        refused
+          ? t("acs.refused", { reason: problemText({ code: refused.reason ?? "INTERNAL", params: refused.params }) })
+          : false
+      }
       onAdd={submit}
       onCancel={onCancel}
     >
@@ -100,6 +122,15 @@ export function AddAcs({ draft, onCancel }: { draft: ObjectDraft; onCancel: () =
           value={path}
           onChange={(v) => editObject({ values: { ...values, path: v } })}
         />
+        {members && (
+          <RefMulti
+            label={members.label}
+            value={members.value(values)}
+            list={members.list}
+            max={members.max}
+            onChange={(next) => editObject({ values: { ...values, [members.name]: next } })}
+          />
+        )}
         {templates.length > 0 && (
           <div>
             <label htmlFor={`${id}t`}>{t("acs.template")}</label>

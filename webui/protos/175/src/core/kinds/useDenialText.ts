@@ -15,8 +15,13 @@ export function useDenialText() {
     const say = (feature: MessageKey, level: MessageKey, admin: MessageKey) =>
       featureText(feature) ?? levelText(level) ?? t(admin);
     const featureText = (key: MessageKey) => (feature ? t(key, { feature: label("feature", feature) }) : undefined);
-    const levelText = (key: MessageKey) =>
-      right ? t(key, { level: label(`level.${right.class}`, right.level) }) : undefined;
+    // У класса доступа может быть свой текст: у СКУД не «к камере»
+    const levelText = (key: MessageKey) => {
+      if (!right) return undefined;
+      const own = `${key}.${right.class}`;
+      const level = label(`level.${right.class}`, right.level);
+      return own in messages ? formatMessage({ id: own }, { level }) : t(key, { level });
+    };
     return what === "record"
       ? say("rights.record.feature", "rights.record.level", "rights.why.admin")
       : say("rights.why.feature", "rights.why.level", "rights.why.admin");

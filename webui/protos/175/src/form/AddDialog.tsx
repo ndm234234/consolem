@@ -4,11 +4,13 @@ import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { isOf } from "../core/kinds/abilities";
+import { useDenialText } from "../core/kinds/useDenialText";
 import type { System } from "../core/kinds/system";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { AddForm, type Offer } from "./AddForm";
+import { rightDenial } from "./service/acsScope";
 
 /** Виды, которые оператор создаёт под объектом этого вида. */
 export function kindsUnder({ kinds, can }: System, kind: string): string[] {
@@ -53,6 +55,7 @@ export function AddDialog({ parent, only, kinds, onClose, onCreated }: Props) {
   const t = useT();
   const system = useSystem();
   const problemText = useProblemText();
+  const denialText = useDenialText();
   const offer = useOffer(parent);
   const under = kindsUnder(system, parent.kind);
   const items: Offer[] = [
@@ -62,6 +65,14 @@ export function AddDialog({ parent, only, kinds, onClose, onCreated }: Props) {
   // Корневой объект домена: родителя у него нет
   const atRoot = isOf(system, parent.kind, "core.domain/1");
   const title = atRoot ? t("card.add") : t("card.addUnder", { name: parent.name });
+  // Нет права настройки СКУД у родителя: формы нет, причина названа
+  const right = rightDenial(parent);
+  if (right)
+    return (
+      <Dialog title={title} onClose={onClose} foot={<Button onClick={onClose}>{t("common.close")}</Button>}>
+        {denialText(right)}
+      </Dialog>
+    );
   if (items.some((x) => x.allowed))
     return <AddForm title={title} parent={parent} offer={items} onClose={onClose} onCreated={onCreated} />;
   const reason = offer.error ?? (items[0]?.reason && { code: items[0].reason });

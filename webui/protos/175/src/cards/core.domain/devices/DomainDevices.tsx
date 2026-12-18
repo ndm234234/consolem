@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { compareText } from "../../../core/i18n/compare";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
@@ -19,6 +20,8 @@ import { Icon } from "../../../ui/Icon";
 import { matches } from "../../../ui/pages";
 import { Pager } from "../../../ui/Pager";
 import { usePages } from "../../../ui/usePages";
+import { AcsTable } from "../../../form/acs/AcsTable";
+import { useAcsRows } from "../../../form/acs/useAcsRows";
 import { DeviceLine, FoundLine } from "./rows";
 import { useDeviceRows, type DeviceRow } from "./useDeviceRows";
 
@@ -26,19 +29,60 @@ const COLUMNS = ["name", "ip", "mac", "vendor", "model", "where"] as const;
 type Column = (typeof COLUMNS)[number];
 const WIDTH: Partial<Record<Column, string>> = { where: "bind" };
 
-/** Вкладка «Устройства»: всё оборудование домена и то, что нашёл поиск в сети. */
+/** Вкладка «Устройства»: всё оборудование домена и то, что нашёл поиск в сети; у системы с СКУД — ещё объекты СКУД. */
 export function DomainDevices({ unit }: { unit: Unit }) {
-  const { can } = useSystem();
-  return can("startDiscovery") ? <WithSearch unit={unit} /> : <Devices unit={unit} search={null} />;
+  const { kinds } = useSystem();
+  return kinds.has("acfa") ? <WithAcs unit={unit} /> : <Plain unit={unit} lead={null} />;
 }
 
-function WithSearch({ unit }: { unit: Unit }) {
-  return <Devices unit={unit} search={useDiscovery(unit.uid, {})} />;
+function Plain({ unit, lead }: { unit: Unit; lead: ReactNode }) {
+  const { can } = useSystem();
+  return can("startDiscovery") ? (
+    <WithSearch unit={unit} lead={lead} />
+  ) : (
+    <Devices unit={unit} search={null} lead={lead} />
+  );
+}
+
+function WithSearch({ unit, lead }: { unit: Unit; lead: ReactNode }) {
+  return <Devices unit={unit} search={useDiscovery(unit.uid, {})} lead={lead} />;
+}
+
+type View = "devices" | "acs";
+/** Два вида объектов на одной вкладке: переключатель под вкладками, число у каждого вида. */
+function WithAcs({ unit }: { unit: Unit }) {
+  const t = useT();
+  const owner = `${unit.uid}:domain`;
+  const [view, setView] = useKept<View>("lan.view", "devices", owner);
+  const acs = useAcsRows(unit.uid);
+  const devices = useDeviceRows(unit.uid, [], "").rows?.length;
+  const count = (n: number | undefined) => (n === undefined ? "" : ` · ${n}`);
+  const lead = (
+    <div className="rl-seg acs-view" role="radiogroup" aria-label={t("acs.view")}>
+      {(["devices", "acs"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={v === view}
+          className={v === view ? "on" : ""}
+          onClick={() => setView(v)}
+        >
+          {`${t(v === "devices" ? "acs.view.devices" : "acs.view.acs")}${count(v === "devices" ? devices : acs.rows?.length)}`}
+        </button>
+      ))}
+    </div>
+  );
+  return view === "acs" ? (
+    <AcsTable rows={acs.rows} owner={owner} lead={lead} failed={acs.error !== null} />
+  ) : (
+    <Plain unit={unit} lead={lead} />
+  );
 }
 
 type Search = ReturnType<typeof useDiscovery>;
 
-function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
+function Devices({ unit, search, lead }: { unit: Unit; search: Search | null; lead: ReactNode }) {
   const t = useT();
   const problemText = useProblemText();
   const place = useNav((s) => s.place);
@@ -78,11 +122,18 @@ function Devices({ unit, search }: { unit: Unit; search: Search | null }) {
       </button>
     </p>
   );
-  if (!rows) return failed || <p className="sub lan-dom-note">{t("domain.readingDevices")}</p>;
+  if (!rows)
+    return (
+      <>
+        {lead}
+        {failed || <p className="sub lan-dom-note">{t("domain.readingDevices")}</p>}
+      </>
+    );
   const searching = search?.busy ? Math.round(search.data?.progress ?? 0) : null;
   return (
     <div className="card" id="lanCard">
       <div className="cb">
+        {lead}
         <FilterSearch
           value={q}
           placeholder={t("contents.findDevice")}
