@@ -63,5 +63,6 @@
   "acs.zone.title": "Zone members",
   "acs.group.title": "Group members",
   "acs.newZone": "New zone",
-  "acs.newGroup": "New zone group"
+  "acs.newGroup": "New zone group",
+  "acs.plan.none": "—"
 }

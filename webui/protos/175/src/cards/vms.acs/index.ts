@@ -1,5 +1,6 @@
 import type { ProfileCard } from "../../core/kinds/card";
 import { lazyPart } from "../../ui/lazyPart";
+import { planLines } from "./planLines";
 
 const isElement = (properties: Record<string, unknown>) => properties["model"] !== undefined;
 
@@ -19,5 +20,7 @@ export const acsCards: ProfileCard[] = [
     Card: lazyPart(async () => (await import("./ElementCard")).ElementCard),
     // В плане — подпись поля карточки, как в старой
     planNames: { path: "acs.address" },
+    // Настройки шаблона: подпись из шаблона, объекты — по названию
+    planLines,
   })),
 ];

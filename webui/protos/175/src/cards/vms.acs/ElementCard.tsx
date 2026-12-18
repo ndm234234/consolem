@@ -1,5 +1,5 @@
-import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useId } from "react";
 import type { ActionDescriptor, Unit } from "../../core/api/gen/contract.schemas";
 import { shown } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
@@ -133,6 +133,12 @@ function RefOption({ unit, option, path }: { unit: Unit; option: TemplateOption;
   const list = useCandidates(unit.parentId, ruleOf(option.ref), unit.uid);
   const value = useDrafts((s) => shown(unit, s.drafts[unit.uid], path));
   const label = option.name ?? option.key;
+  const client = useQueryClient();
+  const chosen = typeof value === "string" ? value : uids(value).join(",");
+  // План называет объекты по именам из кэша: выбранные читаются заранее
+  useEffect(() => {
+    for (const uid of chosen.split(",")) if (uid) void client.query(unitQuery(uid)).catch(() => undefined);
+  }, [chosen, client]);
   const locked = !can("patchUnit") || rightDenial(unit) !== undefined;
   // У настройки шаблона предела нет: выбрать можно всех кандидатов
   const max = list?.length ?? 0;

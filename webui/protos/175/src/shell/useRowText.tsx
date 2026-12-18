@@ -86,8 +86,15 @@ export function usePlanLines() {
     const parent = unit.parentId ? client.getQueryData<Unit>(unitKey(unit.parentId)) : undefined;
     const lines = rows.some((r) => r.theirs)
       ? null
-      : planCardFor(system, unit, CARDS)?.planLines?.(unit, rows, t, parent);
-    return rows.flatMap((row) => (lines?.get(row.path[1] ?? "") ?? [undefined]).map((own) => ({ row, own })));
+      : planCardFor(system, unit, CARDS)?.planLines?.(unit, rows, t, parent, (uid) =>
+          client.getQueryData<Unit>(unitKey(uid)),
+        );
+    return rows.flatMap((row) =>
+      (lines?.get(row.path.slice(1).join("/")) ?? lines?.get(row.path[1] ?? "") ?? [undefined]).map((own) => ({
+        row,
+        own,
+      })),
+    );
   };
 }
 

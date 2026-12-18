@@ -63,5 +63,6 @@
   "acs.zone.title": "Состав зоны",
   "acs.group.title": "Состав группы",
   "acs.newZone": "Новая зона",
-  "acs.newGroup": "Новая группа зон"
+  "acs.newGroup": "Новая группа зон",
+  "acs.plan.none": "—"
 }

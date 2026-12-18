@@ -86,6 +86,20 @@ test("F248: у двери — считыватели входа и выхода 
     "Считыватель выхода серверной",
     "Считыватель серверной",
   ]);
+  // Подвал и план называют настройку и объекты словами шаблона, а не ключом и кодом
+  await select.selectOption({ label: "Не выбран" });
+  await expect(page.locator("#cardFoot")).toContainText("Считыватель выхода");
+  await expect(page.locator("#cardFoot")).not.toContainText("readerOut");
+  await page
+    .getByRole("button", { name: /Показать (план|все правки)/ })
+    .first()
+    .click();
+  const row = page.getByRole("dialog").getByRole("row", { name: /Считыватель выхода/ });
+  await expect(row).toContainText("Считыватель выхода серверной");
+  await expect(row).toContainText("Не выбран");
+  await expect(row).not.toContainText("readerOut");
+  await expect(row).not.toContainText("30000350");
+  await page.keyboard.press("Escape");
   await select.selectOption({ label: "Считыватель серверной" });
   await apply(page);
   await expect

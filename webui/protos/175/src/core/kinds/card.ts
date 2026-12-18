@@ -77,12 +77,15 @@ export interface ProfileCard {
   /** То же, когда хватает текста */
   planWords?: Readonly<Record<string, (value: unknown, t: ReturnType<typeof useT>) => string>>;
   /** Свойство → его строки плана: несколько, одна или ни одной. Свойства нет в ответе — обычная строка.
-   * parent — объект над этим из кэша, если он прочитан: подписи настроек правила детектора знает камера */
+   * parent — объект над этим из кэша, если он прочитан: подписи настроек правила детектора знает камера.
+   * Ключ — свойство целиком или его путь через «/» («properties/readerOut»): строки одного свойства разделены */
   planLines?: (
     unit: Unit,
     rows: readonly PlanRow[],
     t: ReturnType<typeof useT>,
     parent?: Unit,
+    /** Объект из кэша по коду: шаблон подобъекта СКУД лежит у корня, названия ссылок — у соседей */
+    cached?: (uid: string) => Unit | undefined,
   ) => ReadonlyMap<string, readonly PlanLine[]>;
   /** Почему правки в план не пускать */
   planBlock?: (draft: Draft, system: System, client: QueryClient) => Promise<MessageKey | null>;
