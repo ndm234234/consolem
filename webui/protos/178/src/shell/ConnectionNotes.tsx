@@ -14,7 +14,7 @@ export function ConnectionNotes() {
   const waiting = useStore(apiStatus, (s) => s.waiting);
   const { can } = useSystem();
   const leave = useEffectEvent(() => {
-    // Прототип 177: система умеет вход из консоли — её окно входа со строкой «Сессия закончилась»
+    // Прототип 178: система умеет вход из консоли — её окно входа со строкой «Сессия закончилась»
     const page = loginPage();
     if (can("signIn")) location.assign(loginUrl(ENDED));
     else if (page === null) toast(t("head.loggedOut"));

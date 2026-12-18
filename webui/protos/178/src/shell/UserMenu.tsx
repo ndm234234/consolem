@@ -24,7 +24,7 @@ export function UserMenu() {
   const lang = useLanguage();
   const login = useQuery(meQuery).data?.login ?? "";
   const { can } = useSystem();
-  // Прототип 177: система входит и выходит из консоли (signIn и signOut) — «Выйти» закрывает сессию и ведёт в окно входа
+  // Прототип 178: система входит и выходит из консоли (signIn и signOut) — «Выйти» закрывает сессию и ведёт в окно входа
   // консоли; иначе — на страницу входа системы из config.json, а без неё — в окно входа прототипа (только вид)
   const own = can("signIn") && can("signOut");
   const exit = own ? loginUrl() : (loginPage() ?? loginUrl());

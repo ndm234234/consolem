@@ -27,7 +27,7 @@ export function App({ queryClient, problem, refusal }: Props) {
     <QueryClientProvider client={queryClient}>
       <I18n code={lang}>
         <StartError>
-          {/* Прототип 177: ?login — окно входа консоли (пути входа — контракт 0.100.0) */}
+          {/* Прототип 178: ?login — окно входа консоли (пути входа — контракт 0.100.0) */}
           {loginShown() ? (
             <LoginPage />
           ) : problem ? (
