@@ -184,5 +184,63 @@
     const j = await env.ok("GET", "/journal?category=audit&kind=logout");
     assert.ok(j.items.some((e) => e.actor === login), "logout — в журнале аудита");
   }, { needs: ["signIn", "signOut", "listJournal", "feature:journalSearch"] });
+  test("Вход (0.100.0): неверный пароль второго человека считается; неизвестный логин — тот же ответ и тот же счёт до блокировки, что у известного", async () => {
+    const env = await makeEnv();
+    if (!env.builtin) return;
+    const login = await myLogin(env);
+    assert.status(await env.call("PATCH", "/access/policy", { lockAfterFails: 2, lockMinutes: 10 }, { "If-Match": await env.etag("/access/policy") }), 200, undefined, "политика: 2 попытки");
+    // Неверный пароль второго человека — его неудачи: после lockAfterFails он не подтверждает и с верным паролем
+    const at = await signIn(env, login, "Secret-17", [RND]);
+    assert.eq(outcomes(at), ["confirm"], "домен ждёт второго человека");
+    for (const password of ["bad-1", "bad-2", "supervisor"]) {
+      const sv = await step(env, at.body.id, { kind: "supervisor", addresses: [RND], login: "supervisor", password });
+      assert.eq([sv.body.domains[0].outcome, sv.body.domains[0].reason], ["confirm", "supervisorRejected"], `второй человек с паролем ${password}`);
+    }
+    const strip = (res) => res.body.domains.map(({ address, lockedUntil, ...rest }) => Object.assign(rest, { locked: !!lockedUntil }));
+    const known1 = await signIn(env, login, "wrong-1", [HQ, WH]);
+    const ghost1 = await signIn(env, "no-such-user-17", "wrong-1", [HQ, WH]);
+    assert.eq(strip(ghost1), strip(known1), "первая неудача: ответы одинаковы, attemptsLeft и lockMinutes тоже");
+    const known2 = await signIn(env, login, "wrong-2", [HQ]);
+    const ghost2 = await signIn(env, "no-such-user-17", "wrong-2", [HQ]);
+    assert.eq([outcomes(known2), outcomes(ghost2)], [["locked"], ["locked"]], "вторая неудача: блокировка у обоих");
+    assert.eq(strip(ghost2), strip(known2), "блокировка неизвестного логина выглядит так же");
+  }, { needs: ["signIn", "patchAccessPolicy"] });
+
+  test("Вход (0.100.0): пароль, новый пароль и код — только на запись: в тексте отказа 422 их нет", async () => {
+    const env = await makeEnv();
+    const login = await myLogin(env);
+    const leak = await env.call("POST", "/signin", { login, password: ["Leak-Check-731"], domains: [{ address: HQ }] });
+    assert.status(leak, 422, "VALIDATION_FAILED", "пароль не строкой");
+    assert.ok(!JSON.stringify(leak.body).includes("Leak-Check-731"), "пароля нет в отказе");
+    if (!env.builtin) return;
+    const res = await signIn(env, login, "Secret-17", [MSK, TULA]);
+    const code = await step(env, res.body.id, { kind: "code", addresses: [MSK], code: "98765a" });
+    assert.status(code, 422, "VALIDATION_FAILED", "код не из 6 цифр");
+    assert.ok(!JSON.stringify(code.body).includes("98765a"), "кода нет в отказе");
+    const np = await step(env, res.body.id, { kind: "newPassword", addresses: [TULA], newPassword: ["Leak-New-904"] });
+    assert.status(np, 422, "VALIDATION_FAILED", "новый пароль не строкой");
+    assert.ok(!JSON.stringify(np.body).includes("Leak-New-904"), "нового пароля нет в отказе");
+  }, { needs: ["signIn", "continueSignIn"] });
+
+  test("Выход (0.100.0): выход кончает попытки; пароль вошедшего домена меняет только сессия этой попытки; своя пара домена сессию не ставит", async () => {
+    const env = await makeEnv();
+    if (!env.builtin) return;
+    const login = await myLogin(env);
+    const first = await signIn(env, login, "Secret-17", [HQ, MSK]);
+    assert.eq([outcomes(first), first.body.session], [["done", "code"], true], "первая попытка поставила сессию");
+    const second = await signIn(env, login, "Secret-17", [HQ]);
+    assert.eq(second.body.session, true, "вторая попытка поставила свою сессию");
+    assert.ok(first.body.id !== second.body.id, "номера попыток разные");
+    assert.status(await step(env, first.body.id, { kind: "newPassword", addresses: [HQ], newPassword: "Taken-Over-2027" }), 401, "UNAUTHORIZED", "чужая сессия не меняет пароль вошедшего домена");
+    assert.eq(outcomes(await signIn(env, login, "Secret-17", [HQ])), ["done"], "пароль прежний");
+    assert.status(await env.call("DELETE", "/session"), 204, undefined, "выход");
+    assert.status(await step(env, first.body.id, { kind: "code", addresses: [MSK], code: "123456" }), 404, "NOT_FOUND", "после выхода попытки нет");
+    // Своя пара домена: только свой логин; вход ею сессию не ставит — нет пользователя стенда
+    assert.eq(outcomes(await signIn(env, "intruder", "Kazan-2026", [KZN])), ["wrong"], "чужой логин со своим паролем домена");
+    const own = await signIn(env, "kzn.admin", "Kazan-2026", [KZN]);
+    assert.eq([outcomes(own), own.body.session], [["done"], false], "своя пара вошла, сессии нет");
+    assert.status(await env.call("GET", "/me"), 401, "UNAUTHORIZED", "прежний пользователь сессию не получил");
+    assert.eq(outcomes(await signIn(env, login, "Secret-17", [HQ])), ["done"], "вход возвращает сессию");
+  }, { needs: ["signIn", "continueSignIn", "signOut"] });
   ApiTest.loaded("api-signin.js");
 })();

@@ -219,14 +219,16 @@ http
       }
       if (req.method === "GET" && req.url.split("?")[0] === "/stream") {
         const refused = server.handle("GET", req.url);
-        if (refused.status === 422) {
-          res.writeHead(422, { "Content-Type": "application/problem+json" });
+        // 422 — неверный запрос открытия; 401 — сессии нет (после DELETE /session, контракт 0.100.0)
+        if (refused.status === 422 || refused.status === 401) {
+          res.writeHead(refused.status, { "Content-Type": "application/problem+json" });
           return res.end(JSON.stringify(refused.body));
         }
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
         res.write(": stand\n\n");
         const watch = new URL(req.url, "http://stand").searchParams.get("watch");
-        const stop = server.subscribe((m) => res.write(`id: ${m.id}\ndata: ${JSON.stringify(m)}\n\n`), req.headers["last-event-id"], watch ? watch.split(",") : []);
+        // Последний аргумент — сервер закрывает поток сам: выход (DELETE /session)
+        const stop = server.subscribe((m) => res.write(`id: ${m.id}\ndata: ${JSON.stringify(m)}\n\n`), req.headers["last-event-id"], watch ? watch.split(",") : [], () => res.end());
         // Соединение закрылось — отписаться (у запроса «close» приходит сразу после тела, у ответа — при обрыве)
         res.on("close", stop);
         return;

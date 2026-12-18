@@ -545,8 +545,10 @@
     let db = null;
     let me = null;
     // Вход (0.100.0): выход ставит signedOut — пути с сессией отвечают 401 до следующего входа. Попытки — id → попытка;
-    // неудачи — id пользователя → число неверных паролей и кодов подряд (AccessPolicy.lockAfterFails). Только в памяти
-    let signedOut = false, signinAttempts = new Map(), signinFails = new Map();
+    // неудачи — id пользователя (неизвестный логин — «login:<логин>») → число неверных паролей и кодов подряд
+    // (AccessPolicy.lockAfterFails); блокировки неизвестных логинов — логин → до какого момента: ответ не выдаёт, есть ли
+    // логин. signinSession — id попытки, которая поставила сессию: newPassword в доменах done — только с ней. Только в памяти
+    let signedOut = false, signinAttempts = new Map(), signinFails = new Map(), signinGhosts = new Map(), signinSession = null;
     // Загруженные файлы (POST /files): id → {id, name, type, size, data, owner, expiresAt (мс), claimed}. Только в памяти
     let files = new Map(), fileSeq = 0;
     // Склад объектов, описания видов и старые таблицы над складом — собираются в load()
@@ -713,6 +715,8 @@
       signedOut = false;
       signinAttempts = new Map();
       signinFails = new Map();
+      signinGhosts = new Map();
+      signinSession = null;
       ruleRuns = [];
       workLimits.clear();
       prompts = [];
@@ -1301,9 +1305,10 @@
     // Переподключение с Last-Event-ID: пропущенное досылается; если его уже нет — stream.reset,
     // и клиент перечитывает всё
     // watch — список наблюдаемых из запроса открытия, GET /stream?watch=…
-    function subscribe(fn, lastEventId, watch) {
+    // close — закрыть поток со стороны сервера: выход (DELETE /session) закрывает потоки сессии
+    function subscribe(fn, lastEventId, watch, close) {
       const clientId = `c${(++clientSeq).toString(36)}`;
-      const client = { fn, watch: new Set(watch || []) };
+      const client = { fn, watch: new Set(watch || []), close };
       setTimeout(() => fn({ id: String(seqEvent), type: "stream.hello", at: iso(now()), clientId }), 0);
       if (lastEventId != null && lastEventId !== "") {
         const i = history.findIndex((m) => m.id === String(lastEventId));
@@ -6068,15 +6073,15 @@
     const SIGNIN_MAX = 32, SIGNIN_SEC = 300;
     // Отказы домена — в журнал как login.fail; code, expired, confirm — ещё не отказ, а шаг
     const SIGNIN_FAILS = new Set(["wrong", "noAnswer", "locked", "schedule", "refused"]);
-    /* Домены стенда: как отвечает адрес на вход. domain — номер объекта домена в наборе (domainId вошедшего); password — своя
-       пара домена (логин любой); silent — не отвечает (и любой адрес на .invalid); lockMinutes — пользователь заблокирован
+    /* Домены стенда: как отвечает адрес на вход. domain — номер объекта домена в наборе (domainId вошедшего); login и
+       password — своя пара домена (пользователя стенда у неё нет: сессию она не ставит); silent — не отвечает (и любой адрес на .invalid); lockMinutes — пользователь заблокирован
        на столько минут; opens — расписание откроет вход в ЧЧ:ММ; code — домен ждёт код 2FA (этот код верный); expired — срок
        пароля кончился; confirm — нужен второй человек; refused — отказ с этой причиной. Адрес не из таблицы — обычный домен
        без объекта: верен пароль, заданный после загрузки, а до него — любой без «wrong» */
     const SIGNIN_STAND = [
       { address: "10.0.11.30", name: "Центральный офис", domain: 0 },
       { address: "10.0.11.34", name: "Склад Подольск", domain: 1 },
-      { address: "kzn.vms.local", name: "Филиал Казань", domain: 2, password: "Kazan-2026" },
+      { address: "kzn.vms.local", name: "Филиал Казань", domain: 2, login: "kzn.admin", password: "Kazan-2026" },
       { address: "10.20.4.11:20109", name: "Распределительный центр Санкт-Петербург — Шушары, корпус 2", silent: true },
       { address: "ekb-vms01.corp.local", name: "Филиал Екатеринбург", lockMinutes: 15 },
       { address: "10.40.0.7", name: "Новосибирск — стоянка грузовиков", opens: "08:00" },
@@ -6101,13 +6106,23 @@
       return iso(at);
     }
     const signinUser = (login) => db.access.users.find((u) => u.login === login) || null;
-    const signinLockedUntil = (u) => {
-      const until = Date.parse((u && u.lockedUntil) || "");
-      return Number.isFinite(until) && until > now() ? u.lockedUntil : null;
+    // Блокировка логина: пользователя — его lockedUntil, неизвестного логина — своя, чтобы ответ не выдал, есть ли логин
+    const signinLockedUntil = (u, login) => {
+      const at = u ? u.lockedUntil : signinGhosts.get(login);
+      const until = Date.parse(at || "");
+      return Number.isFinite(until) && until > now() ? at : null;
     };
-    // Пароль подходит: свой у домена с парой стенда; иначе — заданный после загрузки, а прежний — любой без «wrong»
-    function signinPasswordFits(u, password, row) {
-      if (row.password) return password === row.password;
+    // Номер попытки: случайный UUID v4 (122 случайных бита), его не угадать по соседнему
+    function signinId() {
+      const b = randomBytes(16);
+      b[6] = (b[6] & 0x0f) | 0x40;
+      b[8] = (b[8] & 0x3f) | 0x80;
+      const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+      return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    }
+    // Пароль подходит: своя пара у домена с парой стенда; иначе — заданный после загрузки, а прежний — любой без «wrong»
+    function signinPasswordFits(u, password, row, login) {
+      if (row.password) return login === row.login && password === row.password;
       if (!u) return false;
       const known = (pwdUsed.get(u.id) || [])[0];
       return known != null ? password === known : !/wrong/i.test(password);
@@ -6117,17 +6132,23 @@
       journalAdd({ id: uuid("journal"), at, occurredAt: at, category: "audit", level: "audit", kind, source: "backend", actor: login || J_SYSTEM, text,
         fields: Object.assign({ operation: kind === "logout" ? "signOut" : "signIn" }, reqIp ? { ip: reqIp } : {}, address ? { address } : {}) });
     }
-    // Неудача пароля или кода: счётчик подряд; дошёл до lockAfterFails — блокировка, как у бэкенда
-    function signinFail(u) {
-      if (!u) return null;
+    // Неудача пароля или кода: счётчик подряд; дошёл до lockAfterFails — блокировка, как у бэкенда. Неизвестный логин
+    // считается так же и блокируется на тот же срок: по ответу не узнать, есть ли такой логин
+    function signinFail(login, u) {
       const P = accessPolicy();
       if (!P.lockAfterFails) return { left: null };
-      const n = (signinFails.get(u.id) || 0) + 1;
+      const key = u ? u.id : `login:${login}`;
+      const n = (signinFails.get(key) || 0) + 1;
       if (n < P.lockAfterFails) {
-        signinFails.set(u.id, n);
+        signinFails.set(key, n);
         return { left: P.lockAfterFails - n };
       }
-      signinFails.delete(u.id);
+      signinFails.delete(key);
+      if (!u) {
+        const until = P.lockMinutes ? iso(now() + P.lockMinutes * 60000) : "9999-12-31T23:59:59Z";
+        signinGhosts.set(login, until);
+        return { locked: until };
+      }
       u.lockedUntil = P.lockMinutes ? iso(now() + P.lockMinutes * 60000) : "9999-12-31T23:59:59Z";
       const a = db.access;
       a.history.unshift({ id: uuid("history"), at: iso(now()), actor: J_SYSTEM, text: `заблокирован пользователь ${u.login}: неверный пароль ${P.lockAfterFails} раз подряд`, userId: u.id });
@@ -6152,10 +6173,10 @@
       if (signinSilent(d.address, row)) return (d.outcome = "noAnswer");
       if (row.refused) return ((d.reason = row.refused), (d.outcome = "refused"));
       const u = row.password ? null : signinUser(login);
-      const until = row.lockMinutes ? iso(now() + row.lockMinutes * 60000) : signinLockedUntil(u);
+      const until = row.lockMinutes ? iso(now() + row.lockMinutes * 60000) : row.password ? null : signinLockedUntil(u, login);
       if (until) return ((d.lockedUntil = until), (d.outcome = "locked"));
-      if (!signinPasswordFits(u, password, row)) {
-        if (u) failed.add(u);
+      if (!signinPasswordFits(u, password, row, login)) {
+        if (!row.password) failed.add(login);
         return (d.outcome = "wrong");
       }
       d.userId = u ? u.id : null;
@@ -6172,33 +6193,35 @@
     }
     // Неверные пароли запроса — одна неудача на пользователя; дошли до блокировки — его домены wrong становятся locked
     function signinCount(at, failed) {
-      failed.forEach((u) => {
-        const f = signinFail(u);
-        at.domains.filter((d) => d.outcome === "wrong" && d.login === u.login && !signinRow(d.address).password).forEach((d) => {
+      failed.forEach((login) => {
+        const f = signinFail(login, signinUser(login));
+        at.domains.filter((d) => d.outcome === "wrong" && d.login === login && !signinRow(d.address).password).forEach((d) => {
           if (f && f.locked) Object.assign(d, { outcome: "locked", lockedUntil: f.locked });
           else if (f && f.left != null) d.attemptsLeft = f.left;
         });
       });
     }
-    // Вошёл хотя бы один домен — сессия: пользователь попытки (или вошедший в домен) становится me
+    // Вошёл домен пользователя стенда — сессия: этот пользователь становится me. Своя пара домена (без пользователя стенда)
+    // сессию не ставит: иначе сессия досталась бы прежнему me
     function signinSettle(at) {
       at.expiresAt = iso(now() + SIGNIN_SEC * 1000);
       at.domains.forEach((d) => {
         if (d.outcome === "done" && !d.logged) {
           d.logged = true;
           if (d.userId) signinFails.delete(d.userId);
+          else if (!signinRow(d.address).password) signinFails.delete(`login:${d.login}`);
           signinJournal("login", d.login, `Вход ${d.login} в домен ${d.name || d.address}`, d.address);
         } else if (SIGNIN_FAILS.has(d.outcome) && d.outcome !== d.journaled) {
           d.journaled = d.outcome;
           signinJournal("login.fail", d.login, `Неудачный вход ${d.login} в домен ${d.name || d.address}: ${d.outcome}`, d.address);
         }
       });
-      const done = at.domains.find((d) => d.outcome === "done");
-      if (done && !at.session) {
+      const u = at.session ? null : at.domains.filter((d) => d.outcome === "done" && d.userId).map((d) => db.access.users.find((x) => x.id === d.userId)).find(Boolean);
+      if (u) {
         at.session = true;
         signedOut = false;
-        const u = (done.userId && db.access.users.find((x) => x.id === done.userId)) || signinUser(at.login);
-        if (u) me = u.id;
+        signinSession = at.id;
+        me = u.id;
       }
     }
     // Правила нового пароля — для домена expired: как reference.access.passwordPolicy, плюс история паролей политики
@@ -6250,6 +6273,9 @@
       if (body.kind === "code" && doms.length !== 1) return bad("addresses", "one");
       const miss = NEED[body.kind].find((k) => body[k] == null || body[k] === "");
       if (miss) return bad(miss, "required");
+      // Пароль вошедшего домена меняет только сессия этой попытки: номер попытки сам по себе пароль не меняет
+      if (body.kind === "newPassword" && doms.some((d) => d.outcome === "done") && (signedOut || signinSession !== at.id))
+        return problem(401, "UNAUTHORIZED", "Сменить пароль вошедшего домена может только сессия этой попытки");
       const failed = new Set();
       if (body.kind === "credentials") doms.forEach((d) => signinTry(d, body.login, body.password, failed));
       if (body.kind === "code") {
@@ -6262,7 +6288,7 @@
           signinNext(d);
         } else {
           d.reason = "wrongCode";
-          const f = signinFail(u);
+          const f = signinFail(d.login, u);
           if (f && f.locked) Object.assign(d, { outcome: "locked", lockedUntil: f.locked, reason: null });
         }
       }
@@ -6294,8 +6320,11 @@
         });
       }
       if (body.kind === "supervisor") {
-        const right = expSupervisor();
-        const ok = body.login === right.login && body.password === right.password && body.login !== at.login;
+        const right = expSupervisor(), su = signinUser(body.login);
+        const fits = body.login === right.login ? body.password === right.password : signinPasswordFits(su, body.password, {}, body.login);
+        // Неверный пароль второго человека — его неудачная попытка; заблокирован — не подтверждает
+        if (!fits) signinFail(body.login, su);
+        const ok = fits && body.login === right.login && body.login !== at.login && !signinLockedUntil(su, body.login);
         doms.forEach((d) => {
           if (ok) {
             d.pending.shift();
@@ -6330,7 +6359,7 @@
           if (bad) return bad;
           if (body.remember && !accessPolicy().rememberMe) return problem(422, "NOT_SUPPORTED", "Политика не разрешает «Запомнить меня»", { field: "remember" });
           signinAttempts.forEach((a, id) => Date.parse(a.expiresAt) <= now() && signinAttempts.delete(id));
-          const at = { id: uuid("operation"), login: body.login, session: false, remembered: !!body.remember, expiresAt: null,
+          const at = { id: signinId(), login: body.login, session: false, remembered: !!body.remember, expiresAt: null,
             domains: body.domains.map((x) => ({ address: x.address, outcome: null, pending: [] })) };
           const failed = new Set();
           at.domains.forEach((d) => signinTry(d, body.login, body.password, failed));
@@ -6356,6 +6385,11 @@
           const u = db.access.users.find((x) => x.id === me);
           signinJournal("logout", u && u.login, `Выход ${u ? u.login : ""}`.trim(), null);
           signedOut = true;
+          // Сессии нет: её попытки кончаются, потоки закрываются
+          signinAttempts = new Map();
+          signinSession = null;
+          clients.forEach((c) => c.close && c.close());
+          clients.clear();
           return { status: 204, body: null };
         },
       ],

@@ -366,7 +366,7 @@ export interface DomainSignIn {
  * С 0.100.0. Попытка входа: ответ каждого домена
  */
 export interface SignInAttempt {
-  /** Номер попытки для шагов POST /signin/{attemptId}/steps */
+  /** Номер попытки для шагов POST /signin/{attemptId}/steps: случайный (не меньше 122 случайных бит), его нельзя угадать или вывести из другого номера */
   id: string;
   /** До этого момента попытка принимает шаги */
   expiresAt: string;
@@ -410,12 +410,12 @@ export interface SignInStep {
      */
   password?: string;
   /**
-     * Код из приложения-аутентификатора (TOTP)
+     * Код из приложения-аутентификатора (TOTP). Только на запись: в тексте отказа его нет
      * @pattern ^[0-9]{6}$
      */
   code?: string;
   /**
-     * Только на запись
+     * Только на запись. Меняет пароль того логина, которым вошёл домен
      * @minLength 1
      */
   newPassword?: string;

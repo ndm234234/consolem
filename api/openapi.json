@@ -249,7 +249,7 @@
           "signin"
         ],
         "summary": "Шаг входа в домены попытки",
-        "description": "С 0.100.0. Без сессии: попытку называет её id. Шаг kind — для доменов addresses:\n- credentials — снова войти парой login и password (той же или другой) в домены с ответом wrong или noAnswer: «Повторить» и «Другой логин и пароль»;\n- code — код 2FA одного домена с ответом code (в addresses ровно один адрес): неверный код — снова code, reason: wrongCode, и это неудачная попытка для блокировки (AccessPolicy.lockAfterFails);\n- newPassword — новый пароль в доменах с ответом expired (вход завершается) и, если клиент их назвал, в доменах done этой попытки (пароль меняется, вход остаётся): одна пара снова подходит ко всем доменам. Пароль не по политике — 422 PASSWORD_POLICY, field: newPassword, params.reason (length, complexity, history), и не меняется ни в одном домене;\n- supervisor — логин и пароль второго человека для доменов с ответом confirm: не тот человек, тот же, кто входит, или неверный пароль — снова confirm, reason: supervisorRejected.\nОтвет — вся попытка, как в POST /signin; первый вошедший домен ставит cookie session. Каждый шаг продлевает попытку на SignInInfo.attemptSec. Попытки нет или срок вышел — 404 NOT_FOUND. Отказы шага: адреса нет в попытке — 422 VALIDATION_FAILED, field: addresses/<i>, params.reason: unknown; домен не ждёт этот шаг — то же, params.reason: state, params.outcome — его ответ; у code не один адрес — field: addresses, params.reason: one; нет поля, которое нужно шагу, — field: имя поля, params.reason: required",
+        "description": "С 0.100.0. Без сессии: попытку называет её id. Шаг kind — для доменов addresses:\n- credentials — снова войти парой login и password (той же или другой) в домены с ответом wrong или noAnswer: «Повторить» и «Другой логин и пароль»;\n- code — код 2FA одного домена с ответом code (в addresses ровно один адрес): неверный код — снова code, reason: wrongCode, и это неудачная попытка для блокировки (AccessPolicy.lockAfterFails);\n- newPassword — новый пароль в доменах с ответом expired (вход завершается) и, если клиент их назвал, в доменах done этой попытки (пароль меняется, вход остаётся): одна пара снова подходит ко всем доменам. Меняется пароль того логина, которым вошёл домен. Домены done — только с cookie session, которую поставила эта попытка: без неё — 401 UNAUTHORIZED, пароль не меняется ни в одном домене. Пароль не по политике — 422 PASSWORD_POLICY, field: newPassword, params.reason (length, complexity, history), и не меняется ни в одном домене;\n- supervisor — логин и пароль второго человека для доменов с ответом confirm: не тот человек, тот же, кто входит, или неверный пароль — снова confirm, reason: supervisorRejected. Неверный пароль второго человека — неудачная попытка входа этого человека (AccessPolicy.lockAfterFails).\nОтвет — вся попытка, как в POST /signin; первый вошедший домен ставит cookie session. Каждый шаг продлевает попытку на SignInInfo.attemptSec. Попытка принадлежит клиенту, который её открыл: бэкенд связывает её с этим клиентом (например, cookie попытки HttpOnly, SameSite=Strict), и шаг с другого клиента — 404, как у чужой попытки. Попытки нет, срок вышел или сессию попытки закрыл DELETE /session — 404 NOT_FOUND. Отказы шага: адреса нет в попытке — 422 VALIDATION_FAILED, field: addresses/<i>, params.reason: unknown; домен не ждёт этот шаг — то же, params.reason: state, params.outcome — его ответ; у code не один адрес — field: addresses, params.reason: one; нет поля, которое нужно шагу, — field: имя поля, params.reason: required",
         "security": [],
         "parameters": [
           {
@@ -313,7 +313,7 @@
           "session"
         ],
         "summary": "Выйти из всех доменов",
-        "description": "С 0.100.0. Закрывает сессию во всех доменах, в которые она вошла, и снимает cookie session (Set-Cookie с истёкшим сроком). Дальше запросы этой cookie — 401 UNAUTHORIZED, поток закрывается. Запись в журнале аудита: logout. Система без операции — выход только через свою страницу входа",
+        "description": "С 0.100.0. Закрывает сессию во всех доменах, в которые она вошла, и снимает cookie session (Set-Cookie с истёкшим сроком). Дальше запросы этой cookie — 401 UNAUTHORIZED, поток закрывается. Попытки входа этой сессии кончаются: их шаги — 404 NOT_FOUND. Запись в журнале аудита: logout. Объявил signIn — объявляет и signOut: без него консоль не может выйти сама. Система без операции — выход только через свою страницу входа",
         "responses": {
           "204": {
             "description": "Сессии больше нет"
@@ -10695,6 +10695,7 @@
           "password": {
             "type": "string",
             "minLength": 1,
+            "writeOnly": true,
             "description": "Только на запись: сервер его не хранит и не отдаёт"
           },
           "remember": {
@@ -10739,7 +10740,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Номер попытки для шагов POST /signin/{attemptId}/steps"
+            "description": "Номер попытки для шагов POST /signin/{attemptId}/steps: случайный (не меньше 122 случайных бит), его нельзя угадать или вывести из другого номера"
           },
           "expiresAt": {
             "type": "string",
@@ -10908,17 +10909,20 @@
           "password": {
             "type": "string",
             "minLength": 1,
+            "writeOnly": true,
             "description": "Только на запись"
           },
           "code": {
             "type": "string",
             "pattern": "^[0-9]{6}$",
-            "description": "Код из приложения-аутентификатора (TOTP)"
+            "writeOnly": true,
+            "description": "Код из приложения-аутентификатора (TOTP). Только на запись: в тексте отказа его нет"
           },
           "newPassword": {
             "type": "string",
             "minLength": 1,
-            "description": "Только на запись"
+            "writeOnly": true,
+            "description": "Только на запись. Меняет пароль того логина, которым вошёл домен"
           }
         }
       },
