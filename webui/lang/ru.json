@@ -3545,6 +3545,7 @@
   "copy.missed.record.edge": "запись (нет встроенного хранилища)",
   "copy.missed.record.source": "запись (нет хранилища, из которого источник забирает записи)",
   "copy.missed.video": "видео",
+  "copy.missedPlan": "{n, plural, one {# объект не получит} few {# объекта не получат} many {# объектов не получат} other {# объекта не получат}}: {reason} — {names}",
   "copy.noArchive": "архив не задан",
   "copy.noFolders": "ни в одной папке",
   "copy.noServer": "без сервера",

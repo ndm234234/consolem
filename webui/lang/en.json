@@ -3545,6 +3545,7 @@
   "copy.missed.record.edge": "recording (no built-in storage)",
   "copy.missed.record.source": "recording (no storage that the source camera pulls recordings from)",
   "copy.missed.video": "video",
+  "copy.missedPlan": "{n, plural, one {# object does not get} other {# objects do not get}}: {reason} — {names}",
   "copy.noArchive": "no archive set",
   "copy.noFolders": "not in a folder",
   "copy.noServer": "no server",

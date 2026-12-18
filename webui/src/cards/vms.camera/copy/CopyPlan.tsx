@@ -139,7 +139,7 @@ export function CopyPlan({ title, rows, server, onBack, onClose }: Props) {
       )}
       {[...skips].map(([reason, list]) => (
         <div className="nt bk-warn" key={reason}>
-          <Icon name="triangle-alert" /> {t("bulk.skipped", { n: list.length, reason, names: namesOf(list) })}
+          <Icon name="triangle-alert" /> {t("copy.missedPlan", { n: list.length, reason, names: namesOf(list) })}
         </div>
       ))}
       <p className="sub" style={{ marginBlock: "10px 0" }}>

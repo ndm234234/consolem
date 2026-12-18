@@ -24,7 +24,7 @@ test("камера: «Применить к другим…» — выбор, п
 
   await dialog.getByRole("button", { name: "Показать план (1)" }).click();
   await expect(dialog.getByRole("row", { name: /^1 Надписи на кадре: 1 1 / })).toBeVisible();
-  await expect(dialog.getByText("План пропустит 1 объект: видео (Ворота №1)")).toBeVisible();
+  await expect(dialog.getByText("1 объект не получит: видео — Ворота №1")).toBeVisible();
   await dialog.getByRole("button", { name: "Применить (1)" }).click();
   await expect(page.getByText(/^Применено: .* · 1/)).toBeVisible();
   const read = async () =>
@@ -83,7 +83,7 @@ test("«Применить к другим…»: «Репликация» — к
   await dialog.getByRole("button", { name: "Показать план (2)" }).click();
   await expect(dialog.getByRole("row", { name: /Режим записи «Репликация» 1 / })).toBeVisible();
   await expect(
-    dialog.getByText("План пропустит 1 объект: запись (нет встроенного хранилища) (Переговорная)"),
+    dialog.getByText("1 объект не получит: запись (нет встроенного хранилища) — Переговорная"),
   ).toBeVisible();
   await dialog.getByRole("button", { name: /^Применить/ }).click();
   await expect(page.getByText(/^Применено: /)).toBeVisible();
