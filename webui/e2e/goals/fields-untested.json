@@ -1,129 +1,256 @@
 {
-  "acfa": ["identifier", "ip", "login", "model", "path", "port", "short", "vendor"],
-  "acfa_fence": [],
-  "acfa_lock": [],
-  "acfa_sensor": [],
-  "acfa_zone": [],
-  "acfa_zonegroup": [],
-  "archive.backup": ["storage"],
+  "acfa": {
+    "inAll": ["identifier", "login", "model", "short"],
+    "nowhere": ["ip", "path", "port", "vendor"]
+  },
+  "acfa_fence": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "acfa_lock": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "acfa_sensor": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "acfa_zone": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "acfa_zonegroup": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "archive.backup": {
+    "inAll": ["storage"],
+    "nowhere": []
+  },
   "archive.cloud": null,
-  "archive.edge": ["admits", "storage"],
-  "archive.incidents": ["storage"],
-  "archive.local": ["storage"],
-  "archive.network": ["storage"],
-  "camera": [
-    "decimation",
-    "firmware",
-    "fps",
-    "identifier",
-    "maskPeople",
-    "model",
-    "ptzAddress",
-    "ptzEnabled",
-    "ptzProtocol",
-    "ptzSource",
-    "recordScheduleId",
-    "replicaOnDemand",
-    "res",
-    "rtspUrl",
-    "streamsMode",
-    "vendor",
-    "videoChannel"
-  ],
-  "channel": [],
-  "demo_gateway/GATEWAY": [],
-  "demo_gateway/PANEL": [],
-  "det": [
-    "abandonedSensitivity",
-    "alarmEndSec",
-    "analysisFps",
-    "analyticsKind",
-    "autoSensitivity",
-    "builtin",
-    "cameraPosition",
-    "decoder",
-    "detectUnattendedObjects",
-    "detectorKind",
-    "frameWidth",
-    "longTimeIdleSec",
-    "longTimeUnattended",
-    "params",
-    "processor",
-    "sensitivity",
-    "stream"
-  ],
-  "domain": ["keepMetaPassword", "mapApiKey", "privacyMask", "watermarkPreset"],
-  "domain.shared": [],
-  "email": ["certificatePath", "login", "short"],
-  "eventsrc": [
-    "baudRate",
-    "breakUnusedConnections",
-    "comPort",
-    "identifier",
-    "login",
-    "overlayBgTransparency",
-    "overlayFontSize",
-    "parity",
-    "parserFile",
-    "processing",
-    "retalix",
-    "short",
-    "streamsMode",
-    "terminalType",
-    "timeOffsetMs",
-    "timeoutMs"
-  ],
-  "export": ["codec", "compression", "maxFps", "resolution", "short", "watermark"],
-  "facelist": [],
-  "folder": [],
-  "input.keyboard": ["port"],
-  "ipsrv": ["mac", "streamsMode"],
-  "mic": [],
-  "monitor.map": [],
-  "platelist": [],
-  "recognizer.ext": ["password", "recognizerType"],
-  "relay": ["path"],
-  "security_controller/CONTROLLER": ["password"],
-  "security_controller/KEYPAD": [],
-  "security_controller/SENSOR": [],
-  "sensor": [],
-  "server": ["port"],
-  "sms": ["short"],
-  "spk": ["bitrate", "compression"],
-  "storage": ["recordMode", "sizeBytes"],
-  "stream": ["res"],
-  "subdet": [
-    "confirmFrames",
-    "cooldownSec",
-    "direction",
-    "lostObjectType",
-    "maxObjects",
-    "minObjects",
-    "rangeMode",
-    "showLine",
-    "timeMode",
-    "timeSec",
-    "width"
-  ],
-  "test.perunit": [],
-  "test.unknown": ["host"],
-  "tracker.global": [],
-  "volume": [
-    "account",
-    "bucket",
-    "disk",
-    "encrypted",
-    "endpoint",
-    "file",
-    "host",
-    "keyId",
-    "login",
-    "mode",
-    "path",
-    "port",
-    "proto",
-    "region",
-    "style"
-  ],
-  "w2c.example/rows": []
+  "archive.edge": {
+    "inAll": ["admits", "storage"],
+    "nowhere": []
+  },
+  "archive.incidents": {
+    "inAll": ["storage"],
+    "nowhere": []
+  },
+  "archive.local": {
+    "inAll": ["storage"],
+    "nowhere": []
+  },
+  "archive.network": {
+    "inAll": ["storage"],
+    "nowhere": []
+  },
+  "camera": {
+    "inAll": [
+      "decimation",
+      "firmware",
+      "fps",
+      "identifier",
+      "maskPeople",
+      "ptzAddress",
+      "ptzEnabled",
+      "ptzSource",
+      "rtspUrl",
+      "streamsMode",
+      "videoChannel"
+    ],
+    "nowhere": ["model", "ptzProtocol", "recordScheduleId", "replicaOnDemand", "res", "vendor"]
+  },
+  "channel": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "demo_gateway/GATEWAY": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "demo_gateway/PANEL": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "det": {
+    "inAll": [
+      "abandonedSensitivity",
+      "alarmEndSec",
+      "analysisFps",
+      "autoSensitivity",
+      "builtin",
+      "cameraPosition",
+      "decoder",
+      "detectUnattendedObjects",
+      "frameWidth",
+      "longTimeIdleSec",
+      "longTimeUnattended",
+      "params",
+      "processor",
+      "sensitivity",
+      "stream"
+    ],
+    "nowhere": ["analyticsKind", "detectorKind"]
+  },
+  "domain": {
+    "inAll": ["privacyMask", "watermarkPreset"],
+    "nowhere": ["keepMetaPassword", "mapApiKey"]
+  },
+  "domain.shared": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "email": {
+    "inAll": ["certificatePath", "login", "short"],
+    "nowhere": []
+  },
+  "eventsrc": {
+    "inAll": [
+      "breakUnusedConnections",
+      "identifier",
+      "login",
+      "overlayBgTransparency",
+      "overlayFontSize",
+      "processing",
+      "retalix",
+      "short",
+      "streamsMode",
+      "terminalType",
+      "timeOffsetMs",
+      "timeoutMs"
+    ],
+    "nowhere": ["baudRate", "comPort", "parity", "parserFile"]
+  },
+  "export": {
+    "inAll": ["maxFps", "short", "watermark"],
+    "nowhere": ["codec", "compression", "resolution"]
+  },
+  "facelist": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "folder": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "input.keyboard": {
+    "inAll": [],
+    "nowhere": ["port"]
+  },
+  "ipsrv": {
+    "inAll": ["mac", "streamsMode"],
+    "nowhere": []
+  },
+  "mic": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "monitor.map": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "platelist": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "recognizer.ext": {
+    "inAll": [],
+    "nowhere": ["password", "recognizerType"],
+    "noAll": true
+  },
+  "relay": {
+    "inAll": [],
+    "nowhere": ["path"]
+  },
+  "security_controller/CONTROLLER": {
+    "inAll": [],
+    "nowhere": ["password"],
+    "noAll": true
+  },
+  "security_controller/KEYPAD": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "security_controller/SENSOR": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "sensor": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "server": {
+    "inAll": ["port"],
+    "nowhere": []
+  },
+  "sms": {
+    "inAll": ["short"],
+    "nowhere": []
+  },
+  "spk": {
+    "inAll": ["bitrate", "compression"],
+    "nowhere": []
+  },
+  "storage": {
+    "inAll": [],
+    "nowhere": ["recordMode", "sizeBytes"]
+  },
+  "stream": {
+    "inAll": [],
+    "nowhere": ["res"],
+    "noAll": true
+  },
+  "subdet": {
+    "inAll": [],
+    "nowhere": [
+      "confirmFrames",
+      "cooldownSec",
+      "direction",
+      "lostObjectType",
+      "maxObjects",
+      "minObjects",
+      "rangeMode",
+      "showLine",
+      "timeMode",
+      "timeSec",
+      "width"
+    ],
+    "noAll": true
+  },
+  "test.perunit": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "test.unknown": {
+    "inAll": [],
+    "nowhere": ["host"],
+    "noAll": true
+  },
+  "tracker.global": {
+    "inAll": [],
+    "nowhere": []
+  },
+  "volume": {
+    "inAll": [
+      "account",
+      "bucket",
+      "disk",
+      "endpoint",
+      "file",
+      "host",
+      "keyId",
+      "login",
+      "mode",
+      "path",
+      "port",
+      "proto",
+      "region",
+      "style"
+    ],
+    "nowhere": ["encrypted"]
+  },
+  "w2c.example/rows": {
+    "inAll": [],
+    "nowhere": []
+  }
 }

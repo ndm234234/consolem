@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ElementHandle, Locator, Page, Route } from "@playwright/test";
-import { type Api, expect, openConsole, strict, test, type Unit, wait } from "./goal.ts";
+import { Api, expect, openConsole, strict, test, type Unit, wait } from "./goal.ts";
 
 // Ц-4 (docs/tests-reorg.md, раздел 10): каждое поле, которое пользователь видит в карточке объекта, сохраняется. Виды,
 // объекты и поля — с сервера цели. Сценарий открывает карточку объекта каждого вида и по очереди меняет каждый элемент
@@ -10,11 +10,13 @@ import { type Api, expect, openConsole, strict, test, type Unit, wait } from "./
 // своими словами). Проверки:
 //   - сервер хранит то, что консоль отправила;
 //   - после перезагрузки элемент показывает новое значение;
-//   - поля схемы, которые сценарий не сохранил из карточки, совпадают со списком fields-untested.json (только набор demo).
+//   - поля схемы, которые сценарий не сохранил из карточки, он ищет в «Все параметры» (запасной путь: элементы с подписью
+//     этих полей) и сверяет итог со списком fields-untested.json (только набор demo): inAll — сохраняет только
+//     «Все параметры», nowhere — не сохраняет никто.
 // Что консоль меняет, сценарий возвращает (api.keep до того, как запрос дойдёт до сервера). Удаление, перенос и команду
 // устройству он не пропускает к серверу. Идёт ночью («Карта тестов», GOALS_FIELDS=1): на каждый push — нет.
 
-/** GOALS_FIELDS=1 — проверить, GOALS_FIELDS=write — ещё переписать fields-untested.json (с GOALS_PARTS=1 или GOALS_KIND). */
+/** GOALS_FIELDS=1 — проверить, GOALS_FIELDS=write — ещё переписать fields-untested.json (с GOALS_PARTS=1). */
 const RUN = process.env["GOALS_FIELDS"] ?? "";
 const PARTS = Number(process.env["GOALS_PARTS"] ?? 4);
 /** Разобрать один вид: GOALS_KIND=volume (через запятую — несколько); итог печатает каждую ошибку целиком. */
@@ -24,8 +26,8 @@ const UNTESTED = path.join(import.meta.dirname, "fields-untested.json");
 const OTHER_TABS = new Set(["view", "ptz", "acc"]);
 /** Элементов на вид не больше: карточка, которая раскрывает новые поля без конца, не держит прогон. */
 const MAX = 150;
-/** Ошибки консоли, которые сценарий уже нашёл: «вид|подпись» → начало текста ошибки и что не так. Элемент должен падать
- * именно так; прошёл — ошибку исправили, строку снимите. */
+/** Ошибки консоли, которые сценарий уже нашёл: «вид|подпись» (в «Все параметры» — «вид («Все параметры»)|подпись») →
+ * начало текста ошибки и что не так. Элемент должен падать именно так; прошёл — ошибку исправили, строку снимите. */
 const KNOWN: Record<string, { fails: string; why: string }> = {
   "acfa_fence|disarmReaders": {
     fails: "план не открылся: Сервер не примет правку — disarmReaders: ошибка: VALIDATION_FAILED",
@@ -46,6 +48,18 @@ const KNOWN: Record<string, { fails: string; why: string }> = {
   "subdet|Отсеивать лишние объекты нейросетью": {
     fails: "план не открылся: Сервер не примет правку — Файл нейрофильтра: ошибка: VALIDATION_FAILED",
     why: "как у детектора: файл нейрофильтра карточка не просит, план отказывает кодом VALIDATION_FAILED (2026-12-18)",
+  },
+  "archive.local («Все параметры»)|Шифрование": {
+    fails: "план не открылся: Сервер не примет правку — Шифрование: Система этого не исполняет",
+    why: "система не объявляет шифрование хранилища (feature archiveEncryption, набор one-domain), а форма «Все параметры» поле «Шифрование» даёт менять; сервер отвечает NOT_SUPPORTED (2026-12-18)",
+  },
+  "archive.network («Все параметры»)|Шифрование": {
+    fails: "план не открылся: Сервер не примет правку — Шифрование: Система этого не исполняет",
+    why: "система не объявляет шифрование хранилища (feature archiveEncryption, набор one-domain), а форма «Все параметры» поле «Шифрование» даёт менять; сервер отвечает NOT_SUPPORTED (2026-12-18)",
+  },
+  "camera («Все параметры»)|По запросу": {
+    fails: "сервер хранит camera.replicaOnDemand = true",
+    why: "«По запросу» действует только при записи replica (vms.camera.json); форма показывает поле и в другом режиме, сервер значение молча снимает (2026-12-18)",
   },
   "eventsrc|Добавить в папку": {
     fails: "план не открылся: Сервер не примет правку — Папки: Система этого не исполняет",
@@ -91,6 +105,9 @@ interface Prop {
   "x-immutable"?: boolean;
   "x-transient"?: boolean;
   "x-ui-widget"?: string;
+  "x-label"?: string | { key?: string; text?: string } | null;
+  default?: unknown;
+  title?: string | null;
 }
 type Props = Record<string, Prop>;
 interface KindFull {
@@ -147,6 +164,30 @@ function scalarFields(props: Props): string[] {
     .map(([name]) => name)
     .sort();
 }
+
+/** Тексты консоли: подпись поля в «Все параметры» — по словарю, как в форме по схеме (form/useFieldText.ts). */
+const RU = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../lang/ru.json"), "utf8")) as Record<
+  string,
+  unknown
+>;
+const word = (key: string | undefined) => {
+  const text = key === undefined ? undefined : RU[key];
+  return typeof text === "string" ? text : undefined;
+};
+/** Подпись поля в форме по схеме: x-label по словарю, его текст, title, prop.<поле> по словарю, имя поля. */
+function labelOf(name: string, p: Prop | undefined): string {
+  const x = p?.["x-label"];
+  // Строку вместо {key, text} консоль не читает (core/i18n/useText.ts): тогда — title
+  const own = x && typeof x === "object" ? (word(x.key) ?? x.text) : undefined;
+  return own || p?.title || word(`prop.${name}`) || name;
+}
+/** Подпись элемента — подпись поля, за ней может идти единица, «*» обязательного или пояснение. Пробелы — как в имени
+ * элемента: подряд — один. «Порт» подходит и к «Порт RTSP»: лишний элемент сценарий только меняет и возвращает */
+const squeeze = (text: string) => text.replace(/\s+/g, " ").trim();
+const labelled = (ctl: string, label: string) => {
+  const [c, l] = [squeeze(ctl), squeeze(label)];
+  return c === l || c.startsWith(`${l} `);
+};
 
 /** Элементы в снимке доступности: роль, подпись, выключен ли; номер — среди элементов с той же ролью и подписью. */
 function scan(snapshot: string, tab: string): Ctl[] {
@@ -248,7 +289,14 @@ function another(was: string, tag: string, max: number): string {
 }
 
 /** Поменять элемент; ответ — что он должен показывать после применения, или причина, почему не поменять. */
-async function change(el: El, c: Ctl, was: string, tag: string): Promise<{ want: string } | { skip: string }> {
+async function change(
+  el: El,
+  c: Ctl,
+  was: string,
+  tag: string,
+  /** Число, которое не годится: значение поля по умолчанию — пустое поле с ним уже равно, правки не будет */
+  avoid?: string,
+): Promise<{ want: string } | { skip: string }> {
   if (c.role === "switch" || c.role === "checkbox") {
     await el.click();
     return { want: String(was !== "true") };
@@ -277,6 +325,7 @@ async function change(el: El, c: Ctl, was: string, tag: string): Promise<{ want:
     const step = raw !== null && Number.isFinite(raw) && raw > 0 ? raw : 1;
     const cur = was === "" ? (min ?? 0) : Number(was.replace(",", ".").replace(/\s/g, ""));
     let next = cur + step;
+    if (avoid !== undefined && String(Number(next.toFixed(6))) === avoid) next += step;
     if (max !== null && next > max) next = cur - step;
     if ((min !== null && next < min) || !Number.isFinite(next))
       return { skip: `нет другого числа в [${String(min)}, ${String(max)}]` };
@@ -571,8 +620,16 @@ async function apply(
     const alert = main(page).getByRole("alert");
     if (ready && said && !(await dialog.count())) {
       const refused = `план не открылся: ${said.replace(/\s+/g, " ")}`;
-      // Карточка сама показала ошибку — человек видит, что не так. Не показала — отказал только сервер
-      return (await invalid.count()) || (await alert.count()) ? { refused } : { refused, server: true };
+      // Карточка сама показала ошибку — человек видит, что не так. Не показала — отказал только сервер. Отметку поля
+      // карточка ставит по ответу проверки: ждём её чуть-чуть
+      const shown = await expect
+        .poll(async () => (await invalid.count()) + (await alert.count()), { timeout: wait(1_500) })
+        .toBeGreaterThan(0)
+        .then(
+          () => true,
+          () => false,
+        );
+      return shown ? { refused } : { refused, server: true };
     }
     if (!(await dialog.count()) && ((await invalid.count()) || (await alert.count())))
       return {
@@ -639,14 +696,46 @@ function leaves(prefix: string, value: unknown): string[] {
   return all.length ? all : [prefix];
 }
 
-/** Один вид: все элементы карточки по очереди, потом перезагрузка и сверка, потом поля, которых сценарий не сохранил. */
+/** Меню «Ещё» карточки предлагает «Все параметры»: да — пункт нажат. */
+async function allParams(page: Page): Promise<boolean> {
+  const more = main(page).getByRole("button", { name: "Ещё", exact: true }).first();
+  if (
+    !(await more.waitFor({ timeout: wait(10_000) }).then(
+      () => true,
+      () => false,
+    ))
+  )
+    return false;
+  await more.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  const item = page.getByRole("menuitem", { name: "Все параметры", exact: true });
+  if (await item.count()) {
+    await item.click();
+    return true;
+  }
+  await page.keyboard.press("Escape");
+  return false;
+}
+
+/** Поля схемы, которые не сохранила карточка: inAll — сохранили «Все параметры», nowhere — не сохранил никто. */
+interface Left {
+  inAll: string[];
+  nowhere: string[];
+  /** В меню карточки нет «Все параметры» */
+  noAll?: true;
+}
+
+/** Один вид: все элементы карточки по очереди, потом перезагрузка и сверка; поля, которых карточка не сохранила, — в
+ * «Все параметры». */
 async function fieldsOf(
   open: (hash: string, prepare: (page: Page) => Promise<void>) => Promise<Page>,
   api: Api,
   kind: KindFull,
   notes: string[],
   failed: string[],
-): Promise<string[] | null> {
+  /** «вид|поле» → подпись поля в «Все параметры»: для текста ошибки */
+  labels: Map<string, string>,
+): Promise<Left | null> {
   // Объект со связью: правку объекта, чей сервер не отвечает, система не примет — это не ошибка карточки
   const usable = (await api.units(`kind=${encodeURIComponent(kind.kind)}&limit=50`)).filter(
     (u) => !u.parentId?.startsWith("unalloc:") && !u.denied?.length,
@@ -698,223 +787,327 @@ async function fieldsOf(
     if (typeof child.properties["enabled"] === "boolean") await api.keep(child.uid, ["enabled"]);
   await api.keep(unit.uid);
 
-  const hash = `#node=${encodeURIComponent(unit.uid)}`;
-  const fresh = async () => {
-    const page = await open(hash, (p) => guard.attach(p));
-    await expect(main(page)).toBeVisible();
-    return page;
-  };
-  let page = await fresh();
-  // Вкладки появляются вместе с карточкой: сначала дождаться её
-  await settled(page, "");
-  const tabs: string[] = [];
-  for (const tab of await tabsOf(page).all()) {
-    const name = await tabName(tab);
-    if (!name || tabs.includes(name)) continue;
-    await tab.click();
-    const id = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("tab") ?? "";
-    if (!OTHER_TABS.has(id)) tabs.push(name);
-  }
-  if (!tabs.length) tabs.push("");
-  debug(kind.kind, "вкладки", tabs);
-
-  const done = new Set<string>();
-  const results: Result[] = [];
-  /** Кто последним писал поле объекта: сверка после перезагрузки — только у последнего */
-  const last = new Map<string, string>();
+  const card = `#node=${encodeURIComponent(unit.uid)}`;
+  /** Поля объекта, которые сохранил хоть один элемент */
   const covered = new Set<string>();
-  for (const tab of tabs)
-    for (;;) {
-      if (done.size >= MAX) break;
-      // Окно, которое осталось открытым, делает карточку под ним недоступной: закрыть, не вышло — новая вкладка
-      if (await page.getByRole("dialog").count()) {
-        await page.keyboard.press("Escape");
-        if (await page.getByRole("dialog").count()) page = await fresh();
+  /** Один обход: элементы на каждой вкладке страницы hash, которые берёт wanted, пока не enough; потом перезагрузка и
+   * сверка. who — вид и место для текстов; field — какое поле элемент должен писать (тогда правка, которая не дошла до
+   * плана, — ошибка). Возвращает подписи элементов, которые видел: все и те, что можно менять */
+  const walk = async (
+    hash: string,
+    who: string,
+    wanted: (c: Ctl) => boolean,
+    enough: () => boolean,
+    ready: (page: Page) => Promise<void> = () => Promise.resolve(),
+    /** Поле, которое элемент должен писать (exact — подпись совпала точно, а не только началом) */
+    field: (c: Ctl) => { name: string; exact: boolean } | undefined = () => undefined,
+  ) => {
+    const seen = new Set<string>();
+    const editable = new Set<string>();
+    const fresh = async () => {
+      const page = await open(hash, (p) => guard.attach(p));
+      await expect(main(page)).toBeVisible();
+      await ready(page);
+      return page;
+    };
+    let page = await fresh();
+    // Вкладки появляются вместе с карточкой: сначала дождаться её
+    await settled(page, "");
+    const tabs: string[] = [];
+    for (const tab of await tabsOf(page).all()) {
+      const name = await tabName(tab);
+      if (!name || tabs.includes(name)) continue;
+      await tab.click();
+      const id = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("tab") ?? "";
+      if (!OTHER_TABS.has(id)) tabs.push(name);
+    }
+    if (!tabs.length) tabs.push("");
+    debug(who, "вкладки", tabs);
+
+    const done = new Set<string>();
+    const results: Result[] = [];
+    /** Кто последним писал поле объекта: сверка после перезагрузки — только у последнего */
+    const last = new Map<string, string>();
+    /** Элементы, которые обход менял: предел MAX — на них, а не на пропущенные */
+    let tried = 0;
+    /** Первый элемент списка, который обход ещё не видел и берёт; выключенные и ненужные — сразу в done */
+    const pick = (list: Ctl[]) => {
+      for (const c of list) {
+        if (done.has(keyOf(c))) continue;
+        seen.add(c.name);
+        if (!c.disabled) editable.add(c.name);
+        if (!c.disabled && wanted(c)) return c;
+        done.add(keyOf(c));
       }
-      if (!(await openTab(page, tab))) break;
-      // Сначала — снимок как есть; новых элементов нет — ждём, пока карточка дорисуется, и смотрим ещё раз
-      const ctl =
-        scan(await main(page).ariaSnapshot(), tab).find((c) => !done.has(keyOf(c))) ??
-        (await settled(page, tab)).find((c) => !done.has(keyOf(c)));
-      if (!ctl) break;
-      done.add(keyOf(ctl));
-      debug(kind.kind, JSON.stringify(ctl));
-      if (ctl.disabled) continue;
-      if (!ctl.name) {
-        notes.push(`${kind.kind}: элемент без подписи (${ctl.role}) на вкладке «${tab}» — не проверено`);
-        continue;
-      }
-      // Имя объекта проверяет Ц-3 (rename-enable.spec.ts)
-      if (ctl.role === "textbox" && ctl.name === "Имя") continue;
-      // Карточка могла перерисоваться между снимком и поиском: элемент, который пропал, ищем ещё раз
-      let el: El | null = null;
-      for (let attempt = 0; attempt < 2 && !el; attempt++) {
-        const got = await at(page, ctl)
-          .elementHandle({ timeout: wait(5_000) })
-          .catch(() => null);
-        if (!got) break;
-        const editable = await got.isEditable().catch(() => undefined);
-        if (editable === false) break;
-        if (editable) el = got;
-      }
-      if (!el) continue;
-      // Шаги этого элемента — с чистого листа: правка, которая уходит на сервер сразу, тоже его
-      guard.reset();
-      await guard.mark();
-      try {
-        // Прошлая правка могла перерисовать раздел, пока элемент меняют: тогда — найти его снова и ещё раз
-        let was = "";
-        const attempt = async (handle: El) => {
-          was = await read(handle, ctl.role);
-          return change(handle, ctl, was, api.tag);
-        };
-        const changed = await attempt(el).catch(async (e: unknown) => {
-          if (!String(e).includes("not attached")) throw e;
-          el = await at(page, ctl).elementHandle({ timeout: wait(5_000) });
-          return attempt(el);
-        });
-        if ("skip" in changed) {
-          notes.push(`${kind.kind}: ${said(ctl)} — ${changed.skip}`);
-          continue;
-        }
-        const invalid = await el
-          .getAttribute("aria-invalid")
-          .catch(() => at(page, ctl).getAttribute("aria-invalid", { timeout: wait(5_000) }));
-        if (invalid === "true") {
-          notes.push(`${kind.kind}: ${said(ctl)} не принял «${changed.want}» — не проверено`);
-          await restoreAt(page, el, ctl, was);
-          continue;
-        }
-        const outcome = await apply(page, guard);
-        // Сервер мог создать вложенное или правило после ответа: что появилось за шаг — его
-        await guard.claim();
-        debug(kind.kind, ctl.name, was, JSON.stringify(changed), JSON.stringify(outcome), JSON.stringify(guard.items));
-        if (outcome === "none" && !guard.items.length) {
-          // Правка не пошла в план: элемент меняет вид карточки, а не объект (фильтр, единица, выбор строк).
-          // Заметка: так же выглядит и поле, которое перестало попадать в черновик
-          notes.push(`${kind.kind}: ${said(ctl)} → «${changed.want}» — правки нет: элемент вида, не проверено`);
-          await restoreAt(page, el, ctl, was);
-          continue;
-        }
-        if (outcome === "blocked") {
-          notes.push(`${kind.kind}: ${said(ctl)} — ${guard.blocked.join("; ")} — не проверено`);
-          page = await fresh();
-          continue;
-        }
-        const known = KNOWN[`${kind.kind}|${ctl.name}`];
-        const text =
-          typeof outcome !== "object"
-            ? ""
-            : "error" in outcome
-              ? outcome.error
-              : "refused" in outcome
-                ? outcome.refused
-                : "";
-        if (known && text.startsWith(known.fails)) {
-          notes.push(`${kind.kind}: ${said(ctl)} — известная ошибка: ${known.why}`);
-          page = await fresh();
-          continue;
-        }
-        if (known)
-          failed.push(
-            `${kind.kind}: ${said(ctl)} — в KNOWN, а прошёл иначе («${text || (typeof outcome === "string" ? outcome : "")}»): исправили? Снимите строку`,
-          );
-        if (typeof outcome === "object" && "refused" in outcome) {
-          // Значение из самой карточки (вариант списка, переключатель) сервер не принял, а карточка не сказала почему —
-          // ошибка консоли. Текст и число придумал сценарий: отказ — заметка
-          if (outcome.server && OFFERED.has(ctl.role))
-            failed.push(`${kind.kind}: ${said(ctl)} → «${changed.want}»: значение из карточки — ${outcome.refused}`);
-          else notes.push(`${kind.kind}: ${said(ctl)} → «${changed.want}»: карточка не приняла — ${outcome.refused}`);
-          page = await fresh();
-          continue;
-        }
-        if (typeof outcome === "object" && "window" in outcome) {
-          notes.push(`${kind.kind}: ${said(ctl)} открыл окно «${outcome.window}» — не проверено`);
+      return undefined;
+    };
+    for (const tab of tabs)
+      for (;;) {
+        if (tried >= MAX || enough()) break;
+        // Окно, которое осталось открытым, делает карточку под ним недоступной: закрыть, не вышло — новая вкладка
+        if (await page.getByRole("dialog").count()) {
           await page.keyboard.press("Escape");
           if (await page.getByRole("dialog").count()) page = await fresh();
-          else await restoreAt(page, el, ctl, was);
+        }
+        if (!(await openTab(page, tab))) break;
+        // Сначала — снимок как есть; новых элементов нет — ждём, пока карточка дорисуется, и смотрим ещё раз
+        const ctl = pick(scan(await main(page).ariaSnapshot(), tab)) ?? pick(await settled(page, tab));
+        if (!ctl) break;
+        done.add(keyOf(ctl));
+        tried++;
+        debug(who, JSON.stringify(ctl));
+        if (!ctl.name) {
+          notes.push(`${who}: элемент без подписи (${ctl.role}) на вкладке «${tab}» — не проверено`);
           continue;
         }
-        if (typeof outcome === "object") {
+        // Имя объекта проверяет Ц-3 (rename-enable.spec.ts)
+        if (ctl.role === "textbox" && ctl.name === "Имя") continue;
+        // Поле — до правки: после неё поле уже сохранено, и подпись подойдёт к следующему
+        const expected = field(ctl);
+        // Карточка могла перерисоваться между снимком и поиском: элемент, который пропал, ищем ещё раз
+        let el: El | null = null;
+        for (let attempt = 0; attempt < 2 && !el; attempt++) {
+          const got = await at(page, ctl)
+            .elementHandle({ timeout: wait(5_000) })
+            .catch(() => null);
+          if (!got) break;
+          const editable = await got.isEditable().catch(() => undefined);
+          if (editable === false) break;
+          if (editable) el = got;
+        }
+        if (!el) {
+          // В «Все параметры» элемент нужен для поля: сказать, что поле не проверено
+          if (expected)
+            notes.push(`${who}: ${said(ctl)} — элемент не найден или не меняется, поле ${expected.name} не проверено`);
+          continue;
+        }
+        // Шаги этого элемента — с чистого листа: правка, которая уходит на сервер сразу, тоже его
+        guard.reset();
+        await guard.mark();
+        try {
+          // Прошлая правка могла перерисовать раздел, пока элемент меняют: тогда — найти его снова и ещё раз
+          let was = "";
+          const attempt = async (handle: El) => {
+            was = await read(handle, ctl.role);
+            const usual = expected === undefined ? undefined : props[expected.name]?.default;
+            return change(handle, ctl, was, api.tag, typeof usual === "number" ? String(usual) : undefined);
+          };
+          const changed = await attempt(el).catch(async (e: unknown) => {
+            if (!String(e).includes("not attached")) throw e;
+            el = await at(page, ctl).elementHandle({ timeout: wait(5_000) });
+            return attempt(el);
+          });
+          if ("skip" in changed) {
+            notes.push(`${who}: ${said(ctl)} — ${changed.skip}`);
+            continue;
+          }
+          const invalid = await el
+            .getAttribute("aria-invalid")
+            .catch(() => at(page, ctl).getAttribute("aria-invalid", { timeout: wait(5_000) }));
+          if (invalid === "true") {
+            notes.push(`${who}: ${said(ctl)} не принял «${changed.want}» — не проверено`);
+            await restoreAt(page, el, ctl, was);
+            continue;
+          }
+          const outcome = await apply(page, guard);
+          // Сервер мог создать вложенное или правило после ответа: что появилось за шаг — его
+          await guard.claim();
+          debug(who, ctl.name, was, JSON.stringify(changed), JSON.stringify(outcome), JSON.stringify(guard.items));
+          if (outcome === "none" && !guard.items.length) {
+            // В «Все параметры» элементов вида нет: правка поля, которая не дошла до плана, — ошибка формы
+            if (expected)
+              failed.push(`${who}: ${said(ctl)} → «${changed.want}» — правка не попала в план (поле ${expected.name})`);
+            // Правка не пошла в план: элемент меняет вид карточки, а не объект (фильтр, единица, выбор строк).
+            // Заметка: так же выглядит и поле, которое перестало попадать в черновик
+            else notes.push(`${who}: ${said(ctl)} → «${changed.want}» — правки нет: элемент вида, не проверено`);
+            await restoreAt(page, el, ctl, was);
+            continue;
+          }
+          if (outcome === "blocked") {
+            notes.push(`${who}: ${said(ctl)} — ${guard.blocked.join("; ")} — не проверено`);
+            page = await fresh();
+            continue;
+          }
+          const known = KNOWN[`${who}|${ctl.name}`];
+          const text =
+            typeof outcome !== "object"
+              ? ""
+              : "error" in outcome
+                ? outcome.error
+                : "refused" in outcome
+                  ? outcome.refused
+                  : "";
+          if (known && text.startsWith(known.fails)) {
+            notes.push(`${who}: ${said(ctl)} — известная ошибка: ${known.why}`);
+            page = await fresh();
+            continue;
+          }
+          const otherwise = () =>
+            failed.push(
+              `${who}: ${said(ctl)} — в KNOWN, а прошёл иначе («${text || (typeof outcome === "string" ? outcome : "")}»): исправили? Снимите строку`,
+            );
+          // Известную ошибку, которую видно только по серверу (сверка ниже), проверяем после сверки
+          if (known && typeof outcome === "object") otherwise();
+          if (typeof outcome === "object" && "refused" in outcome) {
+            // Значение из самой карточки (вариант списка, переключатель) сервер не принял, а карточка не сказала почему —
+            // ошибка консоли. Текст и число придумал сценарий: отказ — заметка
+            if (outcome.server && OFFERED.has(ctl.role))
+              failed.push(`${who}: ${said(ctl)} → «${changed.want}»: значение из карточки — ${outcome.refused}`);
+            else notes.push(`${who}: ${said(ctl)} → «${changed.want}»: карточка не приняла — ${outcome.refused}`);
+            page = await fresh();
+            continue;
+          }
+          if (typeof outcome === "object" && "window" in outcome) {
+            notes.push(`${who}: ${said(ctl)} открыл окно «${outcome.window}» — не проверено`);
+            await page.keyboard.press("Escape");
+            if (await page.getByRole("dialog").count()) page = await fresh();
+            else await restoreAt(page, el, ctl, was);
+            continue;
+          }
+          if (typeof outcome === "object") {
+            if (process.env["GOALS_DEBUG"])
+              await page.screenshot({ path: test.info().outputPath(`${kind.kind}-${String(done.size)}.png`) });
+            failed.push(
+              `${who}: ${said(ctl)} → «${changed.want}»: ${outcome.error}${writtenBy(guard.items, unit, kind)}`,
+            );
+            page = await fresh();
+            continue;
+          }
+          if (outcome === "none") notes.push(`${who}: ${said(ctl)} пишет на сервер сразу, без плана`);
+          const writes: string[] = [];
+          const keys: string[] = [];
+          let plain = true;
+          for (const item of guard.items) {
+            const target = item.uid === unit.uid ? kind.kind : item.uid;
+            if (item.patch?.name !== undefined) writes.push(`${target}.name`);
+            for (const [prop, value] of Object.entries(item.patch?.properties ?? {})) {
+              writes.push(`${target}.${prop}`);
+              // Элемент показывает то, что записал, если среди записанного нет списка (новая метка в список — нет)
+              for (const leaf of leaves(`${item.uid}.${prop}`, value)) {
+                keys.push(leaf);
+                last.set(leaf, keyOf(ctl));
+              }
+              if (JSON.stringify(value).includes("[")) plain = false;
+              await expect
+                .poll(async () => holds((await api.unit(item.uid)).properties[prop], value), {
+                  message: `${who}: ${said(ctl)} — сервер хранит ${target}.${prop} = ${JSON.stringify(value)}`,
+                })
+                .toBe(true);
+              // Сохранено — то, что сервер сохранил
+              if (item.uid === unit.uid) covered.add(prop);
+            }
+          }
+          if (!writes.length && guard.items.length) notes.push(`${who}: ${said(ctl)} — шаг без полей объекта`);
+          results.push({ ctl, want: changed.want, writes, keys, plain });
+          // Элемент с подписью поля пишет поле, к подписи которого его имя не подходит, — форма путает поля. «Порт RTSP»
+          // подходит к «Порт» началом, но пишет своё поле «Порт RTSP»; два поля «Порт» — тоже не ошибка
+          const own = guard.items.flatMap((i) => (i.uid === unit.uid ? Object.keys(i.patch?.properties ?? {}) : []));
+          if (
+            expected &&
+            own.length &&
+            !own.includes(expected.name) &&
+            !own.some((g) => labelled(ctl.name, labelOf(g, props[g])))
+          )
+            failed.push(`${who}: ${said(ctl)} пишет ${writes.join(", ")}, а не ${kind.kind}.${expected.name}`);
+          if (known) otherwise();
+        } catch (e) {
           if (process.env["GOALS_DEBUG"])
             await page.screenshot({ path: test.info().outputPath(`${kind.kind}-${String(done.size)}.png`) });
-          failed.push(
-            `${kind.kind}: ${said(ctl)} → «${changed.want}»: ${outcome.error}${writtenBy(guard.items, unit, kind)}`,
-          );
+          const text = e instanceof Error ? e.message : String(e);
+          const known = KNOWN[`${who}|${ctl.name}`];
+          if (known && text.includes(known.fails)) notes.push(`${who}: ${said(ctl)} — известная ошибка: ${known.why}`);
+          else
+            failed.push(
+              `${who}: ${said(ctl)}${writtenBy(guard.items, unit, kind)}: ${text
+                .split("\n")
+                .slice(0, ONLY ? 14 : 2)
+                .join(" | ")}`,
+            );
           page = await fresh();
-          continue;
         }
-        if (outcome === "none") notes.push(`${kind.kind}: ${said(ctl)} пишет на сервер сразу, без плана`);
-        const writes: string[] = [];
-        const keys: string[] = [];
-        let plain = true;
-        for (const item of guard.items) {
-          const target = item.uid === unit.uid ? kind.kind : item.uid;
-          if (item.patch?.name !== undefined) writes.push(`${target}.name`);
-          for (const [prop, value] of Object.entries(item.patch?.properties ?? {})) {
-            writes.push(`${target}.${prop}`);
-            // Элемент показывает то, что записал, если среди записанного нет списка (новая метка в список — нет)
-            for (const leaf of leaves(`${item.uid}.${prop}`, value)) {
-              keys.push(leaf);
-              last.set(leaf, keyOf(ctl));
-            }
-            if (JSON.stringify(value).includes("[")) plain = false;
-            if (item.uid === unit.uid) covered.add(prop);
-            await expect
-              .poll(async () => holds((await api.unit(item.uid)).properties[prop], value), {
-                message: `${kind.kind}: ${said(ctl)} — сервер хранит ${target}.${prop} = ${JSON.stringify(value)}`,
-              })
-              .toBe(true);
-          }
-        }
-        if (!writes.length && guard.items.length) notes.push(`${kind.kind}: ${said(ctl)} — шаг без полей объекта`);
-        results.push({ ctl, want: changed.want, writes, keys, plain });
-      } catch (e) {
-        if (process.env["GOALS_DEBUG"])
-          await page.screenshot({ path: test.info().outputPath(`${kind.kind}-${String(done.size)}.png`) });
-        failed.push(
-          `${kind.kind}: ${said(ctl)}${writtenBy(guard.items, unit, kind)}: ${(e instanceof Error
-            ? e.message
-            : String(e)
-          )
-            .split("\n")
-            .slice(0, ONLY ? 14 : 2)
-            .join(" | ")}`,
-        );
-        page = await fresh();
       }
-    }
-  if (done.size >= MAX) notes.push(`${kind.kind}: больше ${String(MAX)} элементов — остальные не проверены`);
+    if (tried >= MAX) notes.push(`${who}: больше ${String(MAX)} элементов — остальные не проверены`);
 
-  // Перезагрузка: каждый элемент показывает то, что ему задали, если поле после него никто не переписал
-  page = await fresh();
-  for (const r of results) {
-    if (!r.plain || !r.keys.length || r.keys.some((k) => last.get(k) !== keyOf(r.ctl))) continue;
-    if (!(await openTab(page, r.ctl.tab))) continue;
-    const el = await at(page, r.ctl)
-      .elementHandle({ timeout: wait(5_000) })
-      .catch(() => null);
-    if (!el) {
-      notes.push(`${kind.kind}: ${said(r.ctl)} после перезагрузки не виден — не сверено`);
-      continue;
+    // Перезагрузка: каждый элемент показывает то, что ему задали, если поле после него никто не переписал
+    page = await fresh();
+    for (const r of results) {
+      if (!r.plain || !r.keys.length || r.keys.some((k) => last.get(k) !== keyOf(r.ctl))) continue;
+      if (!(await openTab(page, r.ctl.tab))) continue;
+      const el = await at(page, r.ctl)
+        .elementHandle({ timeout: wait(5_000) })
+        .catch(() => null);
+      if (!el) {
+        notes.push(`${who}: ${said(r.ctl)} после перезагрузки не виден — не сверено`);
+        continue;
+      }
+      const got = await read(el, r.ctl.role);
+      const number = /^-?\d+([.,]\d+)?$/;
+      const same =
+        got === r.want ||
+        (number.test(got) && number.test(r.want) && Number(got.replace(",", ".")) === Number(r.want.replace(",", ".")));
+      if (!same)
+        failed.push(`${who}: ${said(r.ctl)} после перезагрузки «${got}», задано «${r.want}» (${r.writes.join(", ")})`);
     }
-    const got = await read(el, r.ctl.role);
-    const number = /^-?\d+([.,]\d+)?$/;
-    const same =
-      got === r.want ||
-      (number.test(got) && number.test(r.want) && Number(got.replace(",", ".")) === Number(r.want.replace(",", ".")));
-    if (!same)
-      failed.push(
-        `${kind.kind}: ${said(r.ctl)} после перезагрузки «${got}», задано «${r.want}» (${r.writes.join(", ")})`,
-      );
+
+    await page.close();
+    return { seen, editable };
+  };
+
+  await walk(
+    card,
+    kind.kind,
+    () => true,
+    () => false,
+  );
+  const left = scalarFields(props).filter((f) => !covered.has(f));
+  if (!left.length) return { inAll: [], nowhere: [] };
+  // Запасной путь: «Все параметры» из меню карточки, только элементы с подписью полей, которых карточка не сохранила
+  const page = await open(card, (p) => guard.attach(p));
+  const back = (p: Page) => main(p).getByRole("button", { name: "Вернуться к настройке", exact: true });
+  if (!(await allParams(page))) {
+    await page.close();
+    notes.push(`${kind.kind}: в меню карточки нет «Все параметры» — не сохранены ${left.join(", ")}`);
+    return { inAll: [], nowhere: left, noAll: true };
   }
+  await expect(back(page), `${kind.kind}: «Все параметры» открылись`).toBeVisible();
   await page.close();
-  return scalarFields(props).filter((f) => !covered.has(f));
+  const names = new Map(left.map((f) => [f, labelOf(f, props[f])]));
+  for (const [f, l] of names) labels.set(`${kind.kind}|${f}`, l);
+  const fieldOf = (c: Ctl) => {
+    const open = [...names].filter(([f, l]) => !covered.has(f) && labelled(c.name, l));
+    // Точная подпись (с «*» обязательного) — главнее совпадения началом
+    const exact = open.find(([, l]) => [squeeze(l), `${squeeze(l)} *`].includes(squeeze(c.name)));
+    const [name] = exact ?? open[0] ?? [];
+    return name === undefined ? undefined : { name, exact: exact !== undefined };
+  };
+  const { seen, editable } = await walk(
+    `${card}&form=all`,
+    `${kind.kind} («Все параметры»)`,
+    (c) => fieldOf(c) !== undefined,
+    () => left.every((f) => covered.has(f)),
+    async (p) => {
+      await expect(back(p), `${kind.kind}: ссылка открыла «Все параметры»`).toBeVisible();
+    },
+    fieldOf,
+  );
+  for (const [f, l] of names) {
+    if (covered.has(f)) continue;
+    const there = (set: Set<string>) => [...set].some((name) => labelled(name, l));
+    if (!there(seen)) notes.push(`${kind.kind}: поле ${f} — в «Все параметры» нет элемента «${l}»`);
+    else if (!there(editable)) notes.push(`${kind.kind}: поле ${f} — в «Все параметры» «${l}» только для чтения`);
+    else if (l === f) notes.push(`${kind.kind}: поле ${f} — «Все параметры» подписывают его ключом`);
+  }
+  return { inAll: left.filter((f) => covered.has(f)), nowhere: left.filter((f) => !covered.has(f)) };
 }
 
 const label = (k: KindFull) => (typeof k.label === "string" ? k.label : (k.label.text ?? k.kind));
-/** Базовый список: вид → поля схемы, которых карточка не сохранила; null — у вида на сервере нет объекта. */
-type Untested = Record<string, string[] | null>;
+/** Базовый список: вид → поля схемы, которых карточка не сохранила (Left); null — у вида на сервере нет объекта. */
+type Untested = Record<string, Left | null>;
+/** Что значит поле в списке: для текста ошибки */
+const LISTS = {
+  inAll: "карточка не сохраняет, сохраняют только «Все параметры»",
+  nowhere: "не сохраняют ни карточка, ни «Все параметры»",
+} as const;
 const readUntested = (): Untested => {
   try {
     return JSON.parse(readFileSync(UNTESTED, "utf8")) as Untested;
@@ -925,7 +1118,8 @@ const readUntested = (): Untested => {
 
 test.describe("поля каждого вида", () => {
   test.skip(!RUN && !ONLY, "Ц-4 идёт ночью: GOALS_FIELDS=1 (test-map.yml)");
-  if (RUN === "write" && PARTS > 1 && !ONLY) throw new Error("GOALS_FIELDS=write — с GOALS_PARTS=1 или GOALS_KIND");
+  // Части идут разом: каждая пишет файл целиком, и последняя стёрла бы другие
+  if (RUN === "write" && PARTS > 1) throw new Error("GOALS_FIELDS=write — с GOALS_PARTS=1");
 
   for (let part = 0; part < PARTS; part++)
     test(`поля карточки каждого вида, часть ${String(part + 1)}`, async ({ context, stand, api }) => {
@@ -933,12 +1127,18 @@ test.describe("поля каждого вида", () => {
       const kinds = (await api.get<{ items: KindFull[] }>("/kinds")).items.filter(
         (k, n) => n % PARTS === part && (!ONLY || ONLY.includes(k.kind)),
       );
-      // Вид — до 90 с (камера — самая длинная, около минуты); на CI wait() втрое
-      test.setTimeout(wait(60_000 + kinds.length * 90_000));
+      // Вид — до 150 с: карточка (камера — около минуты) и «Все параметры»; на CI wait() втрое
+      test.setTimeout(wait(60_000 + kinds.length * 150_000));
       const baseline = readUntested();
       const notes: string[] = [];
       const failed: string[] = [];
       const untested: Untested = {};
+      const labels = new Map<string, string>();
+      /** Поле с подписью для текста ошибки: «fps («Кадров в секунду»)» */
+      const named = (kind: string, f: string) => {
+        const l = labels.get(`${kind}|${f}`);
+        return l && l !== f ? `${f} («${l}»)` : f;
+      };
       for (const kind of kinds)
         await test.step(`${label(kind)} (${kind.kind})`, async () => {
           let page: Page | undefined;
@@ -951,26 +1151,40 @@ test.describe("поля каждого вида", () => {
             first = false;
             return page;
           };
-          try {
-            untested[kind.kind] = await fieldsOf(open, api, kind, notes, failed);
-          } catch (e) {
+          // Свой Api на вид: его правки уборка возвращает сразу после вида, и следующий вид видит исходные данные
+          // (хранилище, которое поменял вид archive.*, иначе меняет ответ сервера тому)
+          const own = new Api(stand.url, test.info());
+          const say = (e: unknown) =>
             failed.push(
               `${kind.kind}: ${(e instanceof Error ? e.message : String(e))
                 .split("\n")
                 .slice(0, ONLY ? 14 : 2)
                 .join(" | ")}`,
             );
+          try {
+            untested[kind.kind] = await fieldsOf(open, own, kind, notes, failed, labels);
+          } catch (e) {
+            say(e);
           } finally {
             await page?.close();
+            await own.cleanup().catch(say);
           }
         });
       if (RUN === "write") {
-        // С GOALS_KIND — только эти виды поверх файла; без него — файл целиком: виды, которых больше нет, уходят
-        const all = ONLY ? { ...readUntested(), ...untested } : untested;
-        writeFileSync(UNTESTED, `${JSON.stringify(all, Object.keys(all).sort(), 1)}\n`);
+        // Прогон с ошибками (и прерванный) файл не пишет: список был бы неполным
+        if (!failed.length) {
+          // С GOALS_KIND — только эти виды поверх файла; без него — файл целиком: виды, которых больше нет, уходят
+          const all = ONLY ? { ...readUntested(), ...untested } : untested;
+          const sorted = Object.fromEntries(
+            Object.keys(all)
+              .sort()
+              .map((k) => [k, all[k]]),
+          );
+          writeFileSync(UNTESTED, `${JSON.stringify(sorted, null, 1)}\n`);
+        }
       } else if (strict)
         for (const kind of kinds) {
-          const was: string[] | null = baseline[kind.kind] ?? (kind.kind in baseline ? null : []);
+          const was: Left | null = baseline[kind.kind] ?? (kind.kind in baseline ? null : { inAll: [], nowhere: [] });
           const now = untested[kind.kind];
           // Ошибку самого вида уже назвал failed
           if (now === undefined) continue;
@@ -983,16 +1197,36 @@ test.describe("поля каждого вида", () => {
               failed.push(`${kind.kind}: объект вида появился и проверен — снимите null из fields-untested.json`);
             continue;
           }
-          const fresh = now.filter((f) => !was.includes(f));
-          const fixed = was.filter((f) => !now.includes(f));
-          if (fresh.length)
-            failed.push(`${kind.kind}: карточка не сохранила поля ${fresh.join(", ")} (нет в fields-untested.json)`);
-          if (fixed.length)
-            failed.push(`${kind.kind}: карточка сохраняет ${fixed.join(", ")} — снимите их из fields-untested.json`);
+          // Есть ли «Все параметры», сценарий узнаёт, только когда карточка что-то не сохранила
+          if (now.inAll.length + now.nowhere.length && !now.noAll !== !was.noAll)
+            failed.push(
+              now.noAll
+                ? `${kind.kind}: в меню карточки нет «Все параметры», а в fields-untested.json нет noAll`
+                : `${kind.kind}: в меню карточки появились «Все параметры» — снимите noAll из fields-untested.json`,
+            );
+          for (const list of ["inAll", "nowhere"] as const) {
+            const other = list === "inAll" ? "nowhere" : "inAll";
+            // Поле из другого списка называет сообщение о переносе ниже
+            const fresh = now[list].filter((f) => !was[list].includes(f) && !was[other].includes(f));
+            if (fresh.length)
+              failed.push(
+                `${kind.kind}: ${fresh.map((f) => named(kind.kind, f)).join(", ")} — ${LISTS[list]}; в fields-untested.json (${list}) их нет`,
+              );
+            for (const f of was[list].filter((x) => !now[list].includes(x)))
+              failed.push(
+                !now[other].includes(f)
+                  ? `${kind.kind}: карточка сохраняет ${named(kind.kind, f)} — снимите его из fields-untested.json (${list})`
+                  : list === "inAll"
+                    ? `${kind.kind}: «Все параметры» перестали сохранять ${named(kind.kind, f)} — ошибка консоли; если так задумано, перенесите его в fields-untested.json из inAll в nowhere`
+                    : `${kind.kind}: ${named(kind.kind, f)} теперь сохраняют «Все параметры» — перенесите его в fields-untested.json из nowhere в inAll`,
+              );
+          }
         }
       else
-        for (const [kind, left] of Object.entries(untested))
-          if (left?.length) notes.push(`${kind}: не сохранены из карточки: ${left.join(", ")}`);
+        for (const [kind, left] of Object.entries(untested)) {
+          if (left?.inAll.length) notes.push(`${kind}: ${LISTS.inAll}: ${left.inAll.join(", ")}`);
+          if (left?.nowhere.length) notes.push(`${kind}: ${LISTS.nowhere}: ${left.nowhere.join(", ")}`);
+        }
       for (const n of notes) test.info().annotations.push({ type: "заметка", description: n });
       expect(failed, "поля карточек: ошибки").toEqual([]);
     });
