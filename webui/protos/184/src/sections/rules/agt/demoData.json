@@ -1,0 +1,660 @@
+{
+  "overview": {
+    "closed_window_hours": 24,
+    "works": [
+      {
+        "uid": "work-w-22",
+        "id": "w-22",
+        "name": "w-22 · Кольцевой буфер событий P/14",
+        "kind": "agt.codegen-blind",
+        "state": "waiting",
+        "subject": "Реализация неблокирующего буфера телеметрии исполнителей и проверка в слепом суде.",
+        "now": "Шаг 3: ждёт подтверждения лимита памяти на слот (16 МБ → 32 МБ).",
+        "next": "Прогон слепого суда (CMD-03) и публикация в ветку.",
+        "scenario": "Маршрут 101 · Слепая кодогенерация",
+        "scenario_step": "Шаг 3 из 5 · Одобрение оператора",
+        "scenario_at": 3,
+        "scenario_steps": ["Подготовка worktree", "Код (writer)", "Одобрение лимита", "Слепой суд", "Публикация"],
+        "created_by": "operator",
+        "ended_attempts": 2,
+        "steps": [
+          {
+            "uid": "w-22-s1",
+            "id": "w-22.1",
+            "name": "1. Подготовка worktree (CMD-01)",
+            "kind": "prepare",
+            "state": "done",
+            "summary": "Создан изолированный worktree от main (ff-clean).",
+            "checker": "CMD-01",
+            "writer_sees": "только код пакета"
+          },
+          {
+            "uid": "w-22-s2",
+            "id": "w-22.2",
+            "name": "2. Реализация буфера (writer)",
+            "kind": "write",
+            "state": "done",
+            "summary": "Добавлен кольцевой буфер и unit-тесты (14/14 зелёные).",
+            "checker": "CMD-02",
+            "writer_sees": "контракт + unit-тесты"
+          },
+          {
+            "uid": "w-22-s3",
+            "id": "w-22.3",
+            "name": "3. Проверка лимита памяти",
+            "kind": "approval",
+            "state": "waiting",
+            "summary": "Запрошено решение оператора по лимиту буфера 32 МБ.",
+            "checker": "Оператор",
+            "writer_sees": "не видит"
+          },
+          {
+            "uid": "w-22-s4",
+            "id": "w-22.4",
+            "name": "4. Слепой суд (CMD-03)",
+            "kind": "judge",
+            "state": "queued",
+            "summary": "Ожидает предыдущего шага.",
+            "checker": "Независимый критик",
+            "writer_sees": "только FEEDBACK.md ≤ 4 КБ"
+          }
+        ]
+      },
+      {
+        "uid": "work-w-49",
+        "id": "w-49",
+        "name": "w-49 · Контракт учёток Git в P/07",
+        "kind": "agt.spec-change",
+        "state": "running",
+        "subject": "Подготовка REST-эндпоинтов /operator/v1/agt/git-accounts и запрета выдачи секретов в CMD-16.",
+        "now": "Исполнитель вносит правки в OpenAPI-схему и тесты изоляции секретов.",
+        "next": "Независимое ревью другим вендором (Anthropic ↔ OpenAI).",
+        "scenario": "Маршрут 102 · Правка спецификации",
+        "scenario_step": "Шаг 2 из 4 · Правка контракта",
+        "scenario_at": 2,
+        "scenario_steps": ["Анализ курса", "Правка контракта", "Независимое ревью", "Публикация"],
+        "created_by": "assistant",
+        "ended_attempts": 1,
+        "steps": [
+          {
+            "uid": "w-49-s1",
+            "id": "w-49.1",
+            "name": "1. Сверка курса (CMD-08)",
+            "kind": "spec",
+            "state": "done",
+            "summary": "check_spec.py пройден, найдены 2 точки входа.",
+            "checker": "CMD-08",
+            "writer_sees": "сводка сверки"
+          },
+          {
+            "uid": "w-49-s2",
+            "id": "w-49.2",
+            "name": "2. Правка контракта (writer)",
+            "kind": "write",
+            "state": "running",
+            "now": "Обновляет разделы git_accounts и probe.",
+            "checker": "CMD-02",
+            "writer_sees": "ветка спецификации"
+          },
+          {
+            "uid": "w-49-s3",
+            "id": "w-49.3",
+            "name": "3. Независимое ревью (critic)",
+            "kind": "review",
+            "state": "queued",
+            "checker": "Критик (другой вендор)",
+            "writer_sees": "замечания ревью"
+          }
+        ]
+      },
+      {
+        "uid": "work-w-64",
+        "id": "w-64",
+        "name": "w-64 · Адаптер пула учёток OAuth CLI",
+        "kind": "agt.codegen-blind",
+        "state": "closed",
+        "subject": "Реализация CAS-захвата assist/account_claims и охлаждения по 429.",
+        "summary": "Принято с 1-й волны ревью, опубликовано fast-forward в main.",
+        "now": "Работа закрыта.",
+        "next": "—",
+        "scenario": "Маршрут 101 · Слепая кодогенерация",
+        "scenario_step": "Завершено",
+        "scenario_at": 5,
+        "scenario_steps": ["Подготовка worktree", "Код (writer)", "Ворота проверок", "Слепой суд", "Публикация"],
+        "created_by": "schedule",
+        "ended_attempts": 2,
+        "human_intervened": false,
+        "steps": [
+          {
+            "uid": "w-64-s1",
+            "id": "w-64.1",
+            "name": "1. Подготовка worktree (CMD-01)",
+            "kind": "prepare",
+            "state": "done",
+            "summary": "Готово за 8 с.",
+            "checker": "CMD-01",
+            "writer_sees": "код пула"
+          },
+          {
+            "uid": "w-64-s2",
+            "id": "w-64.2",
+            "name": "2. Реализация CAS-пула (writer)",
+            "kind": "write",
+            "state": "done",
+            "summary": "Покрыто тестами гонок (-race).",
+            "checker": "CMD-02",
+            "writer_sees": "тесты пула"
+          },
+          {
+            "uid": "w-64-s3",
+            "id": "w-64.3",
+            "name": "3. Слепой суд и публикация (CMD-03/05)",
+            "kind": "judge",
+            "state": "done",
+            "summary": "Вердикт: принять, fast-forward push выполнен.",
+            "checker": "Независимый критик",
+            "writer_sees": "итог вердикта"
+          }
+        ]
+      },
+      {
+        "uid": "work-w-29",
+        "id": "w-29",
+        "name": "w-29 · Исправление переподключения SSE в обзоре",
+        "kind": "agt.defect-backport",
+        "state": "closed",
+        "subject": "Восстановление курсора after при обрыве потока событий CLI.",
+        "summary": "Оператор подхватил правку таймаута heartbeat и довёл до зелёных тестов.",
+        "now": "Работа закрыта (подхвачена оператором).",
+        "next": "—",
+        "scenario": "Маршрут 105 · Исправление дефекта",
+        "scenario_step": "Завершено",
+        "scenario_at": 4,
+        "scenario_steps": ["Воспроизведение", "Правка (подхват)", "Тесты", "Публикация"],
+        "created_by": "operator",
+        "ended_attempts": 3,
+        "human_intervened": true,
+        "steps": [
+          {
+            "uid": "w-29-s1",
+            "id": "w-29.1",
+            "name": "1. Воспроизведение обрыва SSE",
+            "kind": "prepare",
+            "state": "done",
+            "summary": "Подтверждён пропуск 1 кадра при reconnect.",
+            "checker": "CMD-02",
+            "writer_sees": "лог теста"
+          },
+          {
+            "uid": "w-29-s2",
+            "id": "w-29.2",
+            "name": "2. Правка курсора after",
+            "kind": "write",
+            "state": "done",
+            "summary": "Доведено оператором в окне CLI.",
+            "checker": "Оператор",
+            "writer_sees": "полный worktree"
+          }
+        ]
+      },
+      {
+        "uid": "work-w-18",
+        "id": "w-18",
+        "name": "w-18 · Маскирование *_secret в диагностике",
+        "kind": "agt.codegen-blind",
+        "state": "closed",
+        "subject": "Автоматическая проверка отсутствия открытых секретов в логах P/14.",
+        "summary": "Принято автономно без вмешательства оператора.",
+        "now": "Работа закрыта.",
+        "next": "—",
+        "scenario": "Маршрут 101 · Слепая кодогенерация",
+        "scenario_step": "Завершено",
+        "scenario_at": 5,
+        "scenario_steps": ["Подготовка worktree", "Код (writer)", "Ворота проверок", "Слепой суд", "Публикация"],
+        "created_by": "schedule",
+        "ended_attempts": 1,
+        "human_intervened": false,
+        "steps": [
+          {
+            "uid": "w-18-s1",
+            "id": "w-18.1",
+            "name": "1. Реализация фильтра и тестов",
+            "kind": "write",
+            "state": "done",
+            "summary": "Все проверки пройдены с первого раза.",
+            "checker": "CMD-03",
+            "writer_sees": "тесты фильтра"
+          }
+        ]
+      }
+    ],
+    "questions": [
+      {
+        "uid": "q-w22-mem",
+        "work_uid": "work-w-22",
+        "work_id": "w-22",
+        "to": "person",
+        "title": "Увеличить лимит кольцевого буфера P/14 с 16 МБ до 32 МБ?",
+        "body": "На пиковой нагрузке 64 слотов буфер 16 МБ отбрасывает ~1,2% диагностических кадров. Увеличение до 32 МБ полностью снимает потери при запасе ОЗУ 48%.",
+        "recommendation": "Согласовать лимит 32 МБ на узел и зафиксировать в контракте P/14.",
+        "why": "Затрагивает нормативный предел памяти подсистемы 14-run.",
+        "kind": "approval",
+        "questioner": "agt-codegen-blind (w-22)",
+        "refs": "Platform/14-run/contracts/buffer.md"
+      }
+    ],
+    "runs": [
+      {
+        "uid": "run-w49-2",
+        "work_id": "w-49",
+        "name": "attempt-2 · writer (codex)",
+        "executor": "runworker-cli-01",
+        "status": "running",
+        "doing": "Обновляет OpenAPI-контракт git-accounts",
+        "task": "w-49",
+        "model": "gpt-5.3-codex",
+        "budget": "42 тыс. / 200 тыс. токенов",
+        "used_tokens": 42150,
+        "turn_count": 6
+      },
+      {
+        "uid": "run-w22-1",
+        "work_id": "w-22",
+        "name": "attempt-1 · writer (claude)",
+        "executor": "runworker-cli-01",
+        "status": "done",
+        "doing": "Реализация буфера",
+        "task": "w-22",
+        "model": "claude-sonnet-4-6",
+        "budget": "58 тыс. / 400 тыс. токенов",
+        "used_tokens": 58400,
+        "turn_count": 9
+      },
+      {
+        "uid": "run-w64-1",
+        "work_id": "w-64",
+        "name": "attempt-1 · writer (claude)",
+        "executor": "runworker-cli-01",
+        "status": "done",
+        "doing": "Адаптер пула OAuth CLI",
+        "task": "w-64",
+        "model": "claude-sonnet-4-6",
+        "budget": "64 тыс. / 400 тыс. токенов",
+        "used_tokens": 64200,
+        "turn_count": 11
+      }
+    ],
+    "kpis": [
+      {
+        "uid": "kpi-w-64",
+        "work_id": "w-64",
+        "name": "w-64 · Адаптер пула учёток OAuth CLI",
+        "route": "101 · codegen-blind",
+        "human_stops": 1,
+        "human_wait_s": 420,
+        "override_rate": 0,
+        "wall_s": 2160,
+        "active_s": 1680,
+        "review_waves": 1,
+        "rejected_findings_rate": 0.12,
+        "escaped_defects": 0,
+        "defect_origin": "—",
+        "human_intervened": false,
+        "tokens_by_stage": "w:64k / r:18k"
+      },
+      {
+        "uid": "kpi-w-18",
+        "work_id": "w-18",
+        "name": "w-18 · Маскирование *_secret в диагностике",
+        "route": "101 · codegen-blind",
+        "human_stops": 0,
+        "human_wait_s": 0,
+        "override_rate": 0,
+        "wall_s": 1320,
+        "active_s": 1240,
+        "review_waves": 2,
+        "rejected_findings_rate": 0.25,
+        "escaped_defects": 0,
+        "defect_origin": "—",
+        "human_intervened": false,
+        "tokens_by_stage": "w:49k / r:24k"
+      },
+      {
+        "uid": "kpi-w-29",
+        "work_id": "w-29",
+        "name": "w-29 · Исправление переподключения SSE в обзоре",
+        "route": "105 · defect-backport",
+        "human_stops": 2,
+        "human_wait_s": 900,
+        "override_rate": 0.5,
+        "wall_s": 3720,
+        "active_s": 2580,
+        "review_waves": 2,
+        "rejected_findings_rate": 0.15,
+        "escaped_defects": 1,
+        "defect_origin": "тест переподключения",
+        "human_intervened": true,
+        "tokens_by_stage": "w:81k / r:29k"
+      }
+    ],
+    "cli_sessions": [
+      {
+        "id": "cli-assistant",
+        "name": "Ассистент (cli.assistant)",
+        "role": "ассистент оператора",
+        "engine": "claude",
+        "source_label": "claude-pro-main · claude-sonnet-4-6",
+        "state": "waiting_answer",
+        "auto": false,
+        "human": false,
+        "usage": [18400, 4620, 12100],
+        "stream_cursor": 6,
+        "feed": [
+          {
+            "id": "f-1",
+            "t": "user",
+            "text": "Проверь состояние активных работ и подготовь черновик проверки учёток Git."
+          },
+          {
+            "id": "f-2",
+            "t": "think",
+            "text": "Сверяю статус w-22 и w-49 в 13-job, затем проверяю список настроенных учёток Git без раскрытия секретов."
+          },
+          {
+            "id": "f-3",
+            "t": "tool",
+            "name": "agt.inspect_works",
+            "arg": "--active",
+            "ok": true,
+            "sec": 1,
+            "out": "w-22: waiting (approval q-w22-mem)\nw-49: running (step 2/4 writer)"
+          },
+          {
+            "id": "f-4",
+            "t": "steps",
+            "items": [
+              ["Проверить статус работ w-22 и w-49", true],
+              ["Сверить привязку учёток Git", true],
+              ["Запросить разрешение на git ls-remote", false]
+            ]
+          },
+          {
+            "id": "f-5",
+            "t": "agent",
+            "text": "Работа w-22 ждёт вашего одобрения по лимиту буфера 32 МБ, а w-49 сейчас обновляет контракт git-accounts. Для проверки доступа к удалённому хранилищу нужно ваше разрешение на безопасный вызов read-only."
+          },
+          {
+            "id": "f-6",
+            "t": "ask",
+            "qid": "perm-git-ls",
+            "tool": "git.probe",
+            "cmd": "git ls-remote --heads github-course-ro altumur/server-vms-course",
+            "why": "Проверка доступности удалённого репозитория курса по pinned known_hosts (только чтение)."
+          }
+        ]
+      },
+      {
+        "id": "cli-w49",
+        "name": "Исполнитель w-49 (writer)",
+        "role": "writer · маршрут 102",
+        "engine": "codex",
+        "source_label": "openai-api-prod · gpt-5.3-codex",
+        "state": "running",
+        "auto": true,
+        "human": false,
+        "work_uid": "work-w-49",
+        "usage": [42150, 9840, 21300],
+        "stream_cursor": 3,
+        "feed": [
+          {
+            "id": "f-49-1",
+            "t": "sys",
+            "text": "Запущен шаг 2 (writer) в изолированном worktree. Секреты Git отключены (CMD-16)."
+          },
+          {
+            "id": "f-49-2",
+            "t": "diff",
+            "files": [
+              ["Platform/07-operator/contracts/agt-git-accounts.md", 64, 4],
+              ["Platform/07-operator/openapi/agt.yaml", 118, 0]
+            ]
+          },
+          {
+            "id": "f-49-3",
+            "t": "tool",
+            "name": "check_spec.py",
+            "arg": "--lesson Platform/07-operator",
+            "run": true
+          }
+        ]
+      }
+    ]
+  },
+  "assistantConfig": {
+    "source_kind": "account",
+    "account_id": "claude-pro-main",
+    "model_id": null,
+    "default_model": "claude-sonnet-5-5",
+    "workspace_root": "/srv/agt/workspaces/assistant",
+    "idle_timeout_sec": 600,
+    "plan_confirm_mode": "draft_confirm",
+    "version": "1"
+  },
+  "inferModels": [
+    {
+      "id": "main",
+      "name": "main",
+      "mode": "local",
+      "model": "gemma-4-26b-a4b-iq4",
+      "enabled": true,
+      "chat_enabled": true,
+      "models": ["gemma-4-26b-a4b-iq4"]
+    },
+    {
+      "id": "vlm",
+      "name": "vlm",
+      "mode": "local",
+      "model": "qwen2.5-vl-7b-instruct",
+      "enabled": true,
+      "chat_enabled": true,
+      "models": ["qwen2.5-vl-7b-instruct"]
+    },
+    {
+      "id": "cloud-sonnet",
+      "name": "cloud-sonnet",
+      "mode": "cloud_api",
+      "model": "claude-sonnet-4-6",
+      "enabled": true,
+      "chat_enabled": true,
+      "models": ["claude-sonnet-4-6", "claude-opus-4-6"]
+    }
+  ],
+  "aiAccounts": [
+    {
+      "name": "claude-pro-main",
+      "vendor": "anthropic",
+      "kind": "oauth_cli",
+      "engine": "claude",
+      "holder": "murat",
+      "plan": "max_20x",
+      "has_secret": true,
+      "enabled": true,
+      "drain": false,
+      "max_concurrent": 1,
+      "priority": 10,
+      "cooldown_sec": 300,
+      "default_model": "claude-sonnet-5-5",
+      "allowed_models": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"],
+      "available_models": ["claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5-5", "claude-haiku-5-5"],
+      "base_url": "",
+      "proxy_url": "",
+      "server": "srv-ct103",
+      "profile_dir": "/var/lib/agt/profiles/claude-pro-main",
+      "worker_labels": ["cli"],
+      "daily_token_limit": 2000000,
+      "monthly_token_limit": 40000000,
+      "monthly_budget_usd": 0,
+      "state": "ready",
+      "in_flight": 0,
+      "quota_remaining": 0.78,
+      "quota_source": "daily_limit",
+      "usage": {
+        "tokens": 440000,
+        "turns": 32,
+        "observed_at": 1797682800
+      },
+      "last_error": "",
+      "version": "1",
+      "auth_method": "profile",
+      "auth_username": "",
+      "has_password": false
+    },
+    {
+      "name": "openai-api-prod",
+      "vendor": "openai",
+      "kind": "api_key",
+      "engine": "codex",
+      "holder": "team-ops",
+      "plan": "payg",
+      "has_secret": true,
+      "enabled": true,
+      "drain": false,
+      "max_concurrent": 4,
+      "priority": 20,
+      "cooldown_sec": 180,
+      "default_model": "gpt-6.3-astra",
+      "allowed_models": ["gpt-6.3-astra", "gpt-6.2-sol"],
+      "available_models": ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol"],
+      "base_url": "https://api.openai.com/v1",
+      "proxy_url": "",
+      "server": "",
+      "profile_dir": "",
+      "worker_labels": [],
+      "daily_token_limit": 0,
+      "monthly_token_limit": 0,
+      "monthly_budget_usd": 250,
+      "state": "busy",
+      "in_flight": 1,
+      "quota_remaining": -1,
+      "quota_source": "",
+      "usage": {
+        "tokens": 11600,
+        "turns": 14,
+        "observed_at": 1797683100
+      },
+      "last_error": "",
+      "version": "1",
+      "auth_method": "key",
+      "auth_username": "",
+      "has_password": false
+    },
+    {
+      "name": "google-agy-dev",
+      "vendor": "google",
+      "kind": "oauth_cli",
+      "engine": "agy",
+      "holder": "stand-ct103",
+      "plan": "pro",
+      "has_secret": true,
+      "enabled": true,
+      "drain": false,
+      "max_concurrent": 1,
+      "priority": 30,
+      "cooldown_sec": 300,
+      "default_model": "gemini-4-neon-high",
+      "allowed_models": ["gemini-4-neon-high", "gemini-3.5-flash"],
+      "available_models": ["gemini-4-neon-high", "gemini-4-carbon-high", "gemini-helium-high", "gemini-3.5-flash"],
+      "base_url": "",
+      "proxy_url": "",
+      "server": "srv-a",
+      "profile_dir": "/var/lib/agt/profiles/google-agy-dev",
+      "worker_labels": ["cli"],
+      "daily_token_limit": 1500000,
+      "monthly_token_limit": 30000000,
+      "monthly_budget_usd": 0,
+      "state": "cooldown",
+      "in_flight": 0,
+      "quota_remaining": 0.42,
+      "quota_source": "provider",
+      "cooldown_until": 1799999999,
+      "usage": {
+        "tokens": 85200,
+        "turns": 19,
+        "observed_at": 1797682200
+      },
+      "last_error": "HTTP 429 rate_limit_exceeded (cooldown 180s)",
+      "version": "1",
+      "auth_method": "profile",
+      "auth_username": "",
+      "has_password": false
+    }
+  ],
+  "gitAccounts": [
+    {
+      "name": "github-course-ro",
+      "display_name": "GitHub · Курс ServerVMS (RO)",
+      "host": "github.com",
+      "protocol": "ssh",
+      "auth_kind": "ssh_key",
+      "username": "git",
+      "has_secret": true,
+      "fingerprint": "SHA256:8xK3mN9pQ2vL7wR4tY6zA1bC5dE0fG",
+      "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGtCourseReadOnlyDeployKey2026 agt@servervms.local",
+      "known_hosts": "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+      "scope_repos": ["altumur/server-vms-course"],
+      "access_level": "read",
+      "author_name": "AGT Bot",
+      "author_email": "agt@servervms.local",
+      "network_timeout_sec": 60,
+      "enabled": true,
+      "last_probe_ok": true,
+      "last_probe_at": 1797664200,
+      "last_error": "",
+      "version": "1",
+      "workspace_dir": "/srv/repos/server-vms-course"
+    },
+    {
+      "name": "gitlab-candidates-rw",
+      "display_name": "GitLab · Кандидаты AGT (branch)",
+      "host": "gitlab.internal:2222",
+      "protocol": "https",
+      "auth_kind": "pat_token",
+      "username": "oauth2",
+      "has_secret": true,
+      "fingerprint": "pat:sha256:9f3a1c0b4e7d",
+      "public_key": "",
+      "known_hosts": "",
+      "scope_repos": ["org/candidates", "org/routes-v1"],
+      "access_level": "write_branch",
+      "author_name": "AGT Bot",
+      "author_email": "agt@servervms.local",
+      "network_timeout_sec": 90,
+      "enabled": true,
+      "last_probe_ok": true,
+      "last_probe_at": 1797663800,
+      "last_error": "",
+      "version": "1",
+      "workspace_dir": "/srv/repos/candidates"
+    }
+  ],
+  "skillFiles": [
+    {
+      "id": "skill://go-review.md",
+      "path": "skill://go-review.md",
+      "name": "go-review.md",
+      "source": "store",
+      "bytes": 112,
+      "updated_at": 1797682800,
+      "content": "# Go Review Checklist\n- Запускай go vet ./... и go test -race ./...\n- Запрещён прямой импорт encoding/json.\n"
+    },
+    {
+      "id": "skill://spec-hygiene.mdc",
+      "path": "skill://spec-hygiene.mdc",
+      "name": "spec-hygiene.mdc",
+      "source": "store",
+      "bytes": 96,
+      "updated_at": 1797681000,
+      "content": "# Spec Hygiene\n- Проверяй нормы через check_spec.py --scope platform перед публикацией.\n"
+    }
+  ]
+}
