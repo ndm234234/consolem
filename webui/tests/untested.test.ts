@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { Fields, markdown, report } from "../tools/untested.mjs";
+import { Fields, markdown, report, united } from "../tools/untested.mjs";
 
 const schemas = {
   Rule: {
@@ -69,13 +69,13 @@ test("запрос закрывает операцию, поле вида, ко�
   const some = run([
     { m: "POST", p: "/schedules", b: { name: "Смена" } },
     { m: "POST", p: "/units", b: { items: [{ kind: "email", properties: { smtpHost: "a" } }] } },
-    { m: "POST", p: `/units/${uid}/actions/x`, b: {} },
-    { m: "POST", p: "/kinds/camera/actions/probe", b: { params: {} } },
+    { m: "POST", p: "/kinds/server/actions/neural.listModels", b: {} },
+    { m: "POST", p: "/kinds/camera/actions/probe", b: { params: { ip: "10.0.0.1" } } },
     { m: "POST", p: "/rules", b: { steps: [{ source: "ntf", action: "tg", text: "т" }] } },
   ]);
   for (const [title, id] of [
     ["Операции API", "POST /schedules"],
-    ["Команды объектов", "camera · probe"],
+    ["Команды объектов", "server · neural.listModels"],
   ] as const) {
     expect(ids(none, title)).toContain(id);
     expect(ids(some, title)).not.toContain(id);
@@ -95,4 +95,55 @@ test("упавший тест и ответ теста ничего не док�
     expect.objectContaining({ id: "POST /schedules", why: "только с ответом теста" }),
   );
   expect(markdown(run(sent, "failed"))).toContain("Не прошли 1, их запросы не в счёте: e2e/x.spec.ts");
+});
+
+const why = (r: ReturnType<typeof run>, title: string, id: string) =>
+  ((r.sections.find((s: { title: string }) => s.title === title)?.gaps ?? []) as { id: string; why: string }[]).find(
+    (g) => g.id === id,
+  )?.why;
+
+test("команда без параметров — ещё пробел: называет параметры", () => {
+  const r = run([{ m: "POST", p: "/kinds/camera/actions/probe", b: { params: { ip: "10.0.0.1" } } }]);
+  expect(why(r, "Команды объектов", "camera · probe")).toBe("поля: port, vendor, login, password");
+});
+test("поле, скрытое у вида и видимое у объекта, — в счёте; списки складываются", () => {
+  const camera = report([
+    {
+      test: "e2e/x.spec.ts",
+      title: "т",
+      status: "passed",
+      sent: [{ m: "PATCH", p: "/units/c-1", b: { properties: { comment: "к" } } }],
+      kinds: { "c-1": "camera" },
+    },
+  ]);
+  expect(ids(camera, "Поля объектов")).toContain("camera.edgeStorage");
+  expect(
+    united([
+      { a: { enum: ["x"] }, b: { type: "string" } },
+      { a: { enum: ["y"] }, c: { type: "object", properties: { d: {} } } },
+      { c: { type: "object", properties: { e: {} } } },
+    ]),
+  ).toEqual({
+    a: { enum: ["x", "y"] },
+    b: { type: "string" },
+    c: { type: "object", properties: { d: {}, e: {} } },
+  });
+});
+test("виды набора agents — в счёте; чего нет ни в одном наборе, отчёт называет", () => {
+  expect(ids(run([]), "Поля объектов")).toContain("agent.pipeline");
+  const r = run([{ m: "POST", p: "/units", b: { items: [{ kind: "нет.такого", properties: {} }] } }]);
+  expect(r.strangers).toEqual(["нет.такого"]);
+});
+test("действие правила — у каждого вида своё, вид — по цели шага", () => {
+  const step = (target: object) => ({ type: "unitAction", action: "disable", target, params: { minutes: 5 } });
+  const rule = (target: object) => run([{ m: "POST", p: "/rules", b: { steps: [step(target)] } }]);
+  const camera = rule({ include: [{ uid: "30000013-0000-4000-8000-000000000000" }] });
+  expect(why(camera, "Действия правил", "camera · disable") ?? "").not.toBe("вид цели неизвестен");
+  expect(why(camera, "Действия правил", "sensor · disable")).toBe("");
+  expect(why(rule({ fromEvent: true }), "Действия правил", "sensor · disable")).toMatch(/^вид цели неизвестен/);
+});
+test("вариант шага, которого не отправляли, — пробел, а не «консоль этого не делает»", () => {
+  const r = run([{ m: "POST", p: "/rules", b: { steps: [{ control: "wait", sec: 5 }] } }]);
+  const abort = r.sections[4]?.gaps.find((g: { id: string }) => g.id === "RuleAbort");
+  expect(abort).toMatchObject({ why: "", absent: false });
 });

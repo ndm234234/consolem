@@ -38,8 +38,12 @@ export class Fields {
   #walked = new Set();
   #schemas;
 
-  constructor(schemas) {
+  #booleans;
+
+  /** booleans — «всегда включено» тоже пробел; у полей объектов обе стороны проверяет Ц-3 (enable), остальное — шум */
+  constructor(schemas, { booleans = false } = {}) {
     this.#schemas = schemas;
+    this.#booleans = booleans;
   }
   #resolve(schema) {
     const name = schema.$ref?.split("/").pop();
@@ -94,6 +98,7 @@ export class Fields {
     const [schema] = this.#resolve(from);
     if (schema.enum) return schema.enum.includes(v);
     if (schema.const !== undefined) return schema.const === v;
+    if (schema.allOf && !schema.allOf.every((x) => this.#fits(x, v))) return false;
     if (schema.anyOf ?? schema.oneOf) return (schema.anyOf ?? schema.oneOf).some((x) => this.#fits(x, v));
     const type = v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
     const types = [schema.type ?? (schema.properties ? "object" : [])].flat();
@@ -109,6 +114,17 @@ export class Fields {
       })
     );
   }
+  /** Все значения списка: у поля, у строк массива, у варианта «список или null» */
+  #options(from) {
+    const [schema] = this.#resolve(from);
+    if (schema.type === "boolean") return this.#booleans ? [true, false] : [];
+    const parts = schema.anyOf ?? schema.oneOf ?? (schema.items ? [schema.items] : []);
+    return schema.enum ?? [...new Set(parts.flatMap((x) => this.#options(x)))];
+  }
+  /** Полей в объектах, которых не отправляли: в gaps() вместо них — сам объект */
+  get unsent() {
+    return [...this.fields.values()].filter((f) => !this.sent.has(f.at)).length;
+  }
   /**
    * Что не отправляли: { id, at, schema, why }. why — "" (никогда), «только пустое», «всегда …» (одно значение у SAME и
    * больше тестов), «нет: a, b» (значения перечисления).
@@ -122,14 +138,15 @@ export class Fields {
       if (!this.sent.has(at)) continue;
       const full = values.filter(([v]) => !isEmpty(v));
       const kinds = new Set(full.map(([v]) => JSON.stringify(v)));
-      const missing = (schema.enum ?? schema.items?.enum ?? []).filter(
+      const options = this.#options(schema);
+      const missing = options.filter(
         (e) => e !== null && !full.some(([v]) => v === e || (Array.isArray(v) && v.includes(e))),
       );
       const why = !values.length
         ? ""
         : !full.length
           ? "только пустое"
-          : kinds.size === 1 && new Set(full.map(([, test]) => test)).size >= SAME && schema.enum?.length !== 1
+          : kinds.size === 1 && new Set(full.map(([, test]) => test)).size >= SAME && options.length !== 1
             ? `всегда ${[...kinds][0].slice(0, 40)}`
             : missing.length
               ? `нет: ${missing.join(", ")}`
@@ -144,21 +161,81 @@ export class Fields {
 const openapi = JSON.parse(fs.readFileSync(path.join(api, "openapi.json"), "utf8"));
 const schemas = openapi.components.schemas;
 
-/** Встроенный сервер на наборе demo, без порта: виды, справочник и схемы объектов */
-function server() {
+/**
+ * Система, с которой сверяем: виды, их поля и команды, действия правил, вид каждого объекта. Набор demo и набор agents —
+ * в нём виды агентов и работ, их сценарии открывают его.
+ */
+function readSystem() {
   const require = createRequire(import.meta.url);
   globalThis.window = globalThis;
   for (const f of ["contract", "kinds", "units", "profiles", "server"]) require(path.join(api, `${f}.js`));
-  const it = globalThis.ConsolemServer.create({
-    fixture: require(path.join(api, "fixtures/demo.json")),
-    openapi,
-    testSupport: true,
-  });
-  return (url) => {
-    const res = it.handle("GET", url);
-    if (res.status !== 200) throw new Error(`GET ${url} → ${String(res.status)}`);
-    return typeof res.body === "string" ? JSON.parse(res.body) : res.body;
-  };
+  const kinds = new Map();
+  const units = new Map();
+  const ruleActions = new Map();
+  for (const name of ["demo", "agents"]) {
+    const it = globalThis.ConsolemServer.create({
+      fixture: require(path.join(api, `fixtures/${name}.json`)),
+      openapi,
+      testSupport: true,
+    });
+    const get = (url) => {
+      const res = it.handle("GET", url);
+      if (res.status !== 200) throw new Error(`Набор ${name}: GET ${url} → ${String(res.status)}`);
+      return typeof res.body === "string" ? JSON.parse(res.body) : res.body;
+    };
+    for (const a of get("/reference").ruleActions) ruleActions.set(`${a.source}.${a.action}`, a);
+    for (const k of get("/kinds").items) {
+      const own = [];
+      for (let cursor = ""; cursor !== null;) {
+        const page = get(
+          `/units?kind=${encodeURIComponent(k.kind)}&limit=1000${cursor && `&cursor=${encodeURIComponent(cursor)}`}`,
+        );
+        own.push(...page.items);
+        cursor = page.nextCursor ?? null;
+      }
+      for (const u of own) units.set(u.uid, k.kind);
+      if (TEST_KIND.test(k.kind)) continue;
+      // Схема бывает у каждого объекта своя (schemaPerUnit): поле, скрытое у вида, у объекта видно — берём видимые у всех
+      const all = [
+        k.schema ?? {},
+        ...(k.schemaPerUnit ? own.map((u) => get(`/units/${encodeURIComponent(u.uid)}/schema`)) : []),
+      ];
+      const had = kinds.get(k.kind);
+      kinds.set(k.kind, {
+        ...k,
+        properties: united([had?.properties ?? {}, ...all.map((x) => editable(x.properties))]),
+        actions: [...new Map([...(had?.actions ?? []), ...(k.actions ?? [])].map((a) => [a.id, a])).values()],
+      });
+    }
+  }
+  return { kinds, units, ruleActions };
+}
+const editable = (props = {}) =>
+  Object.fromEntries(
+    Object.entries(props).filter(
+      ([, p]) => !p.readOnly && p.const === undefined && !p["x-hidden"] && !p["x-dev"] && !p["x-future"],
+    ),
+  );
+/** Одно поле в разных схемах: списки значений и вложенные поля складываются */
+export function united(sets) {
+  const out = {};
+  for (const props of sets)
+    for (const [key, p] of Object.entries(props)) {
+      const had = out[key];
+      if (!had) {
+        out[key] = p;
+        continue;
+      }
+      out[key] = {
+        ...had,
+        ...(had.enum && p.enum ? { enum: [...new Set([...had.enum, ...p.enum])] } : {}),
+        ...(had.properties && p.properties ? { properties: united([had.properties, p.properties]) } : {}),
+        ...(had.items && p.items ? { items: united([{ x: had.items }, { x: p.items }]).x } : {}),
+      };
+      // У одного список значений, у другого свободное поле: списком не ограничиваем
+      if (!had.enum !== !p.enum) delete out[key].enum;
+    }
+  return out;
 }
 
 /** Записи контракта: адрес запроса → операция. Служебное стенда и устаревшее — не в счёт */
@@ -175,16 +252,26 @@ const operationOf = ({ m, p }) =>
     .filter((o) => o.m === m && o.match.test(p))
     .sort((a, b) => a.url.split("{").length - b.url.split("{").length)[0];
 
-/** Код консоли одним текстом: имени нет в нём — консоль этого не делает, сценарий тут не поможет */
+/** Код консоли: имени нет в нём — консоль этого не делает, сценарий тут не поможет. calls — операции, которые он берёт */
 function consoleCode() {
   const src = path.join(webui, "src");
   const files = fs
     .readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter((f) => /\.tsx?$/.test(f) && !/\.(test|stories)\.tsx?$/.test(f) && !f.includes(path.join("api", "gen")));
-  const words = new Set(files.flatMap((f) => fs.readFileSync(path.join(src, f), "utf8").match(/[\w.]+/g) ?? []));
+  const texts = files.map((f) => fs.readFileSync(path.join(src, f), "utf8"));
+  const words = new Set(texts.flatMap((t) => t.match(/[\w.]+/g) ?? []));
+  const calls = new Set(
+    texts.flatMap((t) =>
+      [...t.matchAll(/import \{([^}]*)\} from "[^"]*\/gen\/contract"/g)].flatMap((m) => m[1].match(/\w+/g) ?? []),
+    ),
+  );
   // camera.ptz → и целиком (код команды «ptz.tour»), и по частям (свойство)
   for (const w of [...words]) for (const part of w.split(".")) words.add(part);
-  return (word) => words.has(word);
+  return {
+    has: (word) => words.has(word),
+    // Поток ассистента идёт мимо функций контракта, адресом: stream("/assist/turns")
+    calls: ({ operationId, url }) => calls.has(operationId) || texts.some((t) => t.includes(`("${url}"`)),
+  };
 }
 
 const text = (label) => (typeof label === "string" ? label : (label?.text ?? ""));
@@ -197,8 +284,23 @@ const about = (s) => {
 };
 
 // ── Отчёт ──
-/** tests — файлы e2e/requests.ts. Возвращает разделы: { title, note, total, gaps: [{ id, about, why, absent }] } */
-export function report(tests, get = server(), inConsole = consoleCode()) {
+/** Система и код консоли читаются секунду: один раз на процесс */
+const kept = new Map();
+const once = (key, read) => kept.get(key) ?? kept.set(key, read()).get(key);
+
+/** Что из полей команды или действия не заполняли: одной строкой «поля: …» */
+function partly(properties, values) {
+  const f = new Fields(schemas);
+  f.walk({ properties }, values, "·");
+  const left = f.gaps().map((g) => g.id.slice(2) + (g.why ? ` (${g.why})` : ""));
+  return left.length ? `поля: ${left.join(", ")}` : null;
+}
+
+/**
+ * tests — файлы e2e/requests.ts. Возвращает разделы: { title, total, never, gaps: [{ id, about, why, absent }] }. never —
+ * сколько из total не отправлял никто: строка про целый объект закрывает все его поля.
+ */
+export function report(tests, system = once("system", readSystem), code = once("code", consoleCode)) {
   const passed = tests.filter((t) => t.status === "passed");
   const writes = passed.flatMap((t) =>
     t.sent
@@ -219,11 +321,11 @@ export function report(tests, get = server(), inConsole = consoleCode()) {
       id: `${o.m} ${o.url}`,
       about: about(o),
       why: faked.has(o.operationId) ? "только с ответом теста" : "",
-      absent: !inConsole(o.operationId),
+      absent: !code.calls(o),
     }));
 
   // 2. Поля запросов, кроме свойств объектов: их описывает вид
-  const bodies = new Fields(schemas);
+  const bodies = new Fields(schemas, { booleans: true });
   for (const o of operations) {
     const own = real.filter((w) => operationOf(w) === o);
     if (!own.length) continue;
@@ -233,146 +335,175 @@ export function report(tests, get = server(), inConsole = consoleCode()) {
     const asked = (o.parameters ?? []).filter((q) => q.in === "query");
     bodies.walk(
       { properties: Object.fromEntries(asked.map((q) => [`?${q.name}`, { ...q.schema, description: q.description }])) },
-      own.map((w) => [Object.fromEntries([...w.query].map(([k, v]) => [`?${k}`, v])), w.test]),
+      // true в адресе — текст: сверяем как логическое
+      own.map((w) => [
+        Object.fromEntries([...w.query].map(([k, v]) => [`?${k}`, v === "true" || (v !== "false" && v)])),
+        w.test,
+      ]),
       o.operationId,
     );
   }
-  const name = (id) =>
-    id
-      .split(".")
-      .pop()
-      .replace(/^\?|\[\]$/g, "");
+  // Имя поля — последнее в пути. У варианта (вид шага) — его признак (control: "abort"): имени схемы в коде нет
+  const known = (g) => {
+    if (g.at)
+      return code.has(
+        g.id
+          .split(".")
+          .pop()
+          .replace(/^\?|\[\]$/g, ""),
+      );
+    const signs = Object.values(g.schema.properties ?? {}).flatMap((p) => (p.enum?.length === 1 ? p.enum : []));
+    return !signs.length || signs.some((x) => code.has(String(x)));
+  };
+  // Поля действий правил — в разделе «Действия правил», по каждому действию
   const fields = bodies
     .gaps()
-    // Поля действий правил — в разделе «Действия правил», по каждому действию
     .filter((g) => g.at !== "RuleAction")
-    .map((g) => ({ id: g.id, at: g.at, about: about(g.schema), why: g.why, absent: !inConsole(name(g.id)) }));
+    .map((g) => ({ id: g.id, at: g.at, about: about(g.schema), why: g.why, absent: !known(g) }));
+  const ruleFields = [...bodies.fields.values()].filter((f) => f.at === "RuleAction").length;
 
   // 3. Объекты: что создавали, меняли и какие команды давали
-  const made = [];
-  const patched = [];
+  const touched = [];
   const acted = [];
+  const rules = [];
   const lost = [];
   const create = (u, test) => {
-    made.push([u.kind, u.properties ?? {}, test]);
+    touched.push([u.kind, u.properties ?? {}, test]);
     for (const c of u.children ?? []) create(c, test);
   };
-  const rules = [];
   for (const { m, p, b, test, kinds } of real) {
-    const uid = decodeURIComponent(/^\/units\/([^/]+)/.exec(p)?.[1] ?? "");
-    const kindOf = (id) => {
-      if (!kinds[id]) lost.push(`${id} (${test})`);
-      return kinds[id] ?? "";
+    const kindOf = (uid) => {
+      const kind = kinds[uid] ?? system.units.get(uid);
+      if (!kind) lost.push(`${uid} (${test})`);
+      return kind ?? "";
     };
-    const command = /^\/(units|kinds)\/([^/]+)\/actions\/([^/]+)$/.exec(p);
+    const [, own] = /^\/units\/([^/]+)$/.exec(p) ?? [];
+    const [, of, target, action] = /^\/(units|kinds)\/([^/]+)\/actions\/([^/]+)$/.exec(p) ?? [];
     if (m === "POST" && p === "/units") for (const u of b.items) create(u, test);
-    if (m === "PATCH" && uid) patched.push([kindOf(uid), b.properties ?? {}, test]);
-    if (command) {
-      const kind = decodeURIComponent(command[2]);
-      acted.push([command[1] === "kinds" ? kind : kindOf(kind), decodeURIComponent(command[3]), b?.params ?? {}, test]);
+    if (m === "PATCH" && own) touched.push([kindOf(decodeURIComponent(own)), b.properties ?? {}, test]);
+    if (action) {
+      const id = decodeURIComponent(target);
+      acted.push([of === "kinds" ? id : kindOf(id), decodeURIComponent(action), b?.params ?? {}, test]);
     }
     if (p === "/operations")
       for (const i of b.items) {
         if (i.createUnit) create(i.createUnit, test);
-        if (i.patch) patched.push([kindOf(i.uid), i.patch.properties ?? {}, test]);
+        if (i.patch) touched.push([kindOf(i.uid), i.patch.properties ?? {}, test]);
         if (i.action) acted.push([kindOf(i.uid), i.action, i.params ?? {}, test]);
         if (i.createRule) rules.push([i.createRule, test]);
       }
     if (/^\/rules(\/[^/]+)?$/.test(p) && isObject(b)) rules.push([b, test]);
   }
-  const kinds = get("/kinds").items.filter((k) => !TEST_KIND.test(k.kind));
+  const kinds = [...system.kinds.values()];
   const props = new Fields(schemas);
   const commands = [];
   let commandCount = 0;
-  const cards = new Map();
   for (const k of kinds) {
-    // Схема бывает у каждого объекта своя (schemaPerUnit): берём поля всех
-    const own = k.schemaPerUnit
-      ? get(`/units?kind=${encodeURIComponent(k.kind)}&limit=1000`).items.map((u) =>
-          get(`/units/${encodeURIComponent(u.uid)}/schema`),
-        )
-      : [];
-    const all = Object.assign({}, ...[...own, k.schema ?? {}].map((s) => s.properties ?? {}));
-    const editable = Object.fromEntries(
-      Object.entries(all).filter(([, p]) => !p["x-hidden"] && !p["x-dev"] && !p["x-future"]),
-    );
-    const of = (list) => list.filter(([kind]) => kind === k.kind).map(([, value, test]) => [value, test]);
-    props.walk({ properties: editable }, [...of(made), ...of(patched)], k.kind);
-    cards.set(k.kind, k);
-    for (const a of k.actions ?? []) {
+    const values = touched.filter(([kind]) => kind === k.kind).map(([, value, test]) => [value, test]);
+    props.walk({ properties: k.properties }, values, k.kind);
+    for (const a of k.actions) {
       if (a.ruleOnly) continue;
       commandCount += 1;
-      if (!acted.some(([kind, id]) => kind === k.kind && id === a.id))
-        commands.push({
-          id: `${k.kind} · ${a.id}`,
-          about: text(a.label),
-          why: "",
-          // Команду объекта карточка показывает у любого вида (form/Commands.tsx)
-          absent: !(a.scope ?? ["unit"]).includes("unit") && !inConsole(a.id),
-        });
+      const given = acted
+        .filter(([kind, id]) => kind === k.kind && id === a.id)
+        .map(([, , params, test]) => [params, test]);
+      const why = given.length ? partly(a.params?.properties ?? {}, given) : "";
+      // Команду объекта карточка показывает у любого вида (form/Commands.tsx)
+      const absent = !(a.scope ?? ["unit"]).includes("unit") && !code.has(a.id);
+      if (why !== null) commands.push({ id: `${k.kind} · ${a.id}`, about: text(a.label), why, absent });
     }
   }
   // Вида не касался никто — одна строка на вид, а не на каждое поле
   const untouched = kinds.filter(
-    (k) => !props.sent.has(k.kind) && [...props.fields.values()].some((f) => f.at === k.kind),
+    (k) => !props.sent.has(k.kind) && (Object.keys(k.properties).length || k.capabilities?.includes("create")),
   );
   const objects = [
     ...untouched.map((k) => ({
       id: k.kind,
       about: text(k.label),
-      why: `объект не создавали и не меняли, полей: ${String([...props.fields.values()].filter((f) => f.at === k.kind).length)}`,
+      why: `объект не создавали и не меняли, полей: ${String(Object.keys(k.properties).length)}`,
       absent: false,
     })),
     ...props.gaps().map((g) => ({ id: g.id, about: about(g.schema), why: g.why, absent: false })),
   ];
 
-  // 4. Действия правил: команда объекта или действие системы
-  const used = new Map();
+  // 4. Действия правил: команда объекта (у каждого вида — своя строка) или действие системы
+  const steps = [];
   const dig = (v, test) => {
     if (Array.isArray(v)) for (const x of v) dig(x, test);
     if (!isObject(v)) return;
-    const id = v.type === "unitAction" ? v.action : v.source && v.action ? `${v.source}.${v.action}` : null;
-    if (id) used.set(id, [...(used.get(id) ?? []), v]);
+    if (v.type === "unitAction") {
+      const uids = (v.target?.include ?? []).filter((t) => !t.area).map((t) => t.uid);
+      const targets = new Set(uids.map((uid) => system.units.get(uid)).filter(Boolean));
+      steps.push({ id: v.action, targets, value: [v.params ?? {}, test] });
+    } else if (v.source && v.action)
+      steps.push({ id: `${v.source}.${v.action}`, targets: new Set(), value: [v, test] });
     for (const x of Object.values(v)) dig(x, test);
   };
   for (const [r, test] of rules) dig(r.steps, test);
-  const catalog = new Map();
-  for (const k of kinds)
-    for (const a of k.actions ?? [])
-      if (a.ruleAction) {
-        const had = catalog.get(a.id) ?? { about: text(a.label), kinds: [], fields: new Set() };
-        had.kinds.push(k.kind);
-        for (const f of Object.keys(a.params?.properties ?? {})) had.fields.add(f);
-        catalog.set(a.id, had);
-      }
-  for (const a of get("/reference").ruleActions)
-    catalog.set(`${a.source}.${a.action}`, {
+  const catalog = [
+    ...kinds.flatMap((k) =>
+      k.actions.flatMap((a) =>
+        a.ruleAction ? [{ id: a.id, kind: k.kind, about: text(a.label), properties: a.params?.properties ?? {} }] : [],
+      ),
+    ),
+    ...[...system.ruleActions].map(([id, a]) => ({
+      id,
       about: text(a.label),
-      kinds: [],
-      fields: new Set(a.fields.map((f) => f.id)),
-    });
-  const actions = [...catalog].flatMap(([id, a]) => {
-    const seen = used.get(id);
-    const said = [a.about, a.kinds.join(", ")].filter(Boolean).join(" — ");
-    if (!seen) return [{ id, about: said, why: "", absent: false }];
-    const never = [...a.fields].filter((f) => !seen.some((s) => !isEmpty(s[f] ?? s.params?.[f])));
-    return never.length ? [{ id, about: said, why: `поля: ${never.join(", ")}`, absent: false }] : [];
+      properties: Object.fromEntries(a.fields.map((f) => [f.id, f.schema ?? {}])),
+    })),
+  ];
+  const actions = catalog.flatMap(({ id, kind, about, properties }) => {
+    const same = steps.filter((s) => s.id === id);
+    const only = catalog.filter((a) => a.id === id).length === 1;
+    const own = same.filter((s) => !kind || only || s.targets.has(kind));
+    // Цель шага — область или объект из события: вида в запросе нет
+    const vague = !own.length && same.some((s) => !s.targets.size);
+    const why = own.length
+      ? partly(
+          properties,
+          own.map((s) => s.value),
+        )
+      : vague
+        ? "вид цели неизвестен: область или объект из события"
+        : "";
+    return why === null ? [] : [{ id: kind ? `${kind} · ${id}` : id, about, why, absent: false }];
   });
 
+  // Вид или действие, которых нет ни в одном наборе: отчёт о них ничего не скажет
+  const strangers = [
+    ...real.filter((w) => !operationOf(w)).map((w) => `${w.m} ${w.p}`),
+    ...[...touched, ...acted].map(([kind]) => kind).filter((k) => k && !system.kinds.has(k) && !TEST_KIND.test(k)),
+    ...steps
+      .map((s) => s.id)
+      .filter((id) => !catalog.some((a) => a.id === id))
+      .map((id) => `действие правила ${id}`),
+  ];
+  const nobody = (gaps) => gaps.filter((g) => !isWeak(g) && !g.absent).length;
   return {
     tests: {
       passed: passed.length,
       failed: tests.filter((t) => t.status !== "passed" && t.status !== "skipped").map((t) => t.test),
     },
-    strangers: [...new Set(real.filter((w) => !operationOf(w)).map((w) => `${w.m} ${w.p}`))],
+    strangers: [...new Set(strangers)],
     lost,
     strange: [...bodies.strange, ...props.strange],
     sections: [
-      { title: "Операции API", total: operations.length, gaps: ops },
-      { title: "Поля объектов", total: props.fields.size, gaps: objects },
-      { title: "Команды объектов", total: commandCount, gaps: commands },
-      { title: "Действия правил", total: catalog.size, gaps: actions },
-      { title: "Поля остальных запросов", total: bodies.fields.size, gaps: fields },
+      { title: "Операции API", total: operations.length, never: nobody(ops), gaps: ops },
+      {
+        title: "Поля объектов",
+        total: props.fields.size,
+        never: props.unsent + nobody(objects.slice(untouched.length)),
+        gaps: objects,
+      },
+      { title: "Команды объектов", total: commandCount, never: nobody(commands), gaps: commands },
+      { title: "Действия правил", total: catalog.length, never: nobody(actions), gaps: actions },
+      {
+        title: "Поля остальных запросов",
+        total: bodies.fields.size - ruleFields,
+        never: bodies.unsent + nobody(fields.filter((g) => g.at)),
+        gaps: fields,
+      },
     ],
   };
 }
@@ -394,14 +525,14 @@ const block = (title, gaps) =>
     ? [`<details><summary>${title}: ${String(gaps.length)}</summary>`, "", ...gaps.map(line), "", "</details>", ""]
     : [];
 /** «Всегда одно значение» и «нет значения списка» — слабее: поле отправляли */
-const isWeak = (g) => /^(всегда|нет:|поля:)/.test(g.why);
+const isWeak = (g) => /^(всегда|нет:|поля:|вид цели)/.test(g.why);
 
 export function markdown({ tests, strangers, strange, lost, sections }) {
   const rows = sections.map((s) => {
     const real = s.gaps.filter((g) => !g.absent);
     return {
       ...s,
-      never: joined(real.filter((g) => !isWeak(g))),
+      nobody: joined(real.filter((g) => !isWeak(g))),
       weak: joined(real.filter(isWeak)),
       absent: joined(s.gaps.filter((g) => g.absent)),
     };
@@ -410,26 +541,26 @@ export function markdown({ tests, strangers, strange, lost, sections }) {
     "# Что не проверил ни один сценарий",
     "",
     `Запросы ${String(tests.passed)} прошедших тестов.${tests.failed.length ? ` Не прошли ${String(tests.failed.length)}, их запросы не в счёте: ${[...new Set(tests.failed)].join(", ")}.` : ""}`,
-    "«Не отправлял» — функцию точно никто не проверил. Обратное неверно: отправленное поле сценарий мог и не проверить.",
+    "«Не отправлял никто» — функцию точно никто не проверил. Обратное неверно: сценарий мог не сверить результат.",
+    "А запись, которую консоль шлёт целиком (правило, пользователь, расписание), несёт и поля, которых сценарий не менял.",
     "",
-    "| Раздел | Всего | Не отправлял никто | Отправляли не всё | Консоль этого не делает |",
-    "|---|---|---|---|---|",
-    ...rows.map(
-      (s) =>
-        `| ${s.title} | ${String(s.total)} | ${String(s.never.length)} | ${String(s.weak.length)} | ${String(s.absent.length)} |`,
-    ),
+    "| Раздел | Всего | Не отправлял никто |",
+    "|---|---|---|",
+    ...rows.map((s) => `| ${s.title} | ${String(s.total)} | ${String(s.never)} |`),
     "",
     ...rows.flatMap((s) => [
       `## ${s.title}`,
       "",
-      ...block("Не отправлял никто", s.never),
+      ...block("Не отправлял никто", s.nobody),
       ...block("Отправляли не всё: одно и то же значение или не все варианты", s.weak),
       ...block("Консоль этого не делает: имени нет в её коде", s.absent),
     ]),
-    ...(strangers.length ? ["## Запросы вне контракта", "", ...strangers.map((x) => `- \`${x}\``), ""] : []),
+    ...(strangers.length
+      ? ["## Нет в контракте и в наборах demo и agents: в счёт не идёт", "", ...strangers.map((x) => `- \`${x}\``), ""]
+      : []),
     ...(strange.length ? ["## Значения не по схеме контракта", "", ...strange.map((x) => `- ${x}`), ""] : []),
     ...(lost.length
-      ? [`Вид объекта не узнали у ${String(lost.length)} записей: объект удалён до конца теста.`, ""]
+      ? [`Вид объекта не узнали у ${String(lost.length)} записей, в счёт они не идут: ${lost.join(", ")}.`, ""]
       : []),
   ].join("\n");
 }
@@ -455,8 +586,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!fs.existsSync(dir))
     throw new Error(`Нет записей в ${dir}: прогони сценарии с REQUESTS=1 или возьми ночные — --ci`);
   const tests = fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")));
+  if (!tests.some((t) => t.status === "passed")) throw new Error(`В ${dir} нет ни одного прошедшего теста`);
   const out = markdown(report(tests));
   const file = argv.includes("--md") ? argv[argv.indexOf("--md") + 1] : null;
+  if (file === undefined) throw new Error("--md: назови файл");
   if (file) fs.appendFileSync(file, `${out}\n`);
   else console.log(out);
   // У встроенного сервера идут часы: сам процесс не закончится
