@@ -16,7 +16,7 @@ export interface JobRow {
   item?: number;
   left?: { state: "skip" | "excl"; reason: string };
   /** Строка не операции — шаг после неё своим запросом (Job.after): состояние и отказ ведёт очередь */
-  own?: { state: RowState; error?: unknown };
+  own?: { state: RowState; error?: unknown; /** Что ещё сказать в «Подробностях» */ note?: string };
   /** Строка — правило, а не объект: uid у неё пустой. id — правило уже есть на сервере */
   rule?: { id?: string };
   /** Что просил шаг: по этому видно, что сервер применил принятое */
@@ -27,13 +27,23 @@ export interface JobRow {
   applied?: boolean;
 }
 type Undo = () => Promise<void>;
+/** Правило, которое записал шаг. */
+interface MadeRule {
+  rule: string;
+  undo?: Undo;
+  note?: string;
+}
 /** Шаг после операции: свой запрос строки row, только когда операция прошла целиком. Ответ — его обратный запрос
  * или правило, которое он записал. */
 export interface AfterStep {
   row: number;
-  run: () => Promise<Undo | { rule: string } | undefined>;
+  run: () => Promise<Undo | MadeRule | undefined>;
   /** Своё условие вместо «операция прошла целиком»: правилу хватает и части детекторов */
   ready?: (operation: Operation) => boolean;
+  /** Почему шаг не начинался; нет — «отменено до выполнения» */
+  why?: (operation: Operation) => string;
+  /** Выполнен, но не до конца: повтор неудачных строк зовёт его снова */
+  more?: () => boolean;
 }
 /** Операция, которую выполняет сервер. */
 export interface Job {
@@ -179,14 +189,17 @@ export async function runAfter(start: Job): Promise<{ job: Job; undos: (() => Pr
   const passed = !job.refused && job.operation.items.every((i) => i.state === "ok" || isKept(i));
   for (const step of job.after ?? []) {
     if (!(step.ready?.(job.operation) ?? passed)) {
-      mark(step.row, { state: "cancel" });
+      const note = step.why?.(job.operation);
+      mark(step.row, { state: "cancel", ...(note !== undefined && { note }) });
       continue;
     }
     mark(step.row, { state: "run" });
     try {
       const made = await step.run();
-      if (typeof made === "function") undos.push(made);
-      mark(step.row, { state: "ok" }, typeof made === "object" ? { id: made.rule } : undefined);
+      const rule = typeof made === "object" ? made : undefined;
+      const undo = typeof made === "function" ? made : rule?.undo;
+      if (undo) undos.push(undo);
+      mark(step.row, { state: "ok", ...(rule?.note !== undefined && { note: rule.note }) }, rule && { id: rule.rule });
     } catch (error) {
       mark(step.row, { state: "fail", error });
     }

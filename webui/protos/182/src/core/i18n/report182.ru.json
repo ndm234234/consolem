@@ -1,7 +1,10 @@
 {
-  "det.wz.step.det": "Добавить детектор",
-  "det.wz.step.rule": "Создать правило",
-  "det.wz.step.ruleAdd": "Дополнить правило",
-  "queue.ruleRow": "Правило",
-  "queue.ruleRefused": "Сервер не принял правило. {reason}"
+  "det.wz.heard": "Правило слушает {n} из {of} детекторов",
+  "det.wz.noDetector": "Детектор не создан, правилу нечего слушать",
+  "det.wz.row.det": "Добавить детектор",
+  "det.wz.row.rule": "Создать правило",
+  "det.wz.row.ruleAdd": "Дополнить правило",
+  "det.wz.ruleLost": "Правила «{name}» нет. {reason}",
+  "queue.ruleRefused": "Сервер не принял правило. {reason}",
+  "queue.ruleRow": "Правило"
 }

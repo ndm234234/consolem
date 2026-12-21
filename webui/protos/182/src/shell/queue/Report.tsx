@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
-import { useWord } from "../../core/i18n/useWord";
+import { useRefusalText } from "../../core/i18n/useRefusalText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { nav, useNav } from "../../core/nav/nav";
 import { pagePlace } from "../../core/nav/rulesPage";
@@ -31,7 +30,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   const t = useT();
   const { can } = useSystem();
   const problemText = useProblemText();
-  const word = useWord();
+  const refusalText = useRefusalText();
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
   const mark = useMark();
@@ -44,12 +43,8 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   const why = (row: JobRow) => {
     const { code, params } = itemOf(job, row) ?? {};
     if (row.left) return row.left.reason;
-    if (row.own?.error !== undefined) {
-      const issue = issueOf(row.own.error);
-      return issue
-        ? t("queue.ruleRefused", { reason: word(`rules.issue.${issue}`, t("rules.issue.other", { code: issue })) })
-        : problemText(row.own.error);
-    }
+    if (row.own?.error !== undefined) return refusalText(row.own.error);
+    if (row.own?.note !== undefined) return row.own.note;
     if (rowState(job, row) === "cancel") return t("queue.why.cancel");
     if (job.refused) return problemText(job.refused.error);
     if (rowState(job, row) === "ok") return "";
@@ -173,14 +168,6 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
       <ReportRules items={job.operation.items} onOpen={onClose} />
     </Dialog>
   );
-}
-
-/** Что не так с правилом — код проверки из отказа сервера. */
-function issueOf(error: unknown): string | undefined {
-  const issue = error instanceof ApiError ? error.problem?.params?.["issue"] : undefined;
-  return typeof issue === "object" && issue && "code" in issue && typeof issue.code === "string"
-    ? issue.code
-    : undefined;
 }
 
 const LOOK: Partial<Record<RowState, "bk-ok" | "bk-bad">> = { ok: "bk-ok", fail: "bk-bad", excl: "bk-bad" };
