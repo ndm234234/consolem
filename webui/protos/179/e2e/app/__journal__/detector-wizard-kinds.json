@@ -5,11 +5,10 @@
       "m": "POST",
       "p": "/units?autoRules=true",
       "b": {
+        "idempotencyKey": "<idempotencyKey>",
         "items": [
           {
             "kind": "recognizer.ext",
-            "name": "Новый внешний распознаватель",
-            "parentId": "20000001-0000-4000-8000-000000000000",
             "properties": {
               "enabled": true,
               "address": "10.20.1.41",
@@ -18,10 +17,11 @@
               "recognizerType": 0,
               "listMinimalScore": 0
             },
-            "domainId": "10000001-0000-4000-8000-000000000000"
+            "name": "Новый внешний распознаватель",
+            "domainId": "10000001-0000-4000-8000-000000000000",
+            "parentId": "20000001-0000-4000-8000-000000000000"
           }
-        ],
-        "idempotencyKey": "<idempotencyKey>"
+        ]
       }
     }
   ],
@@ -74,29 +74,28 @@
       "m": "POST",
       "p": "/operations?autoRules=true",
       "b": {
+        "idempotencyKey": "<idempotencyKey>",
         "items": [
           {
             "uid": "30000121-0000-4000-8000-000000000000",
             "createUnit": {
               "kind": "det",
-              "parentId": "30000121-0000-4000-8000-000000000000",
-              "domainId": "10000002-0000-4000-8000-000000000000",
-              "name": "Детектор дыма и огня",
               "properties": {
+                "enabled": true,
                 "detectorKind": "other",
                 "analyticsKind": "fireSmoke",
                 "stream": "main",
-                "confirmFrames": 9,
-                "ignoreMonochrome": true,
                 "fireTarget": "smoke",
-                "enabled": true
-              }
+                "confirmFrames": 9,
+                "ignoreMonochrome": true
+              },
+              "name": "Детектор дыма и огня"
             }
           }
         ],
-        "expectedVersions": {},
-        "wait": true,
-        "idempotencyKey": "<idempotencyKey>"
+        "expectedVersions": {
+          "30000121-0000-4000-8000-000000000000": "<version>"
+        }
       }
     },
     {
@@ -105,7 +104,6 @@
       "p": "/rules",
       "b": {
         "name": "Детектор дыма и огня — запись и тревога",
-        "owner": "root",
         "enabled": true,
         "logOnly": false,
         "logOnlySince": null,
@@ -162,15 +160,16 @@
               "fromEvent": true
             },
             "params": {
-              "priority": "normal",
-              "text": ""
+              "priority": "normal"
             }
           }
         ],
+        "owner": "root",
         "purpose": "",
-        "serverId": null,
+        "serverId": "20000002-0000-4000-8000-000000000000",
         "runAsRoleId": null,
-        "allowChain": true
+        "allowChain": true,
+        "validForSec": 30
       }
     }
   ],
