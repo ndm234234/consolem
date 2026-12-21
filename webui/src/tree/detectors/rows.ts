@@ -1,11 +1,7 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 
-/** Где ищут детекторы. */
-export type Scope =
-  | { of: "all" }
-  | { of: "domain" | "nofolder"; domainId: string }
-  | { of: "folder"; uid: string }
-  | { of: "server"; uid: string };
+/** Чьи детекторы: все или те, что стоят на сервере и чьё видео он разбирает. Папку отбирает сам список. */
+export type Scope = { of: "all" } | { of: "server"; uid: string };
 
 /** Детектор и его камера или сервер, на котором он стоит. */
 export interface DetectorRow {
@@ -20,32 +16,18 @@ export interface DetectorRow {
 export function rowsOf(
   detectors: readonly Unit[],
   owners: ReadonlyMap<string, Unit>,
-  folders: readonly Unit[],
   scope: Scope,
   isServer: (unit: Unit) => boolean = () => false,
 ): DetectorRow[] {
-  const inside = scope.of === "folder" ? withNested(scope.uid, folders) : null;
   return detectors.flatMap((unit) => {
     const owner = owners.get(unit.parentId ?? "");
-    const at = owner?.folders ?? [];
     const onServer = owner !== undefined && isServer(owner);
     const serverId = onServer
       ? owner.uid
       : [unit.properties["serverId"], owner?.properties["serverId"]].find((v) => typeof v === "string");
-    const fits =
-      (!inside || at.some((f) => inside.has(f))) &&
-      (scope.of !== "nofolder" || !at.length) &&
-      (scope.of !== "server" || serverId === scope.uid || unit.parentId === scope.uid);
+    const fits = scope.of === "all" || serverId === scope.uid || unit.parentId === scope.uid;
     return fits ? [{ unit, owner, onServer, serverId: serverId ?? "" }] : [];
   });
-}
-function withNested(uid: string, folders: readonly Unit[]): Set<string> {
-  const out = new Set([uid]);
-  for (let size = 0; size < out.size;) {
-    size = out.size;
-    for (const f of folders) if (f.parentId !== null && out.has(f.parentId)) out.add(f.uid);
-  }
-  return out;
 }
 
 export type ZoneWord = "noLine" | "line" | "area" | "whole";

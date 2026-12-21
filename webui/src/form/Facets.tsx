@@ -1,10 +1,12 @@
 import { compareText } from "../core/i18n/compare";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FormattedMessage } from "react-intl";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
-import { FilterSum } from "../ui/FilterSum";
+import { Combo, type ComboOption } from "../ui/Combo";
+import { FilterSum, type AutoFilter } from "../ui/FilterSum";
+import "./facets.css";
 
 /** Признак, по которому сужают список; пустое значение не показываем. */
 export interface Facet<T = Unit> {
@@ -13,6 +15,15 @@ export interface Facet<T = Unit> {
   /** Значение или несколько */
   of: (item: T) => string | readonly string[];
   text: (value: string) => string;
+  /** Выбранное в строке о фильтре; нет — text */
+  sum?: (value: string) => string;
+  /** Перечень длинный и открытый (папки): вместо чипов — поле, где набирают часть имени */
+  field?: {
+    /** Пункт, который снимает выбор */
+    any: string;
+    /** count — сколько строк у значения при остальных выбранных */
+    options: (count: (value: string) => number, chosen: string | undefined) => readonly ComboOption[];
+  };
 }
 /** Выбранные значения: признак → значение. */
 export type Filter = Readonly<Record<string, string>>;
@@ -42,6 +53,8 @@ interface Props<T> {
   folded?: boolean;
   /** Фильтр поставила консоль: строка свёрнутого фильтра называет причину */
   why?: MessageKey | undefined;
+  /** Фильтр включился сам при переходе: строка свёрнутого фильтра выделена */
+  auto?: AutoFilter | undefined;
 }
 /** «Показать: все или уточните» — значения признаков со счётчиками. */
 export function Facets<T>({
@@ -56,9 +69,20 @@ export function Facets<T>({
   more = false,
   folded = false,
   why,
+  auto,
 }: Props<T>) {
   const t = useT();
   const [open, setOpen] = useState<readonly string[]>([]);
+  const chosen = facets.flatMap(({ id, text, sum = text }) => (filter[id] === undefined ? [] : [sum(filter[id])]));
+  const left = list.filter((u) => fits(u, facets, filter)).length;
+  // Фильтр открыли — вспышка своё сделала: свернули обратно — не повторяем
+  const flashed = auto?.flash === true && !folded ? auto.onFlashed : undefined;
+  useEffect(() => flashed?.(), [flashed]);
+  // Свёрнутому счётчики не нужны
+  if (folded)
+    return chosen.length ? (
+      <FilterSum n={left} total={of ?? list.length} what={chosen} onReset={() => onChange({})} why={why} auto={auto} />
+    ) : null;
   const without = (id: string) => Object.fromEntries(Object.entries(filter).filter(([key]) => key !== id));
   const rows = facets
     .map((f) => ({
@@ -70,13 +94,7 @@ export function Facets<T>({
         f.text,
       ),
     }))
-    .filter(({ id, values }) => values.length > 1 || filter[id] !== undefined);
-  const chosen = facets.flatMap(({ id, text }) => (filter[id] === undefined ? [] : [text(filter[id])]));
-  const left = list.filter((u) => fits(u, facets, filter)).length;
-  if (folded)
-    return chosen.length ? (
-      <FilterSum n={left} total={of ?? list.length} what={chosen} onReset={() => onChange({})} why={why} />
-    ) : null;
+    .filter(({ id, values, field }) => field || values.length > 1 || filter[id] !== undefined);
   if (!rows.length && !always) return null;
   return (
     <div className={`bk-sum bk-scope ${className}`.trimEnd()}>
@@ -90,7 +108,26 @@ export function Facets<T>({
         />
         {rows.length > 0 && <span className="sub bk-scope-or">{t("cam.io.narrow")}</span>}
       </div>
-      {rows.map(({ id, label, values, text }) => {
+      {rows.map(({ id, label, values, text, field }) => {
+        if (field) {
+          const counts = new Map(values);
+          return (
+            <div className="bk-sum-row bk-facet" key={id}>
+              <span className="bk-facet-l" data-fk={`row:${id}`}>
+                {label}
+              </span>
+              <span className="bk-facet-f">
+                <Combo
+                  label={label}
+                  value={filter[id] ?? ""}
+                  placeholder={field.any}
+                  options={[{ value: "", label: field.any }, ...field.options((v) => counts.get(v) ?? 0, filter[id])]}
+                  onChange={(value) => onChange(value === "" ? without(id) : { ...filter, [id]: value })}
+                />
+              </span>
+            </div>
+          );
+        }
         const all = open.includes(id) || values.length <= max + 1;
         const shown = all ? values : values.filter(([v], i) => i < max || filter[id] === v);
         return (

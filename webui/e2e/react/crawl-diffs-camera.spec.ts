@@ -293,7 +293,7 @@ for (const [uid, name] of [
   test(`ссылка на «${name}»: дерево — «Детекторы» по видам, строка выбрана`, async ({ page, openApp }) => {
     await openApp(`#node=${uid}&tab=gen`);
     const tree = page.getByRole("tree");
-    await expect(tree.getByRole("treeitem", { name: /Все детекторы$/ })).toBeVisible();
+    await expect(tree.getByRole("treeitem", { name: /Все виды$/ })).toBeVisible();
     await expect(tree.getByRole("treeitem", { selected: true })).toContainText(name);
   });
 

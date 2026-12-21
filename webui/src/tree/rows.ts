@@ -15,6 +15,8 @@ export interface NodeRow extends RowBase {
   open: boolean;
   /** В срезе под строкой ничего нет */
   hollow?: boolean;
+  /** Фильтр списка строку не оставил: она бледная, но отметить её можно */
+  pale?: boolean;
   /** Сколько внутри, если известно */
   count: number | undefined;
   /** Вместо имени и значка объекта */

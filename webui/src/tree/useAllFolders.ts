@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { unitsQuery } from "../core/units/lists";
+import { foldersOf } from "../core/units/useFolders";
 
 export interface FolderName {
   uid: string;
@@ -28,16 +29,12 @@ export function useAllFolders() {
   }, [list, roots]);
 }
 
-function flat(list: readonly Unit[]): FolderName[] {
-  const known = new Set(list.map((f) => f.uid));
-  const parentOf = ({ parentId }: Unit) => (parentId !== null && known.has(parentId) ? parentId : null);
-  const walk = (above?: FolderName): FolderName[] =>
-    list
-      .filter((f) => parentOf(f) === (above?.uid ?? null))
-      .flatMap((f) => {
-        const name = above ? `${above.name} / ${f.name}` : f.name;
-        const own = { uid: f.uid, name, domainId: f.domainId ?? "", path: [...(above?.path ?? []), f.uid] };
-        return [own, ...walk(own)];
-      });
-  return walk();
+function flat(units: readonly Unit[]): FolderName[] {
+  const { list, path, chain } = foldersOf(units);
+  return list().map(({ uid, domainId }) => ({
+    uid,
+    name: path(uid),
+    domainId: domainId ?? "",
+    path: chain(uid).map((f) => f.uid),
+  }));
 }

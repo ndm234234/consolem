@@ -43,6 +43,7 @@ import { toast } from "../ui/toasts";
 import { unitsQuery } from "../core/units/lists";
 import { canAddFolder } from "./contents/NewFolderRow";
 import { foreignUnder, isAcsUnit, isDevicePart, isHand } from "./handKinds";
+import { useAddDetectors } from "./detectors/useAddDetectors";
 import { menuGroups, menuItem } from "./menuItems";
 import { movesToCamera } from "./moveToCamera";
 import { useCutPaste } from "./cutPaste";
@@ -107,6 +108,7 @@ export function useCollapseItem() {
 export function useUnitMenu() {
   const t = useT();
   const openDetectorWizard = useOpenDetectorWizard();
+  const fromList = useAddDetectors();
   const client = useQueryClient();
   const common = useSystem();
   const problemText = useProblemText();
@@ -187,7 +189,8 @@ export function useUnitMenu() {
     const addDetectors = menuItem(
       "detectors",
       t("tree.menu.addDetectors"),
-      () => openDetectorWizard(camera ? { uid: id, name } : null),
+      // Со списка «Детекторов» мастер начинает с его вида, а папку берёт ту, чьё это меню
+      () => (camera ? openDetectorWizard({ uid: id, name }) : fromList.open({ folder: folder ? id : "" })),
       plus,
     );
     const paged = cached !== undefined && hasUnitPage(system, cached);

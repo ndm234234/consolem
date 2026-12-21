@@ -103,14 +103,16 @@ test("дерево: ссылка на объект не из папок выкл
   await expect(row).toContainText("Сетевое хранилище — Тревоги");
 });
 
-/** Срез «Детекторы»: под «Прочими площадками» детекторов нет, отмечать в папке нечего. «Стойка 2» лежит в ней. */
+/** Срез «Детекторы»: «Стойка 2» лежит не в открытой папке. В дереве видов её детектор всё равно есть, только бледный. */
 const RACK = "30000183-0000-4000-8000-000000000000";
 async function openDetectors(page: Page, openApp: (hash: string) => Promise<void>) {
   await openApp("#node=40000001-0000-4000-8000-000000000000&slice=det&group=folder");
-  const check = page.getByRole("treeitem", { name: "Прочие площадки" }).getByRole("checkbox");
-  await expect(page.getByRole("treeitem", { name: "Экспорт по запросу" }).getByRole("checkbox")).toHaveCount(1);
-  await expect(check).toHaveCount(0);
-  return check;
+  const kind = page.getByRole("treeitem", { name: "Нейросетевой трекер", level: 1 });
+  await kind.locator(".tw").click();
+  await expect(kind).toHaveAttribute("aria-expanded", "true");
+  const made = page.getByRole("treeitem", { name: "Стойка 2" });
+  await expect(made).toHaveCount(0);
+  return { kind, made };
 }
 /** Детектор создал кто-то другой */
 async function addDetector(stand: { url: string }, parentId: string) {
@@ -129,7 +131,7 @@ test("дерево: ушли в другой раздел, пока «Детек
   openApp,
   stand,
 }) => {
-  const check = await openDetectors(page, openApp);
+  const { kind, made } = await openDetectors(page, openApp);
   let release = () => {};
   const gate = new Promise<void>((ok) => (release = ok));
   let asked = 0;
@@ -142,10 +144,11 @@ test("дерево: ушли в другой раздел, пока «Детек
   await expect.poll(() => asked).toBeGreaterThan(0);
   const rail = page.locator(".rail");
   await rail.getByRole("tab", { name: "Автоматизация" }).click();
-  await expect(page.getByRole("treeitem", { name: "Прочие площадки" })).toHaveCount(0);
+  await expect(kind).toHaveCount(0);
   release();
   await rail.getByRole("tab", { name: "Оборудование" }).click();
-  await expect(check).toHaveCount(1);
+  await expect(made).toHaveCount(1);
+  await expect(made).toHaveClass(/n-slice-empty/);
 });
 
 test("дерево: детектор создали, пока «Детекторы» перечитывались из-за другого, — он в дереве и в числе", async ({
@@ -153,7 +156,7 @@ test("дерево: детектор создали, пока «Детектор
   openApp,
   stand,
 }) => {
-  const check = await openDetectors(page, openApp);
+  const { made } = await openDetectors(page, openApp);
   const count = page.getByRole("button", { name: /^Детекторы/ }).first();
   const before = Number((await count.innerText()).replace(/\D/g, ""));
   const { items } = (await (await fetch(`${stand.url}/units?kind=det&limit=1`)).json()) as {
@@ -183,7 +186,7 @@ test("дерево: детектор создали, пока «Детектор
   }
   release();
   await expect(count).toContainText(String(before + 2));
-  await expect(check).toHaveCount(1);
+  await expect(made).toHaveCount(1);
 });
 
 test("избранное: закрыто при загрузке, раскрывается после добавления", async ({ page, openApp }) => {

@@ -9,12 +9,15 @@ import type { System } from "../../../core/kinds/system";
 import { referenceQuery } from "../../../core/kinds/queries";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { rulesQuery } from "../../../core/rules";
+import { groupPlace } from "../../../core/units/group";
 import { firstUnitsQuery, unitsByIds, unitsQuery } from "../../../core/units/lists";
+import { useFolders } from "../../../core/units/useFolders";
 import { asFields, type FieldSchema } from "../../schema";
 import { asEvents, eventsOf, type DetectorEvent } from "../events";
 import { rivals } from "../family";
 import { useFirstUnits } from "../../useFirstUnits";
 import type { WizardDraft } from "./draft";
+import type { Picked } from "./facets";
 import {
   choicesOf,
   limitOf,
@@ -30,6 +33,7 @@ import {
 import { firesOther } from "./groups";
 import { suits } from "./rules";
 import { offeredOf, pickedOf } from "./eventPick";
+import { useFolderCameras } from "./useFolderCameras";
 
 const NONE: readonly Unit[] = [];
 
@@ -54,9 +58,13 @@ export interface WizardPlan {
   cameras: readonly Unit[];
   /** Камер больше, чем в списке: остальные находит поиск */
   more: boolean;
+  /** Прочитаны детекторы всех камер, а не только отмеченных: можно сказать, где такого ещё нет */
+  allDetectors: boolean;
   query: string;
   search: (query: string) => void;
-  names: { servers: ReadonlyMap<unknown, string>; folders: ReadonlyMap<unknown, string> };
+  names: { servers: ReadonlyMap<unknown, string> };
+  /** Отбор камер: папки, которой больше нет, в нём нет */
+  facets: Picked;
   choices: Choice[];
   choice: Choice | null;
   world: World;
@@ -112,10 +120,19 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
   const [query, setQuery] = useState("");
   const inDomain = domain === null ? {} : { domainId: domain };
   const listed = useFirstUnits({ implements: "vms.camera/1", ...inDomain }, selectMax, query, !only);
-  const known = new Map([...(listed.base ?? NONE), ...(listed.list ?? NONE)].map((c) => [c.uid, c]));
+  // Черновик живёт долго: его папку могли удалить
+  const tree = useFolders(!only);
+  const { folder: at, ...otherFacets } = draft.facets ?? {};
+  const gone = at !== undefined && tree.ready && !groupPlace(at) && !tree.get(at);
+  // Камер больше, чем в списке: камеры выбранной папки и её подпапок читаем отдельно
+  const inFolder = useFolderCameras(
+    (listed.base?.length ?? 0) < selectMax || gone ? undefined : at,
+    inDomain,
+    selectMax,
+  );
+  const ofFolder = inFolder.list ?? NONE;
+  const known = new Map([...(listed.base ?? NONE), ...(listed.list ?? NONE), ...ofFolder].map((c) => [c.uid, c]));
   const servers = useQuery(unitsQuery({ implements: "vms.server/1" })).data ?? NONE;
-  const folders =
-    useQuery({ ...unitsQuery({ implements: "core.folder/1", ...inDomain }), enabled: !only }).data ?? NONE;
   const some = useQuery(firstUnitsQuery({ implements: "vms.detector/1", ...(!only && inDomain) }, pageMax));
   // Выбранные камеры могли и не войти в список: их нашли поиском или выбрали до перезагрузки
   const lost = listed.base || only ? draft.cameras.filter((uid) => !known.has(uid)) : [];
@@ -172,7 +189,9 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
   const label = (field: string, code: string) => text(schema.properties?.[field]?.["x-enum-labels"]?.[code]) || code;
   const suited = (list: readonly Unit[]) =>
     list.filter((c) => kind.createParents?.includes(c.kind)).toSorted((a, b) => compareText(a.name, b.name, true));
-  const cameras = suited(only ? picked : (listed.list ?? NONE));
+  const cameras = suited(
+    only ? picked : [...new Map([...(listed.list ?? NONE), ...ofFolder].map((c) => [c.uid, c])).values()],
+  );
   const field: (FieldSchema & { "x-conflicts"?: World["conflicts"] }) | undefined =
     schema.properties?.["analyticsKind"];
   const conflicts = field?.["x-conflicts"];
@@ -288,18 +307,18 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
       some.isSuccess &&
       firstStreams.isSuccess &&
       own.every((o) => o.data) &&
-      ownStreams.every((o) => o.data),
-    error: listed.error ?? some.error ?? extra.error ?? own.find((o) => o.error)?.error ?? null,
+      ownStreams.every((o) => o.data) &&
+      inFolder.ready,
+    error: listed.error ?? some.error ?? extra.error ?? inFolder.error ?? own.find((o) => o.error)?.error ?? null,
     kind,
     schema,
     cameras,
-    more: listed.more,
+    more: inFolder.list ? inFolder.more : listed.more,
+    allDetectors: some.isSuccess && !partial,
     query,
     search: setQuery,
-    names: {
-      servers: new Map(servers.map((u) => [u.uid, u.name])),
-      folders: new Map(folders.map((u) => [u.uid, u.name])),
-    },
+    names: { servers: new Map(servers.map((u) => [u.uid, u.name])) },
+    facets: gone ? otherFacets : (draft.facets ?? {}),
     choices,
     choice,
     world,

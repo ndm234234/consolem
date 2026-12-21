@@ -30,6 +30,8 @@ export function kindRows(
     name: "",
     isCamera: () => false,
   },
+  /** Чего фильтр списка не оставил, то бледное, и вид без единого детектора — тоже; tip говорит почему */
+  filter: { fits: (row: DetectorRow) => boolean; tip: string } = { fits: () => true, tip: "" },
 ) {
   const rows: Row[] = [];
   const wanted: BranchRef[] = [];
@@ -41,7 +43,7 @@ export function kindRows(
     hasChildren,
     group: true,
   });
-  const add = (node: TreeNode, count: number | undefined, at: boolean) =>
+  const add = (node: TreeNode, count: number | undefined, at: boolean, hollow = false) =>
     rows.push({
       type: "node",
       key: `/${node.id}`,
@@ -51,15 +53,21 @@ export function kindRows(
       expandable: node.hasChildren,
       open: at,
       count,
+      ...(hollow && { hollow, label: { icon: "det", name: node.name, tip: `${node.name}\n${filter.tip}` } }),
     });
-  if (list.length) add(group(ALL, allName, false), list.length, false);
+  if (list.length) add(group(ALL, allName, false), list.length, false, !list.some(filter.fits));
   const kinds = new Map<string, DetectorRow[]>();
-  for (const row of list) kinds.set(kindOf(row), [...(kinds.get(kindOf(row)) ?? []), row]);
+  for (const row of list) {
+    const kind = kindOf(row);
+    const own = kinds.get(kind);
+    if (own) own.push(row);
+    else kinds.set(kind, [row]);
+  }
   const compare = (a: string, b: string) => compareText(a, b, true);
   for (const [kind, own] of [...kinds].sort(([a], [b]) => compareText(a, b))) {
     const id = PREFIX + kind;
     const unfolded = isOpen(id) || own.some((r) => r.unit.uid === open);
-    add(group(id, kind, true), own.length, unfolded);
+    add(group(id, kind, true), own.length, unfolded, !own.some(filter.fits));
     if (!unfolded) continue;
     const camera = ({ owner, onServer }: DetectorRow) => (onServer ? "" : (owner?.name ?? ""));
     const sorted = own.toSorted((a, b) => compare(camera(a), camera(b)) || compare(a.unit.name, b.unit.name));
@@ -74,7 +82,8 @@ export function kindRows(
       const label = onServer
         ? { icon: "server", name: unit.name, also: owner?.name }
         : { icon: "camera", name: owner?.name ?? unit.name, ...(owner && many && { also: unit.name }) };
-      const tip = [owner?.name, unit.name].filter(Boolean).join(" · ");
+      const pale = !filter.fits(row);
+      const tip = [owner?.name, unit.name].filter(Boolean).join(" · ") + (pale ? `\n${filter.tip}` : "");
       rows.push({
         type: "node",
         key,
@@ -84,6 +93,7 @@ export function kindRows(
         expandable,
         open: at,
         count: branches.get(refKey(ref))?.count,
+        ...(pale && { pale }),
         label: { ...label, tip },
       });
       if (!at) continue;

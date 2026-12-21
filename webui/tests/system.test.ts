@@ -23,7 +23,7 @@ test("demo: все разделы и срезы", () => {
   expect(apps(s)).toEqual(["hw", "rules", "acc", "sys", "exp", "log", "learn"]);
   expect(s.slices).toEqual(["all", "cam", "acfa", "srv", "arch", "det"]);
   expect(s.can("patchUnit")).toBe(true);
-  expect(groupsOf("det", s.layouts, s.kinds)).toEqual(["kind", "folder"]);
+  expect(groupsOf("det", s.layouts, s.kinds)).toEqual(["kind"]);
 });
 
 test("one-domain: только то, что объявлено", () => {

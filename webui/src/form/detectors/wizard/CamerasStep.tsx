@@ -6,6 +6,7 @@ import { FilterSearch } from "../../../ui/FilterSearch";
 import { Icon } from "../../../ui/Icon";
 import { editWizard, type WizardDraft } from "./draft";
 import { Facets, fits, varied, type Facet, type Filter } from "../../Facets";
+import { useFolderFacet } from "../../useFolderFacet";
 import type { WizardPlan } from "./usePlan";
 
 const short = ({ properties: { short: n } }: Unit) =>
@@ -19,29 +20,38 @@ const toggle = (uids: readonly string[], on: boolean) =>
 export function CamerasStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan }) {
   const t = useT();
   const domains = useDomains().data ?? [];
-  const picked = draft.facets ?? {};
   const setPicked = (facets: Filter) => editWizard(() => ({ facets }));
-  const { cameras, choice, names, why, query } = plan;
+  const { cameras, choice, names, why, query, facets: picked } = plan;
   const serverOf = (c: Unit) => names.servers.get(c.properties["serverId"]) ?? "";
   const chosen = new Set(draft.cameras);
   const refusals = new Map(choice ? cameras.map((c) => [c.uid, why(choice, c)]) : []);
   const same = (v: string) => v;
+  // Папка — первой: с папкой списка мастер и открывают
+  const folder = useFolderFacet<Unit>({
+    unit: (c) => c,
+    opened: !!draft.start?.folder && draft.start.folder === picked["folder"],
+    count: (n) => t("place.cam.count", { n }),
+  });
   const facets: Facet[] = [
+    ...(folder ? [folder] : []),
     {
       id: "fit",
       label: t("det.wz.dim.fit"),
       of: (c) => t(refusals.get(c.uid) ? "det.wz.unfit" : "det.wz.fit"),
       text: same,
     },
+    ...(choice && plan.allDetectors
+      ? [
+          {
+            id: "same",
+            label: t("det.wz.dim.same"),
+            of: (c: Unit) => (plan.same(choice, c, true) ? "has" : "none"),
+            text: (v: string) => t(v === "has" ? "det.wz.same.has" : "det.wz.same.none"),
+          },
+        ]
+      : []),
     { id: "model", label: t("det.wz.dim.model"), of: modelOf, text: same },
     { id: "server", label: t("det.wz.dim.server"), of: serverOf, text: same },
-    {
-      id: "folder",
-      label: t("det.wz.dim.folder"),
-      // Одноимённые папки разных доменов — разные чипы
-      of: (c) => (c.folders ?? []).filter((uid) => names.folders.has(uid)),
-      text: (uid) => names.folders.get(uid) ?? uid,
-    },
     {
       id: "domain",
       label: t("det.wz.dim.domain"),

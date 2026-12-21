@@ -80,7 +80,7 @@ export function TreeHead({ tree: { slice, group, groups, folders, view }, onColl
               title={
                 canFolders || group === "folder"
                   ? `${t("tree.grouping")}: ${t(`tree.grouping.${group}`)}`
-                  : t("tree.noFolders")
+                  : t(slice === "det" ? "place.det.noFolders" : "tree.noFolders")
               }
               onClick={() => {
                 if (!other) return;

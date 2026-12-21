@@ -1,10 +1,13 @@
 import { expect, type Kind, test, wait } from "./goal.ts";
 
-// Цель пользователя: «пусть детектор движения заработает на камере там, где аналитики ещё нет, и пусть в списке мест
-// будет видно, что она там есть». Итог на сервере: на камере папки один включённый детектор движения; на экране, без
-// перезагрузки: папка в срезе «Детекторы» больше не пустая.
+/** Имя объекта — внутри регулярного выражения. */
+const escape = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-test("место без аналитики: добавить детектор движения, и папка в срезе «Детекторы» не пустая", async ({
+// Цель пользователя: «пусть детектор движения заработает на камере там, где аналитики ещё нет, и пусть в списке папки
+// будет видно, что он там есть». Итог на сервере: на камере папки один включённый детектор движения; на экране, без
+// перезагрузки: список детекторов папки больше не пустой.
+
+test("место без аналитики: добавить детектор движения, и список детекторов папки не пустой", async ({
   page,
   api,
   go,
@@ -36,18 +39,21 @@ test("место без аналитики: добавить детектор д
     (fresh) => api.deleteObjects(fresh.map((u) => ({ id: u.uid, version: u.version }))),
   );
 
-  // Папка в списке мест есть, но отмечать в ней нечего
+  // Папка открыта, список сужен до неё, и он пуст
   await go(`#node=${encodeURIComponent(folder.uid)}&slice=det&group=folder`);
-  const row = page.getByRole("treeitem", { selected: true }).filter({ hasText: folder.name });
-  await expect(row).toBeVisible();
-  await expect(row.getByRole("checkbox")).toHaveCount(0);
+  const main = page.getByRole("main");
+  await expect(
+    main.getByText(new RegExp(`^Показано 0 из \\d+: открытая папка «${escape(folder.name)}»`)),
+  ).toBeVisible();
+  await expect(main.getByRole("cell", { name: `В папке «${folder.name}» нет детекторов`, exact: true })).toBeVisible();
 
-  await page.getByRole("main").getByRole("button", { name: "Добавить детекторы" }).first().click();
+  await main.getByRole("button", { name: "Добавить детекторы" }).first().click();
   const wizard = page.getByRole("dialog", { name: "Добавить детекторы" });
   const next = () => wizard.getByRole("button", { name: "Далее" }).click();
   await wizard.getByRole("radio", { name: /^Движение Детектор сработает/ }).check();
   await next();
-  await wizard.getByPlaceholder("Имя, IP, модель, сервер…").fill(camera.name);
+  // Мастер открыт из папки: её камеры уже отобраны
+  await expect(wizard.getByText(new RegExp(`: открытая папка «${escape(folder.name)}»`))).toBeVisible();
   await wizard.getByRole("checkbox", { name: camera.name }).check();
   await next();
   await next();
@@ -63,7 +69,11 @@ test("место без аналитики: добавить детектор д
       { message: "на камере один включённый детектор движения" },
     )
     .toEqual([["motion", true]]);
-  await expect(row.getByRole("checkbox"), "папка в срезе «Детекторы» не пустая").toHaveCount(1);
+  await expect(
+    main.getByText(new RegExp(`^Показано 1 из \\d+: открытая папка «${escape(folder.name)}»`)),
+    "список детекторов папки не пустой",
+  ).toBeVisible();
+  await expect(main.getByRole("button", { name: camera.name, exact: true })).toBeVisible();
 });
 
 // Цель пользователя: «узнать, сколько детекторов в каждом из наших доменов». Итог: число на кнопке «Детекторы» — как на

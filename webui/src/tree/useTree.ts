@@ -9,7 +9,8 @@ import { useNav } from "../core/nav/nav";
 import { gpuId } from "../core/units/group";
 import { createBranchReader } from "./branchReader";
 import { kindRows } from "./detectors/kindRows";
-import { useDetectorKind, useDetectors, useInputs } from "./detectors/useDetectors";
+import { useDetectorFilter } from "./detectors/useDetectorFilter";
+import { ALL, useDetectorKind, useDetectors, useInputs } from "./detectors/useDetectors";
 import { isOf } from "../core/kinds/abilities";
 import { gpuModel, useGpuCameras } from "./gpu";
 import { moveNodes, useMoved } from "./movedUnits";
@@ -85,15 +86,26 @@ export function useTreeRows({ slice, group, view }: ReturnType<typeof useTreeVie
   );
   const node = useNav((s) => s.place.node);
   const byKind = slice === "det" && group !== "folder";
-  const detectors = useDetectors(byKind ? { of: "all" } : undefined).rows;
+  const detectors = useDetectors(byKind ? ALL : undefined).rows;
   const kindOf = useDetectorKind();
+  // Дерево и список смотрят на один фильтр: чего нет в списке, то в дереве бледное
+  const list = useDetectorFilter(detectors);
   const inputs = useInputs(byKind);
   const { rows, wanted } = byKind
-    ? kindRows(detectors ?? [], kindOf, t("det.list.all"), branches, (id) => opened.has(id), node ?? null, {
-        rows: inputs,
-        name: t("det.inputs"),
-        isCamera: (owner) => isOf(system, owner.kind, "vms.camera/1"),
-      })
+    ? kindRows(
+        detectors ?? [],
+        kindOf,
+        t("det.list.all"),
+        branches,
+        (id) => opened.has(id),
+        node ?? null,
+        {
+          rows: inputs,
+          name: t("det.inputs"),
+          isCamera: (owner) => isOf(system, owner.kind, "vms.camera/1"),
+        },
+        { fits: (r) => list.worded(r) && list.fits(r), tip: t("place.det.noneFit") },
+      )
     : usual;
   useEffect(() => {
     reader.want(wanted);
@@ -104,5 +116,7 @@ export function useTreeRows({ slice, group, view }: ReturnType<typeof useTreeVie
     },
     [reader],
   );
-  return { rows, branches, shape, more: reader.more };
+  // Видам ветки не нужны: дерево готово, когда прочитаны детекторы
+  const loaded = byKind ? detectors !== undefined : branches.size > 0;
+  return { rows, shape, loaded, more: reader.more };
 }

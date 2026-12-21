@@ -1,24 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useDomainChoice } from "../../core/domain/domain";
 import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useText } from "../../core/i18n/useText";
-import { allUnits, findUnits, NO_KINDS, unitsByIds, unitsQuery } from "../../core/units/lists";
+import { allUnits, findUnits, NO_KINDS, unitsByIds } from "../../core/units/lists";
 import { optionsOf } from "../../form/detectors/family";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import { sliceUnits } from "../sliceUnits";
 import { rowsOf, type DetectorRow, type Scope } from "./rows";
 
-const NONE: Unit[] = [];
+/** Все детекторы: место, вид и признаки отбирает сам список. */
+export const ALL: Scope = { of: "all" };
 
 /** Детекторы области вместе с камерами, а объекты сервера — с серверами. scope undefined — читать не надо. */
 export function useDetectors(scope: Scope | undefined) {
   const system = useSystem();
   const { limits, kinds } = system;
-  const isServer = (u: Unit) => isOf(system, u.kind, "vms.server/1");
-  const chosen = useDomainChoice();
-  const domainId = scope && "domainId" in scope ? scope.domainId : (chosen ?? undefined);
+  const domainId = useDomainChoice() ?? undefined;
   const kind = sliceUnits(kinds, "det")?.kinds.join(",") || NO_KINDS;
   const read = useQuery({
     queryKey: ["units", "detectors", domainId],
@@ -30,10 +30,14 @@ export function useDetectors(scope: Scope | undefined) {
       return { list, owners: new Map(owners.map((u) => [u.uid, u])) };
     },
   });
-  const folders = useQuery({ ...unitsQuery({ implements: "core.folder/1" }), enabled: scope?.of === "folder" });
+  // Детекторы нужны дереву, списку и меню: строки считаем, когда пришли данные, а не при каждой перерисовке
+  const { data } = read;
+  const rows = useMemo(() => {
+    const isServer = (u: Unit) => isOf(system, u.kind, "vms.server/1");
+    return data && scope && rowsOf(data.list, data.owners, scope, isServer);
+  }, [data, scope, system]);
   return {
-    rows:
-      read.data && scope ? rowsOf(read.data.list, read.data.owners, folders.data ?? NONE, scope, isServer) : undefined,
+    rows,
     error: read.error,
     retry: () => void read.refetch(),
   };

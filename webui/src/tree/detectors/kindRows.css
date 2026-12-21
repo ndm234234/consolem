@@ -1,0 +1,4 @@
+/* Бледная строка бледна вся: у второй части имени свой цвет */
+.n-slice-empty:not(:hover):not(.on):not(:focus-within) .dl-nm-cam {
+  color: inherit;
+}

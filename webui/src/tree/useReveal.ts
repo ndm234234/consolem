@@ -47,6 +47,8 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
         go({ ...nav.getState().place, slice: "det", group: "kind" });
         return true;
       }
+      // «Детекторы»: открытая папка отбирает список, строки у неё там нет. Среза человека не меняем
+      if (stay && slice === "det" && (own || (await isOne(client, system, id, "core.folder/1")))) return false;
       // Строка тома — только в раскладках системы
       const volume = await isOne(client, system, id, "vms.volume/1");
       for (const at of viewsFrom(system, slice, group)) {
