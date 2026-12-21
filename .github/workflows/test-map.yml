@@ -49,6 +49,9 @@ jobs:
           path: webui/e2e/map.json
           if-no-files-found: error
           retention-days: 14
+      # Что не проверил ни один сценарий (Ц-2, webui/tools/untested.mjs): отчёт — в итоге прогона
+      - run: node tools/untested.mjs --md "$GITHUB_STEP_SUMMARY"
+        if: ${{ !cancelled() }}
       # Что отправил серверу каждый сценарий (webui/e2e/requests.ts)
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

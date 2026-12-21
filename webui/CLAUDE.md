@@ -17,6 +17,7 @@
 | `pnpm e2e:browsers`                                | консоль в Firefox и WebKit — дорожка браузеров, не основной цикл (`e2e/BROWSERS.md`); сессии Claude — с `CONSOLEM_FULL=1` |
 | `pnpm e2e:changed`                                 | сценарии и юнит-тесты, которые задела правка против `origin/main`, по карте; `--dry`                                      |
 | `pnpm e2e:map`                                     | карта «функция → тесты» по покрытию (`e2e/map.json`, ~7 мин; ночью — CI)                                                  |
+| `pnpm e2e:untested --ci`                           | что не проверил ни один сценарий: поля, операции, действия правил — по записям последней ночи (`tools/untested.mjs`)      |
 | `pnpm exec playwright test --project=new-chromium` | сценарии в одном браузере, с именем файла; сначала `pnpm exec vite build --mode e2e` и `pnpm build`                       |
 | `pnpm perf`                                        | скорость на большой системе (набор `large`), против пределов плана, раздел 5                                              |
 | `pnpm gen`                                         | типы из `api/openapi.json` и `api/profiles/`                                                                              |

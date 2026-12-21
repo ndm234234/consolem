@@ -24,6 +24,7 @@
     "e2e:browsers": "pnpm build && vite build --mode e2e && playwright test --project=new-firefox --project=new-webkit",
     "e2e:map": "node tools/test-map.mjs map",
     "e2e:changed": "node tools/test-map.mjs changed",
+    "e2e:untested": "node tools/untested.mjs",
     "perf": "vite build --mode e2e && playwright test -c playwright.perf.config.ts",
     "lang": "node tools/lang.mjs",
     "rtl": "node tools/rtl.mjs"
