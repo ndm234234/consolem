@@ -1,0 +1,160 @@
+/* Диски сервера: свёрнуты, итог — в заголовке */
+.sdk .sdk-fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.sdk-fold:focus-visible {
+  outline: 2px solid var(--one-focus-ring);
+  outline-offset: 2px;
+}
+.sdk-brief {
+  color: var(--one-fg-muted);
+  font: var(--one-type-body-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Куда пишут камеры: таблица сервера */
+.lan-wrap table.lan-tbl.lan-tbl-srv {
+  min-inline-size: 720px;
+}
+table.lan-tbl-srv th.lan-th-home {
+  inline-size: 30%;
+}
+table.lan-tbl-srv th.lan-th-mode {
+  inline-size: 18%;
+}
+table.lan-tbl-srv th.lan-th-ret {
+  inline-size: 120px;
+}
+/* «как у хранилища» — в одну строку: строки таблицы одной высоты */
+table.lan-tbl-srv .lan-sub2 {
+  white-space: nowrap;
+}
+table.lan-tbl-srv th.lan-th-days {
+  inline-size: 112px;
+}
+.srv-home {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  inline-size: 100%;
+}
+/* Действия с хранилищами камеры: «убрать» и «добавить» */
+table.lan-tbl-srv th:last-child {
+  inline-size: 84px;
+}
+table.lan-tbl-srv .srv-act .btn-icon {
+  inline-size: 26px;
+  block-size: 26px;
+  margin-inline-start: 4px;
+  padding: 0;
+}
+/* Поля строки — на одной линии, когда под одним из них пояснение */
+.lan-wrap table.lan-tbl.lan-tbl-srv .srv-cam td {
+  vertical-align: top;
+}
+table.lan-tbl-srv select.lan-cell-in {
+  overflow: clip;
+  overflow-clip-margin: content-box;
+}
+/* Записи одной камеры — одна группа: черта только между камерами */
+table.lan-tbl-srv .srv-cam:has(.srv-more) tr:not(:last-child) > td:not([rowspan]) {
+  border-block-end-color: transparent;
+}
+table.lan-tbl-srv .srv-more > td {
+  padding-block-start: 0;
+}
+table.lan-tbl-srv .srv-cam:hover td {
+  background: var(--one-control-hover);
+}
+table.lan-tbl-srv .srv-cam.ts-on td {
+  background: var(--one-selected-neutral);
+}
+table.lan-tbl-srv .srv-cam td .plan-tag {
+  margin-block-start: 4px;
+}
+/* Место под цвет занято всегда: списки строк стоят ровно */
+.srv-dot {
+  flex: none;
+  inline-size: 16px;
+}
+.srv-dot .clr-dot {
+  margin-inline-end: 0;
+}
+.srv-home select.lan-cell-in {
+  flex: 0 1 280px;
+  inline-size: auto;
+  min-inline-size: 0;
+}
+.srv-home select.pend,
+.srv-mode.pend {
+  border-color: var(--one-selected-indicator);
+  color: var(--x-link);
+}
+.srv-home .plan-tag {
+  flex: none;
+}
+.lan-sel select.srv-pick {
+  max-inline-size: 260px;
+  padding-inline-end: 28px;
+}
+.srv-home select.srv-off {
+  color: var(--one-warning-text);
+}
+
+.srv-box {
+  container-type: inline-size;
+}
+/* Узко: полоса в две строки той же высоты с отметками и без них; «Дней записи» уходит */
+@container (max-width: 1080px) {
+  .srv-box .lan-sel {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 4px;
+    block-size: 66px;
+    white-space: normal;
+  }
+  .srv-box .lan-sel > span:first-child {
+    flex: 1 1 100%;
+  }
+}
+/* Общее правило таблицы камер убирает на узком седьмой столбец — здесь в нём действия */
+.lan-wrap table.lan-tbl.lan-tbl-srv :is(th:last-child, td.srv-act) {
+  display: table-cell;
+}
+@container (max-width: 760px) {
+  .lan-sel select.srv-pick {
+    inline-size: 140px;
+    min-inline-size: 0;
+  }
+  .srv-box .lan-sel select.lan-rec:not(.srv-pick) {
+    min-inline-size: 0;
+    max-inline-size: 130px;
+  }
+  .lan-wrap table.lan-tbl-srv th.lan-th-home {
+    inline-size: 38%;
+  }
+}
+@container (max-width: 900px) {
+  .lan-wrap table.lan-tbl.lan-tbl-srv {
+    min-inline-size: 560px;
+  }
+  .lan-wrap table.lan-tbl-srv :is(.lan-th-days, .srv-days) {
+    display: none;
+  }
+  .lan-wrap table.lan-tbl-srv th.lan-th-ret {
+    inline-size: 96px;
+  }
+  table.lan-tbl-srv .lan-sub2 {
+    white-space: normal;
+  }
+}
