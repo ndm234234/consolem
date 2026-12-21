@@ -37,10 +37,18 @@ export function useWatched(c: Pick<RuleContent, "triggers">, words: RuleWords): 
   const ids = found.flatMap((f) => {
     if (!f) return [];
     const own = words.eventKinds(f.x);
+    // Выбран шаблон: считаем только его единицы, сама система не в счёт (как в useStepUnits)
+    const model = typeof f.x.match["model"] === "string" ? f.x.match["model"] : "";
     return f.devices.flatMap((d) => {
       if (d.kind !== SYSTEM) return [d.uid];
-      const inner = (data ?? []).filter((u) => u.kind !== SYSTEM && own.includes(u.kind) && under(u, d.uid, byId));
-      return inner.length > 0 ? inner.map((u) => u.uid) : [d.uid];
+      const inner = (data ?? []).filter(
+        (u) =>
+          u.kind !== SYSTEM &&
+          own.includes(u.kind) &&
+          under(u, d.uid, byId) &&
+          (!model || u.properties["model"] === model),
+      );
+      return inner.length > 0 ? inner.map((u) => u.uid) : model ? [] : [d.uid];
     });
   });
   return new Set(ids).size;

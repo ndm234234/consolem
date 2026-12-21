@@ -1,6 +1,7 @@
 import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../../core/api/problem";
+import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { errorPlace, type ErrorPlace } from "../model";
 import { useIssueText } from "../words";
@@ -17,6 +18,7 @@ export function useSave() {
   const client = useQueryClient();
   const problemText = useProblemText();
   const issueText = useIssueText();
+  const t = useT();
   const [error, setError] = useState<SaveError | null>(null);
   const save = async <T>(run: () => Promise<T>): Promise<T | null> => {
     try {
@@ -26,9 +28,14 @@ export function useSave() {
     } catch (e) {
       const problem = e instanceof ApiError ? e.problem : null;
       const issue = issueCode(problem?.params?.["issue"]);
+      // Цель «камера объекта из события», которую система не объявила (прототип 177)
+      const named =
+        issue === "target.notDeclared" && hasEventRef(problem?.params?.["issue"]) ? "target.eventRef" : issue;
       setError({
         place: errorPlace(problem?.field, issue),
-        text: issue ? `${problemText(e)}: ${issueText(issue)}` : problemText(e),
+        text: issue
+          ? `${problemText(e)}: ${named === "target.eventRef" ? t("rules.issue.target.notDeclaredEventRef") : issueText(issue)}`
+          : problemText(e),
         refusal: refusalOf(problem?.field, problem?.params?.["reason"]),
       });
       return null;
@@ -46,4 +53,10 @@ export function useSave() {
 
 function issueCode(issue: unknown): string {
   return typeof issue === "object" && issue && "code" in issue && typeof issue.code === "string" ? issue.code : "";
+}
+
+function hasEventRef(issue: unknown): boolean {
+  if (typeof issue !== "object" || !issue || !("params" in issue)) return false;
+  const params = issue.params;
+  return typeof params === "object" && !!params && "eventRef" in params && !!params.eventRef;
 }

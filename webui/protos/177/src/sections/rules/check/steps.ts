@@ -17,6 +17,7 @@ import {
 import { declaredFields, limitError, limitValues } from "../limits";
 import { isUntil, STEPS } from "../stepTable";
 import { isJump, isLoop } from "../work/flow";
+import { isEventRef } from "../editor/eventRef";
 import { first } from "./catalog";
 import { isBlank, targetProblem, within, type Tools } from "./tools";
 import { loopProblem, taskProblem } from "./work";
@@ -66,7 +67,11 @@ export const problemsByStep = (c: RuleContent, self: string | null, tools: Tools
 
 /** «Устройство из события», а события от такого устройства нет */
 const noSource = (c: RuleContent, target: RuleTarget | null, own: readonly string[], { words }: Tools) =>
-  !!target?.fromEvent && !sourceFits(c, own, words.eventKinds);
+  !!target?.fromEvent &&
+  // Камера объекта из события: событие «Единица СКУД», а не событие камеры (прототип 177)
+  (isEventRef(target)
+    ? !(c.start === "event" && c.triggers.some((x) => x.event === "unit"))
+    : !sourceFits(c, own, words.eventKinds));
 const hasEnd = (c: RuleContent, { words }: Tools) =>
   c.start === "event" && c.triggers.some((x) => eventOf(words.events, x)?.event.ends);
 

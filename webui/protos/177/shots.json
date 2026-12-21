@@ -1,60 +1,156 @@
 {
   "url": "webui/dist/site/p/177/index.html?api=http://localhost:18377",
-  "prelude": "window.__setSel=(el,text)=>{const o=[...el.options].find(o=>o.textContent.trim().startsWith(text));if(!o)throw new Error('нет пункта '+text);el.value=o.value;el.dispatchEvent(new Event('change',{bubbles:true}));};\nwindow.__setIn=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));};\nwindow.__lab=(l,root)=>[...(root||document).querySelectorAll('[aria-label]')].find(e=>e.offsetParent&&e.getAttribute('aria-label')===l);\nwindow.__pickUnit=async(btnText,name,root)=>{const b=[...(root||document).querySelectorAll('button')].find(x=>x.offsetParent&&x.textContent.trim().startsWith(btnText));b.click();await __sl(500);const d=document.querySelector('[role=dialog]');__setIn(d.querySelector('input[type=text],input:not([type])'),name);await __sl(700);const c=[...d.querySelectorAll('[role=checkbox],input[type=checkbox]')].find(x=>(x.getAttribute('aria-label')||(x.closest('label,[role=row],li')||x).textContent||'').trim().startsWith(name));c.click();await __sl(300);__btn('Готово').click();await __sl(500);};\nwindow.__newRule=async(event,action)=>{__own('Автоматизация',document.querySelector('nav')).click();await __sl(900);__btn('Правило',document,true).click();await __sl(1200);[...document.querySelectorAll('input[type=radio],[role=radio]')].find(r=>/По событию/.test((r.closest('label')||r).textContent)).click();await __sl(500);__btn('Далее',document,true).click();await __sl(1200);__btn('Создать правило').click();await __sl(900);if(event)__setSel(__lab('Добавить событие'),event);await __sl(500);if(action)__setSel(__lab('Добавить действие'),action);await __sl(700);};\nwindow.__step=()=>[...document.querySelectorAll('[role=group]')].find(g=>g.getAttribute('aria-label')==='Действие 1');\nwindow.__below=()=>{const l=[...document.querySelectorAll('.__mk')].pop().firstChild;l.style.top='auto';l.style.bottom='-24px';};\nwindow.__commit=async(el,v)=>{__setIn(el,v);el.dispatchEvent(new Event('change',{bubbles:true}));el.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));await __sl(500);};",
+  "prelude": "window.__setSel=(el,text)=>{const o=[...el.options].find(o=>o.textContent.trim().startsWith(text));if(!o)throw new Error('нет пункта '+text);el.value=o.value;el.dispatchEvent(new Event('change',{bubbles:true}));};\nwindow.__setIn=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));};\nwindow.__lab=(l,root)=>[...(root||document).querySelectorAll('[aria-label]')].find(e=>e.offsetParent&&e.getAttribute('aria-label')===l);\nwindow.__pickUnit=async(btnText,name,root)=>{const b=[...(root||document).querySelectorAll('button')].find(x=>x.offsetParent&&x.textContent.trim().startsWith(btnText));b.click();await __sl(500);const d=document.querySelector('[role=dialog]');__setIn(d.querySelector('input[type=text],input:not([type])'),name);await __sl(700);const c=[...d.querySelectorAll('[role=checkbox],input[type=checkbox]')].find(x=>(x.getAttribute('aria-label')||(x.closest('label,[role=row],li')||x).textContent||'').trim().startsWith(name));c.click();await __sl(300);__btn('Готово').click();await __sl(500);};\nwindow.__newRule=async(event,action)=>{__own('Автоматизация',document.querySelector('nav')).click();await __sl(900);__btn('Правило',document,true).click();await __sl(1200);[...document.querySelectorAll('input[type=radio],[role=radio]')].find(r=>/По событию/.test((r.closest('label')||r).textContent)).click();await __sl(500);__btn('Далее',document,true).click();await __sl(1200);__btn('Создать правило').click();await __sl(900);if(event)__setSel(__lab('Добавить событие'),event);await __sl(500);if(action)__setSel(__lab('Добавить действие'),action);await __sl(700);};\nwindow.__step=()=>[...document.querySelectorAll('[role=group]')].find(g=>g.getAttribute('aria-label')==='Действие 1');\nwindow.__below=()=>{const l=[...document.querySelectorAll('.__mk')].pop().firstChild;l.style.top='auto';l.style.bottom='-24px';};\nwindow.__commit=async(el,v)=>{__setIn(el,v);el.dispatchEvent(new Event('change',{bubbles:true}));el.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));await __sl(500);};\nwindow.__openSel=async(label,q)=>{const a=__lab(label);a.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0}));await __sl(600);if(q){__setIn(document.querySelector('.cbx-q'),q);await __sl(700);}};\nwindow.__sw=()=>[...document.querySelectorAll('[role=switch]')].find(x=>x.offsetParent&&/В меню оператора/.test(document.getElementById(x.getAttribute('aria-labelledby')||'')?.textContent||''));\nwindow.__leaf=(root,text)=>[...(root||document).querySelectorAll('*')].find(x=>x.offsetParent&&x.children.length===0&&x.textContent.trim()===text);",
   "shots": [
     {
       "name": "f251-params-door",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Детектор: движение','Команда единицы СКУД');const st=__step();await __pickUnit('Выбрать',\"Замок 1\",st);__setSel(__lab('Команда',st),'Открыть');await __sl(900);\nconst g=[...st.querySelectorAll('[role=group]')].find(x=>x.getAttribute('aria-label')==='Параметры команды');\ng.scrollIntoView({block:'center'});await __sl(500);__mk([[[g],\"F251: что нового — поля параметров выбранной команды по её описанию\"]]);"
+      "js": "await __newRule('Детектор: движение','Команда СКУД, охраны или АСУ ТП');const st=__step();await __pickUnit('Выбрать',\"Замок 1\",st);__setSel(__lab('Команда',st),'Открыть');await __sl(900);\nconst g=[...st.querySelectorAll('[role=group]')].find(x=>x.getAttribute('aria-label')==='Параметры команды');\ng.scrollIntoView({block:'center'});await __sl(500);__mk([[[g],\"F251: что нового — поля параметров выбранной команды по её описанию\"]]);"
     },
     {
       "name": "f251-param-range-error",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Детектор: движение','Команда единицы СКУД');const st=__step();await __pickUnit('Выбрать',\"Замок 1\",st);__setSel(__lab('Команда',st),'Открыть');await __sl(900);\nconst n=st.querySelector('input[type=number]');__setIn(n,'0');await __sl(400);n.blur();await __sl(500);\nconst g=[...st.querySelectorAll('[role=group]')].find(x=>x.getAttribute('aria-label')==='Параметры команды');\ng.scrollIntoView({block:'center'});await __sl(500);__mk([[[g],\"F251: что нового — число вне пределов: подсказка «От 1 до 60» и ошибка у поля\"]]);"
+      "js": "await __newRule('Детектор: движение','Команда СКУД, охраны или АСУ ТП');const st=__step();await __pickUnit('Выбрать',\"Замок 1\",st);__setSel(__lab('Команда',st),'Открыть');await __sl(900);\nconst n=st.querySelector('input[type=number]');__setIn(n,'0');await __sl(400);n.blur();await __sl(500);\nconst g=[...st.querySelectorAll('[role=group]')].find(x=>x.getAttribute('aria-label')==='Параметры команды');\ng.scrollIntoView({block:'center'});await __sl(500);__mk([[[g],\"F251: что нового — число вне пределов: подсказка «От 1 до 60» и ошибка у поля\"]]);"
     },
     {
       "name": "f251-system-alarm",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Детектор: движение','Команда единицы СКУД');const st=__step();await __pickUnit('Выбрать',\"Эмулятор СКУД\",st);await __sl(800);\nconst c=__lab('Команда',st);__setSel(c,'Тревога');await __sl(600);\nst.scrollIntoView({block:'center'});await __sl(500);__mk([[[st.querySelector('button.rl-pick'),c],\"F251: что нового — система СКУД как цель шага, команды «Тревога» и «Сбросить тревогу»\"]]);"
+      "js": "await __newRule('Детектор: движение','Команда СКУД, охраны или АСУ ТП');const st=__step();await __pickUnit('Выбрать',\"Эмулятор СКУД\",st);await __sl(800);\nconst c=__lab('Команда',st);__setSel(c,'Тревога');await __sl(600);\nst.scrollIntoView({block:'center'});await __sl(500);__mk([[[st.querySelector('button.rl-pick'),c],\"F251: что нового — система СКУД как цель шага, команды «Тревога» и «Сбросить тревогу»\"]]);"
     },
     {
       "name": "f265-event-fields",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Единица СКУД: событие','Записывать');await __pickUnit('Выбрать',\"Эмулятор СКУД\",document.querySelector('main'));await __sl(800);\nconst m=document.querySelector('main');const tpl=__lab('Шаблон',m);__setSel(tpl,'Дверь');await __sl(700);\n__setSel(__lab('Фаза',m),'Началось');__setSel(__lab('Состояние',m),'Тревога');await __sl(500);\nconst els=['Шаблон','Событие','Фаза','Состояние'].map(l=>__lab(l,m));\nels[0].scrollIntoView({block:'center'});await __sl(500);__mk([[els,\"F265: что нового — шаблон, событие, фаза и состояние\"]]);__below();"
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');await __pickUnit('Выбрать',\"Эмулятор СКУД\",document.querySelector('main'));await __sl(800);\nconst m=document.querySelector('main');const tpl=__lab('Шаблон',m);__setSel(tpl,'Дверь');await __sl(700);\n__setSel(__lab('Фаза',m),'Началось');__setSel(__lab('Состояние',m),'Тревога');await __sl(500);\nconst els=['Шаблон','Событие','Фаза','Состояние'].map(l=>__lab(l,m));\nels[0].scrollIntoView({block:'center'});await __sl(500);__mk([[els,\"F265: что нового — шаблон, событие, фаза и состояние\"]]);__below();"
     },
     {
       "name": "f265-event-details",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Единица СКУД: событие','Записывать');await __pickUnit('Выбрать',\"Эмулятор СКУД\",document.querySelector('main'));await __sl(800);\nconst m=document.querySelector('main');__setSel(__lab('Шаблон',m),'Дверь');await __sl(700);\nconst how=__lab('Как сравнить: Номер карты',m);__setSel(how,'содержит');await __sl(400);const inp=__lab('Номер карты',m);await __commit(inp,'0042');await __sl(600);\nconst det=[...m.querySelectorAll('.un-detail')];\ndet[0].scrollIntoView({block:'center'});await __sl(500);__mk([[det,\"F265: что нового — детали выбранного шаблона: «равно» или «содержит», число «от — до», список\"]]);__below();"
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');await __pickUnit('Выбрать',\"Эмулятор СКУД\",document.querySelector('main'));await __sl(800);\nconst m=document.querySelector('main');__setSel(__lab('Шаблон',m),'Дверь');await __sl(700);\nconst how=__lab('Как сравнить: Номер карты',m);__setSel(how,'содержит');await __sl(400);const inp=__lab('Номер карты',m);await __commit(inp,'0042');await __sl(600);\nconst det=[...m.querySelectorAll('.un-detail')];\ndet[0].scrollIntoView({block:'center'});await __sl(500);__mk([[det,\"F265: что нового — детали выбранного шаблона: «равно» или «содержит», число «от — до», список\"]]);__below();"
     },
     {
       "name": "f265-event-hint",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Единица СКУД: событие','Записывать');await __pickUnit('Выбрать',\"Эмулятор СКУД\",document.querySelector('main'));await __sl(800);\nconst m=document.querySelector('main');const h=__own('Выберите шаблон, чтобы уточнить детали события.',m);\nh.scrollIntoView({block:'center'});await __sl(500);__mk([[[__lab('Шаблон',m),h],\"F265: что нового — шаблон не выбран: детали скрыты, есть подсказка\"]]);"
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');await __pickUnit('Выбрать',\"Эмулятор СКУД\",document.querySelector('main'));await __sl(800);\nconst m=document.querySelector('main');const h=__own('Выберите шаблон, чтобы уточнить детали события.',m);\nh.scrollIntoView({block:'center'});await __sl(500);__mk([[[__lab('Шаблон',m),h],\"F265: что нового — шаблон не выбран: детали скрыты, есть подсказка\"]]);"
     },
     {
       "name": "f251-from-event",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Единица СКУД: событие','Команда единицы СКУД');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);__setSel(__lab('Шаблон',m),'Дверь');await __sl(900);const st=__step();__setSel(__lab('Команда',st),'Открыть');await __sl(700);const n=st.querySelector('input[type=number]');__setIn(n,'5');n.blur();await __sl(500);st.scrollIntoView({block:'center'});await __sl(500);__mk([[[st],\"F251: что нового — «Устройство из события»: команды дверей шаблона, время открытия\"]]);__below();"
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда СКУД, охраны или АСУ ТП');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);__setSel(__lab('Шаблон',m),'Дверь');await __sl(900);const st=__step();__setSel(__lab('Команда',st),'Открыть');await __sl(700);const n=st.querySelector('input[type=number]');__setIn(n,'5');n.blur();await __sl(500);st.scrollIntoView({block:'center'});await __sl(500);__mk([[[st],\"F251: что нового — «Устройство из события»: команды дверей шаблона, время открытия\"]]);__below();"
     },
     {
       "name": "f265-plan",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Единица СКУД: событие','Записывать');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);__setSel(__lab('Шаблон',m),'Дверь');await __sl(700);__setSel(__lab('Фаза',m),'Началось');await __sl(300);__setSel(__lab('Как сравнить: Номер карты',m),'содержит');await __sl(300);const inp=__lab('Номер карты',m);await __commit(inp,'0042');await __sl(600);await __plan();const d=document.querySelector('[role=dialog]');const r=[...d.querySelectorAll('tr')].filter(e=>/Номер карты содержит/.test(e.textContent)).sort((a,b)=>a.textContent.length-b.textContent.length)[0];__mk([[[r],\"F265: что нового — план называет шаблон, фазу и детали\"]]);__below();"
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);__setSel(__lab('Шаблон',m),'Дверь');await __sl(700);__setSel(__lab('Фаза',m),'Началось');await __sl(300);__setSel(__lab('Как сравнить: Номер карты',m),'содержит');await __sl(300);const inp=__lab('Номер карты',m);await __commit(inp,'0042');await __sl(600);await __plan();const d=document.querySelector('[role=dialog]');const r=[...d.querySelectorAll('tr')].filter(e=>/Номер карты содержит/.test(e.textContent)).sort((a,b)=>a.textContent.length-b.textContent.length)[0];__mk([[[r],\"F265: что нового — план называет шаблон, фазу и детали\"]]);__below();"
     },
     {
       "name": "f265-analog-range",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Единица СКУД: событие','Записывать');const m=document.querySelector('main');await __pickUnit('Выбрать',\"OPC DA сервер\",m);await __sl(800);__setSel(__lab('Шаблон',m),'Аналоговый');await __sl(800);const a=__lab('Значение: от',m),b=__lab('Значение: до',m);await __commit(a,'80');await __commit(b,'100');const box=a.closest('.rl-row')||a.parentElement;await __sl(600);const det=[box];det[0].scrollIntoView({block:'center'});await __sl(500);__mk([[det,\"F265: что нового — число события «от — до» у аналогового тега\"]]);__below();"
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');const m=document.querySelector('main');await __pickUnit('Выбрать',\"OPC DA сервер\",m);await __sl(800);__setSel(__lab('Шаблон',m),'Аналоговый');await __sl(800);const a=__lab('Значение: от',m),b=__lab('Значение: до',m);await __commit(a,'80');await __commit(b,'100');const box=a.closest('.rl-row')||a.parentElement;await __sl(600);const det=[box];det[0].scrollIntoView({block:'center'});await __sl(500);__mk([[det,\"F265: что нового — число события «от — до» у аналогового тега\"]]);__below();"
+    },
+    {
+      "name": "r2-1-search-word",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule(null,null);await __openSel('Добавить действие','дверь');\nconst o=[...document.querySelectorAll('.cbx-o')].find(x=>x.textContent.includes('Команда СКУД'));o.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[o],\"1. Поиск: «дверь» находит команду СКУД, охраны или АСУ ТП\"]]);__below();"
+    },
+    {
+      "name": "r2-1-group",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule(null,null);await __openSel('Добавить действие','');\nconst g=__leaf(document.querySelector('.cbx'),'СКУД, охрана, АСУ ТП');g.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[g],\"1. Своя группа «СКУД, охрана, АСУ ТП», не «Другое»\"]]);__below();"
+    },
+    {
+      "name": "r2-1-name-event",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда СКУД, охраны или АСУ ТП');\nconst e=[...document.querySelectorAll('select')].find(s=>s.offsetParent&&/Событие СКУД, охраны/.test(s.selectedOptions[0]?.textContent||''));e.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[e],\"1. Подпись события: «Событие СКУД, охраны или АСУ ТП»\"]]);__below();"
+    },
+    {
+      "name": "r2-1-name-action",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда СКУД, охраны или АСУ ТП');\nconst a=[...document.querySelectorAll('select')].find(s=>s.offsetParent&&/Команда СКУД, охраны/.test(s.selectedOptions[0]?.textContent||''));a.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[a],\"1. Подпись действия: «Команда СКУД, охраны или АСУ ТП»\"]]);__below();"
+    },
+    {
+      "name": "r2-2-from-event-hint",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда СКУД, охраны или АСУ ТП');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Дверь');await __sl(900);const st=__step();__setSel(__lab('Команда',st),'Открыть');await __sl(700);const h=__own('Команду получит тот объект',st);h.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[h],\"2. Подсказка: команду получит объект, у которого было событие\"]]);__below();"
+    },
+    {
+      "name": "r2-3-step-line",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда СКУД, охраны или АСУ ТП');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Дверь');await __sl(900);const st=__step();__setSel(__lab('Команда',st),'Открыть');await __sl(700);\n__setIn(st.querySelector('input[type=number]'),'5');await __sl(700);const l=__own('Время открытия, с: 5',m);l.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[l],\"3. Строка шага называет команду и параметры: «Открыть · … · Время открытия, с: 5»\"]]);__below();"
+    },
+    {
+      "name": "r2-3-plan",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда СКУД, охраны или АСУ ТП');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Дверь');await __sl(900);const st=__step();__setSel(__lab('Команда',st),'Открыть');await __sl(700);\n__setIn(st.querySelector('input[type=number]'),'5');await __sl(700);__plan();await __sl(900);const dlg=document.querySelector('[role=dialog]');\nconst l=__own('Время открытия, с: 5',dlg);__mk([[[l],\"3. План и пробный запуск: команда и параметры шага\"]]);__below();"
+    },
+    {
+      "name": "r2-4-watched",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда СКУД, охраны или АСУ ТП');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Дверь');await __sl(900);const st=__step();__setSel(__lab('Команда',st),'Открыть');await __sl(700);\n__setIn(st.querySelector('input[type=number]'),'5');await __sl(700);__plan();await __sl(900);await __apply(3000);\nconst l=__own('Устройств в событиях правила',document.querySelector('main'));l.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[l],\"4. Число устройств — только единицы выбранного шаблона\"]]);__below();"
+    },
+    {
+      "name": "r2-5-event-names",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Дверь');await __sl(900);const w=__lab('Событие',m);__setSel(w,'Дверь открыта');await __sl(800);w.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[w],\"5. События шаблона — по подписям: «Дверь открыта», «Взлом двери»\"]]);__below();"
+    },
+    {
+      "name": "r2-6-journal",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Детектор: движение','Запись в журнал');const st=__step();await __sl(500);\nconst t=st.querySelector('input[type=text],textarea');__setIn(t,'Дверь открыта: {событие}');await __sl(600);st.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[st],\"6. Запись в журнал: текст с подстановками и важность из схемы\"]]);__below();"
+    },
+    {
+      "name": "r2-7-event-ref-radio",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Поднять тревогу');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\nconst st=__step();[...st.querySelectorAll('button')].find(b=>b.offsetParent&&/^(Выбрать|Камера)/.test(b.textContent.trim())).click();await __sl(900);\nconst dlg=document.querySelector('[role=dialog]');const r=[...dlg.querySelectorAll('[role=radio]')].find(x=>/Камера объекта из события/.test(x.textContent));\n__mk([[[r],\"7. В выборе цели: «Камера объекта из события»\"]]);__below();"
+    },
+    {
+      "name": "r2-7-event-ref-step",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Поднять тревогу');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\nconst st=__step();[...st.querySelectorAll('button')].find(b=>b.offsetParent&&/^(Выбрать|Камера)/.test(b.textContent.trim())).click();await __sl(900);\nconst dlg=document.querySelector('[role=dialog]');[...dlg.querySelectorAll('[role=radio]')].find(x=>/Камера объекта из события/.test(x.textContent)).click();await __sl(500);__btn('Готово').click();await __sl(900);\nconst h=__own('Сервер берёт основную камеру',st);h.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[st],\"7. Подсказка шага: берётся основная камера объекта; без камеры шаг не выполняется\"]]);__below();"
+    },
+    {
+      "name": "r2-8-runners-new",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Детектор: движение','Записывать');const m=document.querySelector('main');__sw().click();await __sl(900);\nconst h=__own('Право запускать правило из меню дают',m);h.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[h],\"8. Правила ещё нет: кнопки нет, есть фраза, когда дают право\"]]);__below();"
+    },
+    {
+      "name": "r2-8-runners-dialog",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда СКУД, охраны или АСУ ТП');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Дверь');await __sl(900);const st=__step();__setSel(__lab('Команда',st),'Открыть');await __sl(700);\n__setIn(st.querySelector('input[type=number]'),'5');await __sl(700);__plan();await __sl(900);await __apply(3000);\n__sw().click();await __sl(700);__plan();await __sl(900);await __apply(3000);\nconst b=__btn('Разрешить роли');b.scrollIntoView({block:'center'});await __sl(300);b.click();await __sl(1000);const dlg=document.querySelector('[role=dialog]');\nconst c=[...dlg.querySelectorAll('input[type=checkbox]:not(:disabled)')][0];c.click();await __sl(700);\nconst hd=__leaf(dlg,'Что изменится');hd.scrollIntoView({block:'start'});await __sl(300);const tt=[...document.querySelectorAll('*')].filter(x=>x.children.length===0&&/Правило применено/.test(x.textContent));tt.forEach(x=>{let p=x;for(let i=0;i<3&&p.parentElement;i++)p=p.parentElement;p.style.display='none';});await __sl(300);\n__mk([[[hd.parentElement],\"8. Роли по центру строки\"]]);const lb=[...document.querySelectorAll('.__mk')].pop().firstChild;lb.style.top='0';lb.style.bottom='auto';lb.style.left='auto';lb.style.right='100%';lb.style.marginRight='8px';"
+    },
+    {
+      "name": "r2-1-autoname",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда СКУД, охраны или АСУ ТП');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Дверь');await __sl(900);__setSel(__lab('Событие',m),'Дверь открыта');await __sl(700);const st=__step();__setSel(__lab('Команда',st),'Открыть');await __sl(800);\nconst n=document.querySelector('main h1')||document.querySelector('main h2');\n__mk([[[n],\"1. Имя правила: «Эмулятор СКУД: Дверь открыта → Открыть»\"]]);__below();"
+    },
+    {
+      "name": "r2-5-mode-hint",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');const m=document.querySelector('main');const b=[...m.querySelectorAll('button,[role=radio]')].find(x=>x.offsetParent&&x.textContent.trim()==='Только журнал');b.click();await __sl(700);\nconst h=__own('Проверка правила: действия не выполняются',m);h.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[h],\"5. Режим «Только журнал»: подсказка называет действие «Запись в журнал»\"]]);__below();"
     }
   ]
 }

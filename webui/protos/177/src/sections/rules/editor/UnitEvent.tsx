@@ -11,7 +11,7 @@ import { useUnitsOf } from "../useUnitsOf";
 import type { RuleWords } from "../words";
 import { CommitInput, NumberField } from "./EventField";
 import { MatchJson } from "./MatchJson";
-import { phaseText, stateText, templatesOf, type Param, type Template } from "./unitSpec";
+import { eventNameOf, phaseText, stateText, templatesOf, type Param, type Template } from "./unitSpec";
 import "./unit.css";
 
 type Match = RuleTrigger["match"];
@@ -76,7 +76,10 @@ export function UnitEventFields({ trigger, words, onChange }: Props) {
         label={t("rules.unit.word")}
         any={t("rules.unit.anyWord")}
         value={plain(match["word"])}
-        options={wordList.map((w): [string, string] => [w, w])}
+        options={wordList.map((w): [string, string] => [
+          w,
+          eventNameOf(current ?? offers.find((o) => o.template.eventNames[w])?.template, w),
+        ])}
         onChange={(v) => set("word", v || undefined)}
       />
       <Choice

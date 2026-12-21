@@ -164,7 +164,26 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
       const shown = all.filter((x) => id !== "duration" || x === value || !schema?.enum || schema.enum.includes(x));
       const ends = content.start === "event" && content.triggers.some((x) => eventOf(words.events, x)?.event.ends);
       const noEnd = id === "duration" && value !== "event" && !ends;
-      return choice(shown.map((x): Option => [x, words.valueOf(step, id, x), noEnd && x === "event"]));
+      const fallback = typeof schema?.default === "string" ? schema.default : "";
+      const listed = shown.map((x): Option => [x, words.valueOf(step, id, x), noEnd && x === "event"]);
+      // Важность записи в журнал: нет значения — сервер ставит обычную (прототип 177)
+      return choice(
+        key === "journal.write" && id === "level"
+          ? [
+              [
+                "",
+                fallback
+                  ? t("rules.journal.levelDefault", { name: lower(words.valueOf(step, id, fallback)) })
+                  : t("rules.journal.levelDefaultNone"),
+              ],
+              ...listed.map(([x, name, off]): Option => [
+                x,
+                t("rules.journal.levelOption", { name: lower(typeof name === "string" ? name : x) }),
+                off === true,
+              ]),
+            ]
+          : listed,
+      );
     }
     default:
       if (isNumeric(limits) && (limits.minimum !== undefined || limits.maximum !== undefined))
@@ -251,6 +270,8 @@ function tidy(key: string, v: Values): Record<string, unknown> {
     : rest;
 }
 
+/** Значение в середине фразы: «Важность: тревога» */
+const lower = (v: string) => v.charAt(0).toLowerCase() + v.slice(1);
 type Option = readonly [id: string, label: ReactNode, disabled?: boolean];
 interface ChoiceProps {
   label: string;

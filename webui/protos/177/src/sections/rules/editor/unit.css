@@ -69,3 +69,30 @@
   min-width: 120px;
   max-width: 240px;
 }
+
+/* Кто запускает правило из меню оператора: фраза, предупреждение и кнопка стоят в столбец, без рывка */
+.rl-runners {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.rl-runners .rl-who {
+  margin: 0;
+}
+
+/* Подсказка команды СКУД — под строкой шага, до полей параметров (прототип 177) */
+.rl-row > .un-params {
+  order: 2;
+}
+.rl-row > .rl-cond-sub.un-hint {
+  order: 1;
+}
+/* «Разрешить роли»: подпись роли по центру строки с флажком */
+.rl-opt.rn-opt {
+  align-items: center;
+  margin-bottom: 4px;
+}
+.rn-opt > input {
+  margin: 0;
+}

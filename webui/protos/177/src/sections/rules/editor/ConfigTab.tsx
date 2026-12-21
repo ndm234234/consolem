@@ -13,6 +13,7 @@ import { useView } from "../view";
 import { FlowCard } from "../work/FlowCard";
 import type { RuleWords } from "../words";
 import { ConditionsCard } from "./ConditionsCard";
+import { MenuRunners } from "./MenuRunners";
 import { RunAtCard } from "./RunAtCard";
 import { ServerLine } from "./ServerLine";
 import { StepList } from "./StepList";
@@ -85,6 +86,7 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
   const intl = useIntl();
   // Поля, которые система хранит, но не исполняет (с 0.78.0): у NGP правило исполняет сама VMS
   const reference = useReference();
+  const canJournal = reference?.ruleActions.some((a) => a.source === "journal" && a.action === "write") ?? false;
   const storedOnly = reference?.ruleStoredOnly ?? [];
   const { ruleField } = useSystem();
   // Запускать правило другим правилам нечем — разрешать нечего
@@ -172,7 +174,7 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
           }}
         />
         <p className="sub">
-          {t(`rules.modeHint.${mode}`)}
+          {t(mode === "watch" && canJournal ? "rules.modeHint.watchJournal" : `rules.modeHint.${mode}`)}
           {mode === "watch" &&
             c.logOnlySince &&
             ` ${t("rules.sinceMode", { date: intl.formatDate(c.logOnlySince, { dateStyle: "short" }) })}`}
@@ -193,6 +195,7 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
               onChange={(operatorMenu) => onChange({ ...c, operatorMenu })}
             />
           )}
+          {ruleField("operatorMenu") && c.operatorMenu && <MenuRunners rule={rule} />}
           {chains && (
             <SwitchLine
               label={t("rules.f.chain")}

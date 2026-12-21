@@ -3,6 +3,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import type { RuleTarget } from "../../core/api/gen/contract.schemas";
 import { useAreas, type AreaUnit, type Slot } from "./areas";
 import { realKinds } from "./kindMarks";
+import { isEventRef } from "./editor/eventRef";
 import { isEmptyTarget } from "./model";
 
 type Kinds = readonly string[] | null;
@@ -118,7 +119,7 @@ export function useTargetWords(units: ReadonlyMap<string, Brief>, slots: readonl
   /** Цель одной строкой; не выбрана — пусто */
   const target = (x: RuleTarget | null | undefined, kinds: Kinds, use: TargetUse = "then"): string => {
     if (!x || isEmptyTarget(x)) return "";
-    if (x.fromEvent) return t("rules.target.fromEvent");
+    if (x.fromEvent) return t(isEventRef(x) ? "rules.target.eventCameras" : "rules.target.fromEvent");
     const [only] = x.include;
     if (isGroup(x)) {
       const bad = isBroken(x) ? "⚠ " : "";

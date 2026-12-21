@@ -1,4 +1,5 @@
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
+import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { asFields, type Entry } from "../../../form/schema";
 import { actionFields, systemKey } from "../catalog";
@@ -8,6 +9,7 @@ import { STEPS } from "../stepTable";
 import { AlarmNote } from "./AlarmNote";
 import { AlarmWho } from "./AlarmWho";
 import { ControlFields } from "./ControlFields";
+import { eventRefFits, isEventRef } from "./eventRef";
 import type { StepContext } from "./context";
 import { MailVia } from "./MailVia";
 import { ParamGrid } from "./ParamGrid";
@@ -42,6 +44,7 @@ export function StepFields({ step, onChange, onAdd, ...ctx }: Props) {
 
 function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; onChange: (s: UnitStep) => void }) {
   const { kinds } = useSystem();
+  const t = useT();
   const { content, words } = ctx;
   const set = (params: Record<string, unknown>) => onChange({ ...step, params });
   const { fields, required } = actionFields(kinds, step.action, words.targetKind(step.target), step.params);
@@ -53,6 +56,8 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
         words={words}
         use="then"
         fromEvent={sourceFits(content, words.actionKinds(step.action), words.eventKinds)}
+        eventRef={eventRefFits(content, step.action)}
+        {...(step.action === "unit" && { fromEventHint: t("rules.unit.fromEventHint") })}
         // Другая цель — другие команды и их описание: команда и параметры прежней цели уходят, список
         // просит выбрать заново (прототип 177, F251; проход: текст команды прежней цели оставался в шаге)
         onChange={(target) =>
@@ -63,6 +68,10 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
           })
         }
       />
+      {step.action === "unit" && step.target?.fromEvent && (
+        <div className="sub rl-cond-sub un-hint">{t("rules.unit.fromEventHint")}</div>
+      )}
+      {isEventRef(step.target) && <div className="sub rl-cond-sub">{t("rules.target.eventCamerasHint")}</div>}
       {STEPS[step.action] ? (
         <StepParams step={step} values={step.params} onChange={set} {...ctx} />
       ) : (

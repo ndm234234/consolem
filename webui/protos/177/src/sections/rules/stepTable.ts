@@ -30,7 +30,7 @@ interface StepDesc {
   /** С чем начинают новый шаг */
   start?: Values;
 }
-export const STEP_GROUPS = ["camera", "detector", "alarm", "operator", "notify", "other"] as const;
+export const STEP_GROUPS = ["camera", "detector", "alarm", "operator", "notify", "access", "other"] as const;
 type StepGroup = (typeof STEP_GROUPS)[number];
 
 type More = Partial<StepField>;
@@ -131,8 +131,11 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
   "client.program": { group: "other", fields: [text("path"), role] },
   "ntf.tg": { group: "notify", fields: [text("chat"), template("text")] },
   "client.sound.stop": { group: "notify", fields: [role] },
+  // Запись в журнал: текст с подстановками и важность из схемы (прототип 177)
+  "journal.write": { group: "notify", fields: [template("text"), pick("level", optional)] },
   "client.voice.stop": { group: "notify", fields: [role] },
-  unit: { group: "other", fields: [field("operation")("operation")] },
+  // Команда единицы СКУД, охраны или АСУ ТП — своя группа (прототип 177)
+  unit: { group: "access", fields: [field("operation")("operation")] },
   output: {
     group: "other",
     start: { state: true, pulseMs: 1000 },
@@ -170,6 +173,8 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   "ntf.email": ["to", "subject"],
   "ntf.push": ["to", "subject"],
   "ntf.tg": ["chat", "text"],
+  unit: ["operation", "parameters"],
+  "journal.write": ["text", "level"],
   "net.http": ["method", "url"],
   replicateFrom: ["sourceId", "cameraIds", "heldOnly", "depthSec", "from", "to"],
 };

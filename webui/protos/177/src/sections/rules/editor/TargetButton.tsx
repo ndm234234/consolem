@@ -18,12 +18,26 @@ interface Props {
   use: TargetUse;
   /** Можно выбрать устройство события */
   fromEvent: boolean;
+  /** Можно выбрать камеру объекта из события (прототип 177) */
+  eventRef?: boolean;
+  /** Подсказка «Устройство из события», если у команды она своя (прототип 177) */
+  fromEventHint?: string;
   /** Событие пункта: у событий копирования записей хранилище — то, куда сервер копирует */
   event?: string;
   onChange: (target: RuleTarget | null) => void;
 }
 /** Над чем: объекты и области. */
-export function TargetButton({ target, kinds, words, use, fromEvent, event = "", onChange }: Props) {
+export function TargetButton({
+  target,
+  kinds,
+  words,
+  use,
+  fromEvent,
+  eventRef = false,
+  fromEventHint,
+  event = "",
+  onChange,
+}: Props) {
   const t = useT();
   const go = useNav((s) => s.go);
   const [open, setOpen] = useState<"pick" | "contents" | null>(null);
@@ -71,6 +85,8 @@ export function TargetButton({ target, kinds, words, use, fromEvent, event = "",
           words={words}
           use={use}
           fromEvent={fromEvent}
+          eventRef={eventRef}
+          {...(fromEventHint !== undefined && { fromEventHint })}
           onClose={() => setOpen(null)}
           onChange={onChange}
         />

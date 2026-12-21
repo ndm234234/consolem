@@ -20,12 +20,19 @@ export interface Template {
   model: string;
   name: string;
   events: string[];
+  /** Подписи событий по слову события: нет подписи — слово (vms.acs/1 1.6) */
+  eventNames: Record<string, string>;
   eventParams: Param[];
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const strings = (v: unknown): string[] => list(v).filter((x): x is string => typeof x === "string");
+
+const namesOf = (v: unknown): Record<string, string> =>
+  isRecord(v)
+    ? Object.fromEntries(Object.entries(v).flatMap(([k, x]) => (typeof x === "string" && x ? [[k, x]] : [])))
+    : {};
 
 function paramOf(v: unknown): Param | null {
   if (!isRecord(v) || !str(v["key"])) return null;
@@ -56,11 +63,16 @@ export const templatesOf = (v: unknown): Template[] =>
             model: str(o["model"]),
             name: str(o["name"]) || str(o["model"]),
             events: strings(o["events"]),
+            eventNames: namesOf(o["eventNames"]),
             eventParams: paramsOf(o["eventParams"]),
           },
         ]
       : [],
   );
+
+/** Событие шаблона словами: подпись, а без неё — само слово. */
+export const eventNameOf = (template: Pick<Template, "eventNames"> | undefined, word: string) =>
+  template?.eventNames[word] ?? word;
 
 /** Описание параметров одно и то же: по ключам, типам, пределам и спискам. */
 export const sameParams = (a: readonly Param[], b: readonly Param[]) => JSON.stringify(a) === JSON.stringify(b);
