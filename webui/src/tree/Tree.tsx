@@ -228,7 +228,8 @@ export function Tree({ note }: { note?: ReactNode }) {
   // (хранилище в «Папках», поток, объект без родителя) — имя правят в поле «Все параметры»: срез человека не меняем
   const renameElsewhere = useEffectEvent(async ({ id, field, inline }: Renaming) => {
     if (rows.some((r) => r.type === "node" && r.node.id === id)) return;
-    if (inline) {
+    // Новая папка: путь к ней раскрываем и в другом срезе. При поиске и отборе дерево её не покажет — имя в «Все параметры»
+    if (inline && !found) {
       showHidden(id);
       return;
     }

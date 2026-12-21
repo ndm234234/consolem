@@ -87,7 +87,10 @@ function UnitView({ unit, common }: { unit: Unit; common: System }) {
   const page = usePage(unit);
   const ownCard = cardFor(system, unit, place.slice === "arch" ? STORAGE_CARDS : CARDS);
   const all = useAllParams(
-    page.open || (ownCard !== null && entries(asFields(system.kinds.get(unit.kind)?.schema)).length > 0),
+    // У папки параметров нет, но её имя правят здесь, когда строки в дереве нет («Переименовать» при поиске)
+    page.open ||
+      isOf(system, unit.kind, "core.folder/1") ||
+      (ownCard !== null && entries(asFields(system.kinds.get(unit.kind)?.schema)).length > 0),
     unit.kind,
   );
   const card = all.on ? null : ownCard;

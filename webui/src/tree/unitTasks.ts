@@ -22,7 +22,7 @@ type UnitTask =
 export interface Renaming {
   id: string;
   field: "name" | "short";
-  /** Только в строке дерева: новая папка, её имя правят там, где она появится */
+  /** Новая папка: имя правят в строке дерева, где она появится. При поиске и отборе строки нет — в «Все параметры» */
   inline?: boolean;
 }
 interface Tasks {

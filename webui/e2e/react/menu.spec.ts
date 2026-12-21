@@ -154,29 +154,47 @@ test.describe("«Переименовать», а строки в дереве �
     await expect(page.locator("#cardFoot")).toContainText(/Не применено: 1 изменение/i);
   });
 
-  test("новая папка, строку скрыл поиск: карточка папки, поле имени — в строке, когда поиск сняли", async ({
-    page,
-    openApp,
-  }) => {
+  test("новая папка, строку скрыл поиск: сразу «Все параметры» и фокус в «Имя»", async ({ page, openApp }) => {
     await openApp();
     const search = page.getByRole("combobox", { name: "Поиск" });
     await search.fill("Главный вход");
     await expect(page.getByText(/^Найдено: \d/)).toBeVisible();
     await row(page, "Ночной обход").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Создать подпапку" }).click();
-    await expect(page.getByText("В папке пока ничего нет")).toBeVisible();
-    // Дольше, чем «Переименовать» ждёт строку (3 с): в «Все параметры» новая папка не уходит
-    await page.waitForTimeout(3_500);
-    await expect(page.getByText("В папке пока ничего нет")).toBeVisible();
-    await expect(page.getByText(/^Все параметры вида/)).toHaveCount(0);
+    await expect(nameIn(page)).toBeFocused();
+    await expect(nameIn(page)).toHaveValue("Новая папка");
     await expect(search).toHaveValue("Главный вход");
+    await page.keyboard.type("Обход крыши");
+    await expect(page.locator("#cardFoot")).toContainText(/Не применено: 1 изменение — имя/i);
+    // Поиск сняли: папка на месте, второго поля имени в строке нет
     await search.fill("");
+    await expect(row(page, "Обход крыши").locator(".draft-chip")).toBeVisible();
+    await expect(page.getByRole("treeitem").getByRole("textbox")).toHaveCount(0);
+  });
+
+  test("папка, строку скрыл поиск: «Ещё» → «Переименовать» — «Все параметры» и фокус в «Имя»", async ({
+    page,
+    openApp,
+  }) => {
+    await openApp();
+    await row(page, "Ночной обход").click();
+    await page.getByRole("combobox", { name: "Поиск" }).fill("Склад КПП");
+    await expect(page.getByText(/^Найдено: \d/)).toBeVisible();
+    await expect(row(page, "Ночной обход")).toHaveCount(0);
+    await rename(page);
+    await expect(nameIn(page)).toBeFocused();
+    await expect(nameIn(page)).toHaveValue("Ночной обход");
+    await page.getByRole("button", { name: "Вернуться к настройке" }).click();
+    await expect(page.locator("#flCard")).toBeVisible();
+  });
+
+  test("новая папка без поиска: поле имени в её строке", async ({ page, openApp }) => {
+    await openApp();
+    await row(page, "Ночной обход").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Создать подпапку" }).click();
     const field = page.getByRole("treeitem").getByRole("textbox");
     await expect(field).toBeFocused();
     await expect(field).toHaveValue("Новая папка");
-    await page.keyboard.type("Обход крыши");
-    await page.keyboard.press("Enter");
-    await expect(row(page, "Обход крыши").locator(".draft-chip")).toBeVisible();
   });
 
   test("детектор: пункт в меню строки, «Имя» в «Все параметры» правится", async ({ page, openApp }) => {
