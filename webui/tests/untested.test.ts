@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { Fields, markdown, report, united } from "../tools/untested.mjs";
+import { branches, Fields, markdown, report, united } from "../tools/untested.mjs";
 
 const schemas = {
   Rule: {
@@ -146,4 +146,47 @@ test("вариант шага, которого не отправляли, — �
   const r = run([{ m: "POST", p: "/rules", b: { steps: [{ control: "wait", sec: 5 }] } }]);
   const abort = r.sections[4]?.gaps.find((g: { id: string }) => g.id === "RuleAbort");
   expect(abort).toMatchObject({ why: "", absent: false });
+});
+test("поле, которое ведёт сервер, — не пробел: контракт говорит это словами", () => {
+  const f = new Fields({
+    User: {
+      description: "Пользователь. hasPassword и lockedUntil ведёт сервер, присланное не берётся",
+      properties: {
+        name: { type: "string" },
+        hasPassword: { type: "boolean" },
+        lockedUntil: { type: "string" },
+        last: { description: "Ведёт сервер: значение из запроса он не берёт" },
+        state: { description: "Только чтение. Состояние" },
+        login: { description: "Логин. Новый сервер не меняет" },
+      },
+    },
+  });
+  f.walk({ $ref: "#/components/schemas/User" }, [[{ hasPassword: true }, "т"]], "x");
+  expect(f.gaps().map((g: { id: string }) => g.id)).toEqual(["User.name", "User.login"]);
+});
+test("поле, которое открывает ветка схемы, — в счёте, даже если такого объекта в наборах нет", () => {
+  const hidden = { type: "string", "x-hidden": true };
+  expect(
+    branches({
+      properties: { a: hidden, b: hidden },
+      allOf: [
+        { if: {}, then: { properties: { a: { "x-hidden": false } } } },
+        { if: {}, else: { properties: { c: {} } } },
+      ],
+    }).flatMap((x) => Object.entries(x)),
+  ).toEqual([
+    ["a", { type: "string", "x-hidden": false }],
+    ["c", {}],
+  ]);
+  const camera = report([
+    {
+      test: "e2e/x.spec.ts",
+      title: "т",
+      status: "passed",
+      sent: [{ m: "PATCH", p: "/units/c-1", b: { properties: { comment: "к" } } }],
+      kinds: { "c-1": "camera" },
+    },
+  ]);
+  // ssrcCheck — только у драйвера, которого нет ни у одной камеры; brightness — параметр устройства (x-dev)
+  expect(ids(camera, "Поля объектов")).toEqual(expect.arrayContaining(["camera.ssrcCheck", "camera.brightness"]));
 });

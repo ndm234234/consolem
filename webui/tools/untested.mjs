@@ -23,6 +23,12 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 const isEmpty = (v) => v == null || v === "" || (typeof v === "object" && !Object.keys(v).length);
 
 /**
+ * Поле есть в теле, но человек его не вводит, а readOnly у него нет: контракт говорит об этом словами — у поля или у схемы
+ * («hasPassword, lockedUntil и … ведёт сервер»)
+ */
+const NOT_INPUT = /^(С \S+\. )?(Только чтение|Только демо-страница|Ведёт сервер)|[Зз]начение ведёт сервер/;
+
+/**
  * Обойти схему вместе со значениями, которые отправили сценарии. Место поля — «Схема.поле»: общая схема контракта считается
  * один раз, где бы она ни стояла. Значения — пары [значение, тест].
  */
@@ -72,9 +78,11 @@ export class Fields {
       );
     }
     const props = schema.properties ?? {};
+    const served = /([\w, и]+) ведёт сервер/.exec(schema.description ?? "")?.[1].match(/\w+/g) ?? [];
     for (const [key, prop] of Object.entries(props)) {
       const [inner] = this.#resolve(prop);
       if (inner.readOnly || prop.readOnly || prop.deprecated || inner.const !== undefined) continue;
+      if (NOT_INPUT.test(prop.description ?? inner.description ?? "") || served.includes(key)) continue;
       const own = objects.flatMap(([v, test]) => (Object.hasOwn(v, key) ? [[v[key], test]] : []));
       const id = `${at}.${key}`;
       const had = this.fields.get(id);
@@ -195,15 +203,18 @@ function readSystem() {
       }
       for (const u of own) units.set(u.uid, k.kind);
       if (TEST_KIND.test(k.kind)) continue;
-      // Схема бывает у каждого объекта своя (schemaPerUnit): поле, скрытое у вида, у объекта видно — берём видимые у всех
+      // Схема бывает у каждого объекта своя (schemaPerUnit): поле, скрытое у вида, у объекта видно — берём видимые у всех.
+      // И в ветках схемы: драйвера, который открывает поле, у объектов набора может не быть
+      const schema = k.schema ?? {};
       const all = [
-        k.schema ?? {},
-        ...(k.schemaPerUnit ? own.map((u) => get(`/units/${encodeURIComponent(u.uid)}/schema`)) : []),
+        schema.properties,
+        ...branches(schema),
+        ...(k.schemaPerUnit ? own.map((u) => get(`/units/${encodeURIComponent(u.uid)}/schema`).properties) : []),
       ];
       const had = kinds.get(k.kind);
       kinds.set(k.kind, {
         ...k,
-        properties: united([had?.properties ?? {}, ...all.map((x) => editable(x.properties))]),
+        properties: united([had?.properties ?? {}, ...all.map(editable)]),
         actions: [...new Map([...(had?.actions ?? []), ...(k.actions ?? [])].map((a) => [a.id, a])).values()],
       });
     }
@@ -212,10 +223,21 @@ function readSystem() {
 }
 const editable = (props = {}) =>
   Object.fromEntries(
-    Object.entries(props).filter(
-      ([, p]) => !p.readOnly && p.const === undefined && !p["x-hidden"] && !p["x-dev"] && !p["x-future"],
-    ),
+    Object.entries(props).filter(([, p]) => !p.readOnly && p.const === undefined && !p["x-hidden"] && !p["x-future"]),
   );
+/**
+ * Поля веток then и else — вместе с тем, что о них сказано в самой схеме (api/kinds.js, unitSchema)
+ * @param {{ properties?: object, allOf?: object[], then?: object, else?: object }} schema
+ */
+export function branches({ properties = {}, allOf = [], ...own }) {
+  return [own, ...allOf]
+    .flatMap((part) => [part.then, part.else])
+    .map((branch) =>
+      Object.fromEntries(
+        Object.entries(branch?.properties ?? {}).map(([key, p]) => [key, { ...properties[key], ...p }]),
+      ),
+    );
+}
 /** Одно поле в разных схемах: списки значений и вложенные поля складываются */
 export function united(sets) {
   const out = {};
