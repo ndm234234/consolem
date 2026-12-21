@@ -9,7 +9,7 @@ import { ChoiceCards } from "./inputs";
 import { useSizeText } from "./size";
 import { foundName, foundProps, useCanFind, useFound, type FoundVolume } from "./useFound";
 import { useDisks, useTakenPlaces, useVolumeCrypt } from "./useVolumes";
-import { NasFields, NasPath, useNasOwner, VolumeFields } from "./VolumeFields";
+import { DiskChoice, NasFields, NasPath, useNasOwner, VolumeFields } from "./VolumeFields";
 import {
   editNew,
   nasProblem,
@@ -73,6 +73,9 @@ interface Props {
 export function VolumeForm({ place, value, draft, onChange }: Props) {
   const t = useT();
   const { can } = useCanFind(place);
+  const disks = useDisks(place);
+  // Свободный диск есть, но поставить на него том нельзя: причину называет список
+  const closed = value === null && disks.some((d) => !d.taken);
   return (
     <>
       {can && (
@@ -97,7 +100,20 @@ export function VolumeForm({ place, value, draft, onChange }: Props) {
           onChange={(change) => onChange({ ...draft, edits: editNew(draft.edits, change, value) })}
         />
       ) : (
-        <div className="nt err an-found-note">{t(place.archiveId === null ? "stor.noDisks.new" : "stor.noDisks")}</div>
+        <>
+          {closed && (
+            <div className="g" style={{ marginBlockStart: 10 }}>
+              <DiskChoice
+                value=""
+                disks={disks}
+                onChange={(disk) => onChange({ ...draft, edits: { ...draft.edits, disk } })}
+              />
+            </div>
+          )}
+          <div className="nt err an-found-note">
+            {t(closed ? "stor.noDisks.closed" : place.archiveId === null ? "stor.noDisks.new" : "stor.noDisks")}
+          </div>
+        </>
       )}
     </>
   );

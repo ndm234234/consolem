@@ -23,7 +23,8 @@ export interface VolumePlace {
 }
 export interface Disk {
   disk: string;
-  sizeBytes: number;
+  /** null — сервер не сообщает */
+  sizeBytes: number | null;
   system: boolean;
   removable: boolean;
   /** Сервер может писать на диск; о праве не сказал — считаем, что может */
@@ -37,7 +38,9 @@ export interface Disk {
 }
 
 /** На диск можно поставить том. */
-export const isUsable = (d: Disk) => !d.taken && d.writable && d.sizeBytes > 0;
+export const isUsable = (d: Disk) => !d.taken && d.writable && !isEmpty(d);
+/** Пустой привод: размер известен, и он 0. */
+export const isEmpty = (d: Disk) => d.sizeBytes !== null && d.sizeBytes <= 0;
 /** Что мешает занять диск разделом целиком. */
 export const partBlock = (d: Disk): "system" | "removable" | "others" | null =>
   d.system ? "system" : d.removable ? "removable" : d.others ? "others" : null;
@@ -163,7 +166,9 @@ export function newVolume(
   // Папку ввели, а о размещении не сказали — том в папке
   const wantsPart =
     edits["mode"] === undefined ? edits["dir"] === undefined && edits["file"] === undefined : edits["mode"] === "part";
-  if (!object && wantsPart && !partBlock(picked)) return { disk, mode: "part", sizeBytes: picked.sizeBytes };
+  if (!object && wantsPart && !partBlock(picked)) {
+    return { disk, mode: "part", ...(picked.sizeBytes !== null && { sizeBytes: picked.sizeBytes }) };
+  }
   const size = { sizeBytes: "sizeBytes" in edits ? edits["sizeBytes"] : DEFAULT_SIZE };
   const usual = usualFolder(place, disk);
   if (!object) {
@@ -233,6 +238,9 @@ export function volumeProblem(
   if (!p) return "stor.block.noDisk";
   const has = (key: string) => str(p[key]).trim() !== "";
   if (address === "disk" && !has("disk")) return "stor.block.noDisk";
+  // Диск выбрали раньше, чем сервер сказал, что писать на него нельзя
+  const picked = address === "disk" ? disks.find((d) => d.disk === p["disk"]) : undefined;
+  if (picked && !isUsable(picked)) return "stor.block.diskClosed";
   if (address === "disk" && p["mode"] === "part") return null;
   if (address === "disk" && !has("dir")) return "stor.block.dir";
   if (address === "disk" && p["mode"] === "file" && fileProblem(p["file"])) return "stor.block.file";
@@ -245,8 +253,7 @@ export function volumeProblem(
     if (provider === "minio" && !has("host")) return "stor.block.host";
     if (provider === "s3c" && !has("endpoint")) return "stor.block.endpoint";
   }
-  const free = address === "disk" ? (disks.find((d) => d.disk === p["disk"])?.free ?? null) : null;
-  const size = sizeProblem(p["sizeBytes"], free);
+  const size = sizeProblem(p["sizeBytes"], picked?.free ?? null);
   if (size && size !== "big") return BLOCK_SIZE[size];
   return p["encrypted"] === true && !isKey(p["encryptionKey"]) ? "stor.block.key" : null;
 }

@@ -63,8 +63,10 @@ function Volume({ unit, archive }: { unit: Unit; archive: Unit }) {
         self={unit}
         onChange={(change) => {
           // Имя тома — его место, как в старой: новое место — новое имя; в плане оно первым — «Имя, Объём»
+          // Шифрование места не меняет — не меняет и имени
+          const moves = Object.keys(change).some((key) => key !== "encrypted" && key !== "encryptionKey");
           const name = volumeName(place, { ...draftValues(unit, draft), ...change });
-          if (name !== edits.name) edits.rename(name);
+          if (moves && name !== edits.name) edits.rename(name);
           for (const [key, value] of Object.entries(change)) edits.set(key, value);
         }}
       />

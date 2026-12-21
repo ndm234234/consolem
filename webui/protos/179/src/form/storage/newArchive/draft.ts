@@ -48,7 +48,9 @@ function saved(): ArchiveDraft | null {
   try {
     const draft = JSON.parse(localStorage.getItem(KEY) ?? "null") as ArchiveDraft | null;
     if (draft?.step !== "check") return draft;
-    const noVolumeKey = (draft.volume.edits["encrypted"] ?? draft.encrypted) === true;
+    // Ключ нужен только новому тому объектного хранилища
+    const own = draft.storage === "object" && draft.volume.source === "new";
+    const noVolumeKey = own && (draft.volume.edits["encrypted"] ?? draft.encrypted) === true;
     return needsKey(draft) || noVolumeKey ? { ...draft, step: "volume" } : draft;
   } catch {
     return null;

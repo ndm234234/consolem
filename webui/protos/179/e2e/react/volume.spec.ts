@@ -200,3 +200,231 @@ test("NAS: протоколы называет и мастер нового хр
   await wizard.getByRole("button", { name: "Далее" }).click();
   await expect(protocols).toBeVisible();
 });
+
+test("имя файла созданного тома: недописанное имя с ошибкой в план не идёт", async ({ page, openApp }) => {
+  await openApp(`#node=${CONNECTING}`);
+  const file = page.locator("main").getByRole("textbox", { name: "Имя файла" });
+  await file.fill("");
+  await file.pressSequentially("a.mkv");
+  await file.blur();
+  await expect(file).toHaveValue("a.mkv");
+  await expect(file).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
+  await file.fill("Ночь");
+  await file.press("Enter");
+  await expect(file).toHaveValue("Ночь.afs");
+  await plan(page, 2);
+  await expect(page.getByRole("dialog")).toContainText("Ночь.afs");
+  await expect(page.getByRole("dialog")).not.toContainText("a.m.afs");
+});
+
+test("файл созданного тома занят другим хранилищем — «Применить» закрыта", async ({ page, openApp, stand }) => {
+  // Второе хранилище того же сервера с томом-файлом F:\Foo\x.afs
+  const moved = id(60000014);
+  const volume = await read(stand.url, moved);
+  const owner = (await read(stand.url, id(50000002))) as Read & { parentId: string };
+  expect(volume.properties["mode"]).toBe("file");
+  await page.route(/\/units\?.*implements=vms\.(archive|volume)/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items: object[] };
+    const more = route.request().url().includes("archive")
+      ? { ...owner, uid: "f0000000-0000-4000-8000-000000000001", name: "Чужое" }
+      : {
+          ...volume,
+          uid: "f0000000-0000-4000-8000-000000000002",
+          parentId: "f0000000-0000-4000-8000-000000000001",
+          properties: { disk: "F:", mode: "file", dir: "F:\\Foo", file: "x.afs", sizeBytes: 1024 ** 3 },
+        };
+    await route.fulfill({ response, json: { ...body, items: [...body.items, more] } });
+  });
+  await openApp(`#node=${moved}`);
+  const main = page.locator("main");
+  const file = main.getByRole("textbox", { name: "Имя файла" });
+  await file.fill("x.afs");
+  await file.blur();
+  await main.getByRole("textbox", { name: "Папка" }).fill("F:\\Foo");
+  await expect(main.getByText("Этот файл уже занял том хранилища «Чужое».")).toBeVisible();
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Этот файл уже занял том хранилища «Чужое».");
+  await expect(dialog.getByRole("button", { name: /^Применить/ })).toBeDisabled();
+});
+
+test("повтор прошёл, а у тома есть ещё правка: отказа на карточке больше нет", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${CONNECTING}`);
+  const main = page.locator("main");
+  const size = main.getByRole("spinbutton", { name: "Размер файла" });
+  await size.fill("3");
+  await size.press("Enter");
+  await plan(page, 2);
+  await apply(page, 2);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Уменьшить" }).click();
+  await expect(dialog).toContainText("Сервер ещё подключает том.");
+  await dialog.getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  const refusal = main.getByRole("alert").filter({ hasText: "Сервер ещё подключает том." });
+  await expect(refusal).toBeVisible();
+  await main.getByRole("switch").last().click();
+  await page
+    .getByRole("button", { name: /^Повторить/ })
+    .first()
+    .click();
+  await expect.poll(async () => (await read(stand.url, CONNECTING)).properties["sizeBytes"]).toBe(3 * 1024 ** 4);
+  await dialog.getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Показать план (1)" })).toBeVisible();
+  await expect(refusal).toHaveCount(0);
+});
+
+test("шифрование включили и выключили — правок нет; ключа нет — причина названа", async ({ page, openApp }) => {
+  await openApp(`#node=${id(60000002)}`);
+  const encrypt = page.locator("main").getByRole("switch", { name: "Шифровать том" });
+  await encrypt.click();
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "Ключ шифрования: Для шифрования нужен ключ. Введите свой ключ или сгенерируйте новый.",
+  );
+  await expect(dialog.getByRole("button", { name: /^Применить/ })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Назад" }).click();
+  await encrypt.click();
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
+});
+
+test("ключ пришёл позже правки размера — размер остаётся", async ({ page, openApp }) => {
+  let answer = () => {};
+  const held = new Promise<void>((go) => (answer = go));
+  await page.route("**/actions/generateKey*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openApp(`#node=${OFFICE}&tab=arch`);
+  const dialog = await newVolume(page);
+  await dialog.getByRole("button", { name: "Сгенерировать" }).click();
+  const size = dialog.getByRole("spinbutton").first();
+  await size.fill("77");
+  answer();
+  await expect(dialog.getByLabel("Ключ шифрования")).toHaveValue(/^[0-9a-f]{64}$/i);
+  await expect(size).toHaveValue("77");
+});
+
+/** Права на диски сервера: ответ «Обзора» с корня. */
+async function closeDisks(page: Page, before: Promise<void> = Promise.resolve()) {
+  await page.route("**/actions/files.list*", async (route) => {
+    const asked = route.request().postDataJSON() as { params?: { path?: string } };
+    if (asked.params?.path !== "") return route.continue();
+    const response = await route.fetch();
+    const body = (await response.json()) as { result: { items: { access?: string }[] } };
+    for (const disk of body.result.items) disk.access = "read";
+    await before;
+    await route.fulfill({ response, json: body });
+  });
+}
+test("писать нельзя ни на один диск: список с причинами остаётся", async ({ page, openApp }) => {
+  await closeDisks(page);
+  await openApp(`#node=${LOGISTICS}&tab=arch`);
+  const dialog = await newVolume(page);
+  await expect(
+    dialog.getByText("На сервере нет диска, на который можно поставить том.", { exact: false }),
+  ).toBeVisible();
+  const closed = dialog.getByRole("combobox", { name: "Диск" }).locator("option", { hasText: "H:" });
+  await expect(closed).toContainText("— сервер не может писать на диск");
+  await expect(dialog.getByRole("button", { name: "Добавить в план" })).toBeDisabled();
+});
+
+test("диск выбрали раньше ответа о правах: закрытый диск взять нельзя", async ({ page, openApp }) => {
+  let answer = () => {};
+  await closeDisks(page, new Promise<void>((go) => (answer = go)));
+  await openApp(`#node=${LOGISTICS}&tab=arch`);
+  const dialog = await newVolume(page);
+  const add = dialog.getByRole("button", { name: "Добавить в план" });
+  await dialog.getByRole("combobox", { name: "Диск" }).selectOption("H:");
+  await dialog.getByRole("spinbutton").first().fill("50");
+  await expect(add).toBeEnabled();
+  answer();
+  await expect(add).toBeDisabled();
+  await expect(dialog).toContainText("Выберите другой диск: на этот том поставить нельзя");
+});
+
+test("сервер не сообщает размер дисков — том поставить можно", async ({ page, openApp }) => {
+  await page.route(/\/units\/20000006-[^/?]*(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { status?: { observed?: { disks?: Record<string, unknown>[] } } };
+    for (const disk of body.status?.observed?.disks ?? []) {
+      delete disk["sizeBytes"];
+      delete disk["freeBytes"];
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await openApp(`#node=${LOGISTICS}&tab=arch`);
+  const dialog = await newVolume(page);
+  await expect(dialog.getByRole("combobox", { name: "Диск" }).locator("option", { hasText: "H:" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Добавить в план" })).toBeEnabled();
+});
+
+test("повтор: принятая сервером правка другого объекта остаётся принятой", async ({ page, openApp }) => {
+  const units = [id(60000013), id(60000014), PART];
+  const item = (index: number, targetId: string | undefined, state: string, more = {}) => ({
+    index,
+    targetId,
+    state,
+    code: null,
+    ...more,
+  });
+  const kept = { code: "SERVER_OFFLINE", params: { kept: true } };
+  const operation = (uid: string, items: ReturnType<typeof item>[], retryOf: string | null = null) => ({
+    id: uid,
+    state: "done",
+    createdAt: new Date().toISOString(),
+    finishedAt: new Date().toISOString(),
+    revertOf: null,
+    retryOf,
+    redoOf: null,
+    total: items.length,
+    done: items.length,
+    ok: items.filter((i) => i.state === "ok").length,
+    failed: items.filter((i) => i.state === "fail").length,
+    cancelled: 0,
+    items,
+    single: false,
+    revertible: false,
+    redoable: false,
+  });
+  let order: string[] = [];
+  await page.route(/\/operations(\?|$)/, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    order = (route.request().postDataJSON() as { items: { uid: string }[] }).items.map((i) => i.uid);
+    const items = [
+      item(0, order[0], "ok"),
+      item(1, order[1], "fail", kept),
+      item(2, order[2], "fail", { code: "TRY_LATER" }),
+    ];
+    await route.fulfill({ status: 202, json: operation("op-1", items) });
+  });
+  await page.route("**/operations/op-1/retry-failed", (route) =>
+    route.fulfill({
+      status: 202,
+      json: operation("op-2", [item(0, order[1], "fail", kept), item(1, order[2], "ok")], "op-1"),
+    }),
+  );
+  for (const uid of units) {
+    await openApp(`#node=${uid}`);
+    await page
+      .locator("main")
+      .getByRole("switch", { name: /Только/ })
+      .click();
+  }
+  await page.getByRole("button", { name: "Показать все правки" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Применить/ }).click();
+  const accepted = async () => {
+    const saved = await page.evaluate("sessionStorage.getItem('consolem.webui.draft')");
+    return Object.keys((JSON.parse(String(saved)) as { accepted?: object }).accepted ?? {});
+  };
+  await expect.poll(accepted).toEqual([order[1]]);
+  await dialog.getByRole("button", { name: /^Повторить/ }).click();
+  // Записанной правки в черновике больше нет, принятая осталась
+  const drafts = "Object.keys(JSON.parse(sessionStorage.getItem('consolem.webui.draft')).drafts ?? {})";
+  await expect.poll(() => page.evaluate(drafts)).not.toContain(order[2]);
+  expect(await accepted()).toEqual([order[1]]);
+});

@@ -10,9 +10,9 @@ export function useFieldError() {
   return useCallback(
     (error: ProblemError): string => {
       const params: Record<string, unknown> = { ...error.params };
-      // Сервер знает больше схемы: поле обязательно при другом значении (файл включённого нейрофильтра, ключ шифрования)
+      // Сервер знает больше схемы: поле обязательно при другом значении (файл включённого нейрофильтра)
       const reason = params["keyword"] === undefined ? params["reason"] : null;
-      if (reason === "required" || reason === "keyRequired") return t("field.required");
+      if (reason === "required") return t("field.required");
       const limit = typeof params["limit"] === "number" ? params["limit"] : "";
       switch (params["keyword"]) {
         case "maximum":

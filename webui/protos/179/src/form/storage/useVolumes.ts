@@ -51,11 +51,11 @@ export function placeOf(system: System, archive: Unit): VolumePlace {
   };
 }
 
-/** Вид тома, который шифруют своим ключом; null — том этого хранилища так не шифруют. */
-export function useVolumeCrypt({ kind, object }: Pick<VolumePlace, "kind" | "object">): string | null {
+/** Вид тома, который шифруют своим ключом; null — том этого хранилища так не шифруют. self — том уже создан. */
+export function useVolumeCrypt({ kind, object }: Pick<VolumePlace, "kind" | "object">, self?: Unit): string | null {
   const system = useSystem();
   if (!object || !system.feature("archiveEncryption") || !canEncrypt(archiveSpec(system, kind), "object")) return null;
-  const volume = kindsUnder(system, kind).find((k) => isOf(system, k, "vms.volume/1"));
+  const volume = self?.kind ?? kindsUnder(system, kind).find((k) => isOf(system, k, "vms.volume/1"));
   const fields = system.kinds.get(volume ?? "")?.schema["properties"] as Record<string, unknown> | undefined;
   return volume !== undefined && fields?.["encryptionKey"] ? volume : null;
 }
@@ -115,7 +115,7 @@ export function useTakenPlaces(place: VolumePlace, volume: VolumeProps | null) {
 
 interface ServerDisk {
   disk: string;
-  sizeBytes: number;
+  sizeBytes?: number;
   system?: boolean;
   removable?: boolean;
   freeBytes?: number;
@@ -169,7 +169,7 @@ export function useDisks(place: VolumePlace, self?: Unit): Disk[] {
       const waits = on.filter((v) => v.planned).reduce((sum, v) => sum + bytes(v), 0);
       return {
         disk: d.disk,
-        sizeBytes: d.sizeBytes,
+        sizeBytes: d.sizeBytes ?? null,
         system: d.system === true,
         removable: d.removable === true,
         writable: !readOnly?.has(d.disk.toUpperCase()),

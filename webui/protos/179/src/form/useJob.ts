@@ -3,7 +3,7 @@ import { retryFailedOperation, revertOperation } from "../core/api/gen/contract"
 import type { Operation } from "../core/api/gen/contract.schemas";
 import { countsOf, isKept } from "../core/api/problem";
 import { unitKey } from "../core/units/queries";
-import { dropApplied } from "../core/draft/drafts";
+import { covers, drafts, dropApplied, setErrors } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { useSystem } from "../core/kinds/SystemProvider";
@@ -127,11 +127,12 @@ export function useJob() {
       toast(problemText(e));
     }
   };
-  /** Повтор прошёл: правок, которые он записал, в черновике больше нет. Сначала новое значение, потом снять правку. */
+  /** Повтор прошёл: правок, которые он записал, в черновике больше нет, отказов о них — тоже. Сначала новое значение,
+   * потом снять правку. Принятую строку не трогаем: её номер — из прежней операции. */
   const settleRetried = async (rows: readonly JobRow[], { items }: Operation) => {
     const written = new Map(
       rows
-        .filter((r) => r.want && items.some((i) => i.index === r.item && i.state === "ok"))
+        .filter((r) => r.want && !r.accepted && items.some((i) => i.index === r.item && i.state === "ok"))
         .map((r) => [r.uid, r.want?.values ?? []]),
     );
     for (const [uid, values] of written) {
@@ -140,6 +141,9 @@ export function useJob() {
         uid,
         values.map(({ path, value }) => ({ path, from: undefined, to: value })),
       );
+      const refused = drafts.getState().errors[uid] ?? [];
+      const left = refused.filter((e) => !values.some(({ path }) => covers(e, path)));
+      if (left.length < refused.length) setErrors(uid, left);
     }
   };
   return { run, retry };

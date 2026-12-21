@@ -201,6 +201,11 @@ describe("диск и файл нового тома", () => {
     expect(newVolume(block, [usb, disk("E:")], [], {}, [])).toMatchObject({ disk: "E:", mode: "part" });
     expect(newVolume(block, [disk("I:", { writable: false })], [], {}, [])).toBeNull();
   });
+  test("размер неизвестен — диск открыт; закрытый диск выбрали раньше ответа — причина", () => {
+    const value = newVolume(block, [disk("E:", { sizeBytes: null })], [], {}, []);
+    expect(value).toEqual({ disk: "E:", mode: "part" });
+    expect(volumeProblem(block, value, [disk("E:", { writable: false })])).toBe("stor.block.diskClosed");
+  });
   test("имя файла: .afs добавляет консоль, чужое расширение и знаки — ошибка", () => {
     expect(volumeFile(" Склад 2 ")).toBe("Склад 2.afs");
     expect(volumeFile("a.AFS")).toBe("a.AFS");

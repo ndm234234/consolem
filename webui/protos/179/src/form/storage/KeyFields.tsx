@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
@@ -29,13 +29,20 @@ export function KeyFields({ kind, value, self, onChange }: FieldsProps) {
   const [made, setMade] = useState(0);
   const on = value["encrypted"] === true;
   const key = value["encryptionKey"];
+  // Сервер о шифровании не говорил — выключить значит снять правку, а не добавить «выкл» в план
+  const off = self && self.properties["encrypted"] === undefined ? undefined : false;
   const stored = self?.secrets?.["encryptionKey"] !== undefined;
   const canGenerate = can("runKindAction") && !!kinds.get(kind)?.actions?.some((a) => a.id === "generateKey");
+  // Пока сервер создавал ключ, форму успели изменить: ответ идёт в неё, а не в прежнюю
+  const latest = useRef(onChange);
+  useEffect(() => {
+    latest.current = onChange;
+  });
   const generate = async () => {
     setBusy(true);
     try {
       const { result } = await runKind(kind, "generateKey", { params: {} });
-      onChange({ encryptionKey: str(result["key"]) });
+      latest.current({ encryptionKey: str(result["key"]) });
       setMade(made + 1);
     } catch (e) {
       toast(problemText(e));
@@ -57,7 +64,7 @@ export function KeyFields({ kind, value, self, onChange }: FieldsProps) {
         label="vol.encrypt"
         field="encrypted"
         on={on}
-        onChange={(next) => onChange(next ? { encrypted: true } : { encrypted: false, encryptionKey: undefined })}
+        onChange={(next) => onChange(next ? { encrypted: true } : { encrypted: off, encryptionKey: undefined })}
       />
       {on && (
         <>

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { useDraftProblem } from "../../core/draft/problems";
 import { useT } from "../../core/i18n/I18n";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { BucketFields } from "./BucketFields";
@@ -11,6 +13,8 @@ import { useDisks, useStorages, useTakenPlaces, useVolumeCrypt } from "./useVolu
 import { needsKey } from "./useVolumeWords";
 import {
   changeVolume,
+  fileProblem,
+  isEmpty,
   isNasPath,
   isUsable,
   nasKey,
@@ -18,6 +22,7 @@ import {
   pathKey,
   str,
   takenBy,
+  volumeFile,
   type Disk,
   type TakenPlace,
   type VolumePlace,
@@ -37,21 +42,48 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
   const disks = useDisks(place, self);
   // Созданный том: о папке, где он уже лежит, не спрашиваем
   const atHome = (dir: unknown) => self !== undefined && pathKey(dir) === pathKey(self.properties["dir"]);
-  const { taken, unknown } = useTakenPlaces(place, atHome(value["dir"]) ? null : value);
+  const [typed, setTyped] = useState<string | null>(null);
+  const file = typed === null ? str(value["file"]) : volumeFile(typed);
+  const inFolder = place.address === "disk" && value["mode"] === "file";
+  const sameFile = self !== undefined && pathKey(file) === pathKey(self.properties["file"]);
+  // Созданный том: о своей папке спрашиваем, только когда его файл переименовали, — новое имя может быть занято
+  const { taken, unknown } = useTakenPlaces(place, atHome(value["dir"]) && (!inFolder || sameFile) ? null : value);
   const folderProblem = (dir: string) => {
     const other = atHome(dir) ? null : takenBy(taken, { ...value, dir });
     if (other && isFileClash(other)) return null;
     return other && t(other.left ? "stor.dir.left" : "stor.nas.taken", { name: other.owner });
   };
   // Файл в той же папке: занято имя файла, а не папка
-  const isFileClash = (x: TakenPlace) => !x.left && value["mode"] === "file" && x.properties["mode"] === "file";
-  const fileOwner = (file: string) => {
-    const same = self && atHome(value["dir"]) && pathKey(file) === pathKey(self.properties["file"]);
-    const other = same ? null : takenBy(taken, { ...value, file });
-    return other && isFileClash(other) ? other.owner : null;
+  const isFileClash = (x: TakenPlace) =>
+    (self !== undefined || !x.left) && value["mode"] === "file" && x.properties["mode"] === "file";
+  const fileError = () => {
+    if (!inFolder || (sameFile && atHome(value["dir"]))) return null;
+    const problem = fileProblem(file);
+    if (problem) return t(`stor.file.${problem}`);
+    const other = takenBy(taken, { ...value, file });
+    return other && isFileClash(other)
+      ? t(other.left ? "stor.file.left" : "stor.file.taken", { name: other.owner })
+      : null;
   };
-  const crypt = useVolumeCrypt(place);
-  const set = (change: VolumeProps) => onChange(self ? changeVolume(place, value, change, disks) : change);
+  const badFile = fileError();
+  const crypt = useVolumeCrypt(place, self);
+  const picked = place.address === "disk" ? disks.find((d) => d.disk === value["disk"]) : undefined;
+  // Правки созданного тома идут в план сами, кнопки «Добавить в план» здесь нет: с ошибкой не пускает сам план
+  const problem = () => {
+    if (badFile) return badFile;
+    if (picked && picked.disk !== self?.properties["disk"] && !isUsable(picked)) return t("stor.block.diskClosed");
+    if (place.address === "disk" && value["mode"] !== "part") {
+      const badFolder = folderProblem(str(value["dir"]));
+      if (badFolder) return badFolder;
+    }
+    return null;
+  };
+  useDraftProblem(self?.uid ?? "", self ? problem() : null);
+  const set = (change: VolumeProps) => {
+    // Папку сменили — недописанное имя к ней не относится
+    if ("dir" in change || "disk" in change || "mode" in change) setTyped(null);
+    onChange(self ? changeVolume(place, value, change, disks) : change);
+  };
   const onBucket = place.address === "bucket";
   const inFile = place.address === "nas" || value["mode"] === "file";
   const ownService = ["azure", "minio", "s3c"].includes(place.provider ?? "");
@@ -65,7 +97,7 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
           : SIZE_HINTS[place.address === "disk" && value["mode"] === "file" ? "file" : place.address]
       }
       bytes={value["sizeBytes"]}
-      disk={place.address === "disk" ? disks.find((d) => d.disk === value["disk"]) : undefined}
+      disk={picked}
       onChange={(sizeBytes) => set({ sizeBytes })}
     />
   );
@@ -74,8 +106,15 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
       {place.address === "disk" && (
         <DiskFields place={place} value={value} disks={disks} unknown={unknown} refuse={folderProblem} onChange={set} />
       )}
-      {place.address === "disk" && value["mode"] === "file" && (
-        <FileField value={value["file"]} owner={fileOwner} strict={!!self} onChange={(file) => set({ file })} />
+      {inFolder && (
+        <FileField
+          value={value["file"]}
+          typed={typed}
+          onTyped={setTyped}
+          error={badFile}
+          whole={self !== undefined}
+          onChange={(file) => set({ file })}
+        />
       )}
       {place.address === "nas" && (
         <>
@@ -109,6 +148,51 @@ interface FieldsProps {
   onChange: (change: VolumeProps) => void;
 }
 
+/** Диск тома. Закрытый диск — тоже в списке, с причиной. */
+export function DiskChoice({
+  value,
+  disks,
+  onChange,
+}: {
+  value: string;
+  disks: readonly Disk[];
+  onChange: (disk: string) => void;
+}) {
+  const t = useT();
+  const sizeText = useSizeText();
+  // Почему диск занят — через тире, как в старой: «D: · 12 ТБ — уже том этого хранилища»
+  const diskLabel = (d: Disk) =>
+    [
+      [
+        d.disk,
+        d.sizeBytes !== null && sizeText(d.sizeBytes),
+        d.system && t("stor.disk.system"),
+        d.removable && t("stor.disk.removable"),
+        !d.taken && d.writable && !isEmpty(d) && d.free !== null && t("stor.disk.free", { free: sizeText(d.free) }),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      d.taken
+        ? d.taken.by === null
+          ? t("stor.disk.mine")
+          : t("stor.disk.part", { name: d.taken.by })
+        : isEmpty(d)
+          ? t("stor.disk.noSize")
+          : !d.writable && t("stor.disk.readOnly"),
+    ]
+      .filter(Boolean)
+      .join(" — ");
+  return (
+    <Choice
+      label="stor.disk"
+      field="disk"
+      value={value}
+      options={disks.map((d) => ({ id: d.disk, label: diskLabel(d), disabled: !isUsable(d) && d.disk !== value }))}
+      onChange={onChange}
+    />
+  );
+}
+
 function DiskFields({
   place,
   value,
@@ -122,37 +206,9 @@ function DiskFields({
   const picked = disks.find((d) => d.disk === value["disk"]);
   const part = value["mode"] === "part";
   const block = picked ? partBlock(picked) : null;
-  // Почему диск занят — через тире, как в старой: «D: · 12 ТБ — уже том этого хранилища»
-  const diskLabel = (d: Disk) =>
-    [
-      [
-        d.disk,
-        sizeText(d.sizeBytes),
-        d.system && t("stor.disk.system"),
-        d.removable && t("stor.disk.removable"),
-        !d.taken && d.writable && d.sizeBytes > 0 && d.free !== null && t("stor.disk.free", { free: sizeText(d.free) }),
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      d.taken
-        ? d.taken.by === null
-          ? t("stor.disk.mine")
-          : t("stor.disk.part", { name: d.taken.by })
-        : d.sizeBytes <= 0
-          ? t("stor.disk.noSize")
-          : !d.writable && t("stor.disk.readOnly"),
-    ]
-      .filter(Boolean)
-      .join(" — ");
   return (
     <>
-      <Choice
-        label="stor.disk"
-        field="disk"
-        value={str(value["disk"])}
-        options={disks.map((d) => ({ id: d.disk, label: diskLabel(d), disabled: !isUsable(d) && d !== picked }))}
-        onChange={(disk) => onChange({ disk })}
-      />
+      <DiskChoice value={str(value["disk"])} disks={disks} onChange={(disk) => onChange({ disk })} />
       {!place.object && (
         <Choice
           label="stor.mode"
