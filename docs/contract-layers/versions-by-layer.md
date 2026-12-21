@@ -110,6 +110,7 @@
 | 0.100.0 | Вход в домены без страницы бэкенда: одна пара логин и пароль во все домены, ответ каждого домена, шаги (другая пара, код 2FA, новый пароль, второй человек), проверка доступности до входа, выход (прототип 178). | механизм | `SignInInfo`, `SignInAddress`, `SignInProbeRequest`, `SignInProbeResult`, `SignInProbeItem`, `SignInRequest`, `SignInDomain`, `SignInAttempt`, `DomainSignIn`, `SignInPasswordPolicy`, `SignInStep`, `GET /signin`, `POST /signin`, `POST /signin/probe`, `POST /signin/{attemptId}/steps`, `DELETE /session` |
 | 0.101.0 | Правила: цель «объект по ссылке объекта из события» `RuleTarget.eventRef` (камера замка), каталог `Reference.ruleTargets.eventRefs`; действие `journal.write` — запись в журнал (прототип 177). | механизм | `RuleTarget`, `Reference`, `RuleAction`; `JournalEvent` — описание |
 | 0.102.0 | Код отказа `TRY_LATER`: объект ещё не готов, повторить позже (пробел F101, прототип 179). Когда отвечать так о томе — правило `vms.volume/1` 1.10. | механизм | `ProblemCode` |
+| 0.103.0 | Отбор `noArchive` у `GET /units` — камеры без хранилища, и возможность `unitsNoArchive` (прототип 183). `noRecord` не меняется. | механизм | `Feature`; параметр `GET /units` |
 
 Версии 0.86.0 и 0.87.0 сняты по просьбе владельца контракта (2026-12-16). Из 0.86.0 остался `runWork` обычного правила и `Reference.ruleControls[].starts` (механизм) — `api/README.md`, «Снято: 0.86.0 и 0.87.0».
 

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.102.0
+ * OpenAPI spec version: 0.103.0
  */
 import type {
   Access,
@@ -3947,7 +3947,7 @@ export const getListUnitsUrl = (params?: ListUnitsParams,) => {
 }
 
 /**
- * Объекты любых видов. Общее правило страницы: limit, cursor, ответ {items, nextCursor?, total?}. Фильтры по цене — как у нынешних перечней: q, kind, status, noFolder, noRecord, noDetector — ограниченный проход (kind без domainId — как type у /devices): страница дописывается до limit или до бюджета времени сервера, пустая страница с nextCursor законна; только implements (можно с domainId), а также kind (один или несколько через запятую) вместе с domainId — по индексу вида, страницы полные (чтение по профилю вместо /domains, /servers, /folders, /archives, /volumes); parentId, folderId, ref — один член; ids — по записи
+ * Объекты любых видов. Общее правило страницы: limit, cursor, ответ {items, nextCursor?, total?}. Фильтры по цене — как у нынешних перечней: q, kind, status, noFolder, noRecord, noArchive, noDetector — ограниченный проход (kind без domainId — как type у /devices): страница дописывается до limit или до бюджета времени сервера, пустая страница с nextCursor законна; только implements (можно с domainId), а также kind (один или несколько через запятую) вместе с domainId — по индексу вида, страницы полные (чтение по профилю вместо /domains, /servers, /folders, /archives, /volumes); parentId, folderId, ref — один член; ids — по записи
  * @summary Объекты: страницы
  */
 export const listUnits = async (params?: ListUnitsParams, options?: Parameters<typeof send>[1]): Promise<ListUnits200> => {

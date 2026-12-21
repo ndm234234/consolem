@@ -4529,7 +4529,7 @@
     }
     // noDetector — флаг или код вида детектора: перечень свойства detectorKind видов профиля vms.detector/1
     const detectorCodes = () => new Set(kinds.list().filter((k) => kinds.profileOf(k.kind, "vms.detector/1")).flatMap((k) => ((((k.schema || {}).properties || {}).detectorKind || {}).enum || [])));
-    const flagBad = (q) => ["noFolder", "noRecord", "noDetector"].find((n) => q[n] !== undefined && q[n] !== "true" && q[n] !== "false" && !(n === "noDetector" && detectorCodes().has(q[n])));
+    const flagBad = (q) => ["noFolder", "noRecord", "noArchive", "noDetector"].find((n) => q[n] !== undefined && q[n] !== "true" && q[n] !== "false" && !(n === "noDetector" && detectorCodes().has(q[n])));
     const isCamera = (u) => kinds.profileOf(u.kind, "vms.camera/1");
     // Детекторы камеры — дочерние и серверные (ссылка x-ref на камеру); code — только этого вида
     const hasDetector = (u, code) => store.byParent(u.uid).concat(store.byRef(u.uid)).some((d) => isDetector(d) && (!code || props(d).detectorKind === code));
@@ -4545,17 +4545,17 @@
       const implSet = q.implements ? new Set(list(q.implements).flatMap((p) => kinds.implementers(p))) : null;
       const words = q.status ? list(q.status) : null;
       const fields = q.fields ? list(q.fields) : null;
-      const noFolder = q.noFolder === "true", noRecord = q.noRecord === "true";
+      const noFolder = q.noFolder === "true", noRecord = q.noRecord === "true", noArchive = q.noArchive === "true";
       const noDet = q.noDetector === "true" || (q.noDetector !== undefined && q.noDetector !== "false"), detCode = noDet && q.noDetector !== "true" ? q.noDetector : null;
       const hidden = hiddenServers();
       // Объекты без права view отсеяны дверью (стенд: stand.hiddenIds): страница короче limit и бывает пустой при живом nextCursor
       const noView = new Set(db.stand.hiddenIds || []);
       const folderFree = (u) => !u.parentId && !(u.folders || []).length &&
         (tableOf(u.kind) === "devices" ? folderable(legacy.view(u)) : ((kinds.get(u.kind) || {}).capabilities || []).includes("folders"));
-      const filtered = !!(q.q || kindSet || implSet || words || q.domainId || noFolder || noRecord || noDet);
+      const filtered = !!(q.q || kindSet || implSet || words || q.domainId || noFolder || noRecord || noArchive || noDet);
       const hit = (u) => {
         if ((kindSet && !kindSet.has(u.kind)) || (implSet && !implSet.has(u.kind)) || (q.domainId && u.domainId !== q.domainId)) return false;
-        if ((words && !unitStatusHit(u, words)) || (noFolder && !folderFree(u)) || (noRecord && !(isCamera(u) && !recording(props(u)))) || (noDet && !(isCamera(u) && !hasDetector(u, detCode)))) return false;
+        if ((words && !unitStatusHit(u, words)) || (noFolder && !folderFree(u)) || (noRecord && !(isCamera(u) && !recording(props(u)))) || (noArchive && !(isCamera(u) && !props(u).archiveId && !(props(u).extraArchives || []).length)) || (noDet && !(isCamera(u) && !hasDetector(u, detCode)))) return false;
         // Без связи с доменом сервер входа видит только свой кластер: чужие серверы и то, что на них, не показываются
         if (hidden.size && (hidden.has(u.uid) || hidden.has(serverOfUnit(u)))) return false;
         if (noView.has(u.uid)) return false;
@@ -4678,7 +4678,7 @@
       // по профилю вместо таблиц базы (/domains, /servers, /folders, /archives, /volumes), у которых первая страница полная.
       // kind= — отбор, как /devices?type= базы: ограниченный проход ниже. Иначе первая страница kind= несёт больше строк, чем
       // в базе, и кэш формы (выбор цели правила читает одну страницу по виду) расходится с базой — с ним и дерево
-      if (q.implements && !q.kind && !(q.q || q.status || q.noFolder === "true" || q.noRecord === "true" || (q.noDetector !== undefined && q.noDetector !== "false"))) {
+      if (q.implements && !q.kind && !(q.q || q.status || q.noFolder === "true" || q.noRecord === "true" || q.noArchive === "true" || (q.noDetector !== undefined && q.noDetector !== "false"))) {
         const ks = String(q.implements).split(",").filter(Boolean).flatMap((pr) => kinds.implementers(pr));
         const rows = [...new Set(ks)].flatMap((k) => store.byKind(k)).map((u) => [u, hit(u)]).filter((x) => x[1]);
         return pageList(q, "units-kind", rows, ([u]) => tableRank(u), show);
@@ -4686,7 +4686,7 @@
       // kind= вместе с domainId (и без других отборов): объекты названных видов одного домена — из индекса вида, в порядке
       // разделов (partKey), страницы полные. Нужно узким чтениям по виду в домене (держатель удержаний читает два-три вида
       // хранилищ вместо всех хранилищ домена). kind= без domainId — по-прежнему ограниченный проход, как type у /devices
-      if (q.kind && q.domainId && !q.implements && !(q.q || q.status || q.noFolder === "true" || q.noRecord === "true" || (q.noDetector !== undefined && q.noDetector !== "false"))) {
+      if (q.kind && q.domainId && !q.implements && !(q.q || q.status || q.noFolder === "true" || q.noRecord === "true" || q.noArchive === "true" || (q.noDetector !== undefined && q.noDetector !== "false"))) {
         const ks = [...new Set(String(q.kind).split(",").filter(Boolean))];
         const rows = ks.flatMap((k) => store.byKind(k)).map((u) => [u, hit(u)]).filter((x) => x[1]);
         return pageList(q, "units-kind", rows, ([u]) => tableRank(u), show);

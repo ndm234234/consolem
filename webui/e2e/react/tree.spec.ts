@@ -5,6 +5,7 @@ interface Unit {
   uid: string;
   name: string;
   version: string;
+  domainId: string;
 }
 test.use({ ui: "new" });
 
@@ -265,4 +266,38 @@ test("избранное: закрыто при загрузке, раскрыв
   await head.click();
   await page.getByRole("button", { name: "Убрать «Домен 1» из избранного" }).click();
   await expect(head).toBeHidden();
+});
+
+test("дерево: камеры «Только по правилу» нет в группе «Без записи»; камера без хранилища там есть", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const found = await fetch(`${stand.url}/units?kind=camera&q=${encodeURIComponent("Главный вход")}`);
+  const [cam] = ((await found.json()) as { items: Unit[] }).items;
+  if (!cam) throw new Error("на стенде нет камеры «Главный вход»");
+  const patched = await fetch(`${stand.url}/units/${cam.uid}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "If-Match": `"${cam.version}"` },
+    body: JSON.stringify({ properties: { recordMode: "none" } }),
+  });
+  expect(patched.ok).toBe(true);
+  const bare = (await (
+    await fetch(`${stand.url}/units?implements=vms.camera/1&noArchive=true&domainId=${cam.domainId}`)
+  ).json()) as {
+    items: Unit[];
+  };
+  const [without] = bare.items;
+  if (!without) throw new Error("на стенде нет камеры без хранилища");
+
+  await openApp();
+  const tree = page.getByRole("tree");
+  // Дерево рисует только видимые строки: состав группы — по ответу, из которого она построена
+  const read = page.waitForResponse((r) => r.url().includes("noArchive=true"));
+  await page.locator("#viewBtn").click();
+  await tree.getByRole("treeitem", { name: "Без записи" }).first().locator(".tw").click();
+  const ids = ((await (await read).json()) as { items: Unit[] }).items.map((u) => u.uid);
+  expect(ids).toContain(without.uid);
+  expect(ids).not.toContain(cam.uid);
+  await expect(tree.getByRole("treeitem", { name: without.name }).first()).toBeVisible();
 });

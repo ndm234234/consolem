@@ -3926,5 +3926,37 @@
     assert.status(back, 200, null, "PATCH результата defaults проходит");
   }, { needs: ["createUnits", "patchUnit", "runUnitAction", "kind:det", "kind:subdet", "prop:det.trackedObjectsMax", "prop:subdet.minObjects", "prop:subdet.maxObjects"], layer: "profile:vms.detector/1", since: "1.19" });
 
+  test("Отбор noArchive (0.103.0): камеры без хранилища; камера с хранилищем и режимом none в нём не стоит, в noRecord стоит", async () => {
+    const env = await makeEnv();
+    const bare = (u) => !u.properties.archiveId && !(u.properties.extraArchives || []).some((x) => !x.readOnly);
+    const uids = (list) => list.map((u) => u.uid).sort();
+    const cams = await env.pages("/units?implements=vms.camera/1&limit=1000");
+    const cam = cams.find((u) => u.properties.archiveId && u.properties.recordMode === "always" && !(u.properties.extraArchives || []).length);
+    assert.ok(cam, "в наборе есть камера с одним хранилищем и записью «всегда»");
+    await env.ok("PATCH", `/units/${cam.uid}`, { properties: { recordMode: "none" } }, { "If-Match": `"${cam.version}"` });
+    const now = await env.pages("/units?implements=vms.camera/1&limit=1000");
+    const want = uids(now.filter(bare));
+    assert.ok(want.length > 0 && want.length < now.length, "камеры без хранилища есть, но не все");
+    assert.eq(uids(await env.pages("/units?noArchive=true&limit=1000")), want, "noArchive=true — без хранилища");
+    assert.eq(uids(await env.pages("/units?implements=vms.camera/1&noArchive=true&limit=1000")), want, "то же вместе с implements");
+    const inDomain = uids(now.filter((u) => bare(u) && u.domainId === cam.domainId));
+    assert.eq(uids(await env.pages(`/units?kind=${cam.kind}&domainId=${cam.domainId}&noArchive=true&limit=1000`)), inDomain.filter((id) => now.find((u) => u.uid === id).kind === cam.kind), "то же вместе с kind и domainId");
+    assert.ok(!want.includes(cam.uid), "камера с хранилищем и режимом none — не без хранилища");
+    assert.ok(uids(await env.pages("/units?noRecord=true&limit=1000")).includes(cam.uid), "noRecord — как раньше");
+    assert.eq((await env.pages("/units?noArchive=false&implements=vms.camera/1&limit=1000")).length, now.length, "false — без отбора");
+    // Своя строка extraArchives без основного хранилища — тоже хранилище камеры
+    const alone = now.filter((u) => bare(u) && !u.parentId && !(u.properties.extraArchives || []).length);
+    const peerOf = (u) => now.find((x) => x.domainId === u.domainId && x.kind === u.kind && !x.parentId && x.properties.archiveId && x.properties.serverId);
+    const free = alone.find(peerOf);
+    assert.ok(free, "есть камера без хранилища, а в её домене — камера с хранилищем");
+    const { archiveId, serverId } = peerOf(free).properties;
+    await env.ok("PATCH", `/units/${free.uid}`, { properties: { serverId, extraArchives: [{ archiveId, recordMode: "none", stream: "main" }] } }, { "If-Match": `"${free.version}"` });
+    assert.eq(uids(await env.pages("/units?noArchive=true&limit=1000")), want.filter((id) => id !== free.uid), "камера со своей строкой extraArchives — не без хранилища");
+    const nope = await env.call("GET", "/units?noArchive=yes");
+    assert.status(nope, 422, "VALIDATION_FAILED");
+    assert.eq(nope.body.field, "noArchive", "поле");
+    return `без хранилища ${want.length} из ${now.length}`;
+  }, { needs: ["feature:unitsNoArchive", "patchUnit"] });
+
   ApiTest.loaded("api-devices.js");
 })();

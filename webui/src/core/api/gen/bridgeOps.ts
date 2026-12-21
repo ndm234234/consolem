@@ -356,6 +356,7 @@ export const BRIDGE_OPS: ReadonlyMap<string, BridgeOp> = new Map(Object.entries<
       "ids",
       "noFolder",
       "noRecord",
+      "noArchive",
       "noDetector"
     ],
     "body": false

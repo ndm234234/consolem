@@ -38,7 +38,7 @@ export interface TreeFacts {
 
 /** Как срез раскладывает объекты: что внутри узла и что видно. */
 export function treeShape(
-  system: Pick<System, "kinds">,
+  system: Pick<System, "kinds" | "feature">,
   slice: SliceId,
   grouping: Grouping,
   names: GroupNames,
@@ -46,6 +46,8 @@ export function treeShape(
   { servers, archives, domains = [], fill = null, gpus, gpuCameras = null }: TreeFacts = {},
 ): TreeShape {
   const { kinds } = system;
+  // «Только по правилу» — камера с хранилищем: в группе камер без записи её нет. Система без отбора судит по записи
+  const unbound: ListUnitsParams = system.feature("unitsNoArchive") ? { noArchive: true } : { noRecord: true };
   const layout = layoutOf(slice, grouping);
   const views = VIEWS.get(slice);
   const is = (node: TreeNode, profile: string) =>
@@ -152,7 +154,7 @@ export function treeShape(
                 ref: {
                   layout,
                   id: groupId("unlinked", uid),
-                  units: { domainId: uid, noRecord: true, implements: "vms.camera/1" },
+                  units: { domainId: uid, ...unbound, implements: "vms.camera/1" },
                 },
               })),
           }
@@ -209,7 +211,7 @@ export function treeShape(
           lone: true,
         };
         if (slice === "srv") return [...own, groups];
-        const norec = ownGroup("norec", node, { noRecord: true });
+        const norec = ownGroup("norec", node, unbound);
         return [...own, groups, norec, { ...main, only: (n) => !isPlace(n) }];
       }
       // Хранилища сервера — из их раскладки

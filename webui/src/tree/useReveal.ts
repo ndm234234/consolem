@@ -9,6 +9,7 @@ import { groupsOf, layoutOf, type Grouping, type SliceId, type System } from "..
 import { nav, useNav } from "../core/nav/nav";
 import { groupPlace } from "../core/units/group";
 import { unitQuery } from "../core/units/queries";
+import { isStored } from "../core/units/stored";
 import { refKey } from "./branchReader";
 import { groupId, treeShape } from "./shape";
 import { setOpen, treeState } from "./treeState";
@@ -86,7 +87,11 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
           );
         if (left()) return true;
         if (!chains.length) continue;
-        const { open, pins } = waysTo(system, chains, layout);
+        // Камеры с хранилищем нет в «Без записи»: её строка — прямо под доменом
+        const unit = await client.query(unitQuery(id)).catch(() => null);
+        if (left()) return true;
+        const stored = system.feature("unitsNoArchive") && unit !== null && isStored(unit) ? id : null;
+        const { open, pins } = waysTo(system, chains, layout, stored);
         setOpen(`${at.slice}|${at.group}`, [...open, ...(server !== null ? [server] : [])], true);
         if (at.slice !== slice || at.group !== group) go({ ...nav.getState().place, slice: at.slice, group: at.group });
         treeState.setState((s) => ({ pinned: pins, wish: s.wish + 1 }));
@@ -151,7 +156,13 @@ function isLaidOut(system: System, chain: readonly Pick<TreePathStep, "kind">[],
 }
 
 /** Что раскрыть на пути и какие строки поставить, если их страница ещё не прочитана. */
-function waysTo(system: System, chains: readonly TreePathStep[][], layout: string) {
+function waysTo(
+  system: System,
+  chains: readonly TreePathStep[][],
+  layout: string,
+  /** Камера, у которой есть хранилище */
+  stored: string | null = null,
+) {
   const pins = new Map<string, TreeNode[]>();
   const open: string[] = [];
   const add = (chain: TreePathStep[]) => (step: TreePathStep, i: number) => {
@@ -160,7 +171,8 @@ function waysTo(system: System, chains: readonly TreePathStep[][], layout: strin
     const node = stepNode(step, inner);
     if (inner) open.push(step.id);
     // Сразу под областью объект бывает в группе, которую делает консоль
-    const own = i === 1 ? ownGroupOf(system, step, layout) : null;
+    const group = i === 1 ? ownGroupOf(system, step, layout) : null;
+    const own = group === "norec" && step.id === stored ? null : group;
     const place = own && parent ? groupId(own, parent.id) : (parent?.id ?? null);
     if (own && place) open.push(place);
     // Сетевое хранилище: страница — домена, а строка — в группе
