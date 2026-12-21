@@ -13,6 +13,7 @@ import { wallNow } from "../../../core/zone";
 import { Icon } from "../../../ui/Icon";
 import type { CameraLine } from "../archiveCameras";
 import { ByRule } from "../ByRule";
+import { ruleState } from "../../rules/ruleState";
 import { rulePlace } from "../rulePlace";
 import { motionDetectors, plannedDetector } from "../motionDetector";
 import { canMotionRule } from "../motionRuleBody";
@@ -94,10 +95,12 @@ export function RecordNote({ line, table, rules }: Omit<Props, "onServer">) {
         <ByRule unit={line.unit} row={line.row} rules={starts} gap={(text) => <Gap>{text}</Gap>} />
       </Why>
     );
-  if (line.row || !starts.length) return null;
+  // Выключенное правило ничего не запускает
+  const on = starts.filter(({ rule }) => ruleState(rule) === "on");
+  if (line.row || !on.length) return null;
   return (
     <Why>
-      {t("acam.why.rule", { n: starts.length })} <More items={ruleLinks(starts)} />
+      {t("acam.why.rule", { n: on.length })} <More items={ruleLinks(on)} />
     </Why>
   );
 }

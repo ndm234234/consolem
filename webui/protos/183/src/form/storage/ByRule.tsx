@@ -34,12 +34,6 @@ export function ByRule({ unit, row, rules, gap }: Props) {
       </Fragment>
     ));
   if (!can("listRules")) return null;
-  if (on.length)
-    return (
-      <>
-        {t("acam.why.rule", { n: on.length })} {links(on)}
-      </>
-    );
   const records = kinds.get(unit.kind)?.actions?.some((a) => a.id === "record" && a.ruleAction) === true;
   // Отмена вернёт к этой же странице
   const create = () =>
@@ -53,14 +47,21 @@ export function ByRule({ unit, row, rules, gap }: Props) {
     });
   return (
     <>
-      {gap(
-        into.length ? (
-          <>
-            {t("scam.ruleOff", { n: into.length })} {links(into)}
-          </>
-        ) : (
-          t("scam.noRule")
-        ),
+      {on.length ? (
+        <>
+          {t("acam.why.rule", { n: on.length })} {links(on)}
+          {". "}
+        </>
+      ) : (
+        gap(
+          into.length ? (
+            <>
+              {t("scam.ruleOff", { n: into.length })} {links(into)}
+            </>
+          ) : (
+            t("scam.noRule")
+          ),
+        )
       )}
       {records && can("createRule") && isWritable(unit, "recordMode") && (
         <button type="button" className="lk" onClick={create}>

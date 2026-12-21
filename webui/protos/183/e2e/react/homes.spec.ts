@@ -53,6 +53,8 @@ test("отмеченные камеры получают хранилище од
   await page.getByRole("button", { name: /^Не пишут/ }).click();
   const cams = page.locator(".srv-cam");
   await expect(cams).toHaveCount(2);
+  // «Обрыв потока — писать соседнюю» выключено: запись оно не запускает (проход за человека)
+  await expect(cams.getByText("Запись запускает")).toHaveCount(0);
   const uids: string[] = [];
   for (const cam of await cams.all()) uids.push((await cam.locator("tr").first().getAttribute("data-unit")) ?? "");
   await page.getByRole("columnheader").getByRole("checkbox").check();
@@ -139,4 +141,14 @@ test("после выбора хранилища фокус остаётся в 
   await home.focus();
   await home.selectOption({ label: "Сетевое хранилище — NAS" });
   await expect(home).toBeFocused();
+});
+
+test("«Только по правилу»: камеру уже пишет чужое правило — своё всё равно создают отсюда", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${SERVER}&tab=disk`);
+  await box(page, `Режим записи в «Хранилище — Офис»: ${NAME}`).selectOption({ label: "Только по правилу" });
+  await expect(row(page, NAME)).toContainText("«Охрана входа ночью»");
+  await expect(row(page, NAME).getByRole("button", { name: "Создать правило" })).toBeVisible();
 });
