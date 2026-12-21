@@ -41,6 +41,7 @@ export function useArchiveForm(form: ArchiveDraft) {
     archiveId: null,
     // Папка и файл тома
     name: "Axxon",
+    encrypted: form.encrypted,
   };
   const { archives } = useStorages(domainId);
   const volume = useNewVolume(volumePlace, [], form.volume);

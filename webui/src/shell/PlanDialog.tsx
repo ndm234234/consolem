@@ -45,6 +45,7 @@ import { Confirm } from "../ui/Confirm";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/toasts";
+import { useNames } from "../form/RefField";
 import { useQueueFree } from "../form/useQueueFree";
 import { cardFor, planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
@@ -83,7 +84,6 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
   // Ошибка, которую видит только карточка: сервер отказал бы, «Применить» не пускает (старая dwSubProblem)
   const problem = useProblem(uid === undefined ? undefined : [uid]);
   const [shrinking, setShrinking] = useState(false);
-  const sizeText = useSizeText();
   const prepared = useQuery({
     queryKey: ["plan", uid],
     // Пока план применяют, сам он не пересчитывается: объекты заняты этой же отправкой
@@ -404,10 +404,36 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
           onConfirm={() => void submit()}
           onClose={() => setShrinking(false)}
         >
-          {t("vol.shrink.less", { sizes: less.map((u) => sizeText(shrinkTo(u) ?? 0)).join(", ") })}
+          <ShrinkList less={less} />
         </Confirm>
       )}
     </Dialog>
+  );
+}
+
+const SHOWN = 3;
+/** Что станет меньше: том, его хранилище, прежний и новый объём. */
+function ShrinkList({ less }: { less: readonly UnitPlan[] }) {
+  const t = useT();
+  const system = useSystem();
+  const sizeText = useSizeText();
+  const shown = less.slice(0, SHOWN);
+  const parents = useNames([...new Set(shown.map((u) => u.unit.parentId ?? ""))].filter(Boolean));
+  const isVolume = (u: UnitPlan) => isOf(system, u.unit.kind, "vms.volume/1");
+  const more = less.length - shown.length;
+  return (
+    <>
+      {shown.map((u) => {
+        const words = {
+          name: u.unit.name,
+          owner: parents.get(u.unit.parentId ?? "") ?? "—",
+          from: sizeText(u.unit.properties["sizeBytes"]),
+          to: sizeText(shrinkTo(u)),
+        };
+        return <p key={u.unit.uid}>{t(isVolume(u) ? "vol.shrink.line" : "vol.shrink.cardLine", words)}</p>;
+      })}
+      {more > 0 && <p>{t(less.every(isVolume) ? "vol.shrink.more" : "vol.shrink.moreObjects", { n: more })}</p>}
+    </>
   );
 }
 

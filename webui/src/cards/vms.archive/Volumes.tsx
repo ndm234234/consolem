@@ -4,7 +4,7 @@ import { useDrafts, type DraftStep } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
-import { useVolumeWords } from "../../form/storage/useVolumeWords";
+import { needsKey, useVolumeWords } from "../../form/storage/useVolumeWords";
 import { placeOf, plannedVolumes } from "../../form/storage/useVolumes";
 import type { VolumeProps } from "../../form/storage/volume";
 import { VolumeDialog, volumeKind } from "../../form/storage/VolumeDialog";
@@ -65,7 +65,8 @@ export function Volumes({ unit, volumes }: { unit: Unit; volumes: readonly Unit[
         }
         row={({ name, properties, volume }) => {
           const open = () => volume && go({ app: "hw", node: volume.uid }, { link: true });
-          const bad = properties["state"] === "error" || properties["state"] === "broken";
+          const bad =
+            properties["state"] === "error" || properties["state"] === "broken" || (!!volume && needsKey(volume));
           const readOnly = properties["writeStopped"] === true && properties["enabled"] !== false;
           return (
             <div
@@ -106,6 +107,7 @@ export function Volumes({ unit, volumes }: { unit: Unit; volumes: readonly Unit[
         }}
       />
       <p className="sub">{t(`arc.rules.${place.address}`)}</p>
+      {place.address === "nas" && <p className="sub">{t("arc.rules.nasProtocols")}</p>}
       {adding && <VolumeDialog archive={unit} onClose={() => setAdding(false)} />}
     </>
   );

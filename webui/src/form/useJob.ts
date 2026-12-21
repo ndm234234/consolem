@@ -2,6 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { retryFailedOperation, revertOperation } from "../core/api/gen/contract";
 import type { Operation } from "../core/api/gen/contract.schemas";
 import { countsOf, isKept } from "../core/api/problem";
+import { unitKey } from "../core/units/queries";
+import { covers, drafts, dropApplied, setErrors } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { useSystem } from "../core/kinds/SystemProvider";
@@ -114,14 +116,34 @@ export function useJob() {
       const op = await retryFailedOperation(job.operation.id);
       queue.setState({ open: true });
       const rows = retried(job, op);
-      await run(
+      const done = await run(
         title,
         op,
         [...rows, ...lateRows],
         late.map((s, i) => ({ ...s, row: rows.length + i })),
       );
+      await settleRetried(rows, done);
     } catch (e) {
       toast(problemText(e));
+    }
+  };
+  /** Повтор прошёл: правок, которые он записал, в черновике больше нет, отказов о них — тоже. Сначала новое значение,
+   * потом снять правку. Принятую строку не трогаем: её номер — из прежней операции. */
+  const settleRetried = async (rows: readonly JobRow[], { items }: Operation) => {
+    const written = new Map(
+      rows
+        .filter((r) => r.want && !r.accepted && items.some((i) => i.index === r.item && i.state === "ok"))
+        .map((r) => [r.uid, r.want?.values ?? []]),
+    );
+    for (const [uid, values] of written) {
+      await client.invalidateQueries({ queryKey: unitKey(uid) });
+      dropApplied(
+        uid,
+        values.map(({ path, value }) => ({ path, from: undefined, to: value })),
+      );
+      const refused = drafts.getState().errors[uid] ?? [];
+      const left = refused.filter((e) => !values.some(({ path }) => covers(e, path)));
+      if (left.length < refused.length) setErrors(uid, left);
     }
   };
   return { run, retry };

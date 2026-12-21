@@ -9,10 +9,11 @@ import { useArchiveWords } from "../../form/storage/archive";
 import { SwitchRow } from "../../form/storage/SwitchRow";
 import { UnitLink } from "../../form/storage/UnitLink";
 import { Refusals, useEdits } from "../../form/storage/useEdits";
-import { useVolumeWords } from "../../form/storage/useVolumeWords";
+import { needsKey, useVolumeWords } from "../../form/storage/useVolumeWords";
 import { placeOf, useStorages } from "../../form/storage/useVolumes";
 import { VolumeFields } from "../../form/storage/VolumeFields";
 import { volumeName } from "../../form/storage/volume";
+import { KeyNeeded } from "../../form/storage/KeyFields";
 import { Tiles } from "../../ui/Tiles";
 import { VolumeActions } from "./VolumeActions";
 import { ShrinkNote } from "./ShrinkNote";
@@ -42,7 +43,14 @@ function Volume({ unit, archive }: { unit: Unit; archive: Unit }) {
       {records && <div className="nt ok">{t("vol.attached", { records })}</div>}
       {unit.properties["state"] === "unfmt" && !records && <div className="nt err">{t("vol.unformatted")}</div>}
       <Refusals unit={unit} />
-      <div className="nt ok">
+      {needsKey(unit) && (
+        <KeyNeeded
+          disabled={!edits.can("encryptionKey")}
+          value={edits.get("encryptionKey")}
+          onChange={(key) => edits.set("encryptionKey", key)}
+        />
+      )}
+      <div className={needsKey(unit) ? "nt" : "nt ok"}>
         {t("vol.title")}{" "}
         <UnitLink uid={archive.uid} className="lk">
           <b>{archive.name}</b>
@@ -55,8 +63,10 @@ function Volume({ unit, archive }: { unit: Unit; archive: Unit }) {
         self={unit}
         onChange={(change) => {
           // Имя тома — его место, как в старой: новое место — новое имя; в плане оно первым — «Имя, Объём»
+          // Шифрование места не меняет — не меняет и имени
+          const moves = Object.keys(change).some((key) => key !== "encrypted" && key !== "encryptionKey");
           const name = volumeName(place, { ...draftValues(unit, draft), ...change });
-          if (name !== edits.name) edits.rename(name);
+          if (moves && name !== edits.name) edits.rename(name);
           for (const [key, value] of Object.entries(change)) edits.set(key, value);
         }}
       />

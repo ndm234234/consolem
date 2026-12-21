@@ -8,8 +8,8 @@ import { FolderField } from "./FolderField";
 import { ChoiceCards } from "./inputs";
 import { useSizeText } from "./size";
 import { foundName, foundProps, useCanFind, useFound, type FoundVolume } from "./useFound";
-import { useDisks, useTakenPlaces } from "./useVolumes";
-import { NasFields, NasPath, useNasOwner, VolumeFields } from "./VolumeFields";
+import { useDisks, useTakenPlaces, useVolumeCrypt } from "./useVolumes";
+import { DiskChoice, NasFields, NasPath, useNasOwner, VolumeFields } from "./VolumeFields";
 import {
   editNew,
   nasProblem,
@@ -17,6 +17,7 @@ import {
   str,
   takenBy,
   volumeProblem,
+  withCrypt,
   type VolumePlace,
   type VolumeProps,
 } from "./volume";
@@ -28,7 +29,13 @@ export function useNewVolume(place: VolumePlace, siblings: readonly VolumeProps[
   const disks = useDisks(place);
   const isNew = draft.source === "new";
   const { taken, searching } = useTakenPlaces(place, isNew ? newVolume(place, disks, siblings, draft.edits, []) : null);
-  const value = newVolume(place, disks, siblings, draft.edits, taken);
+  const crypt = useVolumeCrypt(place);
+  const value = withCrypt(
+    newVolume(place, disks, siblings, draft.edits, taken),
+    draft.edits,
+    crypt !== null,
+    place.encrypted,
+  );
   const ownerOf = useNasOwner(place);
   const nas = place.address === "nas" ? { login: "", disk: "", ...draft.edits } : null;
   const { byPath } = useCanFind(place);
@@ -37,7 +44,13 @@ export function useNewVolume(place: VolumePlace, siblings: readonly VolumeProps[
     const owner = other?.owner ?? ownerOf(str(value?.["disk"]));
     const problem: MessageKey | null =
       volumeProblem(place, value, disks) ??
-      (other?.left ? "stor.block.left" : owner !== null ? "stor.block.nasTaken" : null) ??
+      (other?.left
+        ? "stor.block.left"
+        : owner === null
+          ? null
+          : value?.["mode"] === "file" && other?.properties["mode"] === "file"
+            ? "stor.block.fileTaken"
+            : "stor.block.nasTaken") ??
       (searching ? "stor.found.searching" : null);
     // Места мало — сколько свободно на каком диске, как под полем размера
     const disk = disks.find((d) => d.disk === value?.["disk"]);
@@ -60,6 +73,9 @@ interface Props {
 export function VolumeForm({ place, value, draft, onChange }: Props) {
   const t = useT();
   const { can } = useCanFind(place);
+  const disks = useDisks(place);
+  // Свободный диск есть, но поставить на него том нельзя: причину называет список
+  const closed = value === null && disks.some((d) => !d.taken);
   return (
     <>
       {can && (
@@ -84,7 +100,20 @@ export function VolumeForm({ place, value, draft, onChange }: Props) {
           onChange={(change) => onChange({ ...draft, edits: editNew(draft.edits, change, value) })}
         />
       ) : (
-        <div className="nt err an-found-note">{t(place.archiveId === null ? "stor.noDisks.new" : "stor.noDisks")}</div>
+        <>
+          {closed && (
+            <div className="g" style={{ marginBlockStart: 10 }}>
+              <DiskChoice
+                value=""
+                disks={disks}
+                onChange={(disk) => onChange({ ...draft, edits: { ...draft.edits, disk } })}
+              />
+            </div>
+          )}
+          <div className="nt err an-found-note">
+            {t(closed ? "stor.noDisks.closed" : place.archiveId === null ? "stor.noDisks.new" : "stor.noDisks")}
+          </div>
+        </>
       )}
     </>
   );

@@ -37,6 +37,8 @@ interface State {
 
 const KEY = "cfg.archiveWizard";
 const SECRET = /pass|secret|accesskey/i;
+/** В браузере ключа тома тоже нет, но его не просят «ввести снова»: том без ключа форма и так не берёт. */
+const UNKEPT = /pass|secret|accesskey|encryptionkey/i;
 const hasSecret = ({ edits }: VolumeDraft) => Object.entries(edits).some(([k, v]) => SECRET.test(k) && Boolean(v));
 export const needsKey = ({ needKey, volume }: ArchiveDraft) => needKey === true && !hasSecret(volume);
 /** Стоит ли хранить. */
@@ -45,7 +47,11 @@ export const hasWork = ({ step, name }: ArchiveDraft) => step !== "kind" || name
 function saved(): ArchiveDraft | null {
   try {
     const draft = JSON.parse(localStorage.getItem(KEY) ?? "null") as ArchiveDraft | null;
-    return draft && needsKey(draft) && draft.step === "check" ? { ...draft, step: "volume" } : draft;
+    if (draft?.step !== "check") return draft;
+    // Ключ нужен только новому тому объектного хранилища
+    const own = draft.storage === "object" && draft.volume.source === "new";
+    const noVolumeKey = own && (draft.volume.edits["encrypted"] ?? draft.encrypted) === true;
+    return needsKey(draft) || noVolumeKey ? { ...draft, step: "volume" } : draft;
   } catch {
     return null;
   }
@@ -61,7 +67,7 @@ wizard.subscribe(({ draft }, was) => {
   const kept = { ...draft, needKey: draft.needKey === true || hasSecret(draft.volume) };
   localStorage.setItem(
     KEY,
-    JSON.stringify(kept, (k, v: unknown) => (typeof v === "string" && SECRET.test(k) ? undefined : v)),
+    JSON.stringify(kept, (k, v: unknown) => (typeof v === "string" && UNKEPT.test(k) ? undefined : v)),
   );
 });
 export const useArchiveWizard = <T>(pick: (s: State) => T): T => useStore(wizard, pick);

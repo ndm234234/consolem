@@ -1,281 +1,286 @@
 {
- "внешний распознаватель: мастер из окна детектора лиц, проверка до запроса, все поля схемы": [
-  {
-   "s": 0,
-   "m": "POST",
-   "p": "/units?autoRules=true",
-   "b": {
-    "idempotencyKey": "<idempotencyKey>",
-    "items": [
-     {
-      "kind": "recognizer.ext",
-      "properties": {
-       "enabled": true,
-       "address": "10.20.1.41",
-       "port": 10112,
-       "login": "",
-       "recognizerType": 0,
-       "listMinimalScore": 0
-      },
-      "name": "Новый внешний распознаватель",
-      "domainId": "10000001-0000-4000-8000-000000000000",
-      "parentId": "20000001-0000-4000-8000-000000000000"
-     }
-    ]
-   }
-  }
- ],
- "дым и огонь: поля по схеме, правило — на отмеченные события, «Что искать» ведёт событие": [
-  {
-   "s": 0,
-   "m": "POST",
-   "p": "/units/validate",
-   "b": {
-    "items": [
-     {
-      "create": {
-       "kind": "det",
-       "parentId": "30000121-0000-4000-8000-000000000000",
-       "properties": {
-        "detectorKind": "other",
-        "analyticsKind": "fireSmoke",
-        "confirmFrames": 9,
-        "ignoreMonochrome": true
-       }
+  "внешний распознаватель: мастер из окна детектора лиц, проверка до запроса, все поля схемы": [
+    {
+      "s": 0,
+      "m": "POST",
+      "p": "/units?autoRules=true",
+      "b": {
+        "idempotencyKey": "<idempotencyKey>",
+        "items": [
+          {
+            "kind": "recognizer.ext",
+            "properties": {
+              "enabled": true,
+              "address": "10.20.1.41",
+              "port": 10112,
+              "login": "",
+              "recognizerType": 0,
+              "listMinimalScore": 0
+            },
+            "name": "Новый внешний распознаватель",
+            "domainId": "10000001-0000-4000-8000-000000000000",
+            "parentId": "20000001-0000-4000-8000-000000000000"
+          }
+        ]
       }
-     }
-    ]
-   }
-  },
-  {
-   "s": 1,
-   "m": "POST",
-   "p": "/units/validate",
-   "b": {
-    "items": [
-     {
-      "create": {
-       "kind": "det",
-       "parentId": "30000121-0000-4000-8000-000000000000",
-       "properties": {
-        "detectorKind": "other",
-        "analyticsKind": "fireSmoke",
-        "fireTarget": "smoke",
-        "confirmFrames": 9,
-        "ignoreMonochrome": true
-       }
-      }
-     }
-    ]
-   }
-  },
-  {
-   "s": 2,
-   "m": "POST",
-   "p": "/operations?autoRules=true",
-   "b": {
-    "idempotencyKey": "<idempotencyKey>",
-    "items": [
-     {
-      "uid": "30000121-0000-4000-8000-000000000000",
-      "createUnit": {
-       "kind": "det",
-       "properties": {
-        "enabled": true,
-        "detectorKind": "other",
-        "analyticsKind": "fireSmoke",
-        "stream": "main",
-        "fireTarget": "smoke",
-        "confirmFrames": 9,
-        "ignoreMonochrome": true
-       },
-       "name": "Детектор дыма и огня"
-      }
-     }
-    ],
-    "expectedVersions": {
-     "30000121-0000-4000-8000-000000000000": "<version>"
     }
-   }
-  },
-  {
-   "s": 3,
-   "m": "POST",
-   "p": "/rules",
-   "b": {
-    "name": "Детектор дыма и огня — запись и тревога",
-    "enabled": true,
-    "logOnly": false,
-    "logOnlySince": null,
-    "start": "event",
-    "runMode": "always",
-    "operatorMenu": false,
-    "ratePerMinute": 6,
-    "windowSec": 0,
-    "runAt": null,
-    "repeat": "skip",
-    "triggers": [
-     {
-      "source": "unit",
-      "kinds": [
-       "camera"
-      ],
-      "event": "smoke",
-      "target": {
-       "include": [
-        {
-         "uid": "30000121-0000-4000-8000-000000000000"
+  ],
+  "дым и огонь: поля по схеме, правило — на отмеченные события, «Что искать» ведёт событие": [
+    {
+      "s": 0,
+      "m": "POST",
+      "p": "/units/validate",
+      "b": {
+        "items": [
+          {
+            "create": {
+              "kind": "det",
+              "parentId": "30000121-0000-4000-8000-000000000000",
+              "properties": {
+                "detectorKind": "other",
+                "analyticsKind": "fireSmoke",
+                "confirmFrames": 9,
+                "ignoreMonochrome": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "s": 1,
+      "m": "POST",
+      "p": "/units/validate",
+      "b": {
+        "items": [
+          {
+            "create": {
+              "kind": "det",
+              "parentId": "30000121-0000-4000-8000-000000000000",
+              "properties": {
+                "detectorKind": "other",
+                "analyticsKind": "fireSmoke",
+                "fireTarget": "smoke",
+                "confirmFrames": 9,
+                "ignoreMonochrome": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "s": 2,
+      "m": "POST",
+      "p": "/operations?autoRules=true",
+      "b": {
+        "idempotencyKey": "<idempotencyKey>",
+        "items": [
+          {
+            "uid": "30000121-0000-4000-8000-000000000000",
+            "createUnit": {
+              "kind": "det",
+              "properties": {
+                "enabled": true,
+                "detectorKind": "other",
+                "analyticsKind": "fireSmoke",
+                "stream": "main",
+                "fireTarget": "smoke",
+                "confirmFrames": 9,
+                "ignoreMonochrome": true
+              },
+              "name": "Детектор дыма и огня"
+            }
+          }
+        ],
+        "expectedVersions": {
+          "30000121-0000-4000-8000-000000000000": "<version>"
         }
-       ],
-       "exclude": [],
-       "gone": [],
-       "fromEvent": false
-      },
-      "match": {
-       "detector": "<uid1>"
       }
-     }
-    ],
-    "conditions": [],
-    "steps": [
-     {
-      "type": "unitAction",
-      "action": "record",
-      "target": {
-       "include": [],
-       "exclude": [],
-       "gone": [],
-       "fromEvent": true
-      },
-      "params": {
-       "duration": "min",
-       "minutes": 10
+    },
+    {
+      "s": 3,
+      "m": "POST",
+      "p": "/rules",
+      "b": {
+        "name": "Детектор дыма и огня — запись и тревога",
+        "enabled": true,
+        "logOnly": false,
+        "logOnlySince": null,
+        "start": "event",
+        "runMode": "always",
+        "operatorMenu": false,
+        "ratePerMinute": 6,
+        "windowSec": 0,
+        "runAt": null,
+        "repeat": "skip",
+        "triggers": [
+          {
+            "source": "unit",
+            "kinds": ["camera"],
+            "event": "smoke",
+            "target": {
+              "include": [
+                {
+                  "uid": "30000121-0000-4000-8000-000000000000"
+                }
+              ],
+              "exclude": [],
+              "gone": [],
+              "fromEvent": false
+            },
+            "match": {
+              "detector": "<uid1>"
+            }
+          }
+        ],
+        "conditions": [],
+        "steps": [
+          {
+            "type": "unitAction",
+            "action": "record",
+            "target": {
+              "include": [],
+              "exclude": [],
+              "gone": [],
+              "fromEvent": true
+            },
+            "params": {
+              "duration": "min",
+              "minutes": 10
+            }
+          },
+          {
+            "type": "unitAction",
+            "action": "alarm",
+            "target": {
+              "include": [],
+              "exclude": [],
+              "gone": [],
+              "fromEvent": true
+            },
+            "params": {
+              "priority": "normal"
+            }
+          }
+        ],
+        "owner": "root",
+        "purpose": "",
+        "serverId": "20000002-0000-4000-8000-000000000000",
+        "runAsRoleId": null,
+        "allowChain": true,
+        "validForSec": 30
       }
-     },
-     {
-      "type": "unitAction",
-      "action": "alarm",
-      "target": {
-       "include": [],
-       "exclude": [],
-       "gone": [],
-       "fromEvent": true
-      },
-      "params": {
-       "priority": "normal"
-      }
-     }
-    ],
-    "owner": "root",
-    "purpose": "",
-    "serverId": "20000002-0000-4000-8000-000000000000",
-    "runAsRoleId": null,
-    "allowChain": true,
-    "validForSec": 30
-   }
-  }
- ],
- "звук: «Все события звука», «Звук пропал» прячет долю шума и оставляет одно событие": [
-  {
-   "s": 0,
-   "m": "POST",
-   "p": "/units/validate",
-   "b": {
-    "items": [
-     {
-      "create": {
-       "kind": "det",
-       "parentId": "30000121-0000-4000-8000-000000000000",
-       "properties": {
-        "detectorKind": "other",
-        "analyticsKind": "audio",
-        "soundEvent": "lost"
-       }
-      }
-     }
-    ]
-   }
-  }
- ],
- "изменение сцены: последнюю проверку не снять; средства защиты: поля окна названы строкой": [],
- "окно выбора папки: щелчок выбирает строку, второй щелчок подряд открывает папку": [
-  {
-   "s": 0,
-   "m": "POST",
-   "p": "/units/20000002-0000-4000-8000-000000000000/actions/files.list",
-   "b": {
-    "idempotencyKey": "<idempotencyKey>",
-    "params": {
-     "path": "F:\\Axxon",
-     "type": "folder"
     }
-   }
-  },
-  {
-   "s": 1,
-   "m": "POST",
-   "p": "/units/20000002-0000-4000-8000-000000000000/actions/files.list",
-   "b": {
-    "idempotencyKey": "<idempotencyKey>",
-    "params": {
-     "path": "F:\\",
-     "type": "folder"
-    }
-   }
-  },
-  {
-   "s": 2,
-   "m": "POST",
-   "p": "/units/20000002-0000-4000-8000-000000000000/actions/files.list",
-   "b": {
-    "idempotencyKey": "<idempotencyKey>",
-    "params": {
-     "path": "F:\\Axxon",
-     "type": "folder"
-    }
-   }
-  }
- ],
- "пределы вида: отказ сервера встаёт под поле, шаг не меняется": [
-  {
-   "s": 0,
-   "m": "POST",
-   "p": "/units/validate",
-   "b": {
-    "items": [
-     {
-      "create": {
-       "kind": "det",
-       "parentId": "30000121-0000-4000-8000-000000000000",
-       "properties": {
-        "detectorKind": "other",
-        "analyticsKind": "fireSmoke",
-        "confirmFrames": 3
-       }
+  ],
+  "звук: «Все события звука», «Звук пропал» прячет долю шума и оставляет одно событие": [
+    {
+      "s": 0,
+      "m": "POST",
+      "p": "/units/validate",
+      "b": {
+        "items": [
+          {
+            "create": {
+              "kind": "det",
+              "parentId": "30000121-0000-4000-8000-000000000000",
+              "properties": {
+                "detectorKind": "other",
+                "analyticsKind": "audio",
+                "soundEvent": "lost"
+              }
+            }
+          }
+        ]
       }
-     }
-    ]
-   }
-  },
-  {
-   "s": 1,
-   "m": "POST",
-   "p": "/units/validate",
-   "b": {
-    "items": [
-     {
-      "create": {
-       "kind": "det",
-       "parentId": "30000121-0000-4000-8000-000000000000",
-       "properties": {
-        "detectorKind": "other",
-        "analyticsKind": "fireSmoke",
-        "confirmFrames": 6
-       }
+    }
+  ],
+  "изменение сцены: последнюю проверку не снять; средства защиты: поля окна названы строкой": [],
+  "окно выбора папки: щелчок выбирает строку, второй щелчок подряд открывает папку": [
+    {
+      "s": 0,
+      "m": "POST",
+      "p": "/units/20000002-0000-4000-8000-000000000000/actions/files.list",
+      "b": {
+        "params": {
+          "path": ""
+        }
       }
-     }
-    ]
-   }
-  }
- ]
+    },
+    {
+      "s": 1,
+      "m": "POST",
+      "p": "/units/20000002-0000-4000-8000-000000000000/actions/files.list",
+      "b": {
+        "params": {
+          "path": "F:\\Axxon",
+          "type": "folder"
+        }
+      }
+    },
+    {
+      "s": 2,
+      "m": "POST",
+      "p": "/units/20000002-0000-4000-8000-000000000000/actions/files.list",
+      "b": {
+        "params": {
+          "path": "F:\\",
+          "type": "folder"
+        }
+      }
+    },
+    {
+      "s": 3,
+      "m": "POST",
+      "p": "/units/20000002-0000-4000-8000-000000000000/actions/files.list",
+      "b": {
+        "params": {
+          "path": "F:\\Axxon",
+          "type": "folder"
+        }
+      }
+    }
+  ],
+  "пределы вида: отказ сервера встаёт под поле, шаг не меняется": [
+    {
+      "s": 0,
+      "m": "POST",
+      "p": "/units/validate",
+      "b": {
+        "items": [
+          {
+            "create": {
+              "kind": "det",
+              "parentId": "30000121-0000-4000-8000-000000000000",
+              "properties": {
+                "detectorKind": "other",
+                "analyticsKind": "fireSmoke",
+                "confirmFrames": 3
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "s": 1,
+      "m": "POST",
+      "p": "/units/validate",
+      "b": {
+        "items": [
+          {
+            "create": {
+              "kind": "det",
+              "parentId": "30000121-0000-4000-8000-000000000000",
+              "properties": {
+                "detectorKind": "other",
+                "analyticsKind": "fireSmoke",
+                "confirmFrames": 6
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
 }
