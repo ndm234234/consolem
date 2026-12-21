@@ -21,6 +21,8 @@ import type { Target } from "./useSearchTargets";
 const FOUND = 20;
 const HIDDEN = 100;
 const RECENT = 6;
+/** Больше строк список поиска не показывает */
+export const MOST = 40;
 const NOT_IN_FOLDERS = ["vms.server/1", "vms.archive/1", "vms.volume/1"];
 const LAST = ["core.folder/1", "vms.archive/1", "vms.volume/1"];
 
@@ -80,12 +82,16 @@ export function useObjectTargets(q: string, open: boolean): { recent: Target[]; 
   }).data;
 
   const inRows = useFoundPlaces(slice);
+  // Устройства, потом папки, потом хранилища
+  const rank = (u: Unit) => LAST.findIndex((p) => isOf(system, u.kind, p));
+  // Избранное в списке стоит своими строками. Лишнее отрезаем до чтения путей: папок бывает больше, чем idsMax
   const units =
     (q
       ? found &&
-        [...found.filter((u) => !inSight(u)), ...byPath(q, folders ?? [], found)].filter(
-          (u) => !hardware || !inRows.includes(u.uid),
-        )
+        [...found.filter((u) => !inSight(u)), ...byPath(q, folders ?? [], found)]
+          .filter((u) => (!hardware || !inRows.includes(u.uid)) && !favorites.some((f) => f.id === u.uid))
+          .toSorted((a, b) => rank(a) - rank(b))
+          .slice(0, MOST)
       : recent) ?? [];
   const placeOf = usePlaceOf(units);
   const markOf = (u: Unit) =>
@@ -96,9 +102,7 @@ export function useObjectTargets(q: string, open: boolean): { recent: Target[]; 
         : isOf(system, u.kind, "core.folder/1")
           ? t("search.mark.folder")
           : text(kinds.get(u.kind)?.label) || t("search.mark.object");
-  // Устройства, потом папки, потом хранилища
-  const rank = (u: Unit) => LAST.findIndex((p) => isOf(system, u.kind, p));
-  const targets = (q ? units.toSorted((a, b) => rank(a) - rank(b)) : units).map((u): Target => ({
+  const targets = units.map((u): Target => ({
     id: u.uid,
     mark: markOf(u),
     title: u.name,

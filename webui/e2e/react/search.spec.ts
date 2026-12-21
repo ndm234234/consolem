@@ -107,3 +107,17 @@ test("ушёл из раздела, пока идёт поиск: запросы
   await expect(page.getByRole("treeitem", { name: "Коридор 1" }).first()).toBeVisible();
   await expect(page.getByText("Сервер не ответил")).toHaveCount(0);
 });
+
+test("папок нашлось больше, чем путей в одном запросе: у строки списка — путь, а не одно имя", async ({
+  page,
+  openApp,
+}) => {
+  await openApp("", "large");
+  await expect(page.getByRole("treeitem").first()).toBeVisible();
+  // Не из «Оборудования»: там список ждёт, пока дерево просмотрит всю систему
+  await page.getByRole("tab", { name: "Права", exact: true }).click();
+  await page.getByRole("combobox", { name: "Поиск" }).fill("папка");
+  const folder = page.getByRole("option").filter({ hasText: /^Папка \d+/ });
+  await expect(folder.first()).toContainText(/Домен 1 \/ Папка \d+/);
+  await expect(folder.last()).toContainText(/Домен 1 \/ Папка \d+/);
+});

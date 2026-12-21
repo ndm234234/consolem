@@ -14,10 +14,9 @@ import { kindIcon } from "../ui/kindIcon";
 import { matches } from "../ui/pages";
 import { useOpenTabs } from "./openTabs";
 import { appLabel } from "./Rail";
-import { useObjectTargets } from "./searchObjects";
+import { MOST, useObjectTargets } from "./searchObjects";
 import { SECTIONS } from "./sections";
 
-const MOST = 40;
 const FAVORITES = 6;
 /** Порядок разделов в найденном */
 const SOURCES = ["sys", "acc", "rules", "learn", "log"];
@@ -135,7 +134,7 @@ export function useSearchTargets(
     },
   }));
   const named = [...sections, ...slices, ...finds, ...tabs, ...stars].filter((x) => matches(q, x.title, x.sub, x.mark));
-  const targets = [...named, ...objects.found.filter((x) => !favorites.some((f) => f.id === x.id))].slice(0, MOST);
+  const targets = [...named, ...objects.found].slice(0, MOST);
   const number: Target[] =
     /^\d+$/.test(q) && !exact
       ? [
