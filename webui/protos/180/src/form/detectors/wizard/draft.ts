@@ -15,6 +15,8 @@ interface CameraRef {
   uid: string;
   name: string;
 }
+/** Папка, из которой открыли мастер. */
+export type FolderRef = CameraRef;
 /** Условия и действия, настроенные подробно. */
 export type OwnRule = Pick<RuleCreate, "conditions" | "condLogic" | "steps" | "logOnly">;
 export interface RuleChoice {
@@ -49,6 +51,8 @@ export interface WizardDraft {
   cameras: string[];
   /** Отбор камер */
   facets?: Picked;
+  /** Папка, которую поставила фильтром консоль */
+  from?: string;
   /** Настройки вида, общие для всех камер. ruleParams — тронутые поля правила ONVIF Profile M */
   values: Values;
   /** Поток камеры по номеру: 0 — первый; у встроенного вида не нужен */
@@ -95,12 +99,13 @@ wizard.subscribe(({ draft }, was) => {
 });
 export const useWizard = <T>(pick: (s: State) => T): T => useStore(wizard, pick);
 
-const fresh = (camera: CameraRef | null): WizardDraft => ({
+const fresh = (camera: CameraRef | null, folder?: FolderRef): WizardDraft => ({
   camera,
   step: "what",
   // Без камеры — «Движение», как MotionDetection в Axxon One; вида нет у сервера — выбора нет
   choice: camera ? null : "s:motion",
   cameras: camera ? [camera.uid] : [],
+  ...(folder && { facets: { folder: folder.uid }, from: folder.uid }),
   values: {},
   zones: {},
   rule: { mode: "record", minutes: 10, pick: null },
@@ -118,21 +123,21 @@ export const ruleByKind = ({ touched, own, mode }: RuleChoice) =>
 export const hasWork = ({ choice, camera, cameras }: WizardDraft) =>
   choice !== null || (camera === null && cameras.length > 0);
 
-export function startWizard(camera: CameraRef | null) {
-  wizard.setState({ draft: fresh(camera), open: true, asked: null, errors: {} });
+export function startWizard(camera: CameraRef | null, folder?: FolderRef) {
+  wizard.setState({ draft: fresh(camera, folder), open: true, asked: null, errors: {} });
 }
 /** Открыть мастер. Есть черновик — он и откроется; черновик другой камеры — сначала вопрос. */
-export function openDetectorWizard(camera: CameraRef | null) {
+export function openDetectorWizard(camera: CameraRef | null, folder?: FolderRef) {
   const { draft } = wizard.getState();
-  if (!draft || !hasWork(draft)) startWizard(camera);
+  if (!draft || !hasWork(draft)) startWizard(camera, folder);
   else if (!camera || draft.camera?.uid === camera.uid) wizard.setState({ open: true });
   else wizard.setState({ asked: camera });
 }
 /** Открыть мастер; идёт групповая операция — отказ, как в старой (dcFresh, dcResume). */
 export function useOpenDetectorWizard() {
   const free = useQueueFree();
-  return (camera: CameraRef | null) => {
-    if (free()) openDetectorWizard(camera);
+  return (camera: CameraRef | null, folder?: FolderRef) => {
+    if (free()) openDetectorWizard(camera, folder);
   };
 }
 export function closeWizard() {

@@ -23,15 +23,15 @@ import { isAllocated } from "./servers/useServerMove";
 import { openTask } from "./unitTasks";
 import { useTreeView } from "./useTree";
 
-/** Кнопки «Добавить…» в шапке карточки: что создают от этого объекта. */
-export function AddButton({ unit }: { unit: Unit }) {
+/** Кнопки «Добавить…» в шапке карточки: что создают от этого объекта. quiet — главная кнопка сейчас у вкладки. */
+export function AddButton({ unit, quiet = false }: { unit: Unit; quiet?: boolean }) {
   const t = useT();
   const system = useSystem();
   const { slice } = useTreeView();
   const domain = isOf(system, unit.kind, "core.domain/1");
   return (
     <>
-      <MainAdd unit={unit} archives={slice === "arch"} />
+      <MainAdd unit={unit} archives={slice === "arch"} quiet={quiet} />
       {domain && rootKinds(system).length > 0 && (
         <Plus
           label={t("card.object")}
@@ -43,14 +43,14 @@ export function AddButton({ unit }: { unit: Unit }) {
   );
 }
 
-function MainAdd({ unit, archives }: { unit: Unit; archives: boolean }) {
+function MainAdd({ unit, archives, quiet }: { unit: Unit; archives: boolean; quiet: boolean }) {
   const t = useT();
   const system = useSystem();
   const is = (profile: string) => isOf(system, unit.kind, profile);
   const place = placeFor(system, unit);
   if (!isAllocated(unit) || is("vms.detector/1") || (is("vms.volume/1") && !archives)) return null;
   if (is("core.folder/1"))
-    return place && <Plus primary label={t("addto.intoFolder")} onClick={() => openAddWizard(place)} />;
+    return place && <Plus primary={!quiet} label={t("addto.intoFolder")} onClick={() => openAddWizard(place)} />;
   if (archives && archiveKinds(system).length) return <NewArchive unit={unit} />;
   if (is("core.domain/1") || is("vms.server/1")) return <SplitAdd unit={unit} />;
   if (!isHand(system, unit.kind)) {

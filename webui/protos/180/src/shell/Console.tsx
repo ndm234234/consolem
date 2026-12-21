@@ -45,6 +45,7 @@ import { Unavailable } from "./Unavailable";
 import { useIdleExit } from "./useIdleExit";
 import { UserMenu } from "./UserMenu";
 import { UnitPage } from "./UnitPage";
+import { VariantBar } from "./VariantBar";
 
 export function Console() {
   const { apps, allows } = useSystem();
@@ -76,74 +77,77 @@ export function Console() {
   const hasAside = hardware || !!section?.Aside;
   if (!allows("WEB_UI_LOGIN")) return <NoAccess />;
   return (
-    <div
-      className={["app", learning && "tour-on", integrity && "has-integrity"].filter(Boolean).join(" ")}
-      {...outsideBlocks}
-    >
-      {learning && <LearnBar />}
-      {integrity && <IntegrityNote {...integrity} />}
+    <div className="va-page">
       <div
-        className={[
-          "ws",
-          !hasAside && "one",
-          !railShown && "norail",
-          full && hardware && "full",
-          narrowed && "asst-side",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        id="ws"
-        style={{ "--aw": `${aside}px` } as CSSProperties}
+        className={["app", learning && "tour-on", integrity && "has-integrity"].filter(Boolean).join(" ")}
+        {...outsideBlocks}
       >
-        <Rail
-          apps={apps}
-          current={current}
-          domain={<DomainSwitch />}
-          user={<UserMenu />}
-          onOpen={(app) => {
-            if (app !== current) go(SECTIONS[app]?.home?.() ?? nav.getState().last[app] ?? { app });
-          }}
-        />
-        {hardware ? <Tree note={<Unavailable />} /> : section?.Aside && <section.Aside />}
-        {hasAside && (
-          <Splitter
-            label={t("tree.width")}
-            min={asideWidth.min}
-            onWidth={setAside}
-            onDone={() => {
-              asideWidth.save(aside);
+        {learning && <LearnBar />}
+        {integrity && <IntegrityNote {...integrity} />}
+        <div
+          className={[
+            "ws",
+            !hasAside && "one",
+            !railShown && "norail",
+            full && hardware && "full",
+            narrowed && "asst-side",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          id="ws"
+          style={{ "--aw": `${aside}px` } as CSSProperties}
+        >
+          <Rail
+            apps={apps}
+            current={current}
+            domain={<DomainSwitch />}
+            user={<UserMenu />}
+            onOpen={(app) => {
+              if (app !== current) go(SECTIONS[app]?.home?.() ?? nav.getState().last[app] ?? { app });
             }}
           />
-        )}
-        <Header
-          search={section?.Search ? <section.Search common={<GlobalSearch />} /> : <GlobalSearch />}
-          railShown={railShown}
-          onRail={() => {
-            setRailShown(!railShown);
-            railShownKept.save(!railShown);
-          }}
-        />
-        <main id="main" ref={main}>
-          {hardware ? <Hardware uid={place.node} /> : section && <section.Main key={current} />}
-          {pageApp && <SectionPage key={current} app={pageApp} />}
-        </main>
+          {hardware ? <Tree note={<Unavailable />} /> : section?.Aside && <section.Aside />}
+          {hasAside && (
+            <Splitter
+              label={t("tree.width")}
+              min={asideWidth.min}
+              onWidth={setAside}
+              onDone={() => {
+                asideWidth.save(aside);
+              }}
+            />
+          )}
+          <Header
+            search={section?.Search ? <section.Search common={<GlobalSearch />} /> : <GlobalSearch />}
+            railShown={railShown}
+            onRail={() => {
+              setRailShown(!railShown);
+              railShownKept.save(!railShown);
+            }}
+          />
+          <main id="main" ref={main}>
+            {hardware ? <Hardware uid={place.node} /> : section && <section.Main key={current} />}
+            {pageApp && <SectionPage key={current} app={pageApp} />}
+          </main>
+        </div>
+        <Dock rules={RULE_PARTS} onPlan={() => setPlan(true)} />
+        {plan && <PlanDialog onClose={() => setPlan(false)} />}
+        <SessionClosed />
+        <UnitDialogs />
+        <Wizards />
+        {apps.map(({ id }) => {
+          const Background = SECTIONS[id]?.Background;
+          return Background && <Background key={id} />;
+        })}
+        <ConnectionNotes />
+        <LongSelects />
+        <Tips />
+        <RightClickMenus />
+        <Toasts count={deleting}>
+          <DeleteToasts />
+        </Toasts>
       </div>
-      <Dock rules={RULE_PARTS} onPlan={() => setPlan(true)} />
-      {plan && <PlanDialog onClose={() => setPlan(false)} />}
-      <SessionClosed />
-      <UnitDialogs />
-      <Wizards />
-      {apps.map(({ id }) => {
-        const Background = SECTIONS[id]?.Background;
-        return Background && <Background key={id} />;
-      })}
-      <ConnectionNotes />
-      <LongSelects />
-      <Tips />
-      <RightClickMenus />
-      <Toasts count={deleting}>
-        <DeleteToasts />
-      </Toasts>
+      <VariantBar />
     </div>
   );
 }

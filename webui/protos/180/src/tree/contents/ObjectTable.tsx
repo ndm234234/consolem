@@ -154,7 +154,10 @@ export function ObjectTable({ uid, items, name, nestedIn, more, busy, tools, bar
                 marked={marked.has(item.node.id)}
                 onMark={() => mark([item.node.id], !marked.has(item.node.id))}
                 onPick={(e) => pick(item.node.id, e)}
-                onOpen={() => go(nodePlace(place, item.node.id), { link: true })}
+                // Из содержимого папки — в содержимое подпапки
+                onOpen={() =>
+                  go({ ...nodePlace(place, item.node.id), ...(item.folder && { tab: "gen" }) }, { link: true })
+                }
               />
             ))}
             {!found.length && !first && (

@@ -4,7 +4,8 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 export type Scope =
   | { of: "all" }
   | { of: "domain" | "nofolder"; domainId: string }
-  | { of: "folder"; uid: string }
+  /** only — без подпапок */
+  | { of: "folder"; uid: string; only?: boolean }
   | { of: "server"; uid: string };
 
 /** Детектор и его камера или сервер, на котором он стоит. */
@@ -24,7 +25,7 @@ export function rowsOf(
   scope: Scope,
   isServer: (unit: Unit) => boolean = () => false,
 ): DetectorRow[] {
-  const inside = scope.of === "folder" ? withNested(scope.uid, folders) : null;
+  const inside = scope.of !== "folder" ? null : scope.only ? new Set([scope.uid]) : withNested(scope.uid, folders);
   return detectors.flatMap((unit) => {
     const owner = owners.get(unit.parentId ?? "");
     const at = owner?.folders ?? [];
@@ -39,7 +40,8 @@ export function rowsOf(
     return fits ? [{ unit, owner, onServer, serverId: serverId ?? "" }] : [];
   });
 }
-function withNested(uid: string, folders: readonly Unit[]): Set<string> {
+/** Папка и все папки в ней. */
+export function withNested(uid: string, folders: readonly Unit[]): Set<string> {
   const out = new Set([uid]);
   for (let size = 0; size < out.size;) {
     size = out.size;

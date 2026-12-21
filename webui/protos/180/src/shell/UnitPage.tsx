@@ -13,6 +13,7 @@ import type { System } from "../core/kinds/system";
 import { useNav } from "../core/nav/nav";
 import { rememberTab, usualTab } from "../core/nav/usualTab";
 import { unitQuery } from "../core/units/queries";
+import { usePlacePages, useVariant } from "../core/variant";
 import { BaseCard } from "../form/BaseCard";
 import { SchemaCard, schemaTabs } from "../form/SchemaCard";
 import { asFields, entries } from "../form/schema";
@@ -36,6 +37,7 @@ import { cardFor } from "./cardFor";
 import { CARDS } from "./cards";
 import { DeniedNote } from "./DeniedNote";
 import { DeleteNote } from "./DeleteNote";
+import { detectorCards } from "./detectors/DetectorPlace";
 import { FullScreenButton } from "./fullScreen";
 import { useChangedTabs } from "../core/draft/blocks";
 import { useShowTabs } from "./openTabs";
@@ -48,6 +50,8 @@ const MECHANISM_TABS = new Set(["acc"]);
 
 // Папка и том: вкладок нет, есть содержимое
 const NO_TABS = ["core.folder/1", "vms.volume/1", "vms.detector/1", "vms.subdetector/1"];
+// Места, которые срез «Детекторы» открывает на детекторах
+const DETECTOR_PLACES = ["core.domain/1", "core.folder/1", "vms.server/1"];
 
 /** Открытый объект: путь, вкладки, карточка, «Показать план». */
 export function UnitPage({ uid }: { uid: string }) {
@@ -85,7 +89,19 @@ function UnitView({ unit, common }: { unit: Unit; common: System }) {
   const go = useNav((s) => s.go);
   const schema = useUnitSchema(unit);
   const page = usePage(unit);
-  const ownCard = cardFor(system, unit, place.slice === "arch" ? STORAGE_CARDS : CARDS);
+  const variant = useVariant();
+  const { slice, group } = useTreeView();
+  // Папка, домен и сервер среза «Детекторы»
+  const detectorPlace =
+    usePlacePages() &&
+    slice === "det" &&
+    group === "folder" &&
+    DETECTOR_PLACES.some((profile) => isOf(system, unit.kind, profile));
+  const ownCard = cardFor(
+    system,
+    unit,
+    place.slice === "arch" ? STORAGE_CARDS : detectorPlace ? detectorCards(variant) : CARDS,
+  );
   const all = useAllParams(
     page.open || (ownCard !== null && entries(asFields(system.kinds.get(unit.kind)?.schema)).length > 0),
     unit.kind,
@@ -102,14 +118,16 @@ function UnitView({ unit, common }: { unit: Unit; common: System }) {
     ? [{ id: "gen", label: t("page.tab") }, ...(card ? ownTabs : []).filter((x) => MECHANISM_TABS.has(x.id))]
     : ownTabs;
   // «Все параметры» детектора и тома — со вкладками схемы, как в старой
-  const tabless = NO_TABS.some((profile) => isOf(system, unit.kind, profile));
+  const tabless = NO_TABS.some((profile) => isOf(system, unit.kind, profile)) && !(detectorPlace && tabs.length > 1);
   const allTabs = all.on && ["vms.detector/1", "vms.volume/1"].some((profile) => isOf(system, unit.kind, profile));
   const shownTabs = tabless && !allTabs ? [] : tabs;
   useShowTabs(unit, shownTabs);
-  const usual = useUsualTab(unit);
+  const usual = useUsualTab(unit, detectorPlace);
+  // Вкладку места срез «Детекторы» помнит отдельно: на других срезах выбирали другую
+  const tabKey = all.on ? `all:${unit.kind}` : detectorPlace ? `det:${unit.kind}` : unit.kind;
   const tab =
     ((place.node || usual?.startsWith("!")) && place.tab === undefined
-      ? usualTab(all.on ? `all:${unit.kind}` : unit.kind, tabs, usual)
+      ? usualTab(tabKey, tabs, usual)
       : (tabs.find((x) => x.id === (place.node ? place.tab : "gen")) ?? tabs[0])?.id) ?? "gen";
   // Другая вкладка — с начала
   const body = useRef<HTMLDivElement>(null);
@@ -133,9 +151,9 @@ function UnitView({ unit, common }: { unit: Unit; common: System }) {
     <>
       <div className="hd">
         <div className="hd-act">
-          <UpButton unit={unit} />
+          <UpButton unit={unit} tab={tab} />
           <Crumbs unit={unit} />
-          <AddButton unit={unit} />
+          <AddButton unit={unit} quiet={detectorPlace && (tab === "det" || variant === "table")} />
           {HeadActions
             ? system.allows("DEVICES_SETUP") && <HeadActions unit={unit} />
             : canCopySettings(system, unit.kind) && !denialOf(unit, "edit") && <UnitCopyButton unit={unit} />}
@@ -156,7 +174,7 @@ function UnitView({ unit, common }: { unit: Unit; common: System }) {
                 type="button"
                 className={id === tab ? "tab on" : "tab"}
                 onClick={() => {
-                  rememberTab(all.on ? `all:${unit.kind}` : unit.kind, { id, label });
+                  rememberTab(tabKey, { id, label });
                   go({ ...place, app: "hw", node: unit.uid, tab: id });
                 }}
               >
@@ -217,11 +235,13 @@ function UnitView({ unit, common }: { unit: Unit; common: System }) {
 }
 
 /** Вкладка, на которой срез открывает объект этого вида; «!» — важнее той, что выбирали. */
-function useUsualTab({ kind }: Unit): string | undefined {
+function useUsualTab({ kind }: Unit, detectorPlace: boolean): string | undefined {
   const system = useSystem();
   const { slice, group } = useTreeView();
+  const variant = useVariant();
   const is = (profile: string) => isOf(system, kind, profile);
   if (slice === "det" && is("vms.camera/1")) return "!det";
+  if (detectorPlace && variant === "tabs") return "det";
   if (slice === "arch") return is("vms.archive/1") ? "!arch" : is("vms.camera/1") ? "!rec" : "!stor";
   if (is("core.domain/1") && group === "folder") return "flds";
   return undefined;

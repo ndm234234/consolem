@@ -27,6 +27,7 @@ import { nodePlace } from "../core/nav/usualTab";
 import { askNewRule } from "../core/nav/newRule";
 import { useServersReason } from "../core/licenses/useServersReason";
 import { unitKey, unitQuery } from "../core/units/queries";
+import { usePlacePages } from "../core/variant";
 import { deviceKinds } from "../form/add/device";
 import { homeServer, placeFor } from "../form/add/entries";
 import { openAddWizard } from "../form/add/store";
@@ -118,7 +119,9 @@ export function useUnitMenu() {
   const linkItems = useLinkItems();
   const collapseItem = useCollapseItem();
   const opened = useOpened();
-  const { slice } = useTreeView();
+  const { slice, group } = useTreeView();
+  // Срез «Детекторы» с папками: у папки то же меню, что на других срезах
+  const pages = usePlacePages() && slice === "det" && group === "folder";
   const clip = useCutPaste();
   const newFolder = useNewFolder();
   const rename = useRename();
@@ -187,7 +190,7 @@ export function useUnitMenu() {
     const addDetectors = menuItem(
       "detectors",
       t("tree.menu.addDetectors"),
-      () => openDetectorWizard(camera ? { uid: id, name } : null),
+      () => openDetectorWizard(camera ? { uid: id, name } : null, pages && folder ? { uid: id, name } : undefined),
       plus,
     );
     const paged = cached !== undefined && hasUnitPage(system, cached);
@@ -275,7 +278,11 @@ export function useUnitMenu() {
         canDelete(system, kind) ? [remove(t("tree.menu.delete"))] : [],
       );
     if (slice === "det" && camera) return menuGroups(links, [addDetectors], params);
-    if (slice === "det" && (domain || server || folder)) {
+    const addFolder =
+      domain && canAddFolder(system)
+        ? [menuItem("newFolder", t("tree.menu.newFolder"), () => void newFolder(null, id), plus)]
+        : [];
+    if (slice === "det" && (domain || server || (folder && !pages))) {
       const toServer = menuItem(
         "toServer",
         t("tree.menu.toServer"),
@@ -283,7 +290,7 @@ export function useUnitMenu() {
         plus,
       );
       const own = server && serverDetectors(system).length > 0;
-      return menuGroups(links, [addDetectors, ...(own ? [toServer] : [])], params);
+      return menuGroups(links, [addDetectors, ...(own ? [toServer] : []), ...(pages ? addFolder : [])], params);
     }
     if (slice === "arch" && (domain || server)) {
       const own = server ? (archives?.filter((a) => a.parentId === id) ?? []) : [];
@@ -312,6 +319,7 @@ export function useUnitMenu() {
     const acsKinds = system.can("createUnits") && hasAbility(system, "acfa", "create");
     const volumes = [...system.kinds.keys()].filter((k) => isOf(system, k, "vms.volume/1"));
     const add: MenuEntry[] = [
+      ...(pages && folder ? [addDetectors] : []),
       ...(devices
         ? [
             menuItem(
@@ -355,9 +363,7 @@ export function useUnitMenu() {
             ),
           ]
         : []),
-      ...(domain && canAddFolder(system)
-        ? [menuItem("newFolder", t("tree.menu.newFolder"), () => void newFolder(null, id), plus)]
-        : []),
+      ...addFolder,
       ...(server && !free && services
         ? [
             menuItem(

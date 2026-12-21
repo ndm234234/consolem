@@ -2,6 +2,8 @@ import { modelOf } from "../../../core/units/modelOf";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useDomains } from "../../../core/domain/domain";
 import { useT } from "../../../core/i18n/I18n";
+import { useFolders } from "../../../core/units/useFolders";
+import { usePlacePages } from "../../../core/variant";
 import { FilterSearch } from "../../../ui/FilterSearch";
 import { Icon } from "../../../ui/Icon";
 import { editWizard, type WizardDraft } from "./draft";
@@ -26,6 +28,9 @@ export function CamerasStep({ draft, plan }: { draft: WizardDraft; plan: WizardP
   const chosen = new Set(draft.cameras);
   const refusals = new Map(choice ? cameras.map((c) => [c.uid, why(choice, c)]) : []);
   const same = (v: string) => v;
+  const tree = useFolders();
+  // Папка — вместе с подпапками, как на её странице
+  const nested = usePlacePages();
   const facets: Facet[] = [
     {
       id: "fit",
@@ -39,7 +44,10 @@ export function CamerasStep({ draft, plan }: { draft: WizardDraft; plan: WizardP
       id: "folder",
       label: t("det.wz.dim.folder"),
       // Одноимённые папки разных доменов — разные чипы
-      of: (c) => (c.folders ?? []).filter((uid) => names.folders.has(uid)),
+      of: (c) => {
+        const own = (c.folders ?? []).filter((uid) => names.folders.has(uid));
+        return nested ? [...new Set(own.flatMap((uid) => tree.chain(uid).map((f) => f.uid)))] : own;
+      },
       text: (uid) => names.folders.get(uid) ?? uid,
     },
     {
@@ -75,6 +83,7 @@ export function CamerasStep({ draft, plan }: { draft: WizardDraft; plan: WizardP
             facets={facets}
             filter={picked}
             onChange={setPicked}
+            why={picked["folder"] !== undefined && picked["folder"] === draft.from ? "det.wz.fromFolder" : undefined}
           />
         )}
       >

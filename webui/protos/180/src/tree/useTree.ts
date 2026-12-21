@@ -7,6 +7,7 @@ import { useSystem } from "../core/kinds/SystemProvider";
 import { groupsOf, type Grouping, type SliceId } from "../core/kinds/system";
 import { useNav } from "../core/nav/nav";
 import { gpuId } from "../core/units/group";
+import { useVariant } from "../core/variant";
 import { createBranchReader } from "./branchReader";
 import { kindRows } from "./detectors/kindRows";
 import { useDetectorKind, useDetectors, useInputs } from "./detectors/useDetectors";
@@ -25,7 +26,11 @@ export function useTreeView() {
   const place = useNav((s) => s.place);
   const groupOf = useStore(treeState, (s) => s.groupOf);
   const slice: SliceId = slices.find((s) => s === place.slice) ?? slices[0] ?? "all";
-  const groups = useMemo(() => groupsOf(slice, layouts, kinds), [slice, layouts, kinds]);
+  const flat = useVariant() === "flat" && slice === "det";
+  const groups = useMemo(
+    () => groupsOf(slice, layouts, kinds).filter((g) => !flat || g !== "folder"),
+    [slice, layouts, kinds, flat],
+  );
   // «Папки» — одно положение на все срезы
   const folders = groupOf[ALL_SLICES] !== "off";
   const group: Grouping =

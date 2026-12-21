@@ -1,13 +1,15 @@
 import { compareText } from "../../core/i18n/compare";
 import { useKept } from "../../core/kept";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import { useT } from "../../core/i18n/I18n";
 import { useNav } from "../../core/nav/nav";
 import { childrenQuery } from "../../core/units/queries";
 import { Chevron } from "../../ui/Chevron";
 import { Icon } from "../../ui/Icon";
+import { Pager } from "../../ui/Pager";
+import { usePages } from "../../ui/usePages";
 import { MarkBox } from "../contents/MarkBox";
 import { MarkBanner } from "../MarkBanner";
 import { useMark, useSelection } from "../selection";
@@ -22,12 +24,23 @@ export interface TableRow extends DetectorRow {
   /** null — у объекта сервера зоны нет */
   zone: ZoneWord | null;
   state: DetectorState;
+  /** Папка камеры; полный путь — в подсказке */
+  folder?: string;
+  folderTip?: string;
 }
-type Column = "name" | "kind" | "camera" | "place" | "zone" | "state";
+/** Папка над детекторами. */
+export interface FolderLine {
+  uid: string;
+  name: string;
+  /** Детекторов в папке и её подпапках */
+  n: number;
+}
+type Column = "name" | "kind" | "camera" | "folder" | "place" | "zone" | "state";
 const CLASS: Record<Column, string> = {
   name: "dl-c-nm",
   kind: "dl-c-k",
   camera: "dl-c-cam",
+  folder: "dl-c-cam",
   place: "dl-c-pl",
   zone: "dl-c-z",
   state: "dl-c-st",
@@ -37,13 +50,27 @@ const BY_KIND: Column[] = ["camera", "name", "place", "zone", "state"];
 const ALL: Column[] = ["name", "kind", "camera", "place", "zone", "state"];
 const SUB_COLORS = ["#c084fc", "#f59e0b", "#22d3ee", "#f472b6"];
 
-export function DetectorTable({ rows, byKind }: { rows: readonly TableRow[]; byKind: boolean }) {
+interface Props {
+  rows: readonly TableRow[];
+  byKind: boolean;
+  /** Имя списка: таблица идёт страницами, под ней счётчик */
+  list?: string;
+  /** Столбец «Папка» */
+  withFolder?: boolean;
+  /** Папки стоят над детекторами */
+  folders?: readonly FolderLine[];
+  /** Первая строка таблицы */
+  first?: ReactNode;
+}
+export function DetectorTable({ rows, byKind, list, withFolder = false, folders = [], first }: Props) {
   const t = useT();
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
   const mark = useMark();
   const marked = useSelection((s) => s.ids);
-  const columns = byKind ? BY_KIND : ALL;
+  const columns = (byKind ? BY_KIND : ALL).flatMap((c): Column[] =>
+    c === "camera" && withFolder ? [c, "folder"] : [c],
+  );
   const [chosen, setSort] = useKept<{ by: Column; back: boolean } | null>("dets.sort", null);
   const sort =
     chosen && columns.includes(chosen.by) ? chosen : { by: columns[0] ?? "name", back: chosen?.back === true };
@@ -54,6 +81,7 @@ export function DetectorTable({ rows, byKind }: { rows: readonly TableRow[]; byK
     name: (r) => r.unit.name,
     kind: (r) => r.kind,
     camera: (r) => (r.onServer ? "" : (r.owner?.name ?? "")),
+    folder: (r) => r.folder ?? "",
     place: (r) => r.place,
     zone: zoneText,
     state: stateText,
@@ -63,7 +91,14 @@ export function DetectorTable({ rows, byKind }: { rows: readonly TableRow[]; byK
   const sorted = rows.toSorted(
     (a, b) => compare(of(a), of(b)) * (sort.back ? -1 : 1) || compare(a.unit.name, b.unit.name),
   );
-  const ids = sorted.map((r) => r.unit.uid);
+  const lines: (TableRow | FolderLine)[] = [
+    ...folders.toSorted((a, b) => compare(a.name, b.name) * (sort.back && sort.by === "name" ? -1 : 1)),
+    ...sorted,
+  ];
+  const pages = usePages(lines, list);
+  const shown = list === undefined ? lines : pages.rows;
+  const all = sorted.map((r) => r.unit.uid);
+  const ids = shown.flatMap((r) => ("unit" in r ? [r.unit.uid] : []));
   const open = (node: string, tab = "gen") => go({ ...place, app: "hw", node, tab }, { link: true });
   const flip = (uid: string) =>
     setOpened((was) => {
@@ -73,7 +108,7 @@ export function DetectorTable({ rows, byKind }: { rows: readonly TableRow[]; byK
     });
   return (
     <>
-      <MarkBanner page={ids} all={ids} />
+      <MarkBanner page={ids} all={all} />
       <div className="gtbl gtbl-cams-wrap">
         <table className="gtbl-cams dl-tbl">
           <thead>
@@ -108,7 +143,12 @@ export function DetectorTable({ rows, byKind }: { rows: readonly TableRow[]; byK
             </tr>
           </thead>
           <tbody>
-            {sorted.map((row) => {
+            {first}
+            {shown.map((row) => {
+              if (!("unit" in row))
+                return (
+                  <FolderRow key={row.uid} folder={row} rest={columns.length - 1} onOpen={() => open(row.uid, "gen")} />
+                );
               const { uid } = row.unit;
               const on = marked.has(uid);
               const expanded = opened.has(uid);
@@ -132,7 +172,18 @@ export function DetectorTable({ rows, byKind }: { rows: readonly TableRow[]; byK
                       />
                     </td>
                     {columns.map((c) => (
-                      <td key={c} title={c === "place" ? (row.builtin ? row.model : row.place) : undefined}>
+                      <td
+                        key={c}
+                        title={
+                          c === "place"
+                            ? row.builtin
+                              ? row.model
+                              : row.place
+                            : c === "folder"
+                              ? row.folderTip
+                              : undefined
+                        }
+                      >
                         {c === "name" ? (
                           <NameCell row={row} expanded={expanded} onFlip={() => flip(uid)} onOpen={() => open(uid)} />
                         ) : c === "camera" ? (
@@ -158,7 +209,7 @@ export function DetectorTable({ rows, byKind }: { rows: readonly TableRow[]; byK
                 </Fragment>
               );
             })}
-            {!rows.length && (
+            {!lines.length && !first && (
               <tr>
                 <td className="empty" colSpan={columns.length + 1}>
                   {t("common.nothing")}
@@ -168,7 +219,37 @@ export function DetectorTable({ rows, byKind }: { rows: readonly TableRow[]; byK
           </tbody>
         </table>
       </div>
+      {list !== undefined && (
+        <Pager
+          {...pages}
+          flat={withFolder}
+          noun={t(folders.length ? "contents.objectsNoun" : "place.det.noun", { n: lines.length })}
+        />
+      )}
     </>
+  );
+}
+
+function FolderRow({ folder, rest, onOpen }: { folder: FolderLine; rest: number; onOpen: () => void }) {
+  const t = useT();
+  return (
+    <tr className="gtbl-r dl-r" data-unit={folder.uid} onClick={onOpen}>
+      <td className="lan-chk" />
+      <td>
+        <span className="dl-nm">
+          <span className="dl-tw" />
+          <span className="ici ici-folder">
+            <Icon name="folder" />
+          </span>
+          <button type="button" className="lk dl-link" title={folder.name}>
+            {folder.name}
+          </button>
+        </span>
+      </td>
+      <td colSpan={rest} className={folder.n ? undefined : "sub"}>
+        {t("place.det.count", { n: folder.n })}
+      </td>
+    </tr>
   );
 }
 

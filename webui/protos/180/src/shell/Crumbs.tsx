@@ -55,13 +55,13 @@ function useOpenCrumb() {
   return ({ id, tab }: Crumb) => go({ ...nodePlace(place, id), ...(tab && { tab }) }, { link: true });
 }
 
-/** «Вверх» у папки; из верхней папки — к папкам домена. */
-export function UpButton({ unit }: { unit: Unit }) {
+/** «Вверх» у папки: на ту же вкладку папки выше; из верхней папки — к папкам или к детекторам домена. */
+export function UpButton({ unit, tab }: { unit: Unit; tab: string }) {
   const system = useSystem();
   const steps = useCrumbs(unit);
   const to = steps.at(-1);
   if (!isOf(system, unit.kind, "core.folder/1") || !to) return null;
-  return <UpTo to={steps.length > 1 ? to : { ...to, tab: "flds" }} />;
+  return <UpTo to={{ ...to, tab: steps.length > 1 || tab === "det" ? tab : "flds" }} />;
 }
 
 export function UpTo({ to }: { to: Crumb }) {

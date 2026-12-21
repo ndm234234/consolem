@@ -7,6 +7,7 @@ import { useProblemText } from "../core/i18n/useProblemText";
 import { hasAbility, isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
+import { usePlacePages } from "../core/variant";
 import { useOpenDetectorWizard } from "../form/detectors/wizard/draft";
 import type { IconName } from "../ui/Icon";
 import type { MenuEntry } from "../ui/Menu";
@@ -27,6 +28,7 @@ export function useEmptyMenu(slice: string): MenuEntry[] {
   const system = useSystem();
   const problemText = useProblemText();
   const newFolder = useNewFolder();
+  const pages = usePlacePages();
   const serversReason = useServersReason();
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
@@ -61,16 +63,29 @@ export function useEmptyMenu(slice: string): MenuEntry[] {
     onPick,
     label: <MenuLabel icon={PLUS}>{label}</MenuLabel>,
   });
-  if (slice === "det") return [item("detectors", t("tree.menu.addDetectors"), () => openDetectorWizard(null))];
+  // Действию нужен домен на экране
+  const open = (uid: string) => {
+    if (place.node !== uid) go({ ...place, app: "hw", node: uid, tab: "gen" });
+  };
+  const addFolder =
+    domain && folder
+      ? [
+          item("folder", t("tree.empty.folder"), () => {
+            open(domain.uid);
+            void newFolder(null, domain.uid);
+          }),
+        ]
+      : [];
+  if (slice === "det")
+    return [
+      item("detectors", t("tree.menu.addDetectors"), () => openDetectorWizard(null)),
+      ...(pages ? addFolder : []),
+    ];
   if (slice === "arch") {
     const host = domain ?? domains[0];
     if (!host || !archiveKinds(system).length) return [];
     return [item("archive", t("anew.button"), () => openNewArchive(system, host))];
   }
-  // Действию нужен домен на экране
-  const open = (uid: string) => {
-    if (place.node !== uid) go({ ...place, app: "hw", node: uid, tab: "gen" });
-  };
   const noServers = domain && serversReason(domain.uid);
   return [
     ...(domain && canAddServers(system)
@@ -84,14 +99,7 @@ export function useEmptyMenu(slice: string): MenuEntry[] {
           },
         ]
       : []),
-    ...(domain && folder
-      ? [
-          item("folder", t("tree.empty.folder"), () => {
-            open(domain.uid);
-            void newFolder(null, domain.uid);
-          }),
-        ]
-      : []),
+    ...addFolder,
     ...(domainKind && (slice === "all" || slice === "srv")
       ? [
           item("domain", t("tree.empty.domain"), () => {
