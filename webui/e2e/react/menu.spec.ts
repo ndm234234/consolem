@@ -128,14 +128,18 @@ test.describe("«Переименовать», а строки в дереве �
   test("хранилище в «Папках»: «Все параметры» и фокус в поле «Имя»", async ({ page, openApp }) => {
     await openApp("#node=50000003-0000-4000-8000-000000000000&slice=all&group=folder");
     await expect(page.getByRole("navigation", { name: "Путь к объекту" })).toContainText("Хранилище — Филиал");
-    // Группировку дерева выбрал человек: «Переименовать» её не меняет
-    const folders = await page.locator("#viewBtn").getAttribute("aria-pressed");
+    // Ссылка раскрывает путь к хранилищу и сама переходит на серверы. «Папки» человек включает после этого:
+    // «Переименовать» его группировку не меняет
+    const folders = page.locator("#viewBtn");
+    await expect(folders).toHaveAttribute("aria-pressed", "false");
+    await folders.click();
+    await expect(folders).toHaveAttribute("aria-pressed", "true");
     await rename(page);
-    // Ссылка уже раскрыла путь по серверам, а ветка сервера без связи строку не рисует: дерево ждёт её до 3 с
+    // Если путь в этой группировке есть, а ветка строку не рисует, дерево ждёт её до 3 с
     await expect(nameIn(page)).toBeFocused({ timeout: 10_000 });
     await expect(page.getByText(/^Все параметры вида/)).toBeVisible();
     await expect(nameIn(page)).toHaveValue("Хранилище — Филиал");
-    await expect(page.locator("#viewBtn")).toHaveAttribute("aria-pressed", folders ?? "");
+    await expect(folders).toHaveAttribute("aria-pressed", "true");
   });
 
   test("короткое имя, строку скрыл поиск: фокус в поле короткого имени", async ({ page, openApp }) => {
