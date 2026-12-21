@@ -133,8 +133,10 @@ export function changeOf(choice: Choice, to: Unit): Change {
   const wanted: Partial<Record<Group, Record<string, unknown>>> = {
     archive: {
       archiveId: from["archiveId"],
-      // Камера без записи с новым хранилищем начинает писать
-      ...(!takes("record") && (to.properties["recordMode"] ?? "none") === "none" && { recordMode: "always" }),
+      // Камера без хранилища начинает писать; с хранилищем «none» — «Только по правилу», режим остаётся
+      ...(!takes("record") &&
+        !to.properties["archiveId"] &&
+        (to.properties["recordMode"] ?? "none") === "none" && { recordMode: "always" }),
     },
     record: {
       recordMode: mode,

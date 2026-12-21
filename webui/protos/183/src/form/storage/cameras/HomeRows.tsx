@@ -6,7 +6,7 @@ import { ColorDot } from "../ColorField";
 import { colorOfArchive } from "../colors";
 import { channelOf, type CameraLine } from "../archiveCameras";
 import { isRecordMode, modeName, rowsOf, type Row } from "../recording";
-import { lineAt, liveRows, movesOf, shownRows } from "../serverCameras";
+import { lineAt, liveRows, movesOf, onlyBackup, shownRows } from "../serverCameras";
 import type { RecordingRule } from "../useRulesOf";
 import { str } from "../volume";
 import { DASH, NumberCell, Own } from "./cells";
@@ -53,7 +53,7 @@ export function HomeRows({ line, table, rules, days, checked, onCheck, onOpen }:
         const last = i === list.length - 1;
         return (
           <tr
-            key={row?.archiveId ?? "off"}
+            key={i}
             className={["gtbl-r lan-r", checked && "ts-on", i > 0 && "srv-more"].filter(Boolean).join(" ")}
             data-unit={unit.uid}
             data-archive={row?.archiveId}
@@ -239,6 +239,7 @@ function Home({ line, row, table, nameOf, moves, last }: HomeProps) {
             {was !== null ? t("scam.was", { name: nameOf(was) }) : t(wrote ? "scam.wasNot" : "scam.wasOff")}
           </div>
         )}
+        {last && onlyBackup(line) && <div className="lan-why">{t("rec.drop.backupOnly")}</div>}
         {last &&
           moves.gone.map((old) => (
             <div key={old} className="lan-why lan-why-plan">

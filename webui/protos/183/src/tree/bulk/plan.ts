@@ -168,8 +168,8 @@ function valuesOf(unit: Unit, values: Change["values"], { has, off, archives }: 
       reasons.push("foreign");
       wanted = Object.fromEntries(Object.entries(wanted).filter(([f]) => !RECORD_TOGETHER.has(f)));
     } else if (wanted["archiveId"] === null) wanted["recordMode"] = "none";
-    // Камера без записи с новым хранилищем начинает писать
-    else wanted["recordMode"] ??= (now["recordMode"] ?? "none") === "none" ? "always" : now["recordMode"];
+    // Камера без хранилища начинает писать; с хранилищем «none» — «Только по правилу», режим остаётся
+    else wanted["recordMode"] ??= now["archiveId"] ? (now["recordMode"] ?? "none") : "always";
   }
   const archived = "archiveId" in wanted ? wanted["archiveId"] : now["archiveId"];
   if (wanted["recordMode"] !== undefined && wanted["recordMode"] !== "none" && !archived) {

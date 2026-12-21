@@ -2,7 +2,7 @@ import { useId } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import type { CameraLine } from "../archiveCameras";
 import { isRecordMode, modeName } from "../recording";
-import { liveRows, sourceOf } from "../serverCameras";
+import { leftScope, liveRows, sourceOf } from "../serverCameras";
 import { HomeSelect } from "./HomeSelect";
 import type { CameraTable } from "./useCameraTable";
 
@@ -25,7 +25,7 @@ export function HomePicked({ table, selected, scope, found, total, onAll, onNone
   const marked = selected.length + found;
   if (!marked) return <div className="lan-sel lan-sel-idle">{t("scam.idle")}</div>;
   const nameOf = (uid: string) => table.archive(uid)?.name ?? uid;
-  const open = selected.filter((l) => table.canEdit(l));
+  const open = selected.filter((l) => table.canEdit(l) && !leftScope(l, scope));
   const items = open.map((line) => ({ line, row: sourceOf(line, scope), live: liveRows(line.rows) }));
   // Несколько хранилищ, и непонятно, какое из них переносить
   const unclear = items.some(({ row, live }) => !row && live.length > 0);
@@ -66,7 +66,7 @@ export function HomePicked({ table, selected, scope, found, total, onAll, onNone
             homes={homes}
             nameOf={nameOf}
             disabled={!open.length || unclear || (!homes.length && !home)}
-            title={unclear ? t("scam.unclear") : undefined}
+            title={unclear ? t(scope === null ? "scam.unclear" : "scam.unclearHere") : undefined}
             onPick={(to) => {
               for (const { line, row } of items) {
                 if (row && to) table.move(line, row.archiveId, to);

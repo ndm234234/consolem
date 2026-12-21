@@ -4,6 +4,7 @@ import { compareText } from "../../../core/i18n/compare";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useKept } from "../../../core/kept";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useNav } from "../../../core/nav/nav";
 import { useMark, useSelection } from "../../../tree/selection";
 import { useSaveTable } from "../../../tree/contents/useSaveTable";
@@ -53,6 +54,7 @@ interface Props {
 export function HomesTable({ place, archives, onServer, found }: Props) {
   const t = useT();
   const problemText = useProblemText();
+  const { can } = useSystem();
   const go = useNav((s) => s.go);
   const owner = `${place.uid}:home`;
   const [picked, setPicked] = useKept<string>("scam.chip", onServer ? ALL : place.uid, owner);
@@ -87,7 +89,10 @@ export function HomesTable({ place, archives, onServer, found }: Props) {
   const count = (id: string) => [...now.values()].filter((ids) => fits(id, ids)).length;
   // Свои хранилища видны и пустыми: в новое ещё предстоит перенести камеры. Чужие — только если туда пишут
   const own = new Set(archives.map((a) => a.uid));
-  const far = [...new Set([...now.values()].flat())].filter((id) => !own.has(id));
+  // Выбранное остаётся и тогда, когда поиск не нашёл в нём камер: иначе фильтр молча стал бы «Все»
+  const far = [...new Set([...now.values()].flat().concat(table.archive(picked) ? picked : []))].filter(
+    (id) => !own.has(id),
+  );
   const chips = onServer
     ? [
         { id: ALL, label: t("acam.filter.all"), n: all.length },
@@ -133,7 +138,8 @@ export function HomesTable({ place, archives, onServer, found }: Props) {
 
   if (table.error) return <div className="nt err">{problemText(table.error)}</div>;
   if (!table.ready) return <p className="sub">{t("common.loading")}</p>;
-  if (onServer && !table.lines.length && !q) return <NoCameras server={place} />;
+  if (onServer && !table.lines.length && !q)
+    return can("startDiscovery") ? <NoCameras server={place} /> : <p className="sub">{t("contents.noCameras")}</p>;
   const noHomes = onServer && !table.lines.some((l) => table.homesFor(l, null).length || l.rows.length);
   const saveCsv = () =>
     saveTable(

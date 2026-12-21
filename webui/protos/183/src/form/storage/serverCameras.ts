@@ -34,10 +34,28 @@ export function movesOf({ unit, rows }: CameraLine): { was: Map<string, string |
 }
 
 /** Запись, к которой относится действие: в выбранном хранилище или единственная; null — её нет или их несколько. */
-export function sourceOf({ rows }: CameraLine, scope: string | null): Row | null {
+export function sourceOf(line: CameraLine, scope: string | null): Row | null {
+  const { rows } = line;
   const live = liveRows(rows);
-  return live.find((r) => r.archiveId === scope) ?? (live.length === 1 ? (live[0] ?? null) : null);
+  const here = live.find((r) => r.archiveId === scope);
+  if (here) return here;
+  // Камера писала сюда, а черновик это убрал: действие — только с тем, что встало на его место
+  if (scope !== null && homesNow(line.unit).includes(scope)) {
+    const { was } = movesOf(line);
+    return live.find((r) => was.get(r.archiveId) === scope) ?? null;
+  }
+  return live.length === 1 ? (live[0] ?? null) : null;
 }
+
+/** Хранилище убрали в этом же черновике, а другие у камеры остались: переносить из него нечего. */
+export const leftScope = (line: CameraLine, scope: string | null) =>
+  scope !== null &&
+  homesNow(line.unit).includes(scope) &&
+  liveRows(line.rows).length > 0 &&
+  sourceOf(line, scope) === null;
+/** Основное хранилище убрали, остались только резервные: они без основного не пишут. */
+export const onlyBackup = ({ unit, rows }: CameraLine) =>
+  liveRows(rows).length > 0 && !rows.some((r) => r.main) && rowsOf(unit.properties, unit).some((r) => r.main);
 
 /** Ещё одно хранилище. Хранилище, которое убрали в этом же черновике, возвращается с прежними настройками. */
 export function addHome({ unit, rows }: CameraLine, to: string, context: Context): Row[] {
@@ -52,18 +70,32 @@ export function addHome({ unit, rows }: CameraLine, to: string, context: Context
     const rest = first ? live.map((r) => demote(r, saved)) : live;
     const order = (r: Row) => (r.main ? -1 : saved.findIndex((s) => s.archiveId === r.archiveId) + 1 || Infinity);
     const all = [...rest, { ...old, main: first }].toSorted((a, b) => order(a) - order(b) || 0);
-    return changeRow([...all, ...closed], to, {}, context);
+    return changeRow(sourcesBack([...all, ...closed], saved, to), to, {}, context);
   }
   const was = homeOf(saved);
-  // Камеру выключили в этом же черновике: срок и поток остаются
-  if (!live.length && was)
-    return changeRow([{ ...was, main: true }, ...closed], was.archiveId, { archiveId: to }, context);
+  // Основное хранилище убрали в этом же черновике: новое встаёт на его место, срок и поток остаются
+  if (was && (!live.length || (!main && was.main && context.modes(to).some((m) => m !== "backup"))))
+    return changeRow([{ ...was, main: true }, ...live, ...closed], was.archiveId, { archiveId: to }, context);
   const next = addRow(rows, to, context);
   const like = main?.recordMode;
   return like && like !== "replica" && context.modes(to).includes(like)
     ? changeRow(next, to, { recordMode: like }, context)
     : next;
 }
+/** Хранилище вернулось — вернулись и те, кто из него забирал. */
+const sourcesBack = (rows: readonly Row[], saved: readonly Row[], id: string): Row[] =>
+  rows.map((row) => {
+    const old = saved.find((r) => r.archiveId === row.archiveId);
+    if (row.readOnly || row.recordMode !== "replica" || old?.recordMode !== "replica" || old.replicaFrom !== id)
+      return row;
+    const { replicaFrom, replicaOnDemand, stream } = old;
+    return {
+      ...row,
+      replicaFrom,
+      ...(replicaOnDemand !== undefined && { replicaOnDemand }),
+      ...(stream !== undefined && { stream }),
+    };
+  });
 /** Было дополнительным, стало основным, основное вернули: предзапись, взятая у камеры, уходит. */
 function demote(row: Row, saved: readonly Row[]): Row {
   const { preRecordSec, ...rest } = row;
@@ -82,9 +114,15 @@ export function moveHome(line: CameraLine, from: string, to: string, context: Co
   if (shownRows(line.rows).some((r) => r.archiveId === to)) return [...line.rows];
   // Вернули хранилище, в которое камера пишет сейчас, — вернулись и его настройки
   const old = liveRows(rowsOf(line.unit.properties, line.unit)).find((r) => r.archiveId === to);
-  if (!old) return changeRow(line.rows, from, { archiveId: to }, context);
+  if (!old) {
+    // Основного нет: новое хранилище — основное, а не ещё одно дополнительное
+    const rest = line.rows.filter((r) => r.archiveId !== from);
+    return line.rows.some((r) => r.main) || !context.modes(to).some((m) => m !== "backup")
+      ? changeRow(line.rows, from, { archiveId: to }, context)
+      : addHome({ ...line, rows: rest }, to, context);
+  }
   const next = line.rows.map((r) => (r.archiveId === from ? { ...old, main: r.main } : r));
-  return changeRow(next, to, {}, context);
+  return changeRow(sourcesBack(next, liveRows(rowsOf(line.unit.properties, line.unit)), to), to, {}, context);
 }
 
 export const HOME_SORTS = ["name", "home", "mode", "ret", "days"] as const;

@@ -92,9 +92,15 @@ test("«Только по правилу»: хранилище остаётся,
   // Привязанная камера — не среди тех, кто не пишет
   await expect(page.getByRole("button", { name: /^Не пишут/ })).toContainText("2");
   await row(page, "Коридор 1").getByRole("button", { name: "Создать правило" }).click();
-  const main = page.getByRole("main");
-  await expect(main.getByText("Коридор 1").first()).toBeVisible();
-  await expect(main.locator("option:checked", { hasText: "Хранилище — Офис" })).toHaveCount(1);
+  const wizard = page.getByRole("dialog", { name: "Новое правило" });
+  await expect(wizard).toContainText("«Записывать · Коридор 1");
+  await wizard.getByRole("button", { name: "Далее" }).click();
+  await wizard.getByRole("radio", { name: /^С нуля/ }).click();
+  await wizard
+    .getByRole("button", { name: /^(Далее|Создать|Готово)/ })
+    .last()
+    .click();
+  await expect(page.locator("option:checked", { hasText: "Хранилище — Офис" })).toHaveCount(1);
 });
 
 for (const [where, hash] of [
@@ -116,4 +122,21 @@ test("хранилище, «Устройства»: та же таблица, с
   await expect(page.getByRole("button", { name: /^Пишут сюда/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".srv-cam")).toHaveCount(1);
   await expect(box(page, "Режим записи в «Резерв на сбой — Офис»: Переговорная")).toBeVisible();
+});
+
+test("поиск не сбрасывает фильтр сетевого хранилища", async ({ page, openApp }) => {
+  await openApp(`#node=${SERVER}&tab=disk`);
+  const nas = page.getByRole("button", { name: /^Сетевое хранилище — NAS/ });
+  await nas.click();
+  await page.getByRole("main").getByPlaceholder("Имя, IP, MAC, производитель, модель…").fill("такой камеры нет");
+  await expect(page.locator(".srv-cam")).toHaveCount(0);
+  await expect(nas).toHaveAttribute("aria-pressed", "true");
+});
+
+test("после выбора хранилища фокус остаётся в списке", async ({ page, openApp }) => {
+  await openApp(`#node=${SERVER}&tab=disk`);
+  const home = box(page, `Хранилище: ${NAME}`);
+  await home.focus();
+  await home.selectOption({ label: "Сетевое хранилище — NAS" });
+  await expect(home).toBeFocused();
 });

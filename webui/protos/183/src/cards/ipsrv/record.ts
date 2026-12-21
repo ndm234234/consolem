@@ -37,10 +37,10 @@ export function common<T>(values: readonly T[]): T | null {
   return first !== undefined && values.every((v) => v === first) ? first : null;
 }
 
-/** Правки камеры: другое хранилище. Сняли — записи нет, задали впервые — пишет всегда. */
-export function archiveEdits({ mode }: Omit<Record, "scheduleId">, archiveId: string) {
+/** Правки камеры: другое хранилище. Сняли — записи нет, задали впервые — пишет всегда, «Только по правилу» остаётся. */
+export function archiveEdits({ archiveId: was, mode }: Omit<Record, "scheduleId">, archiveId: string) {
   if (!archiveId) return { archiveId: undefined, recordMode: "none", replicaFrom: undefined };
-  return { archiveId, ...(mode === "none" && { recordMode: "always" }) };
+  return { archiveId, ...(!was && mode === "none" && { recordMode: "always" }) };
 }
 
 /** Правки камеры: другой режим. Нужно хранилище или расписание — первое из тех, что есть. */

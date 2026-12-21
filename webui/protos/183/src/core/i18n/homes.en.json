@@ -32,6 +32,7 @@
   "scam.showAll": "Show all cameras",
   "scam.title": "Where cameras record",
   "scam.unclear": "The selected cameras use several storages. First select a storage above the table.",
+  "scam.unclearHere": "The selected cameras have several storages, and this storage is not one of them. Add a storage or select other cameras.",
   "scam.was": "Now records to “{name}”. Existing recordings stay there.",
   "scam.wasNot": "Does not record here now.",
   "scam.wasOff": "Does not record now.",

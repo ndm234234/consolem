@@ -322,7 +322,14 @@ export function seedInto(
     if (!isUnitStep(s)) continue;
     const i = steps.findIndex((y) => isUnitStep(y) && !y.target && meets(kindsOf(y.action), kindsOf(s.action)));
     const found = steps[i];
-    if (found && isUnitStep(found)) steps[i] = { ...found, target: s.target };
+    // Хранилище, от которого пришли, остаётся и в пункте шаблона
+    const archive = s.action === "record" ? s.params["archive"] : undefined;
+    if (found && isUnitStep(found))
+      steps[i] = {
+        ...found,
+        target: s.target,
+        ...(found.action === "record" && archive !== undefined && { params: { ...found.params, archive } }),
+      };
     else steps.push(s);
     notes.push({ what: "action", n: found ? i + 1 : steps.length, put: !!found, item: s });
   }

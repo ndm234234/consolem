@@ -3,7 +3,17 @@ import type { Rule, Unit } from "../../core/api/gen/contract.schemas";
 import { lineOf } from "./archiveCameras";
 import { addRow, changeRow, rowsOf, toProps, withRule, type Context, type Props, type RecordMode } from "./recording";
 import { recordArchives } from "./rules";
-import { addHome, dropHome, homesNow, moveHome, movesOf, sortHomes } from "./serverCameras";
+import {
+  addHome,
+  dropHome,
+  homesNow,
+  leftScope,
+  moveHome,
+  movesOf,
+  onlyBackup,
+  sortHomes,
+  sourceOf,
+} from "./serverCameras";
 
 const cam = (properties: Props, name = "1"): Unit => ({
   uid: name,
@@ -105,4 +115,45 @@ const record = (uid: string, params: object) => ({
 test("в какие хранилища пишет правило: названное и основное, по своей камере", () => {
   const all = rule([record("1", { archive: "B" }), record("1", {}), record("2", { archive: "C" })]);
   expect(recordArchives(all, "1", new Set(["1"]))).toEqual(["B", ""]);
+});
+
+const REPLICA = { archiveId: "B", recordMode: "replica", replicaFrom: "A", replicaOnDemand: true, stream: "sub" };
+test("репликация из перенесённого хранилища идёт из нового, а вернули — правки нет", () => {
+  const now = { ...A, extraArchives: [REPLICA] };
+  const x = line(now);
+  const moved = toProps(moveHome(x, "A", "C", context()), x.unit);
+  expect(moved["extraArchives"]).toEqual([{ ...REPLICA, replicaFrom: "C" }]);
+  expect(toProps(moveHome(line(now, moved), "C", "A", context()), x.unit)["extraArchives"]).toEqual([REPLICA]);
+});
+test("источник репликации убрали и вернули — правки нет", () => {
+  const now = { ...A, extraArchives: [REPLICA] };
+  const x = line(now);
+  const off = toProps(dropHome(x, "A", context()), x.unit);
+  const back = toProps(addHome(line(now, off), "A", context()), x.unit);
+  expect(back).toMatchObject(A);
+  expect(back["extraArchives"]).toEqual([REPLICA]);
+});
+test("действие под фильтром не задевает другое хранилище камеры", () => {
+  const now = { ...A, extraArchives: [B] };
+  const x = line(now);
+  const dropped = line(now, toProps(dropHome(x, "A", context()), x.unit));
+  expect(sourceOf(dropped, "A")).toBeNull();
+  expect(leftScope(dropped, "A")).toBe(true);
+  const moved = line(now, toProps(moveHome(x, "A", "C", context()), x.unit));
+  expect(sourceOf(moved, "A")?.archiveId).toBe("C");
+  expect(sourceOf(line(A), "Z")?.archiveId).toBe("A");
+});
+test("остался один резерв: запись остановится; новое хранилище — основное, с прежним сроком", () => {
+  const K = { archiveId: "K", recordMode: "backup" };
+  const now = { ...A, extraArchives: [K] };
+  const x = line(now);
+  const left = line(now, toProps(dropHome(x, "A", context()), x.unit));
+  expect(onlyBackup(left)).toBe(true);
+  expect(onlyBackup(x)).toBe(false);
+  expect(toProps(addHome(left, "C", context()), x.unit)).toMatchObject({ ...A, archiveId: "C", extraArchives: [K] });
+  expect(toProps(moveHome(left, "K", "C", context()), x.unit)).toMatchObject({
+    ...A,
+    archiveId: "C",
+    extraArchives: [],
+  });
 });

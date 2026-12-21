@@ -174,8 +174,13 @@ function settle(rows: readonly Row[], context: Context): Row[] {
 
 export type Change = { [K in keyof Settings]?: Settings[K] | undefined };
 export function changeRow(rows: readonly Row[], archiveId: string, change: Change, context: Context): Row[] {
+  const { archiveId: to } = change;
   const next = rows.map((row): Row => {
-    if (row.archiveId !== archiveId) return row;
+    // Забирали из прежнего хранилища — забирают из нового: иначе источником молча стала бы карта памяти
+    if (row.archiveId !== archiveId)
+      return to && !row.readOnly && row.replicaFrom === archiveId && context.isSource(to)
+        ? { ...row, replicaFrom: to }
+        : row;
     const entries = Object.entries({ ...row, ...change }).filter(([, v]) => v !== undefined);
     const changed = Object.fromEntries(entries) as unknown as Row;
     const modes = modesOf(changed, context);
