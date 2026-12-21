@@ -118,5 +118,5 @@ export function useTreeRows({ slice, group, view }: ReturnType<typeof useTreeVie
   );
   // Видам ветки не нужны: дерево готово, когда прочитаны детекторы
   const loaded = byKind ? detectors !== undefined : branches.size > 0;
-  return { rows, branches, shape, loaded, more: reader.more };
+  return { rows, shape, loaded, more: reader.more };
 }
