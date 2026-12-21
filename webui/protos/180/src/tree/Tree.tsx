@@ -66,7 +66,7 @@ export function Tree({ note }: { note?: ReactNode }) {
   const whole = useTreeRows(tree, reveal.pinned);
   const found = useFound(tree);
   const rows: Row[] = found?.rows ?? whole.rows;
-  const { more, branches, shape } = whole;
+  const { more, branches, shape, loaded } = whole;
   // Без открытого объекта открыт первый; в списке найденного — никакой
   const first = rows[0]?.type === "node" && rows[0].path === undefined ? rows[0] : null;
   const selected = place.node ?? first?.node.id ?? null;
@@ -284,7 +284,6 @@ export function Tree({ note }: { note?: ReactNode }) {
     : current?.node.id === renaming.id
       ? current
       : rows.find((r) => r.type === "node" && r.node.id === renaming.id);
-  const loaded = branches.size > 0;
   return (
     <aside id="aside" aria-label={t("tree.title")}>
       <TreeHead
