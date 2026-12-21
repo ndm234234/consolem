@@ -81,6 +81,23 @@ export function lateRuleOf(base: NewRule, choice: RuleChoice, made: readonly Mad
   };
 }
 
+/** Правило слушает и детекторы, которые создал повтор: у каждого своё событие. Что в правиле с тех пор изменили — остаётся. */
+export function withMade(rule: Rule, made: readonly Made[]): RuleWrite {
+  const [first] = rule.triggers;
+  const heard = new Set(rule.triggers.map((x) => x.match["detector"]));
+  const more = first ? made.filter((m) => !heard.has(m.detector)) : [];
+  return {
+    ...writeOf(rule),
+    ...(rule.triggers.length + more.length > 1 && { whenLogic: "any" as const }),
+    triggers: [
+      ...rule.triggers,
+      ...more.flatMap(({ camera, detector }) =>
+        first ? [{ ...first, target: at([camera]), match: { ...first.match, detector } }] : [],
+      ),
+    ],
+  };
+}
+
 /** Правило, которое уже ждёт событие такого детектора. */
 export const suits = ({ start, triggers }: Rule, events: readonly DetectorEvent[]) =>
   start === "event" && triggers.some((x) => x.target !== null && events.some((e) => sameEvent(e, x)));

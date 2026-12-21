@@ -94,10 +94,11 @@ export function useJob() {
         return;
       }
       const title = t("queue.retryTitle", { title: job.title });
-      // Шаги после операции, которые не прошли или не начались, повтор берёт сам — после повтора операции
-      const late = (job.after ?? []).filter(({ row }) => {
+      // Шаги после операции, которые не прошли или не начались, повтор берёт сам — после повтора операции.
+      // И те, что выполнены не до конца: правилу не хватило детектора, который создаст повтор
+      const late = (job.after ?? []).filter(({ row, more }) => {
         const at = job.rows[row];
-        return at && ["fail", "cancel"].includes(rowState(job, at));
+        return at && (["fail", "cancel"].includes(rowState(job, at)) || more?.());
       });
       const lateRows = late
         .flatMap(({ row }) => job.rows[row] ?? [])

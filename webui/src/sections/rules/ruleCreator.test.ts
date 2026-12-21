@@ -1,9 +1,8 @@
 import { expect, test, vi } from "vitest";
 import type { Rule, RuleContent } from "../../core/api/gen/contract.schemas";
 import { ApiError } from "../../core/api/problem";
-import { ruleCreator } from "./ruleCreator";
+import { ruleCreator, type LeftRule } from "../../core/ops/ruleCreator";
 import { contentOf, emptyRule } from "./model";
-import type { LeftRule } from "./view";
 
 const content = contentOf({ ...emptyRule("manual", "Ворота"), owner: "admin" });
 const ruleOf = (id: string, c: RuleContent = content) =>

@@ -1,7 +1,15 @@
-import type { Rule, RuleContent } from "../../core/api/gen/contract.schemas";
-import { ApiError } from "../../core/api/problem";
-import { same } from "../../core/draft/draft";
-import type { LeftRule } from "./view";
+import type { Rule, RuleContent } from "../api/gen/contract.schemas";
+import { ApiError } from "../api/problem";
+import { same } from "../draft/draft";
+
+/** Правило, которое уже есть на сервере или могло там появиться: запрос оборвался */
+export interface LeftRule {
+  content: RuleContent;
+  /** Правила до запроса. null — не знаем: чужое правило за своё не примем */
+  known: ReadonlySet<string> | null;
+  /** Правило точно создано, но осталось без объекта */
+  id?: string;
+}
 
 interface Api {
   create: (content: RuleContent) => Promise<Rule>;

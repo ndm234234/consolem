@@ -7,6 +7,7 @@ import { drafts, dropEdits } from "../../core/draft/drafts";
 import type { Rule, RuleContent, RuleFire, ScheduleWrite } from "../../core/api/gen/contract.schemas";
 import { nav, useNav } from "../../core/nav/nav";
 import type { RuleSeed } from "../../core/nav/newRule";
+import type { LeftRule } from "../../core/ops/ruleCreator";
 import type { Change } from "./changes";
 import type { RuleFilter } from "./model";
 import type { Place } from "../../core/nav/link";
@@ -36,14 +37,6 @@ type RuleDialog =
   /** Пакет одной версии */
   | { type: "deletePack"; uid: string }
   | { type: "state"; ids: readonly string[]; mode: "off" | "watch" | "work" };
-/** Правило этого черновика, которое уже есть на сервере или могло там появиться */
-export interface LeftRule {
-  content: RuleContent;
-  /** Правила до запроса. null — не знаем: чужое правило за своё не примем */
-  known: ReadonlySet<string> | null;
-  /** Правило точно создано, но осталось без объекта */
-  id?: string;
-}
 interface View {
   filter: RuleFilter;
   marked: ReadonlySet<string>;

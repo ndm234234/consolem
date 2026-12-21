@@ -1,7 +1,7 @@
 import { createRule, listRules, putRule } from "../../core/api/gen/contract";
 import { ifMatch } from "../../core/api/request";
-import { ruleCreator } from "./ruleCreator";
-import { view, type LeftRule } from "./view";
+import { ruleCreator, type LeftRule } from "../../core/ops/ruleCreator";
+import { view } from "./view";
 
 export const leftRule = {
   get: () => view.getState().left,
