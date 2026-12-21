@@ -70,11 +70,18 @@ export function useDetectorFilter(rows: readonly DetectorRow[] | undefined) {
       text: (v) => t(`det.list.zone.${v as ZoneWord}`),
     },
   ];
-  const filter: Filter = at ? { ...rest, [at.of]: at.id } : rest;
+  const here: Filter = at ? { [at.of]: at.id } : {};
+  /** Стоит в месте списка, что бы ни убрали остальные признаки */
+  const placed = (r: DetectorRow) => fits(r, facets, here);
+  // Фильтр, который никого не скрывает, консоль не ставит: в открытом месте стоят все детекторы. Смотрим все виды,
+  // а не выбранный: пока место прячет хоть один детектор, строка о нём объясняет бледные виды дерева
+  const idle = at?.opened === true && rows?.every(placed) === true;
+  const by = idle ? null : at;
+  const filter: Filter = by ? { ...rest, ...here } : rest;
   /** Папка камеры: внутри выбранной, а без неё — самая глубокая: общие списки вроде «Приоритетные» лежат выше зданий */
   const folderOf = ({ owner }: DetectorRow): FolderCell | null => {
     const own = owner?.folders ?? [];
-    const inside = at ? own.filter((uid) => folders.chain(uid).some((f) => f.uid === at.id)) : [];
+    const inside = by ? own.filter((uid) => folders.chain(uid).some((f) => f.uid === by.id)) : [];
     const [main] = (inside.length ? inside : own).toSorted(
       (a, b) => folders.chain(b).length - folders.chain(a).length || folders.order(a) - folders.order(b),
     );
@@ -96,6 +103,8 @@ export function useDetectorFilter(rows: readonly DetectorRow[] | undefined) {
       first();
     },
     at,
+    /** Место, до которого список сужен; null — его нет или оно никого не скрывает */
+    by,
     /** Папки не прочитались: место списка назвать нечем */
     error: at === undefined ? folders.error : null,
     retry: folders.retry,
@@ -103,6 +112,12 @@ export function useDetectorFilter(rows: readonly DetectorRow[] | undefined) {
     facets,
     filter,
     setFilter: ({ folder = "", ...others }: Filter) => {
+      if (idle && !folder) {
+        // Места в фильтре нет: ни признаки, ни сброс его не меняют
+        setRest(others);
+        first();
+        return;
+      }
       // Сервер из адреса — место списка, пока его не сняли и не выбрали папку
       const stays = !folder && at?.of === "server" && others["server"] === at.id;
       const next = stays ? at.id : folder;
@@ -115,8 +130,7 @@ export function useDetectorFilter(rows: readonly DetectorRow[] | undefined) {
     /** Слова поиска есть в строке */
     worded: (r: DetectorRow) => !q || matches(q, r.unit.name, kindOf(r), r.owner?.name ?? "", model(r)),
     fits: (r: DetectorRow) => fits(r, facets, filter),
-    /** Стоит в месте списка, что бы ни убрали остальные признаки */
-    placed: (r: DetectorRow) => !at || fits(r, facets, { [at.of]: at.id }),
+    placed,
     /** Что написано в ячейках */
     row: (r: DetectorRow): TableRow => ({
       ...r,

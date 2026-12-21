@@ -9,6 +9,7 @@ const OFFICE = "40000001-0000-4000-8000-000000000000"; // «Офис на Тве
 const ENTRY = "40000003-0000-4000-8000-000000000000"; // «Входная группа»: подпапок нет
 const GATE = "40000007-0000-4000-8000-000000000000"; // «КПП»: камеры есть, детекторов нет
 const CAMERA = "30000013-0000-4000-8000-000000000000"; // «Главный вход»
+const RACK = "30000183-0000-4000-8000-000000000000"; // «Стойка 2»: на ней и на её сервере детекторов нет
 const at = (node: string, slice: "all" | "det") => `#node=${node}&tab=gen&slice=${slice}&group=folder`;
 
 interface Unit {
@@ -352,6 +353,11 @@ const send = async (url: string, method: string, path: string, body: unknown, he
   expect(res.ok, await res.clone().text()).toBe(true);
   return res.json();
 };
+/** Детектор движения создал кто-то другой. */
+const addMotion = (url: string, parentId: string) =>
+  send(url, "POST", "/units", {
+    items: [{ kind: "det", parentId, name: "Чужой", properties: { detectorKind: "motion" } }],
+  });
 const crumb = (page: Page, name: string) =>
   main(page).getByRole("navigation", { name: "Путь к объекту" }).getByRole("button", { name, exact: true });
 const toList = (page: Page) => main(page).getByRole("button", { name: "К списку детекторов" }).click();
@@ -397,6 +403,9 @@ test("сервер из пути — место списка, как папка:
   openApp,
   stand,
 }) => {
+  await openApp(at(ENTRY, "det"));
+  // Без него на этом сервере стоят все детекторы: такое место никого не скрывает, и строки о нём нет
+  await addMotion(stand.url, RACK);
   const all = await units(stand.url, "vms.detector/1");
   const cameras = new Map((await units(stand.url, "vms.camera/1")).map((c) => [c.uid, c]));
   const serverOf = ({ parentId, properties }: Unit) =>
@@ -405,7 +414,6 @@ test("сервер из пути — место списка, как папка:
   if (!server) throw new Error("серверов нет");
   const motion = all.filter(isMotion);
   const own = motion.filter((d) => serverOf(d) === server.uid);
-  await openApp(at(ENTRY, "det"));
   await rows(page).first().locator(".dl-link").first().click();
   await crumb(page, server.name).click();
   await expect(line(page)).toContainText(`: открытый сервер «${server.name}»`);
@@ -431,6 +439,37 @@ test("сервер из пути — место списка, как папка:
   await reset(page);
   await expect(line(page)).toHaveCount(0);
   await expect(rows(page)).toHaveCount(motion.length);
+});
+
+test("сервер держит все детекторы — это не фильтр: строки нет, признак и сброс место не снимают; чужой детектор на другом сервере — строка вспыхнула", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const [server] = await units(stand.url, "vms.server/1");
+  if (!server) throw new Error("серверов нет");
+  await openApp(at(server.uid, "det"));
+  await expect(rows(page)).toHaveCount(10);
+  await expect(line(page)).toHaveCount(0);
+  await expect(page.locator("#tree .n-slice-empty")).toHaveCount(0);
+  await pickKind(page, "Движение");
+  await expect(title(page)).toHaveText("Детекторы · Движение");
+  await expect(line(page)).toHaveCount(0);
+  await funnel(main(page));
+  await expect(main(page).getByRole("combobox", { name: "папки" })).toHaveValue("Любая папка");
+  await main(page)
+    .getByRole("button", { name: /^Работает/ })
+    .click();
+  await funnel(main(page));
+  await expect(line(page)).toHaveText(/^Показано \d+ из \d+: РаботаетСбросить фильтр$/);
+  await expect(line(page)).not.toHaveClass(AUTO);
+  await reset(page);
+  await expect(line(page)).toHaveCount(0);
+  // Место осталось в адресе: детектор на другом сервере в этот список не входит
+  await addMotion(stand.url, RACK);
+  await expect(line(page)).toContainText(`: открытый сервер «${server.name}»`);
+  await expect(line(page)).toHaveClass(AUTO);
+  await expect(line(page)).toHaveClass(FLASH);
 });
 
 test("детектор открыли на «Оборудовании»: карточка остаётся, а список за ней — вся система", async ({

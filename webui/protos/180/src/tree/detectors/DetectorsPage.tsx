@@ -37,7 +37,8 @@ function AddToServer({ uid }: { uid: string }) {
   );
 }
 
-/** Срез «Детекторы»: вид выбирает дерево, остальное — фильтр. Открытая папка и открытый сервер — тоже фильтр. */
+/** Срез «Детекторы»: вид выбирает дерево, остальное — фильтр. Открытая папка и открытый сервер — тоже фильтр, если они
+ * кого-то скрывают. */
 export function DetectorsPage() {
   const t = useT();
   const system = useSystem();
@@ -49,7 +50,7 @@ export function DetectorsPage() {
   const wizard = useAddDetectors();
   const peek = usePeek();
   const [flash, setFlash] = useFresh();
-  const { at, facets, filter } = list;
+  const { at, by, facets, filter } = list;
   useKeepListPlace(at);
   const failed = read.error && !rows ? read : list.error ? list : null;
   const ofKind = rows?.filter((r) => kind === null || list.kindOf(r) === kind) ?? [];
@@ -72,7 +73,7 @@ export function DetectorsPage() {
     </>
   );
   // Место пусто само по себе или строки убрали другие признаки: причина называет то, что надо снять
-  const empty = at && !ofKind.some(list.placed) ? at : null;
+  const empty = by && !ofKind.some(list.placed) ? by : null;
   const none = !empty
     ? t(on ? "place.det.noneFit" : "common.nothing")
     : t(
@@ -134,7 +135,7 @@ export function DetectorsPage() {
                   facets={facets}
                   filter={filter}
                   onChange={list.setFilter}
-                  auto={at?.opened ? { flash, onFlashed: () => setFlash(false) } : undefined}
+                  auto={by?.opened ? { flash, onFlashed: () => setFlash(false) } : undefined}
                 />
               )}
             />
