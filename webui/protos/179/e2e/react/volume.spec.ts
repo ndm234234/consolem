@@ -87,7 +87,14 @@ test("том без ключа: «Нужен ключ» в списке; чуж�
   const key = page.locator("main").getByLabel("Ключ шифрования");
   await key.fill("ab".repeat(32));
   await plan(page, 1);
-  await expect(page.locator("main").getByRole("alert")).toContainText("Этот ключ не подходит к тому.");
+  // Причина — в окне плана, щелчок по ней ставит фокус в поле
+  const refused = page
+    .getByRole("dialog")
+    .getByRole("alert")
+    .getByRole("button", { name: /Этот ключ не подходит/ });
+  await expect(refused).toBeVisible();
+  await refused.click();
+  await expect(key).toBeFocused();
   await key.fill(STUDY_KEY);
   await plan(page, 1);
   await expect(page.getByRole("dialog")).not.toContainText(STUDY_KEY);

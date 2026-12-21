@@ -71,12 +71,14 @@ function Volume({ unit, archive }: { unit: Unit; archive: Unit }) {
       <div className="sw-grp">
         <SwitchRow
           label="vol.enabled"
+          field="enabled"
           on={edits.get("enabled") !== false}
           disabled={!edits.can("enabled")}
           onChange={(on) => edits.set("enabled", on)}
         />
         <SwitchRow
           label="vol.readOnly"
+          field="writeStopped"
           on={readOnly}
           disabled={!edits.can("writeStopped")}
           onChange={(on) => edits.set("writeStopped", on)}

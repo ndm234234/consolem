@@ -27,12 +27,17 @@ test("незнакомый вид: карточка по схеме, ошибк�
   await expect(main.getByRole("switch", { name: "Работает" })).toBeChecked();
   await main.getByRole("spinbutton", { name: "Порт" }).fill("99999");
   await page.getByRole("button", { name: "Показать план (1)" }).click();
+  const plan = page.getByRole("dialog");
+  await plan
+    .getByRole("alert")
+    .getByRole("button", { name: /^Порт: .*65535/ })
+    .click();
+  await expect(plan).toHaveCount(0);
   await expect(main.getByText(/65535/)).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(main.getByRole("spinbutton", { name: "Порт" })).toBeFocused();
   await main.getByRole("spinbutton", { name: "Порт" }).fill("8080");
   await main.getByLabel("Заголовок").fill("Пульт 2");
   await page.getByRole("button", { name: "Показать план (1)" }).click();
-  const plan = page.getByRole("dialog");
   await expect(plan.getByRole("cell", { name: "Заголовок", exact: true })).toBeVisible();
   await plan.getByRole("button", { name: "Применить (1)" }).click();
   await expect.poll(async () => (await read(`${stand.url}/units/${UNKNOWN}`)).properties["title"]).toBe("Пульт 2");

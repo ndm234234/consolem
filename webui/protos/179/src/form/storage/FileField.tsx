@@ -20,7 +20,7 @@ export function FileField({ value, owner, strict, onChange }: Props) {
   const problem = fileProblem(file);
   const error = problem ? t(`stor.file.${problem}`) : name === null ? null : t("stor.file.taken", { name });
   return (
-    <div>
+    <div data-field="file">
       <label htmlFor={id}>{t("stor.file")}</label>
       <input
         id={id}

@@ -55,6 +55,7 @@ export function KeyFields({ kind, value, self, onChange }: FieldsProps) {
     <div className="vk">
       <SwitchRow
         label="vol.encrypt"
+        field="encrypted"
         on={on}
         onChange={(next) => onChange(next ? { encrypted: true } : { encrypted: false, encryptionKey: undefined })}
       />
@@ -107,7 +108,7 @@ function KeyInput({ value, stored = false, disabled = false, onChange, children 
   const bad = text !== "" && !isKey(text.trim());
   const eye = t(open ? "vol.key.hide" : "vol.key.show");
   return (
-    <div>
+    <div data-field="encryptionKey">
       <label htmlFor={id}>{t("vol.key")}</label>
       <div className="gb-in">
         <div className="dev-pass-wrap">
