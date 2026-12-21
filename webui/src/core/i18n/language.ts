@@ -24,6 +24,14 @@ export const languageNewsShown = () => {
   language.setState({ news: false });
 };
 
+/** Словаря нет: русский до перезагрузки, выбор человека остаётся */
+export function languageMissing(code: string) {
+  if (code === "ru") return;
+  language.setState({ code: "ru", news: false });
+  apiStatus.setState({ lang: "ru" });
+}
+
+/** Словарь уже загружен: меняет язык useSetLanguage (ui/useSetLanguage.ts) */
 export function setLanguage(code: string) {
   language.setState({ code, news: true });
   apiStatus.setState({ lang: code });

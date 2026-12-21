@@ -266,3 +266,40 @@ test("смена языка — уведомление на новом язык�
   await page.getByLabel("Язык").selectOption("en");
   await expect(page.getByText("Language: English")).toBeVisible();
 });
+
+// Сайт обновили, пока вкладка открыта: у словаря новое имя, прежнего файла нет
+test("словаря нет — язык и экран прежние, консоль предлагает обновить страницу", async ({ page, openApp }) => {
+  await openApp();
+  await page.getByRole("treeitem").first().waitFor();
+  await page.route(/\/en-[^/]*\.json$/, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.locator("#ubtn").click();
+  await page.getByLabel("Язык").selectOption("en");
+  await expect(page.getByText("Не удалось загрузить язык.")).toBeVisible();
+  await expect(page.getByLabel("Язык")).toHaveValue("ru");
+  await expect(page.getByRole("treeitem").first()).toBeVisible();
+  // После обновления файл есть
+  await page.unroute(/\/en-[^/]*\.json$/);
+  await page.getByRole("button", { name: "Обновить страницу" }).click();
+  await page.getByRole("treeitem").first().waitFor();
+  await page.locator("#ubtn").click();
+  await page.getByLabel("Язык").selectOption("en");
+  await expect(page.getByText("Language: English")).toBeVisible();
+});
+
+test("«Опции»: словаря нет — язык прежний", async ({ page, openApp }) => {
+  await openApp("#opt=region");
+  await page.route(/\/en-[^/]*\.json$/, (route) => route.fulfill({ status: 404, body: "" }));
+  const field = page.getByRole("main").locator("select", { has: page.locator('option[value="en"]') });
+  await field.selectOption("en");
+  await expect(page.getByText("Не удалось загрузить язык.")).toBeVisible();
+  await expect(field).toHaveValue("ru");
+  await page.unroute(/\/en-[^/]*\.json$/);
+  await field.selectOption("en");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
+
+test("запомненный язык не загрузился при запуске — консоль на русском", async ({ page, openApp }) => {
+  await page.route(/\/en-[^/]*\.json$/, (route) => route.fulfill({ status: 404, body: "" }));
+  await openApp("?lang=en");
+  await expect(page.getByRole("tab", { name: "Оборудование" }).first()).toBeVisible();
+});

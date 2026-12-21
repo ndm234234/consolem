@@ -1,16 +1,34 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, type ReactNode } from "react";
 import { IntlProvider, useIntl, type PrimitiveType } from "react-intl";
 import { findLanguage, loadMessages, type MessageKey } from "./languages";
 
-/** Язык страницы. До загрузки словаря не рисуем ничего, чтобы ключи и чужой язык не мелькали. */
-export function I18n({ code, children }: { code: string | null; children: ReactNode }) {
+export const messagesQuery = (code: string | null) => {
   const language = findLanguage(code);
-  const messages = useQuery({
+  return queryOptions({
     queryKey: ["i18n", language.code],
     queryFn: () => loadMessages(language),
     staleTime: Infinity,
   });
+};
+
+/** Язык страницы. До загрузки словаря не рисуем ничего, чтобы ключи и чужой язык не мелькали. */
+export function I18n({
+  code,
+  onMissing,
+  children,
+}: {
+  code: string | null;
+  onMissing?: (code: string) => void;
+  children: ReactNode;
+}) {
+  const language = findLanguage(code);
+  const messages = useQuery(messagesQuery(code));
+  // Словарь запомненного языка не загрузился: консоль на русском лучше вечной «Консоль загружается…»
+  const missing = messages.isError && !messages.data;
+  useEffect(() => {
+    if (missing) onMissing?.(language.code);
+  }, [missing, language, onMissing]);
   useEffect(() => {
     document.documentElement.lang = language.code;
     document.documentElement.dir = language.dir;

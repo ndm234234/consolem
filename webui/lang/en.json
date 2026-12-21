@@ -7487,6 +7487,7 @@
   "rail.hardware": "Equipment",
   "rail.journal": "Log",
   "rail.language": "Language",
+  "rail.languageFailed": "Cannot load the language. Reload the page and select the language again.",
   "rail.languageSet": "Language: {name}",
   "rail.options": "Options",
   "rail.sections": "Sections",

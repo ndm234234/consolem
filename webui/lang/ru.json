@@ -7487,6 +7487,7 @@
   "rail.hardware": "Оборудование",
   "rail.journal": "Журнал",
   "rail.language": "Язык",
+  "rail.languageFailed": "Не удалось загрузить язык. Обновить страницу и выбрать язык снова.",
   "rail.languageSet": "Язык: {name}",
   "rail.options": "Опции",
   "rail.sections": "Разделы",
