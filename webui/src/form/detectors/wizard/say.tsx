@@ -7,7 +7,7 @@ import { useOtherEvent } from "../useOtherEvent";
 import type { WizardPlan } from "./usePlan";
 
 /** Событие other словами (прототип 152): вид нового детектора, камеры и «новый детектор», а не «Детектор: другой вид». */
-export function useOtherWhen({ choice, fit }: WizardPlan): string {
+export function useOtherWhen({ choice, fit, perDetector }: WizardPlan): string {
   const t = useT();
   const { named } = useOtherEvent();
   if (!choice) return "";
@@ -15,7 +15,7 @@ export function useOtherWhen({ choice, fit }: WizardPlan): string {
   const where =
     names.length === 1
       ? (names[0] ?? "")
-      : t("det.wz.otherWhere", {
+      : t(perDetector ? "det.wz.otherEach" : "det.wz.otherWhere", {
           n: names.length,
           names:
             names.length > 2

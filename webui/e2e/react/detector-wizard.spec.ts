@@ -4,10 +4,21 @@ import { expect, test } from "../stand.ts";
 test.use({ ui: "new" });
 const CAMERA = "30000041-0000-4000-8000-000000000000";
 const WALL_RULE = "70000009-0000-4000-8000-000000000000";
+/** «Аудитория 1» и «Аудитория 2» */
+const HALLS = ["30000272-0000-4000-8000-000000000000", "30000273-0000-4000-8000-000000000000"];
 
 interface Unit {
   name: string;
+  parentId: string | null;
   properties: Record<string, unknown>;
+}
+interface Rule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  windowSec: number;
+  whenLogic?: string;
+  triggers: { event: string; match: { detector: string }; target: { include: { uid: string }[] } }[];
 }
 const read = async <T>(url: string) => (await (await fetch(url)).json()) as T;
 const childrenOf = async (url: string, uid: string) =>
@@ -22,6 +33,19 @@ async function drag(page: Page, from: readonly [number, number], to: readonly [n
   await page.mouse.move(box.x + to[0] * box.width, box.y + to[1] * box.height, { steps: 4 });
   await page.mouse.up();
 }
+
+const rulesOf = async (url: string) => (await read<{ items: Rule[] }>(`${url}/rules`)).items;
+/** Правила, которых не было. У события: hears — его камеры, kind и at — вид и камера детектора из match.detector. */
+async function freshRules(url: string, before: readonly Rule[]) {
+  const known = new Set(before.map((r) => r.id));
+  const fresh = (await rulesOf(url)).filter((r) => !known.has(r.id));
+  const heard = async ({ event, match, target }: Rule["triggers"][number]) => {
+    const { parentId, properties } = await read<Unit>(`${url}/units/${match.detector}`);
+    return { event, hears: target.include.map((x) => x.uid), kind: properties["analyticsKind"], at: parentId };
+  };
+  return Promise.all(fresh.map(async (r) => ({ ...r, triggers: await Promise.all(r.triggers.map(heard)) })));
+}
+const stoppedAt = (camera: string) => ({ event: "other", hears: [camera], kind: "stoppedObject", at: camera });
 
 /** Вид детектора: имя — первый текст строки, под ним — описание (прототип 152), поэтому имя радиокнопки длиннее. */
 const kindRadio = (page: Page, name: string) =>
@@ -234,4 +258,71 @@ test("мастер: одноимённые папки разных домено�
   await create.click();
   await expect(page.getByText("Правило создано: «Пересечение линии — записывать»")).toBeVisible();
   await expect(all).toHaveText(new RegExp(String(47 + n)));
+});
+
+/** Детектор остановившегося объекта на двух камерах: мастер из среза «Детекторы» до шага «Проверка». */
+async function stoppedOnTwo(page: Page) {
+  await page
+    .locator(".ph")
+    .getByRole("button", { name: /^Детекторы/ })
+    .click();
+  await page.locator("main").getByRole("button", { name: "Добавить детекторы" }).click();
+  await kindRadio(page, "Детектор остановившегося объекта").check();
+  await next(page);
+  await page.getByPlaceholder("Имя, IP, модель, сервер…").fill("Аудитория");
+  await page.getByText(/^Выбрать подходящие/).click();
+  await next(page);
+  await next(page);
+  await expect(page.getByRole("radio", { name: /Записывать и поднять тревогу/ })).toBeChecked();
+  await next(page);
+}
+
+test("мастер: событие other на двух камерах — одно правило, его запускает любой из новых детекторов", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const before = await rulesOf(stand.url);
+  await stoppedOnTwo(page);
+  await page.getByRole("button", { name: "Создать 2 детектора и правило" }).click();
+  await expect(page.getByText("Создано 2 детектора")).toBeVisible();
+  await expect(page.getByText("Правило создано: «Детектор остановившегося объекта — запись и тревога»")).toBeVisible();
+  const [rule, ...others] = await freshRules(stand.url, before);
+  expect(others).toEqual([]);
+  expect(rule).toMatchObject({ enabled: true, whenLogic: "any", windowSec: 0, triggers: HALLS.map(stoppedAt) });
+});
+
+test("мастер: система не запускает правило любым из событий — по правилу на каждый новый детектор", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await fetch(`${stand.url}/test/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fixture: "demo",
+      freezeClock: false,
+      fixturePatch: { reference: { ruleFeatures: [] } },
+    }),
+  });
+  await page.reload();
+  const before = await rulesOf(stand.url);
+  await stoppedOnTwo(page);
+  await expect(page.getByText(/по правилу на каждую из 2 камер: Аудитория 1, Аудитория 2/)).toBeVisible();
+  await expect(page.getByText(/поэтому каждое правило будет слушать один новый детектор/)).toBeVisible();
+  await page.getByRole("button", { name: "Создать 2 детектора и 2 правила" }).click();
+  await expect(page.getByText("Создано 2 детектора")).toBeVisible();
+  await expect(page.getByText("Правил создано: 2")).toBeVisible();
+  const rules = await freshRules(stand.url, before);
+  // Камера — в начале имени: конец дерево обрежет, и правила не различить
+  expect(rules.map(({ name, enabled, triggers }) => ({ name, enabled, triggers }))).toEqual(
+    HALLS.map((camera, i) => ({
+      name: `Аудитория ${String(i + 1)}: Детектор остановившегося объекта — запись и тревога`,
+      enabled: true,
+      triggers: [stoppedAt(camera)],
+    })),
+  );
 });

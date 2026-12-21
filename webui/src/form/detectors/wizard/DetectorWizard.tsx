@@ -127,7 +127,7 @@ function Window({ draft, kind, onDrop }: { draft: WizardDraft; kind: UnitKind; o
   const plan = usePlan(draft, kind);
   const { busy, create } = useCreate();
   const checked = useCheck();
-  const { fit, skipped, events, offered, choice, withRules } = plan;
+  const { fit, skipped, events, offered, choice, withRules, perDetector } = plan;
   // Все флажки событий сняты — событий нет не у вида, а в выборе: шаг остаётся, «Далее» ждёт выбора
   const ruleOff = plan.ready && choice !== null && fit.length > 0 && (!offered.length || !withRules);
   const steps = stepsOf(draft);
@@ -167,7 +167,7 @@ function Window({ draft, kind, onDrop }: { draft: WizardDraft; kind: UnitKind; o
       ? ""
       : mode === "add"
         ? pick && t("det.wz.andAdd")
-        : t("det.wz.andRules", { n: events.length });
+        : t("det.wz.andRules", { n: perDetector ? fit.length : events.length });
   return (
     <WizardWindow
       title={draft.camera ? t("det.wz.titleOne", { name: draft.camera.name }) : t("det.wz.title")}

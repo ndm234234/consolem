@@ -108,7 +108,9 @@ export function EndStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan 
           <>
             <RuleSay draft={draft} first={rules[0]} />
             <p className="sub dc-note">
-              {other ? t("det.wz.ruleAfter") : t("det.wz.ruleWith", { n: plan.events.length })}
+              {other
+                ? t(plan.perDetector ? "det.wz.rulesAfter" : "det.wz.ruleAfter")
+                : t("det.wz.ruleWith", { n: plan.events.length })}
             </p>
             <PlanRows rules={rules} other={other} />
           </>

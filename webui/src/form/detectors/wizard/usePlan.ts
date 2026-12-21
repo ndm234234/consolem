@@ -6,6 +6,7 @@ import { useDomainChoice } from "../../../core/domain/domain";
 import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
 import type { System } from "../../../core/kinds/system";
+import { referenceQuery } from "../../../core/kinds/queries";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { rulesQuery } from "../../../core/rules";
 import { firstUnitsQuery, unitsByIds, unitsQuery } from "../../../core/units/lists";
@@ -92,6 +93,8 @@ export interface WizardPlan {
   eventsOf: (choice: Choice) => NamedEvent[];
   /** Можно ли вообще завести правило */
   withRules: boolean;
+  /** По правилу на каждый новый детектор: одно правило на все система не исполнит */
+  perDetector: boolean;
   /** Запись умеет писать в названный архив */
   toArchive: boolean;
   /** Правила, которые уже ждут такое событие */
@@ -162,6 +165,8 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
     ...rulesQuery,
     enabled: system.can("listRules"),
   });
+  // Правило новых детекторов запускает любой из них: «любое из событий» умеет не каждая система
+  const whenAny = useQuery(referenceQuery).data?.ruleFeatures?.includes("whenAny") === true;
 
   const schema = asFields(kind.schema);
   const label = (field: string, code: string) => text(schema.properties?.[field]?.["x-enum-labels"]?.[code]) || code;
@@ -316,6 +321,7 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
     eventsOf: eventsBy,
     toArchive: asFields(parent?.actions?.find((a) => a.id === "record")?.params).properties?.["archive"] !== undefined,
     withRules: system.can("createRule") && parent?.actions?.some((a) => a.id === "record" && a.ruleAction) === true,
+    perDetector: !whenAny && fit.length > 1 && choice !== null && firesOther(choice),
     rules: system.can("putRule") && system.can("getRule") ? (rules.data ?? []).filter((r) => suits(r, events)) : [],
   };
 }

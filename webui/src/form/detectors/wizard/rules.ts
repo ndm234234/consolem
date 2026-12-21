@@ -64,13 +64,15 @@ export interface Made {
   detector: string;
 }
 /** Правило по событию other (прототип 152): событие other поднимает любой детектор камеры, поэтому правило слушает
- * только новые детекторы — по событию на каждый (match.detector). Создаётся после детекторов. */
+ * только новые детекторы — по событию на каждый (match.detector), и хватает любого из них. Создаётся после детекторов. */
 export function lateRuleOf(base: NewRule, choice: RuleChoice, made: readonly Made[]): RuleCreate {
   const rule = ruleOf(base, choice);
   const [first] = rule.triggers;
   if (!first) return rule;
   return {
     ...rule,
+    // Без связки сервер ждёт все события сразу и требует окно: 422 rule.noWindow
+    ...(made.length > 1 && { whenLogic: "any" }),
     triggers: made.map(({ camera, detector }) => ({
       ...first,
       target: at([camera]),

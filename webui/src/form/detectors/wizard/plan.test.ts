@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Rule, Unit } from "../../../core/api/gen/contract.schemas";
 import { copyZones, putField, type WizardDraft } from "./draft";
 import { bodyOf, choicesOf, limitOf, refusalOf, ruleParamsOf, sameOn, worldOf } from "./plan";
-import { ruleOf, withCameras } from "./rules";
+import { lateRuleOf, ruleOf, withCameras } from "./rules";
 import type { FieldSchema } from "../../schema";
 
 const unit = (uid: string, properties: Record<string, unknown>, parentId: string | null = null) =>
@@ -105,6 +105,34 @@ test("правило: новое и с добавленными камерами
   expect(more?.triggers[0]?.target?.include).toEqual([{ uid: "gate" }, { uid: "yard" }]);
   expect(more).not.toHaveProperty("id");
   expect(withCameras(rule, [event], ["gate"])).toBeNull();
+});
+
+describe("правило новых детекторов", () => {
+  const event = { event: "other", match: {} };
+  const base = { name: "Остановка", owner: "me", kind: "camera", event, cameras: ["gate", "yard"] };
+  const made = [
+    { camera: "gate", detector: "d1" },
+    { camera: "yard", detector: "d2" },
+  ];
+  const heard = ({ triggers }: ReturnType<typeof lateRuleOf>) =>
+    triggers.map((x) => ({ event: x.event, on: x.target?.include, match: x.match }));
+
+  test("один детектор — одно событие, связки нет", () => {
+    const rule = lateRuleOf(base, draft.rule, made.slice(0, 1));
+    expect(heard(rule)).toEqual([{ event: "other", on: [{ uid: "gate" }], match: { detector: "d1" } }]);
+    expect(rule).not.toHaveProperty("whenLogic");
+    expect(rule.windowSec).toBe(0);
+  });
+
+  test("два детектора — хватает события любого из них, окна нет", () => {
+    const rule = lateRuleOf(base, draft.rule, made);
+    expect(heard(rule)).toEqual([
+      { event: "other", on: [{ uid: "gate" }], match: { detector: "d1" } },
+      { event: "other", on: [{ uid: "yard" }], match: { detector: "d2" } },
+    ]);
+    expect(rule.whenLogic).toBe("any");
+    expect(rule.windowSec).toBe(0);
+  });
 });
 
 describe("поток, повтор и предел", () => {

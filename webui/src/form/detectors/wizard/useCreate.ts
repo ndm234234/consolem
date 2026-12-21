@@ -36,7 +36,7 @@ export function useCreate() {
 
   /** late — новые детекторы, когда правило слушает только их (событие other); нет — правило по камерам. */
   const makeRules = async ({ rule }: WizardDraft, plan: WizardPlan, late?: readonly Made[]) => {
-    const { choice, events, fit, withRules } = plan;
+    const { choice, events, fit, withRules, perDetector } = plan;
     if (!choice || !withRules || rule.mode === "none") return;
     const cameras = fit.map((c) => c.uid);
     if (rule.mode === "add") {
@@ -60,16 +60,22 @@ export function useCreate() {
       rule.mode === "custom" && own === "custom" && label
         ? text(label).toLowerCase()
         : t(RULE_WORD[rule.mode === "custom" ? own : rule.mode]);
-    const made = [];
-    for (const { event, match, label } of events) {
+    const nameOf = (what: string) => t("det.wz.ruleName", { what, word });
+    const names = new Map(fit.map((c) => [c.uid, c.name]));
+    const bodies = events.flatMap(({ event, match, label }) => {
       // Событий несколько — в имени ещё и событие, иначе правила не различить
-      const what = events.length > 1 ? `${choice.name}: ${label}` : choice.name;
-      const name = t("det.wz.ruleName", { what, word });
-      const kind = fit[0]?.kind ?? "";
-      const base = { name, owner: login, kind, event: { event, match }, cameras };
-      if (!late) made.push(await createRule(ruleOf(base, rule)));
-      else if (late.length) made.push(await createRule(lateRuleOf(base, rule, late)));
-    }
+      const name = nameOf(events.length > 1 ? `${choice.name}: ${label}` : choice.name);
+      const base = { name, owner: login, kind: fit[0]?.kind ?? "", event: { event, match }, cameras };
+      if (!late) return ruleOf(base, rule);
+      // Правил столько, сколько детекторов: в имени камера, и она первая — конец длинного имени дерево обрежет
+      if (perDetector)
+        return late.map((one) =>
+          lateRuleOf({ ...base, name: nameOf(`${names.get(one.camera) ?? ""}: ${choice.name}`) }, rule, [one]),
+        );
+      return late.length ? lateRuleOf(base, rule, late) : [];
+    });
+    const made = [];
+    for (const body of bodies) made.push(await createRule(body));
     const [one] = made;
     if (!one) return;
     // Как в старой: одно правило — по имени, и «Открыть» ведёт к нему
