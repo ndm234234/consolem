@@ -362,9 +362,10 @@ function holds(stored: unknown, patch: unknown, more = false): boolean {
   return JSON.stringify(stored) === JSON.stringify(patch);
 }
 /** Запросы, которые ничего не меняют: поток событий, проверка значений, наблюдение за архивом, отчёты стенда,
- * разбор строк кассы (`pos.parse`: «команда ничего не сохраняет», api/profiles/vms.pos.json). */
+ * разбор строк кассы (`pos.parse`: «команда ничего не сохраняет», api/profiles/vms.pos.json), поиск томов с записями
+ * (`findVolumes`: карточка тома спрашивает о папке, куда его переносят). */
 const PASSIVE =
-  /^\/(stream\/[^/]+\/watch|units\/validate|units\/[^/]+\/actions\/pos\.parse|exports\/check|archive-watches(\/.*)?|__.*)$/;
+  /^\/(stream\/[^/]+\/watch|units\/validate|units\/[^/]+\/actions\/pos\.parse|kinds\/[^/]+\/actions\/findVolumes|exports\/check|archive-watches(\/.*)?|__.*)$/;
 
 interface Linked {
   name: string;

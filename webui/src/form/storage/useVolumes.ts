@@ -7,7 +7,9 @@ import { isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { allPages, unitQuery } from "../../core/units/queries";
-import type { Disk, VolumePlace, VolumeProps } from "./volume";
+import { useSettled } from "../export/useOrder";
+import { foundQuery, useCanFind } from "./useFound";
+import { pathKey, str, usualFolder, type Disk, type TakenPlace, type VolumePlace, type VolumeProps } from "./volume";
 import { archiveSpec } from "./archive";
 
 const NONE: Unit[] = [];
@@ -55,6 +57,49 @@ export function plannedVolumes(system: System, steps: readonly DraftStep[]) {
       ? [{ step, name: createUnit.name ?? "", archiveId: step.item.uid, properties: createUnit.properties }]
       : [];
   });
+}
+
+/**
+ * Чужие тома рядом с этим: других хранилищ, из плана и те, от которых остались записи. Записи без хранилища сервер ищет
+ * по папке, поэтому консоль спрашивает о папке, где собирается создать том.
+ */
+export function useTakenPlaces(place: VolumePlace, volume: VolumeProps | null) {
+  const system = useSystem();
+  const { serverId, archiveId, domainId, address } = place;
+  const { archives, volumes } = useStorages(domainId);
+  const steps = useDrafts((s) => s.steps);
+  const { byPath } = useCanFind(place);
+  const usual = usualFolder(place, str(volume?.["disk"]));
+  const dir = str(volume?.["dir"]).trim();
+  const settled = useSettled(dir) === dir;
+  const inUsual = `${pathKey(dir)}\\`.startsWith(`${pathKey(usual)}\\`);
+  // Корень диска не спрашиваем: сервер обошёл бы весь диск
+  const isFolder = /[^\\/][\\/]+[^\\/]|^\/[^/]/.test(dir);
+  const ask = byPath && serverId !== null && !!volume && volume["mode"] !== "part" && (inUsual || isFolder);
+  const folder = inUsual ? usual : dir;
+  // Хранилище удалили, пока окно открыто, — его записи могли остаться: спрашиваем снова
+  const now = volumes.map((v) => v.uid).join();
+  const left = useQuery({
+    ...foundQuery(place.kind, { serverId, path: folder }, now),
+    enabled: ask && (inUsual || settled),
+  });
+  const others = new Map(
+    archives.filter((a) => a.parentId === serverId && a.uid !== archiveId).map((a) => [a.uid, a.name]),
+  );
+  const planned = plannedVolumes(system, Object.values(steps).flat());
+  const taken: TakenPlace[] = [
+    ...[...volumes.map((v) => ({ archiveId: v.parentId ?? "", properties: v.properties })), ...planned].flatMap((v) => {
+      const owner = others.get(v.archiveId);
+      return owner === undefined ? [] : [{ owner, left: false, properties: v.properties }];
+    }),
+    ...(left.data ?? []).map((f) => ({ owner: f.archiveName, left: true, properties: { ...f } })),
+  ];
+  return {
+    taken: address === "disk" ? taken : [],
+    searching: ask && left.isPending,
+    /** Сервер не сказал, есть ли в папке записи */
+    unknown: ask && left.isError,
+  };
 }
 
 interface ServerDisk {

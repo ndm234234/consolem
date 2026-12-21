@@ -46,14 +46,17 @@ export function ManualTab({ facts }: { facts: Facts }) {
   const kinds = deviceKinds(system);
   const kind = hand.kind ?? kinds[0] ?? "camera";
   const camera = isCamera(system, kind);
+  const acfa = system.kinds.get(kind)?.implements?.includes("vms.acs/1") === true;
   const archive = camera ? (facts.archiveOptions(server)[0]?.value ?? "") : "";
   const device = startDevice();
   function startDevice(): Device {
     const base = newDevice({ kind, archive, record: archive ? "motion" : "none" });
-    const first = hand.vendor === undefined ? withVendor(system, base, vendorsOf(system, kind)[0] ?? "") : base;
+    // У ACFA производителя выбирает человек: первый из списка — случайный
+    const vendor = acfa ? "" : (vendorsOf(system, kind)[0] ?? "");
+    const first = hand.vendor === undefined ? withVendor(system, base, vendor) : base;
     return { ...first, ...hand };
   }
-  const posted = !camera && !system.kinds.get(kind)?.implements?.includes("vms.acs/1");
+  const posted = !camera && !acfa;
   const serverId = posted ? own : facts.archiveServer(device.archive) || server || facts.firstServer;
   const gbt = isGbt(system, device);
   const sips = useSipUsers(gbt);
@@ -117,7 +120,6 @@ export function ManualTab({ facts }: { facts: Facts }) {
     // Последний адрес начинается с первого: остаётся поправить последнюю цифру
     if (on && !last.trim()) setLast(device.ip);
   };
-  const acfa = system.kinds.get(kind)?.implements?.includes("vms.acs/1") === true;
 
   return (
     <>

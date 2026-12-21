@@ -21,12 +21,7 @@ const ONLY = process.env["GOALS_KIND"]?.split(",") ?? null;
 
 /** Ошибки консоли, которые сценарий уже нашёл: вид → начало текста ошибки и что не так. Вид должен падать именно так;
  * прошёл — ошибку исправили, строку снимите. */
-const KNOWN: Record<string, { fails: string; why: string }> = {
-  "w2c.example/rows": {
-    fails: "создание («Добавить» на карточке родителя) — на карточке родителя нет кнопки «Добавить»",
-    why: "вид подсистемы, которого консоль не знает, под камерой не создать: у камеры есть только «Добавить устройства»",
-  },
-};
+const KNOWN: Record<string, { fails: string; why: string }> = {};
 
 interface KindFull extends Omit<Kind, "createParents" | "schema"> {
   /** null — объект без родителя, в домене */
@@ -108,10 +103,11 @@ async function submit(page: Page, button: string, tag: string) {
       })
       .toBe(true);
     if ((await box.count()) === 0) return;
-    const left = await bad.count();
+    // Поле заполнили — отметка с него снята, и счёт по списку сбился бы: дальше поле ищут по его id
+    const left = await bad.evaluateAll((all) => all.map((e) => (e as { id: string }).id));
     if (round === 3) throw new Error(`форма не принимает поля: ${(await box.innerText()).slice(0, 300)}`);
-    for (let i = 0; i < left; i++) {
-      const field = bad.nth(i);
+    for (const id of left) {
+      const field = box.locator(`[id="${id}"]`);
       const tagName = await field.evaluate((e) => (e as { tagName: string }).tagName);
       if (tagName === "SELECT") {
         const values = await field
@@ -374,7 +370,7 @@ const PATHS: Path[] = [
     make: async (c) => {
       await device(c, async (box) => {
         await box.getByLabel("Тип устройства").selectOption(c.kind.kind);
-        // Списка производителей у СКУД нет, поле принимает любой текст: берём то, что на сервере уже работает
+        // Поле принимает любой текст: берём то, что на сервере уже работает
         const [like] = await c.api.units(`kind=${c.kind.kind}&limit=1`);
         const { vendor = "ACFA", model = "Emulator" } = like?.properties ?? {};
         await choose(box.getByLabel("Производитель", { exact: true }), String(vendor));
@@ -495,18 +491,19 @@ const PATHS: Path[] = [
     },
   },
   {
-    how: "«Добавить» на карточке родителя",
+    how: "«Добавить» или «Объект» на карточке родителя",
     fits: (k) => (k.createParents ?? []).length > 0,
     make: async (c) => {
       const parent = await c.parent(c.kind.createParents?.[0] ?? "");
       await c.open(parent.uid);
       await expect(main(c.page)).toContainText(parent.name, { timeout: wait(10_000) });
-      const add = main(c.page).getByRole("button", { name: "Добавить", exact: true });
+      // Родитель, которого консоль не знает, — «Добавить»; у знакомого рядом с его кнопками — «Объект»
+      const add = main(c.page).getByRole("button", { name: /^(Добавить|Объект)$/ });
       const shown = await add.waitFor({ timeout: wait(5_000) }).then(
         () => true,
         () => false,
       );
-      if (!shown) throw new Error("на карточке родителя нет кнопки «Добавить»");
+      if (!shown) throw new Error("на карточке родителя нет кнопки «Добавить» или «Объект»");
       await add.click();
       return { ...(await bySchema(c, "Вид")), parentId: parent.uid };
     },

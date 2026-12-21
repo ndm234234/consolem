@@ -7,6 +7,8 @@ import type { FilesProps } from "../files/ServerFiles";
 interface Props extends Pick<FilesProps, "source" | "moreTypes" | "allowNew" | "login" | "refuse"> {
   label: MessageKey;
   hint?: MessageKey;
+  /** Чего консоль о папке не знает: выбрать её можно */
+  warn?: MessageKey | undefined;
   placeholder?: string;
   value: string;
   mode?: FilesProps["mode"];
@@ -20,6 +22,7 @@ interface Props extends Pick<FilesProps, "source" | "moreTypes" | "allowNew" | "
 export function FolderField({
   label,
   hint,
+  warn,
   placeholder,
   value,
   start = "",
@@ -46,7 +49,7 @@ export function FolderField({
         {!disabled && <BrowseButton {...files} mode={mode} start={value.trim() || start} onPick={onChange} />}
       </div>
       {hint && <div className="bk-hint">{t(hint)}</div>}
-      {error && <div className="bk-hint bk-bad">{error}</div>}
+      {(error || warn) && <div className="bk-hint bk-bad">{error ?? (warn && t(warn))}</div>}
     </div>
   );
 }

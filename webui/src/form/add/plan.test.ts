@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { UnitKind } from "../../core/api/gen/contract.schemas";
 import { bulkRows, NO_BULK, NONE } from "./bulk";
-import { newDevice, type Device } from "./device";
+import { newDevice, vendorsOf, type Device } from "./device";
 import { planIssues } from "./issues";
 import type { PlanRow } from "./store";
 import { toUnit } from "./toUnit";
@@ -59,6 +59,17 @@ const row = (id: string, some: Partial<Device> = {}): PlanRow => ({
 });
 const names = { channel: (n: number) => `К${n}`, input: (n: number) => `В${n}`, stream: (n: number) => `П${n}` };
 const unit = (d: Device) => toUnit(system, d, { serverId: "s1", domainId: "d" }, names);
+
+test("производители: список вида и те, чьи модели знает его схема", () => {
+  const branch = (vendor: string) => ({ if: { properties: { vendor: { const: vendor } } }, then: {} });
+  const acfa = {
+    ...kind("acfa", "vms.acs/1", [null]),
+    schema: { type: "object", properties: { vendor: { type: "string" } }, allOf: [branch("RISCO"), branch("MQTT")] },
+  };
+  const kinds = new Map([...system.kinds, ["acfa", acfa]]);
+  expect(vendorsOf({ ...system, kinds }, "acfa")).toEqual(["RISCO", "MQTT"]);
+  expect(vendorsOf(system, "camera")).toEqual(["Hikvision", "RTSP"]);
+});
 
 describe("объект из строки плана", () => {
   test("запись по движению приносит детектор", () => {

@@ -5,8 +5,18 @@ import { FolderField } from "./FolderField";
 import { Choice, Input } from "./inputs";
 import { SizeField } from "./SizeField";
 import { useSizeText } from "./size";
-import { useDisks, useStorages } from "./useVolumes";
-import { changeVolume, isNasPath, nasKey, str, type Disk, type VolumePlace, type VolumeProps } from "./volume";
+import { useDisks, useStorages, useTakenPlaces } from "./useVolumes";
+import {
+  changeVolume,
+  isNasPath,
+  nasKey,
+  pathKey,
+  str,
+  takenBy,
+  type Disk,
+  type VolumePlace,
+  type VolumeProps,
+} from "./volume";
 
 interface Props {
   place: VolumePlace;
@@ -17,8 +27,16 @@ interface Props {
 }
 /** Поля тома: где он лежит и сколько занимает. Свои у диска сервера, NAS и облака. */
 export function VolumeFields({ place, value, self, onChange }: Props) {
+  const t = useT();
   const disks = useDisks(place, self);
-  const set = (change: VolumeProps) => onChange(changeVolume(place, value, change, disks, !self));
+  // Созданный том: о папке, где он уже лежит, не спрашиваем
+  const atHome = (dir: unknown) => self !== undefined && pathKey(dir) === pathKey(self.properties["dir"]);
+  const { taken, unknown } = useTakenPlaces(place, atHome(value["dir"]) ? null : value);
+  const folderProblem = (dir: string) => {
+    const other = atHome(dir) ? null : takenBy(taken, { ...value, dir });
+    return other && t(other.left ? "stor.dir.left" : "stor.nas.taken", { name: other.owner });
+  };
+  const set = (change: VolumeProps) => onChange(self ? changeVolume(place, value, change, disks) : change);
   const onBucket = place.address === "bucket";
   const inFile = place.address === "nas" || value["mode"] === "file";
   const ownService = ["azure", "minio", "s3c"].includes(place.provider ?? "");
@@ -37,7 +55,9 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
   );
   return (
     <div className="g" style={{ marginBlockStart: 10 }}>
-      {place.address === "disk" && <DiskFields place={place} value={value} disks={disks} onChange={set} />}
+      {place.address === "disk" && (
+        <DiskFields place={place} value={value} disks={disks} unknown={unknown} refuse={folderProblem} onChange={set} />
+      )}
       {place.address === "nas" && (
         <>
           <NasFields place={place} value={value} onChange={set} />
@@ -67,7 +87,14 @@ interface FieldsProps {
   onChange: (change: VolumeProps) => void;
 }
 
-function DiskFields({ place, value, disks, onChange }: FieldsProps & { disks: Disk[] }) {
+function DiskFields({
+  place,
+  value,
+  disks,
+  unknown,
+  refuse,
+  onChange,
+}: FieldsProps & { disks: Disk[]; unknown: boolean; refuse: (dir: string) => string | null }) {
   const t = useT();
   const sizeText = useSizeText();
   const picked = disks.find((d) => d.disk === value["disk"]);
@@ -125,6 +152,8 @@ function DiskFields({ place, value, disks, onChange }: FieldsProps & { disks: Di
           source={{ serverId: place.serverId }}
           allowNew
           start={value["disk"] ? `${str(value["disk"])}\\` : ""}
+          warn={unknown ? "stor.dir.unknown" : undefined}
+          refuse={refuse}
           // Выбрали ту же папку — правки нет, как в старой
           onChange={(dir) => dir !== str(value["dir"]) && onChange({ dir })}
         />

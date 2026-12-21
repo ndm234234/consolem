@@ -55,16 +55,60 @@ export function volumeName({ address, provider }: Pick<VolumePlace, "address" | 
   return p["mode"] === "file" ? `${dir || disk}\\${file}` : disk;
 }
 
+/** Место на дисках сервера, где уже лежит том. */
+export interface TakenPlace {
+  /** Хранилище, чей это том */
+  owner: string;
+  /** Тома в системе нет, на диске остались его записи */
+  left: boolean;
+  properties: VolumeProps;
+}
+/** Одно и то же место в разной записи. На Linux путь начинается с «/», и регистр в нём важен. */
+export function pathKey(path: unknown): string {
+  const text = str(path).trim();
+  const key = text.replace(/[\\/]+/g, "\\").replace(/\\$/, "");
+  return text.startsWith("/") ? key : key.toLowerCase();
+}
+/** Чей том уже здесь. Папка объектного тома — только его; в папке блочных томов у каждого свой файл. */
+export function takenBy(taken: readonly TakenPlace[], p: VolumeProps): TakenPlace | null {
+  const dir = pathKey(p["dir"]);
+  if (!dir || p["mode"] === "part") return null;
+  const here = taken.filter((x) => x.properties["mode"] !== "part" && pathKey(x.properties["dir"]) === dir);
+  const bothFiles = (x: TakenPlace) => x.properties["mode"] === "file" && p["mode"] === "file";
+  return here.find((x) => !bothFiles(x) || pathKey(x.properties["file"]) === pathKey(p["file"])) ?? null;
+}
+/** Место занято — рядом, с номером: «Axxon-2». */
+function freePlace(taken: readonly TakenPlace[], p: VolumeProps): VolumeProps {
+  const key = p["mode"] === "file" ? "file" : "dir";
+  const [, name = "", ext = ""] =
+    /^(.*?)(\.afs)?$/i.exec(
+      str(p[key])
+        .trim()
+        .replace(/[\\/]+$/, ""),
+    ) ?? [];
+  // Номер файла не поможет, когда вся папка — чужого объектного тома: её консоль назовёт занятой
+  const more = taken.map((_, i) => ({ ...p, [key]: `${name}-${i + 2}${ext}` }));
+  return [p, ...more].find((x) => !takenBy(taken, x)) ?? p;
+}
+/** На Linux диск — папка, где он подключён. */
+const inside = (dir: string, name: string) =>
+  dir.startsWith("/") ? `${dir.replace(/\/$/, "")}/${name}` : `${dir}\\${name}`;
+/** Папка, в которой консоль сама выбирает место тома. */
+export const usualFolder = ({ object }: Pick<VolumePlace, "object">, disk: string) =>
+  inside(disk, object ? "AxxonArchive" : "Axxon");
+
 const DEFAULT_SIZE = 500 * GB;
-/** Новый том: место, которое подходит первым. null — свободного диска нет. */
-export function defaultVolume(
+/** Новый том: что выбрал человек, остальное — как удобнее. null — свободного диска нет. */
+export function newVolume(
   place: VolumePlace,
   disks: readonly Disk[],
   siblings: readonly VolumeProps[],
+  edits: VolumeProps,
+  taken: readonly TakenPlace[],
 ): VolumeProps | null {
   const { address, provider, object } = place;
   const name = place.name.replace(/[\\/:*?"<>|]/g, "");
-  if (address === "nas") return { disk: "", login: "", sizeBytes: TB };
+  if (address === "nas") return { disk: "", login: "", sizeBytes: TB, ...edits };
   if (address === "bucket") {
     const first = siblings[0] ?? {};
     const same = Object.fromEntries(
@@ -80,35 +124,50 @@ export function defaultVolume(
       ...(provider !== "azure" && { region: first["region"] ?? REGIONS[provider ?? "s3"]?.[0] ?? "" }),
       ...(provider === "minio" && { port: first["port"] ?? 9000, proto: first["proto"] ?? "https" }),
       ...(provider === "s3c" && { style: first["style"] ?? "path" }),
+      ...edits,
     };
   }
-  const disk = disks.toSorted((a, b) => Number(a.system) - Number(b.system)).find((d) => !d.taken);
-  if (!disk) return null;
-  const size = { sizeBytes: DEFAULT_SIZE };
-  if (object) return { disk: disk.disk, mode: "dir", dir: `${disk.disk}\\AxxonArchive\\${name}`, ...size };
-  if (!disk.others && !disk.system) return { disk: disk.disk, mode: "part", sizeBytes: disk.sizeBytes };
-  return { disk: disk.disk, mode: "file", dir: `${disk.disk}\\Axxon`, file: `${name}.afs`, ...size };
+  const free = disks.toSorted((a, b) => Number(a.system) - Number(b.system)).find((d) => !d.taken);
+  const picked = disks.find((d) => d.disk === edits["disk"]) ?? free;
+  if (!picked) return null;
+  const { disk } = picked;
+  // Папку ввели, а о размещении не сказали — том в папке
+  const wantsPart = edits["mode"] === undefined ? edits["dir"] === undefined : edits["mode"] === "part";
+  if (!object && wantsPart && !picked.others && !picked.system)
+    return { disk, mode: "part", sizeBytes: picked.sizeBytes };
+  const size = { sizeBytes: "sizeBytes" in edits ? edits["sizeBytes"] : DEFAULT_SIZE };
+  const usual = usualFolder(place, disk);
+  if (!object)
+    return freePlace(taken, { disk, mode: "file", dir: edits["dir"] ?? usual, file: `${name}.afs`, ...size });
+  // Папку, которую ввёл человек, консоль не меняет: занятую она назовёт занятой
+  if (edits["dir"] !== undefined) return { disk, mode: "dir", dir: edits["dir"], ...size };
+  return freePlace(taken, { disk, mode: "dir", dir: inside(usual, name), ...size });
 }
+const toDisk = (dir: unknown, disk: unknown) => str(dir).replace(/^[A-Z]:/i, str(disk));
+/** Человек сменил поле нового тома. С новым диском остаются размещение, которое он видел, и папка, которую он ввёл. */
+export const editNew = (edits: VolumeProps, change: VolumeProps, seen: VolumeProps): VolumeProps => ({
+  ...edits,
+  ...("disk" in change && seen["mode"] === "file" && { mode: "file" }),
+  ...change,
+  ...("disk" in change && edits["dir"] !== undefined && { dir: toDisk(edits["dir"], change["disk"]) }),
+});
 
-/** Смена диска или размещения меняет и остальное: папку, файл, размер раздела. */
+/** Том переносят: смена диска или размещения меняет и остальное — папку, файл, размер раздела. */
 export function changeVolume(
   place: Pick<VolumePlace, "address" | "name">,
   now: VolumeProps,
   change: VolumeProps,
   disks: readonly Disk[],
-  /** Том ещё не создан: из раздела в файл или папку он уходит с размером по умолчанию */
-  fresh = false,
 ): VolumeProps {
   if (place.address !== "disk") return change;
   const next = { ...now, ...change };
   const more: Record<string, unknown> = { ...change };
   const disk = str(next["disk"]);
-  if ("disk" in change && next["dir"]) more["dir"] = str(next["dir"]).replace(/^[A-Z]:/i, disk);
+  if ("disk" in change && next["dir"]) more["dir"] = toDisk(next["dir"], disk);
   if (("disk" in change || "mode" in change) && next["mode"] === "part") {
     const size = disks.find((d) => d.disk === disk)?.sizeBytes;
     if (size) more["sizeBytes"] = size;
   }
-  if (fresh && "mode" in change && next["mode"] !== "part") more["sizeBytes"] = DEFAULT_SIZE;
   if (change["mode"] === "file") {
     more["dir"] = str(next["dir"]) || `${disk}\\Axxon`;
     more["file"] = str(next["file"]) || `${place.name.replace(/[\\/:*?"<>|]/g, "")}.afs`;

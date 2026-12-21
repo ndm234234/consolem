@@ -118,9 +118,10 @@ function Window({ draft, onDrop }: { draft: ArchiveDraft; onDrop: () => void }) 
   const names = useNames([owner]);
   const at = STEPS.indexOf(draft.step);
   const blockOf = (id: string) => (id === "kind" || id === "volume" ? problem[id] : null);
-  const block = blockOf(draft.step);
-  const canReach = (i: number) => STEPS.slice(0, i).every((s) => !blockOf(s));
   const last = at === STEPS.length - 1;
+  // На последнем шаге — причина с любого прежнего
+  const block = last ? (problem.kind ?? problem.volume) : blockOf(draft.step);
+  const canReach = (i: number) => STEPS.slice(0, i).every((s) => !blockOf(s));
   const step = (i: number) => {
     const id = STEPS[i];
     if (id) editArchive({ step: id });
@@ -202,7 +203,7 @@ function Window({ draft, onDrop }: { draft: ArchiveDraft; onDrop: () => void }) 
           <Button
             primary
             busy={last && busy}
-            disabled={block !== null || (last && !canReach(at))}
+            disabled={block !== null}
             onClick={() => (last ? void create() : step(at + 1))}
           >
             {t(last ? "anew.create" : "anew.next")}

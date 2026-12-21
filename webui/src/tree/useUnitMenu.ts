@@ -42,7 +42,7 @@ import type { MenuEntry } from "../ui/Menu";
 import { toast } from "../ui/toasts";
 import { unitsQuery } from "../core/units/lists";
 import { canAddFolder } from "./contents/NewFolderRow";
-import { isAcsUnit, isDevicePart, isHand } from "./handKinds";
+import { foreignUnder, isAcsUnit, isDevicePart, isHand } from "./handKinds";
 import { menuGroups, menuItem } from "./menuItems";
 import { movesToCamera } from "./moveToCamera";
 import { useCutPaste } from "./cutPaste";
@@ -311,6 +311,7 @@ export function useUnitMenu() {
     const services = serviceKinds(system).length > 0;
     const acsKinds = system.can("createUnits") && hasAbility(system, "acfa", "create");
     const volumes = [...system.kinds.keys()].filter((k) => isOf(system, k, "vms.volume/1"));
+    const others = domain || server ? [] : foreignUnder(system, kind);
     const add: MenuEntry[] = [
       ...(devices
         ? [
@@ -397,6 +398,16 @@ export function useUnitMenu() {
           ]
         : []),
       ...(camera && takesDetectors(system, kind) ? [addDetectors] : []),
+      ...(others.length
+        ? [
+            menuItem(
+              "object",
+              t("tree.menu.addObject"),
+              act(() => read((parent) => openTask({ do: "add", parent, kinds: others }))),
+              plus,
+            ),
+          ]
+        : []),
     ];
 
     const above = tasks.getState().rows.find((r) => r.type === "node" && r.node.id === target.parentId);

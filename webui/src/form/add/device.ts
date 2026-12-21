@@ -122,9 +122,9 @@ const branched = (system: Kinds, kind: string) =>
 /** Виды со своими драйверами: кассу и ACFA выбирают в их типе */
 const OWN_DRIVERS = ["eventsrc", "acfa"];
 
-/** Производители вида: список драйверов. */
+/** Производители вида: список драйверов и те, чьи модели вид знает (у ACFA списка нет, есть только модели). */
 export function vendorsOf(system: Kinds, kind: string): string[] {
-  const all = listed(system, kind);
+  const all = [...new Set([...listed(system, kind), ...branched(system, kind)])];
   if (kind !== "camera" && kind !== HUB) return all;
   // Как в старой: драйверы кассы и ACFA ещё перечислены у камеры и IP-сервера; вид оставляет их, только если знает их модели
   const own = new Set(OWN_DRIVERS.flatMap((k) => [...listed(system, k), ...branched(system, k)]));

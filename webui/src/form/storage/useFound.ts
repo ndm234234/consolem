@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useDeferredValue } from "react";
 import { runKind } from "../../core/ops/kindAction";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -31,6 +31,15 @@ export function useCanFind(place: VolumePlace) {
   };
 }
 
+/** now — при каком состоянии спросили: сменилось — ответ устарел. */
+export const foundQuery = (kind: string, params: Readonly<Record<string, unknown>>, now = "") =>
+  queryOptions({
+    queryKey: ["findVolumes", kind, JSON.stringify(params), now],
+    gcTime: 0,
+    retry: false,
+    queryFn: async () => (await runKind(kind, "findVolumes", { params })).result["items"] as FoundVolume[],
+  });
+
 /** Тома с записями: на дисках сервера или в папке NAS. on — адрес и пароль NAS введены до конца. */
 export function useFound(place: VolumePlace, path: string, nas: VolumeProps, on: boolean) {
   const { can, byPath } = useCanFind(place);
@@ -45,13 +54,7 @@ export function useFound(place: VolumePlace, path: string, nas: VolumeProps, on:
   // Отложенные параметры отстают от полей на одну отрисовку: ready уже по новым полям, а запрос ушёл бы со старыми
   const settled = key === JSON.stringify(params);
   const ready = onNas ? on && nasProblem(nas) === null : serverId !== null && (!byPath || path.trim() !== "");
-  const found = useQuery({
-    queryKey: ["findVolumes", place.kind, key],
-    enabled: can && ready && settled,
-    gcTime: 0,
-    retry: false,
-    queryFn: async () => (await runKind(place.kind, "findVolumes", { params: asked })).result["items"] as FoundVolume[],
-  });
+  const found = useQuery({ ...foundQuery(place.kind, asked), enabled: can && ready && settled });
   const all = ready && settled ? (found.data ?? []) : [];
   const type = place.object ? "object" : "block";
   return {

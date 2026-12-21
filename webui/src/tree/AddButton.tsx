@@ -17,7 +17,7 @@ import { Button } from "../ui/Button";
 import { ButtonChevron } from "../ui/Chevron";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuEntry } from "../ui/Menu";
-import { isAcsUnit, isHand, SERVICES } from "./handKinds";
+import { foreignUnder, isAcsUnit, isHand, SERVICES } from "./handKinds";
 import { canAddServers, openAddServers } from "./servers/openAddServers";
 import { isAllocated } from "./servers/useServerMove";
 import { openTask } from "./unitTasks";
@@ -28,15 +28,20 @@ export function AddButton({ unit }: { unit: Unit }) {
   const t = useT();
   const system = useSystem();
   const { slice } = useTreeView();
-  const domain = isOf(system, unit.kind, "core.domain/1");
+  // У сервера такие виды — под стрелкой «Добавить другое»
+  const others = isOf(system, unit.kind, "core.domain/1")
+    ? rootKinds(system)
+    : isOf(system, unit.kind, "vms.server/1")
+      ? []
+      : foreignUnder(system, unit.kind);
   return (
     <>
       <MainAdd unit={unit} archives={slice === "arch"} />
-      {domain && rootKinds(system).length > 0 && (
+      {others.length > 0 && (
         <Plus
           label={t("card.object")}
           hint={t("card.objectHint")}
-          onClick={() => openTask({ do: "add", parent: unit, kinds: rootKinds(system) })}
+          onClick={() => openTask({ do: "add", parent: unit, kinds: others })}
         />
       )}
     </>
