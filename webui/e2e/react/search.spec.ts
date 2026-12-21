@@ -108,16 +108,35 @@ test("ушёл из раздела, пока идёт поиск: запросы
   await expect(page.getByText("Сервер не ответил")).toHaveCount(0);
 });
 
-test("папок нашлось больше, чем путей в одном запросе: у строки списка — путь, а не одно имя", async ({
+test("нашлось больше, чем показывает список: заголовок называет, сколько нашлось и сколько показано", async ({
   page,
   openApp,
+  stand,
 }) => {
   await openApp("", "large");
   await expect(page.getByRole("treeitem").first()).toBeVisible();
+  // У камеры в имени то же слово, что у 300 папок
+  const camera = `${stand.url}/units/30138294-0000-4000-8000-000000000000`;
+  const { version } = (await (await fetch(camera)).json()) as { version: string };
+  const headers = { "Content-Type": "application/merge-patch+json", "If-Match": `"${version}"` };
+  expect((await fetch(camera, { method: "PATCH", headers, body: '{"name":"Папка у входа"}' })).ok).toBe(true);
   // Не из «Оборудования»: там список ждёт, пока дерево просмотрит всю систему
-  await page.getByRole("tab", { name: "Права", exact: true }).click();
-  await page.getByRole("combobox", { name: "Поиск" }).fill("папка");
+  await page.getByRole("tab", { name: "Опции", exact: true }).click();
+  const search = page.getByRole("combobox", { name: "Поиск" });
+  const list = page.getByRole("listbox");
+  await search.fill("папка");
+  // Путей в одном запросе — не больше 200, а путь есть у каждой строки
   const folder = page.getByRole("option").filter({ hasText: /^Папка \d+/ });
   await expect(folder.first()).toContainText(/Домен 1 \/ Папка \d+/);
   await expect(folder.last()).toContainText(/Домен 1 \/ Папка \d+/);
+  await expect(list).toContainText(/Не в дереве: 3\d\d · консоль показывает первые 40/);
+  // Папки не вытесняют устройство
+  await expect(page.getByRole("option").filter({ hasText: "Папка у входа" })).toHaveCount(1);
+  // Устройства консоль читает не до конца: точного числа нет
+  await search.fill("камера 0001");
+  await expect(list).toContainText("Не в дереве: 20+ · консоль показывает первые 20");
+  // Показано всё — только число
+  await search.fill("камера 000187");
+  await expect(list).toContainText("Не в дереве: 1");
+  await expect(list).not.toContainText("консоль показывает");
 });

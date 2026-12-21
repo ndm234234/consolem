@@ -9891,6 +9891,7 @@
   "search.network": "Network · {domain}",
   "search.noFolder": "No folder",
   "search.notInTree": "Not in the tree: {n}",
+  "search.notInTreeCut": "Not in the tree: {all} · the console shows the first {n, plural, =1 {one} other {#}}",
   "search.pageSub": "Options page",
   "search.placeholder": "Name, IP, section, setting…",
   "search.recent": "Recent",

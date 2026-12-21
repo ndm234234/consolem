@@ -9891,6 +9891,7 @@
   "search.network": "Сетевое · {domain}",
   "search.noFolder": "Без папки",
   "search.notInTree": "Не в дереве: {n}",
+  "search.notInTreeCut": "Не в дереве: {all} · консоль показывает {n, plural, =1 {первый} other {первые #}}",
   "search.pageSub": "Страница опций",
   "search.placeholder": "Имя, IP, раздел, настройка…",
   "search.recent": "Недавние",

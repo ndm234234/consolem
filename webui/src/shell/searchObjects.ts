@@ -26,18 +26,27 @@ export const MOST = 40;
 const NOT_IN_FOLDERS = ["vms.server/1", "vms.archive/1", "vms.volume/1"];
 const LAST = ["core.folder/1", "vms.archive/1", "vms.volume/1"];
 
-/** Папки, найденные по пути; known уже найдены. */
-function byPath(q: string, folders: readonly Unit[], known: readonly Unit[]): Unit[] {
+/** Папки, найденные по пути или по uid: он, как у сервера, — только целиком. */
+function byPath(q: string, folders: readonly Unit[]): Unit[] {
   const at = new Map(folders.map((f) => [f.uid, f]));
   const path = (f: Unit): string[] => {
     const above = at.get(f.parentId ?? "");
     return above ? [...path(above), f.name] : [f.name];
   };
-  return folders.filter((f) => matches(q, ...path(f)) && !known.some((u) => u.uid === f.uid));
+  return folders.filter((f) => f.uid.toLowerCase() === q.toLowerCase() || matches(q, ...path(f)));
+}
+
+interface ObjectTargets {
+  recent: Target[];
+  /** Начало найденного, не больше MOST строк */
+  found: Target[];
+  /** Сколько нашлось; more — у сервера есть ещё */
+  count: number;
+  more: boolean;
 }
 
 /** Объекты в списке поиска: недавние и найденные в других срезах. */
-export function useObjectTargets(q: string, open: boolean): { recent: Target[]; found: Target[] } {
+export function useObjectTargets(q: string, open: boolean): ObjectTargets {
   const t = useT();
   const text = useText();
   const system = useSystem();
@@ -61,17 +70,23 @@ export function useObjectTargets(q: string, open: boolean): { recent: Target[]; 
     status !== null &&
     seen.includes(u.kind) &&
     hasStatus({ ...unitNode(u), implements: kinds.get(u.kind)?.implements ?? [] }, status);
-  const found = useQuery({
-    queryKey: ["units", "elsewhere", hardware && slice, group, q, status],
-    enabled: open && q.length > 1 && elsewhere.length > 0,
-    staleTime: 0,
-    queryFn: ({ signal }) => findUnits({ q, kind: elsewhere.join(",") }, status ? HIDDEN : FOUND, signal),
-  }).data;
-  // Сервер ищет папку по имени, а человек — и по пути
+  const isFolder = (kind: string) => isOf(system, kind, "core.folder/1");
+  // Сервер ищет папку по имени, а человек — и по пути: папки консоль читает все и ищет сама.
+  // В общем чтении их нет: они заняли бы место устройств
   const folders = useQuery({
     ...unitsQuery({ implements: "core.folder/1" }),
-    enabled: open && q.length > 1 && elsewhere.some((k) => isOf(system, k, "core.folder/1")),
+    enabled: open && q.length > 1 && elsewhere.some(isFolder),
   }).data;
+  const asked = elsewhere.filter((k) => !isFolder(k));
+  const max = status ? HIDDEN : FOUND;
+  const read = useQuery({
+    queryKey: ["units", "elsewhere", hardware && slice, group, q, status],
+    enabled: open && q.length > 1 && asked.length > 0,
+    staleTime: 0,
+    // Пришёл ещё один — прочитано не всё
+    queryFn: ({ signal }) => findUnits({ q, kind: asked.join(",") }, max + 1, signal),
+  }).data;
+  const found = asked.length ? read?.slice(0, max) : [];
   const ids = [...new Set(steps.toReversed().flatMap((s) => s.place.node ?? []))]
     .filter((id) => !favorites.some((f) => f.id === id))
     .slice(0, RECENT);
@@ -84,15 +99,16 @@ export function useObjectTargets(q: string, open: boolean): { recent: Target[]; 
   const inRows = useFoundPlaces(slice);
   // Устройства, потом папки, потом хранилища
   const rank = (u: Unit) => LAST.findIndex((p) => isOf(system, u.kind, p));
-  // Избранное в списке стоит своими строками. Лишнее отрезаем до чтения путей: папок бывает больше, чем idsMax
-  const units =
+  // Избранное в списке стоит своими строками
+  const all =
     (q
       ? found &&
-        [...found.filter((u) => !inSight(u)), ...byPath(q, folders ?? [], found)]
+        [...found.filter((u) => !inSight(u)), ...byPath(q, folders ?? [])]
           .filter((u) => (!hardware || !inRows.includes(u.uid)) && !favorites.some((f) => f.id === u.uid))
           .toSorted((a, b) => rank(a) - rank(b))
-          .slice(0, MOST)
       : recent) ?? [];
+  // Лишнее отрезаем до чтения путей: папок бывает больше, чем idsMax
+  const units = all.slice(0, MOST);
   const placeOf = usePlaceOf(units);
   const markOf = (u: Unit) =>
     isOf(system, u.kind, "vms.archive/1")
@@ -118,5 +134,7 @@ export function useObjectTargets(q: string, open: boolean): { recent: Target[]; 
       }
     },
   }));
-  return q ? { recent: [], found: targets } : { recent: targets, found: [] };
+  return q
+    ? { recent: [], found: targets, count: all.length, more: (read?.length ?? 0) > max }
+    : { recent: targets, found: [], count: 0, more: false };
 }

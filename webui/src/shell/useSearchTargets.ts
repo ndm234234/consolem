@@ -49,7 +49,7 @@ export function useSearchTargets(
 ): { groups: TargetGroup[]; ask?: Target; busy?: boolean } {
   const t = useT();
   const text = useText();
-  const { messages } = useIntl();
+  const { messages, formatNumber } = useIntl();
   const system = useSystem();
   const client = useQueryClient();
   const send = useTurn();
@@ -135,6 +135,11 @@ export function useSearchTargets(
   }));
   const named = [...sections, ...slices, ...finds, ...tabs, ...stars].filter((x) => matches(q, x.title, x.sub, x.mark));
   const targets = [...named, ...objects.found].slice(0, MOST);
+  const count = named.length + objects.count;
+  const notInTree =
+    objects.more || count > targets.length
+      ? t("search.notInTreeCut", { all: formatNumber(count) + (objects.more ? "+" : ""), n: targets.length })
+      : t("search.notInTree", { n: count });
   const number: Target[] =
     /^\d+$/.test(q) && !exact
       ? [
@@ -182,9 +187,7 @@ export function useSearchTargets(
       {
         targets,
         ...(inTree > 0 && { inTree }),
-        ...(targets.length > 0
-          ? { head: t("search.notInTree", { n: targets.length }) }
-          : !inTree && { head: t("common.nothing") }),
+        ...(targets.length > 0 ? { head: notInTree } : !inTree && { head: t("common.nothing") }),
       },
     ],
   };
