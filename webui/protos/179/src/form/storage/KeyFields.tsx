@@ -80,7 +80,8 @@ export function KeyFields({ kind, value, self, onChange }: FieldsProps) {
               {t("vol.key.copy")}
             </Button>
           </KeyInput>
-          {isKey(key) && <div className="nt vk-save">{t("vol.key.save")}</div>}
+          {/* До ключа — тоже: иначе окно растёт, когда ключ сгенерировали */}
+          {(isKey(key) || !stored) && <div className="nt vk-save">{t("vol.key.save")}</div>}
           {self && <div className="bk-hint">{t("vol.key.newOnly")}</div>}
         </>
       )}

@@ -182,3 +182,14 @@ test("NAS: протоколы — под томами, у локального �
   await expect(page.getByText("Параметры хранилища")).toBeVisible();
   await expect(page.getByText("SMB 2.02–3.1.1", { exact: false })).toHaveCount(0);
 });
+
+test("NAS: протоколы называет и мастер нового хранилища", async ({ page, openApp }) => {
+  await openApp(`#node=${id(20000001)}&tab=disk`);
+  await page.getByRole("button", { name: "Создать хранилище…" }).click();
+  const wizard = page.getByRole("dialog");
+  const protocols = wizard.getByText("SMB 2.02–3.1.1, NFSv3, NFSv4, CIFS или iSCSI", { exact: false });
+  await wizard.getByText("Сетевое", { exact: true }).click();
+  await wizard.getByRole("button", { name: "Далее" }).click();
+  await wizard.getByRole("button", { name: "Далее" }).click();
+  await expect(protocols).toBeVisible();
+});

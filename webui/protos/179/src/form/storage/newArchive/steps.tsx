@@ -136,11 +136,12 @@ export function SettingsStep({ archive: { form, set, spec, placeholder, mode, en
 }
 
 /** Шаг «Первый том». */
-export function VolumeStep({ archive: { form, set, volumePlace, volume, needServer } }: Props) {
+export function VolumeStep({ archive: { form, set, spec, volumePlace, volume, needServer } }: Props) {
   const t = useT();
   return (
     <div className="an-step">
       <p className="sub dc-note">{t("anew.volume.note")}</p>
+      {spec.address === "nas" && <p className="sub dc-note">{t("arc.rules.nasProtocols")}</p>}
       {needServer ? (
         <div className="bk-hint">{t("anew.volume.server")}</div>
       ) : (

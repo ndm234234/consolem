@@ -31,3 +31,8 @@
   padding-inline-end: 28px;
   text-overflow: ellipsis;
 }
+/* Открытый ключ виден целиком: его переписывают на бумагу */
+.vk .dev-pass-input[type="text"],
+.vk-need .dev-pass-input[type="text"] {
+  font-size: 12px;
+}
