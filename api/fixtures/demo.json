@@ -40086,7 +40086,7 @@
     "text": "Сервер",
     "lang": "ru"
    },
-   "version": "1.11",
+   "version": "1.12",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -40258,7 +40258,7 @@
     "text": "Том",
     "lang": "ru"
    },
-   "version": "1.9",
+   "version": "1.10",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -41450,6 +41450,17 @@
       {
        "disk": "G:",
        "sizeBytes": 13194139533312,
+       "system": false
+      },
+      {
+       "disk": "H:",
+       "sizeBytes": 137438953472,
+       "system": false,
+       "removable": true
+      },
+      {
+       "disk": "I:",
+       "sizeBytes": 4398046511104,
        "system": false
       }
      ],
@@ -43732,13 +43743,15 @@
     "disk": "H:",
     "sizeBytes": 8796093022208,
     "state": "ready",
+    "encrypted": true,
     "mode": "dir",
     "dir": "H:\\AxxonArchive\\Офис"
    },
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 35
+     "usedPercent": 35,
+     "keyRequired": true
     }
    }
   },
@@ -89298,6 +89311,15 @@
   }
  },
  "stand": {
+  "volumes": {
+   "$comment": "Стенд томов (vms.volume/1 1.10). keys — ключ, которым зашифрован том с keyRequired: другой ключ сервер не примет (422 keyMismatch); это учебное значение, не секрет. connecting — сколько раз сервер ответит TRY_LATER на смену объёма тома: том ещё подключается",
+   "keys": {
+    "60000005-0000-4000-8000-000000000000": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+   },
+   "connecting": {
+    "60000018-0000-4000-8000-000000000000": 1
+   }
+  },
   "journal": {
    "count": 2000,
    "days": 30,
@@ -89536,7 +89558,7 @@
    }
   },
   "serverFiles": {
-   "$comment": "Стенд: файлы и папки на серверах для команды files.list вида server (профиль vms.server/1 1.7) и путей webcert.set (vms.webserver/1 1.2). Дерево одно на все серверы набора; папка на диске, которого у сервера нет или который целиком занял раздел хранилища (mode part), не видна. Сверх этого списка сервер стенда показывает: корни — диски из status.observed.disks (у сервера Linux — и «/»); папки и файлы .afs томов (те же, что у findVolumes, и тома хранилищ сервера); папки агентов экспорта сервера (export.path); файлы нейросетей /opt/AxxonSoft/AxxonOne/Models (neural.listModels); сетевые папки \\\\сервер\\папка — те же, что у listFolders. files — папка → файлы (content — содержимое, его читает webcert.set); series — папка с count файлами по шаблону name ({n} — номер с нулями); denied — папки, которые служба сервера не может читать; unreachable — серверы сети, до которых нет связи; wrongPassword — пароль сетевой папки, который сервер сети не принимает",
+   "$comment": "Стенд: файлы и папки на серверах для команды files.list вида server (профиль vms.server/1 1.7) и путей webcert.set (vms.webserver/1 1.2). Дерево одно на все серверы набора; папка на диске, которого у сервера нет или который целиком занял раздел хранилища (mode part), не видна. Сверх этого списка сервер стенда показывает: корни — диски из status.observed.disks (у сервера Linux — и «/»); папки и файлы .afs томов (те же, что у findVolumes, и тома хранилищ сервера); папки агентов экспорта сервера (export.path); файлы нейросетей /opt/AxxonSoft/AxxonOne/Models (neural.listModels); сетевые папки \\\\сервер\\папка — те же, что у listFolders. files — папка → файлы (content — содержимое, его читает webcert.set); series — папка с count файлами по шаблону name ({n} — номер с нулями); denied — папки, которые служба сервера не может читать; readOnlyDisks — uid сервера → диски, на которые служба не может писать (access: read); unreachable — серверы сети, до которых нет связи; wrongPassword — пароль сетевой папки, который сервер сети не принимает",
    "modifiedAt": "2026-11-20T09:30:00Z",
    "files": {
     "C:\\AxxonSoft\\POS": [
@@ -89603,6 +89625,11 @@
      "sizeBytes": 52428800
     }
    ],
+   "readOnlyDisks": {
+    "20000009-0000-4000-8000-000000000000": [
+     "I:"
+    ]
+   },
    "denied": [
     "D:\\Secret"
    ],

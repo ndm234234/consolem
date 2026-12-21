@@ -388,6 +388,7 @@
       const n = Math.max(0, Math.floor(x.count || 0)), width = String(n).length, t0 = Date.parse(at);
       for (let i = 1; i <= n; i++) addFile(x.folder, { name: String(x.name || "file_{n}").replace("{n}", String(i).padStart(width, "0")), sizeBytes: (x.sizeBytes || 0) + i * 4096, modifiedAt: new Date(t0 - (n - i) * 600000).toISOString() });
     });
+    ((F.readOnlyDisks || {})[sid] || []).forEach((d) => { const r = roots.get(String(d).toUpperCase()); if (r) r.access = "read"; });
     (F.denied || []).forEach((p) => { const d = folderAt(p, true); if (d) d.access = "none"; });
     return roots;
   }
@@ -932,7 +933,14 @@
     const onDisk = db.volumes.filter((x) => x.disk === v.disk && db.archives.some((y) => y.id === x.archiveId && ctx.specOf(y).address === "disk" && y.serverId === a.parentId));
     if (onDisk.some((x) => x.archiveId === a.uid || x.mode === "part") || (v.mode === "part" && onDisk.length)) return ctx.problem(409, "DISK_TAKEN", `Диск ${v.disk} занят`, { field: "disk" });
     if ((rows || []).some((x) => (x.properties || {}).disk === v.disk)) return ctx.problem(409, "DISK_TAKEN", `Диск ${v.disk} занят другим томом этого хранилища`, { field: "disk" });
-    return null;
+    return volumeRemovableProblem(a, v, ctx);
+  }
+  // Раздел целиком на съёмном диске (профиль vms.volume/1 1.10, пробел F100) — 422, field mode, params {reason: removable, disk}.
+  // Судит только диск, который сервер назвал съёмным (removable: true): прежние системы отвечают как раньше
+  function volumeRemovableProblem(a, v, ctx) {
+    if (!a || v.mode !== "part" || archSpec(a.kind, ctx).address !== "disk") return null;
+    const s = a.parentId ? ctx.byId("servers", a.parentId) : null, d = s && (s.disks || []).find((x) => x.disk === v.disk);
+    return d && d.removable === true ? ctx.problem(422, "VALIDATION_FAILED", `Диск ${v.disk} съёмный: раздел целиком на нём создать нельзя`, { field: "mode", params: { reason: "removable", disk: v.disk } }) : null;
   }
   // Том больше свободного места диска (профиль vms.volume/1 1.8, пробел F92, контракт 0.56.0): 422 NO_SPACE, field
   // /properties/sizeBytes, params {freeBytes, disk}. Только том на диске сервера в папке или файле: у раздела целиком (part)
@@ -1016,7 +1024,8 @@
   // только запись: в ответе — secrets.encryptionKey). Включить без ключа — 422. Том с keyRequired (перенесённый диск) ждёт свой ключ:
   // другой — 422 keyMismatch. Ожидаемый ключ — volumeWant (uid тома → ключ; удалили том — ключа нет). У нового тома uid ещё нет:
   // ключ ждёт в volumeWantNew (строка тома → ключ), afterSet создания переносит его к uid
-  const volumeWant = (ctx) => ctx.state.volumeWant || (ctx.state.volumeWant = new Map());
+  // Тома набора с keyRequired — их ключи в stand.volumes.keys
+  const volumeWant = (ctx) => ctx.state.volumeWant || (ctx.state.volumeWant = new Map(Object.entries((ctx.db.stand.volumes || {}).keys || {})));
   const volumeWantNew = (ctx) => ctx.state.volumeWantNew || (ctx.state.volumeWantNew = new WeakMap());
   function volumeCryptProblem(a, rec, set, hasKey, ctx) {
     const no = (field, reason, msg) => ctx.problem(422, "VALIDATION_FAILED", msg, { field, params: { reason } });
@@ -1103,9 +1112,21 @@
         const unit = ctx.units.get(a.id), space = volumeSpaceProblem({ kind: unit ? unit.kind : `archive.${a.kind}`, parentId: a.serverId || null }, want, rec, ctx);
         if (space) return space;
       }
+      if (a && want.mode === "part" && (want.disk !== rec.disk || rec.mode !== "part")) {
+        const unit = ctx.units.get(a.id), bad = volumeRemovableProblem({ kind: unit ? unit.kind : `archive.${a.kind}`, parentId: a.serverId || null }, want, ctx);
+        if (bad) return bad;
+      }
       // Верный ключ перенесённого тома: записи снова читаются
       ctx.state.volumeOpen = set.encryptionKey != null && volumeWant(ctx).has(u.uid) ? u.uid : null;
       return null;
+    },
+    // Том ещё подключается (профиль 1.10, контракт 0.102.0, пробел F101): сменить объём пока нельзя — 409 TRY_LATER. Только при
+    // записи, не в POST /units/validate. Стенд: stand.volumes.connecting — сколько таких отказов осталось тому
+    beforeApply(u, patch, step, ctx) {
+      const size = (patch.properties || {}).sizeBytes, wait = (ctx.db.stand.volumes || {}).connecting || {};
+      if (size == null || size === props(u).sizeBytes || !(wait[u.uid] > 0)) return null;
+      wait[u.uid] -= 1;
+      return ctx.problem(409, "TRY_LATER", "Сервер ещё подключает том: повторите позже", { field: "/properties/sizeBytes" });
     },
     afterSet(u, before, ctx) {
       if (!before && volumeWantNew(ctx).has(u)) volumeWant(ctx).set(u.uid, volumeWantNew(ctx).get(u));

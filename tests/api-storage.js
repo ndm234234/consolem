@@ -544,6 +544,56 @@
     assert.status(await env.call("PATCH", U(fresh.uid), { properties: { encryptionKey: await gen() } }, v(cur)), 200, null, "новый том меняет свой ключ");
   }, { needs: [...DEL_NEEDS, "patchUnit", "action:volume/generateKey", "prop:volume.encryptionKey"], since: "1.6" });
 
+  // Пробел F100: том-раздел на съёмном диске (vms.server/1 1.12, disks[].removable; vms.volume/1 1.10)
+  test("Том: раздел целиком на съёмном диске — 422, reason removable, при создании и при переносе; папка на нём и раздел на обычном диске — как раньше", async () => {
+    const at = (d) => (d.removable === true);
+    const s = FX.servers.find((x) => x.allocated && x.online && x.disks.some((d) => at(d) && !usedDisks(x.id).has(d.disk)) && x.disks.some((d) => !at(d) && !d.system && !usedDisks(x.id).has(d.disk)));
+    if (!s) ApiTest.skip("в наборе нет сервера со съёмным диском");
+    const env = await makeEnv();
+    const usb = s.disks.find(at).disk, plain = s.disks.find((d) => !at(d) && !d.system && !usedDisks(s.id).has(d.disk));
+    const on = (child, name) => local({ storage: "block" }, child, { parentId: s.id, name });
+    const part = (disk, sizeBytes) => vol(disk, {}, { sizeBytes, mode: "part" });
+    assert.eq(await refused(env, on(part(usb, GB), "Съёмный")), [["VALIDATION_FAILED", "/children/0/properties/mode"]], "раздел на съёмном диске");
+    await made(env, on(vol(usb, {}, { mode: "file", dir: `${usb}\\Axxon`, file: "a.afs" }), "Файл на съёмном"));
+    const [, v1] = await made(env, on(part(plain.disk, plain.sizeBytes), "Раздел на обычном"));
+    const moved = await env.call("PATCH", U(v1.uid), { properties: { disk: usb } }, v(v1));
+    assert.status(moved, 422, "VALIDATION_FAILED", "раздел перенесли на съёмный диск");
+    assert.eq([moved.body.field, moved.body.params], ["/properties/mode", { reason: "removable", disk: usb }], "поле и причина");
+  }, { needs: ["createUnits", "patchUnit", "kind:archive.local"], since: "1.10" });
+
+  // Пробел F101: том ещё подключается — 409 TRY_LATER. Какой том отвечает так, задаёт стенд (stand.volumes.connecting)
+  test("Том: смена объёма (0.102.0), пока сервер подключает том, — TRY_LATER в PATCH и в шаге операции, проверка правки его не знает, другие поля меняются, повтор проходит", async () => {
+    const uid = Object.keys(((FX.stand || {}).volumes || {}).connecting || {})[0];
+    if (!FX.volumes.some((x) => x.id === uid)) ApiTest.skip("в наборе нет тома, который подключается");
+    const read = (env) => env.ok("GET", U(uid));
+    const less = (u) => ({ properties: { sizeBytes: u.properties.sizeBytes - GB, confirmShrinkBytes: u.properties.sizeBytes - GB } });
+    const one = await makeEnv(), a = await read(one);
+    const check = await one.ok("POST", "/units/validate", { items: [{ uid, patch: less(a) }] });
+    assert.eq(check.items[0].ok, true, "проверка правки");
+    assert.status(await one.call("PATCH", U(uid), { properties: { writeStopped: true } }, v(a)), 200, null, "другое поле");
+    const b = await read(one), later = await one.call("PATCH", U(uid), less(b), v(b));
+    assert.status(later, 409, "TRY_LATER", "объём");
+    assert.eq(later.body.field, "/properties/sizeBytes", "поле");
+    assert.eq((await read(one)).properties.sizeBytes, b.properties.sizeBytes, "объём прежний");
+    assert.status(await one.call("PATCH", U(uid), less(b), v(b)), 200, null, "повтор");
+    const two = await makeEnv(), c = await read(two);
+    const run = () => two.runOperation({ idempotencyKey: key(), items: [{ uid, patch: less(c) }], expectedVersions: { [uid]: c.version } });
+    assert.eq((await run()).items.map((x) => [x.state, x.code]), [["fail", "TRY_LATER"]], "шаг операции");
+    assert.eq((await run()).items.map((x) => x.state), ["ok"], "шаг прошёл со второго раза");
+  }, { needs: ["patchUnit", "validateUnits"], since: "1.10" });
+
+  test("Том: в наборе с keyRequired ждёт свой ключ: чужой — 422 keyMismatch, свой снимает keyRequired", async () => {
+    const [uid, want] = Object.entries(((FX.stand || {}).volumes || {}).keys || {})[0] || [];
+    if (!FX.volumes.some((x) => x.id === uid)) ApiTest.skip("в наборе нет тома без ключа");
+    const env = await makeEnv(), u = await env.ok("GET", U(uid));
+    assert.eq([u.properties.encrypted, u.status.observed.keyRequired], [true, true], "том зашифрован, ключа у сервера нет");
+    const bad = await env.call("PATCH", U(uid), { properties: { encryptionKey: "f".repeat(64) } }, v(u));
+    assert.status(bad, 422, "VALIDATION_FAILED", "чужой ключ");
+    assert.eq(bad.body.params.reason, "keyMismatch", "причина");
+    assert.status(await env.call("PATCH", U(uid), { properties: { encryptionKey: want } }, v(u)), 200, null, "свой ключ");
+    assert.ok(!("keyRequired" in (await env.ok("GET", U(uid))).status.observed), "записи читаются");
+  }, { needs: ["patchUnit", "prop:volume.encryptionKey"], since: "1.10" });
+
   test("Хранилище: replicateFrom (профиль 1.2) — «архив → архив» по запросу: replication.started и replication.done в журнале цели; нет источника, то же хранилище, вид без replicaSource, чужая камера, конец раньше начала — 422; сервер источника без связи — replication.failed", async () => {
     const env = await makeEnv();
     const ARCH = ["local", "network", "cloud"];
