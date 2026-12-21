@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { branches, Fields, markdown, report, united } from "../tools/untested.mjs";
 
 const schemas = {
@@ -61,6 +61,10 @@ test("вариант узнаёт себя по обязательным пол�
 const uid = "u-1";
 const run = (sent: object[], status = "passed") =>
   report([{ test: "e2e/x.spec.ts", title: "т", status, sent, kinds: { [uid]: "folder" } }]);
+// Первый отчёт поднимает два встроенных сервера и читает код консоли: на занятом компьютере это дольше 5 с на тест
+beforeAll(() => {
+  run([]);
+}, 60_000);
 const ids = (r: ReturnType<typeof run>, title: string) =>
   (r.sections.find((s: { title: string }) => s.title === title)?.gaps ?? []).map((g: { id: string }) => g.id);
 
