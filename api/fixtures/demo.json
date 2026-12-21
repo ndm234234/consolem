@@ -2978,6 +2978,19 @@
       },
       "type": "boolean",
       "description": "Принимает ли архив записи камер. false — новые привязки не принимаются, камера выбрать его не может"
+     },
+     "color": {
+      "x-label": {
+       "key": "field.archive.color",
+       "text": "Цвет хранилища",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "Профиль vms.archive/1 1.4: цвет хранилища на полосе места сервера и на шкале архива клиента VMS, #RRGGBB. Нет поля или null — цвета нет, консоль рисует нейтральный. null в PATCH снимает цвет"
      }
     }
    },
@@ -3447,6 +3460,20 @@
       "description": "true — сервер снимает хранилище из конфигурации, а файлы записей его томов (раздел SolidStore, файл .afs, папку NAS, объекты бакета) оставляет: новое хранилище подключает их (findVolumes, attachExisting). Признак действует на каждый том хранилища. false — файлы удалены вместе с хранилищем, как раньше"
      }
     }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "failover": {
+      "type": "boolean",
+      "x-label": {
+       "key": "field.archive.failover",
+       "text": "Временный архив резервного сервера",
+       "lang": "ru"
+      },
+      "description": "Профиль vms.archive/1 1.4: сервер создал хранилище сам, пока основной сервер не работает; человек его не меняет (Unit.writable — []). Нет поля — обычное хранилище"
+     }
+    }
    }
   },
   {
@@ -3546,6 +3573,19 @@
       },
       "type": "boolean",
       "description": "Принимает ли архив записи камер. false — новые привязки не принимаются, камера выбрать его не может"
+     },
+     "color": {
+      "x-label": {
+       "key": "field.archive.color",
+       "text": "Цвет хранилища",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "Профиль vms.archive/1 1.4: цвет хранилища на полосе места сервера и на шкале архива клиента VMS, #RRGGBB. Нет поля или null — цвета нет, консоль рисует нейтральный. null в PATCH снимает цвет"
      }
     }
    },
@@ -4267,6 +4307,20 @@
       "description": "true — сервер снимает хранилище из конфигурации, а файлы записей его томов (раздел SolidStore, файл .afs, папку NAS, объекты бакета) оставляет: новое хранилище подключает их (findVolumes, attachExisting). Признак действует на каждый том хранилища. false — файлы удалены вместе с хранилищем, как раньше"
      }
     }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "failover": {
+      "type": "boolean",
+      "x-label": {
+       "key": "field.archive.failover",
+       "text": "Временный архив резервного сервера",
+       "lang": "ru"
+      },
+      "description": "Профиль vms.archive/1 1.4: сервер создал хранилище сам, пока основной сервер не работает; человек его не меняет (Unit.writable — []). Нет поля — обычное хранилище"
+     }
+    }
    }
   },
   {
@@ -4379,6 +4433,19 @@
       },
       "type": "boolean",
       "description": "Принимает ли архив записи камер. false — новые привязки не принимаются, камера выбрать его не может"
+     },
+     "color": {
+      "x-label": {
+       "key": "field.archive.color",
+       "text": "Цвет хранилища",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "Профиль vms.archive/1 1.4: цвет хранилища на полосе места сервера и на шкале архива клиента VMS, #RRGGBB. Нет поля или null — цвета нет, консоль рисует нейтральный. null в PATCH снимает цвет"
      }
     }
    },
@@ -4904,6 +4971,20 @@
       "description": "true — сервер снимает хранилище из конфигурации, а файлы записей его томов (раздел SolidStore, файл .afs, папку NAS, объекты бакета) оставляет: новое хранилище подключает их (findVolumes, attachExisting). Признак действует на каждый том хранилища. false — файлы удалены вместе с хранилищем, как раньше"
      }
     }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "failover": {
+      "type": "boolean",
+      "x-label": {
+       "key": "field.archive.failover",
+       "text": "Временный архив резервного сервера",
+       "lang": "ru"
+      },
+      "description": "Профиль vms.archive/1 1.4: сервер создал хранилище сам, пока основной сервер не работает; человек его не меняет (Unit.writable — []). Нет поля — обычное хранилище"
+     }
+    }
    }
   },
   {
@@ -5002,6 +5083,19 @@
       },
       "type": "boolean",
       "description": "Принимает ли архив записи камер. false — новые привязки не принимаются, камера выбрать его не может"
+     },
+     "color": {
+      "x-label": {
+       "key": "field.archive.color",
+       "text": "Цвет хранилища",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "Профиль vms.archive/1 1.4: цвет хранилища на полосе места сервера и на шкале архива клиента VMS, #RRGGBB. Нет поля или null — цвета нет, консоль рисует нейтральный. null в PATCH снимает цвет"
      }
     }
    },
@@ -5031,6 +5125,20 @@
        "lang": "ru"
       },
       "description": "true — сервер снимает хранилище из конфигурации, а файлы записей его томов (раздел SolidStore, файл .afs, папку NAS, объекты бакета) оставляет: новое хранилище подключает их (findVolumes, attachExisting). Признак действует на каждый том хранилища. false — файлы удалены вместе с хранилищем, как раньше"
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "failover": {
+      "type": "boolean",
+      "x-label": {
+       "key": "field.archive.failover",
+       "text": "Временный архив резервного сервера",
+       "lang": "ru"
+      },
+      "description": "Профиль vms.archive/1 1.4: сервер создал хранилище сам, пока основной сервер не работает; человек его не меняет (Unit.writable — []). Нет поля — обычное хранилище"
      }
     }
    }
@@ -5157,6 +5265,19 @@
         "lang": "ru"
        }
       }
+     },
+     "color": {
+      "x-label": {
+       "key": "field.archive.color",
+       "text": "Цвет хранилища",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "Профиль vms.archive/1 1.4: цвет хранилища на полосе места сервера и на шкале архива клиента VMS, #RRGGBB. Нет поля или null — цвета нет, консоль рисует нейтральный. null в PATCH снимает цвет"
      }
     }
    },
@@ -5188,6 +5309,20 @@
        "lang": "ru"
       },
       "description": "true — сервер снимает хранилище из конфигурации, а файлы записей его томов (раздел SolidStore, файл .afs, папку NAS, объекты бакета) оставляет: новое хранилище подключает их (findVolumes, attachExisting). Признак действует на каждый том хранилища. false — файлы удалены вместе с хранилищем, как раньше"
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "failover": {
+      "type": "boolean",
+      "x-label": {
+       "key": "field.archive.failover",
+       "text": "Временный архив резервного сервера",
+       "lang": "ru"
+      },
+      "description": "Профиль vms.archive/1 1.4: сервер создал хранилище сам, пока основной сервер не работает; человек его не меняет (Unit.writable — []). Нет поля — обычное хранилище"
      }
     }
    }
@@ -5289,6 +5424,19 @@
       "type": "boolean",
       "description": "Принимает ли архив записи камер. false — новые привязки не принимаются, камера выбрать его не может",
       "const": false
+     },
+     "color": {
+      "x-label": {
+       "key": "field.archive.color",
+       "text": "Цвет хранилища",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "Профиль vms.archive/1 1.4: цвет хранилища на полосе места сервера и на шкале архива клиента VMS, #RRGGBB. Нет поля или null — цвета нет, консоль рисует нейтральный. null в PATCH снимает цвет"
      }
     }
    },
@@ -5316,6 +5464,20 @@
        "lang": "ru"
       },
       "description": "true — сервер снимает хранилище из конфигурации, а файлы записей его томов (раздел SolidStore, файл .afs, папку NAS, объекты бакета) оставляет: новое хранилище подключает их (findVolumes, attachExisting). Признак действует на каждый том хранилища. false — файлы удалены вместе с хранилищем, как раньше"
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "failover": {
+      "type": "boolean",
+      "x-label": {
+       "key": "field.archive.failover",
+       "text": "Временный архив резервного сервера",
+       "lang": "ru"
+      },
+      "description": "Профиль vms.archive/1 1.4: сервер создал хранилище сам, пока основной сервер не работает; человек его не меняет (Unit.writable — []). Нет поля — обычное хранилище"
      }
     }
    }
@@ -5672,6 +5834,26 @@
        "lang": "ru"
       },
       "description": "Профиль vms.volume/1 1.6: том зашифрован, а ключа у сервера нет (диск перенесли с другого сервера): записи тома не читаются, пока человек не введёт ключ (PATCH encryptionKey). Нет поля — ключ есть или том не зашифрован"
+     },
+     "usedBytes": {
+      "type": "integer",
+      "minimum": 0,
+      "x-label": {
+       "key": "field.volume.usedBytes",
+       "text": "Занято, байт",
+       "lang": "ru"
+      },
+      "description": "Профиль vms.volume/1 1.11: сколько занято на томе, байт. Нет поля — консоль считает байты из usedPercent. Не больше sizeBytes"
+     },
+     "protectedBytes": {
+      "type": "integer",
+      "minimum": 0,
+      "x-label": {
+       "key": "field.volume.protectedBytes",
+       "text": "Защищено от перезаписи, байт",
+       "lang": "ru"
+      },
+      "description": "Профиль vms.volume/1 1.11: сколько байт тома защищено от перезаписи. Нет поля — система не сообщает. Не больше usedBytes"
      }
     }
    },
@@ -16593,7 +16775,8 @@
     "vms.edge/1"
    ],
    "capabilities": [
-    "bulkSet"
+    "bulkSet",
+    "rename"
    ],
    "schema": {
     "type": "object",
@@ -39505,7 +39688,7 @@
     "text": "Хранилище",
     "lang": "ru"
    },
-   "version": "1.3",
+   "version": "1.4",
    "uses": [
     {
      "id": "vms.camera/1",
@@ -39526,11 +39709,15 @@
    ],
    "properties": [
     "admits",
+    "color",
     "encrypted",
     "provider",
     "recordMode",
     "retentionDays",
     "storage"
+   ],
+   "status": [
+    "failover"
    ]
   },
   {
@@ -39902,7 +40089,7 @@
     "text": "Встроенное хранилище устройства",
     "lang": "ru"
    },
-   "version": "1.5",
+   "version": "1.6",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -40258,7 +40445,7 @@
     "text": "Том",
     "lang": "ru"
    },
-   "version": "1.10",
+   "version": "1.11",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -40302,7 +40489,9 @@
     "incidentsAtRisk",
     "incidentsLost",
     "keyRequired",
+    "protectedBytes",
     "shrinkPendingBytes",
+    "usedBytes",
     "usedPercent"
    ]
   },
@@ -40819,12 +41008,12 @@
       },
       {
        "disk": "H:",
-       "sizeBytes": 2199023255552,
+       "sizeBytes": 8796093022208,
        "system": false
       },
       {
        "disk": "I:",
-       "sizeBytes": 4398046511104,
+       "sizeBytes": 13194139533312,
        "system": false
       },
       {
@@ -40844,12 +41033,12 @@
       },
       {
        "disk": "M:",
-       "sizeBytes": 2199023255552,
+       "sizeBytes": 8796093022208,
        "system": false
       },
       {
        "disk": "N:",
-       "sizeBytes": 4398046511104,
+       "sizeBytes": 13194139533312,
        "system": false
       },
       {
@@ -40960,7 +41149,7 @@
       },
       {
        "disk": "E:",
-       "sizeBytes": 6597069766656,
+       "sizeBytes": 8796093022208,
        "system": false
       },
       {
@@ -41371,12 +41560,12 @@
       },
       {
        "disk": "D:",
-       "sizeBytes": 4398046511104,
+       "sizeBytes": 13194139533312,
        "system": false
       },
       {
        "disk": "E:",
-       "sizeBytes": 6597069766656,
+       "sizeBytes": 13194139533312,
        "system": false
       },
       {
@@ -43268,7 +43457,8 @@
     "encrypted": true,
     "retentionDays": 30,
     "provider": null,
-    "admits": true
+    "admits": true,
+    "color": "#4C8DFF"
    }
   },
   {
@@ -43328,7 +43518,8 @@
     "encrypted": false,
     "retentionDays": 30,
     "provider": null,
-    "admits": true
+    "admits": true,
+    "color": "#F2A93B"
    }
   },
   {
@@ -43343,7 +43534,8 @@
     "encrypted": false,
     "retentionDays": 14,
     "provider": null,
-    "admits": true
+    "admits": true,
+    "color": "#A56EFF"
    }
   },
   {
@@ -43613,7 +43805,8 @@
     "encrypted": false,
     "retentionDays": 7,
     "provider": null,
-    "admits": true
+    "admits": true,
+    "color": "#22B07D"
    }
   },
   {
@@ -43648,6 +43841,27 @@
    }
   },
   {
+   "uid": "50000027-0000-4000-8000-000000000000",
+   "kind": "archive.local",
+   "parentId": "20000012-0000-4000-8000-000000000000",
+   "domainId": "10000004-0000-4000-8000-000000000000",
+   "name": "Временный архив",
+   "version": "1",
+   "writable": [],
+   "properties": {
+    "storage": "block",
+    "encrypted": false,
+    "retentionDays": 1,
+    "provider": null,
+    "admits": false
+   },
+   "status": {
+    "observed": {
+     "failover": true
+    }
+   }
+  },
+  {
    "uid": "60000001-0000-4000-8000-000000000000",
    "kind": "volume",
    "parentId": "50000001-0000-4000-8000-000000000000",
@@ -43664,7 +43878,9 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 68
+     "usedPercent": 68,
+     "usedBytes": 2990671627551,
+     "protectedBytes": 214748364800
     }
    }
   },
@@ -43686,7 +43902,9 @@
     "link": "online",
     "observed": {
      "usedPercent": 17,
-     "keyRequired": false
+     "keyRequired": false,
+     "usedBytes": 373833953444,
+     "protectedBytes": 128849018880
     }
    }
   },
@@ -43707,7 +43925,8 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 23
+     "usedPercent": 23,
+     "usedBytes": 1011550697554
     }
    }
   },
@@ -43728,7 +43947,8 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 29
+     "usedPercent": 29,
+     "usedBytes": 1913150232330
     }
    }
   },
@@ -43751,7 +43971,8 @@
     "link": "online",
     "observed": {
      "usedPercent": 35,
-     "keyRequired": true
+     "keyRequired": true,
+     "usedBytes": 3078632557773
     }
    }
   },
@@ -43772,7 +43993,8 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 41
+     "usedPercent": 41,
+     "usedBytes": 5409597208658
     }
    }
   },
@@ -43793,7 +44015,8 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 47
+     "usedPercent": 47,
+     "usedBytes": 1033540930109
     }
    }
   },
@@ -43814,7 +44037,8 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 53
+     "usedPercent": 53,
+     "usedBytes": 2330964650885
     }
    }
   },
@@ -43835,7 +44059,8 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 59
+     "usedPercent": 59,
+     "usedBytes": 3892271162327
     }
    }
   },
@@ -43856,7 +44081,8 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 65
+     "usedPercent": 65,
+     "usedBytes": 5717460464435
     }
    }
   },
@@ -43877,7 +44103,8 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 71
+     "usedPercent": 71,
+     "usedBytes": 9367839068652
     }
    }
   },
@@ -43898,7 +44125,8 @@
    "status": {
     "link": "online",
     "observed": {
-     "usedPercent": 77
+     "usedPercent": 77,
+     "usedBytes": 1693247906775
     }
    }
   },
@@ -44497,6 +44725,30 @@
      ]
     }
    }
+  },
+  {
+   "uid": "60000042-0000-4000-8000-000000000000",
+   "kind": "volume",
+   "parentId": "50000027-0000-4000-8000-000000000000",
+   "domainId": "10000004-0000-4000-8000-000000000000",
+   "name": "C:",
+   "version": "1",
+   "properties": {
+    "disk": "C:",
+    "sizeBytes": 10737418240,
+    "state": "ready",
+    "mode": "file",
+    "dir": "C:\\temp_arch",
+    "file": "failover.afs"
+   },
+   "status": {
+    "link": "online",
+    "observed": {
+     "usedPercent": 5,
+     "usedBytes": 536870912
+    }
+   },
+   "writable": []
   },
   {
    "uid": "30000001-0000-4000-8000-000000000000",
@@ -45495,6 +45747,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -45824,6 +46077,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -46006,6 +46260,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -46323,6 +46578,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -46415,6 +46671,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -49247,6 +49504,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -49420,6 +49678,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -49592,6 +49851,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -49763,6 +50023,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -49941,6 +50202,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -50112,6 +50374,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -50288,6 +50551,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -50469,6 +50733,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -50652,6 +50917,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -50837,6 +51103,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -51020,6 +51287,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -51203,6 +51471,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -51374,6 +51643,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -51545,6 +51815,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -51720,6 +51991,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -51896,6 +52168,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -52080,6 +52353,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -52260,6 +52534,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -52442,6 +52717,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -52601,6 +52877,7 @@
     }
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -52694,6 +52971,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -52867,6 +53145,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -53039,6 +53318,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -53209,6 +53489,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -53381,6 +53662,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -53549,6 +53831,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -53718,6 +54001,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -54019,6 +54303,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -54174,6 +54459,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -54321,6 +54607,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },
@@ -54472,6 +54759,7 @@
     "link": "online"
    },
    "writable": [
+    "name",
     "replication"
    ]
   },

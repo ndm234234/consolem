@@ -1,6 +1,6 @@
 {
  "id": "vms.archive/1",
- "version": "1.3",
+ "version": "1.4",
  "label": "Хранилище",
  "owner": "mockup",
  "reviewers": [
@@ -32,6 +32,17 @@
    },
    "meaning": "«Принимает записи»: Принимает ли архив записи камер. false — новые привязки не принимаются, камера выбрать его не может",
    "since": "1.0"
+  },
+  "color": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "pattern": "^#[0-9A-Fa-f]{6}$"
+   },
+   "meaning": "«Цвет хранилища»: цвет на полосе места сервера и на шкале архива клиента VMS, `#RRGGBB`. Нет поля или `null` — цвета нет, консоль рисует нейтральный. `null` в `PATCH` снимает цвет",
+   "since": "1.4"
   },
   "encrypted": {
    "schema": {
@@ -82,7 +93,20 @@
    "since": "1.0"
   }
  },
+ "status": {
+  "failover": {
+   "schema": {
+    "type": "boolean"
+   },
+   "meaning": "временный архив резервного сервера: сервер создал его сам, пока основной сервер не работает (в Axxon One — «Archive in failover server»: файл 10 ГБ в `C:/temp_arch`). Человек его не меняет: у такого объекта `Unit.writable` — `[]`, правка — `422 NOT_SUPPORTED`. Нет поля — обычное хранилище",
+   "since": "1.4"
+  }
+ },
  "changes": [
+  {
+   "version": "1.4",
+   "what": "Пробелы B8, F96 и F107 отчёта против Axxon One (прототип 181). `color` — цвет хранилища, `#RRGGBB`, необязательный, `null` снимает; задаётся при создании и в `PATCH`, неверная строка — обычный отказ проверки по схеме (`VALIDATION_FAILED`, `keyword: pattern`). `status.observed.failover` — временный архив резервного сервера, показ; у такого объекта `Unit.writable` — `[]`. Прежние поля и типы не менялись"
+  },
   {
    "version": "1.3",
    "what": "Пункт F112. Команда `replicateFrom` видов `archive.local`, `archive.network`, `archive.cloud`: необязательные параметры `heldOnly` (boolean, default false, «Только удержанные записи») и `depthSec` (60..604800, «Глубина проверки»: окно от начала самой старой записи источника; вместе с `from`/`to` — 422 VALIDATION_FAILED, reason withPeriod), в результате — `copiedHolds` (сколько удержаний скопировано). Копия удержания — состояние `pushed` с `archiveId` цели в `Hold.states`. Без новых параметров команда работает как раньше. Свойства и типы не менялись"

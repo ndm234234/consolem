@@ -60,7 +60,7 @@
     assert.eq([st(all).state, st(all).lagSec, st(all).bytesToday > 0, !!st(all).lastTransferAt, "cameras" in st(all)], ["ok", 240, true, true, false], "в норме: отставание из replicaLagSec камеры");
     results(all, [], "в норме: пропусков нет");
     assert.eq([all.status.observed.mediaOk, all.status.observed.profileG], [true, true], "носитель и Profile G");
-    assert.eq(all.writable, ["replication"], "правится настройка");
+    assert.ok(all.writable.includes("replication") && !all.writable.includes("sizeBytes") && !all.writable.includes("recordMode"), "правится настройка");
     const off = await get(env, S.off);
     assert.eq([rep(off).mode, rep(off).archiveId, rep(off).speedLimitMbps, st(off).state], ["off", A1, 0, "planned"], "выключена: ждёт правила, пропуск в очереди");
     results(off, ["queued", "done"], "пропуски: новые первыми");

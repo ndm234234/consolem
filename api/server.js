@@ -141,8 +141,8 @@
       "direct", "recordingTarget", "detectorKinds", "derived"],
     servers: ["telemetry", "gpu", "disks", "class", "fingerprint", "webCertificate", "webReservedPorts", "ownConfig", "integrity"],
     domains: ["stateSummary", "watermarkPresets"],
-    volumes: ["usedPercent", "shrinkPendingBytes", "heldBy", "incidentsLost", "incidentsAtRisk"],
-    archives: [],
+    volumes: ["usedPercent", "usedBytes", "protectedBytes", "shrinkPendingBytes", "heldBy", "incidentsLost", "incidentsAtRisk"],
+    archives: ["failover"],
     folders: [],
     streams: [],
   };
@@ -3584,6 +3584,8 @@
         const v = byId("volumes", id);
         if (!v) return;
         Object.assign(v, { state: "ready", usedPercent: 0 });
+        if (v.usedBytes != null) v.usedBytes = 0;
+        if (v.protectedBytes != null) v.protectedBytes = 0;
         bump(v);
         changed("volume", v);
         fired.push({ kind: "volume", id });

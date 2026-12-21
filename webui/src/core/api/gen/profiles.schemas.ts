@@ -363,6 +363,12 @@ export const VmsArchive1PropertiesStorage = {
 export interface VmsArchive1Properties {
   /** «Принимает записи»: Принимает ли архив записи камер. false — новые привязки не принимаются, камера выбрать его не может */
   admits?: boolean;
+  /**
+     * «Цвет хранилища»: цвет на полосе места сервера и на шкале архива клиента VMS, `#RRGGBB`. Нет поля или `null` — цвета нет, консоль рисует нейтральный. `null` в `PATCH` снимает цвет
+     * @nullable
+     * @pattern ^#[0-9A-Fa-f]{6}$
+     */
+  color?: string | null;
   /** «Шифрование» */
   encrypted?: boolean;
   /**
@@ -381,7 +387,10 @@ export interface VmsArchive1Properties {
   storage?: VmsArchive1PropertiesStorage;
 }
 
-export interface VmsArchive1Status { [key: string]: unknown }
+export interface VmsArchive1Status {
+  /** временный архив резервного сервера: сервер создал его сам, пока основной сервер не работает (в Axxon One — «Archive in failover server»: файл 10 ГБ в `C:/temp_arch`). Человек его не меняет: у такого объекта `Unit.writable` — `[]`, правка — `422 NOT_SUPPORTED`. Нет поля — обычное хранилище */
+  failover?: boolean;
+}
 
 /**
  * Профиль при добавлении: разовый выбор строки `POST /units`, в объекте не хранится (`x-transient`). Свойство профиля — его показывает мастер добавления, а не вкладка «Дополнительно»
@@ -4224,8 +4233,18 @@ export interface VmsVolume1Status {
   incidentsLost?: VmsVolume1StatusIncidentsLost;
   /** том зашифрован, а ключа у сервера нет (диск перенесли): записи не читаются, пока человек не введёт ключ (`PATCH` `encryptionKey`). Нет поля — ключ есть или том не зашифрован */
   keyRequired?: boolean;
+  /**
+     * сколько байт тома защищено от перезаписи (удержания и записи, которые кольцо не стирает). Нет поля — система не сообщает. Не больше `usedBytes`
+     * @minimum 0
+     */
+  protectedBytes?: number;
   /** объявленная меньшая квота, которую ещё не подтвердили (`confirmShrinkBytes`) */
   shrinkPendingBytes?: number;
+  /**
+     * сколько занято на томе, байт. Нет поля — консоль считает байты из `usedPercent` и пишет «около». Не больше `sizeBytes`: создание тома даёт 0, форматирование обнуляет `usedBytes`, если он был, уменьшение объёма не оставляет `usedBytes` больше нового объёма
+     * @minimum 0
+     */
+  usedBytes?: number;
   /** заполненность тома, % */
   usedPercent?: number;
 }

@@ -298,8 +298,8 @@
     assert.eq([ok.name, ok.properties.enabled, ok.properties.norm], ["Ворота", false, "closed"], "имя, включение, norm");
     const ch = await ofKind(env, "channel");
     field(await patch(env, ch, { name: "x" }), "NOT_SUPPORTED", "/name", "имя канала не правится");
-    const st = await ofKind(env, "storage", (u) => u.writable && u.writable.join() === "replication");
-    assert.status(await props(env, st, { enabled: false }), 422, null, "у хранилища ничего");
+    const st = await ofKind(env, "storage", (u) => u.writable && u.writable.includes("replication") && !u.writable.includes("sizeBytes"));
+    assert.status(await props(env, st, { enabled: false }), 422, null, "у хранилища enabled не правится");
   });
 
   kindTest("channel", "Канал ввода-вывода: включение правится (enable), номер и имя — нет", async () => {

@@ -23,8 +23,8 @@ OBSERVED = {
                 "disabledByRuleAt", "archiveJobs", "direct", "recordingTarget", "detectorKinds", "derived"],
     "servers": ["telemetry", "gpu", "disks", "class", "fingerprint", "webCertificate", "webReservedPorts", "ownConfig", "integrity"],
     "domains": ["stateSummary", "exportFonts", "watermarkPresets"],
-    "volumes": ["usedPercent", "shrinkPendingBytes", "heldBy", "incidentsLost", "incidentsAtRisk"],
-    "archives": [],
+    "volumes": ["usedPercent", "usedBytes", "protectedBytes", "shrinkPendingBytes", "heldBy", "incidentsLost", "incidentsAtRisk"],
+    "archives": ["failover"],
     "folders": [],
 }
 # Поля записи, которые в склад не идут: потоки — отдельные объекты, папки — Unit.folders, hasPassword — Unit.secrets

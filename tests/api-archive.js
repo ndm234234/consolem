@@ -461,8 +461,8 @@
   }, { needs: ["createArchiveWatch"] });
 
   // Что правится у объекта сейчас — Unit.writable: у карты камеры w2c — recordMode, sizeBytes; у обычного встроенного — ничего
-  // Правка карты камеры w2c — recordMode и sizeBytes; replication (vms.edge/1) правится у любого встроенного хранилища
-  const writable = (u) => (u.writable || []).some((k) => k !== "replication");
+  // Правка карты камеры w2c — recordMode и sizeBytes; replication и name (vms.edge/1 1.6) правятся у любого встроенного хранилища
+  const writable = (u) => (u.writable || []).some((k) => k !== "replication" && k !== "name");
 
   test("Карта камеры w2c: уменьшение только с подтверждением; поле не хранится; откат объёма не возвращает, как у тома", async () => {
     const env = await makeEnv();
@@ -490,7 +490,7 @@
     field(await put(env, res, { recordMode: "motion" }), "VALIDATION_FAILED", P("recordMode"), "только постоянно или при сбое");
     field(await env.call("PATCH", U(res.uid), { name: "Другая" }, v(res)), "NOT_SUPPORTED", "/name", "имя постоянное");
     const plain = list.find((u) => !writable(u));
-    assert.eq(plain.writable, ["replication"], "у обычного встроенного — только репликация");
+    assert.ok(plain.writable.includes("replication") && !plain.writable.includes("sizeBytes") && !plain.writable.includes("recordMode"), "у обычного встроенного — репликация, не объём и режим");
     field(await put(env, plain, { sizeBytes: GB }), "NOT_SUPPORTED", P("sizeBytes"), "обычное — только чтение");
     assert.ok(!(await env.list("/units?implements=vms.archive/1")).some((a) => a.uid === cardRec.uid), "среди хранилищ её нет");
   }, needs);

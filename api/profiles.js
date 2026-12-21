@@ -885,6 +885,10 @@
     });
   }
 
+  // Временный архив резервного сервера (профиль vms.archive/1 1.4): сервер создал его сам, человек его не меняет — ни его, ни его тома,
+  // ни привязку камеры. Отказ тот же, что у Unit.writable: 422 NOT_SUPPORTED. Объекты без status.observed.failover работают как раньше
+  const isFailover = (u) => !!u && !!u.status && !!u.status.observed && u.status.observed.failover === true;
+  const failoverProblem = (u, ctx, field) => (isFailover(u) ? ctx.problem(422, "NOT_SUPPORTED", "Временный архив резервного сервера сервер ведёт сам", { field }) : null);
   const archive = {
     spec: archSpec,
     setProblem: archiveSetProblem,
@@ -893,6 +897,9 @@
     beforeCreate: archiveCreate,
     beforeSet(u, patch, whole, ctx) {
       const set = flat(patch);
+      // Что правится — Unit.writable объекта (профиль 1.4: временный архив резервного сервера — []); как у устройств, отказ по первому полю вне списка
+      const w = Array.isArray(u.writable) ? u.writable : null, closed = w ? Object.keys(set).find((k) => !w.includes(k)) : null;
+      if (closed) return ctx.problem(422, "NOT_SUPPORTED", w.length ? `Поле ${closed} у этого хранилища не правится` : "У этого хранилища нет правок", { field: closed });
       return archiveSetProblem(u.kind, set, ctx) || ctx.featureProblem("archive", set);
     },
     // Режим архива на весь сервер виден у всех камер сервера: создание, смена режима — их запись изменилась
@@ -906,6 +913,8 @@
       return { remove: [u.uid].concat(ctx.db.volumes.filter((v) => v.archiveId === u.uid).map((v) => v.id)), detach: ctx.db.devices.filter((d) => writes(d, u.uid)).map((d) => d.id) };
     },
     beforeDelete(u, params, ctx) {
+      const fo = failoverProblem(u, ctx, "/uid");
+      if (fo) return fo;
       const d = archive.dependents(u, ctx);
       return ctx.lockedProblem(d.remove.concat(d.detach), ctx.held);
     },
@@ -937,6 +946,15 @@
     if ((rows || []).some((x) => (x.properties || {}).disk === v.disk)) return ctx.problem(409, "DISK_TAKEN", `Диск ${v.disk} занят другим томом этого хранилища`, { field: "disk" });
     // Том с записями сервер подключает как есть: раздел на съёмном диске уже создан
     return attach ? null : volumeRemovableProblem(a, v, ctx);
+  }
+  // Занято и защищено в байтах (профиль vms.volume/1 1.11) не больше объёма: после смены объёма их обрезают, процент следует за байтами.
+  // Тому без usedBytes сервер их не добавляет
+  function volumeBytesFit(u) {
+    const o = observedOf(u), size = props(u).sizeBytes;
+    if (o.usedBytes == null || !(size > 0)) return;
+    o.usedBytes = Math.min(o.usedBytes, size);
+    if (o.protectedBytes != null) o.protectedBytes = Math.min(o.protectedBytes, o.usedBytes);
+    o.usedPercent = Math.round((100 * o.usedBytes) / size);
   }
   // Раздел целиком на съёмном диске (профиль vms.volume/1 1.10, пробел F100) — 422, field mode, params {reason: removable, disk}.
   // Судит только диск, который сервер назвал съёмным (removable: true): прежние системы отвечают как раньше
@@ -1072,6 +1090,8 @@
     beforeCreate(u, parent, ctx) {
       const a = parent ? { uid: parent.fresh ? null : parent.uid, kind: parent.kind, parentId: parent.parentId || null } : null;
       if (!a) return ctx.problem(404, "NOT_FOUND", "Хранилище не найден(а)");
+      const fo = parent && !parent.fresh ? failoverProblem(ctx.units.get(parent.uid), ctx, "/parentId") : null;
+      if (fo) return fo;
       const attach = ((u.spec || {}).properties || {}).attachExisting === true;
       const bad = volumeProblem(a, props(u), ctx, parent && parent.fresh ? (parent.rows || []).filter((x) => x.kind === u.kind) : [], attach);
       if (bad) return bad;
@@ -1095,6 +1115,7 @@
           }
         }
         observedOf(u).usedPercent = 64;
+        observedOf(u).usedBytes = Math.round(props(u).sizeBytes * 0.64);
         statusOf(u).link = "online";
         return null;
       }
@@ -1102,10 +1123,13 @@
       if (space) return space;
       props(u).state = archSpec(a.kind, ctx).address === "disk" && props(u).mode === "part" ? "unfmt" : "ready";
       observedOf(u).usedPercent = 0;
+      observedOf(u).usedBytes = 0;
       statusOf(u).link = "online";
       return null;
     },
     beforeSet(u, patch, whole, ctx) {
+      const fo = failoverProblem(ctx.units.get(u.parentId), ctx, Object.keys(flat(patch))[0] || "/properties");
+      if (fo) return fo;
       const rec = ctx.legacy.view(u), set = flat(patch), a = ctx.db.archives.find((x) => x.id === rec.archiveId) || null;
       const bad = volumePatchProblem(rec, set, ctx) || volumeCryptProblem(a && { kind: ctx.units.get(a.id) ? ctx.units.get(a.id).kind : `archive.${a.kind}`, storage: a.storage }, rec, set, !!ctx.secretOf(u.uid, "encryptionKey"), ctx);
       if (bad) return bad;
@@ -1140,6 +1164,7 @@
       }
       if (!before || !before.properties) return;
       const rec = ctx.legacy.view(u);
+      volumeBytesFit(u);
       const set = Object.fromEntries(Object.keys(before.properties).map((k) => [k, rec[k]]));
       Object.entries(volumeDerived(rec, set)).forEach(([k, v]) => {
         if (v === null) delete rec[k];
@@ -1154,13 +1179,15 @@
     // удаляет тот же запрос (ctx.deleting), запрет снимает
     beforeDelete(u, params, ctx) {
       const v = ctx.legacy.view(u);
+      const fo = failoverProblem(ctx.units.get(u.parentId), ctx, "/uid");
+      if (fo) return fo;
       if (ctx.deleting && ctx.deleting.has(v.archiveId)) return null;
       if (ctx.db.volumes.filter((x) => x.archiveId === v.archiveId).length > 1) return null;
       return ctx.problem(422, "LAST_VOLUME", "Последний том хранилища удалить нельзя: удалите хранилище целиком", { field: "/uid" });
     },
     remove: volumeRemove,
     actions: {
-      format: (u, params, ctx) => volumeFormat(u, ctx),
+      format: (u, params, ctx) => failoverProblem(ctx.units.get(u.parentId), ctx, "/uid") || volumeFormat(u, ctx),
       generateKey: () => ({ result: { key: volumeKey() } }),
     },
   };
@@ -1654,6 +1681,7 @@
     if (main && x.recordMode === "backup") return ctx.problem(422, "NOT_SUPPORTED", "Резерв на сбой — только дополнительная запись", { field: "recordMode" });
     if (main ? !spec.recordModes.some((m) => m !== "backup") : !spec.recordModes.length) return ctx.problem(422, "NOT_SUPPORTED", `На архив вида ${a.kind} камера не привязывается`, { field });
     if (x.recordMode && x.recordMode !== "none" && !spec.recordModes.includes(x.recordMode)) return ctx.problem(422, "NOT_SUPPORTED", `Режим ${x.recordMode} на архиве вида ${a.kind} недоступен`, { field: "recordMode" });
+    if (a.failover === true && !was) return ctx.problem(422, "NOT_SUPPORTED", "Временный архив резервного сервера сервер ведёт сам", { field });
     if (a.admits === false && !was) return ctx.problem(422, "VALIDATION_FAILED", "Архив не принимает записи", { field });
     return null;
   }

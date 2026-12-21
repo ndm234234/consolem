@@ -7,6 +7,8 @@
     ["Том:", "profile:vms.volume/1"],
     ["Том только", "profile:vms.volume/1"],
     ["Том во время", "profile:vms.volume/1"],
+    ["Встроенное хранилище", "profile:vms.edge/1"],
+    ["Хранилища сервера", "profile:vms.server/1"],
   ]);
   const GB = 1024 ** 3;
   const v = (rec) => ({ "If-Match": `"${rec.version}"` });
@@ -675,6 +677,171 @@
     assert.status(deep, 200, null, "глубина без периода");
     assert.ok(Number.isInteger(deep.body.result.copiedHolds), "глубина без периода — число скопированных удержаний");
   }, { needs: ["runUnitAction", "listUnitHolds", "createUnitHold", "action:archive.local/replicateFrom", "kind:archive.local"], since: "1.3" });
+
+  // Пробелы B8, F96, F98, F107 (прототип 181): цвет хранилища, usedBytes и protectedBytes тома, временный архив резервного сервера, диски сервера
+  const COLOR = "#4C8DFF";
+  test("Хранилище: цвет (vms.archive/1 1.4) — задаётся при создании и в PATCH, null снимает, неверная строка — 422 по схеме, без color всё как раньше", async () => {
+    const env = await makeEnv();
+    const [plain] = await made(env, local());
+    assert.ok(!plain.properties.color, "без color цвета нет");
+    const [a] = await made(env, local({ color: COLOR }, null, { name: "Цветное" }));
+    assert.eq(a.properties.color, COLOR, "цвет при создании");
+    const other = await env.ok("PATCH", U(a.uid), { properties: { color: "#e5484d" } }, v(a));
+    assert.eq(other.properties.color, "#e5484d", "цвет сменён, регистр букв любой");
+    const name = await env.ok("PATCH", U(a.uid), { name: "Цветное — новое" }, v(other));
+    assert.eq(name.properties.color, "#e5484d", "правка без color цвет не трогает");
+    const bad = await env.call("PATCH", U(a.uid), { properties: { color: "красный" } }, v(name));
+    assert.status(bad, 422, "VALIDATION_FAILED", "неверная строка");
+    assert.eq(bad.body.field, "/properties/color", "поле");
+    assert.status(await env.call("PATCH", U(a.uid), { properties: { color: "#12345" } }, v(name)), 422, "VALIDATION_FAILED", "короткая строка");
+    assert.eq((await env.ok("GET", U(a.uid))).properties.color, "#e5484d", "после отказов цвет прежний");
+    const cleared = await env.ok("PATCH", U(a.uid), { properties: { color: null } }, v(name));
+    assert.ok(!cleared.properties.color, "null снял цвет");
+    assert.eq(await refused(env, local({ color: "blue" }, null, { name: "Неверный цвет" })), [["VALIDATION_FAILED", "/properties/color"]], "неверный цвет при создании");
+    if (ApiTest.can("kind:archive.cloud")) {
+      const [bucket] = await made(env, Object.assign(cloud(), { properties: { storage: "block", encrypted: enc(), retentionDays: 30, provider: "s3", color: "#A56EFF" } }));
+      assert.eq(bucket.properties.color, "#A56EFF", "цвет у облачного хранилища");
+      assert.status(await env.call("PATCH", U(bucket.uid), { properties: { color: "#zzzzzz" } }, v(bucket)), 422, "VALIDATION_FAILED", "неверный цвет у облачного");
+    }
+  }, { needs: ["createUnits", "patchUnit", "kind:archive.local", "profileProp:vms.archive/1.color"], since: "1.4" });
+
+  // Временный архив: сервер ведёт его сам, всё, что человек мог бы сделать с ним и его томом, — 422 NOT_SUPPORTED; обычные объекты работают как раньше
+  const failoverOf = async (env) => {
+    const fo = (await env.list("/units?kind=archive.local")).find((x) => x.status && x.status.observed && x.status.observed.failover === true);
+    if (!fo) ApiTest.skip("в наборе нет временного архива резервного сервера");
+    const vols = (await env.list("/units?kind=volume")).filter((x) => x.parentId === fo.uid);
+    return [fo, vols[0]];
+  };
+  const FO_NEEDS = { needs: ["createUnits", "patchUnit", "kind:archive.local", "profileProp:vms.archive/1.failover"], since: "1.4" };
+  test("Хранилище: временный архив резервного сервера (vms.archive/1 1.4) читается, failover: true, writable пуст; правка — 422 NOT_SUPPORTED, обычное хранилище правится", async () => {
+    const env = await makeEnv(), [u] = await failoverOf(env);
+    assert.eq([u.status.observed.failover, u.writable], [true, []], "признак и пустой writable");
+    for (const patch of [{ name: "Другое имя" }, { properties: { admits: false } }, { properties: { color: COLOR } }]) {
+      const res = await env.call("PATCH", U(u.uid), patch, v(u));
+      assert.status(res, 422, "NOT_SUPPORTED", `правка ${JSON.stringify(patch)}`);
+    }
+    assert.eq((await env.ok("GET", U(u.uid))).version, u.version, "версия прежняя");
+    const [normal] = await made(env, local());
+    assert.ok(!(normal.status && normal.status.observed && normal.status.observed.failover), "у обычного хранилища признака нет");
+    assert.status(await env.call("PATCH", U(normal.uid), { name: "Новое имя" }, v(normal)), 200, null, "обычное хранилище правится");
+  }, FO_NEEDS);
+
+  test("Хранилище: временный архив нельзя удалить; его том нельзя править, форматировать, удалять и добавлять; удаление обычного хранилища и тома — как раньше", async () => {
+    const env = await makeEnv(), [fo, vl] = await failoverOf(env);
+    if (!vl) ApiTest.skip("у временного архива нет тома");
+    assert.status(await env.call("DELETE", U(fo.uid), undefined, v(fo)), 422, "NOT_SUPPORTED", "удаление архива");
+    assert.status(await env.call("PATCH", U(vl.uid), { properties: { sizeBytes: vl.properties.sizeBytes + GB } }, v(vl)), 422, "NOT_SUPPORTED", "правка тома");
+    assert.status(await env.call("POST", `${U(vl.uid)}/actions/format`, {}), 422, "NOT_SUPPORTED", "форматирование тома");
+    assert.status(await env.call("DELETE", U(vl.uid), undefined, v(vl)), 422, "NOT_SUPPORTED", "удаление тома");
+    const add = await create(env, { kind: "volume", parentId: fo.uid, name: "C:", properties: { disk: "C:", sizeBytes: GB, mode: "dir", dir: "C:\\x" } });
+    assert.ok(add.failed.length === 1 && ["NOT_SUPPORTED", "PARENT_MISMATCH"].includes(add.failed[0].code), "том под временным архивом");
+    assert.eq((await env.ok("GET", U(vl.uid))).version, vl.version, "том прежний");
+    const [normal, first] = await made(env, local());
+    assert.status(await env.call("PATCH", U(first.uid), { properties: { writeStopped: true } }, v(first)), 200, null, "том обычного хранилища правится");
+    assert.status(await env.call("DELETE", U(normal.uid), undefined, await cur(env, normal)), 204, null, "обычное хранилище удаляется");
+  }, { needs: ["createUnits", "patchUnit", "runUnitAction", "kind:archive.local", "prop:volume.writeStopped", "profileProp:vms.archive/1.failover"], since: "1.4" });
+
+  test("Хранилище: камеру на временный архив резервного сервера не привязать — основным и дополнительным; обычное хранилище принимает", async () => {
+    const env = await makeEnv(), [fo] = await failoverOf(env);
+    const cam = (await env.list("/units?kind=camera")).find((x) => x.properties.archiveId && !x.parentId && x.properties.recordMode === "always" && !x.properties.extraArchives);
+    if (!cam) ApiTest.skip("в наборе нет подходящей камеры");
+    const main = await env.call("PATCH", U(cam.uid), { properties: { archiveId: fo.uid } }, v(cam));
+    assert.status(main, 422, "NOT_SUPPORTED", "основной архив");
+    const extra = await env.call("PATCH", U(cam.uid), { properties: { extraArchives: [{ archiveId: fo.uid, recordMode: "always", stream: "main" }] } }, v(cam));
+    assert.status(extra, 422, "NOT_SUPPORTED", "дополнительный архив");
+    const [normal] = await made(env, local({}, null, { name: "Принимает камеру" }));
+    assert.status(await env.call("PATCH", U(cam.uid), { properties: { extraArchives: [{ archiveId: normal.uid, recordMode: "always", stream: "main" }] } }, v(cam)), 200, null, "обычное хранилище");
+  }, { needs: ["createUnits", "patchUnit", "kind:archive.local", "kind:camera", "profileProp:vms.archive/1.failover"], since: "1.4" });
+
+  test("Том: usedBytes и protectedBytes (1.11) — есть у тома набора, согласованы с usedPercent; создание и форматирование дают usedBytes 0; уменьшение объёма обрезает usedBytes", async () => {
+    const env = await makeEnv();
+    const withBytes = (await env.list("/units?kind=volume")).filter((x) => x.status && x.status.observed && x.status.observed.usedBytes != null);
+    if (!withBytes.length) ApiTest.skip("в наборе нет тома с usedBytes");
+    withBytes.forEach((x) => {
+      const o = x.status.observed;
+      assert.ok(Number.isInteger(o.usedBytes) && o.usedBytes >= 0 && o.usedBytes <= x.properties.sizeBytes, `${x.name}: usedBytes в пределах объёма`);
+      assert.eq(Math.round((100 * o.usedBytes) / x.properties.sizeBytes), o.usedPercent, `${x.name}: usedBytes и usedPercent согласованы`);
+      if (o.protectedBytes != null) assert.ok(Number.isInteger(o.protectedBytes) && o.protectedBytes >= 0 && o.protectedBytes <= o.usedBytes, `${x.name}: protectedBytes не больше usedBytes`);
+    });
+    const [, fresh] = await made(env, local());
+    assert.eq([fresh.status.observed.usedPercent, fresh.status.observed.usedBytes], [0, 0], "новый том");
+    const vl = withBytes[0];
+    assert.status(await env.call("POST", `${U(vl.uid)}/actions/format`, {}), 202);
+    if (env.frozen) await env.advance(2);
+    const done = await env.until(async () => {
+      const x = await env.ok("GET", U(vl.uid));
+      return x.properties.state === "ready" && x;
+    }, "форматирование закончилось");
+    assert.eq([done.status.observed.usedPercent, done.status.observed.usedBytes], [0, 0], "после форматирования");
+    if (done.status.observed.protectedBytes != null) assert.eq(done.status.observed.protectedBytes, 0, "защищённого нет");
+    const shrink = withBytes.find((x) => x.uid !== vl.uid && x.status.observed.usedBytes > 2 * GB && x.properties.sizeBytes > x.status.observed.usedBytes + GB);
+    if (shrink) {
+      const size = shrink.status.observed.usedBytes - GB, small = await env.ok("PATCH", U(shrink.uid), { properties: { sizeBytes: size, confirmShrinkBytes: size } }, v(shrink));
+      assert.eq(small.properties.sizeBytes, size, "объём уменьшен");
+      assert.ok(small.status.observed.usedBytes <= size, "usedBytes не больше нового объёма");
+      assert.eq(small.status.observed.usedPercent, Math.round((100 * small.status.observed.usedBytes) / size), "usedPercent следует за байтами");
+      if (small.status.observed.protectedBytes != null) assert.ok(small.status.observed.protectedBytes <= small.status.observed.usedBytes, "protectedBytes не больше usedBytes");
+    }
+  }, { needs: ["createUnits", "patchUnit", "runUnitAction", "kind:archive.local", "profileProp:vms.volume/1.usedBytes"], since: "1.11" });
+
+  test("Том: рост объёма не меняет usedBytes, usedPercent пересчитан; том без usedBytes их не получает ни при смене объёма, ни при форматировании", async () => {
+    const env = await makeEnv(), all = await env.list("/units?kind=volume");
+    const has = (x) => x.status && x.status.observed && x.status.observed.usedBytes != null;
+    const withBytes = all.filter(has), without = all.find((x) => !has(x) && x.properties.state === "ready" && x.properties.mode !== "part" && x.status && x.status.observed && x.status.observed.usedPercent != null);
+    if (!withBytes.length || !without) ApiTest.skip("в наборе нет тома с usedBytes и тома без него");
+    const vl = withBytes[0], size = vl.properties.sizeBytes + 100 * GB, grown = await env.call("PATCH", U(vl.uid), { properties: { sizeBytes: size } }, v(vl));
+    if (grown.status === 422) ApiTest.skip("на диске нет места для роста");
+    assert.status(grown, 200, null, "рост объёма");
+    assert.eq([grown.body.status.observed.usedBytes, grown.body.status.observed.usedPercent], [vl.status.observed.usedBytes, Math.round((100 * vl.status.observed.usedBytes) / size)], "байты прежние, процент по новому объёму");
+    const bigger = await env.ok("PATCH", U(without.uid), { properties: { sizeBytes: without.properties.sizeBytes + GB } }, v(without));
+    assert.ok(!("usedBytes" in bigger.status.observed) && !("protectedBytes" in bigger.status.observed), "после смены объёма байт у тома нет");
+    assert.status(await env.call("POST", `${U(without.uid)}/actions/format`, {}), 202);
+    if (env.frozen) await env.advance(2);
+    const done = await env.until(async () => {
+      const x = await env.ok("GET", U(without.uid));
+      return x.properties.state === "ready" && x;
+    }, "форматирование закончилось");
+    assert.eq([done.status.observed.usedPercent, "usedBytes" in done.status.observed], [0, false], "после форматирования процент 0, байт нет");
+  }, { needs: ["patchUnit", "runUnitAction", "profileProp:vms.volume/1.usedBytes"], since: "1.11" });
+
+
+  test("Встроенное хранилище: имя правится (rename, vms.edge/1 1.6) — PATCH name, пустое имя 422, имя остаётся после групповой правки", async () => {
+    const env = await makeEnv();
+    const list = (await env.list("/units?kind=storage")), st = list.find((x) => (x.writable || []).includes("replication") && !(x.writable || []).includes("sizeBytes"));
+    if (!st) ApiTest.skip("в наборе нет обычного встроенного хранилища");
+    assert.eq(st.writable, ["name", "replication"], "у обычного встроенного правятся имя и настройка");
+    const kind = await env.ok("GET", "/kinds/storage");
+    assert.ok((kind.capabilities || []).includes("rename"), "у вида есть rename");
+    const empty = await env.call("PATCH", U(st.uid), { name: " " }, v(st));
+    assert.status(empty, 422, "NAME_REQUIRED", "пустое имя");
+    const res = await env.ok("PATCH", U(st.uid), { name: "Карта в шкафу" }, v(st));
+    assert.eq(res.name, "Карта в шкафу", "имя новое");
+    assert.eq((await env.ok("GET", U(st.uid))).name, "Карта в шкафу", "имя не стёрто");
+    const other = list.find((x) => x.uid !== st.uid);
+    const items = [{ uid: st.uid, patch: { name: "Карта в шкафу — 2" } }].concat(other ? [{ uid: other.uid, patch: { name: "Второе имя" } }] : []);
+    const fresh = await vers(env, items.map((x) => x.uid));
+    const run = await env.runOperation({ idempotencyKey: key(), items, expectedVersions: fresh });
+    assert.eq(run.items.map((x) => x.state), items.map(() => "ok"), "групповая правка прошла");
+    assert.eq((await env.ok("GET", U(st.uid))).name, "Карта в шкафу — 2", "имя после групповой правки");
+  }, { needs: ["patchUnit", "kind:storage", "implements:vms.edge/1"], since: "1.6" });
+
+  test("Хранилища сервера: у каждого диска тома и свободное место не больше размера диска (F98)", async () => {
+    const env = await makeEnv();
+    if (!env.builtin) ApiTest.skip("свободное место считает встроенный сервер, у другой системы оно своё");
+    const servers = (await env.list("/units?kind=server")).filter((s) => ((s.status || {}).observed || {}).disks);
+    const withFree = servers.filter((s) => s.status.observed.disks.some((d) => d.freeBytes != null));
+    if (!withFree.length) ApiTest.skip("в наборе нет серверов с местом на дисках");
+    const archives = (await env.list("/units?kind=archive.local")).concat(await env.list("/units?kind=archive.backup"), await env.list("/units?kind=archive.edge"), await env.list("/units?kind=archive.incidents"));
+    const volumes = await env.list("/units?kind=volume");
+    if (!volumes.some((x) => x.status && x.status.observed && x.status.observed.usedBytes != null)) ApiTest.skip("набор без согласования дисков и томов (профиль томов 1.11)");
+    withFree.forEach((s) => {
+      const mine = new Set(archives.filter((a) => a.parentId === s.uid).map((a) => a.uid));
+      s.status.observed.disks.filter((d) => d.freeBytes != null).forEach((d) => {
+        const used = volumes.filter((x) => mine.has(x.parentId) && x.properties.disk === d.disk).reduce((n, x) => n + (x.properties.sizeBytes || 0), 0);
+        assert.ok(used + d.freeBytes <= d.sizeBytes, `${s.name}, ${d.disk}: тома ${used} + свободно ${d.freeBytes} больше размера ${d.sizeBytes}`);
+      });
+    });
+  }, { needs: ["implements:vms.server/1", "implements:vms.volume/1"] });
 
   ApiTest.loaded("api-storage.js");
 })();
