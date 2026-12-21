@@ -1,0 +1,7 @@
+{
+  "det.wz.step.det": "Add detector",
+  "det.wz.step.rule": "Create rule",
+  "det.wz.step.ruleAdd": "Update rule",
+  "queue.ruleRow": "Rule",
+  "queue.ruleRefused": "The server rejected the rule. {reason}"
+}

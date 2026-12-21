@@ -17,6 +17,8 @@ export interface JobRow {
   left?: { state: "skip" | "excl"; reason: string };
   /** Строка не операции — шаг после неё своим запросом (Job.after): состояние и отказ ведёт очередь */
   own?: { state: RowState; error?: unknown };
+  /** Строка — правило, а не объект: uid у неё пустой. id — правило уже есть на сервере */
+  rule?: { id?: string };
   /** Что просил шаг: по этому видно, что сервер применил принятое */
   want?: Want;
   /** Шаг сервер принял ещё до повтора: что повтор ответил о нём, не важно */
@@ -24,10 +26,14 @@ export interface JobRow {
   /** Принятый шаг сервер уже применил */
   applied?: boolean;
 }
-/** Шаг после операции: свой запрос строки row, только когда операция прошла целиком. Ответ — его обратный запрос. */
+type Undo = () => Promise<void>;
+/** Шаг после операции: свой запрос строки row, только когда операция прошла целиком. Ответ — его обратный запрос
+ * или правило, которое он записал. */
 export interface AfterStep {
   row: number;
-  run: () => Promise<(() => Promise<void>) | undefined>;
+  run: () => Promise<Undo | { rule: string } | undefined>;
+  /** Своё условие вместо «операция прошла целиком»: правилу хватает и части детекторов */
+  ready?: (operation: Operation) => boolean;
 }
 /** Операция, которую выполняет сервер. */
 export interface Job {
@@ -162,22 +168,25 @@ export function showRefused(title: string, rows: readonly JobRow[], refused: Non
 export async function runAfter(start: Job): Promise<{ job: Job; undos: (() => Promise<void>)[] }> {
   let job = start;
   const undos: (() => Promise<void>)[] = [];
-  const mark = (row: number, own: NonNullable<JobRow["own"]>) => {
-    const marked = (of: Job): Job => ({ ...of, rows: of.rows.map((r, i) => (i === row ? { ...r, own } : r)) });
+  const mark = (row: number, own: NonNullable<JobRow["own"]>, rule?: JobRow["rule"]) => {
+    const marked = (of: Job): Job => ({
+      ...of,
+      rows: of.rows.map((r, i) => (i === row ? { ...r, own, ...(rule && { rule }) } : r)),
+    });
     job = marked(job);
     update(job.operation.id, marked);
   };
   const passed = !job.refused && job.operation.items.every((i) => i.state === "ok" || isKept(i));
   for (const step of job.after ?? []) {
-    if (!passed) {
+    if (!(step.ready?.(job.operation) ?? passed)) {
       mark(step.row, { state: "cancel" });
       continue;
     }
     mark(step.row, { state: "run" });
     try {
-      const undo = await step.run();
-      if (undo) undos.push(undo);
-      mark(step.row, { state: "ok" });
+      const made = await step.run();
+      if (typeof made === "function") undos.push(made);
+      mark(step.row, { state: "ok" }, typeof made === "object" ? { id: made.rule } : undefined);
     } catch (error) {
       mark(step.row, { state: "fail", error });
     }

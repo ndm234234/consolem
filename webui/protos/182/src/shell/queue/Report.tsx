@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { useWord } from "../../core/i18n/useWord";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { nav, useNav } from "../../core/nav/nav";
+import { pagePlace } from "../../core/nav/rulesPage";
 import { nodePlace } from "../../core/nav/usualTab";
 import { itemOf, rowState, tally, type Job, type JobRow, type RowState } from "../../core/ops/queue";
 import { unitsByIds } from "../../core/units/lists";
@@ -28,6 +31,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   const t = useT();
   const { can } = useSystem();
   const problemText = useProblemText();
+  const word = useWord();
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
   const mark = useMark();
@@ -35,12 +39,17 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   const { retry } = useJob();
   const { ok, kept, fail, skip, excl } = tally(job);
   const [filter, setFilter] = useState<Filter>(fail ? "bad" : "all");
-  const about = useAbout(job.rows);
+  const about = useAbout(job.rows.filter((r) => !r.rule));
   const rows = job.rows.filter((r) => fits(filter, rowState(job, r)));
   const why = (row: JobRow) => {
     const { code, params } = itemOf(job, row) ?? {};
     if (row.left) return row.left.reason;
-    if (row.own?.error !== undefined) return problemText(row.own.error);
+    if (row.own?.error !== undefined) {
+      const issue = issueOf(row.own.error);
+      return issue
+        ? t("queue.ruleRefused", { reason: word(`rules.issue.${issue}`, t("rules.issue.other", { code: issue })) })
+        : problemText(row.own.error);
+    }
     if (rowState(job, row) === "cancel") return t("queue.why.cancel");
     if (job.refused) return problemText(job.refused.error);
     if (rowState(job, row) === "ok") return "";
@@ -55,7 +64,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
     left > 0 && t("queue.reportLeft", { n: left }),
   ];
   const showInTree = () => {
-    const uids = [...new Set(rows.map((r) => r.uid))];
+    const uids = [...new Set(rows.filter((r) => !r.rule).map((r) => r.uid))];
     const [first] = uids;
     onClose();
     if (first === undefined) return;
@@ -70,7 +79,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
       csv(
         [
           head.map((key) => t(key)),
-          ...rows.map((r) => [about(r).name, about(r).server, r.step, rowState(job, r), why(r)]),
+          ...rows.map((r) => [about(r).name, r.rule ? "" : about(r).server, r.step, rowState(job, r), why(r)]),
         ],
         ";",
       ),
@@ -86,7 +95,9 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
           {fail > 0 && (job.refused ?? can("retryFailedOperation")) && (
             <Button onClick={() => void retry(job)}>{t("queue.retry", { n: fail })}</Button>
           )}
-          <Button onClick={showInTree}>{t("queue.inTree")}</Button>
+          <Button disabled={rows.every((r) => r.rule)} onClick={showInTree}>
+            {t("queue.inTree")}
+          </Button>
           <Button onClick={save}>{t("queue.csv")}</Button>
           <span className="tfoot-gap" />
           <Button primary onClick={onClose}>
@@ -123,17 +134,24 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
             {rows.map((row, i) => (
               <tr key={i}>
                 <td>
-                  <button
-                    type="button"
-                    className="lk"
-                    onClick={() => {
-                      onClose();
-                      go(nodePlace(place, row.uid), { link: true });
-                    }}
-                  >
-                    {about(row).name}
-                  </button>
-                  <div className="bk-hint">{about(row).server}</div>
+                  {row.rule && !row.rule.id ? (
+                    row.name
+                  ) : (
+                    <button
+                      type="button"
+                      className="lk"
+                      style={{ textAlign: "start" }}
+                      onClick={() => {
+                        onClose();
+                        go(row.rule?.id ? pagePlace({ type: "rule", id: row.rule.id }) : nodePlace(place, row.uid), {
+                          link: true,
+                        });
+                      }}
+                    >
+                      {about(row).name}
+                    </button>
+                  )}
+                  <div className="bk-hint">{row.rule ? t("queue.ruleRow") : about(row).server}</div>
                 </td>
                 <td>{row.step}</td>
                 <td>
@@ -155,6 +173,14 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
       <ReportRules items={job.operation.items} onOpen={onClose} />
     </Dialog>
   );
+}
+
+/** Что не так с правилом — код проверки из отказа сервера. */
+function issueOf(error: unknown): string | undefined {
+  const issue = error instanceof ApiError ? error.problem?.params?.["issue"] : undefined;
+  return typeof issue === "object" && issue && "code" in issue && typeof issue.code === "string"
+    ? issue.code
+    : undefined;
 }
 
 const LOOK: Partial<Record<RowState, "bk-ok" | "bk-bad">> = { ok: "bk-ok", fail: "bk-bad", excl: "bk-bad" };

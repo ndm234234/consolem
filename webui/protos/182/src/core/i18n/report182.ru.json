@@ -1,0 +1,7 @@
+{
+  "det.wz.step.det": "Добавить детектор",
+  "det.wz.step.rule": "Создать правило",
+  "det.wz.step.ruleAdd": "Дополнить правило",
+  "queue.ruleRow": "Правило",
+  "queue.ruleRefused": "Сервер не принял правило. {reason}"
+}
