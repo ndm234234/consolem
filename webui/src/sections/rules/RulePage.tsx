@@ -21,6 +21,7 @@ import { RuleFoot } from "./editor/RuleFoot";
 import { FiresTab } from "./FiresTab";
 import { HistoryTab } from "./HistoryTab";
 import { differs } from "./changes";
+import { keepServer, ruleServersQuery } from "./homeServer";
 import { contentOf, isScenario } from "./model";
 import { editUnit } from "../../core/draft/drafts";
 import { PageHead, PageTabs } from "./parts";
@@ -87,6 +88,7 @@ export function RulePage({ rule }: { rule: Rule }) {
     if (place.look) view.setState({ look: place.look, traceLook: place.look });
   }, [place]);
   const pending = usePending(rule.id);
+  const servers = useQuery(ruleServersQuery).data;
   const fires = useQuery({ ...firesQuery(rule.id), enabled: can("listRuleFires") });
   const versions = useQuery({ ...versionsQuery(rule.id), enabled: can("listRuleVersions") });
   // Сценарий запускает работа: ждущие работы хода ещё не имеют, поэтому его запуски — не только журнал
@@ -104,7 +106,8 @@ export function RulePage({ rule }: { rule: Rule }) {
     dropDraft();
   };
   const restore = (v: RuleVersion) => {
-    const back = contentOf(v.rule);
+    const old = contentOf(v.rule);
+    const back = { ...old, serverId: keepServer(old.serverId, was.serverId, servers) ?? null };
     if (same(back, was)) {
       toast(t("rules.history.same"));
       return;
@@ -335,7 +338,7 @@ export function RulePage({ rule }: { rule: Rule }) {
         )}
         {tab === "pass" && (
           <fieldset disabled={!editable} style={{ display: "contents" }}>
-            <PassportTab content={content} rule={rule} error={error} onChange={edit} />
+            <PassportTab content={content} rule={rule} words={words} error={error} onChange={edit} />
           </fieldset>
         )}
         {tab === "hist" && (

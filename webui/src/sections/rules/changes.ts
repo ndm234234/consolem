@@ -39,7 +39,7 @@ const FIELDS: readonly [field: keyof RuleContent, label: MessageKey][] = [
 const PASSPORT: typeof FIELDS = [
   ["owner", "rules.f.owner"],
   ["purpose", "rules.f.purpose"],
-  ["serverId", "rules.c.server"],
+  ["serverId", "rules.c.domain"],
   ["runAsRoleId", "rules.f.role"],
   ["labels", "rules.f.labels"],
 ];

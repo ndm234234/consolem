@@ -770,11 +770,10 @@ async function lifeOf(a: Action, page: Page, api: Api, url: string): Promise<str
   await openConsole(page, url, "", true);
   await create(page, a, name, trigger, target);
   if (home && domainId !== home.domainId) {
-    // Объект — в другом домене: правило переносят на сервер этого домена
-    const server = servers.find((x) => x.domainId === domainId);
-    if (!server) throw new Missing("в домене объекта нет сервера для правила");
+    // Объект — в другом домене: правило переходит в него само
+    if (!servers.some((x) => x.domainId === domainId)) throw new Missing("в домене объекта нет сервера для правила");
     await page.getByRole("tab", { name: "Общие" }).click();
-    await main(page).getByRole("combobox", { name: "Выполняется на сервере", exact: true }).selectOption(server.uid);
+    await expect(main(page).getByRole("combobox", { name: "Домен", exact: true })).toHaveValue(domainId ?? "");
     await page.getByRole("tab", { name: "Настройка" }).click();
   }
 

@@ -27,6 +27,26 @@ export function homeOf(chain: readonly Unit[], servers: readonly Server[]): stri
   return own ?? servers.find((s) => !!domain && s.domainId === domain)?.uid ?? servers[0]?.uid ?? null;
 }
 
+type Servers = readonly Server[] | undefined;
+const domainOf = (uid: string | null | undefined, servers: Servers) => servers?.find((s) => s.uid === uid)?.domainId;
+
+/** Сервер в правиле значит его домен (контракт: Rule.serverId). Сервер домена: прежний, если он оттуда же, иначе первый.
+ * Правилу там работать не на чем — null: домен сервер возьмёт у объектов правила. */
+export const serverIn = (domain: string, servers: Servers, was?: string | null): string | null =>
+  was && domainOf(was, servers) === domain ? was : (servers?.find((s) => s.domainId === domain)?.uid ?? null);
+
+/** Все объекты нового правила в одном домене — сервер оттуда, иначе прежний. */
+export function fitServer(uid: string | null, targets: ReadonlySet<string>, servers: Servers): string | null {
+  const [domain] = targets;
+  return uid === null || targets.size !== 1 || !domain ? uid : serverIn(domain, servers, uid);
+}
+
+/** Другой сервер того же домена — не правка: остаётся прежний. */
+export function keepServer(next: string | null | undefined, was: string | null | undefined, servers: Servers) {
+  const domain = domainOf(next, servers);
+  return domain && was && domainOf(was, servers) === domain ? was : next;
+}
+
 /** Объект и его предки снизу вверх; объектов несколько (через запятую) — первый. Прочитать не вышло — ошибка: сервер по неполной цепочке не угадывать. */
 export async function chainOf(read: (uid: string) => Promise<Unit>, units: string): Promise<Unit[]> {
   const chain: Unit[] = [];

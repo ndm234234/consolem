@@ -21,7 +21,8 @@ import { useAutoName } from "./autoName";
 import { FiresTab } from "./FiresTab";
 import { HistoryTab } from "./HistoryTab";
 import { NewActions } from "./NewActions";
-import { useHomeServer } from "./homeServer";
+import { ruleDomains } from "./check/domains";
+import { fitServer, ruleServersQuery, useHomeServer } from "./homeServer";
 import { PassportTab } from "./PassportTab";
 import { rulesQuery } from "../../core/rules";
 import { createRuleOnce } from "./createRuleOnce";
@@ -64,7 +65,8 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   const { kinds, can } = useSystem();
   const templates = useTemplates();
   const me = useQuery(meQuery).data?.login ?? "";
-  const server = useHomeServer(unit);
+  const home = useHomeServer(unit);
+  const servers = useQuery(ruleServersQuery).data;
   const [blank] = useState(() => ({ ...emptyRule(start, t("rules.newName")), enabled: true }));
   // «шаблон+источник»: шаблон выбран другой, чем тот, с которым пришли из хранилища
   const [own = "", pull = ""] = template.split("+");
@@ -111,12 +113,14 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   // Имя правила с нуля складывается само, пока его не набрали
   const [auto, setAuto] = useState(kept?.auto ?? (!copy && !failed && !templates.some((x) => x.id === own)));
   const words = useRuleWords([edited]);
+  // Домен не выбрали — он идёт за объектами правила; у копии он свой
+  const autoServer = copy ? copy.serverId : fitServer(home, ruleDomains(edited, words.units), servers);
   const autoName = useAutoName(words);
   const content: RuleContent = {
     ...edited,
     name: auto ? autoName(edited) : failedName && edited.name === blank.name ? failedName : edited.name,
     owner: edited.owner || me,
-    serverId: edited.serverId ?? server,
+    serverId: edited.serverId ?? autoServer ?? null,
   };
   const [tab, setTab] = useState<(typeof TABS)[number]>("cfg");
   const [plan, setPlan] = useState(false);
@@ -127,7 +131,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   const edit = (next: RuleContent) => {
     clearError();
     if (next.name !== content.name) setAuto(false);
-    setEdited(next);
+    setEdited(next.serverId === content.serverId ? { ...next, serverId: edited.serverId } : next);
   };
   // Расписания «только здесь» завели раньше правила: теперь у них есть владелец
   const ownSchedules = async ({ id, conditions }: Rule) => {
@@ -225,11 +229,11 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
         )}
         {tab === "cfg" && <ConfigTab content={content} rule={null} words={words} error={error} onChange={edit} />}
         {tab === "runs" && <FiresTab rule={rule} fires={[]} words={words} whyNot={null} />}
-        {tab === "pass" && <PassportTab content={content} rule={rule} error={error} onChange={edit} />}
+        {tab === "pass" && <PassportTab content={content} rule={rule} words={words} error={error} onChange={edit} />}
         {tab === "hist" && <HistoryTab name={content.name} versions={[]} whyNot={undefined} onRestore={null} />}
       </div>
       <RuleFoot
-        was={{ ...blank, enabled: false, runAt: null, owner: content.owner, serverId: content.serverId }}
+        was={{ ...blank, enabled: false, runAt: null, owner: content.owner, serverId: autoServer ?? null }}
         content={content}
         words={words}
         problems={problems}

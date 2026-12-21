@@ -15,7 +15,7 @@ import { RuleFoot } from "../editor/RuleFoot";
 import { useExample } from "../editor/useExample";
 import { contentOf, draftRule, emptyRule } from "../model";
 import { PageHead, SwitchLine } from "../parts";
-import { ruleServersQuery } from "../homeServer";
+import { ruleServersQuery, serverIn } from "../homeServer";
 import { Problems } from "../Problems";
 import { useLists } from "../queries";
 import { useProblems } from "../ruleIssue";
@@ -95,7 +95,7 @@ function Form({ what, first: given, kinds, units }: Props) {
   const system = useSystem();
   const { rules } = useLists();
   const me = useQuery(meQuery).data?.login ?? "";
-  const server = useQuery(ruleServersQuery).data?.[0]?.uid ?? null;
+  const servers = useQuery(ruleServersQuery).data;
   const [first] = useState(given);
   const [at] = useState(() => new Date().toISOString());
   // Черновик ждёт, пока смотрят другие страницы
@@ -110,20 +110,22 @@ function Form({ what, first: given, kinds, units }: Props) {
   });
   const name = work.name.trim();
   const title = name || t(isScenario ? "work.new.scenario" : "work.new.task");
+  const edited = work.content ?? emptyRule("work", "");
+  const words = useRuleWords([edited]);
   const content: RuleContent = {
-    ...(work.content ?? emptyRule("work", "")),
+    ...edited,
     name: title,
-    owner: work.content?.owner || me,
-    serverId: work.content?.serverId ?? server,
+    owner: edited.owner || me,
+    // Домен правила — тот, что выбрали сценарию
+    serverId: serverIn(work.domainId, servers, edited.serverId),
   };
-  const words = useRuleWords([content]);
   const check = useProblems(words, [content]);
   const bare = !content.steps.length;
   const problems = isScenario && !bare ? check.of(content, null) : [];
   const rule = draftRule(content, me, at);
   const setContent = (next: RuleContent) => {
     form.clear();
-    view.setState({ newWork: { ...work, content: next } });
+    view.setState({ newWork: { ...work, content: { ...next, serverId: edited.serverId } } });
   };
 
   const { undoCreate } = useRuleActions();

@@ -4,7 +4,8 @@ import { useT } from "../../core/i18n/I18n";
 import { useWord } from "../../core/i18n/useWord";
 import { changesOf, type Show } from "./changes";
 import { branchesOf, isUnitStep, modeOf, plain } from "./model";
-import { ruleServersQuery } from "./homeServer";
+import { useDomains } from "../../core/domain/domain";
+import { keepServer, ruleServersQuery } from "./homeServer";
 import { same } from "./rebase";
 import type { Action } from "./stepWords";
 import { useTimeCondition } from "./useTimeCondition";
@@ -19,9 +20,11 @@ export function useChanges(words: RuleWords) {
   const word = useWord();
   const time = useTimeCondition(words);
   const workHint = useWorkHint();
-  // Сервер правила — по имени, как в списке «Выполняется на сервере»
+  // Сервер в правиле значит его домен, как в списке «Домен»
   const servers = useQuery(ruleServersQuery).data;
-  const server = (uid: string) => servers?.find((s) => s.uid === uid)?.name ?? words.unit(uid);
+  const domains = useDomains().data;
+  const serverOf = (c: RuleContent) => servers?.find((s) => s.uid === c.serverId);
+  const domainOf = (c: RuleContent) => domains?.find((d) => d.uid === serverOf(c)?.domainId)?.name;
   // В плане правила — с прописной, как в старой
   const yesNo = (v: boolean) => t(v ? "rules.change.yes" : "rules.change.no");
   // Область живая: сегодняшний её состав — не навсегда
@@ -89,7 +92,7 @@ export function useChanges(words: RuleWords) {
         case "runAsRoleId":
           return c.runAsRoleId ? words.role(c.runAsRoleId) : t("rules.roleSystem");
         case "serverId":
-          return c.serverId ? server(c.serverId) : "—";
+          return c.serverId ? (domainOf(c) ?? "—") : t("rules.pass.byTargets");
         case "labels":
           return c.labels?.join(", ") || "—";
         case "validForSec":
@@ -106,5 +109,10 @@ export function useChanges(words: RuleWords) {
       }
     },
   };
-  return (was: RuleContent, now: RuleContent) => changesOf(was, now, { ...show, hint: hintOf(now.start !== "work") });
+  return (was: RuleContent, now: RuleContent) =>
+    changesOf(
+      was,
+      { ...now, serverId: keepServer(now.serverId, was.serverId, servers) ?? null },
+      { ...show, hint: hintOf(now.start !== "work") },
+    );
 }

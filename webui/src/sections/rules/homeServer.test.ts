@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Unit } from "../../core/api/gen/contract.schemas";
-import { chainOf, homeOf } from "./homeServer";
+import { chainOf, fitServer, homeOf, keepServer, serverIn } from "./homeServer";
 
 const servers = [
   { uid: "s1", domainId: "d1" },
@@ -22,6 +22,26 @@ test("сервера у объекта нет или правилу он не г
   expect(homeOf([{ ...unit("d2"), domainId: null }], servers)).toBe("s2");
   expect(homeOf([], servers)).toBe("s1");
   expect(homeOf([], [])).toBeNull();
+});
+
+test("сервер идёт за доменом объектов правила: домен один и другой — его первый сервер, иначе прежний", () => {
+  expect(fitServer("s1", new Set(["d2"]), servers)).toBe("s2");
+  expect(fitServer("s3", new Set(["d2"]), servers)).toBe("s3");
+  expect(fitServer("s1", new Set(["d1", "d2"]), servers)).toBe("s1");
+  expect(fitServer("s1", new Set(), servers)).toBe("s1");
+  expect(fitServer("s1", new Set(["d9"]), servers)).toBeNull();
+  expect(fitServer(null, new Set(["d2"]), servers)).toBeNull();
+});
+
+test("другой сервер того же домена — не правка", () => {
+  expect(serverIn("d2", servers, "s3")).toBe("s3");
+  expect(serverIn("d2", servers, "s1")).toBe("s2");
+  expect(serverIn("d9", servers, "s1")).toBeNull();
+  expect(keepServer("s2", "s3", servers)).toBe("s3");
+  expect(keepServer("s2", "s1", servers)).toBe("s2");
+  expect(keepServer(null, "s1", servers)).toBeNull();
+  expect(keepServer("s2", null, servers)).toBe("s2");
+  expect(keepServer("gone", "gone2", servers)).toBe("gone");
 });
 
 test("цепочка объекта: детектор, камера, регистратор; предка не прочитать — ошибка, а не короткая цепочка", async () => {

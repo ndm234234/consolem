@@ -100,20 +100,21 @@ const rule = async (page: Page, name: string) => {
   await page.getByRole("treeitem").filter({ hasText: name }).first().click();
 };
 
-test("общие сведения правила: в плане сервер — по имени, а не uid", async ({ page, openApp }) => {
+test("общие сведения правила: в плане домен — по имени, а чужой домен назван у поля", async ({ page, openApp }) => {
   await openApp();
   await rule(page, "Охрана входа ночью");
   await main(page)
     .getByRole("tab", { name: /^Общие/ })
     .click();
-  await main(page).getByLabel("Выполняется на сервере").selectOption({ label: "Центр/Сервер — Тестовый стенд" });
+  await main(page).getByLabel("Домен", { exact: true }).selectOption({ label: "Домен 2" });
+  await expect(main(page)).toContainText("Объекты правила находятся в домене «Домен 1». Выберите его");
+  await expect(main(page)).toContainText("Объекты правила находятся в другом домене, не в домене правила");
   await main(page)
     .getByRole("button", { name: /^Показать план/ })
     .first()
     .click();
-  const row = page.getByRole("dialog").getByRole("row").filter({ hasText: "Выполняется на сервере" });
-  await expect(row).toContainText("Центр/Сервер — Офис");
-  await expect(row).toContainText("Центр/Сервер — Тестовый стенд");
+  const row = page.getByRole("dialog").getByRole("row").filter({ hasText: "Домен 2" });
+  await expect(row).toContainText("Домен 1");
 });
 
 test("копия правила: порядок на событие виден, копия — последней, без стрелок", async ({ page, openApp }) => {
@@ -184,7 +185,7 @@ test("детектор: «Добавить камеру к правилу» — 
   await expect(dialog).not.toContainText("Тревога на периметре");
 });
 
-test("новое правило из камеры второго домена: сервер — её, а не первый в списке", async ({ page, openApp }) => {
+test("новое правило из камеры второго домена: домен — её, а не первый в списке", async ({ page, openApp }) => {
   await openApp(`#node=${unit(30000121)}&tab=rec`);
   await main(page).getByRole("combobox", { name: "Режим записи" }).selectOption({ label: "Только по правилу" });
   await main(page).getByRole("button", { name: "Создать правило" }).click();
@@ -194,5 +195,26 @@ test("новое правило из камеры второго домена: �
   await dialog.getByRole("radio", { name: /^С нуля/ }).check();
   await dialog.getByRole("button", { name: "Создать правило" }).click();
   await main(page).getByRole("tab", { name: "Общие" }).click();
-  await expect(main(page).getByLabel("Выполняется на сервере").locator("option:checked")).toHaveText("Сервер — Склад");
+  await expect(main(page).getByLabel("Домен", { exact: true }).locator("option:checked")).toHaveText("Домен 2");
+});
+
+test("новое правило без объекта: первый домен; выбранный домен виден в плане", async ({ page, openApp }) => {
+  await openApp("#app=rules");
+  await rule(page, "Охрана входа ночью");
+  await page.getByRole("button", { name: "Правило", exact: true }).click();
+  const dialog = newRule(page);
+  await dialog.getByRole("radio", { name: /^Вручную/ }).check();
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await dialog.getByRole("radio", { name: /^С нуля/ }).check();
+  await dialog.getByRole("button", { name: "Создать правило" }).click();
+  await main(page).getByRole("tab", { name: "Общие" }).click();
+  const domain = main(page).getByLabel("Домен", { exact: true });
+  await expect(domain.locator("option:checked")).toHaveText("Домен 1");
+  await expect(main(page)).toContainText("В правиле могут быть объекты с любых серверов этого домена.");
+  await domain.selectOption({ label: "Домен 2" });
+  await main(page)
+    .getByRole("button", { name: /^Показать план/ })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog").getByRole("row").filter({ hasText: "Домен 2" })).toContainText("Домен 1");
 });
