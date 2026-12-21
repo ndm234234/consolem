@@ -157,6 +157,15 @@ function NewDialog({ onCancel }: { onCancel: () => void }) {
     all.find((x) => x.id === template)?.content,
     source && edge ? source.content : undefined,
   );
+  // «С нуля» — не пустое, когда консоль ставит событие или действие объекта: подпись говорит, что осталось выбрать
+  const blank = useSeedNotes(seed, start, undefined, source && edge ? source.content : undefined).content;
+  const given = {
+    event: fits && blank.triggers.length > 0,
+    action: fits && (blank.steps.length > 0 || (!!source && !edge)),
+  };
+  const blankSub = given.event
+    ? t(given.action ? "rules.new.blank.both" : "rules.new.blank.event")
+    : t(`rules.new.blank.${given.action ? "action" : "empty"}.${start}`);
   // Объект без своего события правилу с другим запуском не подходит: консоль его не берёт
   const note =
     seed?.note &&
@@ -220,7 +229,7 @@ function NewDialog({ onCancel }: { onCancel: () => void }) {
                       name="template"
                       on={template === ""}
                       title={t("rules.new.blank")}
-                      sub={t("rules.new.blank.sub")}
+                      sub={blankSub}
                       onPick={() => editNewRule({ template: "" })}
                     />
                     {shown.map((x, i) => (

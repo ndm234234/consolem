@@ -139,6 +139,7 @@ test("датчик: событие входа в шаблоне с движен�
   const dialog = newRule(page);
   await expect(dialog).toContainText("событие «Вход устройства · Дверь склада · сработал» добавлено как 1-е");
   await dialog.getByRole("button", { name: "Далее" }).click();
+  await expect(dialog).toContainText("Консоль уже добавила событие. Действие нужно выбрать самому");
   await dialog.getByRole("radio", { name: /^Дверь открыта ночью/ }).check();
   await expect(dialog).toContainText("«Дверь склада» подставлено в событие 1");
   await dialog.getByRole("radio", { name: /^Движение — запись/ }).check();
@@ -193,6 +194,7 @@ test("новое правило из камеры второго домена: �
   await dialog.getByRole("radio", { name: /^Вручную/ }).check();
   await dialog.getByRole("button", { name: "Далее" }).click();
   await dialog.getByRole("radio", { name: /^С нуля/ }).check();
+  await expect(dialog).toContainText("Без шаблона. Консоль уже добавила действие. Его можно изменить");
   await dialog.getByRole("button", { name: "Создать правило" }).click();
   await main(page).getByRole("tab", { name: "Общие" }).click();
   await expect(main(page).getByLabel("Домен", { exact: true }).locator("option:checked")).toHaveText("Домен 2");
@@ -206,6 +208,7 @@ test("новое правило без объекта: первый домен; 
   await dialog.getByRole("radio", { name: /^Вручную/ }).check();
   await dialog.getByRole("button", { name: "Далее" }).click();
   await dialog.getByRole("radio", { name: /^С нуля/ }).check();
+  await expect(dialog).toContainText("Пустое правило. Действие нужно выбрать самому");
   await dialog.getByRole("button", { name: "Создать правило" }).click();
   await main(page).getByRole("tab", { name: "Общие" }).click();
   const domain = main(page).getByLabel("Домен", { exact: true });
