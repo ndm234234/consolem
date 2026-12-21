@@ -1,0 +1,108 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useStore } from "zustand";
+import { useDomainChoice, useDomains } from "../core/domain/domain";
+import { useT } from "../core/i18n/I18n";
+import { useSystem } from "../core/kinds/SystemProvider";
+import { groupsOf, type Grouping, type SliceId } from "../core/kinds/system";
+import { useNav } from "../core/nav/nav";
+import { gpuId } from "../core/units/group";
+import { createBranchReader } from "./branchReader";
+import { kindRows } from "./detectors/kindRows";
+import { useDetectorKind, useDetectors, useInputs } from "./detectors/useDetectors";
+import { isOf } from "../core/kinds/abilities";
+import { gpuModel, useGpuCameras } from "./gpu";
+import { moveNodes, useMoved } from "./movedUnits";
+import { buildRows, type Pinned } from "./rows";
+import { treeShape } from "./shape";
+import { ALL_SLICES, isOpen, treeState } from "./treeState";
+import { useServerList, useArchiveList } from "./useSliceCounts";
+import { useSliceFill } from "./useSliceFill";
+
+/** Срез и группировка: из места, затем прежний выбор, затем первая из возможных. */
+export function useTreeView() {
+  const { slices, layouts, kinds } = useSystem();
+  const place = useNav((s) => s.place);
+  const groupOf = useStore(treeState, (s) => s.groupOf);
+  const slice: SliceId = slices.find((s) => s === place.slice) ?? slices[0] ?? "all";
+  const groups = useMemo(() => groupsOf(slice, layouts, kinds), [slice, layouts, kinds]);
+  // «Папки» — одно положение на все срезы
+  const folders = groupOf[ALL_SLICES] !== "off";
+  const group: Grouping =
+    groups.find((g) => place.slice === slice && g === place.group) ??
+    groups.find((g) => (g === "folder") === folders) ??
+    groups[0] ??
+    "layout";
+  return { slice, group, groups, folders, view: `${slice}|${group}` };
+}
+
+/** Строки дерева среза. */
+export function useTreeRows({ slice, group, view }: ReturnType<typeof useTreeView>, pinned: Pinned) {
+  const t = useT();
+  const client = useQueryClient();
+  const system = useSystem();
+  const [reader] = useState(() => createBranchReader(client));
+  const read = useSyncExternalStore(reader.subscribe, reader.get);
+  const moved = useMoved();
+  const branches = useMemo(() => moveNodes(read, moved), [read, moved]);
+  const saved = useStore(treeState, (s) => s.open[view]);
+  const domain = useDomainChoice();
+  const areas = useDomains().data;
+  const servers = useServerList();
+  const archives = useArchiveList();
+  const fill = useSliceFill(slice, group);
+  const gpuCameras = useGpuCameras(saved?.some((id) => id.startsWith(gpuId(""))) === true);
+  const gpus = useMemo(() => new Map(servers?.flatMap((s) => gpuModel(s))), [servers]);
+  const shape = useMemo(
+    () =>
+      treeShape(
+        system,
+        slice,
+        group,
+        {
+          nofolder: t("tree.group.nofolder"),
+          unalloc: t("server.unallocated"),
+          svcs: t("tree.group.svcs"),
+          norec: t("tree.group.norec"),
+          asnet: t("tree.group.asnet"),
+          asbare: t("tree.group.asbare"),
+          unlinked: t("tree.group.unlinked"),
+        },
+        domain,
+        { servers: servers?.map((s) => s.uid), archives, domains: areas ?? [], fill, gpus, gpuCameras },
+      ),
+    [system, slice, group, t, domain, servers, archives, areas, fill, gpus, gpuCameras],
+  );
+  // Область по умолчанию раскрыта
+  const domains = useMemo(
+    () => new Set([...branches].flatMap(([key, b]) => (key.endsWith("|") ? b.nodes.map((n) => n.id) : []))),
+    [branches],
+  );
+  const opened = useMemo(() => new Set(saved), [saved]);
+  const usual = useMemo(
+    () => buildRows(shape, branches, (id) => opened.has(id) || (domains.has(id) && isOpen(saved, id, true)), pinned),
+    [shape, branches, opened, domains, saved, pinned],
+  );
+  const node = useNav((s) => s.place.node);
+  const byKind = slice === "det" && group !== "folder";
+  const detectors = useDetectors(byKind ? { of: "all" } : undefined).rows;
+  const kindOf = useDetectorKind();
+  const inputs = useInputs(byKind);
+  const { rows, wanted } = byKind
+    ? kindRows(detectors ?? [], kindOf, t("det.list.all"), branches, (id) => opened.has(id), node ?? null, {
+        rows: inputs,
+        name: t("det.inputs"),
+        isCamera: (owner) => isOf(system, owner.kind, "vms.camera/1"),
+      })
+    : usual;
+  useEffect(() => {
+    reader.want(wanted);
+  }, [reader, wanted]);
+  useEffect(
+    () => () => {
+      reader.want([]);
+    },
+    [reader],
+  );
+  return { rows, branches, shape, more: reader.more };
+}
