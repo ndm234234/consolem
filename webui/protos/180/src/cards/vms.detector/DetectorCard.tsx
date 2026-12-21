@@ -6,6 +6,7 @@ import { useNav } from "../../core/nav/nav";
 import { unitQuery } from "../../core/units/queries";
 import { keepAll } from "../../form/allParams";
 import { useUnitSchema } from "../../form/useUnitSchema";
+import { useListFolder, useListGo } from "../../tree/detectors/listFolder";
 import { Icon } from "../../ui/Icon";
 import { DetectorActions } from "./actions/DetectorActions";
 import { DetectorAll } from "./DetectorAll";
@@ -39,20 +40,32 @@ function Detector({ unit, sub }: { unit: Unit; sub: string | null }) {
     go({ ...place, app: "hw", node: unit.uid, tab: "gen", form: "all" });
   };
   const camera = useParent(unit);
+  // Пришли из карточки камеры — вернуть к ней; на срезе «Детекторы» иначе — к списку с тем же видом и фильтром
+  const before = useNav((s) => s.steps[s.pos - 1]?.place.node);
+  const toList = place.slice === "det" && (camera === undefined || before !== camera.uid);
+  const folder = useListFolder()?.id ?? "";
+  const goList = useListGo();
   const schema = useUnitSchema(unit);
   if (!schema) return null;
   if (all) return <DetectorAll unit={unit} schema={schema} tab="gen" onBack={() => setAll(false)} />;
   return (
     <>
-      {camera && (
-        <button
-          type="button"
-          className="lk dl-back"
-          onClick={() => go({ app: "hw", node: camera.uid, tab: "det" }, { link: true })}
-        >
+      {toList ? (
+        <button type="button" className="lk dl-back" onClick={() => goList(folder, { link: true })}>
           <Icon name="chevron-left" />
-          {t("det.back", { name: camera.name })}
+          {t("det.toList")}
         </button>
+      ) : (
+        camera && (
+          <button
+            type="button"
+            className="lk dl-back"
+            onClick={() => go({ app: "hw", node: camera.uid, tab: "det" }, { link: true })}
+          >
+            <Icon name="chevron-left" />
+            {t("det.back", { name: camera.name })}
+          </button>
+        )
       )}
       <DetectorWindow unit={unit} schema={schema} camera={camera ?? null} sub={sub} onAll={openAll} />
       {sub === null && <DetectorActions key={unit.uid} unit={unit} />}

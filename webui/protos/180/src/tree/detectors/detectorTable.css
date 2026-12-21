@@ -1,0 +1,77 @@
+/* Список детекторов: вид читается целиком, столбец «Папка», узкая область. Ширину области меряет useWidthStep, а не экран. */
+table.dl-tbl th.dl-c-nm {
+  width: auto;
+}
+table.dl-tbl th.dl-c-k {
+  width: 20%;
+}
+table.dl-tbl th.dl-c-cam {
+  width: 13%;
+}
+table.dl-tbl th.dl-c-pl {
+  width: 126px;
+}
+table.dl-tbl th.dl-c-z {
+  width: 104px;
+}
+table.dl-tbl th.dl-c-st {
+  width: 112px;
+}
+table.dl-tbl.dl-of-kind th.dl-c-cam {
+  width: 16%;
+}
+table.dl-tbl.dl-of-kind th.dl-c-fld {
+  width: 25%;
+}
+table.dl-tbl.dl-of-kind th.dl-c-pl {
+  width: 118px;
+}
+table.dl-tbl.dl-of-kind th.dl-c-st {
+  width: 130px;
+}
+.dl-fld {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dl-fld .sub {
+  margin: 0;
+}
+.dl-fld-n {
+  flex: none;
+  font-weight: 600;
+  color: var(--mu);
+  font-variant-numeric: tabular-nums;
+}
+table.dl-tbl.dl-narrow {
+  min-width: 0;
+}
+table.dl-tbl.dl-narrow th.dl-c-k {
+  width: 34%;
+}
+table.dl-tbl.dl-narrow th.dl-c-cam,
+table.dl-tbl.dl-narrow th.dl-c-nm {
+  width: auto;
+}
+.dl-narrow .dl-2 {
+  margin: 1px 0 0;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dl-narrow span.dl-2 {
+  display: block;
+}
+.dl-narrow span.dl-2.dl-fld {
+  display: flex;
+}
+/* Значок детектора и камеры у всех строк один: в узкой таблице его место нужнее имени */
+.dl-narrow :is(.ici-det, .ici-camera) {
+  display: none;
+}
+/* Вторая строка встаёт под имя детектора; у камеры перед именем ничего нет */
+.dl-narrow:not(.dl-of-kind) .dl-2 {
+  padding-inline-start: 23px;
+}

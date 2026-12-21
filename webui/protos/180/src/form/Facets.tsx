@@ -4,7 +4,9 @@ import { FormattedMessage } from "react-intl";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
+import { Combo, type ComboOption } from "../ui/Combo";
 import { FilterSum } from "../ui/FilterSum";
+import "./facets.css";
 
 /** Признак, по которому сужают список; пустое значение не показываем. */
 export interface Facet<T = Unit> {
@@ -13,6 +15,15 @@ export interface Facet<T = Unit> {
   /** Значение или несколько */
   of: (item: T) => string | readonly string[];
   text: (value: string) => string;
+  /** Выбранное в строке о фильтре; нет — text */
+  sum?: (value: string) => string;
+  /** Перечень длинный и открытый (папки): вместо чипов — поле, где набирают часть имени */
+  field?: {
+    /** Пункт, который снимает выбор */
+    any: string;
+    /** count — сколько строк у значения при остальных выбранных */
+    options: (count: (value: string) => number, chosen: string | undefined) => readonly ComboOption[];
+  };
 }
 /** Выбранные значения: признак → значение. */
 export type Filter = Readonly<Record<string, string>>;
@@ -70,8 +81,8 @@ export function Facets<T>({
         f.text,
       ),
     }))
-    .filter(({ id, values }) => values.length > 1 || filter[id] !== undefined);
-  const chosen = facets.flatMap(({ id, text }) => (filter[id] === undefined ? [] : [text(filter[id])]));
+    .filter(({ id, values, field }) => field || values.length > 1 || filter[id] !== undefined);
+  const chosen = facets.flatMap(({ id, text, sum = text }) => (filter[id] === undefined ? [] : [sum(filter[id])]));
   const left = list.filter((u) => fits(u, facets, filter)).length;
   if (folded)
     return chosen.length ? (
@@ -90,7 +101,26 @@ export function Facets<T>({
         />
         {rows.length > 0 && <span className="sub bk-scope-or">{t("cam.io.narrow")}</span>}
       </div>
-      {rows.map(({ id, label, values, text }) => {
+      {rows.map(({ id, label, values, text, field }) => {
+        if (field) {
+          const counts = new Map(values);
+          return (
+            <div className="bk-sum-row bk-facet" key={id}>
+              <span className="bk-facet-l" data-fk={`row:${id}`}>
+                {label}
+              </span>
+              <span className="bk-facet-f">
+                <Combo
+                  label={label}
+                  value={filter[id] ?? ""}
+                  placeholder={field.any}
+                  options={[{ value: "", label: field.any }, ...field.options((v) => counts.get(v) ?? 0, filter[id])]}
+                  onChange={(value) => onChange(value === "" ? without(id) : { ...filter, [id]: value })}
+                />
+              </span>
+            </div>
+          );
+        }
         const all = open.includes(id) || values.length <= max + 1;
         const shown = all ? values : values.filter(([v], i) => i < max || filter[id] === v);
         return (

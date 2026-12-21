@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { UnitKind } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import type { MessageKey } from "../../../core/i18n/languages";
@@ -6,6 +6,7 @@ import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
+import { Dialog } from "../../../ui/Dialog";
 import { Dock } from "../../../ui/Dock";
 import { WizardWindow } from "../../../ui/WizardWindow";
 import { CamerasStep } from "./CamerasStep";
@@ -80,16 +81,37 @@ export function DetectorWizard() {
         </Confirm>
       )}
       {asked && (
-        <Confirm
-          title={t("det.wz.unfinished")}
-          action={t("det.wz.restart")}
-          onConfirm={() => startWizard(asked)}
+        <Unfinished
+          onResume={() => wizard.setState({ asked: null, open: true })}
+          onRestart={() => startWizard(asked.camera, asked.start)}
           onClose={() => wizard.setState({ asked: null })}
-        >
-          {t("det.wz.restartAbout")}
-        </Confirm>
+        />
       )}
     </>
+  );
+}
+
+/** Черновик начат в другом месте: продолжить его или начать заново. Esc и крестик оставляют всё как есть. */
+function Unfinished({ onResume, onRestart, onClose }: Record<"onResume" | "onRestart" | "onClose", () => void>) {
+  const t = useT();
+  const main = useRef<HTMLButtonElement>(null);
+  return (
+    <Dialog
+      title={t("det.wz.unfinished")}
+      focus={main}
+      onEnter={onResume}
+      onClose={onClose}
+      foot={
+        <>
+          <Button onClick={onRestart}>{t("det.wz.restart")}</Button>
+          <Button ref={main} primary onClick={onResume}>
+            {t("det.wz.continue")}
+          </Button>
+        </>
+      }
+    >
+      {t("det.wz.restartAbout")}
+    </Dialog>
   );
 }
 

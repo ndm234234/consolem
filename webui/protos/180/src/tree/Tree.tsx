@@ -21,13 +21,14 @@ import { MenuAt } from "../ui/Menu";
 import { useT } from "../core/i18n/I18n";
 import { nav, useNav } from "../core/nav/nav";
 import { nodePlace } from "../core/nav/usualTab";
-import { useDomains } from "../core/domain/domain";
 import { useWatch } from "../core/units/Live";
 import { Favorites } from "./Favorites";
 import { useReadKnown } from "./useKnown";
 import { useStar } from "./useStar";
 import { chooseKind, useKindChoice } from "./detectors/kindChoice";
 import { kindOfRow, kindRowId } from "./detectors/kindRows";
+import { LIST, useListFolder, useListGo } from "./detectors/listFolder";
+import "./detectors/kindRows.css";
 import { useRowMenu } from "./rowMenu";
 import { SelectionBar } from "./SelectionBar";
 import type { MoreRow, NodeRow, Row } from "./rows";
@@ -70,7 +71,8 @@ export function Tree({ note }: { note?: ReactNode }) {
   const first = rows[0]?.type === "node" && rows[0].path === undefined ? rows[0] : null;
   const selected = place.node ?? first?.node.id ?? null;
   const kindChoice = useKindChoice();
-  const domains = useDomains().data;
+  const listFolder = useListFolder()?.id ?? "";
+  const goList = useListGo();
   const picked = useStore(treeState, (s) => s.picked);
   // Объект бывает в дереве не раз: подсвечена строка, по которой щёлкнули
   const current = useMemo(() => {
@@ -156,7 +158,9 @@ export function Tree({ note }: { note?: ReactNode }) {
       const kind = kindOfRow(row.node.id);
       if (kind !== undefined) {
         chooseKind(kind);
-        go(domains?.[0] ? nodePlace(place, domains[0].uid) : { ...place, app: "hw" });
+        keep(`${LIST}.page`, 1);
+        // Строка меняет только вид: папка списка остаётся
+        goList(listFolder);
         return;
       }
       const net = NETWORK_GROUP.exec(row.node.id)?.[1];
@@ -169,7 +173,7 @@ export function Tree({ note }: { note?: ReactNode }) {
       if (!selection.getState().checking) clearSelection();
       go(nodePlace(place.app === "hw" ? place : { app: "hw" }, row.node.id));
     },
-    [go, place, domains],
+    [go, place, goList, listFolder],
   );
   const [menuAt, setMenuAt] = useState<{ row: NodeRow; anchor: Element } | null>(null);
   const fold = found?.fold;

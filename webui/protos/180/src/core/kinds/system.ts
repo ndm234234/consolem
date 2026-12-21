@@ -138,7 +138,7 @@ const SLICES: { id: KnownSlice; groups: Grouping[]; view?: string; needs?: strin
   { id: "acfa", groups: ["folder", "server"], view: "acfa" },
   { id: "srv", groups: ["server"] },
   { id: "arch", groups: ["server"] },
-  { id: "det", groups: ["kind", "folder"], needs: "detectors" },
+  { id: "det", groups: ["kind"], needs: "detectors" },
 ];
 
 type Kinds = System["kinds"];

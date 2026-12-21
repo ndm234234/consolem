@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { Values } from "../family";
 import type { Picked } from "./facets";
-import { isAlarm, type GroupId } from "./groups";
+import { groupOf, isAlarm, type GroupId } from "./groups";
 import type { Choice } from "./plan";
 import { useQueueFree } from "../../useQueueFree";
 
@@ -15,8 +15,13 @@ interface CameraRef {
   uid: string;
   name: string;
 }
-/** Папка, из которой открыли мастер. */
-export type FolderRef = CameraRef;
+/** С чего начинает мастер, который открыли из списка детекторов. */
+export interface Start {
+  /** Папка списка: uid или «Без папки» домена; "" — вся система */
+  folder: string;
+  /** Вид, выбранный в дереве; null — обычный */
+  choice: Choice | null;
+}
 /** Условия и действия, настроенные подробно. */
 export type OwnRule = Pick<RuleCreate, "conditions" | "condLogic" | "steps" | "logOnly">;
 export interface RuleChoice {
@@ -51,8 +56,8 @@ export interface WizardDraft {
   cameras: string[];
   /** Отбор камер */
   facets?: Picked;
-  /** Папка, которую поставила фильтром консоль */
-  from?: string;
+  /** Откуда начали: папка списка и ключ вида. Их выбрала консоль, а не человек */
+  start?: { folder: string; choice: string };
   /** Настройки вида, общие для всех камер. ruleParams — тронутые поля правила ONVIF Profile M */
   values: Values;
   /** Поток камеры по номеру: 0 — первый; у встроенного вида не нужен */
@@ -75,7 +80,7 @@ interface State {
   draft: WizardDraft | null;
   open: boolean;
   /** Просят начать заново, а черновик есть: ждём ответа человека */
-  asked: CameraRef | null;
+  asked: { camera: CameraRef | null; start?: Start | undefined } | null;
   /** Только что свернули: строка внизу моргает */
   flash?: boolean;
   /** Отказ проверки сервером по полю свойств вида: поле → текст. В черновик не входит */
@@ -99,18 +104,28 @@ wizard.subscribe(({ draft }, was) => {
 });
 export const useWizard = <T>(pick: (s: State) => T): T => useStore(wizard, pick);
 
-const fresh = (camera: CameraRef | null, folder?: FolderRef): WizardDraft => ({
-  camera,
-  step: "what",
-  // Без камеры — «Движение», как MotionDetection в Axxon One; вида нет у сервера — выбора нет
-  choice: camera ? null : "s:motion",
-  cameras: camera ? [camera.uid] : [],
-  ...(folder && { facets: { folder: folder.uid }, from: folder.uid }),
-  values: {},
-  zones: {},
-  rule: { mode: "record", minutes: 10, pick: null },
-  enabled: true,
-});
+// «Движение», как MotionDetection в Axxon One; вида нет у сервера — выбора нет
+const USUAL = "s:motion";
+const keyOf = (start?: Start) => start?.choice?.key ?? USUAL;
+
+function fresh(camera: CameraRef | null, start?: Start): WizardDraft {
+  const { folder = "", choice } = start ?? {};
+  const rule: RuleChoice = { mode: "record", minutes: 10, pick: null };
+  return {
+    camera,
+    step: "what",
+    choice: camera ? null : keyOf(start),
+    // Вид из списка стоит на виду, а не ниже края окна
+    ...(choice && { group: groupOf(choice) }),
+    cameras: camera ? [camera.uid] : [],
+    ...(folder && { facets: { folder } }),
+    ...(!camera && { start: { folder, choice: keyOf(start) } }),
+    values: {},
+    zones: {},
+    rule: choice ? ruleFor(rule, choice) : rule,
+    enabled: true,
+  };
+}
 /** Действие правила по виду детектора, пока правило — то, что предложила консоль: тревожный вид — с тревогой. */
 export function ruleFor(rule: RuleChoice, choice: Choice): RuleChoice {
   if (rule.touched || rule.own || (rule.mode !== "record" && rule.mode !== "alarm")) return rule;
@@ -120,24 +135,32 @@ export function ruleFor(rule: RuleChoice, choice: Choice): RuleChoice {
 export const ruleByKind = ({ touched, own, mode }: RuleChoice) =>
   !touched && !own && (mode === "record" || mode === "alarm");
 
-export const hasWork = ({ choice, camera, cameras }: WizardDraft) =>
-  choice !== null || (camera === null && cameras.length > 0);
+/** Человек уже что-то выбрал. Вид и папку, с которых мастер начал, выбрала консоль: закрыли сразу — черновика нет. */
+export const hasWork = ({ camera, choice, start, cameras, values }: WizardDraft) =>
+  camera
+    ? choice !== null
+    : choice !== (start?.choice ?? USUAL) || cameras.length > 0 || Object.keys(values).length > 0;
 
-export function startWizard(camera: CameraRef | null, folder?: FolderRef) {
-  wizard.setState({ draft: fresh(camera, folder), open: true, asked: null, errors: {} });
+/** Черновик начат из той же папки списка и с того же вида. */
+export const sameStart = ({ camera, start }: WizardDraft, from: Start) =>
+  !camera && (start?.folder ?? "") === from.folder && (start?.choice ?? USUAL) === keyOf(from);
+
+export function startWizard(camera: CameraRef | null, start?: Start) {
+  wizard.setState({ draft: fresh(camera, start), open: true, asked: null, errors: {} });
 }
-/** Открыть мастер. Есть черновик — он и откроется; черновик другой камеры — сначала вопрос. */
-export function openDetectorWizard(camera: CameraRef | null, folder?: FolderRef) {
+/** Открыть мастер. Есть черновик — он и откроется; черновик другой камеры, папки или вида — сначала вопрос. */
+export function openDetectorWizard(camera: CameraRef | null, start?: Start) {
   const { draft } = wizard.getState();
-  if (!draft || !hasWork(draft)) startWizard(camera, folder);
-  else if (!camera || draft.camera?.uid === camera.uid) wizard.setState({ open: true });
-  else wizard.setState({ asked: camera });
+  if (!draft || !hasWork(draft)) startWizard(camera, start);
+  else if (camera ? draft.camera?.uid === camera.uid : !start || sameStart(draft, start))
+    wizard.setState({ open: true });
+  else wizard.setState({ asked: { camera, start } });
 }
 /** Открыть мастер; идёт групповая операция — отказ, как в старой (dcFresh, dcResume). */
 export function useOpenDetectorWizard() {
   const free = useQueueFree();
-  return (camera: CameraRef | null, folder?: FolderRef) => {
-    if (free()) openDetectorWizard(camera, folder);
+  return (camera: CameraRef | null, start?: Start) => {
+    if (free()) openDetectorWizard(camera, start);
   };
 }
 export function closeWizard() {
