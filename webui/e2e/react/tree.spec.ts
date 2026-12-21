@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../stand.ts";
 
 interface Unit {
@@ -102,18 +103,33 @@ test("дерево: ссылка на объект не из папок выкл
   await expect(row).toContainText("Сетевое хранилище — Тревоги");
 });
 
+/** Срез «Детекторы»: под «Прочими площадками» детекторов нет, отмечать в папке нечего. «Стойка 2» лежит в ней. */
+const RACK = "30000183-0000-4000-8000-000000000000";
+async function openDetectors(page: Page, openApp: (hash: string) => Promise<void>) {
+  await openApp("#node=40000001-0000-4000-8000-000000000000&slice=det&group=folder");
+  const check = page.getByRole("treeitem", { name: "Прочие площадки" }).getByRole("checkbox");
+  await expect(page.getByRole("treeitem", { name: "Экспорт по запросу" }).getByRole("checkbox")).toHaveCount(1);
+  await expect(check).toHaveCount(0);
+  return check;
+}
+/** Детектор создал кто-то другой */
+async function addDetector(stand: { url: string }, parentId: string) {
+  const res = await fetch(`${stand.url}/units`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({
+      items: [{ kind: "det", parentId, name: "Чужой", properties: { detectorKind: "other", analyticsKind: "neural" } }],
+    }),
+  });
+  expect(res.ok, await res.clone().text()).toBe(true);
+}
+
 test("дерево: ушли в другой раздел, пока «Детекторы» перечитывались, — вернулись, и новый детектор в дереве есть", async ({
   page,
   openApp,
   stand,
 }) => {
-  // «Стойка 2» лежит в «Прочих площадках», детекторов под этой папкой нет: отмечать в ней нечего
-  const camera = "30000183-0000-4000-8000-000000000000";
-  await openApp("#node=40000001-0000-4000-8000-000000000000&slice=det&group=folder");
-  const check = page.getByRole("treeitem", { name: "Прочие площадки" }).getByRole("checkbox");
-  await expect(page.getByRole("treeitem", { name: "Экспорт по запросу" }).getByRole("checkbox")).toHaveCount(1);
-  await expect(check).toHaveCount(0);
-
+  const check = await openDetectors(page, openApp);
   let release = () => {};
   const gate = new Promise<void>((ok) => (release = ok));
   let asked = 0;
@@ -122,27 +138,51 @@ test("дерево: ушли в другой раздел, пока «Детек
     await gate;
     await route.continue();
   });
-  const res = await fetch(`${stand.url}/units`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-    body: JSON.stringify({
-      items: [
-        {
-          kind: "det",
-          parentId: camera,
-          name: "Чужой",
-          properties: { detectorKind: "other", analyticsKind: "neural" },
-        },
-      ],
-    }),
-  });
-  expect(res.ok, await res.clone().text()).toBe(true);
+  await addDetector(stand, RACK);
   await expect.poll(() => asked).toBeGreaterThan(0);
   const rail = page.locator(".rail");
   await rail.getByRole("tab", { name: "Автоматизация" }).click();
   await expect(page.getByRole("treeitem", { name: "Прочие площадки" })).toHaveCount(0);
   release();
   await rail.getByRole("tab", { name: "Оборудование" }).click();
+  await expect(check).toHaveCount(1);
+});
+
+test("дерево: детектор создали, пока «Детекторы» перечитывались из-за другого, — он в дереве и в числе", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const check = await openDetectors(page, openApp);
+  const count = page.getByRole("button", { name: /^Детекторы/ }).first();
+  const before = Number((await count.innerText()).replace(/\D/g, ""));
+  const { items } = (await (await fetch(`${stand.url}/units?kind=det&limit=1`)).json()) as {
+    items: { parentId: string }[];
+  };
+
+  // Сервер ответил сразу, ответ в пути: второго детектора в нём нет
+  let release = () => {};
+  const gate = new Promise<void>((ok) => (release = ok));
+  let waiting = 0;
+  let answered = 0;
+  await page.route(/\/units\?.*kind=det/, async (route) => {
+    waiting++;
+    const response = await route.fetch();
+    waiting--;
+    answered++;
+    await gate;
+    await route.fulfill({ response });
+  });
+  // Событие дошло до консоли: по нему она читает заново и «ОПС/СКД»
+  const heard = () => page.waitForRequest(/\/units\?.*kind=[^&]*acfa/);
+  for (const camera of [items[0]?.parentId ?? "", RACK]) {
+    const event = heard();
+    await addDetector(stand, camera);
+    await event;
+    await expect.poll(() => answered > 0 && !waiting).toBe(true);
+  }
+  release();
+  await expect(count).toContainText(String(before + 2));
   await expect(check).toHaveCount(1);
 });
 

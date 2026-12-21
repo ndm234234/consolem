@@ -1,6 +1,7 @@
-import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { InfiniteQueryObserver, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { GetTreeChildren200, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
+import { ConsoleQueryClient } from "../api/queryClient";
 import { createLiveUpdates } from "./liveUpdates";
 import { branchKey, unitKey } from "./queries";
 
@@ -33,7 +34,7 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 function setup(ids: string[]) {
-  const client = new QueryClient();
+  const client = new ConsoleQueryClient();
   const key = branchKey("folders", "d");
   const page: GetTreeChildren200 = { items: ids.map(node) };
   client.setQueryData(key, { pages: [page], pageParams: [null] });
@@ -148,6 +149,81 @@ describe("события потока", () => {
     run("entity.created", "w1");
     await vi.runAllTimersAsync();
     expect(data()).toHaveLength(1);
+  });
+
+  /** Срез открыт: список детекторов и отметки по нему; чтения идут 300 мс и отдают то, что было в их начале */
+  function openSlice() {
+    const { client, live } = setup([]);
+    const server: Unit[] = [unit("d0")];
+    const read = vi.fn(async () => {
+      const was = structuredClone(server);
+      await new Promise((done) => setTimeout(done, 300));
+      return was;
+    });
+    const list = { queryKey: ["units", "first", { kind: "det" }, 1000], queryFn: read, staleTime: 0 };
+    const fill = { queryKey: ["units", "fill", "det"], staleTime: 60_000 };
+    new QueryObserver(client, list).subscribe(() => undefined);
+    new QueryObserver(client, {
+      ...fill,
+      queryFn: async () => ({ count: (await client.query(list)).length }),
+    }).subscribe(() => undefined);
+    const add = (uid: string) => {
+      server.push(unit(uid));
+      live.push(event("tree.changed", { layout: "folders", parentIds: ["d"] }));
+    };
+    return { read, add, count: () => client.getQueryData<{ count: number }>(fill.queryKey)?.count };
+  }
+
+  test("объект создан, пока список среза читают: он есть и в отметках среза", async () => {
+    const { read, add, count } = openSlice();
+    await vi.runAllTimersAsync();
+    add("d1");
+    await vi.advanceTimersByTimeAsync(250);
+    add("d2");
+    await vi.runAllTimersAsync();
+    expect(count()).toBe(3);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  test("объекты создают чередой: отметки среза не отстают, список читают не на каждый", async () => {
+    const { read, add, count } = openSlice();
+    await vi.runAllTimersAsync();
+    for (let i = 1; i <= 12; i++) {
+      add(`d${i}`);
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    expect(count()).toBeGreaterThan(8);
+    await vi.runAllTimersAsync();
+    expect(count()).toBe(13);
+    expect(read.mock.calls.length).toBeLessThan(11);
+  });
+
+  test("объект правят чередой, пока список читают: прежнее имя в строку не возвращается", async () => {
+    const { client, live, readUnits } = setup([]);
+    let version = 1;
+    const now = () => [unit("d0", { version: `v${version}` })];
+    readUnits.mockImplementation(() => Promise.resolve(now()));
+    const list = {
+      queryKey: ["units", "first", { kind: "det" }, 1000],
+      queryFn: async () => {
+        const was = now();
+        await new Promise((done) => setTimeout(done, 300));
+        return was;
+      },
+    };
+    const shown: unknown[] = [];
+    new QueryObserver(client, list).subscribe(({ data }) => {
+      const seen = data?.[0]?.version;
+      if (seen !== shown.at(-1)) shown.push(seen);
+    });
+    await vi.runAllTimersAsync();
+    for (version = 2; version <= 4; version++) {
+      live.push(event("entity.changed", { kind: "camera", entityId: "d0", version: `v${version}` }));
+      await vi.advanceTimersByTimeAsync(150);
+    }
+    version = 4;
+    await vi.runAllTimersAsync();
+    expect(shown).toEqual(["v1", "v2", "v3", "v4"]);
   });
 
   test("объекта нет на экране — запроса нет", async () => {

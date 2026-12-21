@@ -5,6 +5,7 @@ import { uidsIn, withFresh } from "./liveLists";
 import { childrenKey, observedBrief, unitKey } from "./queries";
 
 interface Options {
+  /** ConsoleQueryClient: пометка во время чтения в нём не теряется */
   client: QueryClient;
   /** Объекты по uid, не больше idsMax за раз */
   readUnits: (uids: string[]) => Promise<Unit[]>;
@@ -27,8 +28,6 @@ type Branch = InfiniteData<GetTreeChildren200, string | null>;
 /** События потока → кэш объектов и дерева. Сотни событий за раз — одно обновление (правило 5). */
 export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Options) {
   let queue: StreamMessage[] = [];
-  /** Списки работ, которые читают сейчас: true — за это время пришло событие */
-  const late = new Map<string, boolean>();
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   function push(m: StreamMessage) {
@@ -102,25 +101,30 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     await refreshRows([...changed.keys()]);
   }
 
-  // Списки: объект списка изменился или удалён, а в хранилищах мог и появиться
+  // Списки: объект списка изменился или удалён, а в дереве мог появиться новый
   function refreshLists(batch: StreamMessage[], changed: ReadonlyMap<string, StreamMessage>) {
     const deleted = new Set(batch.flatMap((m) => (m.type === "entity.deleted" ? (m.entityId ?? []) : [])));
     const moved = batch.some((m) => m.type === "tree.changed");
     if (!changed.size && !deleted.size && !moved) return;
-    void client.invalidateQueries({
-      queryKey: ["units"],
-      predicate: ({ queryKey: [, what], state: { data } }) =>
-        // Новый детектор приходит в дерево: таблица среза «Детекторы» читает его заново
-        (moved && (what === "storages" || what === "fill" || what === "detectors")) ||
-        // Устройства домена страницами: удалённое уходит из таблицы
-        (what === "domain" && deleted.size > 0 && uidsIn(data).some((uid) => deleted.has(uid))) ||
-        (what !== "runs" &&
-          Array.isArray(data) &&
-          (data as Partial<Unit>[]).some(({ uid = "", version }) => {
-            const now = changed.get(uid)?.version;
-            return deleted.has(uid) || (now !== undefined && now !== version);
-          })),
-    });
+    // Новый детектор приходит в дерево: таблица среза «Детекторы» читает его заново
+    const grown = ({ queryKey: [, what] }: Query) =>
+      moved && (what === "storages" || what === "fill" || what === "detectors");
+    const touched = ({ queryKey: [, what], state: { data } }: Query) =>
+      // Устройства домена страницами: удалённое уходит из таблицы
+      (what === "domain" && deleted.size > 0 && uidsIn(data).some((uid) => deleted.has(uid))) ||
+      (what !== "runs" &&
+        Array.isArray(data) &&
+        (data as Partial<Unit>[]).some(({ uid = "", version }) => {
+          const now = changed.get(uid)?.version;
+          return deleted.has(uid) || (now !== undefined && now !== version);
+        }));
+    // Идущее чтение начинаем заново: прежний ответ вернул бы в строку старое имя
+    void client.invalidateQueries({ queryKey: ["units"], predicate: (query) => touched(query) && !grown(query) });
+    // Из списков first берут отметки среза (fill) и числа на кнопках. Список читают прямо сейчас — ответ мог уйти
+    // раньше события
+    const missed = (query: Query) =>
+      moved && query.queryKey[1] === "first" && query.state.fetchStatus !== "idle" && !touched(query);
+    reread((query) => grown(query) || missed(query));
   }
 
   // Работу заводит и сама система, в дереве её нет: список её вида читают заново. Изменилась, пока список читают, —
@@ -130,25 +134,14 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
       new Set(batch.flatMap((m) => (types.includes(m.type) ? (m.kind ?? []) : [])));
     const listed = kindsOf("entity.created", "entity.deleted");
     const touched = kindsOf("entity.changed");
-    for (const query of client.getQueryCache().findAll({ queryKey: ["units", "runs"] })) {
-      const kinds = query.queryKey[2];
+    reread(({ queryKey: [, what, kinds], state }) => {
       const has = (set: ReadonlySet<string>) => Array.isArray(kinds) && kinds.some((k: string) => set.has(k));
-      if (has(listed) || (query.state.fetchStatus !== "idle" && has(touched))) void readRuns(query);
-    }
+      return what === "runs" && (has(listed) || (state.fetchStatus !== "idle" && has(touched)));
+    });
   }
-  // Работы идут чередой: новое чтение ждёт конца прежнего, а не обрывает его
-  async function readRuns({ queryHash, queryKey, state }: Query) {
-    if (late.has(queryHash)) {
-      late.set(queryHash, true);
-      return;
-    }
-    late.set(queryHash, state.fetchStatus !== "idle");
-    for (let again = true; again;) {
-      await client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false });
-      again = late.get(queryHash) === true;
-      late.set(queryHash, false);
-    }
-    late.delete(queryHash);
+  // События идут чередой: идущее чтение не обрываем, а дочитываем и читаем ещё раз (core/api/queryClient.ts)
+  function reread(predicate: (query: Query) => boolean) {
+    void client.invalidateQueries({ queryKey: ["units"], predicate }, { cancelRefetch: false });
   }
 
   // Строки дерева и таблиц: одно чтение на пачку событий
