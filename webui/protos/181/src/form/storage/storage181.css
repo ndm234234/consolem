@@ -213,12 +213,24 @@ table.lan-tbl-alarm select.lan-cell-in {
   overflow: clip;
   overflow-clip-margin: content-box;
 }
-/* На ноутбуке таблица не прокручивается вбок: с новым столбцом «Прореживание» уходит раньше, как «Дней записи» */
-@container (max-width: 820px) {
+/* «Камере» достаётся остаток ширины. С новым столбцом остатка не хватало: имя сжималось до нуля, а строка росла вниз.
+   Поэтому «Дней записи», затем «Прореживание» уходят раньше; уже 750px таблица прокручивается вбок */
+.lan-wrap table.lan-tbl.lan-tbl-alarm {
+  min-inline-size: 750px;
+}
+@container (max-width: 1080px) {
+  .lan-wrap table.lan-tbl-alarm th:nth-child(8),
+  .lan-wrap table.lan-tbl-alarm td:nth-child(8) {
+    display: none;
+  }
+}
+@container (max-width: 1000px) {
   .lan-wrap table.lan-tbl-alarm th:nth-child(7),
   .lan-wrap table.lan-tbl-alarm td:nth-child(7) {
     display: none;
   }
+}
+@container (max-width: 870px) {
   .lan-wrap table.lan-tbl-alarm th.lan-th-bind {
     inline-size: 164px;
   }

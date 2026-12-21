@@ -178,3 +178,21 @@ test("встроенное хранилище: имя сохраняется, с
   await apply(page, 1);
   await expect.poll(async () => (await read(stand.url, EDGE)).name).toBe("Карта в слоте 2");
 });
+
+test("таблица камер сервера: на любой ширине окна видно имя камеры, строка не растёт вниз", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${SERVER}&tab=disk`);
+  const cell = page.locator("table.lan-tbl-alarm tbody td:nth-child(2)").filter({ hasText: "Главный вход" }).first();
+  await expect(cell).toBeVisible();
+  for (let width = 1200; width <= 2600; width += 50) {
+    await page.setViewportSize({ width, height: 900 });
+    // Имя с адресом шире слова: сжатый столбец ломал бы их по букве
+    await expect
+      .poll(async () => (await cell.boundingBox())?.width ?? 0, { message: `столбец «Камера» при окне ${width}` })
+      .toBeGreaterThanOrEqual(100);
+    const height = (await cell.boundingBox())?.height ?? 0;
+    expect(height, `высота строки при окне ${width}`).toBeLessThan(260);
+  }
+});
