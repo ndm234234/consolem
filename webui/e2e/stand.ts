@@ -73,8 +73,8 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
     { scope: "worker" },
   ],
   // Запросы всех вкладок теста — для отчёта «что не проверил ни один сценарий» (e2e/requests.ts): только с REQUESTS=1
-  context: async ({ context, ui, stand }, use, testInfo) => {
-    const save = process.env["REQUESTS"] && ui === "new" ? collect(context, stand.url) : null;
+  context: async ({ context, ui }, use, testInfo) => {
+    const save = process.env["REQUESTS"] && ui === "new" ? collect(context) : null;
     await use(context);
     await save?.(testInfo);
   },
