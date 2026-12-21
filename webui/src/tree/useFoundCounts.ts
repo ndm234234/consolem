@@ -22,7 +22,7 @@ export function useFoundCounts() {
   const { data } = useQuery({
     queryKey: ["units", "foundCounts", domainId, q, exactNumber, status],
     enabled: on,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const asNode = (u: Unit) => {
         const profiles = system.kinds.get(u.kind)?.implements;
         return { ...unitNode(u), ...(profiles && { implements: profiles }) };
@@ -30,15 +30,18 @@ export function useFoundCounts() {
       const kinds: string[] = [];
       let cursor: string | undefined;
       for (let i = 0; i < PAGES; i++) {
-        const page = await listUnits({
-          kind: searchKinds(system.kinds, "any").join(","),
-          ...(q && { q }),
-          ...(status && { status: status.split(":")[0] ?? status }),
-          limit: PAGE,
-          ...(exactNumber && { fields: "short" }),
-          ...(domainId !== null && { domainId }),
-          ...(cursor !== undefined && { cursor }),
-        });
+        const page = await listUnits(
+          {
+            kind: searchKinds(system.kinds, "any").join(","),
+            ...(q && { q }),
+            ...(status && { status: status.split(":")[0] ?? status }),
+            limit: PAGE,
+            ...(exactNumber && { fields: "short" }),
+            ...(domainId !== null && { domainId }),
+            ...(cursor !== undefined && { cursor }),
+          },
+          { signal },
+        );
         kinds.push(...page.items.filter((u) => !status || hasStatus(asNode(u), status)).map((u) => u.kind));
         cursor = page.nextCursor;
         if (cursor === undefined) break;

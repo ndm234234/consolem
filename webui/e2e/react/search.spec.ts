@@ -82,3 +82,28 @@ test("поиск находит и то, что спрятал отбор по �
   await page.getByRole("combobox", { name: "Поиск" }).fill("офис ангара");
   await expect(page.getByRole("option", { name: /Офис ангара/ }).first()).toBeVisible();
 });
+
+test("ушёл из раздела, пока идёт поиск: запросы прерваны, ошибки нет, по возвращении найденное на месте", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  await expect(page.getByRole("treeitem").first()).toBeVisible();
+  const asked: string[] = [];
+  const cut: string[] = [];
+  const bySearch = /\/units\?.*\bq=/;
+  page.on("requestfailed", (r) => bySearch.test(r.url()) && cut.push(r.url()));
+  // Сервер молчит, пока человек не уйдёт
+  await page.route(bySearch, (route) => void asked.push(route.request().url()));
+  await page.getByRole("combobox", { name: "Поиск" }).fill("коридор");
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+  await page.getByRole("tab", { name: "Права", exact: true }).click();
+  await expect(page.getByRole("treeitem")).toHaveCount(0);
+  // Искали дерево, числа срезов и список под полем: прерваны все
+  await expect.poll(() => asked.filter((url) => !cut.includes(url))).toEqual([]);
+  await page.unroute(bySearch);
+  await page.getByRole("tab", { name: "Оборудование", exact: true }).click();
+  await expect(page.locator("#filtHint")).toContainText(/Найдено: \d+/);
+  await expect(page.getByRole("treeitem", { name: "Коридор 1" }).first()).toBeVisible();
+  await expect(page.getByText("Сервер не ответил")).toHaveCount(0);
+});

@@ -14,13 +14,23 @@ export const request = createRequest((...args) => connection().raw(...args), {
     if (JSON.stringify(unavailable) !== JSON.stringify(apiStatus.getState().unavailable))
       apiStatus.setState({ unavailable });
   },
-  wait: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+  wait: (ms, signal) =>
+    new Promise((ok) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", done);
+        ok();
+      };
+      const timer = setTimeout(done, ms);
+      signal?.addEventListener("abort", done);
+      if (signal?.aborted) done();
+    }),
 });
 
-/** Запрос сгенерированного клиента (gen/contract.ts). Отказ — исключение ApiError. */
+/** Запрос сгенерированного клиента (gen/contract.ts). Отказ — исключение ApiError, отмена чтения — причина signal. */
 export async function send<T>(url: string, init: RequestInit): Promise<T> {
   const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : (init.body ?? undefined);
   const headers = Object.fromEntries(new Headers(init.headers));
-  const res = await request(init.method ?? "GET", url, body, headers);
+  const res = await request(init.method ?? "GET", url, body, headers, init.signal ?? undefined);
   return res.body as T;
 }

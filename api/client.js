@@ -8,6 +8,8 @@
    Ответы всегда приходят обещанием, как по сети, и копируются: интерфейс не может поменять данные
    сервера. Ошибка — объект { status, problem }. Версия записи уходит в If-Match, приходит в ETag.
    latency — искусственная задержка ответа, мс (?latency=300): интерфейс должен её выдерживать.
+   raw(…, signal) — отмена: ответа больше не ждут. fetch прерывается, до встроенного сервера отменённый запрос не
+   доходит; обещание отклоняется с причиной отмены. Для чтений: прерванную запись сервер мог уже выполнить.
    assistTurn — отдельно от обоих режимов: ход в службу ассистента демо-страницы, со своим адресом и кодом. */
 (() => {
   // Сообщения потока ответа на POST: строки data:, закрыть поток — signal запроса
@@ -84,12 +86,13 @@
 
     if (opts.baseUrl) {
       const base = opts.baseUrl.replace(/\/$/, "");
-      const raw = (method, path, body, headers) =>
+      const raw = (method, path, body, headers, signal) =>
         fetch(base + path, {
           method,
           headers: Object.assign(body === undefined || isBinary(body) ? {} : { "Content-Type": "application/json" }, headers || {}),
           body: body === undefined ? undefined : isBinary(body) ? body : JSON.stringify(body),
           credentials: "include",
+          signal,
         }).then(async (res) => {
           if (res.status === 401 && opts.onUnauthorized) opts.onUnauthorized();
           const text = await res.text();
@@ -162,8 +165,9 @@
     }
 
     const server = opts.server;
-    const raw = (method, path, body, headers) =>
+    const raw = (method, path, body, headers, signal) =>
       Promise.resolve().then(() => {
+        if (signal) signal.throwIfAborted();
         const res = server.handle(method, path, copy(body), copy(headers));
         const got = {};
         Object.entries(res.headers || {}).forEach(([name, value]) => (got[name.toLowerCase()] = String(value)));
@@ -203,8 +207,8 @@
   const PARTIAL_READ = /^\/(units|tree\/children|tree\/paths)(\?|$)/;
   function wrap(rawSend, subscribe, streamRaw, opts) {
     // window.CONSOLEM_TRACE — журнал запросов для tools/check_scale.py: размер ответа и есть ли продолжение
-    const raw = (method, path, body, headers) =>
-      rawSend(method, path, body, headers).then((res) => {
+    const raw = (method, path, body, headers, signal) =>
+      rawSend(method, path, body, headers, signal).then((res) => {
         if (window.CONSOLEM_TRACE) {
           const text = res.body === null || res.body === undefined ? "" : JSON.stringify(res.body);
           window.CONSOLEM_TRACE.push({ method, path, status: res.status, bytes: text.length, more: !!(res.body && res.body.nextCursor), empty: !!(res.body && Array.isArray(res.body.items) && !res.body.items.length) });

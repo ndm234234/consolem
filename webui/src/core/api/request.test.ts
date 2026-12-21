@@ -27,6 +27,7 @@ describe("запрос", () => {
       "/units/1",
       { name: "К" },
       { "Accept-Language": "en", "If-Match": '"v7"' },
+      undefined,
     );
   });
   test("412 — отказ с актуальной записью", async () => {
@@ -52,7 +53,7 @@ describe("бэкенд запускается (503 и Retry-After)", () => {
   test("чтение ждёт и повторяется", async () => {
     const { hooks, request } = setup(answer(503, null, { "retry-after": "5" }), answer(200, "ок"));
     expect((await request("GET", "/kinds")).body).toBe("ок");
-    expect(hooks.wait).toHaveBeenCalledWith(5000);
+    expect(hooks.wait).toHaveBeenCalledWith(5000, undefined);
     expect(hooks.starting.mock.calls).toEqual([[{ sec: 5, starting: false }], [null]]);
   });
   test("«запускается» — только при params.reason: starting (запрос ngp 172800Z, п. 3)", async () => {
@@ -65,12 +66,28 @@ describe("бэкенд запускается (503 и Retry-After)", () => {
     const body = { code: "UPSTREAM_UNAVAILABLE", message: "", params: { retryAfter: 2 } };
     const { hooks, request } = setup(answer(503, body), answer(200));
     await request("GET", "/kinds");
-    expect(hooks.wait).toHaveBeenCalledWith(2000);
+    expect(hooks.wait).toHaveBeenCalledWith(2000, undefined);
   });
   test("запись не повторяется", async () => {
     const { raw, request } = setup(answer(503, null, { "retry-after": "5" }));
     expect((await failure(request("POST", "/units", {}))).status).toBe(503);
     expect(raw).toHaveBeenCalledTimes(1);
+  });
+  test("ждут двое: уведомление снимает тот, кто дождался последним", async () => {
+    const busy = answer(503, null, { "retry-after": "5" });
+    const { hooks, request } = setup(busy, busy, answer(200), answer(200));
+    const resume: (() => void)[] = [];
+    hooks.wait.mockImplementation(() => new Promise((ok) => resume.push(ok)));
+    const reads = [request("GET", "/kinds"), request("GET", "/journal")];
+    await vi.waitFor(() => {
+      expect(resume).toHaveLength(2);
+    });
+    resume[0]?.();
+    await reads[0];
+    expect(hooks.starting).not.toHaveBeenCalledWith(null);
+    resume[1]?.();
+    await reads[1];
+    expect(hooks.starting).toHaveBeenLastCalledWith(null);
   });
   test("дольше пяти минут не ждём", async () => {
     const { raw, request } = setup(...Array.from({ length: 9 }, () => answer(503, null, { "retry-after": "100" })));
