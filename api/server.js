@@ -1530,9 +1530,9 @@
     const autoRuleOf = (r, uid) => r.auto === true && r.triggers.length === 1 && r.triggers[0].event === "motion" && !!r.triggers[0].target &&
       r.triggers[0].target.include.length === 1 && !r.triggers[0].target.include[0].area && r.triggers[0].target.include[0].uid === uid;
     // Правило пишет камеру по движению: включено, запуск по событию, motion этой камеры (и через папку, сервер, домен), шаг record
-    // на камере события или на цели, где камера есть
+    // на камере события или на цели, где камера есть. Правило в состоянии refused не срабатывает, значит и не пишет
     const recordsByMotion = (r, uid) => r.enabled && !r.logOnly && r.start === "event" && r.triggers.some((t) => engine.hears(t, "motion", uid) &&
-      r.steps.some((a) => a.type === "unitAction" && a.action === "record" && !!a.target && ((a.target.fromEvent && !a.target.eventRef) || engine.hears(Object.assign({}, t, { target: a.target }), "motion", uid))));
+      r.steps.some((a) => a.type === "unitAction" && a.action === "record" && !!a.target && ((a.target.fromEvent && !a.target.eventRef) || engine.hears(Object.assign({}, t, { target: a.target }), "motion", uid)))) && !engine.refusal(r, db.reference);
     // Тело — как у правила, которое консоль создавала до 0.49.0: событие motion камеры → «Записывать» камеру события до конца
     // события и 10 с после
     function autoRuleBody(u) {
@@ -2478,19 +2478,21 @@
       return rec;
     }
     // Событие запускает правило: включённое, по событию, не «только вручную», с одним событием или whenLogic: any (любое из
-    // событий запускает само). Несколько событий в окне (all) встроенный сервер не собирает: они проверяются пробным запуском
-    const ruleHears = (r, fits) => r.enabled && r.start === "event" && r.runMode !== "manual" && (r.triggers.length === 1 || r.whenLogic === "any") && r.triggers.some(fits);
+    // событий запускает само). Несколько событий в окне (all) встроенный сервер не собирает: они проверяются пробным запуском.
+    // Правило в состоянии refused не срабатывает (RuleStatus): удалённый детектор уходит из match, и событие ловило бы любой
+    const ruleHears = (r, fits) => r.enabled && r.start === "event" && r.runMode !== "manual" && (r.triggers.length === 1 || r.whenLogic === "any") && r.triggers.some(fits) && !engine.refusal(r, db.reference);
 
     /* ----- Расписание с интервалом: runAt.everyMin, randomShift -----
        Встроенный сервер запускает по часам только правила с everyMin (/test/clock двигает часы, запрос тоже). Правило без everyMin
-       запускают вручную и по истории набора, как раньше. Запуск — не раньше, чем правило увидел сервер: прошлое не догоняется.
+       запускают вручную и по истории набора, как раньше. Правило в состоянии refused часы не запускают (RuleStatus).
+       Запуск — не раньше, чем правило увидел сервер: прошлое не догоняется.
        Сдвиг randomShift случаен, но постоянен для (правило, день, номер запуска): повтор прогона даёт те же минуты */
     const schedHash = (s) => {
       let h = 2166136261;
       for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
       return h >>> 0;
     };
-    const schedOn = (r) => r.enabled && r.start === "schedule" && r.runMode !== "manual" && r.runAt && r.runAt.everyMin > 0;
+    const schedOn = (r) => r.enabled && r.start === "schedule" && r.runMode !== "manual" && r.runAt && r.runAt.everyMin > 0 && !engine.refusal(r, db.reference);
     // Первый запуск правила позже момента after (мс) или null
     function schedNext(r, after) {
       const ra = r.runAt, step = ra.everyMin, [h, m] = ra.time.split(":").map(Number), from = h * 60 + m;
@@ -2507,12 +2509,12 @@
       return null;
     }
     // Ближайший запуск по расписанию с интервалом — часам /test/clock: дойти до него и запустить
-    // Правило вышло из расписания с интервалом (выключено, ручное, без everyMin) — прошлое не догоняется, когда вернётся
-    const schedSync = () => db.rules.forEach((r) => schedOn(r) || schedSeen.delete(r.id));
+    // Правило вышло из расписания с интервалом (выключено, ручное, без everyMin, refused) — прошлое не догоняется, когда вернётся
+    // Итог — правила, которые часы запускают
+    const schedSync = () => db.rules.filter((r) => schedOn(r) || (schedSeen.delete(r.id), false));
     function schedDue() {
-      schedSync();
       const out = [];
-      db.rules.filter(schedOn).forEach((r) => {
+      schedSync().forEach((r) => {
         const key = JSON.stringify([r.enabled, r.runMode, r.runAt]);
         let s = schedSeen.get(r.id);
         if (!s || s.key !== key) schedSeen.set(r.id, (s = { key, from: now() }));
@@ -2522,8 +2524,7 @@
       return out;
     }
     function schedTick() {
-      schedSync();
-      db.rules.filter(schedOn).forEach((r) => {
+      schedSync().forEach((r) => {
         const key = JSON.stringify([r.enabled, r.runMode, r.runAt]);
         let s = schedSeen.get(r.id);
         if (!s || s.key !== key) schedSeen.set(r.id, (s = { key, from: now() }));

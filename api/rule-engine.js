@@ -1335,9 +1335,16 @@
         result: g === steps.length ? "ok" : g ? "part" : "fail" };
     }
 
+    // Почему правило не проходит проверку (RuleStatus refused) или null. Такое правило сервер не запускает
+    // ни по событию, ни по расписанию
+    function refusal(r, ref) {
+      const out = undeclared(r, ref);
+      return out ? out.issue : crossDomain(r, ref) || issue(r);
+    }
+
     // Что сервер знает о включённом правиле сейчас (Rule.status). Встроенный сервер сверяет только то, что есть в его записях
     function status(r, ref, ms) {
-      const out = undeclared(r, ref), why = out ? out.issue : crossDomain(r, ref) || issue(r);
+      const why = refusal(r, ref);
       if (why) return { state: "refused", reason: why.code };
       // Режим, который действует сейчас, выключает правило: сервер его не запускает
       const off = ms == null ? null : modeOffAt(r, wall(ms), true);
@@ -1365,7 +1372,7 @@
       return unchecked.length ? { state: "unchecked", reason: [...new Set(unchecked)].join("; ") } : { state: "watching", reason: "" };
     }
 
-    return { fire, retry, retryable, outcome, fillText, hears, isRange, isContains, stepUnit, workSec, workParamBad, containsWords, same, issue, undeclared, status, forbidden, domainsOf, crossDomain, eventChecks, rightOf, roleAllows: (id, uid, right) => { const n = devById(uid); return !!n && roleAllows(id, n, right); }, schActive: (id, ms) => schActive(id, wall(ms)), modeNow, modeNext, modeById, modeOffs, stamp: (ms) => stamp(wall(ms)), clock: (ms) => clock(wall(ms)), wall, fromWall };
+    return { fire, retry, retryable, outcome, fillText, hears, isRange, isContains, stepUnit, workSec, workParamBad, containsWords, same, issue, undeclared, refusal, status, forbidden, domainsOf, crossDomain, eventChecks, rightOf, roleAllows: (id, uid, right) => { const n = devById(uid); return !!n && roleAllows(id, n, right); }, schActive: (id, ms) => schActive(id, wall(ms)), modeNow, modeNext, modeById, modeOffs, stamp: (ms) => stamp(wall(ms)), clock: (ms) => clock(wall(ms)), wall, fromWall };
   }
 
   // world поверх данных в виде набора (api/fixtures/demo.json): db() отдаёт их текущее состояние. Склад объектов

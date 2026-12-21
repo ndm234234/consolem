@@ -211,6 +211,20 @@
     assert.eq((await env.list("/rules")).map((r) => r.name), ["Моя запись по движению"], "правило одно — пользователя");
   }, { needs: AUTO_NEEDS.concat(["listRules"]) });
 
+  test("Автоправило: правило пользователя в состоянии refused камеру не пишет — сервер создаёт своё", async () => {
+    const env = await noRules();
+    const c = recCam(), d = liveCams().find((x) => x.id !== c.id);
+    const rule = myMotionRule(c.id, "Моя запись по движению");
+    rule.steps = rule.steps.concat({ type: "unitAction", action: "record", target: camTarget(d.id), params: { duration: "event", afterSec: 10 } });
+    const mine = await env.ok("POST", "/rules", rule);
+    const del = await env.call("DELETE", `/units/${d.id}`, undefined, { "If-Match": `"${await verOf(env, d.id)}"` });
+    assert.ok([200, 202, 204].includes(del.status), "камера второго шага удалена: " + del.status);
+    await ApiTest.settle();
+    assert.eq((await env.ok("GET", `/rules/${mine.id}`)).status.state, "refused", "правило пользователя не срабатывает");
+    const op = await setMode(env, c, "motion");
+    assert.eq((op.items[0].rules || []).map((x) => [x.name, x.change]), [[autoName(c), "created"]], "сервер создал автоправило");
+  }, { needs: AUTO_NEEDS.concat(["deleteUnit"]) });
+
   test("Автоправило (с 0.50.0): любая правка камеры, которая пишет по движению без правила, создаёт правило (как ChangeConfig Axxon One)", async () => {
     const env = await noRules();
     const c = recCam();

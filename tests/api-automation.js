@@ -1435,6 +1435,59 @@
     assert.eq([t2.match, t2.target.gone], [{}, [cam.name]], "в gone — только камера");
   }, { needs: ["kind:camera", "kind:det", "deleteUnit"] });
 
+  // RuleStatus.refused — «правило не проходит проверку и не срабатывает»: удалённый детектор уходит из match, и без этой
+  // проверки правило слышало бы любой детектор камеры
+  const del = async (env, uid) => {
+    const r = await env.call("DELETE", `/units/${uid}`, undefined, { "If-Match": `"${(await env.ok("GET", `/units/${uid}`)).version}"` });
+    assert.ok([200, 202, 204].includes(r.status), "объект удалён: " + r.status);
+    await ApiTest.settle();
+  };
+  const refusedNow = async (env, id, what) => assert.eq((await env.ok("GET", `/rules/${id}`)).status.state, "refused", what + ": status.state");
+
+  // any — правило с двумя событиями: второе — свой детектор другой камеры
+  const goneDetector = async (any) => {
+    const env = await makeEnv();
+    const made = await env.ok("POST", "/units", { idempotencyKey: ApiTest.key(), items: [["Свой", camA.id, "stoppedObject"], ["Чужой", camA.id, "wrongDirection"], ["Второй", camB.id, "stoppedObject"]]
+      .map(([name, parentId, analyticsKind]) => ({ kind: "det", name, parentId, properties: { detectorKind: "other", analyticsKind } })) });
+    const [own, alien, second] = made.done.map((x) => x.units[0].uid);
+    const triggers = [trig("other", camA.id, { detector: own })].concat(any ? [trig("other", camB.id, { detector: second })] : []);
+    const r = await env.ok("POST", "/rules", onEvent(Object.assign({ triggers }, any ? { whenLogic: "any" } : {})));
+    const n = async () => (await fireList(env, r.id)).length;
+    const was = await n();
+    const raise = async (uid) => assert.status(await unitEvent(env, uid, "other"), 200, null, "детектор поднял событие");
+    await raise(alien);
+    assert.eq(await n(), was, "до удаления: чужой детектор правило не запускает");
+    await raise(own);
+    if (any) await raise(second);
+    const before = await n();
+    assert.eq(before, was + triggers.length, "до удаления: каждый свой детектор запускает правило");
+    await del(env, own);
+    // Правило «любое из событий» со вторым годным событием: останавливать ли его целиком, решает владелец контракта — состояние не проверяем
+    if (!any) await refusedNow(env, r.id, "детектор удалён");
+    await raise(alien);
+    assert.eq(await n(), before, "после удаления: событие чужого детектора правило не запускает");
+  };
+
+  test("Правило в состоянии refused по событию не запускается: одно событие, его детектор удалён", () => goneDetector(false),
+    { needs: ["kind:camera", "kind:det", "createUnits", "deleteUnit", "prop:det.analyticsKind", "testEvent", "ruleEvent:camera.other"] });
+
+  test("Правило whenLogic any: детектор одного из событий удалён — чужой детектор той же камеры правило не запускает", () => goneDetector(true),
+    { needs: ["kind:camera", "kind:det", "createUnits", "deleteUnit", "prop:det.analyticsKind", "testEvent", "ruleEvent:camera.other", "ruleFeature:whenAny"] });
+
+  test("Правило в состоянии refused по расписанию не запускается: камера действия удалена", async () => {
+    const env = await makeEnv();
+    const r = await env.ok("POST", "/rules", blank({ start: "schedule", runMode: "always", runAt: { days: [1, 2, 3, 4, 5, 6, 7], time: "00:00", everyMin: 60 }, steps: [act("record", dev(camB.id), { duration: "min", minutes: 3 })] }));
+    const n = async () => (await fireList(env, r.id)).length;
+    const was = await n();
+    await env.advance(3600);
+    const before = await n();
+    assert.eq(before, was + 1, "до удаления: запуск в свой час");
+    await del(env, camB.id);
+    await refusedNow(env, r.id, "камера удалена");
+    await env.advance(3 * 3600);
+    assert.eq(await n(), before, "правило refused: часы его не запускают");
+  }, { needs: ["kind:camera", "clock", "deleteUnit", "ruleFeature:every"] });
+
   test("Детектор семейства в правиле (с 0.40.0): fire детектора fireSmoke запускает правило камеры; сервер пишет в событие match.detector", async () => {
     const env = await makeEnv();
     const cams = (await env.pages("/units?kind=camera&limit=1000")).filter((u) => u.enabled !== false);
