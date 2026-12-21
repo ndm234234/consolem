@@ -49,6 +49,7 @@ import { movesToCamera } from "./moveToCamera";
 import { useCutPaste } from "./cutPaste";
 import { canAddServers, openAddServers } from "./servers/openAddServers";
 import { rowsInside } from "./marks";
+import { isFailover } from "../form/storage/failover";
 import { archiveKinds, openNewArchive } from "../form/storage/newArchive/openNewArchive";
 import { openTask, tasks } from "./unitTasks";
 import { useRename } from "./useRename";
@@ -179,12 +180,21 @@ export function useUnitMenu() {
       () => toggleStar({ id, name, slice }),
       { icon: "star" },
     );
+    // Временный архив резервного сервера и его тома ведёт сам сервер: пункты есть, причина — в подсказке
+    const home =
+      is("vms.volume/1") && target.parentId ? client.getQueryData<Unit>(unitKey(target.parentId)) : undefined;
+    const kept =
+      archive && cached && isFailover(cached)
+        ? t("arc.failover.menu")
+        : home && isFailover(home)
+          ? t("arc.failover.volumes")
+          : undefined;
     const remove = (label: string) =>
       menuItem(
         "delete",
         label,
         act(() => openTask({ do: "remove", ids: [id] })),
-        danger,
+        { ...danger, why: kept },
       );
     const addDetectors = menuItem(
       "detectors",
@@ -298,7 +308,7 @@ export function useUnitMenu() {
                 "delete",
                 t("tree.menu.deleteArchive", { name: only.name }),
                 () => openTask({ do: "remove", ids: [only.uid] }),
-                danger,
+                { ...danger, why: isFailover(only) ? t("arc.failover.menu") : undefined },
               ),
             ]
           : []),
@@ -341,8 +351,14 @@ export function useUnitMenu() {
             menuItem(
               "volume",
               t("tree.menu.addVolume"),
-              act(() => read((unit) => openTask({ do: "volume", archive: unit }))),
-              plus,
+              act(() =>
+                read((unit) => {
+                  // Строку могли не открывать: о временном архиве узнаём только из ответа
+                  if (isFailover(unit)) toast(t("arc.failover.menu"));
+                  else openTask({ do: "volume", archive: unit });
+                }),
+              ),
+              { ...plus, why: kept },
             ),
           ]
         : []),

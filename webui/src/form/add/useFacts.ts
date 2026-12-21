@@ -5,7 +5,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { schedulesQuery } from "../../core/schedules";
 import { unitsQuery } from "../../core/units/lists";
 import type { ComboOption } from "../../ui/Combo";
-import { useArchiveWords } from "../storage/archive";
+import { takesNew, useArchiveWords } from "../storage/archive";
 import { useNames } from "../RefField";
 import { isRecordMode, type RecordMode } from "./device";
 
@@ -43,7 +43,7 @@ export function useFacts(domainId: string): Facts {
   }).data?.filter((a) => {
     const spec = kinds.get(a.kind)?.["x-archive"];
     const main = !spec || spec.recordModes.some((m) => m !== "backup");
-    return main && a.properties["admits"] !== false && spec?.admits !== false;
+    return main && takesNew(a) && spec?.admits !== false;
   });
   const folders = useQuery({
     ...unitsQuery({ implements: "core.folder/1", domainId }),

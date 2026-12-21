@@ -12,7 +12,9 @@ export function bindingOf(rows: readonly Row[], targets: readonly string[]): Bin
 }
 
 export const SORTS = ["name", "bind", "stream", "pre", "ret", "dec", "days"] as const;
-export type Sort = (typeof SORTS)[number];
+export type Sort = (typeof SORTS)[number] | "alarm";
+/** Столбцы таблицы: «Архив тревог» есть только у сервера и в конце. */
+export const columnsOf = (alarm: boolean): readonly Sort[] => (alarm ? [...SORTS, "alarm"] : SORTS);
 /** Камера в таблице хранилища или сервера. */
 export interface CameraLine {
   unit: Unit;
@@ -69,10 +71,16 @@ export function preOf({ rows, row }: CameraLine): number | null {
 }
 
 export const DECIMATIONS = ["", "keyframes", "20s", "30s", "60s", "120s", "240s"] as const;
-function sortValue(line: CameraLine, by: Sort, days: (archiveId: string) => number): string | number | null {
+function sortValue(
+  line: CameraLine,
+  by: Sort,
+  days: (archiveId: string) => number,
+  alarm: (line: CameraLine) => string | null,
+): string | number | null {
   const { unit, row, binding } = line;
   if (by === "name") return unit.name;
   if (by === "bind") return ["here", "other", "free"].indexOf(binding);
+  if (by === "alarm") return alarm(line);
   if (!row) return null;
   // Срок 0 — без ограничения: больше любого
   if (by === "ret") return (row.retentionDays ?? days(line.archiveId)) || Infinity;
@@ -87,10 +95,12 @@ export function sortLines(
   by: Sort,
   desc: boolean,
   days: (archiveId: string) => number,
+  /** Архив тревог камеры словами; null — камера не пишет никуда: в конце списка */
+  alarm: (line: CameraLine) => string | null = () => null,
 ): CameraLine[] {
   const sign = desc ? -1 : 1;
   return lines
-    .map((line) => ({ line, v: sortValue(line, by, days) }))
+    .map((line) => ({ line, v: sortValue(line, by, days, alarm) }))
     .toSorted(({ v: a }, { v: b }) => {
       if (a === null || b === null) return Number(a === null) - Number(b === null);
       if (typeof a === "number" && typeof b === "number") return a === b ? 0 : sign * (a < b ? -1 : 1);

@@ -33,7 +33,7 @@ export function FoundRow({ candidate, found, archive, columns, checked, onCheck 
           small
           primary={found.canPut(candidate)}
           disabled={!found.canPut(candidate)}
-          title={found.canPut(candidate) ? undefined : t("acam.noVendor")}
+          title={found.canPut(candidate) ? undefined : t(found.closed ?? "acam.noVendor")}
           onClick={() => found.put([candidate])}
         >
           {t("add.toPlan")}

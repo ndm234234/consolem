@@ -6,6 +6,8 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitsQuery } from "../../core/units/lists";
 import { archiveSpec, useArchiveWords } from "../../form/storage/archive";
 import { factsOf } from "../../form/storage/archiveFacts";
+import { ColorDot } from "../../form/storage/ColorField";
+import { colorOfArchive } from "../../form/storage/colors";
 import { useSizeText } from "../../form/storage/size";
 import { placeOf } from "../../form/storage/useVolumes";
 import { volumeName } from "../../form/storage/volume";
@@ -20,7 +22,7 @@ export function StorageRow({ archive, volumes }: { archive: Unit; volumes: reado
   const words = useArchiveWords();
   const sizeText = useSizeText();
   const cameras = useQuery(unitsQuery({ implements: "vms.camera/1", archiveId: archive.uid })).data;
-  const { sizeBytes, used } = factsOf(archive, volumes);
+  const { sizeBytes, used, failover } = factsOf(archive, volumes);
   const { provider, retentionDays: days } = archive.properties;
   const own = volumes.filter((v) => v.parentId === archive.uid && v.properties["enabled"] !== false);
   const [first] = own.length === 1 ? own : [];
@@ -41,5 +43,17 @@ export function StorageRow({ archive, volumes }: { archive: Unit; volumes: reado
     cameras && t("server.cameras.n", { n: cameras.length }),
   ];
   const icon = archiveIcon(system, archive.kind);
-  return <UnitRow unit={archive} {...(icon && { icon })} sub={sub.filter(Boolean).join(" · ")} />;
+  const title = (
+    <>
+      <ColorDot color={colorOfArchive(archive)} />
+      {archive.name}
+      {failover && (
+        <>
+          {" "}
+          <span className="tag">{t("arc.failover")}</span>
+        </>
+      )}
+    </>
+  );
+  return <UnitRow unit={archive} title={title} {...(icon && { icon })} sub={sub.filter(Boolean).join(" · ")} />;
 }

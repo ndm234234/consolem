@@ -1,12 +1,14 @@
 import { useT } from "../../../core/i18n/I18n";
 import { Icon } from "../../../ui/Icon";
-import { SORTS, type Sort } from "../archiveCameras";
+import type { Sort } from "../archiveCameras";
 
 interface SortBy {
   by: Sort;
   desc: boolean;
 }
 interface Props {
+  /** Столбцы после флажка */
+  columns: readonly Sort[];
   sort: SortBy;
   onSort: (sort: SortBy) => void;
   /** На странице нечего отмечать */
@@ -16,7 +18,7 @@ interface Props {
   checked: boolean;
   onCheck: (on: boolean) => void;
 }
-export function TableHead({ sort, onSort, empty, some, checked, onCheck }: Props) {
+export function TableHead({ columns, sort, onSort, empty, some, checked, onCheck }: Props) {
   const t = useT();
   return (
     <thead>
@@ -35,7 +37,7 @@ export function TableHead({ sort, onSort, empty, some, checked, onCheck }: Props
             onChange={(e) => onCheck(e.target.checked)}
           />
         </th>
-        {SORTS.map((by) => {
+        {columns.map((by) => {
           const on = sort.by === by;
           const sortBy = () => onSort({ by, desc: on && !sort.desc });
           return (

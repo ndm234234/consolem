@@ -9,6 +9,8 @@ import { unitsByIds, unitsQuery } from "../../../core/units/lists";
 import { useFirstUnits } from "../../useFirstUnits";
 import { draftValues } from "../../useUnitSchema";
 import { archiveSpec } from "../archive";
+import { alarmChoices, anyAlarmField, hasAlarmField, alarmAfter, ALARM } from "../alarmArchive";
+import { isFailover } from "../failover";
 import { bindingOf, lineOf, type CameraLine, type Recorder } from "../archiveCameras";
 import {
   changeRow,
@@ -85,11 +87,14 @@ export function useCameraTable(place: Unit, targets: readonly string[], q: strin
     isSource: (id) => specOf(id).replicaSource,
     modes: (id) => specOf(id).recordModes.filter(isRecordMode),
   });
-  const save = ({ unit, props }: CameraLine, rows: Row[]) => {
+  const save = ({ unit, props, rows: before }: CameraLine, rows: Row[]) => {
     const values = toProps(rows, unit);
     const scheduled = rows.some((r) => !r.readOnly && r.recordMode === "sched");
     values["recordScheduleId"] = scheduled ? (props["recordScheduleId"] ?? own[0]?.id) : undefined;
     for (const [name, value] of Object.entries(values)) editUnit(unit, ["properties", name], value);
+    // Архив убрали из строк — выбор «Архив тревог» на нём снимается в том же черновике
+    const alarm = alarmAfter(unit, props, before, rows);
+    if (alarm) editUnit(unit, ["properties", ALARM], alarm.value);
     if (serverId !== null && !serverOf(unit) && rows.some((r) => r.recordMode !== "none"))
       editUnit(unit, ["properties", "serverId"], serverId);
   };
@@ -116,12 +121,25 @@ export function useCameraTable(place: Unit, targets: readonly string[], q: strin
       if (line.row) return null;
       const target = byId.get(line.archiveId);
       if (!line.archiveId) return t("acam.noTargets");
+      if (target && isFailover(target)) return t("arc.failover.noCameras");
       if (target?.properties["admits"] === false) return t("arc.closed");
       // В резерв камера пишет только вместе с основным хранилищем: его настраивают у неё
       const server = servers.find((s) => s.uid === serverOf(line.unit));
       const backup = target && specOf(target.uid).recordModes.every((m) => m === "backup");
       return backup && server ? t("acam.far", { name: server.name }) : null;
     },
+    /** Столбец «Архив тревог»: только у сервера, и если вид камеры объявил поле */
+    alarm: onServer && anyAlarmField(system),
+    /** Архив тревог можно выбрать: камера пишет хоть куда-то, а поле объявлено и открыто */
+    alarmOpen: ({ unit, rows }: CameraLine) =>
+      hasAlarmField(system, unit.kind) && alarmChoices(rows).length > 0 && can("patchUnit") && isWritable(unit, ALARM),
+    /** Архив тревог словами; null — камера не пишет никуда */
+    alarmText: ({ rows, props, unit }: CameraLine): string | null => {
+      if (!hasAlarmField(system, unit.kind) || !alarmChoices(rows).length) return null;
+      const id = props[ALARM];
+      return typeof id === "string" && id !== "" ? (byId.get(id)?.name ?? id) : "";
+    },
+    setAlarm: ({ unit }: CameraLine, archiveId: string | undefined) => editUnit(unit, ["properties", ALARM], archiveId),
     canEdit: (line: CameraLine) => can("patchUnit") && isWritable(line.unit, "recordMode"),
     setMode: (line: CameraLine, mode: RecordMode) => {
       const context = contextOf(line);

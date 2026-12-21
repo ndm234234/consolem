@@ -10,6 +10,9 @@ import { unitsQuery } from "../../core/units/lists";
 import { useNames } from "../../form/RefField";
 import { useArchiveWords } from "../../form/storage/archive";
 import { factsOf } from "../../form/storage/archiveFacts";
+import { ColorDot } from "../../form/storage/ColorField";
+import { colorOfArchive } from "../../form/storage/colors";
+import { isFailover } from "../../form/storage/failover";
 import { useSizeText } from "../../form/storage/size";
 import { UnitLink } from "../../form/storage/UnitLink";
 import { useStorages } from "../../form/storage/useVolumes";
@@ -202,7 +205,9 @@ function Row({ line, place, marked }: { line: ArchiveLine; place: Unit; marked: 
       <td className="as-nm">
         <span className="as-name" title={`${archive.name} · ${kindFull(archive.kind, archive.properties["provider"])}`}>
           <span className={`ici ici-${code ?? "archive"}`}>{icon && <Icon name={icon} />}</span>
+          <ColorDot color={colorOfArchive(archive)} />
           <span>{archive.name}</span>
+          {isFailover(archive) && <span className="tag">{t("arc.failover")}</span>}
         </span>
       </td>
       <td title={owner}>{ownerId === place.uid ? owner : <UnitLink uid={ownerId}>{owner}</UnitLink>}</td>

@@ -4,7 +4,12 @@ import { useT } from "../../../core/i18n/I18n";
 import { isOf } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { childrenQuery } from "../../../core/units/queries";
+import { AlarmSelect } from "../AlarmSelect";
+import { ALARM } from "../alarmArchive";
 import { DECIMATIONS, channelOf, DEFAULT_PRE, preOf, type CameraLine } from "../archiveCameras";
+import { ColorDot } from "../ColorField";
+import { colorOfArchive } from "../colors";
+import { keyOf } from "../../../ui/fieldFocus";
 import { isRecordMode } from "../recording";
 import { str } from "../volume";
 import type { RecordingRule } from "../useRulesOf";
@@ -97,11 +102,41 @@ export function CameraRow({ line, table, onServer, rules, days, checked, onCheck
       ) : (
         Array.from({ length: 5 }, (_, i) => <td key={i}>{DASH}</td>)
       )}
+      {table.alarm && (
+        <Own className="lan-edit-td">
+          <AlarmCell line={line} table={table} />
+        </Own>
+      )}
       <td className="lan-act" />
     </tr>
   );
 }
 const DASH = <span className="lan-na">—</span>;
+
+/** «Архив тревог» камеры: список её архивов в строке; камера не пишет никуда — прочерк. */
+function AlarmCell({ line, table }: { line: CameraLine; table: CameraTable }) {
+  const t = useT();
+  const { unit } = line;
+  const text = table.alarmText(line);
+  if (text === null) return DASH;
+  const value = line.props[ALARM];
+  const id = typeof value === "string" && value !== "" ? value : null;
+  const archive = id === null ? undefined : table.archive(id);
+  return (
+    <div className="alarm-cell" data-field={keyOf(unit.uid, ["properties", ALARM])}>
+      <ColorDot color={archive ? colorOfArchive(archive) : null} />
+      <AlarmSelect
+        className="lan-cell-in"
+        ariaLabel={t("acam.alarmOf", { name: unit.name })}
+        rows={line.rows}
+        value={value}
+        label={(archiveId) => table.archive(archiveId)?.name ?? archiveId}
+        disabled={!table.alarmOpen(line)}
+        onChange={(archiveId) => table.setAlarm(line, archiveId)}
+      />
+    </div>
+  );
+}
 
 /** Ячейка с полями: щелчок мимо поля камеру не открывает. */
 function Own({ className, children }: { className?: string; children: ReactNode }) {

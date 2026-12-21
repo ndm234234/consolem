@@ -4,6 +4,7 @@ import type { MessageKey } from "../../core/i18n/languages";
 import { useText } from "../../core/i18n/useText";
 import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { isFailover } from "./failover";
 
 export type ArchiveSpec = UnitKindXArchive;
 // Вид, который ничего о себе не объявил
@@ -22,9 +23,13 @@ const UNKNOWN: ArchiveSpec = {
 export const archiveSpec = ({ kinds }: Pick<System, "kinds">, kind: string): ArchiveSpec =>
   kinds.get(kind)?.["x-archive"] ?? UNKNOWN;
 
+/** Хранилище берёт новые записи: приём не закрыт, и это не временный архив резервного сервера — его ведёт сам сервер. */
+export const takesNew = (archive: Pick<Unit, "properties" | "status">) =>
+  archive.properties["admits"] !== false && !isFailover(archive);
+
 /** Сюда можно направить запись. */
-export const takesRecords = (system: Pick<System, "kinds">, { kind, properties }: Unit) =>
-  properties["admits"] !== false && archiveSpec(system, kind).recordModes.length > 0;
+export const takesRecords = (system: Pick<System, "kinds">, archive: Unit) =>
+  takesNew(archive) && archiveSpec(system, archive.kind).recordModes.length > 0;
 
 /** Камеры сюда не пишут: хранилище копий. */
 export const noCameras = (spec: ArchiveSpec) => !spec.recordModes.length && !spec.serverWide;

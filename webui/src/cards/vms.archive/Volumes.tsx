@@ -4,6 +4,7 @@ import { useDrafts, type DraftStep } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
+import { isFailover } from "../../form/storage/failover";
 import { needsKey, useVolumeWords } from "../../form/storage/useVolumeWords";
 import { placeOf, plannedVolumes } from "../../form/storage/useVolumes";
 import type { VolumeProps } from "../../form/storage/volume";
@@ -57,7 +58,13 @@ export function Volumes({ unit, volumes }: { unit: Unit; volumes: readonly Unit[
         actions={
           system.can("createOperation") &&
           volumeKind(system, unit.kind) && (
-            <Button small onClick={() => setAdding(true)}>
+            // Временный архив резервного сервера ведёт сам сервер: том не добавить, причина — в подсказке
+            <Button
+              small
+              disabled={isFailover(unit)}
+              {...(isFailover(unit) && { title: t("arc.failover.volumes") })}
+              onClick={() => setAdding(true)}
+            >
               <Icon name="plus" />
               {t("arc.volumes.add")}
             </Button>

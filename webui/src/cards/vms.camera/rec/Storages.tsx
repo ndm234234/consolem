@@ -1,8 +1,13 @@
-import { Fragment, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useNav } from "../../../core/nav/nav";
 import { useNames } from "../../../form/RefField";
+import { AlarmSelect } from "../../../form/storage/AlarmSelect";
+import { hasAlarmField } from "../../../form/storage/alarmArchive";
+import { ColorDot } from "../../../form/storage/ColorField";
+import { colorOfArchive } from "../../../form/storage/colors";
+import { isWritable } from "../../../core/kinds/abilities";
 import type { FieldSchema } from "../../../form/schema";
 import { asFields, refOf } from "../../../form/schema";
 import { Confirm } from "../../../ui/Confirm";
@@ -81,6 +86,7 @@ export function Storages({ recording, rules, editing }: Props) {
           <span className="sub">{t(rows.length ? "rec.noMore" : "rec.noStorages")}</span>
         )}
       </div>
+      <Alarm recording={recording} editing={editing} />
       <ServerNote server={props["serverId"]} />
       <div className="ca-set">
         <div className="ca-set-h">{t("rec.settings")}</div>
@@ -88,6 +94,47 @@ export function Storages({ recording, rules, editing }: Props) {
         <Notes recording={recording} />
       </div>
       {asked && <DropQuestion recording={recording} row={asked} onClose={() => setAsked(null)} />}
+    </div>
+  );
+}
+
+/** «Архив тревог»: куда сервер пишет видео тревоги, которую поднял оператор. */
+function Alarm({ recording, editing }: PartProps) {
+  const t = useT();
+  const id = useId();
+  const system = useSystem();
+  const label = useArchiveLabel(recording);
+  const { unit, rows, props, archive, setProp } = recording;
+  if (!hasAlarmField(system, unit.kind) || !rows.some((r) => !r.readOnly)) return null;
+  const value = typeof props["alarmArchiveId"] === "string" ? props["alarmArchiveId"] : "";
+  const color = value === "" ? null : colorOfArchive(archive(value) ?? { properties: {} });
+  const open = system.can("patchUnit") && isWritable(unit, "alarmArchiveId");
+  return (
+    <div className="g alarm">
+      <div data-field="alarmArchiveId">
+        <label id={`${id}l`} htmlFor={editing ? id : undefined}>
+          {t("rec.alarm")}
+        </label>
+        {editing ? (
+          <div className="alarm-in">
+            <ColorDot color={color} />
+            <AlarmSelect
+              id={id}
+              rows={rows}
+              value={value}
+              label={label}
+              disabled={!open}
+              onChange={(archiveId) => setProp("alarmArchiveId", archiveId)}
+            />
+          </div>
+        ) : (
+          <div role="group" aria-labelledby={`${id}l`} className="alarm-in alarm-ro">
+            <ColorDot color={color} />
+            {value === "" ? t("rec.alarm.main") : label(value)}
+          </div>
+        )}
+        <div className="bk-hint">{t("rec.alarm.hint")}</div>
+      </div>
     </div>
   );
 }

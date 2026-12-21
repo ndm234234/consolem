@@ -19,6 +19,7 @@ import { toast } from "../ui/toasts";
 import { useStorageDelete } from "./useStorageDelete";
 import { DeleteLines, useGoneDetRules } from "./DeleteLines";
 import { dropGoneRules } from "../form/detectors/detRule";
+import { isFailover } from "../form/storage/failover";
 import { unmarkAll } from "./selection";
 
 const deleteAll = createAction<ObjectsDeleteRequest, ObjectsDeleteResult>((body) => deleteObjects(body));
@@ -41,23 +42,32 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     queryKey: ["units", "delete", ids],
     staleTime: 0,
     gcTime: 0,
-    queryFn: () => unitsByIds(ids, system.limits.idsMax),
+    queryFn: async () => {
+      const units = await unitsByIds(ids, system.limits.idsMax);
+      // Тома временного архива резервного сервера ведёт сам сервер: узнаём их по хранилищу
+      const homes = units.flatMap((u) => (isOf(system, u.kind, "vms.volume/1") && u.parentId ? [u.parentId] : []));
+      const archives = homes.length ? await unitsByIds([...new Set(homes)], system.limits.idsMax) : [];
+      const failover = new Set([...units, ...archives].filter(isFailover).map((u) => u.uid));
+      return { units, failover };
+    },
   });
-  const own = (read.data ?? []).filter(
-    (u) => canDelete(system, u.kind) && !isDriverOwned(system, u) && !denialOf(u, "delete"),
+  const all = read.data?.units ?? [];
+  const isKept = (u: Unit) => !!read.data && [u.uid, u.parentId ?? ""].some((id) => read.data.failover.has(id));
+  const own = all.filter(
+    (u) => !isKept(u) && canDelete(system, u.kind) && !isDriverOwned(system, u) && !denialOf(u, "delete"),
   );
   const picked = new Set(own.map((u) => u.uid));
   // Содержимое удаляется вместе с родителем
   const units = own.filter((u) => u.parentId === null || !picked.has(u.parentId));
   // Отмечены, но не удаляются; у серверов и доменов свои окна. Содержимое отмеченного родителя уйдёт вместе с ним
-  const rest = (read.data ?? []).filter((u) => !picked.has(u.uid) && !picked.has(u.parentId ?? ""));
+  const rest = all.filter((u) => !picked.has(u.uid) && !picked.has(u.parentId ?? ""));
   const skipped = rest.filter((u) => isOf(system, u.kind, "vms.server/1") || isOf(system, u.kind, "core.domain/1"));
   const one = units.length === 1 ? units[0] : undefined;
   const label = one ? `«${one.name}»` : t("delete.count", { n: units.length });
   const storage = useStorageDelete(one);
   const detRules = useGoneDetRules(units);
-  const all = drafts.getState().drafts;
-  const lost = units.reduce((sum, u) => sum + (all[u.uid]?.edits.length ?? 0), 0);
+  const edited = drafts.getState().drafts;
+  const lost = units.reduce((sum, u) => sum + (edited[u.uid]?.edits.length ?? 0), 0);
 
   const hasFiles = (u: Unit) => "keepFiles" in Object(system.kinds.get(u.kind)?.deleteOptions?.["properties"]);
   const optionsOf = (u: Unit) => hasFiles(u) && { options: { keepFiles } };
@@ -142,7 +152,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
   if (!units.length) {
     return (
       <Confirm title={t("delete.title")} action={t("common.close")} onConfirm={onClose} onClose={onClose}>
-        {t("delete.nothing")}
+        {t(all.length > 0 && all.every(isKept) ? "delete.failover" : "delete.nothing")}
       </Confirm>
     );
   }
