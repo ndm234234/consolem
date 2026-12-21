@@ -119,7 +119,10 @@ export function useTargetWords(units: ReadonlyMap<string, Brief>, slots: readonl
   /** Цель одной строкой; не выбрана — пусто */
   const target = (x: RuleTarget | null | undefined, kinds: Kinds, use: TargetUse = "then"): string => {
     if (!x || isEmptyTarget(x)) return "";
-    if (x.fromEvent) return t(isEventRef(x) ? "rules.target.eventCameras" : "rules.target.fromEvent");
+    if (x.fromEvent)
+      return t(
+        isEventRef(x) ? "rules.target.eventCameras" : x.eventRef ? "rules.target.eventOther" : "rules.target.fromEvent",
+      );
     const [only] = x.include;
     if (isGroup(x)) {
       const bad = isBroken(x) ? "⚠ " : "";

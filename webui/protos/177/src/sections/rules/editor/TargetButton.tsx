@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
+import type { RuleTarget, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useNav } from "../../../core/nav/nav";
 import { Icon } from "../../../ui/Icon";
@@ -26,7 +26,7 @@ interface Props {
   eventRefHint?: string;
   /** Событие пункта: у событий копирования записей хранилище — то, куда сервер копирует */
   event?: string;
-  onChange: (target: RuleTarget | null) => void;
+  onChange: (target: RuleTarget | null, units: readonly Unit[]) => void;
 }
 /** Над чем: объекты и области. */
 export function TargetButton({

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { listUnits } from "../../../core/api/gen/contract";
 import type { RuleContent, Unit } from "../../../core/api/gen/contract.schemas";
+import { allUnits } from "../../../core/units/lists";
 import type { RuleWords } from "../words";
 
 export const SYSTEM = "acfa";
@@ -17,7 +17,7 @@ export interface Watched {
   ids: string[];
   /** Те же uid по событиям правила, в их порядке */
   byTrigger: string[][];
-  /** Единицы, которые удалось прочитать; пока данных нет — пусто */
+  /** Единицы выбранных систем; пока данных нет — пусто */
   units: ReadonlyMap<string, Unit>;
   /** Выбранные системы и сколько их единиц слышит правило */
   systems: { uid: string; name: string; count: number }[];
@@ -31,23 +31,20 @@ export function useWatchedUnits(c: Pick<RuleContent, "triggers">, words: RuleWor
   const found = c.triggers.map((x) =>
     x.target && !x.target.fromEvent ? { x, devices: words.devices(x.target, words.eventKinds(x)) } : null,
   );
+  // Дерево читаем, только когда выбрана система: у правил не про СКУД лишних чтений нет
   const kinds = [
     ...new Set(
       found.flatMap((f) =>
-        f && f.devices.length > 0
-          ? [
-              ...(f.devices.some((u) => u.kind === SYSTEM) ? [SYSTEM] : []),
-              ...words.eventKinds(f.x).filter((k) => k !== SYSTEM),
-            ]
-          : [],
+        f?.devices.some((u) => u.kind === SYSTEM) ? [SYSTEM, ...words.eventKinds(f.x).filter((k) => k !== SYSTEM)] : [],
       ),
     ),
   ];
+  // Все страницы: по одной странице число объектов и камер было бы неверным
   const { data } = useQuery({
     queryKey: ["units", "ruleWatchedTree", kinds],
     enabled: kinds.length > 0,
     staleTime: 10_000,
-    queryFn: async () => (await listUnits({ kind: kinds.join(","), limit: 1000 })).items,
+    queryFn: () => allUnits({ kind: kinds.join(",") }),
   });
   const byId = new Map((data ?? []).map((u) => [u.uid, u]));
   const systems: Watched["systems"] = [];
@@ -74,5 +71,6 @@ export function useWatchedUnits(c: Pick<RuleContent, "triggers">, words: RuleWor
 }
 
 export function useWatched(c: Pick<RuleContent, "triggers">, words: RuleWords): number {
-  return new Set(useWatchedUnits(c, words).ids).size;
+  const { ids, ready } = useWatchedUnits(c, words);
+  return ready ? new Set(ids).size : 0;
 }

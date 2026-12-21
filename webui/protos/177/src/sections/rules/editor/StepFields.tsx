@@ -3,13 +3,14 @@ import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { asFields, type Entry } from "../../../form/schema";
 import { actionFields, systemKey } from "../catalog";
-import { isControl, isUnitStep, sourceFits, without, type SystemStep, type UnitStep } from "../model";
+import { isControl, isUnitStep, sourceFits, type SystemStep, type UnitStep } from "../model";
 import { useReference } from "../queries";
 import { STEPS } from "../stepTable";
 import { AlarmNote } from "./AlarmNote";
 import { AlarmWho } from "./AlarmWho";
 import { ControlFields } from "./ControlFields";
-import { eventRefFits, hasUnitEvent, isEventRef } from "./eventRef";
+import { eventRefFits, hasUnitEvent, isEventRef, useCanEventRef } from "./eventRef";
+import { commandFor } from "./keepCommand";
 import type { StepContext } from "./context";
 import { MailVia } from "./MailVia";
 import { ParamGrid } from "./ParamGrid";
@@ -63,14 +64,8 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
         eventRef={eventRefFits(content, words.actionKinds(step.action))}
         {...(step.action === "unit" && { fromEventHint: t("rules.unit.fromEventHint") })}
         {...(cameraText !== null && { eventRefHint: cameraText })}
-        // Другая цель — другие команды и их описание: команда и параметры прежней цели уходят, список
-        // просит выбрать заново (прототип 177, F251; проход: текст команды прежней цели оставался в шаге)
-        onChange={(target) =>
-          onChange({
-            ...step,
-            target,
-            params: step.action === "unit" ? without(without(step.params, "parameters"), "operation") : step.params,
-          })
+        onChange={(target, units) =>
+          onChange({ ...step, target, params: step.action === "unit" ? commandFor(step, target, units) : step.params })
         }
       />
       {step.action === "unit" && step.target?.fromEvent && (
@@ -98,6 +93,7 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
 const SERVICE = new Set(["source", "action"]);
 function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemStep; onChange: (s: RuleStep) => void }) {
   const t = useT();
+  const canEventRef = useCanEventRef();
   const declared = useReference()?.ruleActions.find((a) => systemKey(a) === systemKey(step));
   const values = Object.fromEntries(Object.entries(step).filter(([name]) => !SERVICE.has(name)));
   const set = (next: Record<string, unknown>) => onChange({ source: step.source, action: step.action, ...next });
@@ -117,7 +113,7 @@ function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemSt
       <StepParams step={step} values={values} onChange={set} {...ctx} />
       {step.action === "email" && <MailVia />}
       {/* Проход: человек искал здесь камеру двери, а у команды экрану поля камеры нет (прототип 177) */}
-      {systemKey(step) === "client.view" && values["view"] === "select" && hasUnitEvent(ctx.content) && (
+      {canEventRef && systemKey(step) === "client.view" && values["view"] === "select" && hasUnitEvent(ctx.content) && (
         <div className="sub rl-cond-sub">{t("rules.unit.viewSelectHint")}</div>
       )}
     </>

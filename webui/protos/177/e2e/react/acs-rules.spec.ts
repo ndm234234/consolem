@@ -14,6 +14,7 @@ interface Trigger {
   match: Record<string, unknown>;
 }
 interface Rule {
+  id: string;
   name: string;
   steps: Step[];
   triggers: Trigger[];
@@ -47,6 +48,15 @@ async function apply(page: Page) {
     .getByRole("button", { name: /^Применить/ })
     .click();
   await expect(page.getByText("Правило создано:")).toBeVisible();
+}
+/** Исключения роли «Оператор» на сервере: объект → уровни */
+async function operatorRights(url: string) {
+  const { roles } = (await (await fetch(`${url}/access`)).json()) as { roles: { id: string; name: string }[] };
+  const id = roles.find((r) => r.name === "Оператор")?.id ?? "";
+  const { items } = (await (await fetch(`${url}/access/roles/${id}/objects?limit=1000`)).json()) as {
+    items: { objectId: string; levels: Record<string, string> }[];
+  };
+  return Object.fromEntries(items.map((o) => [o.objectId, o.levels]));
 }
 const step = (page: Page) => page.getByRole("group", { name: "Действие 1", exact: true });
 
@@ -127,7 +137,7 @@ test("событие «Единица СКУД»: шаблон, фаза и де
     .getAttribute("value");
   await template.selectOption(door ?? "");
   await expect(main.getByText("Выберите шаблон, чтобы уточнить детали события.")).toHaveCount(0);
-  await main.getByRole("combobox", { name: "Фаза", exact: true }).selectOption({ label: "Началось" });
+  await main.getByRole("combobox", { name: "Фаза", exact: true }).selectOption({ label: "Фаза: Началось" });
   await main.getByRole("combobox", { name: "Как сравнить: Номер карты" }).selectOption({ label: "содержит" });
   await main.getByRole("textbox", { name: "Номер карты", exact: true }).fill("0042");
   await main.getByRole("textbox", { name: "Номер карты", exact: true }).blur();
@@ -387,13 +397,18 @@ test("меню оператора: кто запускает правило и �
   const role = dialog.getByRole("checkbox", { name: "Оператор", exact: true });
   await expect(dialog.getByText("Роли не выбраны: права не изменятся.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Применить" })).toBeDisabled();
+  const before = await operatorRights(stand.url);
   await role.check();
   await expect(dialog.getByText("Роль «Оператор»: для правила «Новое правило» — «Запуск разрешён»")).toBeVisible();
   await dialog.getByRole("button", { name: "Применить" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(who).toContainText("«Оператор»");
+  // Роль получила право на это правило, а прежние её исключения целы
   const rule = (await rulesOf(stand.url)).find((r) => r.name === "Новое правило");
-  expect(rule).toBeDefined();
+  const after = await operatorRights(stand.url);
+  expect(after[`macro:${rule?.id ?? ""}`]).toMatchObject({ macro: "FULL" });
+  expect(Object.keys(before).length).toBeGreaterThan(0);
+  expect(after).toMatchObject(before);
 });
 
 test("меню оператора: никто не может запускать — предупреждение", async ({ page, openApp }) => {
@@ -652,4 +667,267 @@ test("камера объекта из события: есть и у «Пока
   await apply(page);
   const rule = (await rulesOf(stand.url)).find((r) => r.triggers.some((x) => x.event === "unit"));
   expect(rule?.steps[0]).toMatchObject({ action: "wall", target: { fromEvent: true, eventRef: "cameras" } });
+});
+
+// Находки ревью прототипа
+
+test("единицы пришли двумя страницами: число объектов и камеры считаются по всем", async ({ page, openApp }) => {
+  // Первая страница пустая, но с продолжением: по контракту это ещё не конец
+  await page.route(/\/units\?.*kind=acfa(%2C|,)/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("cursor")) {
+      url.searchParams.delete("cursor");
+      await route.fulfill({ response: await route.fetch({ url: url.href }) });
+    } else await route.fulfill({ json: { items: [], nextCursor: "next" } });
+  });
+  await openApp();
+  const pick = await eventCamerasStep(page);
+  await pick.getByRole("button", { name: "Готово" }).click();
+  await expect(step(page).getByText(/^Камера есть у \d+ из \d+ объектов события/)).toBeVisible();
+  await expect(
+    page.getByText(/^Правило слышит события всех объектов системы «Эмулятор СКУД»: [1-9]\d*\.$/),
+  ).toBeVisible();
+});
+
+test("другая система события: шаблон прежней уходит вместе с деталью и словом", async ({ page, openApp, stand }) => {
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: EVENT });
+  await page.getByLabel("Добавить действие").selectOption({ label: "Записывать" });
+  const main = page.getByRole("main");
+  await pickUnit(page, main, "Эмулятор СКУД");
+  const template = main.getByRole("combobox", { name: "Шаблон", exact: true });
+  await template.selectOption({ label: "Дверь с замком" });
+  await main.getByRole("combobox", { name: "Событие", exact: true }).selectOption({ label: "Дверь открыта" });
+  await main.getByRole("combobox", { name: "Направление", exact: true }).selectOption({ label: "Вход" });
+  await main
+    .getByRole("button", { name: /Эмулятор СКУД/ })
+    .first()
+    .click();
+  const pick = page.getByRole("dialog", { name: /^Выбрать:/ });
+  const search = pick.getByRole("textbox", { name: "Поиск областей и устройств" });
+  await search.fill("Эмулятор СКУД");
+  await pick
+    .getByRole("checkbox", { name: /^Эмулятор СКУД/ })
+    .first()
+    .click();
+  await search.fill("OPC DA");
+  await pick
+    .getByRole("checkbox", { name: /^OPC DA/ })
+    .first()
+    .click();
+  await pick.getByRole("button", { name: "Готово" }).click();
+  await expect(template).toHaveValue("");
+  await expect(main).not.toContainText("tmpl.");
+  await template.selectOption({ label: "Аналоговый тег" });
+  await apply(page);
+  const rule = (await rulesOf(stand.url)).find((r) =>
+    r.triggers.some((x) => x.event === "unit" && x.match["model"] === "tmpl.opc.analog"),
+  );
+  expect(rule?.triggers[0]?.match).toEqual({ model: "tmpl.opc.analog" });
+});
+
+test("«Готово» без изменений и такой же замок: команда и время остаются", async ({ page, openApp }) => {
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: "Детектор: движение" });
+  await page.getByLabel("Добавить действие").selectOption({ label: ACTION });
+  await pickUnit(page, step(page), "Замок 1");
+  const command = step(page).getByRole("combobox", { name: "Команда", exact: true });
+  await command.selectOption({ label: "Открыть" });
+  const time = step(page).getByRole("spinbutton", { name: "Время открытия, с" });
+  await time.fill("5");
+  await step(page).getByRole("button", { name: "Замок 1" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Готово" }).click();
+  await expect(command).toHaveValue("open");
+  await expect(time).toHaveValue("5");
+  await step(page).getByRole("button", { name: "Замок 1" }).click();
+  await page.getByRole("textbox", { name: "Поиск областей и устройств" }).fill("Замок 2");
+  await page
+    .getByRole("checkbox", { name: /^Замок 2/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Готово" }).click();
+  await expect(step(page).getByRole("button", { name: /Замок 2/ })).toBeVisible();
+  await expect(command).toHaveValue("open");
+  await expect(time).toHaveValue("5");
+});
+
+test("обязательный параметр пуст или число вне пределов: включённое правило не применить", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: "Детектор: движение" });
+  // Событие заполнено: проверка называет первую ошибку, и она должна быть о команде
+  await pickUnit(page, page.getByRole("main"), "Выезд");
+  await page.getByLabel("Добавить действие").selectOption({ label: ACTION });
+  await pickUnit(page, step(page), "Замок 1");
+  await step(page).getByRole("combobox", { name: "Команда", exact: true }).selectOption({ label: "Открыть" });
+  await step(page).getByRole("spinbutton", { name: "Время открытия, с" }).fill("500");
+  await page.getByRole("radio", { name: "Работает" }).click();
+  const main = page.getByRole("main");
+  await expect(main.getByText(/значение поля «Время открытия, с» может быть от 1 до 60/).first()).toBeVisible();
+  await step(page).getByRole("spinbutton", { name: "Время открытия, с" }).fill("5");
+  await expect(main.getByText(/значение поля «Время открытия, с»/)).toHaveCount(0);
+  await step(page).getByRole("button", { name: "Замок 1" }).click();
+  const search = page.getByRole("textbox", { name: "Поиск областей и устройств" });
+  await search.fill("Замок 1");
+  await page
+    .getByRole("checkbox", { name: /^Замок 1/ })
+    .first()
+    .click();
+  await search.fill("Шлейф 0");
+  await page
+    .getByRole("checkbox", { name: /^Шлейф 0/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Готово" }).click();
+  const command = step(page).getByRole("combobox", { name: "Команда", exact: true });
+  await expect(command).toHaveValue("");
+  await command.selectOption("arm");
+  await expect(main.getByText(/не заполнено поле «Режим/).first()).toBeVisible();
+});
+
+test("меню оператора: права ещё читаются или не прочитаны — ни вывода, ни кнопки", async ({ page, openApp }) => {
+  let broken = false;
+  await page.route(/\/access$/, async (route) => {
+    if (broken) await route.fulfill({ status: 500, json: { code: "INTERNAL", title: "x", status: 500 } });
+    else await route.continue();
+  });
+  await openApp();
+  broken = true;
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: "Детектор: движение" });
+  await page.getByLabel("Добавить действие").selectOption({ label: "Записывать" });
+  await page.getByRole("main").getByRole("switch", { name: "В меню оператора" }).click();
+  const read = page.waitForResponse(/\/access$/);
+  await apply(page);
+  await read;
+  await expect(page.getByText(/не запустит никто/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Разрешить роли…" })).toHaveCount(0);
+});
+
+test("меню оператора: права дошли не везде — сказано, что не всё применено", async ({ page, openApp }) => {
+  await page.route(/\/access\/apply$/, async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response: answer,
+      json: {
+        ...body,
+        clusters: 2,
+        notApplied: [{ cluster: "b", code: "X" }],
+        failedObjects: [{ roleId: "r", objectId: "o" }],
+      },
+    });
+  });
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: "Детектор: движение" });
+  await page.getByLabel("Добавить действие").selectOption({ label: "Записывать" });
+  await page.getByRole("main").getByRole("switch", { name: "В меню оператора" }).click();
+  await apply(page);
+  await page.getByRole("button", { name: "Разрешить роли…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: "Оператор", exact: true }).check();
+  await dialog.getByRole("button", { name: "Применить" }).click();
+  await expect(page.getByText("Права не дошли до 1 объекта")).toBeVisible();
+  await expect(page.getByText(/Право выдано/)).toHaveCount(0);
+});
+
+test("система без полей события и без камер из события: форма их не предлагает", async ({ page, openApp }) => {
+  await page.route(/\/kinds(\?|$)/, async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as {
+      items: { events?: { id: string; params?: { properties?: Record<string, unknown> } }[] }[];
+    };
+    for (const e of body.items.flatMap((k) => k.events ?? []))
+      if (e.id === "unit" && e.params) e.params.properties = { word: { type: "string" } };
+    await route.fulfill({ response: answer, json: body });
+  });
+  await page.route(/\/reference(\?|$)/, async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as {
+      ruleTargets: { eventRefs?: string[] };
+      ruleActions: { source: string }[];
+    };
+    delete body.ruleTargets.eventRefs;
+    body.ruleActions = body.ruleActions.filter((a) => a.source !== "journal");
+    await route.fulfill({ response: answer, json: body });
+  });
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: EVENT });
+  await pickUnit(page, page.getByRole("main"), "Эмулятор СКУД");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("combobox", { name: "Событие", exact: true })).toBeVisible();
+  for (const name of ["Шаблон", "Фаза", "Состояние"])
+    await expect(main.getByRole("combobox", { name, exact: true })).toHaveCount(0);
+  await expect(main.getByText("Выберите шаблон, чтобы уточнить детали события.")).toHaveCount(0);
+  const actions = page.getByLabel("Добавить действие");
+  await expect(actions.locator("option", { hasText: "Запись в журнал" })).toHaveCount(0);
+  await actions.selectOption({ label: "Команда экрану оператора" });
+  await expect(page.getByText(/^У этой команды нет поля камеры\./)).toHaveCount(0);
+  await step(page).getByRole("button", { name: "Убрать пункт 1" }).click();
+  await actions.selectOption({ label: "Поднять тревогу" });
+  await step(page)
+    .getByRole("button", { name: /^Выбрать|камер/i })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog").getByRole("radio", { name: /^Камера объекта из события/ })).toHaveCount(0);
+});
+
+test("отказ сервера по параметру: названы поле и причина, кода нет", async ({ page, openApp }) => {
+  await page.route(/\/rules$/, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await route.fulfill({
+      status: 422,
+      contentType: "application/problem+json",
+      json: {
+        type: "about:blank",
+        title: "x",
+        status: 422,
+        code: "VALIDATION_FAILED",
+        field: "steps/0/yes/0/params/parameters/time",
+        params: { reason: "range", param: "time" },
+      },
+    });
+  });
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: "Детектор: движение" });
+  await page.getByLabel("Добавить действие").selectOption({ label: ACTION });
+  await pickUnit(page, step(page), "Замок 1");
+  await step(page).getByRole("combobox", { name: "Команда", exact: true }).selectOption({ label: "Открыть" });
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Применить/ })
+    .click();
+  await expect(
+    page.getByText("Единица отклонила параметр «Время открытия, с»: значение вне пределов.").first(),
+  ).toBeVisible();
+  await expect(page.getByText("VALIDATION_FAILED")).toHaveCount(0);
+});
+
+test("правило не про СКУД: единицы СКУД и камеры списком не читаются", async ({ page, openApp }) => {
+  const read: string[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    // limit=500 — имена для поиска события: их читает и основная консоль
+    if (url.pathname.endsWith("/units") && url.searchParams.get("limit") !== "500")
+      read.push(url.searchParams.get("kind") ?? "");
+  });
+  await openApp();
+  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByText("Автоматизация").click();
+  // Обзор раздела читает своё: ждём, чтобы считать только правило
+  await page.waitForLoadState("networkidle");
+  read.length = 0;
+  await page.getByRole("treeitem", { name: /Вход на видеостене/ }).click();
+  await expect(page.getByRole("heading", { name: /Вход на видеостене/ })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(read.filter((k) => k === "camera")).toEqual([]);
+  expect(read.filter((k) => k.startsWith("acfa,"))).toEqual([]);
 });

@@ -7,6 +7,13 @@ export interface ParamRefusal {
   reason: string;
 }
 const FIELD = /^\/?steps\/(\d+)\/params\/parameters\/(.+)$/;
+const ANY = /\/params\/parameters\/(.+)$/;
+/** Ключ параметра команды в отказе сервера: и у шага внутри ветки. */
+export const refusedParam = (field: string | undefined): string | null => ANY.exec(field ?? "")?.[1] ?? null;
+const REASONS = ["unknown", "type", "range", "option", "required"] as const;
+/** Причина отказа, которую консоль знает; иначе other. */
+export const refusedReason = (reason: unknown) => REASONS.find((r) => r === reason) ?? "other";
+
 /** Отказ сервера, если он про параметр команды верхнего шага. */
 export function refusalOf(field: string | undefined, reason: unknown): ParamRefusal | null {
   const found = FIELD.exec(field ?? "");

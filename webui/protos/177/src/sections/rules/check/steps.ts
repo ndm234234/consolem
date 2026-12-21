@@ -20,6 +20,7 @@ import { isJump, isLoop } from "../work/flow";
 import { isEventRef } from "../editor/eventRef";
 import { first } from "./catalog";
 import { isBlank, targetProblem, within, type Tools } from "./tools";
+import { unitParamsProblem } from "./unitParams";
 import { loopProblem, taskProblem } from "./work";
 
 type Values = Readonly<Record<string, unknown>>;
@@ -228,6 +229,7 @@ function unitProblem(c: RuleContent, s: UnitStep, name: string, tools: Tools): s
   const problem = targetProblem(tools, name, s.target, own);
   if (problem) return problem;
   if (noSource(c, s.target, own, tools)) return t("rules.bad.source", { name });
+  if (s.action === "unit") return unitParamsProblem(c, s, name, tools);
   if (s.action === "record") return recordProblem(c, s, name, tools);
   if (s.action === "scan" && !Number(p["beforeSec"] ?? 60) && !Number(p["afterSec"] ?? 60))
     return t("rules.bad.scan", { name });

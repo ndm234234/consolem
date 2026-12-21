@@ -1,13 +1,13 @@
 import { useId, useState } from "react";
 import { isRecord } from "../../../core/draft/draft";
 import { useT } from "../../../core/i18n/I18n";
-import type { FieldSchema } from "../../../form/schema";
+import { schemaOf } from "../check/unitParams";
 import { limitError, limitValues } from "../limits";
 import { without, type UnitStep } from "../model";
 import type { RuleWords } from "../words";
 import type { StepContext } from "./context";
 import { commandsOf, sameParams, type Param } from "./unitSpec";
-import { useParamRefusal } from "./unitParamError";
+import { refusedReason, useParamRefusal } from "./unitParamError";
 import { useStepUnits } from "./useStepUnits";
 import "./unit.css";
 
@@ -67,17 +67,12 @@ interface FieldProps {
   onTouch: () => void;
   onChange: (value: string | number | undefined) => void;
 }
-const REASONS = ["unknown", "type", "range", "option", "required"] as const;
 
 function ParamField({ param, value, refused, touched, onTouch, onChange }: FieldProps) {
   const t = useT();
   const id = useId();
   const { name, min, max, options } = param;
-  const schema: FieldSchema = {
-    type: "number",
-    ...(min !== undefined && { minimum: min }),
-    ...(max !== undefined && { maximum: max }),
-  };
+  const schema = schemaOf(param);
   const empty = value === undefined || value === "";
   const code = param.type === "number" ? limitError(schema, value) : null;
   const hint =
@@ -88,11 +83,9 @@ function ParamField({ param, value, refused, touched, onTouch, onChange }: Field
         : max === undefined
           ? t("rules.unit.least", { min })
           : t("rules.limit.hint", { min, max });
-  const reason = REASONS.find((r) => r === refused);
-  const problem = reason
-    ? t(`rules.unit.refused.${reason}`, { name })
-    : refused !== null
-      ? t("rules.unit.refused.other", { name })
+  const problem =
+    refused !== null
+      ? t(`rules.unit.refused.${refusedReason(refused)}`, { name })
       : code
         ? t(`rules.mf.err.${code}`, limitValues(schema))
         : param.required && empty && touched

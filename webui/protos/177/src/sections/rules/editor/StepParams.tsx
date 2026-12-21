@@ -90,7 +90,7 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
     />
   );
   // Единицы шага «Команда единицы»: их общие команды — список «Команда»
-  const stepUnits = useStepUnits(isUnitStep(step) ? step : null, content, words);
+  const stepUnits = useStepUnits(isUnitStep(step) && step.action === "unit" ? step : null, content, words);
   const limits = declaredFields(
     kinds,
     reference,

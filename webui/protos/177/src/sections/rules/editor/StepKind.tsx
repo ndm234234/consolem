@@ -18,11 +18,12 @@ import { DEPTH_MAX, hasBranches, isControl, isUnitStep } from "../model";
 import { useReference, useRoles } from "../queries";
 import { STEP_GROUPS, STEPS } from "../stepTable";
 import { isTask } from "../work/flow";
-import { useUnitsOf } from "../useUnitsOf";
 import { runsTasks } from "../work/runs";
 import { runTask, useTasks, type Task } from "../work/tasks";
 import type { RuleWords } from "../words";
 import { GroupedSelect } from "./GroupedSelect";
+import { templatesOf } from "./unitSpec";
+import { useAcsSystems } from "./useTemplates";
 
 export interface StepOption {
   id: string;
@@ -97,11 +98,15 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
   // Система не запускает задания из такого правила — пунктов нет
   const tasks = useTasks(start !== "work" && runsTasks(reference, start));
   // Команды, которые объявили системы СКУД, охраны и АСУ ТП: поиск находит «Команду единицы» и по их подписям (прототип 177)
-  const unitKinds = [...kinds.values()]
-    .filter((k) => k.actions?.some((a) => a.id === "unit" && a.ruleAction))
-    .map((k) => k.kind);
-  const { units: declared } = useUnitsOf(unitKinds.length ? { kinds: unitKinds, limit: 300 } : null);
-  const operations = [...new Set(declared.flatMap((u) => stringsOf(u.properties["operations"])))]
+  const systems = useAcsSystems();
+  const operations = [
+    ...new Set(
+      systems.flatMap((u) => [
+        ...stringsOf(u.properties["operations"]),
+        ...templatesOf(u.properties["unitOptions"]).flatMap((x) => x.operations),
+      ]),
+    ),
+  ]
     .map((x) => word(`unit.op.${x}`, x))
     .join("|");
   return useMemo(() => {

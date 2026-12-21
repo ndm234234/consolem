@@ -5,7 +5,8 @@ import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { errorPlace, type ErrorPlace } from "../model";
 import { useIssueText } from "../words";
-import { refusalOf, type ParamRefusal } from "./unitParamError";
+import { refusalOf, refusedParam, refusedReason, type ParamRefusal } from "./unitParamError";
+import { useUnitParamNames } from "./useUnitParamNames";
 
 export interface SaveError {
   place: ErrorPlace;
@@ -19,7 +20,10 @@ export function useSave() {
   const problemText = useProblemText();
   const issueText = useIssueText();
   const t = useT();
+  const paramNames = useUnitParamNames();
   const [error, setError] = useState<SaveError | null>(null);
+  // Подпись параметра по ключу: команду сам отказ не называет
+  const paramName = (key: string) => [...paramNames].find(([id]) => id.endsWith(`/${key}`))?.[1] ?? key;
   const save = async <T>(run: () => Promise<T>): Promise<T | null> => {
     try {
       const saved = await run();
@@ -31,11 +35,14 @@ export function useSave() {
       // Цель «камера объекта из события», которую система не объявила (прототип 177)
       const named =
         issue === "target.notDeclared" && hasEventRef(problem?.params?.["issue"]) ? "target.eventRef" : issue;
+      const param = refusedParam(problem?.field);
       setError({
         place: errorPlace(problem?.field, issue),
-        text: issue
-          ? `${problemText(e)}: ${named === "target.eventRef" ? t("rules.issue.target.notDeclaredEventRef") : issueText(issue)}`
-          : problemText(e),
+        text: param
+          ? t(`rules.unit.refused.${refusedReason(problem?.params?.["reason"])}`, { name: paramName(param) })
+          : issue
+            ? `${problemText(e)}: ${named === "target.eventRef" ? t("rules.issue.target.notDeclaredEventRef") : issueText(issue)}`
+            : problemText(e),
         refusal: refusalOf(problem?.field, problem?.params?.["reason"]),
       });
       return null;

@@ -24,7 +24,7 @@
       "name": "f265-event-fields",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');await __pickUnit('Выбрать',\"Эмулятор СКУД\",document.querySelector('main'));await __sl(800);\nconst m=document.querySelector('main');const tpl=__lab('Шаблон',m);__setSel(tpl,'Дверь');await __sl(700);\n__setSel(__lab('Фаза',m),'Началось');__setSel(__lab('Состояние',m),'Тревога');await __sl(500);\nconst els=['Шаблон','Событие','Фаза','Состояние'].map(l=>__lab(l,m));\nels[0].scrollIntoView({block:'center'});await __sl(500);__mk([[els,\"F265: что нового — шаблон, событие, фаза и состояние\"]]);__below();"
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');await __pickUnit('Выбрать',\"Эмулятор СКУД\",document.querySelector('main'));await __sl(800);\nconst m=document.querySelector('main');const tpl=__lab('Шаблон',m);__setSel(tpl,'Дверь');await __sl(700);\n__setSel(__lab('Фаза',m),'Фаза: Началось');__setSel(__lab('Состояние',m),'Состояние: Тревога');await __sl(500);\nconst els=['Шаблон','Событие','Фаза','Состояние'].map(l=>__lab(l,m));\nels[0].scrollIntoView({block:'center'});await __sl(500);__mk([[els,\"F265: что нового — шаблон, событие, фаза и состояние\"]]);__below();"
     },
     {
       "name": "f265-event-details",
@@ -48,7 +48,7 @@
       "name": "f265-plan",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);__setSel(__lab('Шаблон',m),'Дверь');await __sl(700);__setSel(__lab('Фаза',m),'Началось');await __sl(300);__setSel(__lab('Как сравнить: Номер карты',m),'содержит');await __sl(300);const inp=__lab('Номер карты',m);await __commit(inp,'0042');await __sl(600);await __plan();const d=document.querySelector('[role=dialog]');const r=[...d.querySelectorAll('tr')].filter(e=>/Номер карты содержит/.test(e.textContent)).sort((a,b)=>a.textContent.length-b.textContent.length)[0];__mk([[[r],\"F265: что нового — план называет шаблон, фазу и детали\"]]);__below();"
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);__setSel(__lab('Шаблон',m),'Дверь');await __sl(700);__setSel(__lab('Фаза',m),'Фаза: Началось');await __sl(300);__setSel(__lab('Как сравнить: Номер карты',m),'содержит');await __sl(300);const inp=__lab('Номер карты',m);await __commit(inp,'0042');await __sl(600);await __plan();const d=document.querySelector('[role=dialog]');const r=[...d.querySelectorAll('tr')].filter(e=>/Номер карты содержит/.test(e.textContent)).sort((a,b)=>a.textContent.length-b.textContent.length)[0];__mk([[[r],\"F265: что нового — план называет шаблон, фазу и детали\"]]);__below();"
     },
     {
       "name": "f265-analog-range",
@@ -187,6 +187,12 @@
       "w": 1366,
       "h": 680,
       "js": "await __newRule('','');await __openSel('Добавить событие','OPC');\nconst o=[...document.querySelectorAll('.cbx-o')].find(x=>x.textContent.includes('Событие СКУД'));\n__mk([[[o],\"B. Поиск «OPC»: рядом с именем — что входит в событие\"]]);__below();"
+    },
+    {
+      "name": "r4-7-param-problem",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Детектор: движение','Команда СКУД, охраны или АСУ ТП');const m=document.querySelector('main');await __pickUnit('Выбрать','Выезд',m);const st=__step();await __pickUnit('Выбрать','Шлейф 0',st);await __sl(900);const c=__lab('Команда',st);c.value='arm';c.dispatchEvent(new Event('change',{bubbles:true}));await __sl(900);\nconst h=[...m.querySelectorAll('[role=status]')].find(x=>/не заполнено поле/.test(x.textContent));document.querySelector('.sc').scrollTop=0;await __sl(300);__mk([[[h],\"Ревью: обязательный параметр команды пуст — правило говорит об этом до сохранения\"]]);__below();"
     }
   ]
 }

@@ -11,8 +11,8 @@ import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
-import { useRoles } from "../queries";
-import { ownLevels, RULE_CLASS, RUN } from "../runRight";
+import { rolesQuery } from "../queries";
+import { ownLevels, RULE_CLASS, RUN, useMyRoleIds } from "../runRight";
 
 interface Runner {
   role: RoleRow;
@@ -22,15 +22,19 @@ interface Runner {
 /** Роли, которые могут запускать правило вручную. Администраторов в списке нет: у них право есть всегда. */
 function useRunners(ruleId: string): { roles: RoleRow[]; runners: Runner[] | null } {
   const { can } = useSystem();
-  const roles = useRoles().filter((r) => !r.global.unr);
+  const { data: access } = useQuery({ ...rolesQuery, enabled: can("getAccess") });
+  const roles = (access?.roles ?? []).filter((r) => !r.global.unr);
   const special = roles.filter((r) => r.objectAccessCount > 0).map((r) => r.id);
   const { data: own } = useQuery({
     // Первое слово — «access»: после записи прав список перечитается
     queryKey: ["access", "ruleRunners", ruleId, special],
-    enabled: can("getAccess") && can("listRoleObjects"),
+    // Роли не прочитаны — о праве сказать нечего: пустой список ролей дал бы ложное «никто»
+    enabled: !!access && can("listRoleObjects"),
+    // После записи набор ролей в ключе другой: прежний ответ о том же правиле стоит до нового
+    placeholderData: (was, query) => (query?.queryKey[2] === ruleId ? was : undefined),
     queryFn: () => ownLevels(ruleId, special),
   });
-  if (!own) return { roles, runners: null };
+  if (!access || !own) return { roles, runners: null };
   const runners = roles.flatMap((role) => {
     const level = own[role.id];
     return (level ?? role.kindAccess[RULE_CLASS]) === RUN ? [{ role, own: level !== undefined }] : [];
@@ -44,12 +48,13 @@ function useRunners(ruleId: string): { roles: RoleRow[]; runners: Runner[] | nul
  */
 export function MenuRunners({ rule }: { rule: Rule | null }) {
   const t = useT();
-  const { can } = useSystem();
+  const { can, manages } = useSystem();
   const [open, setOpen] = useState(false);
   const { roles, runners } = useRunners(rule?.id ?? "");
   if (!rule) return <p className="sub">{t("rules.runners.afterCreate")}</p>;
   if (!can("getAccess") || !runners) return null;
-  const write = can("applyAccess");
+  // Права ролей меняет тот, кто ведёт пользователей: остальным сервер откажет
+  const write = can("applyAccess") && manages("ALL");
   return (
     <div className="rl-runners">
       <p className="rl-who">
@@ -89,6 +94,8 @@ function AllowDialog({ rule, roles, runners, onClose }: AllowProps) {
   const t = useT();
   const client = useQueryClient();
   const problem = useProblemText();
+  // Свою роль не меняют и в «Правах»
+  const mine = new Set(useMyRoleIds() ?? []);
   const already = new Set(runners.map((x) => x.role.id));
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const toggle = (id: string) => setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
@@ -122,10 +129,15 @@ function AllowDialog({ rule, roles, runners, onClose }: AllowProps) {
         })),
       });
     },
-    onSuccess: async () => {
+    onSuccess: async ({ notApplied = [], clusters = 0, failedObjects = [] }) => {
       // Экран меняется после ответа сервера: права читаются заново
       await client.invalidateQueries({ queryKey: ["access"] });
-      toast(t("rules.runners.done", { n: chosen.length }));
+      // Частичный отказ — теми же словами, что в «Правах»
+      const failed = new Set(notApplied.map((x) => x.cluster)).size;
+      const lost = new Set(failedObjects.map((x) => x.objectId)).size;
+      if (failed) toast(t("access.appliedPartly", { failed, n: clusters }));
+      if (lost) toast(t("access.obj.appliedLost", { n: lost }));
+      if (!failed && !lost) toast(t("rules.runners.done", { n: chosen.length }));
       onClose();
     },
   });
@@ -152,10 +164,16 @@ function AllowDialog({ rule, roles, runners, onClose }: AllowProps) {
             <input
               type="checkbox"
               checked={already.has(r.id) || chosen.includes(r.id)}
-              disabled={already.has(r.id)}
+              disabled={already.has(r.id) || mine.has(r.id)}
               onChange={() => toggle(r.id)}
             />
-            <span>{already.has(r.id) ? t("rules.runners.already", { name: r.name }) : r.name}</span>
+            <span>
+              {already.has(r.id)
+                ? t("rules.runners.already", { name: r.name })
+                : mine.has(r.id)
+                  ? t("rules.runners.mine", { name: r.name })
+                  : r.name}
+            </span>
           </label>
         ))}
       </div>

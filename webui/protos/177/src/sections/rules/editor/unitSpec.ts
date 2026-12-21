@@ -23,6 +23,8 @@ export interface Template {
   /** Подписи событий по слову события: нет подписи — слово (vms.acs/1 1.6) */
   eventNames: Record<string, string>;
   eventParams: Param[];
+  operations: string[];
+  commands: Command[];
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -65,10 +67,35 @@ export const templatesOf = (v: unknown): Template[] =>
             events: strings(o["events"]),
             eventNames: namesOf(o["eventNames"]),
             eventParams: paramsOf(o["eventParams"]),
+            operations: strings(o["operations"]),
+            commands: commandsOf(o["commands"]),
           },
         ]
       : [],
   );
+
+/** Шаблоны нескольких систем по коду модели. Один шаблон у двух систем — их события и детали вместе. */
+export function mergedTemplates(systems: readonly { properties: Record<string, unknown> }[]): Map<string, Template> {
+  const out = new Map<string, Template>();
+  for (const x of systems.flatMap((s) => templatesOf(s.properties["unitOptions"]))) {
+    const was = out.get(x.model);
+    out.set(
+      x.model,
+      was
+        ? {
+            ...was,
+            events: [...new Set([...was.events, ...x.events])],
+            eventNames: { ...x.eventNames, ...was.eventNames },
+            eventParams: [
+              ...was.eventParams,
+              ...x.eventParams.filter((p) => !was.eventParams.some((q) => q.key === p.key)),
+            ],
+          }
+        : x,
+    );
+  }
+  return out;
+}
 
 /** Событие шаблона словами: подпись, а без неё — само слово. */
 export const eventNameOf = (template: Pick<Template, "eventNames"> | undefined, word: string) =>

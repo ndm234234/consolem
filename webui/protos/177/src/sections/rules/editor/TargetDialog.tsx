@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
+import type { RuleTarget, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSettled } from "../../../form/export/useOrder";
 import { Button } from "../../../ui/Button";
@@ -32,7 +32,8 @@ interface Props {
   eventRefHint?: string;
   /** Выбирают одно устройство, без областей */
   single?: boolean;
-  onChange: (target: RuleTarget | null) => void;
+  /** units — выбранные поимённо объекты, как их прочитало окно */
+  onChange: (target: RuleTarget | null, units: readonly Unit[]) => void;
   onClose: () => void;
 }
 // Положение кнопки «Папки» общее для всех окон, пока открыта страница
@@ -102,7 +103,7 @@ function PickDialog({
 
   const source = t("rules.target.fromEvent");
   const cameras = t("rules.target.eventCameras");
-  const plainSource = value.fromEvent && !isEventRef(value);
+  const plainSource = value.fromEvent && !value.eventRef;
   return (
     <Dialog
       wide
@@ -118,7 +119,8 @@ function PickDialog({
             primary
             disabled={empty}
             onClick={() => {
-              onChange(ordered(target, value));
+              const next = ordered(target, value);
+              onChange(next, map?.devices.filter((u) => next.include.some((i) => i.uid === u.uid)) ?? []);
               onClose();
             }}
           >

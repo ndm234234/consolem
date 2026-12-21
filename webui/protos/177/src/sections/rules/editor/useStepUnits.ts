@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { listUnits } from "../../../core/api/gen/contract";
 import type { RuleContent, Unit } from "../../../core/api/gen/contract.schemas";
 import { useSystem } from "../../../core/kinds/SystemProvider";
-import { unitsByIds } from "../../../core/units/lists";
+import { allUnits, unitsByIds } from "../../../core/units/lists";
 import type { UnitStep } from "../model";
 import type { RuleWords } from "../words";
 import { SYSTEM, under } from "./useWatched";
@@ -13,7 +12,7 @@ export const MOST_UNITS = 100;
 export interface StepUnits {
   /** Прочитанные единицы цели; null — их нет или ещё не пришли */
   units: Unit[] | null;
-  /** Единиц нет, потому что цели нет, цель — «Устройство из события» без устройств, или их больше ста */
+  /** Единиц нет, потому что цели нет, или цель — «Устройство из события» без устройств */
   none: boolean;
 }
 /**
@@ -45,7 +44,7 @@ export function useStepUnits(
     queryKey: ["units", "ruleStepTree", treeKinds],
     enabled: treeKinds.length > 0,
     staleTime: 10_000,
-    queryFn: async () => (await listUnits({ kind: treeKinds.join(","), limit: 1000 })).items,
+    queryFn: () => allUnits({ kind: treeKinds.join(",") }),
   });
   const byId = new Map((tree ?? []).map((u) => [u.uid, u]));
   const found = step?.target?.fromEvent
@@ -68,13 +67,20 @@ export function useStepUnits(
       ? words.devices(step.target, kinds)
       : [];
   const uids = [...new Set(found.filter((u) => kinds.includes(u.kind)).map((u) => u.uid))];
-  const asked = uids.length > MOST_UNITS ? [] : uids;
+  // Единицы под системой уже прочитаны деревом: их сколько угодно. По uid читаем только выбранные поимённо
+  const rest = uids.filter((id) => !byId.has(id));
+  const asked = rest.length > MOST_UNITS ? [] : rest;
   const { data } = useQuery({
     queryKey: ["units", "ruleStepUnits", asked],
     enabled: asked.length > 0,
     staleTime: 10_000,
     queryFn: () => unitsByIds(asked, system.limits.idsMax),
   });
-  const result: StepUnits = { units: asked.length > 0 && data ? data : null, none: asked.length === 0 };
+  const waiting = (treeKinds.length > 0 && !tree) || (asked.length > 0 && !data);
+  const units = uids.flatMap((id) => byId.get(id) ?? data?.find((u) => u.uid === id) ?? []);
+  const result: StepUnits = {
+    units: !waiting && rest.length <= MOST_UNITS && units.length > 0 ? units : null,
+    none: !waiting && uids.length === 0,
+  };
   return result;
 }
