@@ -198,6 +198,94 @@ describe("события потока", () => {
     expect(read.mock.calls.length).toBeLessThan(11);
   });
 
+  // Число на кнопке среза — длина списка. События — те, что сервер шлёт консоли, которая эти объекты не наблюдает
+  const tree = (branches: Record<string, string[]>) =>
+    Object.entries(branches).map(([layout, parentIds]) => event("tree.changed", { layout, parentIds }));
+  const made = (kind: string, entityId: string) => event("entity.created", { kind, entityId, version: "v1" });
+  const edited = (kind: string, entityId: string, more: Partial<StreamMessage> = {}) =>
+    event("entity.changed", { kind, entityId, version: "v3", ...more });
+  test.each<[string, StreamMessage[], string[]]>([
+    ["новый сервер", [made("server", "s9"), ...tree({ servers: ["unalloc:d", "d"] })], ["серверы"]],
+    ["сервер в новом домене", [made("server", "s9"), ...tree({ servers: ["unalloc:d9", "d9"] })], ["серверы"]],
+    [
+      "новое хранилище",
+      [made("archive.local", "a9"), ...tree({ folders: ["s1"], archives: ["s1"], detectors: ["s1", "d"] })],
+      ["хранилища", "хранилища домена"],
+    ],
+    [
+      "новый детектор",
+      tree({ folders: ["c1"], servers: ["c1"], detectors: ["c1", "s1"] }),
+      ["детекторы", "детекторы домена"],
+    ],
+    [
+      "новый распознаватель",
+      [made("recognizer.ext", "r9"), ...tree({ detectors: ["s1", "d"] })],
+      ["детекторы", "детекторы домена"],
+    ],
+    // Своих хранилищ и детекторов событие не называет: прочитаны и они, если выбран домен
+    ["сервер из другого домена", [edited("server", "s9")], ["серверы", "хранилища домена", "детекторы домена"]],
+    ["правка камеры", tree({ folders: ["f1"], servers: ["s1"], detectors: ["s1", "d"] }), []],
+    ["правка камеры без сервера", tree({ folders: ["f1"], servers: ["d"] }), []],
+    ["состояние сервера", [edited("server", "s9", { payload: { status: true } })], []],
+  ])("числа срезов: %s — прочитано только то, что могло измениться", async (_, events, expected) => {
+    const { client, live } = setup([]);
+    const kind = (code: string, ...profiles: string[]) => ({ kind: code, implements: profiles });
+    client.setQueryData(["kinds"], {
+      list: {
+        items: [
+          kind("server", "vms.server/1"),
+          kind("archive.local", "vms.archive/1"),
+          kind("det", "vms.detector/1"),
+          kind("recognizer.ext"),
+        ],
+      },
+    });
+    client.setQueryData(["units", "domains"], [unit("d", { kind: "domain" })]);
+    const lists: Record<string, [string, object, number?]> = {
+      серверы: ["s1", { implements: "vms.server/1" }],
+      хранилища: ["a1", { implements: "vms.archive/1" }],
+      "хранилища домена": ["a1", { implements: "vms.archive/1", domainId: "d" }],
+      детекторы: ["t1", { kind: "det,recognizer.ext" }],
+      "детекторы домена": ["t1", { kind: "det,recognizer.ext", domainId: "d" }],
+      // На кнопке «1000+»: новый детектор её не изменит
+      "детекторы сверх предела": ["t1", { kind: "det,recognizer.ext" }, 0],
+      // Не для чисел: порты поворотной камеры, родитель в мастере СКУД
+      порты: ["s1", { kind: "server" }],
+      родители: ["p1", { kind: "acfa", domainId: "d" }],
+    };
+    const read: string[] = [];
+    for (const [name, [uid, params, max = 1000]] of Object.entries(lists))
+      new QueryObserver(client, {
+        queryKey: ["units", "first", params, max],
+        queryFn: () => {
+          read.push(name);
+          return Promise.resolve([unit(uid)]);
+        },
+      }).subscribe(() => undefined);
+    await vi.runAllTimersAsync();
+    read.length = 0;
+    events.forEach(live.push);
+    await vi.runAllTimersAsync();
+    expect(read).toEqual(expected);
+  });
+
+  test("хранилище удалили, пока читали список с ним: в числе его нет", async () => {
+    const { client, live } = setup([]);
+    const server = [unit("a1"), unit("a2")];
+    const list = { queryKey: ["units", "first", { implements: "vms.archive/1" }, 1000] };
+    const queryFn = async () => {
+      const was = [...server];
+      await new Promise((done) => setTimeout(done, 300));
+      return was;
+    };
+    new QueryObserver(client, { ...list, queryFn }).subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(100);
+    server.pop();
+    live.push(event("entity.deleted", { kind: "archive.local", entityId: "a2" }));
+    await vi.runAllTimersAsync();
+    expect(client.getQueryData(list.queryKey)).toHaveLength(1);
+  });
+
   test("объект правят чередой, пока список читают: прежнее имя в строку не возвращается", async () => {
     const { client, live, readUnits } = setup([]);
     let version = 1;

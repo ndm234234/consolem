@@ -1,6 +1,7 @@
 import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
 import type { GetTreeChildren200, Me, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
 import { noteClosed } from "./closedPrompts";
+import { countsTouched } from "./liveCounts";
 import { uidsIn, withFresh } from "./liveLists";
 import { childrenKey, observedBrief, unitKey } from "./queries";
 
@@ -105,7 +106,7 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
   function refreshLists(batch: StreamMessage[], changed: ReadonlyMap<string, StreamMessage>) {
     const deleted = new Set(batch.flatMap((m) => (m.type === "entity.deleted" ? (m.entityId ?? []) : [])));
     const moved = batch.some((m) => m.type === "tree.changed");
-    if (!changed.size && !deleted.size && !moved) return;
+    if (!moved && !batch.some((m) => m.type.startsWith("entity."))) return;
     // Новый детектор приходит в дерево: таблица среза «Детекторы» читает его заново
     const grown = ({ queryKey: [, what] }: Query) =>
       moved && (what === "storages" || what === "fill" || what === "detectors");
@@ -120,10 +121,14 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
         }));
     // Идущее чтение начинаем заново: прежний ответ вернул бы в строку старое имя
     void client.invalidateQueries({ queryKey: ["units"], predicate: (query) => touched(query) && !grown(query) });
-    // Из списков first берут отметки среза (fill) и числа на кнопках. Список читают прямо сейчас — ответ мог уйти
-    // раньше события
-    const missed = (query: Query) =>
-      moved && query.queryKey[1] === "first" && query.state.fetchStatus !== "idle" && !touched(query);
+    // Список first читают прямо сейчас — ответ мог уйти раньше события: из этих списков берут и отметки среза (fill).
+    // У числа на кнопке среза событие своё — liveCounts.ts
+    const counted = countsTouched(client, batch);
+    const missed = (query: Query) => {
+      if (query.queryKey[1] !== "first" || touched(query)) return false;
+      const reading = query.state.fetchStatus !== "idle";
+      return (counted(query) ?? (reading && moved)) || (reading && deleted.size > 0);
+    };
     reread((query) => grown(query) || missed(query));
   }
 

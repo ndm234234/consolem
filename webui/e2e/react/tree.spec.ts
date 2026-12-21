@@ -114,17 +114,25 @@ async function openDetectors(page: Page, openApp: (hash: string) => Promise<void
   await expect(made).toHaveCount(0);
   return { kind, made };
 }
-/** Детектор создал кто-то другой */
-async function addDetector(stand: { url: string }, parentId: string) {
+/** Объект создал кто-то другой */
+async function create(stand: { url: string }, item: object): Promise<Unit> {
   const res = await fetch(`${stand.url}/units`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-    body: JSON.stringify({
-      items: [{ kind: "det", parentId, name: "Чужой", properties: { detectorKind: "other", analyticsKind: "neural" } }],
-    }),
+    body: JSON.stringify({ items: [item] }),
   });
-  expect(res.ok, await res.clone().text()).toBe(true);
+  const { done } = (await res.clone().json()) as { done?: { units: Unit[] }[] };
+  const unit = done?.[0]?.units[0];
+  if (!unit) throw new Error(await res.text());
+  return unit;
 }
+const addDetector = (stand: { url: string }, parentId: string) =>
+  create(stand, {
+    kind: "det",
+    parentId,
+    name: "Чужой",
+    properties: { detectorKind: "other", analyticsKind: "neural" },
+  });
 
 test("дерево: ушли в другой раздел, пока «Детекторы» перечитывались, — вернулись, и новый детектор в дереве есть", async ({
   page,
@@ -187,6 +195,59 @@ test("дерево: детектор создали, пока «Детектор
   release();
   await expect(count).toContainText(String(before + 2));
   await expect(made).toHaveCount(1);
+});
+
+test("дерево: сервер, хранилище и детектор создал кто-то другой — числа срезов верны без перезагрузки", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#node=10000001-0000-4000-8000-000000000000&slice=arch");
+  const slices = {
+    Серверы: "implements=vms.server/1",
+    Хранилища: "implements=vms.archive/1",
+    Детекторы: "kind=det,recognizer.ext,tracker.global",
+  };
+  const agree = async () => {
+    for (const [name, of] of Object.entries(slices)) {
+      const { items } = (await (await fetch(`${stand.url}/units?${of}&limit=1000`)).json()) as { items: Unit[] };
+      const button = page.locator(".ph").getByRole("button", { name: new RegExp(`^${name} `) });
+      await expect(button).toHaveAccessibleName(`${name} ${items.length}`);
+    }
+  };
+  await agree();
+
+  // У «Парковки» хранилищ не было: срез её не показывал
+  const parking = page.getByRole("treeitem", { name: "Сервер — Парковка" });
+  await expect(parking).toHaveCount(0);
+  await create(stand, {
+    kind: "archive.local",
+    parentId: "20000007-0000-4000-8000-000000000000",
+    name: "Чужое",
+    properties: { storage: "block", encrypted: false, retentionDays: 30, provider: null },
+    children: [
+      {
+        kind: "volume",
+        name: "C:",
+        properties: { disk: "C:", sizeBytes: 5e9, mode: "file", dir: "C:\\Чужое", file: "1.afs" },
+      },
+    ],
+  });
+  await agree();
+  await expect(parking).toHaveCount(1);
+
+  await create(stand, {
+    kind: "server",
+    name: "Чужой",
+    domainId: "10000001-0000-4000-8000-000000000000",
+    properties: { ip: "10.9.9.9", port: 20111 },
+  });
+  await agree();
+  const { uid, version } = await addDetector(stand, RACK);
+  await agree();
+  const gone = await fetch(`${stand.url}/units/${uid}`, { method: "DELETE", headers: { "If-Match": `"${version}"` } });
+  expect(gone.ok, await gone.text()).toBe(true);
+  await agree();
 });
 
 test("избранное: закрыто при загрузке, раскрывается после добавления", async ({ page, openApp }) => {
