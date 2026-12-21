@@ -17,7 +17,7 @@ import {
 import { declaredFields, limitError, limitValues } from "../limits";
 import { isUntil, STEPS } from "../stepTable";
 import { isJump, isLoop } from "../work/flow";
-import { acsRelayIn } from "../acsRelay";
+import { acsRelayNames } from "../acsRelay";
 import { isEventRef } from "../editor/eventRef";
 import { first } from "./catalog";
 import { isBlank, targetProblem, within, type Tools } from "./tools";
@@ -65,9 +65,9 @@ function stepProblem(c: RuleContent, x: Placed, self: string | null, tools: Tool
 }
 /** Реле СКУД в «Управлять реле»: сервер отказывает и выключенному правилу */
 function relayProblem(s: RuleStep, tools: Tools): string {
-  const relay = acsRelayIn(s, tools.words.units, tools.kinds);
-  if (relay === undefined || !isUnitStep(s)) return "";
-  return tools.t("rules.bad.acsRelay", { name: stepName(s, tools), relay, action: tools.t("rules.step.unit") });
+  const relays = acsRelayNames(s, tools.words.units, tools.kinds);
+  if (!relays || !isUnitStep(s)) return "";
+  return tools.t("rules.bad.acsRelay", { name: stepName(s, tools), relays, action: tools.t("rules.step.unit") });
 }
 export const relaysProblem = (c: RuleContent, tools: Tools) => first(allSteps(c.steps), (s) => relayProblem(s, tools));
 /** Что не так с каждым шагом, со вложенными. */

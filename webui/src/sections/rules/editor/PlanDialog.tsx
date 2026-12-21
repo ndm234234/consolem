@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
@@ -95,16 +95,9 @@ export function PlanDialog(props: Props) {
             </>
           )}
           <Icon name="triangle-alert" />{" "}
-          {t(
-            refused
-              ? "rules.plan.refused"
-              : unfinished
-                ? "rules.plan.unfinished"
-                : content.enabled
-                  ? "rules.plan.errOn"
-                  : "rules.plan.errOff",
-          )}
-          : {error}
+          {refused
+            ? t("rules.plan.refused", { error })
+            : `${t(unfinished ? "rules.plan.unfinished" : content.enabled ? "rules.plan.errOn" : "rules.plan.errOff")}: ${error}`}
         </div>
       )}
       {was && modeOf(was) === "watch" && mode === "work" && (
@@ -128,18 +121,22 @@ export function PlanDialog(props: Props) {
           <span>{t("rules.plan.wideOk", { what: top.what })}</span>
         </label>
       )}
-      <p className="sub" style={{ marginBlock: "10px 0" }}>
-        {note ?? t(!was ? NEW[mode] : `${isScenario(content) ? "work" : "rules"}.plan.${mode}`)}
-      </p>
+      {/* Применить нельзя — обещать «после применения» нечего */}
+      {!block && (
+        <p className="sub" style={{ marginBlock: "10px 0" }}>
+          {note ?? t(!was ? NEW[mode] : `${isScenario(content) ? "work" : "rules"}.plan.${mode}`)}
+        </p>
+      )}
     </Dialog>
   );
 }
 const NEW = { off: "rules.plan.newOff", watch: "rules.plan.newWatch", work: "rules.plan.newWork" } as const;
 
-export function Warn({ text }: { text: string }) {
+export function Warn({ text, children }: { text: string; children?: ReactNode }) {
   return (
     <div className="nt bk-warn" role="alert">
       <Icon name="triangle-alert" /> {text}
+      {children && <div className="rl-warn-do">{children}</div>}
     </div>
   );
 }

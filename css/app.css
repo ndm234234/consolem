@@ -1318,6 +1318,8 @@ select:not([multiple]){white-space:nowrap;overflow:hidden}:root select:not([mult
 .rl-pk.rl-closed:hover{background:none}
 .rl-closed,.rl-pk:has(.rl-why),.rl-ti:has(.rl-why){flex-wrap:wrap}
 .rl-closed .rl-cb{opacity:.45}
+.rl-warn-do{display:flex;align-items:center;gap:10px;margin-top:8px}
+.rl-warn-do .btn{flex:none}
 .rl-why{flex:1 0 100%;box-sizing:border-box;display:flex;gap:6px;padding-inline-start:26px;color:var(--one-fg)}
 .rl-ti .rl-why{padding-inline-start:44px}
 .rl-why .ic-svg{flex:none;margin-top:3px;color:var(--one-warning-icon)}

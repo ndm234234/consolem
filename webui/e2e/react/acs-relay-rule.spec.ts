@@ -7,7 +7,8 @@ test.use({ ui: "new" });
 const LOCK = "30000088-0000-4000-8000-000000000000";
 const DOOR = "30000087-0000-4000-8000-000000000000";
 const UNIT = "Команда СКУД, охраны или АСУ ТП";
-const WHY = `Это реле системы СКУД, здесь его выбрать нельзя. Выбрать для него другое действие правила: «${UNIT}»`;
+const BAD = "Это реле подключено к СКУД, поэтому действие «Управлять реле» с ним не работает.";
+const WHY = `${BAD} Нажать «Отменить», затем в списке действий выбрать «${UNIT}»`;
 
 interface Rule {
   name: string;
@@ -75,6 +76,20 @@ test("окно «Управлять реле»: реле СКУД видно, в
   await expect(tree).toHaveAttribute("aria-disabled", "true");
   await tree.click({ force: true });
   await expect(dialog.getByRole("button", { name: "Готово" })).toBeDisabled();
+
+  // В шаге уже есть обычное реле: реле СКУД нужно своё действие, менять это действие нельзя
+  await dialog.getByRole("textbox").fill("Реле 0");
+  await dialog
+    .getByRole("checkbox", { name: /^Реле 0/ })
+    .first()
+    .check();
+  await dialog.getByRole("button", { name: "Готово" }).click();
+  await page.getByRole("button", { name: "Реле 0", exact: true }).click();
+  await dialog.getByRole("textbox").fill("Реле замка");
+  await expect(lock).toHaveCount(0);
+  await expect(rows.filter({ hasText: BAD })).toContainText(
+    `Нажать «Отменить» и добавить для этого реле отдельное действие «${UNIT}»`,
+  );
 });
 
 test("реле СКУД осталось в шаге после смены действия: шаг и план называют причину, выключенным не применить", async ({
@@ -109,15 +124,18 @@ test("реле СКУД осталось в шаге после смены де�
   const action = page.getByRole("combobox", { name: "Вид пункта 1" });
   await expect(action.locator("option:checked")).toHaveText(UNIT);
   await action.selectOption({ label: "Управлять реле" });
-  const why = `«Управлять реле»: реле «Реле замка» принадлежит системе СКУД. Выбрать для него действие «${UNIT}»`;
+  const fact = "Действие «Управлять реле» не работает с реле, которые подключены к СКУД: Реле замка.";
+  const why = `${fact} Для такого реле выбрать действие «${UNIT}»`;
   const first = page.getByRole("group", { name: "Действие 1", exact: true });
-  await expect(first.getByRole("alert").filter({ hasText: why })).toBeVisible();
-  await expect(page.locator("main").getByText(why)).toHaveCount(2);
+  const alert = first.getByRole("alert").filter({ hasText: fact });
+  await expect(alert).toContainText(`Консоль заменит его на «${UNIT}». Реле выбирать заново не нужно.`);
+  await expect(page.locator("main").getByText(why)).toBeVisible();
   const plan = page.getByRole("button", { name: /^Показать план/ });
   const dialog = page.getByRole("dialog");
   const apply = dialog.getByRole("button", { name: /^Применить/ });
   await plan.click();
-  await expect(dialog).toContainText(`Правило с этим действием нельзя применить, даже выключенным: ${why}`);
+  await expect(dialog).toContainText(`Нажать «Назад» и исправить ошибку. ${why}`);
+  await expect(dialog).not.toContainText("После применения");
   await expect(apply).toBeDisabled();
   await dialog.getByRole("button", { name: "Назад" }).click();
 
@@ -133,9 +151,13 @@ test("реле СКУД осталось в шаге после смены де�
   await expect(lock).toBeDisabled();
   await dialog.getByRole("button", { name: "Отменить" }).click();
 
-  // Совет выполняется: реле остаётся в шаге, команду выбирают из его собственных
-  await action.selectOption({ label: UNIT });
-  await expect(page.locator("main").getByText(why)).toHaveCount(0);
+  // Кнопка делает то, что советует текст: реле остаётся в шаге, команду выбирают из его собственных
+  await alert.getByRole("button", { name: "Заменить действие" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(action.locator("option:checked")).toHaveText(UNIT);
+  await expect(action).toBeFocused();
+  await expect(first.getByRole("button", { name: "Реле замка" })).toBeVisible();
+  await expect(page.locator("main").getByText(fact)).toHaveCount(0);
   await page.getByRole("combobox", { name: "Команда", exact: true }).selectOption({ label: "Включить" });
   await plan.click();
   await apply.click();
@@ -144,6 +166,44 @@ test("реле СКУД осталось в шаге после смены де�
     steps: [{ action: "unit", target: { include: [{ uid: LOCK }] }, params: { operation: "on" } }],
   });
   expect(refusals).toEqual([]);
+});
+
+test("реле СКУД рядом с обычным: кнопка выносит его в следующее действие, обычное остаётся", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("");
+  await page.getByRole("tab", { name: "Автоматизация" }).click();
+  await page.getByRole("button", { name: "Открыть шлагбаум", exact: true }).first().click();
+  await page.getByRole("combobox", { name: "Вид пункта 1" }).selectOption({ label: "Управлять реле" });
+  const first = page.getByRole("group", { name: "Действие 1", exact: true });
+  await first.getByRole("button", { name: "Реле замка" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("Реле 0");
+  await dialog
+    .getByRole("checkbox", { name: /^Реле 0/ })
+    .first()
+    .check();
+  await dialog.getByRole("button", { name: "Готово" }).click();
+
+  const alert = first.getByRole("alert").filter({ hasText: "подключены к СКУД: Реле замка." });
+  await expect(alert).toContainText(`В новое действие «${UNIT}» консоль перенесёт: Реле замка. Остальное останется`);
+  await alert.getByRole("button", { name: "Перенести в новое действие" }).click();
+  const moved = page.getByRole("combobox", { name: "Вид пункта 2" });
+  await expect(moved.locator("option:checked")).toHaveText(UNIT);
+  await expect(moved).toBeFocused();
+  await expect(alert).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Команда", exact: true }).selectOption({ label: "Выключить" });
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await dialog.getByRole("button", { name: /^Применить/ }).click();
+  await expect(page.getByText("Правило применено:")).toBeVisible();
+  const saved = (await made(stand.url, "Открыть шлагбаум")) as unknown as {
+    steps: { action: string; target?: { include: { uid: string }[] } }[];
+  };
+  expect(saved.steps.map((x) => x.action)).toEqual(["output", "unit", "runrule"]);
+  expect(saved.steps[0]?.target?.include.map((x) => x.uid)).not.toContain(LOCK);
+  expect(saved.steps[1]).toMatchObject({ target: { include: [{ uid: LOCK }] }, params: { operation: "off" } });
 });
 
 test("меню дерева у реле СКУД: правило начинается с его команды, шаблон с реле не занимает", async ({

@@ -3,7 +3,8 @@ import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { isAcsRelay } from "../../../core/units/acsRelay";
 import { asFields, type Entry } from "../../../form/schema";
-import { acsRelayIn } from "../acsRelay";
+import { Button } from "../../../ui/Button";
+import { acsRelayNames, withCommand } from "../acsRelay";
 import { actionFields, systemKey } from "../catalog";
 import { isControl, isUnitStep, sourceFits, type SystemStep, type UnitStep } from "../model";
 import { useReference } from "../queries";
@@ -28,10 +29,12 @@ type Props = StepContext & {
   onChange: (step: RuleStep) => void;
   /** Добавить шаг следом */
   onAdd: (step: RuleStep) => void;
+  /** Поставить на место шага другие */
+  onSwap: (steps: RuleStep[]) => void;
 };
 
 /** Поля шага. */
-export function StepFields({ step, onChange, onAdd, ...ctx }: Props) {
+export function StepFields({ step, onChange, onAdd, onSwap, ...ctx }: Props) {
   if (isControl(step)) return <ControlFields step={step} onChange={onChange} {...ctx} />;
   if (!isUnitStep(step)) return <SystemFields step={step} onChange={onChange} {...ctx} />;
   if (step.action === "replicateFrom")
@@ -45,10 +48,41 @@ export function StepFields({ step, onChange, onAdd, ...ctx }: Props) {
         onAdd={onAdd}
       />
     );
-  return <UnitFields step={step} onChange={onChange} {...ctx} />;
+  return <UnitFields step={step} onChange={onChange} onSwap={onSwap} {...ctx} />;
 }
 
-function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; onChange: (s: UnitStep) => void }) {
+/** Реле СКУД в «Управлять реле»: причина и кнопка, которая ставит нужное действие. */
+function AcsRelayWarn(
+  props: StepContext & {
+    step: UnitStep;
+    relays: string;
+    names: { name: string; action: string };
+    onSwap: (steps: RuleStep[]) => void;
+  },
+) {
+  const { step, relays, names, onSwap, words } = props;
+  const { kinds } = useSystem();
+  const t = useT();
+  const next = withCommand(step, words.units, kinds);
+  const own = next.length > 1;
+  return (
+    <div className="rl-cond-sub">
+      <Warn text={t("rules.step.acsRelay", { relays, ...names })}>
+        <Button small onClick={() => onSwap(next)}>
+          {t(own ? "rules.step.acsRelay.fixOwn" : "rules.step.acsRelay.fix")}
+        </Button>
+        <span>{t(own ? "rules.step.acsRelay.hintOwn" : "rules.step.acsRelay.hint", { relays, ...names })}</span>
+      </Warn>
+    </div>
+  );
+}
+
+interface UnitProps extends StepContext {
+  step: UnitStep;
+  onChange: (s: UnitStep) => void;
+  onSwap: (steps: RuleStep[]) => void;
+}
+function UnitFields({ step, onChange, onSwap, ...ctx }: UnitProps) {
   const { kinds } = useSystem();
   const t = useT();
   const { content, words } = ctx;
@@ -56,7 +90,10 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
   const cameraText = eventCameraText(t, cameras);
   const set = (params: Record<string, unknown>) => onChange({ ...step, params });
   const { fields, required } = actionFields(kinds, step.action, words.targetKind(step.target), step.params);
-  const acsRelay = acsRelayIn(step, words.units, kinds);
+  const acsRelays = acsRelayNames(step, words.units, kinds);
+  // В шаге уже есть обычные реле: сменить его действие нельзя, реле СКУД нужно своё
+  const others = step.action === "output" && withCommand(step, words.units, kinds).length > 1;
+  const names = { name: t("rules.step.output"), action: t("rules.step.unit") };
   return (
     <>
       <TargetButton
@@ -70,23 +107,15 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
         {...(cameraText !== null && { eventRefHint: cameraText })}
         {...(step.action === "output" && {
           whyNot: (u, parent) =>
-            isAcsRelay(kinds, u.kind, parent?.kind) ? t("rules.target.acsRelay", { action: t("rules.step.unit") }) : "",
+            isAcsRelay(kinds, u.kind, parent?.kind)
+              ? t(others ? "rules.target.acsRelayOwn" : "rules.target.acsRelay", names)
+              : "",
         })}
         onChange={(target, units) =>
           onChange({ ...step, target, params: step.action === "unit" ? commandFor(step, target, units) : step.params })
         }
       />
-      {acsRelay !== undefined && (
-        <div className="rl-cond-sub">
-          <Warn
-            text={t("rules.bad.acsRelay", {
-              name: t("rules.step.output"),
-              relay: acsRelay,
-              action: t("rules.step.unit"),
-            })}
-          />
-        </div>
-      )}
+      {acsRelays && <AcsRelayWarn step={step} relays={acsRelays} names={names} onSwap={onSwap} {...ctx} />}
       {step.action === "unit" && step.target?.fromEvent && (
         <div className="sub rl-cond-sub un-hint">{t("rules.unit.fromEventHint")}</div>
       )}

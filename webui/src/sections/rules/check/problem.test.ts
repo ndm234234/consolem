@@ -8,7 +8,7 @@ import type {
   Schedule,
 } from "../../../core/api/gen/contract.schemas";
 import type { EventOption } from "../catalog";
-import { isRefused } from "../acsRelay";
+import { isRefused, withCommand } from "../acsRelay";
 import { emptyRule, FROM_EVENT, lostTargets, NO_TARGET } from "../model";
 import { NOT_CHOSEN } from "../work/flow";
 import { taskOf } from "../work/tasks";
@@ -131,6 +131,18 @@ describe("«Управлять реле» и реле СКУД", () => {
     expect(problem({ steps })).toBe(refusal);
     expect([...itemProblems(rule({ steps }), "self", tools).steps.values()]).toEqual(["", refusal]);
     expect(isRefused({ steps }, units, kinds)).toBe(true);
+  });
+  test("замена действия: реле получает команду, обычное реле и область остаются своим шагом", () => {
+    const params = { state: true };
+    const step = (target: RuleTarget) => ({ type: "unitAction" as const, action: "output", target, params });
+    const command = { type: "unitAction", action: "unit", target: on("lock"), params: {} };
+    expect(withCommand(step(on("lock")), units, kinds)).toEqual([command]);
+    // Удалённый объект остаётся в шаге: о нём есть своя ошибка
+    const gone = { ...on("lock"), gone: ["Сирена"] };
+    expect(withCommand(step(gone), units, kinds)).toEqual([{ ...command, target: gone }]);
+    const mixed = { ...on("siren", "lock"), include: [...on("siren", "lock").include, ...inside("full").include] };
+    const rest = { ...mixed, include: mixed.include.filter((i) => i.uid !== "lock") };
+    expect(withCommand(step(mixed), units, kinds)).toEqual([step(rest), command]);
   });
   test("реле во вложенном шаге", () => {
     const ask = { control: "check", what: "armed", target: on("cam1"), yes: [output(on("lock"))], no: [] } as RuleStep;

@@ -227,6 +227,10 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                   step={step}
                   onChange={set}
                   onAdd={(next) => onChange(steps.toSpliced(i + 1, 0, next))}
+                  onSwap={(next) => {
+                    focusOn(i + next.length - 1, "kind");
+                    onChange(steps.toSpliced(i, 1, ...next));
+                  }}
                 />
               )}
               <span className="wk-gap" />

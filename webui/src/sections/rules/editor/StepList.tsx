@@ -108,6 +108,10 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
                 step={step}
                 onChange={set}
                 onAdd={(next) => onChange(steps.toSpliced(i + 1, 0, next))}
+                onSwap={(next) => {
+                  focusOn(i + next.length - 1, "kind");
+                  onChange(steps.toSpliced(i, 1, ...next));
+                }}
                 {...ctx}
               />
               <div className="rl-acts">
