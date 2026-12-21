@@ -99,9 +99,9 @@ interface Item {
   action?: string;
 }
 
-const ROLES = ["switch", "checkbox", "combobox", "spinbutton", "textbox"] as const;
-/** Элементы, чьё новое значение предлагает сама карточка: вариант списка, другое положение переключателя. */
-const OFFERED = new Set<string>(["switch", "checkbox", "combobox"]);
+const ROLES = ["switch", "checkbox", "combobox", "radiogroup", "spinbutton", "textbox"] as const;
+/** Элементы, чьё новое значение предлагает сама карточка: вариант списка или радиокнопка, положение переключателя. */
+const OFFERED = new Set<string>(["switch", "checkbox", "combobox", "radiogroup"]);
 type Role = (typeof ROLES)[number];
 /** Элемент карточки: вкладка, роль, подпись и номер среди одинаковых. */
 interface Ctl {
@@ -165,7 +165,7 @@ function scan(snapshot: string, tab: string): Ctl[] {
     // Строку с «: » внутри снимок берёт в кавычки YAML: - 'textbox "Метаданные: пароль папки"'
     const quoted = /^(\s*- )'((?:[^']|'')*)'(.*)$/.exec(raw);
     const line = quoted ? `${quoted[1] ?? ""}${(quoted[2] ?? "").replaceAll("''", "'")}${quoted[3] ?? ""}` : raw;
-    const m = /^\s*- (switch|checkbox|combobox|spinbutton|textbox)(?: "((?:[^"\\]|\\.)*)")?(.*)$/.exec(line);
+    const m = /^\s*- (switch|checkbox|combobox|radiogroup|spinbutton|textbox)(?: "((?:[^"\\]|\\.)*)")?(.*)$/.exec(line);
     const role = ROLES.find((r) => r === m?.[1]);
     if (!m || !role) continue;
     const name = (m[2] ?? "").replace(/\\(.)/g, "$1");
@@ -240,8 +240,29 @@ async function openTab(page: Page, tab: string, own: string) {
 /** Сам элемент страницы, а не поиск по подписи: подпись меняется вместе со значением («Включён» → «изменено»). */
 type El = ElementHandle<SVGElement | HTMLElement>;
 
+/** Откуда у радиокнопки подпись: своя (aria-label), подписи поля ввода (label) или текст кнопки */
+interface Radio {
+  textContent: string | null;
+  labels?: Iterable<{ textContent: string | null }> | null;
+}
+/** Радиокнопки группы: подпись, выбрана ли, можно ли выбрать */
+async function radios(el: El) {
+  const all: { el: El; name: string; on: boolean; off: boolean }[] = [];
+  const found = (await el.$$("css=[role=radio], input[type=radio]")) as El[];
+  for (const r of found) {
+    const text = await r.evaluate((x) => {
+      const radio = x as unknown as Radio;
+      return Array.from(radio.labels ?? [radio], (l) => l.textContent ?? "").join(" ");
+    });
+    const name = squeeze((await r.getAttribute("aria-label")) ?? text);
+    all.push({ el: r, name, on: await r.isChecked(), off: await r.isDisabled() });
+  }
+  return all;
+}
+
 /** Значение элемента так, как его видит пользователь. */
 async function read(el: El, role: Role): Promise<string> {
+  if (role === "radiogroup") return (await radios(el)).find((r) => r.on)?.name ?? "";
   if (role === "switch" || role === "checkbox") return String(await el.isChecked());
   if (role === "combobox") return (await (await el.$("option:checked"))?.textContent()) ?? "";
   return el.inputValue();
@@ -264,6 +285,8 @@ function another(was: string, tag: string, max: number): string {
   return text.length <= max ? text : `g${tag}`.slice(0, max);
 }
 
+/** Готовые значения для полей с образцом (pattern): метка цели к нему не подойдёт */
+const SAMPLES = ["#3366CC"];
 /** Поменять элемент; ответ — что он должен показывать после применения, или причина, почему не поменять. */
 async function change(
   el: El,
@@ -272,7 +295,15 @@ async function change(
   tag: string,
   /** Число, которое не годится: значение поля по умолчанию — пустое поле с ним уже равно, правки не будет */
   avoid?: string,
+  /** Образец поля (pattern схемы): текст, который к нему не подходит, не примет и сервер */
+  pattern?: string,
 ): Promise<{ want: string } | { skip: string }> {
+  if (c.role === "radiogroup") {
+    const next = (await radios(el)).find((r) => !r.on && !r.off);
+    if (!next) return { skip: "у группы нет другого варианта" };
+    await next.el.click({ timeout: wait(15_000) });
+    return { want: next.name };
+  }
   if (c.role === "switch" || c.role === "checkbox") {
     // Уведомление «Применено» с «Отменить» лежит поверх низа страницы и уходит само: дождаться
     await el.click({ timeout: wait(15_000) });
@@ -312,7 +343,9 @@ async function change(
     return { want: text };
   }
   const max = Number((await el.getAttribute("maxlength")) ?? 200);
-  const text = another(was, tag, max > 0 ? max : 200);
+  const free = another(was, tag, max > 0 ? max : 200);
+  const fits = (x: string) => !pattern || (x !== was && new RegExp(pattern, "u").test(x));
+  const text = [free, ...SAMPLES].find(fits) ?? free;
   await el.fill(text);
   await el.press("Tab");
   return { want: text };
@@ -330,7 +363,10 @@ async function restoreAt(page: Page, el: El, c: Ctl, was: string) {
   }
 }
 async function restore(el: El, c: Ctl, was: string) {
-  if (c.role === "switch" || c.role === "checkbox") {
+  if (c.role === "radiogroup") {
+    const old = (await radios(el)).find((r) => r.name === was);
+    if (old && !old.on) await old.el.click();
+  } else if (c.role === "switch" || c.role === "checkbox") {
     if ((await read(el, c.role)) !== was) await el.click();
   } else if (c.role === "combobox") {
     // Пункт-подсказка («+ Добавить в папку…»: hidden, без значения) человек не выберет; выбор его — пустая правка.
@@ -363,9 +399,9 @@ function holds(stored: unknown, patch: unknown, more = false): boolean {
 }
 /** Запросы, которые ничего не меняют: поток событий, проверка значений, наблюдение за архивом, отчёты стенда,
  * разбор строк кассы (`pos.parse`: «команда ничего не сохраняет», api/profiles/vms.pos.json), поиск томов с записями
- * (`findVolumes`: карточка тома спрашивает о папке, куда его переносят). */
+ * (`findVolumes`: карточка тома спрашивает о папке, куда его переносят), папки и диски сервера (`files.list`). */
 const PASSIVE =
-  /^\/(stream\/[^/]+\/watch|units\/validate|units\/[^/]+\/actions\/pos\.parse|kinds\/[^/]+\/actions\/findVolumes|exports\/check|archive-watches(\/.*)?|__.*)$/;
+  /^\/(stream\/[^/]+\/watch|units\/validate|units\/[^/]+\/actions\/(pos\.parse|files\.list)|kinds\/[^/]+\/actions\/findVolumes|exports\/check|archive-watches(\/.*)?|__.*)$/;
 
 interface Linked {
   name: string;
@@ -905,8 +941,16 @@ async function fieldsOf(
           let was = "";
           const attempt = async (handle: El) => {
             was = await read(handle, ctl.role);
-            const usual = expected === undefined ? undefined : props[expected.name]?.default;
-            return change(handle, ctl, was, api.tag, typeof usual === "number" ? String(usual) : undefined);
+            const own = expected === undefined ? undefined : props[expected.name];
+            const usual = own?.default;
+            return change(
+              handle,
+              ctl,
+              was,
+              api.tag,
+              typeof usual === "number" ? String(usual) : undefined,
+              own?.pattern,
+            );
           };
           const changed = await attempt(el).catch(async (e: unknown) => {
             if (!String(e).includes("not attached")) throw e;
@@ -928,7 +972,15 @@ async function fieldsOf(
           const outcome = await apply(page, guard);
           // Сервер мог создать вложенное или правило после ответа: что появилось за шаг — его
           await guard.claim();
-          debug(who, ctl.name, was, JSON.stringify(changed), JSON.stringify(outcome), JSON.stringify(guard.items));
+          debug(
+            who,
+            ctl.name,
+            was,
+            JSON.stringify(changed),
+            JSON.stringify(outcome),
+            guard.blocked.join("; "),
+            JSON.stringify(guard.items),
+          );
           if (outcome === "none" && !guard.items.length) {
             // В «Все параметры» элементов вида нет: правка поля, которая не дошла до плана, — ошибка формы
             if (expected)
