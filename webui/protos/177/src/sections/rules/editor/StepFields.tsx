@@ -9,7 +9,7 @@ import { STEPS } from "../stepTable";
 import { AlarmNote } from "./AlarmNote";
 import { AlarmWho } from "./AlarmWho";
 import { ControlFields } from "./ControlFields";
-import { eventRefFits, isEventRef } from "./eventRef";
+import { eventRefFits, hasUnitEvent, isEventRef } from "./eventRef";
 import type { StepContext } from "./context";
 import { MailVia } from "./MailVia";
 import { ParamGrid } from "./ParamGrid";
@@ -60,7 +60,7 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
         words={words}
         use="then"
         fromEvent={sourceFits(content, words.actionKinds(step.action), words.eventKinds)}
-        eventRef={eventRefFits(content, step.action)}
+        eventRef={eventRefFits(content, words.actionKinds(step.action))}
         {...(step.action === "unit" && { fromEventHint: t("rules.unit.fromEventHint") })}
         {...(cameraText !== null && { eventRefHint: cameraText })}
         // Другая цель — другие команды и их описание: команда и параметры прежней цели уходят, список
@@ -97,6 +97,7 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
 
 const SERVICE = new Set(["source", "action"]);
 function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemStep; onChange: (s: RuleStep) => void }) {
+  const t = useT();
   const declared = useReference()?.ruleActions.find((a) => systemKey(a) === systemKey(step));
   const values = Object.fromEntries(Object.entries(step).filter(([name]) => !SERVICE.has(name)));
   const set = (next: Record<string, unknown>) => onChange({ source: step.source, action: step.action, ...next });
@@ -115,6 +116,10 @@ function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemSt
     <>
       <StepParams step={step} values={values} onChange={set} {...ctx} />
       {step.action === "email" && <MailVia />}
+      {/* Проход: человек искал здесь камеру двери, а у команды экрану поля камеры нет (прототип 177) */}
+      {systemKey(step) === "client.view" && values["view"] === "select" && hasUnitEvent(ctx.content) && (
+        <div className="sub rl-cond-sub">{t("rules.unit.viewSelectHint")}</div>
+      )}
     </>
   );
 }

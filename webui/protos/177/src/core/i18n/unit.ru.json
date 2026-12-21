@@ -79,6 +79,7 @@
   "rules.unit.sumTemplate": "Шаблон: {name}",
   "rules.unit.template": "Шаблон",
   "rules.unit.templateOf": "{name} ({system})",
+  "rules.unit.viewSelectHint": "У этой команды нет поля камеры. Камеру объекта из события показывают действия «Поднять тревогу» и «Показать на видеостене».",
   "rules.unit.watchSystem": "Правило слышит события всех объектов системы «{name}»: {n}.",
   "rules.unit.watchSystemModel": "Правило слышит события всех объектов системы «{name}» с шаблоном «{model}»: {n}.",
   "rules.unit.word": "Событие",

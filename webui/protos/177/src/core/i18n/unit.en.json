@@ -79,6 +79,7 @@
   "rules.unit.sumTemplate": "Template: {name}",
   "rules.unit.template": "Template",
   "rules.unit.templateOf": "{name} ({system})",
+  "rules.unit.viewSelectHint": "This command has no camera field. The actions “Raise an alarm” and “Show on the video wall” show the camera of the event object.",
   "rules.unit.watchSystem": "The rule hears the events of all objects of the system “{name}”: {n}.",
   "rules.unit.watchSystemModel": "The rule hears the events of all objects of the system “{name}” with the template “{model}”: {n}.",
   "rules.unit.word": "Event",

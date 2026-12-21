@@ -626,3 +626,28 @@ test("поиск события: «двер», «карт», «OPC» — соб�
   expect(acts).toContain("Поднять тревогу");
   expect(acts).toContain(ACTION);
 });
+
+test("камера объекта из события: есть и у «Показать на видеостене»; команда экрану называет эти действия", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: EVENT });
+  await pickUnit(page, page.getByRole("main"), "Эмулятор СКУД");
+  await page.getByLabel("Добавить действие").selectOption({ label: "Команда экрану оператора" });
+  await expect(page.getByText(/^У этой команды нет поля камеры\./)).toBeVisible();
+  await step(page).getByRole("button", { name: "Убрать пункт 1" }).click();
+  await page.getByLabel("Добавить действие").selectOption({ label: "Показать на видеостене" });
+  await step(page)
+    .getByRole("button", { name: /^Выбрать|камер/i })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog", { name: /^Выбрать:/ });
+  await dialog.getByRole("radio", { name: /^Камера объекта из события/ }).click();
+  await dialog.getByRole("button", { name: "Готово" }).click();
+  await apply(page);
+  const rule = (await rulesOf(stand.url)).find((r) => r.triggers.some((x) => x.event === "unit"));
+  expect(rule?.steps[0]).toMatchObject({ action: "wall", target: { fromEvent: true, eventRef: "cameras" } });
+});

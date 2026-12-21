@@ -1,6 +1,5 @@
 import type { Reference, RuleContent, RuleTarget } from "../../../core/api/gen/contract.schemas";
 import { useReference } from "../queries";
-import { STEPS } from "../stepTable";
 
 /** Камера объекта из события: цель с `fromEvent: true` и `eventRef: "cameras"` (прототип 177, раунд 2). */
 export const EVENT_REF = "cameras";
@@ -21,12 +20,10 @@ export const canEventRef = (reference: Reference | undefined): boolean =>
   reference?.ruleTargets.eventRefs?.includes(EVENT_REF) === true;
 export const useCanEventRef = () => canEventRef(useReference());
 
-/** Камера объекта из события годится командам камеры и «Поднять тревогу», если событие правила — об объекте СКУД. */
-export function eventRefFits(content: Pick<RuleContent, "start" | "triggers">, action: string): boolean {
-  const group = STEPS[action]?.group;
-  return (
-    (group === "camera" || group === "alarm") &&
-    content.start === "event" &&
-    content.triggers.some((x) => x.event === "unit")
-  );
-}
+/** Событие правила — об объекте СКУД, охраны или АСУ ТП: у такого объекта есть камеры. */
+export const hasUnitEvent = (content: Pick<RuleContent, "start" | "triggers">): boolean =>
+  content.start === "event" && content.triggers.some((x) => x.event === "unit");
+
+/** Камера объекта из события годится каждому действию, которое есть у камеры: и «Показать на видеостене». */
+export const eventRefFits = (content: Pick<RuleContent, "start" | "triggers">, kinds: readonly string[]): boolean =>
+  kinds.includes("camera") && hasUnitEvent(content);
