@@ -49,3 +49,12 @@ jobs:
           path: webui/e2e/map.json
           if-no-files-found: error
           retention-days: 14
+      # Что отправил серверу каждый сценарий (webui/e2e/requests.ts)
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: test-requests
+          path: webui/node_modules/.cache/test-map/requests
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

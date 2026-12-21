@@ -1,5 +1,6 @@
 // Карта тестов: функция исходника → тесты, которые её выполнили; выбор тестов по правке (docs/tests-reorg.md, 4.2, О11, О12).
-//   node tools/test-map.mjs map      — сборка e2e с картами исходников, new-chromium с покрытием (COV=1), запись e2e/map.json
+//   node tools/test-map.mjs map      — сборка e2e с картами исходников, new-chromium с покрытием (COV=1), запись e2e/map.json;
+//       тот же прогон пишет запросы каждого сценария (REQUESTS=1, e2e/requests.ts)
 //   node tools/test-map.mjs build    — только разобрать записанное покрытие в e2e/map.json
 //   node tools/test-map.mjs changed  — изменённое против origin/main → тесты → прогон (pnpm e2e:changed)
 //       --files   выбор по целым файлам (перед push, У2); без него — по функциям (правка, У1)
@@ -22,6 +23,8 @@ import { pathToFileURL } from "node:url";
 const webui = path.resolve(import.meta.dirname, "..");
 const repo = path.resolve(webui, "..");
 const COV = path.join(webui, "node_modules/.cache/test-map/cov");
+/** Запросы всех сценариев (e2e/requests.ts): их пишет тот же прогон */
+const REQUESTS = path.join(webui, "node_modules/.cache/test-map/requests");
 const MAP = path.join(webui, "e2e/map.json");
 const DIST = path.join(webui, "dist/e2e");
 
@@ -240,11 +243,16 @@ function build() {
 
 function mapRun() {
   fs.rmSync(COV, { recursive: true, force: true });
+  fs.rmSync(REQUESTS, { recursive: true, force: true });
   const run = (cmd, args, env = {}) =>
     spawnSync(cmd, args, { cwd: webui, stdio: "inherit", env: { ...process.env, ...env } }).status ?? 1;
   if (run("pnpm", ["exec", "vite", "build", "--mode", "e2e", "--sourcemap"])) process.exit(1);
   if (run("pnpm", ["build"])) process.exit(1);
-  const code = run("pnpm", ["exec", "playwright", "test", "--project=new-chromium"], { COV: "1", CONSOLEM_FULL: "1" });
+  const code = run("pnpm", ["exec", "playwright", "test", "--project=new-chromium"], {
+    COV: "1",
+    REQUESTS: "1",
+    CONSOLEM_FULL: "1",
+  });
   build();
   // Сборку без карт исходников — обратно: её берут обычные прогоны
   run("pnpm", ["exec", "vite", "build", "--mode", "e2e"]);

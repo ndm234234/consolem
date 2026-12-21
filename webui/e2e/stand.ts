@@ -4,6 +4,7 @@ import net from "node:net";
 import path from "node:path";
 import { test as base, type Page, type TestInfo } from "@playwright/test";
 import { check, record } from "./journal.ts";
+import { collect } from "./requests.ts";
 
 export interface Options {
   /** Какой интерфейс открываем: сборку React или старую консоль (old/, только с OLD=1). */
@@ -71,6 +72,12 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
     },
     { scope: "worker" },
   ],
+  // Запросы всех вкладок теста — для отчёта «что не проверил ни один сценарий» (e2e/requests.ts): только с REQUESTS=1
+  context: async ({ context, ui, stand }, use, testInfo) => {
+    const save = process.env["REQUESTS"] && ui === "new" ? collect(context, stand.url) : null;
+    await use(context);
+    await save?.(testInfo);
+  },
   // Карта тестов (tools/test-map.mjs, docs/tests-reorg.md, 4.2): при COV=1 в Chromium записать, какие функции сборки
   // выполнил тест. В карту идут только прошедшие тесты
   page: async ({ page, browserName, ui, stand }, use, testInfo) => {
