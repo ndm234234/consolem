@@ -267,6 +267,8 @@ test("Х-02, Х-08: ещё один том и его удаление", async ({
   const before = await count();
   const ids = new Set((await list(stand.url, `parentId=${ARCHIVE}&limit=1000`)).map((u) => u.uid));
   await page.getByRole("button", { name: "Том", exact: true }).click();
+  // Хранилище с шифрованием: том ждёт ключ
+  await page.getByRole("dialog").getByRole("button", { name: "Сгенерировать" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Добавить в план" }).click();
   await applyPlan(page, 1);
   await expect.poll(count).toBe(before + 1);
@@ -286,6 +288,7 @@ test("Х-07: форматировать том", async ({ page, openApp, stand }
   const VOLUME = `${stand.url}/units/${id(60000017)}`;
   await openApp(`#node=${id(60000017)}`);
   await page.getByRole("button", { name: "Форматировать…" }).click();
+  await page.getByRole("dialog").getByRole("checkbox").check();
   await page.getByRole("dialog").getByRole("button", { name: "Форматировать", exact: true }).click();
   const main = page.getByRole("main");
   await expect(main.getByText("Форматируется").first()).toBeVisible();
