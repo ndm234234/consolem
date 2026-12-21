@@ -1,4 +1,5 @@
 {
+  "arc.encrypt.on": "When on, the console offers to encrypt each new volume. Each volume has its own key.",
   "arc.rules.nas": "A volume is a file of a set size in a NAS folder. The user name has a domain or computer prefix: domain\\name. In Windows, one user at a time connects to one NAS.",
   "arc.rules.nasProtocols": "A Linux server connects to the NAS over SMB 2.02–3.1.1, NFSv3, NFSv4, CIFS or iSCSI. A Windows server connects to the NAS with Windows itself (WinAPI).",
   "problem.TRY_LATER": "The server is still attaching the volume. Change the size again in a minute.",
