@@ -7,7 +7,7 @@ import type { SliceId, System } from "../core/kinds/system";
 import { useNav } from "../core/nav/nav";
 import { groupPlace } from "../core/units/group";
 import { unitQuery } from "../core/units/queries";
-import { useArrive } from "./detectors/listFolder";
+import { useSliceMoves } from "./detectors/listPlace";
 import { sliceUnits } from "./sliceUnits";
 
 const STORAGE = ["core.domain/1", "vms.server/1", "vms.archive/1", "vms.volume/1"];
@@ -23,7 +23,7 @@ export function useSliceGo() {
   const chosen = useDomainChoice();
   const domains = useDomains().data;
   const first = chosen ?? domains?.[0]?.uid;
-  const arrive = useArrive();
+  const { arrive, arriveWith, leave } = useSliceMoves();
 
   return async (slice: SliceId) => {
     const { app, node, tab } = place;
@@ -32,9 +32,12 @@ export function useSliceGo() {
     // Из групп срез «Детекторы» знает одну — «Без папки»: это значение его фильтра
     const alien = slice === "det" && group !== null && group.group !== "nofolder";
     const to = unit ? keptIn(system, slice, unit, first) : alien ? first : node;
-    // Открыт детектор — его карточка и останется, список не трогаем
-    if (slice === "det" && place.slice !== "det" && !(unit && isDetector(system, unit)))
-      arrive(group?.group === "nofolder" || (unit && isOf(system, unit.kind, "core.folder/1")) ? (node ?? "") : "");
+    if (place.slice === "det" && slice !== "det") leave(node ?? "");
+    if (slice === "det" && place.slice !== "det") {
+      if (unit && isDetector(system, unit)) arriveWith(unit.uid);
+      else
+        arrive(group?.group === "nofolder" || (unit && isOf(system, unit.kind, "core.folder/1")) ? (node ?? "") : "");
+    }
     // Вкладку, которую выбрал срез, человек не выбирал
     const own = [slice, place.slice].some((s) => s === "arch" || s === "det");
     go({ app, slice, ...(to && { node: to }), ...(tab && to === node && !own && { tab }) });

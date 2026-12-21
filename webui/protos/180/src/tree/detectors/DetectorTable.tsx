@@ -14,7 +14,7 @@ import { useWidthStep } from "../../ui/useWidthStep";
 import { MarkBox } from "../contents/MarkBox";
 import { MarkBanner } from "../MarkBanner";
 import { useMark, useSelection } from "../selection";
-import { LIST } from "./listFolder";
+import { LIST } from "./listPlace";
 import type { DetectorRow, DetectorState, ZoneWord } from "./rows";
 import "./detectorTable.css";
 
@@ -39,8 +39,8 @@ export interface TableRow extends DetectorRow {
   /** null — у объекта сервера зоны нет */
   zone: ZoneWord | null;
   state: DetectorState;
-  /** null — камера не лежит в папке */
-  folder: FolderCell | null;
+  /** null — камера не лежит в папке. Считаем для строк на экране и для порядка по папке */
+  folder: () => FolderCell | null;
 }
 type Column = "name" | "kind" | "camera" | "folder" | "place" | "zone" | "state";
 const CLASS: Record<Column, string> = {
@@ -96,7 +96,7 @@ export function DetectorTable({ rows, byKind, hasFolders, none }: Props) {
     kind: (r) => r.kind,
     camera: (r) => (r.onServer ? "" : (r.owner?.name ?? "")),
     // По месту в дереве, а не по имени: «Этаж 1» есть в каждом здании
-    folder: (r) => String(r.folder?.order ?? 1e6).padStart(7, "0"),
+    folder: (r) => String(r.folder()?.order ?? 1e6).padStart(7, "0"),
     place: (r) => r.place,
     zone: zoneText,
     state: stateText,
@@ -188,13 +188,13 @@ export function DetectorTable({ rows, byKind, hasFolders, none }: Props) {
                         ) : c === "camera" ? (
                           <>
                             <CameraCell row={row} icon={byKind} onOpen={() => open(uid)} />
-                            {narrow && hasFolders && !row.onServer && <Folder of={row.folder} second />}
+                            {narrow && hasFolders && !row.onServer && <Folder of={row.folder()} second />}
                           </>
                         ) : c === "folder" ? (
                           row.onServer ? (
                             <span className="fl-none">—</span>
                           ) : (
-                            <Folder of={row.folder} />
+                            <Folder of={row.folder()} />
                           )
                         ) : c === "place" ? (
                           <span className="dl-nm">
@@ -315,7 +315,7 @@ function CameraCell({ row: { owner, onServer, folder }, icon, onOpen }: CellProp
       <button
         type="button"
         className="lk dl-link"
-        title={[owner.name, ...(folder?.paths ?? [])].join("\n")}
+        title={[owner.name, ...(folder()?.paths ?? [])].join("\n")}
         onClick={onOpen}
       >
         {owner.name}

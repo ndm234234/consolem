@@ -14,7 +14,9 @@
   "place.det.noneFit": "Нет детекторов, которые подходят под фильтр",
   "place.det.noneIn": "В папке «{name}»{nested, select, true { и её подпапках} other {}} нет детекторов{any, select, true {} other { вида «{kind}»}}",
   "place.det.noneOutside": "На камерах без папки нет детекторов{any, select, true {} other { вида «{kind}»}}",
+  "place.det.noneServer": "На сервере «{name}» нет детекторов{any, select, true {} other { вида «{kind}»}}",
   "place.det.noun": "{n, plural, one {детектора} other {детекторов}}",
   "place.det.sum.folder": "{opened, select, true {открытая папка} other {папка}} «{name}»{nested, select, true { с подпапками} other {}}",
-  "place.det.sum.none": "камеры без папки"
+  "place.det.sum.none": "камеры без папки",
+  "place.det.sum.server": "открытый сервер «{name}»"
 }

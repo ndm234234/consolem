@@ -154,10 +154,9 @@ function Hardware({ uid }: { uid: string | undefined }) {
   const domain = useDomainChoice();
   const open = uid ?? domain ?? domains.data?.[0]?.uid;
   const selecting = useSelectionShown();
-  const detectors = useDetectorScope(open);
+  const isList = useDetectorScope(open);
   if (selecting) return <SelectionPage fullScreen={<FullScreenButton />} />;
-  // Папка списка — в адресе: её смена не открывает страницу заново
-  if (detectors) return <DetectorsPage key={detectors.of === "server" ? open : "det"} scope={detectors} />;
+  if (isList) return <DetectorsPage />;
   if (open === undefined) return null;
   const group = groupPlace(open);
   return group ? <GroupPage key={open} group={group} /> : <UnitPage uid={open} />;

@@ -14,21 +14,20 @@ import { Icon } from "../../ui/Icon";
 import { usePeek } from "../usePeek";
 import { DetectorTable } from "./DetectorTable";
 import { useKindChoice } from "./kindChoice";
-import { useFresh, useKeepListFolder } from "./listFolder";
-import type { Scope } from "./rows";
+import { useFresh, useKeepListPlace } from "./listPlace";
 import { useAddDetectors } from "./useAddDetectors";
 import { useDetectorFilter } from "./useDetectorFilter";
-import { useDetectors } from "./useDetectors";
+import { ALL, useDetectors } from "./useDetectors";
 
 /** Внешний распознаватель и мультикамерный трекер создают у сервера. Сервер не выбран — его выбирают в мастере
- * (прототип 158: кнопка есть всегда). folder — папка списка: мастер начинает с её серверов. */
-function AddToServer({ scope, folder }: { scope: Scope; folder: string }) {
+ * (прототип 158: кнопка есть всегда). uid — место списка: сервер или папка, с её серверов мастер начинает. */
+function AddToServer({ uid }: { uid: string }) {
   const t = useT();
-  const uid = scope.of === "server" ? scope.uid : folder;
+  const system = useSystem();
   const unit = useQuery({ ...unitQuery(uid), enabled: uid !== "" }).data;
   const open = () => {
-    if (scope.of !== "server") openToServerIn(uid, unit?.domainId ?? "");
-    else if (unit) openToServer(unit);
+    if (unit && isOf(system, unit.kind, "vms.server/1")) openToServer(unit);
+    else openToServerIn(uid, unit?.domainId ?? "");
   };
   return (
     <Button disabled={uid !== "" && !unit} onClick={open}>
@@ -38,19 +37,21 @@ function AddToServer({ scope, folder }: { scope: Scope; folder: string }) {
   );
 }
 
-/** Срез «Детекторы»: вид выбирает дерево, остальное — фильтр. Открытая папка — тоже фильтр. */
-export function DetectorsPage({ scope }: { scope: Scope }) {
+/** Срез «Детекторы»: вид выбирает дерево, остальное — фильтр. Открытая папка и открытый сервер — тоже фильтр. */
+export function DetectorsPage() {
   const t = useT();
   const system = useSystem();
   const problemText = useProblemText();
-  const { rows, error, retry } = useDetectors(scope);
+  const read = useDetectors(ALL);
+  const { rows } = read;
   const kind = useKindChoice();
   const list = useDetectorFilter(rows);
   const wizard = useAddDetectors();
   const peek = usePeek();
   const [flash, setFlash] = useFresh();
-  const { folder, facets, filter } = list;
-  useKeepListFolder(folder?.id ?? "");
+  const { at, facets, filter } = list;
+  useKeepListPlace(at);
+  const failed = read.error && !rows ? read : list.error ? list : null;
   const ofKind = rows?.filter((r) => kind === null || list.kindOf(r) === kind) ?? [];
   const found = ofKind.filter(list.worded);
   const shown = found.filter(list.fits).map(list.row);
@@ -61,9 +62,7 @@ export function DetectorsPage({ scope }: { scope: Scope }) {
     [...system.kinds.values()].some((k) => isOf(system, k.kind, "vms.detector/1"));
   const add = (
     <>
-      {serverDetectors(system).length > 0 && (
-        <AddToServer scope={scope} folder={folder && !groupPlace(folder.id) ? folder.id : ""} />
-      )}
+      {serverDetectors(system).length > 0 && <AddToServer uid={at && !groupPlace(at.id) ? at.id : ""} />}
       {canAdd && (
         <Button primary onClick={() => wizard.open()}>
           <Icon name="plus" />
@@ -72,16 +71,18 @@ export function DetectorsPage({ scope }: { scope: Scope }) {
       )}
     </>
   );
-  // Папка пуста сама по себе или строки убрали другие признаки: причина называет то, что надо снять
-  const empty = folder !== null && !ofKind.some(list.inFolder);
+  // Место пусто само по себе или строки убрали другие признаки: причина называет то, что надо снять
+  const empty = at && !ofKind.some(list.placed) ? at : null;
   const none = !empty
     ? t(on ? "place.det.noneFit" : "common.nothing")
-    : t(groupPlace(folder.id) ? "place.det.noneOutside" : "place.det.noneIn", {
-        name: folder.name,
-        nested: String(folder.nested),
-        kind: kind ?? "",
-        any: String(kind === null),
-      });
+    : t(
+        groupPlace(empty.id)
+          ? "place.det.noneOutside"
+          : empty.of === "server"
+            ? "place.det.noneServer"
+            : "place.det.noneIn",
+        { name: empty.name, nested: String(empty.nested), kind: kind ?? "", any: String(kind === null) },
+      );
   return (
     <>
       <div className="hd">
@@ -95,14 +96,14 @@ export function DetectorsPage({ scope }: { scope: Scope }) {
         </div>
       </div>
       <div className="sc">
-        {error && !rows ? (
+        {failed ? (
           <div className="nt err">
-            {problemText(error)}{" "}
-            <button type="button" className="lk" onClick={retry}>
+            {problemText(failed.error)}{" "}
+            <button type="button" className="lk" onClick={failed.retry}>
               {t("common.retry")}
             </button>
           </div>
-        ) : !rows ? (
+        ) : !rows || at === undefined ? (
           <p className="sub">{t("common.loading")}</p>
         ) : !rows.length ? (
           <div className="fl-empty">
@@ -133,7 +134,7 @@ export function DetectorsPage({ scope }: { scope: Scope }) {
                   facets={facets}
                   filter={filter}
                   onChange={list.setFilter}
-                  auto={folder?.opened ? { flash, onFlashed: () => setFlash(false) } : undefined}
+                  auto={at?.opened ? { flash, onFlashed: () => setFlash(false) } : undefined}
                 />
               )}
             />

@@ -14,6 +14,7 @@ const at = (node: string, slice: "all" | "det") => `#node=${node}&tab=gen&slice=
 interface Unit {
   uid: string;
   name: string;
+  version: string;
   parentId: string | null;
   folders?: string[];
   properties: Record<string, unknown>;
@@ -338,4 +339,199 @@ test("столбцы: вид выбран — вместо вида папка; 
   await page.setViewportSize({ width: 1920, height: 1080 });
   await pickKind(page, "Движение");
   await expect(columns(page)).toHaveText(["Камера", "Папка", "Имя", "Размещение", "Зона", "Состояние"]);
+});
+
+const send = async (url: string, method: string, path: string, body: unknown, headers: Record<string, string> = {}) => {
+  const res = await fetch(url + path, {
+    method,
+    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), ...headers },
+    body: JSON.stringify(body),
+  });
+  expect(res.ok, await res.clone().text()).toBe(true);
+  return res.json();
+};
+const crumb = (page: Page, name: string) =>
+  main(page).getByRole("navigation", { name: "Путь к объекту" }).getByRole("button", { name, exact: true });
+const toList = (page: Page) => main(page).getByRole("button", { name: "К списку детекторов" }).click();
+/** Меню правого клика → «Добавить детекторы…» */
+const addFrom = async (page: Page, at: Locator) => {
+  await at.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Добавить детекторы…" }).click();
+  await expect(wizard(page)).toBeVisible();
+};
+
+test("меню вида и папки: мастер начинает с вида списка, папка — та, чьё меню; трекер мастер не создаёт", async ({
+  page,
+  openApp,
+}) => {
+  // Дерево рисует строки, которые видны: в высоком окне — все виды
+  await page.setViewportSize({ width: 1440, height: 1800 });
+  // «КПП» — в избранном: на «Детекторах» папок в дереве нет, а меню папки есть
+  await openApp(at(GATE, "all"));
+  await page.getByRole("treeitem", { selected: true }).filter({ hasText: "КПП" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "В избранное" }).click();
+  await openApp(`?again${at(ENTRY, "det")}`);
+  await addFrom(page, kindRow(page, "Детектор драки"));
+  await expect(radio(page, "Детектор драки")).toBeChecked();
+  await toCameras(page);
+  await expect(wizard(page).locator(".flt-sum")).toContainText("открытая папка «Входная группа»");
+  await fold(page);
+  await expect(title(page)).toHaveText("Детекторы · Детектор драки");
+
+  await page.getByRole("button", { name: /^Избранное/ }).click();
+  await addFrom(page, page.locator(".fav-row").filter({ hasText: "КПП" }));
+  await expect(radio(page, "Детектор драки")).toBeChecked();
+  await toCameras(page);
+  await expect(wizard(page).locator(".flt-sum")).toContainText("открытая папка «КПП»");
+  await fold(page);
+
+  await pickKind(page, "Трекер объектов");
+  await add(page);
+  await expect(radio(page, "Движение")).toBeChecked();
+});
+
+test("сервер из пути — место списка, как папка: вид его не меняет, карточка к нему возвращает, сброс снимает", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const all = await units(stand.url, "vms.detector/1");
+  const cameras = new Map((await units(stand.url, "vms.camera/1")).map((c) => [c.uid, c]));
+  const serverOf = ({ parentId, properties }: Unit) =>
+    properties["serverId"] ?? cameras.get(parentId ?? "")?.properties["serverId"];
+  const [server] = await units(stand.url, "vms.server/1");
+  if (!server) throw new Error("серверов нет");
+  const motion = all.filter(isMotion);
+  const own = motion.filter((d) => serverOf(d) === server.uid);
+  await openApp(at(ENTRY, "det"));
+  await rows(page).first().locator(".dl-link").first().click();
+  await crumb(page, server.name).click();
+  await expect(line(page)).toContainText(`: открытый сервер «${server.name}»`);
+  await expect(line(page)).toHaveClass(AUTO);
+  await pickKind(page, "Движение");
+  await expect(line(page)).toContainText(
+    `Показано ${String(own.length)} из ${String(motion.length)}: открытый сервер «${server.name}»`,
+  );
+  await rows(page)
+    .first()
+    .getByRole("button", { name: /^Детектор/ })
+    .click();
+  await toList(page);
+  await expect(title(page)).toHaveText("Детекторы · Движение");
+  await expect(line(page)).toContainText(`: открытый сервер «${server.name}»`);
+  // Папку человек выбрал поверх сервера: отбирают обе
+  await funnel(main(page));
+  await main(page).getByRole("combobox", { name: "папки" }).fill("КПП");
+  await page.getByRole("option", { name: /^КПП/ }).first().click();
+  await funnel(main(page));
+  await expect(line(page)).toContainText(`папка «КПП» · ${server.name}`);
+  await expect(line(page)).not.toHaveClass(AUTO);
+  await reset(page);
+  await expect(line(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(motion.length);
+});
+
+test("детектор открыли на «Оборудовании»: карточка остаётся, а список за ней — вся система", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const { detectors } = await inside(stand.url, ENTRY);
+  const [first, second] = detectors;
+  if (!first || !second) throw new Error("в папке меньше двух детекторов");
+  await openApp(at(ENTRY, "all"));
+  await slice(page, "Детекторы");
+  await expect(line(page)).toHaveClass(AUTO);
+  await pickKind(page, "Детектор драки");
+  await openHash(page, at(first.uid, "det"));
+  // С ним же ушли и вернулись — список прежний
+  await slice(page, "Оборудование");
+  await slice(page, "Детекторы");
+  await toList(page);
+  await expect(title(page)).toHaveText("Детекторы · Детектор драки");
+  await expect(line(page)).toContainText("папка «Входная группа»");
+  // Другой детектор открыли на «Оборудовании»: у списка нет ни вида, ни папки
+  await openHash(page, at(second.uid, "all"));
+  await slice(page, "Детекторы");
+  await expect(crumb(page, "Главный вход")).toBeVisible();
+  await toList(page);
+  await expect(title(page)).toHaveText("Детекторы");
+  await expect(line(page)).toHaveCount(0);
+});
+
+const openHash = (page: Page, hash: string) => page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
+
+test("папку создали только что — список её знает; удалили — страница говорит об этом, а вид открывает всю систему", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(at(ENTRY, "det"));
+  await expect(line(page)).toHaveClass(AUTO);
+  const made = (await send(stand.url, "POST", "/units", {
+    items: [{ kind: "folder", parentId: OFFICE, name: "Новая папка сценария", properties: {} }],
+  })) as { done: { units: { uid: string; version: string }[] }[] };
+  const folder = made.done[0]?.units[0];
+  if (!folder) throw new Error("папка не создана");
+  await openHash(page, at(folder.uid, "det"));
+  await expect(line(page)).toHaveText(/^Показано 0 из \d+: открытая папка «Новая папка сценария»/);
+  await send(stand.url, "POST", "/objects/delete", {
+    idempotencyKey: crypto.randomUUID(),
+    items: [{ id: folder.uid, version: folder.version }],
+  });
+  await expect(main(page)).toContainText("Объекта больше нет");
+  await pickKind(page, "Движение");
+  await expect(title(page)).toHaveText("Детекторы · Движение");
+  await expect(line(page)).toHaveCount(0);
+});
+
+test("«Без папки» — камеры вне папок, детекторов самого сервера в нём нет; чужая правка видна сразу", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(at("nofolder:10000001-0000-4000-8000-000000000000", "det"));
+  await expect(line(page)).toHaveText(/^Показано 0 из \d+: камеры без папки/);
+  await expect(main(page).getByRole("cell")).toHaveText("На камерах без папки нет детекторов");
+  const camera = (await units(stand.url, "vms.camera/1")).find((c) => c.uid === CAMERA);
+  const own = (await units(stand.url, "vms.detector/1")).filter((d) => d.parentId === CAMERA).length;
+  const version = { "If-Match": `"${camera?.version ?? ""}"` };
+  await send(stand.url, "PATCH", `/units/${CAMERA}`, { folders: [] }, version);
+  await expect(line(page)).toHaveText(new RegExp(`^Показано ${String(own)} из \\d+: камеры без папки`));
+});
+
+test("две папки подряд из поля: «Назад» возвращает первую, и строка обычная", async ({ page, openApp }) => {
+  await openApp(at(OFFICE, "det"));
+  await expect(line(page)).toHaveClass(AUTO);
+  await funnel(main(page));
+  for (const name of ["Входная группа", "КПП"]) {
+    await main(page).getByRole("combobox", { name: "папки" }).fill(name);
+    await page
+      .getByRole("option", { name: new RegExp(`^${name}`) })
+      .first()
+      .click();
+    await expect(main(page).getByRole("combobox", { name: "папки" })).toHaveValue(new RegExp(name));
+  }
+  await funnel(main(page));
+  await expect(line(page)).toContainText(": папка «КПП»");
+  await page.goBack();
+  await expect(line(page)).toContainText(": папка «Входная группа»");
+  await expect(line(page)).not.toHaveClass(AUTO);
+});
+
+test("отмеченный детектор, которого фильтр списка не оставил, бледный, но отметку с него снять можно", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(at("10000001-0000-4000-8000-000000000000", "det"));
+  const kind = kindRow(page, "Детектор драки");
+  await kind.locator(".tw").click();
+  const row = page.locator("#tree [role=treeitem][aria-level='2']").first();
+  await row.getByRole("checkbox").click();
+  await expect(row.getByRole("checkbox")).toBeChecked();
+  await openHash(page, at(GATE, "det"));
+  await expect(row).toHaveClass(/n-slice-empty/);
+  await expect(row.getByRole("checkbox")).toBeChecked();
+  await row.getByRole("checkbox").click();
+  await expect(row.getByRole("checkbox")).not.toBeChecked();
 });

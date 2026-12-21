@@ -100,7 +100,7 @@ function Node({
   renaming,
   onRename,
 }: Omit<Props, "row" | "onMore" | "held"> & { row: NodeRow }) {
-  const { node, level, expandable, open, hollow, count, label, path } = row;
+  const { node, level, expandable, open, hollow, pale, count, label, path } = row;
   const system = useSystem();
   const isDetector = isOf(system, node.kind, "vms.detector/1");
   const t = useT();
@@ -141,7 +141,7 @@ function Node({
     mark === "on" && "mark",
     busy && "busy",
     onRename && "renaming",
-    hollow && "n-slice-empty",
+    (hollow || pale) && "n-slice-empty",
     pending && "pending",
     off && "off",
   ];

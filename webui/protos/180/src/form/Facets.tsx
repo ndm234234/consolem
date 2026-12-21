@@ -1,5 +1,5 @@
 import { compareText } from "../core/i18n/compare";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FormattedMessage } from "react-intl";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
@@ -73,6 +73,16 @@ export function Facets<T>({
 }: Props<T>) {
   const t = useT();
   const [open, setOpen] = useState<readonly string[]>([]);
+  const chosen = facets.flatMap(({ id, text, sum = text }) => (filter[id] === undefined ? [] : [sum(filter[id])]));
+  const left = list.filter((u) => fits(u, facets, filter)).length;
+  // Фильтр открыли — вспышка своё сделала: свернули обратно — не повторяем
+  const flashed = auto?.flash === true && !folded ? auto.onFlashed : undefined;
+  useEffect(() => flashed?.(), [flashed]);
+  // Свёрнутому счётчики не нужны
+  if (folded)
+    return chosen.length ? (
+      <FilterSum n={left} total={of ?? list.length} what={chosen} onReset={() => onChange({})} why={why} auto={auto} />
+    ) : null;
   const without = (id: string) => Object.fromEntries(Object.entries(filter).filter(([key]) => key !== id));
   const rows = facets
     .map((f) => ({
@@ -85,12 +95,6 @@ export function Facets<T>({
       ),
     }))
     .filter(({ id, values, field }) => field || values.length > 1 || filter[id] !== undefined);
-  const chosen = facets.flatMap(({ id, text, sum = text }) => (filter[id] === undefined ? [] : [sum(filter[id])]));
-  const left = list.filter((u) => fits(u, facets, filter)).length;
-  if (folded)
-    return chosen.length ? (
-      <FilterSum n={left} total={of ?? list.length} what={chosen} onReset={() => onChange({})} why={why} auto={auto} />
-    ) : null;
   if (!rows.length && !always) return null;
   return (
     <div className={`bk-sum bk-scope ${className}`.trimEnd()}>

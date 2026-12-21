@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useDomainChoice } from "../../core/domain/domain";
 import { isOf } from "../../core/kinds/abilities";
@@ -11,12 +12,13 @@ import { sliceUnits } from "../sliceUnits";
 import { rowsOf, type DetectorRow, type Scope } from "./rows";
 
 const NONE: Unit[] = [];
+/** Все детекторы: место, вид и признаки отбирает сам список. */
+export const ALL: Scope = { of: "all" };
 
 /** Детекторы области вместе с камерами, а объекты сервера — с серверами. scope undefined — читать не надо. */
 export function useDetectors(scope: Scope | undefined) {
   const system = useSystem();
   const { limits, kinds } = system;
-  const isServer = (u: Unit) => isOf(system, u.kind, "vms.server/1");
   const chosen = useDomainChoice();
   const domainId = scope && "domainId" in scope ? scope.domainId : (chosen ?? undefined);
   const kind = sliceUnits(kinds, "det")?.kinds.join(",") || NO_KINDS;
@@ -31,9 +33,15 @@ export function useDetectors(scope: Scope | undefined) {
     },
   });
   const folders = useQuery({ ...unitsQuery({ implements: "core.folder/1" }), enabled: scope?.of === "folder" });
+  // Детекторы нужны дереву, списку и меню: строки считаем, когда пришли данные, а не при каждой перерисовке
+  const { data } = read;
+  const inFolders = folders.data ?? NONE;
+  const rows = useMemo(() => {
+    const isServer = (u: Unit) => isOf(system, u.kind, "vms.server/1");
+    return data && scope && rowsOf(data.list, data.owners, inFolders, scope, isServer);
+  }, [data, inFolders, scope, system]);
   return {
-    rows:
-      read.data && scope ? rowsOf(read.data.list, read.data.owners, folders.data ?? NONE, scope, isServer) : undefined,
+    rows,
     error: read.error,
     retry: () => void read.refetch(),
   };

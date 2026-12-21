@@ -10,7 +10,7 @@ import { gpuId } from "../core/units/group";
 import { createBranchReader } from "./branchReader";
 import { kindRows } from "./detectors/kindRows";
 import { useDetectorFilter } from "./detectors/useDetectorFilter";
-import { useDetectorKind, useDetectors, useInputs } from "./detectors/useDetectors";
+import { ALL, useDetectorKind, useDetectors, useInputs } from "./detectors/useDetectors";
 import { isOf } from "../core/kinds/abilities";
 import { gpuModel, useGpuCameras } from "./gpu";
 import { moveNodes, useMoved } from "./movedUnits";
@@ -86,7 +86,7 @@ export function useTreeRows({ slice, group, view }: ReturnType<typeof useTreeVie
   );
   const node = useNav((s) => s.place.node);
   const byKind = slice === "det" && group !== "folder";
-  const detectors = useDetectors(byKind ? { of: "all" } : undefined).rows;
+  const detectors = useDetectors(byKind ? ALL : undefined).rows;
   const kindOf = useDetectorKind();
   // Дерево и список смотрят на один фильтр: чего нет в списке, то в дереве бледное
   const list = useDetectorFilter(detectors);

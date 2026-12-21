@@ -57,7 +57,12 @@ export function kindRows(
     });
   if (list.length) add(group(ALL, allName, false), list.length, false, !list.some(filter.fits));
   const kinds = new Map<string, DetectorRow[]>();
-  for (const row of list) kinds.set(kindOf(row), [...(kinds.get(kindOf(row)) ?? []), row]);
+  for (const row of list) {
+    const kind = kindOf(row);
+    const own = kinds.get(kind);
+    if (own) own.push(row);
+    else kinds.set(kind, [row]);
+  }
   const compare = (a: string, b: string) => compareText(a, b, true);
   for (const [kind, own] of [...kinds].sort(([a], [b]) => compareText(a, b))) {
     const id = PREFIX + kind;
@@ -77,8 +82,8 @@ export function kindRows(
       const label = onServer
         ? { icon: "server", name: unit.name, also: owner?.name }
         : { icon: "camera", name: owner?.name ?? unit.name, ...(owner && many && { also: unit.name }) };
-      const hollow = !filter.fits(row);
-      const tip = [owner?.name, unit.name].filter(Boolean).join(" · ") + (hollow ? `\n${filter.tip}` : "");
+      const pale = !filter.fits(row);
+      const tip = [owner?.name, unit.name].filter(Boolean).join(" · ") + (pale ? `\n${filter.tip}` : "");
       rows.push({
         type: "node",
         key,
@@ -88,7 +93,7 @@ export function kindRows(
         expandable,
         open: at,
         count: branches.get(refKey(ref))?.count,
-        ...(hollow && { hollow }),
+        ...(pale && { pale }),
         label: { ...label, tip },
       });
       if (!at) continue;

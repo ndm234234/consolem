@@ -16,6 +16,7 @@ import { asEvents, eventsOf, type DetectorEvent } from "../events";
 import { rivals } from "../family";
 import { useFirstUnits } from "../../useFirstUnits";
 import type { WizardDraft } from "./draft";
+import type { Picked } from "./facets";
 import {
   choicesOf,
   limitOf,
@@ -31,6 +32,7 @@ import {
 import { firesOther } from "./groups";
 import { suits } from "./rules";
 import { offeredOf, pickedOf } from "./eventPick";
+import { useFolderCameras } from "./useFolderCameras";
 
 const NONE: readonly Unit[] = [];
 
@@ -59,7 +61,9 @@ export interface WizardPlan {
   allDetectors: boolean;
   query: string;
   search: (query: string) => void;
-  names: { servers: ReadonlyMap<unknown, string>; folders: ReadonlyMap<unknown, string> };
+  names: { servers: ReadonlyMap<unknown, string> };
+  /** Отбор камер: папки, которой больше нет, в нём нет */
+  facets: Picked;
   choices: Choice[];
   choice: Choice | null;
   world: World;
@@ -113,22 +117,19 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
   const [query, setQuery] = useState("");
   const inDomain = domain === null ? {} : { domainId: domain };
   const listed = useFirstUnits({ implements: "vms.camera/1", ...inDomain }, selectMax, query, !only);
-  // Камер больше, чем в списке: камеры выбранной папки и её подпапок — отдельно. Контракт берёт одну папку на запрос
+  // Черновик живёт долго: его папку могли удалить
   const tree = useFolders(!only);
-  const at = (listed.base?.length ?? 0) < selectMax ? undefined : draft.facets?.["folder"];
-  const inFolder = useQueries({
-    queries: (at === undefined
-      ? []
-      : groupPlace(at)
-        ? [{ noFolder: true, domainId: groupPlace(at)?.ownerId ?? "" }]
-        : tree.nested(at).map((folderId) => ({ folderId }))
-    ).map((where) => firstUnitsQuery({ implements: "vms.camera/1", ...inDomain, ...where }, selectMax)),
-  });
-  const ofFolder = inFolder.flatMap((f) => f.data ?? NONE);
+  const { folder: at, ...otherFacets } = draft.facets ?? {};
+  const gone = at !== undefined && tree.ready && !groupPlace(at) && !tree.get(at);
+  // Камер больше, чем в списке: камеры выбранной папки и её подпапок читаем отдельно
+  const inFolder = useFolderCameras(
+    (listed.base?.length ?? 0) < selectMax || gone ? undefined : at,
+    inDomain,
+    selectMax,
+  );
+  const ofFolder = inFolder.list ?? NONE;
   const known = new Map([...(listed.base ?? NONE), ...(listed.list ?? NONE), ...ofFolder].map((c) => [c.uid, c]));
   const servers = useQuery(unitsQuery({ implements: "vms.server/1" })).data ?? NONE;
-  const folders =
-    useQuery({ ...unitsQuery({ implements: "core.folder/1", ...inDomain }), enabled: !only }).data ?? NONE;
   const some = useQuery(firstUnitsQuery({ implements: "vms.detector/1", ...(!only && inDomain) }, pageMax));
   // Выбранные камеры могли и не войти в список: их нашли поиском или выбрали до перезагрузки
   const lost = listed.base || only ? draft.cameras.filter((uid) => !known.has(uid)) : [];
@@ -302,19 +303,17 @@ export function usePlan(draft: WizardDraft, kind: UnitKind): WizardPlan {
       firstStreams.isSuccess &&
       own.every((o) => o.data) &&
       ownStreams.every((o) => o.data) &&
-      inFolder.every((f) => f.data),
-    error: listed.error ?? some.error ?? extra.error ?? [...own, ...inFolder].find((o) => o.error)?.error ?? null,
+      inFolder.ready,
+    error: listed.error ?? some.error ?? extra.error ?? inFolder.error ?? own.find((o) => o.error)?.error ?? null,
     kind,
     schema,
     cameras,
-    more: inFolder.length ? inFolder.some((f) => (f.data?.length ?? 0) > selectMax) : listed.more,
+    more: inFolder.list ? inFolder.more : listed.more,
     allDetectors: some.isSuccess && !partial,
     query,
     search: setQuery,
-    names: {
-      servers: new Map(servers.map((u) => [u.uid, u.name])),
-      folders: new Map(folders.map((u) => [u.uid, u.name])),
-    },
+    names: { servers: new Map(servers.map((u) => [u.uid, u.name])) },
+    facets: gone ? otherFacets : (draft.facets ?? {}),
     choices,
     choice,
     world,

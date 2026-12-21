@@ -1,14 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useDomainChoice, useDomains } from "../core/domain/domain";
 import { useT } from "../core/i18n/I18n";
-import { keep } from "../core/kept";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { groupPlace } from "../core/units/group";
 import { archiveKinds, openNewArchive } from "../form/storage/newArchive/openNewArchive";
 import type { MenuEntry } from "../ui/Menu";
-import { chooseKind, useKindChoice } from "./detectors/kindChoice";
+import { useKindChoice } from "./detectors/kindChoice";
 import { kindOfRow } from "./detectors/kindRows";
-import { LIST, useListFolder, useListGo } from "./detectors/listFolder";
+import { pickKind, useKindGo, useListPlace } from "./detectors/listPlace";
 import { useAddDetectors } from "./detectors/useAddDetectors";
 import { menuGroups, menuItem } from "./menuItems";
 import { canAddServers, openAddServers } from "./servers/openAddServers";
@@ -24,8 +23,8 @@ const plus = { icon: "plus" } as const;
 export function useGroupMenu() {
   const t = useT();
   const addDetectors = useAddDetectors();
-  const listFolder = useListFolder()?.id ?? "";
-  const goList = useListGo();
+  const at = useListPlace()?.id ?? "";
+  const goKind = useKindGo();
   const domain = useDomainChoice();
   const system = useSystem();
   const client = useQueryClient();
@@ -60,18 +59,13 @@ export function useGroupMenu() {
     );
   };
   const detectors = (kind: string | null): MenuEntry[] => {
-    const home = listFolder || domain || domains?.[0]?.uid;
-    const open = () => {
-      chooseKind(kind);
-      keep(`${LIST}.page`, 1);
-      goList(listFolder);
-    };
+    const home = at || domain || domains?.[0]?.uid;
     const here = chosen === kind && opened === home;
     const add = () => {
-      chooseKind(kind);
-      addDetectors.open(kind);
+      if (kind !== chosen) pickKind(kind);
+      addDetectors.open({ kind });
     };
-    return menuGroups(here ? [] : [menuItem("open", t("tree.menu.open"), open, { main: true })], [
+    return menuGroups(here ? [] : [menuItem("open", t("tree.menu.open"), () => goKind(kind), { main: true })], [
       menuItem("detectors", t("tree.menu.addDetectors"), add, plus),
     ]);
   };

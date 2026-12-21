@@ -25,9 +25,9 @@ import { useWatch } from "../core/units/Live";
 import { Favorites } from "./Favorites";
 import { useReadKnown } from "./useKnown";
 import { useStar } from "./useStar";
-import { chooseKind, useKindChoice } from "./detectors/kindChoice";
+import { useKindChoice } from "./detectors/kindChoice";
 import { kindOfRow, kindRowId } from "./detectors/kindRows";
-import { LIST, useListFolder, useListGo } from "./detectors/listFolder";
+import { useKindGo } from "./detectors/listPlace";
 import "./detectors/kindRows.css";
 import { useRowMenu } from "./rowMenu";
 import { SelectionBar } from "./SelectionBar";
@@ -71,8 +71,7 @@ export function Tree({ note }: { note?: ReactNode }) {
   const first = rows[0]?.type === "node" && rows[0].path === undefined ? rows[0] : null;
   const selected = place.node ?? first?.node.id ?? null;
   const kindChoice = useKindChoice();
-  const listFolder = useListFolder()?.id ?? "";
-  const goList = useListGo();
+  const goKind = useKindGo();
   const picked = useStore(treeState, (s) => s.picked);
   // Объект бывает в дереве не раз: подсвечена строка, по которой щёлкнули
   const current = useMemo(() => {
@@ -157,10 +156,7 @@ export function Tree({ note }: { note?: ReactNode }) {
       treeState.setState({ picked: row.key });
       const kind = kindOfRow(row.node.id);
       if (kind !== undefined) {
-        chooseKind(kind);
-        keep(`${LIST}.page`, 1);
-        // Строка меняет только вид: папка списка остаётся
-        goList(listFolder);
+        goKind(kind);
         return;
       }
       const net = NETWORK_GROUP.exec(row.node.id)?.[1];
@@ -173,7 +169,7 @@ export function Tree({ note }: { note?: ReactNode }) {
       if (!selection.getState().checking) clearSelection();
       go(nodePlace(place.app === "hw" ? place : { app: "hw" }, row.node.id));
     },
-    [go, place, goList, listFolder],
+    [go, place, goKind],
   );
   const [menuAt, setMenuAt] = useState<{ row: NodeRow; anchor: Element } | null>(null);
   const fold = found?.fold;
