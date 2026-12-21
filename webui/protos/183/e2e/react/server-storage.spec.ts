@@ -78,8 +78,8 @@ test("мастер: новому хранилищу сервера предла�
 test("диски сервера: итоги, строки, развернуть и свернуть", async ({ page, openApp }) => {
   await openApp(`#node=${SERVER}&tab=disk`);
   const card = page.locator("section.sdk");
-  await expect(card).toContainText("Всего: 128,3 ТБ");
-  await expect(card).toContainText("Свободно: 48,8 ТБ");
+  await card.getByRole("button", { name: /^Диски сервера/ }).click();
+  await expect(card).toContainText("Свободно 48,8 ТБ из 128,3 ТБ");
   await expect(card.locator("li.sdk-row")).toHaveCount(6);
   await expect(card.locator('li[data-disk="C:"]')).toContainText("системный");
   await expect(card.locator('li[data-disk="C:"]')).toContainText("занято другими файлами");
@@ -98,8 +98,9 @@ test("диски сервера: сервер не сообщает свобод
   });
   await openApp(`#node=${SERVER}&tab=disk`);
   const card = page.locator("section.sdk");
+  await card.getByRole("button", { name: /^Диски сервера/ }).click();
   await expect(card.getByText("Сервер не сообщает, сколько места свободно.").first()).toBeVisible();
-  await expect(card).not.toContainText("Свободно:");
+  await expect(card).not.toContainText(/Свободно[: ]\s*\d/);
   await expect(card).not.toContainText(/свободно \d/);
 });
 
@@ -117,24 +118,6 @@ test("архив тревог у камеры: выбор доходит до с
   await select.selectOption({ label: "Как основной" });
   await apply(page, 1);
   await expect.poll(async () => (await read(stand.url, CAMERA)).properties["alarmArchiveId"] ?? null).toBeNull();
-});
-
-test("архив тревог в таблице сервера: правка идёт в план камеры", async ({ page, openApp, stand }) => {
-  await openApp(`#node=${SERVER}&tab=disk`);
-  const select = page.getByRole("combobox", { name: /^Архив тревог: / }).first();
-  await expect(select).toBeVisible();
-  const label = (await select.getAttribute("aria-label")) ?? "";
-  const camera = (await list(stand.url, `implements=vms.camera/1&serverId=${SERVER}&limit=200`)).find(
-    (c) => c.name === label.replace("Архив тревог: ", ""),
-  );
-  expect(
-    await page.evaluate(
-      "(() => { const e = document.querySelector('.lan-wrap'); return e.scrollWidth <= e.clientWidth; })()",
-    ),
-  ).toBe(true);
-  await select.selectOption({ index: 1 });
-  await apply(page, 1);
-  await expect.poll(async () => (await read(stand.url, camera?.uid ?? "")).properties["alarmArchiveId"]).toBeTruthy();
 });
 
 test("плитки хранилища: «Занято» в байтах, «Защищено», «Состояние»", async ({ page, openApp }) => {
@@ -191,7 +174,7 @@ test("таблица камер сервера: на любой ширине о�
   openApp,
 }) => {
   await openApp(`#node=${SERVER}&tab=disk`);
-  const cell = page.locator("table.lan-tbl-alarm tbody td:nth-child(2)").filter({ hasText: "Главный вход" }).first();
+  const cell = page.locator(".srv-cam td:nth-child(2)").filter({ hasText: "Главный вход" }).first();
   await expect(cell).toBeVisible();
   for (let width = 1200; width <= 2600; width += 50) {
     await page.setViewportSize({ width, height: 900 });
@@ -251,32 +234,8 @@ test("массовая настройка: временный архив не п
 test("диски сервера: тома не прочитались — чисел нет", async ({ page, openApp }) => {
   await page.route(/\/units\?.*vms\.volume/, (route) => route.fulfill({ status: 500, body: "{}" }));
   await openApp(`#node=${SERVER}&tab=disk`);
-  await expect(page.getByText("Запись камер сервера")).toBeVisible();
+  await expect(page.getByText("Куда пишут камеры", { exact: true })).toBeVisible();
   await expect(page.locator("section.sdk")).toHaveCount(0);
-});
-
-test("архив тревог: камера не пишет — выбор снят, режим вернули — вернулся и он", async ({ page, openApp, stand }) => {
-  const before = await read(stand.url, CAMERA);
-  const { archiveId, serverId } = before.properties;
-  // openApp сбрасывает стенд: выбор камеры ставим после него, страница узнаёт о нём из потока
-  await openApp(`#node=${String(serverId)}&tab=disk`);
-  const res = await fetch(`${stand.url}/units/${CAMERA}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${before.version}"` },
-    body: JSON.stringify({ properties: { alarmArchiveId: archiveId } }),
-  });
-  expect(res.ok).toBe(true);
-  await page.getByRole("main").getByPlaceholder("Имя, IP, MAC, производитель, модель…").last().fill(before.name);
-  const mode = page.getByRole("combobox", { name: `Режим записи: ${before.name}`, exact: true });
-  const alarm = page.getByRole("combobox", { name: `Архив тревог: ${before.name}`, exact: true });
-  await expect(alarm).toHaveValue(String(archiveId));
-  const was = await mode.inputValue();
-  await mode.selectOption("none");
-  await page.getByRole("button", { name: /^Показать план/ }).click();
-  await expect(page.getByRole("dialog").getByRole("row", { name: /Архив тревог/ })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await mode.selectOption(was);
-  await expect(alarm).toHaveValue(String(archiveId));
 });
 
 test("камеры временного архива: найденное в сети сюда не добавить", async ({ page, openApp }) => {

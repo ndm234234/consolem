@@ -147,7 +147,8 @@ table.lan-tbl-srv .srv-cam td .plan-tag {
 }
 @container (max-width: 900px) {
   .lan-wrap table.lan-tbl.lan-tbl-srv {
-    min-inline-size: 560px;
+    /* Имя камеры не уже 100 px: на окне 1200 таблица прокручивается вбок */
+    min-inline-size: 640px;
   }
   .lan-wrap table.lan-tbl-srv :is(.lan-th-days, .srv-days) {
     display: none;

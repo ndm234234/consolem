@@ -1,18 +1,9 @@
 import { expect, test } from "vitest";
-import type { Rule, Unit } from "../src/core/api/gen/contract.schemas";
-import { lineOf } from "../src/form/storage/archiveCameras";
-import {
-  addRow,
-  changeRow,
-  rowsOf,
-  toProps,
-  withRule,
-  type Context,
-  type Props,
-  type RecordMode,
-} from "../src/form/storage/recording";
-import { recordArchives } from "../src/form/storage/rules";
-import { addHome, dropHome, homesNow, moveHome, movesOf, sortHomes } from "../src/form/storage/serverCameras";
+import type { Rule, Unit } from "../../core/api/gen/contract.schemas";
+import { lineOf } from "./archiveCameras";
+import { addRow, changeRow, rowsOf, toProps, withRule, type Context, type Props, type RecordMode } from "./recording";
+import { recordArchives } from "./rules";
+import { addHome, dropHome, homesNow, moveHome, movesOf, sortHomes } from "./serverCameras";
 
 const cam = (properties: Props, name = "1"): Unit => ({
   uid: name,

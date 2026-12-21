@@ -99,7 +99,9 @@ test("черновик: правка вложенного детектора о�
 test("хранилище: режим записи камеры остаётся, её потоки — не строки плана", async ({ page, stand, ui }) => {
   await open(page, stand.url, ui, `node=${ARCH}`);
   const main = page.locator("main");
-  await main.getByRole("combobox", { name: "Режим записи: Коридор 1" }).selectOption({ label: "Всегда" });
+  await main
+    .getByRole("combobox", { name: "Режим записи в «Хранилище — Офис»: Коридор 1" })
+    .selectOption({ label: "Всегда" });
   await expect(page.getByRole("button", { name: /^Показать план/ })).toBeVisible();
 
   // Другой пользователь сменил поток камеры и саму камеру

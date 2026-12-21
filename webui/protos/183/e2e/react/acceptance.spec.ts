@@ -521,13 +521,10 @@ test("новое расписание записи — в окне, прямо �
   const names = async () =>
     (await read<{ items: { name: string }[] }>(`${stand.url}/schedules`)).items.map((s) => s.name);
   await openApp(`#node=${id(20000001)}&tab=disk`);
-  await page
-    .locator("main")
-    .getByRole("button", { name: /^Фильтр списка/ })
-    .click();
-  await page.getByRole("button", { name: /^Без записи/ }).click();
-  const row = page.getByRole("table").filter({ hasText: "Прореживание" }).locator("tbody tr").first();
-  await row.locator("select").first().selectOption({ label: "По расписанию" });
+  await page.getByRole("button", { name: /^Не пишут/ }).click();
+  const row = page.locator(".srv-cam").first();
+  await row.getByRole("combobox", { name: /^Хранилище: / }).selectOption({ label: "Хранилище — Офис" });
+  await row.getByRole("combobox", { name: /^Режим записи/ }).selectOption({ label: "По расписанию" });
   await page.getByLabel("Расписание записи").first().selectOption({ label: "Новое расписание…" });
   const window = page.getByRole("dialog");
   await expect(window).toContainText("Новое расписание «Запись — ");

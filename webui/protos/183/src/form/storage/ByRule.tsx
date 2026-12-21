@@ -40,12 +40,6 @@ export function ByRule({ unit, row, rules, gap }: Props) {
         {t("acam.why.rule", { n: on.length })} {links(on)}
       </>
     );
-  if (into.length)
-    return gap(
-      <>
-        {t("scam.ruleOff", { n: into.length })} {links(into)}
-      </>,
-    );
   const records = kinds.get(unit.kind)?.actions?.some((a) => a.id === "record" && a.ruleAction) === true;
   // Отмена вернёт к этой же странице
   const create = () =>
@@ -59,7 +53,15 @@ export function ByRule({ unit, row, rules, gap }: Props) {
     });
   return (
     <>
-      {gap(t("scam.noRule"))}
+      {gap(
+        into.length ? (
+          <>
+            {t("scam.ruleOff", { n: into.length })} {links(into)}
+          </>
+        ) : (
+          t("scam.noRule")
+        ),
+      )}
       {records && can("createRule") && isWritable(unit, "recordMode") && (
         <button type="button" className="lk" onClick={create}>
           {t("scam.newRule")}

@@ -22,7 +22,7 @@ test("хранилище: режим записи камеры против пр
   stand,
 }) => {
   await page.goto(`${stand.url}/webui/dist/e2e/index.html#node=${ARCH}`);
-  const mode = page.locator("main").getByRole("combobox", { name: "Режим записи: Коридор 1" });
+  const mode = page.locator("main").getByRole("combobox", { name: "Режим записи в «Хранилище — Офис»: Коридор 1" });
   await mode.selectOption({ label: "Всегда" });
   // Другой пользователь сменил тот же режим и предзапись
   await patch(stand.url, HALL, { recordMode: "motion", preRecordSec: 9 });

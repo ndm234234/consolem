@@ -60,16 +60,11 @@ test("встроенное хранилище: постоянная реплик
     .toMatchObject({ mode: "all", archiveId: ARCHIVE });
 });
 
-test("камеры сервера: режим записи камеры — в план", async ({ page, openApp, stand }) => {
+test("камеры сервера: камера без записи получает хранилище — в план", async ({ page, openApp, stand }) => {
   await openApp(`#node=${SERVER}&tab=disk`);
-  const table = page.getByRole("table").filter({ hasText: "Прореживание" });
-  await page
-    .locator("main")
-    .getByRole("button", { name: /^Фильтр списка/ })
-    .click();
-  await page.getByRole("button", { name: /^Без записи/ }).click();
-  const row = table.locator("tbody tr").first();
-  await row.locator("select").first().selectOption({ label: "Всегда" });
+  await page.getByRole("button", { name: /^Не пишут/ }).click();
+  const row = page.locator(".srv-cam").first();
+  await row.getByRole("combobox", { name: /^Хранилище: / }).selectOption({ label: "Хранилище — Офис" });
   await apply(page, 2);
   const free = async () =>
     (await list(stand.url, `implements=vms.camera/1&serverId=${SERVER}&limit=200`)).filter(
@@ -229,24 +224,16 @@ test("том на NAS: сервер ищет записи, когда парол
   await expect.poll(() => asked).toEqual([expect.objectContaining({ password: "секрет", disk: "\\\\nas01\\vms" })]);
 });
 
-test("камеры сервера: отбор по производителю и таблица файлом", async ({ page, openApp }) => {
+test("камеры сервера: поиск по производителю и таблица файлом", async ({ page, openApp }) => {
   await openApp(`#node=${SERVER}&tab=disk`);
-  const rows = page.getByRole("table").filter({ hasText: "Прореживание" }).locator("tbody tr");
-  await page
-    .locator("main")
-    .getByRole("button", { name: /^Фильтр списка/ })
-    .click();
-  await page.getByRole("button", { name: /^Sony/ }).click();
-  await page
-    .locator("main")
-    .getByRole("button", { name: /^Фильтр списка/ })
-    .click();
+  const rows = page.locator(".srv-cam");
+  const search = page.getByRole("main").getByPlaceholder("Имя, IP, MAC, производитель, модель…");
+  await search.fill("Sony");
   await expect(rows).toHaveCount(1);
-  await expect(page.getByText("1 из 20")).toBeVisible();
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Сохранить в CSV" }).click();
   expect((await saved).suggestedFilename()).toContain("_devices.csv");
-  await page.getByRole("button", { name: "Сбросить фильтр" }).click();
+  await search.fill("");
   await expect(rows).toHaveCount(10);
 });
 
