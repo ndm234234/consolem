@@ -53,7 +53,7 @@ export function kindRows(
       expandable: node.hasChildren,
       open: at,
       count,
-      ...(hollow && { hollow, label: { icon: "", name: node.name, tip: `${node.name}\n${filter.tip}` } }),
+      ...(hollow && { hollow, label: { icon: "det", name: node.name, tip: `${node.name}\n${filter.tip}` } }),
     });
   if (list.length) add(group(ALL, allName, false), list.length, false, !list.some(filter.fits));
   const kinds = new Map<string, DetectorRow[]>();

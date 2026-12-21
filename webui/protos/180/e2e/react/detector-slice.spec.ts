@@ -237,6 +237,8 @@ test("вид без строк под фильтром бледный и ост�
 
   await openApp(`?again${at(GATE, "det")}`);
   await expect(main(page).getByRole("cell")).toHaveText("В папке «КПП» нет детекторов");
+  // Бледная строка — та же строка: значок на месте
+  await expect(kindRow(page, "Все виды").locator("svg")).toHaveCount(1);
   await expect(line(page)).toHaveText(/^Показано 0 из \d+: открытая папка «КПП»/);
 });
 
