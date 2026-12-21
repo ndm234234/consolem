@@ -43,6 +43,7 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
   const size = (
     <SizeField
       label={onBucket ? "stor.volume.size" : inFile ? "stor.size.file" : "stor.size"}
+      field="sizeBytes"
       hint={
         onBucket && ownService
           ? undefined
@@ -119,6 +120,7 @@ function DiskFields({
     <>
       <Choice
         label="stor.disk"
+        field="disk"
         value={str(value["disk"])}
         options={disks.map((d) => ({ id: d.disk, label: diskLabel(d), disabled: !!d.taken && d !== picked }))}
         onChange={(disk) => onChange({ disk })}
@@ -126,6 +128,7 @@ function DiskFields({
       {!place.object && (
         <Choice
           label="stor.mode"
+          field="mode"
           hint={part ? "stor.mode.partHint" : "stor.mode.fileHint"}
           value={part ? "part" : "file"}
           options={[
@@ -147,6 +150,7 @@ function DiskFields({
       ) : (
         <FolderField
           label="stor.dir"
+          field="dir"
           hint={place.object ? "stor.dir.object" : "stor.dir.file"}
           value={str(value["dir"])}
           source={{ serverId: place.serverId }}
@@ -168,12 +172,14 @@ export function NasFields({ value, onChange }: FieldsProps) {
     <>
       <Input
         label="stor.nas.login"
+        field="login"
         hint="stor.nas.loginHint"
         value={value["login"]}
         onChange={(login) => onChange({ login })}
       />
       <Input
         label="stor.nas.password"
+        field="password"
         type="password"
         value={value["password"]}
         onChange={(password) => onChange({ password: password || undefined })}
@@ -195,6 +201,7 @@ export function NasPath({
   return (
     <FolderField
       label="stor.nas.path"
+      field="disk"
       hint={hint}
       placeholder={"\\\\nas01\\vms"}
       value={str(value["disk"])}

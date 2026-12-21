@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Operation, OperationItem, Unit } from "../api/gen/contract.schemas";
+import { ApiError } from "../api/problem";
 import { createApply, editFailed, parentsFirst } from "./apply";
 import { draftRows, plan } from "./draft";
 import {
@@ -231,4 +232,20 @@ test("второе изменение тоже ушло без итога: пе�
   settleAccepted(cam(81));
   const draft = drafts.getState().drafts["cam"];
   expect(draft && plan(draft, cam(81), waits())).toEqual([{ path: PORT, from: 81, to: 82 }]);
+});
+
+test("операцию отклонили с несколькими полями: каждый объект получает все свои отказы", async () => {
+  const of = (uid: string) => ({ unit: { ...cam(), uid }, rows: [{ path: PORT, from: 80, to: 81 }] });
+  const errors = ["/items/0/patch/properties/port", "/items/0/patch/name", "/items/1/patch/name"].map((field) => ({
+    code: "VALIDATION_FAILED" as const,
+    message: "",
+    field,
+  }));
+  server.createOperation.mockRejectedValue(new ApiError(422, { code: "VALIDATION_FAILED", message: "", errors }));
+  const apply = createApply(new QueryClient(), { can: () => true, feature: () => false }, () =>
+    Promise.reject(new Error()),
+  );
+  await expect(apply({ units: [of("a"), of("b")], steps: [] })).rejects.toThrow("422");
+  const fields = (uid: string) => drafts.getState().errors[uid]?.map((e) => e.field);
+  expect([fields("a"), fields("b")]).toEqual([["/properties/port", "/name"], ["/name"]]);
 });

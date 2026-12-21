@@ -65,10 +65,12 @@ export function UnitFrame({ unit, hidden, onFail, onAll }: Props) {
           return sync;
         }}
         onReady={({ fields }, readOnly) => {
-          setPage({ readOnly, fields: isStrings(fields) ? fields : [] });
+          const shown = isStrings(fields) ? fields : [];
+          setPage({ readOnly, fields: shown });
+          openPage.setState({ fields: shown });
         }}
         onClose={() => {
-          openPage.setState({ sync: null, invalid: false });
+          openPage.setState({ sync: null, invalid: false, fields: [] });
         }}
         onFail={onFail}
       />

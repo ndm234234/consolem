@@ -1,5 +1,5 @@
 import { createContext, useContext, type PointerEvent, type SyntheticEvent } from "react";
-import { useUndone } from "../core/draft/blocks";
+import { keyOf, useUndone } from "../core/draft/blocks";
 import type { BlockRef } from "../core/draft/draft";
 import { workIn } from "../core/draft/working";
 
@@ -26,9 +26,14 @@ const handlers = (work: (e: SyntheticEvent) => void) => ({
 /** Вне блоков. Ставят на корень консоли: его обработчики срабатывают раньше обработчиков блока. */
 export const outsideBlocks = handlers(() => workIn(null));
 
-/** Блок карточки: правки, сделанные внутри него (и в окнах, которые он открыл), в плане помечены им. */
+/** Блок карточки: правки, сделанные внутри него (и в окнах, которые он открыл), в плане помечены им. По data-block к
+ * блоку ведёт отказ сервера (reachField). */
 export function useBlock(id: string) {
   const place = useContext(CardPlace);
   const block: BlockRef | null = place && { ...place, id };
-  return { block, undone: useUndone(block), touch: block ? handlers(() => workIn(block)) : {} };
+  return {
+    block,
+    undone: useUndone(block),
+    touch: block ? { ...handlers(() => workIn(block)), "data-block": keyOf(block) } : {},
+  };
 }

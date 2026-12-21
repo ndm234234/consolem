@@ -108,12 +108,12 @@ function UnitView({ unit, common }: { unit: Unit; common: System }) {
   const tabless = NO_TABS.some((profile) => isOf(system, unit.kind, profile));
   const allTabs = all.on && ["vms.detector/1", "vms.volume/1"].some((profile) => isOf(system, unit.kind, profile));
   const shownTabs = tabless && !allTabs ? [] : tabs;
-  useShowTabs(unit, shownTabs);
   const usual = useUsualTab(unit);
   const tab =
     ((place.node || usual?.startsWith("!")) && place.tab === undefined
       ? usualTab(all.on ? `all:${unit.kind}` : unit.kind, tabs, usual)
       : (tabs.find((x) => x.id === (place.node ? place.tab : "gen")) ?? tabs[0])?.id) ?? "gen";
+  useShowTabs(unit, shownTabs, tab);
   // Другая вкладка — с начала
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

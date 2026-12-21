@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Operation, Unit } from "../core/api/gen/contract.schemas";
+import type { Operation, Problem, ProblemError, Unit } from "../core/api/gen/contract.schemas";
 import { ApiError, isKept } from "../core/api/problem";
 import {
   checkPlan,
@@ -11,22 +11,24 @@ import {
   type Plan,
   type UnitPlan,
 } from "../core/draft/apply";
-import { pointerPath, samePath } from "../core/draft/draft";
+import { samePath } from "../core/draft/draft";
 import {
   anySending,
   cardUids,
+  covers,
   drafts,
   dropPaths,
   dropSteps,
   openDrafts,
   pageSteps,
+  setErrors,
+  useDrafts,
   type DraftStep,
 } from "../core/draft/drafts";
 import { useProblem } from "../core/draft/problems";
 import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
 import { useProblemText } from "../core/i18n/useProblemText";
-import { useText } from "../core/i18n/useText";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useDenialText } from "../core/kinds/useDenialText";
@@ -34,7 +36,6 @@ import { useNav } from "../core/nav/nav";
 import { nodePlace } from "../core/nav/usualTab";
 import { busyOf, queue, showRefused, type JobRow } from "../core/ops/queue";
 import { unitKey, unitQuery } from "../core/units/queries";
-import { useFieldError } from "../form/errorText";
 import { useSizeText } from "../form/storage/size";
 import { renewSince } from "../core/draft/blocks";
 import { useJob } from "../form/useJob";
@@ -48,8 +49,10 @@ import { useQueueFree } from "../form/useQueueFree";
 import { cardFor, planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
 import { PlanTable, type Cut } from "./PlanTable";
+import { Refusals, type FieldRefusal, type Refusal } from "./Refusals";
 import { useClearPlan } from "./useClearPlan";
-import { useFieldName, usePlanLines } from "./useRowText";
+import { useGoToRefused } from "./useGoToRefused";
+import { usePlanLines } from "./useRowText";
 
 /** План карточки uid: что изменится; без uid — план всех правок вкладки. Применяет и даёт отменить. */
 export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () => void }) {
@@ -70,9 +73,12 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
   const job = useJob();
   const free = useQueueFree();
   const linesOf = usePlanLines();
-  const fieldName = useFieldName();
-  const errorText = useFieldError();
-  const text = useText();
+  const goToRefused = useGoToRefused();
+  const errors = useDrafts((s) => s.errors);
+  // Сервер отклонил саму запись: причины остаются в окне, пока план не изменят или не отправят снова
+  const [failed, setFailed] = useState<readonly Refusal[]>([]);
+  // Окно закрывают ради поля: фокус ставит переход, а не окно
+  const leaving = useRef(false);
   const [busy, setBusy] = useState(false);
   // Ошибка, которую видит только карточка: сервер отказал бы, «Применить» не пускает (старая dwSubProblem)
   const problem = useProblem(uid === undefined ? undefined : [uid]);
@@ -106,35 +112,23 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
   const clear = useClearPlan();
   // Строку убрали: остальные остаются на экране, пока план считается заново
   const [cutting, setCutting] = useState(0);
-  const plan = prepared.data?.refused === null && (cutting > 0 || !prepared.isFetching) ? prepared.data.plan : null;
+  const invalid = prepared.data?.refused === "plan.invalid";
+  const plan =
+    (invalid || prepared.data?.refused === null) && (cutting > 0 || !prepared.isFetching) ? prepared.data?.plan : null;
   const settled = useEffectEvent(() => {
     for (const { base } of prepared.data?.plan.gone ?? []) toast(t("plan.gone", { name: base.name }));
     for (const { unit: at, denial } of prepared.data?.plan.denied ?? [])
       toast(t("rights.plan.denied", { name: at.name, why: denialText(denial) }));
     if (prepared.error) toast(problemText(prepared.error));
-    else if (!prepared.data?.refused) {
+    else if (prepared.data?.refused === "plan.invalid") {
+      // Окно остаётся: причины — в нём, у полей и на странице подсистемы
+      tellPageErrors();
+      return;
+    } else if (!prepared.data?.refused) {
       // Все правки сняты из-за прав: причину назвало уведомление, пустой план не показываем
       const left = prepared.data?.plan;
       if (!left?.denied.length || left.units.length || left.steps.length) return;
-    } else {
-      if (prepared.data.refused === "plan.invalid") {
-        tellPageErrors();
-        // Первый отказ словами, как в старой: поле может быть не на экране
-        const { errors } = drafts.getState();
-        const first = prepared.data.plan.units
-          .map(({ unit }) => ({ unit, error: errors[unit.uid]?.find((e) => e.field) }))
-          .find((x) => x.error);
-        if (first?.error) {
-          const { unit: at, error } = first;
-          const own = cardFor(system, at, CARDS)?.planError?.(at, error, { t, text, system });
-          const field = own?.field ?? fieldName(at, pointerPath(error.field ?? ""));
-          toast(t("plan.invalidAt", { field, why: own?.why ?? errorText(error) }));
-          onClose();
-          return;
-        }
-      }
-      toast(t(prepared.data.refused));
-    }
+    } else toast(t(prepared.data.refused));
     onClose();
   });
   useEffect(() => {
@@ -180,7 +174,8 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
       })),
     ];
   };
-  /** Отправить; again — заголовок повтора. Отказ всей операции — отчёт с «Повторить»; false — план устарел. */
+  /** Отправить; again — заголовок повтора из отчёта: окна уже нет. Отказ всей операции — отчёт с «Повторить», а назвал
+   * сервер поля — окно. false — окно остаётся: план устарел или сервер отклонил правку. */
   const send = async (what: Left, again?: string): Promise<boolean> => {
     const refused: Left[] = [];
     const show = (op: Operation, items: UnitPlan[], more: DraftStep[], late: LateStep[]) => {
@@ -202,25 +197,37 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
       // «Принято, применится» — не отказ: настоящий отказ называем раньше
       const refusedBy = ({ error }: (typeof out.failed)[number]) =>
         !isKept(error instanceof ApiError ? error.problem : null);
-      const first = out.failed.find(refusedBy);
+      const refusals = out.failed.filter(refusedBy);
+      const first = refusals[0];
+      const stay = first !== undefined && !out.shown && again === undefined && !closed.current;
       const kept = out.failed.filter((f) => !refusedBy(f)).length;
       renewSince(was);
       // Об операции скажет её конец
-      if (!out.shown)
-        toast(
-          [
-            n > 0 && t("plan.applied", { n }),
-            kept > 0 && t("queue.accepted", { n: kept }),
-            first && t("plan.failed", { name: first.unit.name, reason: problemText(first.error) }),
-          ]
-            .filter(Boolean)
-            .join(". "),
+      const said = [
+        n > 0 && t("plan.applied", { n }),
+        kept > 0 && t("queue.accepted", { n: kept }),
+        first && !stay && t("plan.failed", { name: first.unit.name, reason: problemText(first.error) }),
+      ].filter(Boolean);
+      if (!out.shown && said.length) toast(said.join(". "));
+      if (stay) {
+        setFailed(
+          refusals.flatMap(({ unit: at, error }) =>
+            refusalsOf(at, error instanceof ApiError ? error.problem : null, problemText(error)),
+          ),
         );
+        return false;
+      }
     } catch (error) {
       const [left] = refused;
       const stale = error instanceof ApiError && error.problem?.code === "VERSION_MISMATCH";
       if (!left || (stale && again === undefined)) {
         toast(problemText(error));
+        return false;
+      }
+      // Причины — по полям: их исправляют в карточке, повторять ту же операцию незачем
+      const named = fieldRefusals(drafts.getState().errors, left.units);
+      if (again === undefined && !closed.current && error instanceof ApiError && named.length) {
+        setFailed(named);
         return false;
       }
       showRefused(jobTitle, rowsOf(left.units, left.steps), {
@@ -244,9 +251,16 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
     }
     // Идёт другая операция — вторую консоль не начинает, как старая (cardPlanBlock, draftApplyAll)
     if (!free()) return;
+    setFailed([]);
+    // Поля, которые сервер назвал в прошлый раз, к этой отправке не относятся
+    for (const at of uids)
+      setErrors(
+        at,
+        (errors[at] ?? []).filter((e) => !e.field),
+      );
     setBusy(true);
     if (await send({ units: sent, steps })) return;
-    // Объект изменился, пока смотрели план: показать план заново
+    // Объект изменился, пока смотрели план, или сервер отклонил правку: показать, что осталось
     setBusy(false);
     void prepared.refetch();
   };
@@ -258,6 +272,13 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
   /** Убрать строку из плана: правку поля или шаг. */
   const cut = async (row: Cut) => {
     setCutting((n) => n + 1);
+    // Причины остальных строк остаются
+    if ("paths" in row)
+      setFailed((list) =>
+        list.filter(
+          (f) => f.unit.uid !== row.uid || ("error" in f && !row.paths.some((path) => covers(f.error, path))),
+        ),
+      );
     const was = drafts.getState();
     if ("step" in row) dropSteps([row.step]);
     else dropPaths(row.uid, row.paths);
@@ -269,6 +290,19 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
     await settle();
     setCutting((n) => n - 1);
   };
+  // Проверка назвала поля — они свежее ответа на прошлую отправку
+  const refusals: readonly Refusal[] = invalid ? fieldRefusals(errors, units) : failed;
+  const goTo = ({ unit: at, error }: FieldRefusal) => {
+    leaving.current = true;
+    // Отказ самой записи: проверка плана его не видит и сняла отметку с поля
+    if (!invalid)
+      setErrors(
+        at.uid,
+        failed.flatMap((f) => ("error" in f && f.unit.uid === at.uid ? [f.error] : [])),
+      );
+    onClose();
+    void goToRefused(at, error);
+  };
   const byStepsOnly = [...new Set(steps.map((s) => s.owner))]
     .filter((id) => !units.some((u) => u.unit.uid === id))
     .flatMap((id) => client.getQueryData<Unit>(unitKey(id)) ?? [])
@@ -278,6 +312,7 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
       wide
       title={uid === undefined ? t("plan.titleAll", { objects, n: total }) : t("plan.titleOf", { name, n: total })}
       onClose={onClose}
+      back={() => !leaving.current}
       foot={
         <>
           {total > 0 && (
@@ -299,8 +334,8 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
           <Button
             primary
             busy={busy}
-            disabled={!ready || problem !== null || prepared.isFetching}
-            title={problem ?? (total && !ready ? t("plan.settle") : undefined)}
+            disabled={!ready || problem !== null || invalid || prepared.isFetching}
+            title={problem ?? (invalid ? t("plan.refusedFirst") : total && !ready ? t("plan.settle") : undefined)}
             onClick={() => (less.length ? setShrinking(true) : void submit())}
           >
             {uid === undefined ? t("plan.applyAll", { n: objects }) : t("plan.apply", { n: ready })}
@@ -312,11 +347,12 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
         t("common.loading")
       ) : total ? (
         <>
-          {problem && (
+          {problem && !invalid && (
             <div className="nt bk-warn" role="alert">
               <Icon name="triangle-alert" /> {problem}
             </div>
           )}
+          {refusals.length > 0 && <Refusals list={refusals} uid={uid} onGo={goTo} />}
           {clash && (
             <div className="nt bk-warn">
               <Icon name="triangle-alert" /> {t(uid === undefined ? "plan.clashAll" : "plan.clash")}
@@ -373,6 +409,18 @@ export function PlanDialog({ uid, onClose: close }: { uid?: string; onClose: () 
       )}
     </Dialog>
   );
+}
+
+/** Отказы по полям у объектов плана. */
+const fieldRefusals = (
+  errors: Readonly<Record<string, readonly ProblemError[]>>,
+  units: readonly UnitPlan[],
+): FieldRefusal[] =>
+  units.flatMap(({ unit }) => (errors[unit.uid] ?? []).filter((e) => e.field).map((error) => ({ unit, error })));
+/** Отказ записи объекта: по полям, а сервер их не назвал — одной причиной. */
+function refusalsOf(unit: Unit, problem: Problem | null, reason: string): Refusal[] {
+  const fields = (problem?.errors ?? (problem ? [problem] : [])).filter((e) => e.field);
+  return fields.length ? fields.map((error) => ({ unit, error })) : [{ unit, reason }];
 }
 
 /** План без строки. */

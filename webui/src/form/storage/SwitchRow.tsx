@@ -5,15 +5,17 @@ import { Switch } from "../Field";
 
 interface Props {
   label: MessageKey;
+  /** Свойство объекта: сюда приводит отказ сервера (ui/reachField.ts) */
+  field?: string | undefined;
   on: boolean;
   disabled?: boolean;
   onChange: (on: boolean) => void;
 }
-export function SwitchRow({ label, on, disabled = false, onChange }: Props) {
+export function SwitchRow({ label, field, on, disabled = false, onChange }: Props) {
   const t = useT();
   const id = useId();
   return (
-    <div className="ln ln-sw">
+    <div className="ln ln-sw" data-field={field}>
       <div id={id}>{t(label)}</div>
       <Switch on={on} labelId={id} disabled={disabled} onChange={() => onChange(!on)} />
     </div>

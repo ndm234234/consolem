@@ -47,6 +47,22 @@
   vertical-align: middle;
 }
 
+/* Окно плана: почему сервер не принял правки. Строки стоят под текстом, а не под значком; каждая ведёт к полю */
+.nt.plan-refused {
+  margin-block: 12px;
+}
+.plan-refused > ul {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  padding-inline-start: 24px;
+  list-style: none;
+}
+.plan-refused .lk {
+  text-align: start;
+}
+
 /* Фокус сюда ставит «Отменить»: блок — не элемент управления, рамка не нужна */
 section.card:focus {
   outline: none;

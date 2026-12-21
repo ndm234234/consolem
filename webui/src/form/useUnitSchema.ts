@@ -1,11 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { getUnitSchema } from "../core/api/gen/contract";
-import type { Unit } from "../core/api/gen/contract.schemas";
+import type { JsonSchema, Unit, UnitKind } from "../core/api/gen/contract.schemas";
 import { same, shown, type Draft } from "../core/draft/draft";
-import { useDrafts } from "../core/draft/drafts";
+import { drafts, useDrafts } from "../core/draft/drafts";
 import { useSystem } from "../core/kinds/SystemProvider";
-import { asFields, solve, unknownFields, type FieldSchema } from "./schema";
+import type { System } from "../core/kinds/system";
+import { asFields, entries, solve, tabsOf, unknownFields, type FieldSchema } from "./schema";
+
+/** Своя схема объекта (schemaPerUnit). */
+const unitSchemaQuery = (unit: Unit) =>
+  queryOptions({ queryKey: ["unit", unit.uid, "schema", unit.version], queryFn: () => getUnitSchema(unit.uid) });
 
 /** Схема объекта: своя (schemaPerUnit) или вида. Описания вида нет — свойства как пришли. undefined — ещё читается. */
 export function useUnitSchema(unit: Unit): FieldSchema | undefined {
@@ -14,19 +19,32 @@ export function useUnitSchema(unit: Unit): FieldSchema | undefined {
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const own = kind?.schemaPerUnit === true && can("getUnitSchema");
   const read = useQuery({
-    queryKey: ["unit", unit.uid, "schema", unit.version],
+    ...unitSchemaQuery(unit),
     enabled: own,
     placeholderData: (was) => was,
-    queryFn: () => getUnitSchema(unit.uid),
   });
   return useMemo(() => {
     if (!kind) return unknownFields(unit.properties);
-    const all = asFields(kind.schema);
-    const now = solve(all, unit.properties);
     if (own && read.isPending) return undefined;
-    const base = own && read.data ? withExamples(asFields(read.data), now) : now;
-    return draft ? reopen(base, now, solve(all, draftValues(unit, draft))) : base;
+    return schemaNow(kind, unit, draft, own ? read.data : undefined);
   }, [kind, own, read.data, read.isPending, unit, draft]);
+}
+
+/** Схема вида или объекта (server) при нынешних значениях черновика. */
+function schemaNow(kind: UnitKind, unit: Unit, draft: Draft | undefined, server: JsonSchema | undefined): FieldSchema {
+  const all = asFields(kind.schema);
+  const now = solve(all, unit.properties);
+  const base = server ? withExamples(asFields(server), now) : now;
+  return draft ? reopen(base, now, solve(all, draftValues(unit, draft))) : base;
+}
+
+/** Вкладка «Все параметры», на которой лежит свойство name; null — такого поля в форме нет. */
+export async function tabOfField(client: QueryClient, { kinds, can }: System, unit: Unit, name: string) {
+  const kind = kinds.get(unit.kind);
+  if (!kind) return null;
+  const server = kind.schemaPerUnit && can("getUnitSchema") ? await client.query(unitSchemaQuery(unit)) : undefined;
+  const schema = schemaNow(kind, unit, drafts.getState().drafts[unit.uid], server);
+  return tabsOf(entries(schema)).find((tab) => tab.groups.some((g) => g.fields.some(([n]) => n === name)))?.id ?? null;
 }
 
 /** Свойства с черновиком. */

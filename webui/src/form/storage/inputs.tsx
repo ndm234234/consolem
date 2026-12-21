@@ -6,6 +6,8 @@ import { NumberDone } from "../../ui/NumberDone";
 
 interface InputProps {
   label: MessageKey;
+  /** Свойство объекта: сюда приводит отказ сервера (ui/reachField.ts) */
+  field?: string | undefined;
   hint?: MessageKey;
   type?: "text" | "password" | "number";
   placeholder?: string;
@@ -15,12 +17,12 @@ interface InputProps {
   focus?: ReturnType<typeof useFocusable>;
 }
 /** Подпись, поле и пояснение под ним. */
-export function Input({ label, hint, type = "text", placeholder, value, onChange, focus }: InputProps) {
+export function Input({ label, field, hint, type = "text", placeholder, value, onChange, focus }: InputProps) {
   const t = useT();
   const id = useId();
   const shown = typeof value === "string" || typeof value === "number" ? value : "";
   return (
-    <div>
+    <div data-field={field}>
       <label htmlFor={id}>{t(label)}</label>
       {type === "number" ? (
         <NumberDone id={id} placeholder={placeholder} autoComplete="off" value={shown} onDone={onChange} />
@@ -42,18 +44,20 @@ export function Input({ label, hint, type = "text", placeholder, value, onChange
 
 interface ChoiceProps {
   label: MessageKey;
+  /** Свойство объекта: сюда приводит отказ сервера (ui/reachField.ts) */
+  field?: string | undefined;
   hint?: MessageKey | undefined;
   value: string;
   disabled?: boolean;
   options: { id: string; label: string; disabled?: boolean }[];
   onChange: (value: string) => void;
 }
-export function Choice({ label, hint, value, disabled = false, options, onChange }: ChoiceProps) {
+export function Choice({ label, field, hint, value, disabled = false, options, onChange }: ChoiceProps) {
   const t = useT();
   const id = useId();
   const known = options.some((o) => o.id === value);
   return (
-    <div>
+    <div data-field={field}>
       <label htmlFor={id}>{t(label)}</label>
       <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         {!known && <option value={value}>{value || "—"}</option>}

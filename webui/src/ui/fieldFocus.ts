@@ -5,7 +5,8 @@ import { createStore } from "zustand/vanilla";
 /** Просьба поставить фокус в поле, которого ещё нет на экране: его покажет переход. Старше этого — не в счёт. */
 const FRESH_MS = 5_000;
 const asked = createStore<{ key: string | null; at: number }>(() => ({ key: null, at: 0 }));
-const keyOf = (uid: string, path: readonly string[]) => `${uid} ${path.join("/")}`;
+/** Метка поля объекта на экране (data-field). */
+export const keyOf = (uid: string, path: readonly string[]) => `${uid} ${path.join("/")}`;
 
 function take(input: HTMLInputElement) {
   input.scrollIntoView({ block: "center" });

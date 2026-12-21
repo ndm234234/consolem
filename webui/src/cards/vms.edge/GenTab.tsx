@@ -25,13 +25,14 @@ export function GenTab({ unit, device }: { unit: Unit; device: EdgeDevice | unde
         <Refusals unit={unit} />
         <div className="g" style={{ marginBlockStart: 10 }}>
           {edits.can("name") ? (
-            <Input label="card.name" value={edits.name} onChange={edits.rename} />
+            <Input label="card.name" field="name" value={edits.name} onChange={edits.rename} />
           ) : (
             <Fixed label="card.name" value={unit.name} />
           )}
           {own ? (
             <SizeField
               label="rec.edge.size"
+              field="sizeBytes"
               bytes={edits.get("sizeBytes")}
               onChange={(v) => edits.set("sizeBytes", v)}
             />
@@ -41,6 +42,7 @@ export function GenTab({ unit, device }: { unit: Unit; device: EdgeDevice | unde
           {edits.can("recordMode") && (
             <Choice
               label="arc.mode"
+              field="recordMode"
               value={str(edits.get("recordMode"))}
               options={[
                 { id: "backup", label: t("arc.mode.backup") },

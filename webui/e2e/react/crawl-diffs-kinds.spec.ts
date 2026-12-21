@@ -72,11 +72,9 @@ test("пульт: кнопка уже занята — отказ словами
   await main.getByRole("button", { name: "Изменить", exact: true }).first().click();
   await main.getByRole("button", { name: "K1", exact: true }).first().click();
   await page.getByRole("button", { name: /^Показать план/ }).click();
-  await expect(
-    page.getByText(
-      "Сервер не примет правку — «Предыдущая раскладка»: Кнопка K1 уже у действия «Выбрать камеру по номеру».",
-    ),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("alert").getByRole("listitem")).toHaveText(
+    "«Предыдущая раскладка»: Кнопка K1 уже у действия «Выбрать камеру по номеру».",
+  );
 });
 
 test("IP-сервер: режим настроек в плане — «Отправлять настройки устройству», широта с шестью знаками", async ({

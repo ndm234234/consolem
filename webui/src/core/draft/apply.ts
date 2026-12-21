@@ -12,6 +12,7 @@ import type {
   Operation,
   OperationItem,
   OperationRequest,
+  ProblemError,
   RecordingTargetRequest,
   Unit,
   UnitDenial,
@@ -253,11 +254,13 @@ export function createApply(
     } catch (e) {
       // До запуска отклонена вся операция: поля называет указатель /items/{i}/patch/…
       const problem = e instanceof ApiError ? e.problem : null;
+      const found = new Map<string, ProblemError[]>();
       for (const err of problem?.errors ?? (problem?.field ? [problem] : [])) {
         const m = /^\/items\/(\d+)\/(?:patch)?(\/.*)$/.exec(err.field ?? "");
         const at = units[Number(m?.[1])];
-        if (at) setErrors(at.unit.uid, [{ ...err, field: m?.[2] ?? "" }]);
+        if (at) found.set(at.unit.uid, [...(found.get(at.unit.uid) ?? []), { ...err, field: m?.[2] ?? "" }]);
       }
+      for (const [uid, errors] of found) setErrors(uid, errors);
       // Шаги после операции не начинались: повтор возьмёт и их
       if (!out.shown) onRefused?.({ units, steps: [...steps, ...late] });
       // Операцию сервер принял, а итог не прочитался: она применится или уже применилась

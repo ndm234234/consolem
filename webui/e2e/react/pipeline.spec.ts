@@ -101,8 +101,13 @@ test("окно: пустой признак и пустой вопрос не д
   await page.getByRole("switch", { name: "Проверять сработки через VLM" }).click();
   await expect(field(page, "verify.question").getByRole("alert")).toContainText("Ввести вопрос");
   await page.getByRole("button", { name: /^Показать план/ }).click();
-  await expect(page.locator("[role=status]", { hasText: "Ввести вопрос" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Применить \(/ })).toHaveCount(0);
+  const plan = page.getByRole("dialog", { name: /^План/ });
+  await expect(plan.getByRole("button", { name: /^Применить \(/ })).toBeDisabled();
+  await plan
+    .getByRole("alert")
+    .getByRole("button", { name: /Ввести вопрос/ })
+    .click();
+  await expect(input(page, "verify.question")).toBeFocused();
 });
 
 test("окно: отказ сервера стоит у поля и пропадает после правки", async ({ page, openApp, stand }) => {
@@ -111,6 +116,8 @@ test("окно: отказ сервера стоит у поля и пропад
   await input(page, "verify.lowScore").fill("90");
   await input(page, "verify.lowScore").blur();
   await page.getByRole("button", { name: /^Показать план/ }).click();
+  await page.getByRole("dialog", { name: /^План/ }).getByRole("alert").getByRole("button").click();
+  await expect(input(page, "verify.lowScore")).toBeFocused();
   await expect(field(page, "verify.lowScore").getByRole("alert")).toContainText("Нижняя граница больше верхней");
   await expect(page.getByText("VALIDATION_FAILED")).toHaveCount(0);
   await input(page, "verify.lowScore").fill("50");

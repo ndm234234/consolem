@@ -14,6 +14,7 @@ export function BucketFields({ provider, value, onChange }: Props) {
   const input = (key: string, label: MessageKey, hint?: MessageKey, placeholder?: string) => (
     <Input
       label={label}
+      field={key}
       {...(hint && { hint })}
       {...(placeholder && { placeholder })}
       type={key === "secret" ? "password" : key === "port" ? "number" : "text"}
@@ -26,6 +27,7 @@ export function BucketFields({ provider, value, onChange }: Props) {
   const choice = (key: string, label: MessageKey, ids: [id: string, label: string][], hint?: MessageKey) => (
     <Choice
       label={label}
+      field={key}
       hint={hint}
       value={str(value[key])}
       options={ids.map(([id, text]) => ({ id, label: text }))}

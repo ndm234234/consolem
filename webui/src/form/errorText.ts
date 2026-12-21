@@ -10,8 +10,9 @@ export function useFieldError() {
   return useCallback(
     (error: ProblemError): string => {
       const params: Record<string, unknown> = { ...error.params };
-      // Сервер знает больше схемы: поле обязательно при другом значении (файл включённого нейрофильтра)
-      if (params["keyword"] === undefined && params["reason"] === "required") return t("field.required");
+      // Сервер знает больше схемы: поле обязательно при другом значении (файл включённого нейрофильтра, ключ шифрования)
+      const reason = params["keyword"] === undefined ? params["reason"] : null;
+      if (reason === "required" || reason === "keyRequired") return t("field.required");
       const limit = typeof params["limit"] === "number" ? params["limit"] : "";
       switch (params["keyword"]) {
         case "maximum":
@@ -38,6 +39,8 @@ export function useFieldError() {
           return params["format"] === "file" ? t("tpl.fileExpired") : problemText(error);
         case "type":
           return t("field.type");
+        case "additionalProperties":
+          return t("field.notHere");
         default:
           return problemText(error);
       }

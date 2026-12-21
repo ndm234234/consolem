@@ -76,10 +76,19 @@ test("«Все параметры»: тот же черновик, рамка н
   expect(loads).toBe(0);
 
   await page.getByRole("button", { name: /Показать план/ }).click();
+  // Окно плана называет отказ и остаётся; под ним — список полей, которых на странице нет
+  const plan = page.getByRole("dialog");
+  await expect(plan.getByRole("alert").getByRole("listitem")).toHaveText([/Блокировать после попыток/]);
+  await plan.getByRole("button", { name: "Назад" }).click();
   await expect(page.getByText("Сервер не примет поля, которых нет на странице")).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "Блокировать после попыток" })).toBeVisible();
-  await page.getByRole("button", { name: "Все параметры" }).click();
-  await expect(page.getByLabel("Блокировать после попыток")).toBeVisible();
+  // Щелчок по отказу ведёт в «Все параметры»: на странице такого поля нет
+  await page.getByRole("button", { name: /Показать план/ }).click();
+  await plan
+    .getByRole("alert")
+    .getByRole("button", { name: /Блокировать после попыток/ })
+    .click();
+  await expect(page.getByLabel("Блокировать после попыток")).toBeFocused();
 });
 
 test("мост: добавить и удалить датчик — шагами плана, удаление — с вопросом консоли", async ({

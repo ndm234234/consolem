@@ -86,7 +86,13 @@ test("камера: пустое имя идёт в черновик, как в 
   await expect(ident.getByRole("alert")).toHaveCount(0);
   await expect(page.getByText(/Не применено: 1 изменение — Имя/)).toBeVisible();
   await page.getByRole("button", { name: /^Показать план/ }).click();
-  await expect(page.locator(".toast-i").filter({ hasText: "Укажите имя" })).toBeVisible();
+  await page
+    .getByRole("dialog")
+    .getByRole("alert")
+    .getByRole("button", { name: /Укажите имя/ })
+    .click();
+  await expect(ident.getByRole("textbox", { name: /^Имя(изменено)?$/ })).toBeFocused();
+  await expect(ident.getByRole("alert")).toContainText("Укажите имя");
 });
 
 test("домен: пустое имя — в черновике, «Указать имя домена» у поля, план закрыт", async ({ page, openApp }) => {

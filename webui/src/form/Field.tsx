@@ -74,7 +74,7 @@ export function Field(props: FieldProps) {
     </label>
   );
   const box = (control: ReactNode, wide = false) => (
-    <div className={wide ? "sf-wide" : undefined}>
+    <div className={wide ? "sf-wide" : undefined} data-field={props.focus?.["data-field"]}>
       {caption}
       {after ? (
         <div className="gb-in">
@@ -105,7 +105,7 @@ export function Field(props: FieldProps) {
   switch (widgetOf(schema)) {
     case "switch":
       return (
-        <div className="ln ln-sw">
+        <div className="ln ln-sw" data-field={props.focus?.["data-field"]}>
           <div id={id}>
             {label}
             {props.changed && <ChangedMark />}

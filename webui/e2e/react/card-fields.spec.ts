@@ -53,8 +53,11 @@ test("нейрофильтр без файла: карточка отмечае�
     "Выбрать файл нейрофильтра. Без файла нейрофильтр не работает.",
   );
   await plan(page).click();
-  await expect(page.getByText("Сервер не примет правку — Файл нейрофильтра: обязательно")).toBeVisible();
-  await expect(page.getByText("VALIDATION_FAILED")).toHaveCount(0);
+  const refused = page.getByRole("dialog").getByRole("alert");
+  await expect(refused).toContainText("Файл нейрофильтра: обязательно");
+  await expect(refused).not.toContainText("VALIDATION_FAILED");
+  await refused.getByRole("button").click();
+  await expect(file).toBeFocused();
   // Файл выбран — отметки нет, план применяется
   await file.selectOption({ index: 1 });
   await expect(file).not.toHaveAttribute("aria-invalid");

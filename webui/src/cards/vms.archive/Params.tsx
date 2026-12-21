@@ -50,9 +50,10 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
         <Refusals unit={unit} />
         <Owner unit={unit} />
         <div className="g" style={{ marginBlockStart: 10 }}>
-          <Input label="card.name" value={edits.name} onChange={edits.rename} focus={nameFocus} />
+          <Input label="card.name" field="name" value={edits.name} onChange={edits.rename} focus={nameFocus} />
           <Input
             label="arc.days"
+            field="retentionDays"
             hint="rec.retentionHint"
             type="number"
             value={edits.get("retentionDays")}
@@ -67,6 +68,7 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
           {spec.archiveModes.length > 0 && (
             <Choice
               label="arc.mode"
+              field="recordMode"
               hint={mode ? undefined : "arc.mode.autoHint"}
               value={typeof mode === "string" ? mode : ""}
               options={modes}
@@ -79,6 +81,7 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
           {canAdmit && (
             <SwitchRow
               label="arc.admits"
+              field="admits"
               on={!closed}
               disabled={!edits.can("admits")}
               onChange={(on) => edits.set("admits", on && unit.properties["admits"] === undefined ? undefined : on)}
@@ -87,6 +90,7 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
           {encrypts && (
             <SwitchRow
               label="arc.encrypt"
+              field="encrypted"
               on={edits.get("encrypted") === true && mayEncrypt}
               disabled={!mayEncrypt || !edits.can("encrypted")}
               onChange={(on) => edits.set("encrypted", on)}

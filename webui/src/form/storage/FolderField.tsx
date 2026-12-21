@@ -6,6 +6,8 @@ import type { FilesProps } from "../files/ServerFiles";
 
 interface Props extends Pick<FilesProps, "source" | "moreTypes" | "allowNew" | "login" | "refuse"> {
   label: MessageKey;
+  /** Свойство объекта: сюда приводит отказ сервера (ui/reachField.ts) */
+  field?: string | undefined;
   hint?: MessageKey;
   /** Чего консоль о папке не знает: выбрать её можно */
   warn?: MessageKey | undefined;
@@ -21,6 +23,7 @@ interface Props extends Pick<FilesProps, "source" | "moreTypes" | "allowNew" | "
 /** Путь к папке или файлу на сервере, к папке NAS. */
 export function FolderField({
   label,
+  field,
   hint,
   warn,
   placeholder,
@@ -36,7 +39,7 @@ export function FolderField({
   const error = files.refuse?.(value);
   const login = files.login ?? { login: "", password: "" };
   return (
-    <div>
+    <div data-field={field}>
       <label htmlFor={id}>{t(label)}</label>
       <div className="gb-in">
         <input

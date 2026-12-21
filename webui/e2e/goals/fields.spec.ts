@@ -570,7 +570,8 @@ async function apply(
     if (why === "disabled") return { refused: title || "страница нашла ошибку ввода" };
     return { error: `«Показать план» не нажимается: ${title || "кнопка занята"}` };
   }
-  // Окно плана, которое сервер не пустил, закрывается само, а причину пишет уведомление (PlanDialog.tsx)
+  // Отказ сервера окно плана показывает у себя (ниже, stop). Само оно закрывается, когда план не пускает карточка или
+  // идёт операция: причину пишет уведомление (PlanDialog.tsx)
   const toasts = page.locator("#tst .toast-i");
   const earlier = await toasts.allInnerTexts();
   await show.click();
@@ -626,12 +627,27 @@ async function apply(
     const refused = `план не применить: ${(await stop.first().innerText()).replace(/\s+/g, " ")}`;
     const shown = await expect
       // Окно плана открыто: страница под ним скрыта от ролей, поэтому не main(page)
-      .poll(() => page.locator("main [aria-invalid=true]").count(), { timeout: wait(1_500) })
+      .poll(() => page.locator("main :is([aria-invalid=true], [role=alert])").count(), { timeout: wait(1_500) })
       .toBeGreaterThan(0)
       .then(
         () => true,
         () => false,
       );
+    // Причина ведёт к полю: фокус встаёт в то, что можно править (docs/design-rules.md, «Черновик → план»)
+    const link = stop.getByRole("button").first();
+    if (await link.count()) {
+      const inField = page.locator(`main :is(input, select, textarea, button, iframe, [tabindex="0"]):focus`);
+      const inBlock = page.locator("main :focus");
+      await link.click();
+      const reached = await inBlock.waitFor({ timeout: wait(10_000) }).then(
+        () => true,
+        () => false,
+      );
+      if (!(await inField.count()))
+        return {
+          error: `щелчок по причине отказа ${reached ? "привёл к блоку, а не к полю" : "никуда не привёл"} (${refused})`,
+        };
+    }
     return shown ? { refused } : { refused, server: true };
   }
   if (!(await go.isEnabled()))

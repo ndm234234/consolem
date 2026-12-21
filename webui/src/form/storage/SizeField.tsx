@@ -8,13 +8,15 @@ import type { Disk } from "./volume";
 
 interface Props {
   label: MessageKey;
+  /** Свойство объекта: сюда приводит отказ сервера (ui/reachField.ts) */
+  field?: string | undefined;
   hint?: MessageKey | undefined;
   bytes: unknown;
   disk?: Disk | undefined;
   onChange: (bytes: number | undefined) => void;
 }
 /** Размер тома: число и единица, под ним — сколько на диске свободно. */
-export function SizeField({ label, hint, bytes, disk, onChange }: Props) {
+export function SizeField({ label, field, hint, bytes, disk, onChange }: Props) {
   const t = useT();
   const sizeText = useSizeText();
   const id = useId();
@@ -24,7 +26,7 @@ export function SizeField({ label, hint, bytes, disk, onChange }: Props) {
   const free = disk?.free ?? null;
   const problem = sizeProblem(bytes, free);
   return (
-    <div>
+    <div data-field={field}>
       <label htmlFor={id}>{t(label)}</label>
       <div className="gb-in">
         <input
