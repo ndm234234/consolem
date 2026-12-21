@@ -1,0 +1,221 @@
+/* Цвет хранилища: выбор в карточке и мастере, квадрат рядом с именем */
+.clr {
+  grid-column: 1 / -1;
+}
+.clr-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 4px;
+}
+.clr-sw {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  border: 1px solid var(--one-border-strong);
+  border-radius: var(--one-radius-container);
+  cursor: pointer;
+  transition: box-shadow 0.12s;
+}
+.clr-sw:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px var(--one-border-strong);
+}
+.clr-sw:focus-visible {
+  outline: 2px solid var(--one-focus-ring);
+  outline-offset: 2px;
+}
+.clr-sw.on {
+  box-shadow:
+    0 0 0 2px var(--one-surface),
+    0 0 0 4px var(--one-fg);
+}
+.clr-sw:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+/* «Без цвета»: пустой квадрат с чертой */
+.clr-none {
+  background-color: var(--one-surface);
+  background-image: linear-gradient(
+    to top right,
+    transparent calc(50% - 1px),
+    var(--one-fg-subtle) calc(50% - 1px),
+    var(--one-fg-subtle) calc(50% + 1px),
+    transparent calc(50% + 1px)
+  );
+}
+/* Галочка на своём фоне: читается на любом цвете и в обеих темах */
+.clr-tick {
+  display: grid;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  background: var(--one-surface);
+  color: var(--one-fg);
+}
+.clr-dot {
+  display: inline-block;
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+  margin-inline-end: 8px;
+  border-radius: var(--one-radius-control);
+  vertical-align: -1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .clr-sw {
+    transition: none;
+  }
+}
+
+/* Диски сервера */
+.sdk-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-block-end: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.sdk-bar {
+  display: flex;
+  overflow: hidden;
+  block-size: 12px;
+  border: 1px solid var(--one-border);
+  border-radius: var(--one-radius-control);
+  background: var(--one-surface-muted);
+}
+.sdk-row .sdk-bar {
+  block-size: 8px;
+}
+.sdk-seg {
+  flex: none;
+  block-size: 100%;
+}
+.sdk-archive {
+  background-color: var(--one-fg-muted);
+}
+/* Чужие файлы: штриховка, а не цвет — цвета заняты хранилищами */
+.sdk-other {
+  background-color: var(--one-surface-muted);
+  background-image: repeating-linear-gradient(135deg, var(--one-fg-subtle) 0 2px, transparent 2px 6px);
+}
+.sdk-seg.sdk-free {
+  background: transparent;
+}
+.clr-dot.sdk-free {
+  border: 1px solid var(--one-border-strong);
+}
+.sdk-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font: var(--one-type-body-sm);
+}
+.sdk-rows {
+  container-type: inline-size;
+  display: grid;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sdk-row {
+  display: grid;
+  grid-template-columns: minmax(144px, 192px) minmax(80px, 1fr) minmax(0, 2fr);
+  gap: 8px 16px;
+  align-items: center;
+  padding-block: 8px;
+  border-block-start: 1px solid var(--one-border);
+  font: var(--one-type-body-sm);
+}
+.sdk-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.sdk-name b {
+  font: var(--one-type-body-md-medium);
+}
+.sdk-size {
+  color: var(--one-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sdk-txt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.sdk-txt > span + span::before {
+  content: "·";
+  margin-inline-end: 8px;
+  color: var(--one-fg-subtle);
+}
+.sdk-more {
+  margin-block-start: 8px;
+}
+@container (max-width: 560px) {
+  .sdk-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Временный архив резервного сервера: поля закрыты */
+.fx-closed {
+  opacity: 0.64;
+}
+.fx-note b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Архив тревог: выбор у камеры и ячейка таблицы сервера */
+.alarm-in {
+  display: flex;
+  align-items: center;
+}
+.alarm-in select {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.alarm-ro {
+  min-block-size: var(--ctrl-h);
+}
+.alarm-cell {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+.alarm-cell .clr-dot {
+  margin-inline-end: 4px;
+}
+.alarm-cell .lan-cell-in {
+  flex: 1 1 0;
+  inline-size: auto;
+  min-inline-size: 0;
+}
+table.lan-tbl-rec th.lan-th-alarm {
+  inline-size: 160px;
+}
+/* На ноутбуке таблица не прокручивается вбок: с новым столбцом «Прореживание» уходит раньше, как «Дней записи» */
+@container (max-width: 820px) {
+  .lan-wrap table.lan-tbl-alarm th:nth-child(7),
+  .lan-wrap table.lan-tbl-alarm td:nth-child(7) {
+    display: none;
+  }
+  .lan-wrap table.lan-tbl-alarm th.lan-th-bind {
+    inline-size: 164px;
+  }
+  .lan-wrap table.lan-tbl-alarm th.lan-th-stream {
+    inline-size: 92px;
+  }
+}

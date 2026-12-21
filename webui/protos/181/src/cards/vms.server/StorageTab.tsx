@@ -6,11 +6,13 @@ import { hasProfile } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitsQuery } from "../../core/units/lists";
 import { archiveSpec } from "../../form/storage/archive";
+import { isFailover } from "../../form/storage/failover";
 import { CamerasTable } from "../../form/storage/cameras/CamerasTable";
 import { NewArchiveButton } from "../../form/storage/newArchive/NewArchiveButton";
 import { useStorages } from "../../form/storage/useVolumes";
 import { Combo } from "../../ui/Combo";
 import { ListCard } from "../../ui/ListCard";
+import { Disks } from "./Disks";
 import { StorageRow } from "./StorageRow";
 
 /** Вкладка «Хранилище и запись». */
@@ -25,6 +27,7 @@ export function StorageTab({ unit }: { unit: Unit }) {
   const disks = (a: Unit) => volumes.filter((v) => v.parentId === a.uid).map((v) => v.properties["disk"]);
   return (
     <>
+      {known && data && <Disks unit={unit} archives={data} volumes={volumes} />}
       <ListCard
         name={`sarc:${unit.uid}`}
         title={t("server.storages")}
@@ -49,8 +52,12 @@ function Recording({ unit, archives }: { unit: Unit; archives: readonly Unit[] }
   const id = useId();
   const system = useSystem();
   const [picked, setPicked] = useState("");
+  // Временный архив резервного сервера новым камерам не предлагаем: его создаёт и ведёт сервер
   const targets = archives.filter(
-    (a) => a.properties["admits"] !== false && archiveSpec(system, a.kind).recordModes.some((m) => m !== "backup"),
+    (a) =>
+      a.properties["admits"] !== false &&
+      !isFailover(a) &&
+      archiveSpec(system, a.kind).recordModes.some((m) => m !== "backup"),
   );
   const first = targets.find((a) => a.uid === picked) ?? targets[0];
   return (

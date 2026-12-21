@@ -22,6 +22,8 @@ export interface ArchiveDraft extends Start {
   mode: string | null;
   storage: "object" | "block";
   encrypted: boolean;
+  /** Цвет хранилища; нет — первый свободный цвет палитры у хранилищ этого сервера, null — «Без цвета» */
+  color?: string | null;
   volume: VolumeDraft;
   /** Черновик из браузера: секретов в нём нет, их надо ввести снова */
   needKey?: boolean;

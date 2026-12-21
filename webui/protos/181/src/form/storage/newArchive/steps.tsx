@@ -5,6 +5,8 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { unitsQuery } from "../../../core/units/lists";
 import { useNames } from "../../RefField";
 import { PROVIDERS, useArchiveWords } from "../archive";
+import { ColorField } from "../ColorField";
+import { paletteName } from "../colors";
 import { Choice, ChoiceCards, Fixed, Input } from "../inputs";
 import { useSizeText } from "../size";
 import { useModeOptions } from "../useModeOptions";
@@ -79,7 +81,9 @@ export function KindStep({ archive: { form, set, kinds, spec, domainId, serverId
 }
 
 /** Шаг «Настройка». */
-export function SettingsStep({ archive: { form, set, spec, placeholder, mode, encrypted, mayEncrypt } }: Props) {
+export function SettingsStep({
+  archive: { form, set, spec, placeholder, mode, encrypted, mayEncrypt, colored, color },
+}: Props) {
   const t = useT();
   const { feature } = useSystem();
   const modes = useModeOptions(spec);
@@ -131,6 +135,7 @@ export function SettingsStep({ archive: { form, set, spec, placeholder, mode, en
           onChange={(id) => set({ encrypted: id === "1" })}
         />
       )}
+      {colored && <ColorField value={color} onChange={(next) => set({ color: next })} />}
     </div>
   );
 }
@@ -161,7 +166,7 @@ export function CheckStep({ archive }: Props) {
   const t = useT();
   const sizeText = useSizeText();
   const { kindFull } = useArchiveWords();
-  const { form, spec, provider, name, encrypted, volumePlace, volume, serverId, domainId } = archive;
+  const { form, spec, provider, name, encrypted, volumePlace, volume, serverId, domainId, colored, color } = archive;
   const owner = serverId ?? domainId ?? "";
   const where = useNames([owner]).get(owner) ?? "—";
   const properties = volume.properties ?? {};
@@ -180,6 +185,15 @@ export function CheckStep({ archive }: Props) {
       ? []
       : [{ id: "storage", label: t("arc.storage"), value: t(`arc.storage.${form.storage}`) }]),
     ...(encrypted ? [{ id: "enc", label: t("anew.encryption"), value: "AES-256-GCM" }] : []),
+    ...(colored
+      ? [
+          {
+            id: "color",
+            label: t("arc.color"),
+            value: color === null ? t("arc.color.none") : t(paletteName(color) ?? "arc.color.none"),
+          },
+        ]
+      : []),
     {
       id: "volume",
       label: t("anew.step.volume"),

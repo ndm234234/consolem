@@ -1,10 +1,12 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { useNav } from "../../core/nav/nav";
 import { isRecordMode } from "../../form/storage/recording";
 import { Choice, Fixed, Input } from "../../form/storage/inputs";
 import { useSizeText } from "../../form/storage/size";
 import { SizeField } from "../../form/storage/SizeField";
 import { Refusals, useEdits } from "../../form/storage/useEdits";
+import { useEdgeSend } from "../../form/storage/useEdgeSend";
 import type { EdgeDevice } from "../../form/storage/useEdgeDevices";
 import { UnitBadge } from "../../form/UnitBadge";
 import { str } from "../../form/storage/volume";
@@ -18,6 +20,8 @@ export function GenTab({ unit, device }: { unit: Unit; device: EdgeDevice | unde
   const edits = useEdits(unit);
   const own = edits.can("sizeBytes");
   const mode = device?.owner.properties["recordMode"];
+  const send = useEdgeSend(device?.owner, device?.onRecorder ?? false);
+  const go = useNav((s) => s.go);
   return (
     <>
       <Card title={t("edge.title")}>
@@ -53,6 +57,20 @@ export function GenTab({ unit, device }: { unit: Unit; device: EdgeDevice | unde
           )}
         </div>
         <p className="sub">{t(own ? "edge.gen.own" : "edge.gen.device")}</p>
+        {send && (
+          <p className="sub" data-edge-send={send.on ? "on" : "off"}>
+            {t(`edge.send.${send.on ? "on" : "off"}${send.onRecorder ? "Recorder" : ""}`, { name: send.owner.name })}{" "}
+            {!send.on && (
+              <button
+                type="button"
+                className="lk lk-act"
+                onClick={() => go({ app: "hw", node: send.owner.uid }, { link: true })}
+              >
+                {t(send.onRecorder ? "edge.send.openRecorder" : "edge.send.openCamera")}
+              </button>
+            )}
+          </p>
+        )}
       </Card>
       {device && !device.onRecorder && (
         <Card title={t("edge.gen.camera")}>

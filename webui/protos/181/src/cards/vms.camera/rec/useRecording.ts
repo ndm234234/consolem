@@ -6,6 +6,8 @@ import { isOf } from "../../../core/kinds/abilities";
 import { schedulesQuery } from "../../../core/schedules";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useNames } from "../../../form/RefField";
+import { staleAlarm } from "../../../form/storage/alarmArchive";
+import { isFailover } from "../../../form/storage/failover";
 import { draftValues } from "../../../form/useUnitSchema";
 import { useChildList, useEdgeStorage, useStreams } from "../useChildren";
 import { isRecordMode, RECORD_MODES, rowsOf, toProps, type Context, type Row } from "./recording";
@@ -81,7 +83,7 @@ export function useRecording(unit: Unit) {
     /** Куда ещё можно писать (закрытые для записи не в счёт); main — только то, что бывает основным */
     choices: (main: boolean) =>
       reach
-        .filter((a) => a.properties["admits"] !== false)
+        .filter((a) => a.properties["admits"] !== false && !isFailover(a))
         .filter((a) => context.modes(a.uid).some((m) => !main || m !== "backup"))
         .map((a) => a.uid),
     schedules: schedules.data?.filter((s) => !s.owner) ?? [],
@@ -97,6 +99,8 @@ export function useRecording(unit: Unit) {
       const first = schedules.data?.find((s) => !s.owner)?.id;
       values["recordScheduleId"] = scheduled ? (props["recordScheduleId"] ?? first) : undefined;
       for (const [name, value] of Object.entries(values)) editUnit(unit, ["properties", name], value);
+      // Архив убрали из строк — выбор «Архив тревог» на нём снимается в том же черновике: сервер такой выбор не примет
+      if (staleAlarm(props["alarmArchiveId"], next)) editUnit(unit, ["properties", "alarmArchiveId"], undefined);
     },
     setProp: (name: string, value: unknown) => editUnit(unit, ["properties", name], value),
   };

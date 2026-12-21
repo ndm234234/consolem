@@ -13,7 +13,7 @@ import { matches } from "../../../ui/pages";
 import { Pager } from "../../../ui/Pager";
 import { FilterSearch } from "../../../ui/FilterSearch";
 import { usePages } from "../../../ui/usePages";
-import { byRecorder, sortLines, SORTS, type Binding, type CameraLine, type Sort } from "../archiveCameras";
+import { byRecorder, columnsOf, sortLines, type Binding, type CameraLine, type Sort } from "../archiveCameras";
 import { useRulesOf } from "../useRulesOf";
 import { str } from "../volume";
 import { CameraRow } from "./CameraRow";
@@ -24,6 +24,7 @@ import { SelectedCameras } from "./SelectedCameras";
 import { TableHead } from "./TableHead";
 import { useCameraFacets } from "./useCameraFacets";
 import { useCameraTable } from "./useCameraTable";
+import "../storage181.css";
 import type { Found } from "./useFound";
 import { useSaveCameras } from "./useSaveCameras";
 
@@ -67,7 +68,8 @@ export function CamerasTable({ place, targets, found, bar }: Props) {
   const scope = foundLines.map((line) => ({ ...facetOf(line), line }));
   const shownLines = onServer ? filterItems(scope, facet).map((s) => s.line) : foundLines;
   const saveCsv = useSaveCameras(place, table, targets);
-  const sorted = sortLines(shownLines, sort.by, sort.desc, days);
+  const cols = columnsOf(table.alarm);
+  const sorted = sortLines(shownLines, sort.by, sort.desc, days, table.alarmText);
   const lines = onServer ? sorted : byRecorder(sorted);
   const candidates = filter === "all" || filter === "none" ? (found?.list ?? []) : [];
   const net = candidates
@@ -120,7 +122,7 @@ export function CamerasTable({ place, targets, found, bar }: Props) {
   if (!table.ready) return <p className="sub">{t("common.loading")}</p>;
   const total = ids(rows);
   const picked = net.filter((c) => checked.has(c.id));
-  const columns = SORTS.length + 2;
+  const columns = cols.length + 2;
   return (
     <>
       {onServer && !table.lines.length && !q && <NoCameras server={place} />}
@@ -200,8 +202,11 @@ export function CamerasTable({ place, targets, found, bar }: Props) {
         />
       )}
       <div className="lan-wrap">
-        <table className="gtbl-cams lan-tbl lan-tbl-rec">
+        <table
+          className={table.alarm ? "gtbl-cams lan-tbl lan-tbl-rec lan-tbl-alarm" : "gtbl-cams lan-tbl lan-tbl-rec"}
+        >
           <TableHead
+            columns={cols}
             sort={sort}
             onSort={setSort}
             empty={!ids(pages.rows).length}
@@ -234,7 +239,7 @@ export function CamerasTable({ place, targets, found, bar }: Props) {
                     <RecorderRow
                       recorder={hub}
                       lines={mates}
-                      rest={SORTS.length - 2}
+                      rest={cols.length - 2}
                       {...checkOf(mates.map((l) => l.unit.uid))}
                     />
                   )}

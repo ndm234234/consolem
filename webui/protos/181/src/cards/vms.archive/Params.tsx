@@ -7,8 +7,12 @@ import { useNav } from "../../core/nav/nav";
 import { unitsQuery } from "../../core/units/lists";
 import { archiveSpec, canEncrypt, noCameras, useArchiveWords } from "../../form/storage/archive";
 import { factsOf } from "../../form/storage/archiveFacts";
+import { ColorField } from "../../form/storage/ColorField";
+import { Closed, FailoverNote } from "../../form/storage/Closed";
+import { hasColorField } from "../../form/storage/colors";
 import { Choice, Fixed, Input } from "../../form/storage/inputs";
 import { useSizeText } from "../../form/storage/size";
+import { useArchiveState } from "../../form/storage/useArchiveState";
 import { SwitchRow, SwitchRows } from "../../form/storage/SwitchRow";
 import { UnitLink } from "../../form/storage/UnitLink";
 import { Refusals, useEdits } from "../../form/storage/useEdits";
@@ -24,6 +28,7 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
   const t = useT();
   const system = useSystem();
   const sizeText = useSizeText();
+  const state = useArchiveState();
   const go = useNav((s) => s.go);
   const { kindFull } = useArchiveWords();
   const edits = useEdits(unit);
@@ -32,6 +37,7 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
   const modes = useModeOptions(spec);
   const cameras = useQuery(unitsQuery({ implements: "vms.camera/1", archiveId: unit.uid })).data;
   const facts = factsOf(unit, volumes);
+  const stateText = state(facts);
   const { storage, provider } = unit.properties;
   const type = spec.address === "bucket" ? "bucket" : storage === "object" ? "object" : "block";
   const canAdmit = spec.admits && !spec.serverWide && !noCameras(spec);
@@ -49,55 +55,66 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
       <Card title={t("arc.params")}>
         <Refusals unit={unit} />
         <Owner unit={unit} />
-        <div className="g" style={{ marginBlockStart: 10 }}>
-          <Input label="card.name" field="name" value={edits.name} onChange={edits.rename} focus={nameFocus} />
-          <Input
-            label="arc.days"
-            field="retentionDays"
-            hint="rec.retentionHint"
-            type="number"
-            value={edits.get("retentionDays")}
-            onChange={(v) => {
-              // Пустое поле и число меньше нуля — не «без ограничения»
-              const days = Math.round(Number(v));
-              if (v.trim() !== "" && days >= 0) edits.set("retentionDays", days);
-            }}
-          />
-          <Fixed label="arc.kind" value={kindFull(unit.kind, provider)} />
-          <Fixed label="arc.storage" hint="arc.storage.hint" value={t(`arc.storage.${type}`)} />
-          {spec.archiveModes.length > 0 && (
-            <Choice
-              label="arc.mode"
-              field="recordMode"
-              hint={mode ? undefined : "arc.mode.autoHint"}
-              value={typeof mode === "string" ? mode : ""}
-              options={modes}
-              onChange={(v) => edits.set("recordMode", v || undefined)}
+        {facts.failover && <FailoverNote />}
+        <Closed on={facts.failover}>
+          <div className="g" style={{ marginBlockStart: 10 }}>
+            <Input label="card.name" field="name" value={edits.name} onChange={edits.rename} focus={nameFocus} />
+            <Input
+              label="arc.days"
+              field="retentionDays"
+              hint="rec.retentionHint"
+              type="number"
+              value={edits.get("retentionDays")}
+              onChange={(v) => {
+                // Пустое поле и число меньше нуля — не «без ограничения»
+                const days = Math.round(Number(v));
+                if (v.trim() !== "" && days >= 0) edits.set("retentionDays", days);
+              }}
             />
-          )}
-        </div>
-        {spec.serverWide && <div className="nt">{t("arc.serverWide")}</div>}
-        <SwitchRows>
-          {canAdmit && (
-            <SwitchRow
-              label="arc.admits"
-              field="admits"
-              on={!closed}
-              disabled={!edits.can("admits")}
-              onChange={(on) => edits.set("admits", on && unit.properties["admits"] === undefined ? undefined : on)}
-            />
-          )}
-          {encrypts && (
-            <SwitchRow
-              label="arc.encrypt"
-              field="encrypted"
-              on={edits.get("encrypted") === true && mayEncrypt}
-              disabled={!mayEncrypt || !edits.can("encrypted")}
-              onChange={(on) => edits.set("encrypted", on)}
-            />
-          )}
-        </SwitchRows>
-        {hints.length > 0 && <p className="sub">{hints.join(" ")}</p>}
+            <Fixed label="arc.kind" value={kindFull(unit.kind, provider)} />
+            <Fixed label="arc.storage" hint="arc.storage.hint" value={t(`arc.storage.${type}`)} />
+            {spec.archiveModes.length > 0 && (
+              <Choice
+                label="arc.mode"
+                field="recordMode"
+                hint={mode ? undefined : "arc.mode.autoHint"}
+                value={typeof mode === "string" ? mode : ""}
+                options={modes}
+                onChange={(v) => edits.set("recordMode", v || undefined)}
+              />
+            )}
+            {hasColorField(system, unit.kind) && (
+              <ColorField
+                value={edits.get("color")}
+                saved={unit.properties["color"]}
+                disabled={!edits.can("color")}
+                onChange={(color) => edits.set("color", color)}
+              />
+            )}
+          </div>
+          {spec.serverWide && <div className="nt">{t("arc.serverWide")}</div>}
+          <SwitchRows>
+            {canAdmit && (
+              <SwitchRow
+                label="arc.admits"
+                field="admits"
+                on={!closed}
+                disabled={!edits.can("admits")}
+                onChange={(on) => edits.set("admits", on && unit.properties["admits"] === undefined ? undefined : on)}
+              />
+            )}
+            {encrypts && (
+              <SwitchRow
+                label="arc.encrypt"
+                field="encrypted"
+                on={edits.get("encrypted") === true && mayEncrypt}
+                disabled={!mayEncrypt || !edits.can("encrypted")}
+                onChange={(on) => edits.set("encrypted", on)}
+              />
+            )}
+          </SwitchRows>
+          {hints.length > 0 && <p className="sub">{hints.join(" ")}</p>}
+        </Closed>
         <div style={{ marginBlockStart: 10 }}>
           <Tiles
             items={[
@@ -111,7 +128,26 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
               },
               { id: "vols", label: t("arc.tile.volumes"), value: facts.volumes },
               { id: "size", label: t("arc.tile.size"), value: sizeText(facts.sizeBytes) },
-              ...(facts.used === null ? [] : [{ id: "used", label: t("arc.tile.used"), value: `${facts.used}%` }]),
+              ...(facts.used === null
+                ? []
+                : [
+                    {
+                      id: "used",
+                      label: t("arc.tile.used"),
+                      value:
+                        facts.usedBytes === null
+                          ? t("arc.used.percent", { n: facts.used })
+                          : t(facts.approx ? "arc.used.approx" : "arc.used.exact", {
+                              n: facts.used,
+                              size: sizeText(facts.usedBytes),
+                            }),
+                      words: facts.usedBytes !== null,
+                    },
+                  ]),
+              ...(facts.protectedBytes === null
+                ? []
+                : [{ id: "protected", label: t("arc.tile.protected"), value: sizeText(facts.protectedBytes) }]),
+              ...(stateText === null ? [] : [{ id: "state", label: t("vol.state"), value: stateText, words: true }]),
             ]}
           />
         </div>

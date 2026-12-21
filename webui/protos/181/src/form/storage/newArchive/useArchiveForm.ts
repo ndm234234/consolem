@@ -2,6 +2,7 @@ import { useT } from "../../../core/i18n/I18n";
 import type { MessageKey } from "../../../core/i18n/languages";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { archiveSpec, canEncrypt, useArchiveWords } from "../archive";
+import { freeColor, hasColorField } from "../colors";
 import { useStorages } from "../useVolumes";
 import { volumeName, type VolumePlace } from "../volume";
 import { volumeKind } from "../VolumeDialog";
@@ -45,6 +46,12 @@ export function useArchiveForm(form: ArchiveDraft) {
   };
   const { archives } = useStorages(domainId);
   const volume = useNewVolume(volumePlace, [], form.volume);
+  // Цвет предлагает консоль: первый из палитры, которого нет у хранилищ этого сервера (сетевые хранилища — у домена)
+  const colored = hasColorField(system, kind);
+  const color =
+    form.color !== undefined
+      ? form.color
+      : freeColor(archives.filter((a) => a.parentId === serverId).map((a) => a.properties["color"]));
   const mayEncrypt = canEncrypt(spec, form.storage);
   const encrypted = form.encrypted && mayEncrypt;
   const mode = form.mode ?? spec.archiveModeDefault ?? "";
@@ -69,6 +76,8 @@ export function useArchiveForm(form: ArchiveDraft) {
     mode,
     encrypted,
     mayEncrypt,
+    colored,
+    color,
     volumePlace,
     volume,
     /** Диски — у сервера: без него том не выбрать */
@@ -83,6 +92,7 @@ export function useArchiveForm(form: ArchiveDraft) {
         encrypted,
         retentionDays: form.days,
         provider,
+        ...(colored && color !== null && { color }),
         ...(spec.archiveModes.length > 0 && mode && { recordMode: mode }),
       },
       children: [

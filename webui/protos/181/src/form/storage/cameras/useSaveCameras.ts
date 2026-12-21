@@ -6,7 +6,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { unitsByIds, unitsQuery } from "../../../core/units/lists";
 import { useSaveTable } from "../../../tree/contents/useSaveTable";
 import { toast } from "../../../ui/toasts";
-import { preOf, SORTS, type CameraLine } from "../archiveCameras";
+import { columnsOf, preOf, type CameraLine } from "../archiveCameras";
 import { str } from "../volume";
 import type { CameraTable } from "./useCameraTable";
 
@@ -43,11 +43,17 @@ export function useSaveCameras(place: Unit, table: CameraTable, targets: readonl
         const id = row?.stream ?? "main";
         return own.find((s) => s.properties["streamId"] === id)?.name ?? row?.stream ?? own[0]?.name ?? "";
       };
+      // «Архив тревог»: пусто — камера не пишет никуда
+      const alarmCell = (line: CameraLine): string[] => {
+        if (!table.alarm) return [];
+        const text = table.alarmText(line);
+        return [text === null ? "" : text || t("rec.alarm.main")];
+      };
       const cells = (line: CameraLine): string[] => {
         const { unit, row } = line;
         const { retentionDays } = table.archive(line.archiveId)?.properties ?? {};
         const step = parseInt(str(row?.decimation), 10);
-        if (!row) return [unit.name, recordText(line), "", "", "", t("acam.allFrames"), ""];
+        if (!row) return [unit.name, recordText(line), "", "", "", t("acam.allFrames"), "", ...alarmCell(line)];
         return [
           unit.name,
           recordText(line),
@@ -60,10 +66,11 @@ export function useSaveCameras(place: Unit, table: CameraTable, targets: readonl
               ? t("acam.frameEvery", { n: step })
               : t("acam.allFrames"),
           String(row.now.depthDays ?? ""),
+          ...alarmCell(line),
         ];
       };
       save(
-        SORTS.map((by) => t(`acam.col.${by}`)),
+        columnsOf(table.alarm).map((by) => t(`acam.col.${by}`)),
         lines.map(cells),
       );
     } catch (e) {
