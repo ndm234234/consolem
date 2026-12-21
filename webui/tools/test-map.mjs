@@ -30,7 +30,7 @@ const BROAD = /^e2e\/react\/(walk|learn|undeclared|crawl-diffs[^/]*)\.spec\.ts(:
 
 /** Обходы всей консоли — до половины времени проверки: локально они идут, только когда файл больше ничем не проверен.
  * Обходы видов (docs/tests-reorg.md, 10.6): переименование и включение каждого (Ц-3), поля каждой карточки (Ц-4) — тоже */
-const LONG = /^e2e\/(react\/(walk|learn|undeclared)|goals\/(rename-enable|fields))\.spec\.ts(:|$)/;
+const LONG = /^e2e\/(react\/(walk|learn|undeclared)|goals\/(rename-enable|fields|create-delete))\.spec\.ts(:|$)/;
 
 /** Основные сценарии: по одному-двум файлам на раздел консоли, около минуты. Обходы (LONG) — в CI и при переносе. */
 export const MAIN = [
