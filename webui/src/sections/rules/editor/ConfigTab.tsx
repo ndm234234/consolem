@@ -13,11 +13,14 @@ import { useView } from "../view";
 import { FlowCard } from "../work/FlowCard";
 import type { RuleWords } from "../words";
 import { ConditionsCard } from "./ConditionsCard";
+import { MenuRunners } from "./MenuRunners";
 import { RunAtCard } from "./RunAtCard";
 import { ServerLine } from "./ServerLine";
 import { StepList } from "./StepList";
 import { TriggersCard } from "./TriggersCard";
+import { ParamRefusalContext } from "./unitParamError";
 import { useExample } from "./useExample";
+import { useWatched } from "./useWatched";
 import type { SaveError } from "./useSave";
 
 interface TabProps extends EditProps {
@@ -42,7 +45,7 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
   const at = (place: SaveError["place"]) => (error?.place === place ? error.text : undefined);
   const ctx = { content, words, selfId: rule?.id ?? null, example, checks: NO_CHECKS };
   return (
-    <>
+    <ParamRefusalContext value={error?.refusal ?? null}>
       <fieldset disabled={locked} style={{ display: "contents" }}>
         <MainCard content={content} rule={rule} words={words} dirty={dirty} onChange={onChange} />
       </fieldset>
@@ -72,7 +75,7 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
           )}
         </fieldset>
       )}
-    </>
+    </ParamRefusalContext>
   );
 }
 const NO_CHECKS: readonly string[] = [];
@@ -83,6 +86,7 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
   const intl = useIntl();
   // Поля, которые система хранит, но не исполняет (с 0.78.0): у NGP правило исполняет сама VMS
   const reference = useReference();
+  const canJournal = reference?.ruleActions.some((a) => a.source === "journal" && a.action === "write") ?? false;
   const storedOnly = reference?.ruleStoredOnly ?? [];
   const { ruleField } = useSystem();
   // Запускать правило другим правилам нечем — разрешать нечего
@@ -94,11 +98,7 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
   const byEvent = c.start === "event";
   const status = rule?.status;
   // «Следит за событиями» — с числом устройств, чьи события правило ждёт: то же число, что в «Составе» (68cef2e5)
-  const watched = new Set(
-    c.triggers.flatMap((x) =>
-      x.target && !x.target.fromEvent ? words.devices(x.target, words.eventKinds(x)).map((u) => u.uid) : [],
-    ),
-  ).size;
+  const watched = useWatched(c, words);
   return (
     <Card title={t("rules.rule")}>
       <div className="g">
@@ -174,7 +174,7 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
           }}
         />
         <p className="sub">
-          {t(`rules.modeHint.${mode}`)}
+          {t(mode === "watch" && canJournal ? "rules.modeHint.watchJournal" : `rules.modeHint.${mode}`)}
           {mode === "watch" &&
             c.logOnlySince &&
             ` ${t("rules.sinceMode", { date: intl.formatDate(c.logOnlySince, { dateStyle: "short" }) })}`}
@@ -195,6 +195,7 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
               onChange={(operatorMenu) => onChange({ ...c, operatorMenu })}
             />
           )}
+          {ruleField("operatorMenu") && c.operatorMenu && <MenuRunners rule={rule} />}
           {chains && (
             <SwitchLine
               label={t("rules.f.chain")}

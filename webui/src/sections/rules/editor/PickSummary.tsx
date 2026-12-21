@@ -4,6 +4,7 @@ import { useDeviceWords, type Devices } from "../deviceMap";
 import { WIDE } from "../model";
 import type { TargetUse } from "../targetWords";
 import type { RuleWords } from "../words";
+import { isEventRef } from "./eventRef";
 import { LinkDot } from "./LinkDot";
 import type { Pick } from "./usePick";
 
@@ -30,7 +31,8 @@ export function PickSummary(props: Props & { use: TargetUse; onAll: () => void }
   if (value.fromEvent)
     return (
       <p>
-        <b>{t("rules.target.chosen")}:</b> {t("rules.target.fromEventChosen")} · {clear}
+        <b>{t("rules.target.chosen")}:</b>{" "}
+        {t(isEventRef(value) ? "rules.target.eventCamerasChosen" : "rules.target.fromEventChosen")} · {clear}
       </p>
     );
   if (!value.include.length && !value.gone.length) return <p className="sub">{t("rules.target.nothing")}</p>;

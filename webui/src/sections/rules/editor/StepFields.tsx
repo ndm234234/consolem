@@ -1,4 +1,5 @@
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
+import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { asFields, type Entry } from "../../../form/schema";
 import { actionFields, systemKey } from "../catalog";
@@ -8,12 +9,16 @@ import { STEPS } from "../stepTable";
 import { AlarmNote } from "./AlarmNote";
 import { AlarmWho } from "./AlarmWho";
 import { ControlFields } from "./ControlFields";
+import { eventRefFits, hasUnitEvent, isEventRef, useCanEventRef } from "./eventRef";
+import { commandFor } from "./keepCommand";
 import type { StepContext } from "./context";
 import { MailVia } from "./MailVia";
 import { ParamGrid } from "./ParamGrid";
 import { ReplicateFrom } from "./ReplicateFrom";
+import { eventCameraText } from "./eventCameraText";
 import { StepParams } from "./StepParams";
 import { TargetButton } from "./TargetButton";
+import { useEventCameras } from "./useEventCameras";
 
 type Props = StepContext & {
   step: RuleStep;
@@ -42,7 +47,10 @@ export function StepFields({ step, onChange, onAdd, ...ctx }: Props) {
 
 function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; onChange: (s: UnitStep) => void }) {
   const { kinds } = useSystem();
+  const t = useT();
   const { content, words } = ctx;
+  const cameras = useEventCameras(content, words);
+  const cameraText = eventCameraText(t, cameras);
   const set = (params: Record<string, unknown>) => onChange({ ...step, params });
   const { fields, required } = actionFields(kinds, step.action, words.targetKind(step.target), step.params);
   return (
@@ -53,8 +61,24 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
         words={words}
         use="then"
         fromEvent={sourceFits(content, words.actionKinds(step.action), words.eventKinds)}
-        onChange={(target) => onChange({ ...step, target })}
+        eventRef={eventRefFits(content, words.actionKinds(step.action))}
+        {...(step.action === "unit" && { fromEventHint: t("rules.unit.fromEventHint") })}
+        {...(cameraText !== null && { eventRefHint: cameraText })}
+        onChange={(target, units) =>
+          onChange({ ...step, target, params: step.action === "unit" ? commandFor(step, target, units) : step.params })
+        }
       />
+      {step.action === "unit" && step.target?.fromEvent && (
+        <div className="sub rl-cond-sub un-hint">{t("rules.unit.fromEventHint")}</div>
+      )}
+      {isEventRef(step.target) &&
+        (cameras && cameras.withCamera === 0 ? (
+          <div className="nt bk-warn rl-cond-sub" role="alert">
+            {cameraText}
+          </div>
+        ) : (
+          <div className="sub rl-cond-sub">{cameraText ?? t("rules.target.eventCamerasHint")}</div>
+        ))}
       {STEPS[step.action] ? (
         <StepParams step={step} values={step.params} onChange={set} {...ctx} />
       ) : (
@@ -68,6 +92,8 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
 
 const SERVICE = new Set(["source", "action"]);
 function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemStep; onChange: (s: RuleStep) => void }) {
+  const t = useT();
+  const canEventRef = useCanEventRef();
   const declared = useReference()?.ruleActions.find((a) => systemKey(a) === systemKey(step));
   const values = Object.fromEntries(Object.entries(step).filter(([name]) => !SERVICE.has(name)));
   const set = (next: Record<string, unknown>) => onChange({ source: step.source, action: step.action, ...next });
@@ -86,6 +112,10 @@ function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemSt
     <>
       <StepParams step={step} values={values} onChange={set} {...ctx} />
       {step.action === "email" && <MailVia />}
+      {/* Проход: человек искал здесь камеру двери, а у команды экрану поля камеры нет (прототип 177) */}
+      {canEventRef && systemKey(step) === "client.view" && values["view"] === "select" && hasUnitEvent(ctx.content) && (
+        <div className="sub rl-cond-sub">{t("rules.unit.viewSelectHint")}</div>
+      )}
     </>
   );
 }

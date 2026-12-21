@@ -65,7 +65,7 @@ export function useLists() {
 
 export const useReference = () => useQuery(referenceQuery).data;
 
-const rolesQuery = queryOptions({ queryKey: ["access", "roles"], queryFn: () => getAccess() });
+export const rolesQuery = queryOptions({ queryKey: ["access", "roles"], queryFn: () => getAccess() });
 export function useRoles(): RoleRow[] {
   const { can } = useSystem();
   return useQuery({ ...rolesQuery, enabled: can("getAccess") }).data?.roles ?? [];

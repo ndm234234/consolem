@@ -23,6 +23,8 @@ import { EndEvents } from "./EndEvents";
 import { RecipientSelect } from "./RecipientSelect";
 import { RoleSelect } from "./RoleSelect";
 import { TemplateField } from "./TemplateField";
+import { UnitParams } from "./UnitParams";
+import { useStepUnits, type StepUnits } from "./useStepUnits";
 
 type Values = Readonly<Record<string, unknown>>;
 interface Props extends StepContext {
@@ -44,10 +46,19 @@ export function StepParams(props: Props) {
       ? actionFields(kinds, step.action, undefined, values).fields.map(([id]) => id)
       : reference?.ruleActions.find((a) => systemKey(a) === key)?.fields.map((f) => f.id),
   );
-  return (STEPS[key]?.fields ?? [])
+  const fields = (STEPS[key]?.fields ?? [])
     .filter((f) => !f.on || f.on(values))
     .filter((f) => !f.optional || declared.has(f.id) || values[f.id] !== undefined)
     .map((f) => <StepInput key={f.id} field={f} {...props} />);
+  // Команда единицы: под списком команд — параметры выбранной команды (прототип 177, F251)
+  return key === "unit" && isUnitStep(step) ? (
+    <>
+      {fields}
+      <UnitParams step={step} values={values} words={props.words} content={props.content} onChange={props.onChange} />
+    </>
+  ) : (
+    fields
+  );
 }
 
 function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: StepField }) {
@@ -65,7 +76,8 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
   // Пустой импульс — всё ещё импульс: проверка скажет «не заполнено», как в старой, а не включит реле насовсем
   const keepsEmpty = id === "pulseMs";
   const set = (v: unknown) => {
-    const rest = without(values, id);
+    // Другая команда — другие параметры: прежние уходят
+    const rest = without(key === "unit" && id === "operation" ? without(values, "parameters") : values, id);
     const gone = v === undefined || (v === "" && !keepsEmpty);
     onChange(tidy(key, gone ? rest : { ...rest, [id]: v }));
   };
@@ -77,6 +89,8 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
       onChange={set}
     />
   );
+  // Единицы шага «Команда единицы»: их общие команды — список «Команда»
+  const stepUnits = useStepUnits(isUnitStep(step) && step.action === "unit" ? step : null, content, words);
   const limits = declaredFields(
     kinds,
     reference,
@@ -116,7 +130,16 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
     case "operation": {
       const target = isUnitStep(step) ? step.target : null;
       return (
-        <UnitOptions id={field.type} label={label} target={target} schema={limits} value={str(value)} onChange={set} />
+        <UnitOptions
+          id={field.type}
+          label={label}
+          target={target}
+          units={stepUnits}
+          fromEvent={target?.fromEvent === true}
+          schema={limits}
+          value={str(value)}
+          onChange={set}
+        />
       );
     }
     case "endEvents":
@@ -141,7 +164,26 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
       const shown = all.filter((x) => id !== "duration" || x === value || !schema?.enum || schema.enum.includes(x));
       const ends = content.start === "event" && content.triggers.some((x) => eventOf(words.events, x)?.event.ends);
       const noEnd = id === "duration" && value !== "event" && !ends;
-      return choice(shown.map((x): Option => [x, words.valueOf(step, id, x), noEnd && x === "event"]));
+      const fallback = typeof schema?.default === "string" ? schema.default : "";
+      const listed = shown.map((x): Option => [x, words.valueOf(step, id, x), noEnd && x === "event"]);
+      // Важность записи в журнал: нет значения — сервер ставит обычную (прототип 177)
+      return choice(
+        key === "journal.write" && id === "level"
+          ? [
+              [
+                "",
+                fallback
+                  ? t("rules.journal.levelDefault", { name: lower(words.valueOf(step, id, fallback)) })
+                  : t("rules.journal.levelDefaultNone"),
+              ],
+              ...listed.map(([x, name, off]): Option => [
+                x,
+                t("rules.journal.levelOption", { name: lower(typeof name === "string" ? name : x) }),
+                off === true,
+              ]),
+            ]
+          : listed,
+      );
     }
     default:
       if (isNumeric(limits) && (limits.minimum !== undefined || limits.maximum !== undefined))
@@ -228,6 +270,8 @@ function tidy(key: string, v: Values): Record<string, unknown> {
     : rest;
 }
 
+/** Значение в середине фразы: «Важность: тревога» */
+const lower = (v: string) => v.charAt(0).toLowerCase() + v.slice(1);
 type Option = readonly [id: string, label: ReactNode, disabled?: boolean];
 interface ChoiceProps {
   label: string;
@@ -303,18 +347,25 @@ function AnyArchive({ step, ...props }: Omit<ArchiveProps, "target" | "content">
 interface OfUnitProps extends Omit<ChoiceProps, "options" | "onChange"> {
   id: "preset" | "operation";
   target: RuleTarget | null;
+  /** Единицы шага: у «Команды единицы» команды — общие у всех */
+  units: StepUnits;
+  /** Цель — «Устройство из события» */
+  fromEvent: boolean;
   schema: FieldSchema | undefined;
   onChange: (v: unknown) => void;
 }
 /** Что умеет сама цель: её пресеты или команды. Цель не одна — значение набирают. */
-function UnitOptions({ id, target, schema, ...props }: OfUnitProps) {
+function UnitOptions({ id, target, units, fromEvent, schema, ...props }: OfUnitProps) {
   const t = useT();
   const word = useWord();
   const own = useOnlyUnit(target);
   const options =
     id === "preset"
       ? presetOptions(own)
-      : strings(own?.["operations"]).map((x): Option => [x, word(`unit.op.${x}`, x)]);
+      : commonOperations(units.units ?? (own ? [{ properties: own }] : [])).map((x): Option => [
+          x,
+          word(`unit.op.${x}`, x),
+        ]);
   const numeric = isNumeric(schema);
   if (options.length)
     return (
@@ -327,18 +378,28 @@ function UnitOptions({ id, target, schema, ...props }: OfUnitProps) {
     );
   if (numeric) return <LimitedNumber {...props} schema={schema} />;
   return (
-    <div className="rl-f">
-      <input
-        type="text"
-        placeholder={props.label}
-        aria-label={props.label}
-        title={props.label}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-      />
-    </div>
+    <>
+      <div className="rl-f">
+        <input
+          type="text"
+          placeholder={props.label}
+          aria-label={props.label}
+          title={props.label}
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+      </div>
+      {id === "operation" && fromEvent && units.none && (
+        <div className="sub rl-cond-sub">{t("rules.unit.pickInEvent")}</div>
+      )}
+    </>
   );
 }
+/** Команды, которые есть у каждой из единиц. */
+const commonOperations = (units: readonly { properties: Values }[]): string[] => {
+  const [first, ...rest] = units.map((u) => strings(u.properties["operations"]));
+  return (first ?? []).filter((x) => rest.every((list) => list.includes(x)));
+};
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
 interface Preset {
   n: number;

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
+import type { RuleTarget, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSettled } from "../../../form/export/useOrder";
 import { Button } from "../../../ui/Button";
@@ -11,6 +11,7 @@ import { isEmptyTarget } from "../model";
 import { useReference } from "../queries";
 import type { TargetUse } from "../targetWords";
 import type { RuleWords } from "../words";
+import { isEventRef, useCanEventRef } from "./eventRef";
 import { FoundDevices, FoundServers, PickChips } from "./PickDevices";
 import { PickRow, type PickRowData } from "./PickRow";
 import { usePickRows } from "./pickRows";
@@ -24,9 +25,15 @@ interface Props {
   words: RuleWords;
   use: TargetUse;
   fromEvent: boolean;
+  /** Можно выбрать камеру объекта из события (прототип 177) */
+  eventRef?: boolean;
+  /** Подсказка «Устройство из события», если у команды она своя (прототип 177) */
+  fromEventHint?: string;
+  eventRefHint?: string;
   /** Выбирают одно устройство, без областей */
   single?: boolean;
-  onChange: (target: RuleTarget | null) => void;
+  /** units — выбранные поимённо объекты, как их прочитало окно */
+  onChange: (target: RuleTarget | null, units: readonly Unit[]) => void;
   onClose: () => void;
 }
 // Положение кнопки «Папки» общее для всех окон, пока открыта страница
@@ -64,6 +71,9 @@ function PickDialog({
   words,
   use,
   fromEvent,
+  eventRef = false,
+  fromEventHint,
+  eventRefHint,
   single = false,
   onChange,
   onClose,
@@ -71,6 +81,7 @@ function PickDialog({
 }: Props & { map: Devices | null }) {
   const t = useT();
   const canFromEvent = useReference()?.ruleTargets.fromEvent === true;
+  const canEventRef = useCanEventRef();
   const pick = usePick(target, map, single);
   // Что раскрыто: пока не трогали — по устройствам, когда они прочитаны
   const [touched, setOpened] = useState<Set<string> | null>(null);
@@ -91,6 +102,8 @@ function PickDialog({
   const empty = isEmptyTarget(value);
 
   const source = t("rules.target.fromEvent");
+  const cameras = t("rules.target.eventCameras");
+  const plainSource = value.fromEvent && !value.eventRef;
   return (
     <Dialog
       wide
@@ -106,7 +119,8 @@ function PickDialog({
             primary
             disabled={empty}
             onClick={() => {
-              onChange(ordered(target, value));
+              const next = ordered(target, value);
+              onChange(next, map?.devices.filter((u) => next.include.some((i) => i.uid === u.uid)) ?? []);
               onClose();
             }}
           >
@@ -149,15 +163,30 @@ function PickDialog({
             <button
               type="button"
               role="radio"
-              aria-checked={value.fromEvent}
-              className={value.fromEvent ? "rl-pk rl-src on" : "rl-pk rl-src"}
+              aria-checked={plainSource}
+              className={plainSource ? "rl-pk rl-src on" : "rl-pk rl-src"}
               onClick={pick.toggleFromEvent}
             >
-              <span className={value.fromEvent ? "rl-cb on" : "rl-cb"} aria-hidden="true">
-                {value.fromEvent && <Icon name="check" />}
+              <span className={plainSource ? "rl-cb on" : "rl-cb"} aria-hidden="true">
+                {plainSource && <Icon name="check" />}
               </span>
               <span>{source}</span>
-              <small>{t("rules.target.fromEventHint")}</small>
+              <small>{fromEventHint ?? t("rules.target.fromEventHint")}</small>
+            </button>
+          )}
+          {eventRef && canFromEvent && canEventRef && hit(cameras) && (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isEventRef(value)}
+              className={isEventRef(value) ? "rl-pk rl-src on" : "rl-pk rl-src"}
+              onClick={pick.toggleEventRef}
+            >
+              <span className={isEventRef(value) ? "rl-cb on" : "rl-cb"} aria-hidden="true">
+                {isEventRef(value) && <Icon name="check" />}
+              </span>
+              <span>{cameras}</span>
+              <small>{eventRefHint ?? t("rules.target.eventCamerasHint")}</small>
             </button>
           )}
           {map ? (

@@ -22,6 +22,8 @@ import { runsTasks } from "../work/runs";
 import { runTask, useTasks, type Task } from "../work/tasks";
 import type { RuleWords } from "../words";
 import { GroupedSelect } from "./GroupedSelect";
+import { templatesOf } from "./unitSpec";
+import { useAcsSystems } from "./useTemplates";
 
 export interface StepOption {
   id: string;
@@ -57,6 +59,8 @@ const FIND_WORDS: Readonly<Record<string, readonly FindWord[]>> = {
   replicate: ["copying", "copy"],
   output: ["output"],
 };
+const stringsOf = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 /** Пункты заданий: одни и те же в правиле и в сценарии, разная только подпись */
 export const taskOptions = (
   tasks: Iterable<Task>,
@@ -93,6 +97,18 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
   const { triggers, start } = content;
   // Система не запускает задания из такого правила — пунктов нет
   const tasks = useTasks(start !== "work" && runsTasks(reference, start));
+  // Команды, которые объявили системы СКУД, охраны и АСУ ТП: поиск находит «Команду единицы» и по их подписям (прототип 177)
+  const systems = useAcsSystems();
+  const operations = [
+    ...new Set(
+      systems.flatMap((u) => [
+        ...stringsOf(u.properties["operations"]),
+        ...templatesOf(u.properties["unitOptions"]).flatMap((x) => x.operations),
+      ]),
+    ),
+  ]
+    .map((x) => word(`unit.op.${x}`, x))
+    .join("|");
   return useMemo(() => {
     const alias = (action: string) => (FIND_WORDS[action] ?? []).map((w) => t(`rules.findAct.${w}`)).join("|");
     const event = firstEvent(eventOptions(kinds));
@@ -109,7 +125,7 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
         label: word(`rules.step.${key}`, word(`rules.do.${key}`, key)),
         group: known ? t(`rules.stepg.${known.group}`) : word(`rules.source.${a.source}`, a.source),
         make: () => newSystemStep(a),
-        alias: alias(a.action),
+        alias: [alias(a.action), key === "journal.write" ? t("rules.journal.find") : ""].filter(Boolean).join("|"),
       };
     });
     const units = actionOptions(kinds).map((o): StepOption => ({
@@ -119,7 +135,9 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
       group: text(o.group),
       make: () => newUnitStep(o, triggers, kinds),
       kinds: o.kinds,
-      alias: alias(o.id),
+      alias: [alias(o.id), o.id === "unit" ? t("rules.unit.find") : "", o.id === "unit" ? operations : ""]
+        .filter(Boolean)
+        .join("|"),
     }));
     const controls = (reference?.ruleControls ?? [])
       .filter((c) => !SCENARIO.includes(c.control))
@@ -145,7 +163,7 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
         ? taskOptions(tasks?.values() ?? [], t("rules.work.tasks"), ({ name }) => t("rules.ctl.runWorkText", { name }))
         : [];
     return [...[...units, ...system].sort((a, b) => place(a) - place(b)), ...runs, ...controls];
-  }, [kinds, reference, roles, triggers, start, tasks, depth, t, text, word]);
+  }, [kinds, reference, roles, triggers, start, tasks, depth, t, text, word, operations]);
 }
 
 export const optionId = (s: RuleStep) =>

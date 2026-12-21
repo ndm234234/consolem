@@ -29,7 +29,7 @@ export async function ownLevels(ruleId: string, roleIds: readonly string[]): Pro
 }
 
 /** Роли того, кто вошёл: свои и через группы. null — система их не отдаёт. */
-function useMyRoleIds(): readonly string[] | null {
+export function useMyRoleIds(): readonly string[] | null {
   const { can } = useSystem();
   const me = useQuery(meQuery).data;
   const known = can("listAccessUsers") && !!me;

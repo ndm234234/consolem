@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
+import type { RuleTarget, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useNav } from "../../../core/nav/nav";
 import { Icon } from "../../../ui/Icon";
@@ -18,12 +18,29 @@ interface Props {
   use: TargetUse;
   /** Можно выбрать устройство события */
   fromEvent: boolean;
+  /** Можно выбрать камеру объекта из события (прототип 177) */
+  eventRef?: boolean;
+  /** Подсказка «Устройство из события», если у команды она своя (прототип 177) */
+  fromEventHint?: string;
+  /** Фраза о камерах объектов события, если у части или у всех их нет */
+  eventRefHint?: string;
   /** Событие пункта: у событий копирования записей хранилище — то, куда сервер копирует */
   event?: string;
-  onChange: (target: RuleTarget | null) => void;
+  onChange: (target: RuleTarget | null, units: readonly Unit[]) => void;
 }
 /** Над чем: объекты и области. */
-export function TargetButton({ target, kinds, words, use, fromEvent, event = "", onChange }: Props) {
+export function TargetButton({
+  target,
+  kinds,
+  words,
+  use,
+  fromEvent,
+  eventRef = false,
+  fromEventHint,
+  eventRefHint,
+  event = "",
+  onChange,
+}: Props) {
   const t = useT();
   const go = useNav((s) => s.go);
   const [open, setOpen] = useState<"pick" | "contents" | null>(null);
@@ -71,6 +88,9 @@ export function TargetButton({ target, kinds, words, use, fromEvent, event = "",
           words={words}
           use={use}
           fromEvent={fromEvent}
+          eventRef={eventRef}
+          {...(fromEventHint !== undefined && { fromEventHint })}
+          {...(eventRefHint !== undefined && { eventRefHint })}
           onClose={() => setOpen(null)}
           onChange={onChange}
         />

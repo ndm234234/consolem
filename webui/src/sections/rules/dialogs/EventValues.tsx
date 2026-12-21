@@ -5,6 +5,7 @@ import { CommitInput, numberOf } from "../editor/EventField";
 import { eventFields, isNumber, putField, type EventField } from "../eventFields";
 import { plain } from "../model";
 import { useLists } from "../queries";
+import { UnitValues } from "./UnitValues";
 import type { RuleWords } from "../words";
 
 interface Props {
@@ -19,7 +20,8 @@ export function EventValues({ trigger, words, onChange }: Props) {
   const { match } = trigger;
   const option = eventOf(words.events, trigger);
   const fields = eventFields(option, match).filter((f) => f.type !== "other" && trigger.event !== "other");
-  if (!fields.length) return null;
+  const isUnit = trigger.event === "unit";
+  if (!fields.length && !isUnit) return null;
   // Значение пишут как есть: смысл границ правила здесь ни при чём
   const set = (f: EventField, value: unknown) =>
     onChange(f.load || f.name === "trend" ? direct(match, f.name, value) : putField(option, match, f.name, value));
@@ -41,6 +43,7 @@ export function EventValues({ trigger, words, onChange }: Props) {
     <div className="rl-ckev">
       <div className="sub">{t("rules.testValues")}</div>
       <div className="rl-ckf">
+        {isUnit && <UnitValues match={match} onChange={onChange} />}
         {fields.map((f) => {
           const label = f.load ? t("rules.mf.valueName") : words.fields.label(f);
           const number = isNumber(f.type);

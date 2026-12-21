@@ -1,0 +1,98 @@
+/* Прототип 177: параметры команды единицы СКУД и поля события «Единица СКУД» */
+.un-params {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 12px;
+}
+.un-row {
+  display: contents;
+}
+.un-row > label {
+  color: var(--mu);
+  font-size: 12px;
+  line-height: var(--ctrl-h);
+  white-space: nowrap;
+}
+.un-ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.rl-f .un-ctl > input[type="number"] {
+  width: auto;
+  field-sizing: content;
+  min-width: 56px;
+  max-width: 96px;
+}
+.rl-f .un-ctl > input[type="text"] {
+  width: 100%;
+  max-width: 240px;
+}
+.rl-f .un-ctl > select {
+  width: auto;
+  field-sizing: content;
+  min-width: 120px;
+  max-width: 100%;
+}
+.un-ctl > .sub {
+  margin: 0;
+  font-size: 12px;
+}
+.un-ctl > .rl-err {
+  color: var(--one-danger-text);
+}
+/* Деталь события: подпись, способ сравнения и значение — в одну строку */
+.rl-f.un-detail {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.rl-f.un-detail > .rl-lb {
+  color: var(--mu);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.rl-f.un-detail > select {
+  width: auto;
+  field-sizing: content;
+  min-width: 96px;
+}
+.rl-f.un-detail > input[type="text"] {
+  width: auto;
+  field-sizing: content;
+  min-width: 120px;
+  max-width: 240px;
+}
+
+/* Кто запускает правило из меню оператора: фраза, предупреждение и кнопка стоят в столбец, без рывка */
+.rl-runners {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.rl-runners .rl-who {
+  margin: 0;
+}
+
+/* Подсказка команды СКУД — под строкой шага, до полей параметров (прототип 177) */
+.rl-row > .un-params {
+  order: 2;
+}
+.rl-row > .rl-cond-sub.un-hint {
+  order: 1;
+}
+/* «Разрешить роли»: подпись роли по центру строки с флажком */
+.rl-opt.rn-opt {
+  align-items: center;
+  margin-bottom: 4px;
+}
+.rn-opt > input {
+  margin: 0;
+}

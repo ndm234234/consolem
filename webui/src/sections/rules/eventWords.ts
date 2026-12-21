@@ -9,6 +9,8 @@ import { eventName, eventOf, type EventOption } from "./catalog";
 import { eventFields, isLeave, isSet, rangeError, rangeOf, type EventField } from "./eventFields";
 import { plain } from "./model";
 import { useReference } from "./queries";
+import { eventNameOf, phaseText, stateText, type Param } from "./editor/unitSpec";
+import { useTemplates } from "./editor/useTemplates";
 import type { useNamed } from "./words";
 
 type Match = RuleTrigger["match"];
@@ -26,6 +28,8 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   const text = useText();
   const { messages } = useIntl();
   const features = useReference()?.ruleFeatures ?? [];
+  // Шаблоны систем СКУД: в сводке события — подпись шаблона, а не его код (прототип 177, F265)
+  const templates = useTemplates();
 
   const label = (f: EventField) => text(named(f.name, f.schema)["x-label"]);
   const measure = (f: EventField) => {
@@ -88,8 +92,34 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
     if (f.type === "text") return `${field.toLowerCase()} ${plain(v)}`;
     return f.name === "word" ? plain(v) : plain(v) && `${field} ${plain(v)}`;
   };
+  /** Событие «Единица СКУД»: шаблон, событие, фаза, состояние и детали шаблона — каждое своей фразой (прототип 177, F265) */
+  const unitMatched = (match: Match): string => {
+    const template = templates.get(plain(match["model"]));
+    // Шаблон не выбран: подпись слова берём у первого шаблона, который её объявил
+    const namer = template ?? [...templates.values()].find((x) => x.eventNames[plain(match["word"])]);
+    const detail = (p: Param, v: unknown): string => {
+      const words = containsOf(v);
+      if (words !== null) return t("rules.unit.sumContains", { name: p.name, words: phraseOf(words) });
+      if (isRecord(v)) {
+        const { min, max } = rangeOf(v);
+        if (min !== undefined && max !== undefined) return t("rules.unit.sumBoth", { name: p.name, min, max });
+        if (min !== undefined) return t("rules.unit.sumMin", { name: p.name, min });
+        if (max !== undefined) return t("rules.unit.sumMax", { name: p.name, max });
+      }
+      return t("rules.unit.sumParam", { name: p.name, value: plain(v) });
+    };
+    const parts = [
+      template && t("rules.unit.sumTemplate", { name: template.name }),
+      isSet(match["word"]) && eventNameOf(namer, plain(match["word"])),
+      isSet(match["phase"]) && t("rules.unit.sumPhase", { name: phaseText(t, plain(match["phase"])) }),
+      isSet(match["state"]) && t("rules.unit.sumState", { name: stateText(t, plain(match["state"])) }),
+      ...(template?.eventParams ?? []).flatMap((p) => (isSet(match[p.key]) ? [detail(p, match[p.key])] : [])),
+    ];
+    return parts.filter((x): x is string => typeof x === "string" && x !== "").join(", ");
+  };
   /** Уточнения события */
   const matched = (x: Pick<RuleTrigger, "event" | "kinds" | "match">): string => {
+    if (x.event === "unit") return unitMatched(x.match);
     const set = eventFields(eventOf(events, x), x.match).filter((f) => isSet(x.match[f.name]));
     // Порог нагрузки сам говорит направление
     const load = set.some((f) => f.load);
@@ -105,6 +135,8 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   };
   /** Что ещё найдёт событие в списке: значения его полей */
   const find = (o: EventOption): string => {
+    // «Единица СКУД»: слова поиска у неё — alias (EventSelect); здесь остаются только имена единиц, их добавляет EventSelect
+    if (o.event.id === "unit") return "";
     const fields = eventFields(o, {});
     const names = fields.some((f) => f.type === "sched") ? schedules : [];
     const listed = o.event.id === "other" ? [] : fields.filter((f) => f.type === "enum");

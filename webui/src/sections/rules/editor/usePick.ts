@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
 import type { Devices } from "../deviceMap";
 import { NO_TARGET } from "../model";
+import { eventRefTarget, isEventRef, withoutEventRef } from "./eventRef";
 
 type Item = RuleTarget["include"][number];
 /** Что отмечают в окне: «server:uid» — область, «uid» — устройство. */
@@ -71,7 +72,7 @@ export function usePick(target: RuleTarget | null, map: Devices | null, single: 
   // Исключают только из области: убрали область — исключение уходит с ней
   const setInclude = (include: Item[], exclude = value.exclude) => {
     const left = coverOf(include);
-    setValue({ ...value, fromEvent: false, include, exclude: exclude.filter((id) => left.has(id)) });
+    setValue({ ...withoutEventRef(value), fromEvent: false, include, exclude: exclude.filter((id) => left.has(id)) });
   };
   const toggle = (tok: string) => {
     if (single) setValue(has(tok) ? NO_TARGET : { ...NO_TARGET, include: [itemOf(tok)] });
@@ -111,7 +112,10 @@ export function usePick(target: RuleTarget | null, map: Devices | null, single: 
     /** Выбранное без исключений и вместе с ними */
     chosen: devices(value.exclude),
     members: devices([]),
-    toggleFromEvent: () => setValue(value.fromEvent ? NO_TARGET : { ...NO_TARGET, fromEvent: true }),
+    toggleFromEvent: () =>
+      setValue(value.fromEvent && !isEventRef(value) ? NO_TARGET : { ...NO_TARGET, fromEvent: true }),
+    /** Камера объекта из события (прототип 177) */
+    toggleEventRef: () => setValue(isEventRef(value) ? NO_TARGET : eventRefTarget(NO_TARGET)),
     dropGone: (name: string) => setValue({ ...value, gone: value.gone.filter((x) => x !== name) }),
     clear: () => setValue(NO_TARGET),
   };

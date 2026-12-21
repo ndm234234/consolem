@@ -1,4 +1,5 @@
 import type { RuleContent } from "../../core/api/gen/contract.schemas";
+import { isRecord } from "../../core/draft/draft";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useWord } from "../../core/i18n/useWord";
@@ -6,6 +7,7 @@ import { localInput } from "../../core/zone";
 import { asFields } from "../../form/schema";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { actionFields, eventName, eventOf, stepCode, systemKey, type EventOption } from "./catalog";
+import { useUnitParamNames } from "./editor/useUnitParamNames";
 import { isUnitStep, type SystemStep, type UnitStep } from "./model";
 import { useReference } from "./queries";
 import { isUntil, relayState, STEPS } from "./stepTable";
@@ -32,6 +34,7 @@ export function useStepWords({ events, unit, role, rule }: Names) {
   const word = useWord();
   const { kinds } = useSystem();
   const reference = useReference();
+  const paramNames = useUnitParamNames();
 
   /** Подпись значения поля: у шагов, которые консоль знает, — своя, иначе из схемы */
   const valueOf = (s: Action, name: string, v: string): string => {
@@ -56,6 +59,9 @@ export function useStepWords({ events, unit, role, rule }: Names) {
     }
     if (!isUnitStep(s) && key === "rule.runrule")
       return t("rules.short.rule.runrule", { name: s.ruleId ? rule(s.ruleId) : "—" });
+    // Команда единицы: называем её саму — «Открыть», а не «Команда» (прототип 177)
+    const operation = key === "unit" && isUnitStep(s) ? str(s.params["operation"]) : "";
+    if (operation) return word(`unit.op.${operation}`, operation);
     const code = stepCode(kinds, key);
     const label = word(`rules.short.${code}`, word(`rules.step.${code}`, ""));
     if (label && STEPS[key]) return label;
@@ -167,6 +173,21 @@ export function useStepWords({ events, unit, role, rule }: Names) {
         ];
       case "ntf.tg":
         return [...said(p["chat"]), ...quoted(p["text"], fill)];
+      case "journal.write":
+        return [
+          ...quoted(p["text"], fill),
+          ...(p["level"]
+            ? [t("rules.rest.param", { label: t("rules.journal.level"), value: valueOf(s, "level", str(p["level"])) })]
+            : []),
+        ];
+      case "unit": {
+        // Параметры команды: «Время открытия, с: 5»
+        const op = str(p["operation"]);
+        const values = isRecord(p["parameters"]) ? p["parameters"] : {};
+        return Object.entries(values).map(([k, x]) =>
+          t("rules.unit.sumParam", { name: paramNames.get(`${op}/${k}`) ?? k, value: String(x) }),
+        );
+      }
       case "net.http":
         return [str(p["method"]) || "GET", ...said(p["url"]).map(fill)];
       case "replicateFrom":

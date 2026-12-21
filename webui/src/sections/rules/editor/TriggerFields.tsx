@@ -16,6 +16,9 @@ import { MatchJson } from "./MatchJson";
 import { hasOptions, MatchSelect } from "./MatchSelect";
 import { ScheduleField } from "./ScheduleField";
 import { TargetButton } from "./TargetButton";
+import { UnitEventFields } from "./UnitEvent";
+import { matchForTarget } from "./unitMatch";
+import { useAcsSystems } from "./useTemplates";
 
 interface Props {
   label: string;
@@ -30,6 +33,7 @@ export function TriggerFields({ label, trigger, words, fromEvent = false, onChan
   const t = useT();
   const text = useText();
   const { can } = useSystem();
+  const systems = useAcsSystems();
   const { match } = trigger;
   const option = eventOf(words.events, trigger);
   const isEntry = (name: string) => name === "entryId" && can("listUnitEntries");
@@ -92,16 +96,30 @@ export function TriggerFields({ label, trigger, words, fromEvent = false, onChan
         use="when"
         fromEvent={fromEvent}
         event={trigger.event}
-        onChange={(target) => onChange({ ...trigger, target })}
+        onChange={(target) =>
+          onChange({
+            ...trigger,
+            target,
+            // Шаблона прежней системы у новой нет: он уходит вместе с деталями (прототип 177, F265)
+            ...(trigger.event === "unit" && { match: matchForTarget(match, target, systems) }),
+          })
+        }
       />
-      {fields.map(fieldView)}
-      <MatchJson
-        key={trigger.event}
-        label={t("rules.matchJson")}
-        match={match}
-        hidden={fields.map((f) => f.name)}
-        onChange={(next) => onChange({ ...trigger, match: next })}
-      />
+      {trigger.event === "unit" ? (
+        // Единица СКУД: шаблон, фаза, состояние и детали шаблона (прототип 177, F265)
+        <UnitEventFields trigger={trigger} words={words} onChange={onChange} />
+      ) : (
+        <>
+          {fields.map(fieldView)}
+          <MatchJson
+            key={trigger.event}
+            label={t("rules.matchJson")}
+            match={match}
+            hidden={fields.map((f) => f.name)}
+            onChange={(next) => onChange({ ...trigger, match: next })}
+          />
+        </>
+      )}
     </>
   );
 }

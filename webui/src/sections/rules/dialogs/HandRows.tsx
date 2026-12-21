@@ -5,7 +5,8 @@ import { eventOf, newTrigger } from "../catalog";
 import { useDevices, useDeviceWords } from "../deviceMap";
 import { EventValues } from "./EventValues";
 import { GroupedSelect } from "../editor/GroupedSelect";
-import { sampleMatch } from "../eventFields";
+import { triggerSample } from "../editor/unitSample";
+import { useTemplates } from "../editor/useTemplates";
 import type { RuleWords } from "../words";
 
 /** Событие пробного запуска: в match — значения, а не диапазоны; device не выбрали — первое из области пункта. */
@@ -24,6 +25,7 @@ interface Props {
 export function HandRows({ rows, triggers, any, words, deviceOf, onChange }: Props) {
   const t = useT();
   const text = useText();
+  const templates = useTemplates();
   const shown = (x: RuleTrigger) => eventOf(words.events, x);
   return rows.map((row, i) => (
     <div key={i} className="rl-row">
@@ -37,7 +39,7 @@ export function HandRows({ rows, triggers, any, words, deviceOf, onChange }: Pro
           onChange={(key) => {
             const o = words.events.find((x) => x.key === key);
             const own = triggers[i];
-            const match = own && shown(own)?.key === key ? sampleMatch(o, own.match) : {};
+            const match = own && shown(own)?.key === key ? triggerSample(words, own, templates) : {};
             if (o) onChange(rows.with(i, { ...newTrigger(o), match, target: null, device: undefined }));
           }}
         />

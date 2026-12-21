@@ -14,6 +14,8 @@ interface Choice {
   find: string;
   /** Слова только для поиска: подсказка «есть значение» их не называет */
   alias: string;
+  /** Пояснение: стоит всегда, подсказку «есть значение» заменяет */
+  note: string;
   disabled: boolean;
 }
 interface Opened {
@@ -78,11 +80,16 @@ function Finder({ select, typed, onClose }: Opened & { onClose: () => void }) {
         group,
         find: o.dataset["find"] ?? "",
         alias: o.dataset["findAlias"] ?? "",
+        note: o.dataset["note"] ?? "",
         disabled: o.disabled,
       };
     });
   const [cat, setCat] = useState("");
-  const hit = all.filter((o) => matches(q.trim(), o.label, o.group, o.find, o.alias));
+  // Совпадение по названию или по alias стоит выше совпадения только по find (значению поля, имени объекта);
+  // без запроса порядок прежний (прототип 177)
+  const found = all.filter((o) => matches(q.trim(), o.label, o.group, o.find, o.alias));
+  const named = (o: Choice) => !q.trim() || matches(q.trim(), o.label, o.group, o.alias);
+  const hit = [...found.filter(named), ...found.filter((o) => !named(o))];
   const shown = cat ? hit.filter((o) => o.group === cat || (o.value === "" && !o.group)) : hit;
   const groups = [...new Set(shown.map((o) => o.group))];
   const cats = [...new Set(all.filter((o) => o.group && o.value !== "").map((o) => o.group))];
@@ -207,8 +214,17 @@ function Finder({ select, typed, onClose }: Opened & { onClose: () => void }) {
 }
 
 /** Пункт нашёлся не по своему имени: каким словом. */
-function Why({ choice: { label, group, find }, q }: { choice: Choice; q: string }) {
+function Why({ choice: { label, group, find, note }, q }: { choice: Choice; q: string }) {
   const t = useT();
+  if (note)
+    return (
+      <>
+        {" "}
+        <small className="cbx-why">
+          <Marked text={note} q={q} />
+        </small>
+      </>
+    );
   const word = q.trim() && !matches(q.trim(), label, group) && find.split("|").find((w) => matches(q.trim(), w));
   if (!word) return null;
   return (
