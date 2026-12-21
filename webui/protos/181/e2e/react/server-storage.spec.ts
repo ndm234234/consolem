@@ -34,6 +34,10 @@ test("цвет: выбор в карточке доходит до сервер�
   const group = page.getByRole("radiogroup", { name: "Цвет" });
   await expect(group.getByRole("radio", { name: "Зелёный" })).toBeChecked();
   await group.getByRole("radio", { name: "Красный" }).click();
+  // В плане — название цвета, а не его код (проход за человека)
+  await page.getByRole("button", { name: "Показать план (1)" }).click();
+  await expect(page.getByRole("dialog").getByRole("row", { name: /Зелёный\s+Красный/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await apply(page, 1);
   await expect.poll(async () => (await read(stand.url, BACKUP)).properties["color"]).toBe("#E5484D");
   await group.getByRole("radio", { name: "Без цвета" }).click();
@@ -96,19 +100,18 @@ test("диски сервера: сервер не сообщает свобод
   await expect(card).not.toContainText(/свободно \d/);
 });
 
-test("архив тревог у камеры: выбор доходит до сервера, «Как основной архив» пишет null", async ({
-  page,
-  openApp,
-  stand,
-}) => {
+test("архив тревог у камеры: выбор доходит до сервера, «Как основной» пишет null", async ({ page, openApp, stand }) => {
   await openApp(`#node=${CAMERA}&tab=rec`);
   const select = page.getByRole("combobox", { name: "Архив тревог" });
-  await expect(select.locator("option").first()).toHaveText("Как основной архив");
+  await expect(select.locator("option").first()).toHaveText("Как основной");
   await expect(page.getByText("Сюда сервер пишет видео тревоги, которую поднял оператор.")).toBeVisible();
   await select.selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Показать план (1)" }).click();
+  await expect(page.getByRole("dialog").getByRole("row", { name: /Как основной\s+Хранилище — Офис/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await apply(page, 1);
   await expect.poll(async () => (await read(stand.url, CAMERA)).properties["alarmArchiveId"]).toBe(OFFICE);
-  await select.selectOption({ label: "Как основной архив" });
+  await select.selectOption({ label: "Как основной" });
   await apply(page, 1);
   await expect.poll(async () => (await read(stand.url, CAMERA)).properties["alarmArchiveId"] ?? null).toBeNull();
 });
@@ -150,6 +153,9 @@ test("временный архив резервного сервера: пол�
   ).toBeVisible();
   await expect(page.locator("main .fx-closed")).not.toHaveCount(0);
   await expect(page.getByRole("button", { name: "Том", exact: true })).toBeDisabled();
+  await page.getByRole("main").getByRole("button", { name: "Ещё", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: /Добавить том/ })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: /Удалить хранилище/ })).toBeDisabled();
 });
 
 test("встроенное хранилище: имя сохраняется, строка об отправке называет камеру", async ({ page, openApp, stand }) => {

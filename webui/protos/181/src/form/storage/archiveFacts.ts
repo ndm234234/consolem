@@ -72,7 +72,8 @@ export function factsOf(archive: Unit, volumes: readonly Unit[]): ArchiveDetails
         ? "error"
         : is("maint")
           ? "maint"
-          : archive.properties["admits"] === false
+          : // Во временный архив пишет сам сервер: «Не принимает» о нём неправда
+            archive.properties["admits"] === false && !failover
             ? "closed"
             : "ok",
     ready: failover || ready,

@@ -154,9 +154,10 @@
   gap: 0 8px;
   font-variant-numeric: tabular-nums;
 }
-.sdk-txt > span + span::before {
+/* Точка — в конце части: перенос не начинает строку с неё */
+.sdk-txt > span:not(:last-child)::after {
   content: "·";
-  margin-inline-end: 8px;
+  margin-inline-start: 8px;
   color: var(--one-fg-subtle);
 }
 .sdk-more {
@@ -206,6 +207,12 @@
 table.lan-tbl-rec th.lan-th-alarm {
   inline-size: 160px;
 }
+/* Длинное значение не заходит на стрелку списка */
+table.lan-tbl-alarm select.lan-cell-in {
+  padding-inline-end: 20px;
+  overflow: clip;
+  overflow-clip-margin: content-box;
+}
 /* На ноутбуке таблица не прокручивается вбок: с новым столбцом «Прореживание» уходит раньше, как «Дней записи» */
 @container (max-width: 820px) {
   .lan-wrap table.lan-tbl-alarm th:nth-child(7),
@@ -216,6 +223,20 @@ table.lan-tbl-rec th.lan-th-alarm {
     inline-size: 164px;
   }
   .lan-wrap table.lan-tbl-alarm th.lan-th-stream {
-    inline-size: 92px;
+    inline-size: 113px;
   }
+  .lan-wrap table.lan-tbl-alarm th.lan-th-ret {
+    inline-size: 88px;
+  }
+  .lan-wrap table.lan-tbl-alarm th.lan-th-alarm {
+    inline-size: 143px;
+  }
+}
+
+/* Плитка-кнопка: подпись на одном уровне с соседними плитками, когда у соседа две строки */
+.mx button.mc {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
 }

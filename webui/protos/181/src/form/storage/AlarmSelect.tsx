@@ -4,7 +4,7 @@ import type { Row } from "./recording";
 
 interface Props {
   rows: readonly Row[];
-  /** Выбранный архив; пусто — «Как основной архив» */
+  /** Выбранный архив; пусто — «Как основной» */
   value: unknown;
   /** Название архива в списке */
   label: (archiveId: string) => string;
@@ -14,7 +14,7 @@ interface Props {
   ariaLabel?: string;
   onChange: (archiveId: string | undefined) => void;
 }
-/** Выбор архива тревог: первое — «Как основной архив» (в черновик идёт «нет значения»), дальше архивы этой камеры. */
+/** Выбор архива тревог: первое — «Как основной» (в черновик идёт «нет значения»), дальше архивы этой камеры. */
 export function AlarmSelect({ rows, value, label, disabled = false, id, className, ariaLabel, onChange }: Props) {
   const t = useT();
   const choices = alarmChoices(rows);

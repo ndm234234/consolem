@@ -1,5 +1,6 @@
 import type { ProfileCard } from "../../core/kinds/card";
 import { motionSteps } from "../../form/storage/motionDetector";
+import { AlarmValue } from "../../form/storage/AlarmValue";
 import { lazyPart } from "../../ui/lazyPart";
 import { deviceItems } from "./config/command";
 import { CaptionsValue, CirclesValue, PortValue, ScheduleValue, ToursValue, TrackValue } from "./planValues";
@@ -39,6 +40,7 @@ export const cameraCard: ProfileCard = {
     tours: "cam.plan.tours.name",
   },
   planValues: {
+    alarmArchiveId: AlarmValue,
     extraArchives: ExtraArchivesValue,
     fisheyeCircles: CirclesValue,
     overlayTexts: CaptionsValue,

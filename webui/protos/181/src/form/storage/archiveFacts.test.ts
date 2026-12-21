@@ -83,6 +83,8 @@ test("писать некуда и состояние", () => {
   expect(factsOf(archive, [off]).noWrite).toBe(false);
   expect(factsOf(archive, [unit("1", "A", { state: "error" })]).state).toBe("error");
   expect(factsOf(unit("A", null, { admits: false }), []).state).toBe("closed");
+  // Во временный архив резервного сервера пишет сам сервер
+  expect(factsOf(unit("A", null, { admits: false }, undefined, { failover: true }), []).state).toBe("ok");
 });
 
 test("готов — есть включённый готовый том; если нет, видно, чего том ждёт", () => {

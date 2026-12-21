@@ -139,7 +139,8 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
                           ? t("arc.used.percent", { n: facts.used })
                           : t(facts.approx ? "arc.used.approx" : "arc.used.exact", {
                               n: facts.used,
-                              size: sizeText(facts.usedBytes),
+                              // Число и единица — на одной строке
+                              size: sizeText(facts.usedBytes).replaceAll(" ", "\u00a0"),
                             }),
                       words: facts.usedBytes !== null,
                     },

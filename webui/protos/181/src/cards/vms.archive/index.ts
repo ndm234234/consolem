@@ -2,6 +2,7 @@ import type { ProfileCard } from "../../core/kinds/card";
 import { lazyPart } from "../../ui/lazyPart";
 import { hasProfile } from "../../core/kinds/system";
 import { archiveSpec } from "../../form/storage/archive";
+import { colorOf, paletteName } from "../../form/storage/colors";
 
 export const archiveCard: ProfileCard = {
   for: "vms.archive/1",
@@ -16,5 +17,13 @@ export const archiveCard: ProfileCard = {
     return list.filter((x) => x.on);
   },
   planNames: { retentionDays: "arc.days" },
+  // Цвет в плане — словом, как в палитре, а не кодом
+  planWords: {
+    color: (value, t) => {
+      const color = colorOf(value);
+      const name = color && paletteName(color);
+      return name ? t(name) : color ? t("arc.color.custom", { color }) : t("arc.color.none");
+    },
+  },
   Card: lazyPart(async () => (await import("./ArchiveCard")).ArchiveCard),
 };
