@@ -1,7 +1,9 @@
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { isAcsRelay } from "../../../core/units/acsRelay";
 import { asFields, type Entry } from "../../../form/schema";
+import { acsRelayIn } from "../acsRelay";
 import { actionFields, systemKey } from "../catalog";
 import { isControl, isUnitStep, sourceFits, type SystemStep, type UnitStep } from "../model";
 import { useReference } from "../queries";
@@ -14,6 +16,7 @@ import { commandFor } from "./keepCommand";
 import type { StepContext } from "./context";
 import { MailVia } from "./MailVia";
 import { ParamGrid } from "./ParamGrid";
+import { Warn } from "./PlanDialog";
 import { ReplicateFrom } from "./ReplicateFrom";
 import { eventCameraText } from "./eventCameraText";
 import { StepParams } from "./StepParams";
@@ -53,6 +56,7 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
   const cameraText = eventCameraText(t, cameras);
   const set = (params: Record<string, unknown>) => onChange({ ...step, params });
   const { fields, required } = actionFields(kinds, step.action, words.targetKind(step.target), step.params);
+  const acsRelay = acsRelayIn(step, words.units, kinds);
   return (
     <>
       <TargetButton
@@ -64,10 +68,25 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
         eventRef={eventRefFits(content, words.actionKinds(step.action))}
         {...(step.action === "unit" && { fromEventHint: t("rules.unit.fromEventHint") })}
         {...(cameraText !== null && { eventRefHint: cameraText })}
+        {...(step.action === "output" && {
+          whyNot: (u, parent) =>
+            isAcsRelay(kinds, u.kind, parent?.kind) ? t("rules.target.acsRelay", { action: t("rules.step.unit") }) : "",
+        })}
         onChange={(target, units) =>
           onChange({ ...step, target, params: step.action === "unit" ? commandFor(step, target, units) : step.params })
         }
       />
+      {acsRelay !== undefined && (
+        <div className="rl-cond-sub">
+          <Warn
+            text={t("rules.bad.acsRelay", {
+              name: t("rules.step.output"),
+              relay: acsRelay,
+              action: t("rules.step.unit"),
+            })}
+          />
+        </div>
+      )}
       {step.action === "unit" && step.target?.fromEvent && (
         <div className="sub rl-cond-sub un-hint">{t("rules.unit.fromEventHint")}</div>
       )}

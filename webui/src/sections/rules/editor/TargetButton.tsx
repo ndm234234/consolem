@@ -9,6 +9,7 @@ import { WarnText } from "../../../ui/WarnText";
 import type { RuleWords } from "../words";
 import { ContentsDialog } from "./ContentsDialog";
 import { TargetDialog } from "./TargetDialog";
+import type { WhyNot } from "./pickRows";
 
 interface Props {
   target: RuleTarget | null;
@@ -26,6 +27,8 @@ interface Props {
   eventRefHint?: string;
   /** Событие пункта: у событий копирования записей хранилище — то, куда сервер копирует */
   event?: string;
+  /** Почему объект нельзя выбрать; пусто — можно */
+  whyNot?: WhyNot;
   onChange: (target: RuleTarget | null, units: readonly Unit[]) => void;
 }
 /** Над чем: объекты и области. */
@@ -39,6 +42,7 @@ export function TargetButton({
   fromEventHint,
   eventRefHint,
   event = "",
+  whyNot,
   onChange,
 }: Props) {
   const t = useT();
@@ -91,6 +95,7 @@ export function TargetButton({
           eventRef={eventRef}
           {...(fromEventHint !== undefined && { fromEventHint })}
           {...(eventRefHint !== undefined && { eventRefHint })}
+          {...(whyNot && { whyNot })}
           onClose={() => setOpen(null)}
           onChange={onChange}
         />

@@ -5,6 +5,8 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
 import { useDevices, useDeviceWords, type Devices } from "../deviceMap";
 import type { RuleWords } from "../words";
+import { PickWhy } from "./PickRow";
+import type { WhyNot } from "./pickRows";
 import { tokOf, type Pick } from "./usePick";
 
 const FOUND = 50;
@@ -16,6 +18,7 @@ interface FoundProps extends Props {
   hit: (...texts: string[]) => boolean;
   /** Сервер → его камера, которую нашёл поиск */
   cameras?: ReadonlyMap<string, string>;
+  whyNot?: WhyNot;
 }
 /** Серверы ищут и по имени камеры. */
 export function FoundServers(props: FoundProps) {
@@ -30,7 +33,7 @@ export function FoundServers(props: FoundProps) {
 }
 
 /** Устройства, найденные поиском. */
-export function FoundDevices({ map, pick, hit, cameras }: FoundProps) {
+export function FoundDevices({ map, pick, hit, cameras, whyNot }: FoundProps) {
   const t = useT();
   const { kind, server } = useDeviceWords(map);
   const domainAt = (u: Unit) => map.domains.findIndex((d) => d.uid === u.domainId);
@@ -57,22 +60,29 @@ export function FoundDevices({ map, pick, hit, cameras }: FoundProps) {
         const inside = !on && !excluded && pick.cover.has(u.uid);
         const camera = cameras?.get(u.uid);
         const has = camera === undefined ? "" : t("rules.target.hasCamera", { name: camera });
+        const why = inside || excluded ? "" : (whyNot?.(u, map.byId.get(u.parentId ?? "")) ?? "");
         const note = inside ? t("rules.target.inArea") : excluded ? t("rules.target.isExcluded") : "";
+        // Не disabled: строку находят и с клавиатуры, а у снятой с выбора фокус остаётся на месте
+        const closed = why !== "" && !on;
         return (
           <button
             key={u.uid}
             type="button"
             role="checkbox"
             aria-checked={on || inside}
-            className={on ? "rl-pk on" : "rl-pk"}
+            className={on ? "rl-pk on" : closed ? "rl-pk rl-closed" : "rl-pk"}
             disabled={inside}
-            onClick={() => pick.toggle(u.uid)}
+            aria-disabled={closed || undefined}
+            onClick={() => {
+              if (!closed) pick.toggle(u.uid);
+            }}
           >
             <span className={on || inside ? "rl-cb on" : "rl-cb"} aria-hidden="true">
               {(on || inside) && <Icon name="check" />}
             </span>
             <span>{u.name}</span>
             <small>{[kind(u), server(u), path, has, note].filter(Boolean).join(" · ")}</small>
+            {why && <PickWhy text={why} />}
           </button>
         );
       })}

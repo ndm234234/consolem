@@ -9,6 +9,8 @@ import type { RuleWords } from "../words";
 import type { PickRowData } from "./PickRow";
 import type { Pick } from "./usePick";
 
+/** Почему объект нельзя выбрать; пусто — можно. parent — объект, под которым он стоит */
+export type WhyNot = (u: Unit, parent: Unit | undefined) => string;
 interface Args {
   map: Devices;
   pick: Pick;
@@ -16,6 +18,7 @@ interface Args {
   words: RuleWords;
   /** Только одно устройство: области отметить нельзя */
   single: boolean;
+  whyNot: WhyNot;
   isOpen: (key: string) => boolean;
 }
 const NAMED = 3;
@@ -27,7 +30,7 @@ interface Branch {
 }
 
 /** Строки окна выбора: области, устройства, найденное. */
-export function usePickRows({ map, pick, kinds, words, single, isOpen }: Args) {
+export function usePickRows({ map, pick, kinds, words, single, whyNot, isOpen }: Args) {
   const t = useT();
   const { kinds: known } = useSystem();
   const { kind } = useDeviceWords(map);
@@ -82,11 +85,9 @@ export function usePickRows({ map, pick, kinds, words, single, isOpen }: Args) {
   });
   const ownMark = (u: Unit) => {
     const excluded = pick.value.exclude.includes(u.uid);
-    return {
-      tok: u.uid,
-      inside: !pick.has(u.uid) && !excluded && pick.cover.has(u.uid),
-      note: excluded ? t("rules.target.isExcluded") : "",
-    };
+    const inside = !pick.has(u.uid) && !excluded && pick.cover.has(u.uid);
+    const why = inside || excluded ? "" : whyNot(u, map.byId.get(u.parentId ?? ""));
+    return { tok: u.uid, inside, why, note: excluded ? t("rules.target.isExcluded") : "" };
   };
 
   const folderRows = (list: readonly Unit[], level: number): PickRowData[] =>

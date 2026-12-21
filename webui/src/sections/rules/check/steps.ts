@@ -17,6 +17,7 @@ import {
 import { declaredFields, limitError, limitValues } from "../limits";
 import { isUntil, STEPS } from "../stepTable";
 import { isJump, isLoop } from "../work/flow";
+import { acsRelayIn } from "../acsRelay";
 import { isEventRef } from "../editor/eventRef";
 import { first } from "./catalog";
 import { isBlank, targetProblem, within, type Tools } from "./tools";
@@ -62,6 +63,13 @@ function stepProblem(c: RuleContent, x: Placed, self: string | null, tools: Tool
   if (isJump(step) && !inLoop) return tools.t("rules.issue.control.outsideLoop");
   return isControl(step) ? controlProblem(c, step, checks, tools) : actionProblem(c, step, self, checks, tools);
 }
+/** Реле СКУД в «Управлять реле»: сервер отказывает и выключенному правилу */
+function relayProblem(s: RuleStep, tools: Tools): string {
+  const relay = acsRelayIn(s, tools.words.units, tools.kinds);
+  if (relay === undefined || !isUnitStep(s)) return "";
+  return tools.t("rules.bad.acsRelay", { name: stepName(s, tools), relay, action: tools.t("rules.step.unit") });
+}
+export const relaysProblem = (c: RuleContent, tools: Tools) => first(allSteps(c.steps), (s) => relayProblem(s, tools));
 /** Что не так с каждым шагом, со вложенными. */
 export const problemsByStep = (c: RuleContent, self: string | null, tools: Tools): ReadonlyMap<RuleStep, string> =>
   new Map(placed(c.steps).map((x) => [x.step, stepProblem(c, x, self, tools)]));
@@ -207,6 +215,8 @@ function actionProblem(
 ): string {
   const { t, words } = tools;
   const name = stepName(s, tools);
+  const relay = relayProblem(s, tools);
+  if (relay) return relay;
   const copy = isUnitStep(s) && s.action === "replicateFrom" ? copyProblem(s, name, tools) : "";
   if (copy) return copy;
   if (isUnitStep(s) && isEmptyTarget(s.target)) return t("rules.bad.unit", { name });

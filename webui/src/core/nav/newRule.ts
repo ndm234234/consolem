@@ -6,7 +6,7 @@ import { nav } from "./nav";
 /** С чего начать новое правило: запуск, шаблон, событие или действие объекта. */
 export interface RuleSeed {
   start: "event" | "schedule";
-  /** Событие или действие самого объекта: motion, io.input, output, record, событие детектора */
+  /** Событие или действие самого объекта: motion, io.input, output, record, unit, событие детектора */
   from?: string;
   /** Уточнение события детектора: вид, шаблон */
   match?: Record<string, string>;

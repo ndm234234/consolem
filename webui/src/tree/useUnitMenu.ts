@@ -26,6 +26,7 @@ import { nav, useNav } from "../core/nav/nav";
 import { nodePlace } from "../core/nav/usualTab";
 import { askNewRule } from "../core/nav/newRule";
 import { useServersReason } from "../core/licenses/useServersReason";
+import { relayAction } from "../core/units/acsRelay";
 import { unitKey, unitQuery } from "../core/units/queries";
 import { deviceKinds } from "../form/add/device";
 import { homeServer, placeFor } from "../form/add/entries";
@@ -220,18 +221,29 @@ export function useUnitMenu() {
           ),
         ]
       : [];
-    const rule = (from: string, unit: string, label: "tree.menu.ruleBy" | "tree.menu.ruleRelay") =>
-      menuItem("rule", t(label), () => askNewRule({ start: "event", from, unit }));
+    const rule = (from: string, unit: string) =>
+      menuItem("rule", t("tree.menu.ruleBy"), () => askNewRule({ start: "event", from, unit }));
     const rules = !system.can("createRule")
       ? []
       : camera
-        ? [rule("motion", id, "tree.menu.ruleBy")]
+        ? [rule("motion", id)]
         : detector && target.parentId
-          ? [rule("motion", target.parentId, "tree.menu.ruleBy")]
+          ? [rule("motion", target.parentId)]
           : kind === "sensor" || kind === "acfa_sensor"
-            ? [rule("io.input", id, "tree.menu.ruleBy")]
+            ? [rule("io.input", id)]
             : kind === "relay"
-              ? [rule("output", id, "tree.menu.ruleRelay")]
+              ? [
+                  // Чьё это реле, говорит объект, под которым оно стоит: строка дерева этого не знает
+                  menuItem("rule", t("tree.menu.ruleRelay"), () =>
+                    read(
+                      (unit) =>
+                        void relayAction(client, system.kinds, unit).then(
+                          (from) => askNewRule({ start: "event", from, unit: id }),
+                          (e: unknown) => toast(problemText(e)),
+                        ),
+                    ),
+                  ),
+                ]
               : [];
     const newArchive = archiveKinds(system).length
       ? [menuItem("archive", t("anew.button"), () => read((unit) => openNewArchive(system, unit)), plus)]

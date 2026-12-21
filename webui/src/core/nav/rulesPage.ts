@@ -15,7 +15,7 @@ export type Page =
   | { type: "task" | "scenario"; id: string }
   /**
    * from — шаблон или копируемое правило, unit — объект, который сразу встаёт в правило,
-   * seed — его событие или действие (motion, io.input, output, record), когда выбран шаблон
+   * seed — его событие или действие (motion, io.input, output, record, unit), когда выбран шаблон
    */
   | { type: "newWork"; what: NewWorkKind; from: string }
   | { type: "new"; start: NewStart; from: string; unit?: string; seed?: string };

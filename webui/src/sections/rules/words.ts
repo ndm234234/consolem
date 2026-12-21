@@ -116,11 +116,13 @@ export function useUnitsRead(ids: readonly string[]): UnitsRead {
           }
         }
       };
-      // Папку называют с путём: папки выше читаем тоже
+      // Папку называют с путём: папки выше читаем тоже. Чьё реле, говорит объект, под которым оно стоит (acsRelay.ts)
       let want = ids;
       while (want.length) {
         await read(want);
-        const above = [...found.values()].flatMap((u) => (u.kind === "folder" && u.parentId ? [u.parentId] : []));
+        const above = [...found.values()].flatMap((u) =>
+          (u.kind === "folder" || u.kind === "relay") && u.parentId ? [u.parentId] : [],
+        );
         want = [...new Set(above)].filter((id) => !found.has(id) && !want.includes(id));
       }
       return { found, missing: new Set(ids.filter((id) => !found.has(id))) };

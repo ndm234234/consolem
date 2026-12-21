@@ -1,0 +1,171 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "../stand.ts";
+
+// Реле системы СКУД сервер в «Управлять реле» не принимает, и выключенное правило тоже: у такого реле свои команды
+test.use({ ui: "new" });
+
+const LOCK = "30000088-0000-4000-8000-000000000000";
+const DOOR = "30000087-0000-4000-8000-000000000000";
+const UNIT = "Команда СКУД, охраны или АСУ ТП";
+const WHY = `Это реле системы СКУД, здесь его выбрать нельзя. Выбрать для него другое действие правила: «${UNIT}»`;
+
+interface Rule {
+  name: string;
+  steps: { action: string; target: { include: { uid: string }[] } | null; params: Record<string, unknown> }[];
+}
+const made = async (url: string, name: string) =>
+  ((await (await fetch(`${url}/rules`)).json()) as { items: Rule[] }).items.find((r) => r.name === name);
+
+/** Новое реле под замком СКУД: своих команд (operations) у него ещё нет */
+async function newRelay(url: string, name: string): Promise<string> {
+  const res = await fetch(`${url}/units`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      idempotencyKey: crypto.randomUUID(),
+      items: [{ kind: "relay", name, parentId: DOOR, properties: { model: "tmpl.relay" } }],
+    }),
+  });
+  const { done } = (await res.json()) as { done: { units: { uid: string; properties: object }[] }[] };
+  const unit = done[0]?.units[0];
+  expect(unit?.properties).not.toHaveProperty("operations");
+  return unit?.uid ?? "";
+}
+
+/** Правило вручную с одним действием «Управлять реле» */
+async function relayRule(page: Page) {
+  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByText("Автоматизация").click();
+  await page.getByRole("button", { name: "Правило", exact: true }).click();
+  await page.getByRole("radio", { name: /Вручную/ }).click();
+  await page.getByRole("button", { name: "Далее" }).click();
+  await page.getByRole("radio", { name: /Открыть шлагбаум/ }).click();
+  await page.getByRole("button", { name: "Создать правило" }).click();
+}
+
+test("окно «Управлять реле»: реле СКУД видно, выбрать его нельзя, строка называет причину", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await newRelay(stand.url, "Реле калитки");
+  await relayRule(page);
+  await page.getByRole("button", { name: "Выбрать реле…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("Реле замка");
+  const rows = dialog.getByRole("checkbox", { name: /^Реле замка/ });
+  await expect(rows).toHaveCount(2);
+  const lock = rows.filter({ hasText: WHY });
+  await expect(lock).toBeDisabled();
+  await lock.click({ force: true });
+  await expect(lock).not.toBeChecked();
+  await expect(rows.filter({ hasNotText: WHY })).toBeEnabled();
+
+  // У нового реле команд ещё нет, но оно тоже реле СКУД
+  await dialog.getByRole("textbox").fill("Реле калитки");
+  await expect(dialog.getByRole("checkbox", { name: new RegExp(`^Реле калитки.*${WHY}`) })).toBeDisabled();
+
+  // В дереве — то же
+  await dialog.getByRole("textbox").fill("");
+  await dialog.getByRole("button", { name: "Папки" }).click();
+  const tree = dialog.getByRole("treeitem", { name: new RegExp(`^Реле замка.*${WHY}`) });
+  await dialog.getByRole("treeitem", { name: /Сервер — Офис/ }).press("ArrowRight");
+  await dialog.getByRole("treeitem", { name: /^Эмулятор СКУД/ }).press("ArrowRight");
+  await dialog.getByRole("treeitem", { name: /^Замок 0/ }).press("ArrowRight");
+  await expect(tree).toHaveAttribute("aria-disabled", "true");
+  await tree.click({ force: true });
+  await expect(dialog.getByRole("button", { name: "Готово" })).toBeDisabled();
+});
+
+test("реле СКУД осталось в шаге после смены действия: шаг и план называют причину, выключенным не применить", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const refusals: number[] = [];
+  page.on("response", (r) => {
+    if (r.url().includes("/rules") && r.status() >= 400) refusals.push(r.status());
+  });
+  // Кнопка «Создать правило» стоит у реле без правил: правило набора с этим реле консоль не видит
+  await page.route(/\/rules(\?|$)/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const res = await route.fetch();
+    const body = (await res.json()) as { items: unknown[] };
+    await route.fulfill({
+      response: res,
+      json: { ...body, items: body.items.filter((x) => !JSON.stringify(x).includes(LOCK)) },
+    });
+  });
+  await openApp(`#node=${LOCK}`);
+  await page.getByRole("button", { name: /Создать правило с этим реле/ }).click();
+  const wizard = page.getByRole("dialog", { name: "Новое правило" });
+  await wizard.getByRole("radio", { name: /Вручную/ }).check();
+  await wizard.getByRole("button", { name: "Далее" }).click();
+  await wizard.getByRole("button", { name: "Создать правило" }).click();
+  await page.getByLabel("Название").fill("Замок");
+  await page.getByRole("radio", { name: "Выключено" }).click();
+
+  // Карточка реле ставит команду СКУД: команды — самого реле
+  const action = page.getByRole("combobox", { name: "Вид пункта 1" });
+  await expect(action.locator("option:checked")).toHaveText(UNIT);
+  await action.selectOption({ label: "Управлять реле" });
+  const why = `«Управлять реле»: реле «Реле замка» принадлежит системе СКУД. Выбрать для него действие «${UNIT}»`;
+  const first = page.getByRole("group", { name: "Действие 1", exact: true });
+  await expect(first.getByRole("alert").filter({ hasText: why })).toBeVisible();
+  await expect(page.locator("main").getByText(why)).toHaveCount(2);
+  const plan = page.getByRole("button", { name: /^Показать план/ });
+  const dialog = page.getByRole("dialog");
+  const apply = dialog.getByRole("button", { name: /^Применить/ });
+  await plan.click();
+  await expect(dialog).toContainText(`Правило с этим действием нельзя применить, даже выключенным: ${why}`);
+  await expect(apply).toBeDisabled();
+  await dialog.getByRole("button", { name: "Назад" }).click();
+
+  // Выбранное реле можно снять: фокус остаётся на строке, вернуть его уже нельзя
+  await first.getByRole("button", { name: "Реле замка" }).click();
+  await dialog.getByRole("textbox").fill("Реле замка");
+  const lock = dialog.getByRole("checkbox", { name: new RegExp(`^Реле замка.*${WHY}`) });
+  await expect(lock).toBeChecked();
+  await expect(lock).toBeEnabled();
+  await lock.press("Space");
+  await expect(lock).not.toBeChecked();
+  await expect(lock).toBeFocused();
+  await expect(lock).toBeDisabled();
+  await dialog.getByRole("button", { name: "Отменить" }).click();
+
+  // Совет выполняется: реле остаётся в шаге, команду выбирают из его собственных
+  await action.selectOption({ label: UNIT });
+  await expect(page.locator("main").getByText(why)).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Команда", exact: true }).selectOption({ label: "Включить" });
+  await plan.click();
+  await apply.click();
+  await expect(page.getByText("Правило создано:")).toBeVisible();
+  expect(await made(stand.url, "Замок")).toMatchObject({
+    steps: [{ action: "unit", target: { include: [{ uid: LOCK }] }, params: { operation: "on" } }],
+  });
+  expect(refusals).toEqual([]);
+});
+
+test("меню дерева у реле СКУД: правило начинается с его команды, шаблон с реле не занимает", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${LOCK}`);
+  await page.getByRole("treeitem", { name: /Реле замка/, selected: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Создать правило с этим реле…" }).click();
+  const wizard = page.getByRole("dialog", { name: "Новое правило" });
+  await expect(wizard).toContainText("действие «Команда · Реле замка» добавлено как 1-е");
+  await wizard.getByRole("radio", { name: /Вручную/ }).check();
+  await wizard.getByRole("button", { name: "Далее" }).click();
+  await wizard.getByRole("radio", { name: /Открыть шлагбаум/ }).check();
+  await expect(wizard).toContainText("добавлено как 2-е");
+
+  // Новое реле СКУД — так же, хотя команд у него ещё нет
+  await wizard.getByRole("button", { name: "Отмена" }).click();
+  await page.getByRole("button", { name: "Не создавать" }).click();
+  const fresh = await newRelay(stand.url, "Реле калитки");
+  await page.goto(new URL(`#node=${fresh}`, page.url()).href);
+  await page.getByRole("button", { name: "Создать правило с этим реле…" }).click();
+  await expect(wizard).toContainText("действие «Команда · Реле калитки» добавлено как 1-е");
+});

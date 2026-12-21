@@ -214,6 +214,8 @@ export function startWith(
         },
       ],
     };
+  // Реле системы СКУД: команду выбирают из его собственных
+  if (from === "unit") return { steps: [{ ...act("unit"), target }] };
   if (from === "output") return { steps: [{ ...pulse(1000), target }] };
   if (from === "io.input") {
     const input = eventOf(eventOptions(kinds), { event: from });
@@ -320,7 +322,10 @@ export function seedInto(
   const kindsOf = (id: string) => actions.find((a) => a.id === id)?.kinds;
   for (const s of seed.steps ?? []) {
     if (!isUnitStep(s)) continue;
-    const i = steps.findIndex((y) => isUnitStep(y) && !y.target && meets(kindsOf(y.action), kindsOf(s.action)));
+    // Команда СКУД и «Управлять реле» берут реле одного вида, но разные: место занимает только то же действие
+    const same = (id: string) =>
+      id === s.action || (id !== "unit" && s.action !== "unit" && meets(kindsOf(id), kindsOf(s.action)));
+    const i = steps.findIndex((y) => isUnitStep(y) && !y.target && same(y.action));
     const found = steps[i];
     // Хранилище, от которого пришли, остаётся и в пункте шаблона
     const archive = s.action === "record" ? s.params["archive"] : undefined;

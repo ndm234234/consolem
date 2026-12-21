@@ -8,10 +8,11 @@ import type {
   Schedule,
 } from "../../../core/api/gen/contract.schemas";
 import type { EventOption } from "../catalog";
+import { isRefused } from "../acsRelay";
 import { emptyRule, FROM_EVENT, lostTargets, NO_TARGET } from "../model";
 import { NOT_CHOSEN } from "../work/flow";
 import { taskOf } from "../work/tasks";
-import { ruleProblem } from "./problem";
+import { itemProblems, ruleProblem } from "./problem";
 import type { Tools } from "./tools";
 
 const on = (...uids: string[]): RuleTarget => ({ ...NO_TARGET, include: uids.map((uid) => ({ uid })) });
@@ -39,7 +40,14 @@ const reference = {
 } as unknown as Reference;
 
 const unit = (kind: string, domainId: string) => ({ name: kind, kind, parentId: null, domainId });
-const units = new Map([
+const kinds = new Map([
+  ["acs_lock", { implements: ["vms.acs/1"] }],
+  ["relay", { createParents: ["acs_lock"] }],
+]) as unknown as Tools["kinds"];
+const units = new Map<string, Omit<ReturnType<typeof unit>, "parentId"> & { parentId: string | null }>([
+  ["door", unit("acs_lock", "d1")],
+  ["lock", { ...unit("relay", "d1"), name: "Замок", parentId: "door" }],
+  ["siren", { ...unit("relay", "d1"), parentId: "cam1" }],
   ["cam1", unit("camera", "d1")],
   ["cam2", unit("camera", "d2")],
   ["full", unit("folder", "d1")],
@@ -55,7 +63,7 @@ const tools: Tools = {
   t: (id, values) => [id.replace("rules.bad.", ""), ...Object.values(values ?? {}).map(String)].join(" "),
   text: (x) => x?.text ?? "",
   word: (_, fallback) => fallback,
-  kinds: new Map(),
+  kinds,
   reference,
   rules: [],
   schedules: [],
@@ -114,6 +122,29 @@ const step = (s: RuleStep, change?: Partial<Tools>) => problem({ steps: [s, arm(
 const ref = (change: object) => ({ reference: { ...reference, ...change } });
 
 test("правило без ошибок", () => expect(problem({})).toBe(""));
+
+describe("«Управлять реле» и реле СКУД", () => {
+  const output = (target: RuleTarget): RuleStep => ({ type: "unitAction", action: "output", target, params: {} });
+  const refusal = "acsRelay output Замок rules.step.unit";
+  test("выбрано само реле: причина у правила и у шага, правило не применить и выключенным", () => {
+    const steps = [arm(), output(on("siren", "lock"))];
+    expect(problem({ steps })).toBe(refusal);
+    expect([...itemProblems(rule({ steps }), "self", tools).steps.values()]).toEqual(["", refusal]);
+    expect(isRefused({ steps }, units, kinds)).toBe(true);
+  });
+  test("реле во вложенном шаге", () => {
+    const ask = { control: "check", what: "armed", target: on("cam1"), yes: [output(on("lock"))], no: [] } as RuleStep;
+    expect(isRefused({ steps: [ask] }, units, kinds)).toBe(true);
+    expect(problem({ steps: [ask] })).toBe(refusal);
+  });
+  test("обычное реле, область с реле СКУД и команда самого реле подходят", () => {
+    const unitStep: RuleStep = { type: "unitAction", action: "unit", target: on("lock"), params: { operation: "on" } };
+    for (const s of [output(on("siren")), output(inside("full")), unitStep]) {
+      expect(isRefused({ steps: [s] }, units, kinds)).toBe(false);
+      expect(problem({ steps: [s] })).not.toContain("acsRelay");
+    }
+  });
+});
 
 describe("область без подходящих устройств", () => {
   test("событие", () => expect(problem({ triggers: [trigger(inside("empty"))] })).toBe("area motion"));

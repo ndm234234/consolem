@@ -14,7 +14,7 @@ import type { RuleWords } from "../words";
 import { isEventRef, useCanEventRef } from "./eventRef";
 import { FoundDevices, FoundServers, PickChips } from "./PickDevices";
 import { PickRow, type PickRowData } from "./PickRow";
-import { usePickRows } from "./pickRows";
+import { usePickRows, type WhyNot } from "./pickRows";
 import { ptzOnly } from "../kindMarks";
 import { PickSummary, PickTail } from "./PickSummary";
 import { tokOf, usePick } from "./usePick";
@@ -32,6 +32,8 @@ interface Props {
   eventRefHint?: string;
   /** Выбирают одно устройство, без областей */
   single?: boolean;
+  /** Почему объект нельзя выбрать; пусто — можно. Строка видна, причина — в ней */
+  whyNot?: WhyNot;
   /** units — выбранные поимённо объекты, как их прочитало окно */
   onChange: (target: RuleTarget | null, units: readonly Unit[]) => void;
   onClose: () => void;
@@ -39,6 +41,7 @@ interface Props {
 // Положение кнопки «Папки» общее для всех окон, пока открыта страница
 const view = { folders: true };
 const EMPTY: Devices["domains"] = [];
+const ANY: WhyNot = () => "";
 
 /** Окно выбора: области целиком, отдельные устройства, исключения. */
 export function TargetDialog(props: Props) {
@@ -75,6 +78,7 @@ function PickDialog({
   fromEventHint,
   eventRefHint,
   single = false,
+  whyNot = ANY,
   onChange,
   onClose,
   map,
@@ -191,7 +195,7 @@ function PickDialog({
           )}
           {map ? (
             <PickList
-              {...{ map, pick, kinds, words, single, opened, fold, q, hit, folders }}
+              {...{ map, pick, kinds, words, single, whyNot, opened, fold, q, hit, folders }}
               tail={<PickTail map={map} pick={pick} kinds={kinds} words={words} all={all} />}
             />
           ) : (
@@ -222,6 +226,7 @@ interface ListProps {
   kinds: readonly string[];
   words: RuleWords;
   single: boolean;
+  whyNot: WhyNot;
   opened: ReadonlySet<string>;
   fold: (key: string) => void;
   q: string;
@@ -230,9 +235,10 @@ interface ListProps {
   tail: ReactNode;
 }
 /** Список окна выбора, когда устройства прочитаны: дерево или области, найденное, чипы. */
-function PickList({ map, pick, kinds, words, single, opened, fold, q, hit, folders, tail }: ListProps) {
+function PickList(props: ListProps) {
+  const { map, pick, kinds, words, single, whyNot, opened, fold, q, hit, folders, tail } = props;
   const t = useT();
-  const rows = usePickRows({ map, pick, kinds, words, single, isOpen: (key) => opened.has(key) });
+  const rows = usePickRows({ map, pick, kinds, words, single, whyNot, isOpen: (key) => opened.has(key) });
   const servers = words.noun(kinds) === "server";
   const tree = (label: string, list: readonly PickRowData[], none?: string) => (
     <>
@@ -263,7 +269,7 @@ function PickList({ map, pick, kinds, words, single, opened, fold, q, hit, folde
           {servers ? (
             <FoundServers map={map} pick={pick} hit={hit} />
           ) : (
-            <FoundDevices map={map} pick={pick} hit={hit} />
+            <FoundDevices map={map} pick={pick} hit={hit} whyNot={whyNot} />
           )}
           {/* Чипы — под найденными: отметка строки добавляет чип, и чип над списком сдвигал бы строки (68cef2e5) */}
           <PickChips

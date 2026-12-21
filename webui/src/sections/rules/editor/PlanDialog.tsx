@@ -12,6 +12,7 @@ import { same } from "../rebase";
 import { usePage } from "../view";
 import { widest, wideSteps } from "../wide";
 import { hasNotChosen, isEndless } from "../work/flow";
+import { isRefused } from "../acsRelay";
 import type { RuleWords } from "../words";
 
 interface Props {
@@ -36,7 +37,7 @@ interface Props {
 export function PlanDialog(props: Props) {
   const { was, content, name, changes, words, problems, blocks, crosses, note, onClose, onApply } = props;
   const t = useT();
-  const { can } = useSystem();
+  const { can, kinds } = useSystem();
   const { open } = usePage();
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,9 +45,11 @@ export function PlanDialog(props: Props) {
   const mode = modeOf(content);
   const toWork = mode === "work" && (!was || modeOf(was) !== "work");
   const error = problems.join("; ");
-  // Правило с ошибкой применяют выключенным. Незаконченную ветку сценария — нет: на сервере ей не место
+  // Правило с ошибкой применяют выключенным. Незаконченную ветку сценария — нет: на сервере ей не место.
+  // Реле СКУД в «Управлять реле» сервер тоже не примет
   const unfinished = hasNotChosen(content.steps);
-  const mustFix = content.enabled || unfinished;
+  const refused = isRefused(content, words.units, kinds);
+  const mustFix = content.enabled || unfinished || refused;
   const block = (error !== "" && mustFix) || blocks.length > 0;
   // Галочка — за новое или изменённое широкое действие и за переход в «Работает»
   const wide = mode === "work" ? wideSteps(content, words) : [];
@@ -92,8 +95,16 @@ export function PlanDialog(props: Props) {
             </>
           )}
           <Icon name="triangle-alert" />{" "}
-          {t(unfinished ? "rules.plan.unfinished" : content.enabled ? "rules.plan.errOn" : "rules.plan.errOff")}:{" "}
-          {error}
+          {t(
+            refused
+              ? "rules.plan.refused"
+              : unfinished
+                ? "rules.plan.unfinished"
+                : content.enabled
+                  ? "rules.plan.errOn"
+                  : "rules.plan.errOff",
+          )}
+          : {error}
         </div>
       )}
       {was && modeOf(was) === "watch" && mode === "work" && (

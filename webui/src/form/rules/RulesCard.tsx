@@ -1,15 +1,19 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Rule, Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { useProblemText } from "../../core/i18n/useProblemText";
 import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { askNewRule } from "../../core/nav/newRule";
 import { pagePlace } from "../../core/nav/rulesPage";
 import { useNamedRules } from "../../core/rules";
+import { relayAction } from "../../core/units/acsRelay";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Icon } from "../../ui/Icon";
+import { toast } from "../../ui/toasts";
 import { flatSteps } from "../storage/rules";
 import { usePlaces } from "../storage/useRulesOf";
 import { AddToRule } from "./AddToRule";
@@ -34,6 +38,8 @@ export function RulesCard({ unit }: { unit: Unit }) {
   const system = useSystem();
   const { can, kinds, apps } = system;
   const go = useNav((s) => s.go);
+  const client = useQueryClient();
+  const problemText = useProblemText();
   const [adding, setAdding] = useState(false);
   const { data } = useNamedRules();
   const places = usePlaces(unit);
@@ -47,10 +53,13 @@ export function RulesCard({ unit }: { unit: Unit }) {
   );
   if (!data || !kind || !apps.some((a) => a.id === "rules")) return null;
   const camera = isOf(system, unit.kind, "vms.camera/1");
-  // Камера запускает правило движением, вход — сигналом, выход правило включает
+  // Камера запускает правило движением, вход — сигналом, выход правило включает; реле СКУД получает её команду
   const output = !camera && kind.actions?.some((a) => a.id === "output");
-  const from = camera ? "motion" : output ? "output" : "io.input";
-  const create = () => askNewRule({ start: "event", from, unit: unit.uid });
+  const start = (from: string) => askNewRule({ start: "event", from, unit: unit.uid });
+  const create = () =>
+    output
+      ? void relayAction(client, kinds, unit).then(start, (e: unknown) => toast(problemText(e)))
+      : start(camera ? "motion" : "io.input");
   return (
     <Card title={t("cam.rules", { n: list.length })}>
       {list.length ? (

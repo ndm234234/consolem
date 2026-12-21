@@ -430,7 +430,7 @@ function unitsOf(api: Api, kind: string) {
 /** Объекты вида, которые человек найдёт в окне выбора: сначала те, на которых видно больше (команды, пресеты). Окно
  * показывает и объекты других видов (among): тёзку отличают по родителю, он назван в пути.
  * Объект со своими командами (operations, «единица» СКУД) — для действия «Команда…» (unit), для остальных — последним:
- * реле двери сервер в «Управлять реле» не принимает, хотя окно его предлагает (docs/tests-reorg.md, 10.6, Ц-6) */
+ * реле двери сервер в «Управлять реле» не принимает, и окно выбора не даёт его отметить (e2e/react/acs-relay-rule.spec.ts) */
 async function targetsOf(api: Api, kind: string, among: string[], action = ""): Promise<Found[]> {
   const all = await unitsOf(api, kind);
   const near = (await Promise.all([...new Set([kind, ...among])].map((k) => unitsOf(api, k)))).flat();

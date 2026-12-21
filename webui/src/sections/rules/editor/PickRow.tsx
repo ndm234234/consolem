@@ -16,6 +16,8 @@ export interface PickRowData {
   part?: { k: number; m: number } | null;
   /** Уже входит в выбранную область */
   inside?: boolean;
+  /** Почему выбрать нельзя; нет или пусто — можно */
+  why?: string;
   note?: string;
   /** Раскрыта ли; нет — раскрывать нечего */
   open?: boolean | undefined;
@@ -23,6 +25,14 @@ export interface PickRowData {
   plain?: boolean;
   title?: string;
 }
+/** Причина под строкой, которую нельзя выбрать. */
+export const PickWhy = ({ text }: { text: string }) => (
+  <span className="rl-why">
+    <Icon name="triangle-alert" size={14} />
+    <span>{text}</span>
+  </span>
+);
+
 interface Props {
   row: PickRowData;
   on: boolean;
@@ -36,7 +46,7 @@ interface Props {
 export function PickRow({ row, on, insideText, partText, tabbable, onToggle, onFold }: Props) {
   const { tok, inside = false } = row;
   const zero = tok !== undefined && row.zero === true && !on;
-  const off = tok !== undefined && !on && (inside || zero);
+  const off = tok !== undefined && !on && (inside || zero || !!row.why);
   const shown = on || inside;
   const part = !shown && tok !== undefined ? (row.part ?? null) : null;
   const run = () => {
@@ -46,7 +56,9 @@ export function PickRow({ row, on, insideText, partText, tabbable, onToggle, onF
   const look = tok === undefined ? (row.plain ? "dv" : "hd") : "";
   return (
     <div
-      className={["rl-ti", on && "on", off && "dis", zero && "zero", look].filter(Boolean).join(" ")}
+      className={["rl-ti", on && "on", off && "dis", !!row.why && !on && !inside && "rl-closed", zero && "zero", look]
+        .filter(Boolean)
+        .join(" ")}
       role="treeitem"
       aria-level={row.level}
       aria-checked={tok === undefined ? undefined : shown ? true : part ? "mixed" : false}
@@ -82,6 +94,7 @@ export function PickRow({ row, on, insideText, partText, tabbable, onToggle, onF
       )}
       <span className="rl-tn">{row.label}</span>
       <small>{[row.count, inside && insideText, row.note].filter(Boolean).join(" · ")}</small>
+      {row.why && <PickWhy text={row.why} />}
     </div>
   );
 }

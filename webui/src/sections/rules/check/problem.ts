@@ -2,7 +2,7 @@ import type { RuleContent, RuleStep, Schedule, DayGroup } from "../../../core/ap
 import { addDays, daySpans } from "../schedule/math";
 import { catalogProblem, first } from "./catalog";
 import { domainProblem } from "./domains";
-import { problemsByStep, stepsProblem } from "./steps";
+import { problemsByStep, relaysProblem, stepsProblem } from "./steps";
 import { targetProblem, within, type Tools } from "./tools";
 
 const YEAR = 400;
@@ -58,6 +58,7 @@ export const itemProblems = (c: RuleContent, self: string | null, tools: Tools):
 
 /** Что мешает правилу работать: первое, в том же порядке, что у сервера. Пусто — ничего. */
 export const ruleProblem = (c: RuleContent, self: string | null, tools: Tools): string =>
+  relaysProblem(c, tools) ||
   catalogProblem(c, tools) ||
   domainProblem(c, tools) ||
   startProblem(c, tools) ||
