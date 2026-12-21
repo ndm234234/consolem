@@ -303,6 +303,8 @@ test("ключ пришёл позже правки размера — разм�
   await dialog.getByRole("button", { name: "Сгенерировать" }).click();
   const size = dialog.getByRole("spinbutton").first();
   await size.fill("77");
+  // Вне поля видно значение черновика, а не набранное
+  await size.blur();
   answer();
   await expect(dialog.getByLabel("Ключ шифрования")).toHaveValue(/^[0-9a-f]{64}$/i);
   await expect(size).toHaveValue("77");
