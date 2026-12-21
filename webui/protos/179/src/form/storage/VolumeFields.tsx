@@ -1,0 +1,224 @@
+import { useT } from "../../core/i18n/I18n";
+import type { Unit } from "../../core/api/gen/contract.schemas";
+import { BucketFields } from "./BucketFields";
+import { FolderField } from "./FolderField";
+import { Choice, Input } from "./inputs";
+import { SizeField } from "./SizeField";
+import { useSizeText } from "./size";
+import { useDisks, useStorages, useTakenPlaces } from "./useVolumes";
+import {
+  changeVolume,
+  isNasPath,
+  nasKey,
+  pathKey,
+  str,
+  takenBy,
+  type Disk,
+  type VolumePlace,
+  type VolumeProps,
+} from "./volume";
+
+interface Props {
+  place: VolumePlace;
+  value: VolumeProps;
+  /** Том, который правят; нет — новый */
+  self?: Unit;
+  onChange: (change: VolumeProps) => void;
+}
+/** Поля тома: где он лежит и сколько занимает. Свои у диска сервера, NAS и облака. */
+export function VolumeFields({ place, value, self, onChange }: Props) {
+  const t = useT();
+  const disks = useDisks(place, self);
+  // Созданный том: о папке, где он уже лежит, не спрашиваем
+  const atHome = (dir: unknown) => self !== undefined && pathKey(dir) === pathKey(self.properties["dir"]);
+  const { taken, unknown } = useTakenPlaces(place, atHome(value["dir"]) ? null : value);
+  const folderProblem = (dir: string) => {
+    const other = atHome(dir) ? null : takenBy(taken, { ...value, dir });
+    return other && t(other.left ? "stor.dir.left" : "stor.nas.taken", { name: other.owner });
+  };
+  const set = (change: VolumeProps) => onChange(self ? changeVolume(place, value, change, disks) : change);
+  const onBucket = place.address === "bucket";
+  const inFile = place.address === "nas" || value["mode"] === "file";
+  const ownService = ["azure", "minio", "s3c"].includes(place.provider ?? "");
+  const size = (
+    <SizeField
+      label={onBucket ? "stor.volume.size" : inFile ? "stor.size.file" : "stor.size"}
+      hint={
+        onBucket && ownService
+          ? undefined
+          : SIZE_HINTS[place.address === "disk" && value["mode"] === "file" ? "file" : place.address]
+      }
+      bytes={value["sizeBytes"]}
+      disk={place.address === "disk" ? disks.find((d) => d.disk === value["disk"]) : undefined}
+      onChange={(sizeBytes) => set({ sizeBytes })}
+    />
+  );
+  return (
+    <div className="g" style={{ marginBlockStart: 10 }}>
+      {place.address === "disk" && (
+        <DiskFields place={place} value={value} disks={disks} unknown={unknown} refuse={folderProblem} onChange={set} />
+      )}
+      {place.address === "nas" && (
+        <>
+          <NasFields place={place} value={value} onChange={set} />
+          <NasPath
+            place={place}
+            value={value}
+            taken={(path) => nasKey(path) !== nasKey(self?.properties["disk"])}
+            onChange={set}
+          />
+        </>
+      )}
+      {onBucket && <BucketFields provider={place.provider ?? "s3"} value={value} onChange={set} />}
+      {!(place.address === "disk" && value["mode"] === "part") && size}
+    </div>
+  );
+}
+const SIZE_HINTS = {
+  disk: "stor.size.hint.object",
+  file: "stor.size.hint.file",
+  nas: "stor.size.hint.nas",
+  bucket: "stor.size.hint.bucket",
+} as const;
+
+interface FieldsProps {
+  place: VolumePlace;
+  value: VolumeProps;
+  onChange: (change: VolumeProps) => void;
+}
+
+function DiskFields({
+  place,
+  value,
+  disks,
+  unknown,
+  refuse,
+  onChange,
+}: FieldsProps & { disks: Disk[]; unknown: boolean; refuse: (dir: string) => string | null }) {
+  const t = useT();
+  const sizeText = useSizeText();
+  const picked = disks.find((d) => d.disk === value["disk"]);
+  const part = value["mode"] === "part";
+  const noPart = picked?.system ? "stor.part.system" : picked?.others ? "stor.part.others" : null;
+  // Почему диск занят — через тире, как в старой: «D: · 12 ТБ — уже том этого хранилища»
+  const diskLabel = (d: Disk) =>
+    [
+      [
+        d.disk,
+        sizeText(d.sizeBytes),
+        d.system && t("stor.disk.system"),
+        !d.taken && d.free !== null && t("stor.disk.free", { free: sizeText(d.free) }),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      d.taken && (d.taken.by === null ? t("stor.disk.mine") : t("stor.disk.part", { name: d.taken.by })),
+    ]
+      .filter(Boolean)
+      .join(" — ");
+  return (
+    <>
+      <Choice
+        label="stor.disk"
+        value={str(value["disk"])}
+        options={disks.map((d) => ({ id: d.disk, label: diskLabel(d), disabled: !!d.taken && d !== picked }))}
+        onChange={(disk) => onChange({ disk })}
+      />
+      {!place.object && (
+        <Choice
+          label="stor.mode"
+          hint={part ? "stor.mode.partHint" : "stor.mode.fileHint"}
+          value={part ? "part" : "file"}
+          options={[
+            {
+              id: "part",
+              label: [t("stor.mode.part"), noPart && t(noPart)].filter(Boolean).join(" — "),
+              disabled: !part && noPart !== null,
+            },
+            { id: "file", label: t("stor.mode.file") },
+          ]}
+          onChange={(mode) => onChange({ mode })}
+        />
+      )}
+      {part ? (
+        <div>
+          <label>{t("stor.volume.size")}</label>
+          <input disabled readOnly value={sizeText(picked?.sizeBytes ?? value["sizeBytes"])} />
+        </div>
+      ) : (
+        <FolderField
+          label="stor.dir"
+          hint={place.object ? "stor.dir.object" : "stor.dir.file"}
+          value={str(value["dir"])}
+          source={{ serverId: place.serverId }}
+          allowNew
+          start={value["disk"] ? `${str(value["disk"])}\\` : ""}
+          warn={unknown ? "stor.dir.unknown" : undefined}
+          refuse={refuse}
+          // Выбрали ту же папку — правки нет, как в старой
+          onChange={(dir) => dir !== str(value["dir"]) && onChange({ dir })}
+        />
+      )}
+    </>
+  );
+}
+
+/** Учётная запись NAS. */
+export function NasFields({ value, onChange }: FieldsProps) {
+  return (
+    <>
+      <Input
+        label="stor.nas.login"
+        hint="stor.nas.loginHint"
+        value={value["login"]}
+        onChange={(login) => onChange({ login })}
+      />
+      <Input
+        label="stor.nas.password"
+        type="password"
+        value={value["password"]}
+        onChange={(password) => onChange({ password: password || undefined })}
+      />
+    </>
+  );
+}
+
+/** Папка NAS. taken — не брать папку, где уже есть том другого хранилища. */
+export function NasPath({
+  place,
+  value,
+  taken,
+  hint = "stor.nas.pathHint",
+  onChange,
+}: FieldsProps & { taken: (path: string) => boolean; hint?: "stor.nas.pathHint" | "stor.nas.foundHint" }) {
+  const t = useT();
+  const ownerOf = useNasOwner(place);
+  return (
+    <FolderField
+      label="stor.nas.path"
+      hint={hint}
+      placeholder={"\\\\nas01\\vms"}
+      value={str(value["disk"])}
+      source={{ serverId: place.serverId, nas: { kind: place.kind } }}
+      login={{ login: str(value["login"]), password: str(value["password"]) }}
+      refuse={(path) => {
+        if (path && !isNasPath(path)) return t("stor.nas.format");
+        const name = taken(path) ? ownerOf(path) : null;
+        return name === null ? null : t("stor.nas.taken", { name });
+      }}
+      onChange={(disk, { login, password }) =>
+        onChange({ disk, ...(login && { login }), ...(password && { password }) })
+      }
+    />
+  );
+}
+
+/** Другое хранилище, чей том уже в этой папке NAS. */
+export function useNasOwner({ address, domainId, archiveId }: VolumePlace) {
+  const { archives, volumes } = useStorages(domainId);
+  return (path: string): string | null => {
+    const at = address === "nas" ? nasKey(path) : "";
+    const other = (v: Unit) => v.parentId !== archiveId && nasKey(v.properties["disk"]) === at;
+    const volume = at ? volumes.find(other) : undefined;
+    return archives.find((a) => a.uid === volume?.parentId)?.name ?? null;
+  };
+}
