@@ -33,6 +33,7 @@
   "vol.key.noCopy": "You can copy only a key that you entered or generated now",
   "vol.key.save": "Save the key. The server will not show it again. Without the key, the recordings of the volume cannot be read.",
   "vol.key.show": "Show the key",
+  "vol.note": "Set the depth in the storage. Set the location and the size in the volume; in a volume of an object storage, also the encryption key.",
   "vol.shrink.cardLine": "“{name}”: {from} → {to}",
   "vol.shrink.line": "Volume “{name}” of the storage “{owner}”: {from} → {to}",
   "vol.shrink.more": "{n, plural, one {and # more volume} other {and # more volumes}}",

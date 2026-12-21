@@ -159,6 +159,10 @@ test("уменьшение: окно называет том, хранилище
   await expect(report).toContainText("Сервер ещё подключает том. Повторите изменение размера через минуту.");
   await report.getByRole("button", { name: /^Повторить/ }).click();
   await expect.poll(async () => (await read(stand.url, CONNECTING)).properties["sizeBytes"]).toBe(3 * 1024 ** 4);
+  // Повтор прошёл — правок в черновике больше нет
+  await report.getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
 });
 
 test("форматирование: кнопка открыта только с флажком", async ({ page, openApp }) => {
