@@ -198,7 +198,7 @@ test("мастер на большой системе: камеры читает
   expect(whole).toHaveLength(1);
 });
 
-test("мастер: одноимённые папки разных доменов — разные чипы; созданное сразу в таблице, тост называет правило", async ({
+test("мастер: одноимённые папки разных доменов — разные пункты; созданное сразу в таблице, тост называет правило", async ({
   page,
   openApp,
 }) => {
@@ -220,9 +220,13 @@ test("мастер: одноимённые папки разных домено�
     .getByRole("dialog")
     .getByRole("button", { name: /^Фильтр списка/ })
     .click();
-  const folders = page.getByRole("dialog").locator(".bk-facet").filter({ hasText: "папки" });
-  await folders.getByRole("button", { name: /^ещё/ }).click();
-  await expect(folders.getByRole("button", { name: /^Входные группы/ })).toHaveCount(2);
+  // Папок бывает двести: вместо чипов — поле с поиском. Одноимённые различает домен
+  await page.getByRole("dialog").getByRole("combobox", { name: "папки" }).fill("Входные группы");
+  const same = page.getByRole("option", { name: /^Входные группы/ });
+  await expect(same).toHaveCount(2);
+  expect(new Set(await same.allTextContents()).size).toBe(2);
+  await page.keyboard.press("Escape");
+  await expect(same).toHaveCount(0);
   await page.getByPlaceholder("Имя, IP, модель, сервер…").fill("Аудитория");
   await page.getByText(/^Выбрать подходящие/).click();
   await next(page);

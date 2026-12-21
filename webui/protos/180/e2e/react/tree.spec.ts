@@ -107,12 +107,14 @@ test("дерево: ушли в другой раздел, пока «Детек
   openApp,
   stand,
 }) => {
-  // «Стойка 2» лежит в «Прочих площадках», детекторов под этой папкой нет: отмечать в ней нечего
+  // «Стойка 2» лежит не в открытой папке: в дереве видов её детектор всё равно есть, только бледный
   const camera = "30000183-0000-4000-8000-000000000000";
   await openApp("#node=40000001-0000-4000-8000-000000000000&slice=det&group=folder");
-  const check = page.getByRole("treeitem", { name: "Прочие площадки" }).getByRole("checkbox");
-  await expect(page.getByRole("treeitem", { name: "Экспорт по запросу" }).getByRole("checkbox")).toHaveCount(1);
-  await expect(check).toHaveCount(0);
+  const kind = page.getByRole("treeitem", { name: "Нейросетевой трекер", level: 1 });
+  await kind.locator(".tw").click();
+  await expect(kind).toHaveAttribute("aria-expanded", "true");
+  const made = page.getByRole("treeitem", { name: "Стойка 2" });
+  await expect(made).toHaveCount(0);
 
   let release = () => {};
   const gate = new Promise<void>((ok) => (release = ok));
@@ -140,10 +142,11 @@ test("дерево: ушли в другой раздел, пока «Детек
   await expect.poll(() => asked).toBeGreaterThan(0);
   const rail = page.locator(".rail");
   await rail.getByRole("tab", { name: "Автоматизация" }).click();
-  await expect(page.getByRole("treeitem", { name: "Прочие площадки" })).toHaveCount(0);
+  await expect(kind).toHaveCount(0);
   release();
   await rail.getByRole("tab", { name: "Оборудование" }).click();
-  await expect(check).toHaveCount(1);
+  await expect(made).toHaveCount(1);
+  await expect(made).toHaveClass(/n-slice-empty/);
 });
 
 test("избранное: закрыто при загрузке, раскрывается после добавления", async ({ page, openApp }) => {
