@@ -12,18 +12,34 @@ export const under = (u: Unit, system: string, byId: ReadonlyMap<string, Unit>):
   return false;
 };
 
+export interface Watched {
+  /** uid устройств, чьи события ждёт правило (система раскрыта до единиц) */
+  ids: string[];
+  /** Те же uid по событиям правила, в их порядке */
+  byTrigger: string[][];
+  /** Единицы, которые удалось прочитать; пока данных нет — пусто */
+  units: ReadonlyMap<string, Unit>;
+  /** Выбранные системы и сколько их единиц слышит правило */
+  systems: { uid: string; name: string; count: number }[];
+  ready: boolean;
+}
 /**
  * Устройства, чьи события ждёт правило. Цель — система СКУД: считаем её единицы под видами события,
  * а не саму систему (прототип 177, F265).
  */
-export function useWatched(c: Pick<RuleContent, "triggers">, words: RuleWords): number {
+export function useWatchedUnits(c: Pick<RuleContent, "triggers">, words: RuleWords): Watched {
   const found = c.triggers.map((x) =>
     x.target && !x.target.fromEvent ? { x, devices: words.devices(x.target, words.eventKinds(x)) } : null,
   );
   const kinds = [
     ...new Set(
       found.flatMap((f) =>
-        f?.devices.some((u) => u.kind === SYSTEM) ? [SYSTEM, ...words.eventKinds(f.x).filter((k) => k !== SYSTEM)] : [],
+        f && f.devices.length > 0
+          ? [
+              ...(f.devices.some((u) => u.kind === SYSTEM) ? [SYSTEM] : []),
+              ...words.eventKinds(f.x).filter((k) => k !== SYSTEM),
+            ]
+          : [],
       ),
     ),
   ];
@@ -34,7 +50,8 @@ export function useWatched(c: Pick<RuleContent, "triggers">, words: RuleWords): 
     queryFn: async () => (await listUnits({ kind: kinds.join(","), limit: 1000 })).items,
   });
   const byId = new Map((data ?? []).map((u) => [u.uid, u]));
-  const ids = found.flatMap((f) => {
+  const systems: Watched["systems"] = [];
+  const byTrigger = found.map((f): string[] => {
     if (!f) return [];
     const own = words.eventKinds(f.x);
     // Выбран шаблон: считаем только его единицы, сама система не в счёт (как в useStepUnits)
@@ -48,8 +65,14 @@ export function useWatched(c: Pick<RuleContent, "triggers">, words: RuleWords): 
           under(u, d.uid, byId) &&
           (!model || u.properties["model"] === model),
       );
+      systems.push({ uid: d.uid, name: d.name, count: inner.length });
       return inner.length > 0 ? inner.map((u) => u.uid) : model ? [] : [d.uid];
     });
   });
-  return new Set(ids).size;
+  const ids = byTrigger.flat();
+  return { ids, byTrigger, units: byId, systems, ready: data !== undefined || kinds.length === 0 };
+}
+
+export function useWatched(c: Pick<RuleContent, "triggers">, words: RuleWords): number {
+  return new Set(useWatchedUnits(c, words).ids).size;
 }

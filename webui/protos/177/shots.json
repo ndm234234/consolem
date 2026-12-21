@@ -151,6 +151,30 @@
       "w": 1366,
       "h": 680,
       "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');const m=document.querySelector('main');const b=[...m.querySelectorAll('button,[role=radio]')].find(x=>x.offsetParent&&x.textContent.trim()==='Только журнал');b.click();await __sl(700);\nconst h=__own('Проверка правила: действия не выполняются',m);h.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[h],\"5. Режим «Только журнал»: подсказка называет действие «Запись в журнал»\"]]);__below();"
+    },
+    {
+      "name": "r3-1-cameras-some",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Поднять тревогу');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\nconst st=__step();[...st.querySelectorAll('button')].find(b=>b.offsetParent&&/^(Выбрать|Камера)/.test(b.textContent.trim())).click();await __sl(900);\nconst dlg=document.querySelector('[role=dialog]');[...dlg.querySelectorAll('[role=radio]')].find(x=>/Камера объекта из события/.test(x.textContent)).click();await __sl(500);__btn('Готово').click();await __sl(1200);\nconst h=__own('Камера есть у',st)||__own('Ни у одного объекта события нет камеры',st);h.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[h],\"1. Камера есть только у части объектов события: сколько из скольких\"]]);__below();"
+    },
+    {
+      "name": "r3-3-watch-system",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(1000);\nconst h=__own('Правило слышит события всех объектов системы',m);h.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[h],\"3. Отметка системы охватывает все её объекты: сколько слышит правило\"]]);__below();"
+    },
+    {
+      "name": "r3-a-trial-unit",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Запись в журнал');const m=document.querySelector('main');await __pickUnit('Выбрать',\"OPC DA сервер АСУ ТП\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Аналоговый тег');await __sl(900);await __commit(__lab('Значение: от',m),'80');await __commit(__lab('Значение: до',m),'100');await __sl(600);\n__btn('Пробный запуск').click();await __sl(1200);const dlg=document.querySelector('[role=dialog]');const e=dlg.querySelector('.rl-ckev');\n__mk([[[e],\"A. Пробный запуск: шаблон, событие и деталь шаблона; значение из диапазона\"]]);__below();"
+    },
+    {
+      "name": "r3-b-search",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');await __openSel('Добавить событие','двер');\nconst o=[...document.querySelectorAll('.cbx-o')].find(x=>x.textContent.includes('Событие СКУД'));\n__mk([[[o],\"B. Поиск «двер»: событие СКУД среди первых результатов\"]]);__below();"
     }
   ]
 }

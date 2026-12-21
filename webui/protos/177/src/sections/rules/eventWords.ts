@@ -135,20 +135,8 @@ export function useEventWords({ events, named, unit, schedule, schedules }: Tool
   };
   /** Что ещё найдёт событие в списке: значения его полей */
   const find = (o: EventOption): string => {
-    // «Единица СКУД»: шаблоны, подписи их событий и деталей, слова для поиска («дверь», «карта», «тег», «OPC»)
-    if (o.event.id === "unit")
-      return [
-        ...new Set(
-          [
-            ...t("rules.unit.findEvent").split("|"),
-            ...[...templates.values()].flatMap((x) => [
-              x.name,
-              ...Object.values(x.eventNames),
-              ...x.eventParams.map((p) => p.name),
-            ]),
-          ].filter((w) => w.length > 1),
-        ),
-      ].join("|");
+    // «Единица СКУД»: слова поиска у неё — alias (EventSelect); здесь остаются только имена единиц, их добавляет EventSelect
+    if (o.event.id === "unit") return "";
     const fields = eventFields(o, {});
     const names = fields.some((f) => f.type === "sched") ? schedules : [];
     const listed = o.event.id === "other" ? [] : fields.filter((f) => f.type === "enum");

@@ -82,7 +82,11 @@ function Finder({ select, typed, onClose }: Opened & { onClose: () => void }) {
       };
     });
   const [cat, setCat] = useState("");
-  const hit = all.filter((o) => matches(q.trim(), o.label, o.group, o.find, o.alias));
+  // Совпадение по названию или по alias стоит выше совпадения только по find (значению поля, имени объекта);
+  // без запроса порядок прежний (прототип 177)
+  const found = all.filter((o) => matches(q.trim(), o.label, o.group, o.find, o.alias));
+  const named = (o: Choice) => !q.trim() || matches(q.trim(), o.label, o.group, o.alias);
+  const hit = [...found.filter(named), ...found.filter((o) => !named(o))];
   const shown = cat ? hit.filter((o) => o.group === cat || (o.value === "" && !o.group)) : hit;
   const groups = [...new Set(shown.map((o) => o.group))];
   const cats = [...new Set(all.filter((o) => o.group && o.value !== "").map((o) => o.group))];

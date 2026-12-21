@@ -346,6 +346,7 @@ test("запись в журнал: группа «Уведомления», п�
 });
 
 test("камера объекта из события: цель шага, сводка и тело правила", async ({ page, openApp, stand }) => {
+  await setCameras(page, "all");
   await openApp();
   await newRule(page);
   await page.getByLabel("Добавить событие").selectOption({ label: EVENT });
@@ -479,4 +480,149 @@ test("вкладка «Запуски»: у объекта без камеры �
   await expect(page.getByRole("region", { name: "Последние запуски" })).toContainText(
     "у объекта из события нет камеры",
   );
+});
+
+/** Камеры объектов СКУД в ответах списка единиц: у всех, у каждого второго или ни у кого */
+async function setCameras(page: Page, mode: "all" | "some" | "none") {
+  await page.route(/\/units\?/, async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { items?: { kind: string; properties: Record<string, unknown> }[] };
+    (body.items ?? [])
+      .filter((u) => /^acfa_/.test(u.kind))
+      .forEach((u, i) => {
+        u.properties["cameras"] = mode === "all" || (mode === "some" && i % 2 === 0) ? ["cam"] : [];
+      });
+    await route.fulfill({ response: res, json: body });
+  });
+}
+async function eventCamerasStep(page: Page) {
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: EVENT });
+  await page.getByLabel("Добавить действие").selectOption({ label: "Поднять тревогу" });
+  await pickUnit(page, page.getByRole("main"), "Эмулятор СКУД");
+  await step(page)
+    .getByRole("button", { name: /^Выбрать|камер/i })
+    .first()
+    .click();
+  const pick = page.getByRole("dialog", { name: /^Выбрать:/ });
+  await pick.getByRole("radio", { name: /^Камера объекта из события/ }).click();
+  return pick;
+}
+
+test("камера объекта из события: есть у всех объектов события — прежняя подсказка", async ({ page, openApp }) => {
+  await setCameras(page, "all");
+  await openApp();
+  const pick = await eventCamerasStep(page);
+  await pick.getByRole("button", { name: "Готово" }).click();
+  await expect(step(page).getByText("Сервер берёт основную камеру объекта.")).toBeVisible();
+  await expect(step(page).getByText(/Камера есть у|Ни у одного объекта/)).toHaveCount(0);
+});
+
+test("камера объекта из события: есть у части объектов — сколько из скольких", async ({ page, openApp }) => {
+  await setCameras(page, "some");
+  await openApp();
+  const pick = await eventCamerasStep(page);
+  await expect(
+    pick.getByText(/^Камера есть у \d+ из \d+ объектов события\. У остальных шаг не выполнится\.$/),
+  ).toBeVisible();
+  await pick.getByRole("button", { name: "Готово" }).click();
+  const hint = step(page).getByText(/^Камера есть у \d+ из \d+ объектов события/);
+  await expect(hint).toBeVisible();
+  const [, n, all] = /(\d+) из (\d+)/.exec((await hint.textContent()) ?? "") ?? [];
+  expect(Number(n)).toBeGreaterThan(0);
+  expect(Number(n)).toBeLessThan(Number(all));
+});
+
+test("камера объекта из события: ни у одного объекта нет камеры — предупреждение с названием поля", async ({
+  page,
+  openApp,
+}) => {
+  await setCameras(page, "none");
+  await openApp();
+  const pick = await eventCamerasStep(page);
+  await pick.getByRole("button", { name: "Готово" }).click();
+  await expect(step(page).getByRole("alert")).toHaveText(
+    "Ни у одного объекта события нет камеры. Шаг не выполнится. Камеру назначают на карточке объекта, в поле «Камеры».",
+  );
+});
+
+test("событие «Единица СКУД»: у системы сказано, сколько объектов слышит правило", async ({ page, openApp }) => {
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: EVENT });
+  await page.getByLabel("Добавить действие").selectOption({ label: "Записывать" });
+  const main = page.getByRole("main");
+  await pickUnit(page, main, "Эмулятор СКУД");
+  const all = main.getByText(/^Правило слышит события всех объектов системы «Эмулятор СКУД»: \d+\.$/);
+  await expect(all).toBeVisible();
+  const total = Number(/: (\d+)\./.exec((await all.textContent()) ?? "")?.[1]);
+  expect(total).toBeGreaterThan(0);
+  const template = main.getByRole("combobox", { name: "Шаблон", exact: true });
+  const door = await template
+    .locator("option")
+    .filter({ hasText: /^Дверь с замком/ })
+    .first()
+    .getAttribute("value");
+  await template.selectOption(door ?? "");
+  const some = main.getByText(
+    /^Правило слышит события всех объектов системы «Эмулятор СКУД» с шаблоном «Дверь с замком»: \d+\.$/,
+  );
+  await expect(some).toBeVisible();
+  expect(Number(/: (\d+)\./.exec((await some.textContent()) ?? "")?.[1])).toBeLessThan(total);
+});
+
+test("пробный запуск: пример события берёт значение детали шаблона, форма даёт его править", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  await newRule(page);
+  await page.getByLabel("Добавить событие").selectOption({ label: EVENT });
+  await page.getByLabel("Добавить действие").selectOption({ label: "Запись в журнал" });
+  await step(page).getByRole("textbox", { name: "Текст записи" }).fill("Тег вышел за предел");
+  const main = page.getByRole("main");
+  await pickUnit(page, main, "OPC DA сервер АСУ ТП");
+  await main.getByRole("combobox", { name: "Шаблон", exact: true }).selectOption({ label: "Аналоговый тег" });
+  await main.getByRole("spinbutton", { name: "Значение: от" }).fill("80");
+  await main.getByRole("spinbutton", { name: "Значение: до" }).fill("100");
+  await main.getByRole("spinbutton", { name: "Значение: до" }).blur();
+  await page.getByRole("button", { name: "Пробный запуск…" }).click();
+  const dialog = page.getByRole("dialog");
+  // Событие примера — число из диапазона, не пара «от — до»; шаблон и деталь можно править
+  await expect(dialog.getByRole("combobox", { name: "Шаблон", exact: true }).locator("option:checked")).toHaveText(
+    "Аналоговый тег",
+  );
+  const value = dialog.getByRole("spinbutton", { name: "Значение", exact: true });
+  await expect(value).toHaveValue("90");
+  await dialog.getByRole("button", { name: "Запустить пробно" }).click();
+  await expect(dialog).not.toContainText("не подходит");
+  await expect(dialog).toContainText("Тег вышел за предел");
+  await expect(dialog).toContainText("Котёл 1");
+  await dialog.getByRole("button", { name: "Изменить условия" }).click();
+  await value.fill("50");
+  await value.blur();
+  await dialog.getByRole("button", { name: "Запустить пробно" }).click();
+  await expect(dialog).toContainText("не подходит");
+});
+
+test("поиск события: «двер», «карт», «OPC» — событие СКУД среди первых трёх; «тревог» — оба действия", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  await newRule(page);
+  const search = async (label: string, word: string) => {
+    await page.getByLabel(label).click();
+    await page.getByPlaceholder("Поиск в списке…").fill(word);
+    const names = await page.locator(".cbx-o").allInnerTexts();
+    await page.keyboard.press("Escape");
+    return names;
+  };
+  for (const word of ["двер", "карт", "OPC"]) {
+    const first = (await search("Добавить событие", word)).slice(0, 3);
+    expect(first.join("\n"), word).toContain(EVENT);
+  }
+  const acts = (await search("Добавить действие", "тревог")).slice(0, 4).join("\n");
+  expect(acts).toContain("Поднять тревогу");
+  expect(acts).toContain(ACTION);
 });

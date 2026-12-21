@@ -14,8 +14,10 @@ import type { StepContext } from "./context";
 import { MailVia } from "./MailVia";
 import { ParamGrid } from "./ParamGrid";
 import { ReplicateFrom } from "./ReplicateFrom";
+import { eventCameraText } from "./eventCameraText";
 import { StepParams } from "./StepParams";
 import { TargetButton } from "./TargetButton";
+import { useEventCameras } from "./useEventCameras";
 
 type Props = StepContext & {
   step: RuleStep;
@@ -46,6 +48,8 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
   const { kinds } = useSystem();
   const t = useT();
   const { content, words } = ctx;
+  const cameras = useEventCameras(content, words);
+  const cameraText = eventCameraText(t, cameras);
   const set = (params: Record<string, unknown>) => onChange({ ...step, params });
   const { fields, required } = actionFields(kinds, step.action, words.targetKind(step.target), step.params);
   return (
@@ -58,6 +62,7 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
         fromEvent={sourceFits(content, words.actionKinds(step.action), words.eventKinds)}
         eventRef={eventRefFits(content, step.action)}
         {...(step.action === "unit" && { fromEventHint: t("rules.unit.fromEventHint") })}
+        {...(cameraText !== null && { eventRefHint: cameraText })}
         // Другая цель — другие команды и их описание: команда и параметры прежней цели уходят, список
         // просит выбрать заново (прототип 177, F251; проход: текст команды прежней цели оставался в шаге)
         onChange={(target) =>
@@ -71,7 +76,14 @@ function UnitFields({ step, onChange, ...ctx }: StepContext & { step: UnitStep; 
       {step.action === "unit" && step.target?.fromEvent && (
         <div className="sub rl-cond-sub un-hint">{t("rules.unit.fromEventHint")}</div>
       )}
-      {isEventRef(step.target) && <div className="sub rl-cond-sub">{t("rules.target.eventCamerasHint")}</div>}
+      {isEventRef(step.target) &&
+        (cameras && cameras.withCamera === 0 ? (
+          <div className="nt bk-warn rl-cond-sub" role="alert">
+            {cameraText}
+          </div>
+        ) : (
+          <div className="sub rl-cond-sub">{cameraText ?? t("rules.target.eventCamerasHint")}</div>
+        ))}
       {STEPS[step.action] ? (
         <StepParams step={step} values={step.params} onChange={set} {...ctx} />
       ) : (

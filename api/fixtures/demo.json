@@ -47285,6 +47285,9 @@
     "short": "8.3",
     "enabled": true,
     "model": "tmpl.reader",
+    "cameras": [
+     "30000050-0000-4000-8000-000000000000"
+    ],
     "path": "sensor/3"
    },
    "status": {
@@ -47536,6 +47539,9 @@
     "short": "8.113",
     "enabled": true,
     "model": "tmpl.reader",
+    "cameras": [
+     "30000178-0000-4000-8000-000000000000"
+    ],
     "path": "sensor/4"
    },
    "status": {
@@ -47692,6 +47698,9 @@
     "short": "8.92",
     "enabled": true,
     "model": "tmpl.door",
+    "cameras": [
+     "30000050-0000-4000-8000-000000000000"
+    ],
     "path": "lock/3",
     "operations": [
      "open",
@@ -47738,6 +47747,9 @@
     "short": "8.93",
     "enabled": true,
     "model": "tmpl.door",
+    "cameras": [
+     "30000178-0000-4000-8000-000000000000"
+    ],
     "path": "lock/4",
     "operations": [
      "open",

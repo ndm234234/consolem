@@ -8,9 +8,10 @@ import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
-import { eventOf } from "../catalog";
 import { useFill } from "../editor/useExample";
-import { sampleMatch } from "../eventFields";
+import { triggerSample } from "../editor/unitSample";
+import { useTemplates } from "../editor/useTemplates";
+import { useWatchedUnits } from "../editor/useWatched";
 import { FireTrace } from "../FireTrace";
 import { useAct } from "../queries";
 import { useProblems } from "../ruleIssue";
@@ -51,8 +52,9 @@ export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) 
   const [result, setResult] = useState<RuleFire | null>(null);
   const words = useRuleWords([content]);
   const check = useProblems(words, [content]);
+  const templates = useTemplates();
   const [rows, setRows] = useState<HandEvent[]>(() =>
-    content.triggers.map((x) => ({ ...x, match: sampleMatch(eventOf(words.events, x), x.match), device: undefined })),
+    content.triggers.map((x) => ({ ...x, match: triggerSample(words, x, templates), device: undefined })),
   );
   const units = useUnits(traceUnits(result ? [...past, result] : past));
   const text = useTraceText(words, units, content);
@@ -62,8 +64,14 @@ export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) 
     words,
   );
   const isEvent = content.start === "event";
-  const deviceOf = (row: HandEvent) =>
-    row.device ?? (row.target ? words.devices(row.target, words.eventKinds(row))[0]?.uid : undefined) ?? "";
+  // Цель — система, шаблон выбран: первая единица системы с этим шаблоном, а не сама система (прототип 177)
+  const watched = useWatchedUnits({ triggers: rows }, words);
+  const deviceOf = (row: HandEvent) => {
+    const own = row.event === "unit" && row.match["model"] ? watched.byTrigger[rows.indexOf(row)]?.[0] : undefined;
+    return (
+      row.device ?? own ?? (row.target ? words.devices(row.target, words.eventKinds(row))[0]?.uid : undefined) ?? ""
+    );
+  };
 
   const events = (): RuleTestRequest["events"] => {
     if (!isEvent) return [];

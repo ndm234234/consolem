@@ -29,6 +29,7 @@ interface Props {
   eventRef?: boolean;
   /** Подсказка «Устройство из события», если у команды она своя (прототип 177) */
   fromEventHint?: string;
+  eventRefHint?: string;
   /** Выбирают одно устройство, без областей */
   single?: boolean;
   onChange: (target: RuleTarget | null) => void;
@@ -71,6 +72,7 @@ function PickDialog({
   fromEvent,
   eventRef = false,
   fromEventHint,
+  eventRefHint,
   single = false,
   onChange,
   onClose,
@@ -182,7 +184,7 @@ function PickDialog({
                 {isEventRef(value) && <Icon name="check" />}
               </span>
               <span>{cameras}</span>
-              <small>{t("rules.target.eventCamerasHint")}</small>
+              <small>{eventRefHint ?? t("rules.target.eventCamerasHint")}</small>
             </button>
           )}
           {map ? (

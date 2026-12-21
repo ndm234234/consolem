@@ -5,6 +5,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { EventOption } from "../catalog";
 import { useUnitsOf } from "../useUnitsOf";
 import type { RuleWords } from "../words";
+import { useTemplates } from "./useTemplates";
 import { GroupedSelect } from "./GroupedSelect";
 
 interface Props {
@@ -50,8 +51,17 @@ export function useEventFind(words: RuleWords) {
     const said = mine.flatMap((k) => [text(kinds.get(k)?.label), ...(names.get(k) ?? [])]);
     return [...new Set([words.fields.find(o), ...said].filter((w) => w.length > 1))].join("|");
   };
+  // Шаблоны систем СКУД: названия и подписи их событий ищут как название (прототип 177)
+  const templates = useTemplates();
   const aliasOf = (o: EventOption) => {
-    return (ALIAS[o.event.id.split(".")[0] ?? ""] ?? []).map((w) => t(`rules.findAlias.${w}`)).join("|");
+    const own = (ALIAS[o.event.id.split(".")[0] ?? ""] ?? []).map((w) => t(`rules.findAlias.${w}`));
+    if (o.event.id !== "unit") return own.join("|");
+    const said = [...templates.values()].flatMap((x) => [
+      x.name,
+      ...Object.values(x.eventNames),
+      ...x.eventParams.map((q) => q.name),
+    ]);
+    return [...new Set([...own, ...t("rules.unit.findEvent").split("|"), ...said])].join("|");
   };
   return { findOf, aliasOf };
 }

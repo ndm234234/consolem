@@ -11,6 +11,7 @@ import { useUnitsOf } from "../useUnitsOf";
 import type { RuleWords } from "../words";
 import { CommitInput, NumberField } from "./EventField";
 import { MatchJson } from "./MatchJson";
+import { useWatchedUnits } from "./useWatched";
 import { eventNameOf, phaseText, stateText, templatesOf, type Param, type Template } from "./unitSpec";
 import "./unit.css";
 
@@ -51,6 +52,8 @@ export function UnitEventFields({ trigger, words, onChange }: Props) {
   const phases = (declared["phase"]?.enum ?? []).map(String);
   const states = (declared["state"]?.enum ?? []).map(String);
   const set = (name: string, value: unknown) => onChange({ ...trigger, match: withMatch(match, name, value) });
+  // Отметка системы охватывает все её объекты: правило называет, сколько их слышит
+  const { systems: watchedSystems } = useWatchedUnits({ triggers: [trigger] }, words);
   const pickTemplate = (next: string) => {
     const fresh = offers.find((o) => o.template.model === next)?.template;
     const kept = new Set(fresh?.eventParams.map((p) => p.key));
@@ -110,6 +113,13 @@ export function UnitEventFields({ trigger, words, onChange }: Props) {
       ) : (
         <div className="sub rl-cond-sub">{t("rules.unit.pickTemplate")}</div>
       )}
+      {watchedSystems.map((x) => (
+        <div key={x.uid} className="sub rl-cond-sub">
+          {current
+            ? t("rules.unit.watchSystemModel", { name: x.name, model: current.name, n: x.count })
+            : t("rules.unit.watchSystem", { name: x.name, n: x.count })}
+        </div>
+      ))}
       <MatchJson
         key="unit"
         label={t("rules.matchJson")}

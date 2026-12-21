@@ -22,6 +22,8 @@ interface Props {
   eventRef?: boolean;
   /** Подсказка «Устройство из события», если у команды она своя (прототип 177) */
   fromEventHint?: string;
+  /** Фраза о камерах объектов события, если у части или у всех их нет */
+  eventRefHint?: string;
   /** Событие пункта: у событий копирования записей хранилище — то, куда сервер копирует */
   event?: string;
   onChange: (target: RuleTarget | null) => void;
@@ -35,6 +37,7 @@ export function TargetButton({
   fromEvent,
   eventRef = false,
   fromEventHint,
+  eventRefHint,
   event = "",
   onChange,
 }: Props) {
@@ -87,6 +90,7 @@ export function TargetButton({
           fromEvent={fromEvent}
           eventRef={eventRef}
           {...(fromEventHint !== undefined && { fromEventHint })}
+          {...(eventRefHint !== undefined && { eventRefHint })}
           onClose={() => setOpen(null)}
           onChange={onChange}
         />
