@@ -61,6 +61,10 @@ test("занято в байтах: от тома; нет байт — из пр
     unit("2", "A", { sizeBytes: 10 * GB }, 10),
   ]);
   expect(mixed).toMatchObject({ usedBytes: 7 * GB, approx: true });
+  // Один том молчит — сумма не по всем: тоже «около»
+  const silent = unit("2", "A", { sizeBytes: 10 * GB });
+  const partly = factsOf(archive, [unit("1", "A", { sizeBytes: 10 * GB }, 60, { usedBytes: 6 * GB }), silent]);
+  expect(partly).toMatchObject({ usedBytes: 6 * GB, approx: true });
   // Выключенный том в сумму не входит
   expect(factsOf(archive, [unit("1", "A", { sizeBytes: GB, enabled: false }, 50)]).usedBytes).toBeNull();
 });

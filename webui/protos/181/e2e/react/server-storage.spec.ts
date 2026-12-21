@@ -8,6 +8,9 @@ const SERVER = id(20000001);
 const OFFICE = id(50000001);
 const BACKUP = id(50000024);
 const FAILOVER = id(50000027);
+/** Резервный сервер и том его временного архива */
+const STANDBY = id(20000012);
+const FAILOVER_VOLUME = id(60000042);
 const CAMERA = id(30000043);
 const EDGE = id(30000045);
 const EDGE_OWNER = id(30000044);
@@ -136,9 +139,11 @@ test("архив тревог в таблице сервера: правка и�
 
 test("плитки хранилища: «Занято» в байтах, «Защищено», «Состояние»", async ({ page, openApp }) => {
   await openApp(`#node=${OFFICE}&tab=arch`);
-  await expect(page.getByText("Защищено от перезаписи")).toBeVisible();
-  await expect(page.getByText("Состояние", { exact: true })).toBeVisible();
-  await expect(page.getByText(/\d+ % · (около )?[\d,\u00a0 ]+ ?[ТГ]Б/).first()).toBeVisible();
+  // Тома сообщают байты точно: «около» здесь значило бы, что консоль считает из процента
+  const tile = (name: string) => page.locator("main .mc").filter({ hasText: name });
+  await expect(tile("Занято")).toContainText(/50 % · 35,3\sТБ/);
+  await expect(tile("Защищено от перезаписи")).toContainText(/320\sГБ/);
+  await expect(tile("Состояние")).toContainText("Готов");
 });
 
 test("временный архив резервного сервера: поля закрыты, объяснение и камеры не направить", async ({
@@ -151,7 +156,9 @@ test("временный архив резервного сервера: пол�
       "Сервер создал это хранилище сам, пока основной сервер не работает. Когда основной сервер вернётся, записи уйдут в архив репликации.",
     ),
   ).toBeVisible();
-  await expect(page.locator("main .fx-closed")).not.toHaveCount(0);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("textbox", { name: "Имя" })).toBeDisabled();
+  await expect(main.getByLabel("Глубина, дней")).toBeDisabled();
   await expect(page.getByRole("button", { name: "Том", exact: true })).toBeDisabled();
   await page.getByRole("main").getByRole("button", { name: "Ещё", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /Добавить том/ })).toBeDisabled();
@@ -194,5 +201,97 @@ test("таблица камер сервера: на любой ширине о�
       .toBeGreaterThanOrEqual(100);
     const height = (await cell.boundingBox())?.height ?? 0;
     expect(height, `высота строки при окне ${width}`).toBeLessThan(260);
+  }
+});
+
+test("том временного архива: поля и действия закрыты", async ({ page, openApp }) => {
+  await openApp(`#node=${FAILOVER_VOLUME}`);
+  await expect(page.getByText("Временный архив резервного сервера").first()).toBeVisible();
+  const fields = page.getByRole("main").locator("fieldset").first();
+  await expect(fields.locator("input, select, button")).not.toHaveCount(0);
+  for (const field of await fields.locator("input, select, button").all()) await expect(field).toBeDisabled();
+});
+
+test("временный архив: клавиша Delete не удаляет и говорит почему", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${FAILOVER}&slice=arch`);
+  const tree = page.locator("#tree");
+  await tree
+    .getByRole("treeitem", { name: /Резервный узел/ })
+    .last()
+    .getByText("Сервер — Резервный узел")
+    .click();
+  await page.keyboard.press("ArrowRight");
+  await tree
+    .getByRole("treeitem", { name: /Временный архив/ })
+    .getByText("Временный архив")
+    .click();
+  await tree.press("Delete");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Временный архив резервного сервера и его тома удаляет сам сервер.");
+  await dialog.getByRole("button", { name: "Закрыть" }).last().click();
+  await expect(dialog).toHaveCount(0);
+  expect((await read(stand.url, FAILOVER)).uid).toBe(FAILOVER);
+});
+
+test("массовая настройка: временный архив не предлагает", async ({ page, openApp, stand }) => {
+  const cameras = await list(stand.url, `implements=vms.camera/1&serverId=${STANDBY}`);
+  expect(cameras.length).toBeGreaterThan(1);
+  await openApp(`#node=${cameras[0]?.uid ?? ""}&slice=hw`);
+  for (const { name } of cameras)
+    await page
+      .getByRole("checkbox", { name: `Отметить «${name}»`, exact: true })
+      .first()
+      .click();
+  await page.getByRole("main").getByRole("button", { name: "Архив", exact: true }).click();
+  const select = page.getByRole("main").getByLabel("Архив", { exact: true });
+  await expect(select).toBeVisible();
+  await expect(select.locator("option", { hasText: "Временный архив" })).toHaveCount(0);
+});
+
+test("диски сервера: тома не прочитались — чисел нет", async ({ page, openApp }) => {
+  await page.route(/\/units\?.*vms\.volume/, (route) => route.fulfill({ status: 500, body: "{}" }));
+  await openApp(`#node=${SERVER}&tab=disk`);
+  await expect(page.getByText("Запись камер сервера")).toBeVisible();
+  await expect(page.locator("section.sdk")).toHaveCount(0);
+});
+
+test("архив тревог: камера не пишет — выбор снят, режим вернули — вернулся и он", async ({ page, openApp, stand }) => {
+  const before = await read(stand.url, CAMERA);
+  const { archiveId, serverId } = before.properties;
+  // openApp сбрасывает стенд: выбор камеры ставим после него, страница узнаёт о нём из потока
+  await openApp(`#node=${String(serverId)}&tab=disk`);
+  const res = await fetch(`${stand.url}/units/${CAMERA}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${before.version}"` },
+    body: JSON.stringify({ properties: { alarmArchiveId: archiveId } }),
+  });
+  expect(res.ok).toBe(true);
+  await page.getByRole("main").getByPlaceholder("Имя, IP, MAC, производитель, модель…").last().fill(before.name);
+  const mode = page.getByRole("combobox", { name: `Режим записи: ${before.name}`, exact: true });
+  const alarm = page.getByRole("combobox", { name: `Архив тревог: ${before.name}`, exact: true });
+  await expect(alarm).toHaveValue(String(archiveId));
+  const was = await mode.inputValue();
+  await mode.selectOption("none");
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await expect(page.getByRole("dialog").getByRole("row", { name: /Архив тревог/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await mode.selectOption(was);
+  await expect(alarm).toHaveValue(String(archiveId));
+});
+
+test("камеры временного архива: найденное в сети сюда не добавить", async ({ page, openApp }) => {
+  await openApp(`#node=${FAILOVER}&tab=cams`);
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /Нет в системе/ })
+    .click();
+  const add = page.getByRole("main").getByRole("button", { name: "В план", exact: true });
+  await expect(add.first()).toBeVisible({ timeout: 15_000 });
+  for (const button of await add.all()) {
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAttribute(
+      "title",
+      "В это хранилище нельзя направить новые камеры. Его ведёт сам сервер.",
+    );
   }
 });

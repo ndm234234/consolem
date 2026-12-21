@@ -56,7 +56,7 @@ export function Disks({ unit, archives, volumes }: Props) {
       : t(part.kind === "other" ? "sdk.other" : "sdk.free", { size: sizeText(bytes) });
   const alt = t("sdk.bar", {
     parts: intl.formatList(
-      total.bar.map((s) => partText(s.part, s.bytes)),
+      (total.bar ?? []).map((s) => partText(s.part, s.bytes)),
       { type: "unit" },
     ),
   });
@@ -66,19 +66,19 @@ export function Disks({ unit, archives, volumes }: Props) {
       <div className="ch">{t("sdk.title")}</div>
       <div className="cb">
         <div className="sdk-sum">
-          <span>{t("sdk.total", { size: sizeText(total.sizeBytes) })}</span>
+          {total.sizeBytes !== null && <span>{t("sdk.total", { size: sizeText(total.sizeBytes) })}</span>}
           <span>{t("sdk.storages", { size: sizeText(total.storageBytes) })}</span>
           {total.freeBytes !== null && <span>{t("sdk.freeTotal", { size: sizeText(total.freeBytes) })}</span>}
         </div>
-        <Bar segments={total.bar} colorOf={colorOf} label={alt} />
+        {total.bar && <Bar segments={total.bar} colorOf={colorOf} label={alt} />}
         <ul className="sdk-legend">
           {total.shares.map((s) => (
             <li key={s.archiveId}>
-              <ColorDot color={colorOf(s.archiveId)} />
+              <Swatch color={colorOf(s.archiveId)} />
               {t("sdk.item", { name: nameOf(s.archiveId), size: sizeText(s.bytes) })}
             </li>
           ))}
-          {total.otherBytes > 0 && (
+          {total.otherBytes !== null && total.otherBytes > 0 && (
             <li>
               <span className="clr-dot sdk-other" aria-hidden="true" />
               {t("sdk.other", { size: sizeText(total.otherBytes) })}
@@ -110,6 +110,11 @@ export function Disks({ unit, archives, volumes }: Props) {
       </div>
     </section>
   );
+}
+
+/** Квадрат хранилища в подписи к полосе; цвета нет — серый, как его часть полосы. */
+function Swatch({ color }: { color: string | null }) {
+  return color === null ? <span className="clr-dot sdk-archive" aria-hidden="true" /> : <ColorDot color={color} />;
 }
 
 function Bar({
@@ -151,7 +156,7 @@ function Row({ row, nameOf, colorOf }: RowProps) {
   const { disk, sizeBytes, system: isSystem, removable, freeBytes, shares, otherBytes, bar } = row;
   const share = ({ archiveId, bytes }: Share) => (
     <span key={archiveId}>
-      <ColorDot color={colorOf(archiveId)} />
+      <Swatch color={colorOf(archiveId)} />
       {t("sdk.item", { name: nameOf(archiveId), size: sizeText(bytes) })}
     </span>
   );

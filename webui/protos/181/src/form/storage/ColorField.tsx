@@ -47,6 +47,11 @@ export function ColorField({
     0,
     items.findIndex((i) => i.color === current),
   );
+  // Тот же цвет — не правка; прежний цвет возвращаем так, как его записал сервер
+  const pick = (color: string | null) => {
+    if (color === current) return;
+    onChange(color !== null && typeof saved === "string" && colorOf(saved) === color ? saved : color);
+  };
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
     const step = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1, ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -54,7 +59,7 @@ export function ColorField({
     e.preventDefault();
     const next = (at + step + items.length) % items.length;
     refs.current[next]?.focus();
-    onChange(items[next]?.color ?? null);
+    pick(items[next]?.color ?? null);
   };
   return (
     <div className="clr" data-field={field}>
@@ -81,7 +86,7 @@ export function ColorField({
             tabIndex={i === at ? 0 : -1}
             disabled={disabled}
             style={color === null ? undefined : { backgroundColor: color }}
-            onClick={() => onChange(color)}
+            onClick={() => pick(color)}
           >
             {i === at && (
               <span className="clr-tick">

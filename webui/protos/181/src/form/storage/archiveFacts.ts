@@ -19,7 +19,7 @@ export interface ArchiveFacts {
 export interface ArchiveDetails extends ArchiveFacts {
   /** Занято, байт: от тома, а если том сообщает только процент, то из процента; null — нечем считать */
   usedBytes: number | null;
-  /** Байты посчитаны из процента: консоль пишет «около» */
+  /** Байты посчитаны из процента или не от всех томов: консоль пишет «около» */
   approx: boolean;
   /** Защищено от перезаписи, байт; null — ни один том этого не сообщает */
   protectedBytes: number | null;
@@ -64,7 +64,7 @@ export function factsOf(archive: Unit, volumes: readonly Unit[]): ArchiveDetails
     sizeBytes,
     used: known ? Math.round(sizeBytes ? (usedBytes / sizeBytes) * 100 : 0) : null,
     usedBytes: counted.length ? usedBytes : null,
-    approx: counted.some((c) => c.approx),
+    approx: counted.length < on.length || counted.some((c) => c.approx),
     protectedBytes: reported.length ? reported.reduce((sum, n) => sum + n, 0) : null,
     noWrite: on.length > 0 && on.every((v) => v.properties["writeStopped"] === true),
     state:

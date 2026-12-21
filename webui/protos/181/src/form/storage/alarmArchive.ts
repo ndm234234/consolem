@@ -1,3 +1,5 @@
+import type { Unit } from "../../core/api/gen/contract.schemas";
+import { isWritable } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
 import { asFields } from "../schema";
 import type { Row } from "./recording";
@@ -16,6 +18,22 @@ export const alarmChoices = (rows: readonly Row[]): string[] => [
 /** Выбор указывает на архив, которого у камеры больше нет: сервер такой выбор отвергнет. */
 export const staleAlarm = (current: unknown, rows: readonly Row[]) =>
   typeof current === "string" && current !== "" && !alarmChoices(rows).includes(current);
+
+/**
+ * Правка «Архива тревог» вслед за сменой архивов камеры; null — править нечего. Архив убрали — выбор на нём снимается.
+ * Архив вернули — возвращается и сохранённый выбор: снимал его не человек. Поле закрыто — выбор снимает сам сервер.
+ */
+export function alarmAfter(
+  unit: Pick<Unit, "properties" | "writable" | "denied">,
+  props: Readonly<Record<string, unknown>>,
+  before: readonly Row[],
+  after: readonly Row[],
+): { value: unknown } | null {
+  if (!isWritable(unit, ALARM)) return null;
+  if (staleAlarm(props[ALARM], after)) return { value: undefined };
+  const saved = unit.properties[ALARM];
+  return staleAlarm(saved, before) && !staleAlarm(saved, after) ? { value: saved } : null;
+}
 
 /** Хоть один вид камеры объявил «Архив тревог»: столбец таблицы сервера. */
 export const anyAlarmField = ({ kinds }: Pick<System, "kinds">) =>

@@ -7,6 +7,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { schedulesQuery } from "../../core/schedules";
 import { modelOf } from "../../core/units/modelOf";
 import { asFields } from "../../form/schema";
+import { takesNew } from "../../form/storage/archive";
 import { useFieldText } from "../../form/useFieldText";
 import { useValueText } from "../../form/useValueText";
 import { Button } from "../../ui/Button";
@@ -111,7 +112,7 @@ export function ArchiveTab({ units }: Props) {
             said={(v) => (typeof v === "string" ? (names.get(v) ?? v) : t("bulk.notSet"))}
             options={[
               { value: null, label: t("bulk.noArchive") },
-              ...archives.flatMap(({ uid, name, ...a }) => {
+              ...archives.filter(takesNew).flatMap(({ uid, name, ...a }) => {
                 const n = fits({ uid, name, ...a });
                 return n ? [{ value: uid, label: n < total ? t("bulk.archive.fits", { name, n, total }) : name }] : [];
               }),

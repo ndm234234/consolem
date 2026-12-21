@@ -7,6 +7,8 @@ import { useAdd, wizard } from "../../add/store";
 import { useDiscovery } from "../../add/useDiscovery";
 import { useFacts } from "../../add/useFacts";
 import { usePush } from "../../add/usePush";
+import { takesNew } from "../archive";
+import { isFailover } from "../failover";
 import { str } from "../volume";
 
 const NONE: DiscoveryCandidate[] = [];
@@ -39,7 +41,14 @@ export function useFound(archive: Unit, domainId: string) {
     progress: search.data?.progress ?? 0,
     error: search.error,
     again: search.start,
-    canPut: (c: DiscoveryCandidate) => !!c.vendor && c.support !== "bad" && !plan.some((r) => r.candidateId === c.id),
+    /** Почему сюда нельзя ничего добавить; null — можно */
+    closed: takesNew(archive)
+      ? null
+      : isFailover(archive)
+        ? ("arc.failover.noCameras" as const)
+        : ("arc.closed" as const),
+    canPut: (c: DiscoveryCandidate) =>
+      takesNew(archive) && !!c.vendor && c.support !== "bad" && !plan.some((r) => r.candidateId === c.id),
     edit: (id: string, device: Device) => wizard.setState((s) => ({ edits: { ...s.edits, [id]: device } })),
     put: (some: readonly DiscoveryCandidate[]) =>
       push(

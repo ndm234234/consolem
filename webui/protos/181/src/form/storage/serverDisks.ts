@@ -80,14 +80,17 @@ export interface DiskRow extends DiskInfo {
   bar: Segment[] | null;
 }
 export interface DiskSummary {
-  sizeBytes: number;
+  /** null — хотя бы один диск не сообщил объём */
+  sizeBytes: number | null;
   /** Всё, что заняли хранилища */
   storageBytes: number;
   /** null — хотя бы один диск не сообщил, сколько на нём свободно */
   freeBytes: number | null;
   shares: Share[];
-  otherBytes: number;
-  bar: Segment[];
+  /** null — по одному из дисков этого не посчитать */
+  otherBytes: number | null;
+  /** Полоса — только из полных данных: часть дисков выдала бы себя за все */
+  bar: Segment[] | null;
 }
 
 function sharesOf(volumes: readonly DiskVolume[], order: readonly string[]): Share[] {
@@ -105,6 +108,10 @@ function sharesOf(volumes: readonly DiskVolume[], order: readonly string[]): Sha
 
 const archiveParts = (shares: readonly Share[]) =>
   shares.map(({ archiveId, bytes }) => ({ part: { kind: "archive", archiveId } as const, bytes }));
+
+/** Сумма; хотя бы одно слагаемое неизвестно — неизвестна и она. */
+const totalOf = (values: readonly (number | null)[]) =>
+  values.reduce<number | null>((sum, v) => (sum === null || v === null ? null : sum + v), 0);
 
 /** Диски сервера: строка на диск и итог. order — хранилища сервера в порядке списка. */
 export function serverDisks(
@@ -134,27 +141,29 @@ export function serverDisks(
             ]),
     };
   });
-  const sizeBytes = rows.reduce((sum, r) => sum + (r.sizeBytes ?? 0), 0);
+  const sizeBytes = totalOf(rows.map((r) => r.sizeBytes));
   const shares = sharesOf(
     volumes.filter((v) => disks.some((d) => d.disk === v.disk)),
     order,
   );
-  const known = rows.filter((r) => r.freeBytes !== null);
-  const freeBytes = known.reduce((sum, r) => sum + (r.freeBytes ?? 0), 0);
-  const otherBytes = rows.reduce((sum, r) => sum + (r.otherBytes ?? 0), 0);
+  const freeBytes = totalOf(rows.map((r) => r.freeBytes));
+  const otherBytes = totalOf(rows.map((r) => r.otherBytes));
   return {
     rows,
     total: {
       sizeBytes,
       storageBytes: shares.reduce((sum, s) => sum + s.bytes, 0),
-      freeBytes: known.length === rows.length ? freeBytes : null,
+      freeBytes,
       shares,
       otherBytes,
-      bar: segments(sizeBytes, [
-        ...archiveParts(shares),
-        { part: { kind: "other" }, bytes: otherBytes },
-        { part: { kind: "free" }, bytes: freeBytes },
-      ]),
+      bar:
+        sizeBytes === null || freeBytes === null || otherBytes === null
+          ? null
+          : segments(sizeBytes, [
+              ...archiveParts(shares),
+              { part: { kind: "other" }, bytes: otherBytes },
+              { part: { kind: "free" }, bytes: freeBytes },
+            ]),
     },
   };
 }

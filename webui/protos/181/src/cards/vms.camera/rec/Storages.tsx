@@ -112,7 +112,9 @@ function Alarm({ recording, editing }: PartProps) {
   return (
     <div className="g alarm">
       <div data-field="alarmArchiveId">
-        <label htmlFor={id}>{t("rec.alarm")}</label>
+        <label id={`${id}l`} htmlFor={editing ? id : undefined}>
+          {t("rec.alarm")}
+        </label>
         {editing ? (
           <div className="alarm-in">
             <ColorDot color={color} />
@@ -126,7 +128,7 @@ function Alarm({ recording, editing }: PartProps) {
             />
           </div>
         ) : (
-          <div id={id} className="alarm-in alarm-ro">
+          <div role="group" aria-labelledby={`${id}l`} className="alarm-in alarm-ro">
             <ColorDot color={color} />
             {value === "" ? t("rec.alarm.main") : label(value)}
           </div>

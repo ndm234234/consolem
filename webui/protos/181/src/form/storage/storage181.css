@@ -96,6 +96,11 @@
   flex: none;
   block-size: 100%;
 }
+/* Граница частей: хранилища без цвета — все серые */
+.sdk-seg + .sdk-seg {
+  box-sizing: border-box;
+  border-inline-start: 1px solid var(--one-surface);
+}
 .sdk-archive {
   background-color: var(--one-fg-muted);
 }
@@ -171,7 +176,10 @@
 
 /* Временный архив резервного сервера: поля закрыты */
 .fx-closed {
-  opacity: 0.64;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .fx-note b {
   display: inline-flex;
@@ -245,8 +253,20 @@ table.lan-tbl-alarm select.lan-cell-in {
   }
 }
 
+/* Список хранилищ сервера и домена: квадрат цвета и пометка рядом с именем */
+.as-name .clr-dot {
+  margin: 0;
+}
+.as-name > span:has(+ .tag) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.as-name > .tag {
+  flex: none;
+}
+
 /* Плитка-кнопка: подпись на одном уровне с соседними плитками, когда у соседа две строки */
-.mx button.mc {
+.arc-tiles .mx button.mc {
   display: flex;
   flex-direction: column;
   align-items: flex-start;

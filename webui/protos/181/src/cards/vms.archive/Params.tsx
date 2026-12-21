@@ -115,7 +115,7 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
           </SwitchRows>
           {hints.length > 0 && <p className="sub">{hints.join(" ")}</p>}
         </Closed>
-        <div style={{ marginBlockStart: 10 }}>
+        <div className="arc-tiles" style={{ marginBlockStart: 10 }}>
           <Tiles
             items={[
               {

@@ -11,8 +11,12 @@ import { useNav } from "../../core/nav/nav";
 import { schedulesQuery } from "../../core/schedules";
 import { EditSections, type EditSection } from "../../form/EditSections";
 import { useNames } from "../../form/RefField";
+import { alarmAfter } from "../../form/storage/alarmArchive";
+import { takesNew } from "../../form/storage/archive";
 import { EdgeStorage } from "../../form/storage/EdgeStorage";
+import { rowsOf } from "../../form/storage/recording";
 import { useRulesOf } from "../../form/storage/useRulesOf";
+import { draftValues } from "../../form/useUnitSchema";
 import { toast } from "../../ui/toasts";
 import { LinkCell } from "./LinkCell";
 import type { TabProps } from "./parts";
@@ -44,7 +48,7 @@ export function RecTab({ unit, parts: { cameras, storage } }: TabProps) {
     .map((camera) => ({ camera, rec: recordOf(camera, drafts[camera.uid]) }));
   const open = archives.filter((a) => {
     const spec = kinds.get(a.kind)?.["x-archive"];
-    return a.properties["admits"] !== false && (!spec || (spec.admits && spec.recordModes.some((m) => m !== "backup")));
+    return takesNew(a) && (!spec || (spec.admits && spec.recordModes.some((m) => m !== "backup")));
   });
   // Куда может писать камера: хранилища её сервера, за ними сетевые
   const choicesOf = ({ properties }: Unit) => {
@@ -61,9 +65,15 @@ export function RecTab({ unit, parts: { cameras, storage } }: TabProps) {
   const archive = common(all.map((x) => x.rec.archiveId));
   const mode = common(all.map((x) => x.rec.mode));
   const set = (edits: (rec: Recording, camera: Unit) => object) => {
-    for (const { camera, rec } of all)
-      for (const [name, value] of Object.entries(edits(rec, camera)))
+    for (const { camera, rec } of all) {
+      const values: { readonly [name: string]: unknown } = { ...edits(rec, camera) };
+      for (const [name, value] of Object.entries(values))
         if (isWritable(camera, name)) editUnit(camera, ["properties", name], value);
+      // Прежнее хранилище ушло — «Архив тревог» на нём сервер не примет
+      const props = draftValues(camera, drafts[camera.uid]);
+      const alarm = alarmAfter(camera, props, rowsOf(props, camera), rowsOf({ ...props, ...values }, camera));
+      if (alarm) editUnit(camera, ["properties", "alarmArchiveId"], alarm.value);
+    }
   };
   const size = useStorageSize(storage) || "—";
   const { serverId } = unit.properties;

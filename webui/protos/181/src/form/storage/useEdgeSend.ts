@@ -8,24 +8,34 @@ import { hasSendMode, SEND_PATH } from "../deviceEdits";
 
 /** Отправляет ли консоль настройки встроенного хранилища на устройство: они идут вместе с настройками камеры или регистратора. */
 export interface EdgeSend {
-  /** Чьи настройки: камера или регистратор */
+  /** У кого переключатель «Отправлять настройки устройству»: камера или регистратор */
   owner: Unit;
   onRecorder: boolean;
-  /** Консоль отправляет; нет — у владельца (или у регистратора камеры) режим «настройки устройства» */
   on: boolean;
 }
 
-/** Правила те же, что у «Отправлять настройки устройству» камеры: режим `console` у владельца и у его регистратора. */
+/**
+ * Режим берём у того, у кого переключатель: у камеры регистратора — у него, если его вид объявил режим.
+ * null — сказать нечего: режима никто не объявил, устройство работает по RTSP или регистратор ещё не прочитан.
+ */
 export function useEdgeSend(owner: Unit | undefined, onRecorder: boolean): EdgeSend | null {
   const { kinds } = useSystem();
   const drafts = useDrafts((s) => s.drafts);
-  const parent = useQuery({
-    ...unitQuery(owner?.parentId ?? ""),
-    enabled: owner !== undefined && !onRecorder && owner.parentId !== null,
-  }).data;
-  if (!owner) return null;
-  // Камера регистратора берёт режим у него
+  const under = owner !== undefined && !onRecorder && owner.parentId !== null;
+  const parent = useQuery({ ...unitQuery(owner?.parentId ?? ""), enabled: under }).data;
+  if (!owner || (under && !parent)) return null;
   const recorder = parent?.kind === "ipsrv" ? parent : null;
-  const sends = (u: Unit) => !hasSendMode(kinds, u.kind) || shown(u, drafts[u.uid], SEND_PATH) === "console";
-  return { owner, onRecorder, on: sends(owner) && (recorder === null || sends(recorder)) };
+  const isRtsp = (u: Unit) => {
+    const vendor = shown(u, drafts[u.uid], ["properties", "vendor"]);
+    return typeof vendor === "string" && /^rtsp$/i.test(vendor.trim());
+  };
+  if (isRtsp(owner) || (recorder && isRtsp(recorder))) return null;
+  const byRecorder = recorder !== null && hasSendMode(kinds, recorder.kind);
+  const holder = byRecorder ? recorder : owner;
+  if (!hasSendMode(kinds, holder.kind)) return null;
+  return {
+    owner: holder,
+    onRecorder: onRecorder || byRecorder,
+    on: shown(holder, drafts[holder.uid], SEND_PATH) === "console",
+  };
 }

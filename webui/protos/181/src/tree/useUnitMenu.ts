@@ -348,7 +348,13 @@ export function useUnitMenu() {
             menuItem(
               "volume",
               t("tree.menu.addVolume"),
-              act(() => read((unit) => openTask({ do: "volume", archive: unit }))),
+              act(() =>
+                read((unit) => {
+                  // Строку могли не открывать: о временном архиве узнаём только из ответа
+                  if (isFailover(unit)) toast(t("arc.failover.menu"));
+                  else openTask({ do: "volume", archive: unit });
+                }),
+              ),
               { ...plus, why: kept },
             ),
           ]

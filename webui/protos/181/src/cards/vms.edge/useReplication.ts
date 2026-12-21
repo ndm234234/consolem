@@ -1,4 +1,4 @@
-import { archiveSpec } from "../../form/storage/archive";
+import { archiveSpec, takesNew } from "../../form/storage/archive";
 import { replicationOf, type FrameSkip, type Replication } from "../../form/storage/edge";
 import { useEdits } from "../../form/storage/useEdits";
 import type { EdgeDevice } from "../../form/storage/useEdgeDevices";
@@ -23,7 +23,7 @@ export function useReplication({ edge, owner }: EdgeDevice) {
       .filter(
         (a) =>
           archiveSpec(system, a.kind).recordModes.length > 0 &&
-          a.properties["admits"] !== false &&
+          takesNew(a) &&
           (!serverId || a.parentId === serverId || a.parentId === null),
       )
       .toSorted((a, b) => Number(a.parentId === null) - Number(b.parentId === null)),

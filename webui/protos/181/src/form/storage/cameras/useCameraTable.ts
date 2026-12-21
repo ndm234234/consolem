@@ -9,7 +9,7 @@ import { unitsByIds, unitsQuery } from "../../../core/units/lists";
 import { useFirstUnits } from "../../useFirstUnits";
 import { draftValues } from "../../useUnitSchema";
 import { archiveSpec } from "../archive";
-import { alarmChoices, anyAlarmField, hasAlarmField, staleAlarm, ALARM } from "../alarmArchive";
+import { alarmChoices, anyAlarmField, hasAlarmField, alarmAfter, ALARM } from "../alarmArchive";
 import { isFailover } from "../failover";
 import { bindingOf, lineOf, type CameraLine, type Recorder } from "../archiveCameras";
 import {
@@ -87,13 +87,14 @@ export function useCameraTable(place: Unit, targets: readonly string[], q: strin
     isSource: (id) => specOf(id).replicaSource,
     modes: (id) => specOf(id).recordModes.filter(isRecordMode),
   });
-  const save = ({ unit, props }: CameraLine, rows: Row[]) => {
+  const save = ({ unit, props, rows: before }: CameraLine, rows: Row[]) => {
     const values = toProps(rows, unit);
     const scheduled = rows.some((r) => !r.readOnly && r.recordMode === "sched");
     values["recordScheduleId"] = scheduled ? (props["recordScheduleId"] ?? own[0]?.id) : undefined;
     for (const [name, value] of Object.entries(values)) editUnit(unit, ["properties", name], value);
     // Архив убрали из строк — выбор «Архив тревог» на нём снимается в том же черновике
-    if (staleAlarm(props[ALARM], rows)) editUnit(unit, ["properties", ALARM], undefined);
+    const alarm = alarmAfter(unit, props, before, rows);
+    if (alarm) editUnit(unit, ["properties", ALARM], alarm.value);
     if (serverId !== null && !serverOf(unit) && rows.some((r) => r.recordMode !== "none"))
       editUnit(unit, ["properties", "serverId"], serverId);
   };
@@ -120,8 +121,8 @@ export function useCameraTable(place: Unit, targets: readonly string[], q: strin
       if (line.row) return null;
       const target = byId.get(line.archiveId);
       if (!line.archiveId) return t("acam.noTargets");
-      if (target?.properties["admits"] === false) return t("arc.closed");
       if (target && isFailover(target)) return t("arc.failover.noCameras");
+      if (target?.properties["admits"] === false) return t("arc.closed");
       // В резерв камера пишет только вместе с основным хранилищем: его настраивают у неё
       const server = servers.find((s) => s.uid === serverOf(line.unit));
       const backup = target && specOf(target.uid).recordModes.every((m) => m === "backup");

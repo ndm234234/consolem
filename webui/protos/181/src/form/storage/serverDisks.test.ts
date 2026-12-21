@@ -60,7 +60,7 @@ test("итог: всего, хранилища, свободно; доли хр�
   ]);
   expect(total.otherBytes).toBe(80 * GB);
   // Полоса: хранилища, другое, свободно — в этом порядке
-  expect(total.bar.map((s) => s.part.kind)).toEqual(["archive", "archive", "other", "free"]);
+  expect(total.bar?.map((s) => s.part.kind)).toEqual(["archive", "archive", "other", "free"]);
 });
 
 test("нет свободного места в данных сервера — чисел не придумываем", () => {
@@ -68,14 +68,15 @@ test("нет свободного места в данных сервера — 
   expect(rows[0]?.freeBytes).toBeNull();
   expect(rows[0]?.otherBytes).toBeNull();
   expect(rows[0]?.bar?.map((s) => s.part.kind)).toEqual(["archive"]);
-  expect(total.freeBytes).toBeNull();
+  // Один диск молчит — в итоге нет ни «других файлов», ни полосы: часть дисков выдала бы себя за все
+  expect(total).toMatchObject({ freeBytes: null, otherBytes: null, bar: null, sizeBytes: 200 * GB });
 });
 
-test("нет объёма — диск без полосы, в итог его объём не входит", () => {
+test("нет объёма — диск без полосы, а итог объёма неизвестен", () => {
   const { rows, total } = serverDisks([disk("D:", null, 5), disk("E:", 100, 20)], [vol("A", "D:", 10)], ["A"]);
   expect(rows[0]?.bar).toBeNull();
   expect(rows[0]?.otherBytes).toBeNull();
-  expect(total.sizeBytes).toBe(100 * GB);
+  expect(total).toMatchObject({ sizeBytes: null, otherBytes: null, bar: null, storageBytes: 10 * GB });
 });
 
 test("тома больше диска: полоса не вылезает за край", () => {

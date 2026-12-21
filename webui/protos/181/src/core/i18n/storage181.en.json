@@ -22,6 +22,7 @@
   "arc.used.approx": "{n, number}% · about {size}",
   "arc.used.exact": "{n, number}% · {size}",
   "arc.used.percent": "{n, number}%",
+  "delete.failover": "The server itself deletes the temporary archive of the standby server and its volumes.",
   "edge.send.off": "The console does not send the storage settings to the device: sending is off for the camera “{name}”.",
   "edge.send.offRecorder": "The console does not send the storage settings to the device: sending is off for the recorder “{name}”.",
   "edge.send.on": "The console sends the storage settings to the device together with the settings of the camera “{name}”.",
