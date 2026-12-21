@@ -773,7 +773,7 @@ async function lifeOf(a: Action, page: Page, api: Api, url: string): Promise<str
     // Объект — в другом домене: правило переносят на сервер этого домена
     const server = servers.find((x) => x.domainId === domainId);
     if (!server) throw new Missing("в домене объекта нет сервера для правила");
-    await page.getByRole("tab", { name: "Паспорт" }).click();
+    await page.getByRole("tab", { name: "Общие" }).click();
     await main(page).getByRole("combobox", { name: "Выполняется на сервере", exact: true }).selectOption(server.uid);
     await page.getByRole("tab", { name: "Настройка" }).click();
   }

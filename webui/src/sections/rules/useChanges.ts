@@ -4,7 +4,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useWord } from "../../core/i18n/useWord";
 import { changesOf, type Show } from "./changes";
 import { branchesOf, isUnitStep, modeOf, plain } from "./model";
-import { ruleServersQuery } from "./PassportTab";
+import { ruleServersQuery } from "./homeServer";
 import { same } from "./rebase";
 import type { Action } from "./stepWords";
 import { useTimeCondition } from "./useTimeCondition";

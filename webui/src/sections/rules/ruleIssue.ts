@@ -10,7 +10,7 @@ import { crossStep } from "./check/domains";
 import { itemProblems, ruleProblem, type ItemProblems } from "./check/problem";
 import type { Tools } from "./check/tools";
 import { allSteps, goneNames, isBroken, isSystemStep, lostTargets } from "./model";
-import { ruleServersQuery } from "./PassportTab";
+import { ruleServersQuery } from "./homeServer";
 import { useLists, useReference, useRoles } from "./queries";
 import { useView } from "./view";
 import { useStatusText, type RuleWords } from "./words";

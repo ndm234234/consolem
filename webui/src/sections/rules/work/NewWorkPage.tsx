@@ -15,7 +15,7 @@ import { RuleFoot } from "../editor/RuleFoot";
 import { useExample } from "../editor/useExample";
 import { contentOf, draftRule, emptyRule } from "../model";
 import { PageHead, SwitchLine } from "../parts";
-import { ruleServersQuery } from "../PassportTab";
+import { ruleServersQuery } from "../homeServer";
 import { Problems } from "../Problems";
 import { useLists } from "../queries";
 import { useProblems } from "../ruleIssue";

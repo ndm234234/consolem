@@ -100,11 +100,11 @@ const rule = async (page: Page, name: string) => {
   await page.getByRole("treeitem").filter({ hasText: name }).first().click();
 };
 
-test("паспорт правила: в плане сервер — по имени, а не uid", async ({ page, openApp }) => {
+test("общие сведения правила: в плане сервер — по имени, а не uid", async ({ page, openApp }) => {
   await openApp();
   await rule(page, "Охрана входа ночью");
   await main(page)
-    .getByRole("tab", { name: /^Паспорт/ })
+    .getByRole("tab", { name: /^Общие/ })
     .click();
   await main(page).getByLabel("Выполняется на сервере").selectOption({ label: "Центр/Сервер — Тестовый стенд" });
   await main(page)
@@ -182,4 +182,17 @@ test("детектор: «Добавить камеру к правилу» — 
   const dialog = page.getByRole("dialog", { name: "Добавить камеру к правилу" });
   await expect(dialog).toContainText("Охрана входа ночью");
   await expect(dialog).not.toContainText("Тревога на периметре");
+});
+
+test("новое правило из камеры второго домена: сервер — её, а не первый в списке", async ({ page, openApp }) => {
+  await openApp(`#node=${unit(30000121)}&tab=rec`);
+  await main(page).getByRole("combobox", { name: "Режим записи" }).selectOption({ label: "Только по правилу" });
+  await main(page).getByRole("button", { name: "Создать правило" }).click();
+  const dialog = newRule(page);
+  await dialog.getByRole("radio", { name: /^Вручную/ }).check();
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await dialog.getByRole("radio", { name: /^С нуля/ }).check();
+  await dialog.getByRole("button", { name: "Создать правило" }).click();
+  await main(page).getByRole("tab", { name: "Общие" }).click();
+  await expect(main(page).getByLabel("Выполняется на сервере").locator("option:checked")).toHaveText("Сервер — Склад");
 });

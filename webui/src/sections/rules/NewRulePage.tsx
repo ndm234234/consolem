@@ -21,7 +21,8 @@ import { useAutoName } from "./autoName";
 import { FiresTab } from "./FiresTab";
 import { HistoryTab } from "./HistoryTab";
 import { NewActions } from "./NewActions";
-import { PassportTab, ruleServersQuery } from "./PassportTab";
+import { useHomeServer } from "./homeServer";
+import { PassportTab } from "./PassportTab";
 import { rulesQuery } from "../../core/rules";
 import { createRuleOnce } from "./createRuleOnce";
 import { schedulesQuery } from "../../core/schedules";
@@ -63,7 +64,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   const { kinds, can } = useSystem();
   const templates = useTemplates();
   const me = useQuery(meQuery).data?.login ?? "";
-  const server = useQuery(ruleServersQuery).data?.[0]?.uid ?? null;
+  const server = useHomeServer(unit);
   const [blank] = useState(() => ({ ...emptyRule(start, t("rules.newName")), enabled: true }));
   // «шаблон+источник»: шаблон выбран другой, чем тот, с которым пришли из хранилища
   const [own = "", pull = ""] = template.split("+");

@@ -1,9 +1,8 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
-import { listAccessUsers, listUnits } from "../../core/api/gen/contract";
+import { listAccessUsers } from "../../core/api/gen/contract";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { allPages } from "../../core/units/queries";
 import { Chips } from "../../form/Chips";
 import { asFields } from "../../form/schema";
 import type { EditProps } from "./editor/ConfigTab";
@@ -11,20 +10,10 @@ import { Card } from "./parts";
 import { useRoles } from "./queries";
 import { isScenario } from "./model";
 import { Runners } from "./Runners";
+import { ruleServersQuery } from "./homeServer";
 import { useStamps } from "./stamps";
 
-/** Серверы, на которых может работать правило. */
-export const ruleServersQuery = queryOptions({
-  queryKey: ["units", "rules", "servers"],
-  queryFn: async () => {
-    const all = await allPages((page) => listUnits({ implements: "vms.server/1", limit: 1000, ...page }));
-    return all
-      .filter((s) => s.properties["allocated"] !== false)
-      .map(({ uid, name, domainId }) => ({ uid, name, domainId }));
-  },
-});
-
-/** Вкладка «Паспорт»: чьё правило, зачем и где работает. */
+/** Вкладка «Общие»: чьё правило, зачем и где работает. */
 export function PassportTab({ content: c, rule, error, onChange }: EditProps) {
   const t = useT();
   const id = useId();

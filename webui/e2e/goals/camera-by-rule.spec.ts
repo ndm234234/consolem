@@ -8,22 +8,26 @@ interface Rule {
   version: string;
   enabled: boolean;
   start: string;
+  serverId: string | null;
   steps: { action?: string; params?: Record<string, unknown>; target?: { include: { uid?: string }[] } }[];
 }
 
 test("камера пишет только по своему правилу и в своё хранилище", async ({ page, api, go }) => {
   await api.need("patchUnit", "listRules", "createRule", "deleteObjects");
   const archives = await api.units("implements=vms.archive/1&limit=200");
-  // Новое правило консоль ставит на первый сервер; камере другого домена сервер правила меняют вручную
-  const [server] = await api.units("implements=vms.server/1&limit=200");
-  const cam = (await api.units("implements=vms.camera/1&limit=200")).find(
+  const first = (await api.units("implements=vms.server/1&limit=200")).find((s) => s.properties["allocated"] !== false);
+  const fit = (await api.units("implements=vms.camera/1&limit=200")).filter(
     (u) =>
-      u.domainId === server?.domainId &&
       typeof u.properties["serverId"] === "string" &&
       u.properties["recordMode"] === "always" &&
       !(u.properties["extraArchives"] as unknown[] | undefined)?.length &&
       archives.some((a) => a.uid === u.properties["archiveId"] && a.parentId === u.properties["serverId"]),
   );
+  // Камера не первого сервера, лучше из другого домена: правило должно встать на её сервер, а не на первый
+  const cam =
+    fit.find((u) => u.domainId !== first?.domainId) ??
+    fit.find((u) => u.properties["serverId"] !== first?.uid) ??
+    fit[0];
   api.absent(!cam, "нет камеры, которая всегда пишет в одно хранилище своего сервера");
   if (!cam) return;
   const home = archives.find((a) => a.uid === cam.properties["archiveId"]);
@@ -66,5 +70,12 @@ test("камера пишет только по своему правилу и �
   expect(await applyPlan(page), "правило попало в план").toBe(true);
   await expect
     .poll(async () => (await rules()).filter((r) => !before.has(r.id) && mine(r)))
-    .toMatchObject([{ enabled: true, start: "manual", steps: [{ action: "record", params: { archive: home?.uid } }] }]);
+    .toMatchObject([
+      {
+        enabled: true,
+        start: "manual",
+        serverId: cam.properties["serverId"],
+        steps: [{ action: "record", params: { archive: home?.uid } }],
+      },
+    ]);
 });
