@@ -50,7 +50,7 @@ function Volume({ unit, archive }: { unit: Unit; archive: Unit }) {
           onChange={(key) => edits.set("encryptionKey", key)}
         />
       )}
-      <div className="nt ok">
+      <div className={needsKey(unit) ? "nt" : "nt ok"}>
         {t("vol.title")}{" "}
         <UnitLink uid={archive.uid} className="lk">
           <b>{archive.name}</b>

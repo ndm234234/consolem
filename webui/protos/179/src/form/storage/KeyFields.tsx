@@ -136,7 +136,7 @@ export function KeyNeeded(props: Pick<InputProps, "value" | "disabled" | "onChan
   const t = useT();
   return (
     <div className="nt err vk-need">
-      <p>{t("vol.key.needed")}</p>
+      {t("vol.key.needed")}
       <KeyInput {...props} />
     </div>
   );

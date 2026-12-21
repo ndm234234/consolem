@@ -6,8 +6,8 @@
 .vk .nt {
   margin: 0;
 }
-.vk-need > p {
-  margin: 0 0 8px;
+.vk-need > div {
+  margin-block-start: 8px;
 }
 .vol-agree {
   display: flex;

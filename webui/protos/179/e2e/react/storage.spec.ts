@@ -195,6 +195,8 @@ test("удаление тома: назад к томам хранилища, «
   await openApp(`#node=${ARCHIVE}&tab=arch`);
   // Новый том в плане — строка хранилища в дереве «не применено», как в старой
   await page.getByRole("button", { name: "Том", exact: true }).click();
+  // Хранилище с шифрованием: том ждёт ключ
+  await page.getByRole("dialog").getByRole("button", { name: "Сгенерировать" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Добавить в план" }).click();
   await expect(page.getByRole("treeitem", { name: /Хранилище — Офис/, selected: true })).toContainText("не применено");
   await page.getByRole("button", { name: "Сбросить" }).click();
