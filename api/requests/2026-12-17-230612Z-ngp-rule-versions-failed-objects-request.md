@@ -39,7 +39,7 @@ NGP хранит объектные права по узлам (`../ngp.axxon/BL
 
 ### Попутно: две неточности во входе (0.100.0)
 
-Вход мы пока не объявляем, ответ не срочный.
+*(Обновление 2026-12-21: группу входа `getSignIn`, `signIn`, `continueSignIn`, `signOut` мы уже реализовали и объявили в прототипе входа.)*
 
 1. У `continueSignIn` (`POST /signin/{attemptId}/steps`) в `responses` нет `401`. При этом описание операции требует `401 UNAUTHORIZED` для `newPassword` в доменах `done` без cookie `session` этой попытки. Тест ждёт того же (`tests/api-signin.js:234`).
 2. Группы «Вход в домены» (`api/BACKEND.md:574`: `getSignIn`, `signIn`, `continueSignIn`, `signOut`, по желанию `probeSignIn`) нет в тесте групп (`tests/api-read.js:278-281`) и в WebUI (`webui/src/core/kinds/declared.ts:14-45`). Неполную группу входа ни тест, ни консоль не заметят.
