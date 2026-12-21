@@ -388,7 +388,9 @@
       const n = Math.max(0, Math.floor(x.count || 0)), width = String(n).length, t0 = Date.parse(at);
       for (let i = 1; i <= n; i++) addFile(x.folder, { name: String(x.name || "file_{n}").replace("{n}", String(i).padStart(width, "0")), sizeBytes: (x.sizeBytes || 0) + i * 4096, modifiedAt: new Date(t0 - (n - i) * 600000).toISOString() });
     });
-    ((F.readOnlyDisks || {})[sid] || []).forEach((d) => { const r = roots.get(String(d).toUpperCase()); if (r) r.access = "read"; });
+    // Диск без права записи — и всё, что на нём
+    const readOnly = (n) => { n.access = "read"; if (n.children) n.children.forEach(readOnly); };
+    ((F.readOnlyDisks || {})[sid] || []).forEach((d) => { const r = roots.get(String(d).toUpperCase()); if (r) readOnly(r); });
     (F.denied || []).forEach((p) => { const d = folderAt(p, true); if (d) d.access = "none"; });
     return roots;
   }
@@ -921,7 +923,7 @@
   // Том годится для хранилища: у локального — диск его сервера, не занятый разделом и не повторяющийся
   // в этом хранилище; у облачного — бакет. a — хранилище: {uid, kind, parentId} (uid null — создаётся той же строкой)
   // rows — тома той же строки нового хранилища, уже проверенные (UnitCreate.children): их ещё нет в таблице
-  function volumeProblem(a, v, ctx, rows) {
+  function volumeProblem(a, v, ctx, rows, attach) {
     const db = ctx.db;
     v = v || {};
     if (!trimmed(v.disk)) return ctx.problem(422, "VALIDATION_FAILED", "Укажите диск или путь", { field: "disk" });
@@ -933,7 +935,8 @@
     const onDisk = db.volumes.filter((x) => x.disk === v.disk && db.archives.some((y) => y.id === x.archiveId && ctx.specOf(y).address === "disk" && y.serverId === a.parentId));
     if (onDisk.some((x) => x.archiveId === a.uid || x.mode === "part") || (v.mode === "part" && onDisk.length)) return ctx.problem(409, "DISK_TAKEN", `Диск ${v.disk} занят`, { field: "disk" });
     if ((rows || []).some((x) => (x.properties || {}).disk === v.disk)) return ctx.problem(409, "DISK_TAKEN", `Диск ${v.disk} занят другим томом этого хранилища`, { field: "disk" });
-    return volumeRemovableProblem(a, v, ctx);
+    // Том с записями сервер подключает как есть: раздел на съёмном диске уже создан
+    return attach ? null : volumeRemovableProblem(a, v, ctx);
   }
   // Раздел целиком на съёмном диске (профиль vms.volume/1 1.10, пробел F100) — 422, field mode, params {reason: removable, disk}.
   // Судит только диск, который сервер назвал съёмным (removable: true): прежние системы отвечают как раньше
@@ -1069,10 +1072,10 @@
     beforeCreate(u, parent, ctx) {
       const a = parent ? { uid: parent.fresh ? null : parent.uid, kind: parent.kind, parentId: parent.parentId || null } : null;
       if (!a) return ctx.problem(404, "NOT_FOUND", "Хранилище не найден(а)");
-      const bad = volumeProblem(a, props(u), ctx, parent && parent.fresh ? (parent.rows || []).filter((x) => x.kind === u.kind) : []);
+      const attach = ((u.spec || {}).properties || {}).attachExisting === true;
+      const bad = volumeProblem(a, props(u), ctx, parent && parent.fresh ? (parent.rows || []).filter((x) => x.kind === u.kind) : [], attach);
       if (bad) return bad;
       if (u.name === undefined) u.name = props(u).disk;
-      const attach = ((u.spec || {}).properties || {}).attachExisting === true;
       const arch = parent ? { kind: parent.kind, storage: (parent.properties || {}).storage } : null;
       // Секрет (encryptionKey) сервер уже снял со свойств: он — в строке запроса (spec)
       const asked = Object.assign({}, props(u), ((u.spec || {}).properties || {}).encryptionKey != null ? { encryptionKey: u.spec.properties.encryptionKey } : {});

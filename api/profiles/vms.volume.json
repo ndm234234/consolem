@@ -291,7 +291,7 @@
  "changes": [
   {
    "version": "1.10",
-   "what": "Пробелы F100 и F101 отчёта против Axxon One. Раздел целиком (`mode: part`) на диске, который сервер назвал съёмным (`status.observed.disks[].removable: true`, `vms.server/1` 1.12), — `422 VALIDATION_FAILED`, `field: mode`, `params {reason: removable, disk}`: при создании тома и при смене диска или размещения. Сервер без `removable` не проверяет. Том ещё подключается, и сменить его объём пока нельзя, — `409 TRY_LATER`, `field: /properties/sizeBytes` (контракт 0.102.0): в `PATCH` и в шаге `patch` операции; `POST /units/validate` этого не судит. Клиент называет причину и предлагает повторить. Поля и типы не менялись"
+   "what": "Пробелы F100 и F101 отчёта против Axxon One. Раздел целиком (`mode: part`) на диске, который сервер назвал съёмным (`status.observed.disks[].removable: true`, `vms.server/1` 1.12), — `422 VALIDATION_FAILED`, `field: /properties/mode`, `params {reason: removable, disk}`: при создании тома и при смене диска или размещения. Подключить раздел с записями (`attachExisting`) можно. Сервер без `removable` не проверяет. Сервер, который не может сменить объём тома, пока подключает его, отвечает `409 TRY_LATER`, `field: /properties/sizeBytes` (контракт 0.102.0): в `PATCH` и в шаге `patch` операции; `POST /units/validate` этого не судит. Клиент называет причину и предлагает повторить. Поля и типы не менялись"
   },
   {
    "version": "1.9",
