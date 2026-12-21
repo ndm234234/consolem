@@ -39,7 +39,8 @@
    - ruleStep(action, unit, step, ctx) → {code, params} | null | undefined (профиль vms.acs/1 1.5) — объект отклонит шаг-команду
      правила: причина кодом (шаг fail), null — выполнит, undefined — шаг не этого профиля. ruleCovers(event, unit, {id, kinds},
      ctx) → boolean | undefined — цель-объект unit слышит событие event объекта id под собой (виды события — kinds), undefined —
-     как раньше: только сам объект;
+     как раньше: только сам объект. ruleEventName(event, unit, match, ctx) → строка | undefined (профиль vms.acs/1 1.6) — как назвать
+     событие в тексте записи правила в журнал, undefined — код события;
    - KINDS[код вида] (не профиль) — хук вида стенда без профиля (демо-плагин набора): тот же интерфейс, сервер зовёт его после
      хуков профилей вида. Хуки профилей главнее: сервер берёт первый хук с нужной функцией или командой (actions[id] или
      actions["*"]), KINDS только добавляет то, чего у профилей вида нет. Так встроенный сервер изображает поведение плагина
@@ -2849,6 +2850,17 @@
       if (code !== "unit" || !p.parameters || typeof p.parameters !== "object") return undefined;
       const bad = commandParamsProblem(n.commands, p.operation, p.parameters);
       return bad ? { code: "unit.parameter", params: { reason: bad.reason, param: bad.key, deviceId: n.id } } : null;
+    },
+    // Событие unit в тексте записи journal.write (профиль 1.6): подпись слова из eventNames шаблона — ближайший предок, который назвал
+    // unitOptions; нет подписи — само слово, нет слова — undefined: код события
+    ruleEventName(event, n, match, ctx) {
+      if (event !== "unit" || match.word == null || match.word === "") return undefined;
+      const model = match.model == null ? n.model : match.model;
+      for (let i = 0, u = ctx.units.get(n.id); u && i < 32; i++, u = u.parentId ? ctx.units.get(u.parentId) : null) {
+        const list = u.uid === n.id ? null : props(u).unitOptions;
+        if (list) return ((list.find((o) => o.model === model && o.type === n.type) || {}).eventNames || {})[match.word] || String(match.word);
+      }
+      return String(match.word);
     },
     // Цель триггера — система или контроллер СКУД (вид acfa): событие unit слышно и от любой единицы под ней, если вид единицы —
     // из видов события триггера (x.kinds). Другие события — undefined: как раньше, только сам объект

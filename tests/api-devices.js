@@ -3535,6 +3535,19 @@
     field(await env.call("POST", "/rules", acsRule({ triggers: [onUnit(lock.uid)], steps: [unitStep(one(root.uid), "alarm", { text: 1 })] })), "VALIDATION_FAILED", "steps/0/params/parameters/text", "текст — строка");
   }, Object.assign({ needs: ["createRule", "listRuleFires", "testEvent", "prop:acfa.commands"] }, acs15));
 
+  test("СКУД (1.6): подписи событий шаблона eventNames — только у слов из events; в правиле и в событии остаётся слово", async () => {
+    const env = await makeEnv();
+    const { list, lock } = await acs(env);
+    const tmpls = list.flatMap((u) => (u.properties.unitOptions || []).filter((o) => o.eventNames));
+    if (!tmpls.length) ApiTest.skip("в наборе нет подписей событий");
+    for (const o of tmpls) assert.ok(Object.keys(o.eventNames).every((w) => (o.events || []).includes(w)) && Object.values(o.eventNames).every((x) => typeof x === "string" && x.trim()), `${o.model}: подписи — только у слов из events`);
+    const r = await env.ok("POST", "/rules", acsRule({ triggers: [onUnit(lock.uid, { word: "granted" })], steps: [unitStep(one(lock.uid), opsOf(lock)[0])] }));
+    assert.eq(r.triggers[0].match.word, "granted", "в правиле — слово");
+    assert.status(await unitEv(env, lock.uid, { word: "granted" }), 200);
+    const [f] = await env.list(`/rules/${r.id}/fires`);
+    assert.eq(f.events[0].match.word, "granted", "в событии — слово");
+  }, { needs: ["createRule", "listRuleFires", "testEvent", "kind:acfa_lock"], layer: "profile:vms.acs/1", since: "1.6" });
+
 
   // С профиля vms.camera/1 1.17 (мастер создания детекторов, прототип 147): detectorLimits — сколько одинаковых детекторов на потоке
   // камеры. Одинаковые серверные — тот же detectorKind и analyticsKind и тот же поток; встроенные — тот же template

@@ -870,6 +870,7 @@
       const put = (id, text, level, key) => { if (!out.has(id)) out.set(id, { id, label: { key: key || `journal.kind.${id}`, text, lang: "ru" }, level }); };
       J_STAND_KINDS.forEach(([id, level, text]) => put(id, text, level));
       kinds.list().forEach((k) => (k.events || []).forEach((ev) => put(ev.id, (ev.label || {}).text || ev.id, jLevelOfSeverity(ev.severity), (ev.label || {}).key)));
+      if ((db.reference.ruleActions || []).some((a) => a.source === "journal" && a.action === "write")) put("rule.journal", "Запись правила", "info");
       put("audit", "Аудит", "audit"); put("alarm", "Тревога", "alarm"); put("info", "Информация", "info");
       OP_WRITES.filter((op) => !AUDIT_SKIP.has(op)).forEach((op) => put(`api.${op}`, OP_SUMMARY.get(op), "audit"));
       return [...out.values()];
@@ -1531,7 +1532,7 @@
     // Правило пишет камеру по движению: включено, запуск по событию, motion этой камеры (и через папку, сервер, домен), шаг record
     // на камере события или на цели, где камера есть
     const recordsByMotion = (r, uid) => r.enabled && !r.logOnly && r.start === "event" && r.triggers.some((t) => engine.hears(t, "motion", uid) &&
-      r.steps.some((a) => a.type === "unitAction" && a.action === "record" && !!a.target && (a.target.fromEvent || engine.hears(Object.assign({}, t, { target: a.target }), "motion", uid))));
+      r.steps.some((a) => a.type === "unitAction" && a.action === "record" && !!a.target && ((a.target.fromEvent && !a.target.eventRef) || engine.hears(Object.assign({}, t, { target: a.target }), "motion", uid))));
     // Тело — как у правила, которое консоль создавала до 0.49.0: событие motion камеры → «Записывать» камеру события до конца
     // события и 10 с после
     function autoRuleBody(u) {
@@ -2055,13 +2056,30 @@
       if (!hit) walk(c.steps);
       return hit;
     }
+    // Обход шагов правила с путём: fn(шаг, "steps/0/yes/1") — первый непустой ответ
+    function stepHit(list, pre, fn) {
+      let hit = null;
+      (list || []).some((a, i) => {
+        const at = `${pre}/${i}`, go = (l, b) => Array.isArray(l) && !!(hit = stepHit(l, `${at}/${b}`, fn));
+        return !!(hit = fn(a, at)) || ["yes", "no", "steps", "onExhausted"].some((b) => go(a && a[b], b)) || Object.entries((a && a.on) || {}).some(([b, l]) => go(l, `on/${b}`));
+      });
+      return hit;
+    }
+    // С 0.101.0: RuleTarget.eventRef — только у цели команды объекта и шага check и только с fromEvent: true. Поле новое, поэтому
+    // отказ и у выключенного правила; имя из каталога (reference.ruleTargets.eventRefs) судит движок, у включённого
+    function eventRefProblem(c) {
+      const bad = (t, at, here) => (!t || t.eventRef == null || (here && t.fromEvent) ? null
+        : problem(422, "VALIDATION_FAILED", here ? "eventRef — только вместе с fromEvent: true" : "eventRef — только у цели команды объекта и шага check", { field: `${at}/eventRef`, params: { reason: here ? "fromEvent" : "place", param: "eventRef" } }));
+      const each = (list, name) => (list || []).map((x, i) => bad(x && x.target, `${name}/${i}/target`, false)).find(Boolean);
+      return each(c.triggers, "triggers") || each(c.conditions, "conditions") ||
+        stepHit(c.steps, "steps", (a, at) => bad(a && a.target, `${at}/target`, !!a && (a.type === "unitAction" || a.control === "check")) || bad(a && a.event && a.event.target, `${at}/event/target`, false));
+    }
     // С профиля vms.acs/1 1.5 (пункт F251): шаг unit с params.parameters — по commands каждого объекта цели (объекты по uid; область
     // и «объект из события» судит запуск шага). Отказ — 422 VALIDATION_FAILED, field steps/<n>/…/params/parameters/<ключ>,
     // params.reason: unknown, type, range, option, required; param — ключ, uid — объект. Шаг без parameters не судится, как раньше;
     // выключенное правило — тоже, как прочие проверки каталога: оно судится при включении
     function unitParamsProblem(c) {
-      let hit = null;
-      const check = (a, at) => {
+      return stepHit(c.steps, "steps", (a, at) => {
         const p = (a && a.type === "unitAction" && a.action === "unit" && a.params) || {};
         if (p.parameters == null || typeof p.parameters !== "object" || Array.isArray(p.parameters) || !a.target || a.target.fromEvent) return null;
         for (const x of a.target.include || []) {
@@ -2071,15 +2089,7 @@
           if (bad) return problem(422, "VALIDATION_FAILED", `Параметр ${bad.key} команды ${p.operation} не по описанию объекта «${u.name}»`, { field: `${at}/params/parameters/${bad.key}`, params: { reason: bad.reason, param: bad.key, uid: u.uid } });
         }
         return null;
-      };
-      const walk = (list, pre) => (list || []).some((a, i) => {
-        const at = `${pre}/${i}`;
-        if ((hit = check(a, at))) return true;
-        return ["yes", "no", "steps", "onExhausted"].some((b) => Array.isArray(a && a[b]) && walk(a[b], `${at}/${b}`)) ||
-          Object.entries((a && a.on) || {}).some(([b, l]) => Array.isArray(l) && walk(l, `${at}/on/${b}`));
       });
-      walk(c.steps, "steps");
-      return hit;
     }
     // Необязательные свойства правила (с 0.90.0): чего нет в reference.ruleFields, у того только значение «нет». Нет списка — есть всё
     const RULE_FIELD_OFF = {
@@ -2094,7 +2104,7 @@
       if (!String(c.name || "").trim()) return problem(422, "NAME_REQUIRED", "Укажите название правила", { field: "name" });
       const extra = Object.keys(RULE_FIELD_OFF).find((name) => !ruleFieldOn(name) && !RULE_FIELD_OFF[name](c));
       if (extra) return problem(422, "NOT_SUPPORTED", `Система этого не исполняет: ${extra}`, { field: extra });
-      const det = detectorProblem(c) || listProblem(c) || rangeProblem(c);
+      const det = detectorProblem(c) || listProblem(c) || rangeProblem(c) || eventRefProblem(c);
       if (det) return det;
       if (c.runAsRoleId && !db.access.roles.some((x) => x.id === c.runAsRoleId)) return problem(422, "VALIDATION_FAILED", `Роли ${c.runAsRoleId} нет`, { field: "runAsRoleId" });
       // С 0.54.0 вариант «действие системы» открыт: шаг с control или type — не действие системы, source и action ему не дают
@@ -2198,10 +2208,11 @@
     }
     function runGo(run) {
       const rec = runRec(run);
-      const f = engine.fire(run.rule, { via: run.via, by: rec.by, at: run.at, now: true, i: 0, live: true, br: run.br, who: run.who, works: run.works, why: run.why, workMake, workId: run.workId, events: run.events, src: run.src, checks: rec.checks, watch: rec.logOnly });
+      const f = engine.fire(run.rule, { via: run.via, by: rec.by, at: run.at, now: true, i: 0, live: true, br: run.br, who: run.who, works: run.works, why: run.why, ran: run.ran, workMake, workId: run.workId, events: run.events, src: run.src, checks: rec.checks, watch: rec.logOnly });
       Object.assign(rec, { at: f.at, steps: f.steps, result: f.result });
       ["round", "maxRounds"].forEach((k) => (f[k] === undefined ? delete rec[k] : (rec[k] = f[k])));
       send("entity.changed", { kind: "ruleFire", entityId: rec.id, payload: { ruleId: rec.ruleId } });
+      journalDo(run, rec, f);
       if (run.workId) workDo(run, rec);
       if (f.pause) return runPause(run, f.pause);
       ruleRuns = ruleRuns.filter((x) => x !== run);
@@ -2247,14 +2258,29 @@
       const over = rp === "queue" && busy.length >= RUNS_MAX, queued = !!busy.length && rp === "queue" && !over;
       if (busy.length && rp === "restart") busy.forEach(runStop);
       const rule = clone(r), at = now();
-      const br = {}, works = {}, why = {};   // исходы шагов запуска: ответы людей и проверки check, судимые один раз; работы шагов runWork
-      const f = engine.fire(rule, Object.assign({ at, now: true, i: 0, live: true, br, works, why, workMake, busy: !!busy.length, busyAs: over ? "skip" : undefined, queued }, o));
+      // Исходы шагов запуска: ответы людей и проверки check, судимые один раз; работы шагов runWork; пройденные шаги runrule
+      const br = {}, works = {}, why = {}, ran = new Map();
+      const f = engine.fire(rule, Object.assign({ at, now: true, i: 0, live: true, br, works, why, ran, workMake, busy: !!busy.length, busyAs: over ? "skip" : undefined, queued }, o));
       const rec = storeFire(f);
+      const run = { ruleId: r.id, fireId: rec.id, rule, via: o.via, at, events: rec.events, src: rec.sourceDeviceIds, br, works, why, ran, who: {}, noted: new Set(), actor: o.via === "manual" ? reqActor : null, pause: null, queued };
+      journalDo(run, rec, f);
       if (!queued && !f.pause) return rec;
-      const run = { ruleId: r.id, fireId: rec.id, rule, via: o.via, at, events: rec.events, src: rec.sourceDeviceIds, br, works, why, who: {}, pause: null, queued };
       ruleRuns.push(run);
       if (f.pause) runPause(run, f.pause);
       return rec;
+    }
+    // Шаги journal.write (с 0.101.0): запись в журнал. Запуск после ожидания считается заново, поэтому запись — одна на ключ
+    // шага (run.noted). «Только журнал», пробный и пропущенный запуск записей не дают (f.notes движка), повтор запуска берёт
+    // только невыполненные шаги. Правила журнал не слышат: запись никого не запускает. Автор — кто запустил вручную, иначе «система»
+    function journalDo(run, rec, f) {
+      (f.notes || []).filter((x) => !run.noted.has(x.key)).forEach((x) => {
+        run.noted.add(x.key);
+        const at = iso(now()), u = run.src.length ? store.get(run.src[0]) : null, cam = [u, u && u.parentId ? store.get(u.parentId) : null].find((c) => c && c.kind === "camera");
+        const e = Object.assign({ id: uuid("journal"), at, occurredAt: at, category: x.level === "alarm" ? "alarm" : "info", level: x.level, text: x.text, source: "rule", kind: "rule.journal",
+          actor: run.actor || J_SYSTEM, fields: { ruleId: x.ruleId, fireId: rec.id, step: x.step } }, u ? { deviceId: u.uid } : {}, cam ? { cameraId: cam.uid } : {});
+        journalAdd(e);
+        if (u) send("journal.event", { entityId: u.uid, payload: clone(e) }); // поток — наблюдающим объект
+      });
     }
     /* ----- Сценарий задачи (start: work, с 0.85.0): профили core.task/1, core.step/1, core.work/1 -----
        Корневая работа (объект core.work/1 без родителя) запускает сценарий своей задачи — запуск RuleFire с workId. Шаг runWork
@@ -2289,12 +2315,13 @@
       if (engine.stepUnit(props(u).kind)) return workSet(u, { state: "running" });
       const task = store.get(props(u).kind), r = task ? byId("rules", props(task).scenarioId) : null;
       if (!r || !r.enabled || r.start !== "work" || engine.undeclared(r, db.reference) || engine.issue(r)) return;
-      const at = now(), rule = clone(r), run = { ruleId: r.id, workId: u.uid, rule, via: "work", at, events: [], src: [], br: {}, who: {}, works: {}, why: {}, did: new Set(), pause: null, queued: false };
-      const f = engine.fire(rule, { via: "work", at, now: true, i: 0, live: true, br: run.br, works: run.works, why: run.why, workMake, workId: u.uid, events: [], src: [] });
+      const at = now(), rule = clone(r), run = { ruleId: r.id, workId: u.uid, rule, via: "work", at, events: [], src: [], br: {}, who: {}, works: {}, why: {}, ran: new Map(), did: new Set(), noted: new Set(), pause: null, queued: false };
+      const f = engine.fire(rule, { via: "work", at, now: true, i: 0, live: true, br: run.br, works: run.works, why: run.why, ran: run.ran, workMake, workId: u.uid, events: [], src: [] });
       const rec = storeFire(f);
       run.fireId = rec.id;
       // «Только журнал» работу не ведёт: она остаётся в очереди
       if (rec.logOnly) return;
+      journalDo(run, rec, f);
       workDo(run, rec);
       if (!f.pause) return workEnd(run, rec);
       ruleRuns.push(run);
@@ -7237,6 +7264,8 @@
           const r = Object.assign({ id: body.ruleId || null, mute: saved ? saved.mute : null, order: saved ? saved.order : 0 }, clone(body.rule));
           const noTarget = (l) => l.some((a) => (a.control === "check" && !a.target) || noTarget(subSteps(a)));
           if (noTarget(r.steps || [])) return problem(422, "RULE_INVALID", "У шага «Проверить» не выбрана цель", { params: { issue: { code: "control.noTarget", params: { control: "check" } } } });
+          const badRef = eventRefProblem(r);
+          if (badRef) return badRef;
           const at = body.at ? Date.parse(body.at) : now();
           const pre = r.enabled ? [] : [{ code: "testOff", params: {}, ok: true, reason: null }];
           let events;

@@ -1968,5 +1968,333 @@
     assert.status(await env.call("POST", "/rules", blank({ steps: [Object.assign({}, mail, { videoSec: 0 })] })), 422, "VALIDATION_FAILED", "длина видео меньше секунды");
   }, { needs: ["createRule", "getReference", "kind:camera"] });
 
+  /* ----- Действие «Запись в журнал» (с 0.101.0) ----- */
+
+  const JW = ["createRule", "listJournal", "kind:camera", "ruleAction:journal.write"];
+  const note = (text, over) => Object.assign({ source: "journal", action: "write", text }, over || {});
+  const onMotion = (over) => blank(Object.assign({ start: "event", runMode: "always", ratePerMinute: 60, triggers: [{ source: "unit", kinds: ["camera"], event: "motion", target: dev(cam.id), match: {} }] }, over));
+  const motion = (env) => env.call("POST", "/test/events", { type: "unit.event", deviceId: cam.id, eventId: "motion", match: {} });
+  // Записи, которые сделало правило
+  const notes = async (env, id) => (await env.list("/journal?limit=1000&kind=rule.journal")).filter((e) => e.fields.ruleId === id);
+  const firesOf = async (env, id) => (await env.list(`/rules/${id}/fires`)).length;
+
+  test("Запись в журнал (0.101.0): событие — запись с подставленным текстом, важностью, правилом, запуском и объектом события; в потоке — journal.event; умолчание level — info", async () => {
+    const env = await makeEnv();
+    const r = await env.ok("POST", "/rules", onMotion({ name: "Пишет в журнал", steps: [note("Движение: {камера}, правило {правило}", { level: "alarm" }), note("Без важности")] }));
+    const seen = [];
+    const stop = ApiTest.subscribeForTest((m) => m.type === "journal.event" && m.payload.kind === "rule.journal" && seen.push(m), [cam.id]);
+    await ApiTest.settle();
+    assert.status(await motion(env), 200);
+    await ApiTest.settle();
+    stop();
+    const got = (await notes(env, r.id)).sort((a, b) => a.fields.step.localeCompare(b.fields.step));
+    const [f] = await env.list(`/rules/${r.id}/fires`);
+    const name = (await env.ok("GET", `/units/${cam.id}`)).name;
+    assert.eq(got.map((e) => [e.text, e.level, e.category, e.deviceId, e.cameraId, e.actor, e.fields.fireId, e.fields.step]), [
+      [`Движение: ${name}, правило Пишет в журнал`, "alarm", "alarm", cam.id, cam.id, "система", f.id, "0"],
+      ["Без важности", "info", "info", cam.id, cam.id, "система", f.id, "1"]], "записи");
+    assert.eq(f.steps.map((x) => x.state), ["ok", "ok"], "шаги выполнены");
+    assert.eq(seen.map((m) => m.payload.id).sort(), got.map((e) => e.id).sort(), "обе записи — в потоке");
+    assert.ok((await env.list("/journal/kinds")).some((k) => k.id === "rule.journal"), "вид записи — в каталоге");
+  }, { needs: [...JW, "testEvent", "listRuleFires", "ruleEvent:camera.motion"] });
+
+  test("Запись в журнал (0.101.0): правила она не запускает — один запуск и одна запись на событие, и после хода часов", async () => {
+    const env = await makeEnv();
+    const a = await env.ok("POST", "/rules", onMotion({ name: "Первое", steps: [note("Раз")] }));
+    const b = await env.ok("POST", "/rules", onMotion({ name: "Второе", triggers: [{ source: "unit", event: "motion", target: area("domain", cam.domainId), match: {} }], steps: [note("Два", { level: "alarm" })] }));
+    assert.status(await motion(env), 200);
+    await env.ok("POST", "/test/clock", { advanceSec: 120 });
+    for (const r of [a, b]) assert.eq([await firesOf(env, r.id), (await notes(env, r.id)).length], [1, 1], r.name);
+  }, { needs: [...JW, "testEvent", "clock", "listRuleFires", "ruleEvent:camera.motion"] });
+
+  test("Запись в журнал (0.101.0): «Только журнал» и пробный запуск записи не делают — шаг would", async () => {
+    const env = await makeEnv();
+    const r = await env.ok("POST", "/rules", onMotion({ logOnly: true, steps: [note("Не писать")] }));
+    assert.status(await motion(env), 200);
+    const [f] = await env.list(`/rules/${r.id}/fires`);
+    assert.eq(f.steps.map((x) => x.state), ["would"], "«Только журнал»");
+    const t = await env.ok("POST", "/rules/test", { ruleId: null, rule: onMotion({ steps: [note("Не писать")] }), events: [{ source: "unit", event: "motion", match: {}, deviceId: cam.id }], at: null, branches: {}, log: false });
+    assert.eq(t.steps.map((x) => x.state), ["would"], "пробный запуск");
+    assert.eq((await env.list("/journal?limit=1000&kind=rule.journal")).length, 0, "записей нет");
+  }, { needs: [...JW, "testEvent", "testRule", "listRuleFires", "ruleEvent:camera.motion"] });
+
+  test("Запись в журнал (0.101.0): повтор невыполненного шага не удваивает запись, которая удалась", async () => {
+    const env = await makeEnv();
+    const other = FX.devices.find((d) => d.type === "camera" && d.online && d.enabled && !d.parentId && d.id !== cam.id);
+    if (!other) ApiTest.skip("в наборе нет второй камеры на связи");
+    const r = await env.ok("POST", "/rules", onMotion({ steps: [note("Один раз"), at_(step, dev(other.id))] }));
+    const link = async (online) => assert.status(await env.call("POST", "/test/events", { type: "device.signal", deviceId: other.id, online }), 200);
+    await link(false);
+    assert.status(await motion(env), 200);
+    const [f] = await env.list(`/rules/${r.id}/fires`);
+    assert.eq(f.steps.map((x) => x.state), ["ok", "fail"], "запись удалась, камера без связи");
+    await link(true);
+    const again = await env.call("POST", `/rules/${r.id}/fires/${f.id}/retry`, { idempotencyKey: ApiTest.key() });
+    assert.status(again, 201);
+    assert.eq(again.body.steps.map((x) => [x.action.action, x.state]), [["record", "ok"]], "повторён только отказавший шаг");
+    assert.eq((await notes(env, r.id)).length, 1, "запись одна");
+  }, { needs: [...JW, "testEvent", "listRuleFires", "retryRuleFire", "ruleEvent:camera.motion"] });
+
+  test("Запись в журнал (0.101.0): вопрос после записи — ответ её не повторяет, запись из ветки появляется; автор — кто запустил вручную", async () => {
+    const env = await envWith({ steps: [note("До вопроса"), ask({ yes: [note("После ответа")], no: [] })] });
+    const texts = async () => (await notes(env, base.id)).map((e) => e.text).sort();
+    await run(env);
+    assert.eq(await texts(), ["До вопроса"], "запуск ждёт ответа");
+    const [p] = await env.list("/rule-prompts");
+    assert.status(await env.call("POST", `/rule-prompts/${p.id}/answer`, { answer: "yes" }), 202);
+    assert.eq(await texts(), ["До вопроса", "После ответа"], "по одной записи");
+    assert.eq((await notes(env, base.id)).map((e) => [e.actor, "deviceId" in e]), [[guard.login, false], [guard.login, false]], "автор — человек, объекта события нет");
+  }, { needs: [...JW, ...PROMPTS] });
+
+  test("Запись в журнал (0.101.0): пустой текст, незнакомая подстановка, важность не из каталога, лишнее поле — 422; система без journal.write — NOT_SUPPORTED", async () => {
+    const env = await makeEnv();
+    const bad = async (s, code, why, name) => {
+      const res = await env.call("POST", "/rules", blank({ steps: [s] }));
+      assert.status(res, 422, code, name);
+      assert.eq(issue(res), why, name);
+    };
+    await bad(note(" "), "RULE_INVALID", "action.field", "пустой текст");
+    await bad(note("{нетТакой}"), "RULE_INVALID", "action.unknownVar", "незнакомая подстановка");
+    await bad(note("Текст", { level: "audit" }), "NOT_SUPPORTED", "action.fieldNotDeclared", "аудит — только действия людей");
+    await bad(note("Текст", { roleId: guardRole }), "NOT_SUPPORTED", "action.fieldNotDeclared", "лишнее поле");
+    const old = await makeEnv({ fixturePatch: noAction("write") });
+    const res = await old.call("POST", "/rules", blank({ steps: [note("Текст")] }));
+    assert.status(res, 422, "NOT_SUPPORTED", "действия нет в каталоге");
+    assert.eq(issue(res), "action.notDeclared", "причина");
+  }, { needs: JW });
+
+  test("Запись в журнал (0.101.0): вложенное правило за время вопроса изменили или его проверка судится иначе — второй записи нет, трасса прежняя", async () => {
+    for (const how of ["проверка", "правка"]) {
+      const env = await makeEnv();
+      const inner = await env.ok("POST", "/rules", blank({ name: "Вложенное", steps: how === "правка" ? [note("Однажды")] : [check("online", dev(cam.id), [note("Однажды")], [note("Нет связи")])] }));
+      const me = roleOf((x) => x.global.unr).id;
+      const outer = await env.ok("POST", "/rules", blank({ name: "Внешнее", steps: [{ source: "rule", action: "runrule", ruleId: inner.id }, ask({ roleId: me, yes: [note("Ответ")], no: [] })] }));
+      const f = await run(env, outer.id);
+      const chained = (x) => x.steps.slice(0, x.steps.findIndex((y) => y.label && y.label.code === "ctl.ask"));
+      assert.eq([f.result, (await notes(env, inner.id)).map((e) => e.text)], ["waiting", ["Однажды"]], `${how}: до ответа`);
+      if (how === "правка") assert.status(await env.call("PUT", `/rules/${inner.id}`, Object.assign(body(inner), { steps: [{ control: "wait", sec: 1 }, note("Однажды")] }), { "If-Match": `"${inner.version}"` }), 200);
+      else assert.status(await env.call("POST", "/test/events", { type: "device.signal", deviceId: cam.id, online: false }), 200);
+      const p = (await env.list("/rule-prompts")).find((x) => x.fireId === f.id);
+      assert.status(await env.call("POST", `/rule-prompts/${p.id}/answer`, { answer: "yes" }), 202);
+      const [e, ...more] = await notes(env, inner.id), after = (await env.list(`/rules/${outer.id}/fires`))[0];
+      assert.eq([more.length, e.text, e.fields.fireId], [0, "Однажды", f.id], `${how}: запись одна; fireId — запуск внешнего правила`);
+      assert.eq(chained(after), chained(f), `${how}: строки вложенного правила те же`);
+      assert.eq((await notes(env, outer.id)).map((x) => x.text), ["Ответ"], `${how}: запуск пошёл дальше`);
+    }
+  }, { needs: [...JW, "putRule", "testEvent", "listRuleFires", "ruleCheck:online", ...PROMPTS] });
+
+  test("Запись в журнал (0.101.0): запущенное правило стало писать, пока внешнее ждало ответа, — пройденный шаг записи не даёт", async () => {
+    const env = await makeEnv();
+    const inner = await env.ok("POST", "/rules", blank({ name: "Вложенное", steps: [step] }));
+    const me = roleOf((x) => x.global.unr).id;
+    const outer = await env.ok("POST", "/rules", blank({ name: "Внешнее", steps: [{ source: "rule", action: "runrule", ruleId: inner.id }, ask({ roleId: me, yes: [], no: [] })] }));
+    const f = await run(env, outer.id);
+    await env.ok("PUT", `/rules/${inner.id}`, Object.assign(body(inner), { steps: [note("Поздно")] }), { "If-Match": `"${inner.version}"` });
+    const p = (await env.list("/rule-prompts")).find((x) => x.fireId === f.id);
+    assert.status(await env.call("POST", `/rule-prompts/${p.id}/answer`, { answer: "yes" }), 202);
+    assert.eq((await notes(env, inner.id)).length, 0, "записей нет");
+  }, { needs: [...JW, "putRule", ...PROMPTS] });
+
+  test("Запись в журнал (0.101.0): вид rule.journal в каталоге видов — только у системы с действием journal.write", async () => {
+    const has = async (env) => (await env.list("/journal/kinds")).some((k) => k.id === "rule.journal");
+    assert.eq([await has(await makeEnv()), await has(await makeEnv({ fixturePatch: noAction("write") }))], [true, false], "с действием и без него");
+  }, { needs: JW });
+
+  /* ----- Объект по ссылке объекта из события: RuleTarget.eventRef (с 0.101.0) ----- */
+
+  const REF = ["createRule", "patchUnit", "testEvent", "listRuleFires", "kind:camera", "kind:acfa_lock", "ruleEvent:acfa_lock.unit", "ruleAction:camera.record"];
+  const fromEvent = (eventRef) => Object.assign({ include: [], exclude: [], gone: [], fromEvent: true }, eventRef ? { eventRef } : {});
+  const declared = () => { if (!((ref.ruleTargets || {}).eventRefs || []).includes("cameras")) ApiTest.skip("система не объявила eventRefs: cameras"); };
+  // Замок с двумя камерами его домена: первая — основная
+  const lockWith = async (env, n) => {
+    const lock = (await env.pages("/units?kind=acfa_lock&limit=1000"))[0];
+    const cams2 = (await env.pages("/units?kind=camera&limit=1000")).filter((c) => c.domainId === lock.domainId && !c.parentId && c.properties.enabled && (c.status || {}).link === "online").slice(0, 2);
+    const u = await env.ok("PATCH", `/units/${lock.uid}`, { properties: { cameras: cams2.slice(0, n).map((c) => c.uid) } }, { "If-Match": `"${lock.version}"` });
+    return { lock: u, cams2 };
+  };
+  const onLock = (lock, over) => blank(Object.assign({ start: "event", runMode: "always", ratePerMinute: 60, triggers: [{ source: "unit", event: "unit", target: dev(lock.uid), match: {} }] }, over));
+  const lockEv = async (env, lock) => assert.status(await env.call("POST", "/test/events", { type: "unit.event", deviceId: lock.uid, eventId: "unit", match: { word: "forced" } }), 200);
+  const recOn = (target) => at_(step, target);
+
+  test("Цель eventRef (0.101.0): команда камеры по событию замка идёт на первую камеру его cameras; камер нет — шаг fail target.noEventRef", async () => {
+    declared();
+    const env = await makeEnv();
+    const { lock, cams2 } = await lockWith(env, 2);
+    const r = await env.ok("POST", "/rules", onLock(lock, { steps: [recOn(fromEvent("cameras"))] }));
+    assert.eq(r.steps[0].target, fromEvent("cameras"), "поле сохранено");
+    await lockEv(env, lock);
+    let [f] = await env.list(`/rules/${r.id}/fires`);
+    assert.eq([f.result, f.steps.map((x) => [x.deviceId, x.state])], ["ok", [[cams2[0].uid, "ok"]]], "только основная камера");
+    const bare = await env.ok("PATCH", `/units/${lock.uid}`, { properties: { cameras: [] } }, { "If-Match": `"${lock.version}"` });
+    const r2 = await env.ok("POST", "/rules", onLock(bare, { steps: [recOn(fromEvent("cameras"))] }));
+    await lockEv(env, bare);
+    [f] = await env.list(`/rules/${r2.id}/fires`);
+    assert.eq([f.result, f.steps.map((x) => [x.deviceId, x.state, x.reason])], ["fail", [[null, "fail", { code: "target.noEventRef", params: { eventRef: "cameras", deviceId: lock.uid } }]]], "своя причина");
+  }, { needs: REF });
+
+  test("Цель eventRef (0.101.0): шаг check проверяет камеру замка; камер нет — ветка «нет»", async () => {
+    declared();
+    const env = await makeEnv();
+    const { lock, cams2 } = await lockWith(env, 1);
+    const r = await env.ok("POST", "/rules", onLock(lock, { steps: [check("online", fromEvent("cameras"), [recB()], [])] }));
+    await lockEv(env, lock);
+    const [f] = await env.list(`/rules/${r.id}/fires`);
+    assert.eq([f.steps[0].note.code, f.steps[0].deviceId], ["check.yes", cams2[0].uid], "камера замка на связи");
+    const bare = await env.ok("PATCH", `/units/${lock.uid}`, { properties: { cameras: [] } }, { "If-Match": `"${lock.version}"` });
+    const t = await env.ok("POST", "/rules/test", { ruleId: null, rule: body(r), events: [{ source: "unit", event: "unit", match: {}, deviceId: bare.uid }], at: null, branches: {}, log: false });
+    assert.eq(t.steps[0].note.code, "check.none", "проверять нечего");
+  }, { needs: [...REF, "testRule", "ruleCheck:online"] });
+
+  test("Цель eventRef (0.101.0): отказы — без fromEvent, в событии, условии и ожидании, имя вне каталога, событие без такой ссылки; система без eventRefs", async () => {
+    declared();
+    const env = await makeEnv();
+    const { lock } = await lockWith(env, 1);
+    const good = fromEvent("cameras"), loose = Object.assign(dev(cam.id), { eventRef: "cameras" });
+    const place = async (over, field, reason) => {
+      for (const enabled of [true, false]) {
+        const res = await env.call("POST", "/rules", onLock(lock, Object.assign({ enabled }, over)));
+        assert.status(res, 422, "VALIDATION_FAILED", `${field}, enabled: ${enabled}`);
+        assert.eq([res.body.field, res.body.params.reason], [field, reason], `${field}, enabled: ${enabled}`);
+      }
+    };
+    await place({ steps: [step, recOn(loose)] }, "steps/1/target/eventRef", "fromEvent");
+    await place({ steps: [check("online", good, [recOn(loose)], [])] }, "steps/0/yes/0/target/eventRef", "fromEvent");
+    await place({ triggers: [{ source: "unit", event: "unit", target: Object.assign(dev(lock.uid), { eventRef: "cameras" }), match: {} }] }, "triggers/0/target/eventRef", "place");
+    await place({ conditions: [{ kind: "online", target: good }] }, "conditions/0/target/eventRef", "place");
+    await place({ steps: [{ control: "waitEvent", sec: 5, event: { source: "unit", event: "motion", target: good, match: {} }, yes: [], no: [] }] }, "steps/0/event/target/eventRef", "place");
+    const draft = await env.call("POST", "/rules/test", { ruleId: null, rule: onLock(lock, { steps: [recOn(loose)] }), events: [], at: null, branches: {}, log: false });
+    assert.status(draft, 422, "VALIDATION_FAILED", "пробный запуск");
+    const refused = async (e, rule, code, want, name) => {
+      const res = await e.call("POST", "/rules", rule);
+      assert.status(res, 422, code, name);
+      assert.eq(res.body.params.issue, want, name);
+    };
+    const unknown = onLock(lock, { steps: [recOn(fromEvent("neighbours"))] });
+    await refused(env, unknown, "NOT_SUPPORTED", { code: "target.notDeclared", params: { eventRef: "neighbours" } }, "имя вне каталога");
+    assert.status(await env.call("POST", "/rules", Object.assign({}, unknown, { enabled: false })), 201, null, "выключенное хранится, как прочее вне каталога");
+    // У события камеры ссылки cameras нет; у замка есть, но ведёт на камеру, а команда unit — у единиц СКУД
+    await refused(env, onMotion({ steps: [recOn(good)] }), "RULE_INVALID", { code: "action.noEventRef", params: { action: "record", eventRef: "cameras" } }, "у вида события нет ссылки");
+    await refused(env, onMotion({ steps: [step, check("online", good)] }), "RULE_INVALID", { code: "control.noEventRef", params: { control: "check", eventRef: "cameras" } }, "то же у шага check");
+    await refused(env, onLock(lock, { steps: [act("unit", good, { operation: "open" })] }), "RULE_INVALID", { code: "action.noEventRef", params: { action: "unit", eventRef: "cameras" } }, "ссылка ведёт не на тот вид");
+    const old = await makeEnv({ fixturePatch: { reference: { ruleTargets: { eventRefs: [] } } } });
+    await refused(old, onLock(lock, { steps: [recOn(good)] }), "NOT_SUPPORTED", { code: "target.notDeclared", params: { eventRef: "cameras" } }, "система не объявила eventRefs");
+  }, { needs: [...REF, "testRule", "ruleCheck:online", "ruleEvent:camera.motion"] });
+
+  test("Цель «объект из события» без eventRef — как до 0.101.0: событие замка и команда камеры — без устройства, поля eventRef в ответе нет", async () => {
+    const env = await makeEnv();
+    const { lock } = await lockWith(env, 1);
+    const alone = await env.call("POST", "/rules", onLock(lock, { steps: [recOn(fromEvent())] }));
+    assert.status(alone, 422, "RULE_INVALID", "среди событий нет события камеры");
+    assert.eq(alone.body.params.issue, { code: "action.noEventDevice", params: { action: "record" } }, "прежняя причина");
+    const both = onLock(lock, { steps: [recOn(fromEvent())], whenLogic: "any" });
+    both.triggers.push({ source: "unit", kinds: ["camera"], event: "motion", target: dev(cam.id), match: {} });
+    const r = await env.ok("POST", "/rules", both);
+    assert.eq(r.steps[0].target, fromEvent(), "цель — без новых полей");
+    await lockEv(env, lock);
+    let fires = await env.list(`/rules/${r.id}/fires`);
+    assert.eq(fires[0].steps.map((x) => [x.deviceId, x.state, x.reason]), [[null, "fail", { code: "target.noEventDevice", params: {} }]], "событие замка");
+    assert.status(await motion(env), 200);
+    fires = await env.list(`/rules/${r.id}/fires`);
+    assert.ok(fires.length === 2 && fires.some((f) => f.steps.some((x) => x.deviceId === cam.id && x.state === "ok")), "событие камеры — сама камера");
+  }, { needs: [...REF, "ruleFeature:whenAny", "ruleEvent:camera.motion"] });
+
+  test("Цель eventRef (0.101.0): право автора судится на камере замка, как у прямой цели, — и когда цель события — система СКУД или область; роль запуска — на найденной камере", async () => {
+    declared();
+    // Роль: события СКУД — можно, камеры — нельзя
+    const roles = runnable(FX.access.roles).map((r) => (r.id === guardRole ? Object.assign({}, r, { kindAccess: Object.assign({}, r.kindAccess, { acfa: "MANAGE", cam: "FORBID" }), folderAccess: {}, objectAccess: {} }) : r));
+    const env = await makeEnv({ fixturePatch: { access: { roles } } });
+    const { lock, cams2 } = await lockWith(env, 1);
+    const steps = [recOn(fromEvent("cameras"))];
+    const r = await env.ok("POST", "/rules", onLock(lock, { runAsRoleId: guardRole, steps }));
+    await lockEv(env, lock);
+    const [f] = await env.list(`/rules/${r.id}/fires`);
+    assert.eq(f.steps.map((x) => [x.deviceId, x.state, x.reason]), [[cams2[0].uid, "fail", { code: "role.denied", params: { roleId: guardRole, deviceId: cams2[0].uid } }]], "у роли запуска нет права на камеру");
+    const setCams = async (cameras) => { const u = await env.ok("GET", `/units/${lock.uid}`); await env.ok("PATCH", `/units/${lock.uid}`, { properties: { cameras } }, { "If-Match": `"${u.version}"` }); };
+    await setCams([]);
+    await lockEv(env, lock);
+    const lost = (await env.list(`/rules/${r.id}/fires`)).find((x) => x.steps[0].reason.code === "target.noEventRef");
+    await setCams([cams2[0].uid]);
+    const again = await env.ok("POST", `/rules/${r.id}/fires/${lost.id}/retry`, { idempotencyKey: ApiTest.key() });
+    assert.eq(again.steps.map((x) => [x.deviceId, x.state, x.reason.code]), [[cams2[0].uid, "fail", "role.denied"]], "повтор нашёл камеру, право роли судится и там");
+    await env.ok("POST", "/test/act-as", { login: guard.login });
+    const refused = async (rule, target, name) => {
+      const res = await env.call("POST", "/rules", rule);
+      assert.status(res, 403, "PERMISSION_DENIED", name);
+      assert.eq(res.body.params.target, target, name);
+    };
+    const camera = { uid: cams2[0].uid }, on = (target) => [{ source: "unit", kinds: ["acfa_lock"], event: "unit", target, match: {} }];
+    await refused(onLock(lock, { steps: [recOn(dev(camera.uid))] }), camera, "прямая цель");
+    await refused(onLock(lock, { steps }), camera, "цель eventRef");
+    await refused(onLock(lock, { enabled: false, steps: [check("online", dev(lock.uid), steps, [])] }), camera, "в ветке и у выключенного правила");
+    let root = await env.ok("GET", `/units/${lock.uid}`);
+    while (root.parentId) root = await env.ok("GET", `/units/${root.parentId}`);
+    const under = await env.call("POST", "/rules", onLock(lock, { triggers: on(dev(root.uid)), steps }));
+    assert.status(under, 403, "PERMISSION_DENIED", "событие слышно от замков под системой");
+    assert.ok(FX.devices.some((d) => d.type === "camera" && d.id === under.body.params.target.uid), "названа камера одного из них");
+    if ((ref.ruleTargets || {}).areaRight) await refused(onLock(lock, { triggers: on(area("domain", lock.domainId)), steps }), { area: "domain", uid: lock.domainId }, "область — правом areaRight");
+    // Проверка права не требует ни у прямой цели, ни у ссылки
+    for (const t of [dev(camera.uid), fromEvent("cameras")]) assert.status(await env.call("POST", "/rules", onLock(lock, { steps: [check("online", t, [act("unit", dev(lock.uid), { operation: "open" })], [])] })), 201, null, "шаг check");
+  }, { needs: [...REF, "retryRuleFire", "ruleField:runAsRoleId", "ruleCheck:online", "ruleAction:acfa_lock.unit"] });
+
+  test("Цель eventRef (0.101.0): камера чужого домена у системы с ruleCrossDomainActions не подходит — target.noEventRef; без списка — как прямая цель", async () => {
+    declared();
+    for (const only of [["email"], null, ["record"]]) {
+      const env = await makeEnv(only ? { fixturePatch: { reference: { ruleCrossDomainActions: only } } } : {});
+      const ctl = (await env.pages("/units?kind=security_controller%2FCONTROLLER&limit=1000"))[0];
+      const far = (await env.pages("/units?kind=camera&limit=1000")).find((c) => c.domainId !== ctl.domainId && !c.parentId && c.properties.enabled && (c.status || {}).link === "online");
+      if (!far) ApiTest.skip("в наборе нет камеры другого домена");
+      await env.ok("PATCH", `/units/${ctl.uid}`, { properties: { cameras: [far.uid] } }, { "If-Match": `"${ctl.version}"` });
+      const rule = (steps) => blank({ start: "event", runMode: "always", triggers: [{ source: "unit", event: "ONLINE", target: dev(ctl.uid), match: {} }], steps });
+      const direct = await env.call("POST", "/rules", rule([recOn(dev(far.uid))])), closed = !!only && only[0] === "email";
+      assert.eq([direct.status, closed ? issue(direct) : null], closed ? [422, "rule.crossDomain"] : [201, null], `прямая цель: ${only}`);
+      const r = await env.ok("POST", "/rules", rule([recOn(fromEvent("cameras"))]));
+      assert.status(await env.call("POST", "/test/events", { type: "unit.event", deviceId: ctl.uid, eventId: "ONLINE", match: {} }), 200);
+      const [f] = await env.list(`/rules/${r.id}/fires`);
+      assert.eq(f.steps.map((x) => [x.deviceId, x.state, x.reason]), closed ? [[null, "fail", { code: "target.noEventRef", params: { eventRef: "cameras", deviceId: ctl.uid } }]] : [[far.uid, "ok", null]], `ссылка: ${only}`);
+    }
+  }, { needs: ["createRule", "patchUnit", "testEvent", "listRuleFires", "kind:camera", "kind:security_controller/CONTROLLER", "ruleEvent:security_controller/CONTROLLER.ONLINE", "ruleAction:camera.record"] });
+
+  test("Цель eventRef (0.101.0): в отказе — объект события, у вида которого есть ссылка; камера есть не у всех — без отказа; «Повторить» ищет камеру заново", async () => {
+    declared();
+    const env = await makeEnv();
+    const { lock, cams2 } = await lockWith(env, 0);
+    const steps = [recOn(fromEvent("cameras"))];
+    const ev = (event, id) => ({ source: "unit", event, match: {}, deviceId: id });
+    const both = { whenLogic: "all", windowSec: 30, steps };
+    const tried = async (triggers, events) => (await env.ok("POST", "/rules/test", { ruleId: null, rule: onLock(lock, Object.assign({ triggers }, both)), events, at: null, branches: {}, log: false })).steps.map((x) => [x.deviceId, x.state, x.reason]);
+    const onUnit = (u) => ({ source: "unit", event: "unit", target: dev(u), match: {} });
+    const none = { code: "target.noEventRef", params: { eventRef: "cameras", deviceId: lock.uid } };
+    assert.eq(await tried([{ source: "unit", kinds: ["camera"], event: "motion", target: dev(cam.id), match: {} }, onUnit(lock.uid)], [ev("motion", cam.id), ev("unit", lock.uid)]), [[null, "fail", none]], "первым пришло событие камеры, назван замок");
+    const next = (await env.pages("/units?kind=acfa_lock&limit=1000")).find((u) => u.uid !== lock.uid && u.domainId === lock.domainId);
+    if (next) {
+      await env.ok("PATCH", `/units/${next.uid}`, { properties: { cameras: [cams2[1].uid] } }, { "If-Match": `"${next.version}"` });
+      assert.eq(await tried([onUnit(lock.uid), onUnit(next.uid)], [ev("unit", lock.uid), ev("unit", next.uid)]), [[cams2[1].uid, "would", null]], "замок без камеры шага не даёт");
+    }
+    const r = await env.ok("POST", "/rules", onLock(lock, { steps }));
+    await lockEv(env, lock);
+    const [f] = await env.list(`/rules/${r.id}/fires`);
+    const retry = async (id) => { const x = await env.ok("POST", `/rules/${r.id}/fires/${id}/retry`, { idempotencyKey: ApiTest.key() }); return { id: x.id, result: x.result, steps: x.steps.map((y) => [y.deviceId, y.state, y.reason]) }; };
+    const early = await retry(f.id);
+    assert.eq([early.result, early.steps], ["fail", [[null, "fail", none]]], "камеры ещё нет");
+    await env.ok("PATCH", `/units/${lock.uid}`, { properties: { cameras: [cams2[0].uid] } }, { "If-Match": `"${lock.version}"` });
+    for (const id of [f.id, early.id]) {
+      const x = await retry(id);
+      assert.eq([x.result, x.steps], ["ok", [[cams2[0].uid, "ok", null]]], id === f.id ? "камеру назначили" : "повтор повтора");
+    }
+  }, { needs: [...REF, "testRule", "retryRuleFire", "ruleEvent:camera.motion"] });
+
+  test("Запись в журнал (СКУД 1.6): {событие} у события unit — подпись слова из eventNames шаблона, нет подписи — слово, нет слова — код; в вопросе оператору — код, как раньше", async () => {
+    const env = await makeEnv();
+    const parents = (await env.pages("/units?kind=acfa&limit=1000")).filter((u) => u.properties.unitOptions);
+    const lock = (await env.pages("/units?kind=acfa_lock&limit=1000")).find((u) => parents.some((p) => p.uid === u.parentId && p.properties.unitOptions.some((o) => o.model === u.properties.model && o.type === u.kind && o.eventNames)));
+    if (!lock) ApiTest.skip("в наборе нет замка с подписями событий");
+    const names = parents.find((p) => p.uid === lock.parentId).properties.unitOptions.find((o) => o.model === lock.properties.model && o.type === lock.kind).eventNames, [word] = Object.keys(names);
+    const me = roleOf((x) => x.global.unr).id;
+    const r = await env.ok("POST", "/rules", onLock(lock, { steps: [note("[{событие}]"), ask({ roleId: me, text: "[{событие}]", yes: [], no: [] })], repeat: "restart" }));
+    for (const match of [{ word }, { word: "нетПодписи" }, {}]) assert.status(await env.call("POST", "/test/events", { type: "unit.event", deviceId: lock.uid, eventId: "unit", match }), 200);
+    assert.eq((await notes(env, r.id)).map((e) => e.text).sort(), [`[${names[word]}]`, "[нетПодписи]", "[unit]"].sort(), "тексты записей");
+    assert.eq((await env.list("/rule-prompts")).filter((p) => p.ruleId === r.id).map((p) => p.text), ["[unit]"], "текст вопроса");
+  }, { needs: [...JW, "testEvent", "kind:acfa", "kind:acfa_lock", "ruleEvent:acfa_lock.unit", ...PROMPTS], layer: "profile:vms.acs/1", since: "1.6" });
+
   ApiTest.loaded("api-automation.js");
 })();

@@ -125,9 +125,9 @@ FEATURES += ["ruleSteps"]
 FEATURES += ["moveCheckLicense", "moveWaitLink"]
 # «Автоматизация» по части каталога, как у w2c: этих действий система не исполняет, запись — только на минуты
 # Команды видов (UnitKind.actions, ruleOnly), которых в профиле нет; действия системы (reference.ruleActions) — ACTIONS_OFF: к ним
-# добавлены ntf.push и client.*, которых у профиля нет, но команды видов с теми же кодами (program сервера) остаются
+# добавлены ntf.push, client.* и journal.write (0.101.0), которых у профиля нет, но команды видов с теми же кодами (program сервера) остаются
 KIND_ACTIONS_OFF = ["alarmclose", "layout", "wall", "email", "tg", "http"]
-ACTIONS_OFF = KIND_ACTIONS_OFF + ["push", "sound", "voice", "view", "program", "sound.stop", "voice.stop"]
+ACTIONS_OFF = KIND_ACTIONS_OFF + ["push", "sound", "voice", "view", "program", "sound.stop", "voice.stop", "write"]
 # Правило, сохранённое раньше и теперь вне каталога: остаётся выключенным, форма его показывает
 OUT_OF_CATALOG = "Вход на видеостене по движению"
 
@@ -310,6 +310,8 @@ def build(demo):
     for a in ref["ruleActions"]:
         if a["action"] == "record":
             a["fields"] = [dict(f, schema={"type": "string", "enum": ["min"]}) if f["id"] == "duration" else f for f in a["fields"] if f["id"] != "afterSec"]
+    # Объектов СКУД в наборе нет: цели «камера объекта из события» (eventRefs, 0.101.0) система не объявляет
+    ref["ruleTargets"].pop("eventRefs", None)
     # Права: система объявляет меньше, как w2c: без вида tel, без MON_PROT и DEV, без части функций,
     # запретов, плагинов и каталогов. Значений, которых система не знает, в ролях не остаётся
     acc = ref["access"]

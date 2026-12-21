@@ -6607,6 +6607,13 @@
           "type": "string"
          }
         },
+        "eventNames": {
+         "type": "object",
+         "properties": {},
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
         "operations": {
          "type": "array",
          "description": "Команды шаблона",
@@ -33084,6 +33091,13 @@
           "type": "string"
          }
         },
+        "eventNames": {
+         "type": "object",
+         "properties": {},
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
         "operations": {
          "type": "array",
          "description": "Команды шаблона",
@@ -39183,7 +39197,7 @@
     "text": "Единица СКУД с командами",
     "lang": "ru"
    },
-   "version": "1.5",
+   "version": "1.6",
    "uses": [
     {
      "id": "vms.camera/1",
@@ -39255,7 +39269,7 @@
     "text": "Камера",
     "lang": "ru"
    },
-   "version": "1.18",
+   "version": "1.19",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -47053,8 +47067,17 @@
       "events": [
        "opened",
        "closed",
-       "forced"
+       "forced",
+       "granted",
+       "denied"
       ],
+      "eventNames": {
+       "opened": "Дверь открыта",
+       "closed": "Дверь закрыта",
+       "forced": "Взлом двери",
+       "granted": "Доступ разрешён",
+       "denied": "Доступ запрещён"
+      },
       "operations": [
        "open",
        "close",
@@ -47110,6 +47133,11 @@
        "denied",
        "failure"
       ],
+      "eventNames": {
+       "granted": "Доступ разрешён",
+       "denied": "Доступ запрещён",
+       "failure": "Неисправность считывателя"
+      },
       "operations": [],
       "eventParams": [
        {
@@ -47153,6 +47181,12 @@
        "guarded",
        "disabled"
       ],
+      "eventNames": {
+       "alarm": "Тревога шлейфа",
+       "failure": "Неисправность шлейфа",
+       "guarded": "Шлейф поставлен на охрану",
+       "disabled": "Шлейф снят с охраны"
+      },
       "operations": [
        "arm",
        "disarm"
@@ -48706,8 +48740,17 @@
       "events": [
        "opened",
        "closed",
-       "forced"
+       "forced",
+       "granted",
+       "denied"
       ],
+      "eventNames": {
+       "opened": "Дверь открыта",
+       "closed": "Дверь закрыта",
+       "forced": "Взлом двери",
+       "granted": "Доступ разрешён",
+       "denied": "Доступ запрещён"
+      },
       "operations": [
        "open",
        "close",
@@ -48763,6 +48806,11 @@
        "denied",
        "failure"
       ],
+      "eventNames": {
+       "granted": "Доступ разрешён",
+       "denied": "Доступ запрещён",
+       "failure": "Неисправность считывателя"
+      },
       "operations": [],
       "eventParams": [
        {
@@ -48793,6 +48841,12 @@
        "guarded",
        "disabled"
       ],
+      "eventNames": {
+       "alarm": "Тревога шлейфа",
+       "failure": "Неисправность шлейфа",
+       "guarded": "Шлейф поставлен на охрану",
+       "disabled": "Шлейф снят с охраны"
+      },
       "operations": [
        "arm",
        "disarm"
@@ -64121,6 +64175,10 @@
        "on",
        "off"
       ],
+      "eventNames": {
+       "on": "Датчик сработал",
+       "off": "Датчик в норме"
+      },
       "operations": []
      },
      {
@@ -64142,6 +64200,10 @@
        "opened",
        "closed"
       ],
+      "eventNames": {
+       "opened": "Замок открыт",
+       "closed": "Замок закрыт"
+      },
       "operations": [
        "open",
        "close"
@@ -64291,6 +64353,11 @@
        "false",
        "bad"
       ],
+      "eventNames": {
+       "true": "Тег включён",
+       "false": "Тег выключен",
+       "bad": "Нет достоверных данных"
+      },
       "operations": []
      },
      {
@@ -64303,6 +64370,12 @@
        "normal",
        "bad"
       ],
+      "eventNames": {
+       "high": "Значение выше нормы",
+       "low": "Значение ниже нормы",
+       "normal": "Значение в норме",
+       "bad": "Нет достоверных данных"
+      },
       "operations": [],
       "eventParams": [
        {
@@ -64328,6 +64401,11 @@
        "normal",
        "bad"
       ],
+      "eventNames": {
+       "alarm": "Тревога",
+       "normal": "Норма",
+       "bad": "Нет достоверных данных"
+      },
       "operations": [
        "arm",
        "disarm"
@@ -64468,6 +64546,11 @@
        "disarmed",
        "alarm"
       ],
+      "eventNames": {
+       "armed": "Раздел поставлен на охрану",
+       "disarmed": "Раздел снят с охраны",
+       "alarm": "Тревога в разделе"
+      },
       "operations": [
        "arm",
        "disarm"
@@ -64492,6 +64575,11 @@
        "tamper",
        "restore"
       ],
+      "eventNames": {
+       "alarm": "Тревога в зоне",
+       "tamper": "Вскрытие корпуса",
+       "restore": "Зона восстановлена"
+      },
       "operations": [
        "arm",
        "disarm"
@@ -64604,6 +64692,11 @@
        "closed",
        "forced"
       ],
+      "eventNames": {
+       "opened": "Дверь открыта",
+       "closed": "Дверь закрыта",
+       "forced": "Взлом двери"
+      },
       "operations": [
        "open",
        "close"
@@ -64648,6 +64741,11 @@
        "denied",
        "unknown"
       ],
+      "eventNames": {
+       "granted": "Доступ разрешён",
+       "denied": "Доступ запрещён",
+       "unknown": "Лицо не распознано"
+      },
       "operations": [],
       "eventParams": [
        {
@@ -87615,6 +87713,62 @@
       "id": "roleId"
      }
     ]
+   },
+   {
+    "source": "journal",
+    "action": "write",
+    "fields": [
+     {
+      "id": "text",
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "text": "Текст записи",
+        "lang": "ru"
+       }
+      }
+     },
+     {
+      "id": "level",
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "text": "Важность",
+        "lang": "ru"
+       },
+       "enum": [
+        "info",
+        "alarm",
+        "error",
+        "service"
+       ],
+       "default": "info",
+       "x-enum-labels": {
+        "info": {
+         "key": "log.level.info",
+         "text": "Информация",
+         "lang": "ru"
+        },
+        "alarm": {
+         "key": "log.level.alarm",
+         "text": "Тревога",
+         "lang": "ru"
+        },
+        "error": {
+         "key": "log.level.error",
+         "text": "Ошибка",
+         "lang": "ru"
+        },
+        "service": {
+         "key": "log.level.service",
+         "text": "Служебное",
+         "lang": "ru"
+        }
+       }
+      }
+     }
+    ]
    }
   ],
   "ruleConditions": [
@@ -88329,6 +88483,9 @@
     "archive"
    ],
    "fromEvent": true,
+   "eventRefs": [
+    "cameras"
+   ],
    "areaRight": {
     "class": "cam",
     "level": "FULL"

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.100.0
+ * OpenAPI spec version: 0.101.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -504,6 +504,11 @@ export interface RuleTarget {
   gone: string[];
   /** Объект из события, которое запустило правило */
   fromEvent: boolean;
+  /**
+     * С 0.101.0. Не сам объект из события, а объект, на который он ссылается: имя его свойства со ссылкой (x-ref) или списком ссылок, например cameras — камеры объекта СКУД. Из списка сервер берёт первый uid, если вид объекта подходит команде или проверке. Только вместе с fromEvent: true и только у цели команды объекта (unitAction) и шага check; без fromEvent, в событии и в условии — 422 VALIDATION_FAILED, field — путь поля (steps/0/target/eventRef), params.reason: fromEvent или place. Какие имена понимает система — Reference.ruleTargets.eventRefs; другое имя у включённого правила — 422 NOT_SUPPORTED, target.notDeclared. Ни у одного вида событий правила нет такой ссылки на подходящий вид — 422 RULE_INVALID, action.noEventRef (у шага check — control.noEventRef). Право на объект по ссылке судится при записи правила, как у прямой цели: нет права — 403 PERMISSION_DENIED, params.target — этот объект. Ссылка пуста при запуске — шаг fail, target.noEventRef, params.deviceId — первый объект события, у вида которого есть это свойство. Объектов события несколько — шаг fail, только когда цели нет ни у одного: у остальных команда выполняется. У системы с Reference.ruleCrossDomainActions объект другого домена, прямую цель на который правило бы не приняло, не подходит — тоже target.noEventRef. Нет поля — как раньше: сам объект из события
+     * @minLength 1
+     */
+  eventRef?: string;
 }
 
 /**
@@ -524,7 +529,7 @@ export interface RuleTrigger {
 }
 
 /**
- * Действие правила. Действие объекта — {type: unitAction, action, target, params}: команда из UnitKind.actions с ruleAction, params — по её схеме params; камера: record, disable, alarm, wall, preset, arm, disarm, detect (включить детектор на minutes минут: повтор продлевает срок, свой включённый детектор этого вида второго не заводит), scan (проверить архив детектором за окно вокруг события: beforeSec до, afterSec после; одно окно — одна задача). Настраиваются только здесь, другой консоли нет. Действие системы (не объекта) — {source, action, …}: поля по справочнику ruleActions (с 0.54.0 — только по нему: вариант открыт). Новые в 0.3.0: ntf.push (to, subject, body, attach), client.sound (file, roleId), client.voice (roleId), client.view (view, roleId), client.program (path, roleId); у ntf.email — attach; у net.http — методы PUT и DELETE, auth, headers, body. Встроенный сервер эти действия объявляет и пишет в журнал запуска, но не исполняет (заглушка стенда: у него нет клиента оператора и push-канала). Новые команды видов (UnitKind.actions с ruleAction): камера — export, replicate, ptz.tour; сервер — program, service; динамик — play; у камеры новые поля: record — preSec, fps; alarm — mode, comment; alarmclose — resolution; preset — speed, holdSec. Их встроенный сервер тоже только пишет в журнал и отмечает в status.observed объекта
+ * Действие правила. Действие объекта — {type: unitAction, action, target, params}: команда из UnitKind.actions с ruleAction, params — по её схеме params; камера: record, disable, alarm, wall, preset, arm, disarm, detect (включить детектор на minutes минут: повтор продлевает срок, свой включённый детектор этого вида второго не заводит), scan (проверить архив детектором за окно вокруг события: beforeSec до, afterSec после; одно окно — одна задача). Настраиваются только здесь, другой консоли нет. Действие системы (не объекта) — {source, action, …}: поля по справочнику ruleActions (с 0.54.0 — только по нему: вариант открыт). Новые в 0.3.0: ntf.push (to, subject, body, attach), client.sound (file, roleId), client.voice (roleId), client.view (view, roleId), client.program (path, roleId); у ntf.email — attach; у net.http — методы PUT и DELETE, auth, headers, body. Встроенный сервер эти действия объявляет и пишет в журнал запуска, но не исполняет (заглушка стенда: у него нет клиента оператора и push-канала). Новые команды видов (UnitKind.actions с ruleAction): камера — export, replicate, ptz.tour; сервер — program, service; динамик — play; у камеры новые поля: record — preSec, fps; alarm — mode, comment; alarmclose — resolution; preset — speed, holdSec. Их встроенный сервер тоже только пишет в журнал и отмечает в status.observed объекта. С 0.101.0 — journal.write (text — шаблон, level — группа записи): запись в журнал системы, её встроенный сервер делает по-настоящему
  */
 export type RuleAction = {
   type: 'unitAction';
@@ -534,11 +539,11 @@ export type RuleAction = {
   /** Аргументы по ActionDescriptor.params. Тип поля не тот — 422 VALIDATION_FAILED, field: steps; поле вне схемы у включённого правила — 422 NOT_SUPPORTED, action.fieldNotDeclared */
   params: { [key: string]: unknown };
 } | {
-  source: 'client' | 'ntf' | 'net' | 'rule';
+  source: 'client' | 'ntf' | 'net' | 'rule' | 'journal';
   /** Действие системы из справочника ruleActions */
   action: string;
   target?: RuleTarget | null;
-  /** tg: шаблон. Имена подстановок — {имя} в тексте, каталог — Reference.templateVars: {камера}, {устройство}, {событие}, {время}, {правило} и переменные Axxon One ({cameraName}, {age}, {cpuUsage}…). Имени нет в каталоге — у включённого правила 422 RULE_INVALID, action.unknownVar. Каталога нет (система его не объявила) — имена не проверяются (с 0.68.0), незнакомая подстановка остаётся в тексте как есть */
+  /** tg, запись в журнал (journal.write, с 0.101.0): шаблон. Имена подстановок — {имя} в тексте, каталог — Reference.templateVars: {камера}, {устройство}, {событие}, {время}, {правило} и переменные Axxon One ({cameraName}, {age}, {cpuUsage}…). Имени нет в каталоге — у включённого правила 422 RULE_INVALID, action.unknownVar. Каталога нет (система его не объявила) — имена не проверяются (с 0.68.0), незнакомая подстановка остаётся в тексте как есть. {событие} — код события; в тексте journal.write у события объекта, которое уточняет слово (событие unit СКУД, match.word), — подпись этого слова, нет подписи — слово */
   text?: string;
   layoutId?: string;
   roleId?: string;
@@ -2188,7 +2193,7 @@ export const JournalEventFieldsMethod = {
 } as const;
 
 /**
- * Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); остальные ключи — коды, подписи к ним даёт интерфейс
+ * Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); у записи действия правила journal.write (kind rule.journal, с 0.101.0) — ruleId (правило с этим шагом), fireId (запуск) и step (путь шага в правиле ruleId). Правило запустил шаг runrule другого правила — ruleId называет вложенное правило, а fireId — запуск внешнего: искать его в /rules/{id}/fires внешнего правила; остальные ключи — коды, подписи к ним даёт интерфейс
  */
 export type JournalEventFields = {
   /** Что изменилось (с 0.8.0): одно поле, было и стало. Подпись поля — данные, как текст записи */
@@ -2237,7 +2242,7 @@ export interface JournalEvent {
   source?: string;
   /** Вид события, код */
   kind?: string;
-  /** Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); остальные ключи — коды, подписи к ним даёт интерфейс */
+  /** Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); у записи действия правила journal.write (kind rule.journal, с 0.101.0) — ruleId (правило с этим шагом), fireId (запуск) и step (путь шага в правиле ruleId). Правило запустил шаг runrule другого правила — ruleId называет вложенное правило, а fireId — запуск внешнего: искать его в /rules/{id}/fires внешнего правила; остальные ключи — коды, подписи к ним даёт интерфейс */
   fields?: JournalEventFields;
   /** Камера, про которую запись: сама, родитель единицы, камера источника событий. Заполнено в journal.event: по нему форма судит, чья строка, карточка источника может быть не прочитана */
   cameraId?: string;
@@ -2458,6 +2463,8 @@ export type ReferenceRuleTargets = {
   areas: string[];
   /** Бывает ли цель «объект из события» (RuleTarget.fromEvent) */
   fromEvent: boolean;
+  /** С 0.101.0. Имена свойств для RuleTarget.eventRef: по какой ссылке объекта из события система находит цель (cameras — камеры объекта СКУД). Список открыт. Имени нет в списке или нет поля — система этого не исполняет: форма такую цель не предлагает, включённое правило с ней — 422 NOT_SUPPORTED, target.notDeclared, params.eventRef */
+  eventRefs?: string[];
   /** Право назвать область (папку, сервер, домен, хранилище) в цели правила: уровень класса на самой папке или домене (folderAccess по uid), иначе Role.kindAccess; у сервера и хранилища (archive и другие области по семейству видов) — только kindAccess: folderAccess по их uid не бывает. Нет поля — область правом не судится */
   areaRight?: Right;
   /** С 0.31.0. Что входит в область цели: {код области: id раскладки} (TreeLayout.id из GET /kinds → layouts). Область {area, uid} — вся ветка узла uid в этой раскладке, как её отдаёт /tree/children вглубь, без предела limits.selectMax: правило доходит до каждого объекта ветки. Нет строки для области — область целиком: всё, что лежит под объектом uid (дочерние, объекты в папке, объекты со ссылкой на него), а у области системы — все её объекты */
@@ -2641,7 +2648,7 @@ export interface Capabilities {
  * Справочники: коды и строение. Подписи к кодам — в интерфейсе
  */
 export interface Reference {
-  /** Каталог «Автоматизации» — то, что система исполняет: вместе с командами и событиями видов (UnitKind.actions с ruleAction, UnitKind.events), ruleConditions, ruleControls, ruleStarts, ruleTargets объявляет, что она умеет. Здесь — действия системы, не объекта: раскладка, почта, Telegram, HTTP, другое правило. Форма предлагает только объявленное. Включённое правило вне каталога — 422 NOT_SUPPORTED, field — раздел (start, triggers, conditions, steps), params.issue — что именно: {code, params}, коды rule.startNotDeclared, trigger.notDeclared, cond.notDeclared, action.notDeclared, action.fieldNotDeclared, control.notDeclared, target.notDeclared. В /rules/update — элемент failed с этим кодом. Запуск такого правила — 409 NOT_RUNNABLE. Выключенное правило хранится как есть: такое правило форма показывает, а не теряет. fields — поля действия (RuleActionField): значения поля — его schema (с 0.31.0; раньше — options). С 0.3.0: ntf.push, client.sound, client.voice, client.view, client.program; поля attach (email, push), auth, headers, body (http) */
+  /** Каталог «Автоматизации» — то, что система исполняет: вместе с командами и событиями видов (UnitKind.actions с ruleAction, UnitKind.events), ruleConditions, ruleControls, ruleStarts, ruleTargets объявляет, что она умеет. Здесь — действия системы, не объекта: раскладка, почта, Telegram, HTTP, другое правило. Форма предлагает только объявленное. Включённое правило вне каталога — 422 NOT_SUPPORTED, field — раздел (start, triggers, conditions, steps), params.issue — что именно: {code, params}, коды rule.startNotDeclared, trigger.notDeclared, cond.notDeclared, action.notDeclared, action.fieldNotDeclared, control.notDeclared, target.notDeclared. В /rules/update — элемент failed с этим кодом. Запуск такого правила — 409 NOT_RUNNABLE. Выключенное правило хранится как есть: такое правило форма показывает, а не теряет. fields — поля действия (RuleActionField): значения поля — его schema (с 0.31.0; раньше — options). С 0.3.0: ntf.push, client.sound, client.voice, client.view, client.program; поля attach (email, push), auth, headers, body (http). С 0.101.0 — journal.write: запись в журнал системы, поля text (шаблон) и level (группа записи, нет — info) */
   ruleActions: ReferenceRuleActionsItem[];
   /** Что есть в правах этой системы. Интерфейс строит списки только отсюда: вида нет в levels — нет столбца, уровня нет — нет в выборе, функции нет в features — нет галочки, запрета нет в restrictions, плагина нет в plugins — их тоже нет. Подписи и подсказки интерфейс держит у себя по коду, незнакомый код показывает как есть */
   access: ReferenceAccess;

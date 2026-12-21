@@ -9,7 +9,7 @@
    действия (уровень класса доступа вида, Role.kindAccess, folderAccess, objectAccess). Цель — {uid} или область
    {area, uid}: что в области — раскладка reference.ruleTargets.areaLayouts[area] (объекты под uid, world.layoutDescendants),
    нет строки — область целиком. В коде — только механизм (с 0.31.0): условия time, mode, online, проверка online, действия
-   ntf.*, net.http, rule.runrule, ход выполнения. Условия и проверки профилей судят хуки профилей объекта
+   ntf.*, net.http, rule.runrule, journal.write, ход выполнения. Условия и проверки профилей судят хуки профилей объекта
    (world.hooks(вид) → ruleCondition, ruleCheck: api/profiles.js), действия профилей без объекта — world.ruleActions()
    (Profiles.RULE_ACTIONS: client.*). Проверки шага check — только из каталога reference.ruleChecks (обязательно с 0.32.0).
    Время — в часовом поясе системы: «стенные» даты — объекты Date, у которых UTC-поля равны местному времени системы.
@@ -48,6 +48,7 @@
     { source: "ntf", action: "push", fields: ["to", "subject"], tpl: ["subject", "body"] },
     { source: "net", action: "http", fields: ["url"], tpl: ["url"] },
     { source: "rule", action: "runrule", fields: ["ruleId"] },
+    { source: "journal", action: "write", fields: ["text"], tpl: ["text"] },
   ];
   const CONTROLS = [
     { control: "wait", branches: [] },
@@ -432,6 +433,27 @@
       }
       return [single(tk.target)].filter(Boolean);
     }
+    // Цель «объект из события» — сами объекты src или, с eventRef (с 0.101.0), объект, на который ссылается их свойство: первый uid
+    // списка. Имени нет в reference.ruleTargets.eventRefs или вид объекта не из kinds — такого объекта нет; один объект — один раз.
+    // r — правило запуска: объект чужого домена, прямую цель на который оно бы не приняло, не подходит (foreign)
+    const eventRefs = () => (ref().ruleTargets || {}).eventRefs || [];
+    function fromEventNodes(t, src, kinds, r) {
+      const from = (src || []).map(devById).filter(Boolean), fit = (n) => !!n && kinds.includes(n.type);
+      if (!t.eventRef) return from.filter(fit);
+      if (!eventRefs().includes(t.eventRef)) return [];
+      const ids = from.map((n) => [].concat((store().get(n.id).properties || {})[t.eventRef])[0]);
+      return [...new Set(ids)].map(devById).filter((n) => fit(n) && !(r && foreign(r, n)));
+    }
+    // Чью ссылку eventRef назвать в отказе: первый объект события, у вида которого есть это свойство; нет такого — первый объект
+    function refOwner(t, src) {
+      const from = (src || []).map(devById).filter(Boolean);
+      return from.find((n) => t.eventRef in (((kindOf(n.type) || {}).schema || {}).properties || {})) || from[0] || null;
+    }
+    // Виды объектов, на которые ссылается свойство name вида code (x-ref свойства или элементов списка)
+    function refKinds(code, name) {
+      const sc = (((kindOf(code) || {}).schema || {}).properties || {})[name] || {}, x = sc["x-ref"] || (sc.items || {})["x-ref"];
+      return x ? [...(x.kinds || []), ...implementers(x.implements || [])] : [];
+    }
     // Почему объект не выполнит действие: без связи (он или родитель), выключен, выключен правилом
     function devDown(n, keepOff, at, past, svc) {
       for (const x of ancestors(n, svc)) if (x.online === false && !(x.kind === "server" && x.allocated === false)) return msg("device.offline", { deviceId: x.id });
@@ -500,12 +522,24 @@
     // Право действия в правиле: ruleRight описания, если у шага правила оно своё (команда реле: в правиле — уровень реле), иначе right
     const ruleDesc = (d) => (d && d.ruleRight ? Object.assign({}, d, { right: d.ruleRight }) : d);
     const actionRights = (a) => actKinds(a).map((k) => rightOf(ruleDesc(actDesc(k, a.action)), k));
-    // Что правило называет: элементы include событий, шагов и ожидаемых событий — с правами по их видам. Условия и exclude — нет
+    // Объекты, события которых запускают правило: названные по uid и те, что цель слышит под собой (covers). Область не раскрывается:
+    // её, как и область шага, судит areaRight
+    function eventSources(r) {
+      return [...new Set(r.triggers.filter((t) => t.target).flatMap((t) => {
+        const kinds = trigKinds(t), one = single(t.target);
+        if (!one) return nodes(Object.assign({}, t.target, { include: t.target.include.filter((x) => !x.area) }), kinds, t.event, t.kinds).map((n) => n.id);
+        return [one.id, ...(hasHook(one.type, "ruleCovers") ? kinds.flatMap((k) => store().byKind(k)).map((u) => u.uid).filter((id) => coversBelow(one, id, kinds, t.event)) : [])];
+      }))];
+    }
+    // Что правило называет: элементы include событий, шагов и ожидаемых событий — с правами по их видам. Условия и exclude — нет.
+    // Цель eventRef называет объекты, на которые объекты событий ссылаются сейчас: иначе право на них обходила бы ссылка
     function named(r) {
       const out = [], add = (t, rights) => t && t.include.forEach((x) => out.push({ x, rights }));
       r.triggers.forEach((t) => add(t.target, eventRights(t)));
       items(r).forEach(({ it }) => {
         if (isUnitAction(it)) add(it.target, actionRights(it));
+        if (isUnitAction(it) && it.target && it.target.fromEvent && it.target.eventRef)
+          fromEventNodes(it.target, eventSources(r), actKinds(it)).forEach((n) => out.push({ x: { uid: n.id }, rights: actionRights(it) }));
         if (it.event) add(it.event.target, eventRights(it.event));
       });
       return out;
@@ -544,17 +578,23 @@
       });
       return [...out];
     }
-    // Шаг, которого правило с целями из нескольких доменов не исполняет, или null
-    function crossDomain(r, ref) {
-      if (!ref.ruleCrossDomainActions || domainsOf(r).length < 2) return null;
+    // Шаг, которого правило с целями из нескольких доменов не исполняет, или null. more — домен ещё одной цели
+    function crossDomain(r, ref, more) {
+      if (!ref.ruleCrossDomainActions || new Set(domainsOf(r).concat(more || [])).size < 2) return null;
       const bad = items(r).find(({ it }) => !ref.ruleCrossDomainActions.includes(it.action));
       return bad ? msg("rule.crossDomain", { step: bad.it.action || bad.it.control }) : null;
     }
+
+    // Объект, который нашла ссылка eventRef, — из домена, которого в правиле нет, и прямая цель на него была бы отказом rule.crossDomain
+    const foreign = (r, n) => !!n.domainId && !domainsOf(r).includes(n.domainId) && !!crossDomain(r, ref(), n.domainId);
 
     /* ===== Проверка правила ===== */
 
     const ruleById = (id) => world.rules().find((r) => r.id === id) || null;
     const hasEnds = (r) => r.triggers.some(ends);
+    // Пишет ли правило в журнал (journal.write) — само или через правила, которые запускает
+    const writes = (r, seen = new Set()) => !seen.has(r.id) && !!seen.add(r.id) && items(r).some(({ it }) =>
+      it.source === "journal" || (it.action === "runrule" && !!ruleById(it.ruleId) && writes(ruleById(it.ruleId), seen)));
     function items(r) {
       const out = [];
       const walk = (list, pre) => list.forEach((a, i) => {
@@ -624,8 +664,12 @@
       return out ? msg("action.field", { action: a.action, field: out }) : null;
     }
     const tplOf = (a, d) => (isUnitAction(a) ? Object.keys(propsOf(d)).filter((f) => propsOf(d)[f]["x-template"]) : (sysAction(a) || {}).tpl || []);
-    // Действие с целью «объект из события»: среди событий правила есть событие объекта, на котором действие есть
-    const srcOk = (r, kinds) => r.triggers.some((t) => trigKinds(t).some((x) => kinds.includes(x)));
+    // Действие с целью «объект из события»: среди событий правила есть событие объекта, на котором действие есть; с eventRef —
+    // событие объекта, у вида которого есть ссылка на такой объект
+    const srcOk = (r, kinds, eventRef) => r.triggers.some((t) => trigKinds(t).some((x) => (eventRef ? refKinds(x, eventRef) : [x]).some((y) => kinds.includes(y))));
+    // Ошибка цели «объект из события» у шага: who — action или control, params — чей шаг
+    const srcIssue = (r, t, kinds, who, params) => (!t.fromEvent || srcOk(r, kinds, t.eventRef) ? null
+      : t.eventRef ? msg(`${who}.noEventRef`, Object.assign({}, params, { eventRef: t.eventRef })) : msg(`${who}.noEventDevice`, params));
     const roleOk = (id) => world.roles().some((x) => x.id === id);
     // Первая ошибка правила кодом (те же проверки, что подсказка в интерфейсе) или null
     function issue(r) {
@@ -689,7 +733,8 @@
           if (miss) return msg("action.field", { action: a.action, field: miss });
         }
         if (unit && isGroup(a.target) && !broken(a.target) && !nodes(a.target, kinds, a.action).length) return msg("action.areaEmpty", { action: a.action });
-        if (unit && a.target.fromEvent && !srcOk(r, kinds)) return msg("action.noEventDevice", { action: a.action });
+        const src = unit ? srcIssue(r, a.target, kinds, "action", { action: a.action }) : null;
+        if (src) return src;
         if (!unit && (sysAction(a) || {}).via && !notifier(sysAction(a).via, a.notifier)) return msg("action.noNotifier", { action: a.action });
         if (a.action === "record" && p.duration === "event" && !hasEnds(r)) return msg("action.recordNoEnd");
         if (a.action === "runrule") {
@@ -767,7 +812,8 @@
         if (!checkDesc(c)) return msg("control.noWhat", { control: c.control });
         if (!c.target) return msg("control.noTarget", { control: c.control });
         const kinds = checkKinds(c);
-        if (c.target.fromEvent && !srcOk(r, kinds)) return msg("control.noEventDevice", { control: c.control });
+        const src = srcIssue(r, c.target, kinds, "control", { control: c.control });
+        if (src) return src;
         if (isGroup(c.target) && !broken(c.target) && !nodes(c.target, kinds).length) return msg("control.areaEmpty", { control: c.control });
         // Глубина depthSec нужна проверке, у которой в каталоге depth: true (у VMS — record, safe)
         if ((checkDesc(c) || {}).depth && !(c.depthSec >= 1 && c.depthSec <= 86400)) return msg("control.depth", { control: c.control });
@@ -817,6 +863,8 @@
       const bad = (field, code, params) => ({ field, issue: msg(code, params) });
       const targetBad = (t, field) => {
         const on = ref.ruleTargets;
+        // Объект по ссылке объекта из события (с 0.101.0) — только по имени из каталога eventRefs
+        if (t && t.eventRef && !((on || {}).eventRefs || []).includes(t.eventRef)) return bad(field, "target.notDeclared", { eventRef: t.eventRef });
         if (!t || !on) return null;
         const x = t.include.find((i) => i.area && !on.areas.includes(i.area));
         if (x) return bad(field, "target.notDeclared", { area: x.area });
@@ -1022,7 +1070,7 @@
       }
       if (c.control === "check") {
         const kinds = checkKinds(c);
-        const ns = c.target && c.target.fromEvent ? (o.src || []).map(devById).filter((n) => n && kinds.includes(n.type)) : c.target && !broken(c.target) ? nodes(c.target, kinds) : [];
+        const ns = c.target && c.target.fromEvent ? fromEventNodes(c.target, o.src, kinds, o.rule) : c.target && !broken(c.target) ? nodes(c.target, kinds) : [];
         // online — механизм; остальные проверки судит хук ruleCheck профиля объекта: не ответил ни один — не прошла
         const good = (n) => (c.what === "online" ? !devDown(n, true) : hookSays("ruleCheck", c.what, n, c) === true);
         const bad = ns.filter((n) => !good(n));
@@ -1071,10 +1119,10 @@
       });
       return { label: msg("ctl.escalate", { roleIds: L.map((l) => l.roleId) }), note: msg("escalate.until", { stop: c.stop === "reset" ? "reset" : "ack" }), subs };
     }
-    function stepDevices(a, src) {
+    function stepDevices(a, src, r) {
       if (!isUnitAction(a)) return (sysAction(a) || {}).via ? [notifier(sysAction(a).via, a.notifier)].filter(Boolean) : [];
       const ok = actKinds(a);
-      if (a.target && a.target.fromEvent) return (src || []).map(devById).filter((n) => n && ok.includes(n.type));
+      if (a.target && a.target.fromEvent) return fromEventNodes(a.target, src, ok, r);
       if (isGroup(a.target)) return nodes(a.target, ok, a.action);
       return [single(a.target)].filter(Boolean);
     }
@@ -1135,7 +1183,7 @@
           return;
         }
         if (o.only && !o.only.has(key)) return;
-        const unit = isUnitAction(a), via = unit ? null : (sysAction(a) || {}).via, devs = stepDevices(a, o.src), keep = a.action === "disable" || a.action === "enable", p = paramsOf(a);
+        const unit = isUnitAction(a), via = unit ? null : (sysAction(a) || {}).via, devs = stepDevices(a, o.src, r), keep = a.action === "disable" || a.action === "enable", p = paramsOf(a);
         let note = null;
         if (a.action === "record" && p.duration === "event" && o.via === "event") {
           const ev = r.triggers.find(ends);
@@ -1145,6 +1193,10 @@
           state: why ? "fail" : o.watch ? "would" : "ok", reason: why || null, note, depth });
         // «Запустить правило»: шаги запущенного правила идут следом вложенными строками и в итог этого запуска не входят
         if (a.action === "runrule") {
+          // Запуск после ожидания считается заново. Пройденный шаг с записью в журнал своих строк не меняет, хотя запущенное правило
+          // могли изменить (o.ran); у правила без записи они, как и раньше, считаются по нынешнему содержимому, но новых записей не дают
+          const id = (o.pre || "") + key, was = o.ran && o.ran.has(id) ? o.ran.get(id) : undefined, first = out.length;
+          if (was) return void out.push(...JSON.parse(JSON.stringify(was)));
           const t = ruleById(a.ruleId), lvl = (o.chain || 1) + 1;
           let why = !t ? msg("chain.ruleGone") : t.start === "work" ? msg("chain.work", { ruleId: t.id }) : t.allowChain === false ? msg("chain.forbidden", { ruleId: t.id }) : lvl > RULE_CHAIN_MAX ? msg("chain.max", { max: RULE_CHAIN_MAX }) : !t.enabled ? msg("chain.ruleOff") : null;
           if (t && !why) {
@@ -1157,9 +1209,10 @@
           if (t && !why) note = msg("chain.level", { level: lvl, max: RULE_CHAIN_MAX });
           mk(null, why);
           if (t && !why)
-            stepsFor(t, { src: o.src, watch: o.watch || t.logOnly, date: o.date, at: o.at, now: o.now, i: o.i, test: o.test, via: "chain", chain: lvl, noHuman: o.live,
+            stepsFor(t, { src: o.src, events: o.events, notes: was === null ? null : o.notes, ran: o.ran, watch: o.watch || t.logOnly, date: o.date, at: o.at, now: o.now, i: o.i, test: o.test, via: "chain", chain: lvl, noHuman: o.live,
                 workMake: o.workMake, works: o.works, why: o.why, pre: `${o.pre || ""}${key}>` })
               .steps.forEach((x) => row(Object.assign({}, x, { control: true, path: "", depth: x.depth + depth + 1 })));
+          if (o.ran && was === undefined) o.ran.set(id, t && writes(t) ? JSON.parse(JSON.stringify(out.slice(first))) : null);
           return;
         }
         // Удалённые части цели — отдельные отказавшие шаги: остальные объекты выполняются. Шаг на объекте, который объект отклонит
@@ -1167,7 +1220,14 @@
         (unit ? brokenToks(a.target) : []).forEach((t) => mk(null, t.startsWith("gone:") ? msg("target.gone", { name: t.slice(5), area: false }) : msg(isArea(t) ? "target.areaGone" : "target.deviceGone", { token: t })));
         if (!devs.length && !(unit && broken(a.target))) {
           if (via) return mk(null, msg("notifier.gone"));
-          if (!unit) return mk(null, null);
+          if (!unit) {
+            // Запись в журнал (с 0.101.0): текст с подстановками отдаём серверу, запись делает он — одну на ключ шага
+            if (o.notes && !o.watch && a.source === "journal") o.notes.push({ key: (o.pre || "") + key, ruleId: r.id, step: at, level: a.level || "info", text: fillText(a.text, r, { sourceDeviceIds: o.src || [], events: o.events || [], at: instant(o.at) }, true) });
+            return mk(null, null);
+          }
+          // Объект из события есть, а ссылка eventRef пуста или ведёт на неподходящий объект — своя причина
+          const from = a.target && a.target.fromEvent && a.target.eventRef ? refOwner(a.target, o.src) : null;
+          if (from) return mk(null, msg("target.noEventRef", { eventRef: a.target.eventRef, deviceId: from.id }));
           return mk(single(a.target) ? single(a.target).id : null, msg(!a.target ? "target.none" : a.target.fromEvent ? "target.noEventDevice" : isGroup(a.target) ? "target.areaEmpty" : "target.deviceGone"));
         }
         devs.forEach((n) => mk(n.id, devDown(n, keep, fromWall(o.at), !o.now, !!via) || (a.action === "scan" && !hasRecord(n, p.archive) ? msg("target.noRecord", { deviceId: n.id }) : null) || (unit && r.runAsRoleId && !roleAllows(r.runAsRoleId, n, stepRight(a, n)) ? msg("role.denied", { roleId: r.runAsRoleId, deviceId: n.id }) : null) || (unit ? hookSays("ruleStep", a.action, n, a) || null : null) || (o.flaky && o.flaky(key) ? msg("relay.timeout") : null)));
@@ -1182,7 +1242,8 @@
        flaky — демо-история набора (tools/fixture_fires.js).
        Ход с людьми: live — шаг ask, escalate без исхода в br останавливает запуск: result waiting, в невидимом
        поле pause — { key, control }; who — кто и когда решил шаг по ключу пути; checks — проверки уже идущего
-       запуска; queued — запуск встал в очередь; busyAs — как судить занятость вместо r.repeat.
+       запуска; queued — запуск встал в очередь; записи шагов journal.write — в невидимом поле notes: [{ key, ruleId, step, level, text }]; busyAs — как судить занятость вместо r.repeat.
+       ran — пройденные шаги runrule: Map ключ шага → его строки или null (правило журнал не писало).
        Сценарий задачи (start: work): workId — корневая работа, works — uid дочерних по ключу шага, why — причина исхода */
     function fire(r, o) {
       const at = o.at, d = wall(at), via = o.via || (r.start === "schedule" ? "sched" : r.start), i = o.i || 0, watch = o.watch !== undefined ? o.watch : !!r.logOnly;
@@ -1204,8 +1265,8 @@
       const checks = o.checks || checksFor(r, Object.assign({}, o, { via, date: d }));
       const skip = checks.some((c) => !c.ok);
       const endAt = addSec(d, 25 + ((i * 13) % 40));
-      const halt = {}, live = !!o.live && !skip;
-      const ran = o.queued ? { steps: [], failed: false } : stepsFor(r, { src, watch, only: o.only, flaky: o.flaky, at: d, date: d, now: o.now, i, br: o.br, test: o.by === "test", via, endAt, live, halt, who: o.who, works: o.works, why: o.why, workMake: live && !watch ? o.workMake : null });
+      const halt = {}, live = !!o.live && !skip, notes = live && !watch ? [] : null;
+      const ran = o.queued ? { steps: [], failed: false } : stepsFor(r, { src, events: ev, notes, watch, only: o.only, flaky: o.flaky, at: d, date: d, now: o.now, i, br: o.br, test: o.by === "test", via, endAt, live, halt, who: o.who, works: o.works, why: o.why, ran: live ? o.ran : null, workMake: live && !watch ? o.workMake : null });
       let steps = ran.steps;
       // Пропущенный запуск работ не создаёт: слов «запущено» у шага нет
       if (skip) steps = steps.map((s) => Object.assign({}, s, { state: "skip", reason: msg("skipped") }, (s.note || {}).code === "runWork.started" ? { note: null } : {}));
@@ -1214,6 +1275,7 @@
       if (o.workId) out.workId = o.workId;
       if (halt.at && halt.at.round) Object.assign(out, { round: halt.at.round, maxRounds: halt.at.maxRounds });
       if (halt.at) Object.defineProperty(out, "pause", { value: halt.at });
+      if (notes && notes.length) Object.defineProperty(out, "notes", { value: notes });
       return out;
     }
     function outcome(steps, watch) {
@@ -1221,10 +1283,12 @@
       const acts = steps.filter((s) => !s.control || /^runWork\.(started|notStarted)$/.test((s.note || {}).code)), n = acts.length, good = acts.filter((s) => s.state === "ok" || s.state === "would").length;
       return watch ? (good || !n ? "watch" : "fail") : good === n ? "ok" : good ? "part" : "fail";
     }
-    // Значения подстановок запуска — в тексте вопроса оператору
-    function fillText(text, r, f) {
+    // Значения подстановок запуска — в тексте вопроса оператору и записи в журнал. {событие} — код события; в записи (named) у события,
+    // которое профиль объекта уточнил словом (хук ruleEventName), — подпись этого слова
+    function fillText(text, r, f, named) {
       const n = (f.sourceDeviceIds[0] && devById(f.sourceDeviceIds[0])) || null, ev = f.events[f.events.length - 1];
-      const v = { камера: n ? n.name : "", устройство: n ? n.id : "", событие: ev ? ev.event : "", время: stamp(wall(Date.parse(f.at))), правило: r.name };
+      const at = named && ev && ev.deviceId ? devById(ev.deviceId) : null;
+      const v = { камера: n ? n.name : "", устройство: n ? n.id : "", событие: ev ? (at && hookSays("ruleEventName", ev.event, at, ev.match || {})) || ev.event : "", время: stamp(wall(Date.parse(f.at))), правило: r.name };
       return String(text || "").replace(/\{([^{}]+)\}/g, (m, k) => (k in v ? v[k] : m));
     }
     // Уточнение события match (RuleTrigger.match): значение — равенство по типу или диапазон {min, max} (с 0.45.0, пункт D4):
@@ -1250,11 +1314,20 @@
     // Повтор невыполненного: те же шаги (действия, как они были в том запуске) — на нынешних устройствах
     const retryable = (s) => s.state === "fail" && !s.control && s.action && s.action.action !== "runrule";
     function retry(r, f, at) {
-      const steps = f.steps.filter(retryable).map((s) => {
+      // Ссылка eventRef тогда никуда не вела: ищем объект заново — у объектов события того запуска, у повтора повтора — у названного в отказе
+      const found = new Set(), refound = (s) => {
+        if (!s.reason || s.reason.code !== "target.noEventRef") return [s];
+        const src = (f.sourceDeviceIds || []).length ? f.sourceDeviceIds : [s.reason.params.deviceId];
+        const ns = fromEventNodes(s.action.target, src, actKinds(s.action), r).map((n) => Object.assign({}, s, { deviceId: n.id, reason: null }));
+        ns.forEach((x) => found.add(x));
+        return ns.length ? ns : [s];
+      };
+      const denied = (s, n) => (found.has(s) && r.runAsRoleId && !roleAllows(r.runAsRoleId, n, stepRight(s.action, n)) ? msg("role.denied", { roleId: r.runAsRoleId, deviceId: n.id }) : null);
+      const steps = f.steps.filter(retryable).flatMap(refound).map((s) => {
         const n = s.deviceId ? devById(s.deviceId) : null, keep = s.action.action === "disable" || s.action.action === "enable", via = isUnitAction(s.action) ? null : (sysAction(s.action) || {}).via;
         // Объект, который отклонит шаг (хук ruleStep), отклонит и повтор
-        const why = n ? devDown(n, keep, undefined, undefined, !!via) || (isUnitAction(s.action) ? hookSays("ruleStep", s.action.action, n, s.action) || null : null) : !isUnitAction(s.action) && !s.deviceId && !(s.reason && /^target\./.test(s.reason.code)) ? null
-          : s.reason && /^target\.(gone|areaGone)$/.test(s.reason.code) ? s.reason : msg("target.deviceGone");
+        const why = n ? devDown(n, keep, undefined, undefined, !!via) || denied(s, n) || (isUnitAction(s.action) ? hookSays("ruleStep", s.action.action, n, s.action) || null : null) : !isUnitAction(s.action) && !s.deviceId && !(s.reason && /^target\./.test(s.reason.code)) ? null
+          : s.reason && /^target\.(gone|areaGone|noEventRef)$/.test(s.reason.code) ? s.reason : msg("target.deviceGone");
         return Object.assign({}, s, { state: why ? "fail" : "ok", reason: why, depth: 0 });
       });
       const g = steps.filter((s) => s.state === "ok").length;

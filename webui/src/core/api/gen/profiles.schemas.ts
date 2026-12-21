@@ -214,6 +214,8 @@ export type VmsAcs1PropertiesUnitOptionsItemPropertiesItem = {
   multiple?: boolean;
 };
 
+export type VmsAcs1PropertiesUnitOptionsItemEventNames = {[key: string]: string};
+
 export type VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItemType = typeof VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItemType[keyof typeof VmsAcs1PropertiesUnitOptionsItemCommandsItemParamsItemType];
 
 
@@ -261,6 +263,7 @@ export type VmsAcs1PropertiesUnitOptionsItem = {
   type: VmsAcs1PropertiesUnitOptionsItemType;
   properties?: VmsAcs1PropertiesUnitOptionsItemPropertiesItem[];
   events?: string[];
+  eventNames?: VmsAcs1PropertiesUnitOptionsItemEventNames;
   operations?: string[];
   commands?: VmsAcs1PropertiesUnitOptionsItemCommandsItem[];
   eventParams?: VmsAcs1PropertiesUnitOptionsItemEventParamsItem[];
@@ -288,7 +291,7 @@ export interface VmsAcs1Properties {
   properties?: VmsAcs1PropertiesProperties;
   /** «Короткое имя»: Номер для показа в дереве («3.3.1») */
   short?: string;
-  /** У acfa и устройств, под которыми бывают единицы: какие единицы можно завести (только чтение). С 1.4: шаблон зоны (`acfa_zone`) и группы зон (`acfa_zonegroup`); у строки `properties` — `name` (подпись настройки) и `ref` {`kinds`, `models`, `under`} с `multiple`: настройка — ссылка на объект СКУД. Значение — в `properties.properties[key]`: uid, с `multiple` — массив uid. Цель — объект той же системы СКУД (корень — `acfa` без родителя; у единиц на камере или IP-сервере — этот ближайший предок не из СКУД), вида из `kinds` и с шаблоном (`model`) из `models`; `under` — шаблон или вид предка: цель — потомок ближайшего такого предка единицы, без `under` — любой объект системы; сама единица — не цель. Цель вне условий — 422 VALIDATION_FAILED, field `/properties/properties/<key>`, `params.reason`: `type`, `duplicate`, `unknown`, `self`, `wrongKind` (не объект СКУД или вид не из `kinds`), `otherSystem`, `wrongModel`, `outside`; в дочерней строке под новым родителем цель вне нового `under` — `outside`. Цель удалили — ссылка снимается (из массива уходит uid). Кандидатов клиент находит сам: поднимается по `parentId` от единицы к ближайшему предку с `model` или видом `under` (без `under` — к корню системы), читает его потомков (`GET /units?parentId=<uid>` по уровням) и оставляет объекты из `kinds` и `models`, кроме самой единицы. С 1.5: `commands` — параметры команд шаблона: строка {`id` — команда из `operations`, `params` — описания параметров}; команда без строки — без параметров. Описание параметра (`Param`): `key`, `name` — подпись, `type` — `string` или `number`, `options` — варианты, `min`, `max` — пределы числа, `required` — обязательный. `eventParams` — детали события `unit` единиц шаблона, та же форма `Param`; у детали сервер судит только `type` (с `kinds` триггера деталь ищется только в шаблонах этих видов), а `options`, `min`, `max`, `required` — подсказка интерфейсу. Деталь — ключ `match` триггера, как поле события: диапазон {min, max} — у детали `number`, {contains} — у `string`, иначе 422 VALIDATION_FAILED, field `match.<ключ>`, params.reason `range` или `text`. Триггер `unit` с одиночной целью `acfa` (по uid) слышит событие `unit` её потомков (видов из `kinds` триггера); область объекты `acfa` для `unit` не раскрывает, если `kinds` триггера не состоят только из `acfa` (`kinds: ["acfa"]`); `kinds` вперемешку с другими видами — не раскрывает (шаг — никогда) */
+  /** У acfa и устройств, под которыми бывают единицы: какие единицы можно завести (только чтение). С 1.4: шаблон зоны (`acfa_zone`) и группы зон (`acfa_zonegroup`); у строки `properties` — `name` (подпись настройки) и `ref` {`kinds`, `models`, `under`} с `multiple`: настройка — ссылка на объект СКУД. Значение — в `properties.properties[key]`: uid, с `multiple` — массив uid. Цель — объект той же системы СКУД (корень — `acfa` без родителя; у единиц на камере или IP-сервере — этот ближайший предок не из СКУД), вида из `kinds` и с шаблоном (`model`) из `models`; `under` — шаблон или вид предка: цель — потомок ближайшего такого предка единицы, без `under` — любой объект системы; сама единица — не цель. Цель вне условий — 422 VALIDATION_FAILED, field `/properties/properties/<key>`, `params.reason`: `type`, `duplicate`, `unknown`, `self`, `wrongKind` (не объект СКУД или вид не из `kinds`), `otherSystem`, `wrongModel`, `outside`; в дочерней строке под новым родителем цель вне нового `under` — `outside`. Цель удалили — ссылка снимается (из массива уходит uid). Кандидатов клиент находит сам: поднимается по `parentId` от единицы к ближайшему предку с `model` или видом `under` (без `under` — к корню системы), читает его потомков (`GET /units?parentId=<uid>` по уровням) и оставляет объекты из `kinds` и `models`, кроме самой единицы. С 1.5: `commands` — параметры команд шаблона: строка {`id` — команда из `operations`, `params` — описания параметров}; команда без строки — без параметров. Описание параметра (`Param`): `key`, `name` — подпись, `type` — `string` или `number`, `options` — варианты, `min`, `max` — пределы числа, `required` — обязательный. `eventParams` — детали события `unit` единиц шаблона, та же форма `Param`; у детали сервер судит только `type` (с `kinds` триггера деталь ищется только в шаблонах этих видов), а `options`, `min`, `max`, `required` — подсказка интерфейсу. Деталь — ключ `match` триггера, как поле события: диапазон {min, max} — у детали `number`, {contains} — у `string`, иначе 422 VALIDATION_FAILED, field `match.<ключ>`, params.reason `range` или `text`. Триггер `unit` с одиночной целью `acfa` (по uid) слышит событие `unit` её потомков (видов из `kinds` триггера); область объекты `acfa` для `unit` не раскрывает, если `kinds` триггера не состоят только из `acfa` (`kinds: ["acfa"]`); `kinds` вперемешку с другими видами — не раскрывает (шаг — никогда). С 1.6: `eventNames` — подписи событий шаблона {слово из `events`: подпись} для показа; в правиле (`match.word`) и в событии — прежнее слово. Нет подписи — клиент показывает само слово. Подпись же подставляет сервер вместо `{событие}` в тексте записи `journal.write` */
   readonly unitOptions?: readonly VmsAcs1PropertiesUnitOptionsItem[];
   /** «Производитель» */
   vendor?: string;
@@ -677,6 +680,8 @@ export type VmsCamera1PropertiesUnitOptionsItemPropertiesItem = {
   default?: number;
 };
 
+export type VmsCamera1PropertiesUnitOptionsItemEventNames = {[key: string]: string};
+
 export type VmsCamera1PropertiesUnitOptionsItemCommandsItemParamsItemType = typeof VmsCamera1PropertiesUnitOptionsItemCommandsItemParamsItemType[keyof typeof VmsCamera1PropertiesUnitOptionsItemCommandsItemParamsItemType];
 
 
@@ -724,6 +729,7 @@ export type VmsCamera1PropertiesUnitOptionsItem = {
   type: VmsCamera1PropertiesUnitOptionsItemType;
   properties?: VmsCamera1PropertiesUnitOptionsItemPropertiesItem[];
   events?: string[];
+  eventNames?: VmsCamera1PropertiesUnitOptionsItemEventNames;
   operations?: string[];
   commands?: VmsCamera1PropertiesUnitOptionsItemCommandsItem[];
   eventParams?: VmsCamera1PropertiesUnitOptionsItemEventParamsItem[];
@@ -881,7 +887,7 @@ export interface VmsCamera1Properties {
   streamsMode?: VmsCamera1PropertiesStreamsMode;
   /** При `configMode: template` — камера той же модели, с которой копируются потоки и `firmware` (`x-transient`) */
   templateId?: string;
-  /** У acfa и устройств, под которыми бывают единицы: какие единицы можно завести (только чтение). С 1.18: у шаблона единицы СКУД — `commands` (параметры команд) и `eventParams` (детали события unit), та же форма и смысл, что в профиле vms.acs/1 1.5 */
+  /** У acfa и устройств, под которыми бывают единицы: какие единицы можно завести (только чтение). С 1.18: у шаблона единицы СКУД — `commands` (параметры команд) и `eventParams` (детали события unit), та же форма и смысл, что в профиле vms.acs/1 1.5. С 1.19: `eventNames` — подписи событий шаблона, как в vms.acs/1 1.6 */
   readonly unitOptions?: readonly VmsCamera1PropertiesUnitOptionsItem[];
   /** «Производитель» */
   vendor?: string;
