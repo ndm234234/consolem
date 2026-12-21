@@ -241,7 +241,7 @@ function Select({ name, id, device, facts, disabled, small = true, invalid, onCh
       >
         {facts.modes(device.archive).map((m) => (
           <option key={m} value={m}>
-            {t(`add.record.${m}`)}
+            {t(m === "none" && device.archive ? "scam.byRule" : `add.record.${m}`)}
           </option>
         ))}
       </select>

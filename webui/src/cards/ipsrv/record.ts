@@ -31,16 +31,19 @@ export function recordOf(camera: Unit, draft: Draft | undefined): Record {
   };
 }
 
+/** Режим записи для отбора и подписи; «none» с хранилищем — «Только по правилу». */
+export const shownMode = ({ archiveId, mode }: Record) => (archiveId && mode === "none" ? "byRule" : mode);
+
 /** Общее значение; разные — null. */
 export function common<T>(values: readonly T[]): T | null {
   const [first] = values;
   return first !== undefined && values.every((v) => v === first) ? first : null;
 }
 
-/** Правки камеры: другое хранилище. Сняли — записи нет, задали впервые — пишет всегда. */
-export function archiveEdits({ mode }: Omit<Record, "scheduleId">, archiveId: string) {
+/** Правки камеры: другое хранилище. Сняли — записи нет, задали впервые — пишет всегда, «Только по правилу» остаётся. */
+export function archiveEdits({ archiveId: was, mode }: Omit<Record, "scheduleId">, archiveId: string) {
   if (!archiveId) return { archiveId: undefined, recordMode: "none", replicaFrom: undefined };
-  return { archiveId, ...(mode === "none" && { recordMode: "always" }) };
+  return { archiveId, ...(!was && mode === "none" && { recordMode: "always" }) };
 }
 
 /** Правки камеры: другой режим. Нужно хранилище или расписание — первое из тех, что есть. */
@@ -49,11 +52,13 @@ export function modeEdits(
   mode: string,
   first: string | undefined,
   schedule: string | undefined,
+  /** «none» здесь — «Только по правилу»: хранилище нужно и ему */
+  byRule = false,
 ) {
   return {
     recordMode: mode,
     ...(mode !== "replica" && { replicaFrom: undefined }),
-    ...(mode !== "none" && !archiveId && first !== undefined && { archiveId: first }),
+    ...((mode !== "none" || byRule) && !archiveId && first !== undefined && { archiveId: first }),
     ...(mode === "sched" && !scheduleId && { recordScheduleId: schedule }),
     ...(mode !== "sched" && !bySchedule && { recordScheduleId: undefined }),
   };
@@ -63,6 +68,7 @@ export function useModeText() {
   const t = useT();
   return (mode: string) => {
     if (mode === "backup") return t("rec.mode.backup");
+    if (mode === "byRule") return t("scam.byRule");
     return isMode(mode) ? t(mode === "none" ? "ips.notRecorded" : `rec.mode.${mode}`) : mode;
   };
 }

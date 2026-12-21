@@ -12,8 +12,8 @@ export const flatSteps = (list: readonly RuleStep[]): RuleStep[] =>
 
 // «Устройство из события»: действие получает камера, если на неё и событие
 type Events = ReadonlySet<string>;
-const steps = (rule: Rule, action: string, uid: string, places: Places, never?: Events) =>
-  flatSteps(rule.steps).some(
+const found = (rule: Rule, action: string, uid: string, places: Places, never?: Events) =>
+  flatSteps(rule.steps).filter(
     (s) =>
       "action" in s &&
       s.action === action &&
@@ -21,6 +21,14 @@ const steps = (rule: Rule, action: string, uid: string, places: Places, never?: 
         ? rule.triggers.some((t) => !never?.has(t.event) && reaches(t.target, uid, places))
         : reaches(s.target, uid, places)),
   );
+const steps = (...args: Parameters<typeof found>) => found(...args).length > 0;
+
+/** В какие хранилища правило пишет камеру; "" — в её основное. */
+export const recordArchives = (rule: Rule, uid: string, places: Places, never?: Events): string[] =>
+  found(rule, "record", uid, places, never).map((s) => {
+    const archive = "params" in s ? (s.params as Record<string, unknown>)["archive"] : undefined;
+    return typeof archive === "string" ? archive : "";
+  });
 
 /** Что правило делает с записью камеры: пишет, забирает с карты памяти или ничего. never — события, которых у неё не бывает. */
 export function recordAction(rule: Rule, uid: string, places: Places, never?: Events): "record" | "replicate" | null {

@@ -71,10 +71,14 @@ export function commonActions(system: System, units: readonly Unit[]) {
 }
 
 /** Значения поля у объектов: сколько каких. */
-export function spread(units: readonly Unit[], name: string): { value: unknown; n: number }[] {
+export function spread(
+  units: readonly Unit[],
+  name: string,
+  now: (unit: Unit) => unknown = ({ properties }) => properties[name] ?? DEFAULTS[name],
+): { value: unknown; n: number }[] {
   const counts = new Map<string, { value: unknown; n: number }>();
-  for (const { properties } of units) {
-    const value = properties[name] ?? DEFAULTS[name];
+  for (const unit of units) {
+    const value = now(unit);
     const key = JSON.stringify(value ?? null);
     const at = counts.get(key);
     if (at) at.n++;

@@ -43,7 +43,7 @@ const HEADERS: readonly [Column, RegExp][] = [
   ["rtsp", /^(rtspurl|адрес rtsp|rtsp address)$/i],
 ];
 const MODES: readonly [RecordMode, RegExp][] = [
-  ["none", /^(нет|none|no)$/i],
+  ["none", /^(нет|только по правилу|none|no|only by a rule)$/i],
   ["always", /^(всегда|always)$/i],
   ["motion", /^(по движению|по детектору|по событию|motion|on motion)$/i],
   ["sched", /^(по расписанию|sched|on schedule)$/i],

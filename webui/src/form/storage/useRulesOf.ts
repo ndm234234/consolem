@@ -6,13 +6,15 @@ import { rulesQuery, useWithNames } from "../../core/rules";
 import { isOf } from "../../core/kinds/abilities";
 import { asEvents, isDetectorEvent } from "../detectors/events";
 import { asFields } from "../schema";
-import { recordAction, recordsMotion, type Places } from "./rules";
+import { recordAction, recordArchives, recordsMotion, type Places } from "./rules";
 
 export interface RecordingRule {
   rule: Rule;
   action: "record" | "replicate";
   /** Пишет по движению: этого ждёт режим «По движению» */
   motion: boolean;
+  /** Куда пишет; "" — в основное хранилище камеры */
+  archives: string[];
 }
 
 /** Все правила автоматизации. */
@@ -43,7 +45,16 @@ export function useRulesOf(cameras: readonly Unit[], never?: ReadonlySet<string>
         ? { ...full, triggers: full.triggers.filter((x) => !byKind.some((k) => isDetectorEvent(x.event, k))) }
         : full;
       const action = recordAction(rule, uid, places, never);
-      return action ? [{ rule, action, motion: recordsMotion(rule, uid, places) }] : [];
+      return action
+        ? [
+            {
+              rule,
+              action,
+              motion: recordsMotion(rule, uid, places),
+              archives: recordArchives(rule, uid, places, never),
+            },
+          ]
+        : [];
     });
   };
 }

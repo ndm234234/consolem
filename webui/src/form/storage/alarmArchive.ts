@@ -6,7 +6,7 @@ import type { Row } from "./recording";
 
 export const ALARM = "alarmArchiveId";
 
-/** Вид камеры объявил «Архив тревог»: нет поля — нет выбора ни в карточке, ни в таблице. */
+/** Вид камеры объявил «Архив тревог»: нет поля — нет выбора и в карточке. */
 export const hasAlarmField = ({ kinds }: Pick<System, "kinds">, kind: string) =>
   ALARM in (asFields(kinds.get(kind)?.schema).properties ?? {});
 
@@ -34,9 +34,3 @@ export function alarmAfter(
   const saved = unit.properties[ALARM];
   return staleAlarm(saved, before) && !staleAlarm(saved, after) ? { value: saved } : null;
 }
-
-/** Хоть один вид камеры объявил «Архив тревог»: столбец таблицы сервера. */
-export const anyAlarmField = ({ kinds }: Pick<System, "kinds">) =>
-  [...kinds.values()].some(
-    (k) => k.implements?.includes("vms.camera/1") === true && ALARM in (asFields(k.schema).properties ?? {}),
-  );

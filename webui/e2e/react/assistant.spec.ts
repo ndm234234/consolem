@@ -49,7 +49,7 @@ test("план настройки: черновик и применение", as
   await page.getByRole("button", { name: "Ассистент" }).click();
   await say(page, PLAN);
   await expect(dock(page).getByText(/Консоль отметила объекты плана в дереве/)).toBeVisible();
-  await expect(page.getByText("по плану ассистента: Нет ×5")).toBeVisible();
+  await expect(page.getByText("по плану ассистента: Только по правилу ×5")).toBeVisible();
   await page.getByRole("button", { name: "Показать план (1)" }).click();
   const plan = page.getByRole("dialog");
   await plan.getByRole("button", { name: /^Применить/ }).click();

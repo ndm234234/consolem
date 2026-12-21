@@ -7,7 +7,7 @@ import { Labelled } from "../../../ui/Labelled";
 import { Menu } from "../../../ui/Menu";
 import { serverLabels } from "../../../form/serverLabels";
 import { useDuration } from "../useDuration";
-import { changeRow, isRecordMode, modeChoices, replicaStream, sourcesOf, type Row } from "./recording";
+import { changeRow, isRecordMode, modeChoices, modeName, replicaStream, sourcesOf, type Row } from "./recording";
 import { ReplicaSource } from "./ReplicaSource";
 import { useArchiveLabel } from "./useArchiveLabel";
 import type { Recording } from "./useRecording";
@@ -50,7 +50,7 @@ export function StorageRow({ recording, row, editing, onDrop }: Props) {
         <td>
           {recording.spec(row.archiveId)?.serverWide && row.recordMode === "none"
             ? t("rec.mode.auto")
-            : t(`rec.mode.${row.recordMode}`)}
+            : t(modeName(row.recordMode))}
         </td>
         <td />
       </tr>
@@ -157,7 +157,7 @@ function ModeSelect({ recording, row, edit, onChange }: PartProps) {
   return (
     <select
       aria-label={t("rec.col.mode")}
-      title={t(`rec.mode.${row.recordMode}`)}
+      title={t(modeName(row.recordMode))}
       disabled={!edit}
       value={row.recordMode}
       onChange={(e) => {
@@ -166,7 +166,7 @@ function ModeSelect({ recording, row, edit, onChange }: PartProps) {
     >
       {[...modes, ...(modes.includes(row.recordMode) ? [] : [row.recordMode])].map((mode) => (
         <option key={mode} value={mode} disabled={(mode === "replica" || mode === "sched") && off[mode]}>
-          {t(`rec.mode.${mode}`)}
+          {t(modeName(mode))}
         </option>
       ))}
     </select>

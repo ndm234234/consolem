@@ -177,8 +177,8 @@ function Places({ unit }: { unit: Unit }) {
   const tab = (id: string) => () => go({ ...place, app: "hw", node: unit.uid, tab: id });
   const gpu = unit.status?.observed?.["gpu"] as { model?: string } | null | undefined;
   const openGpu = () => go({ app: "hw", node: gpuId(unit.uid) }, { link: true });
-  const records = ({ properties: { archiveId, recordMode } }: Unit) =>
-    !!archiveId && !!recordMode && recordMode !== "none";
+  // Камера «Только по правилу» хранилище имеет: она тоже пишется
+  const records = ({ properties: { archiveId } }: Unit) => !!archiveId;
   const tiles: Tile[] = [
     { id: "svc", label: t("server.services"), value: services?.length ?? "…", onOpen: tab("svc") },
     { id: "rec", label: t("server.recording"), value: cameras?.filter(records).length ?? "…", onOpen: tab("disk") },

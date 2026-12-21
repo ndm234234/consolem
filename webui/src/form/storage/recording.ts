@@ -1,9 +1,19 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { same } from "../../core/draft/draft";
+import type { MessageKey } from "../../core/i18n/languages";
 
 export const RECORD_MODES = ["none", "always", "motion", "sched", "replica", "backup"] as const;
 export type RecordMode = (typeof RECORD_MODES)[number];
 export const isRecordMode = (v: unknown): v is RecordMode => RECORD_MODES.some((m) => m === v);
+
+/** Режим записи в хранилище словами. Камера привязана, а режим «none» — пишет только по правилу. */
+export const modeName = (mode: RecordMode): MessageKey => (mode === "none" ? "scam.byRule" : `rec.mode.${mode}`);
+/** Режим словами: без хранилища «none» — записи нет. */
+export const modeWord = (mode: RecordMode, stored: boolean): MessageKey =>
+  mode === "none" && !stored ? "rec.mode.none" : modeName(mode);
+/** Режимы хранилища и «Только по правилу». В резерв правило не пишет: хранилищу с одним резервом режим не нужен. */
+export const withRule = (modes: RecordMode[]): RecordMode[] =>
+  modes.some((m) => m !== "backup") ? [...modes.filter((m) => m !== "none"), "none"] : modes;
 
 /** Настройка записи в одно хранилище. */
 interface Settings {
@@ -167,8 +177,13 @@ function settle(rows: readonly Row[], context: Context): Row[] {
 
 export type Change = { [K in keyof Settings]?: Settings[K] | undefined };
 export function changeRow(rows: readonly Row[], archiveId: string, change: Change, context: Context): Row[] {
+  const { archiveId: to } = change;
   const next = rows.map((row): Row => {
-    if (row.archiveId !== archiveId) return row;
+    // Забирали из прежнего хранилища — забирают из нового: иначе источником молча стала бы карта памяти
+    if (row.archiveId !== archiveId)
+      return to && !row.readOnly && row.replicaFrom === archiveId && context.isSource(to)
+        ? { ...row, replicaFrom: to }
+        : row;
     const entries = Object.entries({ ...row, ...change }).filter(([, v]) => v !== undefined);
     const changed = Object.fromEntries(entries) as unknown as Row;
     const modes = modesOf(changed, context);
@@ -180,12 +195,10 @@ export function changeRow(rows: readonly Row[], archiveId: string, change: Chang
   return settle(next, context);
 }
 
-/** Привязать хранилище: записи ещё нет и хранилище годится основным — основным. */
+/** Привязать хранилище: основного ещё нет и хранилище им годится — основным. */
 export function addRow(rows: readonly Row[], archiveId: string, context: Context): Row[] {
   const modes = context.modes(archiveId);
-  const recording = rows.some((r) => r.main && r.recordMode !== "none");
-  const main = !recording && modes.some((m) => m !== "backup");
-  const rest = main ? rows.filter((r) => !r.main) : rows;
+  const main = !rows.some((r) => r.main) && modes.some((m) => m !== "backup");
   const row: Row = {
     archiveId,
     recordMode: modes.find((m) => !main || m !== "backup") ?? "always",
@@ -193,7 +206,7 @@ export function addRow(rows: readonly Row[], archiveId: string, context: Context
     readOnly: false,
     now: {},
   };
-  return settle(main ? [row, ...rest] : [...rest, { ...row, stream: context.mainStream }], context);
+  return settle(main ? [row, ...rows] : [...rows, { ...row, stream: context.mainStream }], context);
 }
 
 /** Отвязать хранилище: отвязали основное — основным станет следующее, кроме резерва. */
@@ -209,11 +222,4 @@ export function dropRow(rows: readonly Row[], archiveId: string, context: Contex
     ...(next.preRecordSec === undefined && was.preRecordSec !== undefined && { preRecordSec: was.preRecordSec }),
   };
   return settle([main, ...left.filter((r) => r !== next)], context);
-}
-
-/** Режим записи камеры в хранилище: "none" — отвязать, новое хранилище — привязать. */
-export function setMode(rows: readonly Row[], archiveId: string, mode: RecordMode, context: Context): Row[] {
-  if (mode === "none") return dropRow(rows, archiveId, context);
-  const bound = rows.some((r) => r.archiveId === archiveId) ? rows : addRow(rows, archiveId, context);
-  return changeRow(bound, archiveId, { recordMode: mode }, context);
 }

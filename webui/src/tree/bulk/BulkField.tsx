@@ -45,6 +45,8 @@ interface Common {
   name: string;
   label: string;
   said: (value: unknown) => string;
+  /** Значение объекта сейчас, если смысл поля зависит и от других полей */
+  now?: ((unit: Unit) => unknown) | undefined;
   secret?: boolean;
 }
 export function BulkSelect({
@@ -55,10 +57,10 @@ export function BulkSelect({
   const t = useT();
   const id = useId();
   const value = useBulk((s) => s.change.values[rest.name]);
-  const mixed = spread(rest.units, rest.name).length > 1;
+  const mixed = spread(rest.units, rest.name, rest.now).length > 1;
   const at = value === undefined ? -1 : options.findIndex((o) => o.value === value);
   return (
-    <Box id={id} {...rest} note={note}>
+    <Box id={id} {...rest} note={note} planText={(v) => options.find((o) => o.value === v)?.label ?? rest.said(v)}>
       <select id={id} value={at} onChange={(e) => setValue(rest.name, options[Number(e.target.value)]?.value)}>
         <option value={-1}>{t(mixed ? "bulk.mixed" : "bulk.keep")}</option>
         {options.map((o, i) => (
@@ -103,15 +105,17 @@ function Box({
   name,
   label,
   said,
+  now,
+  planText = said,
   secret,
   note,
   children,
-}: Common & { id: string; note?: ReactNode; children: ReactNode }) {
+}: Common & { id: string; note?: ReactNode; planText?: (value: unknown) => string; children: ReactNode }) {
   const t = useT();
   const set = useBulk((s) => name in s.change.values);
   const planned = useBulk((s) => s.planned);
   const byPlan = planned?.values[name];
-  const values = spread(units, name);
+  const values = spread(units, name, now);
   const list = values.map(({ value, n }) => `${said(value)} ×${n}`);
   return (
     <div className={set ? "bk-set" : undefined}>
@@ -126,7 +130,7 @@ function Box({
       )}
       {planned && byPlan !== undefined && (
         <div className="bk-hint bk-plan">
-          {t("bulk.planned", { value: secret ? "••••••••" : said(byPlan), n: planned.n })}
+          {t("bulk.planned", { value: secret ? "••••••••" : planText(byPlan), n: planned.n })}
         </div>
       )}
     </div>

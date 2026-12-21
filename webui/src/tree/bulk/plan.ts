@@ -66,8 +66,14 @@ export interface World {
 export function planOf(units: readonly Unit[], change: Change, world: World): BulkPlan {
   const targets: Target[] = [];
   const skips: Skip[] = [];
+  // «none» у выборки с хранилищами — «Только по правилу»: камере без хранилища он не подходит
+  const byRule =
+    change.values["recordMode"] === "none" &&
+    change.values["archiveId"] === undefined &&
+    units.some((u) => u.properties["archiveId"]);
   for (const unit of units) {
     const { target, reasons } = changeOf(unit, change, world);
+    if (byRule && !unit.properties["archiveId"] && world.has(unit, "recordMode")) reasons.push("noArchive");
     const detector = detectorFor(unit, change, world);
     if (!target && !detector && !reasons.length) continue;
     const blocked = world.busy.has(unit.uid)
@@ -168,8 +174,8 @@ function valuesOf(unit: Unit, values: Change["values"], { has, off, archives }: 
       reasons.push("foreign");
       wanted = Object.fromEntries(Object.entries(wanted).filter(([f]) => !RECORD_TOGETHER.has(f)));
     } else if (wanted["archiveId"] === null) wanted["recordMode"] = "none";
-    // Камера без записи с новым хранилищем начинает писать
-    else wanted["recordMode"] ??= (now["recordMode"] ?? "none") === "none" ? "always" : now["recordMode"];
+    // Камера без хранилища начинает писать; с хранилищем «none» — «Только по правилу», режим остаётся
+    else wanted["recordMode"] ??= now["archiveId"] ? (now["recordMode"] ?? "none") : "always";
   }
   const archived = "archiveId" in wanted ? wanted["archiveId"] : now["archiveId"];
   if (wanted["recordMode"] !== undefined && wanted["recordMode"] !== "none" && !archived) {

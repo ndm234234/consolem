@@ -5,9 +5,8 @@ import { lazyPart } from "../../ui/lazyPart";
 import { deviceItems } from "./config/command";
 import { CaptionsValue, CirclesValue, PortValue, ScheduleValue, ToursValue, TrackValue } from "./planValues";
 import { PlanNote } from "./PlanNote";
+import { RecordModeValue } from "./rec/RecordModeValue";
 import { ExtraArchivesValue } from "./rec/ExtraArchivesValue";
-
-const MODES = ["none", "always", "motion", "sched", "replica", "backup"] as const;
 
 export const cameraCard: ProfileCard = {
   for: "vms.camera/1",
@@ -45,6 +44,7 @@ export const cameraCard: ProfileCard = {
     fisheyeCircles: CirclesValue,
     overlayTexts: CaptionsValue,
     ptzPort: PortValue,
+    recordMode: RecordModeValue,
     recordScheduleId: ScheduleValue,
     tagTrack: TrackValue,
     tours: ToursValue,
@@ -53,10 +53,6 @@ export const cameraCard: ProfileCard = {
     privacyMasks: (v, t) => t("cam.plan.masks", { n: Array.isArray(v) ? v.length : 0 }),
     ptzEnabled: (v, t) => t(v === false ? "cam.streamPlan.off" : "cam.streamPlan.on"),
     ptzSource: (v, t) => t(v === "port" ? "cam.ptz.byPort" : "cam.ptz.self"),
-    recordMode: (v, t) => {
-      const mode = MODES.find((m) => m === v);
-      return mode ? t(`rec.mode.${mode}`) : "—";
-    },
     streamsMode: (v, t) => t(v === "console" ? "common.on" : "common.off"),
   },
 };

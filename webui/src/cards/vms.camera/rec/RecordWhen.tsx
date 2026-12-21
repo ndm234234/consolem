@@ -17,13 +17,14 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { unitKey } from "../../../core/units/queries";
 import { useNav } from "../../../core/nav/nav";
 import { motionDetectors, newMotionDetector, plannedDetector } from "../../../form/storage/motionDetector";
+import { ByRule } from "../../../form/storage/ByRule";
 import { canMotionRule, MOTION_RULE, motionRuleStep, ownerLogin } from "../../../form/storage/motionRule";
 import { setOwnSteps, useOwnSteps } from "../../../core/draft/ownStep";
 import { rulePlace } from "../../../form/storage/rulePlace";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
-import { rowsOf, type RecordMode } from "./recording";
+import { rowsOf, type Row } from "./recording";
 import type { Recording } from "./useRecording";
 import type { RecordingRule } from "./useRecordingRules";
 import { uuid } from "../../../core/uuid";
@@ -31,16 +32,19 @@ import { uuid } from "../../../core/uuid";
 interface Props {
   recording: Recording;
   rules: RecordingRule[];
-  mode: RecordMode;
+  row: Row;
   editing: boolean;
 }
 /** Что запускает запись «По движению» и «По расписанию» — и чего ей не хватает. */
-export function RecordWhen({ recording, rules, mode, editing }: Props) {
-  if (mode !== "motion" && mode !== "sched") return null;
+export function RecordWhen({ recording, rules, row, editing }: Props) {
+  const mode = row.recordMode;
+  if (mode !== "motion" && mode !== "sched" && mode !== "none") return null;
   return (
     <tr className="ca-when">
       <td colSpan={4}>
-        {mode === "motion" ? (
+        {mode === "none" ? (
+          <ByRule unit={recording.unit} row={row} rules={rules} gap={(text) => <Gap>{text}</Gap>} />
+        ) : mode === "motion" ? (
           <Motion recording={recording} rules={rules} editing={editing} />
         ) : (
           <Schedule recording={recording} editing={editing} />
@@ -133,7 +137,7 @@ function afterOf(rule: RecordingRule["rule"]): number {
   const step = flatSteps(rule.steps).find((s) => "action" in s && s.action === "record");
   return step && "params" in step ? Number((step.params as Record<string, unknown>)["afterSec"]) || 0 : 0;
 }
-function Motion({ recording: { unit, props, detectors }, rules, editing }: Omit<Props, "mode">) {
+function Motion({ recording: { unit, props, detectors }, rules, editing }: Omit<Props, "row">) {
   const t = useT();
   const system = useSystem();
   const go = useNav((s) => s.go);

@@ -1,16 +1,21 @@
 import { useT } from "../../../core/i18n/I18n";
 import { Icon } from "../../../ui/Icon";
-import type { Sort } from "../archiveCameras";
 
-interface SortBy {
-  by: Sort;
+export interface Column<S extends string> {
+  by: S;
+  label: string;
+  /** Подсказка */
+  hint?: string;
+}
+interface SortBy<S> {
+  by: S;
   desc: boolean;
 }
-interface Props {
+interface Props<S extends string> {
   /** Столбцы после флажка */
-  columns: readonly Sort[];
-  sort: SortBy;
-  onSort: (sort: SortBy) => void;
+  columns: readonly Column<S>[];
+  sort: SortBy<S>;
+  onSort: (sort: SortBy<S>) => void;
   /** На странице нечего отмечать */
   empty: boolean;
   /** Отмечена часть страницы */
@@ -18,7 +23,7 @@ interface Props {
   checked: boolean;
   onCheck: (on: boolean) => void;
 }
-export function TableHead({ columns, sort, onSort, empty, some, checked, onCheck }: Props) {
+export function HomeHead<S extends string>({ columns, sort, onSort, empty, some, checked, onCheck }: Props<S>) {
   const t = useT();
   return (
     <thead>
@@ -37,7 +42,7 @@ export function TableHead({ columns, sort, onSort, empty, some, checked, onCheck
             onChange={(e) => onCheck(e.target.checked)}
           />
         </th>
-        {columns.map((by) => {
+        {columns.map(({ by, label, hint }) => {
           const on = sort.by === by;
           const sortBy = () => onSort({ by, desc: on && !sort.desc });
           return (
@@ -45,7 +50,7 @@ export function TableHead({ columns, sort, onSort, empty, some, checked, onCheck
               key={by}
               className={`lan-th lan-th-${by} ${on ? "on" : ""}`}
               aria-sort={on ? (sort.desc ? "descending" : "ascending") : "none"}
-              title={by === "days" ? t("acam.daysHint") : undefined}
+              title={hint}
               onClick={sortBy}
             >
               <span
@@ -56,7 +61,7 @@ export function TableHead({ columns, sort, onSort, empty, some, checked, onCheck
                   if (e.key === "Enter") sortBy();
                 }}
               >
-                {t(`acam.col.${by}`)}
+                {label}
                 {on && <Icon name={sort.desc ? "arrow-down" : "arrow-up"} size={12} />}
               </span>
             </th>

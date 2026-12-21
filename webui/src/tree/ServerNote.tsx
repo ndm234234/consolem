@@ -28,12 +28,11 @@ export function ServerNote({ unit }: { unit: Unit }) {
 /** Сервер объекта: свой, сервер хранилища, в которое он пишет, или сервер устройства над ним. */
 function useServerOf(unit: Unit): Unit | undefined {
   const system = useSystem();
-  const { archiveId, recordMode } = unit.properties;
+  const { archiveId } = unit.properties;
   // Касса тоже стоит на сервере, но записи у неё нет
   const placed = unit.kind === "ipsrv" || ["vms.camera/1", "vms.acs/1"].some((p) => isOf(system, unit.kind, p));
   const serverId = placed ? unit.properties["serverId"] : undefined;
-  const writes = recordMode !== undefined && recordMode !== "none";
-  const archive = useUnit(!serverId && writes ? id(archiveId) : "");
+  const archive = useUnit(!serverId ? id(archiveId) : "");
   const above = useUnit(id(unit.parentId));
   const aboveId = above && (isOf(system, above.kind, "vms.server/1") ? above.uid : id(above.properties["serverId"]));
   return useUnit(id(serverId) || id(archive?.parentId) || (aboveId ?? ""));

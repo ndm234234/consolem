@@ -10,7 +10,7 @@ import { alarmAfter } from "../../../form/storage/alarmArchive";
 import { takesNew } from "../../../form/storage/archive";
 import { draftValues } from "../../../form/useUnitSchema";
 import { useChildList, useEdgeStorage, useStreams } from "../useChildren";
-import { isRecordMode, RECORD_MODES, rowsOf, toProps, type Context, type Row } from "./recording";
+import { isRecordMode, RECORD_MODES, rowsOf, toProps, type Context, type Row, withRule } from "./recording";
 
 const MAIN_STREAM = "main";
 
@@ -62,8 +62,8 @@ export function useRecording(unit: Unit) {
     isSource: (id) => specOf(id)?.replicaSource === true,
     modes: (id) => {
       const spec = specOf(id);
-      if (!spec) return RECORD_MODES.filter((m) => m !== "none");
-      return spec.admits ? spec.recordModes.filter(isRecordMode) : [];
+      if (!spec) return withRule([...RECORD_MODES]);
+      return spec.admits ? withRule(spec.recordModes.filter(isRecordMode)) : [];
     },
   };
   const license = licenses.data?.items.find((l) => l.kind === "archiveReplication");

@@ -59,7 +59,7 @@ test("новый том: из раздела в файл — 500 ГБ; мало 
   await expect(dialog.locator(".dc-sum")).toHaveText("На диске C: свободно только 128 ГБ. Уменьшить размер тома.");
 });
 
-test("камеры хранилища: имя открывает обычную вкладку; правка дополнительной записи — правка карточки", async ({
+test("камеры хранилища: имя открывает вкладку «Архив» камеры; правка дополнительной записи — правка карточки", async ({
   page,
   openApp,
 }) => {
@@ -68,15 +68,14 @@ test("камеры хранилища: имя открывает обычную 
     .getByRole("main")
     .getByRole("button", { name: /Пишут сюда/ })
     .click();
-  const mode = page.getByRole("combobox", { name: "Режим записи: Переговорная" });
-  await mode.selectOption({ label: "Не пишет" });
-  await expect(mode.locator("option:checked")).toHaveText("Не пишет сюда");
+  await page.getByRole("button", { name: "Убрать хранилище «Резерв на сбой — Офис»: Переговорная" }).click();
+  await expect(page.getByText("Перестанет писать в «Резерв на сбой — Офис».")).toBeVisible();
   await expect(page.locator("#cardFoot")).toContainText("Не применено: 1 изменение — «Переговорная»");
   await expect(page.locator("#cardFoot")).not.toContainText("Ещё не применено");
 
   await openApp(`#node=${LOCAL}&tab=cams`);
   await page.getByRole("main").getByRole("link", { name: "Главный вход" }).click();
-  await expect(page.getByRole("region", { name: "Подключение" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Хранилища и запись" })).toBeVisible();
 });
 
 test("сетевое хранилище: ссылка на домен открывает «Общие» в той же раскладке дерева, как в старой", async ({

@@ -125,7 +125,7 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
     archives: of("vms.archive/1").length,
     volumes: one ? 0 : of("vms.volume/1").length,
   };
-  const rec = cameras.filter(({ properties: p }) => p["archiveId"] && (p["recordMode"] ?? "none") !== "none").length;
+  const rec = cameras.filter(({ properties: p }) => p["archiveId"]).length;
   const lines = [
     one
       ? t(one.kind === RECORDER && withKids?.orphans ? "delete.oneOrphans" : "delete.one", {

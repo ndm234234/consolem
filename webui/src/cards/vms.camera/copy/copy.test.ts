@@ -112,3 +112,9 @@ test("архив без записи: камера забирает записи
   // Вместе с новым источником — можно
   expect(patchOf({ ...both, hasEdge: () => true }, to)).toMatchObject({ archiveId: "a2", replicaFrom: null });
 });
+
+test("«Только по правилу» камере без хранилища не копируют", () => {
+  const from = { ...replica({}), source: unit("from", { ...bound, recordMode: "none" }) };
+  expect(recordGap(from, unit("own", { serverId: "s1" }))).toBe("archive");
+  expect(recordGap(from, unit("to", bound))).toBeUndefined();
+});

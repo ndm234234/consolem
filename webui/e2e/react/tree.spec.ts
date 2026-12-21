@@ -73,7 +73,7 @@ test("дерево: путь к объекту ещё читается, а че�
   const main = page.getByRole("main");
   await expect.poll(() => asked).toBe(1);
   await main.getByRole("link", { name: "Главный вход" }).click();
-  await expect(main.getByRole("region", { name: "Подключение" })).toBeVisible();
+  await expect(main.getByRole("region", { name: "Хранилища и запись" })).toBeVisible();
   const answer = page.waitForResponse((r) => r.url().includes("/tree/paths?") && r.url().includes(storage));
   release();
   await answer;
@@ -81,7 +81,7 @@ test("дерево: путь к объекту ещё читается, а че�
   // Дерево, которое не бросило поиск, спросило бы путь и в другой раскладке, а потом вернуло бы хранилище
   await page.waitForTimeout(500);
   expect(asked).toBe(1);
-  await expect(main.getByRole("region", { name: "Подключение" })).toBeVisible();
+  await expect(main.getByRole("region", { name: "Хранилища и запись" })).toBeVisible();
 });
 
 test("дерево: ссылка на объект не из папок выключает «Папки» и раскрывает путь по серверам", async ({

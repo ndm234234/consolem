@@ -101,6 +101,15 @@ export function ArchiveTab({ units }: Props) {
       a.parentId === null ? a.domainId === domainId : !serverId || serverId === a.parentId,
     ).length;
   const names = new Map(archives.map((a) => [a.uid, a.name]));
+  // «none» хранилища не снимает: камера ждёт своего правила. Записи нет, если нет и хранилища
+  const stored =
+    values["archiveId"] === undefined ? units.some((u) => u.properties["archiveId"]) : values["archiveId"] !== null;
+  const BY_RULE = "byRule";
+  const modeText = (v: unknown) => (v === BY_RULE ? t("scam.byRule") : valueText(mode ?? {}, v));
+  const modeNow = ({ properties: p }: Unit) => {
+    const code = p["recordMode"] ?? "none";
+    return code === "none" && p["archiveId"] ? BY_RULE : code;
+  };
   return (
     <Card title={t("bulk.archive")}>
       <div className="g">
@@ -124,9 +133,14 @@ export function ArchiveTab({ units }: Props) {
             units={units}
             name="recordMode"
             label={t("bulk.archive.mode")}
-            said={(v) => valueText(mode, v)}
+            said={modeText}
+            now={modeNow}
             options={GROUP_MODES.filter((m) => mode.enum?.includes(m) && (m !== "sched" || schedules.length)).map(
-              (m) => ({ value: m, label: valueText(mode, m), disabled: m === "replica" && !replicas.byEdge }),
+              (m) => ({
+                value: m,
+                label: modeText(m === "none" && stored ? BY_RULE : m),
+                disabled: m === "replica" && !replicas.byEdge,
+              }),
             )}
           />
         )}

@@ -77,3 +77,12 @@ test("имя по шаблону; чего у объекта нет, того н
   expect(nameBy("type-ip", unit("a"), "Камера")).toBe("Камера");
   expect(nameBy("model-ip", unit("a", { ip: "1.1.1.1" }), "Камера")).toBe("1.1.1.1");
 });
+
+test("«Только по правилу»: камера без хранилища названа, а у выборки без хранилищ менять нечего", () => {
+  const stored = unit("a", { archiveId: "net", recordMode: "always" });
+  expect(plan([stored, unit("c")], { recordMode: "none" })).toEqual({
+    to: { a: { recordMode: "none" } },
+    skips: ["c:noArchive"],
+  });
+  expect(plan([unit("a"), unit("c")], { recordMode: "none" })).toEqual({ to: {}, skips: [] });
+});

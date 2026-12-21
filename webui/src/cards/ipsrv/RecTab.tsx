@@ -14,14 +14,14 @@ import { useNames } from "../../form/RefField";
 import { alarmAfter } from "../../form/storage/alarmArchive";
 import { takesNew } from "../../form/storage/archive";
 import { EdgeStorage } from "../../form/storage/EdgeStorage";
-import { rowsOf } from "../../form/storage/recording";
+import { isRecordMode, modeWord, rowsOf } from "../../form/storage/recording";
 import { useRulesOf } from "../../form/storage/useRulesOf";
 import { draftValues } from "../../form/useUnitSchema";
 import { toast } from "../../ui/toasts";
 import { LinkCell } from "./LinkCell";
 import type { TabProps } from "./parts";
 import { useStorageSize } from "./useStorageSize";
-import { archiveEdits, common, modeEdits, MODES, recordOf, useModeText, type Record as Recording } from "./record";
+import { archiveEdits, common, modeEdits, MODES, recordOf, shownMode, type Record as Recording } from "./record";
 
 const MIXED = "mixed";
 const RECORD_PROPS = ["archiveId", "recordMode", "replicaFrom", "recordScheduleId"];
@@ -31,7 +31,6 @@ export function RecTab({ unit, parts: { cameras, storage } }: TabProps) {
   const t = useT();
   const id = useId();
   const { can, kinds, limits } = useSystem();
-  const modeText = useModeText();
   const go = useNav((s) => s.go);
   const drafts = useDrafts((s) => s.drafts);
   const domainId = unit.domainId ?? null;
@@ -63,7 +62,7 @@ export function RecTab({ unit, parts: { cameras, storage } }: TabProps) {
     [];
   const schedule = common(all.map((x) => x.rec.scheduleId));
   const archive = common(all.map((x) => x.rec.archiveId));
-  const mode = common(all.map((x) => x.rec.mode));
+  const mode = common(all.map((x) => shownMode(x.rec)));
   const set = (edits: (rec: Recording, camera: Unit) => object) => {
     for (const { camera, rec } of all) {
       const values: { readonly [name: string]: unknown } = { ...edits(rec, camera) };
@@ -124,9 +123,11 @@ export function RecTab({ unit, parts: { cameras, storage } }: TabProps) {
             <select
               id={`${id}m`}
               disabled={locked}
-              value={mode ?? MIXED}
+              value={mode === "byRule" ? "none" : (mode ?? MIXED)}
               onChange={(e) => {
-                set((rec, camera) => modeEdits(rec, e.target.value, choicesOf(camera)[0]?.uid, schedules[0]?.id));
+                set((rec, camera) =>
+                  modeEdits(rec, e.target.value, choicesOf(camera)[0]?.uid, schedules[0]?.id, archive !== ""),
+                );
                 toast(t("ips.rec.modeSet", { n: cameras.length }));
               }}
             >
@@ -141,7 +142,7 @@ export function RecTab({ unit, parts: { cameras, storage } }: TabProps) {
                   value={m}
                   disabled={mode !== m && ((m === "replica" && !storage) || (m === "sched" && !schedules.length))}
                 >
-                  {t(`rec.mode.${m}`)}
+                  {t(modeWord(m, archive !== ""))}
                 </option>
               ))}
             </select>
@@ -196,7 +197,7 @@ export function RecTab({ unit, parts: { cameras, storage } }: TabProps) {
           >
             <LinkCell unit={camera} />
             <td>{rec.archiveId ? archiveName(rec.archiveId) : "—"}</td>
-            <td>{rec.mode === "none" ? t("rec.mode.none") : modeText(rec.mode)}</td>
+            <td>{isRecordMode(rec.mode) ? t(modeWord(rec.mode, rec.archiveId !== "")) : rec.mode}</td>
           </tr>
         ))}
       </tbody>

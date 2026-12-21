@@ -16,6 +16,7 @@ export function useCsv({ units, items }: Selected) {
   const word = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
   const mode = ({ kind, properties }: Unit) => {
     const code = word(properties["recordMode"]);
+    if (code === "none" && properties["archiveId"]) return t("scam.byRule");
     const labels = (kinds.get(kind)?.schema as { properties?: Record<string, { "x-enum-labels"?: object }> })
       .properties?.["recordMode"]?.["x-enum-labels"] as Record<string, Parameters<typeof text>[0]> | undefined;
     return text(labels?.[code]) || code;

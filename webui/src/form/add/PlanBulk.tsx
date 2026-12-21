@@ -218,7 +218,8 @@ export function PlanBulk({ rows, facts, start, onDone, onClose }: Props) {
                 {select(
                   "record",
                   t("add.keep"),
-                  RECORD.map((m) => [m, t(`add.record.${m}`)] as const),
+                  // «none» хранилища не снимает: без записи — «Не задан» в хранилище
+                  RECORD.map((m) => [m, t(m === "none" ? "scam.byRule" : `add.record.${m}`)] as const),
                   noArchive,
                 )}
                 {facts.schedules.length

@@ -12,76 +12,53 @@ import { childrenQuery } from "../../../core/units/queries";
 import { wallNow } from "../../../core/zone";
 import { Icon } from "../../../ui/Icon";
 import type { CameraLine } from "../archiveCameras";
+import { ByRule } from "../ByRule";
+import { ruleState } from "../../rules/ruleState";
 import { rulePlace } from "../rulePlace";
 import { motionDetectors, plannedDetector } from "../motionDetector";
 import { canMotionRule } from "../motionRuleBody";
 import { UnitLink } from "../UnitLink";
 import type { RecordingRule } from "../useRulesOf";
-import { useScheduleBase } from "../useScheduleBase";
 import { MotionGap } from "./MotionGap";
 import type { CameraTable } from "./useCameraTable";
 
 interface Props {
   line: CameraLine;
   table: CameraTable;
-  onServer: boolean;
   rules: readonly RecordingRule[];
 }
-/** Что запускает запись камеры и куда ещё она пишет. */
-export function RecordWhy({ line, table, onServer, rules }: Props) {
-  const t = useT();
-  const { row, archiveId } = line;
-  const mode = row?.recordMode;
-  const motion = mode === "motion" ? rules.filter((r) => r.motion) : [];
-  const also = rules.filter((r) => r.action === "record" && !motion.includes(r));
-  const others = line.rows.filter(
-    (r) => r.recordMode !== "none" && r.archiveId !== archiveId && table.archive(r.archiveId),
-  );
-  return (
-    <>
-      {row && onServer && (
-        <Why>
-          {t("acam.inStorage")} «{table.archive(archiveId)?.name ?? "—"}»
-        </Why>
-      )}
-      {mode === "always" && <Why>{t("acam.why.always")}</Why>}
-      {mode === "motion" && <Motion line={line} table={table} rules={motion} />}
-      {mode === "sched" && <Schedule line={line} table={table} />}
-      {mode === "replica" && <Why>{t("acam.why.replica")}</Why>}
-      {also.length > 0 && (
-        <Why>
-          {t(row ? "acam.why.alsoRule" : "acam.why.rule", { n: also.length })} <More items={ruleLinks(also)} />
-        </Why>
-      )}
-      {others.length > 0 && (
-        <Why>
-          {t(row ? "acam.why.alsoIn" : "acam.why.in")}{" "}
-          <More
-            items={others.map((r) => (
-              <>
-                <UnitLink className="lk" uid={r.archiveId}>
-                  {`«${table.archive(r.archiveId)?.name ?? ""}»`}
-                </UnitLink>{" "}
-                ({t(`rec.mode.${r.recordMode}`).toLowerCase()})
-              </>
-            ))}
-          />
-          {!row && <>. {t("acam.why.adds")}</>}
-        </Why>
-      )}
-    </>
-  );
-}
-
-const Why = ({ children }: { children: ReactNode }) => <div className="lan-why">{children}</div>;
+export const Why = ({ children }: { children: ReactNode }) => <div className="lan-why">{children}</div>;
 const Gap = ({ children }: { children: ReactNode }) => (
   <div className="lan-why lan-why-warn">
     <Icon name="triangle-alert" size={12} /> {children}
   </div>
 );
 
+/** Таблица сервера: только то, что ещё нужно сделать, и чего не видно в столбцах. */
+export function RecordNote({ line, table, rules }: Props) {
+  const t = useT();
+  const mode = line.row?.recordMode;
+  const starts = rules.filter((r) => r.action === "record");
+  if (mode === "motion") return <Motion line={line} table={table} rules={rules.filter((r) => r.motion)} />;
+  if (mode === "sched") return <Schedule line={line} table={table} />;
+  if (mode === "none" && line.row)
+    return (
+      <Why>
+        <ByRule unit={line.unit} row={line.row} rules={starts} gap={(text) => <Gap>{text}</Gap>} />
+      </Why>
+    );
+  // Выключенное правило ничего не запускает
+  const on = starts.filter(({ rule }) => ruleState(rule) === "on");
+  if (line.row || !on.length) return null;
+  return (
+    <Why>
+      {t("acam.why.rule", { n: on.length })} <More items={ruleLinks(on)} />
+    </Why>
+  );
+}
+
 /** Перечень: больше трёх — первые два и «и ещё N». */
-function More({ items }: { items: readonly ReactNode[] }) {
+export function More({ items }: { items: readonly ReactNode[] }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const long = items.length > 3;
@@ -125,7 +102,6 @@ const NEW = "+new";
 function Schedule({ line, table }: Pick<Props, "line" | "table">) {
   const t = useT();
   const go = useNav((s) => s.go);
-  const text = useScheduleBase();
   const { New } = useScheduleParts();
   const [first, setFirst] = useState<ScheduleWrite | null>(null);
   const id = line.props["recordScheduleId"];
@@ -169,7 +145,6 @@ function Schedule({ line, table }: Pick<Props, "line" | "table">) {
           </button>
         )}
       </div>
-      {picked && !empty && <Why>{text(picked)}</Why>}
       {picked && empty && <Gap>{t("acam.scheduleEmpty", { name: picked.name })}</Gap>}
       {!picked && <Gap>{t(id ? "rec.schedule.gone" : "rec.schedule.none")}</Gap>}
       {first && New && (
@@ -185,7 +160,7 @@ function Schedule({ line, table }: Pick<Props, "line" | "table">) {
   );
 }
 
-function Motion({ line, table, rules }: { line: CameraLine; table: CameraTable; rules: readonly RecordingRule[] }) {
+function Motion({ line, table, rules }: Props) {
   const t = useT();
   const children = useQuery(childrenQuery(line.unit.uid)).data;
   const kinds = line.unit.status?.observed?.["detectorKinds"];
@@ -214,18 +189,6 @@ function Motion({ line, table, rules }: { line: CameraLine; table: CameraTable; 
         </Why>
       </>
     );
-  if (!rules.length) return <MotionGap line={line} page={table.page} gap={(text) => <Gap>{text}</Gap>} />;
-  return (
-    <Why>
-      {t("rec.motion.rule")} <More items={ruleLinks(rules)} /> {t("acam.motion.starts", { n: used.length })}{" "}
-      <More
-        items={used.map((d) => (
-          <UnitLink key={d.uid} className="lk" uid={d.uid}>
-            «{d.name}»
-          </UnitLink>
-        ))}
-      />{" "}
-      {t("acam.motion.sees", { n: used.length })}
-    </Why>
-  );
+  if (rules.length) return null;
+  return <MotionGap line={line} page={table.page} gap={(text) => <Gap>{text}</Gap>} />;
 }

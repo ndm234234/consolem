@@ -57,7 +57,14 @@ export function useStepText(units: readonly Unit[], change: Change) {
             }
           : { text: t("bulk.step.noArchive"), after: t("bulk.after.noArchive") };
       case "recordMode":
-        return { text: t("bulk.step.mode", { name: valueText(fields["recordMode"] ?? {}, recordMode) }) };
+        return {
+          text: t("bulk.step.mode", {
+            name:
+              recordMode === "none" && archiveId !== null
+                ? t("scam.byRule")
+                : valueText(fields["recordMode"] ?? {}, recordMode),
+          }),
+        };
       case "preRecordSec":
         return { text: t("bulk.step.pre", { n: Number(preRecordSec) }) };
     }

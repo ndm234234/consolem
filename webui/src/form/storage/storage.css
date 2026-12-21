@@ -199,60 +199,6 @@
 .alarm-ro {
   min-block-size: var(--ctrl-h);
 }
-.alarm-cell {
-  display: flex;
-  align-items: center;
-  min-inline-size: 0;
-}
-.alarm-cell .clr-dot {
-  margin-inline-end: 4px;
-}
-.alarm-cell .lan-cell-in {
-  flex: 1 1 0;
-  inline-size: auto;
-  min-inline-size: 0;
-}
-table.lan-tbl-rec th.lan-th-alarm {
-  inline-size: 160px;
-}
-/* Длинное значение не заходит на стрелку списка */
-table.lan-tbl-alarm select.lan-cell-in {
-  padding-inline-end: 20px;
-  overflow: clip;
-  overflow-clip-margin: content-box;
-}
-/* «Камере» достаётся остаток ширины. С новым столбцом остатка не хватало: имя сжималось до нуля, а строка росла вниз.
-   Поэтому «Дней записи», затем «Прореживание» уходят раньше; уже 750px таблица прокручивается вбок */
-.lan-wrap table.lan-tbl.lan-tbl-alarm {
-  min-inline-size: 750px;
-}
-@container (max-width: 1080px) {
-  .lan-wrap table.lan-tbl-alarm th:nth-child(8),
-  .lan-wrap table.lan-tbl-alarm td:nth-child(8) {
-    display: none;
-  }
-}
-@container (max-width: 1000px) {
-  .lan-wrap table.lan-tbl-alarm th:nth-child(7),
-  .lan-wrap table.lan-tbl-alarm td:nth-child(7) {
-    display: none;
-  }
-}
-@container (max-width: 870px) {
-  .lan-wrap table.lan-tbl-alarm th.lan-th-bind {
-    inline-size: 164px;
-  }
-  .lan-wrap table.lan-tbl-alarm th.lan-th-stream {
-    inline-size: 113px;
-  }
-  .lan-wrap table.lan-tbl-alarm th.lan-th-ret {
-    inline-size: 88px;
-  }
-  .lan-wrap table.lan-tbl-alarm th.lan-th-alarm {
-    inline-size: 143px;
-  }
-}
-
 /* Список хранилищ сервера и домена: квадрат цвета и пометка рядом с именем */
 .as-name .clr-dot {
   margin: 0;

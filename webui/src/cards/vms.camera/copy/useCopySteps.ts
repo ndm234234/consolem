@@ -43,7 +43,14 @@ export function useCopySteps(source: Unit) {
           p["recordMode"] === "always" && !("preRecordSec" in p) ? t("bulk.after.archive") : "",
         );
       if (p["recordMode"] !== undefined)
-        step(t("bulk.step.mode", { name: valueText(fields["recordMode"] ?? {}, p["recordMode"]) }));
+        step(
+          t("bulk.step.mode", {
+            name:
+              p["recordMode"] === "none" && p["archiveId"] !== null
+                ? t("scam.byRule")
+                : valueText(fields["recordMode"] ?? {}, p["recordMode"]),
+          }),
+        );
       // Вместе с режимом обычный источник не называем: встроенное хранилище, забирать всегда
       const usual = p["recordMode"] !== undefined;
       if (p["replicaFrom"] !== undefined && !(usual && p["replicaFrom"] === null))

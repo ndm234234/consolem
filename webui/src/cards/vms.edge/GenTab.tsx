@@ -1,7 +1,7 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useNav } from "../../core/nav/nav";
-import { isRecordMode } from "../../form/storage/recording";
+import { isRecordMode, modeWord } from "../../form/storage/recording";
 import { Choice, Fixed, Input } from "../../form/storage/inputs";
 import { useSizeText } from "../../form/storage/size";
 import { SizeField } from "../../form/storage/SizeField";
@@ -74,7 +74,10 @@ export function GenTab({ unit, device }: { unit: Unit; device: EdgeDevice | unde
       </Card>
       {device && !device.onRecorder && (
         <Card title={t("edge.gen.camera")}>
-          <UnitRow unit={device.owner} sub={isRecordMode(mode) && t(`rec.mode.${mode}`)} />
+          <UnitRow
+            unit={device.owner}
+            sub={isRecordMode(mode) && t(modeWord(mode, !!device.owner.properties["archiveId"]))}
+          />
         </Card>
       )}
     </>

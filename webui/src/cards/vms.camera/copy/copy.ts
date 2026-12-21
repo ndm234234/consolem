@@ -74,7 +74,8 @@ function replicaOf(choice: Choice, to: Unit) {
 /** Почему камера не получит настройки записи: нет архива, встроенного хранилища, хранилища-источника. */
 export function recordGap(choice: Choice, to: Unit): "archive" | "edge" | "source" | undefined {
   const { recordMode = "none", replicaFrom } = choice.source.properties;
-  if (recordMode === "none") return undefined;
+  // «Только по правилу» без хранилища не бывает
+  if (recordMode === "none" && !choice.source.properties["archiveId"]) return undefined;
   if (!to.properties["archiveId"] && !(choice.groups.has("archive") && !isForeign(choice, to))) return "archive";
   if (recordMode !== "replica" || replicaOf(choice, to)?.found) return undefined;
   return replicaFrom ? "source" : "edge";
@@ -133,8 +134,10 @@ export function changeOf(choice: Choice, to: Unit): Change {
   const wanted: Partial<Record<Group, Record<string, unknown>>> = {
     archive: {
       archiveId: from["archiveId"],
-      // Камера без записи с новым хранилищем начинает писать
-      ...(!takes("record") && (to.properties["recordMode"] ?? "none") === "none" && { recordMode: "always" }),
+      // Камера без хранилища начинает писать; с хранилищем «none» — «Только по правилу», режим остаётся
+      ...(!takes("record") &&
+        !to.properties["archiveId"] &&
+        (to.properties["recordMode"] ?? "none") === "none" && { recordMode: "always" }),
     },
     record: {
       recordMode: mode,

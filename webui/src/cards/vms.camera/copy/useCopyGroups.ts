@@ -7,7 +7,7 @@ import { useFolderNames } from "./useOwners";
 import { asFields } from "../../../form/schema";
 import { useAllFolders } from "../../../tree/useAllFolders";
 import { captionsOf, look } from "../frame/caption";
-import { isRecordMode } from "../rec/recording";
+import { isRecordMode, modeWord } from "../rec/recording";
 import { GROUPS, type Group } from "./copy";
 
 /** Свойство, без которого группы у вида нет */
@@ -41,7 +41,7 @@ export function useCopyGroups(source: Unit, archive: Unit | undefined, server: s
     },
     record: {
       text: t("copy.record", {
-        mode: t(`rec.mode.${isRecordMode(recordMode) ? recordMode : "none"}`),
+        mode: t(modeWord(isRecordMode(recordMode) ? recordMode : "none", !!source.properties["archiveId"])),
         n: typeof preRecordSec === "number" ? preRecordSec : 5,
       }),
     },

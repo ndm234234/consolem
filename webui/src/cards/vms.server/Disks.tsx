@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { useIntl } from "react-intl";
 import type { Unit } from "../../core/api/gen/contract.schemas";
+import { useKept } from "../../core/kept";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { archiveSpec } from "../../form/storage/archive";
@@ -15,6 +16,7 @@ import {
   type Segment,
   type Share,
 } from "../../form/storage/serverDisks";
+import { Chevron } from "../../ui/Chevron";
 import { useSizeText } from "../../form/storage/size";
 import "../../form/storage/storage.css";
 
@@ -29,7 +31,7 @@ interface Props {
   /** Тома всего домена */
   volumes: readonly Unit[];
 }
-/** «Диски сервера»: сколько места на дисках, кто его занял и сколько осталось. */
+/** «Диски сервера»: есть ли место для нового хранилища. Свёрнуто: нужно редко, итог — в заголовке. */
 export function Disks({ unit, archives, volumes }: Props) {
   const t = useT();
   const intl = useIntl();
@@ -37,6 +39,7 @@ export function Disks({ unit, archives, volumes }: Props) {
   const sizeText = useSizeText();
   const rowsId = useId();
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useKept("sdk.open", false, unit.uid);
   const disks = disksOf(unit.status?.observed?.["disks"]);
   if (!disks.length) return null;
   const byId = new Map(archives.map((a) => [a.uid, a]));
@@ -63,51 +66,60 @@ export function Disks({ unit, archives, volumes }: Props) {
   const shown = all ? rows : rows.slice(0, FOLDED);
   return (
     <section className="card sdk" aria-label={t("sdk.title")}>
-      <div className="ch">{t("sdk.title")}</div>
-      <div className="cb">
-        <div className="sdk-sum">
-          {total.sizeBytes !== null && <span>{t("sdk.total", { size: sizeText(total.sizeBytes) })}</span>}
-          <span>{t("sdk.storages", { size: sizeText(total.storageBytes) })}</span>
-          {total.freeBytes !== null && <span>{t("sdk.freeTotal", { size: sizeText(total.freeBytes) })}</span>}
-        </div>
-        {total.bar && <Bar segments={total.bar} colorOf={colorOf} label={alt} />}
-        <ul className="sdk-legend">
-          {total.shares.map((s) => (
-            <li key={s.archiveId}>
-              <Swatch color={colorOf(s.archiveId)} />
-              {t("sdk.item", { name: nameOf(s.archiveId), size: sizeText(s.bytes) })}
-            </li>
-          ))}
-          {total.otherBytes !== null && total.otherBytes > 0 && (
-            <li>
-              <span className="clr-dot sdk-other" aria-hidden="true" />
-              {t("sdk.other", { size: sizeText(total.otherBytes) })}
-            </li>
-          )}
-          {total.freeBytes !== null && (
-            <li>
-              <span className="clr-dot sdk-free" aria-hidden="true" />
-              {t("sdk.free", { size: sizeText(total.freeBytes) })}
-            </li>
-          )}
-        </ul>
-        <ul className="sdk-rows" id={rowsId}>
-          {shown.map((row) => (
-            <Row key={row.disk} row={row} nameOf={nameOf} colorOf={colorOf} />
-          ))}
-        </ul>
-        {rows.length > FOLDED && (
-          <button
-            type="button"
-            className="lk sdk-more"
-            aria-expanded={all}
-            aria-controls={rowsId}
-            onClick={() => setAll(!all)}
-          >
-            {all ? t("sdk.fold") : t("sdk.showAll", { n: rows.length })}
-          </button>
-        )}
+      <div className="ch">
+        <button type="button" className="sdk-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Chevron open={open} />
+          {t("sdk.title")}
+          <span className="sdk-brief">
+            {total.sizeBytes === null
+              ? t("sdk.storages", { size: sizeText(total.storageBytes) })
+              : total.freeBytes === null
+                ? t("sdk.briefSize", { size: sizeText(total.sizeBytes) })
+                : t("sdk.brief", { free: sizeText(total.freeBytes), size: sizeText(total.sizeBytes) })}
+          </span>
+        </button>
       </div>
+      {open && (
+        <div className="cb">
+          {total.bar && <Bar segments={total.bar} colorOf={colorOf} label={alt} />}
+          <ul className="sdk-legend">
+            {total.shares.map((s) => (
+              <li key={s.archiveId}>
+                <Swatch color={colorOf(s.archiveId)} />
+                {t("sdk.item", { name: nameOf(s.archiveId), size: sizeText(s.bytes) })}
+              </li>
+            ))}
+            {total.otherBytes !== null && total.otherBytes > 0 && (
+              <li>
+                <span className="clr-dot sdk-other" aria-hidden="true" />
+                {t("sdk.other", { size: sizeText(total.otherBytes) })}
+              </li>
+            )}
+            {total.freeBytes !== null && (
+              <li>
+                <span className="clr-dot sdk-free" aria-hidden="true" />
+                {t("sdk.free", { size: sizeText(total.freeBytes) })}
+              </li>
+            )}
+          </ul>
+          <ul className="sdk-rows" id={rowsId}>
+            {shown.map((row) => (
+              <Row key={row.disk} row={row} nameOf={nameOf} colorOf={colorOf} />
+            ))}
+          </ul>
+          {rows.length > FOLDED && (
+            <button
+              type="button"
+              className="lk sdk-more"
+              aria-expanded={all}
+              aria-controls={rowsId}
+              onClick={() => setAll(!all)}
+            >
+              {all ? t("sdk.fold") : t("sdk.showAll", { n: rows.length })}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

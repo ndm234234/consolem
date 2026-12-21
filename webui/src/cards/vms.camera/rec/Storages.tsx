@@ -51,9 +51,7 @@ export function Storages({ recording, rules, editing }: Props) {
                 {rows.map((row) => (
                   <Fragment key={row.archiveId}>
                     <StorageRow recording={recording} row={row} editing={editing} onDrop={() => setAsked(row)} />
-                    {!row.readOnly && (
-                      <RecordWhen recording={recording} rules={rules} mode={row.recordMode} editing={editing} />
-                    )}
+                    {!row.readOnly && <RecordWhen recording={recording} rules={rules} row={row} editing={editing} />}
                   </Fragment>
                 ))}
               </tbody>
@@ -213,7 +211,7 @@ function Notes({ recording: { rows, edge, unit, props } }: { recording: Recordin
   const { recorder } = useSendMode(unit);
   const replicas = rows.filter((r) => r.recordMode === "replica");
   const onRecorder = recorder && edge?.parentId === recorder.uid && replicas.some((r) => !r.replicaFrom);
-  const recording = rows.some((r) => r.main && r.recordMode !== "none");
+  const recording = rows.some((r) => r.main);
   return (
     <>
       {!edge && <p className="sub">{t("rec.noEdge")}</p>}

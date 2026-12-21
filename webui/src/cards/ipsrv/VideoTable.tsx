@@ -18,7 +18,7 @@ import { FilterSearch } from "../../ui/FilterSearch";
 import { toast } from "../../ui/toasts";
 import { LinkCell, Signal } from "./LinkCell";
 import { channelNo } from "./parts";
-import { recordOf, useModeText } from "./record";
+import { recordOf, shownMode, useModeText } from "./record";
 
 const WIDTHS = [36, 60, undefined, 98, 122, 130, 110, 88];
 
@@ -51,7 +51,7 @@ export function VideoTable({ cameras }: { cameras: readonly Unit[] }) {
     {
       id: "rec",
       label: t("ips.facet.rec"),
-      of: (c) => recordOf(c, drafts[c.uid]).mode,
+      of: (c) => shownMode(recordOf(c, drafts[c.uid])),
       text: modeText,
     },
     { id: "res", label: t("ips.facet.res"), of: (c) => text(c.properties["res"]), text: (v) => v },
@@ -196,7 +196,8 @@ function Row({ unit, names, picked, onPick }: RowProps) {
   const on = isOn(unit, draft);
   const { res, fps, codec, short, ptz } = unit.properties;
   const folders = foldersOf(unit);
-  const { mode, archiveId } = recordOf(unit, draft);
+  const rec = recordOf(unit, draft);
+  const { archiveId } = rec;
   const archive = names.get(archiveId) ?? "";
   const stream = [text(res).replaceAll("x", "×"), typeof fps === "number" && t("ips.fps", { n: fps })];
   return (
@@ -231,10 +232,10 @@ function Row({ unit, names, picked, onPick }: RowProps) {
       </td>
       <td title={text(codec)}>{stream.filter(Boolean).join(" · ") || "—"}</td>
       <td title={archive}>
-        {mode === "none" || !archiveId ? (
+        {!archiveId ? (
           <span className="cs-empty">{t("ips.notRecorded")}</span>
         ) : (
-          [modeText(mode), archive].filter(Boolean).join(" · ")
+          [modeText(shownMode(rec)), archive].filter(Boolean).join(" · ")
         )}
       </td>
       <td className="ips-sw" onClick={(e) => e.stopPropagation()}>
