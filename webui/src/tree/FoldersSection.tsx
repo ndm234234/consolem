@@ -27,9 +27,11 @@ interface Props {
   note?: ReactNode;
   /** Объект кладут в папку иначе, чем правкой */
   onAdd?: (folder: FolderName) => void;
+  /** Папку, где объект уже стоит, предложить ещё раз: в неё кладут что-то вместе с ним */
+  offersAgain?: (folder: string) => boolean;
 }
 /** Папки, в которых лежит объект. */
-export function FoldersSection({ unit, note, onAdd }: Props) {
+export function FoldersSection({ unit, note, onAdd, offersAgain }: Props) {
   const t = useT();
   const go = useNav((s) => s.go);
   const place = useNav((s) => s.place);
@@ -37,12 +39,17 @@ export function FoldersSection({ unit, note, onAdd }: Props) {
   const name = `devfld:${unit.uid}`;
   const [q, setQ] = useKeptQuery(name);
   const { all, groups } = useAllFolders();
+  const domain = groups.find((g) => g.domain.uid === unit.domainId)?.domain;
   const direct = (shown(unit, draft, FOLDERS) ?? []) as string[];
   const set = (next: string[]) => {
     const was = unit.folders ?? [];
     const back = next.length === was.length && next.every((uid) => was.includes(uid));
     editUnit(unit, FOLDERS, back ? was : next);
   };
+  // Папки только своего домена: чужую сервер не примет (старая предлагает все и падает при «Применить»)
+  const own = all?.filter((f) => f.domainId === unit.domainId);
+  const free = own?.filter(({ uid }) => !direct.includes(uid) || offersAgain?.(uid));
+  const why = free?.length === 0 ? t(own?.length ? "folder.inAll" : "folder.noneYet") : undefined;
   const rows = useFoldersOf(unit, direct, all);
   const found = rows?.filter((f) => matches(q, f.name)) ?? [];
   const pages = usePages(found, name);
@@ -65,27 +72,26 @@ export function FoldersSection({ unit, note, onAdd }: Props) {
           className="lst-add"
           aria-label={t("folder.add")}
           value=""
+          disabled={why !== undefined}
+          title={why}
           onChange={({ target: { value } }) => {
             const folder = all?.find((f) => f.uid === value);
             if (onAdd && folder) onAdd(folder);
-            else if (!direct.includes(value)) set([...direct, value]);
+            else set([...direct, value]);
           }}
         >
           <option value="" hidden>
             {t("folder.addPlus")}
           </option>
-          {/* Папки только своего домена: чужую сервер не примет (старая предлагает все и падает при «Применить») */}
-          {groups
-            .filter(({ domain }) => domain.uid === unit.domainId)
-            .map(({ domain, folders }) => (
-              <optgroup key={domain.uid} label={domain.name}>
-                {folders.map((f) => (
-                  <option key={f.uid} value={f.uid}>
-                    {f.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
+          {domain && (
+            <optgroup label={domain.name}>
+              {free?.map((f) => (
+                <option key={f.uid} value={f.uid}>
+                  {f.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </div>
       {rows?.length === 0 && <p className="sub">{t("folder.none")}</p>}

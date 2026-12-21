@@ -4,7 +4,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { denialOf } from "../../core/kinds/rights";
-import { canRename, inFolders } from "../../core/kinds/abilities";
+import { canRename, isFoldered } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useBusy } from "../../core/ops/queue";
 import { unitsByIds, unitsQuery } from "../../core/units/lists";
@@ -79,7 +79,7 @@ export function useWorld(offline: ReadonlySet<string>): World {
     },
     kindName: ({ kind }) => text(system.kinds.get(kind)?.label) || kind,
     domainOf: (folder) => domains.get(folder),
-    inFolders: ({ kind }) => inFolders(system, kind),
+    inFolders: (unit) => isFoldered(system, unit),
     detectors: new Map(
       [...groupBy(useDetectors(), (d) => d.parentId ?? "")].map(([uid, list]) => [
         uid,

@@ -34,6 +34,26 @@ test("one-domain: только то, что объявлено", () => {
   expect(s.can("noSuchOperation")).toBe(false);
 });
 
+test("поле, которое живёт с возможностью: без неё его нет в схеме вида", () => {
+  const has = (s: System, kind: string, name: string) =>
+    Object.hasOwn(s.kinds.get(kind)?.schema["properties"] ?? {}, name);
+  const without = (feature: string) =>
+    load("demo", ({ reference }) => {
+      reference.capabilities.features = reference.capabilities.features.filter((f) => f !== feature);
+    });
+  for (const [feature, kind, name] of [
+    ["archiveEncryption", "archive.local", "encrypted"],
+    ["serverRoles", "server", "role"],
+    ["serverNetwork", "server", "gateway"],
+  ] as const) {
+    expect(has(load("demo"), kind, name), `${feature}: есть`).toBe(true);
+    expect(has(without(feature), kind, name), `${feature}: нет`).toBe(false);
+    expect(has(without(feature), kind, "enabled"), "остальные поля на месте").toBe(has(load("demo"), kind, "enabled"));
+  }
+  // Своё поле тома с тем же именем живёт без возможности хранилища
+  expect(has(without("archiveEncryption"), "volume", "encrypted")).toBe(true);
+});
+
 describe("agents: система без VMS", () => {
   const s = load("agents");
   test("разделы — в порядке системы, со своей страницей", () => {

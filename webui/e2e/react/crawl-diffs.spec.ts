@@ -13,13 +13,16 @@ const openRule = async (page: Page, name: string) => {
 test("камера: в папку — только папки своего домена; убрали из папки — путь через другую", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=gen`);
   const list = page.locator("main select.lst-add").first();
-  await expect(list.locator("option", { hasText: "Ночной обход" })).toHaveCount(1);
+  await expect(list.locator("option", { hasText: "Периметр — все площадки" })).toHaveCount(1);
+  // Камера в этих папках уже лежит
+  await expect(list.locator("option", { hasText: /Входные группы|Ночной обход/ })).toHaveCount(0);
   await expect(list.locator("option", { hasText: "Резервный узел" })).toHaveCount(0);
   const path = page.getByRole("navigation", { name: "Путь к объекту" });
   await expect(path).toContainText("Входные группы");
   await page.getByRole("button", { name: "Убрать", exact: true }).first().click();
   await expect(path).toContainText("Ночной обход");
   await expect(path).not.toContainText("Входные группы");
+  await expect(list.locator("option", { hasText: "Входные группы" })).toHaveCount(1);
 });
 
 test("камера, «Видео»: живое просит отмеченный поток и сеть", async ({ page, openApp, stand }) => {

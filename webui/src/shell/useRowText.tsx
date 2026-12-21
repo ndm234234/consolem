@@ -8,7 +8,7 @@ import type { PlanLine } from "../core/kinds/card";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { unitKey } from "../core/units/queries";
 import { useNames } from "../form/RefField";
-import { asFields, refOf, solve, type FieldSchema } from "../form/schema";
+import { asFields, isNullable, refOf, solve, type FieldSchema } from "../form/schema";
 import { useFieldText } from "../form/useFieldText";
 import { useValueText } from "../form/useValueText";
 import { FoldersValue } from "../tree/FoldersValue";
@@ -103,7 +103,9 @@ export function useRowValues(unit: Unit, row: PlanRow) {
   const system = useSystem();
   const valueText = useValueText();
   const fieldText = useFieldText();
-  const schema = useSchemaAt()(unit, row.path);
+  const schemaAt = useSchemaAt();
+  const schema = schemaAt(unit, row.path);
+  const required = schemaAt(unit, row.path.slice(0, -1)).required?.includes(row.path.at(-1) ?? "") ?? false;
   const t = useT();
   const card = planCardFor(system, unit, CARDS);
   // «Вкл» и «выкл» — у своей карточки; форма по схеме говорит «да» и «нет», как в старой
@@ -120,8 +122,11 @@ export function useRowValues(unit: Unit, row: PlanRow) {
     Array.isArray(v) ? v.map(named) : typeof v === "string" ? (names.get(v) ?? v) : v;
   const show = (got: unknown): ReactNode => {
     const raw = got ?? (row.path.length === 2 ? card?.planAbsent?.[name] : undefined);
-    // Параметр драйвера или поле внутри свойства не заданы — действует умолчание
-    const usual = row.path.length > 2 || (schema["x-ui-group"] && schema["x-ui-tab"]);
+    // Параметр драйвера, поле внутри свойства или необязательное число не заданы — действует умолчание, и поле показывает его
+    const usual =
+      row.path.length > 2 ||
+      (schema["x-ui-group"] && schema["x-ui-tab"]) ||
+      (typeof schema.default === "number" && !required && !isNullable(schema));
     // Выбор карточки без значения показывает первый вариант — и план тоже
     const first = hand && schema.enum && raw === undefined ? (schema.default ?? schema.enum[0]) : raw;
     const v = usual ? (raw ?? schema.default) : first;

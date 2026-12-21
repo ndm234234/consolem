@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { UnitKind } from "../api/gen/contract.schemas";
-import { canDelete, isDriverOwned } from "./abilities";
+import { canDelete, isDriverOwned, isFoldered } from "./abilities";
 
 // Пробел D опыта 2 (docs/tests-reorg.md, 4.6, О22): «Удалить» — только когда система объявила операцию удаления
 const kind = (capabilities: string[], implementsList: string[] = []) =>
@@ -33,4 +33,20 @@ test("isDriverOwned: вид создают только без родителя,
   expect(isDriverOwned(of([null]), { kind: "k", parentId: null })).toBe(false);
   expect(isDriverOwned(of([null, "x"]), { kind: "k", parentId: "ip" })).toBe(false);
   expect(isDriverOwned(of([]), { kind: "k", parentId: "ip" })).toBe(false);
+});
+
+test("isFoldered: в папках — объект вида с folders; под драйвером и под объектом СКУД — нет", () => {
+  const of = (createParents: (string | null)[], abilities: string[], profile = "vms.pos/1") => ({
+    kinds: new Map([["k", { ...kind(abilities, [profile]), createParents }]]),
+    can: () => true,
+  });
+  const at = (parentId: string | null) => ({ kind: "k", parentId });
+  expect(isFoldered(of([null], ["folders"]), at(null))).toBe(true);
+  expect(isFoldered(of([null], ["folders"]), at("ip"))).toBe(false);
+  expect(isFoldered(of([null, "x"], ["folders"]), at("ip"))).toBe(true);
+  expect(isFoldered(of([null], []), at(null))).toBe(false);
+  const acs = of([null, "x"], ["folders"], "vms.acs/1");
+  expect(isFoldered(acs, at(null))).toBe(true);
+  expect(isFoldered(acs, at("root"))).toBe(false);
+  expect(isFoldered({ ...of([null], ["folders"]), can: () => false }, at(null))).toBe(false);
 });

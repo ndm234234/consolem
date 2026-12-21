@@ -47,6 +47,7 @@ export function BaseCard({ unit, schema, tab }: Props) {
               path={["properties", name]}
               schema={p}
               locked={locked}
+              emptyIsUsual
               hint={beyond.has(name) && <small className="sub">{t("page.beyond")}</small>}
             />
           ))}

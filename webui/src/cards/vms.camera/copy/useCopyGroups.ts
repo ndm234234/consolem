@@ -1,6 +1,6 @@
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { inFolders } from "../../../core/kinds/abilities";
+import { isFoldered } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { CopyGroup } from "./CopyGroups";
 import { useFolderNames } from "./useOwners";
@@ -53,7 +53,7 @@ export function useCopyGroups(source: Unit, archive: Unit | undefined, server: s
   };
   // Группу, на которую у роли нет функции, не предлагаем
   const mine = (g: Group) => {
-    if (g === "folders") return inFolders(system, source.kind);
+    if (g === "folders") return isFoldered(system, source);
     return allows(g === "archive" || g === "record" ? "ARCHIVES_SETUP" : "DEVICES_SETUP");
   };
   return GROUPS.filter((g) => mine(g) && (!FIELDS[g] || known[FIELDS[g]])).map((id) => ({

@@ -1,6 +1,6 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
-import { inFolders } from "../../core/kinds/abilities";
+import { isFoldered } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNames } from "../../form/RefField";
 import { ReadOnly, UnitCard } from "../../form/UnitCard";
@@ -59,7 +59,7 @@ export function ControllerCard({ unit, tab }: { unit: Unit; tab: string }) {
         {schema.properties?.["serverId"] && !server && <p className="sub">{t("acs.noServer")}</p>}
       </UnitCard>
       <Cameras unit={unit} />
-      {inFolders(system, unit.kind) && (
+      {isFoldered(system, unit) && (
         <Card title={t("cam.folders")}>
           <FoldersSection unit={unit} />
         </Card>

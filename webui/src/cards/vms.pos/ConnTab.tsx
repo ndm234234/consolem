@@ -1,7 +1,7 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
-import { inFolders } from "../../core/kinds/abilities";
+import { isFoldered } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Field } from "../../form/Field";
 import type { FieldSchema } from "../../form/schema";
@@ -181,7 +181,7 @@ export function ConnTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
           <p className="sub">{t("pos.psim")}</p>
         </details>
       </Card>
-      {inFolders(system, unit.kind) && (
+      {isFoldered(system, unit) && (
         <Card title={t("cam.folders")}>
           <FoldersSection unit={unit} />
         </Card>

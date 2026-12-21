@@ -9,7 +9,7 @@ import { useFieldError } from "./errorText";
 import { useFocusable } from "../ui/fieldFocus";
 import { Field } from "./Field";
 import { useFieldText } from "./useFieldText";
-import { entries, isReadOnly, widgetOf, type Entry, type FieldSchema } from "./schema";
+import { entries, isNullable, isReadOnly, widgetOf, type Entry, type FieldSchema } from "./schema";
 
 const NO_ERRORS: readonly ProblemError[] = [];
 interface Props {
@@ -23,7 +23,15 @@ interface Props {
 /** Поля объекта: значение — с сервера, правка — в черновик. */
 export function SchemaFields({ unit, schema, fields, locked }: Props) {
   return fields.map(([name, p]) => (
-    <UnitField key={name} unit={unit} parent={schema} path={["properties", name]} schema={p} locked={locked} />
+    <UnitField
+      key={name}
+      unit={unit}
+      parent={schema}
+      path={["properties", name]}
+      schema={p}
+      locked={locked}
+      emptyIsUsual
+    />
   ));
 }
 
@@ -41,9 +49,12 @@ export function UnitField({
   defaults,
   absent,
   fixed,
+  emptyIsUsual,
 }: {
   /** Пустое поле показывает значение по умолчанию из схемы, как параметры драйвера в старой */
   defaults?: boolean | undefined;
+  /** Форма по схеме: на сервере само умолчание, число стёрли — правки нет. У карточки пустое поле проверяет она сама */
+  emptyIsUsual?: boolean;
   /** Сколько знаков после точки показать у числа с сервера (пока его не правят), как в старой: 55.751800 */
   fixed?: number;
   /** Число вне пределов схемы в черновик не идёт: ошибка под полем, а правки этого поля в плане нет. «filled» — и пустое */
@@ -92,8 +103,12 @@ export function UnitField({
     fixed !== undefined && typeof now === "number" && same(now, valueAt(unit, path)) && !held
       ? now.toFixed(fixed)
       : now;
-  // Число и текст без значения остаются пустыми: умолчание вернулось бы в поле, которое стирают
-  const byDefault = defaults || path.length > 2 || typeof schema.default === "boolean" || schema.enum !== undefined;
+  const required = parent.required?.includes(name) ?? false;
+  // Число без значения — действует умолчание. У обязательного — нет: сервер ждёт само число
+  const usualNumber = typeof schema.default === "number" && !required;
+  // Текст без значения остаётся пустым: умолчание вернулось бы в поле, которое стирают. Число, пока его стирают, поле держит само
+  const byDefault =
+    defaults || path.length > 2 || typeof schema.default === "boolean" || usualNumber || schema.enum !== undefined;
   return (
     <Field
       name={name}
@@ -114,7 +129,7 @@ export function UnitField({
       schema={schema}
       value={held ? held.v : value === undefined ? (absent ?? (byDefault ? schema.default : undefined)) : value}
       readOnly={locked || isReadOnly(schema) || !isWritable(unit, top)}
-      required={parent.required?.includes(name) ?? false}
+      required={required}
       error={error && t("field.error", { label: label ?? fieldText.label(name, schema), why: errorText(error) })}
       secretSet={unit.secrets?.[name] === true}
       changed={!same(now, valueAt(unit, path))}
@@ -143,6 +158,12 @@ export function UnitField({
         // На сервере значения нет, вернули умолчание или стёрли набранное — правки нет
         const own = valueAt(unit, path);
         const back = own === undefined && (next === "" || (schema.default !== undefined && same(next, schema.default)));
+        // И наоборот: на сервере само умолчание, число стёрли — действует то же
+        const cleared = emptyIsUsual && usualNumber && !isNullable(schema) && (next === undefined || next === null);
+        if (cleared && same(own, schema.default)) {
+          editUnit(unit, path, own);
+          return;
+        }
         editUnit(unit, path, back ? own : next);
       }}
     />
@@ -172,6 +193,7 @@ export function GroupFields({
       path={[...path, key]}
       schema={p}
       locked={locked || schema.readOnly === true}
+      emptyIsUsual
     />
   ));
 }

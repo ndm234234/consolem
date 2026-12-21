@@ -3,7 +3,7 @@ import { createStore } from "zustand/vanilla";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
-import { inFolders, isMovableFolder, isOf } from "../core/kinds/abilities";
+import { inFolders, isFoldered, isMovableFolder, isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { unitsByIds } from "../core/units/lists";
 import { toast } from "../ui/toasts";
@@ -50,7 +50,7 @@ export function useCutPaste() {
       try {
         const all = await unitsByIds(what, system.limits.idsMax);
         const folders = all.filter((u) => isMovableFolder(system, u.kind));
-        const objects = all.filter((u) => inFolders(system, u.kind));
+        const objects = all.filter((u) => isFoldered(system, u));
         const list = folders.length === 1 && all.length === 1 ? folders : objects;
         const [first] = list;
         if (!first) {

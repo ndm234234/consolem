@@ -36,8 +36,14 @@ export const canExclude = (system: Can, kind: string) =>
   system.can("createOperation") && isOf(system, kind, "vms.server/1") && hasAbility(system, kind, "move");
 export const canDeleteDomain = (system: Can, kind: string) =>
   system.can("deleteUnit") && isOf(system, kind, "core.domain/1") && hasAbility(system, kind, "delete");
-/** Объект лежит в папках. */
+/** Объекты вида лежат в папках. */
 export const inFolders = (system: Can, kind: string) =>
   system.can("createOperation") && hasAbility(system, kind, "folders");
+/** Объект лежит в папках. Источник событий под IP-сервером и контроллер под объектом СКУД в папки не входят: сервер
+ * отказывает (api/BACKEND.md, «Единицы СКУД»). */
+export const isFoldered = (system: Can, { kind, parentId }: Pick<Unit, "kind" | "parentId">) =>
+  inFolders(system, kind) &&
+  !isDriverOwned(system, { kind, parentId }) &&
+  (parentId === null || !isOf(system, kind, "vms.acs/1"));
 export const isMovableFolder = (system: Can, kind: string) =>
   system.can("createOperation") && isOf(system, kind, "core.folder/1") && hasAbility(system, kind, "move");

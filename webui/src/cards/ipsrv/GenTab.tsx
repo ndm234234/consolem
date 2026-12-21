@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
-import { inFolders } from "../../core/kinds/abilities";
+import { isFoldered } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { EditSections, type EditSection } from "../../form/EditSections";
@@ -100,7 +100,7 @@ export function GenTab({ unit, schema, parts }: TabProps) {
     sum: sum.filter(Boolean).join(", "),
     body: <PartTiles unit={unit} parts={parts} />,
   });
-  if (!derived && inFolders(system, unit.kind))
+  if (!derived && isFoldered(system, unit))
     items.push({
       id: "folders",
       title: t("cam.folders"),
@@ -121,9 +121,17 @@ interface CamerasProps {
 /** Папки регистратора с камерами: консоль спросит, какие камеры стоят там же. */
 function RecorderFolders({ unit, cameras }: CamerasProps) {
   const [folder, setFolder] = useState<FolderName | null>(null);
+  const drafts = useDrafts((s) => s.drafts);
+  // В папку регистратора ещё можно положить его камеры
+  const offersAgain = (uid: string) => cameras.some((c) => !foldersOf(c, drafts[c.uid]).includes(uid));
   return (
     <>
-      <FoldersSection unit={unit} note={<CameraFolders unit={unit} cameras={cameras} />} onAdd={setFolder} />
+      <FoldersSection
+        unit={unit}
+        note={<CameraFolders unit={unit} cameras={cameras} />}
+        onAdd={setFolder}
+        offersAgain={offersAgain}
+      />
       {folder && <FolderAsk unit={unit} cameras={cameras} folder={folder} onClose={() => setFolder(null)} />}
     </>
   );

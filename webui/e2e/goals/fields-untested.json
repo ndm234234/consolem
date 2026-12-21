@@ -1,7 +1,7 @@
 {
   "acfa": {
     "inAll": ["identifier", "login", "model", "short"],
-    "nowhere": ["ip", "path", "port", "vendor"]
+    "nowhere": ["ip", "port", "vendor"]
   },
   "acfa_fence": {
     "inAll": [],
@@ -54,11 +54,12 @@
       "ptzAddress",
       "ptzEnabled",
       "ptzSource",
+      "res",
       "rtspUrl",
       "streamsMode",
       "videoChannel"
     ],
-    "nowhere": ["model", "ptzProtocol", "recordScheduleId", "replicaOnDemand", "res", "vendor"]
+    "nowhere": ["model", "ptzProtocol", "vendor"]
   },
   "channel": {
     "inAll": [],
@@ -94,7 +95,7 @@
   },
   "domain": {
     "inAll": ["privacyMask", "watermarkPreset"],
-    "nowhere": ["keepMetaPassword", "mapApiKey"]
+    "nowhere": []
   },
   "domain.shared": {
     "inAll": [],
@@ -155,8 +156,7 @@
   },
   "recognizer.ext": {
     "inAll": [],
-    "nowhere": ["password", "recognizerType"],
-    "noAll": true
+    "nowhere": []
   },
   "relay": {
     "inAll": [],
@@ -164,8 +164,7 @@
   },
   "security_controller/CONTROLLER": {
     "inAll": [],
-    "nowhere": ["password"],
-    "noAll": true
+    "nowhere": []
   },
   "security_controller/KEYPAD": {
     "inAll": [],
@@ -197,24 +196,11 @@
   },
   "stream": {
     "inAll": [],
-    "nowhere": ["res"],
-    "noAll": true
+    "nowhere": []
   },
   "subdet": {
     "inAll": [],
-    "nowhere": [
-      "confirmFrames",
-      "cooldownSec",
-      "direction",
-      "lostObjectType",
-      "maxObjects",
-      "minObjects",
-      "rangeMode",
-      "showLine",
-      "timeMode",
-      "timeSec",
-      "width"
-    ],
+    "nowhere": ["direction", "lostObjectType", "rangeMode", "timeMode"],
     "noAll": true
   },
   "test.perunit": {

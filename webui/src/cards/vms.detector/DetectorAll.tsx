@@ -83,6 +83,7 @@ export function DetectorAll({ unit, schema, tab, onBack }: Props) {
                 schema={p}
                 locked={locked || KIND_FIELDS.has(name)}
                 described
+                emptyIsUsual
                 hint={
                   KIND_FIELDS.has(name) ? (
                     <small className="sub">{t("det.all.kindNote")}</small>

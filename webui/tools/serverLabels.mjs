@@ -21,7 +21,8 @@ export function serverLabels() {
 }
 
 export function untranslated() {
-  const done = json(path.join(webui, "lang/server/en.json"));
+  // Ключ, который есть в словаре интерфейса, консоль переводит им (src/core/i18n/useText.ts)
+  const done = { ...json(path.join(webui, "lang/en.json")), ...json(path.join(webui, "lang/server/en.json")) };
   return [...serverLabels()].filter(([key]) => !(key in done));
 }
 

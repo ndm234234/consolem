@@ -107,11 +107,12 @@ export function NeuralSection({ unit, schema, camera, settings, name: asked, pre
   const file = value.file ?? "";
   const model = models.find((m) => m.path === file);
   const misfit = model?.processors?.includes(value.processor ?? "cpu") === false;
+  const missing = filter && on && !file;
   // Сервер отказал бы: нейрофильтр без файла, файл не работает на процессоре
   const problem =
     !fields || !on
       ? null
-      : filter && !file
+      : missing
         ? t("det.k.nn.filterNoFile")
         : misfit
           ? t("det.nn.only", {
@@ -155,6 +156,7 @@ export function NeuralSection({ unit, schema, camera, settings, name: asked, pre
               <select
                 id={`${ids}file`}
                 className="nn-sel"
+                aria-invalid={missing || undefined}
                 value={manual ? MANUAL : file}
                 disabled={locked}
                 onChange={({ target }) => {
@@ -218,12 +220,12 @@ export function NeuralSection({ unit, schema, camera, settings, name: asked, pre
               onChoose={(p) => set("processor", p)}
             />
           )}
-          {bad && !misfit && (
+          {bad && !misfit && !missing && (
             <div className="nt err nn-err" role="alert">
               {errorText(bad)}
             </div>
           )}
-          {filter && !file && (
+          {missing && (
             <div className="nt err nn-err" role="alert">
               {t("det.k.nn.filterNoFile")}
             </div>

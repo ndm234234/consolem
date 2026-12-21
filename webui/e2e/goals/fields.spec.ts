@@ -24,48 +24,13 @@ const ONLY = process.env["GOALS_KIND"]?.split(",") ?? null;
 const UNTESTED = path.join(import.meta.dirname, "fields-untested.json");
 /** Вкладки, которые меняют не объект: живое видео, поворотное устройство, права ролей. Их проверяют свои цели. */
 const OTHER_TABS = new Set(["view", "ptz", "acc"]);
+/** Виды, у которых набор полей в карточке зависит от свойства объекта: по объекту на каждое его значение. */
+const VARIANTS: Record<string, string> = { subdet: "subdetectorKind" };
 /** Элементов на вид не больше: карточка, которая раскрывает новые поля без конца, не держит прогон. */
 const MAX = 150;
 /** Ошибки консоли, которые сценарий уже нашёл: «вид|подпись» (в «Все параметры» — «вид («Все параметры»)|подпись») →
  * начало текста ошибки и что не так. Элемент должен падать именно так; прошёл — ошибку исправили, строку снимите. */
-const KNOWN: Record<string, { fails: string; why: string }> = {
-  "acfa_fence|disarmReaders": {
-    fails: "план не открылся: Сервер не примет правку — disarmReaders: ошибка: VALIDATION_FAILED",
-    why: "параметр шаблона СКУД «Считыватели снятия с охраны» — список ссылок на считыватели (ref, multiple); карточка показывает его полем числа с подписью-ключом, сервер число не принимает (2026-12-18)",
-  },
-  "acfa_lock|readerIn": {
-    fails: "план не открылся: Сервер не примет правку — readerIn: ошибка: VALIDATION_FAILED",
-    why: "параметр шаблона СКУД — ссылка на считыватель входа; карточка показывает его полем числа с подписью-ключом, сервер число не принимает (2026-12-18)",
-  },
-  "acfa_lock|readerOut": {
-    fails: "план не открылся: Сервер не примет правку — readerOut: ошибка: VALIDATION_FAILED",
-    why: "параметр шаблона СКУД — ссылка на считыватель выхода; карточка показывает его полем числа с подписью-ключом, сервер число не принимает (2026-12-18)",
-  },
-  "det|Отсеивать лишние объекты нейросетью": {
-    fails: "план не открылся: Сервер не примет правку — Файл нейрофильтра: ошибка: VALIDATION_FAILED",
-    why: "переключатель требует файл нейрофильтра; карточка пустое поле файла не отмечает, план отказывает кодом VALIDATION_FAILED, а не словами (2026-12-18)",
-  },
-  "subdet|Отсеивать лишние объекты нейросетью": {
-    fails: "план не открылся: Сервер не примет правку — Файл нейрофильтра: ошибка: VALIDATION_FAILED",
-    why: "как у детектора: файл нейрофильтра карточка не просит, план отказывает кодом VALIDATION_FAILED (2026-12-18)",
-  },
-  "archive.local («Все параметры»)|Шифрование": {
-    fails: "план не открылся: Сервер не примет правку — Шифрование: Система этого не исполняет",
-    why: "система не объявляет шифрование хранилища (feature archiveEncryption, набор one-domain), а форма «Все параметры» поле «Шифрование» даёт менять; сервер отвечает NOT_SUPPORTED (2026-12-18)",
-  },
-  "archive.network («Все параметры»)|Шифрование": {
-    fails: "план не открылся: Сервер не примет правку — Шифрование: Система этого не исполняет",
-    why: "система не объявляет шифрование хранилища (feature archiveEncryption, набор one-domain), а форма «Все параметры» поле «Шифрование» даёт менять; сервер отвечает NOT_SUPPORTED (2026-12-18)",
-  },
-  "camera («Все параметры»)|По запросу": {
-    fails: "сервер хранит camera.replicaOnDemand = true",
-    why: "«По запросу» действует только при записи replica (vms.camera.json); форма показывает поле и в другом режиме, сервер значение молча снимает (2026-12-18)",
-  },
-  "eventsrc|Добавить в папку": {
-    fails: "план не открылся: Сервер не примет правку — Папки: Система этого не исполняет",
-    why: "карточка источника событий предлагает папки записи, которая в папки не входит (api/profiles.js, folderable): сервер отвечает NOT_SUPPORTED (2026-12-18)",
-  },
-};
+const KNOWN: Record<string, { fails: string; why: string }> = {};
 
 /** След шагов для разбора: GOALS_DEBUG=1 — каждый элемент, его правка и итог, снимки при ошибке. */
 function debug(...what: unknown[]) {
@@ -95,6 +60,7 @@ interface Prop {
   type?: string | string[];
   enum?: unknown[];
   readOnly?: boolean;
+  writeOnly?: boolean;
   format?: string;
   const?: unknown;
   pattern?: string;
@@ -148,13 +114,15 @@ interface Ctl {
 const keyOf = (c: Ctl) => `${c.tab}|${c.role}|${c.name}|${String(c.nth)}`;
 const said = (c: Ctl) => `«${c.name}»${c.tab ? ` (вкладка «${c.tab}»)` : ""}`;
 
-/** Поля схемы, которые карточка может сохранить простым элементом: текст, число, да/нет, вариант. */
+/** Поля схемы, которые карточка может сохранить простым элементом: текст, число, да/нет, вариант. Секрет (writeOnly)
+ * сервер не возвращает, у списка с одним вариантом другого значения нет: сверить их нечем. */
 function scalarFields(props: Props): string[] {
   return Object.entries(props)
     .filter(([, p]) => {
       if (p.readOnly || p["x-hidden"] || p["x-dev"] || p["x-future"] || p["x-immutable"] || p["x-transient"])
         return false;
-      if (p.const !== undefined || p.format === "password" || p["x-ui-widget"]) return false;
+      if (p.const !== undefined || p.writeOnly || p.format === "password" || p["x-ui-widget"]) return false;
+      if (p.enum && p.enum.length < 2) return false;
       const types = [p.type ?? []].flat().filter((t) => t !== "null");
       return (
         p.enum !== undefined ||
@@ -193,7 +161,10 @@ const labelled = (ctl: string, label: string) => {
 function scan(snapshot: string, tab: string): Ctl[] {
   const count = new Map<string, number>();
   const out: Ctl[] = [];
-  for (const line of snapshot.split("\n")) {
+  for (const raw of snapshot.split("\n")) {
+    // Строку с «: » внутри снимок берёт в кавычки YAML: - 'textbox "Метаданные: пароль папки"'
+    const quoted = /^(\s*- )'((?:[^']|'')*)'(.*)$/.exec(raw);
+    const line = quoted ? `${quoted[1] ?? ""}${(quoted[2] ?? "").replaceAll("''", "'")}${quoted[3] ?? ""}` : raw;
     const m = /^\s*- (switch|checkbox|combobox|spinbutton|textbox)(?: "((?:[^"\\]|\\.)*)")?(.*)$/.exec(line);
     const role = ROLES.find((r) => r === m?.[1]);
     if (!m || !role) continue;
@@ -217,13 +188,13 @@ const tabsOf = (page: Page) => main(page).locator(".tabs .tab, [role=tab]");
 const tabName = async (tab: Locator) => (await tab.innerText()).split("\n")[0]?.trim() ?? "";
 
 /** Элементы вкладки, когда карточка дорисована: два снимка подряд одинаковы. */
-async function settled(page: Page, tab: string): Promise<Ctl[]> {
+async function settled(page: Page, tab: string, own: string): Promise<Ctl[]> {
   // Карточка дорисовывает разделы по ответам сервера: «готова» — когда снимок не меняется 1,2 с
   let prev = "";
   let since = Date.now();
   const until = Date.now() + wait(8_000);
   for (;;) {
-    await expand(page);
+    await expand(page, own);
     const snap = await main(page).ariaSnapshot();
     if (snap !== prev) {
       prev = snap;
@@ -234,18 +205,21 @@ async function settled(page: Page, tab: string): Promise<Ctl[]> {
   }
 }
 
-/** Свёрнутые разделы — раскрыть: поля в них пользователь тоже видит, раскрыв. */
-async function expand(page: Page) {
-  const shut = main(page).getByRole("button", { name: /^Свернуть или развернуть «/, expanded: false });
-  for (let n = await shut.count(); n > 0; n--)
-    await shut
-      .first()
-      .click({ timeout: wait(2_000) })
-      .catch(() => undefined);
+/** Свёрнутые разделы — раскрыть: поля в них пользователь тоже видит, раскрыв. Так же — строка самого объекта (own — его
+ * имя): поддетектор в карточке детектора после смены вкладки снова свёрнут в список. */
+async function expand(page: Page, own: string) {
+  for (const name of [/^Свернуть или развернуть «/, new RegExp(`^${escape(own)}(?: |$)`)]) {
+    const shut = main(page).getByRole("button", { name, expanded: false });
+    for (let n = await shut.count(); n > 0; n--)
+      await shut
+        .first()
+        .click({ timeout: wait(2_000) })
+        .catch(() => undefined);
+  }
 }
 
 /** Перейти на вкладку по подписи. Нет вкладки (её убрала правка) — false. */
-async function openTab(page: Page, tab: string) {
+async function openTab(page: Page, tab: string, own: string) {
   if (!tab) return true;
   // Кнопки вкладок появляются вместе с карточкой: на новой странице их надо дождаться
   await tabsOf(page)
@@ -259,7 +233,7 @@ async function openTab(page: Page, tab: string) {
   );
   if (!there) return false;
   await button.click();
-  await expand(page);
+  await expand(page, own);
   return true;
 }
 
@@ -281,6 +255,8 @@ function another(was: string, tag: string, max: number): string {
   if (mac)
     return `${mac[1] ?? ""}${((parseInt(mac[2] ?? "0", 16) + 1) % 256).toString(16).padStart(2, "0").toUpperCase()}`;
   if (/^\d+$/.test(was)) return String(Number(was) + 1);
+  // Размер кадра: соседнего у камеры может не быть, эти есть почти у всех
+  if (/^\d+x\d+$/.test(was)) return was === "1280x720" ? "1920x1080" : "1280x720";
   const color = /^#([0-9a-f]{6})$/i.exec(was);
   if (color) return `#${((parseInt(color[1] ?? "0", 16) + 1) % 0x1000000).toString(16).padStart(6, "0")}`;
   if (/^[a-z]+:\/\/\S+$/i.test(was)) return `${was.replace(/\/+$/, "")}/g${tag}`;
@@ -298,7 +274,8 @@ async function change(
   avoid?: string,
 ): Promise<{ want: string } | { skip: string }> {
   if (c.role === "switch" || c.role === "checkbox") {
-    await el.click();
+    // Уведомление «Применено» с «Отменить» лежит поверх низа страницы и уходит само: дождаться
+    await el.click({ timeout: wait(15_000) });
     return { want: String(was !== "true") };
   }
   if (c.role === "combobox") {
@@ -370,15 +347,18 @@ async function restore(el: El, c: Ctl, was: string) {
   }
 }
 
-/** Сервер хранит правку (JSON Merge Patch): у объекта — каждое поле правки, null — поля нет. */
-function holds(stored: unknown, patch: unknown): boolean {
+/** Сервер хранит правку (JSON Merge Patch): у объекта — каждое поле правки, null — поля нет. more — в строках списка
+ * сервер мог добавить своё (состояние и глубину дополнительного архива); уборке нужен список точь-в-точь. */
+function holds(stored: unknown, patch: unknown, more = false): boolean {
   if (patch === null) return stored === null || stored === undefined;
   if (typeof patch === "object" && !Array.isArray(patch))
     return (
       typeof stored === "object" &&
       stored !== null &&
-      Object.entries(patch).every(([k, v]) => holds((stored as Record<string, unknown>)[k], v))
+      Object.entries(patch).every(([k, v]) => holds((stored as Record<string, unknown>)[k], v, more))
     );
+  if (more && Array.isArray(patch) && Array.isArray(stored))
+    return stored.length === patch.length && patch.every((v, i) => holds(stored[i], v, more));
   return JSON.stringify(stored) === JSON.stringify(patch);
 }
 /** Запросы, которые ничего не меняют: поток событий, проверка значений, наблюдение за архивом, отчёты стенда,
@@ -639,6 +619,20 @@ async function apply(
     await page.keyboard.press("Escape");
     return { error: `в плане нет «Применить»: ${text.replace(/\s+/g, " ").slice(0, 200)}` };
   }
+  // План открылся, но не пускает и говорит почему («Выбрать файл нейрофильтра»): карточка поле тоже отметила
+  const stop = page.getByRole("dialog").getByRole("alert");
+  if (!(await go.isEnabled()) && (await stop.count())) {
+    const refused = `план не применить: ${(await stop.first().innerText()).replace(/\s+/g, " ")}`;
+    const shown = await expect
+      // Окно плана открыто: страница под ним скрыта от ролей, поэтому не main(page)
+      .poll(() => page.locator("main [aria-invalid=true]").count(), { timeout: wait(1_500) })
+      .toBeGreaterThan(0)
+      .then(
+        () => true,
+        () => false,
+      );
+    return shown ? { refused } : { refused, server: true };
+  }
   if (!(await go.isEnabled()))
     return { error: `план не применить: ${(await page.getByRole("dialog").innerText()).slice(0, 200)}` };
   await go.click();
@@ -735,10 +729,14 @@ async function fieldsOf(
   failed: string[],
   /** «вид|поле» → подпись поля в «Все параметры»: для текста ошибки */
   labels: Map<string, string>,
+  /** Какой объект вида брать (VARIANTS) */
+  variant: (u: Unit) => boolean,
+  /** Элементы (роль и подпись), которые сохранил прошлый объект вида: у этого их не повторяем */
+  checked: Set<string>,
 ): Promise<Left | null> {
   // Объект со связью: правку объекта, чей сервер не отвечает, система не примет — это не ошибка карточки
   const usable = (await api.units(`kind=${encodeURIComponent(kind.kind)}&limit=50`)).filter(
-    (u) => !u.parentId?.startsWith("unalloc:") && !u.denied?.length,
+    (u) => !u.parentId?.startsWith("unalloc:") && !u.denied?.length && variant(u),
   );
   let unit: Unit | undefined;
   for (const u of usable)
@@ -792,7 +790,8 @@ async function fieldsOf(
   const covered = new Set<string>();
   /** Один обход: элементы на каждой вкладке страницы hash, которые берёт wanted, пока не enough; потом перезагрузка и
    * сверка. who — вид и место для текстов; field — какое поле элемент должен писать (тогда правка, которая не дошла до
-   * плана, — ошибка). Возвращает подписи элементов, которые видел: все и те, что можно менять */
+   * плана, — ошибка). Возвращает подписи элементов, которые видел (все и те, что можно менять), и элементы, которые
+   * сохранил */
   const walk = async (
     hash: string,
     who: string,
@@ -812,7 +811,7 @@ async function fieldsOf(
     };
     let page = await fresh();
     // Вкладки появляются вместе с карточкой: сначала дождаться её
-    await settled(page, "");
+    await settled(page, "", unit.name);
     const tabs: string[] = [];
     for (const tab of await tabsOf(page).all()) {
       const name = await tabName(tab);
@@ -849,9 +848,9 @@ async function fieldsOf(
           await page.keyboard.press("Escape");
           if (await page.getByRole("dialog").count()) page = await fresh();
         }
-        if (!(await openTab(page, tab))) break;
+        if (!(await openTab(page, tab, unit.name))) break;
         // Сначала — снимок как есть; новых элементов нет — ждём, пока карточка дорисуется, и смотрим ещё раз
-        const ctl = pick(scan(await main(page).ariaSnapshot(), tab)) ?? pick(await settled(page, tab));
+        const ctl = pick(scan(await main(page).ariaSnapshot(), tab)) ?? pick(await settled(page, tab, unit.name));
         if (!ctl) break;
         done.add(keyOf(ctl));
         tried++;
@@ -989,7 +988,7 @@ async function fieldsOf(
               }
               if (JSON.stringify(value).includes("[")) plain = false;
               await expect
-                .poll(async () => holds((await api.unit(item.uid)).properties[prop], value), {
+                .poll(async () => holds((await api.unit(item.uid)).properties[prop], value, true), {
                   message: `${who}: ${said(ctl)} — сервер хранит ${target}.${prop} = ${JSON.stringify(value)}`,
                 })
                 .toBe(true);
@@ -1032,7 +1031,7 @@ async function fieldsOf(
     page = await fresh();
     for (const r of results) {
       if (!r.plain || !r.keys.length || r.keys.some((k) => last.get(k) !== keyOf(r.ctl))) continue;
-      if (!(await openTab(page, r.ctl.tab))) continue;
+      if (!(await openTab(page, r.ctl.tab, unit.name))) continue;
       const el = await at(page, r.ctl)
         .elementHandle({ timeout: wait(5_000) })
         .catch(() => null);
@@ -1050,15 +1049,16 @@ async function fieldsOf(
     }
 
     await page.close();
-    return { seen, editable };
+    return { seen, editable, saved: results.filter((r) => r.writes.length).map((r) => r.ctl) };
   };
 
-  await walk(
+  const first = await walk(
     card,
     kind.kind,
-    () => true,
+    (c) => !checked.has(`${c.role}|${c.name}`),
     () => false,
   );
+  for (const c of first.saved) checked.add(`${c.role}|${c.name}`);
   const left = scalarFields(props).filter((f) => !covered.has(f));
   if (!left.length) return { inAll: [], nowhere: [] };
   // Запасной путь: «Все параметры» из меню карточки, только элементы с подписью полей, которых карточка не сохранила
@@ -1100,6 +1100,16 @@ async function fieldsOf(
   return { inAll: left.filter((f) => covered.has(f)), nowhere: left.filter((f) => !covered.has(f)) };
 }
 
+/** Поля вида по его объектам (VARIANTS): поле сохранено, если его сохранил хоть один объект. */
+function together(all: Left[]): Left {
+  const left = [...new Set(all.flatMap((l) => [...l.inAll, ...l.nowhere]))]
+    .filter((f) => all.every((l) => l.inAll.includes(f) || l.nowhere.includes(f)))
+    .sort();
+  const nowhere = left.filter((f) => all.every((l) => l.nowhere.includes(f)));
+  const inAll = left.filter((f) => !nowhere.includes(f));
+  return { inAll, nowhere, ...(all.some((l) => l.noAll) && { noAll: true }) };
+}
+
 const label = (k: KindFull) => (typeof k.label === "string" ? k.label : (k.label.text ?? k.kind));
 /** Базовый список: вид → поля схемы, которых карточка не сохранила (Left); null — у вида на сервере нет объекта. */
 type Untested = Record<string, Left | null>;
@@ -1128,7 +1138,8 @@ test.describe("поля каждого вида", () => {
         (k, n) => n % PARTS === part && (!ONLY || ONLY.includes(k.kind)),
       );
       // Вид — до 150 с: карточка (камера — около минуты) и «Все параметры»; на CI wait() втрое
-      test.setTimeout(wait(60_000 + kinds.length * 150_000));
+      const many = kinds.filter((k) => k.kind in VARIANTS).length;
+      test.setTimeout(wait(60_000 + kinds.length * 150_000 + many * 300_000));
       const baseline = readUntested();
       const notes: string[] = [];
       const failed: string[] = [];
@@ -1162,7 +1173,18 @@ test.describe("поля каждого вида", () => {
                 .join(" | ")}`,
             );
           try {
-            untested[kind.kind] = await fieldsOf(open, own, kind, notes, failed, labels);
+            const by = VARIANTS[kind.kind];
+            const values = by
+              ? new Set((await own.units(`kind=${kind.kind}&limit=500`)).map((u) => u.properties[by]))
+              : [undefined];
+            const parts: Left[] = [];
+            const checked = new Set<string>();
+            for (const value of values) {
+              const variant = (u: Unit) => !by || u.properties[by] === value;
+              const left = await fieldsOf(open, own, kind, notes, failed, labels, variant, checked);
+              if (left) parts.push(left);
+            }
+            untested[kind.kind] = parts.length ? together(parts) : null;
           } catch (e) {
             say(e);
           } finally {

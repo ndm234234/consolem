@@ -1,4 +1,5 @@
-import type { Capabilities } from "../api/gen/contract.schemas";
+import type { Capabilities, UnitKind } from "../api/gen/contract.schemas";
+import { isRecord } from "../draft/draft";
 
 interface Group {
   /** Без любой из этих операций группы нет */
@@ -51,4 +52,24 @@ export function declaredBy(capabilities: Pick<Capabilities, "operations" | "feat
     operations.delete("assistTurn");
   }
   return { operations, features };
+}
+
+// Свойства, которые сервер принимает только с возможностью (Feature): без неё он отвечает 422 NOT_SUPPORTED
+const FEATURE_FIELDS = [
+  { feature: "archiveEncryption", profile: "vms.archive/1", fields: ["encrypted"] },
+  { feature: "serverRoles", profile: "vms.server/1", fields: ["role"] },
+  { feature: "serverNetwork", profile: "vms.server/1", fields: ["netmask", "gateway", "dns"] },
+];
+
+/** Описание вида без свойств, которых система не объявила: их нет ни в карточке, ни в «Все параметры», ни в копировании. */
+export function declaredKind(kind: UnitKind, features: ReadonlySet<string>): UnitKind {
+  const properties = kind.schema["properties"];
+  const absent = new Set(
+    FEATURE_FIELDS.filter((x) => !features.has(x.feature) && kind.implements?.includes(x.profile)).flatMap(
+      (x) => x.fields,
+    ),
+  );
+  if (!absent.size || !isRecord(properties)) return kind;
+  const left = Object.fromEntries(Object.entries(properties).filter(([name]) => !absent.has(name)));
+  return { ...kind, schema: { ...kind.schema, properties: left } };
 }

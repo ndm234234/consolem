@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { toggleFavorite, useFavorites } from "../core/favorites";
 import { useT } from "../core/i18n/I18n";
-import { inFolders, isOf } from "../core/kinds/abilities";
+import { isFoldered, isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNames } from "../form/RefField";
 import type { MenuEntry } from "../ui/Menu";
@@ -39,7 +39,7 @@ export function useRowMenu() {
       };
       // Папка достаётся тем, кто в папках лежит; что отмечено, прочитала карточка выборки
       const read = client.getQueryData<Unit[]>(["units", "bulk", ids]);
-      const placed = read ? read.filter((u) => inFolders(system, u.kind)).map((u) => u.uid) : ids;
+      const placed = read ? read.filter((u) => isFoldered(system, u)).map((u) => u.uid) : ids;
       const folder = (how: "move" | "add") => () => openTask({ do: "folder", task: { ids: placed, how } });
       const toFolder = placed.length
         ? [

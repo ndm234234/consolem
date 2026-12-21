@@ -1,6 +1,6 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
-import { inFolders } from "../../core/kinds/abilities";
+import { isFoldered } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { EditSections, type EditSection } from "../../form/EditSections";
@@ -84,7 +84,7 @@ export function GenTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
             ),
         },
   ];
-  if (inFolders(system, unit.kind))
+  if (isFoldered(system, unit))
     items.push({
       id: "folders",
       title: t("cam.folders"),

@@ -13,6 +13,8 @@ export const acsCards: ProfileCard[] = [
       { id: "kids", label: "acs.tab.kids" },
     ],
     Card: lazyPart(async () => (await import("./ControllerCard")).ControllerCard),
+    // В плане — подпись поля карточки, как у единиц
+    planNames: { path: "acs.address" },
   },
   ...["vms.acs/1", "kind:relay"].map((profile): ProfileCard => ({
     for: profile,

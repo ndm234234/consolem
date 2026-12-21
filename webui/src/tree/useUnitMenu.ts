@@ -11,7 +11,7 @@ import {
   canExclude,
   canRename,
   hasAbility,
-  inFolders,
+  isFoldered,
   isMovableFolder,
   isOf,
 } from "../core/kinds/abilities";
@@ -407,10 +407,10 @@ export function useUnitMenu() {
           client.getQueryData<Unit>(unitKey(target.parentId))?.kind ??
           (above?.type === "node" ? above.node.kind : undefined));
     // parentId строки дерева бывает папкой: без прочитанного объекта судит вид строки выше
-    const ownedByDriver = cached
-      ? isDriverOwned(system, cached)
-      : isStandalone(system, kind) && system.kinds.get(kind)?.parents.includes(parentKind ?? "") === true;
-    const foldered = inFolders(system, kind) && domainId !== null;
+    const nested = system.kinds.get(kind)?.parents.includes(parentKind ?? "") === true;
+    const at = cached ?? { kind, parentId: nested ? (target.parentId ?? "") : null };
+    const ownedByDriver = isDriverOwned(system, at);
+    const foldered = isFoldered(system, at) && domainId !== null;
     const toFolder = (how: "move" | "add", label: string) =>
       menuItem(how, label, () => openTask({ do: "folder", task: { ids: [id], how } }), { icon: "folder" });
     const whyShort =

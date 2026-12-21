@@ -1,7 +1,7 @@
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
-import { hasAbility, inFolders } from "../../core/kinds/abilities";
+import { hasAbility, isFoldered } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNames } from "../../form/RefField";
 import { SERVICES } from "../handKinds";
@@ -34,7 +34,8 @@ const FIELDS: Readonly<Record<string, readonly { label: MessageKey; fields: read
 };
 const WITH_LOGIN = new Set(["ipsrv", "acfa", "eventsrc"]);
 
-export function useGroups({ kind, properties, folders = [] }: Unit, root: boolean): Group[] {
+export function useGroups(unit: Unit, root: boolean): Group[] {
+  const { kind, properties, folders = [] } = unit;
   const t = useT();
   const system = useSystem();
   const valueText = useValueText();
@@ -79,7 +80,7 @@ export function useGroups({ kind, properties, folders = [] }: Unit, root: boolea
           },
         ]
       : []),
-    ...(root && !SERVICES.has(kind) && inFolders(system, kind)
+    ...(root && !SERVICES.has(kind) && isFoldered(system, unit)
       ? [
           {
             id: "folders",
