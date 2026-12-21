@@ -102,6 +102,50 @@ test("дерево: ссылка на объект не из папок выкл
   await expect(row).toContainText("Сетевое хранилище — Тревоги");
 });
 
+test("дерево: ушли в другой раздел, пока «Детекторы» перечитывались, — вернулись, и новый детектор в дереве есть", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  // «Стойка 2» лежит в «Прочих площадках», детекторов под этой папкой нет: отмечать в ней нечего
+  const camera = "30000183-0000-4000-8000-000000000000";
+  await openApp("#node=40000001-0000-4000-8000-000000000000&slice=det&group=folder");
+  const check = page.getByRole("treeitem", { name: "Прочие площадки" }).getByRole("checkbox");
+  await expect(page.getByRole("treeitem", { name: "Экспорт по запросу" }).getByRole("checkbox")).toHaveCount(1);
+  await expect(check).toHaveCount(0);
+
+  let release = () => {};
+  const gate = new Promise<void>((ok) => (release = ok));
+  let asked = 0;
+  await page.route(/\/units\?.*kind=det/, async (route) => {
+    asked++;
+    await gate;
+    await route.continue();
+  });
+  const res = await fetch(`${stand.url}/units`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({
+      items: [
+        {
+          kind: "det",
+          parentId: camera,
+          name: "Чужой",
+          properties: { detectorKind: "other", analyticsKind: "neural" },
+        },
+      ],
+    }),
+  });
+  expect(res.ok, await res.clone().text()).toBe(true);
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  const rail = page.locator(".rail");
+  await rail.getByRole("tab", { name: "Автоматизация" }).click();
+  await expect(page.getByRole("treeitem", { name: "Прочие площадки" })).toHaveCount(0);
+  release();
+  await rail.getByRole("tab", { name: "Оборудование" }).click();
+  await expect(check).toHaveCount(1);
+});
+
 test("избранное: закрыто при загрузке, раскрывается после добавления", async ({ page, openApp }) => {
   await openApp();
   const head = page.getByRole("button", { name: /^Избранное/ });

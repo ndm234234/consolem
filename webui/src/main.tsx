@@ -1,5 +1,5 @@
 import { prepareLearning, type Refusal } from "./core/learn/isolate"; // первым: отделяет учебное хранилище
-import { QueryClient } from "@tanstack/react-query";
+import { ConsoleQueryClient } from "./core/api/queryClient";
 import { learning } from "./core/learn/mode";
 import { embedded, loadPlace, type PlaceProblem } from "./core/place/place";
 import { loadServer } from "./core/place/server";
@@ -13,7 +13,7 @@ import { App } from "./shell/App";
 
 // Чтение свежее, пока поток не скажет иного; повторяет только запуск бэкенда (core/api/request.ts).
 // Консоль и сервер живут в одной сети без интернета: «нет сети» от браузера запросов не держит
-const queryClient = new QueryClient({
+const queryClient = new ConsoleQueryClient({
   defaultOptions: {
     queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false, networkMode: "always" },
     mutations: { networkMode: "always" },
