@@ -5218,10 +5218,14 @@
     /* Своё удаление профиля (хук remove) на путях ядра, затем — общая очистка ссылок x-ref на всё, что ушло со склада:
        хранилище с томами, папка с подпапками, домен. Хук делает своё (хранилище переназначает камерам основное), остальные
        ссылки снимает refsCleanup — кроме x-ref с onDelete: "keep" (replicaFrom: запись ждёт источник, SOURCE_GONE). Ответ
-       хука и refs — что сняли */
+       хука и refs — что сняли. Ветки дерева хук не называет: tree.changed — здесь, прежние места удалённого и новые места того,
+       что переехало из удалённого домена в moveTo */
     function hookRemove(rem, u, params) {
       const was = new Set(unitSubtree(u).map((x) => x.uid).concat(dependentsOf(u).remove));
+      const inside = store.byDomain(u.uid).filter((x) => !x.parentId);
+      was.forEach((id) => treeTouch(null, store.get(id)));
       const res = Object.assign({}, rem.remove(u, params, pctx));
+      inside.forEach((x) => treeTouch(store.get(x.uid), null));
       res.refs = refsCleanup(new Set([...was].filter((id) => !store.has(id))));
       return res;
     }
@@ -5324,10 +5328,12 @@
     }
     // Перенос со смыслом (хук move профиля). moveBack хука — как вернуть объект туда, где он сейчас: снимок до переноса — шаг
     // отката, снимок после — то, что откат сверяет (here). Объект сменился (камера w2c вместо сервера) или стоит, где стоял, —
-    // возвращать нечего
+    // возвращать нечего. tree.changed — прежнее и новое место
     function hookMove(mv, u, parentId, params) {
       const back = mv.moveBack ? mv.moveBack(u, pctx) : null;
+      treeTouch(null, u);
       const unit = mv.move(u, parentId, params || {}, pctx);
+      treeTouch(unit, null);
       const here = back && unit === u ? mv.moveBack(u, pctx) : null;
       return { unit, before: here && JSON.stringify(here) !== JSON.stringify(back) ? { hookMove: true, back, here } : { hookMove: true } };
     }

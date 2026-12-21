@@ -218,6 +218,38 @@
           }
         }
       },
+      // Правка act() — и каждую ветку, у которой сменились дети, назвал tree.changed (BACKEND.md, «tree.changed»): клиент
+      // перечитывает только названные. ids — ветки, за которыми следить: uid объектов и узлы групп; какие из них сменились,
+      // показывает GET /tree/children до и после. Ответ — эти ветки, [раскладка, ветка]
+      async treeTold(ids, act) {
+        const { layouts } = await env.ok("GET", "/kinds");
+        const at = layouts.flatMap((l) => ids.map((id) => [l.id, id]));
+        const kids = ([layout, id]) => `/tree/children?layout=${encodeURIComponent(layout)}&parentId=${encodeURIComponent(id)}&limit=1000`;
+        const read = async () => {
+          const out = [];
+          for (const b of at) out.push((await env.call("GET", kids(b))).status === 404 ? null : (await env.pages(kids(b))).map((n) => n.id).join());
+          return out;
+        };
+        const before = await read();
+        const told = new Set();
+        const stop = subscribeForTest((m) => m.type === "tree.changed" && m.parentIds.forEach((id) => told.add(`${m.layout} ${id}`)), []);
+        await settle();
+        await act();
+        const after = await read();
+        const changed = at.filter((b, i) => before[i] !== null && after[i] !== null && before[i] !== after[i]);
+        assert.ok(changed.length, `ни одна ветка не сменилась: ${ids.join(", ")}`);
+        // Сервер копит ветки и шлёт их не чаще раза в секунду; встроенный — вместе с ответом на следующий запрос
+        const missed = () => changed.map((b) => b.join(" ")).filter((x) => !told.has(x));
+        for (let n = 0; n < 10; n++) {
+          await env.ok("GET", "/me");
+          await settle();
+          if (!missed().length) break;
+          await env.wait(1);
+        }
+        stop();
+        assert.eq(missed(), [], "дети сменились, а tree.changed ветку не назвал");
+        return changed;
+      },
       // Операция завершилась
       finished: (id, maxSec) =>
         env.until(async () => {

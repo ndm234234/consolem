@@ -147,6 +147,30 @@
     assert.status(await env.call("GET", U(vl.archiveId)), 200, null, "хранилище на месте");
   }, { needs: ["deleteUnit", "cap:volume:delete"] });
 
+  // Консоль другого администратора перечитывает только ветки из tree.changed: чего сервер не назвал, то у него на экране прежнее
+  test("Том: удалили — tree.changed называет его хранилище", async () => {
+    const env = await makeEnv();
+    const vl = FX.volumes.find((x) => FX.volumes.some((y) => y !== x && y.archiveId === x.archiveId));
+    if (!vl) return ApiTest.skip("нет хранилища с двумя томами");
+    const h = await cur(env, vl);
+    await env.treeTold([vl.archiveId], async () => assert.status(await env.call("DELETE", U(vl.id), undefined, h), 204));
+  }, { needs: ["deleteUnit", "cap:volume:delete", "listKinds", "getTreeChildren"] });
+
+  test("Хранилище: удалили — tree.changed называет место, где оно стояло: сервер или домен", async () => {
+    const env = await makeEnv();
+    const own = localArch || FX.archives.find((x) => x.serverId);
+    const h = await cur(env, own);
+    await env.treeTold([own.serverId], async () => assert.status(await env.call("DELETE", U(own.id), undefined, h), 204));
+    // Сетевое — группой: у /objects/delete тот же смысл, что у DELETE
+    const net = FX.archives.find((x) => !x.serverId);
+    if (!net || !ApiTest.can("deleteObjects")) return;
+    const { domainId, version } = await env.ok("GET", U(net.id));
+    await env.treeTold([domainId], async () => {
+      const res = await env.ok("POST", "/objects/delete", { idempotencyKey: key(), items: [{ id: net.id, version }] });
+      assert.eq(res.done, [net.id], "сетевое удалено");
+    });
+  }, { needs: ["deleteUnit", "implements:vms.archive/1", "listKinds", "getTreeChildren"] });
+
   test("Хранилище: удалить — тома удалены, камеры остаются: основным — следующее, без него запись выключена", async () => {
     const env = await makeEnv();
     const a = localArch || FX.archives.find((x) => x.serverId);

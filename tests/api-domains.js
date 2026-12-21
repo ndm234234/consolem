@@ -178,6 +178,16 @@
     assert.status(await only.call("DELETE", U(d1.id), undefined, await cur(only, d1)), 409, "LAST_DOMAIN");
   }, { needs: ["createUnits", "deleteUnit", "cap:domain:create", "cap:domain:delete"] });
 
+  // Консоль другого администратора перечитывает только ветки из tree.changed: чего сервер не назвал, то у него на экране прежнее
+  test("Домен: удалили с переносом — tree.changed называет новый домен и его группы", async () => {
+    const env = await makeEnv();
+    const { layouts } = await env.ok("GET", "/kinds");
+    const groups = layouts.flatMap((l) => (l.groups || []).map((g) => `${g.id}:${d2.id}`));
+    const h = await cur(env, d1);
+    const changed = await env.treeTold([d2.id, ...groups], async () => assert.status(await env.call("DELETE", `${U(d1.id)}?moveTo=${d2.id}`, undefined, h), 204));
+    return `сменились ветки: ${changed.length}`;
+  }, { needs: ["deleteUnit", "cap:domain:delete", "listKinds", "getTreeChildren"] });
+
   /* ===== Серверы ===== */
 
   test("Серверы: принять в домен и исключить — перенос (move): версия +1", async () => {
@@ -195,6 +205,17 @@
     const folder = FX.folders.find((f) => f.domainId === d1.id);
     assert.status(await move(env, unalloc2 || unalloc, folder.id), 422, "PARENT_MISMATCH", "сервер принимают только в домен");
   }, { needs: ["moveUnit", "implements:vms.server/1"] });
+
+  test("Серверы: исключили, приняли, перенесли в другой домен — tree.changed называет прежнее и новое место", async () => {
+    const env = await makeEnv();
+    const { layouts } = await env.ok("GET", "/kinds");
+    const areas = d2 ? [d1.id, d2.id] : [d1.id];
+    const at = areas.concat(layouts.flatMap((l) => (l.groups || []).flatMap((g) => areas.map((id) => `${g.id}:${id}`))));
+    const to = (parentId, params) => env.treeTold(at, async () => assert.status(await move(env, inDomain, parentId, params), 200));
+    await to(null);
+    await to(d1.id, inDomain.fingerprint ? { fingerprint: inDomain.fingerprint } : undefined);
+    if (d2) await to(d2.id);
+  }, { needs: ["moveUnit", "implements:vms.server/1", "listKinds", "getTreeChildren"] });
 
   // Пробел F85: исключение удаляет то, что создали на сервере (status.observed.ownConfig, профиль 1.2), и закрывает вход через
   // сервер сессии (Me.serverId, контракт 0.39.0). Откат возвращает сервер в домен, но не настройки
@@ -589,6 +610,18 @@
     assert.eq(await deviceCount(env), FX.devices.length, "устройства на месте");
     assert.status(await env.call("DELETE", U(rootFolder.id), undefined, h), 404, "NOT_FOUND", "второй раз");
   }, { needs: ["deleteUnit", `implements:${FOLDER}`, "kind:camera"] });
+
+  test("Папка: удалили — tree.changed называет ветку, где она лежала: у вложенной папку, у корневой домен", async () => {
+    if (!rootFolder) return ApiTest.skip("нет папки с подпапкой");
+    const env = await makeEnv();
+    const nested = FX.folders.find((x) => x.parentId === rootFolder.id);
+    const drop = async (f) => {
+      const h = await cur(env, f);
+      return env.treeTold([d1.id, rootFolder.id], async () => assert.status(await env.call("DELETE", U(f.id), undefined, h), 204));
+    };
+    assert.ok((await drop(nested)).some(([, id]) => id === rootFolder.id), "вложенная ушла из папки");
+    assert.ok((await drop(rootFolder)).some(([, id]) => id === d1.id), "корневая ушла из домена");
+  }, { needs: ["deleteUnit", `implements:${FOLDER}`, "listKinds", "getTreeChildren", "layout:folders"] });
 
   // Перенос папки с подпапками (пробел F72 против Axxon One): возможность move вида папки. Родителя, цикл и домен судит ядро
   test("Папка: перенести с подпапками в другую папку и в корень домена; под свою подпапку и в чужой домен — 422", async () => {
