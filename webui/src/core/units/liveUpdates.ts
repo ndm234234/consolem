@@ -1,9 +1,10 @@
-import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, Query, QueryClient, QueryFilters } from "@tanstack/react-query";
 import type { GetTreeChildren200, Me, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
 import { noteClosed } from "./closedPrompts";
 import { countsTouched } from "./liveCounts";
-import { uidsIn, withFresh } from "./liveLists";
-import { childrenKey, observedBrief, unitKey } from "./queries";
+import { foldersIn, uidsIn, withFresh } from "./liveLists";
+import { createServerHomes, deletedIn, placesTouched, readsDomain, unnamedBranches } from "./livePlaces";
+import { childrenKey, observedBrief, unitKey, unitNode } from "./queries";
 
 interface Options {
   /** ConsoleQueryClient: пометка во время чтения в нём не теряется */
@@ -30,6 +31,7 @@ type Branch = InfiniteData<GetTreeChildren200, string | null>;
 export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Options) {
   let queue: StreamMessage[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
+  const homes = createServerHomes(client);
 
   function push(m: StreamMessage) {
     queue.push(m);
@@ -71,6 +73,7 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
       if (batch.some((m) => m.type === "entity.changed" && m.kind === kind))
         void client.invalidateQueries({ queryKey: [kind] });
 
+    const servers = homes.changedIn(batch);
     const branches = new Set<string>();
     const changed = new Map<string, StreamMessage>();
     for (const m of batch) {
@@ -81,14 +84,15 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     for (const m of batch)
       if (m.type === "tree.changed")
         for (const id of m.parentIds ?? []) void client.invalidateQueries({ queryKey: childrenKey(id) });
-    if (branches.size)
-      void client.invalidateQueries({
-        queryKey: ["tree"],
-        // Группа «группа:область» меняется вместе с областью
-        predicate: ({ queryKey: [, layout, id] }) =>
-          branches.has(`${String(layout)}|${String(id)}`) ||
-          branches.has(`${String(layout)}|${String(id).replace(/^[a-z][\w.-]*:/i, "")}`),
-      });
+    // Группа «группа:область» меняется вместе с областью. Самого удалённого узла уже нет: читать нечего
+    const deleted = deletedIn(batch);
+    const named = ({ queryKey: [, layout, id] }: Query) => {
+      const area = String(id).replace(/^[a-z][\w.-]*:/i, "");
+      return [String(id), area].some((at) => branches.has(`${String(layout)}|${at}`) && !deleted.has(area));
+    };
+    if (branches.size) void client.invalidateQueries({ queryKey: ["tree"], predicate: named });
+    const unnamed = unnamedBranches(client, batch);
+    reread(["tree"], (query) => !named(query) && unnamed(query));
 
     refreshLists(batch, changed);
     refreshRuns(batch);
@@ -99,37 +103,41 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
       if (open && (open.version !== m.version || m.payload?.["status"]))
         void client.invalidateQueries({ queryKey: unitKey(uid) });
     }
-    await refreshRows([...changed.keys()]);
+    const read = await refreshRows([...changed.keys()], servers);
+    const domains = homes.movedBetween(read.filter((u) => servers.has(u.uid)));
+    if (domains.size) for (const root of ["tree", "units"]) reread([root], readsDomain(domains));
   }
 
   // Списки: объект списка изменился или удалён, а в дереве мог появиться новый
   function refreshLists(batch: StreamMessage[], changed: ReadonlyMap<string, StreamMessage>) {
-    const deleted = new Set(batch.flatMap((m) => (m.type === "entity.deleted" ? (m.entityId ?? []) : [])));
+    const deleted = deletedIn(batch);
     const moved = batch.some((m) => m.type === "tree.changed");
     if (!moved && !batch.some((m) => m.type.startsWith("entity."))) return;
     // Новый детектор приходит в дерево: таблица среза «Детекторы» читает его заново
     const grown = ({ queryKey: [, what] }: Query) =>
       moved && (what === "storages" || what === "fill" || what === "detectors");
     const touched = ({ queryKey: [, what], state: { data } }: Query) =>
-      // Устройства домена страницами: удалённое уходит из таблицы
-      (what === "domain" && deleted.size > 0 && uidsIn(data).some((uid) => deleted.has(uid))) ||
-      (what !== "runs" &&
-        Array.isArray(data) &&
-        (data as Partial<Unit>[]).some(({ uid = "", version }) => {
-          const now = changed.get(uid)?.version;
-          return deleted.has(uid) || (now !== undefined && now !== version);
-        }));
+      what !== "runs" &&
+      // Списки страницами — таблицы и найденное в дереве: удалённое уходит и из них
+      ((deleted.size > 0 && [...uidsIn(data), ...foldersIn(data)].some((uid) => deleted.has(uid))) ||
+        (Array.isArray(data) &&
+          (data as Partial<Unit>[]).some(({ uid = "", version }) => {
+            const now = changed.get(uid)?.version;
+            return deleted.has(uid) || (now !== undefined && now !== version);
+          })));
     // Идущее чтение начинаем заново: прежний ответ вернул бы в строку старое имя
     void client.invalidateQueries({ queryKey: ["units"], predicate: (query) => touched(query) && !grown(query) });
     // Список first читают прямо сейчас — ответ мог уйти раньше события: из этих списков берут и отметки среза (fill).
     // У числа на кнопке среза событие своё — liveCounts.ts
     const counted = countsTouched(client, batch);
+    const places = placesTouched(client, batch);
     const missed = (query: Query) => {
-      if (query.queryKey[1] !== "first" || touched(query)) return false;
+      if (touched(query)) return false;
+      if (query.queryKey[1] !== "first") return places(query);
       const reading = query.state.fetchStatus !== "idle";
       return (counted(query) ?? (reading && moved)) || (reading && deleted.size > 0);
     };
-    reread((query) => grown(query) || missed(query));
+    reread(["units"], (query) => grown(query) || missed(query));
   }
 
   // Работу заводит и сама система, в дереве её нет: список её вида читают заново. Изменилась, пока список читают, —
@@ -139,35 +147,50 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
       new Set(batch.flatMap((m) => (types.includes(m.type) ? (m.kind ?? []) : [])));
     const listed = kindsOf("entity.created", "entity.deleted");
     const touched = kindsOf("entity.changed");
-    reread(({ queryKey: [, what, kinds], state }) => {
+    reread(["units"], ({ queryKey: [, what, kinds], state }) => {
       const has = (set: ReadonlySet<string>) => Array.isArray(kinds) && kinds.some((k: string) => set.has(k));
       return what === "runs" && (has(listed) || (state.fetchStatus !== "idle" && has(touched)));
     });
   }
   // События идут чередой: идущее чтение не обрываем, а дочитываем и читаем ещё раз (core/api/queryClient.ts)
-  function reread(predicate: (query: Query) => boolean) {
-    void client.invalidateQueries({ queryKey: ["units"], predicate }, { cancelRefetch: false });
+  function reread(queryKey: string[], predicate: (query: Query) => boolean) {
+    void client.invalidateQueries({ queryKey, predicate }, { cancelRefetch: false });
   }
 
-  // Строки дерева и таблиц: одно чтение на пачку событий
-  async function refreshRows(uids: string[]) {
+  // Строки дерева и таблиц: одно чтение на пачку событий. Объекты needed читаем, даже если их нет на экране
+  async function refreshRows(uids: string[], needed: ReadonlySet<string>): Promise<Unit[]> {
+    const read: Unit[] = [];
     const shown = shownIn(branchesOf(client));
     for (const [, data] of client.getQueriesData({ queryKey: ["units"], type: "active" }))
       for (const uid of uidsIn(data)) shown.add(uid);
-    const ids = uids.filter((uid) => shown.has(uid));
+    const ids = uids.filter((uid) => shown.has(uid) || needed.has(uid));
     for (let i = 0; i < ids.length; i += idsMax) {
       let units: Unit[];
       try {
         units = await readUnits(ids.slice(i, i + idsMax));
       } catch {
         // Не прочитали — строки останутся прежними до следующего события
-        return;
+        return read;
       }
+      read.push(...units);
       const byUid = new Map(units.map((u) => [u.uid, u]));
-      client.setQueriesData<Branch>({ queryKey: ["tree"] }, (branch) => branch && withUnits(branch, byUid));
-      client.setQueriesData({ queryKey: ["units"], type: "active" }, (data: unknown) =>
-        withFresh(data, byUid, withUnit),
+      patchRows({ queryKey: ["tree"] }, ({ state: { data }, meta }) =>
+        // Группу консоль собирает из объектов: в её строках все их свойства
+        withUnits(data as Branch | undefined, byUid, meta?.["units"] ? unitNode : withUnit),
       );
+      patchRows({ queryKey: ["units"], type: "active" }, ({ state }) => withFresh(state.data, byUid, withUnit));
+    }
+    return read;
+  }
+  // Запись в кэш снимает пометку «устарело», а закрытую ветку прочитают только по ней: пишем лишь изменённое,
+  // пометку возвращаем
+  function patchRows(filters: QueryFilters, change: (query: Query) => unknown) {
+    for (const query of client.getQueryCache().findAll(filters)) {
+      const { data, isInvalidated } = query.state;
+      const next = change(query);
+      if (next === data) continue;
+      client.setQueryData(query.queryKey, next);
+      if (isInvalidated) query.invalidate();
     }
   }
 
@@ -194,17 +217,23 @@ function shownIn(branches: Branch[]): Set<string> {
 }
 
 /** Ветка с новыми данными объектов; ничего не изменилось — та же ссылка, строки не перерисуются. */
-function withUnits(branch: Branch, units: ReadonlyMap<string, Unit>): Branch {
+function withUnits(
+  branch: Branch | undefined,
+  units: ReadonlyMap<string, Unit>,
+  row: (unit: Unit, node: TreeNode) => TreeNode,
+): Branch | undefined {
   const has = (page: GetTreeChildren200) => page.items.some((n) => units.has(n.id));
-  if (!branch.pages.some(has)) return branch;
-  const pages = branch.pages.map((page) =>
-    has(page) ? { ...page, items: page.items.map((n) => withUnit(n, units.get(n.id))) } : page,
-  );
+  if (!branch?.pages.some(has)) return branch;
+  const fresh = (node: TreeNode) => {
+    const unit = units.get(node.id);
+    return unit ? row(unit, node) : node;
+  };
+  const pages = branch.pages.map((page) => (has(page) ? { ...page, items: page.items.map(fresh) } : page));
   return { ...branch, pages };
 }
 
-function withUnit(node: TreeNode, unit: Unit | undefined): TreeNode {
-  if (!unit || !node.unit) return node;
+function withUnit(unit: Unit, node: TreeNode): TreeNode {
+  if (!node.unit) return node;
   const { uid, kind, name, version, status, properties } = unit;
   // Какие свойства несёт строка, решил сервер: обновляем только их
   const brief = Object.fromEntries(

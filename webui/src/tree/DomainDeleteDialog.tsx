@@ -33,11 +33,13 @@ export function DomainDeleteDialog({ domain, onClose }: { domain: Unit; onClose:
   const inside = rows.filter((r) => r.n);
 
   const commit = async () => {
+    // Событие об удалении бывает раньше ответа, и выбор в рельсе уже снят (useDomainGone)
+    const chosen = nav.getState().domain === domain.uid;
     try {
       // Пока шёл отсчёт, домен могли наполнить: место для содержимого называем всегда
       await deleteUnit(domain.uid, to === undefined ? undefined : { moveTo: to }, ifMatch(domain.version));
       dropDraft(domain.uid);
-      if (nav.getState().domain === domain.uid) chooseDomain(to ?? null);
+      if (chosen && [domain.uid, null].includes(nav.getState().domain)) chooseDomain(to ?? null);
       const { place, go } = nav.getState();
       if (place.node?.endsWith(domain.uid)) go({ app: "hw", ...(to !== undefined && { node: to }) });
       toast(t("domain.deleted"));

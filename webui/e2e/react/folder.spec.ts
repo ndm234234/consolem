@@ -19,3 +19,41 @@ test("папка: новая папка именем в таблице, поис
   await main.locator("tbody tr").getByText("Новая проверка").click();
   await expect(page.locator(".hd")).toContainText("Новая проверка");
 });
+
+// Папку удаляют на сервере, пока открыта страница: «Контроллер охраны — вход» лежал в ней и остаётся без папки
+const INNER = "40000003-0000-4000-8000-000000000000";
+const DEVICE = "Контроллер охраны — вход";
+const unit = async (url: string, uid: string) =>
+  (await (await fetch(`${url}/units/${uid}`)).json()) as { version: string; parentId: string; domainId: string };
+const remove = async (url: string, uid: string) => {
+  const headers = { "If-Match": `"${(await unit(url, uid)).version}"` };
+  const res = await fetch(`${url}/units/${uid}`, { method: "DELETE", headers });
+  expect(res.ok, await res.text()).toBe(true);
+};
+
+test("папка: открыта страница «Без папки», папку удалил кто-то другой — её устройства есть в таблице", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=nofolder:${(await unit(stand.url, INNER)).domainId}`);
+  const rows = page.locator(".sc tbody tr");
+  await expect(rows.first()).toBeVisible();
+  await expect(rows.filter({ hasText: DEVICE })).toHaveCount(0);
+  await remove(stand.url, INNER);
+  await expect(rows.filter({ hasText: DEVICE })).toHaveCount(1);
+});
+
+test("папка: открыты устройства из всех подпапок, подпапку удалил кто-то другой — её устройств в таблице нет", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${(await unit(stand.url, INNER)).parentId}&tab=gen`);
+  await page.getByRole("checkbox", { name: "Устройства из всех подпапок" }).check();
+  const rows = page.locator(".sc tbody tr");
+  await expect(rows.filter({ hasText: DEVICE })).toHaveCount(1);
+  await remove(stand.url, INNER);
+  await expect(rows.filter({ hasText: DEVICE })).toHaveCount(0);
+  await expect(rows.first()).toBeVisible();
+});

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { jump, visit, type Trail } from "./history";
+import { forget, jump, visit, type Trail } from "./history";
 import { nodeLink, parseLink, type Place } from "./link";
 
 describe("прямые ссылки", () => {
@@ -45,6 +45,12 @@ describe("история", () => {
   test("не больше ста шагов", () => {
     const t = go(...Array.from({ length: 150 }, (_, i): Place => ({ app: "hw", node: String(i) })));
     expect([t.steps.length, t.pos, t.steps[99]?.place.node]).toEqual([100, 99, "149"]);
+  });
+  test("домен удалили: в его шагах — все домены, остальные на месте", () => {
+    const t = ["d1", "d2", "d1"].reduce<Trail>((was, d) => visit(was, a, true, d), { steps: [], pos: -1 });
+    const left = forget(t, "d1");
+    expect(left.steps.map((s) => s.domain)).toEqual([null, "d2", null]);
+    expect(left.pos).toBe(2);
   });
   test("шага нет — остаёмся на месте", () => {
     expect(jump(go(a, b), 7).pos).toBe(1);

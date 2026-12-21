@@ -5,7 +5,7 @@ interface Page {
   items?: unknown[];
   found?: unknown[];
 }
-type Patch = (node: TreeNode, unit: Unit | undefined) => TreeNode;
+type Patch = (unit: Unit, node: TreeNode) => TreeNode;
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
 const isUnit = (x: unknown): x is Unit => isObject(x) && "uid" in x && "properties" in x;
 const isFound = (x: unknown): x is { node: TreeNode } => isObject(x) && isObject(x["node"]);
@@ -18,13 +18,19 @@ export function uidsIn(data: unknown): string[] {
   return rows.flatMap((x) => uidOf(x) ?? []);
 }
 
+/** Папки, из которых список взял строки: «со всеми вложенными» читает ветку за веткой. */
+export const foldersIn = (data: unknown): string[] =>
+  pagesOf(data)
+    .flatMap((p) => p.found ?? [])
+    .flatMap((x) => (isObject(x) && typeof x["at"] === "string" ? x["at"] : []));
+
 /** Список с новыми данными объектов; ничего не изменилось — та же ссылка. */
 export function withFresh(data: unknown, units: ReadonlyMap<string, Unit>, patch: Patch): unknown {
   if (!uidsIn(data).some((uid) => units.has(uid))) return data;
   const row = (x: unknown) => {
     const fresh = units.get(uidOf(x) ?? "");
     if (!fresh) return x;
-    return isFound(x) ? { ...x, node: patch(x.node, fresh) } : fresh;
+    return isFound(x) ? { ...x, node: patch(fresh, x.node) } : fresh;
   };
   if (Array.isArray(data)) return data.map(row);
   const pages = pagesOf(data).map((p) => ({

@@ -42,6 +42,7 @@ import { renamePath } from "./useRename";
 import { setOpen, treeState } from "./treeState";
 import { useEmptyMenu } from "./useEmptyMenu";
 import { useFound } from "./useFound";
+import { useOpened } from "./useOpened";
 import { useReveal } from "./useReveal";
 import { canOpen, NETWORK_GROUP } from "./marks";
 import { useTreeKeys } from "./useTreeKeys";
@@ -67,9 +68,12 @@ export function Tree({ note }: { note?: ReactNode }) {
   const found = useFound(tree);
   const rows: Row[] = found?.rows ?? whole.rows;
   const { more, shape, loaded } = whole;
-  // Без открытого объекта открыт первый; в списке найденного — никакой
-  const first = rows[0]?.type === "node" && rows[0].path === undefined ? rows[0] : null;
-  const selected = place.node ?? first?.node.id ?? null;
+  // Ничего не выбрали — выделен домен, чья карточка открыта, а без строк доменов — первая строка; в списке найденного —
+  // никакая
+  const opened = useOpened();
+  const first = rows[0]?.type === "node" && rows[0].path === undefined ? rows[0].node.id : null;
+  const isRow = first !== null && rows.some((r) => r.type === "node" && r.node.id === opened);
+  const selected = place.node ?? (isRow ? opened : first) ?? null;
   const kindChoice = useKindChoice();
   const goKind = useKindGo();
   const picked = useStore(treeState, (s) => s.picked);

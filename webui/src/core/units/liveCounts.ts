@@ -1,7 +1,7 @@
 import type { Query, QueryClient } from "@tanstack/react-query";
 import type { ListUnitsParams, StreamMessage } from "../api/gen/contract.schemas";
-import { kindsQuery } from "../kinds/queries";
 import { uidsIn } from "./liveLists";
+import { newsOf } from "./livePlaces";
 
 /**
  * Числа на кнопках срезов — длины списков first: серверов, хранилищ и детекторов. Ответ — могли ли события изменить
@@ -12,22 +12,14 @@ import { uidsIn } from "./liveLists";
  * не читаем: он бывает в мегабайт, а состояния меняются каждую секунду.
  */
 export function countsTouched(client: QueryClient, batch: readonly StreamMessage[]) {
-  const kinds = client.getQueryData(kindsQuery.queryKey)?.list.items ?? [];
-  const kindsOf = (profile: string) => kinds.filter((k) => k.implements?.includes(profile)).map((k) => k.kind);
-  const servers = kindsOf("vms.server/1");
+  const { kindsOf, seen } = newsOf(client, batch);
   const detectors = kindsOf("vms.detector/1");
   const listKinds = ({ implements: profile, kind }: ListUnitsParams) => {
-    if (profile === "vms.server/1") return servers;
-    if (profile === "vms.archive/1") return kindsOf(profile);
+    if (profile === "vms.server/1" || profile === "vms.archive/1") return kindsOf(profile);
     const own = kind?.split(",") ?? [];
     return own.some((k) => detectors.includes(k)) ? own : [];
   };
 
-  const seen = batch.filter(
-    (m) => m.type === "entity.created" || (m.type === "entity.changed" && !m.payload?.["status"]),
-  );
-  // Сервер перенесли в другую область — с ним ушли его хранилища и детекторы, а событие только о нём
-  const serverMoved = seen.some((m) => m.type === "entity.changed" && servers.includes(m.kind ?? ""));
   const uids = (queryKey: unknown[]) => client.getQueriesData({ queryKey }).flatMap(([, data]) => uidsIn(data));
   const places = new Set([...uids(["units", "domains"]), ...uids(["units", "first", { implements: "vms.server/1" }])]);
   const underCamera = batch.some(
@@ -43,7 +35,6 @@ export function countsTouched(client: QueryClient, batch: readonly StreamMessage
     if (listed.length > Number(max)) return false;
     return (
       (of.kind !== undefined && underCamera) ||
-      (of.domainId !== undefined && serverMoved) ||
       seen.some((m) => own.includes(m.kind ?? "") && !listed.includes(m.entityId ?? ""))
     );
   };

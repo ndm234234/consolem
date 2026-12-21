@@ -8,7 +8,7 @@ import { isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { allUnits } from "../../core/units/lists";
-import { branchQuery, unitNode } from "../../core/units/queries";
+import { branchQuery, unitNode, type BranchRef } from "../../core/units/queries";
 import { useNames } from "../../form/RefField";
 import { useMoved, withMoved } from "../movedUnits";
 import { groupId } from "../shape";
@@ -39,8 +39,14 @@ export function useContents(source: Source) {
   const isFolder = (kind: string) => isOf(system, kind, "core.folder/1");
   const branch = source.type !== "folder" ? "" : source.id;
   const nested = source.type === "folder" && source.nested;
-  const units = unitsOf(source);
-  const direct = useInfiniteQuery({ ...branchQuery({ layout: "folders", id: branch }), enabled: !nested && !units });
+  const nofolder = source.type === "nofolder";
+  const units = source.type === "units" ? source.params : null;
+  const direct = useInfiniteQuery({
+    ...branchQuery(branchOf(source)),
+    enabled: !nested && !units,
+    // Строки закрытой группы события не обновляют: страницу читаем, когда её открыли
+    ...(nofolder && { staleTime: 0 }),
+  });
   const deep = useInfiniteQuery({
     queryKey: ["units", "nested", branch],
     enabled: nested,
@@ -65,7 +71,7 @@ export function useContents(source: Source) {
     ? uniq(deep.data?.pages.flatMap((p) => p.found))
     : units
       ? listed.data?.pages.flatMap((p) => p.items.map((u) => ({ node: unitNode(u), at: u.folders?.[0] ?? null })))
-      : direct.data?.pages.flatMap((p) => p.items.map((node) => ({ node, at: branch })));
+      : direct.data?.pages.flatMap((p) => p.items.map((node) => ({ node, at: nofolder ? null : branch })));
   const moved = useMoved();
   const here = found && withDrafts(source, found, moved);
   const shown = here?.filter(({ node }) => source.type === "units" || !isService(system, node.kind));
@@ -89,9 +95,12 @@ export function useContents(source: Source) {
   };
 }
 
-function unitsOf(source: Source): ListUnitsParams | null {
-  if (source.type === "units") return source.params;
-  return source.type === "nofolder" ? { domainId: source.domainId, noFolder: true } : null;
+/** Ветка дерева с теми же строками: страница и дерево показывают одно и то же. */
+function branchOf(source: Source): BranchRef {
+  const layout = "folders";
+  if (source.type !== "nofolder") return { layout, id: source.type === "folder" ? source.id : "" };
+  const { domainId } = source;
+  return { layout, id: groupId("nofolder", domainId), units: { domainId, noFolder: true } };
 }
 /** Объекты, которые черновик переложил: из этой папки или в неё. */
 function withDrafts(source: Source, found: Found[], moved: readonly Draft[]): Found[] {

@@ -1,5 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { askDomain, chooseDomain, useDomainAsked, useDomainChoice, useDomains } from "../core/domain/domain";
+import {
+  askDomain,
+  chooseDomain,
+  useDomainAsked,
+  useDomainChoice,
+  useDomainGone,
+  useDomains,
+} from "../core/domain/domain";
+import { byName } from "../core/domain/places";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { ChoiceCount } from "../tree/ChoiceCount";
@@ -18,6 +26,7 @@ export function DomainSwitch() {
   const id = useDomainChoice();
   const open = useDomainAsked();
   const domains = useDomains().data ?? [];
+  useDomainGone();
   if (domains.length < 2) return null;
   const label = domains.find((d) => d.uid === id)?.name ?? t("rail.allDomains");
   const pick = (to: string | null) => () => {
@@ -45,7 +54,7 @@ export function DomainSwitch() {
       }
       items={() => {
         const read = readNodes(client, system, slice);
-        return [{ uid: null, name: t("rail.allDomains") }, ...domains].map(({ uid, name }) => ({
+        return [{ uid: null, name: t("rail.allDomains") }, ...domains.toSorted(byName)].map(({ uid, name }) => ({
           id: uid ?? "all",
           checked: uid === id,
           className: "mi",

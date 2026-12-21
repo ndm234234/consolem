@@ -127,6 +127,13 @@ async function create(stand: { url: string }, item: object): Promise<Unit> {
   if (!unit) throw new Error(await res.text());
   return unit;
 }
+/** Объект удалил кто-то другой */
+async function remove(stand: { url: string }, uid: string) {
+  const at = `${stand.url}/units/${uid}`;
+  const { version } = (await (await fetch(at)).json()) as Unit;
+  const res = await fetch(at, { method: "DELETE", headers: { "If-Match": `"${version}"` } });
+  expect(res.ok, await res.text()).toBe(true);
+}
 const addDetector = (stand: { url: string }, parentId: string) =>
   create(stand, {
     kind: "det",
@@ -244,11 +251,95 @@ test("дерево: сервер, хранилище и детектор соз�
     properties: { ip: "10.9.9.9", port: 20111 },
   });
   await agree();
-  const { uid, version } = await addDetector(stand, RACK);
+  const { uid } = await addDetector(stand, RACK);
   await agree();
-  const gone = await fetch(`${stand.url}/units/${uid}`, { method: "DELETE", headers: { "If-Match": `"${version}"` } });
-  expect(gone.ok, await gone.text()).toBe(true);
+  await remove(stand, uid);
   await agree();
+});
+
+test("дерево: папку удалил кто-то другой — строки нет без перезагрузки, её устройства — в «Без папки»", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  // Дерево рисует только строки в окне: группа должна поместиться целиком
+  await page.setViewportSize({ width: 1440, height: 1800 });
+  await openApp("#node=10000001-0000-4000-8000-000000000000&slice=cam&group=folder");
+  const row = (name: string) => page.getByRole("treeitem", { name });
+  // Пока срез не прочитан, «Без папки» есть у каждого домена
+  await expect(row("Без папки")).toHaveCount(1);
+  for (const name of ["Без папки", "Офис на Тверской", "Главное здание"]) await row(name).locator(".tw").click();
+  await expect(row("Входная группа")).toHaveCount(1);
+  await expect(row("Без папки")).toHaveAttribute("aria-expanded", "true");
+  await expect(row("Контроллер охраны — вход")).toHaveCount(0);
+
+  await remove(stand, "40000003-0000-4000-8000-000000000000");
+  await expect(row("Входная группа")).toHaveCount(0);
+  await expect(row("Контроллер охраны — вход")).toHaveCount(1);
+});
+
+test("дерево: папку удалил кто-то другой, пока ветка закрыта, — ветку открыли, папки в ней нет", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#node=10000001-0000-4000-8000-000000000000&slice=cam&group=folder");
+  const row = (name: string) => page.getByRole("treeitem", { name });
+  for (const name of ["Входные группы", "Офис на Тверской", "Главное здание"])
+    await row(name).first().locator(".tw").click();
+  await expect(row("Входная группа")).toHaveCount(1);
+  await row("Главное здание").locator(".tw").click();
+  await expect(row("Входная группа")).toHaveCount(0);
+
+  await remove(stand, "40000003-0000-4000-8000-000000000000");
+  // Строку в открытой ветке правят: её обновление не снимает с закрытой пометку «прочитать заново»
+  const camera = `${stand.url}/units/30000197-0000-4000-8000-000000000000`;
+  const { version } = (await (await fetch(camera)).json()) as Unit;
+  const headers = { "Content-Type": "application/json", "If-Match": `"${version}"` };
+  const edited = await fetch(camera, { method: "PATCH", headers, body: JSON.stringify({ name: "Чужая правка" }) });
+  expect(edited.ok, await edited.text()).toBe(true);
+  await expect(row("Чужая правка")).toHaveCount(1);
+  await row("Главное здание").locator(".tw").click();
+  await expect(row("Инженерные системы")).toHaveCount(1);
+  await expect(row("Входная группа")).toHaveCount(0);
+});
+
+test("дерево: хранилище удалил кто-то другой — строки нет без перезагрузки, его камеры — в «Камерах без архива»", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#node=10000001-0000-4000-8000-000000000000&slice=arch");
+  const row = (name: string) => page.getByRole("treeitem", { name });
+  for (const name of ["Сервер — Цех", "Камеры без архива"]) await row(name).locator(".tw").click();
+  await expect(row("Хранилище — Цех")).toHaveCount(1);
+  await expect(row("Камеры без архива")).toHaveAttribute("aria-expanded", "true");
+  await expect(row("Ангар — ворота")).toHaveCount(1);
+  await expect(row("Упаковка")).toHaveCount(0);
+
+  await remove(stand, "50000004-0000-4000-8000-000000000000");
+  await expect(row("Хранилище — Цех")).toHaveCount(0);
+  await expect(row("Упаковка")).toHaveCount(1);
+});
+
+test("дерево: домен создал и удалил кто-то другой — он есть в дереве и в выборе домена, потом его нет", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const row = page.getByRole("treeitem", { name: "Чужой домен" });
+  const choice = page.locator("#domainPop").getByText("Чужой домен");
+  const button = page.locator("#domainBtn");
+  const { uid } = await create(stand, { kind: "domain", parentId: null, name: "Чужой домен", properties: {} });
+  await expect(row).toHaveCount(1);
+  await button.click();
+  await expect(choice).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await remove(stand, uid);
+  await expect(row).toHaveCount(0);
+  await button.click();
+  await expect(choice).toHaveCount(0);
 });
 
 test("избранное: закрыто при загрузке, раскрывается после добавления", async ({ page, openApp }) => {

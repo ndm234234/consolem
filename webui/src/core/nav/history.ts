@@ -39,6 +39,11 @@ export function amend(trail: Trail, pos: number, more: Pick<Step, "scroll" | "ti
   return step ? { ...trail, steps: trail.steps.with(pos, { ...step, ...more }) } : trail;
 }
 
+/** Домена больше нет: в шагах вместо него — все домены. */
+export function forget(trail: Trail, domain: string): Trail {
+  return { ...trail, steps: trail.steps.map((s) => (s.domain === domain ? { ...s, domain: null } : s)) };
+}
+
 export function jump(trail: Trail, pos: number): Trail {
   return trail.steps[pos] ? { ...trail, pos } : trail;
 }

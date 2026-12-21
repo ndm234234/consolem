@@ -101,6 +101,8 @@ const SERVERS_PER_PAGE = 20;
 export const branchQuery = (ref: BranchRef) =>
   infiniteQueryOptions({
     queryKey: branchKey(ref.layout, ref.id),
+    // Что в группе консоли — потоку событий: сервер о такой группе не сообщает (livePlaces.ts)
+    meta: { units: ref.units, underServers: ref.underServers },
     queryFn: async ({ pageParam }) => {
       let page = await readBranch(ref, pageParam);
       while (!page.items.length && page.nextCursor) page = await readBranch(ref, page.nextCursor);

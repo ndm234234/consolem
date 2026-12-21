@@ -1,6 +1,6 @@
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { amend, jump, visit, type Step, type Trail } from "./history";
+import { amend, forget, jump, visit, type Step, type Trail } from "./history";
 import { parseLink, type Place } from "./link";
 
 interface NavState extends Trail {
@@ -24,6 +24,8 @@ interface NavState extends Trail {
   /** domain — заодно сменить выбор домена: тем же шагом истории */
   go: (place: Place, how?: { link?: boolean; domain?: string | null | undefined }) => void;
   chooseDomain: (id: string | null) => void;
+  /** Домена больше нет: в выборе и в шагах истории вместо него — все домены */
+  forgetDomain: (id: string) => void;
   /** Дописать шаг истории */
   amend: (pos: number, more: Pick<Step, "scroll" | "title">) => void;
   /** Шаг по истории: −1 — назад */
@@ -63,6 +65,10 @@ function createNav(win: Pick<Window, "history" | "location" | "addEventListener"
       const trail = visit(before, before.place, false, domain);
       set({ ...trail, domain });
       push(before, trail);
+    },
+    forgetDomain(id) {
+      const before = get();
+      set({ ...forget(before, id), domain: before.domain === id ? null : before.domain });
     },
     amend(pos, more) {
       set(amend(get(), pos, more));
