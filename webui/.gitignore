@@ -4,5 +4,4 @@ dist
 test-results
 playwright-report
 .husky/_
-src/core/api/gen.check
 e2e/map.json

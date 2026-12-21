@@ -1,7 +1,9 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, describe, expect, test } from "vitest";
 
 // Контракт или профиль изменился, а типы нет — отказ. Правим копию api/, не сам контракт.
@@ -38,5 +40,22 @@ describe("типы и контракт", { timeout: 60_000 }, () => {
   test("новое поле профиля без pnpm gen — отказ", () => {
     const add = '"properties": { "newField": { "schema": { "type": "string" }, "meaning": "x", "since": "1.0" },';
     expect(genCheck(["profiles/vms.archive.json", '"properties": {', add]).status).toBe(1);
+  });
+  // Другие тесты в это время обходят весь src: папка, которая появилась и исчезла, роняет их с ENOENT
+  test("проверка не создаёт папок в src", async () => {
+    const src = path.join(webui, "src");
+    const folders = () =>
+      fs
+        .readdirSync(src, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => path.relative(src, path.join(e.parentPath, e.name)));
+    const before = folders();
+    const exit = once(spawn("node", ["tools/gen.mjs", "--check"], { cwd: webui, stdio: "ignore" }), "exit");
+    let code: unknown[] | null;
+    do {
+      expect(folders().filter((f) => !before.includes(f))).toEqual([]);
+      code = await Promise.race([exit, sleep(10, null)]);
+    } while (!code);
+    expect(code[0]).toBe(0);
   });
 });

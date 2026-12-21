@@ -6,10 +6,15 @@ import { generate } from "orval";
 
 const webui = path.resolve(import.meta.dirname, "..");
 const api = path.resolve(process.env.CONSOLEM_API_DIR ?? path.join(webui, "../api"));
-const real = path.join(webui, "src/core/api/gen");
+const home = path.join(webui, "src/core/api");
+const real = path.join(home, "gen");
 const check = process.argv.includes("--check");
-// Пробная папка — рядом с настоящей: в файлах относительный путь к send.ts
-const out = check ? `${real}.check` : real;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "consolem-gen-"));
+// Проверка пишет не в src: тесты в это время обходят его целиком, и папка исчезла бы посреди обхода.
+// В файлах относительный путь к send.ts, поэтому рядом с пробной папкой — копия send.ts
+const base = check ? tmp : home;
+const out = path.join(base, "gen");
+const send = path.join(base, "send.ts");
 
 // «vms.domain.ptz/1» → VmsDomainPtz1
 const typeName = (id) => id.replace(/(?:^|[./])(\w)/g, (_, c) => c.toUpperCase());
@@ -76,8 +81,8 @@ export const BRIDGE_OPS: ReadonlyMap<string, BridgeOp> = new Map(Object.entries<
 }
 
 fs.rmSync(out, { recursive: true, force: true });
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "consolem-gen-"));
 try {
+  if (check) fs.copyFileSync(path.join(home, "send.ts"), send);
   const spec = path.join(tmp, "profiles.json");
   fs.writeFileSync(spec, JSON.stringify(profilesSpec()));
   await generate(
@@ -89,7 +94,7 @@ try {
         client: "fetch",
         urlEncodeParameters: true,
         override: {
-          mutator: { path: path.join(webui, "src/core/api/send.ts"), name: "send" },
+          mutator: { path: send, name: "send" },
           fetch: { includeHttpResponseReturnType: false },
         },
       },
@@ -122,5 +127,4 @@ try {
   }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
-  if (check) fs.rmSync(out, { recursive: true, force: true });
 }
