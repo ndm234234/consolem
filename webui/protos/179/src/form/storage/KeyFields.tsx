@@ -1,0 +1,143 @@
+import { useId, useState } from "react";
+import type { Unit } from "../../core/api/gen/contract.schemas";
+import { useT } from "../../core/i18n/I18n";
+import { useProblemText } from "../../core/i18n/useProblemText";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { runKind } from "../../core/ops/kindAction";
+import { Button } from "../../ui/Button";
+import { toast } from "../../ui/toasts";
+import { copyText } from "../twoFactor/useCommands";
+import { SwitchRow } from "./SwitchRow";
+import { isKey, str, type VolumeProps } from "./volume";
+import "./volume.css";
+
+interface FieldsProps {
+  /** Вид тома */
+  kind: string;
+  value: VolumeProps;
+  /** Том, который правят; нет — новый */
+  self?: Unit | undefined;
+  onChange: (change: VolumeProps) => void;
+}
+/** Шифрование тома своим ключом. */
+export function KeyFields({ kind, value, self, onChange }: FieldsProps) {
+  const t = useT();
+  const { can, kinds } = useSystem();
+  const problemText = useProblemText();
+  const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState(0);
+  const on = value["encrypted"] === true;
+  const key = value["encryptionKey"];
+  const stored = self?.secrets?.["encryptionKey"] !== undefined;
+  const canGenerate = can("runKindAction") && !!kinds.get(kind)?.actions?.some((a) => a.id === "generateKey");
+  const generate = async () => {
+    setBusy(true);
+    try {
+      const { result } = await runKind(kind, "generateKey", { params: {} });
+      onChange({ encryptionKey: str(result["key"]) });
+      setMade(made + 1);
+    } catch (e) {
+      toast(problemText(e));
+    }
+    setBusy(false);
+  };
+  const copy = async () => {
+    try {
+      await copyText(str(key));
+      // Сам ключ в уведомление не идёт
+      toast(t("vol.key.copied"));
+    } catch {
+      toast(t("access.notCopied"));
+    }
+  };
+  return (
+    <div className="vk">
+      <SwitchRow
+        label="vol.encrypt"
+        on={on}
+        onChange={(next) => onChange(next ? { encrypted: true } : { encrypted: false, encryptionKey: undefined })}
+      />
+      {on && (
+        <>
+          <KeyInput
+            // Новый ключ сгенерировали — набранное с ошибкой больше не нужно
+            key={made}
+            value={key}
+            stored={stored}
+            onChange={(encryptionKey) => onChange({ encryptionKey })}
+          >
+            {canGenerate && (
+              <Button busy={busy} onClick={() => void generate()}>
+                {t("vol.key.generate")}
+              </Button>
+            )}
+            <Button
+              disabled={!isKey(key)}
+              title={isKey(key) ? undefined : t("vol.key.noCopy")}
+              onClick={() => void copy()}
+            >
+              {t("vol.key.copy")}
+            </Button>
+          </KeyInput>
+          {isKey(key) && <div className="nt vk-save">{t("vol.key.save")}</div>}
+          {self && <div className="bk-hint">{t("vol.key.newOnly")}</div>}
+        </>
+      )}
+    </div>
+  );
+}
+
+interface InputProps {
+  value: unknown;
+  /** Ключ у сервера уже есть */
+  stored?: boolean;
+  disabled?: boolean;
+  onChange: (key: string | undefined) => void;
+  children?: React.ReactNode;
+}
+/** Поле ключа. Ключ с ошибкой дальше поля не идёт. */
+function KeyInput({ value, stored = false, disabled = false, onChange, children }: InputProps) {
+  const t = useT();
+  const id = useId();
+  const [typed, setTyped] = useState<string | null>(null);
+  const shown = typed ?? str(value);
+  const bad = shown !== "" && !isKey(shown.trim());
+  return (
+    <div>
+      <label htmlFor={id}>{t("vol.key")}</label>
+      <div className="gb-in">
+        <input
+          id={id}
+          type="password"
+          className={bad ? "bad" : undefined}
+          aria-invalid={bad}
+          aria-describedby={`${id}-hint`}
+          autoComplete="new-password"
+          placeholder={stored ? t("field.secretSet") : undefined}
+          disabled={disabled}
+          value={shown}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            const key = e.target.value.trim();
+            onChange(isKey(key) ? key : undefined);
+          }}
+        />
+        {children}
+      </div>
+      <div id={`${id}-hint`} className={bad ? "bk-hint bk-bad" : "bk-hint"}>
+        {t("vol.key.format")}
+      </div>
+    </div>
+  );
+}
+
+/** Диск перенесли, а ключа у сервера нет: без него записи тома не прочитать. */
+export function KeyNeeded(props: Pick<InputProps, "value" | "disabled" | "onChange">) {
+  const t = useT();
+  return (
+    <div className="nt err vk-need">
+      <p>{t("vol.key.needed")}</p>
+      <KeyInput {...props} />
+    </div>
+  );
+}

@@ -9,6 +9,9 @@ const STATES = ["ready", "format", "open", "off", "maint", "broken", "unfmt", "e
 type State = (typeof STATES)[number];
 const isState = (s: unknown): s is State => STATES.some((x) => x === s);
 
+/** Том зашифрован, а ключа у сервера нет: записи не читаются. */
+export const needsKey = ({ status }: Pick<Unit, "status">) => status?.observed?.["keyRequired"] === true;
+
 /** Том словами: где лежит, сколько занимает, что с ним. */
 export function useVolumeWords() {
   const t = useT();
@@ -35,6 +38,7 @@ export function useVolumeWords() {
     state: ({ properties, status }: Unit) => {
       const { state } = properties;
       const used = status?.observed?.["usedPercent"];
+      if (status?.observed?.["keyRequired"] === true) return t("vol.state.key");
       if (isState(state) && state !== "ready") return t(`vol.state.${state}`);
       const ready = typeof used === "number" ? t("vol.used", { n: used }) : t("vol.state.ready");
       return [ready, records(properties)].filter(Boolean).join(" · ");

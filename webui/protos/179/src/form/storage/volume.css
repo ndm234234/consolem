@@ -1,0 +1,21 @@
+.vk {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+}
+.vk .nt {
+  margin: 0;
+}
+.vk-need > p {
+  margin: 0 0 8px;
+}
+.vol-agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+.vol-agree input {
+  flex: none;
+  margin: 2px 0 0;
+}

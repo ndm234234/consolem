@@ -18,11 +18,16 @@ export interface VolumePlace {
   /** Хранилище; нет — его ещё создают */
   archiveId: string | null;
   name: string;
+  /** Хранилище с шифрованием: новый том тоже предлагаем шифровать */
+  encrypted?: boolean;
 }
 export interface Disk {
   disk: string;
   sizeBytes: number;
   system: boolean;
+  removable: boolean;
+  /** Сервер может писать на диск; о праве не сказал — считаем, что может */
+  writable: boolean;
   /** Свободно этому тому; null — сервер не сообщает */
   free: number | null;
   /** Диск занят: раздел хранилища или уже есть том этого хранилища */
@@ -30,6 +35,29 @@ export interface Disk {
   /** Сколько на диске других томов */
   others: number;
 }
+
+/** На диск можно поставить том. */
+export const isUsable = (d: Disk) => !d.taken && d.writable && d.sizeBytes > 0;
+/** Что мешает занять диск разделом целиком. */
+export const partBlock = (d: Disk): "system" | "removable" | "others" | null =>
+  d.system ? "system" : d.removable ? "removable" : d.others ? "others" : null;
+
+export type FileProblem = "empty" | "chars" | "ext";
+const EXT = /\.([a-z][a-z0-9]{1,4})$/i;
+/** Имя файла тома: расширение .afs добавляет консоль. */
+export function volumeFile(typed: string): string {
+  const name = typed.trim();
+  return !name || EXT.test(name) ? name : `${name.replace(/\.+$/, "")}.afs`;
+}
+export function fileProblem(file: unknown): FileProblem | null {
+  const name = str(file).trim();
+  if (!name || /^\.afs$/i.test(name)) return "empty";
+  if (/[\\/:*?"<>|]/.test(name)) return "chars";
+  return /\.afs$/i.test(name) ? null : "ext";
+}
+
+/** Ключ шифрования тома: 32 байта. */
+export const isKey = (key: unknown) => /^[0-9a-f]{64}$/i.test(str(key));
 
 export const REGIONS: Readonly<Record<string, string[]>> = {
   s3: ["eu-central-1", "eu-west-1", "us-east-1", "us-west-1", "ap-southeast-1"],
@@ -127,21 +155,37 @@ export function newVolume(
       ...edits,
     };
   }
-  const free = disks.toSorted((a, b) => Number(a.system) - Number(b.system)).find((d) => !d.taken);
+  const last = (d: Disk) => Number(d.system) * 2 + Number(d.removable);
+  const free = disks.toSorted((a, b) => last(a) - last(b)).find(isUsable);
   const picked = disks.find((d) => d.disk === edits["disk"]) ?? free;
   if (!picked) return null;
   const { disk } = picked;
   // Папку ввели, а о размещении не сказали — том в папке
-  const wantsPart = edits["mode"] === undefined ? edits["dir"] === undefined : edits["mode"] === "part";
-  if (!object && wantsPart && !picked.others && !picked.system)
-    return { disk, mode: "part", sizeBytes: picked.sizeBytes };
+  const wantsPart =
+    edits["mode"] === undefined ? edits["dir"] === undefined && edits["file"] === undefined : edits["mode"] === "part";
+  if (!object && wantsPart && !partBlock(picked)) return { disk, mode: "part", sizeBytes: picked.sizeBytes };
   const size = { sizeBytes: "sizeBytes" in edits ? edits["sizeBytes"] : DEFAULT_SIZE };
   const usual = usualFolder(place, disk);
-  if (!object)
-    return freePlace(taken, { disk, mode: "file", dir: edits["dir"] ?? usual, file: `${name}.afs`, ...size });
+  if (!object) {
+    const place = { disk, mode: "file", dir: edits["dir"] ?? usual, ...size };
+    // Имя, которое ввёл человек, консоль не меняет: занятое она назовёт занятым
+    if (edits["file"] !== undefined) return { ...place, file: edits["file"] };
+    return freePlace(taken, { ...place, file: `${name}.afs` });
+  }
   // Папку, которую ввёл человек, консоль не меняет: занятую она назовёт занятой
   if (edits["dir"] !== undefined) return { disk, mode: "dir", dir: edits["dir"], ...size };
   return freePlace(taken, { disk, mode: "dir", dir: inside(usual, name), ...size });
+}
+/** Шифрование нового тома. Хранилище его не умеет — в томе о нём ни слова. */
+export function withCrypt(value: VolumeProps | null, edits: VolumeProps, can: boolean, usual = false) {
+  if (!value) return null;
+  const rest = Object.fromEntries(Object.entries(value).filter(([k]) => k !== "encrypted" && k !== "encryptionKey"));
+  if (!can || (edits["encrypted"] ?? usual) !== true) return rest;
+  return {
+    ...rest,
+    encrypted: true,
+    ...(edits["encryptionKey"] !== undefined && { encryptionKey: edits["encryptionKey"] }),
+  };
 }
 const toDisk = (dir: unknown, disk: unknown) => str(dir).replace(/^[A-Z]:/i, str(disk));
 /** Человек сменил поле нового тома. С новым диском остаются размещение, которое он видел, и папка, которую он ввёл. */
@@ -191,6 +235,7 @@ export function volumeProblem(
   if (address === "disk" && !has("disk")) return "stor.block.noDisk";
   if (address === "disk" && p["mode"] === "part") return null;
   if (address === "disk" && !has("dir")) return "stor.block.dir";
+  if (address === "disk" && p["mode"] === "file" && fileProblem(p["file"])) return "stor.block.file";
   if (address === "nas") {
     const bad = nasProblem(p);
     if (bad) return bad;
@@ -202,7 +247,8 @@ export function volumeProblem(
   }
   const free = address === "disk" ? (disks.find((d) => d.disk === p["disk"])?.free ?? null) : null;
   const size = sizeProblem(p["sizeBytes"], free);
-  return size && size !== "big" ? BLOCK_SIZE[size] : null;
+  if (size && size !== "big") return BLOCK_SIZE[size];
+  return p["encrypted"] === true && !isKey(p["encryptionKey"]) ? "stor.block.key" : null;
 }
 const BLOCK_SIZE: Record<Exclude<SizeProblem, "big">, MessageKey> = {
   none: "stor.size.none",

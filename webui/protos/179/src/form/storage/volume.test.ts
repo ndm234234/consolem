@@ -3,11 +3,15 @@ import { GB, sizeProblem, TB } from "./size";
 import {
   changeVolume,
   editNew,
+  fileProblem,
+  isKey,
   newVolume,
   isNasPath,
   takenBy,
+  volumeFile,
   volumeName,
   volumeProblem,
+  withCrypt,
   type Disk,
   type TakenPlace,
   type VolumePlace,
@@ -27,6 +31,8 @@ const disk = (name: string, more: Partial<Disk> = {}): Disk => ({
   disk: name,
   sizeBytes: 4 * TB,
   system: false,
+  removable: false,
+  writable: true,
   free: 2 * TB,
   taken: null,
   others: 0,
@@ -183,4 +189,51 @@ test("путь NAS", () => {
   expect(isNasPath("\\\\nas01\\vms")).toBe(true);
   expect(isNasPath("//nas01/vms/")).toBe(true);
   expect(isNasPath("\\\\nas01")).toBe(false);
+});
+
+describe("диск и файл нового тома", () => {
+  const block = { ...place, object: false };
+  test("съёмный диск — последний и только файлом; диск без права записи и с размером 0 консоль сама не берёт", () => {
+    const usb = disk("H:", { removable: true });
+    expect(
+      newVolume(block, [usb, disk("I:", { writable: false }), disk("J:", { sizeBytes: 0 })], [], {}, []),
+    ).toMatchObject({ disk: "H:", mode: "file" });
+    expect(newVolume(block, [usb, disk("E:")], [], {}, [])).toMatchObject({ disk: "E:", mode: "part" });
+    expect(newVolume(block, [disk("I:", { writable: false })], [], {}, [])).toBeNull();
+  });
+  test("имя файла: .afs добавляет консоль, чужое расширение и знаки — ошибка", () => {
+    expect(volumeFile(" Склад 2 ")).toBe("Склад 2.afs");
+    expect(volumeFile("a.AFS")).toBe("a.AFS");
+    expect(["", ".afs", "a:b.afs", "a.mkv", "a.afs"].map(fileProblem)).toEqual([
+      "empty",
+      "empty",
+      "chars",
+      "ext",
+      null,
+    ]);
+  });
+  test("введённое имя консоль не меняет, даже занятое", () => {
+    const taken: TakenPlace[] = [
+      { owner: "Чужое", left: false, properties: { mode: "file", dir: "E:\\Axxon", file: "a.afs" } },
+    ];
+    const value = newVolume(block, [disk("E:")], [], { file: "a.afs" }, taken);
+    expect(value).toMatchObject({ mode: "file", file: "a.afs" });
+    expect(volumeProblem(block, { ...value, file: "a.mkv" }, [])).toBe("stor.block.file");
+  });
+});
+
+describe("ключ шифрования", () => {
+  const key = "0f".repeat(32);
+  test("ключ — 64 знака hex", () => {
+    expect([key, key.slice(1), "z".repeat(64), undefined].map(isKey)).toEqual([true, false, false, false]);
+  });
+  test("без ключа том не взять; хранилище без шифрования о нём не говорит", () => {
+    const value = newVolume(place, [disk("E:")], [], {}, []);
+    const usual = withCrypt(value, {}, true, true);
+    expect(usual).toMatchObject({ encrypted: true });
+    expect(volumeProblem(place, usual, [])).toBe("stor.block.key");
+    expect(volumeProblem(place, withCrypt(value, { encrypted: true, encryptionKey: key }, true), [])).toBeNull();
+    expect(withCrypt(value, { encrypted: false }, true, true)).not.toHaveProperty("encrypted");
+    expect(withCrypt(value, { encrypted: true, encryptionKey: key }, false)).toEqual(value);
+  });
 });

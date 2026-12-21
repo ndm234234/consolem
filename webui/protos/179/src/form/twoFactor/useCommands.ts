@@ -38,7 +38,7 @@ export const isLost = (e: unknown) => !(e instanceof ApiError) || e.status === 0
  * Консоль, открытая по HTTP не с этого компьютера, буфера обмена не имеет, а ключ виден один раз.
  * Поэтому второй способ — команда «копировать» самого браузера.
  */
-async function copyText(text: string) {
+export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {

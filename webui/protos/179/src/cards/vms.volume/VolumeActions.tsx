@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { runUnitAction } from "../../core/api/gen/contract";
 import type { ActionDescriptor, Unit } from "../../core/api/gen/contract.schemas";
 import { useDrafts } from "../../core/draft/drafts";
@@ -18,6 +18,7 @@ import { DeleteDialog } from "../../tree/DeleteDialog";
 import { Button } from "../../ui/Button";
 import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
+import "../../form/storage/volume.css";
 
 interface Props {
   unit: Unit;
@@ -55,6 +56,9 @@ function Format({ unit, archive, action }: { unit: Unit; archive: Unit; action: 
     failed: (reason) => t("vol.format.failed", { disk, reason }),
   });
   const [asking, setAsking] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const agree = useRef<HTMLInputElement>(null);
+  const agreeId = useId();
   const [busy, setBusy] = useState(false);
   const { data: server } = useQuery({ ...unitQuery(archive.parentId ?? ""), enabled: archive.parentId !== null });
   const why =
@@ -70,7 +74,15 @@ function Format({ unit, archive, action }: { unit: Unit; archive: Unit; action: 
   };
   return (
     <>
-      <Button small disabled={why !== undefined} title={why} onClick={() => setAsking(true)}>
+      <Button
+        small
+        disabled={why !== undefined}
+        title={why}
+        onClick={() => {
+          setAgreed(false);
+          setAsking(true);
+        }}
+      >
         {t("vol.format")}
       </Button>
       {asking && (
@@ -78,11 +90,23 @@ function Format({ unit, archive, action }: { unit: Unit; archive: Unit; action: 
           title={t("vol.format.title")}
           action={t("vol.format.do")}
           danger
+          off={agreed ? undefined : t("vol.format.agreeFirst")}
+          focus={agree}
           onConfirm={() => void start()}
           onClose={() => setAsking(false)}
         >
           <p>{t("vol.format.text", { disk, name: archive.name })}</p>
           <p className="sub">{t("vol.format.lost")}</p>
+          <label className="vol-agree" htmlFor={agreeId}>
+            <input
+              ref={agree}
+              id={agreeId}
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+            />
+            {t("vol.format.agree", { disk })}
+          </label>
         </Confirm>
       )}
     </>

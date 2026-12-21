@@ -3,17 +3,23 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { BucketFields } from "./BucketFields";
 import { FolderField } from "./FolderField";
 import { Choice, Input } from "./inputs";
+import { FileField } from "./FileField";
+import { KeyFields } from "./KeyFields";
 import { SizeField } from "./SizeField";
 import { useSizeText } from "./size";
-import { useDisks, useStorages, useTakenPlaces } from "./useVolumes";
+import { useDisks, useStorages, useTakenPlaces, useVolumeCrypt } from "./useVolumes";
+import { needsKey } from "./useVolumeWords";
 import {
   changeVolume,
   isNasPath,
+  isUsable,
   nasKey,
+  partBlock,
   pathKey,
   str,
   takenBy,
   type Disk,
+  type TakenPlace,
   type VolumePlace,
   type VolumeProps,
 } from "./volume";
@@ -34,8 +40,17 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
   const { taken, unknown } = useTakenPlaces(place, atHome(value["dir"]) ? null : value);
   const folderProblem = (dir: string) => {
     const other = atHome(dir) ? null : takenBy(taken, { ...value, dir });
+    if (other && isFileClash(other)) return null;
     return other && t(other.left ? "stor.dir.left" : "stor.nas.taken", { name: other.owner });
   };
+  // Файл в той же папке: занято имя файла, а не папка
+  const isFileClash = (x: TakenPlace) => !x.left && value["mode"] === "file" && x.properties["mode"] === "file";
+  const fileOwner = (file: string) => {
+    const same = self && atHome(value["dir"]) && pathKey(file) === pathKey(self.properties["file"]);
+    const other = same ? null : takenBy(taken, { ...value, file });
+    return other && isFileClash(other) ? other.owner : null;
+  };
+  const crypt = useVolumeCrypt(place);
   const set = (change: VolumeProps) => onChange(self ? changeVolume(place, value, change, disks) : change);
   const onBucket = place.address === "bucket";
   const inFile = place.address === "nas" || value["mode"] === "file";
@@ -58,6 +73,9 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
       {place.address === "disk" && (
         <DiskFields place={place} value={value} disks={disks} unknown={unknown} refuse={folderProblem} onChange={set} />
       )}
+      {place.address === "disk" && value["mode"] === "file" && (
+        <FileField value={value["file"]} owner={fileOwner} strict={!!self} onChange={(file) => set({ file })} />
+      )}
       {place.address === "nas" && (
         <>
           <NasFields place={place} value={value} onChange={set} />
@@ -71,6 +89,9 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
       )}
       {onBucket && <BucketFields provider={place.provider ?? "s3"} value={value} onChange={set} />}
       {!(place.address === "disk" && value["mode"] === "part") && size}
+      {crypt !== null && !(self && needsKey(self)) && (
+        <KeyFields kind={crypt} value={value} self={self} onChange={onChange} />
+      )}
     </div>
   );
 }
@@ -99,7 +120,7 @@ function DiskFields({
   const sizeText = useSizeText();
   const picked = disks.find((d) => d.disk === value["disk"]);
   const part = value["mode"] === "part";
-  const noPart = picked?.system ? "stor.part.system" : picked?.others ? "stor.part.others" : null;
+  const block = picked ? partBlock(picked) : null;
   // Почему диск занят — через тире, как в старой: «D: · 12 ТБ — уже том этого хранилища»
   const diskLabel = (d: Disk) =>
     [
@@ -107,11 +128,18 @@ function DiskFields({
         d.disk,
         sizeText(d.sizeBytes),
         d.system && t("stor.disk.system"),
-        !d.taken && d.free !== null && t("stor.disk.free", { free: sizeText(d.free) }),
+        d.removable && t("stor.disk.removable"),
+        !d.taken && d.writable && d.sizeBytes > 0 && d.free !== null && t("stor.disk.free", { free: sizeText(d.free) }),
       ]
         .filter(Boolean)
         .join(" · "),
-      d.taken && (d.taken.by === null ? t("stor.disk.mine") : t("stor.disk.part", { name: d.taken.by })),
+      d.taken
+        ? d.taken.by === null
+          ? t("stor.disk.mine")
+          : t("stor.disk.part", { name: d.taken.by })
+        : d.sizeBytes <= 0
+          ? t("stor.disk.noSize")
+          : !d.writable && t("stor.disk.readOnly"),
     ]
       .filter(Boolean)
       .join(" — ");
@@ -120,7 +148,7 @@ function DiskFields({
       <Choice
         label="stor.disk"
         value={str(value["disk"])}
-        options={disks.map((d) => ({ id: d.disk, label: diskLabel(d), disabled: !!d.taken && d !== picked }))}
+        options={disks.map((d) => ({ id: d.disk, label: diskLabel(d), disabled: !isUsable(d) && d !== picked }))}
         onChange={(disk) => onChange({ disk })}
       />
       {!place.object && (
@@ -131,8 +159,8 @@ function DiskFields({
           options={[
             {
               id: "part",
-              label: [t("stor.mode.part"), noPart && t(noPart)].filter(Boolean).join(" — "),
-              disabled: !part && noPart !== null,
+              label: [t("stor.mode.part"), block && t(`stor.part.${block}`)].filter(Boolean).join(" — "),
+              disabled: !part && block !== null,
             },
             { id: "file", label: t("stor.mode.file") },
           ]}

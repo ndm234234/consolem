@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { listUnits } from "../../core/api/gen/contract";
+import { listUnits, runUnitAction } from "../../core/api/gen/contract";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useDrafts, type DraftStep } from "../../core/draft/drafts";
 import { isOf } from "../../core/kinds/abilities";
@@ -10,7 +10,8 @@ import { allPages, unitQuery } from "../../core/units/queries";
 import { useSettled } from "../export/useOrder";
 import { foundQuery, useCanFind } from "./useFound";
 import { pathKey, str, usualFolder, type Disk, type TakenPlace, type VolumePlace, type VolumeProps } from "./volume";
-import { archiveSpec } from "./archive";
+import { archiveSpec, canEncrypt } from "./archive";
+import { kindsUnder } from "../AddDialog";
 
 const NONE: Unit[] = [];
 
@@ -46,7 +47,17 @@ export function placeOf(system: System, archive: Unit): VolumePlace {
     kind: archive.kind,
     archiveId: archive.uid,
     name: archive.name,
+    encrypted: archive.properties["encrypted"] === true,
   };
+}
+
+/** Вид тома, который шифруют своим ключом; null — том этого хранилища так не шифруют. */
+export function useVolumeCrypt({ kind, object }: Pick<VolumePlace, "kind" | "object">): string | null {
+  const system = useSystem();
+  if (!object || !system.feature("archiveEncryption") || !canEncrypt(archiveSpec(system, kind), "object")) return null;
+  const volume = kindsUnder(system, kind).find((k) => isOf(system, k, "vms.volume/1"));
+  const fields = system.kinds.get(volume ?? "")?.schema["properties"] as Record<string, unknown> | undefined;
+  return volume !== undefined && fields?.["encryptionKey"] ? volume : null;
 }
 
 /** Тома, которые ждут «Применить». */
@@ -106,7 +117,27 @@ interface ServerDisk {
   disk: string;
   sizeBytes: number;
   system?: boolean;
+  removable?: boolean;
   freeBytes?: number;
+}
+
+/** Диски, на которые служба сервера не может писать. Сервер не ответил — о праве ничего не знаем. */
+function useReadOnlyDisks(serverId: string | null): ReadonlySet<string> | undefined {
+  const { can, kinds } = useSystem();
+  const asks = can("runUnitAction") && !!kinds.get("server")?.actions?.some((a) => a.id === "files.list");
+  return useQuery({
+    queryKey: ["folders", "drives", serverId],
+    enabled: asks && serverId !== null,
+    retry: false,
+    queryFn: async () => {
+      const answer = await runUnitAction(serverId ?? "", "files.list", { params: { path: "" } });
+      const { items = [] } = ("result" in answer ? answer.result : {}) as {
+        items?: { name: string; access?: string }[];
+      };
+      const closed = items.filter((d) => d.access === "none" || d.access === "read");
+      return new Set(closed.map((d) => d.name.toUpperCase()));
+    },
+  }).data;
 }
 
 /** Диски сервера хранилища: сколько на них места и чем они заняты. self — том, который правят. */
@@ -116,6 +147,7 @@ export function useDisks(place: VolumePlace, self?: Unit): Disk[] {
   const server = useQuery({ ...unitQuery(serverId ?? ""), enabled: serverId !== null && address === "disk" });
   const { archives, volumes } = useStorages(place.domainId);
   const steps = useDrafts((s) => s.steps);
+  const readOnly = useReadOnlyDisks(address === "disk" ? serverId : null);
   return useMemo(() => {
     const list = server.data?.status?.observed?.["disks"];
     const disks = Array.isArray(list) ? (list as ServerDisk[]) : [];
@@ -139,10 +171,12 @@ export function useDisks(place: VolumePlace, self?: Unit): Disk[] {
         disk: d.disk,
         sizeBytes: d.sizeBytes,
         system: d.system === true,
+        removable: d.removable === true,
+        writable: !readOnly?.has(d.disk.toUpperCase()),
         free: d.freeBytes === undefined ? null : Math.max(0, d.freeBytes + own - waits),
         taken: part ? { by: here.get(part.archiveId)?.name ?? "" } : mine ? { by: null } : null,
         others: on.length,
       };
     });
-  }, [server.data, archives, volumes, steps, system, serverId, archiveId, self]);
+  }, [server.data, archives, volumes, steps, system, serverId, archiveId, self, readOnly]);
 }
