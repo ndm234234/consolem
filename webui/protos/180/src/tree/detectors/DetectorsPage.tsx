@@ -14,7 +14,7 @@ import { Icon } from "../../ui/Icon";
 import { usePeek } from "../usePeek";
 import { DetectorTable } from "./DetectorTable";
 import { useKindChoice } from "./kindChoice";
-import { useKeepListFolder } from "./listFolder";
+import { useFresh, useKeepListFolder } from "./listFolder";
 import type { Scope } from "./rows";
 import { useAddDetectors } from "./useAddDetectors";
 import { useDetectorFilter } from "./useDetectorFilter";
@@ -48,6 +48,7 @@ export function DetectorsPage({ scope }: { scope: Scope }) {
   const list = useDetectorFilter(rows);
   const wizard = useAddDetectors();
   const peek = usePeek();
+  const [flash, setFlash] = useFresh();
   const { folder, facets, filter } = list;
   useKeepListFolder(folder?.id ?? "");
   const ofKind = rows?.filter((r) => kind === null || list.kindOf(r) === kind) ?? [];
@@ -132,6 +133,7 @@ export function DetectorsPage({ scope }: { scope: Scope }) {
                   facets={facets}
                   filter={filter}
                   onChange={list.setFilter}
+                  auto={folder?.opened ? { flash, onFlashed: () => setFlash(false) } : undefined}
                 />
               )}
             />

@@ -26,6 +26,47 @@
   margin-block-start: 6px;
   font-size: 12px;
 }
+/* Фильтр включился сам: строка выделена, а когда человек только что пришёл — вспыхивает, как заголовок по ссылке
+   (accFlash в app.css): два слоя под текстом меняют только прозрачность */
+.flt-sum-auto {
+  position: relative;
+  isolation: isolate;
+  padding-block: 7px;
+  padding-inline: 34px 10px;
+  margin-block-start: 8px;
+  background: var(--one-accent-soft);
+  border-radius: var(--one-radius-container);
+}
+.flt-sum-auto > .ic-svg {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 10px;
+  color: var(--one-accent-indicator);
+}
+.flt-sum-flash::before,
+.flt-sum-flash::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  animation: accFlashBg 2.4s ease-out;
+}
+.flt-sum-flash::before {
+  background: color-mix(in srgb, var(--one-accent) 40%, transparent);
+}
+.flt-sum-flash::after {
+  box-shadow: inset 0 0 0 2px var(--one-accent-indicator);
+  animation-name: accFlashLn;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flt-sum-flash::before,
+  .flt-sum-flash::after {
+    animation: none;
+  }
+}
 .flt-block {
   margin-block-start: 8px;
   animation: flt-in 0.2s ease-out;

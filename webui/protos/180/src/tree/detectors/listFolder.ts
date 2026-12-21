@@ -14,7 +14,8 @@ import { chooseKind } from "./kindChoice";
 /** Имя списка: под ним живут поиск, фильтр и страница. */
 export const LIST = "dets";
 const AT = `${LIST}.at`;
-const OPENED = `${LIST}.opened`;
+const CHOSEN = `${LIST}.chosen`;
+const FRESH = `${LIST}.fresh`;
 
 /** Папка, до которой сужен список детекторов. Её держит адрес: ссылка, «Назад» и другой срез открывают ту же. */
 interface ListFolder {
@@ -23,7 +24,7 @@ interface ListFolder {
   name: string;
   /** В ней есть подпапки */
   nested: boolean;
-  /** Её открыли на другом срезе, а не выбрали в фильтре */
+  /** Её принёс адрес: другой срез или ссылка, а не выбор в фильтре */
   opened: boolean;
 }
 
@@ -38,7 +39,7 @@ export function useListFolder(): ListFolder | null {
   const domains = useDomains().data;
   const folders = useFolders(on);
   const [at] = useKept(AT, "");
-  const [opened] = useKept(OPENED, "");
+  const [chosen] = useKept(CHOSEN, "");
   const here = node !== undefined && (folders.get(node) !== undefined || isNone(node));
   const unit = useQuery({ ...unitQuery(node ?? ""), enabled: on && node !== undefined && !here }).data;
   if (!on) return null;
@@ -52,7 +53,7 @@ export function useListFolder(): ListFolder | null {
   // В рельсе выбрали другой домен: папка не из него
   const owner = folder?.domainId ?? groupPlace(id)?.ownerId;
   if (!owner || (domain !== null && owner !== domain)) return null;
-  return { id, name: folder?.name ?? "", nested: folders.nested(id).length > 1, opened: opened === id };
+  return { id, name: folder?.name ?? "", nested: folders.nested(id).length > 1, opened: chosen !== id };
 }
 
 /** Открыть список детекторов: папку или, без неё, всю систему. */
@@ -70,8 +71,11 @@ export function useListGo() {
   );
 }
 
-/** Папку выбрали в фильтре: строка о фильтре больше не говорит «открытая». */
-export const forgetOpened = () => keep(OPENED, "");
+/** Фильтр изменил человек: папка теперь — его выбор, строка о ней не выделена. */
+export const takeFolder = (id: string) => keep(CHOSEN, id);
+
+/** Человек только что пришёл на срез: строка о папке вспыхнет один раз. */
+export const useFresh = () => useKept(FRESH, true);
 
 /** Запомнить папку списка: к ней вернёт карточка детектора. */
 export function useKeepListFolder(id: string) {
@@ -82,7 +86,8 @@ export function useKeepListFolder(id: string) {
 export function useArrive() {
   const [at] = useKept(AT, "");
   return (folder: string) => {
-    keep(OPENED, folder);
+    keep(CHOSEN, "");
+    keep(FRESH, true);
     if (folder === at) return;
     chooseKind(null);
     keep(`${LIST}.q`, "");

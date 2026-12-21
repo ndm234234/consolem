@@ -10,7 +10,7 @@ import { useNames } from "../../form/RefField";
 import { useFolderFacet } from "../../form/useFolderFacet";
 import { matches } from "../../ui/pages";
 import type { FolderCell, TableRow } from "./DetectorTable";
-import { forgetOpened, LIST, useListFolder, useListGo } from "./listFolder";
+import { LIST, takeFolder, useListFolder, useListGo } from "./listFolder";
 import { stateOf, zoneOf, type DetectorRow, type DetectorState, type ZoneWord } from "./rows";
 import { useDetectorKind } from "./useDetectors";
 import { useNoLicense } from "./useNoLicense";
@@ -89,9 +89,8 @@ export function useDetectorFilter(rows: readonly DetectorRow[] | undefined) {
     setFilter: ({ folder: next = "", ...others }: Filter) => {
       setRest(others);
       first();
-      if (next === (folder?.id ?? "")) return;
-      forgetOpened();
-      goList(next);
+      takeFolder(next);
+      if (next !== (folder?.id ?? "")) goList(next);
     },
     kindOf,
     /** Слова поиска есть в строке */
