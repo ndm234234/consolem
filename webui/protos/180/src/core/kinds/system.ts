@@ -1,5 +1,5 @@
 import { learnCatalog } from "../learn/catalog";
-import { declaredBy } from "./declared";
+import { declaredBy, declaredKind } from "./declared";
 import { allowed, closedOperations, kindFor, managesRights, showsApp, showsSlice } from "./rights";
 import type {
   AppSection,
@@ -72,7 +72,7 @@ export function buildSystem(
   const { capabilities } = reference;
   const { operations, features } = declaredBy(capabilities);
   const controls = new Set<string>(reference.ruleControls.map((c) => c.control));
-  const kinds = new Map(list.items.map((k) => [k.kind, kindFor(rights, k)]));
+  const kinds = new Map(list.items.map((k) => [k.kind, declaredKind(kindFor(rights, k), features)]));
   const closed = closedOperations(rights);
   const can = (operation: string) => operations.has(operation) && !closed.has(operation);
   return {
@@ -138,7 +138,7 @@ const SLICES: { id: KnownSlice; groups: Grouping[]; view?: string; needs?: strin
   { id: "acfa", groups: ["folder", "server"], view: "acfa" },
   { id: "srv", groups: ["server"] },
   { id: "arch", groups: ["server"] },
-  { id: "det", groups: ["kind"], needs: "detectors" },
+  { id: "det", groups: ["kind", "folder"], needs: "detectors" },
 ];
 
 type Kinds = System["kinds"];
