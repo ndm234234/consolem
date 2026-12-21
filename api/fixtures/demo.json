@@ -6432,7 +6432,8 @@
        "null"
       ],
       "format": "uuid",
-      "description": "Расписание режима sched. У sched обязательно: нет — 422 VALIDATION_FAILED, field: recordScheduleId. Расписание сняли — запись ждёт и говорит причину"
+      "description": "Расписание режима sched. У sched обязательно: нет — 422 VALIDATION_FAILED, field: recordScheduleId. Расписание сняли — запись ждёт и говорит причину",
+      "x-ui-widget": "schedule"
      },
      "replicaFrom": {
       "x-label": {
@@ -11391,6 +11392,29 @@
          "x-hidden": false,
          "x-dev": true,
          "description": "Стандарт, который поддерживает камера, подключённая к карте захвата."
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "recordMode": {
+         "const": "replica"
+        },
+        "replicaFrom": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "recordMode",
+        "replicaFrom"
+       ]
+      },
+      "else": {
+       "properties": {
+        "replicaOnDemand": {
+         "x-hidden": true
         }
        }
       }
@@ -31926,6 +31950,11 @@
     "additionalProperties": false,
     "properties": {
      "baudRate": {
+      "x-label": {
+       "key": "pos.f.baudRate",
+       "text": "Скорость, бит/с",
+       "lang": "ru"
+      },
       "type": "integer",
       "enum": [
        300,
@@ -31946,6 +31975,11 @@
       "description": "RS-232: скорость, бит/с. Только при protocol = rs232"
      },
      "billsOnly": {
+      "x-label": {
+       "key": "pos.f.billsOnly",
+       "text": "Показывать только строки чека",
+       "lang": "ru"
+      },
       "type": "boolean",
       "default": false,
       "description": "Показывать в титрах только строки между словами начала и конца чека"
@@ -31970,6 +32004,11 @@
       "deprecated": true
      },
      "comPort": {
+      "x-label": {
+       "key": "pos.f.comPort",
+       "text": "COM-порт",
+       "lang": "ru"
+      },
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
@@ -31984,6 +32023,11 @@
       "type": "boolean"
      },
      "encoding": {
+      "x-label": {
+       "key": "pos.f.encoding",
+       "text": "Кодировка",
+       "lang": "ru"
+      },
       "type": "string",
       "enum": [
        "auto",
@@ -31991,9 +32035,31 @@
        "dos2win"
       ],
       "default": "auto",
-      "description": "Кодировка данных кассы: auto — Windows-1251, utf8, dos2win — DOS (CP866)"
+      "description": "Кодировка данных кассы: auto — Windows-1251, utf8, dos2win — DOS (CP866)",
+      "x-enum-labels": {
+       "auto": {
+        "key": "pos.v.encoding.auto",
+        "text": "Windows-1251",
+        "lang": "ru"
+       },
+       "utf8": {
+        "key": "pos.v.encoding.utf8",
+        "text": "UTF-8",
+        "lang": "ru"
+       },
+       "dos2win": {
+        "key": "pos.v.encoding.dos2win",
+        "text": "DOS (CP866)",
+        "lang": "ru"
+       }
+      }
      },
      "eraseOnEnd": {
+      "x-label": {
+       "key": "pos.f.eraseOnEnd",
+       "text": "Убирать строки после конца чека",
+       "lang": "ru"
+      },
       "type": "boolean",
       "default": false,
       "description": "Убирать строки с экрана после конца чека"
@@ -32009,6 +32075,11 @@
       "x-search": true
      },
      "ignoreCase": {
+      "x-label": {
+       "key": "pos.f.ignoreCase",
+       "text": "Не учитывать регистр слов начала и конца",
+       "lang": "ru"
+      },
       "type": "boolean",
       "default": true,
       "description": "Не учитывать регистр слов начала и конца чека"
@@ -32042,12 +32113,22 @@
       "x-search": true
      },
      "overlayBg": {
+      "x-label": {
+       "key": "pos.f.overlayBg",
+       "text": "Цвет фона",
+       "lang": "ru"
+      },
       "type": "string",
       "pattern": "^#[0-9a-fA-F]{6}$",
       "default": "#000000",
       "description": "Вид титров: цвет фона, #rrggbb"
      },
      "overlayBgTransparency": {
+      "x-label": {
+       "key": "pos.f.overlayBgTransparency",
+       "text": "Прозрачность фона",
+       "lang": "ru"
+      },
       "type": "integer",
       "minimum": 0,
       "maximum": 100,
@@ -32056,28 +32137,53 @@
       "description": "Вид титров: прозрачность фона, % (0 — сплошной фон, 100 — без фона)"
      },
      "overlayColor": {
+      "x-label": {
+       "key": "pos.f.overlayColor",
+       "text": "Цвет текста",
+       "lang": "ru"
+      },
       "type": "string",
       "pattern": "^#[0-9a-fA-F]{6}$",
       "default": "#ffffff",
       "description": "Вид титров: цвет текста, #rrggbb"
      },
      "overlayDelayMs": {
+      "x-label": {
+       "key": "pos.f.overlayDelayMs",
+       "text": "Задержка, мс",
+       "lang": "ru"
+      },
       "type": "integer",
       "description": "Титры источника событий: задержка показа, мс",
       "minimum": 0
      },
      "overlayDurationSec": {
+      "x-label": {
+       "key": "pos.f.overlayDurationSec",
+       "text": "Длительность, с",
+       "lang": "ru"
+      },
       "type": "integer",
       "description": "Титры источника событий: сколько держать чек на экране после последней строки, с. 0 (и поле без значения) — держать до следующей строки; если касса молчала больше 10 секунд, новая строка начинает экран заново (как Display duration = 0 в Axxon One)",
       "minimum": 0
      },
      "overlayFont": {
+      "x-label": {
+       "key": "pos.f.overlayFont",
+       "text": "Шрифт",
+       "lang": "ru"
+      },
       "type": "string",
       "maxLength": 64,
       "default": "Courier New",
       "description": "Вид титров: имя шрифта"
      },
      "overlayFontSize": {
+      "x-label": {
+       "key": "pos.f.overlayFontSize",
+       "text": "Размер, пт",
+       "lang": "ru"
+      },
       "type": "integer",
       "minimum": 6,
       "maximum": 72,
@@ -32086,6 +32192,11 @@
       "description": "Вид титров: размер шрифта, пункты"
      },
      "overlayFontStyle": {
+      "x-label": {
+       "key": "pos.f.overlayFontStyle",
+       "text": "Начертание",
+       "lang": "ru"
+      },
       "type": "array",
       "items": {
        "type": "string",
@@ -32094,17 +32205,49 @@
         "italic",
         "underline",
         "strikeout"
-       ]
+       ],
+       "x-enum-labels": {
+        "bold": {
+         "key": "pos.v.overlayFontStyle.bold",
+         "text": "Жирный",
+         "lang": "ru"
+        },
+        "italic": {
+         "key": "pos.v.overlayFontStyle.italic",
+         "text": "Курсив",
+         "lang": "ru"
+        },
+        "underline": {
+         "key": "pos.v.overlayFontStyle.underline",
+         "text": "Подчёркнутый",
+         "lang": "ru"
+        },
+        "strikeout": {
+         "key": "pos.v.overlayFontStyle.strikeout",
+         "text": "Зачёркнутый",
+         "lang": "ru"
+        }
+       }
       },
       "description": "Вид титров: начертание шрифта, без повторов. Пустой список или нет поля — обычное"
      },
      "overlayFontHeight": {
+      "x-label": {
+       "key": "pos.f.overlayFontHeight",
+       "text": "Высота текста, доля кадра",
+       "lang": "ru"
+      },
       "type": "number",
       "minimum": 0.02,
       "maximum": 0.5,
       "description": "Вид титров: высота текста долей высоты кадра. Нет поля — размер задаёт overlayFontSize"
      },
      "overlays": {
+      "x-label": {
+       "key": "pos.f.overlays",
+       "text": "Титры на камере",
+       "lang": "ru"
+      },
       "type": "array",
       "maxItems": 16,
       "items": {
@@ -32166,6 +32309,11 @@
       "description": "Камеры титров и зона на каждой (не больше 16). Камера в списке один раз: повтор — 422 VALIDATION_FAILED, field /properties/overlays; камера — объект с vms.camera/1. Список заменяется целиком (JSON Merge Patch). Первая камера списка — cameraId (устарело). Удаление камеры снимает её из списка. Здесь только настройка: титры рисует клиент просмотра поверх живого видео и архива"
      },
      "parity": {
+      "x-label": {
+       "key": "pos.f.parity",
+       "text": "Чётность",
+       "lang": "ru"
+      },
       "type": "string",
       "enum": [
        "none",
@@ -32173,9 +32321,31 @@
        "odd"
       ],
       "default": "none",
-      "description": "RS-232: чётность. Только при protocol = rs232"
+      "description": "RS-232: чётность. Только при protocol = rs232",
+      "x-enum-labels": {
+       "none": {
+        "key": "pos.v.parity.none",
+        "text": "Нет",
+        "lang": "ru"
+       },
+       "even": {
+        "key": "pos.v.parity.even",
+        "text": "Чётная",
+        "lang": "ru"
+       },
+       "odd": {
+        "key": "pos.v.parity.odd",
+        "text": "Нечётная",
+        "lang": "ru"
+       }
+      }
      },
      "parserFile": {
+      "x-label": {
+       "key": "pos.f.parserFile",
+       "text": "Файл парсера",
+       "lang": "ru"
+      },
       "type": "string",
       "format": "server-file",
       "maxLength": 260,
@@ -32202,6 +32372,11 @@
       "type": "integer"
      },
      "processing": {
+      "x-label": {
+       "key": "pos.f.processing",
+       "text": "Обработка строк",
+       "lang": "ru"
+      },
       "type": "string",
       "enum": [
        "line",
@@ -32209,9 +32384,31 @@
        "json"
       ],
       "default": "line",
-      "description": "Разбор данных: построчно, по событию или JSON. Что выйдет из последних строк кассы, показывает команда pos.parse"
+      "description": "Разбор данных: построчно, по событию или JSON. Что выйдет из последних строк кассы, показывает команда pos.parse",
+      "x-enum-labels": {
+       "line": {
+        "key": "pos.v.processing.line",
+        "text": "Построчно",
+        "lang": "ru"
+       },
+       "event": {
+        "key": "pos.v.processing.event",
+        "text": "По событию",
+        "lang": "ru"
+       },
+       "json": {
+        "key": "pos.v.processing.json",
+        "text": "JSON",
+        "lang": "ru"
+       }
+      }
      },
      "protocol": {
+      "x-label": {
+       "key": "pos.f.protocol",
+       "text": "Протокол",
+       "lang": "ru"
+      },
       "type": "string",
       "enum": [
        "tcp",
@@ -32219,9 +32416,31 @@
        "rs232"
       ],
       "default": "tcp",
-      "description": "Приём данных: протокол. rs232 требует comPort и baudRate; comPort, baudRate, parity и udpMaxPacket в одной правке с другим протоколом — 422 VALIDATION_FAILED. Когда правка меняет протокол и не называет эти поля, сервер сам снимает поля прежнего протокола (RS-232 или UDP). ip и port нужны tcp и udp"
+      "description": "Приём данных: протокол. rs232 требует comPort и baudRate; comPort, baudRate, parity и udpMaxPacket в одной правке с другим протоколом — 422 VALIDATION_FAILED. Когда правка меняет протокол и не называет эти поля, сервер сам снимает поля прежнего протокола (RS-232 или UDP). ip и port нужны tcp и udp",
+      "x-enum-labels": {
+       "tcp": {
+        "key": "pos.v.protocol.tcp",
+        "text": "TCP",
+        "lang": "ru"
+       },
+       "udp": {
+        "key": "pos.v.protocol.udp",
+        "text": "UDP",
+        "lang": "ru"
+       },
+       "rs232": {
+        "key": "pos.v.protocol.rs232",
+        "text": "RS-232",
+        "lang": "ru"
+       }
+      }
      },
      "receiptEndWords": {
+      "x-label": {
+       "key": "pos.f.receiptEndWords",
+       "text": "Слова конца чека",
+       "lang": "ru"
+      },
       "type": "array",
       "maxItems": 32,
       "items": {
@@ -32232,15 +32451,37 @@
       "description": "Слова конца чека: строка со словом заканчивает чек. При receiptSplit = none сервер их не проверяет"
      },
      "receiptSplit": {
+      "x-label": {
+       "key": "pos.f.receiptSplit",
+       "text": "Как делить строки на чеки",
+       "lang": "ru"
+      },
       "type": "string",
       "enum": [
        "skip",
        "none"
       ],
       "default": "skip",
-      "description": "Как делить строки на чеки (Repeats processing в Axxon One): skip — по словам начала и конца; none — только по словам начала, слова конца сервер не проверяет"
+      "description": "Как делить строки на чеки (Repeats processing в Axxon One): skip — по словам начала и конца; none — только по словам начала, слова конца сервер не проверяет",
+      "x-enum-labels": {
+       "skip": {
+        "key": "pos.v.receiptSplit.skip",
+        "text": "По словам начала и конца",
+        "lang": "ru"
+       },
+       "none": {
+        "key": "pos.v.receiptSplit.none",
+        "text": "Только по словам начала",
+        "lang": "ru"
+       }
+      }
      },
      "receiptStartWords": {
+      "x-label": {
+       "key": "pos.f.receiptStartWords",
+       "text": "Слова начала чека",
+       "lang": "ru"
+      },
       "type": "array",
       "maxItems": 32,
       "items": {
@@ -32251,6 +32492,11 @@
       "description": "Слова начала чека: строка со словом начинает чек. Сравнение посимвольно, регистр — по ignoreCase. Без слов начала и конца сервер не делит строки на чеки и поиск по чекам в архиве не работает"
      },
      "retalix": {
+      "x-label": {
+       "key": "pos.f.retalix",
+       "text": "Касса Retalix",
+       "lang": "ru"
+      },
       "type": "boolean",
       "default": false,
       "description": "Касса Retalix (драйвер POSLegacy)"
@@ -32281,11 +32527,21 @@
       "x-search": true
      },
      "terminalType": {
+      "x-label": {
+       "key": "pos.f.terminalType",
+       "text": "Тип терминала",
+       "lang": "ru"
+      },
       "type": "string",
       "maxLength": 64,
       "description": "Тип терминала из списка драйвера (POSLegacy): XML PROTOCOL, SUPERMAG UKM, ALOHA… Список зависит от vendor; на стенде значение хранится без проверки по списку драйвера. Список типов своего драйвера — examples в схеме объекта (GET /units/{uid}/schema, allOf по vendor): у POSLegacy 65 типа, у PosXml XML PROTOCOL; значение вне списка сервер принимает, как раньше"
      },
      "timeOffsetMs": {
+      "x-label": {
+       "key": "pos.f.timeOffsetMs",
+       "text": "Сдвиг времени, мс",
+       "lang": "ru"
+      },
       "type": "integer",
       "minimum": -5000,
       "maximum": 5000,
@@ -32293,6 +32549,11 @@
       "description": "Разбор данных: сдвиг времени титров, мс (отрицательный — раньше)"
      },
      "timeoutMs": {
+      "x-label": {
+       "key": "pos.f.timeoutMs",
+       "text": "Таймаут, мс",
+       "lang": "ru"
+      },
       "type": "integer",
       "minimum": 10,
       "maximum": 3000,
@@ -32300,6 +32561,11 @@
       "description": "Разбор данных: таймаут, мс"
      },
      "udpMaxPacket": {
+      "x-label": {
+       "key": "pos.f.udpMaxPacket",
+       "text": "Наибольший пакет",
+       "lang": "ru"
+      },
       "type": "integer",
       "minimum": 1,
       "maximum": 65535,
@@ -32324,6 +32590,11 @@
       ]
      },
      "words": {
+      "x-label": {
+       "key": "pos.f.words",
+       "text": "Подсветка слов",
+       "lang": "ru"
+      },
       "type": "array",
       "items": {
        "type": "object",
@@ -39197,7 +39468,7 @@
     "text": "Единица СКУД с командами",
     "lang": "ru"
    },
-   "version": "1.6",
+   "version": "1.7",
    "uses": [
     {
      "id": "vms.camera/1",
@@ -39691,7 +39962,7 @@
     "text": "Источник событий (касса)",
     "lang": "ru"
    },
-   "version": "1.9",
+   "version": "1.10",
    "uses": [
     {
      "id": "vms.camera/1",

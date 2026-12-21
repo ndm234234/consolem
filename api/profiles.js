@@ -1178,8 +1178,14 @@
     const p = parentRec(d, ctx);
     return !!p && acsKind(p.type, ctx);
   }
-  // В папках лежат камеры, регистраторы с записью, источники событий, СКУД; входы, выходы и единицы — нет
-  const folderable = (d, ctx) => !found(d.type, ctx) && !unitType(d.type, ctx) && !d.derived && !(d.type === "acfa" && d.parentId);
+  // В папках лежат виды с возможностью folders: камеры, регистраторы с записью, источники событий, СКУД; входы, выходы и
+  // единицы — нет. Кого ведёт родитель, в папку не кладут: контроллер СКУД и источник событий, который завёл драйвер
+  // IP-сервера (вид создают только без родителя)
+  const folderable = (d, ctx) => {
+    const { capabilities = [], createParents = [] } = ctx.kinds.get(d.type) || {};
+    const driven = createParents.length > 0 && createParents.every((p) => p === null);
+    return capabilities.includes("folders") && !d.derived && !(d.parentId && (d.type === "acfa" || driven));
+  };
   // Сервер устройства: свой (камера, регистратор, детектор, служба) или ближайшего родителя
   function serverOf(dev, ctx) {
     for (let d = dev; d; d = parentRec(d, ctx)) if (d.serverId) return ctx.byId("servers", d.serverId);
@@ -1193,6 +1199,8 @@
   }
   // У контроллера (acfa с родителем) своего подключения нет
   const OWN_LINK = ["ip", "port", "vendor"];
+  // Схема у системы СКУД и её контроллера одна, а поля разные: у контроллера — адрес path в системе, у системы его нет
+  const acfaClosed = (rec) => (rec.type !== "acfa" ? [] : rec.parentId ? OWN_LINK : ["path"]);
   // Что можно менять у записи сверх схемы вида: Unit.writable объекта (writableFields записи); у выведенного ipsrv — ничего.
   // Что не правится у вида целиком, судит схема вида (readOnly). Отказ — по первому полю вне списка
   function fieldProblem(rec, patch, ctx) {
@@ -1201,11 +1209,11 @@
       if (link) return ctx.problem(422, "NOT_SUPPORTED", "У контроллера нет своего подключения", { field: link });
     }
     // Что правится — Unit.writable записи (в старой записи writableFields); нет списка — решает описание вида.
-    // Адрес path — только у единицы СКУД: у реле и объектов СКУД вне системы СКУД его нет
+    // Адрес path — только у контроллера и единицы СКУД: у реле и объектов СКУД вне системы СКУД его нет
     const w = rec.derived ? [] : rec.writableFields;
     const keys = Object.keys(patch).filter((k) => k !== "confirmShrinkBytes");
     const pathKind = rec.type === "relay" || acsKind(rec.type, ctx);
-    const field = keys.find((k) => (w && !w.includes(k)) || (k === "path" && pathKind && !isUnit(rec, ctx)));
+    const field = keys.find((k) => (w && !w.includes(k)) || (k === "path" && pathKind && !isUnit(rec, ctx) && !(rec.type === "acfa" && rec.parentId)));
     if (!field) return null;
     return ctx.problem(422, "NOT_SUPPORTED", w && !w.length ? "У этой записи нет правок" : `Поле ${field} у этого вида не правится`, { field });
   }
@@ -1437,6 +1445,12 @@
     // Объём карты камеры w2c (запись storage) откат не возвращает — как у тома: записи на карте уже легли
     fixed: ["sizeBytes"],
     view(out, ctx) {
+      // Unit.writable: форма по схеме не должна предлагать поля, которые сервер у этого объекта отклонит
+      const closed = acfaClosed({ type: out.kind, parentId: out.parentId });
+      if (closed.length) {
+        const fields = Object.entries(((ctx.kinds.get(out.kind) || {}).schema || {}).properties || {}).filter(([, p]) => !p.readOnly && !p["x-immutable"]);
+        out.writable = ["name"].concat(fields.map(([name]) => name)).filter((name) => !closed.includes(name) && (!out.writable || out.writable.includes(name)));
+      }
       if (out.kind !== "det" || (out.status && out.status.observed && out.status.observed.faultText)) return out;
       const u = ctx.units.get(out.uid);
       const shown = u ? recordShow({}, recOf(u, ctx), ctx) : {};

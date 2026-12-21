@@ -2220,6 +2220,21 @@
     assert.status(await env.call("GET", U(kid.uid)), 404, "NOT_FOUND", "вложенное снято");
   }, inAcs);
 
+  test("СКУД: Unit.writable — у контроллера без подключения, у системы без адреса; адрес контроллера правится (vms.acs/1 1.6)", async () => {
+    const env = await makeEnv();
+    const { root } = await acs(env);
+    const [c] = await made(env, unitRow("acfa", "Контроллер", { path: "c/2" }, root));
+    const link = ["ip", "port", "vendor"];
+    assert.ok(Array.isArray(c.writable) && c.writable.includes("name") && c.writable.includes("path"), "имя и адрес контроллера правятся");
+    assert.eq(link.filter((k) => c.writable.includes(k)), [], "подключения у контроллера нет");
+    const moved = await env.ok("PATCH", U(c.uid), { properties: { path: "c/3" } }, v(c));
+    assert.eq(moved.properties.path, "c/3", "адрес контроллера записан");
+    field(await props(env, moved, { port: 1 }), "NOT_SUPPORTED", P("port"), "порт контроллера не правится");
+    const system = await get(env, root.uid);
+    assert.eq([link.filter((k) => !system.writable.includes(k)), system.writable.includes("path")], [[], false], "у системы СКУД подключение правится, адреса нет");
+    field(await props(env, system, { path: "x" }), "NOT_SUPPORTED", P("path"), "адрес системы не правится");
+  }, Object.assign({ layer: "profile:vms.acs/1", since: "1.7" }, inAcs));
+
   test("Команда единицы: выполняется; нет у единицы — 409 DEVICE_REFUSED; нет у вида — 404, у реле замка on — 409 DEVICE_REFUSED; без связи — 409 DEVICE_OFFLINE", async () => {
     // Замок, у которого из команд вида осталась одна: остальные объявлены видом, но у единицы их нет (шаблон)
     const lock0 = FX.devices.find((d) => d.type === "acfa_lock" && (d.operations || []).length > 1);
@@ -2320,6 +2335,19 @@
   const area = (x, y, w, h) => ({ x, y, w, h });
   const posCams = async (env) => (await env.list("/units?kind=camera&limit=1000")).filter((u) => !u.parentId).slice(0, 3);
   const posSrc = (env) => ofKind(env, "eventsrc");
+
+  posTest("Источник событий в папках: свой источник домена — да, источник под IP-сервером — 422 (vms.pos/1 1.10)", async () => {
+    const env = await makeEnv();
+    const folder = (await env.pages("/units?kind=folder&limit=1000")).find((f) => f.domainId === d1.id);
+    const [src] = await made(env, { kind: "eventsrc", name: "POS — в папку", domainId: d1.id, properties: { vendor: "PosXml", ip: "10.9.9.13", port: 2603 } });
+    const free = async () => (await env.pages("/units?kind=eventsrc&noFolder=true&limit=1000")).map((u) => u.uid);
+    assert.ok((await free()).includes(src.uid), "источник без папки — в отборе noFolder");
+    const put = await env.ok("PATCH", U(src.uid), { folders: [folder.uid] }, v(src));
+    assert.eq(put.folders, [folder.uid], "источник домена лёг в папку");
+    assert.ok(!(await free()).includes(src.uid), "и ушёл из отбора noFolder");
+    const child = (await env.pages("/units?kind=eventsrc&limit=1000")).find((u) => u.parentId);
+    if (child) field(await patch(env, child, { folders: [folder.uid] }), "NOT_SUPPORTED", "/folders", "источник под IP-сервером ведёт драйвер");
+  }, ["kind:folder"], "1.10");
 
   posTest("Источник событий: несколько камер титров, cameraId (устарело) — первая камера списка", async () => {
     const env = await makeEnv();
