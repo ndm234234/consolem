@@ -14,6 +14,8 @@ interface Choice {
   find: string;
   /** Слова только для поиска: подсказка «есть значение» их не называет */
   alias: string;
+  /** Пояснение: стоит всегда, подсказку «есть значение» заменяет */
+  note: string;
   disabled: boolean;
 }
 interface Opened {
@@ -78,6 +80,7 @@ function Finder({ select, typed, onClose }: Opened & { onClose: () => void }) {
         group,
         find: o.dataset["find"] ?? "",
         alias: o.dataset["findAlias"] ?? "",
+        note: o.dataset["note"] ?? "",
         disabled: o.disabled,
       };
     });
@@ -211,8 +214,17 @@ function Finder({ select, typed, onClose }: Opened & { onClose: () => void }) {
 }
 
 /** Пункт нашёлся не по своему имени: каким словом. */
-function Why({ choice: { label, group, find }, q }: { choice: Choice; q: string }) {
+function Why({ choice: { label, group, find, note }, q }: { choice: Choice; q: string }) {
   const t = useT();
+  if (note)
+    return (
+      <>
+        {" "}
+        <small className="cbx-why">
+          <Marked text={note} q={q} />
+        </small>
+      </>
+    );
   const word = q.trim() && !matches(q.trim(), label, group) && find.split("|").find((w) => matches(q.trim(), w));
   if (!word) return null;
   return (

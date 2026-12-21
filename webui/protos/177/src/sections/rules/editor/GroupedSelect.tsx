@@ -8,6 +8,8 @@ interface Option {
   find?: string;
   /** Слова, по которым пункт находит поиск без подсказки «есть значение», через | */
   alias?: string;
+  /** Пояснение рядом с именем: видно всегда, вместо подсказки «есть значение» (прототип 177) */
+  note?: string;
 }
 interface Props {
   label: string;
@@ -40,7 +42,13 @@ export function GroupedSelect({ label, className, value, unknown, first, options
           {options
             .filter((o) => o.group === group)
             .map((o) => (
-              <option key={o.id} value={o.id} data-find={o.find || undefined} data-find-alias={o.alias || undefined}>
+              <option
+                key={o.id}
+                value={o.id}
+                data-find={o.find || undefined}
+                data-find-alias={o.alias || undefined}
+                data-note={o.note || undefined}
+              >
                 {o.label}
               </option>
             ))}

@@ -44,6 +44,7 @@
   "rules.unit.differ": "The selected units have different parameters for this command. Choose one unit.",
   "rules.unit.equals": "equals",
   "rules.unit.find": "door|lock|open|close|alarm|security|access control|relay|OPC|SCADA",
+  "rules.unit.eventNote": "door, card and its number, alarm loop, OPC tag value and others",
   "rules.unit.findEvent": "door|lock|card|reader|access control|zone|tag|security|relay|OPC|SCADA",
   "rules.unit.fromEventHint": "The object that had the event gets the command, for example the door that opened.",
   "rules.unit.how": "How to compare: {name}",

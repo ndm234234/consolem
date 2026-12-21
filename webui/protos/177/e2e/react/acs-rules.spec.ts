@@ -621,6 +621,8 @@ test("поиск события: «двер», «карт», «OPC» — соб�
   for (const word of ["двер", "карт", "OPC"]) {
     const first = (await search("Добавить событие", word)).slice(0, 3);
     expect(first.join("\n"), word).toContain(EVENT);
+    expect(first.join("\n"), word).toContain("значение тега OPC");
+    expect(first.join("\n"), word).not.toContain("есть значение «OPC");
   }
   const acts = (await search("Добавить действие", "тревог")).slice(0, 4).join("\n");
   expect(acts).toContain("Поднять тревогу");

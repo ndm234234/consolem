@@ -66,6 +66,7 @@ export function useEventFind(words: RuleWords) {
   return { findOf, aliasOf };
 }
 export function EventSelect({ words, onPick, ...rest }: Props) {
+  const t = useT();
   const text = useText();
   const { findOf, aliasOf } = useEventFind(words);
   return (
@@ -77,6 +78,8 @@ export function EventSelect({ words, onPick, ...rest }: Props) {
         group: text(o.group),
         find: findOf(o),
         alias: aliasOf(o),
+        // Проход: «есть значение «OPC DA сервер»» человек принял за сравнение текста
+        ...(o.event.id === "unit" && { note: t("rules.unit.eventNote") }),
       }))}
       onChange={(key) => {
         const o = words.events.find((x) => x.key === key);

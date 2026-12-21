@@ -123,12 +123,6 @@
       "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Поднять тревогу');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\nconst st=__step();[...st.querySelectorAll('button')].find(b=>b.offsetParent&&/^(Выбрать|Камера)/.test(b.textContent.trim())).click();await __sl(900);\nconst dlg=document.querySelector('[role=dialog]');const r=[...dlg.querySelectorAll('[role=radio]')].find(x=>/Камера объекта из события/.test(x.textContent));\n__mk([[[r],\"7. В выборе цели: «Камера объекта из события»\"]]);__below();"
     },
     {
-      "name": "r2-7-event-ref-step",
-      "w": 1366,
-      "h": 680,
-      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Поднять тревогу');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\nconst st=__step();[...st.querySelectorAll('button')].find(b=>b.offsetParent&&/^(Выбрать|Камера)/.test(b.textContent.trim())).click();await __sl(900);\nconst dlg=document.querySelector('[role=dialog]');[...dlg.querySelectorAll('[role=radio]')].find(x=>/Камера объекта из события/.test(x.textContent)).click();await __sl(500);__btn('Готово').click();await __sl(900);\nconst h=__own('Сервер берёт основную камеру',st);h.scrollIntoView({block:'center'});await __sl(300);\n__mk([[[st],\"7. Подсказка шага: берётся основная камера объекта; без камеры шаг не выполняется\"]]);__below();"
-    },
-    {
       "name": "r2-8-runners-new",
       "w": 1366,
       "h": 680,
@@ -168,13 +162,31 @@
       "name": "r3-a-trial-unit",
       "w": 1366,
       "h": 680,
-      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Запись в журнал');const m=document.querySelector('main');await __pickUnit('Выбрать',\"OPC DA сервер АСУ ТП\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Аналоговый тег');await __sl(900);await __commit(__lab('Значение: от',m),'80');await __commit(__lab('Значение: до',m),'100');await __sl(600);\n__btn('Пробный запуск').click();await __sl(1200);const dlg=document.querySelector('[role=dialog]');const e=dlg.querySelector('.rl-ckev');\n__mk([[[e],\"A. Пробный запуск: шаблон, событие и деталь шаблона; значение из диапазона\"]]);__below();"
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Запись в журнал');const m=document.querySelector('main');await __pickUnit('Выбрать',\"OPC DA сервер АСУ ТП\",m);await __sl(800);\n__setSel(__lab('Шаблон',m),'Аналоговый тег');await __sl(900);await __commit(__lab('Значение: от',m),'80');await __commit(__lab('Значение: до',m),'100');await __sl(600);\nconst tx=__lab('Текст записи');Object.getOwnPropertyDescriptor(Object.getPrototypeOf(tx),'value').set.call(tx,'Тег вышел за предел');tx.dispatchEvent(new Event('input',{bubbles:true}));tx.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));await __sl(700);__btn('Пробный запуск').click();await __sl(1200);const dlg=document.querySelector('[role=dialog]');const e=dlg.querySelector('.rl-ckev');\n__mk([[[e],\"A. Пробный запуск: шаблон, событие и деталь шаблона; значение из диапазона\"]]);__below();"
     },
     {
       "name": "r3-b-search",
       "w": 1366,
       "h": 680,
       "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Записывать');await __openSel('Добавить событие','двер');\nconst o=[...document.querySelectorAll('.cbx-o')].find(x=>x.textContent.includes('Событие СКУД'));\n__mk([[[o],\"B. Поиск «двер»: событие СКУД среди первых результатов\"]]);__below();"
+    },
+    {
+      "name": "r3-c-wall-camera",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Показать на видеостене');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\nconst st=__step();[...st.querySelectorAll('button')].find(b=>b.offsetParent&&/^(Выбрать|Камера)/.test(b.textContent.trim())).click();await __sl(900);\nconst r=[...document.querySelectorAll('[role=dialog] [role=radio]')].find(x=>/Камера объекта из события/.test(x.textContent));\n__mk([[[r],\"C. «Показать на видеостене»: тоже «Камера объекта из события»\"]]);__below();"
+    },
+    {
+      "name": "r3-c-view-hint",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('Событие СКУД, охраны или АСУ ТП','Команда экрану оператора');const m=document.querySelector('main');await __pickUnit('Выбрать',\"Эмулятор СКУД\",m);await __sl(800);\nconst st=__step();const h=__own('У этой команды нет поля камеры',st);h.scrollIntoView({block:'center'});await __sl(300);__mk([[[h],\"C. Подсказка: какие действия показывают камеру объекта\"]]);__below();"
+    },
+    {
+      "name": "r3-b-search-opc",
+      "w": 1366,
+      "h": 680,
+      "js": "await __newRule('','');await __openSel('Добавить событие','OPC');\nconst o=[...document.querySelectorAll('.cbx-o')].find(x=>x.textContent.includes('Событие СКУД'));\n__mk([[[o],\"B. Поиск «OPC»: рядом с именем — что входит в событие\"]]);__below();"
     }
   ]
 }
