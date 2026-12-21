@@ -3,6 +3,11 @@
   display: grid;
   gap: 8px;
 }
+.vk .dev-pass-wrap,
+.vk-need .dev-pass-wrap {
+  flex: 1;
+  min-inline-size: 0;
+}
 .vk .nt {
   margin: 0;
 }

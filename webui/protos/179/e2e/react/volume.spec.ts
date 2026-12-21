@@ -53,6 +53,8 @@ test("новый том: ключ создаёт сервер, копирует�
   await expect(dialog.getByLabel("Ключ шифрования")).toHaveValue(/^[0-9a-f]{64}$/i);
   const key = await dialog.getByLabel("Ключ шифрования").inputValue();
   await expect(dialog.getByText("Сохраните ключ. Сервер его больше не покажет.", { exact: false })).toBeVisible();
+  await dialog.getByRole("button", { name: "Показать ключ" }).click();
+  await expect(dialog.getByLabel("Ключ шифрования")).toHaveAttribute("type", "text");
   await dialog.getByRole("button", { name: "Копировать" }).click();
   await expect(page.getByText("Ключ скопирован")).toBeVisible();
   expect(await page.evaluate("navigator.clipboard.readText()")).toBe(key);
@@ -60,6 +62,7 @@ test("новый том: ключ создаёт сервер, копирует�
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.getByRole("button", { name: /^Показать план/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText("зашифрован");
   await expect(page.locator("body")).not.toContainText(key);
   const was = (await volumesOf(stand.url, OFFICE)).map((v) => v.uid);
   await page

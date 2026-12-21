@@ -5,6 +5,7 @@ import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { runKind } from "../../core/ops/kindAction";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { copyText } from "../twoFactor/useCommands";
 import { SwitchRow } from "./SwitchRow";
@@ -100,28 +101,43 @@ function KeyInput({ value, stored = false, disabled = false, onChange, children 
   const t = useT();
   const id = useId();
   const [typed, setTyped] = useState<string | null>(null);
-  const shown = typed ?? str(value);
-  const bad = shown !== "" && !isKey(shown.trim());
+  const [open, setOpen] = useState(false);
+  const text = typed ?? str(value);
+  const bad = text !== "" && !isKey(text.trim());
+  const eye = t(open ? "vol.key.hide" : "vol.key.show");
   return (
     <div>
       <label htmlFor={id}>{t("vol.key")}</label>
       <div className="gb-in">
-        <input
-          id={id}
-          type="password"
-          className={bad ? "bad" : undefined}
-          aria-invalid={bad}
-          aria-describedby={`${id}-hint`}
-          autoComplete="new-password"
-          placeholder={stored ? t("field.secretSet") : undefined}
-          disabled={disabled}
-          value={shown}
-          onChange={(e) => {
-            setTyped(e.target.value);
-            const key = e.target.value.trim();
-            onChange(isKey(key) ? key : undefined);
-          }}
-        />
+        <div className="dev-pass-wrap">
+          <input
+            id={id}
+            type={open ? "text" : "password"}
+            className={bad ? "dev-pass-input bad" : "dev-pass-input"}
+            aria-invalid={bad}
+            aria-describedby={`${id}-hint`}
+            autoComplete="new-password"
+            placeholder={stored ? t("field.secretSet") : undefined}
+            disabled={disabled}
+            value={text}
+            onChange={(e) => {
+              setTyped(e.target.value);
+              const key = e.target.value.trim();
+              onChange(isKey(key) ? key : undefined);
+            }}
+          />
+          <button
+            type="button"
+            className={open ? "dev-pass-toggle on" : "dev-pass-toggle"}
+            aria-pressed={open}
+            aria-label={eye}
+            title={eye}
+            disabled={disabled}
+            onClick={() => setOpen(!open)}
+          >
+            <Icon name="eye" />
+          </button>
+        </div>
         {children}
       </div>
       <div id={`${id}-hint`} className={bad ? "bk-hint bk-bad" : "bk-hint"}>
