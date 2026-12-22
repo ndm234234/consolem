@@ -64,13 +64,18 @@ function Category() {
   const t = useT();
   const { feature } = useSystem();
   const category = useJournal((s) => s.category);
+  const now = t(`log.category.${category ?? "all"}`);
   return (
     <Popover
       className="jr-pop jr-period"
       gap={4}
       button={
-        <button type="button" className={category ? "jr-f on" : "jr-f"} aria-label={t("log.category")}>
-          <span>{t(`log.category.${category ?? "all"}`)}</span>
+        <button
+          type="button"
+          className={category ? "jr-f on" : "jr-f"}
+          aria-label={t("log.f.one", { title: t("log.category"), x: now })}
+        >
+          <span>{now}</span>
           <Icon name="chevron-down" />
         </button>
       }
@@ -106,7 +111,7 @@ function Save() {
       aria-label={t("log.save")}
       onClick={() => {
         const name = names.search(conditions) || t("log.category.all");
-        const kept = keepSearch("saved", { name, conditions: { ...conditions, span: null } });
+        const kept = keepSearch("saved", { name, conditions });
         toast(kept ? t("log.savedDone", { x: name }) : t("log.saveFailed"));
       }}
     >
@@ -124,6 +129,7 @@ function Export() {
       <Button
         small
         title={t("log.x.title")}
+        disabled={!page}
         onClick={() => {
           if (page?.items.length) setOpen(true);
           else toast(t("log.csvEmpty"));

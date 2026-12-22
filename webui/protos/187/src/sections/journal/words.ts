@@ -7,6 +7,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { LEVELS, type Conditions, type Level } from "./conditions";
 import { useFacets, useKinds, useObjects, usePage } from "./queries";
 import { useJournal } from "./state";
+import { useTime } from "./useTime";
 
 const isLevel = (v: string | undefined): v is Level => LEVELS.some((l) => l === v);
 /** Группа записи; бэкенд без групп — по категории. */
@@ -19,6 +20,10 @@ export function useNamesOf(objects: ReturnType<typeof useObjects>) {
   const intl = useIntl();
   const system = useSystem();
   const kinds = useKinds();
+  const { timeZone } = useTime();
+  // Число, а не «вчера»: имя поиска читают и завтра
+  const moment = (ms: number) =>
+    intl.formatDate(ms, { timeZone, dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
   const object = (uid: string) => objects.get(uid)?.name ?? (objects.loading ? "…" : t("log.deleted"));
   const kind = (id: string) => text(kinds?.get(id)?.label) || id;
   // Действия оборудования и расписаний сервер подписывает словом, а не логином
@@ -54,7 +59,8 @@ export function useNamesOf(objects: ReturnType<typeof useObjects>) {
         ...c.levels.map(level),
         ...c.texts.map((x) => t("log.quoted", { x })),
       ];
-      return parts.length ? `${parts.join(", ")} · ${t(`log.range.${c.range}`)}` : "";
+      const when = c.span ? `${moment(c.span.from)} – ${moment(c.span.to)}` : t(`log.range.${c.range}`);
+      return parts.length ? `${parts.join(", ")} · ${when}` : c.span ? when : "";
     },
   };
 }

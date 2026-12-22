@@ -146,6 +146,12 @@ test("система без счётчиков: виды событий — бе
   await page.keyboard.press("Escape");
   await filter(page, /^Объект/).click();
   await expect(page.getByText("Найти значение в строке поиска.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Сколько событий, консоль не знает: нуля в окне нет
+  await page.getByRole("button", { name: "Экспорт…" }).click();
+  const window = page.getByRole("dialog", { name: "Экспорт журнала" });
+  await expect(window.getByText("Период", { exact: true })).toBeVisible();
+  await expect(window.getByText("События", { exact: true })).toHaveCount(0);
 });
 
 test("ширина подробностей: мышь, стрелки, двойной щелчок; браузер её помнит", async ({ page, openApp }) => {
@@ -507,4 +513,146 @@ test("сервер не ответил при смене отбора: запи�
   down = false;
   await expect(page.locator(rows).first()).toBeVisible();
   await expect(toast).toHaveCount(0);
+});
+
+test("чтение не удалось: условия на месте, «Прочитать снова»", async ({ page, openApp }) => {
+  await openApp("#log");
+  await expect(page.locator(rows).first()).toBeVisible();
+  let broken = true;
+  await page.route(/\/journal\?/, async (route) => {
+    if (!broken) return route.fallback();
+    const body = JSON.stringify({ code: "INTERNAL", message: "Сбой" });
+    await route.fulfill({ status: 500, headers: { "Content-Type": "application/problem+json" }, body });
+  });
+  await page.getByRole("button", { name: "Период" }).click();
+  await page.getByRole("button", { name: "За 7 дней" }).click();
+  const again = page.getByRole("button", { name: "Прочитать снова" });
+  await expect(again).toBeVisible();
+  await expect(page.getByRole("button", { name: "Период: За 7 дней" })).toBeVisible();
+  await expect(filter(page, /^Категория/)).toBeVisible();
+  broken = false;
+  await again.click();
+  await expect(page.locator(rows).first()).toBeVisible();
+});
+
+test("остановить чтение, пока сервер отвечает 503: повторов больше нет, уведомление ушло", async ({
+  page,
+  openApp,
+}) => {
+  let asked = 0;
+  await page.route(/\/journal(\/facets)?\?/, async (route) => {
+    asked++;
+    await route.fulfill({
+      status: 503,
+      headers: { "Retry-After": "1", "Content-Type": "application/problem+json" },
+      body: JSON.stringify({ code: "UPSTREAM_UNAVAILABLE", message: "Сервер домена не ответил" }),
+    });
+  });
+  await openApp("#log");
+  const toast = page.getByText("Сервер недоступен, повторяем через 1 с");
+  await expect(toast).toBeVisible();
+  await page.getByRole("button", { name: "Остановить чтение" }).click();
+  await expect(page.getByText("Чтение журнала остановлено.")).toBeVisible();
+  await expect(toast).toHaveCount(0);
+  const before = asked;
+  await page.waitForTimeout(2500);
+  expect(asked).toBe(before);
+});
+
+test("остановить чтение другой страницы: на экране остаётся прежняя", async ({ page, openApp }) => {
+  await openApp("#log");
+  const first = page.locator(rows).first();
+  await expect(first).toBeVisible();
+  const pages = page.getByRole("navigation", { name: /./ }).filter({ hasText: "Записи" });
+  await pages.getByRole("combobox").selectOption("50");
+  await expect(pages).toContainText("1–50");
+  const id = await first.getAttribute("id");
+  await page.route(/\/journal\?.*cursor=/, async (route) => {
+    await new Promise((ok) => setTimeout(ok, 8000));
+    await route.continue().catch(() => undefined);
+  });
+  const aborted = page.waitForEvent("requestfailed", (r) => r.url().includes("cursor="));
+  await pages.getByRole("button", { name: "Вперёд" }).click();
+  await page.getByRole("button", { name: "Остановить чтение" }).click();
+  await aborted;
+  await expect(pages).toContainText("1–50");
+  await expect(first).toHaveAttribute("id", id ?? "");
+  await expect(page.getByText("Чтение журнала остановлено.")).toHaveCount(0);
+});
+
+test("долгое чтение: список читаем один раз, о новых записях не спрашиваем, пока его нет", async ({
+  page,
+  openApp,
+}) => {
+  const asked: string[] = [];
+  await page.route(/\/journal\?/, async (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get("limit") ?? "");
+    if (asked.at(-1) !== "1") await new Promise((ok) => setTimeout(ok, 2500));
+    await route.fallback();
+  });
+  await openApp("#log");
+  await expect(page.locator(rows).first()).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(asked).toEqual(["100"]);
+});
+
+test("сохранить поиск со своим периодом: даты — в имени, поиск их возвращает", async ({ page, openApp }) => {
+  const last = watchList(page);
+  await openApp("#log");
+  await expect(page.locator(rows).first()).toBeVisible();
+  await page.getByRole("button", { name: "Период" }).click();
+  await page.getByRole("group", { name: "Свой период" }).getByRole("button", { name: "Показать" }).click();
+  await expect.poll(() => last("to")).not.toBeNull();
+  const period = page.getByRole("button", { name: /^Период: / });
+  const own = (await period.getAttribute("aria-label")) ?? "";
+  expect(own).toContain("–");
+  await page.getByRole("button", { name: "Сохранить поиск" }).click();
+  await page.getByRole("button", { name: "Сбросить всё" }).click();
+  await expect.poll(() => last("to")).toBeNull();
+  await page.getByRole("combobox", { name: "Поиск в журнале" }).click();
+  await page
+    .getByRole("option", { name: /^\d\d\.\d\d\.\d{4}, \d\d:\d\d – \d\d\.\d\d\.\d{4}, \d\d:\d\d/ })
+    .first()
+    .click();
+  await expect(period).toHaveAccessibleName(own);
+});
+
+test("подробности с клавиатуры: фокус остаётся на стрелке, крестик возвращает его к списку", async ({
+  page,
+  openApp,
+}) => {
+  await openApp("#log");
+  await page.locator(rows).first().click();
+  const panel = page.getByRole("complementary", { name: DETAILS });
+  const older = panel.getByRole("button", { name: "Событие старше" });
+  await older.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(rows).nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(older).toBeFocused();
+  await panel.getByRole("button", { name: "Закрыть подробности" }).press("Enter");
+  await expect(page.getByRole("listbox", { name: "События" })).toBeFocused();
+});
+
+test("сохранённый поиск с сервером, а система по серверу не отбирает: параметра в запросе нет", async ({
+  page,
+  openApp,
+}) => {
+  const last = watchList(page);
+  await openApp("#log");
+  await filter(page, /^Сервер/).click();
+  await page.getByRole("radiogroup", { name: "Сервер" }).getByText("Домен 2").click();
+  await expect.poll(() => last("domainId")).not.toBeNull();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Сохранить поиск" }).click();
+  await without(page, "features", "journalByServer");
+  await page.reload();
+  await expect(page.locator(rows).first()).toBeVisible();
+  await page.getByRole("combobox", { name: "Поиск в журнале" }).click();
+  await page
+    .getByRole("option", { name: /Домен 2/ })
+    .first()
+    .click();
+  await expect(page.locator(rows).first()).toBeVisible();
+  expect(last("domainId")).toBeNull();
 });

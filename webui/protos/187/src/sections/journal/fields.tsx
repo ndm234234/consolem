@@ -13,13 +13,13 @@ import {
 } from "./conditions";
 import { Facet, type FacetValue } from "./Facet";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { useFacets, useKinds, type Facets } from "./queries";
+import { useCounting, useFacets, useKinds, type Facets } from "./queries";
 import { ServerFacet } from "./ServerFacet";
 import { refine, useJournal } from "./state";
 import { useServers } from "./useServers";
 import { useNames } from "./words";
 
-export const FILTERS = ["level", "kind", "deviceId", "actor", "server"] as const;
+const FILTERS = ["level", "kind", "deviceId", "actor", "server"] as const;
 export type Filter = (typeof FILTERS)[number];
 /** Фильтры, которые система исполняет. */
 export function useFilters(): readonly Filter[] {
@@ -71,13 +71,14 @@ export function FilterValues({ filter }: { filter: Filter }) {
   const t = useT();
   const { locale } = useIntl();
   const names = useNames();
-  const { can } = useSystem();
+  const counting = useCounting();
   const counts = useFacets()?.counts;
   const kinds = useKinds();
-  const { conditions, stopped } = useJournal((s) => s);
+  const conditions = useJournal((s) => s.conditions);
   if (filter === "server") return <ServerFacet />;
-  if (!counts && can("listJournalFacets")) return <p className="pj-mu">{t(stopped ? "log.stopped" : "log.reading")}</p>;
-  // Система без счётчиков: значения — из каталога видов, остальные подсказывает строка поиска
+  // Объекты и пользователей называют только счётчики; категории и виды событий известны и без них
+  if (counting && (filter === "deviceId" || filter === "actor")) return <p className="pj-mu">{t("log.reading")}</p>;
+  // Счётчиков нет (система не считает, сервер не ответил): значения — без чисел, остальные подсказывает строка поиска
   const countOf = (field: keyof Facets["counts"], id: string) => counts && (counts[field].get(id) ?? 0);
   const title = t(TITLES[filter]);
   if (filter === "level")

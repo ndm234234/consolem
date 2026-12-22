@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { JournalEvent } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { Marked } from "../../ui/Marked";
@@ -10,12 +10,17 @@ import { levelOf, type Names } from "./words";
 /** Уже этого описание уходит на вторую строку. Подробности обычной ширины оставляют списку 850 px (1366) или 770 px (1280): строка одна */
 const WIDE = 740;
 
-export function EventList({ items, names }: { items: readonly JournalEvent[]; names: Names }) {
+interface Props {
+  items: readonly JournalEvent[];
+  names: Names;
+  /** Сам список: закрыли подробности — фокус возвращается к нему */
+  list: RefObject<HTMLDivElement | null>;
+}
+export function EventList({ items, names, list }: Props) {
   const t = useT();
   const time = useTime();
   const { event, cursor, conditions } = useJournal((s) => s);
   const [two, setTwo] = useState(false);
-  const scroll = useRef<HTMLDivElement>(null);
   const measure = useCallback((el: HTMLElement | null) => {
     if (!el) return;
     const watch = new ResizeObserver(() => {
@@ -28,8 +33,8 @@ export function EventList({ items, names }: { items: readonly JournalEvent[]; na
   }, []);
   // Другая страница или другой отбор — с первой строки
   useEffect(() => {
-    scroll.current?.scrollTo(0, 0);
-  }, [cursor, conditions]);
+    list.current?.scrollTo(0, 0);
+  }, [list, cursor, conditions]);
   const q = terms(useJournal((s) => [...s.conditions.texts, s.text].join(" ")).split(" "));
   return (
     <div ref={measure} className={two ? "pj-l pj-two" : "pj-l"}>
@@ -43,7 +48,7 @@ export function EventList({ items, names }: { items: readonly JournalEvent[]; na
         {!two && <span>{t("log.text2")}</span>}
       </div>
       <div
-        ref={scroll}
+        ref={list}
         className="pj-ls"
         tabIndex={0}
         role="listbox"

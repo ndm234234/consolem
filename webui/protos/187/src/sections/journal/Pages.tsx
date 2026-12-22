@@ -9,7 +9,7 @@ import { StopReading } from "./StopReading";
 export function Pages({ page, busy, other }: { page: EventPage; busy: boolean; other: boolean }) {
   const t = useT();
   const intl = useIntl();
-  const { trail, size, conditions } = useJournal((s) => s);
+  const { cursor, trail, size, conditions } = useJournal((s) => s);
   const facets = useFacets();
   const { levels, service } = conditions;
   const services = levels.length || service ? 0 : (facets?.counts.level.get("service") ?? 0);
@@ -17,8 +17,10 @@ export function Pages({ page, busy, other }: { page: EventPage; busy: boolean; o
     a: intl.formatNumber(page.items.length ? page.offset + 1 : 0),
     b: intl.formatNumber(page.offset + page.items.length),
   };
-  const move = (cursor: string | null, next: readonly (string | null)[]) => {
-    journal.setState({ cursor, trail: next, reveal: null });
+  const move = (to: string | null, next: readonly (string | null)[]) => {
+    // Строки и курсоры на экране — ещё прежней страницы
+    if (other) return;
+    journal.setState({ cursor: to, trail: next, from: { cursor, trail }, reveal: null });
   };
   const back = trail.length ? (trail.at(-1) ?? null) : page.prev;
   return (
@@ -58,7 +60,7 @@ export function Pages({ page, busy, other }: { page: EventPage; busy: boolean; o
           className="pg-b pj-pg-b"
           disabled={page.next === null}
           onClick={() => {
-            move(page.next, [...trail, journal.getState().cursor]);
+            move(page.next, [...trail, cursor]);
           }}
         >
           <span>{t("head.forward")}</span>

@@ -3,7 +3,8 @@ import type { ExportJournalParams, JournalEvent, ListJournalParams } from "../..
 import { request } from "../../core/api/send";
 import { unquoteFormula } from "../../ui/csv";
 
-const MAX = 50_000;
+/** Больше событий консоль сама не собирает. */
+export const MAX = 50_000;
 
 /** Excel делит столбцы так, как принято в его языке. */
 export const separatorFor = (locale: string) => (locale.startsWith("ru") ? ";" : ",");

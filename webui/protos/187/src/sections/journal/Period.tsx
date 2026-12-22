@@ -16,14 +16,19 @@ export function Period() {
   const time = useTime();
   const { span, range } = useJournal((s) => s.conditions);
   const usual = !span && range === START.range;
+  const shown = span ? time.span(span.from, span.to) : t(`log.p.${range}`);
   return (
     <Popover
       className="jr-pop jr-period"
       gap={4}
       button={
-        <button type="button" className={usual ? "jr-f" : "jr-f on"} aria-label={t("log.period")}>
+        <button
+          type="button"
+          className={usual ? "jr-f" : "jr-f on"}
+          aria-label={t("log.f.one", { title: t("log.period"), x: shown })}
+        >
           <Icon name="clock" />
-          <span>{span ? time.span(span.from, span.to) : t(`log.p.${range}`)}</span>
+          <span>{shown}</span>
           <Icon name="chevron-down" />
         </button>
       }

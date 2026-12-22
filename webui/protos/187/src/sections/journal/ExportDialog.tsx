@@ -4,8 +4,9 @@ import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
-import { FILTERS, useFilterLabel } from "./fields";
-import { useFacets, useParams } from "./queries";
+import { MAX } from "./csv";
+import { useFilterLabel, useFilters } from "./fields";
+import { useParams, useTotal, useTyped } from "./queries";
 import { useJournal } from "./state";
 import { useCsv, type ExportFormat } from "./useCsv";
 import { useTime } from "./useTime";
@@ -22,10 +23,12 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const intl = useIntl();
   const time = useTime();
   const label = useFilterLabel();
-  const { can } = useSystem();
+  const filters = useFilters();
+  const { can, feature } = useSystem();
   const { from } = useParams();
-  const { conditions, now } = useJournal((s) => s);
-  const total = useFacets()?.total ?? 0;
+  const { conditions, now, category } = useJournal((s) => s);
+  const total = useTotal();
+  const typed = useTyped();
   const save = useCsv();
   const running = useRef<AbortController>(null);
   const [format, setFormat] = useState<ExportFormat>("csv");
@@ -35,7 +38,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   );
   const file = name.trim();
   const wrong = !file ? t("log.x.noName") : BAD.test(file) ? t("log.x.badName") : "";
-  const files = size ? Math.max(1, Math.ceil(total / size)) : 1;
+  const saved = Math.min(total ?? 0, can("exportJournal") ? Infinity : MAX);
+  const files = size ? Math.max(1, Math.ceil(saved / size)) : 1;
   const start = () => {
     const run = new AbortController();
     running.current = run;
@@ -43,8 +47,12 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   };
   const stop = () => running.current?.abort();
   const filter = [
-    ...FILTERS.map(label).flatMap((f) => (f.on ? [f.text] : [])),
-    ...conditions.texts.map((x) => t("log.quoted", { x })),
+    ...filters.map(label).flatMap((f) => (f.on ? [f.text] : [])),
+    ...(feature("journalSearch")
+      ? [...conditions.texts, typed].filter(Boolean).map((x) => t("log.quoted", { x }))
+      : category
+        ? [t(`log.category.${category}`)]
+        : []),
   ];
   return (
     <Dialog
@@ -70,8 +78,12 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <dl className="pj-kv">
-        <dt>{t("log.events")}</dt>
-        <dd>{intl.formatNumber(total)}</dd>
+        {total !== null && (
+          <>
+            <dt>{t("log.events")}</dt>
+            <dd>{intl.formatNumber(total)}</dd>
+          </>
+        )}
         <dt>{t("log.period")}</dt>
         <dd>{time.span(conditions.span?.from ?? Date.parse(from ?? ""), conditions.span?.to ?? now)}</dd>
         {filter.length > 0 && (

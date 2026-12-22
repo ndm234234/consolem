@@ -54,6 +54,8 @@ export function useCsv() {
     const { events, more, part } = await readEvents(p, limits.pageMax, signal);
     const ids = [...new Set(events.flatMap((e) => e.deviceId ?? []))];
     const objects = new Map((await unitsByIds(ids, limits.idsMax)).map((u) => [u.uid, u.name]));
+    // Имена читают без signal: остановили в это время — файла нет
+    signal.throwIfAborted();
     const head = [
       "ID",
       t("log.csv.happened"),

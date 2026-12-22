@@ -13,22 +13,29 @@ const MAX_STEPS = 20;
 const LIVE_PAUSE = 1000;
 const NEWEST_EVERY = 10_000;
 
+/** Текст поиска, который уже отбирает события; ввод, который ждёт подсказку, — ещё нет. */
+export function useTyped(): string {
+  const t = useT();
+  const text = useJournal((s) => s.text);
+  return isPending(parseInput(text, searchWords(t))) ? "" : text.trim();
+}
 /** Условия на экране → параметры запроса. */
 export function useParams(): ListJournalParams {
-  const t = useT();
+  const typed = useTyped();
   const { feature } = useSystem();
   const search = feature("journalSearch");
   const once = feature("journalAuditObjects");
-  const { conditions, text, now, category } = useJournal((s) => s);
+  const byServer = feature("journalByServer");
+  const { conditions, now, category } = useJournal((s) => s);
   return useMemo(() => {
     return {
       ...(search
-        ? params(conditions, isPending(parseInput(text, searchWords(t))) ? "" : text, now)
+        ? params(byServer ? conditions : { ...conditions, place: null }, typed, now)
         : { ...period(conditions, now), ...(category && { category }) }),
       // Одно действие — одна строка: запись о запросе не повторяет записи по объектам
       ...(once && { hideDetailedRequests: true }),
     };
-  }, [search, once, conditions, text, now, category, t]);
+  }, [search, once, byServer, conditions, typed, now, category]);
 }
 
 export interface EventPage {
@@ -53,13 +60,17 @@ export function usePage() {
     queryFn: ({ signal }) => readPage(p, cursor, size, reveal, trail.length * size, signal),
   });
 }
-/** Остановить чтение списка и счётчиков: запросы к серверу обрываются. */
+/** Остановить чтение: запросы к серверу обрываются. Читалась другая страница — на экране остаётся прежняя. */
 export function useStopReading() {
   const client = useQueryClient();
+  const cancel = (what: string) => void client.cancelQueries({ queryKey: ["journal", what] });
   return () => {
-    journal.setState({ stopped: true });
-    void client.cancelQueries({ queryKey: ["journal", "list"] });
-    void client.cancelQueries({ queryKey: ["journal", "facets"] });
+    const { from } = journal.getState();
+    journal.setState(from ? { ...from, from: null } : { stopped: true });
+    cancel("list");
+    if (from) return;
+    cancel("facets");
+    cancel("newest");
   };
 }
 
@@ -79,10 +90,14 @@ async function readPage(
     start = 0;
     return read(null);
   });
-  for (let i = 0; i < MAX_STEPS && reveal && page.nextCursor && !page.items.some((e) => e.id === reveal); i++) {
+  const first = { page, start };
+  const found = () => !reveal || page.items.some((e) => e.id === reveal);
+  for (let i = 0; i < MAX_STEPS && page.nextCursor && !found(); i++) {
     start += page.items.length;
     page = await read(page.nextCursor);
   }
+  // Записи из ссылки в списке нет (запись о запросе скрыта): подробности открыты, а список — с начала
+  if (!found()) ({ page, start } = first);
   return {
     items: page.items,
     next: page.nextCursor ?? null,
@@ -98,12 +113,23 @@ export interface Facets {
   periodTotal: number;
   counts: Readonly<Record<"level" | "kind" | "deviceId" | "actor", ReadonlyMap<string, number>>>;
 }
-/** Сколько событий у каждого значения. null — система не считает. */
-export function useFacets(): Facets | null {
+/** Сколько событий у каждого значения. null — система не считает или ответа ещё нет. */
+export const useFacets = (): Facets | null => useCounts().data ?? null;
+/** Сколько событий в отборе на экране. null — неизвестно: счётчиков нет или они от прежнего отбора. */
+export function useTotal(): number | null {
+  const { data, isPlaceholderData } = useCounts();
+  return isPlaceholderData ? null : (data?.total ?? null);
+}
+/** Первый ответ со счётчиками ещё идёт. */
+export function useCounting(): boolean {
+  const { data, isFetching } = useCounts();
+  return isFetching && !data;
+}
+function useCounts() {
   const p = useParams();
   const { can, feature } = useSystem();
   const stopped = useJournal((s) => s.stopped);
-  const { data } = useQuery({
+  return useQuery({
     queryKey: ["journal", "facets", p],
     enabled: feature("journalSearch") && can("listJournalFacets") && !stopped,
     staleTime: 0,
@@ -123,7 +149,6 @@ export function useFacets(): Facets | null {
       };
     },
   });
-  return data ?? null;
 }
 
 export function useKinds() {
@@ -171,7 +196,7 @@ export function useObjects(uids: readonly string[]) {
 }
 
 /** Список и счётчики — заново. */
-function useReread() {
+export function useReread() {
   const client = useQueryClient();
   return () => {
     void client.invalidateQueries({ queryKey: ["journal", "list"] });
@@ -180,16 +205,18 @@ function useReread() {
 }
 /**
  * Записи, о которых поток молчит: он шлёт только события объектов на экране. Первая страница раз в 10 с спрашивает номер
- * самой новой записи отбора и читает список заново, только если номер другой.
+ * самой новой записи отбора и читает список заново, только если номер другой. page — прочитанный список этого отбора;
+ * undefined — его ещё читают, сравнивать не с чем.
  */
-export function useNewEvents(first: string | undefined) {
+export function useNewEvents(page: EventPage | undefined) {
   const p = useParams();
   const { cursor, reveal, stopped, conditions } = useJournal((s) => s);
   const reread = useReread();
+  const first = page && (page.items[0]?.id ?? null);
   const ended = () => conditions.span !== null && conditions.span.to < Date.now();
   const { data: newest } = useQuery({
     queryKey: ["journal", "newest", p],
-    enabled: cursor === null && reveal === null && !stopped,
+    enabled: first !== undefined && cursor === null && reveal === null && !stopped,
     initialData: first,
     staleTime: NEWEST_EVERY,
     refetchInterval: () => (ended() ? false : NEWEST_EVERY),
