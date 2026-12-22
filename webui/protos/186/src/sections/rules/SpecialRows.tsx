@@ -11,6 +11,7 @@ import { Icon } from "../../ui/Icon";
 import { Marked } from "../../ui/Marked";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { matches } from "../../ui/pages";
+import { onePage } from "./agt/variants";
 import { useLists, useScheduleRoles } from "./queries";
 import { isActive } from "./schedule/math";
 import { usesOf } from "./schedule/uses";
@@ -115,6 +116,8 @@ export function Row({
   return menu.length ? <ContextMenu items={menu} area={row} /> : row;
 }
 
+const settingsKey = () => (onePage() ? "agt.nav.settings" : "agt.connections.title");
+
 /** Какие из строк над правилами остались по запросу. */
 export function useSpecial(q: string) {
   const t = useT();
@@ -138,7 +141,8 @@ export function useSpecial(q: string) {
   const branch = sees && !loading && (self || days || list.length > 0 || added !== null);
   const found = {
     overview: matches(q, t("rules.overview")),
-    settings: hasWork(system) && matches(q, t("agt.nav.settings")),
+    settings: hasWork(system) && matches(q, t(settingsKey())),
+    skills: hasWork(system) && !onePage() && matches(q, t("agt.skills.title")),
     modes: can("getModes") && matches(q, t("rules.modes")),
     between: can("getScenarios") && matches(q, t("rules.between")),
     branch,
@@ -150,6 +154,7 @@ export function useSpecial(q: string) {
   const pages: Page[] = [
     ...(found.overview ? [{ type: "overview" as const }] : []),
     ...(found.settings ? [{ type: "settings" as const }] : []),
+    ...(found.skills ? [{ type: "skills" as const }] : []),
     ...(found.modes ? [{ type: "modes" as const }] : []),
     ...found.list.map(({ id }) => ({ type: "schedule" as const, id })),
     ...(found.added ? [{ type: "newSchedule" as const }] : []),
@@ -160,7 +165,7 @@ export function useSpecial(q: string) {
   return { ...found, places, onToggle: () => setShown(!open) };
 }
 
-/** Обзор, настройки, режимы, расписания, «Между камерами». */
+/** Обзор, подключения, навыки, режимы, расписания, «Между камерами». */
 export function SpecialRows({ found, q }: { found: ReturnType<typeof useSpecial>; q: string }) {
   const t = useT();
   const { schedules, groups, modes } = useLists();
@@ -181,8 +186,15 @@ export function SpecialRows({ found, q }: { found: ReturnType<typeof useSpecial>
       {found.settings && (
         <Row
           page={{ type: "settings" }}
-          icon={<Icon name="settings" size={18} />}
-          label={label(t("agt.nav.settings"))}
+          icon={<Icon name={onePage() ? "settings" : "key-round"} size={18} />}
+          label={label(t(settingsKey()))}
+        />
+      )}
+      {found.skills && (
+        <Row
+          page={{ type: "skills" }}
+          icon={<Icon name="book-open" size={18} />}
+          label={label(t("agt.skills.title"))}
         />
       )}
       {found.modes && (

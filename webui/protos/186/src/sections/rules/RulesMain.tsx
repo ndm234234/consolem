@@ -3,6 +3,7 @@ import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { hasWork } from "../../core/kinds/work";
 import { AgtSettingsPage } from "./agt/AgtSettingsPage";
+import { onePage } from "./agt/variants";
 import { BetweenPage } from "./BetweenPage";
 import { RuleDialogs } from "./dialogs/RuleDialogs";
 import { contentOf } from "./model";
@@ -60,7 +61,9 @@ function PageBody({ page }: { page: Page }) {
     case "overview":
       return <Overview />;
     case "settings":
-      return hasWork(system) ? <AgtSettingsPage /> : <Overview />;
+      return hasWork(system) ? <AgtSettingsPage part={onePage() ? "all" : "connections"} /> : <Overview />;
+    case "skills":
+      return hasWork(system) ? <AgtSettingsPage part="skills" /> : <Overview />;
     case "modes":
       return can("getModes") ? <ModesPage /> : <Overview />;
     case "days":

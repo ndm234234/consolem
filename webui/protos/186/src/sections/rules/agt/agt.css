@@ -959,3 +959,124 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
   font-size: 12px;
   line-height: 1.35;
 }
+
+/* «Важное»: сначала то, что ждёт человека и не работает, потом ход работ. На широком месте ход работ справа */
+.now-box {
+  container-type: inline-size;
+}
+
+.now,
+.now-col {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
+.now .card {
+  margin: 0;
+}
+
+@container (min-width: 1080px) {
+  .now {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .now.calm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .now.calm > .now-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.now-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.now-list > li {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  padding-block: 12px;
+}
+
+.now-list > li.now-tall {
+  align-items: start;
+}
+
+.now-list > li:first-child {
+  padding-block-start: 0;
+}
+
+.now-list > li:last-child {
+  padding-block-end: 0;
+}
+
+.now-list > li + li {
+  border-block-start: 1px solid var(--ln);
+}
+
+.now-list p {
+  margin: 0;
+}
+
+.now-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.now-ti {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.now-ti > .lk {
+  text-align: start;
+}
+
+.now-ti > .tag {
+  max-width: none;
+}
+
+.now-ti > b,
+.now-ti > .lk {
+  flex: 0 1 auto;
+}
+
+.now-list + .lk-act {
+  margin-block-start: 12px;
+}
+
+.now-main > .agt-mono {
+  overflow-wrap: anywhere;
+}
+
+.now-more {
+  display: grid;
+  gap: 4px;
+  padding-block: 4px;
+}
+
+.now-act {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+@container (max-width: 520px) {
+  .now-list > li {
+    flex-wrap: wrap;
+  }
+
+  .now-main {
+    flex-basis: 100%;
+  }
+}

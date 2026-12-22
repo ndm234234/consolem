@@ -29,7 +29,14 @@ import { SkillFilesSection } from "./SkillFilesSection";
 import type { AiAccountInput, AssistantConfigInput, GitAccountInput } from "./types";
 import "./agt.css";
 
-export function AgtSettingsPage() {
+const TITLES = {
+  connections: ["agt.connections.title", "agt.connections.sub"],
+  skills: ["agt.skills.title", "agt.skills.sub"],
+  all: ["agt.settings.title", "agt.settings.sub"],
+} as const;
+
+/** part — подключения и Ассистент, навыки или всё на одной странице */
+export function AgtSettingsPage({ part }: { part: keyof typeof TITLES }) {
   const t = useT();
   const queryClient = useQueryClient();
   const demo = isDemoMode();
@@ -133,51 +140,59 @@ export function AgtSettingsPage() {
     await invalidate("skill-files");
   };
 
+  const [title, sub] = TITLES[part];
+  const connections = part !== "skills";
   if (!demo && (assistantQ.isPending || aiQ.isPending || gitQ.isPending)) {
     return (
       <>
-        <PageHead title={t("agt.settings.title")} sub={t("agt.settings.sub")} />
+        <PageHead title={t(title)} sub={t(sub)} />
         <div className="sc" aria-busy="true" />
       </>
     );
   }
 
+  // Страница названа по учёткам — они первые; Ассистент берёт одну из них
+  const assistant = assistantConfig && (
+    <AssistantSection
+      config={assistantConfig}
+      aiAccounts={aiAccounts}
+      inferModels={inferModels}
+      onSave={handleSaveAssistant}
+    />
+  );
   return (
     <>
-      <PageHead title={t("agt.settings.title")} sub={t("agt.settings.sub")} />
+      <PageHead title={t(title)} sub={t(sub)} />
       <div className="sc">
         <div className="agt-stack">
-          {assistantConfig && (
-            <AssistantSection
-              config={assistantConfig}
-              aiAccounts={aiAccounts}
-              inferModels={inferModels}
-              onSave={handleSaveAssistant}
+          {part === "all" && assistant}
+          {connections && (
+            <>
+              <AiAccountsSection
+                accounts={aiAccounts}
+                onCreate={handleCreateAi}
+                onUpdate={handleUpdateAi}
+                onDelete={handleDeleteAi}
+                onProbe={handleProbeAi}
+              />
+              <GitAccountsSection
+                accounts={gitAccounts}
+                onCreate={handleCreateGit}
+                onUpdate={handleUpdateGit}
+                onDelete={handleDeleteGit}
+                onTest={handleTestGit}
+              />
+            </>
+          )}
+          {part === "connections" && assistant}
+          {part !== "connections" && (
+            <SkillFilesSection
+              files={skillFiles}
+              onCreate={handleCreateSkill}
+              onUpdate={handleUpdateSkill}
+              onDelete={handleDeleteSkill}
             />
           )}
-
-          <AiAccountsSection
-            accounts={aiAccounts}
-            onCreate={handleCreateAi}
-            onUpdate={handleUpdateAi}
-            onDelete={handleDeleteAi}
-            onProbe={handleProbeAi}
-          />
-
-          <GitAccountsSection
-            accounts={gitAccounts}
-            onCreate={handleCreateGit}
-            onUpdate={handleUpdateGit}
-            onDelete={handleDeleteGit}
-            onTest={handleTestGit}
-          />
-
-          <SkillFilesSection
-            files={skillFiles}
-            onCreate={handleCreateSkill}
-            onUpdate={handleUpdateSkill}
-            onDelete={handleDeleteSkill}
-          />
         </div>
       </div>
     </>
