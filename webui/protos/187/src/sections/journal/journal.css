@@ -276,3 +276,21 @@
   flex: 1;
   min-width: 0;
 }
+/* Строка поиска — как в других разделах (.gojump): одна рамка, у поля внутри своей нет */
+.pja-slot .pja-hd .pja-bar {
+  gap: 4px;
+  padding: 0;
+  padding-inline: 15px 10px;
+}
+.pja-slot .pja-hd .pja-bar input[type="text"],
+.pja-slot .pja-hd .pja-bar input[type="text"]:is(:hover, :focus, :focus-visible) {
+  height: 30px;
+  padding: 0 8px;
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+.pja-slot .pja-hint {
+  padding: 1px 5px;
+}
