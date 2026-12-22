@@ -47,6 +47,7 @@
      хуков профилей вида. Хуки профилей главнее: сервер берёт первый хук с нужной функцией или командой (actions[id] или
      actions["*"]), KINDS только добавляет то, чего у профилей вида нет. Так встроенный сервер изображает поведение плагина
      (команда discover шлюза demo_gateway);
+   - workState(unit, was, ctx) (профиль agent.work/1) — у работы core.work/1 сменилось status.observed.state (was — прежнее);
    - RULE_ACTIONS (не хук: список рядом с HOOKS) — действия профилей без объекта для движка правил: {source, action, fields —
      обязательные поля, tpl? — поля-шаблоны}. Проверки шага check система объявляет в reference.ruleChecks (обязательно с 0.32.0);
    - остальное в хуке — общий код старого и нового пути (nameProblem, assign, check, format…). */
@@ -4288,6 +4289,134 @@
     actions: { cancel: (u, params, ctx) => ctx.workCancel(u) },
   };
 
+  /* ===== Профили agent.… — агенты: учётные записи, файлы навыков, вопросы, работа ===== */
+
+  // Итог проверки входа: стенд наружу не ходит. Выключенная и без секрета — отказ, остальные — доступ есть
+  function agentChecked(u, error, more, ctx) {
+    Object.assign(observedOf(u), { checkedAt: ctx.iso(ctx.now()), lastError: error }, more);
+    ctx.send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
+    return { result: { ok: !error, latencyMs: error ? null : 120, error } };
+  }
+  const secretSetOf = (u, name) => !!(u.secrets || {})[name];
+  const agentUnits = (ctx, profile) => ctx.kinds.implementers(profile).flatMap((k) => ctx.units.byKind(k));
+  // Время, которое наступит само: срок вопроса, конец паузы учётной записи
+  const agentDue = (at) => { const ms = at ? Date.parse(at) : NaN; return Number.isNaN(ms) ? Infinity : ms; };
+  const agentAccount = {
+    // Сохранённый секрет нельзя увести на чужой адрес: смена адреса API или прокси требует ввести его заново. Своего адреса
+    // нет — адрес задаёт поставщик, и смена поставщика — тоже смена адреса
+    beforeSet(u, patch, whole, ctx) {
+      if (!patch.properties) return null;
+      const p = patch.properties, old = props(u), to = (x) => x.baseUrl || `vendor:${x.vendor}`;
+      const field = to(old) !== to(whole) ? ("baseUrl" in p && (p.baseUrl || "") !== (old.baseUrl || "") ? "baseUrl" : "vendor") : (old.proxyUrl || "") !== (whole.proxyUrl || "") ? "proxyUrl" : null;
+      const secret = field && ["secret", "password"].find((n) => secretSetOf(u, n) && !(n in p));
+      return secret ? ctx.problem(422, "VALIDATION_FAILED", "Адрес сменился: введите секрет заново", { field: secret, params: { keyword: "x-bound-to", field } }) : null;
+    },
+    // Выключена и выведена — слова человека, они старше того, что видит система
+    view(out) {
+      const p = props(out), o = observedOf(out);
+      o.state = p.enabled === false ? "disabled" : p.drain === true ? "draining" : o.state || "available";
+    },
+    actions: {
+      check(u, params, ctx) {
+        const p = props(u), need = p.authMethod === "password" ? "password" : p.authMethod === "profile" ? null : "secret";
+        const error = p.enabled === false ? "Учётная запись выключена" : need && !secretSetOf(u, need) ? "Секрет не задан" : null;
+        return agentChecked(u, error, error ? {} : { state: "available", exhaustedUntil: null }, ctx);
+      },
+    },
+    // Пауза кончилась — учётную запись снова берут
+    due: (ctx) => agentUnits(ctx, "agent.account/1").map((u) => agentDue(observedOf(u).exhaustedUntil)),
+    tick(ctx) {
+      agentUnits(ctx, "agent.account/1").filter((u) => agentDue(observedOf(u).exhaustedUntil) <= ctx.now()).forEach((u) => {
+        const o = observedOf(u);
+        Object.assign(o, { exhaustedUntil: null }, o.state === "exhausted" ? { state: "available" } : {});
+        ctx.send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
+      });
+    },
+  };
+  // Проверяли доступ с этими полями: сменилось любое — итог прежней проверки не годится
+  const GIT_CHECKED = ["host", "protocol", "accessKind", "login"];
+  const agentGitAccount = {
+    // Парольная фраза — от прежнего ключа: новый ключ без фразы её стирает
+    beforeSet(u, patch) {
+      const p = patch.properties;
+      if (p && "secret" in p && !("passphrase" in p) && secretSetOf(u, "passphrase")) p.passphrase = null;
+      return null;
+    },
+    // Отпечаток и открытый ключ — от нынешнего секрета. Стенд ключ не разбирает: отдаёт примерные значения, у каждого секрета свои
+    afterSet(u, before, ctx, patch) {
+      const p = props(u), o = observedOf(u), was = (before && before.properties) || {}, sent = (patch && patch.properties) || {};
+      const changed = GIT_CHECKED.some((n) => n in was && (was[n] == null ? "" : was[n]) !== (p[n] == null ? "" : p[n]));
+      const fresh = !before || "secret" in sent;
+      if (!fresh && !changed && !("passphrase" in sent)) return;
+      Object.assign(o, { checkOk: null, checkedAt: null, lastError: null });
+      const set = secretSetOf(u, "secret"), mark = `${ctx.now().toString(36)}-${u.version}`;
+      if (fresh) o.fingerprint = set ? `SHA256:example-${mark}` : null;
+      if (fresh || p.accessKind !== "ssh_key") o.publicKey = set && p.accessKind === "ssh_key" ? `ssh-ed25519 EXAMPLE-${mark}` : null;
+    },
+    actions: {
+      check(u, params, ctx) {
+        const p = props(u);
+        if (params.repo && !(p.repos || []).includes(params.repo)) return ctx.problem(422, "VALIDATION_FAILED", "Этого репозитория нет в списке учётной записи", { field: "repo", params: { reason: "notInRepos" } });
+        const error = p.enabled === false ? "Учётная запись выключена" : !secretSetOf(u, "secret") ? "Секрет не задан" : null;
+        return agentChecked(u, error, { checkOk: !error }, ctx);
+      },
+    },
+  };
+  const SKILL_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
+  // Имя без крайних пробелов кладёт в into: в объект или в правку
+  function skillNameProblem(into, u, ctx) {
+    const v = trimmed(into.name);
+    if (!v) return ctx.problem(422, "NAME_REQUIRED", "Укажите имя файла", { field: "name" });
+    if (!SKILL_NAME.test(v) || v.includes("..")) return ctx.problem(422, "VALIDATION_FAILED", "Имя файла — латинские буквы, цифры, точка, дефис и подчёркивание", { field: "name", params: { reason: "fileName" } });
+    const same = ctx.units.byKind(u.kind).some((x) => x.uid !== u.uid && x.domainId === u.domainId && x.name === v);
+    if (same) return ctx.problem(409, "NAME_TAKEN", "Файл с таким именем уже есть", { field: "name" });
+    into.name = v;
+    return null;
+  }
+  const utf8Size = (s) => new TextEncoder().encode(s || "").length;
+  const agentSkill = {
+    beforeCreate: (u, parent, ctx) => skillNameProblem(u, u, ctx),
+    beforeSet: (u, patch, whole, ctx) => (patch.name !== undefined ? skillNameProblem(patch, u, ctx) : null),
+    afterSet(u, before, ctx) {
+      if (!before || (before.properties && "content" in before.properties)) observedOf(u).updatedAt = ctx.iso(ctx.now());
+    },
+    view(out) { observedOf(out).bytes = utf8Size(props(out).content); },
+  };
+  const ANSWERS = { question: ["agree", "other"], permission: ["allow", "deny"] };
+  // Вопрос закрыт: объекта больше нет, работа, которая ждала, без «чем занята»
+  function questionClose(u, ctx) {
+    const id = props(u).workId, w = id ? ctx.units.get(id) : null;
+    ctx.unitRemove(u);
+    if (!w) return;
+    observedOf(w).now = null;
+    ctx.send("entity.changed", { kind: w.kind, entityId: w.uid, version: w.version, payload: { status: true } });
+  }
+  const agentQuestion = {
+    // Срок ответа вышел — вопрос закрывает система: разрешить команду задним числом нельзя
+    due: (ctx) => agentUnits(ctx, "agent.question/1").map((u) => agentDue(props(u).until)),
+    tick(ctx) { agentUnits(ctx, "agent.question/1").filter((u) => agentDue(props(u).until) <= ctx.now()).forEach((u) => questionClose(u, ctx)); },
+    actions: {
+      // Ответили — вопроса на складе больше нет, как в GET /rule-prompts: открытые вопросы — это объекты вида
+      answer(u, params, ctx) {
+        const p = props(u), bad = (field, reason, text) => ctx.problem(422, "VALIDATION_FAILED", text, { field, params: { reason } });
+        if (p.to === "agent") return ctx.problem(409, "NOT_RUNNABLE", "На этот вопрос отвечает агент", { params: { reason: { code: "notYours", params: {} } } });
+        if (!(ANSWERS[p.type] || []).includes(params.answer)) return bad("answer", "notForType", "У вопроса этого вида другие ответы");
+        if (params.answer === "agree" && !p.recommendation) return bad("answer", "noRecommendation", "Агент ничего не предложил: ответьте текстом");
+        if (params.answer === "other" && !trimmed(params.text)) return bad("text", "required", "Напишите ответ агенту");
+        questionClose(u, ctx);
+        return { result: {} };
+      },
+    },
+  };
+  // Работа кончилась — её открытые вопросы закрыты: отвечать некому
+  const agentWork = {
+    workState(u, was, ctx) {
+      const o = observedOf(u);
+      o.stateAt = ctx.iso(ctx.now());
+      if (["done", "cancelled"].includes(o.state)) agentUnits(ctx, "agent.question/1").filter((q) => props(q).workId === u.uid).forEach((q) => questionClose(q, ctx));
+    },
+  };
+
   /* ===== Установка пакета (вид стенда agent.package, без профиля): долгая команда вида с файлом ===== */
 
   // Имя архива — «имя-версия.zip»; sha256 стенд заменяет размером файла. Та же версия с другим содержимым — отказ
@@ -4322,6 +4451,8 @@
     "vms.camera/1": camera, "vms.stream/1": stream, "vms.detector/1": detector, "vms.subdetector/1": subdetector, "vms.acs/1": acs,
     "vms.live/1": live, "vms.ptz/1": ptz, "vms.talk/1": talk, "vms.timeline/1": timeline, "vms.pos/1": pos, "vms.edge/1": edge,
     "vms.webserver/1": webserver, "vms.input/1": input,
+    "agent.account/1": agentAccount, "agent.gitAccount/1": agentGitAccount, "agent.skill/1": agentSkill, "agent.question/1": agentQuestion,
+    "agent.work/1": agentWork,
   };
 
   // Действия правил без объекта из мира VMS (клиент консоли: раскладка, звук, голос, вид, программа) — движку правил

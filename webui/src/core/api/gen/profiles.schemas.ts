@@ -5,6 +5,487 @@
  * OpenAPI spec version: 1
  */
 /**
+ * `oauth_cli` — подписка, вход выполняет CLI агента; `api_key` — ключ API
+ */
+export type AgentAccount1PropertiesAccessKind = typeof AgentAccount1PropertiesAccessKind[keyof typeof AgentAccount1PropertiesAccessKind];
+
+
+export const AgentAccount1PropertiesAccessKind = {
+  oauth_cli: 'oauth_cli',
+  api_key: 'api_key',
+} as const;
+
+/**
+ * `profile` — вход уже выполнен в профиле CLI на сервере; `key` — ключ или токен из `secret`; `password` — `login` и `password`
+ */
+export type AgentAccount1PropertiesAuthMethod = typeof AgentAccount1PropertiesAuthMethod[keyof typeof AgentAccount1PropertiesAuthMethod];
+
+
+export const AgentAccount1PropertiesAuthMethod = {
+  profile: 'profile',
+  key: 'key',
+  password: 'password',
+} as const;
+
+/**
+ * Учётная запись ИИ: agent.account/1
+ */
+export interface AgentAccount1Properties {
+  /** Поставщик модели кодом: `anthropic`, `openai`, `google`, `minimax`, `openrouter`, `custom`. Значения перечисляет схема вида; незнакомый код консоль показывает как есть */
+  vendor?: string;
+  /** `oauth_cli` — подписка, вход выполняет CLI агента; `api_key` — ключ API */
+  accessKind?: AgentAccount1PropertiesAccessKind;
+  /** Чем агент обращается к модели: `claude`, `codex`, `agy`, `gemini` — CLI, `api` — запросы HTTP без CLI. Значения перечисляет схема вида */
+  engine?: string;
+  /** `profile` — вход уже выполнен в профиле CLI на сервере; `key` — ключ или токен из `secret`; `password` — `login` и `password` */
+  authMethod?: AgentAccount1PropertiesAuthMethod;
+  /**
+     * Логин для `authMethod: password`
+     * @maxLength 200
+     */
+  login?: string;
+  /**
+     * Ключ API или токен. Только запись: в ответе — `secrets.secret: true`. `null` стирает
+     * @nullable
+     */
+  secret?: string | null;
+  /**
+     * Пароль для `authMethod: password`. Только запись: в ответе — `secrets.password: true`. `null` стирает
+     * @nullable
+     */
+  password?: string | null;
+  /**
+     * Кто отвечает за учётную запись
+     * @maxLength 200
+     */
+  holder?: string;
+  /**
+     * Тариф подписки, как его называет поставщик
+     * @maxLength 200
+     */
+  plan?: string;
+  /** Выключенную учётную запись агенты не берут. Нет поля — включена */
+  enabled?: boolean;
+  /** `true` — новых сессий на учётной записи нет, начатые продолжаются. Нет поля — `false` */
+  drain?: boolean;
+  /**
+     * Сколько сессий держит учётная запись одновременно
+     * @minimum 1
+     */
+  maxConcurrent?: number;
+  /**
+     * Меньше число — раньше берут
+     * @minimum 0
+     */
+  priority?: number;
+  /**
+     * Сколько не брать учётную запись после отказа поставщика
+     * @minimum 0
+     */
+  cooldownSec?: number;
+  /**
+     * Модель, если задание её не назвало. Пусто — выбирает система
+     * @maxLength 200
+     */
+  defaultModel?: string;
+  /** Модели, которые можно брать на этой учётной записи. Пусто — любые */
+  allowedModels?: string[];
+  /**
+     * Свой адрес API или шлюза. Пусто — адрес поставщика (`vendor`), и тогда смена поставщика — тоже смена адреса. Смена адреса требует ввести секрет заново. Логин и пароль в адрес не пишут: его видит каждый, кто видит учётную запись
+     * @maxLength 2000
+     */
+  baseUrl?: string;
+  /**
+     * Прокси для запросов к поставщику. Пусто — без прокси. Смена адреса требует ввести секрет заново. Логин и пароль в адрес не пишут
+     * @maxLength 2000
+     */
+  proxyUrl?: string;
+  /**
+     * uid сервера, на котором лежит профиль CLI и идут сессии. `null` — любой. Ссылки `x-ref` нет: у системы агентов вида сервера может не быть
+     * @maxLength 512
+     * @nullable
+     */
+  serverId?: string | null;
+  /**
+     * Папка профиля CLI на сервере
+     * @maxLength 1000
+     */
+  profileDir?: string;
+  /** Метки исполнителей, которым дают эту учётную запись */
+  workerLabels?: string[];
+  /**
+     * Предел токенов в день, `0` — без предела
+     * @minimum 0
+     */
+  dailyTokenLimit?: number;
+  /**
+     * Предел токенов в месяц, `0` — без предела
+     * @minimum 0
+     */
+  monthlyTokenLimit?: number;
+}
+
+/**
+ * `available` — свободна, `busy` — заняты все сессии, `exhausted` — кончилась квота или идёт пауза после отказа (до `exhaustedUntil`), `draining` — выведена из ротации, `disabled` — выключена, `auth_error` — поставщик не принял вход
+ */
+export type AgentAccount1StatusState = typeof AgentAccount1StatusState[keyof typeof AgentAccount1StatusState];
+
+
+export const AgentAccount1StatusState = {
+  available: 'available',
+  busy: 'busy',
+  exhausted: 'exhausted',
+  draining: 'draining',
+  disabled: 'disabled',
+  auth_error: 'auth_error',
+} as const;
+
+/**
+ * Кто назвал остаток: поставщик или свой предел за день, за месяц
+ * @nullable
+ */
+export type AgentAccount1StatusQuotaSource = typeof AgentAccount1StatusQuotaSource[keyof typeof AgentAccount1StatusQuotaSource] | null;
+
+
+export const AgentAccount1StatusQuotaSource = {
+  provider: 'provider',
+  daily_limit: 'daily_limit',
+  monthly_limit: 'monthly_limit',
+} as const;
+
+export interface AgentAccount1Status {
+  /** `available` — свободна, `busy` — заняты все сессии, `exhausted` — кончилась квота или идёт пауза после отказа (до `exhaustedUntil`), `draining` — выведена из ротации, `disabled` — выключена, `auth_error` — поставщик не принял вход */
+  state?: AgentAccount1StatusState;
+  /**
+     * Когда учётную запись снова можно брать: в это время система сама возвращает `available`. `null` — неизвестно или квота есть
+     * @nullable
+     */
+  exhaustedUntil?: string | null;
+  /**
+     * Сколько сессий идёт на ней сейчас
+     * @minimum 0
+     */
+  sessions?: number;
+  /**
+     * Доля остатка квоты, 0…1. `null` — неизвестно
+     * @minimum 0
+     * @maximum 1
+     * @nullable
+     */
+  quotaRemaining?: number | null;
+  /**
+     * Кто назвал остаток: поставщик или свой предел за день, за месяц
+     * @nullable
+     */
+  quotaSource?: AgentAccount1StatusQuotaSource;
+  /**
+     * Расход за период квоты. `null` — неизвестно
+     * @minimum 0
+     * @nullable
+     */
+  usedTokens?: number | null;
+  /**
+     * Ходов за период квоты. `null` — неизвестно
+     * @minimum 0
+     * @nullable
+     */
+  usedTurns?: number | null;
+  /** Модели, которые поставщик отдаёт этой учётной записи */
+  availableModels?: string[];
+  /**
+     * Когда систему последний раз просили проверить вход (команда `check`) или она проверила сама
+     * @nullable
+     */
+  checkedAt?: string | null;
+  /**
+     * Последний отказ, как его назвал поставщик. `null` — отказа нет
+     * @nullable
+     */
+  lastError?: string | null;
+}
+
+/**
+ * Как система подключается к серверу Git
+ */
+export type AgentGitAccount1PropertiesProtocol = typeof AgentGitAccount1PropertiesProtocol[keyof typeof AgentGitAccount1PropertiesProtocol];
+
+
+export const AgentGitAccount1PropertiesProtocol = {
+  ssh: 'ssh',
+  https: 'https',
+} as const;
+
+/**
+ * `ssh_key` — закрытый ключ SSH, `pat_token` — токен доступа
+ */
+export type AgentGitAccount1PropertiesAccessKind = typeof AgentGitAccount1PropertiesAccessKind[keyof typeof AgentGitAccount1PropertiesAccessKind];
+
+
+export const AgentGitAccount1PropertiesAccessKind = {
+  ssh_key: 'ssh_key',
+  pat_token: 'pat_token',
+} as const;
+
+/**
+ * `read` — читать, `write_branch` — писать в свои ветки, `push_main` — писать в основную ветку
+ */
+export type AgentGitAccount1PropertiesAccessLevel = typeof AgentGitAccount1PropertiesAccessLevel[keyof typeof AgentGitAccount1PropertiesAccessLevel];
+
+
+export const AgentGitAccount1PropertiesAccessLevel = {
+  read: 'read',
+  write_branch: 'write_branch',
+  push_main: 'push_main',
+} as const;
+
+/**
+ * Учётная запись Git: agent.gitAccount/1
+ */
+export interface AgentGitAccount1Properties {
+  /**
+     * Имя сервера Git, можно с портом: `gitlab.internal:2222`. Смена требует ввести секрет заново
+     * @minLength 1
+     * @maxLength 500
+     */
+  host?: string;
+  /** Как система подключается к серверу Git */
+  protocol?: AgentGitAccount1PropertiesProtocol;
+  /** `ssh_key` — закрытый ключ SSH, `pat_token` — токен доступа */
+  accessKind?: AgentGitAccount1PropertiesAccessKind;
+  /**
+     * Пользователь на сервере Git
+     * @maxLength 200
+     */
+  login?: string;
+  /**
+     * Закрытый ключ SSH или токен. Только запись: в ответе — `secrets.secret: true`. `null` стирает
+     * @nullable
+     */
+  secret?: string | null;
+  /**
+     * Парольная фраза закрытого ключа. Только запись. `null` стирает. Новый `secret` без `passphrase` стирает прежнюю фразу: она от другого ключа
+     * @nullable
+     */
+  passphrase?: string | null;
+  /**
+     * Строки known_hosts, с которыми система сверяет сервер SSH
+     * @maxLength 65536
+     */
+  knownHosts?: string;
+  /** Репозитории, к которым разрешён доступ: `группа/имя` */
+  repos?: string[];
+  /** `read` — читать, `write_branch` — писать в свои ветки, `push_main` — писать в основную ветку */
+  accessLevel?: AgentGitAccount1PropertiesAccessLevel;
+  /**
+     * Имя автора коммитов
+     * @maxLength 200
+     */
+  authorName?: string;
+  /**
+     * Почта автора коммитов
+     * @maxLength 320
+     */
+  authorEmail?: string;
+  /**
+     * Папка репозиториев на исполнителе
+     * @maxLength 1000
+     */
+  workspaceDir?: string;
+  /**
+     * Сколько ждать сервер Git
+     * @minimum 1
+     */
+  networkTimeoutSec?: number;
+  /** Выключенную учётную запись система не берёт. Нет поля — включена */
+  enabled?: boolean;
+}
+
+export interface AgentGitAccount1Status {
+  /**
+     * Отпечаток ключа или токена: по нему сверяют, какой секрет задан. `null` — секрета нет
+     * @nullable
+     */
+  fingerprint?: string | null;
+  /**
+     * Открытый ключ SSH для сервера Git. `null` — ключа нет или это токен
+     * @nullable
+     */
+  publicKey?: string | null;
+  /**
+     * Итог последней проверки. `null` — не проверяли
+     * @nullable
+     */
+  checkOk?: boolean | null;
+  /**
+     * Когда проверяли последний раз
+     * @nullable
+     */
+  checkedAt?: string | null;
+  /**
+     * Почему последняя проверка не прошла, как это назвал сервер Git. `null` — прошла или не проверяли
+     * @nullable
+     */
+  lastError?: string | null;
+}
+
+/**
+ * `question` — агенту нужно решение человека, `permission` — агент просит разрешить команду
+ */
+export type AgentQuestion1PropertiesType = typeof AgentQuestion1PropertiesType[keyof typeof AgentQuestion1PropertiesType];
+
+
+export const AgentQuestion1PropertiesType = {
+  question: 'question',
+  permission: 'permission',
+} as const;
+
+/**
+ * `person` — отвечает человек, `agent` — другой агент: человеку его показывают без ответа
+ */
+export type AgentQuestion1PropertiesTo = typeof AgentQuestion1PropertiesTo[keyof typeof AgentQuestion1PropertiesTo];
+
+
+export const AgentQuestion1PropertiesTo = {
+  person: 'person',
+  agent: 'agent',
+} as const;
+
+/**
+ * Вопрос агента: agent.question/1
+ */
+export interface AgentQuestion1Properties {
+  /** `question` — агенту нужно решение человека, `permission` — агент просит разрешить команду */
+  type?: AgentQuestion1PropertiesType;
+  /** `person` — отвечает человек, `agent` — другой агент: человеку его показывают без ответа */
+  to?: AgentQuestion1PropertiesTo;
+  /** Что спрашивает агент, полностью. Коротко — `name` объекта */
+  text?: string;
+  /**
+     * Ответ, который предлагает агент: его принимает `answer: agree`. `null` — предложения нет
+     * @nullable
+     */
+  recommendation?: string | null;
+  /**
+     * Почему агент не решает сам
+     * @nullable
+     */
+  why?: string | null;
+  /**
+     * Агент, шаг или сессия, как их называет система
+     * @nullable
+     */
+  asker?: string | null;
+  /** Файлы и документы к вопросу: пути или адреса */
+  refs?: string[];
+  /**
+     * `permission`: инструмент, который хочет запустить агент
+     * @nullable
+     */
+  tool?: string | null;
+  /**
+     * `permission`: команда целиком, без сокращений. Человек разрешает именно её
+     * @nullable
+     */
+  command?: string | null;
+  /**
+     * Работа, которая ждёт ответа. `null` — вопрос не из работы, например из разговора с ассистентом
+     * @nullable
+     */
+  workId?: string | null;
+  /** Когда агент задал вопрос. По этому времени консоль показывает «Ждёт 40 мин» и ставит самый старый вопрос первым. Имя и смысл — как у `RulePrompt.openedAt`. Перезапуск системы время не меняет */
+  openedAt?: string;
+  /**
+     * Срок ответа. `null` — без срока
+     * @nullable
+     */
+  until?: string | null;
+}
+
+export interface AgentQuestion1Status { [key: string]: unknown }
+
+/**
+ * Файл навыков: agent.skill/1
+ */
+export interface AgentSkill1Properties {
+  /**
+     * Текст файла в UTF-8, Markdown
+     * @maxLength 262144
+     */
+  content?: string;
+}
+
+export interface AgentSkill1Status {
+  /**
+     * Размер текста в байтах UTF-8
+     * @minimum 0
+     */
+  bytes?: number;
+  /**
+     * Когда меняли текст последний раз. `null` — неизвестно
+     * @nullable
+     */
+  updatedAt?: string | null;
+}
+
+/**
+ * Работа агента: agent.work/1
+ */
+export interface AgentWork1Properties { [key: string]: unknown }
+
+export interface AgentWork1Status {
+  /**
+     * С какого времени работа в нынешнем `state` (`core.work/1`). По нему консоль показывает «Идёт 2 ч». `null` — неизвестно
+     * @nullable
+     */
+  stateAt?: string | null;
+  /**
+     * Что агент делает сейчас, одной фразой
+     * @nullable
+     */
+  now?: string | null;
+  /**
+     * Что он сделает следующим
+     * @nullable
+     */
+  next?: string | null;
+  /**
+     * Что сделано
+     * @nullable
+     */
+  summary?: string | null;
+  /**
+     * Какой исполнитель ведёт работу
+     * @nullable
+     */
+  executor?: string | null;
+  /**
+     * На какой модели идёт работа
+     * @nullable
+     */
+  model?: string | null;
+  /**
+     * Расход работы
+     * @minimum 0
+     * @nullable
+     */
+  usedTokens?: number | null;
+  /**
+     * Предел расхода работы. `null` — без предела
+     * @minimum 0
+     * @nullable
+     */
+  tokenBudget?: number | null;
+  /**
+     * Сколько ходов сделал агент
+     * @minimum 0
+     * @nullable
+     */
+  turns?: number | null;
+  /** `true` — человек взял работу на себя или правил её. Нет поля — `false` */
+  humanIntervened?: boolean;
+}
+
+/**
  * Область системы: core.domain/1
  */
 export interface CoreDomain1Properties { [key: string]: unknown }
@@ -4633,6 +5114,11 @@ export interface VmsWebserver1Status {
 }
 
 export interface ProfileProperties {
+  'agent.account/1': AgentAccount1Properties;
+  'agent.gitAccount/1': AgentGitAccount1Properties;
+  'agent.question/1': AgentQuestion1Properties;
+  'agent.skill/1': AgentSkill1Properties;
+  'agent.work/1': AgentWork1Properties;
   'core.domain/1': CoreDomain1Properties;
   'core.folder/1': CoreFolder1Properties;
   'core.step/1': CoreStep1Properties;
@@ -4667,6 +5153,11 @@ export interface ProfileProperties {
 }
 
 export interface ProfileStatus {
+  'agent.account/1': AgentAccount1Status;
+  'agent.gitAccount/1': AgentGitAccount1Status;
+  'agent.question/1': AgentQuestion1Status;
+  'agent.skill/1': AgentSkill1Status;
+  'agent.work/1': AgentWork1Status;
   'core.domain/1': CoreDomain1Status;
   'core.folder/1': CoreFolder1Status;
   'core.step/1': CoreStep1Status;

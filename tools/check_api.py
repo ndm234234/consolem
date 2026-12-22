@@ -1035,7 +1035,7 @@ def check_rule_catalog(rep, spec, fixtures):
 
 def check_agents_mechanism(rep, spec, fx):
     """Набор agents (система не из мира VMS): объявлены только операции механизма — пути без x-layer; виды — без профилей слоёв,
-    кроме профилей механизма core.*: область, папка, задача, шаг, работа."""
+    кроме профилей механизма core.* (область, папка, задача, шаг, работа) и профилей самих агентов agent.*."""
     op_layer = {}
     for path, item in spec["paths"].items():
         for method, o in item.items():
@@ -1043,7 +1043,7 @@ def check_agents_mechanism(rep, spec, fx):
                 op_layer[o["operationId"]] = layers.layer_of_path(spec, path)
     problems = [f"agents: операция {op} — слоя {op_layer[op]}" for op in fx["reference"]["capabilities"]["operations"] if op_layer.get(op) is not None]
     allowed = {"core.domain/1", "core.folder/1", "core.task/1", "core.step/1", "core.work/1"}
-    problems += [f"agents: вид {k['kind']} объявляет профиль {p}" for k in fx.get("kinds", []) for p in k.get("implements") or [] if p not in allowed]
+    problems += [f"agents: вид {k['kind']} объявляет профиль {p}" for k in fx.get("kinds", []) for p in k.get("implements") or [] if p not in allowed and not p.startswith("agent.")]
     # Устаревшие справочники VMS в Reference (с 0.30.0 необязательны): у системы без VMS их нет
     ref_props = spec["components"]["schemas"]["Reference"]["properties"]
     old = [k for k, s in ref_props.items() if s.get("deprecated") and s.get("x-layer")]

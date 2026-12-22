@@ -972,7 +972,8 @@
     null
    ],
    "implements": [
-    "core.work/1"
+    "core.work/1",
+    "agent.work/1"
    ],
    "capabilities": [
     "create"
@@ -1071,6 +1072,117 @@
        "null"
       ],
       "additionalProperties": true
+     },
+     "stateAt": {
+      "x-label": {
+       "key": "field.agent.work.stateAt",
+       "text": "В этом состоянии с",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "now": {
+      "x-label": {
+       "key": "field.agent.work.now",
+       "text": "Сейчас",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "next": {
+      "x-label": {
+       "key": "field.agent.work.next",
+       "text": "Дальше",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "summary": {
+      "x-label": {
+       "key": "field.agent.work.summary",
+       "text": "Итог",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "executor": {
+      "x-label": {
+       "key": "field.agent.work.executor",
+       "text": "Исполнитель",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "model": {
+      "x-label": {
+       "key": "field.agent.work.model",
+       "text": "Модель",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "usedTokens": {
+      "x-label": {
+       "key": "field.agent.work.usedTokens",
+       "text": "Потрачено токенов",
+       "lang": "ru"
+      },
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0
+     },
+     "tokenBudget": {
+      "x-label": {
+       "key": "field.agent.work.tokenBudget",
+       "text": "Бюджет токенов",
+       "lang": "ru"
+      },
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0
+     },
+     "turns": {
+      "x-label": {
+       "key": "field.agent.work.turns",
+       "text": "Ходов",
+       "lang": "ru"
+      },
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0
+     },
+     "humanIntervened": {
+      "x-label": {
+       "key": "field.agent.work.humanIntervened",
+       "text": "Вмешался человек",
+       "lang": "ru"
+      },
+      "type": "boolean"
      }
     }
    },
@@ -1091,9 +1203,1531 @@
    "children": [
     "work.run"
    ]
+  },
+  {
+   "kind": "agent.account",
+   "label": {
+    "key": "kind.agent.account",
+    "text": "Учётная запись ИИ",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.agent.account.plural",
+    "text": "Учётные записи ИИ",
+    "lang": "ru"
+   },
+   "icon": "agent",
+   "parents": [
+    null
+   ],
+   "createParents": [
+    null
+   ],
+   "implements": [
+    "agent.account/1"
+   ],
+   "capabilities": [
+    "create",
+    "rename",
+    "delete",
+    "restore"
+   ],
+   "access": {
+    "class": "agentAccount",
+    "label": {
+     "key": "access.agentAccount",
+     "text": "Учётные записи агентов",
+     "lang": "ru"
+    },
+    "levels": [
+     "FORBID",
+     "view",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "vendor",
+     "accessKind"
+    ],
+    "properties": {
+     "vendor": {
+      "x-label": {
+       "key": "field.agent.account.vendor",
+       "text": "Поставщик",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "anthropic",
+       "openai",
+       "google",
+       "minimax",
+       "openrouter",
+       "custom"
+      ],
+      "x-ui-filter": true,
+      "x-enum-labels": {
+       "anthropic": {
+        "key": "field.agent.account.vendor.anthropic",
+        "text": "Anthropic",
+        "lang": "ru"
+       },
+       "openai": {
+        "key": "field.agent.account.vendor.openai",
+        "text": "OpenAI",
+        "lang": "ru"
+       },
+       "google": {
+        "key": "field.agent.account.vendor.google",
+        "text": "Google",
+        "lang": "ru"
+       },
+       "minimax": {
+        "key": "field.agent.account.vendor.minimax",
+        "text": "MiniMax",
+        "lang": "ru"
+       },
+       "openrouter": {
+        "key": "field.agent.account.vendor.openrouter",
+        "text": "OpenRouter",
+        "lang": "ru"
+       },
+       "custom": {
+        "key": "field.agent.account.vendor.custom",
+        "text": "Другой",
+        "lang": "ru"
+       }
+      }
+     },
+     "accessKind": {
+      "x-label": {
+       "key": "field.agent.account.accessKind",
+       "text": "Вид доступа",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "oauth_cli",
+       "api_key"
+      ],
+      "x-enum-labels": {
+       "oauth_cli": {
+        "key": "field.agent.account.accessKind.oauth_cli",
+        "text": "Подписка (вход через CLI)",
+        "lang": "ru"
+       },
+       "api_key": {
+        "key": "field.agent.account.accessKind.api_key",
+        "text": "Ключ API",
+        "lang": "ru"
+       }
+      }
+     },
+     "engine": {
+      "x-label": {
+       "key": "field.agent.account.engine",
+       "text": "Движок",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "api",
+       "claude",
+       "codex",
+       "agy",
+       "gemini"
+      ],
+      "x-enum-labels": {
+       "api": {
+        "key": "field.agent.account.engine.api",
+        "text": "HTTP API, без CLI",
+        "lang": "ru"
+       },
+       "claude": {
+        "key": "field.agent.account.engine.claude",
+        "text": "claude",
+        "lang": "ru"
+       },
+       "codex": {
+        "key": "field.agent.account.engine.codex",
+        "text": "codex",
+        "lang": "ru"
+       },
+       "agy": {
+        "key": "field.agent.account.engine.agy",
+        "text": "agy",
+        "lang": "ru"
+       },
+       "gemini": {
+        "key": "field.agent.account.engine.gemini",
+        "text": "gemini",
+        "lang": "ru"
+       }
+      }
+     },
+     "authMethod": {
+      "x-label": {
+       "key": "field.agent.account.authMethod",
+       "text": "Способ входа",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "profile",
+       "key",
+       "password"
+      ],
+      "x-enum-labels": {
+       "profile": {
+        "key": "field.agent.account.authMethod.profile",
+        "text": "Профиль CLI на сервере",
+        "lang": "ru"
+       },
+       "key": {
+        "key": "field.agent.account.authMethod.key",
+        "text": "Ключ или токен",
+        "lang": "ru"
+       },
+       "password": {
+        "key": "field.agent.account.authMethod.password",
+        "text": "Логин и пароль",
+        "lang": "ru"
+       }
+      }
+     },
+     "login": {
+      "x-label": {
+       "key": "field.agent.account.login",
+       "text": "Логин",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 200
+     },
+     "secret": {
+      "x-label": {
+       "key": "field.agent.account.secret",
+       "text": "Ключ или токен",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "writeOnly": true,
+      "maxLength": 65536
+     },
+     "password": {
+      "x-label": {
+       "key": "field.agent.account.password",
+       "text": "Пароль",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "writeOnly": true,
+      "maxLength": 1024
+     },
+     "holder": {
+      "x-label": {
+       "key": "field.agent.account.holder",
+       "text": "Держатель",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 200,
+      "x-search": true
+     },
+     "plan": {
+      "x-label": {
+       "key": "field.agent.account.plan",
+       "text": "Тариф",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 200
+     },
+     "enabled": {
+      "x-label": {
+       "key": "field.agent.account.enabled",
+       "text": "Включена",
+       "lang": "ru"
+      },
+      "type": "boolean"
+     },
+     "drain": {
+      "x-label": {
+       "key": "field.agent.account.drain",
+       "text": "Вывести из ротации",
+       "lang": "ru"
+      },
+      "type": "boolean"
+     },
+     "maxConcurrent": {
+      "x-label": {
+       "key": "field.agent.account.maxConcurrent",
+       "text": "Сессий одновременно",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16
+     },
+     "priority": {
+      "x-label": {
+       "key": "field.agent.account.priority",
+       "text": "Приоритет",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+     },
+     "cooldownSec": {
+      "x-label": {
+       "key": "field.agent.account.cooldownSec",
+       "text": "Пауза после отказа, с",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "x-ui-unit": "с"
+     },
+     "defaultModel": {
+      "x-label": {
+       "key": "field.agent.account.defaultModel",
+       "text": "Модель по умолчанию",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 200
+     },
+     "allowedModels": {
+      "x-label": {
+       "key": "field.agent.account.allowedModels",
+       "text": "Разрешённые модели",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "baseUrl": {
+      "x-label": {
+       "key": "field.agent.account.baseUrl",
+       "text": "Адрес API",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 2000,
+      "pattern": "^(?![A-Za-z][A-Za-z0-9+.-]*://[^/?#]*@)"
+     },
+     "proxyUrl": {
+      "x-label": {
+       "key": "field.agent.account.proxyUrl",
+       "text": "Прокси",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 2000,
+      "pattern": "^(?![A-Za-z][A-Za-z0-9+.-]*://[^/?#]*@)"
+     },
+     "serverId": {
+      "x-label": {
+       "key": "field.agent.account.serverId",
+       "text": "Сервер",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 512
+     },
+     "profileDir": {
+      "x-label": {
+       "key": "field.agent.account.profileDir",
+       "text": "Папка профиля CLI",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 1000
+     },
+     "workerLabels": {
+      "x-label": {
+       "key": "field.agent.account.workerLabels",
+       "text": "Метки исполнителей",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "dailyTokenLimit": {
+      "x-label": {
+       "key": "field.agent.account.dailyTokenLimit",
+       "text": "Токенов в день",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0
+     },
+     "monthlyTokenLimit": {
+      "x-label": {
+       "key": "field.agent.account.monthlyTokenLimit",
+       "text": "Токенов в месяц",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "state": {
+      "x-label": {
+       "key": "field.agent.account.state",
+       "text": "Состояние",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "available",
+       "busy",
+       "exhausted",
+       "draining",
+       "disabled",
+       "auth_error"
+      ],
+      "x-enum-labels": {
+       "available": {
+        "key": "field.agent.account.state.available",
+        "text": "Свободна",
+        "lang": "ru"
+       },
+       "busy": {
+        "key": "field.agent.account.state.busy",
+        "text": "Занята",
+        "lang": "ru"
+       },
+       "exhausted": {
+        "key": "field.agent.account.state.exhausted",
+        "text": "Квота кончилась",
+        "lang": "ru"
+       },
+       "draining": {
+        "key": "field.agent.account.state.draining",
+        "text": "Выведена из ротации",
+        "lang": "ru"
+       },
+       "disabled": {
+        "key": "field.agent.account.state.disabled",
+        "text": "Выключена",
+        "lang": "ru"
+       },
+       "auth_error": {
+        "key": "field.agent.account.state.auth_error",
+        "text": "Вход не принят",
+        "lang": "ru"
+       }
+      }
+     },
+     "exhaustedUntil": {
+      "x-label": {
+       "key": "field.agent.account.exhaustedUntil",
+       "text": "Квота вернётся",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "sessions": {
+      "x-label": {
+       "key": "field.agent.account.sessions",
+       "text": "Сессий сейчас",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0
+     },
+     "quotaRemaining": {
+      "x-label": {
+       "key": "field.agent.account.quotaRemaining",
+       "text": "Остаток квоты",
+       "lang": "ru"
+      },
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+     },
+     "quotaSource": {
+      "x-label": {
+       "key": "field.agent.account.quotaSource",
+       "text": "Откуда остаток",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "provider",
+       "daily_limit",
+       "monthly_limit",
+       null
+      ],
+      "x-enum-labels": {
+       "provider": {
+        "key": "field.agent.account.quotaSource.provider",
+        "text": "Поставщик",
+        "lang": "ru"
+       },
+       "daily_limit": {
+        "key": "field.agent.account.quotaSource.daily_limit",
+        "text": "Предел за день",
+        "lang": "ru"
+       },
+       "monthly_limit": {
+        "key": "field.agent.account.quotaSource.monthly_limit",
+        "text": "Предел за месяц",
+        "lang": "ru"
+       }
+      }
+     },
+     "usedTokens": {
+      "x-label": {
+       "key": "field.agent.account.usedTokens",
+       "text": "Потрачено токенов",
+       "lang": "ru"
+      },
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0
+     },
+     "usedTurns": {
+      "x-label": {
+       "key": "field.agent.account.usedTurns",
+       "text": "Ходов",
+       "lang": "ru"
+      },
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0
+     },
+     "availableModels": {
+      "x-label": {
+       "key": "field.agent.account.availableModels",
+       "text": "Модели у поставщика",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "checkedAt": {
+      "x-label": {
+       "key": "field.agent.account.checkedAt",
+       "text": "Проверена",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "lastError": {
+      "x-label": {
+       "key": "field.agent.account.lastError",
+       "text": "Ошибка",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   },
+   "actions": [
+    {
+     "id": "check",
+     "label": {
+      "key": "action.agent.account.check",
+      "text": "Проверить",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "right": {
+      "level": "edit"
+     },
+     "scope": [
+      "unit"
+     ],
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "ok"
+      ],
+      "properties": {
+       "ok": {
+        "x-label": {
+         "key": "field.agent.check.ok",
+         "text": "Доступ есть",
+         "lang": "ru"
+        },
+        "type": "boolean"
+       },
+       "latencyMs": {
+        "x-label": {
+         "key": "field.agent.check.latencyMs",
+         "text": "Ответ за, мс",
+         "lang": "ru"
+        },
+        "type": [
+         "integer",
+         "null"
+        ],
+        "minimum": 0
+       },
+       "error": {
+        "x-label": {
+         "key": "field.agent.check.error",
+         "text": "Ошибка",
+         "lang": "ru"
+        },
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "agent.gitAccount",
+   "label": {
+    "key": "kind.agent.gitAccount",
+    "text": "Учётная запись Git",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.agent.gitAccount.plural",
+    "text": "Учётные записи Git",
+    "lang": "ru"
+   },
+   "icon": "package",
+   "parents": [
+    null
+   ],
+   "createParents": [
+    null
+   ],
+   "implements": [
+    "agent.gitAccount/1"
+   ],
+   "capabilities": [
+    "create",
+    "rename",
+    "delete",
+    "restore"
+   ],
+   "access": {
+    "class": "agentAccount",
+    "label": {
+     "key": "access.agentAccount",
+     "text": "Учётные записи агентов",
+     "lang": "ru"
+    },
+    "levels": [
+     "FORBID",
+     "view",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "host",
+     "protocol",
+     "accessKind"
+    ],
+    "properties": {
+     "host": {
+      "x-label": {
+       "key": "field.agent.gitAccount.host",
+       "text": "Сервер Git",
+       "lang": "ru"
+      },
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "x-search": true,
+      "x-bound-to": "secret"
+     },
+     "protocol": {
+      "x-label": {
+       "key": "field.agent.gitAccount.protocol",
+       "text": "Протокол",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "ssh",
+       "https"
+      ],
+      "x-enum-labels": {
+       "ssh": {
+        "key": "field.agent.gitAccount.protocol.ssh",
+        "text": "SSH",
+        "lang": "ru"
+       },
+       "https": {
+        "key": "field.agent.gitAccount.protocol.https",
+        "text": "HTTPS",
+        "lang": "ru"
+       }
+      }
+     },
+     "accessKind": {
+      "x-label": {
+       "key": "field.agent.gitAccount.accessKind",
+       "text": "Вид доступа",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "ssh_key",
+       "pat_token"
+      ],
+      "x-enum-labels": {
+       "ssh_key": {
+        "key": "field.agent.gitAccount.accessKind.ssh_key",
+        "text": "Ключ SSH",
+        "lang": "ru"
+       },
+       "pat_token": {
+        "key": "field.agent.gitAccount.accessKind.pat_token",
+        "text": "Токен",
+        "lang": "ru"
+       }
+      }
+     },
+     "login": {
+      "x-label": {
+       "key": "field.agent.gitAccount.login",
+       "text": "Пользователь",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 200
+     },
+     "secret": {
+      "x-label": {
+       "key": "field.agent.gitAccount.secret",
+       "text": "Ключ или токен",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "writeOnly": true,
+      "maxLength": 65536
+     },
+     "passphrase": {
+      "x-label": {
+       "key": "field.agent.gitAccount.passphrase",
+       "text": "Парольная фраза ключа",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "writeOnly": true,
+      "maxLength": 1024
+     },
+     "knownHosts": {
+      "x-label": {
+       "key": "field.agent.gitAccount.knownHosts",
+       "text": "Ключи сервера (known_hosts)",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 65536,
+      "x-ui-widget": "textarea"
+     },
+     "repos": {
+      "x-label": {
+       "key": "field.agent.gitAccount.repos",
+       "text": "Репозитории",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "accessLevel": {
+      "x-label": {
+       "key": "field.agent.gitAccount.accessLevel",
+       "text": "Права",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "read",
+       "write_branch",
+       "push_main"
+      ],
+      "x-enum-labels": {
+       "read": {
+        "key": "field.agent.gitAccount.accessLevel.read",
+        "text": "Только чтение",
+        "lang": "ru"
+       },
+       "write_branch": {
+        "key": "field.agent.gitAccount.accessLevel.write_branch",
+        "text": "Запись в ветки",
+        "lang": "ru"
+       },
+       "push_main": {
+        "key": "field.agent.gitAccount.accessLevel.push_main",
+        "text": "Запись в основную ветку",
+        "lang": "ru"
+       }
+      }
+     },
+     "authorName": {
+      "x-label": {
+       "key": "field.agent.gitAccount.authorName",
+       "text": "Автор коммитов",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 200
+     },
+     "authorEmail": {
+      "x-label": {
+       "key": "field.agent.gitAccount.authorEmail",
+       "text": "Почта автора",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 320
+     },
+     "workspaceDir": {
+      "x-label": {
+       "key": "field.agent.gitAccount.workspaceDir",
+       "text": "Рабочая папка",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 1000
+     },
+     "networkTimeoutSec": {
+      "x-label": {
+       "key": "field.agent.gitAccount.networkTimeoutSec",
+       "text": "Срок ответа сети, с",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 600,
+      "x-ui-unit": "с"
+     },
+     "enabled": {
+      "x-label": {
+       "key": "field.agent.gitAccount.enabled",
+       "text": "Включена",
+       "lang": "ru"
+      },
+      "type": "boolean"
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "fingerprint": {
+      "x-label": {
+       "key": "field.agent.gitAccount.fingerprint",
+       "text": "Отпечаток ключа",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "publicKey": {
+      "x-label": {
+       "key": "field.agent.gitAccount.publicKey",
+       "text": "Открытый ключ",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "checkOk": {
+      "x-label": {
+       "key": "field.agent.gitAccount.checkOk",
+       "text": "Доступ есть",
+       "lang": "ru"
+      },
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "checkedAt": {
+      "x-label": {
+       "key": "field.agent.gitAccount.checkedAt",
+       "text": "Проверена",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "lastError": {
+      "x-label": {
+       "key": "field.agent.gitAccount.lastError",
+       "text": "Ошибка",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   },
+   "actions": [
+    {
+     "id": "check",
+     "label": {
+      "key": "action.agent.gitAccount.check",
+      "text": "Проверить",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "right": {
+      "level": "edit"
+     },
+     "scope": [
+      "unit"
+     ],
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "repo": {
+        "x-label": {
+         "key": "field.agent.gitAccount.repo",
+         "text": "Репозиторий",
+         "lang": "ru"
+        },
+        "type": "string"
+       }
+      }
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "ok"
+      ],
+      "properties": {
+       "ok": {
+        "x-label": {
+         "key": "field.agent.check.ok",
+         "text": "Доступ есть",
+         "lang": "ru"
+        },
+        "type": "boolean"
+       },
+       "latencyMs": {
+        "x-label": {
+         "key": "field.agent.check.latencyMs",
+         "text": "Ответ за, мс",
+         "lang": "ru"
+        },
+        "type": [
+         "integer",
+         "null"
+        ],
+        "minimum": 0
+       },
+       "error": {
+        "x-label": {
+         "key": "field.agent.check.error",
+         "text": "Ошибка",
+         "lang": "ru"
+        },
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "agent.skill",
+   "label": {
+    "key": "kind.agent.skill",
+    "text": "Файл навыков",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.agent.skill.plural",
+    "text": "Файлы навыков",
+    "lang": "ru"
+   },
+   "icon": "step",
+   "parents": [
+    null
+   ],
+   "createParents": [
+    null
+   ],
+   "implements": [
+    "agent.skill/1"
+   ],
+   "capabilities": [
+    "create",
+    "rename",
+    "delete",
+    "restore"
+   ],
+   "access": {
+    "class": "agent",
+    "label": {
+     "key": "access.agent",
+     "text": "Агенты",
+     "lang": "ru"
+    },
+    "levels": [
+     "view",
+     "run",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {
+     "content": {
+      "x-label": {
+       "key": "field.agent.skill.content",
+       "text": "Содержимое",
+       "lang": "ru"
+      },
+      "type": "string",
+      "maxLength": 262144,
+      "x-ui-widget": "textarea"
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "bytes": {
+      "x-label": {
+       "key": "field.agent.skill.bytes",
+       "text": "Размер, байт",
+       "lang": "ru"
+      },
+      "type": "integer",
+      "minimum": 0
+     },
+     "updatedAt": {
+      "x-label": {
+       "key": "field.agent.skill.updatedAt",
+       "text": "Изменён",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     }
+    }
+   }
+  },
+  {
+   "kind": "agent.question",
+   "label": {
+    "key": "kind.agent.question",
+    "text": "Вопрос агента",
+    "lang": "ru"
+   },
+   "labelPlural": {
+    "key": "kind.agent.question.plural",
+    "text": "Вопросы агентов",
+    "lang": "ru"
+   },
+   "icon": "agent",
+   "parents": [
+    null
+   ],
+   "createParents": [],
+   "implements": [
+    "agent.question/1"
+   ],
+   "capabilities": [],
+   "access": {
+    "class": "agent",
+    "label": {
+     "key": "access.agent",
+     "text": "Агенты",
+     "lang": "ru"
+    },
+    "levels": [
+     "view",
+     "run",
+     "edit"
+    ]
+   },
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {
+     "type": {
+      "x-label": {
+       "key": "field.agent.question.type",
+       "text": "Вид",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "question",
+       "permission"
+      ],
+      "readOnly": true,
+      "x-enum-labels": {
+       "question": {
+        "key": "field.agent.question.type.question",
+        "text": "Вопрос",
+        "lang": "ru"
+       },
+       "permission": {
+        "key": "field.agent.question.type.permission",
+        "text": "Разрешение",
+        "lang": "ru"
+       }
+      }
+     },
+     "to": {
+      "x-label": {
+       "key": "field.agent.question.to",
+       "text": "Кому",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "person",
+       "agent"
+      ],
+      "readOnly": true,
+      "x-enum-labels": {
+       "person": {
+        "key": "field.agent.question.to.person",
+        "text": "Человеку",
+        "lang": "ru"
+       },
+       "agent": {
+        "key": "field.agent.question.to.agent",
+        "text": "Агенту",
+        "lang": "ru"
+       }
+      }
+     },
+     "text": {
+      "x-label": {
+       "key": "field.agent.question.text",
+       "text": "Вопрос",
+       "lang": "ru"
+      },
+      "type": "string",
+      "readOnly": true
+     },
+     "recommendation": {
+      "x-label": {
+       "key": "field.agent.question.recommendation",
+       "text": "Предложение агента",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "readOnly": true
+     },
+     "why": {
+      "x-label": {
+       "key": "field.agent.question.why",
+       "text": "Почему спрашивает",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "readOnly": true
+     },
+     "asker": {
+      "x-label": {
+       "key": "field.agent.question.asker",
+       "text": "Кто спрашивает",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "readOnly": true
+     },
+     "refs": {
+      "x-label": {
+       "key": "field.agent.question.refs",
+       "text": "Материалы",
+       "lang": "ru"
+      },
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "readOnly": true
+     },
+     "tool": {
+      "x-label": {
+       "key": "field.agent.question.tool",
+       "text": "Инструмент",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "readOnly": true
+     },
+     "command": {
+      "x-label": {
+       "key": "field.agent.question.command",
+       "text": "Команда",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "readOnly": true
+     },
+     "workId": {
+      "x-label": {
+       "key": "field.agent.question.workId",
+       "text": "Работа",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "x-ref": {
+       "implements": [
+        "core.work/1"
+       ]
+      },
+      "readOnly": true
+     },
+     "openedAt": {
+      "x-label": {
+       "key": "field.agent.question.openedAt",
+       "text": "Ждёт с",
+       "lang": "ru"
+      },
+      "type": "string",
+      "format": "date-time",
+      "readOnly": true
+     },
+     "until": {
+      "x-label": {
+       "key": "field.agent.question.until",
+       "text": "Ответить до",
+       "lang": "ru"
+      },
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "readOnly": true
+     }
+    }
+   },
+   "actions": [
+    {
+     "id": "answer",
+     "label": {
+      "key": "action.agent.question.answer",
+      "text": "Ответить",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "right": {
+      "level": "run"
+     },
+     "scope": [
+      "unit"
+     ],
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "answer"
+      ],
+      "properties": {
+       "answer": {
+        "x-label": {
+         "key": "field.agent.question.answer",
+         "text": "Ответ",
+         "lang": "ru"
+        },
+        "type": "string",
+        "enum": [
+         "agree",
+         "other",
+         "allow",
+         "deny"
+        ],
+        "x-enum-labels": {
+         "agree": {
+          "key": "field.agent.question.answer.agree",
+          "text": "Согласиться",
+          "lang": "ru"
+         },
+         "other": {
+          "key": "field.agent.question.answer.other",
+          "text": "Ответить иначе",
+          "lang": "ru"
+         },
+         "allow": {
+          "key": "field.agent.question.answer.allow",
+          "text": "Разрешить",
+          "lang": "ru"
+         },
+         "deny": {
+          "key": "field.agent.question.answer.deny",
+          "text": "Отклонить",
+          "lang": "ru"
+         }
+        }
+       },
+       "text": {
+        "x-label": {
+         "key": "field.agent.question.answerText",
+         "text": "Текст ответа",
+         "lang": "ru"
+        },
+        "type": "string",
+        "maxLength": 10000,
+        "x-ui-widget": "textarea"
+       }
+      }
+     }
+    }
+   ]
   }
  ],
  "profiles": [
+  {
+   "id": "agent.account/1",
+   "label": {
+    "key": "profile.agent.account/1",
+    "text": "Учётная запись ИИ",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "properties": [
+    "vendor",
+    "accessKind",
+    "engine",
+    "authMethod",
+    "login",
+    "secret",
+    "password",
+    "holder",
+    "plan",
+    "enabled",
+    "drain",
+    "maxConcurrent",
+    "priority",
+    "cooldownSec",
+    "defaultModel",
+    "allowedModels",
+    "baseUrl",
+    "proxyUrl",
+    "serverId",
+    "profileDir",
+    "workerLabels",
+    "dailyTokenLimit",
+    "monthlyTokenLimit"
+   ],
+   "status": [
+    "state",
+    "exhaustedUntil",
+    "sessions",
+    "quotaRemaining",
+    "quotaSource",
+    "usedTokens",
+    "usedTurns",
+    "availableModels",
+    "checkedAt",
+    "lastError"
+   ]
+  },
+  {
+   "id": "agent.gitAccount/1",
+   "label": {
+    "key": "profile.agent.gitAccount/1",
+    "text": "Учётная запись Git",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "properties": [
+    "host",
+    "protocol",
+    "accessKind",
+    "login",
+    "secret",
+    "passphrase",
+    "knownHosts",
+    "repos",
+    "accessLevel",
+    "authorName",
+    "authorEmail",
+    "workspaceDir",
+    "networkTimeoutSec",
+    "enabled"
+   ],
+   "status": [
+    "fingerprint",
+    "publicKey",
+    "checkOk",
+    "checkedAt",
+    "lastError"
+   ]
+  },
+  {
+   "id": "agent.question/1",
+   "label": {
+    "key": "profile.agent.question/1",
+    "text": "Вопрос агента",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "uses": [
+    {
+     "id": "core.work/1",
+     "version": "1.0"
+    }
+   ],
+   "properties": [
+    "type",
+    "to",
+    "text",
+    "recommendation",
+    "why",
+    "asker",
+    "refs",
+    "tool",
+    "command",
+    "workId",
+    "openedAt",
+    "until"
+   ]
+  },
+  {
+   "id": "agent.skill/1",
+   "label": {
+    "key": "profile.agent.skill/1",
+    "text": "Файл навыков",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "properties": [
+    "content"
+   ],
+   "status": [
+    "bytes",
+    "updatedAt"
+   ]
+  },
+  {
+   "id": "agent.work/1",
+   "label": {
+    "key": "profile.agent.work/1",
+    "text": "Работа агента",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "uses": [
+    {
+     "id": "core.work/1",
+     "version": "1.0"
+    }
+   ],
+   "properties": [],
+   "status": [
+    "stateAt",
+    "now",
+    "next",
+    "summary",
+    "executor",
+    "model",
+    "usedTokens",
+    "tokenBudget",
+    "turns",
+    "humanIntervened"
+   ]
+  },
   {
    "id": "core.domain/1",
    "label": {
@@ -1196,6 +2830,14 @@
      "what": {
       "implements": [
        "core.work/1"
+      ]
+     },
+     "by": "none"
+    },
+    {
+     "what": {
+      "implements": [
+       "agent.question/1"
       ]
      },
      "by": "none"
@@ -1717,6 +3359,227 @@
        "sec": 3600
       }
      }
+    }
+   }
+  },
+  {
+   "uid": "account-claude",
+   "kind": "agent.account",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "claude-pro-main",
+   "version": "1",
+   "properties": {
+    "vendor": "anthropic",
+    "accessKind": "oauth_cli",
+    "engine": "claude",
+    "authMethod": "profile",
+    "holder": "Дежурный",
+    "plan": "max_20x",
+    "enabled": true,
+    "drain": false,
+    "maxConcurrent": 1,
+    "priority": 10,
+    "cooldownSec": 300,
+    "allowedModels": [],
+    "profileDir": "/var/lib/agents/claude-pro-main",
+    "workerLabels": [
+     "cli"
+    ],
+    "dailyTokenLimit": 2000000,
+    "monthlyTokenLimit": 0
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "state": "available",
+     "exhaustedUntil": null,
+     "sessions": 0,
+     "quotaRemaining": 0.78,
+     "quotaSource": "daily_limit",
+     "usedTokens": 440000,
+     "usedTurns": 32,
+     "checkedAt": "2026-10-29T06:10:00Z",
+     "lastError": null
+    }
+   }
+  },
+  {
+   "uid": "account-openai",
+   "kind": "agent.account",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "openai-api-prod",
+   "version": "1",
+   "properties": {
+    "vendor": "openai",
+    "accessKind": "api_key",
+    "engine": "api",
+    "authMethod": "key",
+    "holder": "Команда эксплуатации",
+    "plan": "payg",
+    "enabled": true,
+    "drain": false,
+    "maxConcurrent": 4,
+    "priority": 20,
+    "cooldownSec": 180,
+    "baseUrl": "https://api.openai.com/v1",
+    "allowedModels": [],
+    "dailyTokenLimit": 0,
+    "monthlyTokenLimit": 0
+   },
+   "secrets": {
+    "secret": true
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "state": "exhausted",
+     "exhaustedUntil": "2026-10-29T12:00:00Z",
+     "sessions": 0,
+     "quotaRemaining": 0,
+     "quotaSource": "provider",
+     "usedTokens": 1950000,
+     "usedTurns": 210,
+     "checkedAt": "2026-10-29T08:40:00Z",
+     "lastError": "429 insufficient_quota"
+    }
+   }
+  },
+  {
+   "uid": "git-course",
+   "kind": "agent.gitAccount",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "GitHub · чтение",
+   "version": "1",
+   "properties": {
+    "host": "github.com",
+    "protocol": "ssh",
+    "accessKind": "ssh_key",
+    "login": "git",
+    "knownHosts": "github.com ssh-ed25519 AAAAexample",
+    "repos": [
+     "team/console",
+     "team/docs"
+    ],
+    "accessLevel": "read",
+    "workspaceDir": "/srv/repos",
+    "networkTimeoutSec": 60,
+    "enabled": true
+   },
+   "secrets": {
+    "secret": true
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "fingerprint": "SHA256:example-key-1",
+     "publicKey": "ssh-ed25519 AAAAexample agents@local",
+     "checkOk": true,
+     "checkedAt": "2026-10-29T06:10:00Z",
+     "lastError": null
+    }
+   }
+  },
+  {
+   "uid": "skill-review",
+   "kind": "agent.skill",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "code-review.md",
+   "version": "1",
+   "properties": {
+    "content": "# Проверка кода\n- Сначала прочитать спецификацию.\n- Запустить тесты.\n"
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "updatedAt": "2026-10-28T15:00:00Z"
+    }
+   }
+  },
+  {
+   "uid": "question-limit",
+   "kind": "agent.question",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Увеличить предел памяти до 32 МБ?",
+   "version": "1",
+   "properties": {
+    "type": "question",
+    "to": "person",
+    "text": "На пиковой нагрузке буфер 16 МБ теряет 1,2 % кадров. С 32 МБ потерь нет.",
+    "recommendation": "Поставить 32 МБ на узел",
+    "why": "Предел памяти задаёт спецификация",
+    "asker": "Написать код",
+    "refs": [
+     "docs/buffer.md"
+    ],
+    "tool": null,
+    "command": null,
+    "workId": "work-run-2",
+    "openedAt": "2026-10-29T08:18:00Z",
+    "until": null
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {}
+   }
+  },
+  {
+   "uid": "question-fetch",
+   "kind": "agent.question",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Проверить доступ к репозиторию",
+   "version": "1",
+   "properties": {
+    "type": "permission",
+    "to": "person",
+    "text": "Агент хочет прочитать список веток.",
+    "recommendation": null,
+    "why": "Команда обращается к внешнему серверу",
+    "asker": "Ассистент",
+    "refs": [],
+    "tool": "git",
+    "command": "git ls-remote --heads git@github.com:team/console.git",
+    "workId": null,
+    "openedAt": "2026-10-29T08:52:00Z",
+    "until": "2026-10-29T10:52:00Z"
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {}
+   }
+  },
+  {
+   "uid": "work-run-2",
+   "kind": "work.run",
+   "parentId": null,
+   "domainId": "orchestrator",
+   "name": "Буфер событий",
+   "version": "1",
+   "properties": {
+    "kind": "work-step-write",
+    "params": {}
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "state": "running",
+     "outcome": null,
+     "reason": null,
+     "stateAt": "2026-10-29T07:30:00Z",
+     "now": "Ждёт решения о пределе памяти",
+     "next": "Прогон тестов",
+     "summary": null,
+     "executor": "worker-01",
+     "model": "claude-opus-5-6",
+     "usedTokens": 58400,
+     "tokenBudget": 400000,
+     "turns": 9,
+     "humanIntervened": false
     }
    }
   }
@@ -2556,7 +4419,8 @@
     "folderAccess": {},
     "objectAccess": {},
     "kindAccess": {
-     "agent": "edit"
+     "agent": "edit",
+     "agentAccount": "edit"
     }
    },
    {
@@ -3127,6 +4991,11 @@
      "run",
      "edit"
     ],
+    "agentAccount": [
+     "FORBID",
+     "view",
+     "edit"
+    ],
     "map": [
      "FORBID",
      "VIEW",
@@ -3153,6 +5022,10 @@
     {
      "key": "agent",
      "levels": "agent"
+    },
+    {
+     "key": "agentAccount",
+     "levels": "agentAccount"
     }
    ],
    "globals": [
@@ -3173,7 +5046,8 @@
     "agent"
    ],
    "visibleFrom": {
-    "agent": "view"
+    "agent": "view",
+    "agentAccount": "view"
    },
    "restrictions": [],
    "plugins": [],

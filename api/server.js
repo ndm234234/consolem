@@ -566,6 +566,8 @@
     const isFolder = (kind) => kinds.profileOf(kind, "core.folder/1");
     const hDevice = Profiles.DEVICE, hCamera = HOOKS["vms.camera/1"], hDetector = HOOKS["vms.detector/1"], hAcs = HOOKS["vms.acs/1"];
     const hLive = HOOKS["vms.live/1"], hPtz = HOOKS["vms.ptz/1"], hTalk = HOOKS["vms.talk/1"], hTimeline = HOOKS["vms.timeline/1"], hPos = HOOKS["vms.pos/1"], hEdge = HOOKS["vms.edge/1"];
+    // Профили, у которых время идёт само: срок вопроса агента, пауза учётной записи ИИ
+    const timed = [hEdge, HOOKS["agent.question/1"], HOOKS["agent.account/1"]];
     const pctx = {
       get units() { return store; },
       get kinds() { return kinds; },
@@ -651,6 +653,8 @@
       auditTouch: (u) => audTouch(u),
       auditBecame: (uid, next) => { if (!aud) return; aud.units.set(uid, { skip: true }); audMade([store.get(next)]); },
       unitMake: (spec, parent) => { const made = unitMake(spec, parent); audMade(made); return made; },
+      // Система сама убирает объект со склада (закрытый вопрос агента, профиль agent.question/1): с потомками, ссылки на него сняты
+      unitRemove: (u) => unitRemoveTree(u),
       fileClaim: (id) => { const x = files.get(id); if (x) Object.assign(x, { claimed: true, shown: true }); },
     };
     // Хуки вида — по его профилям (implements), только те, что сервер знает. У устройств (таблица devices) первыми — общие
@@ -2868,8 +2872,9 @@
     const usedByRule = (x) => ({ kind: "rule", id: x.id, name: x.name });
     const usedByUnit = (u) => ({ kind: u.kind, id: u.uid, name: u.name });
     function workSet(u, observed) {
-      const st = u.status || (u.status = {});
+      const st = u.status || (u.status = {}), was = (st.observed || {}).state;
       st.observed = Object.assign({}, st.observed, observed);
+      if (observed.state !== undefined && observed.state !== was) hooksOf(u.kind).forEach((h) => h.workState && h.workState(u, was, pctx));
       send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
     }
     // Шаг runWork обычного правила: корневая работа по шагу, её конца правило не ждёт. {uid} или {reason}
@@ -4164,7 +4169,7 @@
       });
       tickDiscovery(fired);
       applyTick(fired);
-      hEdge.tick(pctx, fired);
+      timed.forEach((h) => h.tick(pctx, fired));
       runTick();
       schedTick();
       modeTick();
@@ -5578,7 +5583,8 @@
         }
         if ([...kinds.refNames(u.kind)].some((n) => n in open)) store.reindex(u.uid);
       }
-      hooksOf(u.kind).forEach((h) => h.afterSet && h.afterSet(u, before, pctx));
+      // patch — четвёртым: в before секретов нет, а профиль меняет по ним наблюдаемое (отпечаток ключа)
+      hooksOf(u.kind).forEach((h) => h.afterSet && h.afterSet(u, before, pctx, patch));
       return before;
     }
     // Правку система применяет не сразу: status.observedVersion отстаёт от version, условие Applied: false — до такта часов
@@ -8830,7 +8836,7 @@
           const fired = [];
           const target = now() + ms;
           for (let t = now(); ; ) {
-            const due = Math.min(target, ...[...ops.values()].filter((o) => o.state === "running").map((o) => o.nextAt), ...formatting.values(), ...[...searches.values()].map((s) => s.nextAt), ...[...syncing.values()].map((s) => s.at), ...db.access.catalogs.filter((c) => syncByPeriod(c) && !syncing.has(c.id) && c.nextSyncAt).map((c) => Date.parse(c.nextSyncAt)), ...applying.values(), ...runDue(), ...schedDue(), ...modeDue(), ...hEdge.due(pctx));
+            const due = Math.min(target, ...[...ops.values()].filter((o) => o.state === "running").map((o) => o.nextAt), ...formatting.values(), ...[...searches.values()].map((s) => s.nextAt), ...[...syncing.values()].map((s) => s.at), ...db.access.catalogs.filter((c) => syncByPeriod(c) && !syncing.has(c.id) && c.nextSyncAt).map((c) => Date.parse(c.nextSyncAt)), ...applying.values(), ...runDue(), ...schedDue(), ...modeDue(), ...timed.flatMap((h) => h.due(pctx)));
             if (clock.frozenAt != null) clock.frozenAt = Math.max(t, due);
             else clock.offset += Math.max(t, due) - now();
             fired.push(...tick());

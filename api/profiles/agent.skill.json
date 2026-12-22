@@ -1,0 +1,47 @@
+{
+ "id": "agent.skill/1",
+ "version": "1.0",
+ "label": "Файл навыков",
+ "owner": "mockup",
+ "reviewers": [
+  "w2c"
+ ],
+ "uses": [],
+ "properties": {
+  "content": {
+   "schema": {
+    "type": "string",
+    "maxLength": 262144
+   },
+   "meaning": "Текст файла в UTF-8, Markdown",
+   "since": "1.0"
+  }
+ },
+ "status": {
+  "bytes": {
+   "schema": {
+    "type": "integer",
+    "minimum": 0
+   },
+   "meaning": "Размер текста в байтах UTF-8",
+   "since": "1.0"
+  },
+  "updatedAt": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "format": "date-time"
+   },
+   "meaning": "Когда меняли текст последний раз. `null` — неизвестно",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Первая версия: файл с инструкциями для агентов. `name` объекта — имя файла (`go-review.md`): латинские буквы, цифры, точка, дефис и подчёркивание, до 128 знаков, без `..`; имя в области одно — `409 NAME_TAKEN`. Задание называет файл как `skill://<имя>`"
+  }
+ ]
+}

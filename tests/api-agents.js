@@ -457,5 +457,234 @@
     assert.eq((await done(await file("битый", "x"))).params.reason, "badArchive", "битый архив");
   }, { needs: ["kind:agent.package", "runKindAction", "uploadFile", "getOperation", "testClock"] });
 
+  /* ----- Профили агентов: agent.account/1, agent.gitAccount/1, agent.skill/1, agent.question/1, agent.work/1 ----- */
+  const prof = (id, ...more) => ({ layer: `profile:${id}`, needs: [`profile:${id}`, "listUnits", "getUnit", ...more] });
+  const byProfile = async (env, id) => env.list(`/units?implements=${id}&limit=1000`);
+  const patch = async (env, uid, body) => env.call("PATCH", U(uid), body, { "If-Match": await env.etag(U(uid)) });
+  const run = (env, uid, action, params) => env.call("POST", `/units/${uid}/actions/${action}`, { params: params || {} });
+  const create = (env, kind, name, properties) => env.call("POST", "/units", { items: [{ kind, domainId: FX.units.find((u) => u.kind === "domain").uid, name, properties }], idempotencyKey: key() });
+  const SECRET = "sk-test-proverka-sekreta";
+
+  test("Учётная запись ИИ: в ответе только признак секрета; смена адреса или поставщика требует каждый секрет заново", async () => {
+    const env = await makeEnv();
+    const kind = (await byProfile(env, "agent.account/1"))[0].kind;
+    const made = await create(env, kind, "тест-ключ", { vendor: "openai", accessKind: "api_key", authMethod: "key", secret: SECRET, baseUrl: "https://one.example/v1" });
+    assert.status(made, 200);
+    assert.eq(made.body.failed, [], "создана");
+    const uid = made.body.done[0].units[0].uid;
+    assert.eq((await env.ok("GET", U(uid))).secrets, { secret: true }, "признак секрета");
+    const bad = await patch(env, uid, { properties: { baseUrl: "https://chuzhoj.example/v1" } });
+    assert.status(bad, 422, "VALIDATION_FAILED");
+    assert.eq([bad.body.field, bad.body.params.field], ["/properties/secret", "baseUrl"], "указатель на поле секрета");
+    assert.eq((await env.ok("GET", U(uid))).properties.baseUrl, "https://one.example/v1", "адрес прежний");
+    const proxy = await patch(env, uid, { properties: { proxyUrl: "http://proxy.example:3128" } });
+    assert.status(proxy, 422, "VALIDATION_FAILED");
+    assert.status(await patch(env, uid, { properties: { baseUrl: "https://two.example/v1", secret: SECRET + "-2" } }), 200, null, "с секретом адрес меняется");
+    assert.status(await patch(env, uid, { properties: { holder: "Другой" } }), 200, null, "остальное меняется без секрета");
+    assert.status(await patch(env, uid, { properties: { vendor: "openrouter" } }), 200, null, "свой адрес есть — поставщик его не меняет");
+    // Без своего адреса ключ идёт поставщику: смена поставщика увела бы его
+    const direct = (await create(env, kind, "прямой", { vendor: "anthropic", accessKind: "api_key", authMethod: "key", secret: SECRET, password: SECRET })).body.done[0].units[0].uid;
+    const moved = await patch(env, direct, { properties: { vendor: "openrouter" } });
+    assert.status(moved, 422, "VALIDATION_FAILED");
+    assert.eq([moved.body.field, moved.body.params.keyword, moved.body.params.field], ["/properties/secret", "x-bound-to", "vendor"], "поставщик — тоже адрес");
+    const half = await patch(env, direct, { properties: { vendor: "openrouter", secret: SECRET } });
+    assert.status(half, 422, "VALIDATION_FAILED");
+    assert.eq(half.body.field, "/properties/password", "заново вводят каждый сохранённый секрет");
+    assert.status(await patch(env, direct, { properties: { vendor: "openrouter", secret: SECRET, password: null } }), 200, null, "ненужный секрет стирают");
+    for (const n of ["baseUrl", "proxyUrl"]) assert.status(await patch(env, direct, { properties: { [n]: `http://user:${SECRET}@proxy.example:3128`, secret: SECRET } }), 422, "VALIDATION_FAILED", `${n}: пароль в адресе`);
+  }, prof("agent.account/1", "createUnits", "patchUnit"));
+
+  // Значение секрета не выходит из системы нигде: ответы, поток, операции, журнал, отказы
+  test("Учётные записи агентов: значения секрета нет в ответах, потоке, операциях, журнале и отказах", async () => {
+    const env = await makeEnv();
+    const said = [], stop = ApiTest.subscribeForTest((x) => said.push(x), []);
+    await ApiTest.settle();
+    const kind = (await byProfile(env, "agent.account/1"))[0].kind;
+    const made = await create(env, kind, "тайный", { vendor: "openai", accessKind: "api_key", authMethod: "password", login: "bot", secret: SECRET, password: SECRET, baseUrl: "https://one.example/v1" });
+    const uid = made.body.done[0].units[0].uid, git = (await byProfile(env, "agent.gitAccount/1"))[0];
+    said.push(made.body, (await patch(env, uid, { properties: { secret: SECRET } })).body);
+    said.push((await patch(env, git.uid, { properties: { secret: SECRET, passphrase: SECRET } })).body);
+    const refused = await patch(env, uid, { properties: { baseUrl: "https://two.example/v1", secret: SECRET } });
+    assert.status(refused, 422, "VALIDATION_FAILED");
+    said.push(refused.body);
+    // Те же поля шагом операции: смена адреса без секрета — отказ и там, адрес прежний
+    const step = async (properties) => {
+      const op = await env.call("POST", "/operations", { idempotencyKey: key(), items: [{ uid, patch: { properties } }], expectedVersions: { [uid]: (await env.ok("GET", U(uid))).version } });
+      said.push(op.body);
+      if (op.status >= 400) return op.body;
+      await env.advance(60);
+      const done = await env.ok("GET", `/operations/${op.body.id}`);
+      said.push(done);
+      return done.items[0];
+    };
+    const away = await step({ baseUrl: "https://chuzhoj.example/v1" });
+    assert.ok(JSON.stringify(away).includes("x-bound-to"), `операция: смена адреса без секрета — ${JSON.stringify(away)}`);
+    assert.eq((await env.ok("GET", U(uid))).properties.baseUrl, "https://one.example/v1", "адрес прежний");
+    const fresh = await step({ baseUrl: "https://two.example/v1", secret: SECRET, password: SECRET });
+    assert.eq((await env.ok("GET", U(uid))).properties.baseUrl, "https://two.example/v1", `с секретом шаг проходит — ${JSON.stringify(fresh)}`);
+    await ApiTest.settle();
+    stop();
+    said.push(await env.ok("GET", U(uid)), await env.ok("GET", U(git.uid)), await byProfile(env, "agent.account/1"), await env.ok("GET", "/journal?limit=200"), await env.ok("GET", "/operations?limit=100"));
+    assert.ok(said.some((x) => x.type === "entity.changed"), "поток слушали");
+    assert.ok(!JSON.stringify(said).includes(SECRET), "значения секрета нет нигде");
+  }, prof("agent.account/1", "createUnits", "patchUnit", "listJournal", "createOperation", "getOperation", "listOperations", "stream", "testClock"));
+
+  test("Учётная запись ИИ: пауза кончилась — система сама возвращает «свободна»", async () => {
+    const until = new Date(Date.parse(FX.capturedAt) + 3600e3).toISOString(), first = FX.units.find((u) => u.kind === "agent.account");
+    const units = FX.units.map((u) => (u.uid === first.uid ? Object.assign({}, u, { status: { link: "unknown", observed: { state: "exhausted", exhaustedUntil: until } } }) : u));
+    const env = await makeEnv({ fixturePatch: { units } });
+    const state = async () => { const o = (await env.ok("GET", U(first.uid))).status.observed; return [o.state, o.exhaustedUntil === null]; };
+    assert.eq(await state(), ["exhausted", false], "идёт пауза");
+    await env.advance(3700);
+    assert.eq(await state(), ["available", true], "пауза кончилась");
+  }, prof("agent.account/1", "testClock"));
+
+  test("Учётная запись ИИ: «Проверить», выключена, выведена, вход без секрета", async () => {
+    const env = await makeEnv();
+    const list = await byProfile(env, "agent.account/1");
+    const byLogin = list.find((u) => u.properties.authMethod === "profile"), byKey = list.find((u) => u.properties.authMethod === "key");
+    const ok = await run(env, byKey.uid, "check");
+    assert.status(ok, 200);
+    assert.eq([ok.body.result.ok, ok.body.result.error], [true, null], "вход принят");
+    assert.eq([ok.body.unit.status.observed.state, ok.body.unit.status.observed.lastError], ["available", null], "состояние после проверки");
+    assert.eq((await run(env, byLogin.uid, "check")).body.result.ok, true, "вход из профиля CLI секрета не просит");
+    assert.status(await patch(env, byKey.uid, { properties: { secret: null } }), 200);
+    const none = await run(env, byKey.uid, "check");
+    assert.eq([none.body.result.ok, typeof none.body.result.error, none.body.result.latencyMs], [false, "string", null], "секрет стёрт — отказ с причиной");
+    assert.eq((await patch(env, byLogin.uid, { properties: { drain: true } })).body.status.observed.state, "draining", "выведена из ротации");
+    assert.eq((await patch(env, byLogin.uid, { properties: { enabled: false } })).body.status.observed.state, "disabled", "выключена — старше вывода");
+    assert.eq((await run(env, byLogin.uid, "check")).body.result.ok, false, "выключенную не проверить");
+  }, prof("agent.account/1", "patchUnit", "runUnitAction"));
+
+  // Скрыть сам объект от человека без права view обещает запрос 142012Z; пока он открыт, здесь — только право на команду
+  test("Учётные записи агентов: свой класс доступа с уровнем «Нет»; без права команда закрыта, вопросы агентов — нет", async () => {
+    const env = await makeEnv();
+    const list = (await byProfile(env, "agent.account/1")).concat(await byProfile(env, "agent.gitAccount/1"));
+    const q = (await byProfile(env, "agent.question/1")).find((x) => x.properties.type === "permission");
+    const access = (await env.ok("GET", "/kinds")).items.filter((k) => list.some((u) => u.kind === k.kind)).map((k) => k.access);
+    const own = access[0].class, agents = (await env.ok("GET", `/kinds/${q.kind}`)).access.class;
+    assert.ok(access.every((a) => a.class === own) && own !== agents, "один класс на оба вида, не тот, что у агентов");
+    assert.ok(access.every((a) => !["view", "edit"].includes(a.levels[0])), "нижний уровень — «Нет»");
+    const other = FX.access.users.find((u) => u.enabled && u.roleIds.length && u.roleIds.every((id) => { const r = FX.access.roles.find((x) => x.id === id); return !r.global.unr && !(own in r.kindAccess) && r.kindAccess[agents]; }));
+    assert.ok(other, "в наборе есть человек без этого права");
+    await env.ok("POST", "/test/act-as", { login: other.login });
+    for (const u of list) {
+      const no = await run(env, u.uid, "check");
+      assert.ok([403, 404].includes(no.status), `${u.name}: команда закрыта — ${no.status}`);
+    }
+    assert.status(await run(env, q.uid, "answer", { answer: "deny" }), 200, null, "на вопрос агента он ответить может");
+  }, prof("agent.account/1", "listKinds", "getKind", "testActAs", "runUnitAction"));
+
+  test("Учётная запись Git: «Проверить» с репозиторием из списка, смена сервера требует ключ заново", async () => {
+    const env = await makeEnv();
+    const g = (await byProfile(env, "agent.gitAccount/1"))[0];
+    const ok = await run(env, g.uid, "check", { repo: g.properties.repos[0] });
+    assert.eq([ok.status, ok.body.result.ok, ok.body.unit.status.observed.checkOk], [200, true, true], "доступ есть");
+    const alien = await run(env, g.uid, "check", { repo: "chuzhoj/repo" });
+    assert.status(alien, 422, "VALIDATION_FAILED");
+    assert.eq(alien.body.field, "/params/repo", "репозитория нет в списке");
+    const bad = await patch(env, g.uid, { properties: { host: "git.example" } });
+    assert.status(bad, 422, "VALIDATION_FAILED");
+    assert.eq(bad.body.field, "/properties/secret", "указатель на секрет");
+    assert.status(await patch(env, g.uid, { properties: { host: "git.example", secret: SECRET, passphrase: SECRET } }), 200);
+    const now = await env.ok("GET", U(g.uid));
+    assert.ok(!JSON.stringify(now).includes(SECRET), "ключа и парольной фразы в ответе нет");
+    assert.eq(now.secrets, { secret: true, passphrase: true }, "признаки секретов");
+    const was = ok.body.unit.status.observed, o = now.status.observed;
+    assert.eq([o.checkOk, o.checkedAt, o.lastError], [null, null, null], "новый ключ и сервер ещё не проверяли");
+    assert.ok(o.fingerprint && o.fingerprint !== was.fingerprint, "отпечаток — нового ключа");
+    assert.status(await patch(env, g.uid, { properties: { secret: `${SECRET}-2` } }), 200);
+    assert.eq((await env.ok("GET", U(g.uid))).secrets, { secret: true }, "фраза прежнего ключа стёрта вместе с ним");
+    assert.status(await patch(env, g.uid, { properties: { secret: null } }), 200);
+    const none = await env.ok("GET", U(g.uid));
+    assert.eq([none.status.observed.fingerprint, none.status.observed.publicKey, none.secrets], [null, null, undefined], "ключа нет — отпечатка нет");
+    assert.eq((await run(env, g.uid, "check")).body.result.ok, false, "без ключа доступа нет");
+  }, prof("agent.gitAccount/1", "patchUnit", "runUnitAction"));
+
+  test("Файл навыков: размер и время считает система, имя одно и без пути", async () => {
+    const env = await makeEnv();
+    const s = (await byProfile(env, "agent.skill/1"))[0];
+    const next = await patch(env, s.uid, { properties: { content: "Щи" } });
+    assert.status(next, 200);
+    assert.eq(next.body.status.observed.bytes, 4, "байты UTF-8");
+    assert.ok(Date.parse(next.body.status.observed.updatedAt) > Date.parse(s.status.observed.updatedAt), "время правки новее");
+    await env.advance(60);
+    const renamed = await patch(env, s.uid, { name: "  drugoe.md " });
+    assert.eq(renamed.body.name, "drugoe.md", "крайние пробелы в имя не попадают");
+    assert.eq(renamed.body.status.observed.updatedAt, next.body.status.observed.updatedAt, "переименование текст не меняет");
+    for (const [name, status, code] of [["drugoe.md", 409, "NAME_TAKEN"], [" drugoe.md ", 409, "NAME_TAKEN"], ["../etc/passwd", 422, "VALIDATION_FAILED"], ["a..b.md", 422, "VALIDATION_FAILED"]]) {
+      const r = await create(env, s.kind, name, { content: "x" });
+      const why = r.status === 200 ? r.body.failed[0] : r.body;
+      assert.ok(why && JSON.stringify(why).includes(code), `${name}: ${status} ${code} — ${JSON.stringify(why)}`);
+    }
+    assert.eq((await byProfile(env, "agent.skill/1")).length, 1, "лишних файлов нет");
+  }, prof("agent.skill/1", "createUnits", "patchUnit", "testClock"));
+
+  test("Вопрос агента: сколько ждёт, ответ закрывает вопрос, второй ответ — 404", async () => {
+    const env = await makeEnv();
+    const list = await byProfile(env, "agent.question/1");
+    const now = Date.parse((await env.ok("GET", "/me")).serverTime);
+    assert.ok(now > 0 && list.length > 1, "часы стенда и вопросы есть");
+    for (const x of list) { const at = Date.parse(x.properties.openedAt); assert.ok(at > 0 && at <= now, `${x.name}: спросил в прошлом — ${x.properties.openedAt}`); }
+    const q = list.find((x) => x.properties.type === "question"), p = list.find((x) => x.properties.type === "permission");
+    for (const [uid, params, field] of [[q.uid, { answer: "allow" }, "/params/answer"], [p.uid, { answer: "agree" }, "/params/answer"], [q.uid, { answer: "other", text: "  " }, "/params/text"]]) {
+      const r = await run(env, uid, "answer", params);
+      assert.status(r, 422, "VALIDATION_FAILED");
+      assert.eq(r.body.field, field, JSON.stringify(params));
+    }
+    assert.eq((await byProfile(env, "agent.question/1")).length, list.length, "отказ вопрос не закрывает");
+    const seen = [], stop = ApiTest.subscribeForTest((x) => seen.push(x), []);
+    await ApiTest.settle();
+    assert.status(await run(env, q.uid, "answer", { answer: "agree" }), 200);
+    assert.status(await run(env, p.uid, "answer", { answer: "deny" }), 200);
+    await ApiTest.settle();
+    stop();
+    assert.eq(seen.filter((x) => x.type === "entity.deleted" && [q.uid, p.uid].includes(x.entityId)).length, 2, "поток говорит о каждом закрытом вопросе");
+    assert.status(await run(env, q.uid, "answer", { answer: "agree" }), 404, "NOT_FOUND");
+    assert.eq((await byProfile(env, "agent.question/1")).length, list.length - 2, "закрытых вопросов нет");
+    assert.status(await env.ok("GET", U(q.properties.workId)) && (await env.call("GET", U(q.properties.workId))), 200, null, "работа осталась");
+  }, prof("agent.question/1", "runUnitAction", "stream", "testClock"));
+
+  test("Вопрос агента: работа отменена или срок вышел — вопрос закрыт, ответ — 404", async () => {
+    const env = await makeEnv();
+    const list = await byProfile(env, "agent.question/1");
+    const ofWork = list.find((q) => q.properties.workId), timed = list.find((q) => q.properties.until);
+    const seen = [], stop = ApiTest.subscribeForTest((x) => seen.push(x), []);
+    await ApiTest.settle();
+    assert.status(await run(env, ofWork.properties.workId, "cancel"), 200);
+    assert.status(await env.call("GET", U(ofWork.uid)), 404, "NOT_FOUND", "работы нет — вопроса нет");
+    assert.eq((await env.ok("GET", U(ofWork.properties.workId))).status.observed.now, null, "работа ничего не ждёт");
+    assert.status(await env.call("GET", U(timed.uid)), 200, null, "срок ещё идёт");
+    await env.advance(24 * 3600);
+    assert.status(await run(env, timed.uid, "answer", { answer: "allow" }), 404, "NOT_FOUND", "после срока разрешить нельзя");
+    await ApiTest.settle();
+    stop();
+    assert.eq(seen.filter((x) => x.type === "entity.deleted" && [ofWork.uid, timed.uid].includes(x.entityId)).length, 2, "поток говорит о каждом закрытом вопросе");
+  }, prof("agent.question/1", "runUnitAction", "stream", "testClock"));
+
+  test("Вопрос агента: человек его не правит и не создаёт; на вопрос агенту не отвечает", async () => {
+    const units = FX.units.map((u) => (u.uid === FX.units.find((x) => x.kind === "agent.question").uid ? Object.assign({}, u, { properties: Object.assign({}, u.properties, { to: "agent" }) }) : u));
+    const env = await makeEnv({ fixturePatch: { units } });
+    const q = (await byProfile(env, "agent.question/1")).find((x) => x.properties.to === "agent");
+    const no = await run(env, q.uid, "answer", { answer: "agree" });
+    assert.status(no, 409, "NOT_RUNNABLE");
+    assert.eq(no.body.params.reason.code, "notYours", "отвечает агент");
+    assert.ok((await patch(env, q.uid, { properties: { openedAt: "2020-01-01T00:00:00Z" } })).status >= 400, "время вопроса не меняют");
+    const r = await create(env, q.kind, "Свой вопрос", { type: "question" });
+    assert.ok(r.status >= 400 || r.body.failed.length === 1, "вопрос создаёт только система");
+  }, prof("agent.question/1", "createUnits", "patchUnit", "runUnitAction"));
+
+  test("Работа агента: stateAt — время последней смены состояния", async () => {
+    const env = await makeEnv();
+    const w = (await byProfile(env, "agent.work/1")).find((u) => u.status.observed.state === "running");
+    assert.ok(Date.parse(w.status.observed.stateAt), "время есть");
+    await env.advance(60);
+    assert.eq((await env.ok("GET", U(w.uid))).status.observed.stateAt, w.status.observed.stateAt, "состояние прежнее — время прежнее");
+    assert.status(await run(env, w.uid, "cancel"), 200);
+    const o = (await env.ok("GET", U(w.uid))).status.observed;
+    assert.eq(o.state, "cancelled", "отменена");
+    assert.ok(Date.parse(o.stateAt) >= Date.parse(w.status.observed.stateAt) + 60000, "время новое");
+  }, prof("agent.work/1", "runUnitAction", "testClock"));
+
   ApiTest.loaded("api-agents.js");
 })();

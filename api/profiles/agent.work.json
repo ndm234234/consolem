@@ -1,0 +1,125 @@
+{
+ "id": "agent.work/1",
+ "version": "1.0",
+ "label": "Работа агента",
+ "owner": "mockup",
+ "reviewers": [
+  "w2c"
+ ],
+ "uses": [
+  {
+   "id": "core.work/1",
+   "version": "1.0"
+  }
+ ],
+ "properties": {},
+ "status": {
+  "stateAt": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "format": "date-time"
+   },
+   "meaning": "С какого времени работа в нынешнем `state` (`core.work/1`). По нему консоль показывает «Идёт 2 ч». `null` — неизвестно",
+   "since": "1.0"
+  },
+  "now": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Что агент делает сейчас, одной фразой",
+   "since": "1.0"
+  },
+  "next": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Что он сделает следующим",
+   "since": "1.0"
+  },
+  "summary": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Что сделано",
+   "since": "1.0"
+  },
+  "executor": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Какой исполнитель ведёт работу",
+   "since": "1.0"
+  },
+  "model": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "На какой модели идёт работа",
+   "since": "1.0"
+  },
+  "usedTokens": {
+   "schema": {
+    "type": [
+     "integer",
+     "null"
+    ],
+    "minimum": 0
+   },
+   "meaning": "Расход работы",
+   "since": "1.0"
+  },
+  "tokenBudget": {
+   "schema": {
+    "type": [
+     "integer",
+     "null"
+    ],
+    "minimum": 0
+   },
+   "meaning": "Предел расхода работы. `null` — без предела",
+   "since": "1.0"
+  },
+  "turns": {
+   "schema": {
+    "type": [
+     "integer",
+     "null"
+    ],
+    "minimum": 0
+   },
+   "meaning": "Сколько ходов сделал агент",
+   "since": "1.0"
+  },
+  "humanIntervened": {
+   "schema": {
+    "type": "boolean"
+   },
+   "meaning": "`true` — человек взял работу на себя или правил её. Нет поля — `false`",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Первая версия: что консоль показывает о работе агента сверх `core.work/1`. Вид объявляет оба профиля. Смысл и состояние работы — в `core.work/1`, здесь только наблюдаемое. Работа ждёт человека, если есть открытый вопрос `agent.question/1` с её `workId`"
+  }
+ ]
+}

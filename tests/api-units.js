@@ -1366,10 +1366,10 @@
     assert.status(ok, 200, null, "crowd — тревога");
   }, { needs: ["listKinds", "getKind", "patchSettings"] });
 
-  test("Набор без VMS: виды только с профилями механизма, дерево папок, команда агента", async () => {
+  test("Набор без VMS: виды без профилей VMS, дерево папок, команда агента", async () => {
     const env = await makeEnv();
     const kinds = (await env.ok("GET", "/kinds")).items;
-    assert.ok(kinds.every((k) => (k.implements || []).every((p) => p.startsWith("core."))), "только профили механизма");
+    assert.ok(kinds.every((k) => (k.implements || []).every((p) => /^(core|agent)\./.test(p))), "только профили механизма и агентов");
     const top = await env.pages("/tree/children?layout=folders");
     assert.eq(top.length, 1, "одна область");
     assert.ok((await env.pages(`/tree/children?layout=folders&parentId=${top[0].id}`)).every((n) => n.kind === "folder"), "под областью — папки");

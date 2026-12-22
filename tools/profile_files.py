@@ -20,6 +20,8 @@ PROFILES_DIR = "profiles"
 FILE_KEYS = ("id", "version", "label", "owner", "reviewers", "uses", "properties", "status", "apis", "changes")
 REQUIRED_KEYS = tuple(k for k in FILE_KEYS if k not in ("status", "apis"))
 SERVICE_KEYS = ("_file",)
+# Профили, которых у эталонного набора demo может не быть: механизм (сценарии задач) и агенты. Их объявляет набор agents
+NOT_IN_DEMO = ("core.", "agent.")
 FIELD_KEYS = ("schema", "meaning", "since")
 OPTIONAL_FIELD_KEYS = ("absent",)
 ABSENT_VALUES = ("unsupported",)
@@ -439,8 +441,8 @@ def fixture_profile_problems(fixture_profiles, docs, whole):
             if extra:
                 out.append(f"профиль {pid} набора: в {key} лишнее {', '.join(extra)}, в файле этого нет")
     if whole:
-        # Профили механизма (core.*) эталон вправе не объявлять: сценарии задач — в наборе agents
-        for pid in sorted(p for p in set(by_id) - ids if not p.startswith("core.")):
+        # Профили механизма (core.*) и агентов (agent.*) эталон вправе не объявлять: они — в наборе agents
+        for pid in sorted(p for p in set(by_id) - ids if not p.startswith(NOT_IN_DEMO)):
             out.append(f"профиль {pid} есть в файлах, а в эталоне его нет")
     return out
 

@@ -1,0 +1,146 @@
+{
+ "id": "agent.question/1",
+ "version": "1.0",
+ "label": "Вопрос агента",
+ "owner": "mockup",
+ "reviewers": [
+  "w2c"
+ ],
+ "uses": [
+  {
+   "id": "core.work/1",
+   "version": "1.0"
+  }
+ ],
+ "properties": {
+  "type": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "question",
+     "permission"
+    ]
+   },
+   "meaning": "`question` — агенту нужно решение человека, `permission` — агент просит разрешить команду",
+   "since": "1.0"
+  },
+  "to": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "person",
+     "agent"
+    ]
+   },
+   "meaning": "`person` — отвечает человек, `agent` — другой агент: человеку его показывают без ответа",
+   "since": "1.0"
+  },
+  "text": {
+   "schema": {
+    "type": "string"
+   },
+   "meaning": "Что спрашивает агент, полностью. Коротко — `name` объекта",
+   "since": "1.0"
+  },
+  "recommendation": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Ответ, который предлагает агент: его принимает `answer: agree`. `null` — предложения нет",
+   "since": "1.0"
+  },
+  "why": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Почему агент не решает сам",
+   "since": "1.0"
+  },
+  "asker": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Агент, шаг или сессия, как их называет система",
+   "since": "1.0"
+  },
+  "refs": {
+   "schema": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "meaning": "Файлы и документы к вопросу: пути или адреса",
+   "since": "1.0"
+  },
+  "tool": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "`permission`: инструмент, который хочет запустить агент",
+   "since": "1.0"
+  },
+  "command": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "`permission`: команда целиком, без сокращений. Человек разрешает именно её",
+   "since": "1.0"
+  },
+  "workId": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "x-ref": {
+     "implements": [
+      "core.work/1"
+     ]
+    }
+   },
+   "meaning": "Работа, которая ждёт ответа. `null` — вопрос не из работы, например из разговора с ассистентом",
+   "since": "1.0"
+  },
+  "openedAt": {
+   "schema": {
+    "type": "string",
+    "format": "date-time"
+   },
+   "meaning": "Когда агент задал вопрос. По этому времени консоль показывает «Ждёт 40 мин» и ставит самый старый вопрос первым. Имя и смысл — как у `RulePrompt.openedAt`. Перезапуск системы время не меняет",
+   "since": "1.0"
+  },
+  "until": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "format": "date-time"
+   },
+   "meaning": "Срок ответа. `null` — без срока",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Первая версия: вопрос агента человеку и запрос разрешить команду — одно и то же для консоли. Создаёт только система. Открытый вопрос — объект склада; ответили, отменили или вышел срок — система его удаляет (`entity.deleted`), как `GET /rule-prompts` отдаёт только открытые. Команда вида `answer` `{answer, text?}`: у `question` — `agree` (принять `recommendation`) или `other` с непустым `text`, у `permission` — `allow` или `deny`; другой ответ — `422`, указатель `/params/answer` или `/params/text`. Вопрос уже закрыт — `404`. Вопрос агенту (`to: agent`) человек не закрывает — `409 NOT_RUNNABLE`, `params.reason.code: notYours`. В раскладках дерева вопросам место `none`"
+  }
+ ]
+}

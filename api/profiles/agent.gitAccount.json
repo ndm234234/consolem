@@ -1,0 +1,201 @@
+{
+ "id": "agent.gitAccount/1",
+ "version": "1.0",
+ "label": "Учётная запись Git",
+ "owner": "mockup",
+ "reviewers": [
+  "w2c"
+ ],
+ "uses": [],
+ "properties": {
+  "host": {
+   "schema": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 500
+   },
+   "meaning": "Имя сервера Git, можно с портом: `gitlab.internal:2222`. Смена требует ввести секрет заново",
+   "since": "1.0"
+  },
+  "protocol": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "ssh",
+     "https"
+    ]
+   },
+   "meaning": "Как система подключается к серверу Git",
+   "since": "1.0"
+  },
+  "accessKind": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "ssh_key",
+     "pat_token"
+    ]
+   },
+   "meaning": "`ssh_key` — закрытый ключ SSH, `pat_token` — токен доступа",
+   "since": "1.0"
+  },
+  "login": {
+   "schema": {
+    "type": "string",
+    "maxLength": 200
+   },
+   "meaning": "Пользователь на сервере Git",
+   "since": "1.0"
+  },
+  "secret": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "writeOnly": true
+   },
+   "meaning": "Закрытый ключ SSH или токен. Только запись: в ответе — `secrets.secret: true`. `null` стирает",
+   "since": "1.0"
+  },
+  "passphrase": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "writeOnly": true
+   },
+   "meaning": "Парольная фраза закрытого ключа. Только запись. `null` стирает. Новый `secret` без `passphrase` стирает прежнюю фразу: она от другого ключа",
+   "since": "1.0"
+  },
+  "knownHosts": {
+   "schema": {
+    "type": "string",
+    "maxLength": 65536
+   },
+   "meaning": "Строки known_hosts, с которыми система сверяет сервер SSH",
+   "since": "1.0"
+  },
+  "repos": {
+   "schema": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "meaning": "Репозитории, к которым разрешён доступ: `группа/имя`",
+   "since": "1.0"
+  },
+  "accessLevel": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "read",
+     "write_branch",
+     "push_main"
+    ]
+   },
+   "meaning": "`read` — читать, `write_branch` — писать в свои ветки, `push_main` — писать в основную ветку",
+   "since": "1.0"
+  },
+  "authorName": {
+   "schema": {
+    "type": "string",
+    "maxLength": 200
+   },
+   "meaning": "Имя автора коммитов",
+   "since": "1.0"
+  },
+  "authorEmail": {
+   "schema": {
+    "type": "string",
+    "maxLength": 320
+   },
+   "meaning": "Почта автора коммитов",
+   "since": "1.0"
+  },
+  "workspaceDir": {
+   "schema": {
+    "type": "string",
+    "maxLength": 1000
+   },
+   "meaning": "Папка репозиториев на исполнителе",
+   "since": "1.0"
+  },
+  "networkTimeoutSec": {
+   "schema": {
+    "type": "integer",
+    "minimum": 1
+   },
+   "meaning": "Сколько ждать сервер Git",
+   "since": "1.0"
+  },
+  "enabled": {
+   "schema": {
+    "type": "boolean"
+   },
+   "meaning": "Выключенную учётную запись система не берёт. Нет поля — включена",
+   "since": "1.0"
+  }
+ },
+ "status": {
+  "fingerprint": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Отпечаток ключа или токена: по нему сверяют, какой секрет задан. `null` — секрета нет",
+   "since": "1.0"
+  },
+  "publicKey": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Открытый ключ SSH для сервера Git. `null` — ключа нет или это токен",
+   "since": "1.0"
+  },
+  "checkOk": {
+   "schema": {
+    "type": [
+     "boolean",
+     "null"
+    ]
+   },
+   "meaning": "Итог последней проверки. `null` — не проверяли",
+   "since": "1.0"
+  },
+  "checkedAt": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "format": "date-time"
+   },
+   "meaning": "Когда проверяли последний раз",
+   "since": "1.0"
+  },
+  "lastError": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Почему последняя проверка не прошла, как это назвал сервер Git. `null` — прошла или не проверяли",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Первая версия: ключ или токен, с которым система читает и публикует репозитории. Команда вида `check` с необязательным `repo` (один из `repos`): итог `{ok, latencyMs, error}`. Смена `host` без нового секрета — `422`, указатель на `secret` (`x-bound-to`). Вид — с тем же `access.class`, что у `agent.account/1`"
+  }
+ ]
+}

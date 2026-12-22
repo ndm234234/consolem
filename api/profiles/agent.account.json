@@ -1,0 +1,335 @@
+{
+ "id": "agent.account/1",
+ "version": "1.0",
+ "label": "Учётная запись ИИ",
+ "owner": "mockup",
+ "reviewers": [
+  "w2c"
+ ],
+ "uses": [],
+ "properties": {
+  "vendor": {
+   "schema": {
+    "type": "string"
+   },
+   "meaning": "Поставщик модели кодом: `anthropic`, `openai`, `google`, `minimax`, `openrouter`, `custom`. Значения перечисляет схема вида; незнакомый код консоль показывает как есть",
+   "since": "1.0"
+  },
+  "accessKind": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "oauth_cli",
+     "api_key"
+    ]
+   },
+   "meaning": "`oauth_cli` — подписка, вход выполняет CLI агента; `api_key` — ключ API",
+   "since": "1.0"
+  },
+  "engine": {
+   "schema": {
+    "type": "string"
+   },
+   "meaning": "Чем агент обращается к модели: `claude`, `codex`, `agy`, `gemini` — CLI, `api` — запросы HTTP без CLI. Значения перечисляет схема вида",
+   "since": "1.0"
+  },
+  "authMethod": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "profile",
+     "key",
+     "password"
+    ]
+   },
+   "meaning": "`profile` — вход уже выполнен в профиле CLI на сервере; `key` — ключ или токен из `secret`; `password` — `login` и `password`",
+   "since": "1.0"
+  },
+  "login": {
+   "schema": {
+    "type": "string",
+    "maxLength": 200
+   },
+   "meaning": "Логин для `authMethod: password`",
+   "since": "1.0"
+  },
+  "secret": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "writeOnly": true
+   },
+   "meaning": "Ключ API или токен. Только запись: в ответе — `secrets.secret: true`. `null` стирает",
+   "since": "1.0"
+  },
+  "password": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "writeOnly": true
+   },
+   "meaning": "Пароль для `authMethod: password`. Только запись: в ответе — `secrets.password: true`. `null` стирает",
+   "since": "1.0"
+  },
+  "holder": {
+   "schema": {
+    "type": "string",
+    "maxLength": 200
+   },
+   "meaning": "Кто отвечает за учётную запись",
+   "since": "1.0"
+  },
+  "plan": {
+   "schema": {
+    "type": "string",
+    "maxLength": 200
+   },
+   "meaning": "Тариф подписки, как его называет поставщик",
+   "since": "1.0"
+  },
+  "enabled": {
+   "schema": {
+    "type": "boolean"
+   },
+   "meaning": "Выключенную учётную запись агенты не берут. Нет поля — включена",
+   "since": "1.0"
+  },
+  "drain": {
+   "schema": {
+    "type": "boolean"
+   },
+   "meaning": "`true` — новых сессий на учётной записи нет, начатые продолжаются. Нет поля — `false`",
+   "since": "1.0"
+  },
+  "maxConcurrent": {
+   "schema": {
+    "type": "integer",
+    "minimum": 1
+   },
+   "meaning": "Сколько сессий держит учётная запись одновременно",
+   "since": "1.0"
+  },
+  "priority": {
+   "schema": {
+    "type": "integer",
+    "minimum": 0
+   },
+   "meaning": "Меньше число — раньше берут",
+   "since": "1.0"
+  },
+  "cooldownSec": {
+   "schema": {
+    "type": "integer",
+    "minimum": 0
+   },
+   "meaning": "Сколько не брать учётную запись после отказа поставщика",
+   "since": "1.0"
+  },
+  "defaultModel": {
+   "schema": {
+    "type": "string",
+    "maxLength": 200
+   },
+   "meaning": "Модель, если задание её не назвало. Пусто — выбирает система",
+   "since": "1.0"
+  },
+  "allowedModels": {
+   "schema": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "meaning": "Модели, которые можно брать на этой учётной записи. Пусто — любые",
+   "since": "1.0"
+  },
+  "baseUrl": {
+   "schema": {
+    "type": "string",
+    "maxLength": 2000
+   },
+   "meaning": "Свой адрес API или шлюза. Пусто — адрес поставщика (`vendor`), и тогда смена поставщика — тоже смена адреса. Смена адреса требует ввести секрет заново. Логин и пароль в адрес не пишут: его видит каждый, кто видит учётную запись",
+   "since": "1.0"
+  },
+  "proxyUrl": {
+   "schema": {
+    "type": "string",
+    "maxLength": 2000
+   },
+   "meaning": "Прокси для запросов к поставщику. Пусто — без прокси. Смена адреса требует ввести секрет заново. Логин и пароль в адрес не пишут",
+   "since": "1.0"
+  },
+  "serverId": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "maxLength": 512
+   },
+   "meaning": "uid сервера, на котором лежит профиль CLI и идут сессии. `null` — любой. Ссылки `x-ref` нет: у системы агентов вида сервера может не быть",
+   "since": "1.0"
+  },
+  "profileDir": {
+   "schema": {
+    "type": "string",
+    "maxLength": 1000
+   },
+   "meaning": "Папка профиля CLI на сервере",
+   "since": "1.0"
+  },
+  "workerLabels": {
+   "schema": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "meaning": "Метки исполнителей, которым дают эту учётную запись",
+   "since": "1.0"
+  },
+  "dailyTokenLimit": {
+   "schema": {
+    "type": "integer",
+    "minimum": 0
+   },
+   "meaning": "Предел токенов в день, `0` — без предела",
+   "since": "1.0"
+  },
+  "monthlyTokenLimit": {
+   "schema": {
+    "type": "integer",
+    "minimum": 0
+   },
+   "meaning": "Предел токенов в месяц, `0` — без предела",
+   "since": "1.0"
+  }
+ },
+ "status": {
+  "state": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "available",
+     "busy",
+     "exhausted",
+     "draining",
+     "disabled",
+     "auth_error"
+    ]
+   },
+   "meaning": "`available` — свободна, `busy` — заняты все сессии, `exhausted` — кончилась квота или идёт пауза после отказа (до `exhaustedUntil`), `draining` — выведена из ротации, `disabled` — выключена, `auth_error` — поставщик не принял вход",
+   "since": "1.0"
+  },
+  "exhaustedUntil": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "format": "date-time"
+   },
+   "meaning": "Когда учётную запись снова можно брать: в это время система сама возвращает `available`. `null` — неизвестно или квота есть",
+   "since": "1.0"
+  },
+  "sessions": {
+   "schema": {
+    "type": "integer",
+    "minimum": 0
+   },
+   "meaning": "Сколько сессий идёт на ней сейчас",
+   "since": "1.0"
+  },
+  "quotaRemaining": {
+   "schema": {
+    "type": [
+     "number",
+     "null"
+    ],
+    "minimum": 0,
+    "maximum": 1
+   },
+   "meaning": "Доля остатка квоты, 0…1. `null` — неизвестно",
+   "since": "1.0"
+  },
+  "quotaSource": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "enum": [
+     "provider",
+     "daily_limit",
+     "monthly_limit",
+     null
+    ]
+   },
+   "meaning": "Кто назвал остаток: поставщик или свой предел за день, за месяц",
+   "since": "1.0"
+  },
+  "usedTokens": {
+   "schema": {
+    "type": [
+     "integer",
+     "null"
+    ],
+    "minimum": 0
+   },
+   "meaning": "Расход за период квоты. `null` — неизвестно",
+   "since": "1.0"
+  },
+  "usedTurns": {
+   "schema": {
+    "type": [
+     "integer",
+     "null"
+    ],
+    "minimum": 0
+   },
+   "meaning": "Ходов за период квоты. `null` — неизвестно",
+   "since": "1.0"
+  },
+  "availableModels": {
+   "schema": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "meaning": "Модели, которые поставщик отдаёт этой учётной записи",
+   "since": "1.0"
+  },
+  "checkedAt": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "format": "date-time"
+   },
+   "meaning": "Когда систему последний раз просили проверить вход (команда `check`) или она проверила сама",
+   "since": "1.0"
+  },
+  "lastError": {
+   "schema": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "meaning": "Последний отказ, как его назвал поставщик. `null` — отказа нет",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Первая версия: учётная запись поставщика ИИ, от имени которой работают агенты. Объект склада, как решено в 201400Z и 115244Z: создают, правят и удаляют путями `/units`. Имена `vendor`, `login`, `plan`, `enabled`, состояния `available`, `busy`, `exhausted`, `auth_error`, `exhaustedUntil` и команда `check` — из п. 2 запроса w2c 115244Z. Команда вида `check`: итог `{ok, latencyMs, error}`, право — класс учётных записей. Смена `baseUrl`, `proxyUrl` или, если `baseUrl` пуст, `vendor` без нового секрета — `422`, указатель на поле секрета: иначе сохранённый ключ ушёл бы на чужой адрес. Вид — со своим `access.class`, нижний уровень которого значит «Нет» (`FORBID`), как просит 142012Z: иначе скрыть учётные записи от человека нельзя. Удалить можно, только если на неё никто не ссылается с `onDelete: refuse`"
+  }
+ ]
+}

@@ -59,8 +59,8 @@ EXAMPLE_MENTIONS = {
     "UnitKind.apiRights": "id профиля в описании — пример значения",
 }
 
-# id профиля в описании: профили подсистемы vms.* и профили механизма core.* (с 0.28.0: core.domain/1, core.folder/1)
-_PROFILE_MENTION = re.compile(r"\b(?:vms|core)\.[a-z][a-z0-9]*/\d+")
+# id профиля в описании: профили подсистем vms.* и agent.* и профили механизма core.* (с 0.28.0: core.domain/1, core.folder/1)
+_PROFILE_MENTION = re.compile(r"\b(?:vms|core|agent)\.[a-z][A-Za-z0-9]*/\d+")
 _VARIANTS = ("anyOf", "oneOf", "allOf")
 
 
