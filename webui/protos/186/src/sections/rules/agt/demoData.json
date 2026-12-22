@@ -63,7 +63,7 @@
       {
         "uid": "work-w-49",
         "id": "w-49",
-        "name": "w-49 · Контракт учёток Git в P/07",
+        "name": "w-49 · Контракт учётных записей Git в P/07",
         "kind": "agt.spec-change",
         "state": "running",
         "subject": "Подготовка REST-эндпоинтов /operator/v1/agt/git-accounts и запрета выдачи секретов в CMD-16.",
@@ -110,7 +110,7 @@
       {
         "uid": "work-w-64",
         "id": "w-64",
-        "name": "w-64 · Адаптер пула учёток OAuth CLI",
+        "name": "w-64 · Адаптер пула учётных записей OAuth CLI",
         "kind": "agt.codegen-blind",
         "state": "closed",
         "subject": "Реализация CAS-захвата assist/account_claims и охлаждения по 429.",
@@ -228,21 +228,6 @@
         ]
       }
     ],
-    "questions": [
-      {
-        "uid": "q-w22-mem",
-        "work_uid": "work-w-22",
-        "work_id": "w-22",
-        "to": "person",
-        "title": "Увеличить лимит кольцевого буфера P/14 с 16 МБ до 32 МБ?",
-        "body": "На пиковой нагрузке 64 слотов буфер 16 МБ отбрасывает ~1,2% диагностических кадров. Увеличение до 32 МБ полностью снимает потери при запасе ОЗУ 48%.",
-        "recommendation": "Согласовать лимит 32 МБ на узел и зафиксировать в контракте P/14.",
-        "why": "Затрагивает нормативный предел памяти подсистемы 14-run.",
-        "kind": "approval",
-        "questioner": "agt-codegen-blind (w-22)",
-        "refs": "Platform/14-run/contracts/buffer.md"
-      }
-    ],
     "runs": [
       {
         "uid": "run-w49-2",
@@ -288,7 +273,7 @@
       {
         "uid": "kpi-w-64",
         "work_id": "w-64",
-        "name": "w-64 · Адаптер пула учёток OAuth CLI",
+        "name": "w-64 · Адаптер пула учётных записей OAuth CLI",
         "route": "101 · codegen-blind",
         "human_stops": 1,
         "human_wait_s": 420,
@@ -353,12 +338,12 @@
           {
             "id": "f-1",
             "t": "user",
-            "text": "Проверь состояние активных работ и подготовь черновик проверки учёток Git."
+            "text": "Проверь состояние активных работ и подготовь черновик проверки учётных записей Git."
           },
           {
             "id": "f-2",
             "t": "think",
-            "text": "Сверяю статус w-22 и w-49 в 13-job, затем проверяю список настроенных учёток Git без раскрытия секретов."
+            "text": "Сверяю статус w-22 и w-49 в 13-job, затем проверяю список настроенных учётных записей Git без раскрытия секретов."
           },
           {
             "id": "f-3",
@@ -374,7 +359,7 @@
             "t": "steps",
             "items": [
               ["Проверить статус работ w-22 и w-49", true],
-              ["Сверить привязку учёток Git", true],
+              ["Сверить привязку учётных записей Git", true],
               ["Запросить разрешение на git ls-remote", false]
             ]
           },
@@ -467,194 +452,6 @@
       "enabled": true,
       "chat_enabled": true,
       "models": ["claude-sonnet-4-6", "claude-opus-4-6"]
-    }
-  ],
-  "aiAccounts": [
-    {
-      "name": "claude-pro-main",
-      "vendor": "anthropic",
-      "kind": "oauth_cli",
-      "engine": "claude",
-      "holder": "murat",
-      "plan": "max_20x",
-      "has_secret": true,
-      "enabled": true,
-      "drain": false,
-      "max_concurrent": 1,
-      "priority": 10,
-      "cooldown_sec": 300,
-      "default_model": "claude-sonnet-5-5",
-      "allowed_models": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"],
-      "available_models": ["claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5-5", "claude-haiku-5-5"],
-      "base_url": "",
-      "proxy_url": "",
-      "server": "srv-ct103",
-      "profile_dir": "/var/lib/agt/profiles/claude-pro-main",
-      "worker_labels": ["cli"],
-      "daily_token_limit": 2000000,
-      "monthly_token_limit": 40000000,
-      "monthly_budget_usd": 0,
-      "state": "ready",
-      "in_flight": 0,
-      "quota_remaining": 0.78,
-      "quota_source": "daily_limit",
-      "usage": {
-        "tokens": 440000,
-        "turns": 32,
-        "observed_at": 1797682800
-      },
-      "last_error": "",
-      "version": "1",
-      "auth_method": "profile",
-      "auth_username": "",
-      "has_password": false
-    },
-    {
-      "name": "openai-api-prod",
-      "vendor": "openai",
-      "kind": "api_key",
-      "engine": "codex",
-      "holder": "team-ops",
-      "plan": "payg",
-      "has_secret": true,
-      "enabled": true,
-      "drain": false,
-      "max_concurrent": 4,
-      "priority": 20,
-      "cooldown_sec": 180,
-      "default_model": "gpt-6.3-astra",
-      "allowed_models": ["gpt-6.3-astra", "gpt-6.2-sol"],
-      "available_models": ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol"],
-      "base_url": "https://api.openai.com/v1",
-      "proxy_url": "",
-      "server": "",
-      "profile_dir": "",
-      "worker_labels": [],
-      "daily_token_limit": 0,
-      "monthly_token_limit": 0,
-      "monthly_budget_usd": 250,
-      "state": "busy",
-      "in_flight": 1,
-      "quota_remaining": -1,
-      "quota_source": "",
-      "usage": {
-        "tokens": 11600,
-        "turns": 14,
-        "observed_at": 1797683100
-      },
-      "last_error": "",
-      "version": "1",
-      "auth_method": "key",
-      "auth_username": "",
-      "has_password": false
-    },
-    {
-      "name": "google-agy-dev",
-      "vendor": "google",
-      "kind": "oauth_cli",
-      "engine": "agy",
-      "holder": "stand-ct103",
-      "plan": "pro",
-      "has_secret": true,
-      "enabled": true,
-      "drain": false,
-      "max_concurrent": 1,
-      "priority": 30,
-      "cooldown_sec": 300,
-      "default_model": "gemini-4-neon-high",
-      "allowed_models": ["gemini-4-neon-high", "gemini-3.5-flash"],
-      "available_models": ["gemini-4-neon-high", "gemini-4-carbon-high", "gemini-helium-high", "gemini-3.5-flash"],
-      "base_url": "",
-      "proxy_url": "",
-      "server": "srv-a",
-      "profile_dir": "/var/lib/agt/profiles/google-agy-dev",
-      "worker_labels": ["cli"],
-      "daily_token_limit": 1500000,
-      "monthly_token_limit": 30000000,
-      "monthly_budget_usd": 0,
-      "state": "cooldown",
-      "in_flight": 0,
-      "quota_remaining": 0.42,
-      "quota_source": "provider",
-      "cooldown_until": 1799999999,
-      "usage": {
-        "tokens": 85200,
-        "turns": 19,
-        "observed_at": 1797682200
-      },
-      "last_error": "HTTP 429 rate_limit_exceeded (cooldown 180s)",
-      "version": "1",
-      "auth_method": "profile",
-      "auth_username": "",
-      "has_password": false
-    }
-  ],
-  "gitAccounts": [
-    {
-      "name": "github-course-ro",
-      "display_name": "GitHub · Курс ServerVMS (RO)",
-      "host": "github.com",
-      "protocol": "ssh",
-      "auth_kind": "ssh_key",
-      "username": "git",
-      "has_secret": true,
-      "fingerprint": "SHA256:8xK3mN9pQ2vL7wR4tY6zA1bC5dE0fG",
-      "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGtCourseReadOnlyDeployKey2026 agt@servervms.local",
-      "known_hosts": "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
-      "scope_repos": ["altumur/server-vms-course"],
-      "access_level": "read",
-      "author_name": "AGT Bot",
-      "author_email": "agt@servervms.local",
-      "network_timeout_sec": 60,
-      "enabled": true,
-      "last_probe_ok": true,
-      "last_probe_at": 1797664200,
-      "last_error": "",
-      "version": "1",
-      "workspace_dir": "/srv/repos/server-vms-course"
-    },
-    {
-      "name": "gitlab-candidates-rw",
-      "display_name": "GitLab · Кандидаты AGT (branch)",
-      "host": "gitlab.internal:2222",
-      "protocol": "https",
-      "auth_kind": "pat_token",
-      "username": "oauth2",
-      "has_secret": true,
-      "fingerprint": "pat:sha256:9f3a1c0b4e7d",
-      "public_key": "",
-      "known_hosts": "",
-      "scope_repos": ["org/candidates", "org/routes-v1"],
-      "access_level": "write_branch",
-      "author_name": "AGT Bot",
-      "author_email": "agt@servervms.local",
-      "network_timeout_sec": 90,
-      "enabled": true,
-      "last_probe_ok": true,
-      "last_probe_at": 1797663800,
-      "last_error": "",
-      "version": "1",
-      "workspace_dir": "/srv/repos/candidates"
-    }
-  ],
-  "skillFiles": [
-    {
-      "id": "skill://go-review.md",
-      "path": "skill://go-review.md",
-      "name": "go-review.md",
-      "source": "store",
-      "bytes": 112,
-      "updated_at": 1797682800,
-      "content": "# Go Review Checklist\n- Запускай go vet ./... и go test -race ./...\n- Запрещён прямой импорт encoding/json.\n"
-    },
-    {
-      "id": "skill://spec-hygiene.mdc",
-      "path": "skill://spec-hygiene.mdc",
-      "name": "spec-hygiene.mdc",
-      "source": "store",
-      "bytes": 96,
-      "updated_at": 1797681000,
-      "content": "# Spec Hygiene\n- Проверяй нормы через check_spec.py --scope platform перед публикацией.\n"
     }
   ]
 }

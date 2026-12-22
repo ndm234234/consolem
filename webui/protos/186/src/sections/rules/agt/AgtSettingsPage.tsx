@@ -1,200 +1,116 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
+import { toast } from "../../../ui/toasts";
 import { PageHead } from "../parts";
-import {
-  createAiAccount,
-  createGitAccount,
-  createSkillFile,
-  deleteAiAccount,
-  deleteGitAccount,
-  deleteSkillFile,
-  fetchAiAccounts,
-  fetchAssistantConfig,
-  fetchGitAccounts,
-  fetchInferModels,
-  fetchSkillFiles,
-  isDemoMode,
-  probeAiAccount,
-  saveAssistantConfig,
-  testGitAccount,
-  updateAiAccount,
-  updateGitAccount,
-  updateSkillFile,
-  useDemoSnapshot,
-} from "./api";
 import { AiAccountsSection } from "./AiAccountsSection";
+import { fetchAssistantConfig, fetchInferModels, isDemoMode, saveAssistantConfig, useDemoSnapshot } from "./api";
 import { AssistantSection } from "./AssistantSection";
 import { GitAccountsSection } from "./GitAccountsSection";
 import { SkillFilesSection } from "./SkillFilesSection";
-import type { AiAccountInput, AssistantConfigInput, GitAccountInput } from "./types";
+import type { AssistantConfigInput } from "./types";
+import { useAgentWrites, useAiAccounts, useGitAccounts, useSkills } from "./units";
 import "./agt.css";
 
-const TITLES = {
-  connections: ["agt.connections.title", "agt.connections.sub"],
-  skills: ["agt.skills.title", "agt.skills.sub"],
-  all: ["agt.settings.title", "agt.settings.sub"],
-} as const;
-
-/** part — подключения и Ассистент, навыки или всё на одной странице */
-export function AgtSettingsPage({ part }: { part: keyof typeof TITLES }) {
+/** «Учётные записи»: с чем работают агенты. Карточка есть, только если система объявила её вид. */
+export function AgtSettingsPage() {
   const t = useT();
-  const queryClient = useQueryClient();
-  const demo = isDemoMode();
-  const demoSnap = useDemoSnapshot();
+  const problemText = useProblemText();
+  const ai = useAiAccounts();
+  const git = useGitAccounts();
+  const skills = useSkills();
+  const writes = useAgentWrites();
+  const assistant = useAssistant();
 
-  const assistantQ = useQuery({
-    queryKey: ["agt", "assistant-config"],
-    queryFn: fetchAssistantConfig,
-    enabled: !demo,
-  });
-  const inferQ = useQuery({
-    queryKey: ["agt", "infer-models"],
-    queryFn: fetchInferModels,
-    enabled: !demo,
-  });
-  const aiQ = useQuery({
-    queryKey: ["agt", "ai-accounts"],
-    queryFn: fetchAiAccounts,
-    enabled: !demo,
-  });
-  const gitQ = useQuery({
-    queryKey: ["agt", "git-accounts"],
-    queryFn: fetchGitAccounts,
-    enabled: !demo,
-  });
-  const skillsQ = useQuery({
-    queryKey: ["agt", "skill-files"],
-    queryFn: fetchSkillFiles,
-    enabled: !demo,
-  });
-
-  const assistantConfig = demo ? demoSnap.assistantConfig : assistantQ.data;
-  const inferModels = demo ? demoSnap.inferModels : (inferQ.data ?? []);
-  const aiAccounts = demo ? demoSnap.aiAccounts : (aiQ.data ?? []);
-  const gitAccounts = demo ? demoSnap.gitAccounts : (gitQ.data ?? []);
-  const skillFiles = demo ? demoSnap.skillFiles : (skillsQ.data ?? []);
-
-  const invalidate = async (key: string) => {
-    if (!demo) await queryClient.invalidateQueries({ queryKey: ["agt", key] });
-  };
-
-  const handleSaveAssistant = async (input: AssistantConfigInput, version?: string) => {
-    await saveAssistantConfig(input, version);
-    await invalidate("assistant-config");
-  };
-
-  const handleCreateAi = async (input: AiAccountInput) => {
-    await createAiAccount(input);
-    await invalidate("ai-accounts");
-  };
-
-  const handleUpdateAi = async (name: string, patch: Partial<AiAccountInput>, version?: string) => {
-    await updateAiAccount(name, patch, version);
-    await invalidate("ai-accounts");
-  };
-
-  const handleDeleteAi = async (name: string) => {
-    await deleteAiAccount(name);
-    await invalidate("ai-accounts");
-  };
-
-  const handleProbeAi = async (name: string) => {
-    const res = await probeAiAccount(name);
-    await invalidate("ai-accounts");
-    return res;
-  };
-
-  const handleCreateGit = async (input: GitAccountInput) => {
-    await createGitAccount(input);
-    await invalidate("git-accounts");
-  };
-
-  const handleUpdateGit = async (name: string, patch: Partial<GitAccountInput>, version?: string) => {
-    await updateGitAccount(name, patch, version);
-    await invalidate("git-accounts");
-  };
-
-  const handleDeleteGit = async (name: string) => {
-    await deleteGitAccount(name);
-    await invalidate("git-accounts");
-  };
-
-  const handleTestGit = async (name: string, repo?: string) => {
-    const res = await testGitAccount(name, repo);
-    await invalidate("git-accounts");
-    return res;
-  };
-
-  const handleCreateSkill = async (name: string, content: string) => {
-    await createSkillFile(name, content);
-    await invalidate("skill-files");
-  };
-
-  const handleUpdateSkill = async (name: string, content: string) => {
-    await updateSkillFile(name, content);
-    await invalidate("skill-files");
-  };
-
-  const handleDeleteSkill = async (name: string) => {
-    await deleteSkillFile(name);
-    await invalidate("skill-files");
-  };
-
-  const [title, sub] = TITLES[part];
-  const connections = part !== "skills";
-  if (!demo && (assistantQ.isPending || aiQ.isPending || gitQ.isPending)) {
+  const lists = [ai, git, skills];
+  const head = <PageHead title={t("agt.settings.title")} sub={t("agt.settings.sub")} />;
+  if (lists.some((l) => l.loading) || assistant.loading)
     return (
       <>
-        <PageHead title={t(title)} sub={t(sub)} />
+        {head}
         <div className="sc" aria-busy="true" />
       </>
     );
-  }
-
-  // Страница названа по учёткам — они первые; Ассистент берёт одну из них
-  const assistant = assistantConfig && (
-    <AssistantSection
-      config={assistantConfig}
-      aiAccounts={aiAccounts}
-      inferModels={inferModels}
-      onSave={handleSaveAssistant}
-    />
-  );
+  const failed = lists.find((l) => l.error)?.error;
+  // Кнопки строки: своего места для отказа у них нет
+  const say = (work: Promise<void>) => work.catch((e: unknown) => void toast(problemText(e)));
+  const remove = (uid: string) => say(writes.remove(uid));
   return (
     <>
-      <PageHead title={t(title)} sub={t(sub)} />
+      {head}
       <div className="sc">
         <div className="agt-stack">
-          {part === "all" && assistant}
-          {connections && (
-            <>
-              <AiAccountsSection
-                accounts={aiAccounts}
-                onCreate={handleCreateAi}
-                onUpdate={handleUpdateAi}
-                onDelete={handleDeleteAi}
-                onProbe={handleProbeAi}
-              />
-              <GitAccountsSection
-                accounts={gitAccounts}
-                onCreate={handleCreateGit}
-                onUpdate={handleUpdateGit}
-                onDelete={handleDeleteGit}
-                onTest={handleTestGit}
-              />
-            </>
+          {failed !== undefined && (
+            <div className="nt err" role="alert">
+              {t("agt.settings.unread", { reason: problemText(failed) })}
+            </div>
           )}
-          {part === "connections" && assistant}
-          {part !== "connections" && (
+          {lists.every((l) => !l.known) && <div className="nt">{t("agt.settings.none")}</div>}
+          {ai.known && (
+            <AiAccountsSection
+              accounts={ai.items}
+              onCreate={writes.createAi}
+              onUpdate={writes.patchAi}
+              onToggle={(a) => say(writes.patchAi(a, { enabled: !a.enabled }))}
+              onDelete={remove}
+              onProbe={writes.check}
+            />
+          )}
+          {git.known && (
+            <GitAccountsSection
+              accounts={git.items}
+              onCreate={writes.createGit}
+              onUpdate={writes.patchGit}
+              onDelete={remove}
+              onTest={(uid, repo) => writes.check(uid, repo ? { repo } : {})}
+            />
+          )}
+          {assistant.config && (
+            <AssistantSection
+              config={assistant.config}
+              aiAccounts={ai.items}
+              inferModels={assistant.models}
+              onSave={assistant.save}
+            />
+          )}
+          {skills.known && (
             <SkillFilesSection
-              files={skillFiles}
-              onCreate={handleCreateSkill}
-              onUpdate={handleUpdateSkill}
-              onDelete={handleDeleteSkill}
+              files={skills.items}
+              onCreate={writes.createSkill}
+              onUpdate={writes.patchSkill}
+              onDelete={remove}
             />
           )}
         </div>
       </div>
     </>
   );
+}
+
+/** ЗАГЛУШКА: настройки Ассистента. В контракте их нет: профиль модели снят вместе с 0.86.0. */
+function useAssistant() {
+  const client = useQueryClient();
+  const demo = isDemoMode();
+  const snap = useDemoSnapshot();
+  const config = useQuery({
+    queryKey: ["agt", "assistant-config"],
+    queryFn: fetchAssistantConfig,
+    enabled: !demo,
+    retry: false,
+  });
+  const models = useQuery({
+    queryKey: ["agt", "infer-models"],
+    queryFn: fetchInferModels,
+    enabled: !demo,
+    retry: false,
+  });
+  return {
+    loading: !demo && config.isPending,
+    config: demo ? snap.assistantConfig : config.data,
+    models: demo ? snap.inferModels : (models.data ?? []),
+    save: async (input: AssistantConfigInput, version?: string) => {
+      await saveAssistantConfig(input, version);
+      if (!demo) await client.invalidateQueries({ queryKey: ["agt", "assistant-config"] });
+    },
+  };
 }

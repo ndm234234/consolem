@@ -1,20 +1,25 @@
 import { useEffect, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
 import type { MessageKey } from "../../../core/i18n/languages";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
 import { Icon } from "../../../ui/Icon";
+import { useNames } from "../../../form/RefField";
 import { Card } from "../parts";
 import { AiAccountDialog } from "./AiAccountDialog";
-import { formatTimeHHMM, formatTokensShort } from "./format";
-import type { AiAccount, AiAccountInput, AiAccountProbeResult, AiAccountState } from "./types";
+import { useTill } from "../idle";
+import { formatTokensShort } from "./format";
+import type { AiAccount, AiAccountInput, AiAccountState } from "./types";
+import type { CheckResult } from "./units";
 
 interface Props {
   accounts: readonly AiAccount[];
   onCreate: (input: AiAccountInput) => Promise<void>;
-  onUpdate: (name: string, patch: Partial<AiAccountInput>, version?: string) => Promise<void>;
-  onDelete: (name: string) => Promise<void>;
-  onProbe: (name: string) => Promise<AiAccountProbeResult>;
+  onUpdate: (account: AiAccount, patch: Partial<AiAccountInput>) => Promise<void>;
+  onToggle: (account: AiAccount) => Promise<void>;
+  onDelete: (uid: string) => Promise<void>;
+  onProbe: (uid: string) => Promise<CheckResult>;
 }
 
 const STATE_KEY: Readonly<Record<AiAccountState, MessageKey>> = {
@@ -23,6 +28,7 @@ const STATE_KEY: Readonly<Record<AiAccountState, MessageKey>> = {
   cooldown: "agt.ai.state.cooldown",
   drain: "agt.ai.state.drain",
   disabled: "agt.ai.state.disabled",
+  auth_error: "agt.ai.state.authError",
 };
 
 function stateKeyOf(state: string | undefined): MessageKey {
@@ -34,6 +40,7 @@ function stateTone(state: string | undefined): string {
   if (state === "ready" || state === "available") return "ok";
   if (state === "busy") return "accent";
   if (state === "cooldown" || state === "drain") return "warn";
+  if (state === "auth_error") return "err";
   return "";
 }
 
@@ -44,10 +51,13 @@ function activeTokenLimit(acc: AiAccount): number {
   return 0;
 }
 
-export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onProbe }: Props) {
+export function AiAccountsSection({ accounts, onCreate, onUpdate, onToggle, onDelete, onProbe }: Props) {
   const t = useT();
+  const problemText = useProblemText();
+  const till = useTill();
   const [dialog, setDialog] = useState<{ open: boolean; editing: AiAccount | null }>({ open: false, editing: null });
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<AiAccount | null>(null);
+  const servers = useNames(accounts.map((a) => a.server).filter(Boolean));
   const [probing, setProbing] = useState<string | null>(null);
   const [probeBanner, setProbeBanner] = useState<{ ok: boolean; text: string } | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
@@ -59,19 +69,21 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
     return () => globalThis.clearInterval(timer);
   }, []);
 
-  const handleProbe = async (name: string) => {
-    setProbing(name);
+  const handleProbe = async ({ uid, name }: AiAccount) => {
+    setProbing(uid);
     setProbeBanner(null);
     try {
-      const res = await onProbe(name);
+      const res = await onProbe(uid);
       setProbeBanner({
         ok: res.ok,
         text: t(res.ok ? "agt.ai.probeOk" : "agt.ai.probeFail", {
           name,
-          ms: res.latency_ms,
-          msg: res.message,
+          ms: res.latencyMs ?? 0,
+          msg: res.error ?? "",
         }),
       });
+    } catch (e) {
+      setProbeBanner({ ok: false, text: problemText(e) });
     } finally {
       setProbing(null);
     }
@@ -119,11 +131,11 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
               </thead>
               <tbody>
                 {accounts.map((acc) => {
-                  const usageTokens = acc.usage?.tokens ?? 0;
-                  const usageTurns = acc.usage?.turns ?? 0;
+                  const usageTokens = acc.usage.tokens;
+                  const usageTurns = acc.usage.turns;
                   const hasUsage = usageTokens > 0 || usageTurns > 0;
                   const tokenLimit = activeTokenLimit(acc);
-                  const cooldownUntil = acc.cooldown_until ?? 0;
+                  const cooldownUntil = acc.cooldown_until;
                   const cooldownActive = acc.state === "cooldown" && cooldownUntil > nowSec;
                   const fallbackLabel =
                     acc.kind === "oauth_cli" ? t("agt.ai.quotaSubscription") : t("agt.ai.quotaUnlimited");
@@ -144,10 +156,14 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
                       quotaMeta.push(formatUsageText(usageTokens, usageTurns));
                     }
                     if (cooldownActive) {
-                      quotaMeta.push(t("agt.ai.cooldownUntil", { time: formatTimeHHMM(cooldownUntil) }));
+                      quotaMeta.push(
+                        t("agt.ai.cooldownUntil", { time: till(new Date(cooldownUntil * 1000).toISOString()) }),
+                      );
                     }
                   } else if (cooldownActive) {
-                    quotaPrimary = t("agt.ai.cooldownUntil", { time: formatTimeHHMM(cooldownUntil) });
+                    quotaPrimary = t("agt.ai.cooldownUntil", {
+                      time: till(new Date(cooldownUntil * 1000).toISOString()),
+                    });
                     if (hasUsage) quotaMeta.push(formatUsageText(usageTokens, usageTurns));
                     quotaMeta.push(fallbackLabel);
                   } else if (hasUsage) {
@@ -158,7 +174,7 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
                   }
 
                   return (
-                    <tr key={acc.name}>
+                    <tr key={acc.uid}>
                       <td>
                         <div>
                           <strong>{acc.name}</strong>
@@ -179,7 +195,9 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
                                 : t("agt.ai.authBadge.keyEmpty")
                               : t("agt.ai.authBadge.profile")}
                           {" · "}
-                          <span title={t("agt.ai.fieldServer")}>{acc.server || t("agt.ai.serverAnyShort")}</span>
+                          <span title={t("agt.ai.fieldServer")}>
+                            {acc.server ? (servers.get(acc.server) ?? acc.server) : t("agt.ai.serverAnyShort")}
+                          </span>
                         </div>
                       </td>
                       <td>
@@ -197,16 +215,16 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
                       </td>
                       <td>
                         <div className="agt-actions-cell">
-                          <Button small busy={probing === acc.name} onClick={() => void handleProbe(acc.name)}>
+                          <Button small busy={probing === acc.uid} onClick={() => void handleProbe(acc)}>
                             {t("agt.ai.actionProbe")}
                           </Button>
                           <Button small onClick={() => setDialog({ open: true, editing: acc })}>
                             {t("agt.ai.actionEdit")}
                           </Button>
-                          <Button small onClick={() => void onUpdate(acc.name, { enabled: !acc.enabled }, acc.version)}>
+                          <Button small onClick={() => void onToggle(acc)}>
                             {acc.enabled ? t("agt.ai.actionDisable") : t("agt.ai.actionEnable")}
                           </Button>
-                          <Button small danger onClick={() => setDeleting(acc.name)}>
+                          <Button small danger onClick={() => setDeleting(acc)}>
                             {t("agt.ai.actionDelete")}
                           </Button>
                         </div>
@@ -224,10 +242,7 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
         <AiAccountDialog
           editing={dialog.editing}
           onClose={() => setDialog({ open: false, editing: null })}
-          onSubmit={async (input, isNew, version) => {
-            if (isNew) await onCreate(input);
-            else await onUpdate(input.name, input, version);
-          }}
+          onSubmit={(input, editing) => (editing ? onUpdate(editing, input) : onCreate(input))}
         />
       )}
 
@@ -240,10 +255,10 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
           onConfirm={() => {
             const target = deleting;
             setDeleting(null);
-            void onDelete(target);
+            void onDelete(target.uid);
           }}
         >
-          {t("agt.ai.deleteConfirm", { name: deleting })}
+          {t("agt.ai.deleteConfirm", { name: deleting.name })}
         </Confirm>
       )}
     </Card>

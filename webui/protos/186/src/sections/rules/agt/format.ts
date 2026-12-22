@@ -27,11 +27,6 @@ export function formatTokensShort(value: number): string {
   return String(Math.round(n));
 }
 
-export function formatTimeHHMM(unixSec: number): string {
-  const d = new Date(unixSec * 1000);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
 export function formatPct(ratio: number): string {
   return `${Math.round((ratio || 0) * 100)}%`;
 }

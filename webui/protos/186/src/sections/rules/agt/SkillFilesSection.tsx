@@ -1,17 +1,18 @@
 import { useId, useRef, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import { Card } from "../parts";
-import { fetchSkillFile, type SkillFileItem } from "./api";
+import type { SkillFile } from "./types";
 
 interface Props {
-  files: readonly SkillFileItem[];
+  files: readonly SkillFile[];
   onCreate: (name: string, content: string) => Promise<void>;
-  onUpdate: (name: string, content: string) => Promise<void>;
-  onDelete: (name: string) => Promise<void>;
+  onUpdate: (file: SkillFile, content: string) => Promise<void>;
+  onDelete: (uid: string) => Promise<void>;
 }
 
 const SKILL_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
@@ -23,20 +24,17 @@ function isValidName(raw: string): boolean {
 
 export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props) {
   const t = useT();
+  const problemText = useProblemText();
   const id = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [uploading, setUploading] = useState(false);
   const [bannerError, setBannerError] = useState("");
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<SkillFile | null>(null);
 
-  const [dialog, setDialog] = useState<{ open: boolean; editingName: string | null }>({
-    open: false,
-    editingName: null,
-  });
+  const [dialog, setDialog] = useState<{ open: boolean; editing: SkillFile | null }>({ open: false, editing: null });
   const [formName, setFormName] = useState("");
   const [formContent, setFormContent] = useState("");
-  const [loadingContent, setLoadingContent] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dialogError, setDialogError] = useState("");
 
@@ -47,27 +45,17 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
   };
 
   const openCreate = () => {
-    setDialog({ open: true, editingName: null });
+    setDialog({ open: true, editing: null });
     setFormName("");
     setFormContent("");
     setDialogError("");
-    setLoadingContent(false);
   };
 
-  const openEdit = async (name: string) => {
-    setDialog({ open: true, editingName: name });
-    setFormName(name);
-    setFormContent("");
+  const openEdit = (file: SkillFile) => {
+    setDialog({ open: true, editing: file });
+    setFormName(file.name);
+    setFormContent(file.content);
     setDialogError("");
-    setLoadingContent(true);
-    try {
-      const detail = await fetchSkillFile(name);
-      setFormContent(detail.content);
-    } catch (e) {
-      setDialogError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoadingContent(false);
-    }
   };
 
   const handleUploadFiles = async (fileList: FileList | null) => {
@@ -85,7 +73,7 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
         await onCreate(cleanName, content);
       }
     } catch (e) {
-      setBannerError(e instanceof Error ? e.message : String(e));
+      setBannerError(problemText(e));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -101,14 +89,14 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
     setDialogError("");
     setSaving(true);
     try {
-      if (dialog.editingName === null) {
+      if (dialog.editing === null) {
         await onCreate(cleanName, formContent);
       } else {
-        await onUpdate(dialog.editingName, formContent);
+        await onUpdate(dialog.editing, formContent);
       }
-      setDialog({ open: false, editingName: null });
+      setDialog({ open: false, editing: null });
     } catch (e) {
-      setDialogError(e instanceof Error ? e.message : String(e));
+      setDialogError(problemText(e));
     } finally {
       setSaving(false);
     }
@@ -166,7 +154,7 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
               </thead>
               <tbody>
                 {files.map((f) => (
-                  <tr key={f.name}>
+                  <tr key={f.uid}>
                     <td>
                       <div>
                         <strong className="agt-mono">{f.name}</strong>
@@ -176,10 +164,10 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
                     <td className="num">{formatBytes(f.bytes)}</td>
                     <td>
                       <div className="agt-actions-cell">
-                        <Button small onClick={() => void openEdit(f.name)}>
+                        <Button small onClick={() => openEdit(f)}>
                           {t("agt.skills.actionEdit")}
                         </Button>
-                        <Button small danger onClick={() => setDeleting(f.name)}>
+                        <Button small danger onClick={() => setDeleting(f)}>
                           {t("agt.skills.actionDelete")}
                         </Button>
                       </div>
@@ -197,15 +185,15 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
           wide
           firm
           title={
-            dialog.editingName === null
+            dialog.editing === null
               ? t("agt.skills.dialogNew")
-              : t("agt.skills.dialogEdit", { name: dialog.editingName })
+              : t("agt.skills.dialogEdit", { name: dialog.editing.name })
           }
-          onClose={() => setDialog({ open: false, editingName: null })}
+          onClose={() => setDialog({ open: false, editing: null })}
           foot={
             <>
-              <Button onClick={() => setDialog({ open: false, editingName: null })}>{t("agt.common.cancel")}</Button>
-              <Button primary busy={saving} disabled={loadingContent} onClick={() => void submitDialog()}>
+              <Button onClick={() => setDialog({ open: false, editing: null })}>{t("agt.common.cancel")}</Button>
+              <Button primary busy={saving} onClick={() => void submitDialog()}>
                 {t("agt.common.save")}
               </Button>
             </>
@@ -222,20 +210,19 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
               <input
                 id={`${id}-sname`}
                 type="text"
-                disabled={dialog.editingName !== null}
+                disabled={dialog.editing !== null}
                 value={formName}
                 placeholder="code-review.md"
                 onChange={(e) => setFormName(e.target.value)}
               />
-              {dialog.editingName === null && <span className="agt-meta">{t("agt.skills.fieldNameHint")}</span>}
+              {dialog.editing === null && <span className="agt-meta">{t("agt.skills.fieldNameHint")}</span>}
             </div>
             <div className="agt-field">
               <label htmlFor={`${id}-scontent`}>{t("agt.skills.fieldContent")}</label>
               <textarea
                 id={`${id}-scontent`}
                 rows={12}
-                disabled={loadingContent}
-                value={loadingContent ? t("agt.skills.loadingContent") : formContent}
+                value={formContent}
                 onChange={(e) => setFormContent(e.target.value)}
               />
             </div>
@@ -252,10 +239,10 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
           onConfirm={() => {
             const target = deleting;
             setDeleting(null);
-            void onDelete(target);
+            void onDelete(target.uid);
           }}
         >
-          {t("agt.skills.deleteConfirm", { name: deleting })}
+          {t("agt.skills.deleteConfirm", { name: deleting.name })}
         </Confirm>
       )}
     </Card>

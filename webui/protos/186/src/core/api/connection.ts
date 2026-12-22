@@ -70,7 +70,8 @@ function connect(): ApiClient {
   const demo = fixtures?.["demo"];
   const name = params.get("fixture") ?? "demo";
   // vms-agents — VMS с камерами, которая ведёт ещё задания и сценарии (w2c). Сам demo — без них (NGP)
-  const fixture = name === "vms-agents" && demo ? enhanceDemoWorkFixture(demo) : (fixtures?.[name] ?? demo);
+  const fixture =
+    name === "vms-agents" && demo ? enhanceDemoWorkFixture(demo, fixtures["agents"]) : (fixtures?.[name] ?? demo);
   // Сервер грузит main.tsx до запуска (place/server.ts): сюда без него не попадаем
   if (!ConsolemServer || !fixtures || !fixture) throw new Error("Встроенный сервер не загружен");
   // ?drop=op1,op2 — система, которая не объявила эти операции

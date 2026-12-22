@@ -1,3 +1,4 @@
+import demoAgentUnits from "./demoAgentUnits.json";
 import demoWorkData from "./demoWorkData.json";
 
 interface ProfileEntry {
@@ -6,6 +7,7 @@ interface ProfileEntry {
 
 interface KindEntry {
   kind: string;
+  access?: { class?: string };
   implements?: string[];
 }
 
@@ -42,6 +44,8 @@ interface RuleEntry {
 }
 
 export interface DemoFixture {
+  /** Время снимка: сервер сдвигает времена набора к «сейчас» */
+  capturedAt?: string;
   profiles?: ProfileEntry[];
   kinds?: KindEntry[];
   layouts?: LayoutEntry[];
@@ -51,7 +55,13 @@ export interface DemoFixture {
     capabilities: { operations: string[] };
     ruleStarts?: string[];
     ruleControls?: RuleControlEntry[];
+    access?: AccessReference;
   };
+}
+interface AccessReference {
+  levels?: Record<string, unknown>;
+  defaults?: { key: string }[];
+  visibleFrom?: Record<string, unknown>;
 }
 
 const WORK_PROFILES = new Set(["core.step/1", "core.task/1"]);
@@ -90,7 +100,7 @@ function findUnitInDomain(fixture: DemoFixture, domainUid: string, kind: string)
  * installed Packages (`run.package`), and linked work/event rules to embedded fixtures
  * that do not already declare `core.step/1` or `core.task/1` (such as `demo` and `one-domain`).
  */
-export function enhanceDemoWorkFixture<T extends DemoFixture>(fixture: T): T {
+export function enhanceDemoWorkFixture<T extends DemoFixture>(fixture: T, agents?: DemoFixture): T {
   if (!Array.isArray(fixture.kinds) || !Array.isArray(fixture.profiles) || !Array.isArray(fixture.units)) {
     return fixture;
   }
@@ -158,6 +168,8 @@ export function enhanceDemoWorkFixture<T extends DemoFixture>(fixture: T): T {
     existingUids.add(rawUnit.uid);
   }
 
+  if (agents) addAgents(out, agents, domainUid);
+
   const serverUid = findUnitInDomain(out, domainUid, "server")?.uid ?? null;
   const camera = findUnitInDomain(out, domainUid, "camera");
   const existingRuleIds = new Set(rules.map((r) => r.id));
@@ -196,4 +208,33 @@ export function enhanceDemoWorkFixture<T extends DemoFixture>(fixture: T): T {
   }
 
   return out;
+}
+
+const AGENT_KINDS = new Set(demoAgentUnits.map((u) => u.kind));
+const isAgentProfile = (id: string | undefined) => id?.startsWith("agent.") === true;
+/** Учётные записи, навыки и вопросы агентов: виды и право — из набора agents, объекты — свои. */
+function addAgents(out: DemoFixture, agents: DemoFixture, domainId: string) {
+  const mine = (agents.kinds ?? []).filter((k) => AGENT_KINDS.has(k.kind));
+  out.kinds?.push(...structuredClone(mine));
+  out.profiles?.push(...structuredClone((agents.profiles ?? []).filter((p) => isAgentProfile(p.id))));
+  const from = agents.reference.access;
+  const to = out.reference.access;
+  if (from && to) {
+    const classes = new Set(mine.map((k) => k.access?.class ?? k.kind));
+    const own = (all: Record<string, unknown> = {}) =>
+      Object.fromEntries(Object.entries(all).filter(([key]) => classes.has(key)));
+    to.levels = { ...to.levels, ...own(from.levels) };
+    to.visibleFrom = { ...to.visibleFrom, ...own(from.visibleFrom) };
+    to.defaults = [...(to.defaults ?? []), ...(from.defaults ?? []).filter((d) => classes.has(d.key))];
+  }
+  // Место этих объектов — «Автоматизация», а не дерево камер
+  for (const layout of out.layouts ?? [])
+    layout.place?.find((p) => p.by === "none" && Array.isArray(p.what?.kinds))?.what?.kinds?.push(...AGENT_KINDS);
+  const captured = Date.parse(out.capturedAt ?? "");
+  const units = JSON.parse(JSON.stringify(demoAgentUnits), (_, v: unknown) => {
+    if (typeof v !== "object" || v === null) return v;
+    const min = "minAgo" in v ? -Number(v.minAgo) : "minAhead" in v ? Number(v.minAhead) : null;
+    return min === null ? v : new Date(captured + min * 60_000).toISOString();
+  }) as UnitEntry[];
+  out.units?.push(...units.map((u) => ({ ...u, domainId })));
 }

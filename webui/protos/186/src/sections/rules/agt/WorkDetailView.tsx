@@ -230,9 +230,11 @@ export function WorkDetailView({
             </div>
           )}
           <div className="agt-row">
-            <Button small primary onClick={() => void onAnswerQuestion(q.uid, "agree")}>
-              {t("agt.waiting.agree")}
-            </Button>
+            {q.recommendation && (
+              <Button small primary onClick={() => void onAnswerQuestion(q.uid, "agree")}>
+                {t("agt.waiting.agree")}
+              </Button>
+            )}
             <Button small onClick={() => setOtherQ(otherQ === q.uid ? null : q.uid)}>
               {t("agt.waiting.other")}
             </Button>

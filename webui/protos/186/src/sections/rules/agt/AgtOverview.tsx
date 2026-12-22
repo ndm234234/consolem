@@ -4,9 +4,10 @@ import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
+import { toast } from "../../../ui/toasts";
 import { Card, PageHead, PageTabs } from "../parts";
 import {
-  answerQuestion,
+  answeredInDemo,
   fetchOverview,
   interruptCliSession,
   isDemoMode,
@@ -17,7 +18,7 @@ import {
   takeoverWork,
   useDemoSnapshot,
 } from "./api";
-import { AskRows } from "./AskRows";
+import { AskRows, type Answer, type Other } from "./AskRows";
 import { CliSessionView } from "./CliSessionView";
 import {
   cliStateKey,
@@ -29,8 +30,9 @@ import {
   workStateKey,
 } from "./format";
 import { NowTab, useProblems } from "./NowTab";
-import type { AgtCliSession, AgtKpiRow, AgtOverviewData, AgtWork } from "./types";
-import { stageOverview } from "./variants";
+import type { AgtCliSession, AgtKpiRow, AgtOverviewData, AgtQuestion, AgtWork } from "./types";
+import { oldestFirst, useAgentWrites, useQuestions } from "./units";
+import { stageOverview, stageQuestions } from "./variants";
 import { WorkDetailView } from "./WorkDetailView";
 import "./agt.css";
 
@@ -57,13 +59,15 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
 
   const [tab, setTab] = useState<TabId>("now");
   const [opened, setOpened] = useState<OpenView>(null);
-  const [other, setOther] = useState<{ uid: string | null; text: string }>({ uid: null, text: "" });
+  const [other, setOther] = useState<Other>({ uid: null, text: "" });
   const [liveAnswered, setLiveAnswered] = useState<string[]>([]);
 
   const data: AgtOverviewData | undefined = demo ? stageOverview(demoSnap.overview) : liveQuery.data;
   const answeredLog = demo ? demoSnap.answeredLog : liveAnswered;
 
   const problems = useProblems(data?.cli_sessions ?? []);
+  const questions = useQuestions();
+  const writes = useAgentWrites();
 
   const refresh = async () => {
     if (!demo) await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
@@ -94,13 +98,11 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
     );
   }
 
-  const personQuestions = data.questions.filter((q) => q.to === "person");
-  const pendingPerms = data.cli_sessions.flatMap((s) =>
-    s.feed
-      .filter((it): it is Extract<typeof it, { t: "ask" }> => it.t === "ask" && !it.answer)
-      .map((ask) => ({ session: s, ask })),
-  );
-  const waitingCount = personQuestions.length + pendingPerms.length;
+  const asks = stageQuestions(questions.items)
+    .filter((q) => q.to === "person")
+    .sort(oldestFirst);
+  const personQuestions = asks.filter((q) => q.type === "question");
+  const waitingCount = asks.length;
   const attention = waitingCount + problems.count;
 
   // Работа ждёт, а вопроса к человеку нет — она остаётся здесь: иначе её не видно ни на одной вкладке
@@ -110,16 +112,32 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
   const activeSessions = data.cli_sessions.filter((s) => s.state !== "closed");
   const assistantSession = data.cli_sessions.find((s) => s.id === "cli-assistant") ?? data.cli_sessions[0];
 
-  const handleAnswer = async (uid: string, choice: "agree" | "other", text?: string) => {
-    await answerQuestion(uid, choice, text);
-    if (!demo) {
-      const q = data.questions.find((x) => x.uid === uid);
-      if (q) setLiveAnswered((prev) => [q.title, ...prev]);
+  const handleAnswer = async (q: AgtQuestion, answer: Answer, text?: string) => {
+    try {
+      await writes.answer(q.uid, answer, text);
+    } catch (e) {
+      toast(t("agt.now.answerFailed", { reason: problemText(e) }));
+      return;
     }
+    const line = q.type === "permission" ? q.command || q.title : q.title;
+    if (demo) answeredInDemo(q, line, answer === "allow");
+    else setLiveAnswered((prev) => [line, ...prev]);
     await refresh();
+  };
+  const answerByUid = async (uid: string, choice: "agree" | "other", text?: string) => {
+    const q = asks.find((x) => x.uid === uid);
+    if (q) await handleAnswer(q, choice, text);
   };
 
   const handleApproval = async (sessionId: string, qid: string, allow: boolean) => {
+    // Тот же запрос — вопрос агента на складе: ответ закрывает оба
+    const session = data.cli_sessions.find((s) => s.id === sessionId);
+    const cmd = session?.feed.find((it) => it.t === "ask" && it.qid === qid);
+    const q = asks.find((x) => x.questioner === session?.name && cmd?.t === "ask" && x.command === cmd.cmd);
+    if (q) {
+      await handleAnswer(q, allow ? "allow" : "deny");
+      return;
+    }
     await replyCliApproval(sessionId, qid, allow);
     await refresh();
   };
@@ -199,7 +217,7 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
             assistantSessionId={assistantSession?.id}
             onBack={() => setOpened(null)}
             onOpenCli={(id, draft) => setOpened({ kind: "cli", id, ...(draft ? { draft } : {}) })}
-            onAnswerQuestion={handleAnswer}
+            onAnswerQuestion={answerByUid}
             onAction={handleWorkAction}
             onTakeover={handleTakeoverWork}
           />
@@ -225,18 +243,22 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
             {tab === "now" && (
               <NowTab
                 problems={problems}
+                askError={questions.error}
                 waitingCount={waitingCount}
                 waiting={
                   <AskRows
-                    questions={personQuestions}
-                    perms={pendingPerms}
+                    questions={asks}
                     other={other}
                     setOther={setOther}
-                    onAgree={(uid) => void handleAnswer(uid, "agree")}
-                    onSendOther={(uid, text) => void handleAnswer(uid, "other", text)}
-                    onApproval={(sid, qid, allow) => void handleApproval(sid, qid, allow)}
-                    onOpenWork={(uid) => setOpened({ kind: "work", uid })}
-                    onOpenCli={(id) => setOpened({ kind: "cli", id })}
+                    onAnswer={(q, answer, text) => void handleAnswer(q, answer, text)}
+                    workOf={(q) => {
+                      const w = data.works.find((x) => x.uid === q.work_uid);
+                      return w ? { id: w.id, open: () => setOpened({ kind: "work", uid: w.uid }) } : null;
+                    }}
+                    sessionOf={(q) => {
+                      const s = data.cli_sessions.find((x) => x.name === q.questioner);
+                      return s ? () => setOpened({ kind: "cli", id: s.id }) : null;
+                    }}
                   />
                 }
                 answered={answeredLog.length > 0 && <Answered log={answeredLog} />}

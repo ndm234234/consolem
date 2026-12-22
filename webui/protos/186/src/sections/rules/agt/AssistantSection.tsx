@@ -1,8 +1,9 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
+import { useTill } from "../idle";
 import { Card, Segment } from "../parts";
-import { fetchAiAccountModels } from "./api";
 import { catalogModelsFor, mergeUniqueModels, modelDisplayLabel, OTHER_MODEL_VALUE } from "./modelCatalog";
 import type {
   AiAccount,
@@ -22,16 +23,14 @@ interface Props {
 
 export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Props) {
   const t = useT();
+  const problemText = useProblemText();
+  const till = useTill();
   const idPrefix = useId();
   const [sourceKind, setSourceKind] = useState<AssistantSourceKind>(config.source_kind);
   const [accountId, setAccountId] = useState<string>(config.account_id ?? "");
   const [modelId, setModelId] = useState<string>(config.model_id ?? "");
   const [defaultModel, setDefaultModel] = useState<string>(config.default_model);
   const [customModelMode, setCustomModelMode] = useState<boolean>(false);
-  const [liveModelsState, setLiveModelsState] = useState<{ account: string; models: string[] }>({
-    account: "",
-    models: [],
-  });
   const [workspaceRoot, setWorkspaceRoot] = useState<string>(config.workspace_root);
   const [idleTimeout, setIdleTimeout] = useState<string>(String(config.idle_timeout_sec));
   const [confirmMode, setConfirmMode] = useState<PlanConfirmMode>(config.plan_confirm_mode);
@@ -45,23 +44,14 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
   const selectedAccount = enabledAccounts.find((a) => a.name === accountId);
   const selectedInfer = chatModels.find((m) => m.id === modelId);
 
-  const selectedAccName = selectedAccount?.name ?? "";
-  const selectedAccVendor = selectedAccount?.vendor ?? "custom";
-  const selectedAccEngine = selectedAccount?.engine ?? "claude";
-
-  useEffect(() => {
-    if (sourceKind !== "account" || !selectedAccName) return;
-    let cancelled = false;
-    void fetchAiAccountModels(selectedAccName, selectedAccVendor, selectedAccEngine).then((res) => {
-      if (!cancelled) setLiveModelsState({ account: selectedAccName, models: res.models });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceKind, selectedAccName, selectedAccVendor, selectedAccEngine]);
-
-  const liveAccountModels =
-    sourceKind === "account" && liveModelsState.account === selectedAccName ? liveModelsState.models : [];
+  // Модели, которые видит система, и известные модели поставщика
+  const liveAccountModels = selectedAccount
+    ? mergeUniqueModels(
+        selectedAccount.available_models,
+        selectedAccount.allowed_models,
+        catalogModelsFor(selectedAccount.vendor, selectedAccount.engine),
+      )
+    : [];
 
   const staleSource =
     (sourceKind === "account" && accountId !== "" && !selectedAccount) ||
@@ -118,9 +108,9 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
         },
         config.version,
       );
-      setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      setSavedAt(till(new Date().toISOString()));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(problemText(e));
     } finally {
       setSaving(false);
     }

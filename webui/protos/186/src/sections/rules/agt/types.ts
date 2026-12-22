@@ -50,16 +50,19 @@ export interface AgtWork {
 
 export interface AgtQuestion {
   uid: string;
-  work_uid: string;
-  work_id: string;
+  /** permission — агент просит разрешить команду */
+  type: "question" | "permission";
   to: "person" | "agent";
   title: string;
   body: string;
-  recommendation?: string;
-  why?: string;
-  kind?: string;
-  questioner?: string;
-  refs?: string;
+  recommendation: string;
+  why: string;
+  questioner: string;
+  refs: readonly string[];
+  command: string;
+  work_uid: string;
+  /** Когда агент спросил, мс; null — система не сказала */
+  opened_at: number | null;
 }
 
 export interface AgtKpiRow {
@@ -121,7 +124,6 @@ export interface AgtCliSession {
 
 export interface AgtOverviewData {
   works: AgtWork[];
-  questions: AgtQuestion[];
   runs: AgtWorkRun[];
   kpis: AgtKpiRow[];
   cli_sessions: AgtCliSession[];
@@ -132,27 +134,17 @@ export type AiVendor = "anthropic" | "openai" | "google" | "minimax" | "openrout
 export type AiAccountKind = "oauth_cli" | "api_key";
 export type AiAuthMethod = "profile" | "key" | "password";
 export type AiEngine = "api" | "claude" | "codex" | "agy" | "gemini";
-export type AiAccountState = "ready" | "busy" | "cooldown" | "drain" | "disabled";
+export type AiAccountState = "ready" | "busy" | "cooldown" | "drain" | "disabled" | "auth_error";
 export type AiQuotaSource = "provider" | "daily_limit" | "monthly_limit" | "";
 
 export interface AiAccountUsage {
   tokens: number;
   turns: number;
-  observed_at: number;
-}
-
-export interface AiAccountModelsResult {
-  models: string[];
-  source: string;
-  fetched_at?: number;
-}
-
-export interface ClusterServerOption {
-  id: string;
-  name: string;
 }
 
 export interface AiAccount {
+  uid: string;
+  version: string;
   name: string;
   vendor: AiVendor;
   kind: AiAccountKind;
@@ -177,17 +169,14 @@ export interface AiAccount {
   worker_labels: string[];
   daily_token_limit: number;
   monthly_token_limit: number;
-  monthly_budget_usd: number;
   state: AiAccountState;
   in_flight: number;
   quota_remaining: number;
-  quota?: string;
-  quota_source?: AiQuotaSource;
-  cooldown_until?: number;
-  usage?: AiAccountUsage;
-  available_models?: string[];
+  quota_source: AiQuotaSource;
+  cooldown_until: number;
+  usage: AiAccountUsage;
+  available_models: string[];
   last_error: string;
-  version?: string;
 }
 
 export interface AiAccountInput {
@@ -215,15 +204,6 @@ export interface AiAccountInput {
   worker_labels: string[];
   daily_token_limit: number;
   monthly_token_limit: number;
-  monthly_budget_usd: number;
-}
-
-export interface AiAccountProbeResult {
-  ok: boolean;
-  latency_ms: number;
-  message: string;
-  checked_at: number;
-  state?: AiAccountState;
 }
 
 export interface InferModelOption {
@@ -242,8 +222,9 @@ export type GitAuthKind = "ssh_key" | "pat_token";
 export type GitAccessLevel = "read" | "write_branch" | "push_main";
 
 export interface GitAccount {
+  uid: string;
+  version: string;
   name: string;
-  display_name: string;
   host: string;
   protocol: GitProtocol;
   auth_kind: GitAuthKind;
@@ -260,14 +241,11 @@ export interface GitAccount {
   network_timeout_sec: number;
   enabled: boolean;
   last_probe_ok: boolean | null;
-  last_probe_at: number;
   last_error: string;
-  version?: string;
 }
 
 export interface GitAccountInput {
   name: string;
-  display_name: string;
   host: string;
   protocol: GitProtocol;
   auth_kind: GitAuthKind;
@@ -284,22 +262,13 @@ export interface GitAccountInput {
   enabled: boolean;
 }
 
-export interface SkillFileDetail {
-  id: string;
+export interface SkillFile {
+  uid: string;
+  version: string;
   path: string;
   name: string;
-  source: string;
   bytes: number;
-  updated_at?: number;
   content: string;
-}
-
-export interface GitAccountTestResult {
-  ok: boolean;
-  latency_ms: number;
-  message: string;
-  repo: string;
-  checked_at: number;
 }
 
 export type AssistantSourceKind = "account" | "infer";

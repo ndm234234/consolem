@@ -227,6 +227,10 @@
   gap: 12px 16px;
 }
 
+[role="dialog"] .agt-stack {
+  padding-block-start: 12px;
+}
+
 @media (max-width: 760px) {
   .agt-form-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -261,7 +265,7 @@
   padding: 7px 10px;
   border: 1px solid var(--ln);
   border-radius: var(--one-radius-control);
-  background: var(--one-control-bg);
+  background-color: var(--one-control-bg);
   color: var(--tx);
 }
 
@@ -314,6 +318,14 @@
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
+}
+
+.agt-actions-cell > button {
+  white-space: nowrap;
+}
+
+.agt-security-banner > svg {
+  flex: none;
 }
 
 .agt-mono {
@@ -1043,12 +1055,21 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
 }
 
 .now-ti > .tag {
-  max-width: none;
+  flex: none;
+  max-width: 50%;
 }
 
 .now-ti > b,
 .now-ti > .lk {
   flex: 0 1 auto;
+}
+
+.now-wait {
+  margin-inline-start: auto;
+  flex: none;
+  color: var(--mu);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .now-list + .lk-act {

@@ -1,41 +1,46 @@
 import { useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
 import { Icon } from "../../../ui/Icon";
 import { Card } from "../parts";
 import { GitAccountDialog } from "./GitAccountDialog";
-import type { GitAccount, GitAccountInput, GitAccountTestResult } from "./types";
+import type { GitAccount, GitAccountInput } from "./types";
+import type { CheckResult } from "./units";
 
 interface Props {
   accounts: readonly GitAccount[];
   onCreate: (input: GitAccountInput) => Promise<void>;
-  onUpdate: (name: string, patch: Partial<GitAccountInput>, version?: string) => Promise<void>;
-  onDelete: (name: string) => Promise<void>;
-  onTest: (name: string, repo?: string) => Promise<GitAccountTestResult>;
+  onUpdate: (account: GitAccount, patch: Partial<GitAccountInput>) => Promise<void>;
+  onDelete: (uid: string) => Promise<void>;
+  onTest: (uid: string, repo?: string) => Promise<CheckResult>;
 }
 
 export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onTest }: Props) {
   const t = useT();
+  const problemText = useProblemText();
   const [dialog, setDialog] = useState<{ open: boolean; editing: GitAccount | null }>({ open: false, editing: null });
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<GitAccount | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
   const [testBanner, setTestBanner] = useState<{ ok: boolean; text: string } | null>(null);
 
   const handleTest = async (acc: GitAccount) => {
-    setTesting(acc.name);
+    setTesting(acc.uid);
     setTestBanner(null);
     try {
-      const res = await onTest(acc.name, acc.scope_repos[0]);
+      const res = await onTest(acc.uid, acc.scope_repos[0]);
       setTestBanner({
         ok: res.ok,
         text: t(res.ok ? "agt.git.testOk" : "agt.git.testFail", {
           name: acc.name,
-          repo: res.repo || t("agt.common.none"),
-          ms: res.latency_ms,
-          msg: res.message,
+          repo: acc.scope_repos[0] ?? t("agt.common.none"),
+          ms: res.latencyMs ?? 0,
+          msg: res.error ?? "",
         }),
       });
+    } catch (e) {
+      setTestBanner({ ok: false, text: problemText(e) });
     } finally {
       setTesting(null);
     }
@@ -72,9 +77,7 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
                 <tr>
                   <th>{t("agt.git.colName")}</th>
                   <th>{t("agt.git.colHost")}</th>
-                  <th>{t("agt.git.colProto")}</th>
                   <th>{t("agt.git.colScope")}</th>
-                  <th>{t("agt.git.colWorkspace")}</th>
                   <th>{t("agt.git.colAccess")}</th>
                   <th>{t("agt.git.colStatus")}</th>
                   <th>{t("agt.git.colActions")}</th>
@@ -97,20 +100,15 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
                         ? t("agt.git.statusFail")
                         : t("agt.git.statusNone");
                   return (
-                    <tr key={acc.name}>
+                    <tr key={acc.uid}>
                       <td>
                         <div>
-                          <strong>{acc.display_name || acc.name}</strong>
+                          <strong>{acc.name}</strong>
                         </div>
-                        <div className="agt-meta">{acc.name}</div>
                       </td>
                       <td>
                         <div>{acc.host}</div>
-                        <div className="agt-meta">{acc.username}</div>
-                      </td>
-                      <td>
-                        <div>{`${acc.protocol.toUpperCase()} · ${t(`agt.git.kind.${acc.auth_kind}`)}`}</div>
-                        {acc.fingerprint && <div className="agt-meta agt-mono">{acc.fingerprint}</div>}
+                        <div className="agt-meta">{`${t(`agt.git.kind.${acc.auth_kind}`)} · ${acc.username}`}</div>
                       </td>
                       <td>
                         {acc.scope_repos.map((r) => (
@@ -119,13 +117,6 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
                           </div>
                         ))}
                       </td>
-                      <td>
-                        {acc.workspace_dir ? (
-                          <span className="agt-mono">{acc.workspace_dir}</span>
-                        ) : (
-                          <span className="agt-meta">{t("agt.common.none")}</span>
-                        )}
-                      </td>
                       <td>{t(`agt.git.access.${acc.access_level}`)}</td>
                       <td>
                         <span className={`agt-badge ${badgeTone}`.trim()}>{badgeText}</span>
@@ -133,13 +124,13 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
                       </td>
                       <td>
                         <div className="agt-actions-cell">
-                          <Button small busy={testing === acc.name} onClick={() => void handleTest(acc)}>
+                          <Button small busy={testing === acc.uid} onClick={() => void handleTest(acc)}>
                             {t("agt.git.actionTest")}
                           </Button>
                           <Button small onClick={() => setDialog({ open: true, editing: acc })}>
                             {t("agt.git.actionEdit")}
                           </Button>
-                          <Button small danger onClick={() => setDeleting(acc.name)}>
+                          <Button small danger onClick={() => setDeleting(acc)}>
                             {t("agt.git.actionDelete")}
                           </Button>
                         </div>
@@ -157,10 +148,7 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
         <GitAccountDialog
           editing={dialog.editing}
           onClose={() => setDialog({ open: false, editing: null })}
-          onSubmit={async (input, isNew, version) => {
-            if (isNew) await onCreate(input);
-            else await onUpdate(input.name, input, version);
-          }}
+          onSubmit={(input, editing) => (editing ? onUpdate(editing, input) : onCreate(input))}
         />
       )}
 
@@ -173,10 +161,10 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
           onConfirm={() => {
             const target = deleting;
             setDeleting(null);
-            void onDelete(target);
+            void onDelete(target.uid);
           }}
         >
-          {t("agt.git.deleteConfirm", { name: deleting })}
+          {t("agt.git.deleteConfirm", { name: deleting.name })}
         </Confirm>
       )}
     </Card>

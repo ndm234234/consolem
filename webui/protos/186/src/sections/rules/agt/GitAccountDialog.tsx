@@ -1,16 +1,16 @@
 import { useId, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import type { GitAccessLevel, GitAccount, GitAccountInput, GitAuthKind, GitProtocol } from "./types";
+import { NeedSecret } from "./units";
 
 interface Props {
   editing: GitAccount | null;
   onClose: () => void;
-  onSubmit: (input: GitAccountInput, isNew: boolean, version?: string) => Promise<void>;
+  onSubmit: (input: GitAccountInput, editing: GitAccount | null) => Promise<void>;
 }
-
-const NAME_RE = /^[a-z][a-z0-9-]{0,62}$/;
 
 function splitLines(raw: string): string[] {
   return raw
@@ -23,9 +23,9 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
   const t = useT();
   const id = useId();
   const isNew = editing === null;
+  const problemText = useProblemText();
 
   const [name, setName] = useState(editing?.name ?? "");
-  const [displayName, setDisplayName] = useState(editing?.display_name ?? "");
   const [host, setHost] = useState(editing?.host ?? "github.com");
   const [protocol, setProtocol] = useState<GitProtocol>(editing?.protocol ?? "ssh");
   const [authKind, setAuthKind] = useState<GitAuthKind>(editing?.auth_kind ?? "ssh_key");
@@ -52,7 +52,7 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
 
   const submit = async () => {
     const cleanName = name.trim();
-    if (!NAME_RE.test(cleanName)) {
+    if (!cleanName) {
       setError(t("agt.git.errName"));
       return;
     }
@@ -79,7 +79,6 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
     try {
       const payload: GitAccountInput = {
         name: cleanName,
-        display_name: displayName.trim() || cleanName,
         host: host.trim(),
         protocol,
         auth_kind: authKind,
@@ -95,10 +94,10 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
         network_timeout_sec: Math.max(10, Math.min(600, Number(timeoutSec) || 60)),
         enabled,
       };
-      await onSubmit(payload, isNew, editing?.version);
+      await onSubmit(payload, editing);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof NeedSecret ? t("agt.git.errSecretAgain") : problemText(e));
     } finally {
       setBusy(false);
     }
@@ -129,18 +128,7 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
         <div className="agt-form-grid">
           <div className="agt-field">
             <label htmlFor={`${id}-name`}>{t("agt.git.fieldName")}</label>
-            <input
-              id={`${id}-name`}
-              type="text"
-              disabled={!isNew}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-
-          <div className="agt-field">
-            <label htmlFor={`${id}-disp`}>{t("agt.git.fieldDisplayName")}</label>
-            <input id={`${id}-disp`} type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+            <input id={`${id}-name`} type="text" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
 
           <div className="agt-field">

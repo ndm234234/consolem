@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
 import type { FieldSchema } from "../../../form/schema";
 import { Button } from "../../../ui/Button";
-import { fetchSkillFiles, uploadSkillFile, useSkillFilesCache, type SkillFileItem } from "../agt/api";
+import { toast } from "../../../ui/toasts";
+import { skillPath, useAgentWrites, useSkills } from "../agt/units";
 import "../agt/agt.css";
 
 /** Поле хранит пути к файлам и текстовые строки (x-ui-files: true). */
@@ -88,18 +90,18 @@ export function skillDisplayName(entry: string): string {
 
 /** Собирает множество известных путей файлов из кэша сервера и примеров схемы. */
 export function useKnownSkillPaths(schemaExamples?: readonly string[]): ReadonlySet<string> {
-  const cache = useSkillFilesCache();
+  const { items } = useSkills();
   return useMemo(() => {
     const set = new Set<string>();
     for (const ex of schemaExamples ?? []) {
       const p = ex.trim();
       if (p) set.add(p);
     }
-    for (const item of cache.items) {
+    for (const item of items) {
       if (item.path) set.add(item.path);
     }
     return set;
-  }, [schemaExamples, cache.items]);
+  }, [schemaExamples, items]);
 }
 
 const splitPlainLines = (text: string) =>
@@ -161,6 +163,10 @@ interface SkillFilesPickerProps {
   header?: ReactNode;
 }
 
+interface Chip {
+  path: string;
+  name: string;
+}
 /** Выбор файлов навыков: выбранные файлы плашками с крестиком ×, загрузка и добавление с сервера. */
 export function SkillFilesPicker({
   selected,
@@ -171,27 +177,23 @@ export function SkillFilesPicker({
 }: SkillFilesPickerProps) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
-  const cache = useSkillFilesCache();
+  const problemText = useProblemText();
+  const { items, known } = useSkills();
+  const writes = useAgentWrites();
   const [uploading, setUploading] = useState(false);
 
-  useEffect(() => {
-    if (!cache.loaded) {
-      void fetchSkillFiles();
-    }
-  }, [cache.loaded]);
-
-  const allServerChips = useMemo<SkillFileItem[]>(() => {
-    const byPath = new Map<string, SkillFileItem>();
+  const allServerChips = useMemo<Chip[]>(() => {
+    const byPath = new Map<string, Chip>();
     for (const ex of schemaExamples ?? []) {
       const p = ex.trim();
       if (!p) continue;
       byPath.set(p, { path: p, name: skillDisplayName(p) });
     }
-    for (const item of cache.items) {
+    for (const item of items) {
       byPath.set(item.path, item);
     }
     return [...byPath.values()];
-  }, [schemaExamples, cache.items]);
+  }, [schemaExamples, items]);
 
   const knownPaths = useMemo(() => new Set(allServerChips.map((x) => x.path)), [allServerChips]);
   const { files: selectedFiles, texts } = useMemo(
@@ -220,13 +222,16 @@ export function SkillFilesPicker({
     try {
       const added: string[] = [];
       for (const file of Array.from(files)) {
-        const uploaded = await uploadSkillFile(file);
-        if (uploaded.path) added.push(uploaded.path);
+        const name = file.name.trim();
+        await writes.createSkill(name, await file.text());
+        added.push(skillPath(name));
       }
       if (added.length > 0) {
         const nextFiles = [...new Set([...selectedFiles, ...added])];
         onChange([...nextFiles, ...texts]);
       }
+    } catch (e) {
+      toast(problemText(e));
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -256,7 +261,8 @@ export function SkillFilesPicker({
       </div>
     ) : null;
 
-  const actions = (
+  // Новый файл попадает в общий список навыков: без него загружать некуда
+  const actions = known && (
     <div className="agt-skill-actions">
       <Button
         small

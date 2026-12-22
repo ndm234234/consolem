@@ -1,8 +1,9 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
+import { RefField } from "../../../form/RefField";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
-import { fetchAiAccountModels, fetchClusterServers, isDemoMode } from "./api";
 import {
   allowedEnginesFor,
   allowedKindsFor,
@@ -14,22 +15,17 @@ import {
   normalizeKindFor,
   OTHER_MODEL_VALUE,
 } from "./modelCatalog";
-import type {
-  AiAccount,
-  AiAccountInput,
-  AiAccountKind,
-  AiAuthMethod,
-  AiEngine,
-  AiVendor,
-  ClusterServerOption,
-} from "./types";
+import type { FieldSchema } from "../../../form/schema";
+import { NeedSecret } from "./units";
+import type { AiAccount, AiAccountInput, AiAccountKind, AiAuthMethod, AiEngine, AiVendor } from "./types";
 
 interface Props {
   editing: AiAccount | null;
   onClose: () => void;
-  onSubmit: (input: AiAccountInput, isNew: boolean, version?: string) => Promise<void>;
+  onSubmit: (input: AiAccountInput, editing: AiAccount | null) => Promise<void>;
 }
 
+const SERVER: FieldSchema = { type: "string", "x-ref": { implements: ["vms.server/1"] } };
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}$/;
 
 function splitList(raw: string): string[] {
@@ -43,6 +39,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
   const t = useT();
   const id = useId();
   const isNew = editing === null;
+  const problemText = useProblemText();
 
   const initialVendor: AiVendor = editing?.vendor ?? "anthropic";
   const initialKind: AiAccountKind = normalizeKindFor(initialVendor, editing?.kind ?? "oauth_cli");
@@ -75,18 +72,15 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
   const [allowedModels, setAllowedModels] = useState<string[]>(editing?.allowed_models ?? []);
   const [customAllowedInput, setCustomAllowedInput] = useState("");
   const [liveModels, setLiveModels] = useState<string[]>(editing?.available_models ?? []);
-  const [modelsLoading, setModelsLoading] = useState(false);
   const [baseUrl, setBaseUrl] = useState(editing?.base_url ?? "");
   const [proxyUrl, setProxyUrl] = useState(editing?.proxy_url ?? "");
   const [server, setServer] = useState(editing?.server ?? "");
-  const [clusterServers, setClusterServers] = useState<ClusterServerOption[]>([]);
   const [profileDir, setProfileDir] = useState(editing?.profile_dir ?? "");
   const [dailyTokens, setDailyTokens] = useState(String(editing?.daily_token_limit ?? 0));
   const [monthlyTokens, setMonthlyTokens] = useState(String(editing?.monthly_token_limit ?? 0));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const editName = editing?.name ?? "";
   const isApiKey = kind === "api_key";
   const isOauthCli = kind === "oauth_cli";
   const allowedKinds = allowedKindsFor(vendor);
@@ -94,45 +88,12 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
   const allowedAuthMethods: readonly AiAuthMethod[] = isApiKey ? ["key", "password"] : ["profile", "key", "password"];
   const showEngineField = !(allowedEngines.length === 1 && allowedEngines[0] === "api");
   const isDirectApi = isApiKey && engine === "api";
-  const matchesEditingCombo = editing !== null && editing.vendor === vendor && editing.engine === engine;
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetchClusterServers(isDemoMode()).then((list) => {
-      if (!cancelled) setClusterServers(list);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (isNew || !editName || !matchesEditingCombo) return;
-    let cancelled = false;
-    void fetchAiAccountModels(editName, vendor, engine).then((res) => {
-      if (!cancelled) setLiveModels(res.models);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isNew, editName, matchesEditingCombo, vendor, engine]);
-
-  const handleRefreshModels = async () => {
-    if (isNew || !editName || !matchesEditingCombo) return;
-    setModelsLoading(true);
-    try {
-      const res = await fetchAiAccountModels(editName, vendor, engine);
-      setLiveModels(res.models);
-    } finally {
-      setModelsLoading(false);
-    }
-  };
 
   const syncLiveModels = (nextVendor: AiVendor, nextEngine: AiEngine) => {
     if (!editing || editing.vendor !== nextVendor || editing.engine !== nextEngine) {
       setLiveModels([]);
     } else {
-      setLiveModels(editing.available_models ?? []);
+      setLiveModels(editing.available_models);
     }
   };
 
@@ -163,6 +124,19 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     syncLiveModels(vendor, nextEngine);
   };
 
+  const serverField = (
+    <RefField
+      id={`${id}-server`}
+      schema={SERVER}
+      value={server ? [server] : []}
+      multiple={false}
+      bad={false}
+      empty={t("agt.ai.serverAny")}
+      self={null}
+      onChange={([uid]) => setServer(uid ?? "")}
+    />
+  );
+
   const engineLabel = (eng: AiEngine): string => (eng === "api" ? t("agt.ai.engine.api") : eng);
 
   const catalogModels = catalogModelsFor(vendor, engine);
@@ -173,12 +147,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     defaultModel && !customDefaultMode ? [defaultModel] : [],
   );
   const chipModels = mergeUniqueModels(availableModels, allowedModels);
-  const cleanServer = server.trim();
-  const serverOptions =
-    cleanServer && !clusterServers.some((s) => s.id === cleanServer)
-      ? [...clusterServers, { id: cleanServer, name: cleanServer }]
-      : clusterServers;
-
   const toggleAllowedModel = (modelId: string) => {
     setAllowedModels((prev) => (prev.includes(modelId) ? prev.filter((m) => m !== modelId) : [...prev, modelId]));
   };
@@ -232,12 +200,11 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
         worker_labels: editing?.worker_labels ?? (normalizedKind === "oauth_cli" ? ["cli"] : []),
         daily_token_limit: Math.max(0, Number(dailyTokens) || 0),
         monthly_token_limit: Math.max(0, Number(monthlyTokens) || 0),
-        monthly_budget_usd: 0,
       };
-      await onSubmit(payload, isNew, editing?.version);
+      await onSubmit(payload, editing);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof NeedSecret ? t("agt.ai.errSecretAgain") : problemText(e));
     } finally {
       setBusy(false);
     }
@@ -396,14 +363,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
             <>
               <div className="agt-field">
                 <label htmlFor={`${id}-server`}>{t("agt.ai.fieldServer")}</label>
-                <select id={`${id}-server`} value={server} onChange={(e) => setServer(e.target.value)}>
-                  <option value="">{t("agt.ai.serverAny")}</option>
-                  {serverOptions.map((srv) => (
-                    <option key={srv.id} value={srv.id}>
-                      {srv.name}
-                    </option>
-                  ))}
-                </select>
+                {serverField}
                 <span className="agt-meta">{t("agt.ai.fieldServerOauthHint")}</span>
               </div>
 
@@ -425,11 +385,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
           <div className="agt-field wide">
             <div className="agt-field-head">
               <label htmlFor={`${id}-defm`}>{t("agt.ai.fieldDefaultModel")}</label>
-              {!isNew && matchesEditingCombo && (
-                <Button small busy={modelsLoading} onClick={() => void handleRefreshModels()}>
-                  {modelsLoading ? t("agt.ai.modelsLoading") : t("agt.ai.refreshModels")}
-                </Button>
-              )}
             </div>
             <select
               id={`${id}-defm`}
@@ -577,14 +532,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
 
                 <div className="agt-field">
                   <label htmlFor={`${id}-server`}>{t("agt.ai.fieldServer")}</label>
-                  <select id={`${id}-server`} value={server} onChange={(e) => setServer(e.target.value)}>
-                    <option value="">{t("agt.ai.serverAny")}</option>
-                    {serverOptions.map((srv) => (
-                      <option key={srv.id} value={srv.id}>
-                        {srv.name}
-                      </option>
-                    ))}
-                  </select>
+                  {serverField}
                 </div>
               </>
             )}

@@ -27,7 +27,7 @@ const ACCESS: Readonly<Record<string, MessageKey>> = {
 };
 const RULES: Readonly<Record<string, MessageKey>> = {
   overview: "rules.overview",
-  settings: "agt.nav.settings",
+  credentials: "agt.settings.title",
   modes: "rules.modes",
   days: "rules.days",
   between: "rules.between",

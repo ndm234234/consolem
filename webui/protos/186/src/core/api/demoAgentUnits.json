@@ -1,0 +1,294 @@
+[
+  {
+    "uid": "agent-ai-claude-pro-main",
+    "kind": "agent.account",
+    "parentId": null,
+    "name": "claude-pro-main",
+    "version": "1",
+    "properties": {
+      "vendor": "anthropic",
+      "accessKind": "oauth_cli",
+      "engine": "claude",
+      "authMethod": "profile",
+      "holder": "murat",
+      "plan": "max_20x",
+      "enabled": true,
+      "drain": false,
+      "maxConcurrent": 1,
+      "priority": 10,
+      "cooldownSec": 300,
+      "defaultModel": "claude-sonnet-5-5",
+      "allowedModels": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"],
+      "profileDir": "/var/lib/agt/profiles/claude-pro-main",
+      "workerLabels": ["cli"],
+      "dailyTokenLimit": 2000000,
+      "monthlyTokenLimit": 40000000
+    },
+    "status": {
+      "link": "unknown",
+      "observed": {
+        "state": "available",
+        "sessions": 0,
+        "usedTokens": 440000,
+        "usedTurns": 32,
+        "availableModels": ["claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5-5", "claude-haiku-5-5"],
+        "quotaSource": "daily_limit",
+        "quotaRemaining": 0.78
+      }
+    }
+  },
+  {
+    "uid": "agent-ai-openai-api-prod",
+    "kind": "agent.account",
+    "parentId": null,
+    "name": "openai-api-prod",
+    "version": "1",
+    "properties": {
+      "vendor": "openai",
+      "accessKind": "api_key",
+      "engine": "codex",
+      "authMethod": "key",
+      "holder": "team-ops",
+      "plan": "payg",
+      "enabled": true,
+      "drain": false,
+      "maxConcurrent": 4,
+      "priority": 20,
+      "cooldownSec": 180,
+      "defaultModel": "gpt-6.3-astra",
+      "allowedModels": ["gpt-6.3-astra", "gpt-6.2-sol"],
+      "baseUrl": "https://api.openai.com/v1",
+      "workerLabels": [],
+      "dailyTokenLimit": 0,
+      "monthlyTokenLimit": 0
+    },
+    "status": {
+      "link": "unknown",
+      "observed": {
+        "state": "busy",
+        "sessions": 1,
+        "usedTokens": 11600,
+        "usedTurns": 14,
+        "availableModels": ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol"]
+      }
+    },
+    "secrets": {
+      "secret": true
+    }
+  },
+  {
+    "uid": "agent-ai-google-agy-dev",
+    "kind": "agent.account",
+    "parentId": null,
+    "name": "google-agy-dev",
+    "version": "1",
+    "properties": {
+      "vendor": "google",
+      "accessKind": "oauth_cli",
+      "engine": "agy",
+      "authMethod": "profile",
+      "holder": "stand-ct103",
+      "plan": "pro",
+      "enabled": true,
+      "drain": false,
+      "maxConcurrent": 1,
+      "priority": 30,
+      "cooldownSec": 300,
+      "defaultModel": "gemini-4-neon-high",
+      "allowedModels": ["gemini-4-neon-high", "gemini-3.5-flash"],
+      "profileDir": "/var/lib/agt/profiles/google-agy-dev",
+      "workerLabels": ["cli"],
+      "dailyTokenLimit": 1500000,
+      "monthlyTokenLimit": 30000000
+    },
+    "status": {
+      "link": "unknown",
+      "observed": {
+        "state": "exhausted",
+        "sessions": 0,
+        "usedTokens": 85200,
+        "usedTurns": 19,
+        "availableModels": ["gemini-4-neon-high", "gemini-4-carbon-high", "gemini-helium-high", "gemini-3.5-flash"],
+        "quotaSource": "provider",
+        "lastError": "HTTP 429 rate_limit_exceeded",
+        "quotaRemaining": 0.42,
+        "exhaustedUntil": {
+          "minAhead": 95
+        }
+      }
+    }
+  },
+  {
+    "uid": "agent-git-github-course-ro",
+    "kind": "agent.gitAccount",
+    "parentId": null,
+    "name": "GitHub · Курс ServerVMS (RO)",
+    "version": "1",
+    "properties": {
+      "host": "github.com",
+      "protocol": "ssh",
+      "accessKind": "ssh_key",
+      "login": "git",
+      "knownHosts": "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+      "repos": ["altumur/server-vms-course"],
+      "accessLevel": "read",
+      "authorName": "AGT Bot",
+      "authorEmail": "agt@servervms.local",
+      "workspaceDir": "/srv/repos/server-vms-course",
+      "networkTimeoutSec": 60,
+      "enabled": true
+    },
+    "secrets": {
+      "secret": true
+    },
+    "status": {
+      "link": "unknown",
+      "observed": {
+        "fingerprint": "SHA256:8xK3mN9pQ2vL7wR4tY6zA1bC5dE0fG",
+        "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGtCourseReadOnlyDeployKey2026 agt@servervms.local",
+        "checkOk": true,
+        "checkedAt": {
+          "minAgo": 310
+        }
+      }
+    }
+  },
+  {
+    "uid": "agent-git-gitlab-candidates-rw",
+    "kind": "agent.gitAccount",
+    "parentId": null,
+    "name": "GitLab · Кандидаты AGT (branch)",
+    "version": "1",
+    "properties": {
+      "host": "gitlab.internal:2222",
+      "protocol": "https",
+      "accessKind": "pat_token",
+      "login": "oauth2",
+      "repos": ["org/candidates", "org/routes-v1"],
+      "accessLevel": "write_branch",
+      "authorName": "AGT Bot",
+      "authorEmail": "agt@servervms.local",
+      "workspaceDir": "/srv/repos/candidates",
+      "networkTimeoutSec": 90,
+      "enabled": true
+    },
+    "secrets": {
+      "secret": true
+    },
+    "status": {
+      "link": "unknown",
+      "observed": {
+        "fingerprint": "pat:sha256:9f3a1c0b4e7d",
+        "checkOk": true,
+        "checkedAt": {
+          "minAgo": 310
+        }
+      }
+    }
+  },
+  {
+    "uid": "agent-skill-go-review.md",
+    "kind": "agent.skill",
+    "parentId": null,
+    "name": "go-review.md",
+    "version": "1",
+    "properties": {
+      "content": "# Go Review Checklist\n- Запускай go vet ./... и go test -race ./...\n- Запрещён прямой импорт encoding/json.\n"
+    },
+    "status": {
+      "link": "unknown",
+      "observed": {
+        "updatedAt": {
+          "minAgo": 1500
+        }
+      }
+    }
+  },
+  {
+    "uid": "agent-skill-spec-hygiene.mdc",
+    "kind": "agent.skill",
+    "parentId": null,
+    "name": "spec-hygiene.mdc",
+    "version": "1",
+    "properties": {
+      "content": "# Spec Hygiene\n- Проверяй нормы через check_spec.py --scope platform перед публикацией.\n"
+    },
+    "status": {
+      "link": "unknown",
+      "observed": {
+        "updatedAt": {
+          "minAgo": 1500
+        }
+      }
+    }
+  },
+  {
+    "uid": "agent-q-probe",
+    "kind": "agent.question",
+    "parentId": null,
+    "name": "Проверить доступ к репозиторию курса",
+    "version": "1",
+    "properties": {
+      "to": "person",
+      "recommendation": null,
+      "why": "Проверка доступности удалённого репозитория курса по pinned known_hosts (только чтение).",
+      "asker": "Ассистент (cli.assistant)",
+      "refs": [],
+      "tool": "git.probe",
+      "command": "git ls-remote --heads github-course-ro altumur/server-vms-course",
+      "workId": null,
+      "until": null,
+      "openedAt": {
+        "minAgo": 12
+      },
+      "type": "permission",
+      "text": "Агент хочет прочитать список веток."
+    }
+  },
+  {
+    "uid": "agent-q-buffer",
+    "kind": "agent.question",
+    "parentId": null,
+    "name": "Увеличить лимит кольцевого буфера P/14 с 16 МБ до 32 МБ?",
+    "version": "1",
+    "properties": {
+      "to": "person",
+      "recommendation": "Согласовать лимит 32 МБ на узел и зафиксировать в контракте P/14.",
+      "why": "Затрагивает нормативный предел памяти подсистемы 14-run.",
+      "asker": "agt-codegen-blind (w-22)",
+      "refs": ["Platform/14-run/contracts/buffer.md"],
+      "tool": null,
+      "command": null,
+      "workId": "work-w-22",
+      "until": null,
+      "openedAt": {
+        "minAgo": 134
+      },
+      "type": "question",
+      "text": "На пиковой нагрузке 64 слотов буфер 16 МБ отбрасывает ~1,2% диагностических кадров. Увеличение до 32 МБ полностью снимает потери при запасе ОЗУ 48%."
+    }
+  },
+  {
+    "uid": "agent-q-limit",
+    "kind": "agent.question",
+    "parentId": null,
+    "name": "Удалить старый формат учётных записей Git из P/07?",
+    "version": "1",
+    "properties": {
+      "to": "person",
+      "recommendation": "Оставить старый формат до следующего выпуска.",
+      "why": "Решение нельзя отменить после выпуска.",
+      "asker": "agt-spec-change (w-49)",
+      "refs": ["Platform/07-git/contracts/accounts.md"],
+      "tool": null,
+      "command": null,
+      "workId": "work-w-49",
+      "until": null,
+      "openedAt": {
+        "minAgo": 41
+      },
+      "type": "question",
+      "text": "Старый формат читают два теста. Без него контракт короче на 40 строк, но откат на прошлую версию станет невозможен."
+    }
+  }
+]

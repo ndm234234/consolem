@@ -1,72 +1,113 @@
 import { useState, type ReactNode } from "react";
 import { useT } from "../../../core/i18n/I18n";
+import { useNow } from "../../../core/now";
 import { Button } from "../../../ui/Button";
-import type { AgtCliSession, AgtQuestion } from "./types";
+import { useTill } from "../idle";
+import type { AgtQuestion } from "./types";
 
-export interface PendingPerm {
-  session: AgtCliSession;
-  ask: Extract<AgtCliSession["feed"][number], { t: "ask" }>;
+export type Answer = "agree" | "other" | "allow" | "deny";
+export interface Other {
+  uid: string | null;
+  text: string;
 }
 interface Props {
+  /** Самый старый первым */
   questions: readonly AgtQuestion[];
-  perms: readonly PendingPerm[];
   /** Вопрос, на который отвечают своими словами, и набранный текст: живут, пока открыт «Обзор» */
-  other: { uid: string | null; text: string };
-  setOther: (other: { uid: string | null; text: string }) => void;
-  onAgree: (uid: string) => void;
-  onSendOther: (uid: string, text: string) => void;
-  onApproval: (sid: string, qid: string, allow: boolean) => void;
-  onOpenWork: (uid: string) => void;
-  onOpenCli: (id: string) => void;
+  other: Other;
+  setOther: (other: Other) => void;
+  onAnswer: (q: AgtQuestion, answer: Answer, text?: string) => void;
+  /** Работа и сессия вопроса; нет — ссылки нет */
+  workOf: (q: AgtQuestion) => { id: string; open: () => void } | null;
+  sessionOf: (q: AgtQuestion) => (() => void) | null;
 }
 /** Что ждёт ответа человека: по строке на вопрос. Суть и ответ видны сразу, обоснование — в «Подробнее». */
 export function AskRows(props: Props) {
-  const { questions, perms, onApproval, onOpenCli } = props;
-  const t = useT();
   return (
     <ul className="now-list">
-      {perms.map(({ session, ask }) => (
-        <li key={`${session.id}:${ask.qid}`}>
-          <div className="now-main">
-            <div className="now-ti">
-              <span className="st-dot st-license" aria-hidden="true" />
-              <b>{t("agt.now.permTitle")}</b>
-              <span className="tag">{session.name}</span>
-            </div>
-            <code className="agt-mono">{ask.cmd}</code>
-            <p className="sub">
-              {ask.why && `${ask.why} `}
-              <button type="button" className="lk" onClick={() => onOpenCli(session.id)}>
-                {t("agt.now.openSession")}
-              </button>
-            </p>
-          </div>
-          <div className="now-act">
-            <Button small onClick={() => onApproval(session.id, ask.qid, false)}>
-              {t("agt.waiting.deny")}
-            </Button>
-            <Button small primary onClick={() => onApproval(session.id, ask.qid, true)}>
-              {t("agt.waiting.allow")}
-            </Button>
-          </div>
-        </li>
-      ))}
-      {questions.map((q) => (
-        <Question key={q.uid} q={q} {...props} />
-      ))}
+      {props.questions.map((q) =>
+        q.type === "permission" ? (
+          <Permission key={q.uid} q={q} {...props} />
+        ) : (
+          <Question key={q.uid} q={q} {...props} />
+        ),
+      )}
     </ul>
   );
 }
 
-function Question({ q, other, setOther, onAgree, onSendOther, onOpenWork }: Props & { q: AgtQuestion }) {
+const MINUTE = 60_000;
+/** Сколько агент ждёт ответа. Система не сказала, когда он спросил, — ничего. */
+function Waits({ since }: { since: number | null }) {
+  const t = useT();
+  const now = useNow(30_000);
+  const till = useTill();
+  if (since === null) return null;
+  const min = Math.max(0, Math.floor((now - since) / MINUTE));
+  const h = Math.floor(min / 60);
+  const text =
+    min < 1
+      ? t("agt.now.waitsNow")
+      : h < 1
+        ? t("agt.now.waitsMin", { n: min })
+        : h < 24
+          ? t("agt.now.waitsHour", { h, n: min % 60 })
+          : t("agt.now.waitsDay", { d: Math.floor(h / 24), h: h % 24 });
+  return (
+    <time
+      className="now-wait"
+      dateTime={new Date(since).toISOString()}
+      title={t("agt.now.askedAt", { at: till(new Date(since).toISOString()) })}
+    >
+      {text}
+    </time>
+  );
+}
+
+function Permission({ q, onAnswer, sessionOf }: Props & { q: AgtQuestion }) {
+  const t = useT();
+  const session = sessionOf(q);
+  return (
+    <li>
+      <div className="now-main">
+        <div className="now-ti">
+          <span className="st-dot st-license" aria-hidden="true" />
+          <b>{t("agt.now.permTitle")}</b>
+          {q.questioner && <span className="tag">{q.questioner}</span>}
+          <Waits since={q.opened_at} />
+        </div>
+        <code className="agt-mono">{q.command || q.title}</code>
+        <p className="sub">
+          {q.why && `${q.why} `}
+          {session && (
+            <button type="button" className="lk" onClick={session}>
+              {t("agt.now.openSession")}
+            </button>
+          )}
+        </p>
+      </div>
+      <div className="now-act">
+        <Button small onClick={() => onAnswer(q, "deny")}>
+          {t("agt.waiting.deny")}
+        </Button>
+        <Button small primary onClick={() => onAnswer(q, "allow")}>
+          {t("agt.waiting.allow")}
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+function Question({ q, other, setOther, onAnswer, workOf }: Props & { q: AgtQuestion }) {
   const t = useT();
   const [more, setMore] = useState(false);
   const answering = other.uid === q.uid;
+  const work = workOf(q);
   const send = () => {
     const text = other.text.trim();
     if (!text) return;
     setOther({ uid: null, text: "" });
-    onSendOther(q.uid, text);
+    onAnswer(q, "other", text);
   };
   const fact = (label: string, text: ReactNode) => (
     <p>
@@ -79,7 +120,8 @@ function Question({ q, other, setOther, onAgree, onSendOther, onOpenWork }: Prop
         <div className="now-ti">
           <span className="st-dot st-license" aria-hidden="true" />
           <b>{q.title}</b>
-          <span className="tag">{q.work_id}</span>
+          {work && <span className="tag">{work.id}</span>}
+          <Waits since={q.opened_at} />
         </div>
         <p className="sub">
           {q.recommendation ? t("agt.now.advice", { text: q.recommendation }) : q.body}{" "}
@@ -92,10 +134,10 @@ function Question({ q, other, setOther, onAgree, onSendOther, onOpenWork }: Prop
             {q.recommendation && <p>{q.body}</p>}
             {q.why && fact(t("agt.now.whyAsk"), q.why)}
             {q.questioner && fact(t("agt.now.whoAsks"), q.questioner)}
-            {q.refs && fact(t("agt.now.refs"), <code className="agt-mono">{q.refs}</code>)}
-            {q.work_uid && (
+            {q.refs.length > 0 && fact(t("agt.now.refs"), <code className="agt-mono">{q.refs.join(", ")}</code>)}
+            {work && (
               <p>
-                <button type="button" className="lk" onClick={() => onOpenWork(q.work_uid)}>
+                <button type="button" className="lk" onClick={work.open}>
                   {t("agt.now.openTask")}
                 </button>
               </p>
@@ -125,12 +167,19 @@ function Question({ q, other, setOther, onAgree, onSendOther, onOpenWork }: Prop
         )}
       </div>
       <div className="now-act">
-        <Button small disabled={answering} onClick={() => setOther({ uid: q.uid, text: "" })}>
+        <Button
+          small
+          primary={!q.recommendation}
+          disabled={answering}
+          onClick={() => setOther({ uid: q.uid, text: "" })}
+        >
           {t("agt.waiting.other")}
         </Button>
-        <Button small primary disabled={answering} onClick={() => onAgree(q.uid)}>
-          {t("agt.waiting.agree")}
-        </Button>
+        {q.recommendation && (
+          <Button small primary disabled={answering} onClick={() => onAnswer(q, "agree")}>
+            {t("agt.waiting.agree")}
+          </Button>
+        )}
       </div>
     </li>
   );

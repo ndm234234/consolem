@@ -5,14 +5,6 @@ import { request } from "../../../core/api/send";
 import { embedded } from "../../../core/place/place";
 import { uuid } from "../../../core/uuid";
 import rawDemo from "./demoData.json";
-import {
-  allowedKindsFor,
-  catalogModelsFor,
-  defaultEngineFor,
-  mergeUniqueModels,
-  normalizeEngineFor,
-  normalizeKindFor,
-} from "./modelCatalog";
 import type {
   AgtCliSession,
   AgtKpiRow,
@@ -21,49 +13,20 @@ import type {
   AgtWork,
   AgtWorkRun,
   AgtWorkStep,
-  AiAccount,
-  AiAccountInput,
-  AiAccountKind,
-  AiAccountModelsResult,
-  AiAccountProbeResult,
-  AiAccountState,
-  AiAccountUsage,
-  AiAuthMethod,
-  AiEngine,
-  AiQuotaSource,
-  AiVendor,
   AssistantConfig,
   AssistantConfigInput,
   CliFeedItem,
   CliSessionState,
-  ClusterServerOption,
-  GitAccessLevel,
-  GitAccount,
-  GitAccountInput,
-  GitAccountTestResult,
-  GitAuthKind,
-  GitProtocol,
   InferModelOption,
-  SkillFileDetail,
   WorkState,
 } from "./types";
 
-const STORAGE_KEY = "consolem.proto186.agt.v1";
-
-const VALID_VENDORS = new Set<AiVendor>(["anthropic", "openai", "google", "minimax", "openrouter", "custom"]);
-const VALID_AI_KINDS = new Set<AiAccountKind>(["oauth_cli", "api_key"]);
-const VALID_ENGINES = new Set<AiEngine>(["api", "claude", "codex", "agy", "gemini"]);
-const VALID_AI_STATES = new Set<AiAccountState>(["ready", "busy", "cooldown", "drain", "disabled"]);
-const VALID_QUOTA_SOURCES = new Set<AiQuotaSource>(["provider", "daily_limit", "monthly_limit", ""]);
-const VALID_GIT_ACCESS = new Set<GitAccessLevel>(["read", "write_branch", "push_main"]);
+const STORAGE_KEY = "consolem.proto186.agt.v2";
 
 interface DemoSnapshot {
   overview: AgtOverviewData;
   assistantConfig: AssistantConfig;
   inferModels: InferModelOption[];
-  aiAccounts: AiAccount[];
-  gitAccounts: GitAccount[];
-  skillFiles: SkillFileDetail[];
   answeredLog: string[];
 }
 
@@ -71,9 +34,6 @@ function defaultSnapshot(): DemoSnapshot {
   const base = structuredClone(rawDemo) as Omit<DemoSnapshot, "answeredLog">;
   return {
     ...base,
-    aiAccounts: base.aiAccounts.map(normalizeAiAccount),
-    gitAccounts: base.gitAccounts.map(normalizeGitAccount),
-    skillFiles: Array.isArray(base.skillFiles) ? base.skillFiles : [],
     answeredLog: [],
   };
 }
@@ -83,7 +43,7 @@ function loadSnapshot(): DemoSnapshot {
     const raw = globalThis.localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultSnapshot();
     const parsed = JSON.parse(raw) as Partial<DemoSnapshot>;
-    if (!parsed.overview || !parsed.assistantConfig || !Array.isArray(parsed.aiAccounts)) {
+    if (!parsed.overview || !parsed.assistantConfig) {
       return defaultSnapshot();
     }
     const base = defaultSnapshot();
@@ -91,9 +51,6 @@ function loadSnapshot(): DemoSnapshot {
       overview: parsed.overview,
       assistantConfig: parsed.assistantConfig,
       inferModels: Array.isArray(parsed.inferModels) ? parsed.inferModels : base.inferModels,
-      aiAccounts: parsed.aiAccounts.map(normalizeAiAccount),
-      gitAccounts: Array.isArray(parsed.gitAccounts) ? parsed.gitAccounts.map(normalizeGitAccount) : base.gitAccounts,
-      skillFiles: Array.isArray(parsed.skillFiles) ? parsed.skillFiles : base.skillFiles,
       answeredLog: Array.isArray(parsed.answeredLog) ? parsed.answeredLog : [],
     };
   } catch {
@@ -124,32 +81,13 @@ export function useDemoSnapshot(): DemoSnapshot {
 
 export const isDemoMode = (): boolean => embedded();
 
-function computeAccountState(acc: Pick<AiAccount, "enabled" | "drain" | "in_flight" | "last_error">): AiAccountState {
-  if (!acc.enabled) return "disabled";
-  if (acc.drain) return "drain";
-  if (acc.last_error.includes("429")) return "cooldown";
-  if (acc.in_flight > 0) return "busy";
-  return "ready";
-}
-
-function shortHash(seed: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
 function assistantSourceSummary(snap: DemoSnapshot): string {
   const cfg = snap.assistantConfig;
   if (cfg.source_kind === "infer") {
     const m = snap.inferModels.find((x) => x.id === cfg.model_id);
     return `infer:${cfg.model_id ?? ""}${m ? ` (${m.model})` : ""}`;
   }
-  const acc = snap.aiAccounts.find((x) => x.name === cfg.account_id);
-  const model = cfg.default_model || acc?.default_model || "";
-  return `${cfg.account_id ?? ""}${model ? ` · ${model}` : ""}`;
+  return [cfg.account_id, cfg.default_model].filter(Boolean).join(" · ");
 }
 
 async function requestWithFallback<T>(
@@ -396,36 +334,6 @@ function normalizeKpis(rawList: unknown): AgtKpiRow[] {
   return out;
 }
 
-function normalizeQuestions(rawList: unknown): AgtQuestion[] {
-  if (!Array.isArray(rawList)) return [];
-  const out: AgtQuestion[] = [];
-  for (const raw of rawList) {
-    if (!isObj(raw)) continue;
-    const props = isObj(raw.properties) ? raw.properties : raw;
-    const workId = asStr(props.work_id) || asStr(props.work);
-    const workUid = asStr(props.work_uid) || (workId ? `job.works:${workId}` : "");
-    const recommendation = asStr(props.recommendation);
-    const why = asStr(props.why);
-    const kind = asStr(props.kind);
-    const questioner = asStr(props.questioner);
-    const refs = asStr(props.refs);
-    out.push({
-      uid: asStr(raw.uid) || asStr(props.uid),
-      work_uid: workUid,
-      work_id: workId,
-      to: asStr(props.to) === "agent" ? "agent" : "person",
-      title: asStr(props.title) || asStr(raw.name),
-      body: asStr(props.body),
-      ...(recommendation ? { recommendation } : {}),
-      ...(why ? { why } : {}),
-      ...(kind ? { kind } : {}),
-      ...(questioner ? { questioner } : {}),
-      ...(refs ? { refs } : {}),
-    });
-  }
-  return out;
-}
-
 function normalizeCliSessions(rawList: unknown): AgtCliSession[] {
   if (!Array.isArray(rawList)) return [];
   const out: AgtCliSession[] = [];
@@ -461,144 +369,6 @@ function normalizeCliSessions(rawList: unknown): AgtCliSession[] {
     });
   }
   return out;
-}
-
-function normalizeAiUsage(raw: unknown): AiAccountUsage | undefined {
-  if (!isObj(raw)) return undefined;
-  return {
-    tokens: Math.max(0, asNum(raw.tokens)),
-    turns: Math.max(0, asNum(raw.turns)),
-    observed_at: Math.max(0, asNum(raw.observed_at)),
-  };
-}
-
-function normalizeAiAccount(raw: unknown): AiAccount {
-  const o = isObj(raw) ? raw : {};
-  const enabled = o.enabled === undefined ? true : Boolean(o.enabled);
-  const drain = Boolean(o.drain);
-  const inFlight = asNum(o.in_flight);
-  const lastError = asStr(o.last_error);
-  const rawState = asStr(o.state).trim();
-  const state: AiAccountState =
-    rawState === "available"
-      ? "ready"
-      : rawState === "held"
-        ? "busy"
-        : rawState === "draining"
-          ? "drain"
-          : rawState === "error" || rawState === "exhausted" || rawState === "auth_error"
-            ? "cooldown"
-            : VALID_AI_STATES.has(rawState as AiAccountState)
-              ? (rawState as AiAccountState)
-              : computeAccountState({ enabled, drain, in_flight: inFlight, last_error: lastError });
-  const rawVendor = (asStr(o.vendor) || asStr(o.provider)).trim().toLowerCase();
-  const vendor: AiVendor = VALID_VENDORS.has(rawVendor as AiVendor) ? (rawVendor as AiVendor) : "custom";
-  const rawKind = asStr(o.kind).trim();
-  const kind: AiAccountKind = VALID_AI_KINDS.has(rawKind as AiAccountKind)
-    ? normalizeKindFor(vendor, rawKind as AiAccountKind)
-    : (allowedKindsFor(vendor)[0] ?? "oauth_cli");
-  const rawEngine = asStr(o.engine).trim().toLowerCase();
-  const candidateEngine: AiEngine =
-    rawEngine === "infer" || (rawEngine === "" && kind === "api_key")
-      ? "api"
-      : VALID_ENGINES.has(rawEngine as AiEngine)
-        ? (rawEngine as AiEngine)
-        : defaultEngineFor(vendor, kind);
-  const engine: AiEngine = normalizeEngineFor(vendor, kind, candidateEngine);
-  const rawQuotaSource = asStr(o.quota_source).trim();
-  const quotaSource: AiQuotaSource = VALID_QUOTA_SOURCES.has(rawQuotaSource as AiQuotaSource)
-    ? (rawQuotaSource as AiQuotaSource)
-    : "";
-  const quota = asStr(o.quota).trim();
-  const cooldownUntil = Math.max(0, asNum(o.cooldown_until));
-  const usage = normalizeAiUsage(o.usage);
-  const availableModels = asStrList(o.available_models);
-  const rawAuthMethod = asStr(o.auth_method).trim().toLowerCase();
-  const authMethod: AiAuthMethod =
-    rawAuthMethod === "password" || rawAuthMethod === "basic"
-      ? "password"
-      : rawAuthMethod === "key" || rawAuthMethod === "api_key" || rawAuthMethod === "token"
-        ? "key"
-        : rawAuthMethod === "profile" || rawAuthMethod === "local_profile"
-          ? kind === "api_key"
-            ? "key"
-            : "profile"
-          : kind === "api_key"
-            ? "key"
-            : "profile";
-  const version = asStr(o.version);
-  return {
-    name: asStr(o.name) || asStr(o.id),
-    vendor,
-    kind,
-    engine,
-    holder: asStr(o.holder),
-    plan: asStr(o.plan),
-    auth_method: authMethod,
-    auth_username: asStr(o.auth_username),
-    has_secret: Boolean(o.has_secret),
-    has_password: Boolean(o.has_password),
-    enabled,
-    drain,
-    max_concurrent: Math.max(1, asNum(o.max_concurrent, 1)),
-    priority: asNum(o.priority, 100),
-    cooldown_sec: asNum(o.cooldown_sec, 300),
-    default_model: asStr(o.default_model),
-    allowed_models: asStrList(o.allowed_models),
-    base_url: asStr(o.base_url),
-    proxy_url: asStr(o.proxy_url),
-    server: (asStr(o.server) || asStr(o.node)).trim(),
-    profile_dir: asStr(o.profile_dir),
-    worker_labels: asStrList(o.worker_labels),
-    daily_token_limit: asNum(o.daily_token_limit),
-    monthly_token_limit: asNum(o.monthly_token_limit),
-    monthly_budget_usd: asNum(o.monthly_budget_usd),
-    state,
-    in_flight: inFlight,
-    quota_remaining: asNum(o.quota_remaining, -1),
-    ...(quota ? { quota } : {}),
-    ...(quotaSource ? { quota_source: quotaSource } : {}),
-    ...(cooldownUntil > 0 ? { cooldown_until: cooldownUntil } : {}),
-    ...(usage ? { usage } : {}),
-    ...(availableModels.length > 0 ? { available_models: availableModels } : {}),
-    last_error: lastError,
-    ...(version ? { version } : {}),
-  };
-}
-
-function normalizeGitAccount(raw: unknown): GitAccount {
-  const o = isObj(raw) ? raw : {};
-  const protocol: GitProtocol = asStr(o.protocol) === "https" ? "https" : "ssh";
-  const authKind: GitAuthKind =
-    asStr(o.auth_kind) === "pat_token" || (asStr(o.auth_kind) === "" && protocol === "https") ? "pat_token" : "ssh_key";
-  const rawAccess = asStr(o.access_level);
-  const accessLevel: GitAccessLevel = VALID_GIT_ACCESS.has(rawAccess as GitAccessLevel)
-    ? (rawAccess as GitAccessLevel)
-    : "read";
-  const version = asStr(o.version);
-  return {
-    name: asStr(o.name) || asStr(o.id),
-    display_name: asStr(o.display_name) || asStr(o.name) || asStr(o.id),
-    host: asStr(o.host),
-    protocol,
-    auth_kind: authKind,
-    username: asStr(o.username),
-    has_secret: Boolean(o.has_secret),
-    fingerprint: asStr(o.fingerprint),
-    public_key: asStr(o.public_key),
-    known_hosts: asStr(o.known_hosts),
-    scope_repos: asStrList(o.scope_repos),
-    access_level: accessLevel,
-    author_name: asStr(o.author_name),
-    author_email: asStr(o.author_email),
-    workspace_dir: asStr(o.workspace_dir),
-    network_timeout_sec: asNum(o.network_timeout_sec, 60),
-    enabled: o.enabled === undefined ? true : Boolean(o.enabled),
-    last_probe_ok: typeof o.last_probe_ok === "boolean" ? o.last_probe_ok : null,
-    last_probe_at: asNum(o.last_probe_at),
-    last_error: asStr(o.last_error),
-    ...(version ? { version } : {}),
-  };
 }
 
 function normalizeAssistantConfig(raw: unknown): AssistantConfig {
@@ -645,7 +415,6 @@ export async function fetchOverview(): Promise<AgtOverviewData> {
   }
   return {
     works: normalizeWorks(data.works),
-    questions: normalizeQuestions(data.questions),
     runs: normalizeRuns(data.runs),
     kpis: normalizeKpis(rawKpis),
     cli_sessions: normalizeCliSessions(rawCliSessions),
@@ -653,32 +422,28 @@ export async function fetchOverview(): Promise<AgtOverviewData> {
   };
 }
 
-export async function answerQuestion(uid: string, choice: "agree" | "other", text?: string): Promise<void> {
-  if (isDemoMode()) {
-    mutateDemo((s) => {
-      const q = s.overview.questions.find((item) => item.uid === uid);
-      if (!q) return s;
-      const summary = `${q.title} -> ${choice === "agree" ? "OK" : (text ?? "")}`;
-      return {
-        ...s,
-        answeredLog: [summary, ...s.answeredLog],
-        overview: {
-          ...s.overview,
-          questions: s.overview.questions.filter((item) => item.uid !== uid),
-          works: s.overview.works.map((w) => {
-            if (w.uid !== q.work_uid) return w;
-            return {
+/** ЗАГЛУШКА: на вопрос работы ответили — она идёт дальше; запрос сессии CLI закрыт. Вопросы — уже объекты склада. */
+export function answeredInDemo(q: AgtQuestion, line: string, allow: boolean) {
+  if (!isDemoMode()) return;
+  const session = demoStore.getState().overview.cli_sessions.find((c) => c.name === q.questioner);
+  const ask = session?.feed.find((it) => it.t === "ask" && it.cmd === q.command && !it.answer);
+  if (session && ask?.t === "ask") void replyCliApproval(session.id, ask.qid, allow);
+  mutateDemo((s) => ({
+    ...s,
+    answeredLog: [line, ...s.answeredLog],
+    overview: {
+      ...s.overview,
+      works: s.overview.works.map((w) =>
+        w.uid === q.work_uid && w.state === "waiting"
+          ? {
               ...w,
               state: "running",
               steps: w.steps.map((st) => (st.state === "waiting" ? { ...st, state: "done" } : st)),
-            };
-          }),
-        },
-      };
-    });
-    return;
-  }
-  await request("POST", `/agt/questions/${encodeURIComponent(uid)}/answer`, { choice, text });
+            }
+          : w,
+      ),
+    },
+  }));
 }
 
 export async function runWorkAction(
@@ -895,7 +660,7 @@ export async function replyCliApproval(sessionId: string, qid: string, allow: bo
   );
 }
 
-// === Settings: Assistant, AI Accounts, Infer Models, Git Accounts ===
+// === Ассистент ===
 
 export async function fetchAssistantConfig(): Promise<AssistantConfig> {
   if (isDemoMode()) return demoStore.getState().assistantConfig;
@@ -923,10 +688,7 @@ export async function saveAssistantConfig(input: AssistantConfigInput, version?:
             c.id === "cli-assistant"
               ? {
                   ...c,
-                  engine:
-                    next.source_kind === "infer"
-                      ? "infer"
-                      : (s.aiAccounts.find((a) => a.name === next.account_id)?.engine ?? "claude"),
+                  engine: next.source_kind === "infer" ? "infer" : c.engine,
                   source_label: label,
                 }
               : c,
@@ -955,578 +717,4 @@ export async function fetchInferModels(): Promise<InferModelOption[]> {
     "/agt/infer-models",
   );
   return Array.isArray(body) ? body : (body.items ?? []);
-}
-
-function extractServerOptions(raw: unknown): ClusterServerOption[] {
-  const list = Array.isArray(raw)
-    ? raw
-    : isObj(raw)
-      ? Array.isArray(raw.items)
-        ? raw.items
-        : Array.isArray(raw.servers)
-          ? raw.servers
-          : []
-      : [];
-  const seen = new Set<string>();
-  const names: string[] = [];
-  for (const item of list) {
-    let name = "";
-    if (typeof item === "string") {
-      name = item.trim();
-    } else if (isObj(item)) {
-      name = (asStr(item.name) || asStr(item.id) || asStr(item.hostname)).trim();
-    }
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      names.push(name);
-    }
-  }
-  names.sort((a, b) => a.localeCompare(b));
-  return names.map((name) => ({ id: name, name }));
-}
-
-export async function fetchClusterServers(demo: boolean): Promise<ClusterServerOption[]> {
-  if (demo) {
-    return [
-      { id: "srv-a", name: "srv-a" },
-      { id: "srv-ct103", name: "srv-ct103" },
-    ];
-  }
-  try {
-    const body = await requestWithFallback<unknown>("GET", "/units?implements=vms.server/1", "/servers");
-    return extractServerOptions(body);
-  } catch {
-    return [];
-  }
-}
-
-export async function fetchAiAccounts(): Promise<AiAccount[]> {
-  if (isDemoMode()) return demoStore.getState().aiAccounts;
-  const body = await requestWithFallback<{ items?: unknown[]; accounts?: unknown[] } | unknown[]>(
-    "GET",
-    "/assist/accounts",
-    null,
-  );
-  const rawList = Array.isArray(body) ? body : (body.items ?? body.accounts ?? []);
-  return rawList.map(normalizeAiAccount);
-}
-
-export async function createAiAccount(input: AiAccountInput): Promise<AiAccount> {
-  if (isDemoMode()) {
-    const created: AiAccount = {
-      name: input.name,
-      vendor: input.vendor,
-      kind: input.kind,
-      engine: input.engine,
-      holder: input.holder,
-      plan: input.plan,
-      auth_method: input.auth_method,
-      auth_username: input.auth_username?.trim() ?? "",
-      has_secret: Boolean(input.auth_secret?.trim()),
-      has_password: Boolean(input.auth_password_secret?.trim()),
-      enabled: input.enabled,
-      drain: input.drain,
-      max_concurrent: input.kind === "oauth_cli" ? 1 : Math.max(1, input.max_concurrent),
-      priority: input.priority,
-      cooldown_sec: input.cooldown_sec,
-      default_model: input.default_model,
-      allowed_models: input.allowed_models,
-      base_url: input.base_url,
-      proxy_url: input.proxy_url,
-      server: input.server,
-      profile_dir: input.profile_dir,
-      worker_labels: input.worker_labels,
-      daily_token_limit: input.daily_token_limit,
-      monthly_token_limit: input.monthly_token_limit,
-      monthly_budget_usd: input.monthly_budget_usd,
-      state: computeAccountState({ enabled: input.enabled, drain: input.drain, in_flight: 0, last_error: "" }),
-      in_flight: 0,
-      quota_remaining: -1,
-      quota_source: "",
-      usage: { tokens: 0, turns: 0, observed_at: 0 },
-      last_error: "",
-      version: "1",
-    };
-    mutateDemo((s) => ({
-      ...s,
-      aiAccounts: [...s.aiAccounts.filter((a) => a.name !== created.name), created],
-    }));
-    return created;
-  }
-  const res = await request("POST", "/assist/accounts", input);
-  return normalizeAiAccount(res.body);
-}
-
-export async function updateAiAccount(
-  name: string,
-  input: Partial<AiAccountInput>,
-  version?: string,
-): Promise<AiAccount> {
-  if (isDemoMode()) {
-    const existing = demoStore.getState().aiAccounts.find((acc) => acc.name === name);
-    if (!existing) throw new Error(`Account not found: ${name}`);
-    const kind = input.kind ?? existing.kind;
-    const next: AiAccount = {
-      ...existing,
-      ...input,
-      name: existing.name,
-      kind,
-      auth_method: input.auth_method ?? existing.auth_method,
-      auth_username: input.auth_username !== undefined ? input.auth_username.trim() : existing.auth_username,
-      has_secret: input.auth_secret?.trim() ? true : existing.has_secret,
-      has_password: input.auth_password_secret?.trim() ? true : existing.has_password,
-      max_concurrent: kind === "oauth_cli" ? 1 : Math.max(1, input.max_concurrent ?? existing.max_concurrent),
-      version: String(Number(existing.version ?? "1") + 1),
-    };
-    next.state = computeAccountState(next);
-    mutateDemo((s) => ({
-      ...s,
-      aiAccounts: s.aiAccounts.map((acc) => (acc.name === name ? next : acc)),
-    }));
-    return next;
-  }
-  const headers = version ? ifMatch(version).headers : undefined;
-  const res = await request("PATCH", `/assist/accounts/${encodeURIComponent(name)}`, input, headers);
-  return normalizeAiAccount(res.body);
-}
-
-export async function deleteAiAccount(name: string): Promise<void> {
-  if (isDemoMode()) {
-    mutateDemo((s) => ({ ...s, aiAccounts: s.aiAccounts.filter((a) => a.name !== name) }));
-    return;
-  }
-  await request("DELETE", `/assist/accounts/${encodeURIComponent(name)}`);
-}
-
-export async function probeAiAccount(name: string): Promise<AiAccountProbeResult> {
-  if (isDemoMode()) {
-    const acc = demoStore.getState().aiAccounts.find((a) => a.name === name);
-    const now = Math.floor(Date.now() / 1000);
-    if (!acc) return { ok: false, latency_ms: 12, message: "not_found", checked_at: now };
-    const hasCreds =
-      acc.auth_method === "password"
-        ? Boolean(acc.auth_username && acc.has_password)
-        : acc.auth_method === "profile"
-          ? Boolean(acc.profile_dir || acc.has_secret)
-          : acc.has_secret;
-    const ok = acc.enabled && hasCreds;
-    const message = ok
-      ? `${acc.vendor}/${acc.kind} OK (${acc.default_model || acc.engine})`
-      : !acc.enabled
-        ? "account_disabled"
-        : "missing_credentials";
-    const latency = 140 + (shortHash(name).charCodeAt(0) % 90);
-    mutateDemo((s) => ({
-      ...s,
-      aiAccounts: s.aiAccounts.map((a) =>
-        a.name === name
-          ? {
-              ...a,
-              last_error: ok ? "" : message,
-              state: computeAccountState({ ...a, last_error: ok ? "" : message }),
-            }
-          : a,
-      ),
-    }));
-    return { ok, latency_ms: latency, message, checked_at: now, state: ok ? "ready" : acc.state };
-  }
-  const res = await request("POST", `/assist/accounts/${encodeURIComponent(name)}/probe`, {});
-  return res.body as AiAccountProbeResult;
-}
-
-function extractModelIds(raw: unknown): string[] {
-  const list = Array.isArray(raw)
-    ? raw
-    : isObj(raw)
-      ? Array.isArray(raw.models)
-        ? raw.models
-        : Array.isArray(raw.items)
-          ? raw.items
-          : []
-      : [];
-  const out: string[] = [];
-  for (const item of list) {
-    if (typeof item === "string") {
-      if (item.trim()) out.push(item.trim());
-    } else if (isObj(item)) {
-      const id = asStr(item.id) || asStr(item.slug) || asStr(item.name);
-      if (id.trim()) out.push(id.trim());
-    }
-  }
-  return mergeUniqueModels(out);
-}
-
-export async function fetchAiAccountModels(
-  name: string,
-  vendor: AiVendor,
-  engine: AiEngine,
-): Promise<AiAccountModelsResult> {
-  const fallback = catalogModelsFor(vendor, engine);
-  if (isDemoMode()) {
-    const acc = demoStore.getState().aiAccounts.find((a) => a.name === name);
-    const sameCombo = acc !== undefined && acc.vendor === vendor && acc.engine === engine;
-    return {
-      models: sameCombo ? mergeUniqueModels(acc.available_models, acc.allowed_models, fallback) : fallback,
-      source: sameCombo ? "demo" : "catalog",
-      fetched_at: Math.floor(Date.now() / 1000),
-    };
-  }
-  if (!name.trim()) {
-    return { models: fallback, source: "catalog" };
-  }
-  try {
-    const res = await request("GET", `/assist/accounts/${encodeURIComponent(name)}/models`);
-    const live = extractModelIds(res.body);
-    if (live.length > 0) {
-      const source = isObj(res.body) ? asStr(res.body.source, "live") : "live";
-      const fetchedAt = isObj(res.body) ? asNum(res.body.fetched_at) : 0;
-      return {
-        models: live,
-        source,
-        ...(fetchedAt > 0 ? { fetched_at: fetchedAt } : {}),
-      };
-    }
-  } catch {
-    // Fallback to built-in catalog when endpoint is unavailable or account is new
-  }
-  return { models: fallback, source: "catalog" };
-}
-
-export async function fetchGitAccounts(): Promise<GitAccount[]> {
-  if (isDemoMode()) return demoStore.getState().gitAccounts;
-  const body = await requestWithFallback<{ items?: unknown[]; accounts?: unknown[] } | unknown[]>(
-    "GET",
-    "/agt/git-accounts",
-    null,
-  );
-  const rawList = Array.isArray(body) ? body : (body.items ?? body.accounts ?? []);
-  return rawList.map(normalizeGitAccount);
-}
-
-export async function createGitAccount(input: GitAccountInput): Promise<GitAccount> {
-  if (isDemoMode()) {
-    const hash = shortHash(`${input.name}:${input.host}:${input.auth_secret ?? ""}`);
-    const created: GitAccount = {
-      name: input.name,
-      display_name: input.display_name || input.name,
-      host: input.host,
-      protocol: input.protocol,
-      auth_kind: input.auth_kind,
-      username: input.username,
-      has_secret: Boolean(input.auth_secret?.trim()),
-      fingerprint: input.auth_kind === "ssh_key" ? `SHA256:${hash}k9mN2pQ` : `pat:sha256:${hash}`,
-      public_key:
-        input.auth_kind === "ssh_key"
-          ? `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${hash}DemoDeployKey ${input.author_email}`
-          : "",
-      known_hosts: input.known_hosts,
-      scope_repos: input.scope_repos,
-      access_level: input.access_level,
-      author_name: input.author_name,
-      author_email: input.author_email,
-      workspace_dir: input.workspace_dir,
-      network_timeout_sec: input.network_timeout_sec,
-      enabled: input.enabled,
-      last_probe_ok: null,
-      last_probe_at: 0,
-      last_error: "",
-      version: "1",
-    };
-    mutateDemo((s) => ({
-      ...s,
-      gitAccounts: [...s.gitAccounts.filter((g) => g.name !== created.name), created],
-    }));
-    return created;
-  }
-  const res = await request("POST", "/agt/git-accounts", input);
-  return normalizeGitAccount(res.body);
-}
-
-export async function updateGitAccount(
-  name: string,
-  input: Partial<GitAccountInput>,
-  version?: string,
-): Promise<GitAccount> {
-  if (isDemoMode()) {
-    const existing = demoStore.getState().gitAccounts.find((acc) => acc.name === name);
-    if (!existing) throw new Error(`Git account not found: ${name}`);
-    const hash = input.auth_secret?.trim() ? shortHash(`${name}:${input.auth_secret}`) : null;
-    const authKind = input.auth_kind ?? existing.auth_kind;
-    const next: GitAccount = {
-      ...existing,
-      ...input,
-      name: existing.name,
-      has_secret: hash ? true : existing.has_secret,
-      fingerprint: hash
-        ? authKind === "ssh_key"
-          ? `SHA256:${hash}k9mN2pQ`
-          : `pat:sha256:${hash}`
-        : existing.fingerprint,
-      version: String(Number(existing.version ?? "1") + 1),
-    };
-    mutateDemo((s) => ({
-      ...s,
-      gitAccounts: s.gitAccounts.map((acc) => (acc.name === name ? next : acc)),
-    }));
-    return next;
-  }
-  const headers = version ? ifMatch(version).headers : undefined;
-  const res = await request("PATCH", `/agt/git-accounts/${encodeURIComponent(name)}`, input, headers);
-  return normalizeGitAccount(res.body);
-}
-
-export async function deleteGitAccount(name: string): Promise<void> {
-  if (isDemoMode()) {
-    mutateDemo((s) => ({ ...s, gitAccounts: s.gitAccounts.filter((g) => g.name !== name) }));
-    return;
-  }
-  await request("DELETE", `/agt/git-accounts/${encodeURIComponent(name)}`);
-}
-
-export async function testGitAccount(name: string, repo?: string): Promise<GitAccountTestResult> {
-  if (isDemoMode()) {
-    const acc = demoStore.getState().gitAccounts.find((g) => g.name === name);
-    const now = Math.floor(Date.now() / 1000);
-    if (!acc) return { ok: false, latency_ms: 10, message: "not_found", repo: repo ?? "", checked_at: now };
-    const targetRepo = repo || acc.scope_repos[0] || "";
-    const ok =
-      acc.enabled && acc.has_secret && targetRepo !== "" && (acc.protocol !== "ssh" || acc.known_hosts.trim() !== "");
-    const message = ok
-      ? `HEAD refs/heads/main (${acc.protocol}, ${acc.access_level})`
-      : !acc.enabled
-        ? "account_disabled"
-        : acc.protocol === "ssh" && !acc.known_hosts.trim()
-          ? "missing_known_hosts"
-          : "missing_secret";
-    const latency = 180 + (shortHash(name).charCodeAt(1) % 110);
-    mutateDemo((s) => ({
-      ...s,
-      gitAccounts: s.gitAccounts.map((g) =>
-        g.name === name ? { ...g, last_probe_ok: ok, last_probe_at: now, last_error: ok ? "" : message } : g,
-      ),
-    }));
-    return { ok, latency_ms: latency, message, repo: targetRepo, checked_at: now };
-  }
-  const res = await request("POST", `/agt/git-accounts/${encodeURIComponent(name)}/test`, repo ? { repo } : {});
-  return res.body as GitAccountTestResult;
-}
-
-// === Skill files (GET/POST/PUT/DELETE /operator/v1/agt/skill-files) ===
-
-export interface SkillFileItem {
-  id?: string;
-  path: string;
-  name: string;
-  source?: string;
-  bytes?: number;
-  updated_at?: number;
-}
-
-interface SkillFilesCacheState {
-  items: SkillFileItem[];
-  loaded: boolean;
-  unavailable: boolean;
-}
-
-export const skillFilesStore = createStore<SkillFilesCacheState>(() => ({
-  items: [],
-  loaded: false,
-  unavailable: false,
-}));
-
-export function useSkillFilesCache(): SkillFilesCacheState {
-  return useStore(skillFilesStore, (s) => s);
-}
-
-function normalizeSkillFiles(raw: unknown): SkillFileItem[] {
-  const list = Array.isArray(raw)
-    ? raw
-    : isObj(raw)
-      ? Array.isArray(raw.items)
-        ? raw.items
-        : Array.isArray(raw.files)
-          ? raw.files
-          : []
-      : [];
-  const seen = new Set<string>();
-  const out: SkillFileItem[] = [];
-  for (const entry of list) {
-    let filePath = "";
-    let name = "";
-    let bytes: number | undefined;
-    let updatedAt: number | undefined;
-    let source: string | undefined;
-    if (typeof entry === "string") {
-      filePath = entry.trim();
-      const parts = filePath.split("/");
-      name = parts[parts.length - 1] || filePath;
-    } else if (isObj(entry)) {
-      const rawName = asStr(entry.name).trim();
-      filePath = (
-        asStr(entry.id) ||
-        asStr(entry.path) ||
-        asStr(entry.uri) ||
-        (rawName ? `skill://${rawName}` : "")
-      ).trim();
-      const parts = filePath.split("/");
-      name = (rawName || parts[parts.length - 1] || filePath).trim();
-      if (entry.bytes !== undefined) bytes = asNum(entry.bytes);
-      if (entry.updated_at !== undefined) updatedAt = asNum(entry.updated_at);
-      if (asStr(entry.source)) source = asStr(entry.source);
-    }
-    if (filePath && !seen.has(filePath)) {
-      seen.add(filePath);
-      out.push({
-        id: filePath,
-        path: filePath,
-        name,
-        ...(source ? { source } : {}),
-        ...(bytes !== undefined ? { bytes } : {}),
-        ...(updatedAt !== undefined ? { updated_at: updatedAt } : {}),
-      });
-    }
-  }
-  return out;
-}
-
-function demoSkillFileItems(snap: DemoSnapshot): SkillFileItem[] {
-  return snap.skillFiles.map((f) => ({
-    id: f.id || `skill://${f.name}`,
-    path: f.path || f.id || `skill://${f.name}`,
-    name: f.name,
-    source: "store",
-    bytes: f.bytes,
-    ...(f.updated_at !== undefined ? { updated_at: f.updated_at } : {}),
-  }));
-}
-
-export async function fetchSkillFiles(): Promise<SkillFileItem[]> {
-  if (isDemoMode()) {
-    const items = demoSkillFileItems(demoStore.getState());
-    skillFilesStore.setState({ items, loaded: true, unavailable: false });
-    return items;
-  }
-  try {
-    const res = await request("GET", "/agt/skill-files");
-    const items = normalizeSkillFiles(res.body);
-    skillFilesStore.setState({ items, loaded: true, unavailable: false });
-    return items;
-  } catch {
-    skillFilesStore.setState((s) => ({ ...s, loaded: true, unavailable: true }));
-    return skillFilesStore.getState().items;
-  }
-}
-
-export async function fetchSkillFile(name: string): Promise<SkillFileDetail> {
-  if (isDemoMode()) {
-    const found = demoStore.getState().skillFiles.find((f) => f.name === name);
-    if (!found) throw new Error(`Skill file not found: ${name}`);
-    return found;
-  }
-  const res = await request("GET", `/agt/skill-files/${encodeURIComponent(name)}`);
-  const o = isObj(res.body) ? res.body : {};
-  const resolvedName = asStr(o.name) || name;
-  const id = asStr(o.id) || `skill://${resolvedName}`;
-  const content = asStr(o.content);
-  return {
-    id,
-    path: id,
-    name: resolvedName,
-    source: asStr(o.source) || "store",
-    bytes: asNum(o.bytes, content.length),
-    ...(o.updated_at !== undefined ? { updated_at: asNum(o.updated_at) } : {}),
-    content,
-  };
-}
-
-export async function createSkillFile(name: string, content: string): Promise<SkillFileItem> {
-  const cleanName = name.trim();
-  if (isDemoMode()) {
-    const now = Math.floor(Date.now() / 1000);
-    const bytes = new TextEncoder().encode(content).length;
-    const entry: SkillFileDetail = {
-      id: `skill://${cleanName}`,
-      path: `skill://${cleanName}`,
-      name: cleanName,
-      source: "store",
-      bytes,
-      updated_at: now,
-      content,
-    };
-    const nextSnap = mutateDemo((s) => ({
-      ...s,
-      skillFiles: [...s.skillFiles.filter((f) => f.name !== cleanName), entry].sort((a, b) =>
-        a.name.localeCompare(b.name),
-      ),
-    }));
-    skillFilesStore.setState({ items: demoSkillFileItems(nextSnap), loaded: true, unavailable: false });
-    return entry;
-  }
-  const res = await request("POST", "/agt/skill-files", { name: cleanName, content });
-  const body = isObj(res.body) ? res.body : {};
-  const id = (asStr(body.id) || asStr(body.path) || `skill://${cleanName}`).trim();
-  const item: SkillFileItem = {
-    id,
-    path: id,
-    name: (asStr(body.name) || cleanName).trim(),
-    source: asStr(body.source) || "store",
-    bytes: asNum(body.bytes, content.length),
-    ...(body.updated_at !== undefined ? { updated_at: asNum(body.updated_at) } : {}),
-  };
-  await fetchSkillFiles();
-  return item;
-}
-
-export async function updateSkillFile(name: string, content: string): Promise<SkillFileItem> {
-  const cleanName = name.trim();
-  if (isDemoMode()) {
-    return createSkillFile(cleanName, content);
-  }
-  const res = await request("PUT", `/agt/skill-files/${encodeURIComponent(cleanName)}`, { content });
-  const body = isObj(res.body) ? res.body : {};
-  const id = (asStr(body.id) || asStr(body.path) || `skill://${cleanName}`).trim();
-  const item: SkillFileItem = {
-    id,
-    path: id,
-    name: (asStr(body.name) || cleanName).trim(),
-    source: asStr(body.source) || "store",
-    bytes: asNum(body.bytes, content.length),
-    ...(body.updated_at !== undefined ? { updated_at: asNum(body.updated_at) } : {}),
-  };
-  await fetchSkillFiles();
-  return item;
-}
-
-export async function deleteSkillFile(name: string): Promise<void> {
-  const cleanName = name.trim();
-  if (isDemoMode()) {
-    const nextSnap = mutateDemo((s) => ({
-      ...s,
-      skillFiles: s.skillFiles.filter((f) => f.name !== cleanName),
-    }));
-    skillFilesStore.setState({ items: demoSkillFileItems(nextSnap), loaded: true, unavailable: false });
-    return;
-  }
-  await request("DELETE", `/agt/skill-files/${encodeURIComponent(cleanName)}`);
-  await fetchSkillFiles();
-}
-
-export async function uploadSkillFile(file: File): Promise<SkillFileItem> {
-  const safeName = file.name.trim();
-  let content = "";
-  try {
-    content = await file.text();
-  } catch {
-    content = "";
-  }
-  try {
-    return await createSkillFile(safeName, content);
-  } catch {
-    const item: SkillFileItem = { path: `skill://${safeName}`, name: safeName };
-    skillFilesStore.setState((s) => ({
-      ...s,
-      items: s.items.some((x) => x.path === item.path) ? s.items : [...s.items, item],
-    }));
-    return item;
-  }
 }

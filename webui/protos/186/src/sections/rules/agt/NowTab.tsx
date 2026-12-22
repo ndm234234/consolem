@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
@@ -12,9 +11,9 @@ import { useFires } from "../useFires";
 import { goneName, traceUnits, useTraceText } from "../useTraceText";
 import { usePage, view } from "../view";
 import { useRuleWords, useUnits } from "../words";
-import { fetchAiAccounts, fetchGitAccounts, isDemoMode, useDemoSnapshot } from "./api";
 import { workStateKey } from "./format";
 import type { AgtCliSession, AgtWork, AiAccount, GitAccount } from "./types";
+import { useAiAccounts, useGitAccounts } from "./units";
 import { calmStub, stageAi, stageGit } from "./variants";
 
 interface Accounts {
@@ -22,18 +21,16 @@ interface Accounts {
   git: readonly GitAccount[];
   error: unknown;
 }
-/** Учётки, с которыми работают агенты: их сбой останавливает работу. */
+/** Учётные записи, с которыми работают агенты: их сбой останавливает работу. */
 function useAccounts(): Accounts {
-  const demo = isDemoMode();
-  const snap = useDemoSnapshot();
-  const ai = useQuery({ queryKey: ["agt", "ai-accounts"], queryFn: fetchAiAccounts, enabled: !demo });
-  const git = useQuery({ queryKey: ["agt", "git-accounts"], queryFn: fetchGitAccounts, enabled: !demo });
-  if (demo) return { ai: stageAi(snap.aiAccounts), git: stageGit(snap.gitAccounts), error: null };
-  return { ai: ai.data ?? [], git: git.data ?? [], error: ai.error ?? git.error };
+  const ai = useAiAccounts();
+  const git = useGitAccounts();
+  return { ai: stageAi(ai.items), git: stageGit(git.items), error: ai.error ?? git.error };
 }
 
-/** Пауза после отказа 429 кончится сама: сбоем она станет, только когда её ждёт сессия. */
-const aiBroken = (a: AiAccount) => a.enabled && !a.drain && a.state !== "cooldown" && a.last_error !== "";
+/** Исчерпанная квота вернётся сама: сбоем она станет, только когда её ждёт сессия. */
+const aiBroken = (a: AiAccount) =>
+  a.enabled && !a.drain && a.state !== "cooldown" && (a.state === "auth_error" || a.last_error !== "");
 const gitBroken = (a: GitAccount) => a.enabled && a.last_probe_ok === false;
 
 function useBrokenRules(): BrokenRule[] {
@@ -43,7 +40,7 @@ function useBrokenRules(): BrokenRule[] {
   return calmStub() ? [] : brokenRules(rules, fires, now);
 }
 
-/** Что не работает сейчас: сессии, учётки, правила. */
+/** Что не работает сейчас: сессии, учётные записи, правила. */
 export function useProblems(sessions: readonly AgtCliSession[]) {
   const accounts = useAccounts();
   const rules = useBrokenRules();
@@ -65,6 +62,8 @@ type Problems = ReturnType<typeof useProblems>;
 
 interface NowProps {
   problems: Problems;
+  /** Почему вопросы агентов не прочитаны */
+  askError: unknown;
   waitingCount: number;
   /** Вопросы и запросы разрешений: на них отвечают на месте */
   waiting: ReactNode;
@@ -78,14 +77,20 @@ interface NowProps {
 }
 /** «Важное»: сначала то, что ждёт человека, потом сбои, потом ход работ и итоги за сутки. */
 export function NowTab(props: NowProps) {
-  const { problems, waitingCount, waiting, running, closed, answered, onOpenWork, onAllClosed } = props;
+  const { problems, askError, waitingCount, waiting, running, closed, answered, onOpenWork, onAllClosed } = props;
   const t = useT();
   const problemText = useProblemText();
   const calm = waitingCount + problems.count === 0;
-  const unread = problems.error !== null && problems.error !== undefined;
+  const askUnread = askError !== null && askError !== undefined;
+  const unread = askUnread || (problems.error !== null && problems.error !== undefined);
   return (
     <div className="now-box">
-      {unread && (
+      {askUnread && (
+        <div className="nt err" role="alert">
+          {t("agt.now.questionsUnread", { reason: problemText(askError) })}
+        </div>
+      )}
+      {unread && !askUnread && (
         <div className="nt err" role="alert">
           {t("agt.now.unread", { reason: problemText(problems.error) })}
         </div>
@@ -190,7 +195,7 @@ function ProblemRows({ problems, onOpenCli, onRestart }: NowProps) {
   const trace = useTraceText(words, units);
   const why = (reason: string | undefined) => reason || t("agt.now.noReason");
   const accounts = (
-    <Button small onClick={() => open({ type: "settings" })}>
+    <Button small onClick={() => open({ type: "credentials" })}>
       {t("agt.now.openAccounts")}
     </Button>
   );
@@ -237,18 +242,18 @@ function ProblemRows({ problems, onOpenCli, onRestart }: NowProps) {
         )),
         ...problems.ai.map((a) => (
           <ProblemRow
-            key={`ai:${a.name}`}
+            key={a.uid}
             tag={t("agt.now.tagAi")}
             title={<b>{a.name}</b>}
-            text={t("agt.now.aiFailed", { reason: a.last_error })}
+            text={t("agt.now.aiFailed", { reason: why(a.last_error) })}
             action={accounts}
           />
         )),
         ...problems.git.map((a) => (
           <ProblemRow
-            key={`git:${a.name}`}
+            key={a.uid}
             tag={t("agt.now.tagGit")}
-            title={<b>{a.display_name || a.name}</b>}
+            title={<b>{a.name}</b>}
             text={t("agt.now.gitFailed", { reason: why(a.last_error) })}
             action={accounts}
           />
