@@ -1,0 +1,231 @@
+/* Оформление Markdown в ответах Ассистента (тёмная и светлая темы, токены consolem) */
+.asst-md {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  color: inherit;
+  min-width: 0;
+}
+
+.asst-md > :first-child {
+  margin-block-start: 0;
+}
+
+.asst-md > :last-child {
+  margin-block-end: 0;
+}
+
+.asst-md p {
+  margin-block: 0.45em;
+}
+
+.asst-md h1,
+.asst-md h2,
+.asst-md h3,
+.asst-md h4,
+.asst-md h5,
+.asst-md h6 {
+  margin-block: 0.75em 0.35em;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--tx);
+}
+
+.asst-md h1 {
+  font-size: 1.25em;
+}
+
+.asst-md h2 {
+  font-size: 1.15em;
+}
+
+.asst-md h3 {
+  font-size: 1.07em;
+}
+
+.asst-md h4,
+.asst-md h5,
+.asst-md h6 {
+  font-size: 1em;
+}
+
+.asst-md ul,
+.asst-md ol {
+  margin-block: 0.4em;
+  padding-inline-start: 1.4em;
+}
+
+.asst-md li {
+  margin-block: 0.18em;
+}
+
+.asst-md li > ul,
+.asst-md li > ol {
+  margin-block: 0.2em;
+}
+
+.asst-md blockquote {
+  margin-block: 0.5em;
+  margin-inline: 0;
+  padding-block: 0.2em;
+  padding-inline: 0.75em 0.25em;
+  border-inline-start: 3px solid var(--one-accent);
+  color: var(--mu);
+  background: var(--p2);
+  border-radius: 0 var(--one-radius-control) var(--one-radius-control) 0;
+}
+
+.asst-md blockquote > :first-child {
+  margin-block-start: 0;
+}
+
+.asst-md blockquote > :last-child {
+  margin-block-end: 0;
+}
+
+.asst-md hr {
+  border: 0;
+  border-block-start: 1px solid var(--ln);
+  margin-block: 0.7em;
+}
+
+.asst-md code {
+  font-family: var(--one-font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.92em;
+  padding: 0.1em 0.35em;
+  border-radius: var(--one-radius-control);
+  background: var(--one-surface-muted, var(--p2));
+  border: 1px solid var(--ln);
+  color: var(--tx);
+}
+
+.asst-md-code {
+  margin-block: 0.55em;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--one-surface-muted, var(--p2));
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.asst-md-lang {
+  font-family: var(--one-font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.85em;
+  color: var(--mu);
+  padding: 3px 10px;
+  border-block-end: 1px solid var(--ln);
+  background: var(--p);
+  user-select: none;
+}
+
+.asst-md-code pre {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  white-space: pre;
+  font-family: var(--one-font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 0.92em;
+  line-height: 1.45;
+  color: var(--tx);
+}
+
+.asst-md-code pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: inherit;
+  border-radius: 0;
+}
+
+.asst-md-table-wrap {
+  margin-block: 0.55em;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p);
+}
+
+.asst-md-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+.asst-md-table-wrap th,
+.asst-md-table-wrap td {
+  padding: 5px 8px;
+  border-block-end: 1px solid var(--ln);
+  text-align: start;
+  vertical-align: top;
+}
+
+.asst-md-table-wrap th + th,
+.asst-md-table-wrap td + td {
+  border-inline-start: 1px solid var(--ln);
+}
+
+.asst-md-table-wrap thead th {
+  background: var(--one-surface-muted, var(--p2));
+  color: var(--tx);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.asst-md-table-wrap tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.asst-md-table-wrap tbody tr:hover {
+  background: var(--one-control-hover);
+}
+
+.asst-md-align-start {
+  text-align: start;
+}
+
+.asst-md-align-center {
+  text-align: center;
+}
+
+.asst-md-align-end {
+  text-align: end;
+}
+
+.asst-md a {
+  color: var(--one-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.asst-md a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.asst-md strong {
+  font-weight: 600;
+}
+
+.asst-md del {
+  color: var(--mu);
+}
+
+/* Внутри заголовка плана (.asst-sum) оставляем плотное начертание без лишних отступов */
+.asst-sum .asst-md p {
+  margin-block: 0;
+}
+
+/* Внутри ошибок/отказов (.asst-msg.err) сохраняем цвет текста ошибки */
+.asst-msg.err .asst-md h1,
+.asst-msg.err .asst-md h2,
+.asst-msg.err .asst-md h3,
+.asst-msg.err .asst-md h4 {
+  color: inherit;
+}
+
+/* Блок размышлений в ленте CLI */
+.agt-think-md {
+  margin-block-start: 6px;
+  color: var(--mu);
+  font-size: 13px;
+}

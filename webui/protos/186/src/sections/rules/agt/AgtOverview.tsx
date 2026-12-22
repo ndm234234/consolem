@@ -1,0 +1,720 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
+import { Button } from "../../../ui/Button";
+import { Icon } from "../../../ui/Icon";
+import { Card, PageHead, PageTabs } from "../parts";
+import {
+  answerQuestion,
+  fetchOverview,
+  interruptCliSession,
+  isDemoMode,
+  replyCliApproval,
+  runWorkAction,
+  sendCliTurn,
+  takeoverCliSession,
+  takeoverWork,
+  useDemoSnapshot,
+} from "./api";
+import { CliSessionView } from "./CliSessionView";
+import {
+  cliStateKey,
+  cliStateTone,
+  formatDuration,
+  formatPct,
+  formatTokens,
+  isClosedWork,
+  workStateKey,
+} from "./format";
+import type { AgtCliSession, AgtKpiRow, AgtOverviewData, AgtQuestion, AgtWork } from "./types";
+import { WorkDetailView } from "./WorkDetailView";
+import "./agt.css";
+
+type TabId = "waiting" | "running" | "closed" | "cli" | "kpi";
+type OpenView = { kind: "work"; uid: string } | { kind: "cli"; id: string; draft?: string } | null;
+
+const avg = <T,>(items: readonly T[], pick: (item: T) => number): number =>
+  items.length ? items.reduce((sum, x) => sum + (pick(x) || 0), 0) / items.length : 0;
+
+export function AgtOverview() {
+  const t = useT();
+  const problemText = useProblemText();
+  const queryClient = useQueryClient();
+  const demo = isDemoMode();
+  const demoSnap = useDemoSnapshot();
+
+  const liveQuery = useQuery({
+    queryKey: ["agt", "overview"],
+    queryFn: fetchOverview,
+    enabled: !demo,
+    refetchInterval: 15_000,
+  });
+
+  const [tab, setTab] = useState<TabId>("waiting");
+  const [opened, setOpened] = useState<OpenView>(null);
+  const [otherQ, setOtherQ] = useState<string | null>(null);
+  const [otherText, setOtherText] = useState("");
+  const [liveAnswered, setLiveAnswered] = useState<string[]>([]);
+
+  const data: AgtOverviewData | undefined = demo ? demoSnap.overview : liveQuery.data;
+  const answeredLog = demo ? demoSnap.answeredLog : liveAnswered;
+
+  const refresh = async () => {
+    if (!demo) await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+  };
+
+  if (!demo && liveQuery.isPending) {
+    return (
+      <>
+        <PageHead title={t("rules.overview")} sub={t("agt.overview.loading")} />
+        <div className="sc" aria-busy="true" />
+      </>
+    );
+  }
+
+  if (!data) {
+    return (
+      <>
+        <PageHead title={t("rules.overview")} />
+        <div className="sc">
+          <div className="nt err" role="alert">
+            {t("agt.overview.loadError", {
+              reason: liveQuery.error ? problemText(liveQuery.error) : t("agt.common.none"),
+            })}
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  const personQuestions = data.questions.filter((q) => q.to === "person");
+  const pendingPerms = data.cli_sessions.flatMap((s) =>
+    s.feed
+      .filter((it): it is Extract<typeof it, { t: "ask" }> => it.t === "ask" && !it.answer)
+      .map((ask) => ({ session: s, ask })),
+  );
+  const failedSessions = data.cli_sessions.filter((s) => s.state === "failed");
+  const waitingAccountSessions = data.cli_sessions.filter((s) => s.state === "waiting_account");
+  const waitingCount = personQuestions.length + pendingPerms.length + failedSessions.length;
+
+  const runningWorks = data.works.filter((w) => !isClosedWork(w) && w.state !== "waiting");
+  const closedWorks = data.works.filter((w) => isClosedWork(w));
+  const activeSessions = data.cli_sessions.filter((s) => s.state !== "closed");
+  const assistantSession = data.cli_sessions.find((s) => s.id === "cli-assistant") ?? data.cli_sessions[0];
+
+  const handleAnswer = async (uid: string, choice: "agree" | "other", text?: string) => {
+    await answerQuestion(uid, choice, text);
+    if (!demo) {
+      const q = data.questions.find((x) => x.uid === uid);
+      if (q) setLiveAnswered((prev) => [q.title, ...prev]);
+    }
+    await refresh();
+  };
+
+  const handleApproval = async (sessionId: string, qid: string, allow: boolean) => {
+    await replyCliApproval(sessionId, qid, allow);
+    await refresh();
+  };
+
+  const handleWorkAction = async (workId: string, action: "pause" | "resume" | "stop" | "message", text?: string) => {
+    await runWorkAction(workId, action, text);
+    await refresh();
+  };
+
+  const handleTakeoverWork = async (workId: string) => {
+    const res = await takeoverWork(workId);
+    await refresh();
+    setOpened({ kind: "cli", id: res.session_id });
+  };
+
+  const handleSendTurn = async (sessionId: string, text: string) => {
+    await sendCliTurn(sessionId, text);
+    await refresh();
+  };
+
+  const handleInterrupt = async (sessionId: string) => {
+    await interruptCliSession(sessionId);
+    await refresh();
+  };
+
+  const handleTakeoverCli = async (sessionId: string) => {
+    await takeoverCliSession(sessionId);
+    await refresh();
+  };
+
+  const tabs: { id: TabId; label: string }[] = [
+    { id: "waiting", label: t("agt.tab.waiting", { n: waitingCount }) },
+    { id: "running", label: t("agt.tab.running", { n: runningWorks.length }) },
+    { id: "closed", label: t("agt.tab.closed", { n: closedWorks.length }) },
+    { id: "cli", label: t("agt.tab.cli", { n: activeSessions.length }) },
+    { id: "kpi", label: t("agt.tab.kpi") },
+  ];
+
+  const headActions = (
+    <div className="agt-row">
+      {!demo && (
+        <Button small onClick={() => void refresh()}>
+          <Icon name="refresh-cw" size={14} /> {t("agt.overview.refresh")}
+        </Button>
+      )}
+      {assistantSession && (
+        <Button primary small onClick={() => setOpened({ kind: "cli", id: assistantSession.id })}>
+          <Icon name="message-square" size={14} /> {t("agt.overview.writeAssistant")}
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      <PageHead
+        title={t("rules.overview")}
+        sub={waitingCount > 0 ? t("agt.overview.subWaiting", { n: waitingCount }) : t("agt.overview.subClear")}
+        actions={headActions}
+      >
+        {opened === null && <PageTabs tabs={tabs} value={tab} onChange={setTab} />}
+      </PageHead>
+
+      <div className="sc">
+        {opened?.kind === "work" ? (
+          <WorkDetailView
+            work={data.works.find((w) => w.uid === opened.uid)}
+            questions={personQuestions.filter((q) => q.work_uid === opened.uid)}
+            runs={data.runs.filter((r) => {
+              const w = data.works.find((x) => x.uid === opened.uid);
+              if (!w) return false;
+              const stepIds = new Set(w.steps.map((s) => s.id));
+              return r.work_id === w.id || stepIds.has(r.work_id);
+            })}
+            kpi={data.kpis.find((k) => {
+              const w = data.works.find((x) => x.uid === opened.uid);
+              return w ? k.work_id === w.id : false;
+            })}
+            session={data.cli_sessions.find((s) => s.work_uid === opened.uid)}
+            assistantSessionId={assistantSession?.id}
+            onBack={() => setOpened(null)}
+            onOpenCli={(id, draft) => setOpened({ kind: "cli", id, ...(draft ? { draft } : {}) })}
+            onAnswerQuestion={handleAnswer}
+            onAction={handleWorkAction}
+            onTakeover={handleTakeoverWork}
+          />
+        ) : opened?.kind === "cli" ? (
+          <CliSessionView
+            session={data.cli_sessions.find((s) => s.id === opened.id)}
+            linkedWork={data.works.find((w) => {
+              const s = data.cli_sessions.find((x) => x.id === opened.id);
+              return s?.work_uid ? w.uid === s.work_uid : false;
+            })}
+            initialDraft={opened.draft}
+            onBack={() => setOpened(null)}
+            onOpenWork={(uid) => setOpened({ kind: "work", uid })}
+            onSendTurn={handleSendTurn}
+            onInterrupt={handleInterrupt}
+            onTakeover={handleTakeoverCli}
+            onApproval={handleApproval}
+          />
+        ) : (
+          <div className="agt-stack">
+            {tab === "waiting" && (
+              <WaitingTab
+                questions={personQuestions}
+                pendingPerms={pendingPerms}
+                failedSessions={failedSessions}
+                waitingAccountSessions={waitingAccountSessions}
+                answeredLog={answeredLog}
+                otherQ={otherQ}
+                otherText={otherText}
+                setOtherQ={setOtherQ}
+                setOtherText={setOtherText}
+                onAgree={(uid) => void handleAnswer(uid, "agree")}
+                onSendOther={(uid, text) => void handleAnswer(uid, "other", text)}
+                onApproval={(sid, qid, allow) => void handleApproval(sid, qid, allow)}
+                onOpenWork={(uid) => setOpened({ kind: "work", uid })}
+                onOpenCli={(id) => setOpened({ kind: "cli", id })}
+                onRestart={(id) => void handleSendTurn(id, "restart")}
+              />
+            )}
+
+            {tab === "running" && (
+              <RunningTab
+                works={runningWorks}
+                runs={data.runs.filter(
+                  (r) =>
+                    r.status !== "done" &&
+                    r.status !== "cancelled" &&
+                    r.status !== "rejected" &&
+                    r.status !== "closed" &&
+                    r.status !== "final",
+                )}
+                onOpenWork={(uid) => setOpened({ kind: "work", uid })}
+              />
+            )}
+
+            {tab === "closed" && (
+              <ClosedTab works={closedWorks} kpis={data.kpis} onOpenWork={(uid) => setOpened({ kind: "work", uid })} />
+            )}
+
+            {tab === "cli" && (
+              <CliTab sessions={data.cli_sessions} onOpenCli={(id) => setOpened({ kind: "cli", id })} />
+            )}
+
+            {tab === "kpi" && (
+              <KpiTab kpis={data.kpis} works={data.works} onOpenWork={(uid) => setOpened({ kind: "work", uid })} />
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function WaitingTab({
+  questions,
+  pendingPerms,
+  failedSessions,
+  waitingAccountSessions,
+  answeredLog,
+  otherQ,
+  otherText,
+  setOtherQ,
+  setOtherText,
+  onAgree,
+  onSendOther,
+  onApproval,
+  onOpenWork,
+  onOpenCli,
+  onRestart,
+}: {
+  questions: readonly AgtQuestion[];
+  pendingPerms: readonly { session: AgtCliSession; ask: Extract<AgtCliSession["feed"][number], { t: "ask" }> }[];
+  failedSessions: readonly AgtCliSession[];
+  waitingAccountSessions: readonly AgtCliSession[];
+  answeredLog: readonly string[];
+  otherQ: string | null;
+  otherText: string;
+  setOtherQ: (uid: string | null) => void;
+  setOtherText: (v: string) => void;
+  onAgree: (uid: string) => void;
+  onSendOther: (uid: string, text: string) => void;
+  onApproval: (sid: string, qid: string, allow: boolean) => void;
+  onOpenWork: (uid: string) => void;
+  onOpenCli: (id: string) => void;
+  onRestart: (id: string) => void;
+}) {
+  const t = useT();
+  const hasItems = questions.length + pendingPerms.length + failedSessions.length > 0;
+  return (
+    <div className="agt-stack">
+      {!hasItems && <div className="nt ok">{t("agt.waiting.empty")}</div>}
+
+      {pendingPerms.map(({ session, ask }) => (
+        <div key={`${session.id}:${ask.qid}`} className="agt-card-item ask">
+          <div className="agt-meta">{t("agt.waiting.permTitle", { name: session.name })}</div>
+          <div className="agt-card-title">
+            <span>{`${ask.tool}:`}</span>
+            <code className="agt-mono">{ask.cmd}</code>
+          </div>
+          {ask.why && <p className="sub">{ask.why}</p>}
+          <div className="agt-row">
+            <Button small primary onClick={() => onApproval(session.id, ask.qid, true)}>
+              {t("agt.waiting.allow")}
+            </Button>
+            <Button small onClick={() => onApproval(session.id, ask.qid, false)}>
+              {t("agt.waiting.deny")}
+            </Button>
+            <button type="button" className="lk" onClick={() => onOpenCli(session.id)}>
+              {t("agt.waiting.openCli")}
+            </button>
+          </div>
+        </div>
+      ))}
+
+      {questions.map((q) => (
+        <div key={q.uid} className="agt-card-item ask">
+          <div className="agt-meta">{`${q.work_id}${q.questioner ? ` · ${q.questioner}` : ""}`}</div>
+          <div className="agt-card-title">{q.title}</div>
+          <p>{q.body}</p>
+          {q.recommendation && (
+            <div className="agt-rec">
+              <b>{t("agt.waiting.recommendation")}</b>
+              {q.recommendation}
+            </div>
+          )}
+          {q.why && <p className="sub">{q.why}</p>}
+          <div className="agt-row">
+            <Button small primary onClick={() => onAgree(q.uid)}>
+              {t("agt.waiting.agree")}
+            </Button>
+            <Button small onClick={() => setOtherQ(otherQ === q.uid ? null : q.uid)}>
+              {t("agt.waiting.other")}
+            </Button>
+            {q.work_uid && (
+              <button type="button" className="lk" onClick={() => onOpenWork(q.work_uid)}>
+                {t("agt.waiting.openWork")}
+              </button>
+            )}
+          </div>
+          {otherQ === q.uid && (
+            <div className="agt-inline-answer">
+              <input
+                type="text"
+                value={otherText}
+                placeholder={t("agt.waiting.otherPlaceholder")}
+                onChange={(e) => setOtherText(e.target.value)}
+              />
+              <Button
+                small
+                primary
+                disabled={!otherText.trim()}
+                onClick={() => {
+                  const val = otherText.trim();
+                  setOtherQ(null);
+                  setOtherText("");
+                  onSendOther(q.uid, val);
+                }}
+              >
+                {t("agt.waiting.sendAnswer")}
+              </Button>
+              <Button small onClick={() => setOtherQ(null)}>
+                {t("agt.waiting.cancel")}
+              </Button>
+            </div>
+          )}
+          <details className="agt-details">
+            <summary>{t("agt.waiting.verifySummary")}</summary>
+            <p className="sub">{[q.kind, q.questioner, q.refs].filter(Boolean).join(" · ")}</p>
+          </details>
+        </div>
+      ))}
+
+      {failedSessions.map((s) => (
+        <div key={s.id} className="agt-card-item ask">
+          <div className="agt-meta">{t("agt.waiting.failedHead")}</div>
+          <div className="agt-card-title">{s.name}</div>
+          {s.why && <p className="sub">{s.why}</p>}
+          <div className="agt-row">
+            <Button small primary onClick={() => onRestart(s.id)}>
+              {t("agt.waiting.restart")}
+            </Button>
+            <button type="button" className="lk" onClick={() => onOpenCli(s.id)}>
+              {t("agt.waiting.openCli")}
+            </button>
+          </div>
+        </div>
+      ))}
+
+      {waitingAccountSessions.length > 0 && (
+        <Card title={t("agt.waiting.blockedHead")}>
+          <div className="agt-stack">
+            {waitingAccountSessions.map((s) => (
+              <div key={s.id} className="agt-row">
+                <span>{s.name}</span>
+                {s.why && <span className="agt-meta">{`· ${s.why}`}</span>}
+                <button type="button" className="lk" onClick={() => onOpenCli(s.id)}>
+                  {t("agt.waiting.openCli")}
+                </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {answeredLog.length > 0 && (
+        <Card title={t("agt.waiting.answeredHead")}>
+          <div className="agt-stack">
+            {answeredLog.map((line, i) => (
+              <div key={`${line}-${i}`} className="agt-meta">
+                {line}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function WorkCardSummary({
+  work,
+  extra,
+  onOpen,
+}: {
+  work: AgtWork;
+  extra?: React.ReactNode;
+  onOpen: (uid: string) => void;
+}) {
+  const t = useT();
+  return (
+    <div className="agt-card-item">
+      <div className="agt-meta">{`${work.id} · ${t(workStateKey(work.state))} · ${work.kind}`}</div>
+      <div className="agt-card-title">
+        <button type="button" className="lk" onClick={() => onOpen(work.uid)}>
+          {work.name}
+        </button>
+      </div>
+      {work.subject && <p className="sub">{work.subject}</p>}
+      {work.steps.length > 0 && (
+        <div className="agt-steps-bar">
+          {work.steps.map((st) => (
+            <span key={st.uid} className={st.state} title={st.name} />
+          ))}
+        </div>
+      )}
+      {work.now && <div>{work.now}</div>}
+      {extra}
+    </div>
+  );
+}
+
+function RunningTab({
+  works,
+  runs,
+  onOpenWork,
+}: {
+  works: readonly AgtWork[];
+  runs: readonly AgtOverviewData["runs"][number][];
+  onOpenWork: (uid: string) => void;
+}) {
+  const t = useT();
+  return (
+    <div className="agt-stack">
+      {works.length === 0 ? (
+        <p className="sub">{t("agt.running.empty")}</p>
+      ) : (
+        works.map((w) => <WorkCardSummary key={w.uid} work={w} onOpen={onOpenWork} />)
+      )}
+
+      {runs.length > 0 && (
+        <Card title={t("agt.running.liveRuns")}>
+          <div className="agt-stack">
+            {runs.map((run) => (
+              <div key={run.uid}>
+                <strong>{run.doing || run.name}</strong>{" "}
+                <span className="agt-meta">
+                  {[run.task, run.model, t("agt.running.budget", { budget: run.budget || t("agt.common.none") })]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ClosedTab({
+  works,
+  kpis,
+  onOpenWork,
+}: {
+  works: readonly AgtWork[];
+  kpis: readonly AgtKpiRow[];
+  onOpenWork: (uid: string) => void;
+}) {
+  const t = useT();
+  if (works.length === 0) return <p className="sub">{t("agt.closed.empty")}</p>;
+  return (
+    <div className="agt-stack">
+      {works.map((w) => {
+        const kpi = kpis.find((k) => k.work_id === w.id);
+        const human = Boolean(w.human_intervened || kpi?.human_intervened);
+        return (
+          <WorkCardSummary
+            key={w.uid}
+            work={w}
+            onOpen={onOpenWork}
+            extra={
+              <div className="agt-row">
+                {w.summary && <span className="agt-meta">{t("agt.closed.outcome", { text: w.summary })}</span>}
+                {human && <span className="agt-badge warn">{t("agt.closed.humanBadge")}</span>}
+              </div>
+            }
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function CliTab({ sessions, onOpenCli }: { sessions: readonly AgtCliSession[]; onOpenCli: (id: string) => void }) {
+  const t = useT();
+  if (sessions.length === 0) return <p className="sub">{t("agt.cli.empty")}</p>;
+  return (
+    <Card title={t("agt.tab.cli", { n: sessions.length })}>
+      <div className="agt-table-wrap">
+        <table className="agt-table">
+          <thead>
+            <tr>
+              <th>{t("agt.cli.colSession")}</th>
+              <th>{t("agt.cli.colRole")}</th>
+              <th>{t("agt.cli.colEngine")}</th>
+              <th>{t("agt.cli.colState")}</th>
+              <th className="num">{t("agt.cli.colUsage")}</th>
+              <th>{t("agt.cli.colAction")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sessions.map((s) => {
+              const total = s.usage[0] + s.usage[1];
+              return (
+                <tr key={s.id}>
+                  <td>
+                    <button type="button" className="lk" onClick={() => onOpenCli(s.id)}>
+                      {s.name}
+                    </button>
+                  </td>
+                  <td>{s.role}</td>
+                  <td>{s.source_label || s.engine}</td>
+                  <td>
+                    <span className={`agt-badge ${cliStateTone(s.state)}`.trim()}>{t(cliStateKey(s.state))}</span>
+                  </td>
+                  <td className="num">{formatTokens(t, total)}</td>
+                  <td>
+                    <Button small onClick={() => onOpenCli(s.id)}>
+                      {t("agt.cli.openBtn")}
+                    </Button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+function KpiTab({
+  kpis,
+  works,
+  onOpenWork,
+}: {
+  kpis: readonly AgtKpiRow[];
+  works: readonly AgtWork[];
+  onOpenWork: (uid: string) => void;
+}) {
+  const t = useT();
+  const autonomous = kpis.filter((k) => !k.human_intervened);
+  const intervened = kpis.length - autonomous.length;
+  if (autonomous.length === 0) return <p className="sub">{t("agt.kpi.empty")}</p>;
+
+  const asked = autonomous.reduce((sum, x) => sum + (x.human_stops || 0), 0);
+  const overrideRatio = asked
+    ? autonomous.reduce((sum, x) => sum + (x.override_rate || 0) * (x.human_stops || 0), 0) / asked
+    : null;
+  const reviewed = autonomous.filter((x) => x.review_waves > 0);
+  const totalDefects = autonomous.reduce((sum, x) => sum + (x.escaped_defects || 0), 0);
+
+  const cards = [
+    { label: t("agt.kpi.asked"), value: String(asked), hint: t("agt.kpi.askedHint", { n: autonomous.length }) },
+    {
+      label: t("agt.kpi.wait"),
+      value: formatDuration(
+        t,
+        avg(autonomous, (x) => x.human_wait_s),
+      ),
+      hint: t("agt.kpi.waitHint"),
+    },
+    {
+      label: t("agt.kpi.override"),
+      value: overrideRatio === null ? t("agt.common.none") : formatPct(overrideRatio),
+      hint: t("agt.kpi.overrideHint"),
+    },
+    {
+      label: t("agt.kpi.wall"),
+      value: formatDuration(
+        t,
+        avg(autonomous, (x) => x.wall_s),
+      ),
+      hint: t("agt.kpi.wallHint"),
+    },
+    {
+      label: t("agt.kpi.active"),
+      value: formatDuration(
+        t,
+        avg(autonomous, (x) => x.active_s),
+      ),
+      hint: t("agt.kpi.activeHint"),
+    },
+    {
+      label: t("agt.kpi.waves"),
+      value: avg(autonomous, (x) => x.review_waves)
+        .toFixed(1)
+        .replace(".", ","),
+      hint: t("agt.kpi.wavesHint"),
+    },
+    {
+      label: t("agt.kpi.rejected"),
+      value: formatPct(avg(reviewed, (x) => x.rejected_findings_rate)),
+      hint: t("agt.kpi.rejectedHint"),
+    },
+    { label: t("agt.kpi.defects"), value: String(totalDefects), hint: t("agt.kpi.defectsHint") },
+  ];
+
+  return (
+    <div className="agt-stack">
+      <p className="sub">{t("agt.kpi.summary", { autonomous: autonomous.length, intervened })}</p>
+      <div className="agt-kpis">
+        {cards.map((c) => (
+          <div key={c.label} className="agt-kpi">
+            <span className="agt-meta">{c.label}</span>
+            <b>{c.value}</b>
+            <span className="agt-meta">{c.hint}</span>
+          </div>
+        ))}
+      </div>
+
+      <Card title={t("agt.kpi.byWorks")}>
+        <div className="agt-table-wrap">
+          <table className="agt-table">
+            <thead>
+              <tr>
+                <th>{t("agt.kpi.colWork")}</th>
+                <th>{t("agt.kpi.colRoute")}</th>
+                <th className="num">{t("agt.kpi.colAsked")}</th>
+                <th className="num">{t("agt.kpi.colWait")}</th>
+                <th className="num">{t("agt.kpi.colWall")}</th>
+                <th className="num">{t("agt.kpi.colDefects")}</th>
+                <th>{t("agt.kpi.colOrigin")}</th>
+                <th>{t("agt.kpi.colLead")}</th>
+                <th>{t("agt.kpi.colTokens")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {kpis.map((row) => {
+                const linked = works.find((w) => w.id === row.work_id);
+                return (
+                  <tr key={row.uid}>
+                    <td>
+                      <div>
+                        {linked ? (
+                          <button type="button" className="lk" onClick={() => onOpenWork(linked.uid)}>
+                            {row.name}
+                          </button>
+                        ) : (
+                          row.name
+                        )}
+                      </div>
+                      {row.work_id && <div className="agt-meta">{row.work_id}</div>}
+                    </td>
+                    <td>{row.route || t("agt.common.none")}</td>
+                    <td className="num">{row.human_stops}</td>
+                    <td className="num">{formatDuration(t, row.human_wait_s)}</td>
+                    <td className="num">{formatDuration(t, row.wall_s)}</td>
+                    <td className="num">{row.escaped_defects}</td>
+                    <td>{row.defect_origin || t("agt.common.none")}</td>
+                    <td>{row.human_intervened ? t("agt.kpi.leadHuman") : t("agt.kpi.leadAuto")}</td>
+                    <td>{row.tokens_by_stage || t("agt.common.none")}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}

@@ -1,0 +1,1532 @@
+import { createStore } from "zustand/vanilla";
+import { useStore } from "zustand";
+import { ifMatch } from "../../../core/api/request";
+import { request } from "../../../core/api/send";
+import { embedded } from "../../../core/place/place";
+import { uuid } from "../../../core/uuid";
+import rawDemo from "./demoData.json";
+import {
+  allowedKindsFor,
+  catalogModelsFor,
+  defaultEngineFor,
+  mergeUniqueModels,
+  normalizeEngineFor,
+  normalizeKindFor,
+} from "./modelCatalog";
+import type {
+  AgtCliSession,
+  AgtKpiRow,
+  AgtOverviewData,
+  AgtQuestion,
+  AgtWork,
+  AgtWorkRun,
+  AgtWorkStep,
+  AiAccount,
+  AiAccountInput,
+  AiAccountKind,
+  AiAccountModelsResult,
+  AiAccountProbeResult,
+  AiAccountState,
+  AiAccountUsage,
+  AiAuthMethod,
+  AiEngine,
+  AiQuotaSource,
+  AiVendor,
+  AssistantConfig,
+  AssistantConfigInput,
+  CliFeedItem,
+  CliSessionState,
+  ClusterServerOption,
+  GitAccessLevel,
+  GitAccount,
+  GitAccountInput,
+  GitAccountTestResult,
+  GitAuthKind,
+  GitProtocol,
+  InferModelOption,
+  SkillFileDetail,
+  WorkState,
+} from "./types";
+
+const STORAGE_KEY = "consolem.proto184.agt.v1";
+
+const VALID_VENDORS = new Set<AiVendor>(["anthropic", "openai", "google", "minimax", "openrouter", "custom"]);
+const VALID_AI_KINDS = new Set<AiAccountKind>(["oauth_cli", "api_key"]);
+const VALID_ENGINES = new Set<AiEngine>(["api", "claude", "codex", "agy", "gemini"]);
+const VALID_AI_STATES = new Set<AiAccountState>(["ready", "busy", "cooldown", "drain", "disabled"]);
+const VALID_QUOTA_SOURCES = new Set<AiQuotaSource>(["provider", "daily_limit", "monthly_limit", ""]);
+const VALID_GIT_ACCESS = new Set<GitAccessLevel>(["read", "write_branch", "push_main"]);
+
+interface DemoSnapshot {
+  overview: AgtOverviewData;
+  assistantConfig: AssistantConfig;
+  inferModels: InferModelOption[];
+  aiAccounts: AiAccount[];
+  gitAccounts: GitAccount[];
+  skillFiles: SkillFileDetail[];
+  answeredLog: string[];
+}
+
+function defaultSnapshot(): DemoSnapshot {
+  const base = structuredClone(rawDemo) as Omit<DemoSnapshot, "answeredLog">;
+  return {
+    ...base,
+    aiAccounts: base.aiAccounts.map(normalizeAiAccount),
+    gitAccounts: base.gitAccounts.map(normalizeGitAccount),
+    skillFiles: Array.isArray(base.skillFiles) ? base.skillFiles : [],
+    answeredLog: [],
+  };
+}
+
+function loadSnapshot(): DemoSnapshot {
+  try {
+    const raw = globalThis.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultSnapshot();
+    const parsed = JSON.parse(raw) as Partial<DemoSnapshot>;
+    if (!parsed.overview || !parsed.assistantConfig || !Array.isArray(parsed.aiAccounts)) {
+      return defaultSnapshot();
+    }
+    const base = defaultSnapshot();
+    return {
+      overview: parsed.overview,
+      assistantConfig: parsed.assistantConfig,
+      inferModels: Array.isArray(parsed.inferModels) ? parsed.inferModels : base.inferModels,
+      aiAccounts: parsed.aiAccounts.map(normalizeAiAccount),
+      gitAccounts: Array.isArray(parsed.gitAccounts) ? parsed.gitAccounts.map(normalizeGitAccount) : base.gitAccounts,
+      skillFiles: Array.isArray(parsed.skillFiles) ? parsed.skillFiles : base.skillFiles,
+      answeredLog: Array.isArray(parsed.answeredLog) ? parsed.answeredLog : [],
+    };
+  } catch {
+    return defaultSnapshot();
+  }
+}
+
+function saveSnapshot(snap: DemoSnapshot) {
+  try {
+    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+export const demoStore = createStore<DemoSnapshot>(() => loadSnapshot());
+
+function mutateDemo(fn: (s: DemoSnapshot) => DemoSnapshot): DemoSnapshot {
+  const next = fn(demoStore.getState());
+  demoStore.setState(next, true);
+  saveSnapshot(next);
+  return next;
+}
+
+export function useDemoSnapshot(): DemoSnapshot {
+  return useStore(demoStore, (s) => s);
+}
+
+export const isDemoMode = (): boolean => embedded();
+
+function computeAccountState(acc: Pick<AiAccount, "enabled" | "drain" | "in_flight" | "last_error">): AiAccountState {
+  if (!acc.enabled) return "disabled";
+  if (acc.drain) return "drain";
+  if (acc.last_error.includes("429")) return "cooldown";
+  if (acc.in_flight > 0) return "busy";
+  return "ready";
+}
+
+function shortHash(seed: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+function assistantSourceSummary(snap: DemoSnapshot): string {
+  const cfg = snap.assistantConfig;
+  if (cfg.source_kind === "infer") {
+    const m = snap.inferModels.find((x) => x.id === cfg.model_id);
+    return `infer:${cfg.model_id ?? ""}${m ? ` (${m.model})` : ""}`;
+  }
+  const acc = snap.aiAccounts.find((x) => x.name === cfg.account_id);
+  const model = cfg.default_model || acc?.default_model || "";
+  return `${cfg.account_id ?? ""}${model ? ` · ${model}` : ""}`;
+}
+
+async function requestWithFallback<T>(
+  method: string,
+  primaryPath: string,
+  fallbackPath: string | null,
+  body?: unknown,
+  headers?: Record<string, string>,
+): Promise<T> {
+  try {
+    const res = await request(method, primaryPath, body, headers);
+    return res.body as T;
+  } catch (err) {
+    if (!fallbackPath) throw err;
+    const res = await request(method, fallbackPath, body, headers);
+    return res.body as T;
+  }
+}
+
+type JsonObj = Record<string, unknown>;
+
+function isObj(v: unknown): v is JsonObj {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function asStr(v: unknown, fallback = ""): string {
+  return typeof v === "string" ? v : fallback;
+}
+
+function asNum(v: unknown, fallback = 0): number {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string" && v.trim() !== "") {
+    const n = Number(v);
+    if (Number.isFinite(n)) return n;
+  }
+  return fallback;
+}
+
+function asStrList(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
+const VALID_WORK_STATES = new Set<WorkState>([
+  "running",
+  "idle",
+  "waiting",
+  "paused",
+  "queued",
+  "done",
+  "closed",
+  "final",
+  "rejected",
+  "cancelled",
+]);
+
+function normalizeWorkState(v: unknown): WorkState {
+  const s = asStr(v).trim();
+  if (s === "failed" || s === "error") return "rejected";
+  if (VALID_WORK_STATES.has(s as WorkState)) return s as WorkState;
+  return "queued";
+}
+
+const VALID_CLI_STATES = new Set<CliSessionState>([
+  "waking",
+  "waiting_account",
+  "idle",
+  "running",
+  "interrupting",
+  "waiting_answer",
+  "failed",
+  "closed",
+]);
+
+function normalizeCliState(v: unknown): CliSessionState {
+  const s = asStr(v).trim();
+  return VALID_CLI_STATES.has(s as CliSessionState) ? (s as CliSessionState) : "idle";
+}
+
+function numericSuffix(id: string): number {
+  const m = /(\d+)$/.exec(id);
+  return m ? Number(m[1]) : 0;
+}
+
+function normalizeWorks(rawList: unknown): AgtWork[] {
+  if (!Array.isArray(rawList)) return [];
+  interface ParsedRow {
+    work: AgtWork;
+    parentId: string | null;
+    checker?: string;
+    writer_sees?: string;
+  }
+  const parsed: ParsedRow[] = [];
+  for (const raw of rawList) {
+    if (!isObj(raw)) continue;
+    const hasProps = isObj(raw.properties);
+    const props: JsonObj = isObj(raw.properties) ? raw.properties : raw;
+    const statusObj = isObj(raw.status) ? raw.status : null;
+    const obs = statusObj && isObj(statusObj.observed) ? statusObj.observed : null;
+    const uid = asStr(raw.uid) || asStr(props.uid) || `job.works:${asStr(props.id)}`;
+    const id = asStr(props.id) || uid.replace(/^job\.works:/, "");
+    const name = asStr(raw.name) || asStr(props.name) || id;
+    const kind = hasProps ? asStr(props.kind) || asStr(raw.kind) : asStr(raw.kind) || asStr(props.kind);
+    const state = normalizeWorkState(props.state ?? raw.state);
+    const parentId = asStr(raw.parentId) || asStr(props.parent_id) || null;
+    const existingSteps: AgtWorkStep[] = Array.isArray(raw.steps)
+      ? (raw.steps as unknown[]).filter(isObj).map((st) => ({
+          uid: asStr(st.uid) || asStr(st.id),
+          id: asStr(st.id) || asStr(st.uid),
+          name: asStr(st.name) || asStr(st.id),
+          kind: asStr(st.kind),
+          state: normalizeWorkState(st.state),
+          ...(asStr(st.summary) ? { summary: asStr(st.summary) } : {}),
+          ...(asStr(st.now) ? { now: asStr(st.now) } : {}),
+          ...(asStr(st.checker) ? { checker: asStr(st.checker) } : {}),
+          ...(asStr(st.writer_sees) ? { writer_sees: asStr(st.writer_sees) } : {}),
+        }))
+      : [];
+    const subject = asStr(props.subject);
+    const summary = asStr(props.summary);
+    const now = asStr(obs?.now ?? props.now);
+    const next = asStr(obs?.next ?? props.next);
+    const scenario = asStr(props.scenario);
+    const scenarioStep = asStr(props.scenario_step);
+    const scenarioSteps = Array.isArray(props.scenario_steps) ? asStrList(props.scenario_steps) : undefined;
+    const createdBy = asStr(props.created_by);
+    const work: AgtWork = {
+      uid,
+      id,
+      name,
+      kind,
+      state,
+      ...(subject ? { subject } : {}),
+      ...(summary ? { summary } : {}),
+      ...(now ? { now } : {}),
+      ...(next ? { next } : {}),
+      ...(scenario ? { scenario } : {}),
+      ...(scenarioStep ? { scenario_step: scenarioStep } : {}),
+      ...(props.scenario_at !== undefined ? { scenario_at: asNum(props.scenario_at) } : {}),
+      ...(scenarioSteps ? { scenario_steps: scenarioSteps } : {}),
+      ...(createdBy ? { created_by: createdBy } : {}),
+      ...(props.ended_attempts !== undefined ? { ended_attempts: asNum(props.ended_attempts) } : {}),
+      ...(props.closed_at !== undefined ? { closed_at: asNum(props.closed_at) } : {}),
+      ...(props.human_intervened !== undefined ? { human_intervened: Boolean(props.human_intervened) } : {}),
+      steps: existingSteps,
+    };
+    parsed.push({
+      work,
+      parentId,
+      ...(asStr(props.checker) ? { checker: asStr(props.checker) } : {}),
+      ...(asStr(props.writer_sees) ? { writer_sees: asStr(props.writer_sees) } : {}),
+    });
+  }
+
+  const byUid = new Map<string, AgtWork>();
+  for (const p of parsed) {
+    if (!p.parentId) byUid.set(p.work.uid, p.work);
+  }
+  const orphans: AgtWork[] = [];
+  for (const p of parsed) {
+    if (!p.parentId) continue;
+    const parent = byUid.get(p.parentId);
+    if (parent) {
+      const step: AgtWorkStep = {
+        uid: p.work.uid,
+        id: p.work.id,
+        name: p.work.name,
+        kind: p.work.kind,
+        state: p.work.state,
+        ...(p.work.summary ? { summary: p.work.summary } : {}),
+        ...(p.work.now ? { now: p.work.now } : {}),
+        ...(p.checker ? { checker: p.checker } : {}),
+        ...(p.writer_sees ? { writer_sees: p.writer_sees } : {}),
+      };
+      parent.steps.push(step);
+    } else {
+      orphans.push(p.work);
+    }
+  }
+  for (const w of byUid.values()) {
+    if (w.steps.length > 1) {
+      w.steps.sort((a, b) => numericSuffix(a.id) - numericSuffix(b.id));
+    }
+  }
+  return [...byUid.values(), ...orphans];
+}
+
+function normalizeRuns(rawList: unknown): AgtWorkRun[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: AgtWorkRun[] = [];
+  for (const raw of rawList) {
+    if (!isObj(raw)) continue;
+    const props = isObj(raw.properties) ? raw.properties : raw;
+    const uid = asStr(raw.uid) || asStr(props.uid) || asStr(props.id);
+    const workId = asStr(props.work_id) || asStr(props.work) || asStr(raw.work_id);
+    const name = asStr(raw.name) || asStr(props.name) || asStr(props.id);
+    const doing = asStr(props.doing);
+    const task = asStr(props.task);
+    const model = asStr(props.model);
+    const budget = asStr(props.budget);
+    out.push({
+      uid,
+      work_id: workId,
+      name,
+      executor: asStr(props.executor),
+      status: normalizeWorkState(props.status ?? props.state),
+      ...(doing ? { doing } : {}),
+      ...(task ? { task } : {}),
+      ...(model ? { model } : {}),
+      ...(budget ? { budget } : {}),
+      used_tokens: asNum(props.used_tokens),
+      turn_count: asNum(props.turn_count),
+    });
+  }
+  return out;
+}
+
+function normalizeKpis(rawList: unknown): AgtKpiRow[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: AgtKpiRow[] = [];
+  for (const raw of rawList) {
+    if (!isObj(raw)) continue;
+    const props = isObj(raw.properties) ? raw.properties : raw;
+    const workId = asStr(props.work_id) || asStr(props.work) || asStr(raw.work_id) || asStr(raw.id);
+    const uid = asStr(raw.uid) || `agt.issue_kpi:${workId}`;
+    const name = asStr(raw.name) || asStr(props.name) || workId;
+    out.push({
+      uid,
+      work_id: workId,
+      name,
+      route: asStr(props.route),
+      human_stops: asNum(props.human_stops),
+      human_wait_s: asNum(props.human_wait_s),
+      override_rate: asNum(props.override_rate),
+      wall_s: asNum(props.wall_s),
+      active_s: asNum(props.active_s),
+      review_waves: asNum(props.review_waves),
+      rejected_findings_rate: asNum(props.rejected_findings_rate),
+      escaped_defects: asNum(props.escaped_defects),
+      defect_origin: asStr(props.defect_origin),
+      human_intervened: Boolean(props.human_intervened),
+      tokens_by_stage: asStr(props.tokens_by_stage),
+    });
+  }
+  return out;
+}
+
+function normalizeQuestions(rawList: unknown): AgtQuestion[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: AgtQuestion[] = [];
+  for (const raw of rawList) {
+    if (!isObj(raw)) continue;
+    const props = isObj(raw.properties) ? raw.properties : raw;
+    const workId = asStr(props.work_id) || asStr(props.work);
+    const workUid = asStr(props.work_uid) || (workId ? `job.works:${workId}` : "");
+    const recommendation = asStr(props.recommendation);
+    const why = asStr(props.why);
+    const kind = asStr(props.kind);
+    const questioner = asStr(props.questioner);
+    const refs = asStr(props.refs);
+    out.push({
+      uid: asStr(raw.uid) || asStr(props.uid),
+      work_uid: workUid,
+      work_id: workId,
+      to: asStr(props.to) === "agent" ? "agent" : "person",
+      title: asStr(props.title) || asStr(raw.name),
+      body: asStr(props.body),
+      ...(recommendation ? { recommendation } : {}),
+      ...(why ? { why } : {}),
+      ...(kind ? { kind } : {}),
+      ...(questioner ? { questioner } : {}),
+      ...(refs ? { refs } : {}),
+    });
+  }
+  return out;
+}
+
+function normalizeCliSessions(rawList: unknown): AgtCliSession[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: AgtCliSession[] = [];
+  for (const raw of rawList) {
+    if (!isObj(raw)) continue;
+    const id = asStr(raw.id) || asStr(raw.cli_session_id);
+    const engine = asStr(raw.engine);
+    const model = asStr(raw.model);
+    const sourceLabel = asStr(raw.source_label) || (model ? `${engine} · ${model}` : engine);
+    const workUid = asStr(raw.work_uid) || asStr(raw.work);
+    const why = asStr(raw.why);
+    const rawUsage = Array.isArray(raw.usage) ? raw.usage : [];
+    const usage: [number, number, number] = [asNum(rawUsage[0]), asNum(rawUsage[1]), asNum(rawUsage[2])];
+    const rawFeed = Array.isArray(raw.feed) ? raw.feed : [];
+    const feed: CliFeedItem[] = rawFeed.filter(isObj).map((it, idx) => ({
+      ...(it as unknown as CliFeedItem),
+      id: asStr(it.id) || `${id}-f-${idx}`,
+    }));
+    out.push({
+      id,
+      name: asStr(raw.name) || id,
+      role: asStr(raw.role),
+      engine,
+      ...(sourceLabel ? { source_label: sourceLabel } : {}),
+      state: normalizeCliState(raw.state),
+      ...(raw.auto !== undefined ? { auto: Boolean(raw.auto) } : {}),
+      ...(raw.human !== undefined ? { human: Boolean(raw.human) } : {}),
+      ...(workUid ? { work_uid: workUid } : {}),
+      ...(why ? { why } : {}),
+      usage,
+      ...(raw.stream_cursor !== undefined ? { stream_cursor: asNum(raw.stream_cursor) } : {}),
+      feed,
+    });
+  }
+  return out;
+}
+
+function normalizeAiUsage(raw: unknown): AiAccountUsage | undefined {
+  if (!isObj(raw)) return undefined;
+  return {
+    tokens: Math.max(0, asNum(raw.tokens)),
+    turns: Math.max(0, asNum(raw.turns)),
+    observed_at: Math.max(0, asNum(raw.observed_at)),
+  };
+}
+
+function normalizeAiAccount(raw: unknown): AiAccount {
+  const o = isObj(raw) ? raw : {};
+  const enabled = o.enabled === undefined ? true : Boolean(o.enabled);
+  const drain = Boolean(o.drain);
+  const inFlight = asNum(o.in_flight);
+  const lastError = asStr(o.last_error);
+  const rawState = asStr(o.state).trim();
+  const state: AiAccountState =
+    rawState === "available"
+      ? "ready"
+      : rawState === "held"
+        ? "busy"
+        : rawState === "draining"
+          ? "drain"
+          : rawState === "error" || rawState === "exhausted" || rawState === "auth_error"
+            ? "cooldown"
+            : VALID_AI_STATES.has(rawState as AiAccountState)
+              ? (rawState as AiAccountState)
+              : computeAccountState({ enabled, drain, in_flight: inFlight, last_error: lastError });
+  const rawVendor = (asStr(o.vendor) || asStr(o.provider)).trim().toLowerCase();
+  const vendor: AiVendor = VALID_VENDORS.has(rawVendor as AiVendor) ? (rawVendor as AiVendor) : "custom";
+  const rawKind = asStr(o.kind).trim();
+  const kind: AiAccountKind = VALID_AI_KINDS.has(rawKind as AiAccountKind)
+    ? normalizeKindFor(vendor, rawKind as AiAccountKind)
+    : (allowedKindsFor(vendor)[0] ?? "oauth_cli");
+  const rawEngine = asStr(o.engine).trim().toLowerCase();
+  const candidateEngine: AiEngine =
+    rawEngine === "infer" || (rawEngine === "" && kind === "api_key")
+      ? "api"
+      : VALID_ENGINES.has(rawEngine as AiEngine)
+        ? (rawEngine as AiEngine)
+        : defaultEngineFor(vendor, kind);
+  const engine: AiEngine = normalizeEngineFor(vendor, kind, candidateEngine);
+  const rawQuotaSource = asStr(o.quota_source).trim();
+  const quotaSource: AiQuotaSource = VALID_QUOTA_SOURCES.has(rawQuotaSource as AiQuotaSource)
+    ? (rawQuotaSource as AiQuotaSource)
+    : "";
+  const quota = asStr(o.quota).trim();
+  const cooldownUntil = Math.max(0, asNum(o.cooldown_until));
+  const usage = normalizeAiUsage(o.usage);
+  const availableModels = asStrList(o.available_models);
+  const rawAuthMethod = asStr(o.auth_method).trim().toLowerCase();
+  const authMethod: AiAuthMethod =
+    rawAuthMethod === "password" || rawAuthMethod === "basic"
+      ? "password"
+      : rawAuthMethod === "key" || rawAuthMethod === "api_key" || rawAuthMethod === "token"
+        ? "key"
+        : rawAuthMethod === "profile" || rawAuthMethod === "local_profile"
+          ? kind === "api_key"
+            ? "key"
+            : "profile"
+          : kind === "api_key"
+            ? "key"
+            : "profile";
+  const version = asStr(o.version);
+  return {
+    name: asStr(o.name) || asStr(o.id),
+    vendor,
+    kind,
+    engine,
+    holder: asStr(o.holder),
+    plan: asStr(o.plan),
+    auth_method: authMethod,
+    auth_username: asStr(o.auth_username),
+    has_secret: Boolean(o.has_secret),
+    has_password: Boolean(o.has_password),
+    enabled,
+    drain,
+    max_concurrent: Math.max(1, asNum(o.max_concurrent, 1)),
+    priority: asNum(o.priority, 100),
+    cooldown_sec: asNum(o.cooldown_sec, 300),
+    default_model: asStr(o.default_model),
+    allowed_models: asStrList(o.allowed_models),
+    base_url: asStr(o.base_url),
+    proxy_url: asStr(o.proxy_url),
+    server: (asStr(o.server) || asStr(o.node)).trim(),
+    profile_dir: asStr(o.profile_dir),
+    worker_labels: asStrList(o.worker_labels),
+    daily_token_limit: asNum(o.daily_token_limit),
+    monthly_token_limit: asNum(o.monthly_token_limit),
+    monthly_budget_usd: asNum(o.monthly_budget_usd),
+    state,
+    in_flight: inFlight,
+    quota_remaining: asNum(o.quota_remaining, -1),
+    ...(quota ? { quota } : {}),
+    ...(quotaSource ? { quota_source: quotaSource } : {}),
+    ...(cooldownUntil > 0 ? { cooldown_until: cooldownUntil } : {}),
+    ...(usage ? { usage } : {}),
+    ...(availableModels.length > 0 ? { available_models: availableModels } : {}),
+    last_error: lastError,
+    ...(version ? { version } : {}),
+  };
+}
+
+function normalizeGitAccount(raw: unknown): GitAccount {
+  const o = isObj(raw) ? raw : {};
+  const protocol: GitProtocol = asStr(o.protocol) === "https" ? "https" : "ssh";
+  const authKind: GitAuthKind =
+    asStr(o.auth_kind) === "pat_token" || (asStr(o.auth_kind) === "" && protocol === "https") ? "pat_token" : "ssh_key";
+  const rawAccess = asStr(o.access_level);
+  const accessLevel: GitAccessLevel = VALID_GIT_ACCESS.has(rawAccess as GitAccessLevel)
+    ? (rawAccess as GitAccessLevel)
+    : "read";
+  const version = asStr(o.version);
+  return {
+    name: asStr(o.name) || asStr(o.id),
+    display_name: asStr(o.display_name) || asStr(o.name) || asStr(o.id),
+    host: asStr(o.host),
+    protocol,
+    auth_kind: authKind,
+    username: asStr(o.username),
+    has_secret: Boolean(o.has_secret),
+    fingerprint: asStr(o.fingerprint),
+    public_key: asStr(o.public_key),
+    known_hosts: asStr(o.known_hosts),
+    scope_repos: asStrList(o.scope_repos),
+    access_level: accessLevel,
+    author_name: asStr(o.author_name),
+    author_email: asStr(o.author_email),
+    workspace_dir: asStr(o.workspace_dir),
+    network_timeout_sec: asNum(o.network_timeout_sec, 60),
+    enabled: o.enabled === undefined ? true : Boolean(o.enabled),
+    last_probe_ok: typeof o.last_probe_ok === "boolean" ? o.last_probe_ok : null,
+    last_probe_at: asNum(o.last_probe_at),
+    last_error: asStr(o.last_error),
+    ...(version ? { version } : {}),
+  };
+}
+
+function normalizeAssistantConfig(raw: unknown): AssistantConfig {
+  const o = isObj(raw) ? raw : {};
+  const sourceKind = asStr(o.source_kind) === "account" ? "account" : "infer";
+  const accountId = asStr(o.account_id).trim();
+  const modelId = asStr(o.model_id).trim();
+  const version = asStr(o.version);
+  return {
+    source_kind: sourceKind,
+    account_id: accountId || null,
+    model_id: modelId || null,
+    default_model: asStr(o.default_model),
+    workspace_root: asStr(o.workspace_root),
+    idle_timeout_sec: asNum(o.idle_timeout_sec, 600),
+    plan_confirm_mode: asStr(o.plan_confirm_mode) === "read_only" ? "read_only" : "draft_confirm",
+    ...(version ? { version } : {}),
+    ...(o.updated_at !== undefined ? { updated_at: asNum(o.updated_at) } : {}),
+  };
+}
+
+export async function fetchOverview(): Promise<AgtOverviewData> {
+  if (isDemoMode()) return demoStore.getState().overview;
+  const data = await requestWithFallback<JsonObj>("GET", "/agt/overview", null);
+  let rawKpis: unknown = data.kpis;
+  let rawCliSessions: unknown = data.cli_sessions;
+  if (!Array.isArray(rawKpis)) {
+    try {
+      const k = await request("GET", "/agt/kpi");
+      const body = k.body as { items?: unknown[] } | unknown[];
+      rawKpis = Array.isArray(body) ? body : (body.items ?? []);
+    } catch {
+      rawKpis = [];
+    }
+  }
+  if (!Array.isArray(rawCliSessions)) {
+    try {
+      const c = await request("GET", "/agt/cli-sessions");
+      const body = c.body as { items?: unknown[] } | unknown[];
+      rawCliSessions = Array.isArray(body) ? body : (body.items ?? []);
+    } catch {
+      rawCliSessions = [];
+    }
+  }
+  return {
+    works: normalizeWorks(data.works),
+    questions: normalizeQuestions(data.questions),
+    runs: normalizeRuns(data.runs),
+    kpis: normalizeKpis(rawKpis),
+    cli_sessions: normalizeCliSessions(rawCliSessions),
+    closed_window_hours: asNum(data.closed_window_hours, 24),
+  };
+}
+
+export async function answerQuestion(uid: string, choice: "agree" | "other", text?: string): Promise<void> {
+  if (isDemoMode()) {
+    mutateDemo((s) => {
+      const q = s.overview.questions.find((item) => item.uid === uid);
+      if (!q) return s;
+      const summary = `${q.title} -> ${choice === "agree" ? "OK" : (text ?? "")}`;
+      return {
+        ...s,
+        answeredLog: [summary, ...s.answeredLog],
+        overview: {
+          ...s.overview,
+          questions: s.overview.questions.filter((item) => item.uid !== uid),
+          works: s.overview.works.map((w) => {
+            if (w.uid !== q.work_uid) return w;
+            return {
+              ...w,
+              state: "running",
+              steps: w.steps.map((st) => (st.state === "waiting" ? { ...st, state: "done" } : st)),
+            };
+          }),
+        },
+      };
+    });
+    return;
+  }
+  await request("POST", `/agt/questions/${encodeURIComponent(uid)}/answer`, { choice, text });
+}
+
+export async function runWorkAction(
+  workId: string,
+  action: "pause" | "resume" | "stop" | "message",
+  text?: string,
+): Promise<void> {
+  if (isDemoMode()) {
+    mutateDemo((s) => ({
+      ...s,
+      overview: {
+        ...s.overview,
+        works: s.overview.works.map((w) => {
+          if (w.id !== workId && w.uid !== workId) return w;
+          if (action === "pause") return { ...w, state: "paused" };
+          if (action === "resume") return { ...w, state: "running" };
+          if (action === "stop") return { ...w, state: "cancelled" };
+          return text ? { ...w, now: text } : w;
+        }),
+      },
+    }));
+    return;
+  }
+  await request("POST", `/agt/works/${encodeURIComponent(workId)}/action`, { action, text });
+}
+
+export async function takeoverWork(workId: string): Promise<{ session_id: string }> {
+  if (isDemoMode()) {
+    const existing = demoStore
+      .getState()
+      .overview.cli_sessions.find((x) => x.work_uid === workId || x.work_uid === `work-${workId}`);
+    const sid = existing?.id ?? `cli-${workId}-${uuid().slice(0, 6)}`;
+    mutateDemo((s) => {
+      const target = s.overview.works.find((w) => w.id === workId || w.uid === workId);
+      const works = s.overview.works.map((w) =>
+        w.id === workId || w.uid === workId ? { ...w, human_intervened: true, state: "paused" as const } : w,
+      );
+      const hasSession = s.overview.cli_sessions.some((c) => c.id === sid);
+      const cliSessions = hasSession
+        ? s.overview.cli_sessions.map((c) =>
+            c.id === sid
+              ? {
+                  ...c,
+                  auto: false,
+                  human: true,
+                  state: "idle" as const,
+                  feed: [...c.feed, { id: uuid(), t: "sys" as const, text: "Operator takeover active (interactive)." }],
+                }
+              : c,
+          )
+        : [
+            ...s.overview.cli_sessions,
+            {
+              id: sid,
+              name: target ? `CLI · ${target.id}` : `CLI · ${workId}`,
+              role: "operator-takeover",
+              engine: s.assistantConfig.source_kind === "infer" ? "infer" : "claude",
+              source_label: assistantSourceSummary(s),
+              state: "idle" as const,
+              auto: false,
+              human: true,
+              ...(target ? { work_uid: target.uid } : {}),
+              usage: [0, 0, 0] as [number, number, number],
+              stream_cursor: 1,
+              feed: [{ id: uuid(), t: "sys" as const, text: "Operator takeover session opened." }],
+            },
+          ];
+      return { ...s, overview: { ...s.overview, works, cli_sessions: cliSessions } };
+    });
+    return { session_id: sid };
+  }
+  return requestWithFallback<{ session_id: string }>(
+    "POST",
+    `/agt/works/${encodeURIComponent(workId)}/takeover`,
+    null,
+    {},
+  );
+}
+
+export async function sendCliTurn(sessionId: string, text: string): Promise<void> {
+  if (isDemoMode()) {
+    mutateDemo((s) => {
+      const source = assistantSourceSummary(s);
+      return {
+        ...s,
+        overview: {
+          ...s.overview,
+          cli_sessions: s.overview.cli_sessions.map((c) => {
+            if (c.id !== sessionId) return c;
+            const addIn = Math.max(120, text.length * 4);
+            const addOut = 260;
+            const reply = `[${source}] Received: "${text}". Checked workspace state; ready for next step.`;
+            return {
+              ...c,
+              ...(c.id === "cli-assistant" ? { source_label: source } : {}),
+              state: "idle",
+              usage: [c.usage[0] + addIn, c.usage[1] + addOut, c.usage[2] + 64],
+              feed: [...c.feed, { id: uuid(), t: "user", text }, { id: uuid(), t: "agent", text: reply }],
+            };
+          }),
+        },
+      };
+    });
+    return;
+  }
+  await requestWithFallback(
+    "POST",
+    `/agt/cli-sessions/${encodeURIComponent(sessionId)}/turns`,
+    `/cli-sessions/${encodeURIComponent(sessionId)}/turns`,
+    { text },
+  );
+}
+
+export async function interruptCliSession(sessionId: string): Promise<void> {
+  if (isDemoMode()) {
+    mutateDemo((s) => ({
+      ...s,
+      overview: {
+        ...s.overview,
+        cli_sessions: s.overview.cli_sessions.map((c) =>
+          c.id === sessionId
+            ? {
+                ...c,
+                state: "idle",
+                feed: [
+                  ...c.feed.map((it) => (it.t === "tool" && it.run ? { ...it, run: false, stop: true } : it)),
+                  { id: uuid(), t: "sys", text: "Turn interrupted by operator." },
+                ],
+              }
+            : c,
+        ),
+      },
+    }));
+    return;
+  }
+  await requestWithFallback(
+    "POST",
+    `/agt/cli-sessions/${encodeURIComponent(sessionId)}/interrupt`,
+    `/cli-sessions/${encodeURIComponent(sessionId)}/interrupt`,
+    {},
+  );
+}
+
+export async function takeoverCliSession(sessionId: string): Promise<void> {
+  if (isDemoMode()) {
+    mutateDemo((s) => ({
+      ...s,
+      overview: {
+        ...s.overview,
+        cli_sessions: s.overview.cli_sessions.map((c) =>
+          c.id === sessionId
+            ? {
+                ...c,
+                auto: false,
+                human: true,
+                state: "idle",
+                feed: [
+                  ...c.feed.map((it) => (it.t === "tool" && it.run ? { ...it, run: false, stop: true } : it)),
+                  { id: uuid(), t: "sys", text: "Session taken over by operator." },
+                ],
+              }
+            : c,
+        ),
+      },
+    }));
+    return;
+  }
+  await requestWithFallback(
+    "POST",
+    `/agt/cli-sessions/${encodeURIComponent(sessionId)}/takeover`,
+    `/cli-sessions/${encodeURIComponent(sessionId)}/takeover`,
+    {},
+  );
+}
+
+export async function replyCliApproval(sessionId: string, qid: string, allow: boolean): Promise<void> {
+  if (isDemoMode()) {
+    mutateDemo((s) => ({
+      ...s,
+      overview: {
+        ...s.overview,
+        cli_sessions: s.overview.cli_sessions.map((c) => {
+          if (c.id !== sessionId) return c;
+          const nextFeed = c.feed.map((it) =>
+            it.t === "ask" && it.qid === qid ? { ...it, answer: allow ? ("allow" as const) : ("deny" as const) } : it,
+          );
+          const extra = allow
+            ? {
+                id: uuid(),
+                t: "tool" as const,
+                name: "git.probe",
+                arg: "github-course-ro",
+                ok: true,
+                sec: 1,
+                out: "HEAD refs/heads/main (verified pinned known_hosts)",
+              }
+            : { id: uuid(), t: "sys" as const, text: "Command denied by operator." };
+          const stillPending = nextFeed.some((it) => it.t === "ask" && !it.answer);
+          return {
+            ...c,
+            state: stillPending ? "waiting_answer" : "idle",
+            feed: [...nextFeed, extra],
+          };
+        }),
+      },
+    }));
+    return;
+  }
+  await requestWithFallback(
+    "POST",
+    `/agt/cli-sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(qid)}`,
+    `/cli-sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(qid)}`,
+    { allow },
+  );
+}
+
+// === Settings: Assistant, AI Accounts, Infer Models, Git Accounts ===
+
+export async function fetchAssistantConfig(): Promise<AssistantConfig> {
+  if (isDemoMode()) return demoStore.getState().assistantConfig;
+  const raw = await requestWithFallback<unknown>("GET", "/agt/assistant-config", "/agt/settings/assistant");
+  return normalizeAssistantConfig(raw);
+}
+
+export async function saveAssistantConfig(input: AssistantConfigInput, version?: string): Promise<AssistantConfig> {
+  if (isDemoMode()) {
+    const next: AssistantConfig = {
+      ...input,
+      account_id: input.source_kind === "account" ? input.account_id : null,
+      model_id: input.source_kind === "infer" ? input.model_id : null,
+      version: String(Number(version ?? "1") + 1),
+      updated_at: Math.floor(Date.now() / 1000),
+    };
+    mutateDemo((s) => {
+      const updatedSnap = { ...s, assistantConfig: next };
+      const label = assistantSourceSummary(updatedSnap);
+      return {
+        ...updatedSnap,
+        overview: {
+          ...s.overview,
+          cli_sessions: s.overview.cli_sessions.map((c) =>
+            c.id === "cli-assistant"
+              ? {
+                  ...c,
+                  engine:
+                    next.source_kind === "infer"
+                      ? "infer"
+                      : (s.aiAccounts.find((a) => a.name === next.account_id)?.engine ?? "claude"),
+                  source_label: label,
+                }
+              : c,
+          ),
+        },
+      };
+    });
+    return next;
+  }
+  const headers = version ? ifMatch(version).headers : undefined;
+  const raw = await requestWithFallback<unknown>(
+    "PATCH",
+    "/agt/assistant-config",
+    "/agt/settings/assistant",
+    input,
+    headers,
+  );
+  return normalizeAssistantConfig(raw);
+}
+
+export async function fetchInferModels(): Promise<InferModelOption[]> {
+  if (isDemoMode()) return demoStore.getState().inferModels;
+  const body = await requestWithFallback<{ items?: InferModelOption[] } | InferModelOption[]>(
+    "GET",
+    "/assist/models",
+    "/agt/infer-models",
+  );
+  return Array.isArray(body) ? body : (body.items ?? []);
+}
+
+function extractServerOptions(raw: unknown): ClusterServerOption[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : isObj(raw)
+      ? Array.isArray(raw.items)
+        ? raw.items
+        : Array.isArray(raw.servers)
+          ? raw.servers
+          : []
+      : [];
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const item of list) {
+    let name = "";
+    if (typeof item === "string") {
+      name = item.trim();
+    } else if (isObj(item)) {
+      name = (asStr(item.name) || asStr(item.id) || asStr(item.hostname)).trim();
+    }
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      names.push(name);
+    }
+  }
+  names.sort((a, b) => a.localeCompare(b));
+  return names.map((name) => ({ id: name, name }));
+}
+
+export async function fetchClusterServers(demo: boolean): Promise<ClusterServerOption[]> {
+  if (demo) {
+    return [
+      { id: "srv-a", name: "srv-a" },
+      { id: "srv-ct103", name: "srv-ct103" },
+    ];
+  }
+  try {
+    const body = await requestWithFallback<unknown>("GET", "/units?implements=vms.server/1", "/servers");
+    return extractServerOptions(body);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchAiAccounts(): Promise<AiAccount[]> {
+  if (isDemoMode()) return demoStore.getState().aiAccounts;
+  const body = await requestWithFallback<{ items?: unknown[]; accounts?: unknown[] } | unknown[]>(
+    "GET",
+    "/assist/accounts",
+    null,
+  );
+  const rawList = Array.isArray(body) ? body : (body.items ?? body.accounts ?? []);
+  return rawList.map(normalizeAiAccount);
+}
+
+export async function createAiAccount(input: AiAccountInput): Promise<AiAccount> {
+  if (isDemoMode()) {
+    const created: AiAccount = {
+      name: input.name,
+      vendor: input.vendor,
+      kind: input.kind,
+      engine: input.engine,
+      holder: input.holder,
+      plan: input.plan,
+      auth_method: input.auth_method,
+      auth_username: input.auth_username?.trim() ?? "",
+      has_secret: Boolean(input.auth_secret?.trim()),
+      has_password: Boolean(input.auth_password_secret?.trim()),
+      enabled: input.enabled,
+      drain: input.drain,
+      max_concurrent: input.kind === "oauth_cli" ? 1 : Math.max(1, input.max_concurrent),
+      priority: input.priority,
+      cooldown_sec: input.cooldown_sec,
+      default_model: input.default_model,
+      allowed_models: input.allowed_models,
+      base_url: input.base_url,
+      proxy_url: input.proxy_url,
+      server: input.server,
+      profile_dir: input.profile_dir,
+      worker_labels: input.worker_labels,
+      daily_token_limit: input.daily_token_limit,
+      monthly_token_limit: input.monthly_token_limit,
+      monthly_budget_usd: input.monthly_budget_usd,
+      state: computeAccountState({ enabled: input.enabled, drain: input.drain, in_flight: 0, last_error: "" }),
+      in_flight: 0,
+      quota_remaining: -1,
+      quota_source: "",
+      usage: { tokens: 0, turns: 0, observed_at: 0 },
+      last_error: "",
+      version: "1",
+    };
+    mutateDemo((s) => ({
+      ...s,
+      aiAccounts: [...s.aiAccounts.filter((a) => a.name !== created.name), created],
+    }));
+    return created;
+  }
+  const res = await request("POST", "/assist/accounts", input);
+  return normalizeAiAccount(res.body);
+}
+
+export async function updateAiAccount(
+  name: string,
+  input: Partial<AiAccountInput>,
+  version?: string,
+): Promise<AiAccount> {
+  if (isDemoMode()) {
+    const existing = demoStore.getState().aiAccounts.find((acc) => acc.name === name);
+    if (!existing) throw new Error(`Account not found: ${name}`);
+    const kind = input.kind ?? existing.kind;
+    const next: AiAccount = {
+      ...existing,
+      ...input,
+      name: existing.name,
+      kind,
+      auth_method: input.auth_method ?? existing.auth_method,
+      auth_username: input.auth_username !== undefined ? input.auth_username.trim() : existing.auth_username,
+      has_secret: input.auth_secret?.trim() ? true : existing.has_secret,
+      has_password: input.auth_password_secret?.trim() ? true : existing.has_password,
+      max_concurrent: kind === "oauth_cli" ? 1 : Math.max(1, input.max_concurrent ?? existing.max_concurrent),
+      version: String(Number(existing.version ?? "1") + 1),
+    };
+    next.state = computeAccountState(next);
+    mutateDemo((s) => ({
+      ...s,
+      aiAccounts: s.aiAccounts.map((acc) => (acc.name === name ? next : acc)),
+    }));
+    return next;
+  }
+  const headers = version ? ifMatch(version).headers : undefined;
+  const res = await request("PATCH", `/assist/accounts/${encodeURIComponent(name)}`, input, headers);
+  return normalizeAiAccount(res.body);
+}
+
+export async function deleteAiAccount(name: string): Promise<void> {
+  if (isDemoMode()) {
+    mutateDemo((s) => ({ ...s, aiAccounts: s.aiAccounts.filter((a) => a.name !== name) }));
+    return;
+  }
+  await request("DELETE", `/assist/accounts/${encodeURIComponent(name)}`);
+}
+
+export async function probeAiAccount(name: string): Promise<AiAccountProbeResult> {
+  if (isDemoMode()) {
+    const acc = demoStore.getState().aiAccounts.find((a) => a.name === name);
+    const now = Math.floor(Date.now() / 1000);
+    if (!acc) return { ok: false, latency_ms: 12, message: "not_found", checked_at: now };
+    const hasCreds =
+      acc.auth_method === "password"
+        ? Boolean(acc.auth_username && acc.has_password)
+        : acc.auth_method === "profile"
+          ? Boolean(acc.profile_dir || acc.has_secret)
+          : acc.has_secret;
+    const ok = acc.enabled && hasCreds;
+    const message = ok
+      ? `${acc.vendor}/${acc.kind} OK (${acc.default_model || acc.engine})`
+      : !acc.enabled
+        ? "account_disabled"
+        : "missing_credentials";
+    const latency = 140 + (shortHash(name).charCodeAt(0) % 90);
+    mutateDemo((s) => ({
+      ...s,
+      aiAccounts: s.aiAccounts.map((a) =>
+        a.name === name
+          ? {
+              ...a,
+              last_error: ok ? "" : message,
+              state: computeAccountState({ ...a, last_error: ok ? "" : message }),
+            }
+          : a,
+      ),
+    }));
+    return { ok, latency_ms: latency, message, checked_at: now, state: ok ? "ready" : acc.state };
+  }
+  const res = await request("POST", `/assist/accounts/${encodeURIComponent(name)}/probe`, {});
+  return res.body as AiAccountProbeResult;
+}
+
+function extractModelIds(raw: unknown): string[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : isObj(raw)
+      ? Array.isArray(raw.models)
+        ? raw.models
+        : Array.isArray(raw.items)
+          ? raw.items
+          : []
+      : [];
+  const out: string[] = [];
+  for (const item of list) {
+    if (typeof item === "string") {
+      if (item.trim()) out.push(item.trim());
+    } else if (isObj(item)) {
+      const id = asStr(item.id) || asStr(item.slug) || asStr(item.name);
+      if (id.trim()) out.push(id.trim());
+    }
+  }
+  return mergeUniqueModels(out);
+}
+
+export async function fetchAiAccountModels(
+  name: string,
+  vendor: AiVendor,
+  engine: AiEngine,
+): Promise<AiAccountModelsResult> {
+  const fallback = catalogModelsFor(vendor, engine);
+  if (isDemoMode()) {
+    const acc = demoStore.getState().aiAccounts.find((a) => a.name === name);
+    const sameCombo = acc !== undefined && acc.vendor === vendor && acc.engine === engine;
+    return {
+      models: sameCombo ? mergeUniqueModels(acc.available_models, acc.allowed_models, fallback) : fallback,
+      source: sameCombo ? "demo" : "catalog",
+      fetched_at: Math.floor(Date.now() / 1000),
+    };
+  }
+  if (!name.trim()) {
+    return { models: fallback, source: "catalog" };
+  }
+  try {
+    const res = await request("GET", `/assist/accounts/${encodeURIComponent(name)}/models`);
+    const live = extractModelIds(res.body);
+    if (live.length > 0) {
+      const source = isObj(res.body) ? asStr(res.body.source, "live") : "live";
+      const fetchedAt = isObj(res.body) ? asNum(res.body.fetched_at) : 0;
+      return {
+        models: live,
+        source,
+        ...(fetchedAt > 0 ? { fetched_at: fetchedAt } : {}),
+      };
+    }
+  } catch {
+    // Fallback to built-in catalog when endpoint is unavailable or account is new
+  }
+  return { models: fallback, source: "catalog" };
+}
+
+export async function fetchGitAccounts(): Promise<GitAccount[]> {
+  if (isDemoMode()) return demoStore.getState().gitAccounts;
+  const body = await requestWithFallback<{ items?: unknown[]; accounts?: unknown[] } | unknown[]>(
+    "GET",
+    "/agt/git-accounts",
+    null,
+  );
+  const rawList = Array.isArray(body) ? body : (body.items ?? body.accounts ?? []);
+  return rawList.map(normalizeGitAccount);
+}
+
+export async function createGitAccount(input: GitAccountInput): Promise<GitAccount> {
+  if (isDemoMode()) {
+    const hash = shortHash(`${input.name}:${input.host}:${input.auth_secret ?? ""}`);
+    const created: GitAccount = {
+      name: input.name,
+      display_name: input.display_name || input.name,
+      host: input.host,
+      protocol: input.protocol,
+      auth_kind: input.auth_kind,
+      username: input.username,
+      has_secret: Boolean(input.auth_secret?.trim()),
+      fingerprint: input.auth_kind === "ssh_key" ? `SHA256:${hash}k9mN2pQ` : `pat:sha256:${hash}`,
+      public_key:
+        input.auth_kind === "ssh_key"
+          ? `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${hash}DemoDeployKey ${input.author_email}`
+          : "",
+      known_hosts: input.known_hosts,
+      scope_repos: input.scope_repos,
+      access_level: input.access_level,
+      author_name: input.author_name,
+      author_email: input.author_email,
+      workspace_dir: input.workspace_dir,
+      network_timeout_sec: input.network_timeout_sec,
+      enabled: input.enabled,
+      last_probe_ok: null,
+      last_probe_at: 0,
+      last_error: "",
+      version: "1",
+    };
+    mutateDemo((s) => ({
+      ...s,
+      gitAccounts: [...s.gitAccounts.filter((g) => g.name !== created.name), created],
+    }));
+    return created;
+  }
+  const res = await request("POST", "/agt/git-accounts", input);
+  return normalizeGitAccount(res.body);
+}
+
+export async function updateGitAccount(
+  name: string,
+  input: Partial<GitAccountInput>,
+  version?: string,
+): Promise<GitAccount> {
+  if (isDemoMode()) {
+    const existing = demoStore.getState().gitAccounts.find((acc) => acc.name === name);
+    if (!existing) throw new Error(`Git account not found: ${name}`);
+    const hash = input.auth_secret?.trim() ? shortHash(`${name}:${input.auth_secret}`) : null;
+    const authKind = input.auth_kind ?? existing.auth_kind;
+    const next: GitAccount = {
+      ...existing,
+      ...input,
+      name: existing.name,
+      has_secret: hash ? true : existing.has_secret,
+      fingerprint: hash
+        ? authKind === "ssh_key"
+          ? `SHA256:${hash}k9mN2pQ`
+          : `pat:sha256:${hash}`
+        : existing.fingerprint,
+      version: String(Number(existing.version ?? "1") + 1),
+    };
+    mutateDemo((s) => ({
+      ...s,
+      gitAccounts: s.gitAccounts.map((acc) => (acc.name === name ? next : acc)),
+    }));
+    return next;
+  }
+  const headers = version ? ifMatch(version).headers : undefined;
+  const res = await request("PATCH", `/agt/git-accounts/${encodeURIComponent(name)}`, input, headers);
+  return normalizeGitAccount(res.body);
+}
+
+export async function deleteGitAccount(name: string): Promise<void> {
+  if (isDemoMode()) {
+    mutateDemo((s) => ({ ...s, gitAccounts: s.gitAccounts.filter((g) => g.name !== name) }));
+    return;
+  }
+  await request("DELETE", `/agt/git-accounts/${encodeURIComponent(name)}`);
+}
+
+export async function testGitAccount(name: string, repo?: string): Promise<GitAccountTestResult> {
+  if (isDemoMode()) {
+    const acc = demoStore.getState().gitAccounts.find((g) => g.name === name);
+    const now = Math.floor(Date.now() / 1000);
+    if (!acc) return { ok: false, latency_ms: 10, message: "not_found", repo: repo ?? "", checked_at: now };
+    const targetRepo = repo || acc.scope_repos[0] || "";
+    const ok =
+      acc.enabled && acc.has_secret && targetRepo !== "" && (acc.protocol !== "ssh" || acc.known_hosts.trim() !== "");
+    const message = ok
+      ? `HEAD refs/heads/main (${acc.protocol}, ${acc.access_level})`
+      : !acc.enabled
+        ? "account_disabled"
+        : acc.protocol === "ssh" && !acc.known_hosts.trim()
+          ? "missing_known_hosts"
+          : "missing_secret";
+    const latency = 180 + (shortHash(name).charCodeAt(1) % 110);
+    mutateDemo((s) => ({
+      ...s,
+      gitAccounts: s.gitAccounts.map((g) =>
+        g.name === name ? { ...g, last_probe_ok: ok, last_probe_at: now, last_error: ok ? "" : message } : g,
+      ),
+    }));
+    return { ok, latency_ms: latency, message, repo: targetRepo, checked_at: now };
+  }
+  const res = await request("POST", `/agt/git-accounts/${encodeURIComponent(name)}/test`, repo ? { repo } : {});
+  return res.body as GitAccountTestResult;
+}
+
+// === Skill files (GET/POST/PUT/DELETE /operator/v1/agt/skill-files) ===
+
+export interface SkillFileItem {
+  id?: string;
+  path: string;
+  name: string;
+  source?: string;
+  bytes?: number;
+  updated_at?: number;
+}
+
+interface SkillFilesCacheState {
+  items: SkillFileItem[];
+  loaded: boolean;
+  unavailable: boolean;
+}
+
+export const skillFilesStore = createStore<SkillFilesCacheState>(() => ({
+  items: [],
+  loaded: false,
+  unavailable: false,
+}));
+
+export function useSkillFilesCache(): SkillFilesCacheState {
+  return useStore(skillFilesStore, (s) => s);
+}
+
+function normalizeSkillFiles(raw: unknown): SkillFileItem[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : isObj(raw)
+      ? Array.isArray(raw.items)
+        ? raw.items
+        : Array.isArray(raw.files)
+          ? raw.files
+          : []
+      : [];
+  const seen = new Set<string>();
+  const out: SkillFileItem[] = [];
+  for (const entry of list) {
+    let filePath = "";
+    let name = "";
+    let bytes: number | undefined;
+    let updatedAt: number | undefined;
+    let source: string | undefined;
+    if (typeof entry === "string") {
+      filePath = entry.trim();
+      const parts = filePath.split("/");
+      name = parts[parts.length - 1] || filePath;
+    } else if (isObj(entry)) {
+      const rawName = asStr(entry.name).trim();
+      filePath = (
+        asStr(entry.id) ||
+        asStr(entry.path) ||
+        asStr(entry.uri) ||
+        (rawName ? `skill://${rawName}` : "")
+      ).trim();
+      const parts = filePath.split("/");
+      name = (rawName || parts[parts.length - 1] || filePath).trim();
+      if (entry.bytes !== undefined) bytes = asNum(entry.bytes);
+      if (entry.updated_at !== undefined) updatedAt = asNum(entry.updated_at);
+      if (asStr(entry.source)) source = asStr(entry.source);
+    }
+    if (filePath && !seen.has(filePath)) {
+      seen.add(filePath);
+      out.push({
+        id: filePath,
+        path: filePath,
+        name,
+        ...(source ? { source } : {}),
+        ...(bytes !== undefined ? { bytes } : {}),
+        ...(updatedAt !== undefined ? { updated_at: updatedAt } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+function demoSkillFileItems(snap: DemoSnapshot): SkillFileItem[] {
+  return snap.skillFiles.map((f) => ({
+    id: f.id || `skill://${f.name}`,
+    path: f.path || f.id || `skill://${f.name}`,
+    name: f.name,
+    source: "store",
+    bytes: f.bytes,
+    ...(f.updated_at !== undefined ? { updated_at: f.updated_at } : {}),
+  }));
+}
+
+export async function fetchSkillFiles(): Promise<SkillFileItem[]> {
+  if (isDemoMode()) {
+    const items = demoSkillFileItems(demoStore.getState());
+    skillFilesStore.setState({ items, loaded: true, unavailable: false });
+    return items;
+  }
+  try {
+    const res = await request("GET", "/agt/skill-files");
+    const items = normalizeSkillFiles(res.body);
+    skillFilesStore.setState({ items, loaded: true, unavailable: false });
+    return items;
+  } catch {
+    skillFilesStore.setState((s) => ({ ...s, loaded: true, unavailable: true }));
+    return skillFilesStore.getState().items;
+  }
+}
+
+export async function fetchSkillFile(name: string): Promise<SkillFileDetail> {
+  if (isDemoMode()) {
+    const found = demoStore.getState().skillFiles.find((f) => f.name === name);
+    if (!found) throw new Error(`Skill file not found: ${name}`);
+    return found;
+  }
+  const res = await request("GET", `/agt/skill-files/${encodeURIComponent(name)}`);
+  const o = isObj(res.body) ? res.body : {};
+  const resolvedName = asStr(o.name) || name;
+  const id = asStr(o.id) || `skill://${resolvedName}`;
+  const content = asStr(o.content);
+  return {
+    id,
+    path: id,
+    name: resolvedName,
+    source: asStr(o.source) || "store",
+    bytes: asNum(o.bytes, content.length),
+    ...(o.updated_at !== undefined ? { updated_at: asNum(o.updated_at) } : {}),
+    content,
+  };
+}
+
+export async function createSkillFile(name: string, content: string): Promise<SkillFileItem> {
+  const cleanName = name.trim();
+  if (isDemoMode()) {
+    const now = Math.floor(Date.now() / 1000);
+    const bytes = new TextEncoder().encode(content).length;
+    const entry: SkillFileDetail = {
+      id: `skill://${cleanName}`,
+      path: `skill://${cleanName}`,
+      name: cleanName,
+      source: "store",
+      bytes,
+      updated_at: now,
+      content,
+    };
+    const nextSnap = mutateDemo((s) => ({
+      ...s,
+      skillFiles: [...s.skillFiles.filter((f) => f.name !== cleanName), entry].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    }));
+    skillFilesStore.setState({ items: demoSkillFileItems(nextSnap), loaded: true, unavailable: false });
+    return entry;
+  }
+  const res = await request("POST", "/agt/skill-files", { name: cleanName, content });
+  const body = isObj(res.body) ? res.body : {};
+  const id = (asStr(body.id) || asStr(body.path) || `skill://${cleanName}`).trim();
+  const item: SkillFileItem = {
+    id,
+    path: id,
+    name: (asStr(body.name) || cleanName).trim(),
+    source: asStr(body.source) || "store",
+    bytes: asNum(body.bytes, content.length),
+    ...(body.updated_at !== undefined ? { updated_at: asNum(body.updated_at) } : {}),
+  };
+  await fetchSkillFiles();
+  return item;
+}
+
+export async function updateSkillFile(name: string, content: string): Promise<SkillFileItem> {
+  const cleanName = name.trim();
+  if (isDemoMode()) {
+    return createSkillFile(cleanName, content);
+  }
+  const res = await request("PUT", `/agt/skill-files/${encodeURIComponent(cleanName)}`, { content });
+  const body = isObj(res.body) ? res.body : {};
+  const id = (asStr(body.id) || asStr(body.path) || `skill://${cleanName}`).trim();
+  const item: SkillFileItem = {
+    id,
+    path: id,
+    name: (asStr(body.name) || cleanName).trim(),
+    source: asStr(body.source) || "store",
+    bytes: asNum(body.bytes, content.length),
+    ...(body.updated_at !== undefined ? { updated_at: asNum(body.updated_at) } : {}),
+  };
+  await fetchSkillFiles();
+  return item;
+}
+
+export async function deleteSkillFile(name: string): Promise<void> {
+  const cleanName = name.trim();
+  if (isDemoMode()) {
+    const nextSnap = mutateDemo((s) => ({
+      ...s,
+      skillFiles: s.skillFiles.filter((f) => f.name !== cleanName),
+    }));
+    skillFilesStore.setState({ items: demoSkillFileItems(nextSnap), loaded: true, unavailable: false });
+    return;
+  }
+  await request("DELETE", `/agt/skill-files/${encodeURIComponent(cleanName)}`);
+  await fetchSkillFiles();
+}
+
+export async function uploadSkillFile(file: File): Promise<SkillFileItem> {
+  const safeName = file.name.trim();
+  let content = "";
+  try {
+    content = await file.text();
+  } catch {
+    content = "";
+  }
+  try {
+    return await createSkillFile(safeName, content);
+  } catch {
+    const item: SkillFileItem = { path: `skill://${safeName}`, name: safeName };
+    skillFilesStore.setState((s) => ({
+      ...s,
+      items: s.items.some((x) => x.path === item.path) ? s.items : [...s.items, item],
+    }));
+    return item;
+  }
+}
