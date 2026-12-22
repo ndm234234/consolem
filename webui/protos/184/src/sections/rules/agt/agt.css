@@ -959,3 +959,43 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
   font-size: 12px;
   line-height: 1.35;
 }
+
+/* Почтовые учётки: панель входа Microsoft (Device Code) и очистка секретов */
+.agt-device-box {
+  border: 1px solid var(--one-accent);
+  border-radius: var(--one-radius-container);
+  background: var(--p2);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agt-device-code-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.agt-device-code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: var(--one-radius-control);
+  border: 1px solid var(--ln);
+  background: var(--p);
+  user-select: all;
+}
+
+.agt-device-link {
+  color: var(--one-accent);
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+.agt-secret-clear {
+  margin-block-start: 2px;
+}

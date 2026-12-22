@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import { ifMatch } from "../../../core/api/request";
@@ -44,6 +45,14 @@ import type {
   GitAuthKind,
   GitProtocol,
   InferModelOption,
+  MailAccount,
+  MailAccountInput,
+  MailAuthMode,
+  MailProvider,
+  MailTestResult,
+  MicrosoftDevicePollResult,
+  MicrosoftDevicePollStatus,
+  MicrosoftDeviceStartResult,
   SkillFileDetail,
   WorkState,
 } from "./types";
@@ -56,6 +65,14 @@ const VALID_ENGINES = new Set<AiEngine>(["api", "claude", "codex", "agy", "gemin
 const VALID_AI_STATES = new Set<AiAccountState>(["ready", "busy", "cooldown", "drain", "disabled"]);
 const VALID_QUOTA_SOURCES = new Set<AiQuotaSource>(["provider", "daily_limit", "monthly_limit", ""]);
 const VALID_GIT_ACCESS = new Set<GitAccessLevel>(["read", "write_branch", "push_main"]);
+const VALID_MAIL_PROVIDERS = new Set<MailProvider>(["microsoft", "yandex", "gmail", "imap"]);
+const VALID_MAIL_POLL_STATUS = new Set<MicrosoftDevicePollStatus>([
+  "pending",
+  "authorized",
+  "expired",
+  "denied",
+  "error",
+]);
 
 interface DemoSnapshot {
   overview: AgtOverviewData;
@@ -63,6 +80,7 @@ interface DemoSnapshot {
   inferModels: InferModelOption[];
   aiAccounts: AiAccount[];
   gitAccounts: GitAccount[];
+  mailAccounts: MailAccount[];
   skillFiles: SkillFileDetail[];
   answeredLog: string[];
 }
@@ -73,6 +91,7 @@ function defaultSnapshot(): DemoSnapshot {
     ...base,
     aiAccounts: base.aiAccounts.map(normalizeAiAccount),
     gitAccounts: base.gitAccounts.map(normalizeGitAccount),
+    mailAccounts: Array.isArray(base.mailAccounts) ? base.mailAccounts.map(normalizeMailAccount) : [],
     skillFiles: Array.isArray(base.skillFiles) ? base.skillFiles : [],
     answeredLog: [],
   };
@@ -93,6 +112,9 @@ function loadSnapshot(): DemoSnapshot {
       inferModels: Array.isArray(parsed.inferModels) ? parsed.inferModels : base.inferModels,
       aiAccounts: parsed.aiAccounts.map(normalizeAiAccount),
       gitAccounts: Array.isArray(parsed.gitAccounts) ? parsed.gitAccounts.map(normalizeGitAccount) : base.gitAccounts,
+      mailAccounts: Array.isArray(parsed.mailAccounts)
+        ? parsed.mailAccounts.map(normalizeMailAccount)
+        : base.mailAccounts,
       skillFiles: Array.isArray(parsed.skillFiles) ? parsed.skillFiles : base.skillFiles,
       answeredLog: Array.isArray(parsed.answeredLog) ? parsed.answeredLog : [],
     };
@@ -1529,4 +1551,293 @@ export async function uploadSkillFile(file: File): Promise<SkillFileItem> {
     }));
     return item;
   }
+}
+
+// === Mail accounts (/operator/v1/agt/mail-accounts*) ===
+
+const demoDevicePolls = new Map<string, number>();
+
+function slugifyMailId(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return slug || `mail-${uuid().slice(0, 6)}`;
+}
+
+function normalizeMailAccount(raw: unknown): MailAccount {
+  const o = isObj(raw) ? raw : {};
+  const rawProvider = asStr(o.provider).trim().toLowerCase();
+  const provider: MailProvider = VALID_MAIL_PROVIDERS.has(rawProvider as MailProvider)
+    ? (rawProvider as MailProvider)
+    : "imap";
+  const authMode: MailAuthMode = asStr(o.auth_mode).trim().toLowerCase() === "xoauth2" ? "xoauth2" : "login";
+  const enabled = o.enabled === undefined ? true : Boolean(o.enabled);
+  const rawState = asStr(o.state).trim().toLowerCase();
+  const state =
+    rawState === "available" || rawState === "disabled" || rawState === "error"
+      ? rawState
+      : !enabled
+        ? "disabled"
+        : asStr(o.last_error)
+          ? "error"
+          : "available";
+  return {
+    id: asStr(o.id) || asStr(o.name),
+    name: asStr(o.name) || asStr(o.id),
+    provider,
+    imap_host: asStr(o.imap_host),
+    login: asStr(o.login),
+    auth_mode: authMode,
+    default_folder: asStr(o.default_folder) || "INBOX",
+    oauth_tenant: asStr(o.oauth_tenant),
+    oauth_client_id: asStr(o.oauth_client_id),
+    has_password: Boolean(o.has_password),
+    has_client_secret: Boolean(o.has_client_secret),
+    has_refresh_token: Boolean(o.has_refresh_token),
+    enabled,
+    state,
+    last_error: asStr(o.last_error),
+    updated_at: asNum(o.updated_at),
+  };
+}
+
+export async function fetchMailAccounts(): Promise<MailAccount[]> {
+  if (isDemoMode()) return demoStore.getState().mailAccounts;
+  const body = await requestWithFallback<{ items?: unknown[]; accounts?: unknown[] } | unknown[]>(
+    "GET",
+    "/agt/mail-accounts",
+    null,
+  );
+  const rawList = Array.isArray(body) ? body : (body.items ?? body.accounts ?? []);
+  return rawList.map(normalizeMailAccount);
+}
+
+export function useMailAccounts(): { accounts: MailAccount[]; isPending: boolean } {
+  const demo = isDemoMode();
+  const demoSnap = useDemoSnapshot();
+  const q = useQuery({
+    queryKey: ["agt", "mail-accounts"],
+    queryFn: fetchMailAccounts,
+    enabled: !demo,
+  });
+  return {
+    accounts: demo ? demoSnap.mailAccounts : (q.data ?? []),
+    isPending: !demo && q.isPending,
+  };
+}
+
+export async function createMailAccount(input: MailAccountInput): Promise<MailAccount> {
+  if (isDemoMode()) {
+    const existing = demoStore.getState().mailAccounts;
+    const baseId = input.id?.trim() || slugifyMailId(input.name);
+    const id = existing.some((m) => m.id === baseId) ? `${baseId}-${uuid().slice(0, 4)}` : baseId;
+    const now = Math.floor(Date.now() / 1000);
+    const created: MailAccount = {
+      id,
+      name: input.name.trim(),
+      provider: input.provider,
+      imap_host: input.imap_host.trim(),
+      login: input.login.trim(),
+      auth_mode: input.auth_mode,
+      default_folder: input.default_folder.trim() || "INBOX",
+      oauth_tenant: input.oauth_tenant.trim(),
+      oauth_client_id: input.oauth_client_id.trim(),
+      has_password: Boolean(input.password_secret?.trim()),
+      has_client_secret: Boolean(input.oauth_client_secret?.trim()),
+      has_refresh_token: Boolean(input.oauth_refresh_token?.trim()),
+      enabled: input.enabled,
+      state: input.enabled ? "available" : "disabled",
+      last_error: "",
+      updated_at: now,
+    };
+    mutateDemo((s) => ({
+      ...s,
+      mailAccounts: [...s.mailAccounts.filter((m) => m.id !== created.id), created],
+    }));
+    return created;
+  }
+  const res = await request("POST", "/agt/mail-accounts", input);
+  return normalizeMailAccount(res.body);
+}
+
+export async function updateMailAccount(id: string, input: Partial<MailAccountInput>): Promise<MailAccount> {
+  if (isDemoMode()) {
+    const existing = demoStore.getState().mailAccounts.find((m) => m.id === id);
+    if (!existing) throw new Error(`Mail account not found: ${id}`);
+    const now = Math.floor(Date.now() / 1000);
+    const enabled = input.enabled ?? existing.enabled;
+    const next: MailAccount = {
+      ...existing,
+      name: input.name !== undefined ? input.name.trim() : existing.name,
+      provider: input.provider ?? existing.provider,
+      imap_host: input.imap_host !== undefined ? input.imap_host.trim() : existing.imap_host,
+      login: input.login !== undefined ? input.login.trim() : existing.login,
+      auth_mode: input.auth_mode ?? existing.auth_mode,
+      default_folder:
+        input.default_folder !== undefined ? input.default_folder.trim() || "INBOX" : existing.default_folder,
+      oauth_tenant: input.oauth_tenant !== undefined ? input.oauth_tenant.trim() : existing.oauth_tenant,
+      oauth_client_id: input.oauth_client_id !== undefined ? input.oauth_client_id.trim() : existing.oauth_client_id,
+      has_password: input.clear_password ? false : input.password_secret?.trim() ? true : existing.has_password,
+      has_client_secret: input.clear_client_secret
+        ? false
+        : input.oauth_client_secret?.trim()
+          ? true
+          : existing.has_client_secret,
+      has_refresh_token: input.clear_refresh_token
+        ? false
+        : input.oauth_refresh_token?.trim()
+          ? true
+          : existing.has_refresh_token,
+      enabled,
+      state: enabled ? "available" : "disabled",
+      last_error: "",
+      updated_at: now,
+    };
+    mutateDemo((s) => ({
+      ...s,
+      mailAccounts: s.mailAccounts.map((m) => (m.id === id ? next : m)),
+    }));
+    return next;
+  }
+  const res = await request("PUT", `/agt/mail-accounts/${encodeURIComponent(id)}`, input);
+  return normalizeMailAccount(res.body);
+}
+
+export async function deleteMailAccount(id: string): Promise<void> {
+  if (isDemoMode()) {
+    mutateDemo((s) => ({ ...s, mailAccounts: s.mailAccounts.filter((m) => m.id !== id) }));
+    return;
+  }
+  await request("DELETE", `/agt/mail-accounts/${encodeURIComponent(id)}`);
+}
+
+export async function testMailAccount(id: string): Promise<MailTestResult> {
+  if (isDemoMode()) {
+    const acc = demoStore.getState().mailAccounts.find((m) => m.id === id);
+    if (!acc) return { ok: false, error: "not_found" };
+    const now = Math.floor(Date.now() / 1000);
+    const folder = acc.default_folder || "INBOX";
+    let err = "";
+    if (!acc.enabled) err = "account_disabled";
+    else if (!acc.imap_host.trim() || !acc.login.trim()) err = "missing_imap_or_login";
+    else if (acc.auth_mode === "xoauth2" && !acc.has_refresh_token) err = "missing_refresh_token";
+    else if (acc.auth_mode === "login" && !acc.has_password) err = "missing_password";
+    const ok = err === "";
+    mutateDemo((s) => ({
+      ...s,
+      mailAccounts: s.mailAccounts.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              state: ok ? "available" : m.enabled ? "error" : "disabled",
+              last_error: ok ? "" : err,
+              updated_at: now,
+            }
+          : m,
+      ),
+    }));
+    return ok ? { ok: true, folder } : { ok: false, error: err };
+  }
+  const res = await request("POST", `/agt/mail-accounts/${encodeURIComponent(id)}/test`, {});
+  const o = isObj(res.body) ? res.body : {};
+  const err = asStr(o.error);
+  const folder = asStr(o.folder);
+  return {
+    ok: Boolean(o.ok),
+    ...(err ? { error: err } : {}),
+    ...(folder ? { folder } : {}),
+  };
+}
+
+export async function startMicrosoftDeviceLogin(params: {
+  client_id: string;
+  tenant: string;
+}): Promise<MicrosoftDeviceStartResult> {
+  if (isDemoMode()) {
+    const deviceCode = `demo-dc-${uuid()}`;
+    const partA = shortHash(deviceCode).slice(0, 4).toUpperCase();
+    const partB = shortHash(params.client_id || "ms")
+      .slice(0, 4)
+      .toUpperCase();
+    const userCode = `${partA}-${partB}`;
+    const verificationUri = "https://microsoft.com/devicelogin";
+    demoDevicePolls.set(deviceCode, 0);
+    return {
+      device_code: deviceCode,
+      user_code: userCode,
+      verification_uri: verificationUri,
+      message: `Open ${verificationUri} and enter code ${userCode}`,
+      expires_in: 900,
+      interval: 2,
+    };
+  }
+  const res = await request("POST", "/agt/mail-accounts/microsoft/device-start", {
+    client_id: params.client_id,
+    tenant: params.tenant || "common",
+  });
+  const o = isObj(res.body) ? res.body : {};
+  return {
+    device_code: asStr(o.device_code),
+    user_code: asStr(o.user_code),
+    verification_uri: asStr(o.verification_uri) || "https://microsoft.com/devicelogin",
+    message: asStr(o.message),
+    expires_in: asNum(o.expires_in, 900),
+    interval: Math.max(2, asNum(o.interval, 5)),
+  };
+}
+
+export async function pollMicrosoftDeviceLogin(params: {
+  client_id: string;
+  tenant: string;
+  device_code: string;
+  account_id?: string;
+}): Promise<MicrosoftDevicePollResult> {
+  if (isDemoMode()) {
+    const count = (demoDevicePolls.get(params.device_code) ?? 0) + 1;
+    demoDevicePolls.set(params.device_code, count);
+    if (count < 2) return { status: "pending" };
+    demoDevicePolls.delete(params.device_code);
+    const token = `demo_ms_rt_${shortHash(params.device_code)}`;
+    if (params.account_id) {
+      const targetId = params.account_id;
+      const now = Math.floor(Date.now() / 1000);
+      mutateDemo((s) => ({
+        ...s,
+        mailAccounts: s.mailAccounts.map((m) =>
+          m.id === targetId
+            ? {
+                ...m,
+                has_refresh_token: true,
+                state: m.enabled ? "available" : "disabled",
+                last_error: "",
+                updated_at: now,
+              }
+            : m,
+        ),
+      }));
+      return { status: "authorized", saved: true, refresh_token: token };
+    }
+    return { status: "authorized", saved: false, refresh_token: token };
+  }
+  const res = await request("POST", "/agt/mail-accounts/microsoft/device-poll", {
+    client_id: params.client_id,
+    tenant: params.tenant || "common",
+    device_code: params.device_code,
+    account_id: params.account_id ?? "",
+  });
+  const o = isObj(res.body) ? res.body : {};
+  const rawStatus = asStr(o.status).trim().toLowerCase();
+  const status: MicrosoftDevicePollStatus = VALID_MAIL_POLL_STATUS.has(rawStatus as MicrosoftDevicePollStatus)
+    ? (rawStatus as MicrosoftDevicePollStatus)
+    : "error";
+  const err = asStr(o.error);
+  const refreshToken = asStr(o.refresh_token);
+  return {
+    status,
+    ...(err ? { error: err } : {}),
+    ...(o.saved !== undefined ? { saved: Boolean(o.saved) } : {}),
+    ...(refreshToken ? { refresh_token: refreshToken } : {}),
+  };
 }

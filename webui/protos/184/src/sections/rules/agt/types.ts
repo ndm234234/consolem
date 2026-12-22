@@ -318,3 +318,68 @@ export interface AssistantConfig {
 }
 
 export type AssistantConfigInput = Omit<AssistantConfig, "version" | "updated_at">;
+
+export type MailProvider = "microsoft" | "yandex" | "gmail" | "imap";
+export type MailAuthMode = "login" | "xoauth2";
+
+export interface MailAccount {
+  id: string;
+  name: string;
+  provider: MailProvider;
+  imap_host: string;
+  login: string;
+  auth_mode: MailAuthMode;
+  default_folder: string;
+  oauth_tenant: string;
+  oauth_client_id: string;
+  has_password: boolean;
+  has_client_secret: boolean;
+  has_refresh_token: boolean;
+  enabled: boolean;
+  state: string; // "available" | "disabled" | "error"
+  last_error: string;
+  updated_at: number;
+}
+
+export interface MailAccountInput {
+  id?: string;
+  name: string;
+  provider: MailProvider;
+  imap_host: string;
+  login: string;
+  auth_mode: MailAuthMode;
+  default_folder: string;
+  oauth_tenant: string;
+  oauth_client_id: string;
+  password_secret?: string;
+  oauth_client_secret?: string;
+  oauth_refresh_token?: string;
+  clear_password?: boolean;
+  clear_client_secret?: boolean;
+  clear_refresh_token?: boolean;
+  enabled: boolean;
+}
+
+export interface MailTestResult {
+  ok: boolean;
+  error?: string;
+  folder?: string;
+}
+
+export interface MicrosoftDeviceStartResult {
+  device_code: string;
+  user_code: string;
+  verification_uri: string;
+  message: string;
+  expires_in: number;
+  interval: number;
+}
+
+export type MicrosoftDevicePollStatus = "pending" | "authorized" | "expired" | "denied" | "error";
+
+export interface MicrosoftDevicePollResult {
+  status: MicrosoftDevicePollStatus;
+  error?: string;
+  saved?: boolean;
+  refresh_token?: string;
+}

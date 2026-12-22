@@ -1013,51 +1013,32 @@
         "paramsSchema": {
           "type": "object",
           "additionalProperties": true,
-          "required": ["imap_host", "login"],
+          "required": ["mail_account"],
           "properties": {
-            "imap_host": {
+            "mail_account": {
               "type": "string",
-              "title": "IMAP-сервер",
-              "default": "imap.company.local:993"
-            },
-            "login": {
-              "type": "string",
-              "title": "Логин",
-              "default": "finance-bot@company.local"
-            },
-            "password": {
-              "type": "string",
-              "title": "Пароль",
-              "format": "password",
-              "x-ui-secret": true
-            },
-            "auth_mode": {
-              "type": "string",
-              "title": "Режим входа",
-              "enum": ["", "login", "xoauth2"],
-              "x-ui-enum-labels": {
-                "": "Авто (OAuth2 при наличии токена)",
-                "login": "Логин и пароль (LOGIN)",
-                "xoauth2": "Microsoft OAuth2 (XOAUTH2)"
+              "title": "Почтовая учётка",
+              "x-label": {
+                "key": "field.work.param.mailAccount",
+                "text": "Почтовая учётка",
+                "lang": "ru"
               },
-              "default": ""
-            },
-            "oauth_tenant": {
-              "type": "string",
-              "title": "Microsoft Tenant (OAuth2)",
-              "default": "common"
-            },
-            "oauth_client_id": {
-              "type": "string",
-              "title": "OAuth2 Client ID",
-              "default": ""
-            },
-            "oauth_refresh_token": {
-              "type": "string",
-              "title": "OAuth2 Refresh Token",
-              "format": "password",
-              "x-ui-secret": true,
-              "default": ""
+              "enum": ["ms-finance", "yandex-ops"],
+              "x-ui-enum-labels": {
+                "ms-finance": "Microsoft 365 · Финансы (finance@company.example)",
+                "yandex-ops": "Яндекс.Почта · Отчёты (reports@company.example)"
+              },
+              "x-enum-labels": {
+                "ms-finance": {
+                  "text": "Microsoft 365 · Финансы (finance@company.example)",
+                  "lang": "ru"
+                },
+                "yandex-ops": {
+                  "text": "Яндекс.Почта · Отчёты (reports@company.example)",
+                  "lang": "ru"
+                }
+              },
+              "default": "ms-finance"
             },
             "folder": {
               "type": "string",
@@ -1521,6 +1502,7 @@
           "control": "runWork",
           "kind": "job-step-mail-fetch",
           "params": {
+            "mail_account": "ms-finance",
             "folder": "INBOX",
             "period_days": 7,
             "query": "subject:отчёт OR subject:выручка",

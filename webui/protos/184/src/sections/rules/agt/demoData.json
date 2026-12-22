@@ -656,5 +656,43 @@
       "updated_at": 1797681000,
       "content": "# Spec Hygiene\n- Проверяй нормы через check_spec.py --scope platform перед публикацией.\n"
     }
+  ],
+  "mailAccounts": [
+    {
+      "id": "ms-finance",
+      "name": "Microsoft 365 · Финансы",
+      "provider": "microsoft",
+      "imap_host": "outlook.office365.com:993",
+      "login": "finance@company.example",
+      "auth_mode": "xoauth2",
+      "default_folder": "INBOX",
+      "oauth_tenant": "common",
+      "oauth_client_id": "d3590ed6-52b3-4102-aeff-aad2292ab01c",
+      "has_password": false,
+      "has_client_secret": false,
+      "has_refresh_token": true,
+      "enabled": true,
+      "state": "available",
+      "last_error": "",
+      "updated_at": 1797682800
+    },
+    {
+      "id": "yandex-ops",
+      "name": "Яндекс.Почта · Отчёты",
+      "provider": "yandex",
+      "imap_host": "imap.yandex.ru:993",
+      "login": "reports@company.example",
+      "auth_mode": "login",
+      "default_folder": "INBOX",
+      "oauth_tenant": "",
+      "oauth_client_id": "",
+      "has_password": true,
+      "has_client_secret": false,
+      "has_refresh_token": false,
+      "enabled": true,
+      "state": "available",
+      "last_error": "",
+      "updated_at": 1797681900
+    }
   ]
 }

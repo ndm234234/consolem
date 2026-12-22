@@ -4,9 +4,11 @@ import { PageHead } from "../parts";
 import {
   createAiAccount,
   createGitAccount,
+  createMailAccount,
   createSkillFile,
   deleteAiAccount,
   deleteGitAccount,
+  deleteMailAccount,
   deleteSkillFile,
   fetchAiAccounts,
   fetchAssistantConfig,
@@ -17,16 +19,20 @@ import {
   probeAiAccount,
   saveAssistantConfig,
   testGitAccount,
+  testMailAccount,
   updateAiAccount,
   updateGitAccount,
+  updateMailAccount,
   updateSkillFile,
   useDemoSnapshot,
+  useMailAccounts,
 } from "./api";
 import { AiAccountsSection } from "./AiAccountsSection";
 import { AssistantSection } from "./AssistantSection";
 import { GitAccountsSection } from "./GitAccountsSection";
+import { MailAccountsSection } from "./MailAccountsSection";
 import { SkillFilesSection } from "./SkillFilesSection";
-import type { AiAccountInput, AssistantConfigInput, GitAccountInput } from "./types";
+import type { AiAccountInput, AssistantConfigInput, GitAccountInput, MailAccountInput } from "./types";
 import "./agt.css";
 
 export function AgtSettingsPage() {
@@ -55,6 +61,7 @@ export function AgtSettingsPage() {
     queryFn: fetchGitAccounts,
     enabled: !demo,
   });
+  const { accounts: mailAccounts } = useMailAccounts();
   const skillsQ = useQuery({
     queryKey: ["agt", "skill-files"],
     queryFn: fetchSkillFiles,
@@ -118,6 +125,27 @@ export function AgtSettingsPage() {
     return res;
   };
 
+  const handleCreateMail = async (input: MailAccountInput) => {
+    await createMailAccount(input);
+    await invalidate("mail-accounts");
+  };
+
+  const handleUpdateMail = async (id: string, patch: Partial<MailAccountInput>) => {
+    await updateMailAccount(id, patch);
+    await invalidate("mail-accounts");
+  };
+
+  const handleDeleteMail = async (id: string) => {
+    await deleteMailAccount(id);
+    await invalidate("mail-accounts");
+  };
+
+  const handleTestMail = async (id: string) => {
+    const res = await testMailAccount(id);
+    await invalidate("mail-accounts");
+    return res;
+  };
+
   const handleCreateSkill = async (name: string, content: string) => {
     await createSkillFile(name, content);
     await invalidate("skill-files");
@@ -170,6 +198,15 @@ export function AgtSettingsPage() {
             onUpdate={handleUpdateGit}
             onDelete={handleDeleteGit}
             onTest={handleTestGit}
+          />
+
+          <MailAccountsSection
+            accounts={mailAccounts}
+            onCreate={handleCreateMail}
+            onUpdate={handleUpdateMail}
+            onDelete={handleDeleteMail}
+            onTest={handleTestMail}
+            onRefresh={() => void invalidate("mail-accounts")}
           />
 
           <SkillFilesSection
