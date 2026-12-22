@@ -44,6 +44,29 @@ test("папка: открыта страница «Без папки», пап�
   await expect(rows.filter({ hasText: DEVICE })).toHaveCount(1);
 });
 
+test("папка: открыта страница «Без папки», камеру создал кто-то другой — она есть в таблице", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const { domainId } = await unit(stand.url, INNER);
+  await openApp(`#node=nofolder:${domainId}`);
+  const rows = page.locator(".sc tbody tr");
+  await expect(rows.first()).toBeVisible();
+  await page.getByPlaceholder("Имя, IP, модель или сервер…").fill("чужая");
+  await expect(rows.filter({ hasText: "Чужая камера" })).toHaveCount(0);
+  const properties = { serverId: "20000001-0000-4000-8000-000000000000", ip: "10.9.9.9", port: 80, vendor: "Axis" };
+  const res = await fetch(`${stand.url}/units`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({
+      items: [{ kind: "camera", name: "Чужая камера", domainId, properties: { ...properties, model: "M3106" } }],
+    }),
+  });
+  expect(((await res.json()) as { failed?: unknown[] }).failed ?? []).toEqual([]);
+  await expect(rows.filter({ hasText: "Чужая камера" })).toHaveCount(1);
+});
+
 test("папка: открыты устройства из всех подпапок, подпапку удалил кто-то другой — её устройств в таблице нет", async ({
   page,
   openApp,

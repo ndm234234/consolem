@@ -44,8 +44,6 @@ export function useContents(source: Source) {
   const direct = useInfiniteQuery({
     ...branchQuery(branchOf(source)),
     enabled: !nested && !units,
-    // Строки закрытой группы события не обновляют: страницу читаем, когда её открыли
-    ...(nofolder && { staleTime: 0 }),
   });
   const deep = useInfiniteQuery({
     queryKey: ["units", "nested", branch],

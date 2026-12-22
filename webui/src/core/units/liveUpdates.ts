@@ -2,8 +2,9 @@ import type { InfiniteData, Query, QueryClient, QueryFilters } from "@tanstack/r
 import type { GetTreeChildren200, Me, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
 import { noteClosed } from "./closedPrompts";
 import { countsTouched } from "./liveCounts";
+import { createGroupReads, groupNews, isGroup } from "./liveGroups";
 import { foldersIn, uidsIn, withFresh } from "./liveLists";
-import { createServerHomes, deletedIn, placesTouched, readsDomain, unnamedBranches } from "./livePlaces";
+import { areaOf, createServerHomes, deletedIn, placesTouched, readsDomain, unnamedBranches } from "./livePlaces";
 import { childrenKey, observedBrief, unitKey, unitNode } from "./queries";
 
 interface Options {
@@ -32,6 +33,7 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
   let queue: StreamMessage[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
   const homes = createServerHomes(client);
+  const groups = createGroupReads(client);
 
   function push(m: StreamMessage) {
     queue.push(m);
@@ -84,15 +86,17 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     for (const m of batch)
       if (m.type === "tree.changed")
         for (const id of m.parentIds ?? []) void client.invalidateQueries({ queryKey: childrenKey(id) });
-    // Группа «группа:область» меняется вместе с областью. Самого удалённого узла уже нет: читать нечего
+    // Группа, которую знает сервер, меняется вместе с областью. Самого удалённого узла уже нет: читать нечего
     const deleted = deletedIn(batch);
     const named = ({ queryKey: [, layout, id] }: Query) => {
-      const area = String(id).replace(/^[a-z][\w.-]*:/i, "");
+      const area = areaOf(String(id));
       return [String(id), area].some((at) => branches.has(`${String(layout)}|${at}`) && !deleted.has(area));
     };
-    if (branches.size) void client.invalidateQueries({ queryKey: ["tree"], predicate: named });
-    const unnamed = unnamedBranches(client, batch);
-    reread(["tree"], (query) => !named(query) && unnamed(query));
+    if (branches.size)
+      void client.invalidateQueries({ queryKey: ["tree"], predicate: (query) => !isGroup(query) && named(query) });
+    const unnamed = unnamedBranches(batch);
+    reread(["tree"], (query) => !isGroup(query) && !named(query) && unnamed(query));
+    groups.touch(groupNews(client, batch, homes.touchedIn(batch)));
 
     refreshLists(batch, changed);
     refreshRuns(batch);
@@ -105,7 +109,10 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     }
     const read = await refreshRows([...changed.keys()], servers);
     const domains = homes.movedBetween(read.filter((u) => servers.has(u.uid)));
-    if (domains.size) for (const root of ["tree", "units"]) reread([root], readsDomain(domains));
+    if (!domains.size) return;
+    const reads = readsDomain(domains);
+    groups.touch((query) => (reads(query) ? "all" : null));
+    reread(["units"], reads);
   }
 
   // Списки: объект списка изменился или удалён, а в дереве мог появиться новый
@@ -204,6 +211,7 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     reload,
     stop() {
       if (timer) clearTimeout(timer);
+      groups.stop();
     },
   };
 }

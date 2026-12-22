@@ -43,12 +43,16 @@ export interface BranchRef {
 }
 export const branchKey = (layout: string, id: string | null) => ["tree", layout, id] as const;
 const BRANCH_PAGE = 200;
+export interface BranchPage extends GetTreeChildren200 {
+  /** Серверы, чьи объекты на этой странице (BranchRef.underServers) */
+  servers?: string[];
+}
 
 /** Страница ветки. */
 export async function readBranch(
   { layout, id, units, underServers }: BranchRef,
   cursor: string | null,
-): Promise<GetTreeChildren200> {
+): Promise<BranchPage> {
   if (underServers && units) return readWithServers(units, underServers, cursor);
   const page = { limit: BRANCH_PAGE, ...(cursor !== null && { cursor }) };
   if (!units) return getTreeChildren({ layout, ...page, ...(id !== null && { parentId: id }) });
@@ -57,11 +61,7 @@ export async function readBranch(
 }
 
 /** Отбор units страницами, потом — объекты видов kind под каждым сервером домена. Курсор {at, c}: at < 0 — ещё отбор. */
-async function readWithServers(
-  units: ListUnitsParams,
-  kind: string,
-  cursor: string | null,
-): Promise<GetTreeChildren200> {
+async function readWithServers(units: ListUnitsParams, kind: string, cursor: string | null): Promise<BranchPage> {
   const at = cursor === null ? { at: -1, c: null } : (JSON.parse(cursor) as { at: number; c: string | null });
   if (at.at < 0) {
     const { items, nextCursor, unavailable } = await listUnits({
@@ -82,27 +82,51 @@ async function readWithServers(
   const servers = await allPages((page) =>
     listUnits({ implements: "vms.server/1", ...(units.domainId && { domainId: units.domainId }), ...page }),
   );
+  const uids = servers.map((s) => s.uid);
   // Серверы пачками, пока страница не наберётся, как в старой
   const items: TreeNode[] = [];
   let end = at.at;
-  while (end < servers.length && items.length < BRANCH_PAGE) {
-    const part = servers.slice(end, end + SERVERS_PER_PAGE);
-    const lists = await Promise.all(
-      part.map(({ uid }) => allPages((page) => listUnits({ parentId: uid, kind, limit: BRANCH_PAGE, ...page }))),
-    );
-    items.push(...lists.flat().map(unitNode));
+  while (end < uids.length && items.length < BRANCH_PAGE) {
+    const part = uids.slice(end, end + SERVERS_AT_ONCE);
+    items.push(...(await readUnder(part, kind)).map(unitNode));
     end += part.length;
   }
-  return { items, ...(end < servers.length && { nextCursor: JSON.stringify({ at: end, c: null }) }) };
+  return {
+    items,
+    servers: uids.slice(at.at, end),
+    ...(end < uids.length && { nextCursor: JSON.stringify({ at: end, c: null }) }),
+  };
 }
-const SERVERS_PER_PAGE = 20;
+/** Сколько серверов спрашиваем за раз. */
+export const SERVERS_AT_ONCE = 20;
+/** Объекты видов kind прямо под каждым из серверов. */
+const readUnder = async (servers: readonly string[], kind: string) =>
+  (
+    await Promise.all(
+      servers.map((parentId) => allPages((page) => listUnits({ parentId, kind, limit: BRANCH_PAGE, ...page }))),
+    )
+  ).flat();
+
+/** «Службы» (BranchRef.underServers) прямо в области и на этих серверах: остальные серверы не читаем. */
+export async function readServices(
+  { units, underServers }: Required<Pick<BranchRef, "units" | "underServers">>,
+  servers: readonly string[],
+): Promise<TreeNode[]> {
+  const found = await Promise.all([
+    allPages((page) => listUnits({ ...units, limit: BRANCH_PAGE, ...page })),
+    readUnder(servers, underServers),
+  ]);
+  return found.flat().map(unitNode);
+}
 
 /** Ветка страницами. Пустая страница с живым nextCursor законна: читаем дальше. */
 export const branchQuery = (ref: BranchRef) =>
   infiniteQueryOptions({
     queryKey: branchKey(ref.layout, ref.id),
-    // Что в группе консоли — потоку событий: сервер о такой группе не сообщает (livePlaces.ts)
+    // Что в группе консоли — потоку событий: сервер о такой группе не сообщает (liveGroups.ts)
     meta: { units: ref.units, underServers: ref.underServers },
+    // Закрытую группу консоли события не обновляют: читаем её каждый раз, когда открыли
+    ...(ref.units && { staleTime: 0 }),
     queryFn: async ({ pageParam }) => {
       let page = await readBranch(ref, pageParam);
       while (!page.items.length && page.nextCursor) page = await readBranch(ref, page.nextCursor);

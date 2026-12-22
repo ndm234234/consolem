@@ -2,7 +2,6 @@ import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
 import type { GetTreeChildren200, ListUnitsParams, StreamMessage, Unit } from "../api/gen/contract.schemas";
 import { kindsQuery } from "../kinds/queries";
 import { uidsIn } from "./liveLists";
-import type { BranchRef } from "./queries";
 
 const DOMAIN = "core.domain/1";
 const FOLDER = "core.folder/1";
@@ -24,6 +23,11 @@ export function newsOf(client: QueryClient, batch: readonly StreamMessage[]) {
 export const deletedIn = (batch: readonly StreamMessage[]) =>
   new Set(batch.flatMap((m) => (m.type === "entity.deleted" ? (m.entityId ?? []) : [])));
 
+/** Что изменилось в области: названные серверы и то, что прямо в ней, или всё. */
+export type Touched = readonly string[] | "all";
+/** Область группы, которую знает сервер: «группа:область». У других узлов — их же id. */
+export const areaOf = (id: string) => id.replace(/^[a-z][\w.-]*:/i, "");
+
 /**
  * Переезды серверов между областями. С сервером уходит всё, что на нём, а событие приходит только о нём, и перенос в нём не
  * отличить от правки: область сравниваем. Прежнюю помним сами — к событию списки могли уже перечитать.
@@ -41,6 +45,22 @@ export function createServerHomes(client: QueryClient) {
       const servers = kindsOf(SERVER);
       const changed = seen.filter((m) => m.type === "entity.changed" && servers.includes(m.kind ?? ""));
       return new Set(changed.flatMap((m) => m.entityId ?? []));
+    },
+    /** Где что-то изменилось: по области — что в ней назвал tree.changed. Зовут после changedIn. */
+    touchedIn(batch: readonly StreamMessage[]): (domain: string) => Touched | null {
+      const ids = batch.flatMap((m) => (m.type === "tree.changed" ? (m.parentIds ?? []) : []));
+      // Серверы ещё не прочитаны: чей это сервер, неизвестно
+      if (ids.length && !homes.size && newsOf(client, batch).kindsOf(SERVER).length) return () => "all";
+      const touched = new Map<string, string[] | "all">();
+      for (const id of ids) {
+        const area = areaOf(id);
+        const domain = homes.get(id) ?? area;
+        const servers = touched.get(domain) ?? [];
+        if (servers !== "all" && domain !== id) servers.push(id);
+        // Названа группа серверов области («Нераспределённые»): серверы в области другие, и порядок их другой
+        touched.set(domain, area === id ? servers : "all");
+      }
+      return (domain) => touched.get(domain) ?? null;
     },
     /** Области, из которых серверы ушли и в которые пришли. */
     movedBetween(servers: readonly Unit[]) {
@@ -63,30 +83,13 @@ export const readsDomain =
       domains.has(typeof part === "string" ? part : ((part as ListUnitsParams | null | undefined)?.domainId ?? "")),
     );
 
-/**
- * Ветки дерева, которые изменились, а tree.changed их не назовёт. У верха дерева нет uid. Групп, которые собирает сама
- * консоль («Без папки», «Без записи», «Службы»…), на сервере нет: их объекты — отбор GET /units (BranchRef.units).
- */
-export function unnamedBranches(client: QueryClient, batch: readonly StreamMessage[]) {
-  const { kindsOf } = newsOf(client, batch);
+/** Ветки дерева, которые изменились, а tree.changed их не назовёт: у верха дерева нет uid. О группах консоли — liveGroups.ts. */
+export function unnamedBranches(batch: readonly StreamMessage[]) {
   const deleted = deletedIn(batch);
   const created = batch.flatMap((m) => (m.type === "entity.created" ? (m.kind ?? "") : []));
-  const gone = (profile: string) =>
-    batch.some((m) => m.type === "entity.deleted" && kindsOf(profile).includes(m.kind ?? ""));
-  // Папку или хранилище удалили — их камеры перешли в группу
-  const [folderGone, archiveGone] = [gone(FOLDER), gone(ARCHIVE)];
-  return ({ queryKey: [, , id], state: { data }, meta }: Query): boolean => {
+  return ({ queryKey: [, , id], state: { data } }: Query): boolean => {
     const rows = (data as InfiniteData<GetTreeChildren200> | undefined)?.pages.flatMap((p) => p.items) ?? [];
     if (rows.some((n) => deleted.has(n.id))) return true;
-    const { units, underServers = "" } = (meta ?? {}) as Pick<BranchRef, "units" | "underServers">;
-    if (units) {
-      const kinds = units.kind ? `${units.kind},${underServers}`.split(",") : [];
-      return (
-        (units.noFolder === true && folderGone) ||
-        ((units.noRecord === true || units.noArchive === true) && archiveGone) ||
-        created.some((kind) => kinds.includes(kind))
-      );
-    }
     // Наверху — домены; верх ещё не прочитан или пуст — им может стать любой новый объект
     return id === null && created.some((kind) => !rows.length || rows.some((n) => n.kind === kind));
   };

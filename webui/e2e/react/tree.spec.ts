@@ -134,6 +134,14 @@ async function remove(stand: { url: string }, uid: string) {
   const res = await fetch(at, { method: "DELETE", headers: { "If-Match": `"${version}"` } });
   expect(res.ok, await res.text()).toBe(true);
 }
+/** Объект изменил кто-то другой */
+async function edit(stand: { url: string }, uid: string, body: object) {
+  const at = `${stand.url}/units/${uid}`;
+  const { version } = (await (await fetch(at)).json()) as Unit;
+  const headers = { "Content-Type": "application/json", "If-Match": `"${version}"` };
+  const res = await fetch(at, { method: "PATCH", headers, body: JSON.stringify(body) });
+  expect(res.ok, await res.text()).toBe(true);
+}
 const addDetector = (stand: { url: string }, parentId: string) =>
   create(stand, {
     kind: "det",
@@ -293,11 +301,7 @@ test("дерево: папку удалил кто-то другой, пока �
 
   await remove(stand, "40000003-0000-4000-8000-000000000000");
   // Строку в открытой ветке правят: её обновление не снимает с закрытой пометку «прочитать заново»
-  const camera = `${stand.url}/units/30000197-0000-4000-8000-000000000000`;
-  const { version } = (await (await fetch(camera)).json()) as Unit;
-  const headers = { "Content-Type": "application/json", "If-Match": `"${version}"` };
-  const edited = await fetch(camera, { method: "PATCH", headers, body: JSON.stringify({ name: "Чужая правка" }) });
-  expect(edited.ok, await edited.text()).toBe(true);
+  await edit(stand, "30000197-0000-4000-8000-000000000000", { name: "Чужая правка" });
   await expect(row("Чужая правка")).toHaveCount(1);
   await row("Главное здание").locator(".tw").click();
   await expect(row("Инженерные системы")).toHaveCount(1);
@@ -321,6 +325,140 @@ test("дерево: хранилище удалил кто-то другой —
   await expect(row("Хранилище — Цех")).toHaveCount(0);
   await expect(row("Упаковка")).toHaveCount(1);
 });
+
+// Групп «Без папки», «Без записи» и «Службы» сервер не знает: событие называет сервер или домен. Приходит оно не чаще раза
+// в секунду, а открытую группу консоль читает не чаще раза в 3 с: правки подряд видны не сразу
+const SOON = { timeout: 10_000 };
+const DOMAIN = "10000001-0000-4000-8000-000000000000";
+const HALL = "30000257-0000-4000-8000-000000000000";
+const camera = (name: string, serverId: string) => ({
+  kind: "camera",
+  name,
+  domainId: DOMAIN,
+  properties: { serverId, ip: "10.9.9.9", port: 80, vendor: "Hikvision", model: "DS-2CD2143G2" },
+});
+
+test("дерево: камеры правит кто-то другой — открытая группа «Без папки» верна без перезагрузки", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1800 });
+  await openApp(`#node=${DOMAIN}&slice=cam&group=folder`);
+  const row = (name: string) => page.getByRole("treeitem", { name });
+  await expect(row("Без папки")).toHaveCount(1);
+  await row("Без папки").locator(".tw").click();
+  for (const name of ["Кухня", "Раздача"]) await expect(row(name)).toHaveCount(1);
+  await expect(row("Стойка 2")).toHaveCount(0);
+
+  await edit(stand, HALL, { name: "Зал приёмов" });
+  await remove(stand, "30000258-0000-4000-8000-000000000000");
+  await edit(stand, "30000255-0000-4000-8000-000000000000", { folders: ["40000030-0000-4000-8000-000000000000"] });
+  await edit(stand, RACK, { folders: [] });
+  await create(stand, camera("Чужая камера", "20000001-0000-4000-8000-000000000000"));
+  for (const name of ["Зал приёмов", "Стойка 2", "Чужая камера"]) await expect(row(name)).toHaveCount(1, SOON);
+  for (const name of ["Кухня", "Раздача"]) await expect(row(name)).toHaveCount(0, SOON);
+});
+
+test("дерево: группу «Без папки» закрыли, камеру правит кто-то другой — группу читают, когда её открыли", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1800 });
+  await openApp(`#node=${DOMAIN}&slice=cam&group=folder`);
+  const row = (name: string) => page.getByRole("treeitem", { name });
+  await expect(row("Без папки")).toHaveCount(1);
+  await row("Без папки").locator(".tw").click();
+  await expect(row("Кухня")).toHaveCount(1);
+  await row("Без папки").locator(".tw").click();
+  await expect(row("Кухня")).toHaveCount(0);
+
+  let read = 0;
+  page.on("request", (r) => (read += Number(r.url().includes("noFolder=true"))));
+  // Событие дошло до консоли: по нему она читает заново и «ОПС/СКД»
+  const heard = page.waitForRequest(/\/units\?.*kind=[^&]*acfa/);
+  await edit(stand, "30000258-0000-4000-8000-000000000000", { name: "Кухня гостей" });
+  await heard;
+  expect(read).toBe(0);
+  await row("Без папки").locator(".tw").click();
+  await expect(row("Кухня гостей")).toHaveCount(1);
+});
+
+test("дерево: службы правит кто-то другой — открытая группа «Службы» верна без перезагрузки", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1800 });
+  await openApp(`#node=${DOMAIN}&slice=all&group=folder`);
+  const row = (name: string) => page.getByRole("treeitem", { name });
+  await row("Службы").first().locator(".tw").click();
+  for (const name of ["Email — дежурная смена", "SMS — охрана"]) await expect(row(name)).toHaveCount(1);
+
+  await edit(stand, "30000005-0000-4000-8000-000000000000", { name: "Чужая почта" });
+  await remove(stand, "30000006-0000-4000-8000-000000000000");
+  const serverId = "20000001-0000-4000-8000-000000000000";
+  await create(stand, { kind: "sms", name: "Чужая служба", domainId: DOMAIN, properties: { serverId } });
+  await create(stand, { kind: "spk", name: "Чужой динамик", parentId: serverId, properties: {} });
+  for (const name of ["Чужая почта", "Чужая служба", "Чужой динамик"]) await expect(row(name)).toHaveCount(1, SOON);
+  await expect(row("SMS — охрана")).toHaveCount(0, SOON);
+
+  // Камеру правят — о службах спрашивают только её сервер, а не каждый сервер домена
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const query = new URL(r.url()).searchParams;
+    if (query.get("kind")?.includes("spk") && query.has("parentId")) asked.push(query.get("parentId") ?? "");
+  });
+  await edit(stand, HALL, { name: "Зал приёмов" });
+  await expect.poll(() => asked, SOON).toContain("20000026-0000-4000-8000-000000000000");
+  expect(new Set(asked).size).toBeLessThan(3);
+});
+
+test("дерево: домен свернули, службу без сервера создал кто-то другой — в «Службах» она есть, когда их открыли", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1800 });
+  await openApp(`#node=${HALL}&slice=all&group=folder`);
+  const row = (name: string) => page.getByRole("treeitem", { name });
+  await row("Службы").first().locator(".tw").click();
+  await expect(row("SMS — охрана")).toHaveCount(1);
+  await row("Домен 1").locator(".tw").click();
+  await expect(row("SMS — охрана")).toHaveCount(0);
+
+  // Места в дереве у такой службы нет: событие о ней приходит только тем, у кого домен открыт
+  await create(stand, { kind: "sms", name: "Чужая служба", domainId: DOMAIN, properties: {} });
+  await row("Домен 1").locator(".tw").click();
+  await expect(row("Чужая служба")).toHaveCount(1);
+});
+
+for (const [name, at] of [
+  ["Без записи", "slice=all&group=server"],
+  ["Камеры без архива", "slice=arch"],
+] as const)
+  test(`дерево: хранилище камеры меняет кто-то другой — открытая группа «${name}» верна без перезагрузки`, async ({
+    page,
+    openApp,
+    stand,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1800 });
+    await openApp(`#node=${DOMAIN}&${at}`);
+    const row = (text: string) => page.getByRole("treeitem", { name: text });
+    await row(name).first().locator(".tw").click();
+    await expect(row("Кухня")).toHaveCount(1);
+    await expect(row("Панорама — холл")).toHaveCount(0);
+
+    const { items } = (await (await fetch(`${stand.url}/units?q=${encodeURIComponent("Панорама — холл")}`)).json()) as {
+      items: Unit[];
+    };
+    await edit(stand, items[0]?.uid ?? "", { properties: { archiveId: null, recordMode: "none" } });
+    const archiveId = "50000011-0000-4000-8000-000000000000";
+    await edit(stand, "30000258-0000-4000-8000-000000000000", { properties: { archiveId, recordMode: "always" } });
+    await expect(row("Панорама — холл")).toHaveCount(1, SOON);
+    await expect(row("Кухня")).toHaveCount(0, SOON);
+  });
 
 test("дерево: домен создал и удалил кто-то другой — он есть в дереве и в выборе домена, потом его нет", async ({
   page,
