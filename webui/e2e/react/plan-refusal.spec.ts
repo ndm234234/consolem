@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickAssistant, expect, test } from "../stand.ts";
 
 // Сервер не принял правку: окно плана остаётся, причины в нём списком, щелчок ведёт к полю (идея И-19)
 test.use({ ui: "new" });
@@ -197,7 +197,7 @@ test("план открыт из другого раздела: щелчок в�
   await openApp();
   // План всех правок вне карточки открывает только ассистент: сначала его правка
   const assistant = page.getByRole("complementary", { name: "Ассистент" });
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   await assistant.getByRole("textbox").fill("выключи запись на камере Переговорная");
   await assistant.getByRole("textbox").press("Enter");
   await expect(assistant.getByRole("button", { name: "Показать план" })).toBeVisible();
@@ -206,7 +206,7 @@ test("план открыт из другого раздела: щелчок в�
   await disk.selectOption({ label: "C: · 256 ГБ · системный · свободно 128 ГБ" });
   await page.getByRole("tab", { name: "Автоматизация" }).click();
   // Щелчок мимо спрятал панель
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   await assistant.getByRole("button", { name: "Показать план" }).click();
   await refusals(page)
     .getByRole("button", { name: /мало свободного места/ })

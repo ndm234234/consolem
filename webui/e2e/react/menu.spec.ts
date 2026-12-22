@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, skipCountdown, test } from "../stand.ts";
+import { countdownUntil, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const row = (page: Page, name: string | RegExp) => page.getByRole("treeitem").filter({ hasText: name }).first();
@@ -36,8 +36,7 @@ test("удаление: ввод числа, отсчёт, отмена и уд�
   await expect(page.getByText(/удаление через/)).toHaveCount(0);
   expect(await exists(stand.url, "Инвентаризация")).toBe(true);
   await ask();
-  await skipCountdown(page);
-  await expect(page.getByText("«Инвентаризация» — удалено")).toBeVisible();
+  await countdownUntil(page, page.getByText("«Инвентаризация» — удалено"));
   await expect(row(page, "Инвентаризация")).toHaveCount(0);
   expect(await exists(stand.url, "Инвентаризация")).toBe(false);
 });

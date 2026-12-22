@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, skipCountdown, test } from "../stand.ts";
+import { clickAssistant, expect, skipCountdown, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
@@ -97,7 +97,7 @@ test("правило: чужая правка другого поля не ме�
 test("план ассистента: правило изменили, пока план ждал, — отказ", async ({ page, openApp, stand }) => {
   const name = "Охрана входа ночью";
   await openApp();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   const dock = page.getByRole("complementary", { name: "Ассистент" });
   await dock.getByRole("textbox").fill(`в правиле ${name} убери шаг`);
   await dock.getByRole("textbox").press("Enter");

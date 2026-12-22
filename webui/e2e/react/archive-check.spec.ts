@@ -266,9 +266,15 @@ test("сработки сразу после «Применить» — уже �
   await expect(live(page)).toContainText("Текущие настройки");
   await netFor(page).selectOption({ label: "Человек сверху" });
   await button(page, /^Показать план/).click();
-  // Начало секунды: и «Применить», и сработка успеют в ту же секунду
-  await page.waitForTimeout(1200 - (Date.now() % 1000));
-  // Только запись: ответ проверки плана (/units/validate) на медленной машине приходит уже после этой строки
+  const { version: before } = (await (await fetch(`${stand.url}/units/${TRACKER}`)).json()) as { version: string };
+  // Середина секунды: «Применить» и сработка — в одной секунде, событие «камера приняла настройки» — уже в следующей
+  await page.waitForTimeout(1500 - (Date.now() % 1000));
+  // Консоль услышала это событие и перечитала детектор: версия та же, счёт прежний
+  const accepted = page.waitForResponse(async (r) => {
+    if (r.request().method() !== "GET" || !r.url().endsWith(`/units/${TRACKER}`)) return false;
+    const { version, status } = (await r.json()) as { version: string; status?: { observedVersion?: string } };
+    return version !== before && status?.observedVersion === version;
+  });
   const saved = page.waitForResponse((r) => r.request().method() === "POST" && /\/operations(\?|$)/.test(r.url()));
   await page
     .getByRole("dialog")
@@ -281,6 +287,7 @@ test("сработки сразу после «Применить» — уже �
     body: JSON.stringify({ type: "unit.event", deviceId: TRACKER, eventId: "det.triggered" }),
   });
   expect(fired.status).toBe(200);
+  await accepted;
   await expect(live(page).locator(".fr-n.new b")).toHaveText("1");
 });
 

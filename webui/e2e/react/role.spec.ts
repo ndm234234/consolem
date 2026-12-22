@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, skipCountdown, test } from "../stand.ts";
+import { countdownUntil, expect, skipCountdown, test } from "../stand.ts";
 
 // Группа «Роль» раздела «Права» — F294, F295, F296, F317, F318
 test.use({ ui: "new" });
@@ -330,10 +330,7 @@ test("F295: вместе с ролями — и пользователи; кто
     .getByRole("dialog")
     .getByRole("button", { name: /^В черновик/ })
     .click();
-  // По секунде: уведомление живёт 2 с, а отсчёт на медленной машине кончается в начале промотки
-  const kept = page.getByText("Консоль не удалила 1 пользователя", { exact: false });
-  for (let s = 0; s < 15 && !(await kept.isVisible()); s++) await page.clock.runFor(1000);
-  await expect(kept).toBeVisible();
+  await countdownUntil(page, page.getByText("Консоль не удалила 1 пользователя", { exact: false }));
   await apply(page);
   const logins = (await users(stand.url)).map((u) => u.login);
   expect(logins).toContain("contractor");

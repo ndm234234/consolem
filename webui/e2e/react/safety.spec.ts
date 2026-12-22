@@ -76,6 +76,11 @@ test("F335: предпросмотр — переключение ничего �
     .click();
   await page.getByRole("dialog").getByRole("button", { name: "Выбрать этот вид" }).click();
   await expect.poll(async () => (await domain(stand.url))["watermarkPreset"]).toBe("largeBright");
+  // Окно закрылось раньше ответа, а сказать, что записано, и вернуть прежнее всё равно можно. Домены пишутся по очереди:
+  // уведомление — после последнего, иначе опоздавшая запись попала бы в стенд следующего теста
+  await expect(page.locator(".ttu-msg")).toContainText("Крупный яркий");
+  await page.getByRole("button", { name: "Отменить" }).click();
+  await expect(page.getByText("Изменение отменено")).toBeVisible();
 });
 
 interface Stand {

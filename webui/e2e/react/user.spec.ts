@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, skipCountdown, test } from "../stand.ts";
+import { countdownUntil, expect, skipCountdown, test } from "../stand.ts";
 
 // Группа «Пользователь и пароль» раздела «Права» — D23, D24, F300–F303, F322–F324, F326
 test.use({ ui: "new" });
@@ -239,8 +239,7 @@ test("F301: последняя роль — удалить пользовате�
     .getByRole("checkbox", { name: /^Аудитор/ })
     .check();
   await toDraft(page);
-  await skipCountdown(page);
-  await expect(page.getByText("Консоль не удалила 1 пользователя", { exact: false })).toBeVisible();
+  await countdownUntil(page, page.getByText("Консоль не удалила 1 пользователя", { exact: false }));
   await apply(page);
   await noDraft(page);
   expect(await user(stand.url, "guard3")).toBeUndefined();

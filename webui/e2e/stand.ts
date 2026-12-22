@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { expect, test as base, type Page, type TestInfo } from "@playwright/test";
+import { expect, test as base, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { check, record } from "./journal.ts";
 import { collect } from "./requests.ts";
 
@@ -141,6 +141,20 @@ export { expect };
  * Отсчёт на настоящих часах проверяет один сценарий — storage.spec.ts, «удаление хранилища» (docs/tests-reorg.md, О9). */
 export async function skipCountdown(page: Page, objects = 1) {
   await page.clock.runFor(objects > 3 ? 15_000 : 10_000);
+}
+
+/** Открыть или закрыть ассистента кнопкой шапки. При запуске кнопка сдвигается: слева от неё появляется кнопка режима, —
+ * и щелчок в этот миг проходит мимо. */
+export async function clickAssistant(page: Page) {
+  await expect(page.getByRole("button", { name: /^Режим: / })).toBeVisible();
+  await page.getByRole("button", { name: "Ассистент" }).click();
+}
+
+/** Промотать отсчёт до уведомления. По секунде: уведомление живёт 2 с, а на медленной машине отсчёт кончается в начале
+ * промотки — за одну промотку skipCountdown оно успело бы и появиться, и погаснуть. */
+export async function countdownUntil(page: Page, said: Locator) {
+  for (let s = 0; s < 15 && !(await said.isVisible()); s++) await page.clock.runFor(1000);
+  await expect(said).toBeVisible();
 }
 
 /** Что лежит в буфере обмена: вставить в поле соседней вкладки, как человек. navigator.clipboard.readText просит право,

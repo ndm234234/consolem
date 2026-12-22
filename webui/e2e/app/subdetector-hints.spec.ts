@@ -78,7 +78,10 @@ test("после мастера поиск в списке детекторов 
   await page.mouse.up();
   const create = page.getByRole("button", { name: "Создать 1 детектор" });
   for (let i = 0; i < 3 && !(await create.isVisible()); i++) await page.getByRole("button", { name: "Далее" }).click();
+  // Правило мастер создаёт после детектора: журнал записей ждёт и его
+  const rule = page.waitForResponse((r) => r.request().method() === "POST" && /\/rules$/.test(r.url()));
   await create.click();
   await expect(page.getByPlaceholder(SEARCH)).toHaveValue("");
   await expect(page.getByText(/^Движение в запрещённом направлении VI/).first()).toBeVisible();
+  await rule;
 });

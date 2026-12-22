@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickAssistant, expect, test } from "../stand.ts";
 
 test.use({ ui: "new", viewport: { width: 1800, height: 900 } });
 
@@ -36,7 +36,7 @@ test("ответ, отбор в дереве, история и перезагр
   await page.getByRole("button", { name: "Снять", exact: true }).first().click();
 
   await page.reload();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   await button(page, "История разговоров").click();
   await dock(page).getByText("сколько камер без связи").click();
   await expect(dock(page).getByText("Ассистент · проверить по разделу")).toBeVisible();
@@ -46,7 +46,7 @@ test("ответ, отбор в дереве, история и перезагр
 
 test("план настройки: черновик и применение", async ({ page, openApp, stand }) => {
   await openApp();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   await say(page, PLAN);
   await expect(dock(page).getByText(/Консоль отметила объекты плана в дереве/)).toBeVisible();
   await expect(page.getByText("по плану ассистента: Только по правилу ×5")).toBeVisible();
@@ -55,7 +55,7 @@ test("план настройки: черновик и применение", as
   await plan.getByRole("button", { name: /^Применить/ }).click();
   await expect(plan).toHaveCount(0);
   // Щелчок мимо спрятал панель
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   await expect(dock(page).getByText(/^План применён через карточку/)).toBeVisible();
   const found = `${stand.url}/units?kind=camera&q=${encodeURIComponent("Главный вход")}`;
   const uid = (await items<Unit>(found)).find((c) => c.name === "Главный вход")?.uid ?? "";
@@ -65,7 +65,7 @@ test("план настройки: черновик и применение", as
 
 test("план настройки применили: разговор знает об этом", async ({ page, openApp }) => {
   await openApp();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   await say(page, "выключи запись на камере Переговорная");
   await button(page, "Показать план").click();
   await page
@@ -78,7 +78,7 @@ test("план настройки применили: разговор знае�
 
 test("план настройки: уточнение снимает его из черновика", async ({ page, openApp }) => {
   await openApp();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   await say(page, PLAN);
   await expect(page.getByRole("button", { name: "Показать план (1)" })).toBeVisible();
   await say(page, "сколько камер без связи");
@@ -89,7 +89,7 @@ test("план настройки: уточнение снимает его из
 test("панель поверх: план уводит её с дороги, шапка ждёт ответа", async ({ page, openApp }) => {
   await page.setViewportSize({ width: 1300, height: 800 });
   await openApp();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   const field = dock(page).getByRole("textbox").first();
   await field.fill(PLAN);
   await field.press("Enter");
@@ -99,7 +99,7 @@ test("панель поверх: план уводит её с дороги, ш�
 
 test("план правил: правило заводят «Только журнал»", async ({ page, openApp, stand }) => {
   await openApp();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   await say(page, `${RULE} по новому расписанию`);
   await expect(dock(page).getByText(/^Новое расписание/)).toBeVisible();
   await button(page, "Отказаться").click();
@@ -113,7 +113,7 @@ test("план правил: правило заводят «Только жур
 
 test("план выгрузки открывает заказ", async ({ page, openApp }) => {
   await openApp();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   const field = dock(page).getByRole("textbox").first();
   await field.fill("выгрузи видео с камеры Главный вход за 5 минут");
   await field.press("Enter");
@@ -125,7 +125,7 @@ test("план выгрузки открывает заказ", async ({ page, o
 
 test("отказ модели; пароль не остаётся в браузере", async ({ page, openApp }) => {
   await openApp();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   await say(page, `${PLAN} сбой`);
   await expect(dock(page).locator(".asst-msg.err")).toBeVisible();
   await say(page, "смени пароль камеры Главный вход на qwerty123");
@@ -136,7 +136,7 @@ test("отказ модели; пароль не остаётся в брауз�
 
 test("файл уходит с просьбой", async ({ page, openApp }) => {
   await openApp();
-  await page.getByRole("button", { name: "Ассистент" }).click();
+  await clickAssistant(page);
   const input = dock(page).locator("input[type=file]");
   await input.setInputFiles({ name: "a.exe", mimeType: "application/x-msdownload", buffer: Buffer.from("x") });
   await expect(page.getByText("a.exe: файлы этого типа система не принимает")).toBeVisible();
