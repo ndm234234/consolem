@@ -18,6 +18,7 @@ import { kindIcon } from "../../ui/kindIcon";
 import { FilterSearch } from "../../ui/FilterSearch";
 import { matches } from "../../ui/pages";
 import { toast } from "../../ui/toasts";
+import { shiftOnRow, useShift } from "../../ui/useShift";
 import { BulkPlanDialog } from "../bulk/BulkPlanDialog";
 import { NO_CHANGE, type Change } from "../bulk/plan";
 import { useWorld } from "../bulk/useSelected";
@@ -220,6 +221,7 @@ function Recipients({ others, icon, model, server, value, onChange }: Recipients
     onChange(new Set([...[...value].filter((id) => !uids.has(id)), ...(on ? uids : [])]));
   };
   const anchor = useRef("");
+  const shift = useShift();
   const pickRow = (uid: string, on: boolean, range: boolean) => {
     const at = list.findIndex((u) => u.uid === uid);
     const from = range ? list.findIndex((u) => u.uid === anchor.current) : -1;
@@ -264,13 +266,16 @@ function Recipients({ others, icon, model, server, value, onChange }: Recipients
         </div>
         <div className="cp-list">
           {list.map((u) => (
-            <label key={u.uid} className="cp-row cp-pick">
+            <label
+              key={u.uid}
+              className="cp-row cp-pick"
+              onClick={(e) => shiftOnRow(e, () => pickRow(u.uid, !value.has(u.uid), true))}
+            >
               <input
                 type="checkbox"
                 checked={value.has(u.uid)}
-                onChange={(e) =>
-                  pickRow(u.uid, e.target.checked, e.nativeEvent instanceof MouseEvent && e.nativeEvent.shiftKey)
-                }
+                onChange={(e) => pickRow(u.uid, e.target.checked, shift.held(e.nativeEvent))}
+                onKeyUp={shift.onKeyUp}
               />
               <span className="cp-name">
                 {look && (

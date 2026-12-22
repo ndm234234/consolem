@@ -52,9 +52,10 @@ export async function copyText(text: string) {
     };
     document.addEventListener("copy", onCopy);
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- замены без HTTPS у браузеров нет
-    const ran = document.execCommand("copy");
+    document.execCommand("copy");
     document.removeEventListener("copy", onCopy);
-    if (!ran || !put.length) throw new Error("copy");
+    // Ответу команды не верим: WebKit говорит false, хотя скопировал. Без права на копию события copy нет
+    if (!put.length) throw new Error("copy");
   }
 }
 

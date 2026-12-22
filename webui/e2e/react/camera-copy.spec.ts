@@ -175,6 +175,18 @@ test("камера: «Применить к другим…» — детекто
   await expect(rows.nth(1)).toBeVisible();
   await rows.nth(0).click();
   await rows.nth(1).click({ modifiers: ["Shift"] });
+  await expect(dialog.getByRole("button", { name: "Показать план (2)" })).toBeVisible();
+  // То же с клавиатуры: снять обе и снова выбрать
+  await rows.nth(0).press("Shift+Space");
+  await expect(rows.nth(1)).not.toBeChecked();
+  await rows.nth(1).press("Shift+Space");
+  await expect(rows.nth(0)).toBeChecked();
+  // И щелчком по имени строки
+  const names = dialog.locator(".cp-row .cp-name");
+  await names.nth(0).click({ modifiers: ["Shift"] });
+  await expect(rows.nth(1)).not.toBeChecked();
+  await names.nth(1).click({ modifiers: ["Shift"] });
+  await expect(rows.nth(0)).toBeChecked();
   await dialog.getByRole("button", { name: "Показать план (2)" }).click();
   await expect(dialog.getByText(/^Детектор «/).first()).toBeVisible();
   await dialog.getByRole("button", { name: /Применить/ }).click();

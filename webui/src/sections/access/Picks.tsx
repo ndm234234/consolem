@@ -1,6 +1,7 @@
 import { use, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
+import { useShift } from "../../ui/useShift";
 import { type User } from "./model";
 import { clearPicks, NOTHING, putPicks, useKeptPicks, type Kept, type PickKind } from "./pickStore";
 import { between, RowOrder } from "./rowOrder";
@@ -90,6 +91,7 @@ interface PickCellProps {
 /** Галочка строки; с Shift — все строки от прошлой галочки. Причину говорит ячейка: погашенный флажок указатель не видит. */
 export function PickCell({ id, label, selection, off, row = id }: PickCellProps) {
   const rows = use(RowOrder);
+  const shift = useShift();
   return (
     <td className="acc-ck" title={off} onClick={(e) => e.stopPropagation()}>
       <input
@@ -100,9 +102,7 @@ export function PickCell({ id, label, selection, off, row = id }: PickCellProps)
         checked={selection.ids.has(id)}
         onChange={(e) => {
           const on = e.target.checked;
-          const { nativeEvent } = e;
-          const many = "shiftKey" in nativeEvent && nativeEvent.shiftKey === true;
-          if (many)
+          if (shift.held(e.nativeEvent))
             selection.putAll(
               between(rows, selection.last, { key: row, id }).map((x) => ({ id: x })),
               on,
@@ -110,6 +110,7 @@ export function PickCell({ id, label, selection, off, row = id }: PickCellProps)
             );
           else selection.put(id, on, row);
         }}
+        onKeyUp={shift.onKeyUp}
         onKeyDown={onEsc(selection)}
       />
     </td>

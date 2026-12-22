@@ -1,5 +1,6 @@
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { useShift } from "../../ui/useShift";
 import { useAccess } from "./AccessProvider";
 import { ExceptionCell } from "./ExceptionCell";
 import { reveal, useFlashKey } from "./flash";
@@ -29,6 +30,7 @@ export function ObjectRow({ role, row, locked, picked, along, onPick, onLevel, o
   const t = useT();
   const words = useWords();
   const why = useProblemText();
+  const shift = useShift();
   const { target, depth, context } = row;
   const { name } = useObjectKind()(target);
   const { server, world, state, failed } = useAccess();
@@ -52,7 +54,8 @@ export function ObjectRow({ role, row, locked, picked, along, onPick, onLevel, o
               className="acc-rowchk"
               aria-label={t("access.obj.pick", { name: target.name })}
               checked={picked}
-              onChange={(e) => onPick(e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)}
+              onChange={(e) => onPick(e.target.checked, shift.held(e.nativeEvent))}
+              onKeyUp={shift.onKeyUp}
             />
           )}
         </td>

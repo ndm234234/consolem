@@ -12,6 +12,7 @@ import { FilterSearch } from "../../../ui/FilterSearch";
 import { Icon } from "../../../ui/Icon";
 import { kindIcon } from "../../../ui/kindIcon";
 import { matches } from "../../../ui/pages";
+import { shiftOnRow, useShift } from "../../../ui/useShift";
 import { Facets, fits, varied, type Facet, type Filter } from "../../../form/Facets";
 import type { useOwners } from "./useOwners";
 
@@ -127,7 +128,7 @@ export function Recipients({ candidates, owners, canGet = () => true, facets, fi
           {list.slice(0, limit).map((u) => {
             const lost = note?.(u);
             const icon = kindIcon(kinds.get(u.kind)?.icon ?? u.kind);
-            const onPick = (on: boolean, e: Event) => pickRow(u.uid, on, e instanceof MouseEvent && e.shiftKey);
+            const onPick = (on: boolean, range: boolean) => pickRow(u.uid, on, range);
             return (
               <Row key={u.uid} unit={u} icon={icon && <Icon name={icon} />} on={value.has(u.uid)} onPick={onPick}>
                 <span className="cp-meta">
@@ -166,13 +167,19 @@ interface RowProps {
   unit: Unit;
   icon: ReactNode;
   on: boolean;
-  onPick: (on: boolean, e: Event) => void;
+  onPick: (on: boolean, range: boolean) => void;
   children: ReactNode;
 }
 function Row({ unit, icon, on, onPick, children }: RowProps) {
+  const shift = useShift();
   return (
-    <label className="cp-row cp-pick">
-      <input type="checkbox" checked={on} onChange={(e) => onPick(e.target.checked, e.nativeEvent)} />
+    <label className="cp-row cp-pick" onClick={(e) => shiftOnRow(e, () => onPick(!on, true))}>
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => onPick(e.target.checked, shift.held(e.nativeEvent))}
+        onKeyUp={shift.onKeyUp}
+      />
       <span className="cp-name">
         {icon} {titleOf(unit)}
       </span>

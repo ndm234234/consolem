@@ -7,6 +7,7 @@ import { Button } from "../../../ui/Button";
 import { FilterSearch } from "../../../ui/FilterSearch";
 import { Icon } from "../../../ui/Icon";
 import { kindIcon } from "../../../ui/kindIcon";
+import { shiftOnRow, useShift } from "../../../ui/useShift";
 import type { Recipient, useRecipients } from "./useRecipients";
 
 /** Сколько строк рисует окно: дальше — поиск и уточнения */
@@ -25,6 +26,7 @@ export function Picker({ recipients, value, onChange }: Props) {
   const [typed, setTyped] = useState("");
   const [filter, setFilter] = useState<Filter>({});
   const anchor = useRef("");
+  const shift = useShift();
   if (recipients.reading)
     return (
       <p className="sub" role="status">
@@ -107,13 +109,16 @@ export function Picker({ recipients, value, onChange }: Props) {
         {list.slice(0, ROWS).map(({ unit, camera, server }, i) => {
           const icon = kindIcon(kinds.get(unit.kind)?.icon ?? unit.kind);
           return (
-            <label key={unit.uid} className="cp-row cp-pick">
+            <label
+              key={unit.uid}
+              className="cp-row cp-pick"
+              onClick={(e) => shiftOnRow(e, () => pickRow(i, !value.has(unit.uid), true))}
+            >
               <input
                 type="checkbox"
                 checked={value.has(unit.uid)}
-                onChange={({ target, nativeEvent: e }) =>
-                  pickRow(i, target.checked, e instanceof MouseEvent && e.shiftKey)
-                }
+                onChange={(e) => pickRow(i, e.target.checked, shift.held(e.nativeEvent))}
+                onKeyUp={shift.onKeyUp}
               />
               <span className="cp-name">
                 {icon && <Icon name={icon} />} {unit.name}
