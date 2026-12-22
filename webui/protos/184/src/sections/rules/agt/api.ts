@@ -62,7 +62,7 @@ const STORAGE_KEY = "consolem.proto184.agt.v1";
 
 const VALID_VENDORS = new Set<AiVendor>(["anthropic", "openai", "google", "minimax", "openrouter", "custom"]);
 const VALID_AI_KINDS = new Set<AiAccountKind>(["oauth_cli", "api_key"]);
-const VALID_ENGINES = new Set<AiEngine>(["api", "claude", "codex", "agy", "gemini"]);
+const VALID_ENGINES = new Set<AiEngine>(["api", "claude", "codex", "agy", "gemini", "custom"]);
 const VALID_AI_STATES = new Set<AiAccountState>(["ready", "busy", "cooldown", "drain", "disabled"]);
 const VALID_QUOTA_SOURCES = new Set<AiQuotaSource>(["provider", "daily_limit", "monthly_limit", ""]);
 const VALID_GIT_ACCESS = new Set<GitAccessLevel>(["read", "write_branch", "push_main"]);
@@ -81,7 +81,7 @@ interface DemoSnapshot {
 }
 
 function defaultSnapshot(): DemoSnapshot {
-  const base = structuredClone(rawDemo) as Omit<DemoSnapshot, "answeredLog">;
+  const base = structuredClone(rawDemo) as unknown as Omit<DemoSnapshot, "answeredLog">;
   return {
     ...base,
     aiAccounts: base.aiAccounts.map(normalizeAiAccount),
@@ -207,6 +207,18 @@ function asNum(v: unknown, fallback = 0): number {
 
 function asStrList(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
+function asStrMap(v: unknown): Record<string, string> {
+  if (!isObj(v)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v)) {
+    const key = k.trim();
+    if (!key) continue;
+    if (typeof val === "string") out[key] = val;
+    else if (typeof val === "number" || typeof val === "boolean") out[key] = String(val);
+  }
+  return out;
 }
 
 const VALID_WORK_STATES = new Set<WorkState>([
@@ -594,6 +606,15 @@ function normalizeAiAccount(raw: unknown): AiAccount {
           : kind === "api_key"
             ? "key"
             : "profile";
+  const cliCommand = asStr(o.cli_command).trim();
+  const cliArgs = asStrList(o.cli_args);
+  const cliResumeArgs = asStrList(o.cli_resume_args);
+  const cliProfileEnv = asStr(o.cli_profile_env).trim();
+  const cliEnv = asStrMap(o.cli_env);
+  const cliStreamRules =
+    isObj(o.cli_stream_rules) && Object.keys(o.cli_stream_rules).length > 0
+      ? structuredClone(o.cli_stream_rules)
+      : undefined;
   const version = asStr(o.version);
   return {
     name: asStr(o.name) || asStr(o.id),
@@ -629,6 +650,12 @@ function normalizeAiAccount(raw: unknown): AiAccount {
     ...(cooldownUntil > 0 ? { cooldown_until: cooldownUntil } : {}),
     ...(usage ? { usage } : {}),
     ...(availableModels.length > 0 ? { available_models: availableModels } : {}),
+    ...(cliCommand ? { cli_command: cliCommand } : {}),
+    ...(cliArgs.length > 0 ? { cli_args: cliArgs } : {}),
+    ...(cliResumeArgs.length > 0 ? { cli_resume_args: cliResumeArgs } : {}),
+    ...(cliProfileEnv ? { cli_profile_env: cliProfileEnv } : {}),
+    ...(Object.keys(cliEnv).length > 0 ? { cli_env: cliEnv } : {}),
+    ...(cliStreamRules ? { cli_stream_rules: cliStreamRules } : {}),
     last_error: lastError,
     ...(version ? { version } : {}),
   };
@@ -1191,6 +1218,16 @@ export async function createAiAccount(input: AiAccountInput): Promise<AiAccount>
       quota_remaining: -1,
       quota_source: "",
       usage: { tokens: 0, turns: 0, observed_at: 0 },
+      ...(input.cli_command?.trim() ? { cli_command: input.cli_command.trim() } : {}),
+      ...(input.cli_args && input.cli_args.length > 0 ? { cli_args: [...input.cli_args] } : {}),
+      ...(input.cli_resume_args && input.cli_resume_args.length > 0
+        ? { cli_resume_args: [...input.cli_resume_args] }
+        : {}),
+      ...(input.cli_profile_env?.trim() ? { cli_profile_env: input.cli_profile_env.trim() } : {}),
+      ...(input.cli_env && Object.keys(input.cli_env).length > 0 ? { cli_env: { ...input.cli_env } } : {}),
+      ...(input.cli_stream_rules && Object.keys(input.cli_stream_rules).length > 0
+        ? { cli_stream_rules: structuredClone(input.cli_stream_rules) }
+        : {}),
       last_error: "",
       version: "1",
     };
@@ -1213,9 +1250,12 @@ export async function updateAiAccount(
     const existing = demoStore.getState().aiAccounts.find((acc) => acc.name === name);
     if (!existing) throw new Error(`Account not found: ${name}`);
     const kind = input.kind ?? existing.kind;
-    const next: AiAccount = {
+    const definedPatch = Object.fromEntries(
+      Object.entries(input as Record<string, unknown>).filter(([, v]) => v !== undefined),
+    );
+    const next = normalizeAiAccount({
       ...existing,
-      ...input,
+      ...definedPatch,
       name: existing.name,
       kind,
       auth_method: input.auth_method ?? existing.auth_method,
@@ -1224,7 +1264,7 @@ export async function updateAiAccount(
       has_password: input.auth_password_secret?.trim() ? true : existing.has_password,
       max_concurrent: kind === "oauth_cli" ? 1 : Math.max(1, input.max_concurrent ?? existing.max_concurrent),
       version: String(Number(existing.version ?? "1") + 1),
-    };
+    });
     next.state = computeAccountState(next);
     mutateDemo((s) => ({
       ...s,

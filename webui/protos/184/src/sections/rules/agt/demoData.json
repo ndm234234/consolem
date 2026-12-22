@@ -558,7 +558,47 @@
       "version": "1",
       "auth_method": "profile",
       "auth_username": "",
-      "has_password": false
+      "has_password": false,
+      "cli_command": "claude",
+      "cli_args": [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--model",
+        "{model}",
+        "--effort",
+        "{effort}",
+        "{prompt}"
+      ],
+      "cli_resume_args": [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--resume",
+        "{session_id}",
+        "--model",
+        "{model}",
+        "--effort",
+        "{effort}",
+        "{prompt}"
+      ],
+      "cli_profile_env": "CLAUDE_CONFIG_DIR",
+      "cli_stream_rules": {
+        "format": "jsonl",
+        "session_id_paths": ["session_id"],
+        "cwd_paths": ["cwd"],
+        "text_paths": ["message.content[type=text].text", "result"],
+        "thinking_paths": ["message.content[type=thinking].thinking"],
+        "tool_use_path": "message.content[type=tool_use]",
+        "tool_result_path": "message.content[type=tool_result]",
+        "usage": {
+          "input": "usage.input_tokens",
+          "output": "usage.output_tokens",
+          "cached": "usage.cache_read_input_tokens"
+        }
+      }
     },
     {
       "name": "openai-api-prod",
@@ -597,7 +637,23 @@
       "version": "1",
       "auth_method": "key",
       "auth_username": "",
-      "has_password": false
+      "has_password": false,
+      "cli_command": "codex",
+      "cli_args": ["exec", "--json", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"],
+      "cli_resume_args": ["exec", "resume", "--json", "--model", "{model}", "{session_id}", "{prompt}"],
+      "cli_profile_env": "CODEX_HOME",
+      "cli_stream_rules": {
+        "format": "jsonl",
+        "session_id_paths": ["thread_id", "session_id"],
+        "cwd_paths": ["cwd"],
+        "text_paths": ["item.text[item.type=agent_message]", "message.content[type=text].text"],
+        "thinking_paths": ["item.text[item.type=reasoning]"],
+        "usage": {
+          "input": "usage.input_tokens",
+          "output": "usage.output_tokens",
+          "cached": "usage.cached_input_tokens"
+        }
+      }
     },
     {
       "name": "google-agy-dev",
@@ -637,7 +693,32 @@
       "version": "1",
       "auth_method": "profile",
       "auth_username": "",
-      "has_password": false
+      "has_password": false,
+      "cli_command": "agy",
+      "cli_args": ["-p", "--output-format", "stream-json", "--model", "{model}", "{prompt}"],
+      "cli_resume_args": [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--conversation",
+        "{session_id}",
+        "--model",
+        "{model}",
+        "{prompt}"
+      ],
+      "cli_profile_env": "HOME",
+      "cli_stream_rules": {
+        "format": "jsonl",
+        "session_id_paths": ["conversation_id", "session_id"],
+        "cwd_paths": ["cwd"],
+        "text_paths": ["content", "delta.text", "message.content[type=text].text"],
+        "thinking_paths": ["thinking"],
+        "usage": {
+          "input": "usage.input_tokens",
+          "output": "usage.output_tokens",
+          "cached": "usage.cached_input_tokens"
+        }
+      }
     }
   ],
   "gitAccounts": [

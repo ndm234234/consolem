@@ -141,7 +141,7 @@ export interface AgtOverviewData {
 export type AiVendor = "anthropic" | "openai" | "google" | "minimax" | "openrouter" | "custom";
 export type AiAccountKind = "oauth_cli" | "api_key";
 export type AiAuthMethod = "profile" | "key" | "password";
-export type AiEngine = "api" | "claude" | "codex" | "agy" | "gemini";
+export type AiEngine = "api" | "claude" | "codex" | "agy" | "gemini" | "custom";
 export type AiAccountState = "ready" | "busy" | "cooldown" | "drain" | "disabled";
 export type AiQuotaSource = "provider" | "daily_limit" | "monthly_limit" | "";
 
@@ -196,6 +196,12 @@ export interface AiAccount {
   cooldown_until?: number;
   usage?: AiAccountUsage;
   available_models?: string[];
+  cli_command?: string;
+  cli_args?: string[];
+  cli_resume_args?: string[];
+  cli_profile_env?: string;
+  cli_env?: Record<string, string>;
+  cli_stream_rules?: Record<string, unknown>;
   last_error: string;
   version?: string;
 }
@@ -226,6 +232,12 @@ export interface AiAccountInput {
   daily_token_limit: number;
   monthly_token_limit: number;
   monthly_budget_usd: number;
+  cli_command?: string;
+  cli_args?: string[];
+  cli_resume_args?: string[];
+  cli_profile_env?: string;
+  cli_env?: Record<string, string>;
+  cli_stream_rules?: Record<string, unknown>;
 }
 
 export interface AiAccountProbeResult {

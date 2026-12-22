@@ -138,30 +138,31 @@ const VENDOR_KINDS: Readonly<Record<AiVendor, readonly AiAccountKind[]>> = {
   google: ["oauth_cli", "api_key"],
   openrouter: ["api_key"],
   minimax: ["api_key"],
-  custom: ["api_key"],
+  custom: ["api_key", "oauth_cli"],
 };
 
 const VENDOR_KIND_ENGINES: Readonly<Record<AiVendor, Readonly<Partial<Record<AiAccountKind, readonly AiEngine[]>>>>> = {
   anthropic: {
-    oauth_cli: ["claude"],
-    api_key: ["api", "claude"],
+    oauth_cli: ["claude", "custom"],
+    api_key: ["api", "claude", "custom"],
   },
   openai: {
-    oauth_cli: ["codex"],
-    api_key: ["api", "codex"],
+    oauth_cli: ["codex", "custom"],
+    api_key: ["api", "codex", "custom"],
   },
   google: {
-    oauth_cli: ["agy", "gemini"],
-    api_key: ["api", "agy", "gemini"],
+    oauth_cli: ["agy", "gemini", "custom"],
+    api_key: ["api", "agy", "gemini", "custom"],
   },
   openrouter: {
-    api_key: ["api"],
+    api_key: ["api", "custom"],
   },
   minimax: {
-    api_key: ["api"],
+    api_key: ["api", "custom"],
   },
   custom: {
-    api_key: ["api"],
+    oauth_cli: ["custom", "claude", "codex", "agy", "gemini"],
+    api_key: ["api", "custom", "claude", "codex", "agy", "gemini"],
   },
 };
 
