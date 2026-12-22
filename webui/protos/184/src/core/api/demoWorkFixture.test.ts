@@ -61,9 +61,9 @@ describe("enhanceDemoWorkFixture", () => {
     const packages = (out.units ?? []).filter((u) => u.kind === "run.package");
     const tasks = (out.units ?? []).filter((u) => u.kind === "job.step");
     const scenarios = (out.units ?? []).filter((u) => u.kind === "job.task");
-    expect(packages).toHaveLength(3);
-    expect(tasks).toHaveLength(6);
-    expect(scenarios).toHaveLength(3);
+    expect(packages).toHaveLength(4);
+    expect(tasks).toHaveLength(8);
+    expect(scenarios).toHaveLength(4);
 
     for (const u of [...packages, ...tasks, ...scenarios]) {
       expect(u.domainId).toBe("10000001-0000-4000-8000-000000000000");
@@ -71,7 +71,7 @@ describe("enhanceDemoWorkFixture", () => {
 
     const workRules = (out.rules ?? []).filter((r) => r["start"] === "work");
     const eventRules = (out.rules ?? []).filter((r) => r.id === "70000104-0000-4000-8000-000000000000");
-    expect(workRules).toHaveLength(3);
+    expect(workRules).toHaveLength(4);
     expect(eventRules).toHaveLength(1);
     expect(workRules.every((r) => r["serverId"] === "20000001-0000-4000-8000-000000000000")).toBe(true);
 

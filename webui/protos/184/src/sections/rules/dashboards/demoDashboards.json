@@ -1,0 +1,419 @@
+{
+  "dashboards": [
+    {
+      "id": "weekly-finance",
+      "name": "Еженедельные финансовые результаты",
+      "description": "Выручка, расходы, прибыль и маржинальность по неделям. Пополняется автоматически сценарием разбора почты.",
+      "updated_at": 1797936000,
+      "updated_by": "ai.dashboard-update",
+      "tables": [
+        {
+          "id": "financials",
+          "name": "Финансовые показатели по неделям",
+          "description": "Сводные еженедельные суммы по входящим отчётам бухгалтерии (в рублях).",
+          "columns": [
+            {
+              "key": "period",
+              "label": "Период",
+              "type": "text"
+            },
+            {
+              "key": "revenue",
+              "label": "Выручка",
+              "type": "currency",
+              "unit": "₽"
+            },
+            {
+              "key": "expenses",
+              "label": "Расходы",
+              "type": "currency",
+              "unit": "₽"
+            },
+            {
+              "key": "profit",
+              "label": "Прибыль",
+              "type": "currency",
+              "unit": "₽"
+            },
+            {
+              "key": "margin",
+              "label": "Маржа",
+              "type": "number",
+              "unit": "%"
+            },
+            {
+              "key": "status",
+              "label": "Статус",
+              "type": "status"
+            },
+            {
+              "key": "comment",
+              "label": "Комментарий",
+              "type": "text"
+            }
+          ],
+          "rows": [
+            {
+              "id": "fin-w48",
+              "created_at": 1796121600,
+              "source": "mail.fetch · 2026-W48",
+              "values": {
+                "period": "2026-W48",
+                "revenue": 4120000,
+                "expenses": 2980000,
+                "profit": 1140000,
+                "margin": 27.7,
+                "status": "Норма",
+                "comment": "Базовая неделя, продление 4 корпоративных лицензий"
+              }
+            },
+            {
+              "id": "fin-w49",
+              "created_at": 1796726400,
+              "source": "mail.fetch · 2026-W49",
+              "values": {
+                "period": "2026-W49",
+                "revenue": 4480000,
+                "expenses": 3120000,
+                "profit": 1360000,
+                "margin": 30.4,
+                "status": "Рост",
+                "comment": "Новый контракт на 64 камеры, снижение затрат на хранение"
+              }
+            },
+            {
+              "id": "fin-w50",
+              "created_at": 1797331200,
+              "source": "mail.fetch · 2026-W50",
+              "values": {
+                "period": "2026-W50",
+                "revenue": 4290000,
+                "expenses": 3190000,
+                "profit": 1100000,
+                "margin": 25.6,
+                "status": "Внимание",
+                "comment": "Разовая закупка серверов видеоархива для филиала"
+              }
+            },
+            {
+              "id": "fin-w51",
+              "created_at": 1797936000,
+              "source": "ai.dashboard-update · 2026-W51",
+              "values": {
+                "period": "2026-W51",
+                "revenue": 4950000,
+                "expenses": 3240000,
+                "profit": 1710000,
+                "margin": 34.5,
+                "status": "Рост",
+                "comment": "Закрытие квартальных счетов, максимальная маржа за период"
+              }
+            }
+          ]
+        }
+      ],
+      "views": [
+        {
+          "id": "kpi-summary",
+          "title": "Ключевые показатели (последняя неделя)",
+          "table_id": "financials",
+          "kind": "kpi",
+          "columns": ["revenue", "expenses", "profit", "margin"]
+        },
+        {
+          "id": "rev-profit-chart",
+          "title": "Выручка, расходы и прибыль по неделям",
+          "table_id": "financials",
+          "kind": "bar",
+          "x_column": "period",
+          "y_columns": ["revenue", "expenses", "profit"]
+        },
+        {
+          "id": "margin-trend",
+          "title": "Динамика маржинальности (%)",
+          "table_id": "financials",
+          "kind": "line",
+          "x_column": "period",
+          "y_columns": ["margin"]
+        },
+        {
+          "id": "weekly-table",
+          "title": "Таблица по неделям",
+          "table_id": "financials",
+          "kind": "table",
+          "columns": ["period", "revenue", "expenses", "profit", "margin", "status", "comment"]
+        }
+      ],
+      "markdown": "# Еженедельные финансовые результаты\n\nДокумент обновляется автоматически сценарием **«Еженедельный финансовый отчёт из почты»** (`agt.weekly-finance`): шаг `mail.fetch` выгружает письма с отчётами за период, а ИИ-задание `ai.dashboard-update` добавляет новую строку в таблицу `financials` и дополняет аналитические выводы.\n\n{{view:kpi-summary}}\n\n## Выручка, расходы и прибыль\n\n{{view:rev-profit-chart}}\n\n## Тренд маржинальности\n\n{{view:margin-trend}}\n\n## Детализация по неделям\n\n{{view:weekly-table}}\n\n## Выводы и комментарии ИИ\n\n- **2026-W51**: выручка выросла на **+15,4%** к прошлой неделе (`4 950 000 ₽`), прибыль достигла `1 710 000 ₽`, маржа обновила максимум (`34,5%`).\n- **Стабилизация затрат**: после разовой закупки серверов на неделе `2026-W50` операционные расходы прибавили лишь `1,6%`.\n- **Что проверить на следующей неделе**: поступление оплаты по двум крупным счетам и план закупок на январь."
+    },
+    {
+      "id": "security-incidents",
+      "name": "Сводка по камерам и событиям",
+      "description": "Статистика срабатываний детекторов, ложных тревог и доступности ключевых камер объекта.",
+      "updated_at": 1797932400,
+      "updated_by": "vms.det.archive-eval",
+      "tables": [
+        {
+          "id": "camera_metrics",
+          "name": "Метрики камер за 24 часа",
+          "description": "Срабатывания детекторов и доля ложных тревог по зонам наблюдения.",
+          "columns": [
+            {
+              "key": "camera",
+              "label": "Камера",
+              "type": "text"
+            },
+            {
+              "key": "zone",
+              "label": "Зона",
+              "type": "text"
+            },
+            {
+              "key": "events",
+              "label": "События",
+              "type": "number"
+            },
+            {
+              "key": "false_alarms",
+              "label": "Ложные тревоги",
+              "type": "number"
+            },
+            {
+              "key": "uptime",
+              "label": "Доступность",
+              "type": "number",
+              "unit": "%"
+            },
+            {
+              "key": "status",
+              "label": "Статус",
+              "type": "status"
+            },
+            {
+              "key": "note",
+              "label": "Комментарий",
+              "type": "text"
+            }
+          ],
+          "rows": [
+            {
+              "id": "cam-entrance",
+              "created_at": 1797920000,
+              "source": "vms.det.archive-eval",
+              "values": {
+                "camera": "Главный вход",
+                "zone": "Периметр",
+                "events": 142,
+                "false_alarms": 6,
+                "uptime": 99.9,
+                "status": "Норма",
+                "note": "Пик трафика 08:30–09:30, ИИ-фильтр отсеял 6 бликов"
+              }
+            },
+            {
+              "id": "cam-parking",
+              "created_at": 1797923600,
+              "source": "vms.det.archive-eval",
+              "values": {
+                "camera": "Парковка — въезд",
+                "zone": "Периметр",
+                "events": 89,
+                "false_alarms": 11,
+                "uptime": 99.4,
+                "status": "Внимание",
+                "note": "Повышенный фон от фар ночью, рекомендуется скорректировать маску зоны"
+              }
+            },
+            {
+              "id": "cam-warehouse",
+              "created_at": 1797927200,
+              "source": "vms.det.archive-eval",
+              "values": {
+                "camera": "Склад — ворота 2",
+                "zone": "Склад",
+                "events": 64,
+                "false_alarms": 2,
+                "uptime": 100,
+                "status": "Норма",
+                "note": "Штатные отгрузки по расписанию"
+              }
+            },
+            {
+              "id": "cam-server-room",
+              "created_at": 1797932400,
+              "source": "vms.det.archive-eval",
+              "values": {
+                "camera": "Серверная",
+                "zone": "Внутри",
+                "events": 12,
+                "false_alarms": 0,
+                "uptime": 100,
+                "status": "Норма",
+                "note": "Плановый обход дежурного инженера"
+              }
+            }
+          ]
+        }
+      ],
+      "views": [
+        {
+          "id": "cam-kpi",
+          "title": "Ключевые метрики (последняя камера)",
+          "table_id": "camera_metrics",
+          "kind": "kpi",
+          "columns": ["events", "false_alarms", "uptime"]
+        },
+        {
+          "id": "cam-table",
+          "title": "Сводная таблица по камерам",
+          "table_id": "camera_metrics",
+          "kind": "table",
+          "columns": ["camera", "zone", "events", "false_alarms", "uptime", "status", "note"]
+        },
+        {
+          "id": "cam-cards",
+          "title": "Карточки камер",
+          "table_id": "camera_metrics",
+          "kind": "cards",
+          "columns": ["camera", "zone", "events", "false_alarms", "uptime", "status", "note"]
+        }
+      ],
+      "markdown": "# Сводка по камерам и событиям\n\nОперативная картина по срабатываниям детекторов и качеству фильтрации ложных тревог на объекте.\n\n{{view:cam-kpi}}\n\n## Таблица по камерам\n\n{{view:cam-table}}\n\n## Обзор в виде карточек\n\n{{view:cam-cards}}\n\n## Заметки дежурной смены\n\n- На камере **«Парковка — въезд»** зафиксировано 11 ложных срабатываний от засветки фар; запланирована правка зоны детекции.\n- Остальные камеры отработали сутки без потерь потока и пропусков архива."
+    }
+  ],
+  "templates": {
+    "blank": {
+      "markdown": "# {name}\n\nКраткое описание документа и ключевых метрик.\n\n{{view:items-table}}\n",
+      "tables": [
+        {
+          "id": "items",
+          "name": "Данные",
+          "description": "Основная таблица дашборда",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Название",
+              "type": "text"
+            },
+            {
+              "key": "value",
+              "label": "Значение",
+              "type": "number"
+            },
+            {
+              "key": "status",
+              "label": "Статус",
+              "type": "status"
+            },
+            {
+              "key": "note",
+              "label": "Комментарий",
+              "type": "text"
+            }
+          ],
+          "rows": []
+        }
+      ],
+      "views": [
+        {
+          "id": "items-table",
+          "title": "Таблица данных",
+          "table_id": "items",
+          "kind": "table",
+          "columns": ["name", "value", "status", "note"]
+        }
+      ]
+    },
+    "finance": {
+      "markdown": "# {name}\n\nЕженедельный финансовый документ с живыми показателями и выводами ИИ.\n\n{{view:kpi-summary}}\n\n## Динамика выручки и прибыли\n\n{{view:rev-profit-chart}}\n\n## Таблица по периодам\n\n{{view:weekly-table}}\n\n## Выводы\n\n- Добавьте новые строки вручную во вкладке «Таблицы и данные» или через сценарий ИИ.",
+      "tables": [
+        {
+          "id": "financials",
+          "name": "Финансовые показатели",
+          "description": "Выручка, расходы, прибыль и маржинальность по периодам",
+          "columns": [
+            {
+              "key": "period",
+              "label": "Период",
+              "type": "text"
+            },
+            {
+              "key": "revenue",
+              "label": "Выручка",
+              "type": "currency",
+              "unit": "₽"
+            },
+            {
+              "key": "expenses",
+              "label": "Расходы",
+              "type": "currency",
+              "unit": "₽"
+            },
+            {
+              "key": "profit",
+              "label": "Прибыль",
+              "type": "currency",
+              "unit": "₽"
+            },
+            {
+              "key": "margin",
+              "label": "Маржа",
+              "type": "number",
+              "unit": "%"
+            },
+            {
+              "key": "status",
+              "label": "Статус",
+              "type": "status"
+            },
+            {
+              "key": "comment",
+              "label": "Комментарий",
+              "type": "text"
+            }
+          ],
+          "rows": [
+            {
+              "id": "fin-w51",
+              "created_at": 1797936000,
+              "source": "ai.dashboard-update · 2026-W51",
+              "values": {
+                "period": "2026-W51",
+                "revenue": 4950000,
+                "expenses": 3240000,
+                "profit": 1710000,
+                "margin": 34.5,
+                "status": "Рост",
+                "comment": "Закрытие квартальных счетов, максимальная маржа за период"
+              }
+            }
+          ]
+        }
+      ],
+      "views": [
+        {
+          "id": "kpi-summary",
+          "title": "Ключевые показатели (последняя неделя)",
+          "table_id": "financials",
+          "kind": "kpi",
+          "columns": ["revenue", "expenses", "profit", "margin"]
+        },
+        {
+          "id": "rev-profit-chart",
+          "title": "Выручка, расходы и прибыль по неделям",
+          "table_id": "financials",
+          "kind": "bar",
+          "x_column": "period",
+          "y_columns": ["revenue", "expenses", "profit"]
+        },
+        {
+          "id": "weekly-table",
+          "title": "Таблица по неделям",
+          "table_id": "financials",
+          "kind": "table",
+          "columns": ["period", "revenue", "expenses", "profit", "margin", "status", "comment"]
+        }
+      ]
+    }
+  }
+}

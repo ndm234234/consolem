@@ -2,6 +2,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { AgtSettingsPage } from "./agt/AgtSettingsPage";
+import { DashboardPage } from "./dashboards/DashboardPage";
 import { BetweenPage } from "./BetweenPage";
 import { RuleDialogs } from "./dialogs/RuleDialogs";
 import { contentOf } from "./model";
@@ -95,6 +96,10 @@ function PageBody({ page }: { page: Page }) {
       return <ScenarioObject id={page.id} gone={gone} />;
     case "newSchedule":
       return <SchedulePage schedule={null} />;
+    case "dashboard":
+      return <DashboardPage id={page.id} />;
+    case "newDashboard":
+      return <DashboardPage id={null} />;
   }
 }
 

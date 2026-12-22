@@ -283,7 +283,8 @@
               "bin/agt-cmd16 --role prompt",
               "bin/agt-build-test",
               "bin/agt-diff-check",
-              "bin/vms-det-eval"
+              "bin/vms-det-eval",
+              "bin/mail-fetch"
             ],
             "x-ui-enum-labels": {
               "": "—",
@@ -293,7 +294,8 @@
               "bin/agt-cmd16 --role prompt": "agt-cli-adapters · bin/agt-cmd16 --role prompt",
               "bin/agt-build-test": "agt-code-tools · bin/agt-build-test",
               "bin/agt-diff-check": "agt-code-tools · bin/agt-diff-check",
-              "bin/vms-det-eval": "vms-det-tools · bin/vms-det-eval"
+              "bin/vms-det-eval": "vms-det-tools · bin/vms-det-eval",
+              "bin/mail-fetch": "mail-tools · bin/mail-fetch"
             },
             "x-enum-labels": {
               "": {
@@ -327,6 +329,10 @@
               "bin/vms-det-eval": {
                 "text": "vms-det-tools · bin/vms-det-eval",
                 "lang": "ru"
+              },
+              "bin/mail-fetch": {
+                "text": "mail-tools · bin/mail-fetch",
+                "lang": "ru"
               }
             },
             "default": ""
@@ -359,6 +365,7 @@
             "items": {
               "type": "string",
               "enum": [
+                "account:claude-pro-main:claude-opus-5-5@high",
                 "account:claude-pro-main:claude-opus-5-5",
                 "account:claude-pro-main:claude-sonnet-5-5",
                 "account:claude-pro-main:claude-fable-5-2",
@@ -380,7 +387,8 @@
                 "account:google-agy-dev:gemini-3.5-flash": "google-agy-dev · gemini-3.5-flash",
                 "infer:main": "infer · main (gemma-4-26b-a4b-iq4)",
                 "infer:vlm": "infer · vlm (qwen2.5-vl-7b-instruct)",
-                "infer:cloud-sonnet": "infer · cloud-sonnet (claude-sonnet-4-6)"
+                "infer:cloud-sonnet": "infer · cloud-sonnet (claude-sonnet-4-6)",
+                "account:claude-pro-main:claude-opus-5-5@high": "claude-pro-main · claude-opus-5-5@high"
               },
               "x-enum-labels": {
                 "account:claude-pro-main:claude-opus-5-5": {
@@ -421,6 +429,10 @@
                 },
                 "infer:cloud-sonnet": {
                   "text": "infer · cloud-sonnet (claude-sonnet-4-6)",
+                  "lang": "ru"
+                },
+                "account:claude-pro-main:claude-opus-5-5@high": {
+                  "text": "claude-pro-main · claude-opus-5-5@high",
                   "lang": "ru"
                 }
               }
@@ -588,6 +600,23 @@
         "sha256": "9c1185a5c5e9fc54612808977ee8f548b2258d31b89e64c447676524921e10a5",
         "servers": ["srv-a"],
         "entries": ["bin/vms-det-eval"]
+      },
+      "status": {
+        "link": "online",
+        "observed": {}
+      }
+    },
+    {
+      "uid": "run-pkg-mail-tools-0-1-0",
+      "kind": "run.package",
+      "parentId": null,
+      "name": "mail-tools",
+      "version": "1",
+      "properties": {
+        "version": "0.1.0",
+        "sha256": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+        "servers": ["srv-ct103"],
+        "entries": ["bin/mail-fetch"]
       },
       "status": {
         "link": "online",
@@ -967,6 +996,167 @@
           "usedBy": ["job-task-agt-new-adr", "job-task-vms-det-check"]
         }
       }
+    },
+    {
+      "uid": "job-step-mail-fetch",
+      "kind": "job.step",
+      "parentId": null,
+      "name": "Загрузить почту за период",
+      "version": "1",
+      "properties": {
+        "code": "mail.fetch",
+        "description": "Подключается к почтовому ящику по IMAP и выгружает письма за выбранный период по фильтру",
+        "packageId": "run-pkg-mail-tools-0-1-0",
+        "entry": "bin/mail-fetch",
+        "outcomes": ["ok", "failed"],
+        "aiModels": [],
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["imap_host", "login", "password"],
+          "properties": {
+            "imap_host": {
+              "type": "string",
+              "title": "IMAP-сервер",
+              "default": "imap.company.local:993"
+            },
+            "login": {
+              "type": "string",
+              "title": "Логин",
+              "default": "finance-bot@company.local"
+            },
+            "password": {
+              "type": "string",
+              "title": "Пароль",
+              "format": "password"
+            },
+            "folder": {
+              "type": "string",
+              "title": "Папка",
+              "default": "INBOX"
+            },
+            "period_days": {
+              "type": "integer",
+              "title": "Период (дней)",
+              "minimum": 1,
+              "maximum": 365,
+              "default": 7
+            },
+            "query": {
+              "type": "string",
+              "title": "Поисковый запрос",
+              "default": "subject:отчёт OR subject:выручка"
+            },
+            "limit": {
+              "type": "integer",
+              "title": "Макс. писем",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50
+            },
+            "timeout_sec": {
+              "type": "integer",
+              "title": "Время попытки (с)",
+              "x-label": {
+                "key": "field.work.param.timeoutSec",
+                "text": "Время попытки (с)",
+                "lang": "ru"
+              },
+              "minimum": 1,
+              "maximum": 86400,
+              "default": 120
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {
+          "usedBy": ["job-task-agt-weekly-finance"]
+        }
+      }
+    },
+    {
+      "uid": "job-step-ai-dashboard-update",
+      "kind": "job.step",
+      "parentId": null,
+      "name": "Обработать промптом и обновить дашборд",
+      "version": "1",
+      "properties": {
+        "code": "ai.dashboard-update",
+        "description": "ИИ-сессия без кода пакета: анализирует входные данные по промпту, добавляет строки в таблицу и обновляет выводы дашборда",
+        "packageId": null,
+        "entry": "",
+        "outcomes": ["ok", "rejected", "failed"],
+        "aiModels": ["account:claude-pro-main:claude-opus-5-5@high"],
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["dashboard_id", "prompt"],
+          "properties": {
+            "dashboard_id": {
+              "type": "string",
+              "title": "Дашборд",
+              "default": "weekly-finance"
+            },
+            "table_id": {
+              "type": "string",
+              "title": "Таблица дашборда",
+              "default": "financials"
+            },
+            "prompt": {
+              "type": "string",
+              "title": "Промпт обработки",
+              "x-ui-multiline": true,
+              "default": "Извлеки выручку, расходы, прибыль и маржу за неделю из загруженных писем, добавь новую строку в таблицу financials и дополни раздел выводов."
+            },
+            "skills": {
+              "type": "array",
+              "title": "Навыки",
+              "x-label": {
+                "key": "field.work.param.skills",
+                "text": "Навыки",
+                "lang": "ru"
+              },
+              "items": {
+                "type": "string"
+              },
+              "x-ui-files": true,
+              "default": ["Проверяй арифметику: прибыль = выручка - расходы", "Суммы указывай в рублях целым числом"]
+            },
+            "max_models": {
+              "type": "integer",
+              "title": "Число моделей",
+              "x-label": {
+                "key": "field.work.param.maxModels",
+                "text": "Число моделей",
+                "lang": "ru"
+              },
+              "minimum": 0,
+              "maximum": 8,
+              "default": 1
+            },
+            "timeout_sec": {
+              "type": "integer",
+              "title": "Время попытки (с)",
+              "x-label": {
+                "key": "field.work.param.timeoutSec",
+                "text": "Время попытки (с)",
+                "lang": "ru"
+              },
+              "minimum": 1,
+              "maximum": 86400,
+              "default": 180
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {
+          "usedBy": ["job-task-agt-weekly-finance"]
+        }
+      }
     }
   ],
   "scenarios": [
@@ -1064,6 +1254,41 @@
               "minimum": 1,
               "maximum": 1440,
               "default": 30
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {}
+      }
+    },
+    {
+      "uid": "job-task-agt-weekly-finance",
+      "kind": "job.task",
+      "parentId": null,
+      "name": "Еженедельный финансовый отчёт из почты",
+      "version": "1",
+      "properties": {
+        "code": "agt.weekly-finance",
+        "description": "Выгружает финансовые письма за неделю и обновляет дашборд «Еженедельные финансовые результаты» силами ИИ",
+        "scenarioId": "70000105-0000-4000-8000-000000000000",
+        "timeoutSec": 1800,
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "period_days": {
+              "type": "integer",
+              "title": "Период выгрузки (дней)",
+              "minimum": 1,
+              "maximum": 365,
+              "default": 7
+            },
+            "dashboard_id": {
+              "type": "string",
+              "title": "Дашборд",
+              "default": "weekly-finance"
             }
           }
         }
@@ -1243,6 +1468,53 @@
       "createdAt": "2026-12-15T09:20:00Z",
       "createdBy": "admin",
       "changedAt": "2026-12-20T12:20:00Z",
+      "changedBy": "admin",
+      "mute": null,
+      "version": "1"
+    },
+    {
+      "id": "70000105-0000-4000-8000-000000000000",
+      "name": "Еженедельный финансовый отчёт из почты",
+      "enabled": true,
+      "logOnly": false,
+      "logOnlySince": null,
+      "start": "work",
+      "runMode": "always",
+      "operatorMenu": false,
+      "ratePerMinute": 6,
+      "windowSec": 0,
+      "runAt": null,
+      "repeat": "queue",
+      "triggers": [],
+      "conditions": [],
+      "steps": [
+        {
+          "control": "runWork",
+          "kind": "job-step-mail-fetch",
+          "params": {
+            "folder": "INBOX",
+            "period_days": 7,
+            "query": "subject:отчёт OR subject:выручка",
+            "limit": 50
+          }
+        },
+        {
+          "control": "runWork",
+          "kind": "job-step-ai-dashboard-update",
+          "params": {
+            "dashboard_id": "weekly-finance",
+            "table_id": "financials",
+            "prompt": "Извлеки финансовые показатели за неделю из писем, добавь строку в financials и обнови выводы"
+          }
+        }
+      ],
+      "owner": "admin",
+      "purpose": "Загружает письма за неделю и обновляет финансовый дашборд через ИИ",
+      "runAsRoleId": null,
+      "allowChain": false,
+      "createdAt": "2026-12-22T09:00:00Z",
+      "createdBy": "admin",
+      "changedAt": "2026-12-22T12:00:00Z",
       "changedBy": "admin",
       "mute": null,
       "version": "1"

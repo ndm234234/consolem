@@ -1,0 +1,328 @@
+/* Прототип 184: Дашборды в стиле Notion (Markdown + живые таблицы, KPI и графики) */
+.dash-doc-canvas {
+  max-width: 1020px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dash-doc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dash-doc-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dash-md-chunk {
+  line-height: 1.6;
+}
+
+.dash-md-chunk h1 {
+  font-size: 24px;
+  margin-block: 0 8px;
+}
+
+.dash-md-chunk h2 {
+  font-size: 18px;
+  margin-block: 10px 6px;
+}
+
+.dash-md-chunk h3 {
+  font-size: 15px;
+  margin-block: 8px 4px;
+}
+
+.dash-view-block {
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p2);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dash-view-block.compact {
+  padding: 10px 12px;
+  background: var(--p);
+}
+
+.dash-view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dash-view-head-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-view-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dash-view-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dash-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 10px;
+}
+
+.dash-kpi-card {
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dash-kpi-val {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.dash-kpi-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dash-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dash-chart-svg {
+  width: 100%;
+  height: auto;
+  max-height: 280px;
+  display: block;
+}
+
+.dash-svg-label {
+  fill: var(--mu);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--mu);
+}
+
+.dash-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dash-legend-dot {
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.dash-table-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dash-quick-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dash-add-form {
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dash-add-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.dash-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.dash-gallery-card {
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dash-gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dash-gallery-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dash-gallery-props {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dash-gallery-prop {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.dash-gallery-prop dt {
+  color: var(--mu);
+}
+
+.dash-gallery-prop dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-editor-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .dash-editor-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dash-editor-pane,
+.dash-preview-pane {
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p2);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dash-md-textarea {
+  width: 100%;
+  min-height: 360px;
+  box-sizing: border-box;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-control);
+  background: var(--one-control-bg);
+  color: var(--tx);
+  resize: vertical;
+}
+
+.dash-schema-table input,
+.dash-schema-table select {
+  width: 100%;
+  min-width: 90px;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-control);
+  background: var(--one-control-bg);
+  color: var(--tx);
+}
+
+.dash-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.dash-tpl-card {
+  text-align: start;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p);
+  color: var(--tx);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.dash-tpl-card:hover {
+  border-color: var(--one-accent);
+}
+
+.dash-tpl-card.active {
+  border-color: var(--one-selected-indicator);
+  background: var(--one-selected-neutral);
+}
+
+.dash-embed-missing {
+  font-size: 13px;
+}
+
+.dash-insert-select {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 10px;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-control);
+  background: var(--one-control-bg);
+  color: var(--tx);
+}

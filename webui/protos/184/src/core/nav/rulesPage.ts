@@ -7,10 +7,10 @@ export type NewStart = Exclude<RuleStart, "work">;
 /** Что создают для сценариев: сценарий или задание. from — uid копируемого объекта */
 export type NewWorkKind = "scenario" | "task";
 
-/** Страница раздела «Автоматизация»: правило, новое правило, обзор, настройки, режимы, расписание… */
+/** Страница раздела «Автоматизация»: правило, новое правило, обзор, настройки, режимы, расписание, дашборды… */
 export type Page =
-  | { type: "overview" | "settings" | "modes" | "days" | "between" | "newSchedule" | "tasks" }
-  | { type: "rule" | "schedule"; id: string }
+  | { type: "overview" | "settings" | "modes" | "days" | "between" | "newSchedule" | "tasks" | "newDashboard" }
+  | { type: "rule" | "schedule" | "dashboard"; id: string }
   /** id — uid объекта: задание; сценарий, у которого нет хода (с ходом он — страница своего правила) */
   | { type: "task" | "scenario"; id: string }
   /**
@@ -20,8 +20,8 @@ export type Page =
   | { type: "newWork"; what: NewWorkKind; from: string }
   | { type: "new"; start: NewStart; from: string; unit?: string; seed?: string };
 
-const SIMPLE = ["overview", "settings", "modes", "days", "between", "newSchedule", "tasks"] as const;
-const WITH_ID = ["rule", "schedule", "task", "scenario"] as const;
+const SIMPLE = ["overview", "settings", "modes", "days", "between", "newSchedule", "tasks", "newDashboard"] as const;
+const WITH_ID = ["rule", "schedule", "task", "scenario", "dashboard"] as const;
 
 /** Страница — в поле option места: история «Назад» и «Вперёд» ходит по страницам раздела. */
 export function parsePage(option: string | undefined): Page {
@@ -41,6 +41,7 @@ export function pageOption(p: Page): string {
     case "schedule":
     case "task":
     case "scenario":
+    case "dashboard":
       return `${p.type}|${p.id}`;
     case "newWork":
       return `newWork|${p.what}|${p.from}`;

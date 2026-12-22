@@ -1,0 +1,18 @@
+{
+  "ok": ["ok", "done", "good", "active", "online", "growth", "normal", "норма", "рост", "готово", "успех", "активно"],
+  "warn": ["warn", "warning", "attention", "pending", "paused", "review", "внимание", "ожидание", "пауза", "риск"],
+  "err": [
+    "err",
+    "error",
+    "fail",
+    "failed",
+    "critical",
+    "drop",
+    "offline",
+    "ошибка",
+    "крит",
+    "сбой",
+    "падение",
+    "тревога"
+  ]
+}
