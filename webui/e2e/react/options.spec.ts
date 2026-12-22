@@ -177,7 +177,11 @@ test("опция рабочего места: запись в журнал об 
   expect((await entries())[0]?.fields.change).toEqual({ field: "Формат даты", before: after, after: before });
 });
 
-test("язык из меню пользователя и из «Опций»: запись в журнал о каждой смене", async ({ page, openApp, stand }) => {
+test("язык из меню пользователя и из «Опций», тема из шапки: запись в журнал о каждой смене", async ({
+  page,
+  openApp,
+  stand,
+}) => {
   const changes = async () => {
     const res = await fetch(`${stand.url}/journal?kind=client.set&limit=10`);
     const { items } = (await res.json()) as { items: { fields: { change?: { before: string; after: string } } }[] };
@@ -190,6 +194,8 @@ test("язык из меню пользователя и из «Опций»: з
   await page.keyboard.press("Escape");
   await page.getByLabel("Interface language").selectOption("ru");
   await expect.poll(changes).toEqual(["English → Русский", "Русский → English"]);
+  await page.getByRole("button", { name: "Сменить тему" }).click();
+  await expect.poll(async () => (await changes())[0]).toBe("Тёмная → Светлая");
 });
 
 test("опция рабочего места: система без записи о настройках клиента — запроса нет, опция меняется", async ({

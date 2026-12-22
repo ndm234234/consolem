@@ -9,6 +9,7 @@ import { HistoryButtons } from "./HistoryButtons";
 import { PlanCount } from "./PlanCount";
 import { QueueStatus } from "./QueueStatus";
 import { theme } from "../ui/theme";
+import { useNoteSetting } from "../ui/useNoteSetting";
 
 interface Props {
   railShown: boolean;
@@ -46,7 +47,9 @@ export function Header({ railShown, onRail, search }: Props) {
 
 function ThemeButton() {
   const t = useT();
-  const [, flip] = useState(theme.get);
+  const [now, flip] = useState(theme.get);
+  const note = useNoteSetting();
+  const word = (x: typeof now) => t(x === "light" ? "head.themeLight" : "head.themeDark");
   return (
     <button
       type="button"
@@ -54,7 +57,9 @@ function ThemeButton() {
       aria-label={t("head.theme")}
       title={t("head.theme")}
       onClick={() => {
-        flip(theme.toggle());
+        const next = theme.toggle();
+        flip(next);
+        note(t("head.themeName"), word(now), word(next));
       }}
     >
       <Icon name="sun-moon" size={18} />
