@@ -120,6 +120,12 @@ export function useTotal(): number | null {
   const { data, isPlaceholderData } = useCounts();
   return isPlaceholderData ? null : (data?.total ?? null);
 }
+/** Сколько служебных событий список не показывает. */
+export function useHiddenService(): number {
+  const { levels, service } = useJournal((s) => s.conditions);
+  const hidden = useFacets()?.counts.level.get("service") ?? 0;
+  return levels.length || service ? 0 : hidden;
+}
 /** Первый ответ со счётчиками ещё идёт. */
 export function useCounting(): boolean {
   const { data, isFetching } = useCounts();

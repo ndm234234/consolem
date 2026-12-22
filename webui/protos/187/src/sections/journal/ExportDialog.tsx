@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { MAX } from "./csv";
 import { useFilterLabel, useFilters } from "./fields";
-import { useParams, useTotal, useTyped } from "./queries";
+import { useHiddenService, useParams, useTotal, useTyped } from "./queries";
 import { useJournal } from "./state";
 import { useCsv, type ExportFormat } from "./useCsv";
 import { useTime } from "./useTime";
@@ -29,6 +29,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const { conditions, now, category } = useJournal((s) => s);
   const total = useTotal();
   const typed = useTyped();
+  const services = useHiddenService();
   const save = useCsv();
   const running = useRef<AbortController>(null);
   const [format, setFormat] = useState<ExportFormat>("csv");
@@ -53,6 +54,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       : category
         ? [t(`log.category.${category}`)]
         : []),
+    ...(services > 0 ? [t("log.serviceCount", { n: services })] : []),
   ];
   return (
     <Dialog
@@ -136,7 +138,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             </option>
           ))}
         </select>
-        {files > 1 && <p className="pj-mu">{t("log.x.files", { n: files })}</p>}
+        {size > 0 && total !== null && (
+          <p className="pj-mu">{files > 1 ? t("log.x.files", { n: files }) : t("log.x.one", { n: size })}</p>
+        )}
       </div>
       <div className="nt">{t(can("exportJournal") ? "log.x.warn" : "log.x.warnCut")}</div>
     </Dialog>

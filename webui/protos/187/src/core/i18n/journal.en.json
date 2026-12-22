@@ -38,6 +38,7 @@
   "log.x.all": "No, all events in one file",
   "log.x.by": "{n, plural, one {# event per file} other {# events per file}}",
   "log.x.files": "{n, plural, one {The console will save # file} other {The console will save # files}}. The browser can ask for permission.",
+  "log.x.one": "There are no more than {n, number} events: the console will save one file.",
   "log.x.warn": "The file will contain logins and IP addresses. Keep it where other people cannot read it.",
   "log.x.warnCut": "The file will contain logins and IP addresses. Keep it where other people cannot read it. The console will export 50,000 events at most.",
   "log.x.save": "Save the file",

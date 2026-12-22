@@ -7,6 +7,8 @@ test("поле времени — по поясу системы", () => {
   expect(localInput(ms)).toBe("2026-12-09T06:30");
   expect(inputMs("2026-12-09T06:30")).toBe(ms);
   expect(inputMs("")).toBeNaN();
+  // Год ещё пишут или в нём лишние цифры
+  for (const year of ["0002", "0020", "0202", "202612"]) expect(inputMs(`${year}-12-20T09:00`)).toBeNaN();
   // Перевод часов: ночь на 29 марта 2026
   setZone("Europe/Berlin");
   expect(inputMs("2026-03-29T01:30")).toBe(Date.UTC(2026, 2, 29, 0, 30));

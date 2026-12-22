@@ -8,6 +8,8 @@ import { RANGES, START, type Range } from "./conditions";
 import { refine, useJournal } from "./state";
 import { useTime } from "./useTime";
 
+/** Год — четыре цифры: за ним поле само переходит к часам. */
+const LAST = "9999-12-31T23:59";
 const RANGE_IDS = Object.keys(RANGES) as Range[];
 
 /** Период: готовый или свой «с — по». */
@@ -67,11 +69,23 @@ function Own() {
       <b>{t("log.p.own")}</b>
       <label>
         <span>{t("log.p.from")}</span>
-        <input type="datetime-local" className="acc-date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <input
+          type="datetime-local"
+          className="acc-date"
+          max={LAST}
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
       </label>
       <label>
         <span>{t("log.p.to")}</span>
-        <input type="datetime-local" className="acc-date" value={to} onChange={(e) => setTo(e.target.value)} />
+        <input
+          type="datetime-local"
+          className="acc-date"
+          max={LAST}
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
       </label>
       {wrong && (
         <p className="jr-bad" role="alert">

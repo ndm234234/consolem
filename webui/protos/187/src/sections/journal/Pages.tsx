@@ -1,7 +1,7 @@
 import { useIntl } from "react-intl";
 import { useT } from "../../core/i18n/I18n";
 import { Icon } from "../../ui/Icon";
-import { useFacets, type EventPage } from "./queries";
+import { useFacets, useHiddenService, type EventPage } from "./queries";
 import { journal, PAGE_SIZES, refine, setPageSize, useJournal } from "./state";
 import { StopReading } from "./StopReading";
 
@@ -12,7 +12,7 @@ export function Pages({ page, busy, other }: { page: EventPage; busy: boolean; o
   const { cursor, trail, size, conditions } = useJournal((s) => s);
   const facets = useFacets();
   const { levels, service } = conditions;
-  const services = levels.length || service ? 0 : (facets?.counts.level.get("service") ?? 0);
+  const services = useHiddenService();
   const values = {
     a: intl.formatNumber(page.items.length ? page.offset + 1 : 0),
     b: intl.formatNumber(page.offset + page.items.length),

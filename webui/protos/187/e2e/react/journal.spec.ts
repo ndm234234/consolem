@@ -389,6 +389,32 @@ test("экспорт в несколько файлов: в каждом заг�
   expect(events).toBe(total);
 });
 
+test("свой период: год ещё пишут — консоль на месте, «Показать» ждёт всю дату", async ({ page, openApp }) => {
+  const last = watchList(page);
+  await openApp("#log");
+  await page.getByRole("button", { name: "Период" }).click();
+  const own = page.getByRole("group", { name: "Свой период" });
+  const show = own.getByRole("button", { name: "Показать" });
+  for (const year of ["0002", "0020", "0202"]) {
+    await own.getByLabel("С", { exact: true }).fill(`${year}-12-01T09:00`);
+    await expect(show).toBeDisabled();
+  }
+  await own.getByLabel("С", { exact: true }).fill("2026-12-01T09:00");
+  await show.click();
+  await expect.poll(() => last("from")).toContain("2026-12-01T");
+});
+
+test("окно экспорта: событий меньше части — файл один; служебные названы", async ({ page, openApp }) => {
+  await openApp("#log");
+  await expect(page.locator(rows).first()).toBeVisible();
+  const hidden = /Служебные скрыты: \d+/.exec(await page.locator(".pj-pg").innerText())?.[0] ?? "нет";
+  await page.getByRole("button", { name: "Экспорт…" }).click();
+  const window = page.getByRole("dialog", { name: "Экспорт журнала" });
+  await expect(window).toContainText(hidden);
+  await window.getByLabel("Разделить на файлы").selectOption("1000");
+  await expect(window).toContainText(/Событий не больше 1\s000: консоль сохранит один файл\./);
+});
+
 test("экспорт: «Остановить» — файла нет, окно остаётся", async ({ page, openApp }) => {
   await openApp("#log");
   await page.route(/\/journal\/export\?/, async (route) => {
