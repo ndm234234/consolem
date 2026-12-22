@@ -1,12 +1,15 @@
+import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useNow } from "../../../core/now";
+import { useNamedRules } from "../../../core/rules";
 import { Button } from "../../../ui/Button";
 import { brokenRules, type BrokenRule } from "../broken";
 import { useTill } from "../idle";
 import { Card } from "../parts";
-import { useLists } from "../queries";
+import { firesQuery } from "../queries";
 import { useFires } from "../useFires";
 import { goneName, traceUnits, useTraceText } from "../useTraceText";
 import { usePage, view } from "../view";
@@ -19,12 +22,13 @@ interface Accounts {
   ai: readonly AiAccount[];
   git: readonly GitAccount[];
   error: unknown;
+  loading: boolean;
 }
 /** Учётные записи, с которыми работают агенты: их сбой останавливает работу. */
 function useAccounts(): Accounts {
   const ai = useAiAccounts();
   const git = useGitAccounts();
-  return { ai: ai.items, git: git.items, error: ai.error ?? git.error };
+  return { ai: ai.items, git: git.items, error: ai.error ?? git.error, loading: ai.loading || git.loading };
 }
 
 /** Исчерпанная квота вернётся сама: сбоем она станет, только когда её ждёт сессия. */
@@ -32,11 +36,22 @@ const aiBroken = (a: AiAccount) =>
   a.enabled && !a.drain && a.state !== "cooldown" && (a.state === "auth_error" || a.last_error !== "");
 const gitBroken = (a: GitAccount) => a.enabled && a.last_probe_ok === false;
 
-function useBrokenRules(): BrokenRule[] {
-  const { rules } = useLists();
+// useFires отдаёт только прочитанное: прочитано ли всё, говорят те же запросы
+const readState = (results: UseQueryResult[]) => ({
+  error: results.find((r) => r.error && r.data === undefined)?.error ?? null,
+  loading: results.some((r) => r.isPending),
+});
+function useBrokenRules(): { items: BrokenRule[]; error: unknown; loading: boolean } {
+  const { can } = useSystem();
+  const { data: rules = [], error, isLoading } = useNamedRules();
   const now = useNow(30_000);
-  const fires = useFires(rules.map((r) => r.id));
-  return brokenRules(rules, fires, now);
+  const ids = rules.map((r) => r.id);
+  const fires = useFires(ids);
+  const read = useQueries({
+    queries: (can("listRuleFires") ? ids : []).map((id) => ({ ...firesQuery(id), staleTime: 30_000 })),
+    combine: readState,
+  });
+  return { items: brokenRules(rules, fires, now), error: error ?? read.error, loading: isLoading || read.loading };
 }
 
 /** Что не работает сейчас: сессии, учётные записи, правила. */
@@ -52,9 +67,11 @@ export function useProblems(sessions: readonly AgtCliSession[]) {
     blocked,
     ai,
     git,
-    rules,
-    error: accounts.error,
-    count: failed.length + blocked.length + ai.length + git.length + rules.length,
+    rules: rules.items,
+    accountsError: accounts.error,
+    rulesError: rules.error,
+    loading: accounts.loading || rules.loading,
+    count: failed.length + blocked.length + ai.length + git.length + rules.items.length,
   };
 }
 type Problems = ReturnType<typeof useProblems>;
@@ -63,6 +80,10 @@ interface NowProps {
   problems: Problems;
   /** Почему вопросы агентов не прочитаны */
   askError: unknown;
+  /** Ход работ не прочитан: об этом говорит сам «Обзор» */
+  worksUnread: boolean;
+  /** Часть списков ещё читается */
+  loading: boolean;
   waitingCount: number;
   /** Вопросы и запросы разрешений: на них отвечают на месте */
   waiting: ReactNode;
@@ -78,26 +99,29 @@ interface NowProps {
 }
 /** «Важное»: сначала то, что ждёт человека, потом сбои, потом ход работ и итоги за сутки. */
 export function NowTab(props: NowProps) {
-  const { problems, askError, waitingCount, waiting, hasWorks, running, closed, answered, onOpenWork, onAllClosed } =
-    props;
+  const { problems, askError, worksUnread, loading, waitingCount, waiting } = props;
+  const { hasWorks, running, closed, answered, onOpenWork, onAllClosed } = props;
   const t = useT();
   const problemText = useProblemText();
   const calm = waitingCount + problems.count === 0;
-  const askUnread = askError !== null && askError !== undefined;
-  const unread = askUnread || (problems.error !== null && problems.error !== undefined);
+  const unread = [
+    { error: askError, key: "agt.now.questionsUnread" },
+    { error: problems.accountsError, key: "agt.now.unread" },
+    { error: problems.rulesError, key: "agt.now.rulesUnread" },
+  ] as const;
+  const failed = unread.filter(({ error }) => error !== null && error !== undefined);
+  // «Всё спокойно» — только когда прочитано всё, о чём эта строка говорит
+  const sure = !failed.length && !worksUnread && !loading;
   return (
     <div className="now-box">
-      {askUnread && (
-        <div className="nt err" role="alert">
-          {t("agt.now.questionsUnread", { reason: problemText(askError) })}
+      {failed.map(({ error, key }) => (
+        <div key={key} className="nt err" role="alert">
+          {t(key, { reason: problemText(error) })}
         </div>
-      )}
-      {unread && !askUnread && (
-        <div className="nt err" role="alert">
-          {t("agt.now.unread", { reason: problemText(problems.error) })}
-        </div>
-      )}
-      {calm && !unread && <div className="nt ok">{t("agt.now.calm")}</div>}
+      ))}
+      {calm && sure && <div className="nt ok">{t(hasWorks ? "agt.now.calm" : "agt.now.calmNoWorks")}</div>}
+      {calm && loading && <p className="sub">{t("agt.now.reading")}</p>}
+      {calm && answered}
       <div className={calm ? "now calm" : "now"}>
         {!calm && (
           <div className="now-col">

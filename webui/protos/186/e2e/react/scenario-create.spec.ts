@@ -83,7 +83,7 @@ test("сценарий: поля, ход и поля запуска создаё
   await main.getByRole("switch", { name: "Включён" }).click();
   await pickTask(page, "Написать код");
   await section(page, "Что задают при запуске").getByRole("button", { name: "Поле", exact: true }).click();
-  await page.getByRole("group", { name: "Поле 1", exact: true }).getByLabel("Название").fill("Клиент");
+  await page.locator(".agt-ptabs").getByLabel("Название").fill("Клиент");
   await plan(page).click();
   await expect(dialog).toContainText("Будет создан сценарий «Разбор жалоб»");
   await expect(dialog).toContainText("agt.claims");
@@ -96,7 +96,7 @@ test("сценарий: поля, ход и поля запуска создаё
   expect(unit?.properties).toMatchObject({
     code: "agt.claims",
     description: "Разобрать и ответить",
-    paramsSchema: { properties: { field_1: { type: "string", title: "Клиент" } } },
+    paramsSchema: { properties: { klient: { type: "string", title: "Клиент" } } },
   });
   const rule = (await rules(stand.url)).find((r) => r.id === unit?.properties["scenarioId"]);
   expect(rule).toMatchObject({ name: "Разбор жалоб", enabled: true, steps: [{ kind: "work-step-write" }] });
@@ -119,9 +119,11 @@ test("задание: занятый код не принимается, сро�
   await page.keyboard.press("Escape");
   await page.getByLabel(/^Код/).fill("agt.report");
   await page.getByLabel("Время попытки, мин").fill("15");
-  await page.getByRole("checkbox", { name: "успех" }).check();
+  // Исходы — кнопки: щелчок принимает подпись, сам флажок под ней
+  await page.locator("label.chk", { hasText: "успех" }).click();
+  await expect(page.getByRole("checkbox", { name: "успех" })).toBeChecked();
   await section(page, "Параметры задания").getByRole("button", { name: "Поле", exact: true }).click();
-  await page.getByRole("group", { name: "Поле 1", exact: true }).getByLabel("Название").fill("Отдел");
+  await page.locator(".agt-ptabs").getByLabel("Название").fill("Отдел");
   await plan(page).click();
   await expect(page.getByRole("dialog")).toContainText("Параметр «Отдел»");
   await page.keyboard.press("Escape");
@@ -132,7 +134,7 @@ test("задание: занятый код не принимается, сро�
     code: "agt.report",
     timeoutSec: 900,
     outcomes: ["ok"],
-    paramsSchema: { properties: { field_1: { title: "Отдел" } } },
+    paramsSchema: { properties: { otdel: { title: "Отдел" } } },
   });
   // Новое задание сразу ставят в сценарий
   await row(page, /Код по спецификации/).click();

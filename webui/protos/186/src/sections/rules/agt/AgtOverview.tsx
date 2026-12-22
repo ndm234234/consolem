@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
@@ -33,6 +35,7 @@ import {
 import { NowTab, useProblems } from "./NowTab";
 import type { AgtCliSession, AgtKpiRow, AgtOverviewData, AgtQuestion, AgtWork } from "./types";
 import { oldestFirst, useAgentWrites, useQuestions } from "./units";
+import { useBusy } from "./useBusy";
 import { WorkDetailView } from "./WorkDetailView";
 import "./agt.css";
 
@@ -41,6 +44,9 @@ type OpenView = { kind: "work"; uid: string } | { kind: "cli"; id: string; draft
 
 const avg = <T,>(items: readonly T[], pick: (item: T) => number): number =>
   items.length ? items.reduce((sum, x) => sum + (pick(x) || 0), 0) / items.length : 0;
+
+/** На что ответили, пока открыта консоль: сам вопрос система после ответа закрывает. */
+const answeredStore = createStore<readonly string[]>(() => []);
 
 const NO_WORKS: AgtOverviewData = { works: [], runs: [], kpis: [], cli_sessions: [], closed_window_hours: 24 };
 /** Система не отдаёт ход работ: это не сбой, его вкладок просто нет */
@@ -65,20 +71,32 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
   const [tab, setTab] = useState<TabId>("now");
   const [opened, setOpened] = useState<OpenView>(null);
   const [other, setOther] = useState<Other>({ uid: null, text: "" });
-  const [liveAnswered, setLiveAnswered] = useState<string[]>([]);
 
   const read: AgtOverviewData | undefined = demo ? demoSnap.overview : liveQuery.data;
   const hasWorks = read !== undefined;
   const data = read ?? NO_WORKS;
   const unread = !hasWorks && !notServed(liveQuery.error) ? liveQuery.error : null;
-  const answeredLog = demo ? demoSnap.answeredLog : liveAnswered;
+  const answeredLog = useStore(answeredStore);
 
   const problems = useProblems(data.cli_sessions);
   const questions = useQuestions();
   const writes = useAgentWrites();
+  const sending = useBusy();
 
   const refresh = async () => {
     if (!demo) await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+  };
+
+  /** Команда работе или сессии. Отказ — в уведомлении; false — ничего не изменилось. */
+  const attempt = async (work: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await work();
+    } catch (e) {
+      toast(t("agt.overview.refused", { reason: problemText(e) }));
+      return false;
+    }
+    await refresh();
+    return true;
   };
 
   if (!demo && liveQuery.isPending) {
@@ -102,21 +120,28 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
   const activeSessions = data.cli_sessions.filter((s) => s.state !== "closed");
   const assistantSession = data.cli_sessions.find((s) => s.id === "cli-assistant") ?? data.cli_sessions[0];
 
-  const handleAnswer = async (q: AgtQuestion, answer: Answer, text?: string) => {
+  const handleAnswer = async (q: AgtQuestion, answer: Answer, text?: string): Promise<boolean> => {
     try {
-      await writes.answer(q.uid, answer, text);
+      await sending.run(q.uid, () => writes.answer(q.uid, answer, text));
     } catch (e) {
       toast(t("agt.now.answerFailed", { reason: problemText(e) }));
-      return;
+      return false;
     }
-    const line = q.type === "permission" ? q.command || q.title : q.title;
-    if (demo) answeredInDemo(q, line, answer === "allow");
-    else setLiveAnswered((prev) => [line, ...prev]);
+    const said = {
+      agree: q.recommendation || t("agt.waiting.agree"),
+      other: text ?? "",
+      allow: t("agt.waiting.allowed"),
+      deny: t("agt.waiting.denied"),
+    }[answer];
+    const asked = q.type === "permission" ? q.command || q.title : q.title;
+    answeredStore.setState((was) => [t("agt.waiting.answeredLine", { asked, said }), ...was], true);
+    if (demo) answeredInDemo(q, answer === "allow");
     await refresh();
+    return true;
   };
   const answerByUid = async (uid: string, choice: "agree" | "other", text?: string) => {
     const q = asks.find((x) => x.uid === uid);
-    if (q) await handleAnswer(q, choice, text);
+    return q ? handleAnswer(q, choice, text) : false;
   };
 
   const handleApproval = async (sessionId: string, qid: string, allow: boolean) => {
@@ -128,34 +153,28 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
       await handleAnswer(q, allow ? "allow" : "deny");
       return;
     }
-    await replyCliApproval(sessionId, qid, allow);
-    await refresh();
+    await attempt(() => replyCliApproval(sessionId, qid, allow));
   };
 
   const handleWorkAction = async (workId: string, action: "pause" | "resume" | "stop" | "message", text?: string) => {
-    await runWorkAction(workId, action, text);
-    await refresh();
+    return attempt(() => runWorkAction(workId, action, text));
   };
 
   const handleTakeoverWork = async (workId: string) => {
-    const res = await takeoverWork(workId);
-    await refresh();
-    setOpened({ kind: "cli", id: res.session_id });
+    await attempt(async () => {
+      const res = await takeoverWork(workId);
+      setOpened({ kind: "cli", id: res.session_id });
+    });
   };
 
-  const handleSendTurn = async (sessionId: string, text: string) => {
-    await sendCliTurn(sessionId, text);
-    await refresh();
-  };
+  const handleSendTurn = (sessionId: string, text: string) => attempt(() => sendCliTurn(sessionId, text));
 
   const handleInterrupt = async (sessionId: string) => {
-    await interruptCliSession(sessionId);
-    await refresh();
+    await attempt(() => interruptCliSession(sessionId));
   };
 
   const handleTakeoverCli = async (sessionId: string) => {
-    await takeoverCliSession(sessionId);
-    await refresh();
+    await attempt(() => takeoverCliSession(sessionId));
   };
 
   const workTabs: { id: TabId; label: string }[] = [
@@ -243,13 +262,17 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
                 hasWorks={hasWorks}
                 problems={problems}
                 askError={questions.error}
+                worksUnread={unread !== null}
+                loading={questions.loading || problems.loading}
                 waitingCount={waitingCount}
                 waiting={
                   <AskRows
                     questions={asks}
                     other={other}
                     setOther={setOther}
-                    onAnswer={(q, answer, text) => void handleAnswer(q, answer, text)}
+                    onAnswer={handleAnswer}
+                    busy={sending.busy}
+                    mayAnswer={(uid) => questions.rights(uid).act("answer")}
                     workOf={(q) => {
                       const w = data.works.find((x) => x.uid === q.work_uid);
                       return w ? { id: w.id, open: () => setOpened({ kind: "work", uid: w.uid }) } : null;

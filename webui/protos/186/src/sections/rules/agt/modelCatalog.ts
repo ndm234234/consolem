@@ -132,7 +132,12 @@ const OPENROUTER_MODELS: readonly string[] = [
   "deepseek/deepseek-r1",
 ];
 
-const VENDOR_KINDS: Readonly<Record<AiVendor, readonly AiAccountKind[]>> = {
+export const VENDORS: readonly AiVendor[] = ["anthropic", "openai", "google", "minimax", "openrouter", "custom"];
+export const isKnownVendor = (code: string): code is AiVendor => (VENDORS as readonly string[]).includes(code);
+
+/** Поставщик, которого консоль не знает: система может объявить и такого */
+const ANY_KIND: readonly AiAccountKind[] = ["oauth_cli", "api_key"];
+const VENDOR_KINDS: Readonly<Partial<Record<string, readonly AiAccountKind[]>>> = {
   anthropic: ["oauth_cli", "api_key"],
   openai: ["oauth_cli", "api_key"],
   google: ["oauth_cli", "api_key"],
@@ -141,7 +146,9 @@ const VENDOR_KINDS: Readonly<Record<AiVendor, readonly AiAccountKind[]>> = {
   custom: ["api_key"],
 };
 
-const VENDOR_KIND_ENGINES: Readonly<Record<AiVendor, Readonly<Partial<Record<AiAccountKind, readonly AiEngine[]>>>>> = {
+const VENDOR_KIND_ENGINES: Readonly<
+  Partial<Record<string, Readonly<Partial<Record<AiAccountKind, readonly AiEngine[]>>>>>
+> = {
   anthropic: {
     oauth_cli: ["claude"],
     api_key: ["api", "claude"],
@@ -181,26 +188,11 @@ export function modelDisplayLabel(id: string): string {
 }
 
 export function allowedKindsFor(vendor: AiVendor): readonly AiAccountKind[] {
-  return VENDOR_KINDS[vendor];
-}
-
-export function normalizeKindFor(vendor: AiVendor, kind: AiAccountKind): AiAccountKind {
-  const allowed = allowedKindsFor(vendor);
-  return allowed.includes(kind) ? kind : (allowed[0] ?? "api_key");
+  return VENDOR_KINDS[vendor] ?? ANY_KIND;
 }
 
 export function allowedEnginesFor(vendor: AiVendor, kind: AiAccountKind): readonly AiEngine[] {
-  const validKind = normalizeKindFor(vendor, kind);
-  return VENDOR_KIND_ENGINES[vendor][validKind] ?? ["api"];
-}
-
-export function defaultEngineFor(vendor: AiVendor, kind: AiAccountKind): AiEngine {
-  return allowedEnginesFor(vendor, kind)[0] ?? "api";
-}
-
-export function normalizeEngineFor(vendor: AiVendor, kind: AiAccountKind, engine: AiEngine): AiEngine {
-  const allowed = allowedEnginesFor(vendor, kind);
-  return allowed.includes(engine) ? engine : (allowed[0] ?? "api");
+  return VENDOR_KIND_ENGINES[vendor]?.[kind] ?? ["api"];
 }
 
 export function catalogModelsFor(vendor: string, engine?: string): string[] {

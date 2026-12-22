@@ -2,34 +2,36 @@ import { useId, useRef, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
-import { Confirm } from "../../../ui/Confirm";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import { Card } from "../parts";
+import { useDeletions } from "../../../core/deletion/deletion";
+import { DeleteItem } from "./DeleteItem";
+import { isSkillName, uploadSkills } from "./skillUpload";
 import type { SkillFile } from "./types";
+import { ChangedMeanwhile, type Rights } from "./units";
 
 interface Props {
   files: readonly SkillFile[];
+  /** Почему список не прочитан */
+  unread: unknown;
+  canCreate: boolean;
+  rights: (uid: string) => Rights;
   onCreate: (name: string, content: string) => Promise<void>;
   onUpdate: (file: SkillFile, content: string) => Promise<void>;
-  onDelete: (item: SkillFile) => Promise<void>;
+  onDelete: (uid: string, name: string) => Promise<void>;
 }
 
-const SKILL_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
-
-function isValidName(raw: string): boolean {
-  const s = raw.trim();
-  return SKILL_NAME_RE.test(s) && !s.includes("..");
-}
-
-export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props) {
+export function SkillFilesSection(props: Props) {
+  const { files, unread, canCreate, rights, onCreate, onUpdate, onDelete } = props;
   const t = useT();
+  const leaving = useDeletions().flatMap((d) => d.ids);
   const problemText = useProblemText();
   const id = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [uploading, setUploading] = useState(false);
-  const [bannerError, setBannerError] = useState("");
+  const [refused, setRefused] = useState<readonly string[]>([]);
   const [deleting, setDeleting] = useState<SkillFile | null>(null);
 
   const [dialog, setDialog] = useState<{ open: boolean; editing: SkillFile | null }>({ open: false, editing: null });
@@ -60,29 +62,21 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
 
   const handleUploadFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    setBannerError("");
+    setRefused([]);
     setUploading(true);
-    try {
-      for (const file of Array.from(fileList)) {
-        const cleanName = file.name.trim();
-        if (!isValidName(cleanName)) {
-          setBannerError(t("agt.skills.errName"));
-          continue;
-        }
-        const content = await file.text();
-        await onCreate(cleanName, content);
-      }
-    } catch (e) {
-      setBannerError(problemText(e));
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
+    const { failed } = await uploadSkills([...fileList], onCreate);
+    setRefused(
+      failed.map(({ name, error }) =>
+        t("agt.skills.fileRefused", { name, reason: error === null ? t("agt.skills.badName") : problemText(error) }),
+      ),
+    );
+    setUploading(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const submitDialog = async () => {
     const cleanName = formName.trim();
-    if (!isValidName(cleanName)) {
+    if (dialog.editing === null && !isSkillName(cleanName)) {
       setDialogError(t("agt.skills.errName"));
       return;
     }
@@ -96,7 +90,7 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
       }
       setDialog({ open: false, editing: null });
     } catch (e) {
-      setDialogError(problemText(e));
+      setDialogError(e instanceof ChangedMeanwhile ? t("agt.skills.changed") : problemText(e));
     } finally {
       setSaving(false);
     }
@@ -106,41 +100,50 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
     <Card
       title={t("agt.skills.cardTitle")}
       actions={
-        <div className="agt-row">
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept=".md,.txt,.mdc"
-            className="agt-file-input"
-            onChange={(e) => {
-              void handleUploadFiles(e.target.files);
-            }}
-          />
-          <Button
-            small
-            busy={uploading}
-            onClick={() => {
-              fileInputRef.current?.click();
-            }}
-          >
-            <Icon name="file-text" size={14} /> {uploading ? t("agt.skills.uploading") : t("agt.skills.upload")}
-          </Button>
-          <Button small primary onClick={openCreate}>
-            <Icon name="plus" size={14} /> {t("agt.skills.create")}
-          </Button>
-        </div>
+        canCreate && (
+          <div className="agt-row">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".md,.txt,.mdc"
+              className="agt-file-input"
+              onChange={(e) => {
+                void handleUploadFiles(e.target.files);
+              }}
+            />
+            <Button
+              small
+              busy={uploading}
+              onClick={() => {
+                fileInputRef.current?.click();
+              }}
+            >
+              <Icon name="file-text" size={14} /> {uploading ? t("agt.skills.uploading") : t("agt.skills.upload")}
+            </Button>
+            <Button small primary onClick={openCreate}>
+              <Icon name="plus" size={14} /> {t("agt.skills.create")}
+            </Button>
+          </div>
+        )
       }
     >
       <div className="agt-stack">
         <p className="sub">{t("agt.skills.cardSub")}</p>
-        {bannerError && (
+        {refused.length > 0 && (
           <div className="nt err" role="alert">
-            {bannerError}
+            {refused.map((line) => (
+              <div key={line}>{line}</div>
+            ))}
           </div>
         )}
 
-        {files.length === 0 ? (
+        {unread !== null && (
+          <div className="nt err" role="alert">
+            {t("agt.settings.unread", { reason: problemText(unread) })}
+          </div>
+        )}
+        {unread !== null ? null : files.length === 0 ? (
           <p className="sub">{t("agt.skills.empty")}</p>
         ) : (
           <div className="agt-table-wrap">
@@ -164,12 +167,16 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
                     <td className="num">{formatBytes(f.bytes)}</td>
                     <td>
                       <div className="agt-actions-cell">
-                        <Button small onClick={() => openEdit(f)}>
-                          {t("agt.skills.actionEdit")}
-                        </Button>
-                        <Button small danger onClick={() => setDeleting(f)}>
-                          {t("agt.skills.actionDelete")}
-                        </Button>
+                        {rights(f.uid).edit && (
+                          <Button small disabled={leaving.includes(f.uid)} onClick={() => openEdit(f)}>
+                            {t("agt.skills.actionEdit")}
+                          </Button>
+                        )}
+                        {rights(f.uid).remove && (
+                          <Button small danger disabled={leaving.includes(f.uid)} onClick={() => setDeleting(f)}>
+                            {t("agt.skills.actionDelete")}
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -231,19 +238,14 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
       )}
 
       {deleting !== null && (
-        <Confirm
-          title={t("agt.skills.actionDelete")}
-          action={t("agt.skills.actionDelete")}
-          safe
+        <DeleteItem
+          title={t("agt.skills.deleteTitle")}
+          item={deleting}
+          onDelete={onDelete}
           onClose={() => setDeleting(null)}
-          onConfirm={() => {
-            const target = deleting;
-            setDeleting(null);
-            void onDelete(target);
-          }}
         >
           {t("agt.skills.deleteConfirm", { name: deleting.name })}
-        </Confirm>
+        </DeleteItem>
       )}
     </Card>
   );

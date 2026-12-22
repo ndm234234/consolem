@@ -114,7 +114,8 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
   const hasAIModels =
     Array.isArray(properties["aiModels"]) &&
     properties["aiModels"].some((v) => typeof v === "string" && v.trim() !== "");
-  const needPackageOrAi = !isScenario && has("packageId") && !hasPackage && !hasAIModels;
+  // Требовать модель можно, только если система даёт её выбрать; иначе пакет — обычное необязательное поле
+  const needPackageOrAi = !isScenario && has("packageId") && has("aiModels") && !hasPackage && !hasAIModels;
   const sent = Object.fromEntries(
     Object.entries(properties).filter(
       ([key, v]) =>
@@ -131,9 +132,10 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
   };
   const setValue = (key: string, value: unknown) => edit({ properties: { ...properties, [key]: value } });
   const seededTimeoutRef = useRef<string | null>(null);
-  const hasParamsProp = has("paramsSchema");
+  // Срок параметром нужен заданию, которое выполняет модель ИИ: у остальных он — своё поле «Срок»
+  const seedsTimeout = has("paramsSchema") && has("aiModels");
   useEffect(() => {
-    if (isScenario || !hasParamsProp) return;
+    if (isScenario || !seedsTimeout) return;
     if (seededTimeoutRef.current === work.kind) return;
     seededTimeoutRef.current = work.kind;
     if (properties["paramsSchema"] === undefined) {
@@ -157,7 +159,7 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
       };
       onEdit(next as Partial<T>);
     }
-  }, [isScenario, hasParamsProp, work.kind, properties, onEdit, t]);
+  }, [isScenario, seedsTimeout, work.kind, properties, onEdit, t]);
   const errorAt = (key: string) => {
     const found = errors.find((e) => pointerPath(e.field ?? "").includes(key));
     return found && errorText(found);
@@ -284,7 +286,7 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
                   <div className="fld-err" role="alert">
                     {t("agt.work.needPackageOrAi")}
                   </div>
-                ) : !hasPackage ? (
+                ) : !hasPackage && has("aiModels") ? (
                   <small className="sub">{t("agt.work.noPackageAiHint")}</small>
                 ) : undefined
               }

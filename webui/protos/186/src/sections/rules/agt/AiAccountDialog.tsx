@@ -8,25 +8,34 @@ import {
   allowedEnginesFor,
   allowedKindsFor,
   catalogModelsFor,
-  defaultEngineFor,
+  isKnownVendor,
   mergeUniqueModels,
   modelDisplayLabel,
-  normalizeEngineFor,
-  normalizeKindFor,
   OTHER_MODEL_VALUE,
+  VENDORS,
 } from "./modelCatalog";
 import type { FieldSchema } from "../../../form/schema";
-import { NeedSecret } from "./units";
+import { aiSecrets, changedOf, numberOf } from "./forms";
+import { ChangedMeanwhile, NeedSecret } from "./units";
 import type { AiAccount, AiAccountInput, AiAccountKind, AiAuthMethod, AiEngine, AiVendor } from "./types";
 
 interface Props {
   editing: AiAccount | null;
   onClose: () => void;
-  onSubmit: (input: AiAccountInput, editing: AiAccount | null) => Promise<void>;
+  onCreate: (input: AiAccountInput) => Promise<void>;
+  /** Только то, что изменил человек */
+  onUpdate: (account: AiAccount, patch: Partial<AiAccountInput>) => Promise<void>;
 }
 
 const SERVER: FieldSchema = { type: "string", "x-ref": { implements: ["vms.server/1"] } };
+/** 0 — без предела */
+const NO_LIMIT = { min: 0, max: Number.MAX_SAFE_INTEGER, usual: 0 };
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}$/;
+
+/** Записанное значение — всегда среди вариантов: форма не меняет того, чего не менял человек. */
+const withStored = <T,>(list: readonly T[], stored: T | undefined): readonly T[] =>
+  stored === undefined || list.includes(stored) ? list : [...list, stored];
+const oneOf = <T,>(list: readonly T[], value: T, usual: T): T => (list.includes(value) ? value : (list[0] ?? usual));
 
 function splitList(raw: string): string[] {
   return raw
@@ -35,25 +44,28 @@ function splitList(raw: string): string[] {
     .filter(Boolean);
 }
 
-export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
+export function AiAccountDialog({ editing, onClose, onCreate, onUpdate }: Props) {
   const t = useT();
   const id = useId();
   const isNew = editing === null;
   const problemText = useProblemText();
 
   const initialVendor: AiVendor = editing?.vendor ?? "anthropic";
-  const initialKind: AiAccountKind = normalizeKindFor(initialVendor, editing?.kind ?? "oauth_cli");
-  const initialEngine: AiEngine = normalizeEngineFor(
-    initialVendor,
-    initialKind,
-    editing?.engine ?? defaultEngineFor(initialVendor, initialKind),
-  );
-  const normalizeAuthMethodFor = (k: AiAccountKind, m?: AiAuthMethod): AiAuthMethod => {
-    if (k === "api_key") return m === "password" ? "password" : "key";
-    if (m === "key" || m === "password" || m === "profile") return m;
-    return "profile";
-  };
-  const initialAuthMethod: AiAuthMethod = normalizeAuthMethodFor(initialKind, editing?.auth_method);
+  const kindsFor = (v: AiVendor) =>
+    withStored(allowedKindsFor(v), editing && editing.vendor === v ? editing.kind : undefined);
+  const enginesFor = (v: AiVendor, k: AiAccountKind) =>
+    withStored(
+      allowedEnginesFor(v, k),
+      editing && editing.vendor === v && editing.kind === k ? editing.engine : undefined,
+    );
+  const methodsFor = (k: AiAccountKind) =>
+    withStored<AiAuthMethod>(
+      k === "api_key" ? ["key", "password"] : ["profile", "key", "password"],
+      editing?.kind === k ? editing.auth_method : undefined,
+    );
+  const initialKind: AiAccountKind = editing?.kind ?? "oauth_cli";
+  const initialEngine: AiEngine = editing?.engine ?? enginesFor(initialVendor, initialKind)[0] ?? "api";
+  const initialAuthMethod: AiAuthMethod = editing?.auth_method ?? "profile";
 
   const [name, setName] = useState(editing?.name ?? "");
   const [vendor, setVendor] = useState<AiVendor>(initialVendor);
@@ -83,11 +95,13 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
 
   const isApiKey = kind === "api_key";
   const isOauthCli = kind === "oauth_cli";
-  const allowedKinds = allowedKindsFor(vendor);
-  const allowedEngines = allowedEnginesFor(vendor, kind);
-  const allowedAuthMethods: readonly AiAuthMethod[] = isApiKey ? ["key", "password"] : ["profile", "key", "password"];
+  const allowedKinds = kindsFor(vendor);
+  const allowedEngines = enginesFor(vendor, kind);
+  const allowedAuthMethods = methodsFor(kind);
   const showEngineField = !(allowedEngines.length === 1 && allowedEngines[0] === "api");
   const isDirectApi = isApiKey && engine === "api";
+  const way = { auth_method: authMethod, vendor, base_url: baseUrl.trim(), proxy_url: proxyUrl.trim() };
+  const secrets = aiSecrets(editing, way, { secret, password: authPassword });
 
   const syncLiveModels = (nextVendor: AiVendor, nextEngine: AiEngine) => {
     if (!editing || editing.vendor !== nextVendor || editing.engine !== nextEngine) {
@@ -98,28 +112,24 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
   };
 
   const handleVendorChange = (nextVendor: AiVendor) => {
-    const nextKind = normalizeKindFor(nextVendor, kind);
-    const nextEngine = defaultEngineFor(nextVendor, nextKind);
+    const nextKind = oneOf(kindsFor(nextVendor), kind, "api_key");
+    const nextEngine = enginesFor(nextVendor, nextKind)[0] ?? "api";
     setVendor(nextVendor);
     setKind(nextKind);
     setEngine(nextEngine);
-    setAuthMethod((prev) => normalizeAuthMethodFor(nextKind, prev));
-    if (nextKind === "oauth_cli") setMaxConcurrent("1");
+    setAuthMethod((prev) => oneOf(methodsFor(nextKind), prev, "key"));
     syncLiveModels(nextVendor, nextEngine);
   };
 
-  const handleKindChange = (nextKindRaw: AiAccountKind) => {
-    const nextKind = normalizeKindFor(vendor, nextKindRaw);
-    const nextEngine = defaultEngineFor(vendor, nextKind);
+  const handleKindChange = (nextKind: AiAccountKind) => {
+    const nextEngine = enginesFor(vendor, nextKind)[0] ?? "api";
     setKind(nextKind);
     setEngine(nextEngine);
     setAuthMethod(nextKind === "api_key" ? (authMethod === "password" ? "password" : "key") : "profile");
-    if (nextKind === "oauth_cli") setMaxConcurrent("1");
     syncLiveModels(vendor, nextEngine);
   };
 
-  const handleEngineChange = (nextEngineRaw: AiEngine) => {
-    const nextEngine = normalizeEngineFor(vendor, kind, nextEngineRaw);
+  const handleEngineChange = (nextEngine: AiEngine) => {
     setEngine(nextEngine);
     syncLiveModels(vendor, nextEngine);
   };
@@ -160,51 +170,53 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
 
   const submit = async () => {
     const cleanName = name.trim();
-    if (!NAME_RE.test(cleanName)) {
+    // Имя готовой записи форма не меняет: и то, которое здесь не дали бы
+    if (isNew && !NAME_RE.test(cleanName)) {
       setError(t("agt.ai.errName"));
       return;
     }
     setError("");
     setBusy(true);
     try {
-      const normalizedKind = normalizeKindFor(vendor, kind);
-      const normalizedEngine = normalizeEngineFor(vendor, normalizedKind, engine);
-      const normalizedAuthMethod = normalizeAuthMethodFor(normalizedKind, authMethod);
-      const directApi = normalizedKind === "api_key" && normalizedEngine === "api";
+      const sameWay = editing?.kind === kind && editing.engine === engine;
       const payload: AiAccountInput = {
+        ...way,
         name: cleanName,
-        vendor,
-        kind: normalizedKind,
-        engine: normalizedEngine,
+        kind,
+        engine,
         holder: editing?.holder ?? "",
         plan: editing?.plan ?? "",
-        auth_method: normalizedAuthMethod,
-        ...(normalizedAuthMethod === "key" && secret.trim() ? { auth_secret: secret.trim() } : {}),
-        ...(normalizedAuthMethod === "password"
-          ? {
-              auth_username: authUsername.trim(),
-              ...(authPassword.trim() ? { auth_password_secret: authPassword.trim() } : {}),
-            }
-          : {}),
+        ...secrets,
+        ...(authMethod === "password" && { auth_username: authUsername.trim() }),
         enabled,
         drain: editing?.drain ?? false,
-        max_concurrent: normalizedKind === "oauth_cli" ? 1 : Math.max(1, Math.min(16, Number(maxConcurrent) || 1)),
-        priority: Math.max(0, Math.min(1000, Number(priority) || 100)),
-        cooldown_sec: Math.max(30, Math.min(86400, Number(cooldownSec) || 300)),
+        // У подписки этого поля в форме нет: одна сессия, а в готовой записи — сколько записано
+        max_concurrent: isApiKey
+          ? numberOf(maxConcurrent, editing?.max_concurrent, { min: 1, max: 16, usual: 1 })
+          : editing?.kind === kind
+            ? editing.max_concurrent
+            : 1,
+        priority: numberOf(priority, editing?.priority, { min: 0, max: 1000, usual: 100 }),
+        cooldown_sec: numberOf(cooldownSec, editing?.cooldown_sec, { min: 0, max: 86_400, usual: 300 }),
         default_model: defaultModel.trim(),
         allowed_models: mergeUniqueModels(allowedModels, splitList(customAllowedInput)),
-        base_url: baseUrl.trim(),
-        proxy_url: proxyUrl.trim(),
         server: server.trim(),
-        profile_dir: normalizedKind === "oauth_cli" ? profileDir.trim() : directApi ? "" : (editing?.profile_dir ?? ""),
-        worker_labels: editing?.worker_labels ?? (normalizedKind === "oauth_cli" ? ["cli"] : []),
-        daily_token_limit: Math.max(0, Number(dailyTokens) || 0),
-        monthly_token_limit: Math.max(0, Number(monthlyTokens) || 0),
+        profile_dir: isOauthCli ? profileDir.trim() : isDirectApi && !sameWay ? "" : (editing?.profile_dir ?? ""),
+        worker_labels: editing?.worker_labels ?? (isOauthCli ? ["cli"] : []),
+        daily_token_limit: numberOf(dailyTokens, editing?.daily_token_limit, NO_LIMIT),
+        monthly_token_limit: numberOf(monthlyTokens, editing?.monthly_token_limit, NO_LIMIT),
       };
-      await onSubmit(payload, editing);
+      if (editing) await onUpdate(editing, changedOf(payload, editing));
+      else await onCreate(payload);
       onClose();
     } catch (e) {
-      setError(e instanceof NeedSecret ? t("agt.ai.errSecretAgain") : problemText(e));
+      setError(
+        e instanceof NeedSecret
+          ? t("agt.ai.errSecretAgain")
+          : e instanceof ChangedMeanwhile
+            ? t("agt.settings.changed")
+            : problemText(e),
+      );
     } finally {
       setBusy(false);
     }
@@ -247,12 +259,11 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
           <div className="agt-field">
             <label htmlFor={`${id}-vendor`}>{t("agt.ai.fieldVendor")}</label>
             <select id={`${id}-vendor`} value={vendor} onChange={(e) => handleVendorChange(e.target.value as AiVendor)}>
-              <option value="anthropic">{t("agt.ai.vendor.anthropic")}</option>
-              <option value="openai">{t("agt.ai.vendor.openai")}</option>
-              <option value="google">{t("agt.ai.vendor.google")}</option>
-              <option value="minimax">{t("agt.ai.vendor.minimax")}</option>
-              <option value="openrouter">{t("agt.ai.vendor.openrouter")}</option>
-              <option value="custom">{t("agt.ai.vendor.custom")}</option>
+              {withStored(VENDORS, editing?.vendor).map((v) => (
+                <option key={v} value={v}>
+                  {isKnownVendor(v) ? t(`agt.ai.vendor.${v}`) : v}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -304,6 +315,8 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
                 </option>
               ))}
             </select>
+            {secrets.auth_secret === null && <span className="agt-meta">{t("agt.ai.dropsKey")}</span>}
+            {secrets.auth_password_secret === null && <span className="agt-meta">{t("agt.ai.dropsPassword")}</span>}
           </div>
 
           {authMethod === "key" && (
@@ -509,7 +522,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
               <input
                 id={`${id}-cool`}
                 type="number"
-                min={30}
+                min={0}
                 max={86400}
                 value={cooldownSec}
                 onChange={(e) => setCooldownSec(e.target.value)}

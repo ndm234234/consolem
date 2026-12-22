@@ -3,22 +3,29 @@ import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import type { MessageKey } from "../../../core/i18n/languages";
 import { Button } from "../../../ui/Button";
-import { Confirm } from "../../../ui/Confirm";
 import { Icon } from "../../../ui/Icon";
 import { useNames } from "../../../form/RefField";
 import { Card } from "../parts";
 import { AiAccountDialog } from "./AiAccountDialog";
+import { DeleteItem } from "./DeleteItem";
+import { isKnownVendor } from "./modelCatalog";
+import { useBusy } from "./useBusy";
+import { useDeletions } from "../../../core/deletion/deletion";
 import { useTill } from "../idle";
 import { formatTokensShort } from "./format";
 import type { AiAccount, AiAccountInput, AiAccountState } from "./types";
-import type { CheckResult } from "./units";
+import type { CheckResult, Rights } from "./units";
 
 interface Props {
   accounts: readonly AiAccount[];
+  /** Почему список не прочитан */
+  unread: unknown;
+  canCreate: boolean;
+  rights: (uid: string) => Rights;
   onCreate: (input: AiAccountInput) => Promise<void>;
   onUpdate: (account: AiAccount, patch: Partial<AiAccountInput>) => Promise<void>;
   onToggle: (account: AiAccount) => Promise<void>;
-  onDelete: (item: AiAccount) => Promise<void>;
+  onDelete: (uid: string, name: string) => Promise<void>;
   onProbe: (uid: string) => Promise<CheckResult>;
 }
 
@@ -51,8 +58,11 @@ function activeTokenLimit(acc: AiAccount): number {
   return 0;
 }
 
-export function AiAccountsSection({ accounts, onCreate, onUpdate, onToggle, onDelete, onProbe }: Props) {
+export function AiAccountsSection(props: Props) {
+  const { accounts, unread, canCreate, rights, onCreate, onUpdate, onToggle, onDelete, onProbe } = props;
   const t = useT();
+  const toggling = useBusy();
+  const leaving = useDeletions().flatMap((d) => d.ids);
   const problemText = useProblemText();
   const till = useTill();
   const [dialog, setDialog] = useState<{ open: boolean; editing: AiAccount | null }>({ open: false, editing: null });
@@ -101,9 +111,11 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onToggle, onDe
     <Card
       title={t("agt.ai.cardTitle")}
       actions={
-        <Button small primary onClick={() => setDialog({ open: true, editing: null })}>
-          <Icon name="plus" size={14} /> {t("agt.ai.add")}
-        </Button>
+        canCreate && (
+          <Button small primary onClick={() => setDialog({ open: true, editing: null })}>
+            <Icon name="plus" size={14} /> {t("agt.ai.add")}
+          </Button>
+        )
       }
     >
       <div className="agt-stack">
@@ -114,7 +126,12 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onToggle, onDe
           </div>
         )}
 
-        {accounts.length === 0 ? (
+        {unread !== null && (
+          <div className="nt err" role="alert">
+            {t("agt.settings.unread", { reason: problemText(unread) })}
+          </div>
+        )}
+        {unread !== null ? null : accounts.length === 0 ? (
           <p className="sub">{t("agt.ai.empty")}</p>
         ) : (
           <div className="agt-table-wrap">
@@ -139,6 +156,9 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onToggle, onDe
                   const cooldownActive = acc.state === "cooldown" && cooldownUntil > nowSec;
                   const fallbackLabel =
                     acc.kind === "oauth_cli" ? t("agt.ai.quotaSubscription") : t("agt.ai.quotaUnlimited");
+
+                  const may = rights(acc.uid);
+                  const gone = leaving.includes(acc.uid);
 
                   let quotaPrimary: string;
                   const quotaMeta: string[] = [];
@@ -181,7 +201,7 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onToggle, onDe
                         </div>
                         {acc.default_model && <div className="agt-meta">{acc.default_model}</div>}
                       </td>
-                      <td>{t(`agt.ai.vendor.${acc.vendor}`)}</td>
+                      <td>{isKnownVendor(acc.vendor) ? t(`agt.ai.vendor.${acc.vendor}`) : acc.vendor}</td>
                       <td>
                         <div>{t(`agt.ai.kind.${acc.kind}`)}</div>
                         <div className="agt-meta">
@@ -215,18 +235,36 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onToggle, onDe
                       </td>
                       <td>
                         <div className="agt-actions-cell">
-                          <Button small busy={probing === acc.uid} onClick={() => void handleProbe(acc)}>
-                            {t("agt.ai.actionProbe")}
-                          </Button>
-                          <Button small onClick={() => setDialog({ open: true, editing: acc })}>
-                            {t("agt.ai.actionEdit")}
-                          </Button>
-                          <Button small onClick={() => void onToggle(acc)}>
-                            {acc.enabled ? t("agt.ai.actionDisable") : t("agt.ai.actionEnable")}
-                          </Button>
-                          <Button small danger onClick={() => setDeleting(acc)}>
-                            {t("agt.ai.actionDelete")}
-                          </Button>
+                          {may.act("check") && (
+                            <Button
+                              small
+                              disabled={gone}
+                              busy={probing === acc.uid}
+                              onClick={() => void handleProbe(acc)}
+                            >
+                              {t("agt.ai.actionProbe")}
+                            </Button>
+                          )}
+                          {may.edit && (
+                            <Button small disabled={gone} onClick={() => setDialog({ open: true, editing: acc })}>
+                              {t("agt.ai.actionEdit")}
+                            </Button>
+                          )}
+                          {may.edit && (
+                            <Button
+                              small
+                              disabled={gone}
+                              busy={toggling.busy(acc.uid)}
+                              onClick={() => void toggling.run(acc.uid, () => onToggle(acc))}
+                            >
+                              {acc.enabled ? t("agt.ai.actionDisable") : t("agt.ai.actionEnable")}
+                            </Button>
+                          )}
+                          {may.remove && (
+                            <Button small danger disabled={gone} onClick={() => setDeleting(acc)}>
+                              {t("agt.ai.actionDelete")}
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -242,24 +280,20 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onToggle, onDe
         <AiAccountDialog
           editing={dialog.editing}
           onClose={() => setDialog({ open: false, editing: null })}
-          onSubmit={(input, editing) => (editing ? onUpdate(editing, input) : onCreate(input))}
+          onCreate={onCreate}
+          onUpdate={onUpdate}
         />
       )}
 
       {deleting !== null && (
-        <Confirm
-          title={t("agt.ai.actionDelete")}
-          action={t("agt.ai.actionDelete")}
-          safe
+        <DeleteItem
+          title={t("agt.ai.deleteTitle")}
+          item={deleting}
+          onDelete={onDelete}
           onClose={() => setDeleting(null)}
-          onConfirm={() => {
-            const target = deleting;
-            setDeleting(null);
-            void onDelete(target);
-          }}
         >
           {t("agt.ai.deleteConfirm", { name: deleting.name })}
-        </Confirm>
+        </DeleteItem>
       )}
     </Card>
   );

@@ -80,6 +80,32 @@ describe("enhanceDemoWorkFixture", () => {
     expect(hiddenKinds).toEqual(expect.arrayContaining(["job.step", "job.task", "run.package"]));
   });
 
+  test("с набором agents добавляет учётные записи, навыки и вопросы: виды, права, время от снимка", () => {
+    const raw: DemoFixture = { ...makeDemoLikeFixture(), capturedAt: "2026-12-01T12:00:00Z" };
+    const kinds = ["agent.account", "agent.gitAccount", "agent.skill", "agent.question"].map((kind) => ({
+      kind,
+      implements: [`${kind}/1`],
+    }));
+    const agents: DemoFixture = {
+      profiles: [{ id: "agent.account/1" }, { id: "core.step/1" }],
+      kinds: [...kinds, { kind: "work.step", implements: ["core.step/1"] }],
+      reference: { capabilities: { operations: [] } },
+    };
+    const out = enhanceDemoWorkFixture(raw, agents);
+    const added = (out.units ?? []).filter((u) => u.kind.startsWith("agent."));
+    expect(new Set(added.map((u) => u.kind))).toEqual(new Set(kinds.map((k) => k.kind)));
+    expect(added.every((u) => u.domainId === "10000001-0000-4000-8000-000000000000")).toBe(true);
+    // Время вопроса — не позже снимка; служебных полей набора в ответах нет
+    for (const u of added.filter((x) => x.kind === "agent.question")) {
+      const { openedAt } = (u as unknown as { properties: { openedAt: string } }).properties;
+      expect(Date.parse(openedAt)).toBeLessThanOrEqual(Date.parse("2026-12-01T12:00:00Z"));
+    }
+    expect(JSON.stringify(added)).not.toMatch(/minAgo|minAhead/);
+    // Чужих видов набора нет
+    expect(out.kinds?.map((k) => k.kind)).not.toContain("work.step");
+    expect(out.profiles?.filter((p) => p.id === "agent.account/1")).toHaveLength(1);
+  });
+
   test("не трогает набор agents, в котором уже объявлен core.step/1", () => {
     const agentsLike: DemoFixture = {
       profiles: [{ id: "core.domain/1" }, { id: "core.step/1" }, { id: "core.task/1" }],

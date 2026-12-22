@@ -55,7 +55,8 @@ export function TaskPage({ unit }: { unit: Unit }) {
   const aiCount = Array.isArray(aiModelsVal)
     ? aiModelsVal.filter((v) => typeof v === "string" && v.trim() !== "").length
     : 0;
-  const needPackageOrAi = Boolean(packageSchema) && !hasPackage && aiCount === 0;
+  // Требовать модель можно, только если система даёт её выбрать
+  const needPackageOrAi = Boolean(packageSchema) && has("aiModels") && !hasPackage && aiCount === 0;
   const hasParamsSchema = has("paramsSchema");
   const prevAIRef = useRef<{ uid: string; count: number }>({ uid: unit.uid, count: aiCount });
   useEffect(() => {
@@ -111,7 +112,7 @@ export function TaskPage({ unit }: { unit: Unit }) {
                           <div className="fld-err" role="alert">
                             {t("agt.work.needPackageOrAi")}
                           </div>
-                        ) : !hasPackage ? (
+                        ) : !hasPackage && has("aiModels") ? (
                           <small className="sub">{t("agt.work.noPackageAiHint")}</small>
                         ) : undefined
                       }

@@ -206,7 +206,7 @@ test("6. Вид сценария не удаляют: «Удалить» нет,
 
 test("7. Значение с запятой остаётся одним", async ({ page, openApp, stand }) => {
   await openApp("#scenario=work-task-research", "agents");
-  const field = page.getByRole("group", { name: "Поле 1", exact: true });
+  const field = page.locator(".agt-ptabs").getByRole("tabpanel");
   await page.getByRole("button", { name: "Поле", exact: true }).click();
   await field.getByLabel("Тип").selectOption({ label: "список" });
   const options = field.getByLabel("Значения списка");

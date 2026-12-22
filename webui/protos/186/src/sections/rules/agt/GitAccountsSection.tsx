@@ -2,23 +2,30 @@ import { useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
-import { Confirm } from "../../../ui/Confirm";
 import { Icon } from "../../../ui/Icon";
 import { Card } from "../parts";
+import { useDeletions } from "../../../core/deletion/deletion";
+import { DeleteItem } from "./DeleteItem";
 import { GitAccountDialog } from "./GitAccountDialog";
 import type { GitAccount, GitAccountInput } from "./types";
-import type { CheckResult } from "./units";
+import type { CheckResult, Rights } from "./units";
 
 interface Props {
   accounts: readonly GitAccount[];
+  /** Почему список не прочитан */
+  unread: unknown;
+  canCreate: boolean;
+  rights: (uid: string) => Rights;
   onCreate: (input: GitAccountInput) => Promise<void>;
   onUpdate: (account: GitAccount, patch: Partial<GitAccountInput>) => Promise<void>;
-  onDelete: (item: GitAccount) => Promise<void>;
+  onDelete: (uid: string, name: string) => Promise<void>;
   onTest: (uid: string, repo?: string) => Promise<CheckResult>;
 }
 
-export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onTest }: Props) {
+export function GitAccountsSection(props: Props) {
+  const { accounts, unread, canCreate, rights, onCreate, onUpdate, onDelete, onTest } = props;
   const t = useT();
+  const leaving = useDeletions().flatMap((d) => d.ids);
   const problemText = useProblemText();
   const [dialog, setDialog] = useState<{ open: boolean; editing: GitAccount | null }>({ open: false, editing: null });
   const [deleting, setDeleting] = useState<GitAccount | null>(null);
@@ -50,9 +57,11 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
     <Card
       title={t("agt.git.cardTitle")}
       actions={
-        <Button small primary onClick={() => setDialog({ open: true, editing: null })}>
-          <Icon name="plus" size={14} /> {t("agt.git.add")}
-        </Button>
+        canCreate && (
+          <Button small primary onClick={() => setDialog({ open: true, editing: null })}>
+            <Icon name="plus" size={14} /> {t("agt.git.add")}
+          </Button>
+        )
       }
     >
       <div className="agt-stack">
@@ -68,7 +77,12 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
           </div>
         )}
 
-        {accounts.length === 0 ? (
+        {unread !== null && (
+          <div className="nt err" role="alert">
+            {t("agt.settings.unread", { reason: problemText(unread) })}
+          </div>
+        )}
+        {unread !== null ? null : accounts.length === 0 ? (
           <p className="sub">{t("agt.git.empty")}</p>
         ) : (
           <div className="agt-table-wrap">
@@ -85,6 +99,8 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
               </thead>
               <tbody>
                 {accounts.map((acc) => {
+                  const may = rights(acc.uid);
+                  const gone = leaving.includes(acc.uid);
                   const badgeTone = !acc.enabled
                     ? ""
                     : acc.last_probe_ok === true
@@ -124,15 +140,26 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
                       </td>
                       <td>
                         <div className="agt-actions-cell">
-                          <Button small busy={testing === acc.uid} onClick={() => void handleTest(acc)}>
-                            {t("agt.git.actionTest")}
-                          </Button>
-                          <Button small onClick={() => setDialog({ open: true, editing: acc })}>
-                            {t("agt.git.actionEdit")}
-                          </Button>
-                          <Button small danger onClick={() => setDeleting(acc)}>
-                            {t("agt.git.actionDelete")}
-                          </Button>
+                          {may.act("check") && (
+                            <Button
+                              small
+                              disabled={gone}
+                              busy={testing === acc.uid}
+                              onClick={() => void handleTest(acc)}
+                            >
+                              {t("agt.git.actionTest")}
+                            </Button>
+                          )}
+                          {may.edit && (
+                            <Button small disabled={gone} onClick={() => setDialog({ open: true, editing: acc })}>
+                              {t("agt.git.actionEdit")}
+                            </Button>
+                          )}
+                          {may.remove && (
+                            <Button small danger disabled={gone} onClick={() => setDeleting(acc)}>
+                              {t("agt.git.actionDelete")}
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -148,24 +175,20 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
         <GitAccountDialog
           editing={dialog.editing}
           onClose={() => setDialog({ open: false, editing: null })}
-          onSubmit={(input, editing) => (editing ? onUpdate(editing, input) : onCreate(input))}
+          onCreate={onCreate}
+          onUpdate={onUpdate}
         />
       )}
 
       {deleting !== null && (
-        <Confirm
-          title={t("agt.git.actionDelete")}
-          action={t("agt.git.actionDelete")}
-          safe
+        <DeleteItem
+          title={t("agt.git.deleteTitle")}
+          item={deleting}
+          onDelete={onDelete}
           onClose={() => setDeleting(null)}
-          onConfirm={() => {
-            const target = deleting;
-            setDeleting(null);
-            void onDelete(target);
-          }}
         >
           {t("agt.git.deleteConfirm", { name: deleting.name })}
-        </Confirm>
+        </DeleteItem>
       )}
     </Card>
   );

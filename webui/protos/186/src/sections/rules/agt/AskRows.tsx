@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useNow } from "../../../core/now";
 import { Button } from "../../../ui/Button";
@@ -15,8 +15,12 @@ interface Props {
   questions: readonly AgtQuestion[];
   /** Вопрос, на который отвечают своими словами, и набранный текст: живут, пока открыт «Обзор» */
   other: Other;
-  setOther: (other: Other) => void;
-  onAnswer: (q: AgtQuestion, answer: Answer, text?: string) => void;
+  setOther: Dispatch<SetStateAction<Other>>;
+  /** false — сервер ответ не принял */
+  onAnswer: (q: AgtQuestion, answer: Answer, text?: string) => Promise<boolean>;
+  /** Ответ уже в пути */
+  busy: (uid: string) => boolean;
+  mayAnswer: (uid: string) => boolean;
   /** Работа и сессия вопроса; нет — ссылки нет */
   workOf: (q: AgtQuestion) => { id: string; open: () => void } | null;
   sessionOf: (q: AgtQuestion) => (() => void) | null;
@@ -64,7 +68,7 @@ function Waits({ since }: { since: number | null }) {
   );
 }
 
-function Permission({ q, onAnswer, sessionOf }: Props & { q: AgtQuestion }) {
+function Permission({ q, onAnswer, busy, mayAnswer, sessionOf }: Props & { q: AgtQuestion }) {
   const t = useT();
   const session = sessionOf(q);
   return (
@@ -86,28 +90,30 @@ function Permission({ q, onAnswer, sessionOf }: Props & { q: AgtQuestion }) {
           )}
         </p>
       </div>
-      <div className="now-act">
-        <Button small onClick={() => onAnswer(q, "deny")}>
-          {t("agt.waiting.deny")}
-        </Button>
-        <Button small primary onClick={() => onAnswer(q, "allow")}>
-          {t("agt.waiting.allow")}
-        </Button>
-      </div>
+      {mayAnswer(q.uid) && (
+        <div className="now-act">
+          <Button small busy={busy(q.uid)} onClick={() => void onAnswer(q, "deny")}>
+            {t("agt.waiting.deny")}
+          </Button>
+          <Button small primary busy={busy(q.uid)} onClick={() => void onAnswer(q, "allow")}>
+            {t("agt.waiting.allow")}
+          </Button>
+        </div>
+      )}
     </li>
   );
 }
 
-function Question({ q, other, setOther, onAnswer, workOf }: Props & { q: AgtQuestion }) {
+function Question({ q, other, setOther, onAnswer, busy, mayAnswer, workOf }: Props & { q: AgtQuestion }) {
   const t = useT();
   const [more, setMore] = useState(false);
   const answering = other.uid === q.uid;
   const work = workOf(q);
-  const send = () => {
+  const send = async () => {
     const text = other.text.trim();
-    if (!text) return;
-    setOther({ uid: null, text: "" });
-    onAnswer(q, "other", text);
+    if (!text || busy(q.uid)) return;
+    // Отказ — набранное остаётся в поле. Пока шёл ответ, человек мог открыть другой вопрос: его поле не трогаем
+    if (await onAnswer(q, "other", text)) setOther((was) => (was.uid === q.uid ? { uid: null, text: "" } : was));
   };
   const fact = (label: string, text: ReactNode) => (
     <p>
@@ -120,7 +126,7 @@ function Question({ q, other, setOther, onAnswer, workOf }: Props & { q: AgtQues
         <div className="now-ti">
           <span className="st-dot st-license" aria-hidden="true" />
           <b>{q.title}</b>
-          {work && <span className="tag">{work.id}</span>}
+          {(work?.id || q.questioner) && <span className="tag">{work?.id || q.questioner}</span>}
           <Waits since={q.opened_at} />
         </div>
         <p className="sub">
@@ -154,10 +160,10 @@ function Question({ q, other, setOther, onAnswer, workOf }: Props & { q: AgtQues
               placeholder={t("agt.waiting.otherPlaceholder")}
               onChange={(e) => setOther({ uid: q.uid, text: e.target.value })}
               onKeyDown={(e) => {
-                if (e.key === "Enter") send();
+                if (e.key === "Enter") void send();
               }}
             />
-            <Button small primary disabled={!other.text.trim()} onClick={send}>
+            <Button small primary busy={busy(q.uid)} disabled={!other.text.trim()} onClick={() => void send()}>
               {t("agt.waiting.sendAnswer")}
             </Button>
             <Button small onClick={() => setOther({ uid: null, text: "" })}>
@@ -166,21 +172,23 @@ function Question({ q, other, setOther, onAnswer, workOf }: Props & { q: AgtQues
           </div>
         )}
       </div>
-      <div className="now-act">
-        <Button
-          small
-          primary={!q.recommendation}
-          disabled={answering}
-          onClick={() => setOther({ uid: q.uid, text: "" })}
-        >
-          {t("agt.waiting.other")}
-        </Button>
-        {q.recommendation && (
-          <Button small primary disabled={answering} onClick={() => onAnswer(q, "agree")}>
-            {t("agt.waiting.agree")}
+      {mayAnswer(q.uid) && (
+        <div className="now-act">
+          <Button
+            small
+            primary={!q.recommendation}
+            disabled={answering}
+            onClick={() => setOther({ uid: q.uid, text: "" })}
+          >
+            {t("agt.waiting.other")}
           </Button>
-        )}
-      </div>
+          {q.recommendation && (
+            <Button small primary busy={busy(q.uid)} disabled={answering} onClick={() => void onAnswer(q, "agree")}>
+              {t("agt.waiting.agree")}
+            </Button>
+          )}
+        </div>
+      )}
     </li>
   );
 }

@@ -7,7 +7,16 @@ const RULE = "70000002-0000-4000-8000-000000000000";
 
 const row = (page: Page, name: string | RegExp) => page.getByRole("treeitem", { name });
 const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const field = (page: Page, n: number) => page.getByRole("group", { name: `Поле ${n}`, exact: true });
+// Параметры запуска — закладки: название — в открытой закладке, тип и значения — в панели под ней
+const params = (page: Page) => page.locator(".agt-ptabs");
+const openParam = (page: Page, n: number) =>
+  params(page)
+    .getByRole("tab")
+    .nth(n - 1)
+    .click();
+const paramTitle = (page: Page) => params(page).getByLabel("Название");
+const panel = (page: Page) => params(page).getByRole("tabpanel");
+const addParam = (page: Page) => page.getByRole("button", { name: "Поле", exact: true }).click();
 const plan = (page: Page) => page.getByRole("button", { name: /^Показать план/ });
 async function apply(page: Page) {
   await plan(page).click();
@@ -45,10 +54,9 @@ test("сценарий: поля объекта и ход сохраняет о�
   await main.getByLabel("Имя", { exact: true }).fill("Код по заданию");
   await main.getByLabel("Описание").fill("Новое описание");
   await main.getByRole("switch", { name: "Включён" }).click();
-  await section(page, "Что задают при запуске").getByRole("button", { name: "Поле", exact: true }).click();
-  await field(page, 3).getByLabel("Название").fill("Размер");
-  await field(page, 3).getByLabel("Код").fill("size");
-  await field(page, 3).getByLabel("Тип").selectOption({ label: "список" });
+  await addParam(page);
+  await paramTitle(page).fill("Размер");
+  await panel(page).getByLabel("Тип").selectOption({ label: "список" });
 
   // Список без значений применить нельзя
   await plan(page).click();
@@ -56,8 +64,9 @@ test("сценарий: поля объекта и ход сохраняет о�
   await expect(dialog).toContainText("Поле запуска «Размер»: добавить значения списка");
   await expect(dialog.getByRole("button", { name: /^Применить/ })).toBeDisabled();
   await page.keyboard.press("Escape");
-  await field(page, 3).getByLabel("Значения списка").fill("малый\nбольшой");
-  await field(page, 2)
+  await panel(page).getByLabel("Значения списка").fill("малый\nбольшой");
+  await openParam(page, 2);
+  await panel(page)
     .getByRole("button", { name: /Убрать поле/ })
     .click();
   await apply(page);
@@ -66,8 +75,9 @@ test("сценарий: поля объекта и ход сохраняет о�
   expect(unit.name).toBe("Код по заданию");
   expect(unit.properties["description"]).toBe("Новое описание");
   const { properties } = unit.properties["paramsSchema"] as { properties: object };
-  expect(Object.keys(properties)).toEqual(["subject", "size"]);
-  expect(properties).toHaveProperty("size", { type: "string", enum: ["малый", "большой"], title: "Размер" });
+  // Код нового параметра консоль составляет из названия
+  expect(Object.keys(properties)).toEqual(["subject", "razmer"]);
+  expect(properties).toHaveProperty("razmer", { type: "string", enum: ["малый", "большой"], title: "Размер" });
   expect(await read(`${stand.url}/rules/${RULE}`)).toMatchObject({ name: "Код по заданию", enabled: false });
 
   // Длинный ход страницу не растягивает: шапка на месте
@@ -76,22 +86,21 @@ test("сценарий: поля объекта и ход сохраняет о�
   // «Отменить» возвращает и объект, и ход
   await page.getByRole("button", { name: "Отменить", exact: true }).click();
   await expect(main.getByLabel("Имя", { exact: true })).toHaveValue("Код по спецификации");
-  await expect(field(page, 2).getByLabel("Код")).toHaveValue("strict");
+  await expect(params(page).getByRole("tab")).toHaveCount(2);
+  await expect(params(page).locator('[role=tab][data-code="strict"]')).toBeVisible();
   expect(await read(`${stand.url}/rules/${RULE}`)).toMatchObject({ name: "Код по спецификации", enabled: true });
 });
 
-test("сценарий: «Сбросить» снимает правки объекта; занятый код в план не идёт", async ({ page, openApp }) => {
+test("сценарий: «Сбросить» снимает правки объекта; занятый код получает номер", async ({ page, openApp }) => {
   await openApp(`#rule=${RULE}`, "agents");
   const name = section(page, "Сценарий").getByLabel("Имя", { exact: true });
   await name.fill("Другое");
-  await section(page, "Что задают при запуске").getByRole("button", { name: "Поле", exact: true }).click();
-  await field(page, 3).getByLabel("Код").fill("subject");
-  await expect(field(page, 3).getByRole("alert")).toContainText("Этот код занят");
-  await field(page, 3).getByLabel("Код").blur();
-  await expect(field(page, 3).getByLabel("Код")).toHaveValue("field_3");
+  await addParam(page);
+  await paramTitle(page).fill("subject");
+  await expect(panel(page)).toHaveAttribute("data-code", "subject_2");
   await page.getByRole("button", { name: "Сбросить", exact: true }).click();
   await expect(name).toHaveValue("Код по спецификации");
-  await expect(field(page, 3)).toHaveCount(0);
+  await expect(params(page).getByRole("tab")).toHaveCount(2);
   await expect(plan(page)).toHaveCount(0);
 });
 
@@ -194,12 +203,12 @@ test("правка полей ждёт: и пока объекты читают�
 
 test("сценарий без хода: список без значений не применить", async ({ page, openApp, stand }) => {
   await openApp("#scenario=work-task-research", "agents");
-  await page.getByRole("button", { name: "Поле", exact: true }).click();
-  await field(page, 1).getByLabel("Тип").selectOption({ label: "список" });
+  await addParam(page);
+  await panel(page).getByLabel("Тип").selectOption({ label: "список" });
   await plan(page).click();
   await expect(page.getByText(/с типом «список» нет значений/)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await field(page, 1).getByLabel("Значения списка").fill("да\nнет");
+  await panel(page).getByLabel("Значения списка").fill("да\nнет");
   await apply(page);
   const { properties } = await read<Saved>(`${stand.url}/units/work-task-research`);
   expect(properties["paramsSchema"]).toMatchObject({ properties: { field_1: { enum: ["да", "нет"] } } });

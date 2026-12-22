@@ -1,5 +1,6 @@
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
+import { ApiError } from "../../../core/api/problem";
 import { ifMatch } from "../../../core/api/request";
 import { request } from "../../../core/api/send";
 import { embedded } from "../../../core/place/place";
@@ -27,14 +28,12 @@ interface DemoSnapshot {
   overview: AgtOverviewData;
   assistantConfig: AssistantConfig;
   inferModels: InferModelOption[];
-  answeredLog: string[];
 }
 
 function defaultSnapshot(): DemoSnapshot {
-  const base = structuredClone(rawDemo) as Omit<DemoSnapshot, "answeredLog">;
+  const base = structuredClone(rawDemo) as DemoSnapshot;
   return {
     ...base,
-    answeredLog: [],
   };
 }
 
@@ -51,7 +50,6 @@ function loadSnapshot(): DemoSnapshot {
       overview: parsed.overview,
       assistantConfig: parsed.assistantConfig,
       inferModels: Array.isArray(parsed.inferModels) ? parsed.inferModels : base.inferModels,
-      answeredLog: Array.isArray(parsed.answeredLog) ? parsed.answeredLog : [],
     };
   } catch {
     return defaultSnapshot();
@@ -101,7 +99,8 @@ async function requestWithFallback<T>(
     const res = await request(method, primaryPath, body, headers);
     return res.body as T;
   } catch (err) {
-    if (!fallbackPath) throw err;
+    // Другой отказ или обрыв: сервер мог выполнить запрос, второй раз его не шлём
+    if (!fallbackPath || !(err instanceof ApiError && err.status === 404)) throw err;
     const res = await request(method, fallbackPath, body, headers);
     return res.body as T;
   }
@@ -423,14 +422,13 @@ export async function fetchOverview(): Promise<AgtOverviewData> {
 }
 
 /** ЗАГЛУШКА: на вопрос работы ответили — она идёт дальше; запрос сессии CLI закрыт. Вопросы — уже объекты склада. */
-export function answeredInDemo(q: AgtQuestion, line: string, allow: boolean) {
+export function answeredInDemo(q: AgtQuestion, allow: boolean) {
   if (!isDemoMode()) return;
   const session = demoStore.getState().overview.cli_sessions.find((c) => c.name === q.questioner);
   const ask = session?.feed.find((it) => it.t === "ask" && it.cmd === q.command && !it.answer);
   if (session && ask?.t === "ask") void replyCliApproval(session.id, ask.qid, allow);
   mutateDemo((s) => ({
     ...s,
-    answeredLog: [line, ...s.answeredLog],
     overview: {
       ...s.overview,
       works: s.overview.works.map((w) =>

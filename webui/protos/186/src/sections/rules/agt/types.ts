@@ -188,8 +188,9 @@ export interface AiAccountInput {
   plan: string;
   auth_method: AiAuthMethod;
   auth_username?: string;
-  auth_secret?: string;
-  auth_password_secret?: string;
+  /** null стирает сохранённый */
+  auth_secret?: string | null;
+  auth_password_secret?: string | null;
   enabled: boolean;
   drain: boolean;
   max_concurrent: number;

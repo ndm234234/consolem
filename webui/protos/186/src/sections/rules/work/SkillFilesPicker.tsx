@@ -4,6 +4,7 @@ import { useProblemText } from "../../../core/i18n/useProblemText";
 import type { FieldSchema } from "../../../form/schema";
 import { Button } from "../../../ui/Button";
 import { toast } from "../../../ui/toasts";
+import { uploadSkills } from "../agt/skillUpload";
 import { skillPath, useAgentWrites, useSkills } from "../agt/units";
 import "../agt/agt.css";
 
@@ -178,7 +179,7 @@ export function SkillFilesPicker({
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const problemText = useProblemText();
-  const { items, known } = useSkills();
+  const { items, canCreate } = useSkills();
   const writes = useAgentWrites();
   const [uploading, setUploading] = useState(false);
 
@@ -219,23 +220,14 @@ export function SkillFilesPicker({
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0 || disabled) return;
     setUploading(true);
-    try {
-      const added: string[] = [];
-      for (const file of Array.from(files)) {
-        const name = file.name.trim();
-        await writes.createSkill(name, await file.text());
-        added.push(skillPath(name));
-      }
-      if (added.length > 0) {
-        const nextFiles = [...new Set([...selectedFiles, ...added])];
-        onChange([...nextFiles, ...texts]);
-      }
-    } catch (e) {
-      toast(problemText(e));
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
+    const { added, failed } = await uploadSkills([...files], writes.createSkill);
+    if (added.length > 0) onChange([...new Set([...selectedFiles, ...added.map(skillPath)]), ...texts]);
+    for (const { name, error } of failed)
+      toast(
+        t("agt.skills.fileRefused", { name, reason: error === null ? t("agt.skills.badName") : problemText(error) }),
+      );
+    setUploading(false);
+    if (inputRef.current) inputRef.current.value = "";
   };
 
   const tags =
@@ -262,7 +254,7 @@ export function SkillFilesPicker({
     ) : null;
 
   // Новый файл попадает в общий список навыков: без него загружать некуда
-  const actions = known && (
+  const actions = canCreate && (
     <div className="agt-skill-actions">
       <Button
         small

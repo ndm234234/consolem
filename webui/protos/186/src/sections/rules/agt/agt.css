@@ -1101,3 +1101,8 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
     flex-basis: 100%;
   }
 }
+
+/* Общий стиль оставляет неактивную красную кнопку красной: рядом с серыми она выглядит рабочей */
+.agt-actions-cell .btn.danger:disabled {
+  opacity: 0.45;
+}

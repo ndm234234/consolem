@@ -13,8 +13,9 @@ interface Props {
   session: AgtCliSession | undefined;
   onBack: () => void;
   onOpenCli: (sessionId: string, draft?: string) => void;
-  onAnswerQuestion: (uid: string, choice: "agree" | "other", text?: string) => Promise<void>;
-  onAction: (workId: string, action: "pause" | "resume" | "stop" | "message", text?: string) => Promise<void>;
+  onAnswerQuestion: (uid: string, choice: "agree" | "other", text?: string) => Promise<boolean>;
+  /** false — сервер команду не принял */
+  onAction: (workId: string, action: "pause" | "resume" | "stop" | "message", text?: string) => Promise<boolean>;
   onTakeover: (workId: string) => Promise<void>;
   assistantSessionId: string | undefined;
 }
@@ -58,7 +59,7 @@ export function WorkDetailView({
   const isProtectedReview = currentStep ? /review|judge/.test(currentStep.kind) : false;
 
   const fireAction = async (action: "pause" | "resume" | "stop" | "message", text?: string) => {
-    await onAction(work.id, action, text);
+    if (!(await onAction(work.id, action, text))) return;
     setNotice(t("agt.work.actionDone", { action }));
     if (action === "message") {
       setMsgOpen(false);
@@ -252,10 +253,11 @@ export function WorkDetailView({
                 primary
                 disabled={!otherText.trim()}
                 onClick={() => {
-                  const val = otherText.trim();
-                  setOtherQ(null);
-                  setOtherText("");
-                  void onAnswerQuestion(q.uid, "other", val);
+                  void onAnswerQuestion(q.uid, "other", otherText.trim()).then((done) => {
+                    if (!done) return;
+                    setOtherQ(null);
+                    setOtherText("");
+                  });
                 }}
               >
                 {t("agt.waiting.sendAnswer")}

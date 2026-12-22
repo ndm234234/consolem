@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { createUnits, deleteUnit, patchUnit, runUnitAction } from "../../../core/api/gen/contract";
-import type { Unit, UnitPatch } from "../../../core/api/gen/contract.schemas";
+import { useMemo, useRef } from "react";
+import { createAction } from "../../../core/api/action";
+import { createUnits, deleteUnit, getUnit, patchUnit, runUnitAction } from "../../../core/api/gen/contract";
+import type { Unit, UnitPatch, UnitsCreateRequest, UnitsCreateResult } from "../../../core/api/gen/contract.schemas";
 import type {
   AgentAccount1Properties,
   AgentAccount1Status,
@@ -13,11 +14,12 @@ import type {
 } from "../../../core/api/gen/profiles.schemas";
 import { ApiError } from "../../../core/api/problem";
 import { ifMatch } from "../../../core/api/request";
+import { canDelete, hasAbility } from "../../../core/kinds/abilities";
+import { systemFor } from "../../../core/kinds/rights";
 import type { System } from "../../../core/kinds/system";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { hasWork } from "../../../core/kinds/work";
 import { unitsQuery } from "../../../core/units/lists";
-import { uuid } from "../../../core/uuid";
 import { kindsWith } from "../catalog";
 import type {
   AgtQuestion,
@@ -42,6 +44,29 @@ type AgentProfile = (typeof AGENT)[keyof typeof AGENT];
 const NONE: readonly Unit[] = [];
 const kindsOf = (system: Pick<System, "kinds">, profile: string) =>
   (hasWork(system) && kindsWith(system.kinds, [profile])) || [];
+
+/** Что вошедший может сделать с объектом: и система это умеет, и самому объекту не запретила. */
+export interface Rights {
+  edit: boolean;
+  remove: boolean;
+  act: (action: string) => boolean;
+}
+const NOTHING: Rights = { edit: false, remove: false, act: () => false };
+export function rightsOf(system: System, unit: Unit): Rights {
+  const own = systemFor(system, unit);
+  return {
+    edit: own.can("patchUnit"),
+    remove: own.can("deleteUnit") && canDelete(own, unit.kind),
+    act: (id) => own.can("runUnitAction") && own.kinds.get(unit.kind)?.actions?.some((a) => a.id === id) === true,
+  };
+}
+/** Вид, объект которого можно завести: сам по себе, без родителя. */
+const creatableKind = (system: System, profile: AgentProfile) =>
+  system.can("createUnits")
+    ? kindsOf(system, profile).find(
+        (kind) => hasAbility(system, kind, "create") && system.kinds.get(kind)?.createParents?.includes(null),
+      )
+    : undefined;
 
 export interface AgentUnits {
   /** Система объявила вид с этим профилем */
@@ -230,8 +255,17 @@ export const useGitAccounts = () => useList(AGENT.git, gitOf);
 export const useSkills = () => useList(AGENT.skill, skillOf);
 export const useQuestions = () => useList(AGENT.question, questionOf);
 function useList<T>(profile: AgentProfile, read: (u: Unit) => T) {
+  const system = useSystem();
   const { units, ...state } = useAgentUnits(profile);
-  return { ...state, items: useMemo(() => units.map(read), [units, read]) };
+  return {
+    ...state,
+    items: useMemo(() => units.map(read), [units, read]),
+    canCreate: creatableKind(system, profile) !== undefined,
+    rights: (uid: string): Rights => {
+      const unit = units.find((u) => u.uid === uid);
+      return unit ? rightsOf(system, unit) : NOTHING;
+    },
+  };
 }
 
 export interface CheckResult {
@@ -241,6 +275,11 @@ export interface CheckResult {
 }
 /** Адрес сменился, а сохранённый секрет к нему не годится: человек вводит его заново (x-bound-to). */
 export class NeedSecret extends Error {}
+/** Объект изменили, пока была открыта форма. Повтор уйдёт с новой версией: человек уже знает, что пишет поверх. */
+export class ChangedMeanwhile extends Error {}
+
+// Повтор после обрыва уходит с прежним ключом: второго объекта сервер не заведёт
+const make = createAction<UnitsCreateRequest, UnitsCreateResult>((body) => createUnits(body));
 /** Запись объектов агентов. Отказ — исключение: его словами говорит useProblemText. */
 export function useAgentWrites() {
   const system = useSystem();
@@ -252,22 +291,29 @@ export function useAgentWrites() {
   // Поток скажет о правке и сам, но окно закрывается раньше
   const reread = () => client.invalidateQueries({ queryKey: ["units", "all"] });
 
+  /** Версия, которую держит форма, → нынешняя: после отказа «объект изменился» */
+  const newer = useRef(new Map<string, string>());
+
   const create = async (profile: AgentProfile, name: string, properties: Record<string, unknown>) => {
-    const kind = kindsOf(system, profile)[0] ?? "";
-    const { failed } = await createUnits({
-      items: [{ kind, name, properties, ...(domainId && { domainId }) }],
-      idempotencyKey: uuid(),
-    });
+    const kind = creatableKind(system, profile) ?? "";
+    const { failed } = await make({ items: [{ kind, name, properties, ...(domainId && { domainId }) }] });
     const [no] = failed;
     if (no) throw new ApiError(422, no as unknown as ApiError["problem"]);
     await reread();
   };
   const patch = async (unit: { uid: string; version: string }, body: UnitPatch) => {
+    // Менять нечего: пустая правка подняла бы версию
+    if (body.name === undefined && !Object.keys(body.properties ?? {}).length) return;
+    const seen = `${unit.uid}@${unit.version}`;
     try {
-      await patchUnit(unit.uid, body, undefined, ifMatch(unit.version));
+      await patchUnit(unit.uid, body, undefined, ifMatch(newer.current.get(seen) ?? unit.version));
     } catch (e) {
-      if (e instanceof ApiError && e.problem?.params?.["keyword"] === "x-bound-to") throw new NeedSecret();
-      throw e;
+      if (!(e instanceof ApiError)) throw e;
+      if (e.problem?.params?.["keyword"] === "x-bound-to") throw new NeedSecret();
+      if (e.problem?.code !== "VERSION_MISMATCH") throw e;
+      newer.current.set(seen, (await getUnit(unit.uid)).version);
+      await reread();
+      throw new ChangedMeanwhile();
     }
     await reread();
   };
@@ -279,8 +325,11 @@ export function useAgentWrites() {
       patch(a, { ...(i.name !== undefined && i.name !== a.name && { name: i.name }), properties: gitProps(i) }),
     createSkill: (name: string, content: string) => create(AGENT.skill, name, { content }),
     patchSkill: (f: SkillFile, content: string) => patch(f, { properties: { content } }),
-    remove: async (unit: { uid: string; version: string }) => {
-      await deleteUnit(unit.uid, undefined, ifMatch(unit.version));
+    /** После отсчёта: версию берём нынешнюю. Объекта уже нет — удалять нечего. */
+    remove: async (profile: AgentProfile, uid: string) => {
+      const units = await client.query(unitsQuery({ kind: kindsOf(system, profile).join(",") }));
+      const unit = units.find((u) => u.uid === uid);
+      if (unit) await deleteUnit(uid, undefined, ifMatch(unit.version));
       await reread();
     },
     check: async (uid: string, params: Record<string, unknown> = {}): Promise<CheckResult> => {

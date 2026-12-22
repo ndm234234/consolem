@@ -12,7 +12,8 @@ interface Props {
   initialDraft?: string | undefined;
   onBack: () => void;
   onOpenWork: (workUid: string) => void;
-  onSendTurn: (sessionId: string, text: string) => Promise<void>;
+  /** false — сервер сообщение не принял */
+  onSendTurn: (sessionId: string, text: string) => Promise<boolean>;
   onInterrupt: (sessionId: string) => Promise<void>;
   onTakeover: (sessionId: string) => Promise<void>;
   onApproval: (sessionId: string, qid: string, allow: boolean) => Promise<void>;
@@ -56,8 +57,7 @@ export function CliSessionView({
     if (!text || busy) return;
     setBusy(true);
     try {
-      await onSendTurn(session.id, text);
-      setDraft("");
+      if (await onSendTurn(session.id, text)) setDraft("");
     } finally {
       setBusy(false);
     }

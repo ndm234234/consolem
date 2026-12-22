@@ -4,12 +4,15 @@ import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import type { GitAccessLevel, GitAccount, GitAccountInput, GitAuthKind, GitProtocol } from "./types";
-import { NeedSecret } from "./units";
+import { changedOf, numberOf } from "./forms";
+import { ChangedMeanwhile, NeedSecret } from "./units";
 
 interface Props {
   editing: GitAccount | null;
   onClose: () => void;
-  onSubmit: (input: GitAccountInput, editing: GitAccount | null) => Promise<void>;
+  onCreate: (input: GitAccountInput) => Promise<void>;
+  /** Только то, что изменил человек */
+  onUpdate: (account: GitAccount, patch: Partial<GitAccountInput>) => Promise<void>;
 }
 
 function splitLines(raw: string): string[] {
@@ -19,7 +22,7 @@ function splitLines(raw: string): string[] {
     .filter(Boolean);
 }
 
-export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
+export function GitAccountDialog({ editing, onClose, onCreate, onUpdate }: Props) {
   const t = useT();
   const id = useId();
   const isNew = editing === null;
@@ -91,13 +94,20 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
         author_name: authorName.trim(),
         author_email: authorEmail.trim(),
         workspace_dir: workspaceDir.trim(),
-        network_timeout_sec: Math.max(10, Math.min(600, Number(timeoutSec) || 60)),
+        network_timeout_sec: numberOf(timeoutSec, editing?.network_timeout_sec, { min: 1, max: 600, usual: 60 }),
         enabled,
       };
-      await onSubmit(payload, editing);
+      if (editing) await onUpdate(editing, changedOf(payload, editing));
+      else await onCreate(payload);
       onClose();
     } catch (e) {
-      setError(e instanceof NeedSecret ? t("agt.git.errSecretAgain") : problemText(e));
+      setError(
+        e instanceof NeedSecret
+          ? t("agt.git.errSecretAgain")
+          : e instanceof ChangedMeanwhile
+            ? t("agt.settings.changed")
+            : problemText(e),
+      );
     } finally {
       setBusy(false);
     }
@@ -258,7 +268,7 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
             <input
               id={`${id}-tout`}
               type="number"
-              min={10}
+              min={1}
               max={600}
               value={timeoutSec}
               onChange={(e) => setTimeoutSec(e.target.value)}
