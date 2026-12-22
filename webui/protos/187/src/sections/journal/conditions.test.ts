@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 import {
+  conditionCount,
   isPending,
   joinTexts,
   params,
   parseInput,
+  period,
   START,
   withLevel,
   withOnly,
@@ -24,6 +26,24 @@ test("только и скрыть: значение в одном списке,
   expect(params(c, "", NOW)).toMatchObject({ actorNot: "root", deviceId: "a", deviceMatch: "exact" });
   expect(params(c, "", NOW)).not.toHaveProperty("actor");
   expect(withOnly(c, "actor", "root").not.actor).toEqual([]);
+});
+
+test("сервер или домен — свой параметр, вместе с объектом; Backspace его убирает", () => {
+  const server = { ...START, place: { by: "serverId" as const, id: "s1" } };
+  expect(params(withValue(server, "deviceId", "a", "only"), "", NOW)).toMatchObject({ serverId: "s1", deviceId: "a" });
+  expect(params({ ...START, place: { by: "domainId", id: "d1" } }, "", NOW)).toMatchObject({ domainId: "d1" });
+  expect(params(server, "", NOW)).not.toHaveProperty("deviceMatch");
+  expect(conditionCount(server)).toBe(1);
+  expect(params(withoutLast(server), "", NOW)).not.toHaveProperty("serverId");
+});
+
+test("период: готовый — от «сейчас», свой — с концом", () => {
+  expect(period({ ...START, range: "1h" }, NOW)).toEqual({ from: "2026-12-08T11:00:00.000Z" });
+  const span = { from: NOW - 1000, to: NOW };
+  expect(period({ ...START, span }, NOW + 5000)).toEqual({
+    from: "2026-12-08T11:59:59.000Z",
+    to: "2026-12-08T12:00:00.000Z",
+  });
 });
 
 test("группы: снять одну — условие, вернуть — условия нет", () => {

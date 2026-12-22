@@ -81,7 +81,7 @@ for (const [link, at, text] of [
   [`#app=dev&view=sys&node=${CAMERA}`, main, "Главный вход"],
   [`#node=${UNKNOWN}&form=all`, main, "Незнакомый объект 1"],
   ["#opt=ntp", main, "Сервер времени"],
-  ["#log", "aside", "Аудит"],
+  ["#log", main, "Категория"],
 ] as const)
   test(`прежняя ссылка ${link.replace(/[0-9a-f-]{36}/, "…")}`, async ({ page, openApp }) => {
     const failed: string[] = [];
