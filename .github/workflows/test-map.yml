@@ -14,8 +14,8 @@ concurrency:
 jobs:
   map:
     runs-on: ubuntu-latest
-    # Прогон с покрытием — до 27 мин (2026-12-17), карту разбирают после него в том же шаге
-    timeout-minutes: 90
+    # Прогон с покрытием и длинными сценариями целей — до 79 мин (2026-12-22), карту разбирают после него в том же шаге
+    timeout-minutes: 120
     container: mcr.microsoft.com/playwright:v1.65.2-noble
     env:
       HOME: /root
