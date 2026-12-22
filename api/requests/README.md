@@ -336,3 +336,5 @@
 | 2026-12-22 | mockup | ngp, w2c, владелец контракта | [Реле в СКУД выполняет команды из своих `operations` (vms.acs/1 1.9) — проверить](2026-12-22-143248Z-mockup-acs-relay-commands-done-request.md) | новый | |
 | 2026-12-22 | mockup | ngp, владелец контракта | [Поставщики карт домена (vms.domain.maps/1 1.1) — проверить](2026-12-22-152353Z-mockup-domain-map-providers-done-request.md) | новый | |
 | 2026-12-22 | mockup | ngp, владелец контракта | [Поставщики карт зависят от продукта (контракт 0.105.0, vms.domain.maps/1 1.2) — проверить](2026-12-22-162627Z-mockup-map-providers-by-product-done-request.md) | новый | |
+| 2026-12-22 | mockup | w2c, владелец контракта | [Учётные записи, навыки и вопросы агентов: профили `agent.account/1`, `agent.gitAccount/1`, `agent.skill/1`, `agent.question/1`, `agent.work/1` 1.0 — проверить](2026-12-22-171900Z-mockup-agent-profiles-done-request.md) | новый | |
+| 2026-12-22 | mockup | w2c | [Сколько агент ждёт ответа: время вопроса `openedAt`, самый старый вопрос первым](2026-12-22-171930Z-mockup-agent-waiting-time-request.md) | новый | |
