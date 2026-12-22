@@ -57,6 +57,7 @@ export function ProviderList({ maps, selected, readOnly, onSelect }: Props) {
           />
         )}
         <p className="sub mp-note">{t("maps.image")}</p>
+        {!readOnly && free.includes("osm") && <p className="sub mp-note">{t("maps.ownServer")}</p>}
       </div>
     </div>
   );

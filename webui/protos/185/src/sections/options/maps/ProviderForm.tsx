@@ -49,7 +49,7 @@ export function ProviderForm({ maps, provider, readOnly }: Props) {
         title={title}
         action={
           !readOnly && (
-            <Button small danger className="mp-del" onClick={remove}>
+            <Button small danger={!provider.edit?.added} className="mp-del" onClick={remove}>
               {t(provider.edit?.added ? "maps.drop" : "maps.remove")}
             </Button>
           )
@@ -82,8 +82,8 @@ export function ProviderForm({ maps, provider, readOnly }: Props) {
           <p className="sub mp-note">{t("maps.search.help")}</p>
           <div className="g g-form">
             {keys(search)}
-            <TextField {...of} name="geocodingUrl" label="maps.geocodingUrl" wide />
-            <TextField {...of} name="suggestUrl" label="maps.suggestUrl" wide />
+            <TextField {...of} name="geocodingUrl" label="maps.geocodingUrl" hint={t("maps.geocodingUrl.help")} wide />
+            <TextField {...of} name="suggestUrl" label="maps.suggestUrl" hint={t("maps.suggestUrl.help")} wide />
           </div>
         </Card>
       )}

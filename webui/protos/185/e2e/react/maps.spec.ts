@@ -145,6 +145,7 @@ test("карты: у доменов свои списки; «Не добавля
   await add(page, "2ГИС");
   await page.getByRole("button", { name: "Не добавлять" }).click();
   await expect(list(page)).toContainText("Поставщиков карт пока нет");
+  await expect(list(page)).toContainText("Чтобы показать карту со своего сервера, добавить OpenStreetMap");
   await add(page, "OpenStreetMap");
   await expect(page.getByLabel("Карты домена").locator("option:checked")).toContainText("Домен 2");
   await page.getByRole("button", { name: "Сбросить" }).click();
