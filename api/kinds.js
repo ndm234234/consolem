@@ -121,9 +121,16 @@
       const body = properties || {};
       if (!opts.partial) return C ? C.validate(schema, body, AT, { dir: "write" }) : [];
       const old = opts.old || {};
-      // Поле лежит в объекте, а вид его больше не объявляет (система сменилась): правка вправе его не трогать или снять null
-      const at = (from, field) => field.slice(AT.length + 1).split("/").reduce((v, k) => (v && typeof v === "object" ? v[k.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined), from);
-      const stale = (e) => (e.params || {}).keyword === "additionalProperties" && at(old, e.field) !== undefined && at(body, e.field) == null;
+      // Поле лежит в объекте, а вид его больше не объявляет (система сменилась): правка вправе его не трогать или снять null.
+      // Секрет лежит не в свойствах, а в opts.secrets. Список правка заменяет целиком: поля внутри присланного списка проверяются
+      const own = (v, name) => (v && typeof v === "object" && Object.prototype.hasOwnProperty.call(v, name) ? v[name] : undefined);
+      const steps = (field) => field.slice(AT.length + 1).split("/").map((name) => name.replace(/~1/g, "/").replace(/~0/g, "~"));
+      const stale = (e) => {
+        if ((e.params || {}).keyword !== "additionalProperties") return false;
+        const path = steps(e.field), sent = path.reduce((v, name) => (Array.isArray(v) ? v : own(v, name)), body);
+        if (sent !== undefined && sent !== null) return false;
+        return path.reduce(own, old) !== undefined || (path.length === 1 && sent === null && (opts.secrets || []).includes(path[0]));
+      };
       const first = C ? C.validate(schema, body, AT, { dir: "write", partial: true }).filter((e) => !stale(e)) : [];
       Object.keys(body).forEach((name) => {
         const s = p[name];
@@ -135,7 +142,7 @@
       });
       // Вид со schemaPerUnit: правка — ещё и по схеме объекта, решённой по слитому целому. Так действуют ветки if и части allOf,
       // которые первый проход (partial) не решает: readOnly в ветке, enum и пределы своей модели
-      if (!first.length && k.schemaPerUnit && C) first.push(...C.validate(unitSchema(kind, mergePatch(old, body)), body, AT, { dir: "write", partial: true }));
+      if (!first.length && k.schemaPerUnit && C) first.push(...C.validate(unitSchema(kind, mergePatch(old, body)), body, AT, { dir: "write", partial: true }).filter((e) => !stale(e)));
       if (first.length) return first;
       const kept = new Set((opts.secrets || []).filter((n) => body[n] !== null).map((n) => `${AT}/${esc(n)}`));
       return C ? C.validate(schema, mergePatch(old, body), AT, {}).filter((e) => !(e.params && e.params.keyword === "required" && kept.has(e.field)) && !stale(e)) : [];

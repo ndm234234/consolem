@@ -1239,7 +1239,7 @@
       if (kinds.profileOf(u.kind, "vms.server/1")) { const shown = unitView(u).properties; ["logLevel", "logFiles"].forEach((n) => shown[n] !== undefined && (own[n] = shown[n])); }
       return { uid: u.uid, kind: u.kind, name: u.name, parentId: u.parentId || null, domainId: u.domainId || null, folders: (u.folders || []).slice(), properties: own,
         // У секрета из набора есть только признак «задан»: без него журнал не увидит, что секрет стёрли
-        secrets: Object.fromEntries(kinds.secretNames(u.kind).map((n) => [n, secrets.get(secretKey(u.uid, n)) || !!(u.secrets && u.secrets[n]) || undefined])), node: audNode(u), camera: cam ? { uid: cam.uid, name: cam.name } : null,
+        secrets: Object.fromEntries(secretNamesOf(u).map((n) => [n, secrets.get(secretKey(u.uid, n)) || !!(u.secrets && u.secrets[n]) || undefined])), node: audNode(u), camera: cam ? { uid: cam.uid, name: cam.name } : null,
         parent: u.parentId && store.get(u.parentId) ? store.get(u.parentId).name : null, domain: u.domainId && store.get(u.domainId) ? store.get(u.domainId).name : null };
     }
     function audCamera(u) {
@@ -1446,7 +1446,8 @@
       }
       else if (was.parentId !== next.parentId) rest.push({ field: "Родитель", before: was.parent || "—", after: next.parent || "—" });
       else if (was.domainId !== next.domainId) rest.push(domain);
-      Object.keys(next.secrets).filter((n) => was.secrets[n] !== next.secrets[n]).forEach((n) => rest.push({ field: label(n), before: was.secrets[n] ? AUDIT_MASK : "—", after: next.secrets[n] ? AUDIT_MASK : "—" }));
+      // Секрет, которого вид больше не объявляет, после стирания в next не попадает; подписи у него нет — в записи его имя
+      Object.keys(Object.assign({}, was.secrets, next.secrets)).filter((n) => was.secrets[n] !== next.secrets[n]).forEach((n) => rest.push({ field: P[n] ? label(n) : n, before: was.secrets[n] ? AUDIT_MASK : "—", after: next.secrets[n] ? AUDIT_MASK : "—" }));
       if (F.reset && !rest.length && audIsReset(ctx, was, next, all)) {
         const ch = [];
         all.forEach((n) => audDiff(P[n], a[n], b[n], label(n), ch, null, n));
@@ -5521,13 +5522,14 @@
       });
       return out;
     }
-    // Значения полей, которые трогает правка: откат и повтор сверяют их, а не версию
-    function unitFieldsOf(u, patch) {
+    // Значения полей, которые трогает правка: откат и повтор сверяют их, а не версию. own — имена секретов до правки: стёртого
+    // секрета, которого вид не объявляет, в объекте уже нет
+    function unitFieldsOf(u, patch, own) {
       const out = {};
       if (patch.name !== undefined) out.name = u.name;
       if (patch.folders !== undefined) out.folders = (u.folders || []).slice();
       if (patch.properties) {
-        const hide = new Set(secretNamesOf(u).concat(transientNames(u.kind)));
+        const hide = new Set((own || secretNamesOf(u)).concat(transientNames(u.kind)));
         out.properties = isDocument(u.kind) ? clone(props(u)) : Object.fromEntries(Object.keys(patch.properties).filter((n) => !hide.has(n)).map((n) => [n, n in props(u) ? clone(props(u)[n]) : null]));
       }
       return out;
@@ -6165,9 +6167,10 @@
         if (errs.length) return failErr(errs[0]);
         const held = hooksProblem(u.kind, "beforeApply", [u, patch, true]);
         if (held) return failErr(hookErr(held, "", undefined, u.kind));
-        item.before = { unitPatch: applyUnitPatch(u, patch) };
-        item.after = unitFieldsOf(u, patch);
+        const own = secretNamesOf(u);
         item.secret = touchesSecret(u, patch);
+        item.before = { unitPatch: applyUnitPatch(u, patch) };
+        item.after = unitFieldsOf(u, patch, own);
         unitChanged(u, true);
         // Операция с флагом autoRules (с 0.50.0): нужно ли камере автоправило (откат и повтор шага передают autoBack)
         const auto = r.autoRules ? autoRules(u, r.autoBack) : [];
@@ -7166,12 +7169,12 @@
         if (errs.length) return errsProblem(errs, "Правка не подходит под описание вида");
         const held = hooksProblem(u.kind, "beforeApply", [u, patch, false]);
         if (held) return hookProblem(held, undefined, u.kind);
-        const before = applyUnitPatch(u, patch);
+        const own = secretNamesOf(u), secret = touchesSecret(u, patch), before = applyUnitPatch(u, patch);
         unitChanged(u, true);
         // Флаг autoRules (с 0.50.0): автоправило — как у шага patch операции; ответ — объект, правило приходит событием и в rules
         // одиночной правки (GET /operations)
         const flag = autoOn(q), auto = flag ? autoRules(u) : [];
-        recordSingle([Object.assign({ targetId: u.uid, version: u.version, before: { unitPatch: before }, after: unitFieldsOf(u, patch), secret: touchesSecret(u, patch), req: Object.assign({ uid: u.uid, patch: clone(body) }, flag ? { autoRules: true } : {}) }, auto.length ? { autoRules: auto, rules: autoView(auto) } : {})]);
+        recordSingle([Object.assign({ targetId: u.uid, version: u.version, before: { unitPatch: before }, after: unitFieldsOf(u, patch, own), secret, req: Object.assign({ uid: u.uid, patch: clone(body) }, flag ? { autoRules: true } : {}) }, auto.length ? { autoRules: auto, rules: autoView(auto) } : {})]);
         return one(unitView(u));
       }],
       ["DELETE", "/units/{uid}", (p, q, body, headers) => {

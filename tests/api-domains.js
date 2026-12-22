@@ -1311,10 +1311,10 @@
 
   test("Опции домена: система больше не объявляет поставщика карт — сервер его отдаёт, правка соседа проходит, снова добавить нельзя, null удаляет вместе с ключами", async () => {
     const gone = "yandex", old = { [gone]: { name: "Город" } };
-    if (((((FX.kinds.find((k) => k.kind === "domain") || {}).schema || {}).properties || {}).mapProviders || { properties: {} }).properties[gone]) ApiTest.skip("система объявляет этого поставщика");
     const env = await makeEnv({ fixturePatch: { units: FX.units.map((u) => (u.uid === d1.id ? Object.assign({}, u, { properties: Object.assign({}, u.properties, { mapProviders: old }), secrets: { mapYandexKey: true } }) : u)) } });
     assert.eq((await env.ok("GET", U(d1.id))).properties.mapProviders, old, "сохранённое видно");
-    const [near] = (await mapTypes(env)).ids;
+    const { ids } = await mapTypes(env), [near] = ids;
+    if (ids.includes(gone)) ApiTest.skip("система объявляет этого поставщика");
     let res = await domPatch(env, { mapProviders: { [near]: { name: "Сосед" } } });
     assert.status(res, 200);
     assert.eq(res.body.properties.mapProviders, Object.assign({ [near]: { name: "Сосед" } }, old), "правка соседа проходит");
@@ -1324,6 +1324,21 @@
     assert.eq([(res.body.properties.mapProviders || {})[gone], (res.body.secrets || {}).mapYandexKey], [undefined, undefined], "удалён вместе с ключом");
     await optField(env, { mapProviders: { [gone]: {} } }, `/properties/mapProviders/${gone}`);
   }, MAPS12);
+
+  test("Опции домена: ключ карт, которого система больше не объявляет, — null стирает его и отдельно; записать новый нельзя; операцию, которая стёрла такой ключ, не отменить", async () => {
+    const gone = "yandex", key = "mapYandexKey", other = "mapYandexSuggestKey";
+    const env = await makeEnv({ fixturePatch: { units: FX.units.map((u) => (u.uid === d1.id ? Object.assign({}, u, { properties: Object.assign({}, u.properties, { mapProviders: { [gone]: { name: "Город" } } }), secrets: { [key]: true, [other]: true } }) : u)) } });
+    if ((await mapTypes(env)).ids.includes(gone)) ApiTest.skip("система объявляет этого поставщика");
+    await optField(env, { [key]: "SECRET-1" }, `/properties/${key}`);
+    const res = await domPatch(env, { [key]: null });
+    assert.status(res, 200);
+    assert.eq([(res.body.secrets || {})[key], (res.body.secrets || {})[other]], [undefined, true], "стёрт только он");
+    const u = await env.ok("GET", U(d1.id));
+    const op = await env.ok("POST", "/operations", { idempotencyKey: ApiTest.key(), items: [{ uid: d1.id, patch: { properties: { mapProviders: { [gone]: null } } } }], expectedVersions: { [d1.id]: u.version }, wait: true });
+    assert.eq(op.items[0].state, "ok", "операция удаляет поставщика");
+    const back = await env.finished((await env.ok("POST", `/operations/${op.id}/revert`)).id), after = await env.ok("GET", U(d1.id));
+    assert.eq([back.items[0].state, back.items[0].code, (after.properties.mapProviders || {})[gone], (after.secrets || {})[other]], ["fail", "NOT_SUPPORTED", undefined, undefined], "отмены нет: ключа сервер не вернёт");
+  }, { needs: ["getUnit", "patchUnit", "createOperation", "revertOperation"], layer: "profile:vms.domain.maps/1", since: "1.2" });
 
   test("Опции домена: шаблон экспорта (B20) — ориентация, шрифт, цвет, водяной знак; область — 422 area; неизвестный файл фона — отказ", async () => {
     const env = await makeEnv();
