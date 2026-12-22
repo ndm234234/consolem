@@ -113,9 +113,17 @@ function useObject(id: string, units: readonly Unit[] | null): Unit | null | und
   // Список перечитывается позже объекта: поле на миг показало бы прежнее
   // Перечня объектов система не даёт — верен сам объект
   const alone = !useSystem().can("listUnits");
-  const { data: own, isError } = useQuery({ ...unitQuery(id), enabled: alone || listed !== undefined });
+  const {
+    data: own,
+    isError,
+    isFetching,
+  } = useQuery({ ...unitQuery(id), staleTime: 0, enabled: alone || listed !== undefined });
   if (alone) return own ?? (isError ? null : undefined);
-  return units === null ? undefined : listed ? (own ?? listed) : null;
+  if (units === null) return undefined;
+  if (!listed) return null;
+  if (!own) return listed;
+  const listedNewer = own.version !== listed.version && (isFetching || Number(listed.version) > Number(own.version));
+  return listedNewer ? listed : own;
 }
 const Reading = () => <div className="sc" aria-busy="true" />;
 function TaskObject({ id, gone }: ObjectProps) {
