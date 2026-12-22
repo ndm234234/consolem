@@ -90,31 +90,39 @@ export const offline = (d: Unit) => d.status?.link === "offline";
 export const settled = (api: Api, want: State, what: string) =>
   expect.poll(async () => diff(want, await stateOf(api)), { message: what, timeout: wait(10_000) }).toEqual([]);
 
-/** Вернуть опции такими, какие они сейчас: только то, что изменилось. */
-export async function keepOptions(api: Api) {
-  const read = async () => {
-    const policy = (await api.can("patchAccessPolicy")) ? await api.get<Tree>("/access/policy") : {};
-    return { policy, domains: await api.units("implements=core.domain/1") };
-  };
+/** Два дерева правки в одно; null в Merge Patch снимает поле, поэтому остаётся */
+const joined = (a: Tree, b: Tree): Tree => {
+  const out = { ...a };
+  for (const [key, x] of Object.entries(b)) out[key] = isTree(x) && isTree(out[key]) ? joined(out[key], x) : x;
+  return out;
+};
+/** Вернуть после цели эти поля политики и доменов. Другие не трогает: на чужом сервере их в это время правят люди. */
+export async function keepOptions(api: Api, fields: { policy?: string[]; domain?: string[] }) {
   /** Правка, которая из now делает was */
-  const back = (was: Tree, now: Tree): Tree =>
-    Object.fromEntries(
-      [...new Set([...Object.keys(was), ...Object.keys(now)])]
-        .filter((key) => !isDeepStrictEqual(was[key], now[key]))
-        .map((key) => {
-          const [a, b] = [was[key], now[key]];
-          return [key, isTree(a) && isTree(b) ? back(a, b) : (a ?? null)];
-        }),
-    );
-  const was = await read();
-  for (const d of was.domains)
-    api.undo(`вернуть опции домена «${d.name}»`, async () => {
-      const patch = back(d.properties, (await api.unit(d.uid)).properties);
-      if (Object.keys(patch).length) await api.patch(d.uid, { properties: patch });
-    });
+  const back = (was: unknown, now: unknown): unknown =>
+    isTree(was) && isTree(now)
+      ? Object.fromEntries(
+          [...new Set([...Object.keys(was), ...Object.keys(now)])]
+            .filter((key) => !isDeepStrictEqual(was[key], now[key]))
+            .map((key) => [key, back(was[key], now[key])]),
+        )
+      : (was ?? null);
+  const patchOf = (was: Tree, now: Tree, paths: string[]) =>
+    paths
+      .filter((at) => !isDeepStrictEqual(dig(was, at), dig(now, at)))
+      .reduce<Tree>((patch, at) => joined(patch, put(at, back(dig(was, at), dig(now, at)))), {});
+  const { policy = [], domain = [] } = fields;
+  if (domain.length)
+    for (const d of await api.units("implements=core.domain/1"))
+      api.undo(`вернуть опции домена «${d.name}»`, async () => {
+        const patch = patchOf(d.properties, (await api.unit(d.uid)).properties, domain);
+        if (Object.keys(patch).length) await api.patch(d.uid, { properties: patch });
+      });
+  if (!policy.length) return;
+  const was = await api.get<Tree>("/access/policy");
   api.undo("вернуть политику паролей и входа", async () => {
-    const now = (await read()).policy;
-    const patch = omit(back(was.policy, now), "version");
+    const now = await api.get<Tree>("/access/policy");
+    const patch = patchOf(was, now, policy);
     if (Object.keys(patch).length)
       await api.send("PATCH", "/access/policy", patch, { "If-Match": `"${String(now["version"])}"` });
   });

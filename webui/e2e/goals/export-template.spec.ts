@@ -142,7 +142,7 @@ async function open(page: Page, api: Api, url: string) {
   const [domain] = online;
   api.absent(!domain, "на сервере нет домена на связи");
   if (!domain) throw new Error("нет домена");
-  await keepOptions(api);
+  await keepOptions(api, { domain: ["export"] });
   const writes: string[] = [];
   page.on("request", (r) => {
     const { pathname } = new URL(r.url());
@@ -294,9 +294,15 @@ test.describe("шаблон экспорта", () => {
     await type(size, "29");
     await type(opacity, "61");
     await place(scope, "Дата и время", { left: 1, top: 2, right: 3, bottom: 4 });
-    await expect(scope.getByText(/^Не применено: 3 изменения/)).toBeVisible();
+    // Файл ждёт «Применить» отдельно от полей
+    const { png } = await pictures(page);
+    const background = scope.locator(".xp-file").filter({ has: page.getByText("Фон страницы", { exact: true }) });
+    await background.locator("input[type=file]").setInputFiles(png);
+    await expect(background).toContainText(png.name);
+    await expect(scope.getByText(/^Не применено: 4 изменения/)).toBeVisible();
     await scope.getByRole("button", { name: "Сбросить", exact: true }).click();
     await expect(scope.getByText("Не применено")).toBeHidden();
+    await expect(background).not.toContainText(png.name);
     await expect(size).toHaveValue(old[0] ?? "");
     await expect(opacity).toHaveValue(old[1] ?? "");
     expect(writes, "«Сбросить» на сервер ничего не шлёт").toEqual([]);

@@ -68,8 +68,8 @@ const HIDE: Record<string, string> = { none: "Не скрывать", hide: "С�
 /** Чего в форме заказа задать нельзя, и почему это не ошибка сценария */
 const NOT_HERE: Record<string, string> = {
   idempotencyKey: "ключ повтора ставит сама консоль: e2e/react/foreign-edits.spec.ts",
-  source: "живой кадр открывают с «Просмотра» камеры",
-  "cameras.area": "область выделяют на «Просмотре» камеры",
+  source: "живой кадр открывают с «Просмотра» камеры: свой сценарий ниже",
+  "cameras.area": "область выделяют на «Просмотре» камеры: свой сценарий ниже",
   "cameras.archiveId": "выбора архива в консоли нет: его выбирает сервер",
   bookmarkId: "заказ из закладки: свой сценарий ниже",
   "supervisor.login": "второго человека требуют права: e2e/react/export.spec.ts, стенд",
@@ -89,6 +89,13 @@ const KNOWN = {
   "quality.maxFps=12.6": "в поле 12.6, а в заказе 13",
   "titles.backgroundAlpha=150": "после 100 в поле остаётся 150, а в заказе 100",
 } as const;
+/** Число, которое при этом уходит в заказ */
+const SENT: Partial<Record<keyof typeof KNOWN, number>> = {
+  "quality.speed=0.5": 1,
+  "quality.speed=0": 1,
+  "quality.maxFps=12.6": 13,
+  "titles.backgroundAlpha=150": 100,
+};
 const known = (name: keyof typeof KNOWN) =>
   test.info().annotations.push({ type: "известная ошибка", description: `${name}: ${KNOWN[name]}` });
 
@@ -251,10 +258,13 @@ const usable = (f: Field, { has, sound }: Able) =>
   (!f.needs || has(f.needs)) &&
   (f.at !== "special.audio" || sound) &&
   (!f.at.startsWith("titles.") || has("exportTitles"));
+/** Вид титров: шрифт, цвета, прозрачность */
+const LOOK = /^titles\.(font|color|background)/;
 /** Все заказы: номер заказа — свой, поэтому длинные списки проходят по кругу через все форматы */
 function ordersOf(ref: Reference, able: Able): Order[] {
   const { has, pair } = able;
   let n = 0;
+  let looks = 0;
   return FORMATS.flatMap((id) => {
     const format = ref.formats.find((f) => f.id === id);
     if (!format || !has(format.kind === "video" ? "exportVideo" : "exportFrame")) return [];
@@ -262,22 +272,28 @@ function ordersOf(ref: Reference, able: Able): Order[] {
       const at = n++;
       const video = format.kind === "video";
       const two = video && i < 2 && pair && has("exportMultiCamera");
+      const pick = (field: Field, k: number) => {
+        const [enter, saved] = field.values[k % field.values.length] ?? ["", null];
+        return { field, enter, saved };
+      };
+      const mine = fieldsOf(ref).filter((f) => (video || !f.video) && usable(f, able));
+      // У признаков круг — заказы формата, у списков — все заказы подряд
+      const fields = mine.filter((f) => !LOOK.test(f.at)).map((f) => pick(f, f.by === "check" ? i : at));
+      // Без титров их вид до сервера не доходит: у него свой круг, только по заказам с титрами
+      if (fields.some((f) => f.field.at.startsWith("titles.") && f.saved === true)) {
+        const look = looks++;
+        fields.push(...mine.filter((f) => LOOK.test(f.at)).map((f) => pick(f, look)));
+      }
       return {
         format,
         codec: (has("exportTranscode") && format.codecs[i % format.codecs.length]) || "source",
-        fields: fieldsOf(ref)
-          .filter((f) => (video || !f.video) && usable(f, able))
-          .map((field) => {
-            // У признаков круг — заказы формата, у списков — все заказы подряд
-            const [enter, saved] = field.values[(field.by === "check" ? i : at) % field.values.length] ?? ["", null];
-            return { field, enter, saved };
-          }),
+        fields,
         overlay: video && format.softTitles && i % 2 === 0 ? "soft" : "burned",
         eventOverlay: video && format.softTitles && i % 2 === 1 ? "soft" : "burned",
         single: two && has("exportSingleFile") && format.singleFile === "tracks" ? i === 0 : null,
         cameras: two ? 2 : 1,
         periods: video && has("exportMultiPeriod") ? 1 + (i % 3) : 1,
-        print: id === "jpg" && i === ORDERS - 1 && ref.formats.some((f) => f.id === "pdf"),
+        print: id === "jpg" && i === 1 && ref.formats.some((f) => f.id === "pdf"),
       };
     });
   });
@@ -523,8 +539,6 @@ async function expectForm(page: Page, e: Entered, time: (at: number) => string) 
     got !== want && wrong.push(`${name}: ${got}, а было ${want}`);
   const bare = wanted(e, REF.now)["titles"] === null;
   for (const { field, enter: text } of order.fields) {
-    // Титров в заказе не было — их вида сервер не хранит
-    if (bare && /^titles\.(font|color|background)/.test(field.at)) continue;
     await tab(page, field.tab).click();
     same(`«${field.label}»`, await shown(page, field), text);
   }
@@ -557,12 +571,15 @@ async function subjects(api: Api) {
     .sort((a, b) => Number(sounds(b)) - Number(sounds(a)))
     .slice(0, 40);
   const now = Date.now();
-  const query = `from=${new Date(now - 86_400_000).toISOString()}&to=${new Date(now).toISOString()}&limit=1000`;
+  // Сервер отдаёт запись целиком, и та, что задела край, начинается раньше. Дальше суток назад не смотрим: столько на
+  // «Просмотре» показывает «Сутки»; час — запас на сам прогон
+  const edge = now - 23 * 3_600_000;
+  const query = `from=${new Date(edge).toISOString()}&to=${new Date(now).toISOString()}&limit=1000`;
   const read = await Promise.all(
     once.map(async (camera) => ({
       camera,
       spans: (await api.all<{ start: string; end: string }>(`/units/${camera.uid}/timeline?${query}`))
-        .map((s): Span => [Date.parse(s.start), Math.min(Date.parse(s.end), now)])
+        .map((s): Span => [Math.max(Date.parse(s.start), edge), Math.min(Date.parse(s.end), now)])
         .filter(long),
     })),
   );
@@ -588,6 +605,19 @@ async function subjects(api: Api) {
     sound: sounds(one.camera),
   };
 }
+/** Дождаться конца задания: идущее видео человек отменяет, кадр готов сразу */
+async function finish(page: Page, api: Api, id: string) {
+  const again = main(page).getByRole("button", { name: "Ещё раз с этими настройками" });
+  const cancel = main(page).getByRole("button", { name: "Отменить", exact: true });
+  await expect(cancel.or(again)).toBeVisible();
+  // Короткое задание может кончиться раньше щелчка
+  if ((await api.get<Job>(`/exports/${id}`)).request["mode"] === "video")
+    await cancel.click({ timeout: wait(2_000) }).catch(() => undefined);
+  await expect
+    .poll(async () => (await api.get<Job>(`/exports/${id}`)).state, { timeout: wait(20_000) })
+    .toMatch(/^(cancelled|done)$/);
+  await expect(again).toBeVisible();
+}
 const jobsOf = (api: Api) => api.all<Job>("/exports?mine=true&limit=50");
 async function cleanJobs(api: Api) {
   await api.removeNew(
@@ -596,10 +626,8 @@ async function cleanJobs(api: Api) {
     (x) => x.id,
     (x) => JSON.stringify(x.request["name"] ?? "").includes(api.tag),
     async (fresh) => {
-      for (const { id, state } of fresh) {
-        if (state === "queued" || state === "running") await api.send("POST", `/exports/${id}/cancel`);
-        await api.send("DELETE", `/exports/${id}`);
-      }
+      // Идущее задание сервер отменяет сам
+      for (const { id } of fresh) await api.send("DELETE", `/exports/${id}`);
     },
   );
 }
@@ -709,28 +737,23 @@ test.describe("заказ экспорта", () => {
         if (entered.password) expect(JSON.stringify(saved), "пароля сервер не отдаёт").not.toContain(entered.password);
 
         await expect(page.getByRole("heading", { level: 1 })).toContainText(order.print ? "PDF" : id.toUpperCase());
-        if (order.format.kind === "video") {
-          await main(page).getByRole("button", { name: "Отменить", exact: true }).click();
-          await expect.poll(async () => (await api.get<Job>(`/exports/${job}`)).state).toBe("cancelled");
-        } else
-          await expect
-            .poll(async () => (await api.get<Job>(`/exports/${job}`)).state, { timeout: wait(15_000) })
-            .toBe("done");
+        await finish(page, api, job);
         asked = {};
         await main(page).getByRole("button", { name: "Ещё раз с этими настройками" }).click();
         const wrong = await expectForm(page, entered, time);
-        if (has("exportTitles") && want["titles"] === null && "titles · Ещё раз" in KNOWN) {
+        const untitled = has("exportTitles") && want["titles"] === null && "titles · Ещё раз" in KNOWN;
+        if (untitled) {
           expect(wrong, `${what}: «Ещё раз» верно или ошибается иначе — проверьте KNOWN`).toEqual([
             "«Дата и время»: on, а было off",
           ]);
           known("titles · Ещё раз");
-        } else {
-          expect(wrong, `${what}: «Ещё раз» — та же форма`).toEqual([]);
-          if (await api.can("checkExport"))
-            await expect
-              .poll(() => diff(want, whole(asked, ref)), { message: `${what}: «Ещё раз» — тот же заказ` })
-              .toEqual([]);
-        }
+        } else expect(wrong, `${what}: «Ещё раз» — та же форма`).toEqual([]);
+        // Известная ошибка — только в титрах: остальное повтор шлёт как было
+        const same = (x: Tree) => (untitled ? omit(x, "titles") : x);
+        if (await api.can("checkExport"))
+          await expect
+            .poll(() => diff(same(want), same(whole(asked, ref))), { message: `${what}: «Ещё раз» — тот же заказ` })
+            .toEqual([]);
         await main(page).getByRole("button", { name: "Отмена", exact: true }).click();
         await expect(main(page).locator(".exp-cam")).toHaveCount(0);
         await tab(page, /^Основное/).click();
@@ -748,6 +771,10 @@ test.describe("заказ экспорта", () => {
     await openConsole(page, stand.url);
     await openExport(page);
     await pickCameras(page, [first]);
+    if (has("exportPassword"))
+      await main(page)
+        .getByLabel(/^Пароль/)
+        .fill("Пароль-1");
     await enterTime(main(page).getByLabel("Начало", { exact: true }), time(from));
     await enterTime(main(page).getByLabel("Конец", { exact: true }), time(from + 300_000));
     await expect(send(page)).toBeEnabled();
@@ -756,7 +783,7 @@ test.describe("заказ экспорта", () => {
       ["special.maxFileMb", ["4001", "0", "10.5"]],
       ["quality.speed", ["0.5", "0"]],
       ["quality.maxFps", ["0.4", "12.6"]],
-      ["titles.backgroundAlpha", ["33.5", "100", "150"]],
+      ["titles.backgroundAlpha", ["33.5", "100", "0", "150"]],
     ];
     const table = fieldsOf(ref);
     for (const [at, values] of cases) {
@@ -775,6 +802,12 @@ test.describe("заказ экспорта", () => {
         expect(await shown(page, f), `«${f.label}»: «${text}» — вернулось прежнее`).toBe(was);
       }
       for (const text of values) {
+        // Прежняя ошибка стоит на экране, пока сервер не ответит о новом заказе: каждое число — после годного
+        await enter(page, f, was);
+        await expect.poll(sent, { message: `«${f.label}»: прежнее значение ушло` }).toBe(Number(was));
+        await expect(main(page).locator(".exp-err")).toHaveCount(0);
+        await expect(send(page), `«${f.label}»: прежнее значение годится`).toBeEnabled();
+        if (text === "150") await enter(page, f, "100");
         await enter(page, f, text);
         const honest = async () => (await refused()) || Number(await shown(page, f)) === sent();
         const name = `${at}=${text}`;
@@ -782,6 +815,7 @@ test.describe("заказ экспорта", () => {
           // Заказ проверяют через 250 мс после правки
           await page.waitForTimeout(wait(700));
           expect(await honest(), `${name} — в KNOWN, а консоль работает верно: снимите строку`).toBe(false);
+          expect(sent(), `${name}: в заказе не то число, что записано в KNOWN`).toBe(SENT[name as keyof typeof KNOWN]);
           known(name as keyof typeof KNOWN);
         } else await expect.poll(honest, { message: `«${f.label}» = «${text}»: ошибка или то же число` }).toBe(true);
       }
@@ -839,6 +873,10 @@ test.describe("заказ экспорта", () => {
       { note: api.mark("Момент"), type: "moment", occurred: iso(at), period: [at - pad, at + pad] },
       { note: api.mark("Отрезок"), type: "span", occurred: iso(at), to: iso(at + 77_000), period: [at, at + 77_000] },
     ];
+    let asked: Tree = {};
+    page.on("request", (r) => {
+      if (new URL(r.url()).pathname === "/exports/check") asked = r.postDataJSON() as Tree;
+    });
     await openConsole(page, stand.url);
     for (const { period, ...mark } of marks) {
       const { id } = await api.send<{ id: string }>("POST", `/units/${first.uid}/bookmarks`, mark);
@@ -856,14 +894,72 @@ test.describe("заказ экспорта", () => {
       await main(page).getByLabel("Имя файла").fill(name);
       await expect(send(page)).toBeEnabled();
       await send(page).click();
-      const saved = async () => (await jobsOf(api)).find((x) => x.request["name"] === name)?.request ?? {};
+      const mine = async () => (await jobsOf(api)).find((x) => x.request["name"] === name);
+      const saved = async () => (await mine())?.request ?? {};
       await expect.poll(saved, { message: `«${mark.note}»: заказ на сервере` }).toMatchObject({
         mode: "video",
         cameras: [{ uid: first.uid }],
         bookmarkId: id,
         comment: mark.note,
       });
-      expect(whole(await saved(), ref)["periods"], `«${mark.note}»: отрезок закладки`).toEqual([period]);
+      const want = whole(await saved(), ref);
+      expect(want["periods"], `«${mark.note}»: отрезок закладки`).toEqual([period]);
+      await finish(page, api, (await mine())?.id ?? "");
+      asked = {};
+      await main(page).getByRole("button", { name: "Ещё раз с этими настройками" }).click();
+      await expect
+        .poll(() => diff(want, whole(asked, ref)), { message: `«${mark.note}»: «Ещё раз» — из той же закладки` })
+        .toEqual([]);
+    }
+  });
+
+  test("с «Просмотра» камеры: живой кадр и область кадра", async ({ page, api, stand }) => {
+    test.setTimeout(wait(60_000));
+    await api.need("checkExport");
+    const { ref, has, first } = await start(api);
+    api.absent(!has("exportLiveFrame") || !has("exportArea"), "сервер не выгружает живой кадр и область");
+    let asked: Tree = {};
+    page.on("request", (r) => {
+      if (new URL(r.url()).pathname === "/exports/check") asked = r.postDataJSON() as Tree;
+    });
+    await openConsole(page, stand.url);
+    for (const area of [null, { x: 0.25, y: 0.2, w: 0.5, h: 0.4 }]) {
+      await page.goto(`${stand.url}/#node=${first.uid}&tab=live`);
+      await page.reload();
+      if (area) {
+        await main(page).getByRole("button", { name: "Область", exact: true }).click();
+        const frame = await page.locator(".exp-crop-ov").boundingBox();
+        if (!frame) throw new Error("кадра нет");
+        const at = (x: number, y: number) => [frame.x + frame.width * x, frame.y + frame.height * y] as const;
+        await page.mouse.move(...at(area.x, area.y));
+        await page.mouse.down();
+        await page.mouse.move(...at(area.x + area.w, area.y + area.h), { steps: 4 });
+        await page.mouse.up();
+        await main(page).getByRole("button", { name: "Экспортировать область" }).click();
+        await expect(main(page).getByText("Область кадра выделена")).toBeVisible();
+      } else await main(page).getByRole("button", { name: "Кадр", exact: true }).click();
+      const name = api.mark("кадр");
+      await main(page).getByLabel("Имя файла").fill(name);
+      if (has("exportPassword"))
+        await main(page)
+          .getByLabel(/^Пароль/)
+          .fill("Пароль-1");
+      await expect(send(page)).toBeEnabled();
+      await send(page).click();
+      const mine = async () => (await jobsOf(api)).find((x) => x.request["name"] === name);
+      await expect.poll(mine, { message: "задание на сервере" }).toBeTruthy();
+      const job = await mine();
+      const want = whole(job?.request ?? {}, ref);
+      expect(want).toMatchObject({ mode: "frame", source: "live", cameras: [{ uid: first.uid }] });
+      const got = (list(want["cameras"])[0] as { area?: Record<string, number> }).area;
+      if (area)
+        for (const [side, x] of Object.entries(area))
+          expect(Math.abs((got?.[side] ?? -1) - x), `область: ${side}`).toBeLessThan(0.02);
+      else expect(got, "весь кадр").toBeUndefined();
+      await finish(page, api, job?.id ?? "");
+      asked = {};
+      await main(page).getByRole("button", { name: "Ещё раз с этими настройками" }).click();
+      await expect.poll(() => diff(want, whole(asked, ref)), { message: "«Ещё раз» — тот же заказ" }).toEqual([]);
     }
   });
 });

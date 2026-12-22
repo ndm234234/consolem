@@ -59,6 +59,7 @@ const main = (page: Page) => page.getByRole("main");
 const LOGIN = "людей на чужом сервере это может не пустить в систему";
 const DATA = "сервер удалит данные старше срока";
 const CLOCK = "меняет часы серверов домена";
+const ALARM = "меняет тревоги, с которыми люди сейчас работают";
 const SECRET = "прежнего секрета сервер не отдаёт: его не вернуть";
 
 type More = Partial<Pick<Field, "off" | "bad" | "risky">>;
@@ -254,15 +255,17 @@ const FIELDS: Field[] = [
   ...on("Обработка тревог", "domain", [
     num("Время на реакцию", "alarm.reactMin", [2, 5760, 7], {
       bad: ["1", range("Время на реакцию", 2, 5760, "мин")],
+      risky: ALARM,
     }),
     num("Камера на тревожной раскладке", "alarm.onLayoutMin", [0, 5760, 8], {
       bad: ["5761", range("Камера на тревожной раскладке", 0, 5760, "мин")],
+      risky: ALARM,
     }),
     member("Тревога подтверждена", "alarm.commentRequired", "confirmed"),
     member("Подозрительная ситуация", "alarm.commentRequired", "suspicious"),
     member("Ложная тревога", "alarm.commentRequired", "false"),
     // Значения — виды событий сервера: их называет eventsOf
-    { label: "События, которые поднимают тревогу", at: "alarm.domainEvents", by: "chips", values: [] },
+    { label: "События, которые поднимают тревогу", at: "alarm.domainEvents", by: "chips", values: [], risky: ALARM },
   ]),
   ...on("Управление PTZ", "domain", [
     {
@@ -333,6 +336,7 @@ const FIELDS: Field[] = [
 const NOT_HERE: Record<string, string> = {
   "alarm.reactMin=null": "пустое поле консоль не принимает: «без срока» задать нельзя",
   "alarm.onLayoutMin=null": "пустое поле консоль не принимает: «пока не обработают» задать нельзя",
+  "loginMinLength=100": "логин длиннее 64 знаков консоль и сервер не принимают: предел в поле — 64",
   export: "страница «Шаблон экспорта»: export-template.spec.ts",
   // Поставщики карт домена (vms.domain.maps/1 1.1): в консоли их ещё нет, экран — в прототипе 185
   ...Object.fromEntries(
@@ -524,6 +528,11 @@ const labelsOf = (page: Page) =>
         (r) => r.querySelector(".op-c [aria-label]")?.getAttribute("aria-label") ?? "строка без поля",
       ),
     );
+/** Что цель вернёт после себя */
+const touched = (fields: Field[]) => ({
+  policy: fields.flatMap((f) => (f.where !== "policy" ? [] : f.at === "twoFactor" ? [f.at, "twoFactorAll"] : [f.at])),
+  domain: fields.flatMap((f) => (f.where === "domain" && f.by !== "secret" ? [f.at] : [])),
+});
 /** Умолчание поля по контракту; нет — «Вернуть» не предлагают */
 function initialOf(f: Field, defaults: State): Value | undefined {
   // У настроек браузера умолчание — первое в списке выбора и «предела нет» у числа: в таблице оно последнее
@@ -570,7 +579,7 @@ test.describe("опции", () => {
         ];
         for (const x of wanted) {
           const name = `${at}=${String(x)}`;
-          if (at !== "loginMinLength" && !(name in NOT_HERE) && !saved.includes(x)) missing.push(`${where}: ${name}`);
+          if (!(name in NOT_HERE) && !saved.includes(x)) missing.push(`${where}: ${name}`);
         }
       }
     expect(missing, "полей и значений контракта нет в таблице сценария").toEqual([]);
@@ -586,13 +595,20 @@ test.describe("опции", () => {
       const all = await fieldsOf(api, title, start);
       api.absent(!all.length, `на сервере нет настроек страницы «${title}»`);
       const fields = all.filter((f) => !foreign || !f.risky);
-      await keepOptions(api);
+      await keepOptions(api, touched(fields));
       const schema = await schemaOf(api);
       const defaults: State = {
         policy: filled({}, contract("AccessPolicy")),
         domains: { "": filled({}, schema, SHOWN) },
       };
       const online = (await api.units("implements=core.domain/1")).filter((d) => !offline(d));
+      // У доменов разные значения — сначала у всех одно: разные проверяет следующий сценарий
+      const [first, ...others] = online;
+      for (const f of fields)
+        if (first && f.where === "domain" && f.by !== "secret")
+          for (const d of others)
+            if (diff(dig(start.domains[first.uid], f.at), dig(start.domains[d.uid], f.at)).length)
+              await api.patch(d.uid, { properties: put(f.at, dig(first.properties, f.at) ?? null) });
       const sent: { path: string; body: unknown }[] = [];
       page.on("request", (r) => {
         if (r.method() === "PATCH") sent.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() });
@@ -623,19 +639,7 @@ test.describe("опции", () => {
       };
 
       // Нынешнее значение — последним: иначе вводить нечего
-      const plan = new Map(
-        await Promise.all(
-          fields.map(async (f) => {
-            // У доменов разные значения — сначала у всех одно
-            const align = rowOf(page, f).getByRole("button", { name: /^Всем доменам как в/ });
-            if (await align.count()) {
-              await align.click();
-              await expect(align).toBeHidden();
-            }
-            return [f, [] as Value[]] as const;
-          }),
-        ),
-      );
+      const plan = new Map<Field, Value[]>();
       const now = await stateOf(api);
       for (const f of fields) {
         const seen = f.where === "place" ? await shown(rowOf(page, f), f) : "";
@@ -656,11 +660,14 @@ test.describe("опции", () => {
           const old = f.by === "secret" ? "" : await shown(rowOf(page, f), f);
           await set(f, v);
           last.set(f, v);
-          if (round || f.by === "secret") continue;
+          // Во втором круге «Отменить» возвращает к значению первого: оно не умолчание. События и срок человек во втором
+          // круге вводит в несколько действий, а «Отменить» снимает только последнее
+          if (f.by === "secret" || round > (f.by === "chips" || f.by === "duration" ? 0 : 1)) continue;
           await says(page, `${f.label}: `).getByRole("button", { name: "Отменить" }).click();
           await settled(api, was, `«${f.label}»: «Отменить» вернуло прежнее`);
           await expect.poll(() => shown(rowOf(page, f), f), { message: `«${f.label}» после «Отменить»` }).toBe(old);
           await set(f, v, `${v.enter} — снова`);
+          if (round) continue;
           const back = rowOf(page, f).getByRole("button", { name: /^Вернуть «/ });
           const initial = initialOf(f, defaults);
           const want = initial && after(await stateOf(api), f, initial, online);
@@ -712,7 +719,7 @@ test.describe("опции", () => {
         (f) => f.where === "domain" && f.by !== "secret" && (!foreign || !f.risky),
       );
       api.absent(!fields.length, `на сервере нет настроек домена на странице «${title}»`);
-      await keepOptions(api);
+      await keepOptions(api, touched(fields));
       await page.clock.install();
       await openConsole(page, stand.url);
       await openPage(page, title);
@@ -774,6 +781,7 @@ test.describe("опции", () => {
         }
         const member = f.item;
         const known = `${f.at} · Всем доменам как в…`;
+        await page.clock.runFor(9_000);
         await align.click();
         if (known in KNOWN && as === undefined) {
           await expect(says(page, `${f.label}: `)).toBeVisible();
@@ -784,12 +792,13 @@ test.describe("опции", () => {
           );
           continue;
         }
-        await settled(
-          api,
-          member === undefined ? want : alignMember(left, f, member, first, online),
-          `«${f.label}»: всем доменам как в «${first.name}»`,
-        );
+        const equal = member === undefined ? want : alignMember(left, f, member, first, online);
+        await settled(api, equal, `«${f.label}»: всем доменам как в «${first.name}»`);
         await expect(row).not.toContainText("разные значения");
+        // Прежнее значение у каждого домена своё
+        await says(page, `${f.label}: `).getByRole("button", { name: "Отменить" }).click();
+        await settled(api, left, `«${f.label}»: «Отменить» вернуло каждому домену своё`);
+        await expect(row).toContainText("разные значения");
       }
     });
 
@@ -856,7 +865,7 @@ test.describe("опции", () => {
       await wizard.getByLabel("Пароль", { exact: true }).fill(password);
       await wizard.getByLabel("Пароль ещё раз").fill(password);
     };
-    const { roles } = await api.get<{ roles: { name: string }[] }>("/access");
+    const { roles } = await api.get<{ roles: { id: string; name: string }[] }>("/access");
     const role = roles.find((r) => !/\d/.test(r.name) && r.name.length >= 5);
     if (!role) throw new Error("на сервере нет роли с именем без цифр");
     const rule = (text: string) => wizard.locator(".bad, .fld-err").filter({ hasText: text });
@@ -883,9 +892,23 @@ test.describe("опции", () => {
     await wizard.getByRole("button", { name: /^В черновик/ }).click();
     await page.getByRole("button", { name: "Применить…" }).click();
     await wizard.getByRole("button", { name: "Применить", exact: true }).click();
+    const users = () => api.all<{ login: string; roleIds?: string[] }>("/access/users?limit=1000");
     await expect
-      .poll(async () => (await api.all<{ login: string }>("/access/users?limit=1000")).map((u) => u.login))
-      .toContain("worker123");
+      .poll(async () => (await users()).find((u) => u.login === "worker123"), { message: "пользователь на сервере" })
+      .toMatchObject({ roleIds: [role.id] });
+
+    // Имя роли логином: другие требования к логину сняты, мешает только это
+    if (!rules) return;
+    const { version } = await api.get<{ version: string }>("/access/policy");
+    const ease = { loginMinLength: 0, loginMinDigits: 0 };
+    await api.send("PATCH", "/access/policy", ease, { "If-Match": `"${version}"` });
+    await page.reload();
+    await start();
+    await fill(role.name.toUpperCase(), "abcdefgh1234");
+    await expect(rule("Логин не должен совпадать с именем роли").first()).toBeVisible();
+    await expect(next, "логин — имя роли: дальше нельзя").toBeDisabled();
+    await fill(`${role.name}1`, "abcdefgh1234");
+    await expect(next, "логин отличается от имени роли: дальше можно").toBeEnabled();
   });
 });
 

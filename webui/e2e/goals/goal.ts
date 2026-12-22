@@ -250,9 +250,12 @@ export const test = base.extend<GoalFixtures, { stand: Awaited<ReturnType<typeof
     }
     await use(undefined);
   },
-  api: async ({ stand }, use, info) => {
+  api: async ({ stand, context }, use, info) => {
     const api = new Api(stand.url, info);
     await use(api);
+    // Цель упала посреди записи: открытая страница дописала бы своё уже после уборки
+    if (info.status !== info.expectedStatus)
+      for (const page of context.pages()) await page.goto("about:blank").catch(() => undefined);
     await api.cleanup();
   },
   csp: [
