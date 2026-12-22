@@ -250,8 +250,18 @@ function numericSuffix(id: string): number {
   return m ? Number(m[1]) : 0;
 }
 
-function normalizeWorks(rawList: unknown): AgtWork[] {
+function normalizeWorks(rawList: unknown, cliSessions: readonly AgtCliSession[] = []): AgtWork[] {
   if (!Array.isArray(rawList)) return [];
+  const sessionIds = new Set<string>();
+  const sessionWorkUids = new Set<string>();
+  for (const s of cliSessions) {
+    if (s.id) sessionIds.add(s.id);
+    if (s.work_uid) sessionWorkUids.add(s.work_uid);
+  }
+  const matchesSession = (id: string, uid: string): boolean =>
+    (id !== "" && (sessionIds.has(id) || sessionWorkUids.has(id))) ||
+    (uid !== "" && (sessionIds.has(uid) || sessionWorkUids.has(uid)));
+
   interface ParsedRow {
     work: AgtWork;
     parentId: string | null;
@@ -272,17 +282,36 @@ function normalizeWorks(rawList: unknown): AgtWork[] {
     const state = normalizeWorkState(props.state ?? raw.state);
     const parentId = asStr(raw.parentId) || asStr(props.parent_id) || null;
     const existingSteps: AgtWorkStep[] = Array.isArray(raw.steps)
-      ? (raw.steps as unknown[]).filter(isObj).map((st) => ({
-          uid: asStr(st.uid) || asStr(st.id),
-          id: asStr(st.id) || asStr(st.uid),
-          name: asStr(st.name) || asStr(st.id),
-          kind: asStr(st.kind),
-          state: normalizeWorkState(st.state),
-          ...(asStr(st.summary) ? { summary: asStr(st.summary) } : {}),
-          ...(asStr(st.now) ? { now: asStr(st.now) } : {}),
-          ...(asStr(st.checker) ? { checker: asStr(st.checker) } : {}),
-          ...(asStr(st.writer_sees) ? { writer_sees: asStr(st.writer_sees) } : {}),
-        }))
+      ? (raw.steps as unknown[]).filter(isObj).map((st) => {
+          const stProps = isObj(st.properties) ? st.properties : st;
+          const stUid = asStr(st.uid) || asStr(stProps.uid) || asStr(stProps.id) || asStr(st.id);
+          const stId = asStr(stProps.id) || asStr(st.id) || stUid;
+          const stKind = asStr(stProps.kind) || asStr(st.kind);
+          const stSummary = asStr(stProps.summary) || asStr(st.summary);
+          const stNow = asStr(stProps.now) || asStr(st.now);
+          const stChecker = asStr(stProps.checker) || asStr(st.checker);
+          const stWriterSees = asStr(stProps.writer_sees) || asStr(st.writer_sees);
+          const stCliEngine = asStr(stProps.cli_engine) || asStr(st.cli_engine);
+          const stCliModel = asStr(stProps.cli_model) || asStr(st.cli_model);
+          const stEvidenceKey = asStr(stProps.evidence_key) || asStr(st.evidence_key);
+          const stHasCli =
+            Boolean(stProps.has_cli ?? st.has_cli) || stKind.startsWith("cli.") || matchesSession(stId, stUid);
+          return {
+            uid: stUid,
+            id: stId,
+            name: asStr(st.name) || asStr(stProps.name) || stId,
+            kind: stKind,
+            state: normalizeWorkState(stProps.state ?? st.state),
+            ...(stSummary ? { summary: stSummary } : {}),
+            ...(stNow ? { now: stNow } : {}),
+            ...(stChecker ? { checker: stChecker } : {}),
+            ...(stWriterSees ? { writer_sees: stWriterSees } : {}),
+            ...(stHasCli ? { has_cli: true } : {}),
+            ...(stCliEngine ? { cli_engine: stCliEngine } : {}),
+            ...(stCliModel ? { cli_model: stCliModel } : {}),
+            ...(stEvidenceKey ? { evidence_key: stEvidenceKey } : {}),
+          };
+        })
       : [];
     const subject = asStr(props.subject);
     const summary = asStr(props.summary);
@@ -292,6 +321,10 @@ function normalizeWorks(rawList: unknown): AgtWork[] {
     const scenarioStep = asStr(props.scenario_step);
     const scenarioSteps = Array.isArray(props.scenario_steps) ? asStrList(props.scenario_steps) : undefined;
     const createdBy = asStr(props.created_by);
+    const cliEngine = asStr(props.cli_engine) || asStr(raw.cli_engine);
+    const cliModel = asStr(props.cli_model) || asStr(raw.cli_model);
+    const evidenceKey = asStr(props.evidence_key) || asStr(raw.evidence_key);
+    const hasCli = Boolean(props.has_cli ?? raw.has_cli) || kind.startsWith("cli.") || matchesSession(id, uid);
     const work: AgtWork = {
       uid,
       id,
@@ -310,6 +343,10 @@ function normalizeWorks(rawList: unknown): AgtWork[] {
       ...(props.ended_attempts !== undefined ? { ended_attempts: asNum(props.ended_attempts) } : {}),
       ...(props.closed_at !== undefined ? { closed_at: asNum(props.closed_at) } : {}),
       ...(props.human_intervened !== undefined ? { human_intervened: Boolean(props.human_intervened) } : {}),
+      ...(hasCli ? { has_cli: true } : {}),
+      ...(cliEngine ? { cli_engine: cliEngine } : {}),
+      ...(cliModel ? { cli_model: cliModel } : {}),
+      ...(evidenceKey ? { evidence_key: evidenceKey } : {}),
       steps: existingSteps,
     };
     parsed.push({
@@ -339,6 +376,10 @@ function normalizeWorks(rawList: unknown): AgtWork[] {
         ...(p.work.now ? { now: p.work.now } : {}),
         ...(p.checker ? { checker: p.checker } : {}),
         ...(p.writer_sees ? { writer_sees: p.writer_sees } : {}),
+        ...(p.work.has_cli ? { has_cli: true } : {}),
+        ...(p.work.cli_engine ? { cli_engine: p.work.cli_engine } : {}),
+        ...(p.work.cli_model ? { cli_model: p.work.cli_model } : {}),
+        ...(p.work.evidence_key ? { evidence_key: p.work.evidence_key } : {}),
       };
       parent.steps.push(step);
     } else {
@@ -443,39 +484,44 @@ function normalizeQuestions(rawList: unknown): AgtQuestion[] {
   return out;
 }
 
+function normalizeCliSession(raw: unknown): AgtCliSession | null {
+  if (!isObj(raw)) return null;
+  const id = asStr(raw.id) || asStr(raw.cli_session_id);
+  const engine = asStr(raw.engine);
+  const model = asStr(raw.model);
+  const sourceLabel = asStr(raw.source_label) || (model ? `${engine} · ${model}` : engine);
+  const workUid = asStr(raw.work_uid) || asStr(raw.work);
+  const why = asStr(raw.why);
+  const rawUsage = Array.isArray(raw.usage) ? raw.usage : [];
+  const usage: [number, number, number] = [asNum(rawUsage[0]), asNum(rawUsage[1]), asNum(rawUsage[2])];
+  const rawFeed = Array.isArray(raw.feed) ? raw.feed : [];
+  const feed: CliFeedItem[] = rawFeed.filter(isObj).map((it, idx) => ({
+    ...(it as unknown as CliFeedItem),
+    id: asStr(it.id) || `${id}-f-${idx}`,
+  }));
+  return {
+    id,
+    name: asStr(raw.name) || id,
+    role: asStr(raw.role),
+    engine,
+    ...(sourceLabel ? { source_label: sourceLabel } : {}),
+    state: normalizeCliState(raw.state),
+    ...(raw.auto !== undefined ? { auto: Boolean(raw.auto) } : {}),
+    ...(raw.human !== undefined ? { human: Boolean(raw.human) } : {}),
+    ...(workUid ? { work_uid: workUid } : {}),
+    ...(why ? { why } : {}),
+    usage,
+    ...(raw.stream_cursor !== undefined ? { stream_cursor: asNum(raw.stream_cursor) } : {}),
+    feed,
+  };
+}
+
 function normalizeCliSessions(rawList: unknown): AgtCliSession[] {
   if (!Array.isArray(rawList)) return [];
   const out: AgtCliSession[] = [];
   for (const raw of rawList) {
-    if (!isObj(raw)) continue;
-    const id = asStr(raw.id) || asStr(raw.cli_session_id);
-    const engine = asStr(raw.engine);
-    const model = asStr(raw.model);
-    const sourceLabel = asStr(raw.source_label) || (model ? `${engine} · ${model}` : engine);
-    const workUid = asStr(raw.work_uid) || asStr(raw.work);
-    const why = asStr(raw.why);
-    const rawUsage = Array.isArray(raw.usage) ? raw.usage : [];
-    const usage: [number, number, number] = [asNum(rawUsage[0]), asNum(rawUsage[1]), asNum(rawUsage[2])];
-    const rawFeed = Array.isArray(raw.feed) ? raw.feed : [];
-    const feed: CliFeedItem[] = rawFeed.filter(isObj).map((it, idx) => ({
-      ...(it as unknown as CliFeedItem),
-      id: asStr(it.id) || `${id}-f-${idx}`,
-    }));
-    out.push({
-      id,
-      name: asStr(raw.name) || id,
-      role: asStr(raw.role),
-      engine,
-      ...(sourceLabel ? { source_label: sourceLabel } : {}),
-      state: normalizeCliState(raw.state),
-      ...(raw.auto !== undefined ? { auto: Boolean(raw.auto) } : {}),
-      ...(raw.human !== undefined ? { human: Boolean(raw.human) } : {}),
-      ...(workUid ? { work_uid: workUid } : {}),
-      ...(why ? { why } : {}),
-      usage,
-      ...(raw.stream_cursor !== undefined ? { stream_cursor: asNum(raw.stream_cursor) } : {}),
-      feed,
-    });
+    const item = normalizeCliSession(raw);
+    if (item) out.push(item);
   }
   return out;
 }
@@ -660,14 +706,27 @@ export async function fetchOverview(): Promise<AgtOverviewData> {
       rawCliSessions = [];
     }
   }
+  const cliSessions = normalizeCliSessions(rawCliSessions);
   return {
-    works: normalizeWorks(data.works),
+    works: normalizeWorks(data.works, cliSessions),
     questions: normalizeQuestions(data.questions),
     runs: normalizeRuns(data.runs),
     kpis: normalizeKpis(rawKpis),
-    cli_sessions: normalizeCliSessions(rawCliSessions),
+    cli_sessions: cliSessions,
     closed_window_hours: asNum(data.closed_window_hours, 24),
   };
+}
+
+export async function fetchCliSession(id: string): Promise<AgtCliSession> {
+  if (isDemoMode()) {
+    const found = demoStore.getState().overview.cli_sessions.find((s) => s.id === id);
+    if (!found) throw new Error(`CLI session not found: ${id}`);
+    return found;
+  }
+  const raw = await requestWithFallback<JsonObj>("GET", `/agt/cli-sessions/${encodeURIComponent(id)}`, null);
+  const session = normalizeCliSession(raw);
+  if (!session) throw new Error(`Invalid CLI session response: ${id}`);
+  return session;
 }
 
 export async function answerQuestion(uid: string, choice: "agree" | "other", text?: string): Promise<void> {

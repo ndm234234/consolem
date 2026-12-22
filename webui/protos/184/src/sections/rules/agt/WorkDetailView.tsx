@@ -3,7 +3,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Card } from "../parts";
 import { formatDuration, isClosedWork, workStateKey } from "./format";
-import type { AgtCliSession, AgtKpiRow, AgtQuestion, AgtWork, AgtWorkRun } from "./types";
+import type { AgtCliSession, AgtKpiRow, AgtQuestion, AgtWork, AgtWorkRun, AgtWorkStep } from "./types";
 
 interface Props {
   work: AgtWork | undefined;
@@ -11,8 +11,9 @@ interface Props {
   runs: readonly AgtWorkRun[];
   kpi: AgtKpiRow | undefined;
   session: AgtCliSession | undefined;
+  cliSessions: readonly AgtCliSession[];
   onBack: () => void;
-  onOpenCli: (sessionId: string, draft?: string) => void;
+  onOpenCli: (sessionId: string, draft?: string, backToWorkUid?: string) => void;
   onAnswerQuestion: (uid: string, choice: "agree" | "other", text?: string) => Promise<void>;
   onAction: (workId: string, action: "pause" | "resume" | "stop" | "message", text?: string) => Promise<void>;
   onTakeover: (workId: string) => Promise<void>;
@@ -25,6 +26,7 @@ export function WorkDetailView({
   runs,
   kpi,
   session,
+  cliSessions,
   onBack,
   onOpenCli,
   onAnswerQuestion,
@@ -56,6 +58,15 @@ export function WorkDetailView({
   const closed = isClosedWork(work);
   const currentStep = work.steps.find((s) => s.state === "running");
   const isProtectedReview = currentStep ? /review|judge/.test(currentStep.kind) : false;
+  const stepSession = (st: AgtWorkStep): AgtCliSession | undefined =>
+    cliSessions.find((s) => s.id === st.id || s.id === st.uid || s.work_uid === st.uid || s.work_uid === st.id);
+  const stepHasCli = (st: AgtWorkStep): boolean => Boolean(st.has_cli || stepSession(st));
+  const cliSteps = work.steps.filter(stepHasCli);
+  const showStepCliCol = cliSteps.length > 0;
+  const lastCliStep = cliSteps[cliSteps.length - 1];
+  const closedCliId =
+    session?.id ??
+    (work.has_cli ? work.id : lastCliStep ? (stepSession(lastCliStep)?.id ?? lastCliStep.id) : undefined);
 
   const fireAction = async (action: "pause" | "resume" | "stop" | "message", text?: string) => {
     await onAction(work.id, action, text);
@@ -155,22 +166,29 @@ export function WorkDetailView({
 
           <div className="agt-row">
             {closed ? (
-              assistantSessionId && (
-                <Button small onClick={() => onOpenCli(assistantSessionId, `${work.name}: `)}>
-                  {t("agt.work.basedOn")}
-                </Button>
-              )
+              <>
+                {assistantSessionId && (
+                  <Button small onClick={() => onOpenCli(assistantSessionId, `${work.name}: `)}>
+                    {t("agt.work.basedOn")}
+                  </Button>
+                )}
+                {closedCliId && (
+                  <Button small onClick={() => onOpenCli(closedCliId, undefined, work.uid)}>
+                    {t("agt.work.openCli")}
+                  </Button>
+                )}
+              </>
             ) : work.human_intervened ? (
               <>
                 <span className="agt-badge warn">{t("agt.closed.humanBadge")}</span>
                 {session && (
-                  <Button small primary onClick={() => onOpenCli(session.id)}>
+                  <Button small primary onClick={() => onOpenCli(session.id, undefined, work.uid)}>
                     {t("agt.work.openCli")}
                   </Button>
                 )}
               </>
             ) : session ? (
-              <Button small primary onClick={() => onOpenCli(session.id)}>
+              <Button small primary onClick={() => onOpenCli(session.id, undefined, work.uid)}>
                 {t("agt.work.openCli")}
               </Button>
             ) : isProtectedReview && currentStep ? (
@@ -274,18 +292,39 @@ export function WorkDetailView({
                   <th>{t("agt.work.colOutcome")}</th>
                   <th>{t("agt.work.colChecker")}</th>
                   <th>{t("agt.work.colWriterSees")}</th>
+                  {showStepCliCol && <th>{t("agt.work.colCli")}</th>}
                 </tr>
               </thead>
               <tbody>
-                {work.steps.map((st) => (
-                  <tr key={st.uid}>
-                    <td>{st.name}</td>
-                    <td>{t(workStateKey(st.state))}</td>
-                    <td>{st.summary || st.now || t("agt.common.none")}</td>
-                    <td>{st.checker || t("agt.common.none")}</td>
-                    <td>{st.writer_sees || t("agt.common.none")}</td>
-                  </tr>
-                ))}
+                {work.steps.map((st) => {
+                  const stSession = stepSession(st);
+                  const hasCli = Boolean(st.has_cli || stSession);
+                  const cliTitle = [st.cli_engine, st.cli_model].filter(Boolean).join(" / ");
+                  return (
+                    <tr key={st.uid}>
+                      <td>{st.name}</td>
+                      <td>{t(workStateKey(st.state))}</td>
+                      <td>{st.summary || st.now || t("agt.common.none")}</td>
+                      <td>{st.checker || t("agt.common.none")}</td>
+                      <td>{st.writer_sees || t("agt.common.none")}</td>
+                      {showStepCliCol && (
+                        <td>
+                          {hasCli ? (
+                            <Button
+                              small
+                              {...(cliTitle ? { title: cliTitle } : {})}
+                              onClick={() => onOpenCli(stSession?.id ?? st.id, undefined, work.uid)}
+                            >
+                              {t("agt.work.openCli")}
+                            </Button>
+                          ) : (
+                            t("agt.common.none")
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

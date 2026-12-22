@@ -143,7 +143,11 @@
             "state": "done",
             "summary": "Покрыто тестами гонок (-race).",
             "checker": "CMD-02",
-            "writer_sees": "тесты пула"
+            "writer_sees": "тесты пула",
+            "has_cli": true,
+            "cli_engine": "claude",
+            "cli_model": "claude-sonnet-4-6",
+            "evidence_key": "agt/evidence/w-64.2/cli.json"
           },
           {
             "uid": "w-64-s3",
@@ -425,6 +429,53 @@
             "name": "check_spec.py",
             "arg": "--lesson Platform/07-operator",
             "run": true
+          }
+        ]
+      },
+      {
+        "id": "w-64.2",
+        "name": "Исполнитель w-64.2 (writer)",
+        "role": "writer · маршрут 101",
+        "engine": "claude",
+        "source_label": "claude-pro-main · claude-sonnet-4-6",
+        "state": "closed",
+        "auto": true,
+        "human": false,
+        "work_uid": "work-w-64",
+        "usage": [64200, 14850, 38100],
+        "stream_cursor": 5,
+        "feed": [
+          {
+            "id": "f-64-1",
+            "t": "sys",
+            "text": "Запущен шаг 2 (writer) в изолированном worktree от main."
+          },
+          {
+            "id": "f-64-2",
+            "t": "think",
+            "text": "Реализую CAS-захват слотов assist/account_claims и переход в cooldown при ответе HTTP 429."
+          },
+          {
+            "id": "f-64-3",
+            "t": "diff",
+            "files": [
+              ["internal/pool/claim.go", 92, 14],
+              ["internal/pool/claim_test.go", 128, 0]
+            ]
+          },
+          {
+            "id": "f-64-4",
+            "t": "tool",
+            "name": "go test",
+            "arg": "-race ./internal/pool/...",
+            "ok": true,
+            "sec": 4,
+            "out": "ok  \tservervms/internal/pool\t3.842s"
+          },
+          {
+            "id": "f-64-5",
+            "t": "agent",
+            "text": "CAS-захват `assist/account_claims` и охлаждение по HTTP 429 реализованы и покрыты гоночными тестами (`go test -race`). Готово к проверке в слепом суде."
           }
         ]
       }

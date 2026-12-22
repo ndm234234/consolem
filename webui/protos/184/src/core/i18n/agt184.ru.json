@@ -576,5 +576,8 @@
   "agt.mail.errClientIdRequiredGmail": "Сначала укажите OAuth Client ID из Google Cloud Console.",
   "agt.mail.gmailIpLoopbackHint": "Google запрещает IP-адреса в Redirect URI. Укажите http://localhost в Google Cloud Console (или используйте тип Desktop app); после входа Google откроет http://localhost/?code=… — скопируйте адресную строку этой вкладки и вставьте её в поле ниже.",
   "agt.work.type.mailAccount": "Почтовая учётка",
-  "agt.work.type.dashboard": "Дашборд"
+  "agt.work.type.dashboard": "Дашборд",
+  "agt.work.colCli": "CLI",
+  "agt.cli.loading": "Загрузка сессии CLI…",
+  "agt.cli.readOnlyClosed": "Сессия завершена — просмотр хода выполнения."
 }

@@ -7,6 +7,7 @@ import { Icon } from "../../../ui/Icon";
 import { Card, PageHead, PageTabs } from "../parts";
 import {
   answerQuestion,
+  fetchCliSession,
   fetchOverview,
   interruptCliSession,
   isDemoMode,
@@ -32,7 +33,8 @@ import { WorkDetailView } from "./WorkDetailView";
 import "./agt.css";
 
 type TabId = "waiting" | "running" | "closed" | "cli" | "kpi";
-type OpenView = { kind: "work"; uid: string } | { kind: "cli"; id: string; draft?: string } | null;
+type OpenView =
+  { kind: "work"; uid: string } | { kind: "cli"; id: string; draft?: string; backToWorkUid?: string } | null;
 
 const avg = <T,>(items: readonly T[], pick: (item: T) => number): number =>
   items.length ? items.reduce((sum, x) => sum + (pick(x) || 0), 0) / items.length : 0;
@@ -60,8 +62,22 @@ export function AgtOverview() {
   const data: AgtOverviewData | undefined = demo ? demoSnap.overview : liveQuery.data;
   const answeredLog = demo ? demoSnap.answeredLog : liveAnswered;
 
+  const openedCliId = opened?.kind === "cli" ? opened.id : null;
+  const inOverviewSession = openedCliId ? data?.cli_sessions.find((s) => s.id === openedCliId) : undefined;
+  const cliSessionQuery = useQuery({
+    queryKey: ["agt", "cli-session", openedCliId ?? ""],
+    queryFn: () => fetchCliSession(openedCliId ?? ""),
+    enabled: !demo && openedCliId !== null && !inOverviewSession,
+    retry: false,
+  });
+
   const refresh = async () => {
-    if (!demo) await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+    if (!demo) {
+      await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+      if (openedCliId) {
+        await queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", openedCliId] });
+      }
+    }
   };
 
   if (!demo && liveQuery.isPending) {
@@ -102,6 +118,17 @@ export function AgtOverview() {
   const closedWorks = data.works.filter((w) => isClosedWork(w));
   const activeSessions = data.cli_sessions.filter((s) => s.state !== "closed");
   const assistantSession = data.cli_sessions.find((s) => s.id === "cli-assistant") ?? data.cli_sessions[0];
+  const openedWork = opened?.kind === "work" ? data.works.find((w) => w.uid === opened.uid) : undefined;
+  const resolvedCliSession = inOverviewSession ?? cliSessionQuery.data;
+  const cliSessionLoading =
+    !demo && opened?.kind === "cli" && !inOverviewSession && !resolvedCliSession && cliSessionQuery.isPending;
+  const handleCliBack = () => {
+    if (opened?.kind === "cli" && opened.backToWorkUid) {
+      setOpened({ kind: "work", uid: opened.backToWorkUid });
+    } else {
+      setOpened(null);
+    }
+  };
 
   const handleAnswer = async (uid: string, choice: "agree" | "other", text?: string) => {
     await answerQuestion(uid, choice, text);
@@ -179,41 +206,68 @@ export function AgtOverview() {
       <div className="sc">
         {opened?.kind === "work" ? (
           <WorkDetailView
-            work={data.works.find((w) => w.uid === opened.uid)}
+            work={openedWork}
             questions={personQuestions.filter((q) => q.work_uid === opened.uid)}
             runs={data.runs.filter((r) => {
-              const w = data.works.find((x) => x.uid === opened.uid);
-              if (!w) return false;
-              const stepIds = new Set(w.steps.map((s) => s.id));
-              return r.work_id === w.id || stepIds.has(r.work_id);
+              if (!openedWork) return false;
+              const stepIds = new Set(openedWork.steps.map((s) => s.id));
+              return r.work_id === openedWork.id || stepIds.has(r.work_id);
             })}
-            kpi={data.kpis.find((k) => {
-              const w = data.works.find((x) => x.uid === opened.uid);
-              return w ? k.work_id === w.id : false;
-            })}
-            session={data.cli_sessions.find((s) => s.work_uid === opened.uid)}
+            kpi={data.kpis.find((k) => (openedWork ? k.work_id === openedWork.id : false))}
+            session={data.cli_sessions.find(
+              (s) => s.work_uid === opened.uid || (openedWork ? s.id === openedWork.id : false),
+            )}
+            cliSessions={data.cli_sessions}
             assistantSessionId={assistantSession?.id}
             onBack={() => setOpened(null)}
-            onOpenCli={(id, draft) => setOpened({ kind: "cli", id, ...(draft ? { draft } : {}) })}
+            onOpenCli={(id, draft, backToWorkUid) =>
+              setOpened({
+                kind: "cli",
+                id,
+                ...(draft ? { draft } : {}),
+                ...(backToWorkUid ? { backToWorkUid } : {}),
+              })
+            }
             onAnswerQuestion={handleAnswer}
             onAction={handleWorkAction}
             onTakeover={handleTakeoverWork}
           />
         ) : opened?.kind === "cli" ? (
-          <CliSessionView
-            session={data.cli_sessions.find((s) => s.id === opened.id)}
-            linkedWork={data.works.find((w) => {
-              const s = data.cli_sessions.find((x) => x.id === opened.id);
-              return s?.work_uid ? w.uid === s.work_uid : false;
-            })}
-            initialDraft={opened.draft}
-            onBack={() => setOpened(null)}
-            onOpenWork={(uid) => setOpened({ kind: "work", uid })}
-            onSendTurn={handleSendTurn}
-            onInterrupt={handleInterrupt}
-            onTakeover={handleTakeoverCli}
-            onApproval={handleApproval}
-          />
+          cliSessionLoading ? (
+            <div className="agt-stack">
+              <div className="agt-row">
+                <button type="button" className="lk" onClick={handleCliBack}>
+                  {t("agt.work.back")}
+                </button>
+              </div>
+              <Card title={opened.id}>
+                <p className="sub" aria-busy="true">
+                  {t("agt.cli.loading")}
+                </p>
+              </Card>
+            </div>
+          ) : (
+            <CliSessionView
+              session={resolvedCliSession}
+              linkedWork={data.works.find((w) => {
+                if (
+                  resolvedCliSession?.work_uid &&
+                  (w.uid === resolvedCliSession.work_uid ||
+                    w.steps.some((st) => st.uid === resolvedCliSession.work_uid))
+                ) {
+                  return true;
+                }
+                return opened.backToWorkUid ? w.uid === opened.backToWorkUid : false;
+              })}
+              initialDraft={opened.draft}
+              onBack={handleCliBack}
+              onOpenWork={(uid) => setOpened({ kind: "work", uid })}
+              onSendTurn={handleSendTurn}
+              onInterrupt={handleInterrupt}
+              onTakeover={handleTakeoverCli}
+              onApproval={handleApproval}
+            />
+          )
         ) : (
           <div className="agt-stack">
             {tab === "waiting" && (

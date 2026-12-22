@@ -11,6 +11,10 @@ export interface AgtWorkStep {
   now?: string;
   checker?: string;
   writer_sees?: string;
+  has_cli?: boolean;
+  cli_engine?: string;
+  cli_model?: string;
+  evidence_key?: string;
 }
 
 export interface AgtWorkRun {
@@ -45,6 +49,10 @@ export interface AgtWork {
   ended_attempts?: number;
   closed_at?: number;
   human_intervened?: boolean;
+  has_cli?: boolean;
+  cli_engine?: string;
+  cli_model?: string;
+  evidence_key?: string;
   steps: AgtWorkStep[];
 }
 

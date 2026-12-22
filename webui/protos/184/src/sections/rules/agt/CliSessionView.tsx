@@ -46,7 +46,8 @@ export function CliSessionView({
     );
   }
 
-  const canWrite = !session.auto && session.state !== "closed" && session.state !== "failed";
+  const isFinished = session.state === "closed" || session.state === "failed";
+  const canWrite = !session.auto && !isFinished;
   const isRunning = session.state === "running" || session.state === "interrupting";
   const [inTok, outTok, cacheTok] = session.usage;
   const tone = cliStateTone(session.state);
@@ -99,18 +100,20 @@ export function CliSessionView({
             })}
             {session.why ? ` · ${session.why}` : ""}
           </div>
-          <div className="agt-row">
-            {isRunning && (
-              <Button small busy={busy} onClick={() => void onInterrupt(session.id)}>
-                {t("agt.cli.interrupt")}
-              </Button>
-            )}
-            {session.auto && (
-              <Button small primary busy={busy} onClick={() => void onTakeover(session.id)}>
-                {t("agt.cli.takeover")}
-              </Button>
-            )}
-          </div>
+          {(isRunning || (session.auto && !isFinished)) && (
+            <div className="agt-row">
+              {isRunning && (
+                <Button small busy={busy} onClick={() => void onInterrupt(session.id)}>
+                  {t("agt.cli.interrupt")}
+                </Button>
+              )}
+              {session.auto && !isFinished && (
+                <Button small primary busy={busy} onClick={() => void onTakeover(session.id)}>
+                  {t("agt.cli.takeover")}
+                </Button>
+              )}
+            </div>
+          )}
 
           <div className="agt-feed" data-testid="agt-cli-feed">
             {session.feed.map((item, idx) => (
@@ -141,6 +144,8 @@ export function CliSessionView({
                 {t("agt.cli.send")}
               </Button>
             </div>
+          ) : isFinished ? (
+            <p className="sub">{t("agt.cli.readOnlyClosed")}</p>
           ) : (
             session.auto && <p className="sub">{t("agt.cli.readOnlyAuto")}</p>
           )}
