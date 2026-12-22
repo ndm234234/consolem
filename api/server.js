@@ -1238,7 +1238,8 @@
       // Журнал сервера профиль считает при чтении: до первой команды своих значений у объекта нет
       if (kinds.profileOf(u.kind, "vms.server/1")) { const shown = unitView(u).properties; ["logLevel", "logFiles"].forEach((n) => shown[n] !== undefined && (own[n] = shown[n])); }
       return { uid: u.uid, kind: u.kind, name: u.name, parentId: u.parentId || null, domainId: u.domainId || null, folders: (u.folders || []).slice(), properties: own,
-        secrets: Object.fromEntries(kinds.secretNames(u.kind).map((n) => [n, secrets.get(secretKey(u.uid, n))])), node: audNode(u), camera: cam ? { uid: cam.uid, name: cam.name } : null,
+        // У секрета из набора есть только признак «задан»: без него журнал не увидит, что секрет стёрли
+        secrets: Object.fromEntries(kinds.secretNames(u.kind).map((n) => [n, secrets.get(secretKey(u.uid, n)) || !!(u.secrets && u.secrets[n]) || undefined])), node: audNode(u), camera: cam ? { uid: cam.uid, name: cam.name } : null,
         parent: u.parentId && store.get(u.parentId) ? store.get(u.parentId).name : null, domain: u.domainId && store.get(u.domainId) ? store.get(u.domainId).name : null };
     }
     function audCamera(u) {
@@ -1482,6 +1483,8 @@
             const field = `${label("mapProviders")} — ${((M[id] || {})["x-label"] || {}).text || id}`;
             if (ma[id] && mb[id]) audDiff(M[id], ma[id], mb[id], field, rest, null, id);
             else rest.push({ field, before: name(ma[id]), after: name(mb[id]) });
+            // Настройки нового поставщика — без «было»: до правки их не было
+            if (!ma[id] && mb[id]) { const ch = []; audDiff(M[id], {}, Object.assign({}, mb[id], { name: undefined }), field, ch, null, id); ch.forEach((c) => rest.push(Object.assign(c, { before: "—" }))); }
           });
         }
         if (take(["watermarkPreset"]).length) { const ch = [], word = (id) => (((((u.status || {}).observed || {}).watermarkPresets || []).find((x) => x.id === id) || {}).label || {}).text; audDiff(P.watermarkPreset, a.watermarkPreset, b.watermarkPreset, label("watermarkPreset"), ch); ch.forEach((c) => { c.before = word(c.before) || c.before; c.after = word(c.after) || c.after; }); if (ch.length) write("wmark.set", ch); }

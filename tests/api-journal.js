@@ -419,6 +419,26 @@
     assert.ok(!/large/.test(JSON.stringify(got.of("wmark.set"))), "вид водяного знака — подписью, не кодом");
   }, { needs: [...OBJ, "patchUnit", "kind:domain", "prop:domain.keep", "prop:domain.watermarkPreset"] });
 
+  test("Аудит по объектам: домен — поставщик карт: добавили и удалили строкой «— → название», новые настройки без «было», умолчания схемы — не правка", async () => {
+    const env = await makeEnv();
+    const uid = (await env.ok("GET", "/units?kind=domain&limit=1")).items[0].uid;
+    const types = (await env.ok("GET", "/kinds")).items.find((k) => k.kind === "domain").schema.properties.mapProviders.properties;
+    const id = Object.keys(types).find((x) => types[x].properties.zoomDefault);
+    if (!id) ApiTest.skip("масштаб есть только у слоёв");
+    const zoom = types[id].properties.zoomDefault.default + 1, lines = (r) => r.of("domain.set").flatMap((e) => e.fields.changes || [e.fields.change]).map((c) => [c.before, c.after]);
+    await patchUnit(env, uid, { properties: { mapProviders: { [id]: null } } });
+    const add = await made(env, () => patchUnit(env, uid, { properties: { mapProviders: { [id]: { name: "Город", enabled: true, zoomDefault: zoom } } } }));
+    assert.eq(lines(add), [["—", "Город"], ["—", String(zoom)]], "добавили");
+    const del = await made(env, () => patchUnit(env, uid, { properties: { mapProviders: { [id]: null } } }));
+    assert.eq(lines(del), [["Город", "—"]], "удалили");
+    // Секрет, который задали до запуска журнала, — тоже строка: «было» и «стало» без значений
+    const dom = (await env.pages("/units?kind=domain")).find((d) => (d.secrets || {}).mapGoogleKey && (d.properties.mapProviders || {}).google);
+    if (dom) {
+      const gone = await made(env, () => patchUnit(env, dom.uid, { properties: { mapProviders: { google: null } } }));
+      assert.eq(lines(gone).map((c) => c[1]), ["—", "—"], "ключ стёрт, поставщик удалён");
+    }
+  }, { needs: [...OBJ, "patchUnit", "kind:domain", "prop:domain.mapProviders"] });
+
   // Правило с командами охраны камеры: запускается только вручную
   const guard = (uid, serverId) => {
     const act = (action, params) => ({ type: "unitAction", action, target: { include: [{ uid }], exclude: [], gone: [], fromEvent: false }, params: params || {} });
