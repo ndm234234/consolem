@@ -1,10 +1,13 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
 interface Job {
+  id: string;
   state: string;
+  supervisedBy?: string;
+  retryOf?: string;
   request: { format: string; mode: string; cameras: unknown[]; titles?: { fields: string[] }; quality?: object };
 }
 // Записи стенда — по три часа из четырёх: берём время, за которое запись точно есть
@@ -140,4 +143,87 @@ test("убрали камеру — её детекторов в заказе н
     .click();
   await page.getByRole("tab", { name: "Выделение" }).click();
   await expect(page.getByRole("button", { name: "Выбрать детекторы" })).toBeVisible();
+});
+
+// Второй человек и пароль по политике: права задаёт стенд, поэтому это не сценарий цели (e2e/goals)
+test("второй человек и пароль по политике: в заказе и в повторе неудачных", async ({ page, openApp, stand }) => {
+  await openApp();
+  const { items } = (await (await fetch(`${stand.url}/units?implements=vms.camera/1&limit=200`)).json()) as {
+    items: { uid: string; name: string }[];
+  };
+  const camera = items.find((c) => c.name === "Главный вход");
+  if (!camera) throw new Error("нет камеры");
+  const reset = await fetch(`${stand.url}/test/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fixture: "demo",
+      freezeClock: false,
+      fixturePatch: {
+        stand: {
+          exportGrant: { supervisorRequired: true, passwordRequired: true },
+          exportSupervisor: { login: "boss", password: "верный" },
+          exportFail: { [camera.uid]: "unreachable" },
+        },
+      },
+    }),
+  });
+  expect(reset.ok, "стенд сбросился").toBe(true);
+  await page.reload();
+  await page.getByRole("tab", { name: "Экспорт" }).click();
+  await page.getByRole("button", { name: "Добавить камеры" }).click();
+  await page.getByRole("searchbox", { name: "Поиск камеры" }).fill(camera.name);
+  await page.getByRole("checkbox", { name: camera.name, exact: true }).check();
+  await page.keyboard.press("Escape");
+  const main = page.getByRole("main");
+  // Поле уходит на проверку, когда из него вышли
+  const type = async (field: Locator, value: string) => {
+    await field.fill(value);
+    await field.blur();
+  };
+  // Полей «Пароль» два: у файла пароль обязателен по политике, у второго человека подпись без пометки
+  const filePassword = main.getByLabel(/^Пароль обязательно$/);
+  const bossPassword = main.getByLabel("Пароль", { exact: true });
+  await expect(main.getByText("Подтверждение супервизора", { exact: true })).toBeVisible();
+  await expect(main.getByText("Нужно подтверждение супервизора")).toBeVisible();
+  await expect(go(page)).toBeDisabled();
+  await type(filePassword, "Пароль-файла");
+  await type(main.getByLabel("Логин супервизора"), "boss");
+  await type(bossPassword, "неверный");
+  await expect(main.getByText("Пользователь не найден, или пароль неправильный")).toBeVisible();
+  await expect(go(page)).toBeDisabled();
+  await type(bossPassword, "верный");
+  await expect(go(page)).toBeEnabled();
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/exports"));
+  await go(page).click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    password: "Пароль-файла",
+    supervisor: { login: "boss", password: "верный" },
+  });
+
+  // Прежние пароль и второй человек не действуют: консоль спрашивает снова
+  const again = main.getByRole("button", { name: "Повторить неудачные" });
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  const [failed] = await jobs(stand.url);
+  expect(failed).toMatchObject({ state: "failed", supervisedBy: "boss" });
+  await again.click();
+  const ask = page.getByRole("dialog");
+  const confirm = ask.getByRole("button", { name: "Повторить", exact: true });
+  await ask.getByLabel("Пароль", { exact: true }).fill("Новый-пароль");
+  await ask.getByLabel("Логин супервизора").fill("boss");
+  await ask.getByLabel("Пароль супервизора").fill("неверный");
+  await confirm.click();
+  await expect(page.getByText("Пользователь не найден, или пароль неправильный")).toBeVisible();
+  expect(await jobs(stand.url), "с неверным паролем задания нет").toHaveLength(1);
+  await ask.getByLabel("Пароль супервизора").fill("верный");
+  const retried = page.waitForRequest((r) => r.url().endsWith("/retry-failed"));
+  await confirm.click();
+  expect((await retried).postDataJSON()).toEqual({
+    password: "Новый-пароль",
+    supervisor: { login: "boss", password: "верный" },
+  });
+  await expect(main.getByText("повтор неудачных")).toBeVisible();
+  const all = await jobs(stand.url);
+  expect(all).toHaveLength(2);
+  expect(all.find((x) => x.retryOf === failed?.id)).toMatchObject({ supervisedBy: "boss" });
 });
