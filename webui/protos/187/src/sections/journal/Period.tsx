@@ -26,7 +26,7 @@ export function Period() {
       button={
         <button
           type="button"
-          className={usual ? "jr-f" : "jr-f on"}
+          className={usual ? "jr-f jr-f-p" : "jr-f jr-f-p on"}
           aria-label={t("log.f.one", { title: t("log.period"), x: shown })}
         >
           <Icon name="clock" />

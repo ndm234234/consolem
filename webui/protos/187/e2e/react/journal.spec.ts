@@ -377,8 +377,9 @@ test("экспорт в несколько файлов: в каждом заг�
   await expect(window).toContainText(new RegExp(`Консоль сохранит ${count} файл`));
   const files: { name: string; path: Promise<string> }[] = [];
   page.on("download", (d) => files.push({ name: d.suggestedFilename(), path: d.path() }));
-  await window.getByRole("button", { name: "Сохранить файл" }).click();
+  await window.getByRole("button", { name: "Сохранить файлы" }).click();
   await expect.poll(() => files.length, { timeout: 15_000 }).toBe(count);
+  await expect(page.getByText(`первый — части-1.csv, последний — части-${count}.csv`)).toBeVisible();
   expect(files.map((f) => f.name).sort()).toEqual(Array.from({ length: count }, (_, i) => `части-${i + 1}.csv`).sort());
   let events = 0;
   for (const { path } of files) {
@@ -407,10 +408,10 @@ test("свой период: год ещё пишут — консоль на м
 test("окно экспорта: событий меньше части — файл один; служебные названы", async ({ page, openApp }) => {
   await openApp("#log");
   await expect(page.locator(rows).first()).toBeVisible();
-  const hidden = /Служебные скрыты: \d+/.exec(await page.locator(".pj-pg").innerText())?.[0] ?? "нет";
+  const hidden = /Служебные скрыты: (\d+)/.exec(await page.locator(".pj-pg").innerText())?.[1] ?? "нет";
   await page.getByRole("button", { name: "Экспорт…" }).click();
   const window = page.getByRole("dialog", { name: "Экспорт журнала" });
-  await expect(window).toContainText(hidden);
+  await expect(window).toContainText(`Служебные события в файл не попадут: ${hidden}`);
   await window.getByLabel("Разделить на файлы").selectOption("1000");
   await expect(window).toContainText(/Событий не больше 1\s000: консоль сохранит один файл\./);
 });

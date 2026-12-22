@@ -42,12 +42,13 @@ export function useFilterLabel() {
   const servers = useServers();
   const c = useJournal((s) => s.conditions);
   const value: Record<Field, (v: string) => string> = { deviceId: names.object, actor: names.actor, kind: names.kind };
-  return (f: Filter): { text: string; on: boolean } => {
+  // short — на кнопке: имя сервера и так говорит, что это сервер, а на ноутбуке ему нужно всё место
+  return (f: Filter): { text: string; on: boolean; short?: string } => {
     const title = t(TITLES[f]);
     const one = (x: string) => ({ text: t("log.f.one", { title, x }), on: true });
     if (f === "server") {
       const place = servers.find((p) => p.id === c.place?.id);
-      return place ? one(place.name) : { text: title, on: !!c.place };
+      return place ? { ...one(place.name), short: place.name } : { text: title, on: !!c.place };
     }
     if (f === "level") {
       const [first, ...more] = c.levels;

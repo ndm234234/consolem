@@ -30,7 +30,8 @@
   container-type: inline-size;
   flex-wrap: nowrap;
 }
-.jr-line > .jr-f:not(.on) {
+.jr-line > .jr-f:not(.on),
+.jr-line > .jr-f-p {
   flex: none;
 }
 /* Уже ноутбука (узкое окно, открыт ассистент) кнопки переходят на вторую строку, а не накрывают друг друга */

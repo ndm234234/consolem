@@ -144,15 +144,15 @@ function Export() {
 
 /** По кнопке на каждый фильтр. */
 function FilterButton({ filter }: { filter: Filter }) {
-  const { text, on } = useFilterLabel()(filter);
+  const { text, on, short } = useFilterLabel()(filter);
   return (
     <Popover
       className="jr-pop"
       gap={4}
       still
       button={
-        <button type="button" className={on ? "jr-f on" : "jr-f"} title={text}>
-          <span>{text}</span>
+        <button type="button" className={on ? "jr-f on" : "jr-f"} title={text} aria-label={text}>
+          <span>{short ?? text}</span>
           <Icon name="chevron-down" />
         </button>
       }

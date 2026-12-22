@@ -96,8 +96,11 @@ export function useCsv() {
         if (format === "csv") saveCsv(name, text);
         else saveFile(name, `\ufeff${text}`, "text/plain;charset=utf-8");
       }
-      const f = files.length > 1 ? `${files[0]?.name ?? ""} – ${files.at(-1)?.name ?? ""}` : (files[0]?.name ?? "");
-      toast(t(more ? "log.csvCut" : part ? "log.csvPart" : "log.csvDone", { n: rows, f }));
+      const a = files[0]?.name ?? "";
+      const b = files.at(-1)?.name ?? "";
+      const k = files.length;
+      if (k > 1) toast(t(more ? "log.x.cutMany" : part ? "log.x.partMany" : "log.x.doneMany", { n: rows, k, a, b }));
+      else toast(t(more ? "log.csvCut" : part ? "log.csvPart" : "log.csvDone", { n: rows, f: a }));
     },
     onError: (e, { signal }) => {
       toast(signal.aborted ? t("log.x.stopped") : problem(e));

@@ -54,7 +54,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       : category
         ? [t(`log.category.${category}`)]
         : []),
-    ...(services > 0 ? [t("log.serviceCount", { n: services })] : []),
+    ...(services > 0 ? [t("log.x.noService", { n: services })] : []),
   ];
   return (
     <Dialog
@@ -74,7 +74,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             {t(save.isPending ? "log.x.stop" : "common.cancel")}
           </Button>
           <Button primary busy={save.isPending} disabled={!!wrong} onClick={start}>
-            {t(save.isPending ? "log.x.running" : "log.x.save")}
+            {t(save.isPending ? "log.x.running" : files > 1 ? "log.x.saveMany" : "log.x.save")}
           </Button>
         </>
       }
