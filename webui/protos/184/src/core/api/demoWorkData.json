@@ -20,6 +20,27 @@
       },
       "version": "1.2",
       "properties": ["code", "description", "scenarioId", "paramsSchema"]
+    },
+    {
+      "id": "core.work/1",
+      "label": {
+        "key": "profile.core.work/1",
+        "text": "Работа",
+        "lang": "ru"
+      },
+      "version": "1.2",
+      "uses": [
+        {
+          "id": "core.task/1",
+          "version": "1.0"
+        },
+        {
+          "id": "core.step/1",
+          "version": "1.0"
+        }
+      ],
+      "properties": ["kind", "params"],
+      "status": ["state", "outcome", "reason"]
     }
   ],
   "ruleStarts": ["work"],
@@ -543,6 +564,101 @@
           }
         }
       },
+      "origin": {
+        "system": "w2c",
+        "subsystem": "job"
+      }
+    },
+    {
+      "kind": "job.work",
+      "label": {
+        "key": "kind.job.work",
+        "text": "Запуск",
+        "lang": "ru"
+      },
+      "labelPlural": {
+        "key": "kind.job.work.plural",
+        "text": "Запуски",
+        "lang": "ru"
+      },
+      "icon": "pipeline",
+      "parents": [null],
+      "createParents": [null, "platform.domain"],
+      "implements": ["core.work/1"],
+      "capabilities": ["create"],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind"],
+        "properties": {
+          "kind": {
+            "x-label": {
+              "key": "field.work.kind",
+              "text": "Задача или шаг",
+              "lang": "ru"
+            },
+            "type": "string",
+            "x-immutable": true,
+            "x-ref": {
+              "implements": ["core.task/1", "core.step/1"],
+              "onDelete": "keep"
+            }
+          },
+          "params": {
+            "x-label": {
+              "key": "field.work.params",
+              "text": "Параметры",
+              "lang": "ru"
+            },
+            "type": "object",
+            "additionalProperties": true,
+            "x-immutable": true
+          }
+        }
+      },
+      "statusSchema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "x-label": {
+              "key": "field.work.state",
+              "text": "Состояние",
+              "lang": "ru"
+            },
+            "type": "string",
+            "enum": ["queued", "running", "done", "cancelled"]
+          },
+          "outcome": {
+            "x-label": {
+              "key": "field.work.outcome",
+              "text": "Исход",
+              "lang": "ru"
+            },
+            "type": ["string", "null"],
+            "enum": ["ok", "rejected", "stagnation", "failed", null]
+          },
+          "reason": {
+            "x-label": {
+              "key": "field.work.reason",
+              "text": "Причина",
+              "lang": "ru"
+            },
+            "type": ["object", "null"],
+            "additionalProperties": true
+          }
+        }
+      },
+      "actions": [
+        {
+          "id": "cancel",
+          "label": {
+            "key": "action.work.cancel",
+            "text": "Отменить",
+            "lang": "ru"
+          },
+          "execution": "instant"
+        }
+      ],
       "origin": {
         "system": "w2c",
         "subsystem": "job"
@@ -1561,5 +1677,432 @@
     "changedBy": "admin",
     "mute": null,
     "version": "1"
-  }
+  },
+  "works": [
+    {
+      "uid": "job-work-weekly-finance-1",
+      "kind": "job.work",
+      "parentId": null,
+      "name": "weekly-finance · 7 дн.",
+      "version": "1",
+      "properties": {
+        "kind": "job-task-agt-weekly-finance",
+        "params": {
+          "period_days": 7,
+          "dashboard_id": "weekly-finance"
+        }
+      },
+      "status": {
+        "link": "unknown",
+        "observed": {
+          "state": "done",
+          "outcome": "ok",
+          "reason": null
+        }
+      }
+    },
+    {
+      "uid": "job-work-weekly-finance-1-fetch",
+      "kind": "job.work",
+      "parentId": "job-work-weekly-finance-1",
+      "name": "Загрузить почту за период",
+      "version": "1",
+      "properties": {
+        "kind": "job-step-mail-fetch",
+        "params": {
+          "mail_account": "ms-finance",
+          "folder": "INBOX",
+          "period_days": 7,
+          "query": "subject:отчёт OR subject:выручка",
+          "limit": 50
+        }
+      },
+      "status": {
+        "link": "unknown",
+        "observed": {
+          "state": "done",
+          "outcome": "ok",
+          "reason": null
+        }
+      }
+    },
+    {
+      "uid": "job-work-weekly-finance-1-update",
+      "kind": "job.work",
+      "parentId": "job-work-weekly-finance-1",
+      "name": "Обработать промптом и обновить дашборд",
+      "version": "1",
+      "properties": {
+        "kind": "job-step-ai-dashboard-update",
+        "params": {
+          "dashboard_id": "weekly-finance",
+          "prompt": "Извлеки финансовые показатели за неделю из писем, добавь строку в financials и обнови выводы"
+        }
+      },
+      "status": {
+        "link": "unknown",
+        "observed": {
+          "state": "done",
+          "outcome": "ok",
+          "reason": null
+        }
+      }
+    },
+    {
+      "uid": "job-work-bugfix-1",
+      "kind": "job.work",
+      "parentId": null,
+      "name": "Устранить устаревший кеш объекта в RulesMain",
+      "version": "1",
+      "properties": {
+        "kind": "job-task-agt-bugfix",
+        "params": {
+          "task": "Устранить устаревший кеш объекта в RulesMain при переходе между сценариями",
+          "repo": "altumur/server-vms-course"
+        }
+      },
+      "status": {
+        "link": "unknown",
+        "observed": {
+          "state": "done",
+          "outcome": "ok",
+          "reason": null
+        }
+      }
+    },
+    {
+      "uid": "job-work-bugfix-1-research",
+      "kind": "job.work",
+      "parentId": "job-work-bugfix-1",
+      "name": "Исследование задачи",
+      "version": "1",
+      "properties": {
+        "kind": "job-step-agt-cmd-16-research",
+        "params": {
+          "timeout_sec": 180
+        }
+      },
+      "status": {
+        "link": "unknown",
+        "observed": {
+          "state": "done",
+          "outcome": "ok",
+          "reason": null
+        }
+      }
+    },
+    {
+      "uid": "job-work-bugfix-1-implement",
+      "kind": "job.work",
+      "parentId": "job-work-bugfix-1",
+      "name": "Реализация правок",
+      "version": "1",
+      "properties": {
+        "kind": "job-step-agt-cmd-16-implement",
+        "params": {
+          "timeout_sec": 300
+        }
+      },
+      "status": {
+        "link": "unknown",
+        "observed": {
+          "state": "done",
+          "outcome": "ok",
+          "reason": null
+        }
+      }
+    },
+    {
+      "uid": "job-work-bugfix-1-build",
+      "kind": "job.work",
+      "parentId": "job-work-bugfix-1",
+      "name": "Сборка и тесты",
+      "version": "1",
+      "properties": {
+        "kind": "job-step-agt-build-test",
+        "params": {
+          "target": "./..."
+        }
+      },
+      "status": {
+        "link": "unknown",
+        "observed": {
+          "state": "done",
+          "outcome": "ok",
+          "reason": null
+        }
+      }
+    },
+    {
+      "uid": "job-work-bugfix-1-critic",
+      "kind": "job.work",
+      "parentId": "job-work-bugfix-1",
+      "name": "Ревью критиками",
+      "version": "1",
+      "properties": {
+        "kind": "job-step-agt-cmd-16-critic",
+        "params": {
+          "max_models": 3
+        }
+      },
+      "status": {
+        "link": "unknown",
+        "observed": {
+          "state": "done",
+          "outcome": "ok",
+          "reason": null
+        }
+      }
+    }
+  ],
+  "workRuleFires": [
+    {
+      "id": "d0000105-0000-4000-8000-000000000001",
+      "ruleId": "70000105-0000-4000-8000-000000000000",
+      "at": "2026-10-29T06:00:00Z",
+      "by": "work",
+      "workId": "job-work-weekly-finance-1",
+      "logOnly": false,
+      "sourceDeviceIds": [],
+      "events": [],
+      "checks": [],
+      "steps": [
+        {
+          "path": "0",
+          "deviceId": "job-work-weekly-finance-1-fetch",
+          "action": null,
+          "label": {
+            "code": "ctl.runWork",
+            "params": {
+              "kind": "job-step-mail-fetch",
+              "name": "Загрузить почту за период"
+            }
+          },
+          "control": true,
+          "skip": false,
+          "state": "ok",
+          "reason": null,
+          "note": {
+            "code": "runWork.outcome",
+            "params": {
+              "outcome": "ok"
+            }
+          },
+          "depth": 0
+        },
+        {
+          "path": "1",
+          "deviceId": "job-work-weekly-finance-1-update",
+          "action": null,
+          "label": {
+            "code": "ctl.runWork",
+            "params": {
+              "kind": "job-step-ai-dashboard-update",
+              "name": "Обработать промптом и обновить дашборд"
+            }
+          },
+          "control": true,
+          "skip": false,
+          "state": "ok",
+          "reason": null,
+          "note": {
+            "code": "runWork.outcome",
+            "params": {
+              "outcome": "ok"
+            }
+          },
+          "depth": 0
+        }
+      ],
+      "result": "ok"
+    },
+    {
+      "id": "d0000101-0000-4000-8000-000000000001",
+      "ruleId": "70000101-0000-4000-8000-000000000000",
+      "at": "2026-10-28T15:20:00Z",
+      "by": "work",
+      "workId": "job-work-bugfix-1",
+      "logOnly": false,
+      "sourceDeviceIds": [],
+      "events": [],
+      "checks": [],
+      "steps": [
+        {
+          "path": "0",
+          "deviceId": "job-work-bugfix-1-research",
+          "action": null,
+          "label": {
+            "code": "ctl.runWork",
+            "params": {
+              "kind": "job-step-agt-cmd-16-research",
+              "name": "Исследование задачи"
+            }
+          },
+          "control": true,
+          "skip": false,
+          "state": "ok",
+          "reason": null,
+          "note": {
+            "code": "runWork.outcome",
+            "params": {
+              "outcome": "ok"
+            }
+          },
+          "depth": 0
+        },
+        {
+          "path": "1",
+          "deviceId": null,
+          "action": null,
+          "label": {
+            "code": "ctl.loop",
+            "params": {
+              "maxRounds": 3
+            }
+          },
+          "control": true,
+          "skip": false,
+          "state": "ok",
+          "reason": null,
+          "note": {
+            "code": "loop.done",
+            "params": {
+              "round": 1,
+              "maxRounds": 3
+            }
+          },
+          "depth": 0
+        },
+        {
+          "path": "1.steps.0",
+          "deviceId": "job-work-bugfix-1-implement",
+          "action": null,
+          "label": {
+            "code": "ctl.runWork",
+            "params": {
+              "kind": "job-step-agt-cmd-16-implement",
+              "name": "Реализация правок"
+            }
+          },
+          "control": true,
+          "skip": false,
+          "state": "ok",
+          "reason": null,
+          "note": {
+            "code": "runWork.outcome",
+            "params": {
+              "outcome": "ok"
+            }
+          },
+          "depth": 1,
+          "round": 1
+        },
+        {
+          "path": "1.steps.1",
+          "deviceId": "job-work-bugfix-1-build",
+          "action": null,
+          "label": {
+            "code": "ctl.runWork",
+            "params": {
+              "kind": "job-step-agt-build-test",
+              "name": "Сборка и тесты"
+            }
+          },
+          "control": true,
+          "skip": false,
+          "state": "ok",
+          "reason": null,
+          "note": {
+            "code": "runWork.outcome",
+            "params": {
+              "outcome": "ok"
+            }
+          },
+          "depth": 1,
+          "round": 1
+        },
+        {
+          "path": "1.steps.1.failed",
+          "deviceId": null,
+          "action": null,
+          "label": {
+            "code": "branch",
+            "params": {
+              "branch": "failed",
+              "control": "runWork",
+              "test": false
+            }
+          },
+          "control": true,
+          "skip": true,
+          "state": "skip",
+          "reason": null,
+          "note": null,
+          "depth": 2,
+          "round": 1
+        },
+        {
+          "path": "1.steps.2",
+          "deviceId": "job-work-bugfix-1-critic",
+          "action": null,
+          "label": {
+            "code": "ctl.runWork",
+            "params": {
+              "kind": "job-step-agt-cmd-16-critic",
+              "name": "Ревью критиками"
+            }
+          },
+          "control": true,
+          "skip": false,
+          "state": "ok",
+          "reason": null,
+          "note": {
+            "code": "runWork.outcome",
+            "params": {
+              "outcome": "ok"
+            }
+          },
+          "depth": 1,
+          "round": 1
+        },
+        {
+          "path": "1.steps.2.ok.0",
+          "deviceId": null,
+          "action": null,
+          "label": {
+            "code": "ctl.break",
+            "params": {}
+          },
+          "control": true,
+          "skip": false,
+          "state": "ok",
+          "reason": null,
+          "note": null,
+          "depth": 2,
+          "round": 1
+        },
+        {
+          "path": "1.steps.2.rejected",
+          "deviceId": null,
+          "action": null,
+          "label": {
+            "code": "branch",
+            "params": {
+              "branch": "rejected",
+              "control": "runWork",
+              "test": false
+            }
+          },
+          "control": true,
+          "skip": true,
+          "state": "skip",
+          "reason": null,
+          "note": null,
+          "depth": 2,
+          "round": 1
+        }
+      ],
+      "result": "ok"
+    }
+  ]
 }

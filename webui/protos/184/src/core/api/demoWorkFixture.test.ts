@@ -42,7 +42,7 @@ function makeDemoLikeFixture(): DemoFixture {
 }
 
 describe("enhanceDemoWorkFixture", () => {
-  test("добавляет пакеты, задания, сценарии и связанные правила в демо-набор без мутации исходника", () => {
+  test("добавляет пакеты, задания, сценарии, запуски и связанные правила в демо-набор без мутации исходника", () => {
     const raw = makeDemoLikeFixture();
     const snapshot = structuredClone(raw);
 
@@ -51,8 +51,19 @@ describe("enhanceDemoWorkFixture", () => {
     expect(out).not.toBe(raw);
     expect(raw).toEqual(snapshot);
 
-    expect(out.profiles?.map((p) => p.id)).toEqual(expect.arrayContaining(["core.step/1", "core.task/1"]));
-    expect(out.kinds?.map((k) => k.kind)).toEqual(expect.arrayContaining(["run.package", "job.step", "job.task"]));
+    expect(out.profiles?.map((p) => p.id)).toEqual(
+      expect.arrayContaining(["core.step/1", "core.task/1", "core.work/1"]),
+    );
+    expect(out.kinds?.map((k) => k.kind)).toEqual(
+      expect.arrayContaining(["run.package", "job.step", "job.task", "job.work"]),
+    );
+
+    const workKind = out.kinds?.find((k) => k.kind === "job.work");
+    expect(workKind?.implements).toEqual(["core.work/1"]);
+    expect(workKind?.capabilities).toEqual(["create"]);
+    expect(workKind?.parents).toEqual([null]);
+    expect(workKind?.createParents).toEqual([null, "platform.domain"]);
+
     expect(out.reference.ruleStarts).toContain("work");
     expect(out.reference.ruleControls?.map((c) => c.control)).toEqual(
       expect.arrayContaining(["runWork", "loop", "continue", "break"]),
@@ -61,11 +72,18 @@ describe("enhanceDemoWorkFixture", () => {
     const packages = (out.units ?? []).filter((u) => u.kind === "run.package");
     const tasks = (out.units ?? []).filter((u) => u.kind === "job.step");
     const scenarios = (out.units ?? []).filter((u) => u.kind === "job.task");
+    const works = (out.units ?? []).filter((u) => u.kind === "job.work");
+    const rootWorks = works.filter((u) => u.parentId === null);
     expect(packages).toHaveLength(4);
     expect(tasks).toHaveLength(8);
     expect(scenarios).toHaveLength(4);
+    expect(rootWorks).toHaveLength(2);
+    expect(rootWorks.map((u) => u.properties?.["kind"])).toEqual(
+      expect.arrayContaining(["job-task-agt-weekly-finance", "job-task-agt-bugfix"]),
+    );
+    expect(works.length).toBeGreaterThan(rootWorks.length);
 
-    for (const u of [...packages, ...tasks, ...scenarios]) {
+    for (const u of [...packages, ...tasks, ...scenarios, ...works]) {
       expect(u.domainId).toBe("10000001-0000-4000-8000-000000000000");
     }
 
@@ -75,18 +93,25 @@ describe("enhanceDemoWorkFixture", () => {
     expect(eventRules).toHaveLength(1);
     expect(workRules.every((r) => r["serverId"] === "20000001-0000-4000-8000-000000000000")).toBe(true);
 
+    const workFires = (out.ruleFires ?? []).filter((f) => f["by"] === "work");
+    expect(workFires).toHaveLength(2);
+    expect(workFires.map((f) => f["workId"])).toEqual(
+      expect.arrayContaining(["job-work-weekly-finance-1", "job-work-bugfix-1"]),
+    );
+
     const serversLayout = out.layouts?.find((l) => l.id === "servers");
     const hiddenKinds = serversLayout?.place?.find((p) => p.by === "none")?.what?.kinds ?? [];
-    expect(hiddenKinds).toEqual(expect.arrayContaining(["job.step", "job.task", "run.package"]));
+    expect(hiddenKinds).toEqual(expect.arrayContaining(["job.step", "job.task", "job.work", "run.package"]));
   });
 
   test("не трогает набор agents, в котором уже объявлен core.step/1", () => {
     const agentsLike: DemoFixture = {
-      profiles: [{ id: "core.domain/1" }, { id: "core.step/1" }, { id: "core.task/1" }],
+      profiles: [{ id: "core.domain/1" }, { id: "core.step/1" }, { id: "core.task/1" }, { id: "core.work/1" }],
       kinds: [
         { kind: "domain", implements: ["core.domain/1"] },
         { kind: "work.step", implements: ["core.step/1"] },
         { kind: "work.task", implements: ["core.task/1"] },
+        { kind: "work.run", implements: ["core.work/1"] },
       ],
       units: [{ uid: "orchestrator", kind: "domain", parentId: null, domainId: null, name: "Оркестратор" }],
       rules: [],
@@ -100,6 +125,7 @@ describe("enhanceDemoWorkFixture", () => {
     const out = enhanceDemoWorkFixture(agentsLike);
     expect(out).toBe(agentsLike);
     expect(out.kinds?.some((k) => k.kind === "job.step")).toBe(false);
+    expect(out.kinds?.some((k) => k.kind === "job.work")).toBe(false);
   });
 
   test("не падает и возвращает исходник, если в наборе нет kinds/units (например xl)", () => {
