@@ -21,6 +21,8 @@ const FOREIGN = process.env["CONSOLEM_API"] ?? "";
 const FIXTURE = process.env["GOALS_FIXTURE"] ?? "demo";
 /** Цель идёт на чужом сервере: данные чужие, их не сбрасывают. */
 export const foreign = FOREIGN !== "";
+/** Ночной прогон («Карта тестов»): долгие сценарии и сверка таблиц с контрактом. */
+export const night = (process.env["GOALS_FIELDS"] ?? "") !== "";
 /** Набор demo своего стенда (так идёт CI): всё нужное в нём есть, пропуск — провал. */
 export const strict = !foreign && FIXTURE === "demo";
 /** Ожидание «есть ли это вообще» (строка дерева, кнопка плана): машины GitHub медленнее, там ждём втрое дольше. */

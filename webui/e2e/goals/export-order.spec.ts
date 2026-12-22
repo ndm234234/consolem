@@ -1,11 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
-import { type Api, expect, foreign, openConsole, strict, test, type Unit, wait } from "./goal.ts";
+import { type Api, expect, foreign, night, openConsole, strict, test, type Unit, wait } from "./goal.ts";
 import { contract, diff, omit, type Schema, type Tree } from "./options-state.ts";
 
 // Ц-6, часть 2 (docs/tests-reorg.md, раздел 10): заказ экспорта. Человек заполняет каждое поле каждой вкладки — в нескольких
 // заказах, чтобы дошла очередь до каждого значения каждого списка — и нажимает «Экспорт». В задании на сервере ровно то,
 // что введено: лишнего поля, потерянного или перепутанного — нет. Затем «Ещё раз с этими настройками»: форма показывает те
 // же значения и собирает тот же заказ. Подпись поля → поле заказа знает эта таблица, а не код консоли.
+// Идёт ночью («Карта тестов», GOALS_FIELDS=1), как fields.spec.ts.
 
 interface Named {
   id: string;
@@ -627,6 +628,7 @@ async function start(api: Api) {
 }
 
 test.describe("заказ экспорта", () => {
+  test.skip(!night, "ночной сценарий: GOALS_FIELDS=1 (test-map.yml)");
   test("в таблице — каждое поле заказа и каждое значение справочника", async ({ api }) => {
     test.skip(foreign, "сверка с контрактом этого репозитория — на своём стенде");
     const ref = await api.get<Reference>("/exports/reference");
@@ -697,7 +699,9 @@ test.describe("заказ экспорта", () => {
         await send(page, order.print).click();
         const request = await posted;
         const body = request.postDataJSON() as Tree;
-        const { id: job } = (await (await request.response())?.json()) as Job;
+        const answer = await request.response();
+        expect(answer?.status(), `${what}: сервер принял заказ — ${(await answer?.text()) ?? ""}`).toBe(202);
+        const { id: job } = (await answer?.json()) as Job;
         const want = wanted(entered, ref);
         const saved = await api.get<Job>(`/exports/${job}`);
         expect(diff(want, whole(saved.request, ref)), `${what}: задание на сервере — как ввели`).toEqual([]);

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { type Api, expect, foreign, openConsole, strict, test, type Unit, wait } from "./goal.ts";
+import { type Api, expect, foreign, night, openConsole, strict, test, type Unit, wait } from "./goal.ts";
 import {
   dig,
   keepOptions,
@@ -180,6 +180,8 @@ test.describe("шаблон экспорта", () => {
 
   test("в таблице — каждое поле шаблона из контракта", async ({ api }) => {
     test.skip(foreign, "сверка с контрактом этого репозитория — на своём стенде");
+    // Контракт расширяют раньше консоли: новое поле не должно останавливать чужой push
+    test.skip(!night, "ночная проверка: GOALS_FIELDS=1 (test-map.yml)");
     const schema = await exportSchema(api);
     const domain = await api.pick("domain");
     const fields = await fieldsOf(api, domain);

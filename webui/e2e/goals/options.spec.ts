@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { type Api, expect, foreign, openConsole, strict, test, type Unit, wait } from "./goal.ts";
+import { type Api, expect, foreign, night, openConsole, strict, test, type Unit, wait } from "./goal.ts";
 import {
   contract,
   diff,
@@ -26,6 +26,7 @@ import {
 //   - «Отменить» и «Вернуть «…»» возвращают прежнее и умолчание; число вне предела на сервер не уходит.
 // Что писать на сервер, знает эта таблица (подпись поля → поле контракта), а не код консоли: перепутанные поля видны.
 // Новое поле контракта или страницы, которого в таблице нет, — провал с его именем.
+// Идёт ночью («Карта тестов», GOALS_FIELDS=1), как fields.spec.ts.
 
 interface Value {
   /** Что вводит человек: текст поля, пункт списка, on/off у переключателя, OFF — «предела нет» */
@@ -333,6 +334,12 @@ const NOT_HERE: Record<string, string> = {
   "alarm.reactMin=null": "пустое поле консоль не принимает: «без срока» задать нельзя",
   "alarm.onLayoutMin=null": "пустое поле консоль не принимает: «пока не обработают» задать нельзя",
   export: "страница «Шаблон экспорта»: export-template.spec.ts",
+  // Поставщики карт домена (vms.domain.maps/1 1.1): в консоли их ещё нет, экран — в прототипе 185
+  ...Object.fromEntries(
+    ["Providers", "OsmKey", "OsmDadataToken", "OsmDadataSecret", "GoogleKey", "YandexKey", "YandexGeocodeKey"]
+      .concat("YandexSuggestKey", "2gisKey", "2gisGeocodeKey")
+      .map((x) => [`map${x}`, "поставщики карт — прототип 185"]),
+  ),
 };
 /** Ошибки консоли, которые сценарий уже нашёл (docs/tests-reorg.md, Ц-6, часть 2). Консоль должна ошибаться именно
  * так; повела себя верно — ошибку исправили, строку снимите. */
@@ -531,6 +538,7 @@ function initialOf(f: Field, defaults: State): Value | undefined {
 }
 
 test.describe("опции", () => {
+  test.skip(!night, "ночной сценарий: GOALS_FIELDS=1 (test-map.yml)");
   test("в таблице — каждое поле контракта и каждое значение списка", async ({ api }) => {
     test.skip(foreign, "сверка с контрактом этого репозитория — на своём стенде");
     const missing: string[] = [];
