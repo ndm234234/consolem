@@ -581,5 +581,8 @@
   "agt.cli.loading": "Loading CLI session…",
   "agt.cli.readOnlyClosed": "Session finished — read-only execution log.",
   "agt.run.backToRun": "← Back to run",
-  "agt.cli.loadError": "Failed to load CLI session: {reason}"
+  "agt.cli.loadError": "Failed to load CLI session: {reason}",
+  "agt.cli.resume": "Resume session",
+  "agt.cli.resumePlaceholder": "Write a message to resume this session (Ctrl+Enter to send)…",
+  "agt.cli.resumeSend": "Resume & send"
 }

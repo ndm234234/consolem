@@ -28,6 +28,7 @@ import {
   interruptCliSession,
   isDemoMode,
   replyCliApproval,
+  resumeCliSession,
   sendCliTurn,
   takeoverCliSession,
 } from "../agt/api";
@@ -117,7 +118,7 @@ export function RunCard({ run: listed, name, state, scenario, rule, words, whyNo
   }
 
   if (cliId !== null) {
-    return <CliStepInlineView cliId={cliId} onBack={() => setCliId(null)} />;
+    return <CliStepInlineView cliId={cliId} onBack={() => setCliId(null)} onSwitchCliId={setCliId} />;
   }
 
   return (
@@ -157,7 +158,15 @@ function waitWhy(rule: Rule | undefined) {
   return mode === "work" ? "work.run.waits.queue" : (`work.run.waits.${mode}` as const);
 }
 
-function CliStepInlineView({ cliId, onBack }: { cliId: string; onBack: () => void }) {
+function CliStepInlineView({
+  cliId,
+  onBack,
+  onSwitchCliId,
+}: {
+  cliId: string;
+  onBack: () => void;
+  onSwitchCliId: (nextId: string) => void;
+}) {
   const t = useT();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
@@ -167,8 +176,13 @@ function CliStepInlineView({ cliId, onBack }: { cliId: string; onBack: () => voi
     queryKey,
     queryFn: () => fetchCliSession(cliId),
     retry: false,
-    refetchInterval: (q) =>
-      !demo && q.state.data && q.state.data.state !== "closed" && q.state.data.state !== "failed" ? 5_000 : false,
+    refetchInterval: (q) => {
+      if (demo || !q.state.data) return false;
+      const st = q.state.data.state;
+      if (st === "running" || st === "interrupting") return 2_500;
+      if (st !== "closed" && st !== "failed") return 5_000;
+      return false;
+    },
   });
 
   const refresh = async () => {
@@ -181,6 +195,15 @@ function CliStepInlineView({ cliId, onBack }: { cliId: string; onBack: () => voi
   const handleSendTurn = async (sessionId: string, text: string) => {
     await sendCliTurn(sessionId, text);
     await refresh();
+  };
+
+  const handleResume = async (sid: string, text: string) => {
+    const res = await resumeCliSession(sid, text);
+    onSwitchCliId(res.sessionId);
+    await queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", res.sessionId] });
+    if (!demo) {
+      await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+    }
   };
 
   const handleInterrupt = async (sessionId: string) => {
@@ -242,6 +265,7 @@ function CliStepInlineView({ cliId, onBack }: { cliId: string; onBack: () => voi
       onBack={onBack}
       onOpenWork={() => undefined}
       onSendTurn={handleSendTurn}
+      onResume={handleResume}
       onInterrupt={handleInterrupt}
       onTakeover={handleTakeover}
       onApproval={handleApproval}

@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MarkdownText } from "../../../assistant/MarkdownText";
+import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Card } from "../parts";
 import { cliStateKey, cliStateTone, formatTokens } from "./format";
@@ -14,6 +16,7 @@ interface Props {
   onBack: () => void;
   onOpenWork: (workUid: string) => void;
   onSendTurn: (sessionId: string, text: string) => Promise<void>;
+  onResume?: ((sessionId: string, text: string) => Promise<void>) | undefined;
   onInterrupt: (sessionId: string) => Promise<void>;
   onTakeover: (sessionId: string) => Promise<void>;
   onApproval: (sessionId: string, qid: string, allow: boolean) => Promise<void>;
@@ -27,14 +30,28 @@ export function CliSessionView({
   onBack,
   onOpenWork,
   onSendTurn,
+  onResume,
   onInterrupt,
   onTakeover,
   onApproval,
 }: Props) {
   const t = useT();
+  const problemText = useProblemText();
   const backText = backLabel ?? t("agt.work.back");
   const [draft, setDraft] = useState(initialDraft);
   const [busy, setBusy] = useState(false);
+  const [resumingForId, setResumingForId] = useState<string | null>(null);
+  const [resumeErrState, setResumeErrState] = useState<{ id: string; text: string } | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const sessionId = session?.id ?? null;
+  const resuming = sessionId !== null && resumingForId === sessionId;
+  const resumeErr = sessionId !== null && resumeErrState?.id === sessionId ? resumeErrState.text : "";
+
+  useEffect(() => {
+    if (resuming) {
+      textareaRef.current?.focus();
+    }
+  }, [resuming]);
 
   if (!session) {
     return (
@@ -50,6 +67,7 @@ export function CliSessionView({
   }
 
   const isFinished = session.state === "closed" || session.state === "failed";
+  const canResume = isFinished && Boolean(onResume) && session.can_resume !== false;
   const canWrite = !session.auto && !isFinished;
   const isRunning = session.state === "running" || session.state === "interrupting";
   const [inTok, outTok, cacheTok] = session.usage;
@@ -59,9 +77,23 @@ export function CliSessionView({
     const text = draft.trim();
     if (!text || busy) return;
     setBusy(true);
+    setResumeErrState(null);
     try {
-      await onSendTurn(session.id, text);
+      if (resuming && onResume) {
+        await onResume(session.id, text);
+        setResumingForId(null);
+      } else {
+        await onSendTurn(session.id, text);
+      }
       setDraft("");
+    } catch (err) {
+      const msg =
+        err instanceof ApiError && err.problem?.message
+          ? err.problem.message
+          : err instanceof Error && err.message && !(err instanceof ApiError)
+            ? err.message
+            : problemText(err);
+      setResumeErrState({ id: session.id, text: msg });
     } finally {
       setBusy(false);
     }
@@ -103,7 +135,7 @@ export function CliSessionView({
             })}
             {session.why ? ` · ${session.why}` : ""}
           </div>
-          {(isRunning || (session.auto && !isFinished)) && (
+          {(isRunning || (session.auto && !isFinished) || (canResume && !resuming)) && (
             <div className="agt-row">
               {isRunning && (
                 <Button small busy={busy} onClick={() => void onInterrupt(session.id)}>
@@ -113,6 +145,19 @@ export function CliSessionView({
               {session.auto && !isFinished && (
                 <Button small primary busy={busy} onClick={() => void onTakeover(session.id)}>
                   {t("agt.cli.takeover")}
+                </Button>
+              )}
+              {canResume && !resuming && (
+                <Button
+                  small
+                  primary
+                  busy={busy}
+                  onClick={() => {
+                    setResumeErrState(null);
+                    setResumingForId(session.id);
+                  }}
+                >
+                  {t("agt.cli.resume")}
                 </Button>
               )}
             </div>
@@ -129,11 +174,18 @@ export function CliSessionView({
             ))}
           </div>
 
-          {canWrite ? (
+          {resumeErr && (
+            <div className="nt err" role="alert">
+              {resumeErr}
+            </div>
+          )}
+
+          {canWrite || resuming ? (
             <div className="agt-composer">
               <textarea
-                aria-label={t("agt.cli.placeholder")}
-                placeholder={t("agt.cli.placeholder")}
+                ref={textareaRef}
+                aria-label={resuming ? t("agt.cli.resumePlaceholder") : t("agt.cli.placeholder")}
+                placeholder={resuming ? t("agt.cli.resumePlaceholder") : t("agt.cli.placeholder")}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
@@ -143,9 +195,23 @@ export function CliSessionView({
                   }
                 }}
               />
-              <Button primary busy={busy} disabled={!draft.trim()} onClick={() => void submit()}>
-                {t("agt.cli.send")}
-              </Button>
+              <div className="agt-row">
+                <Button primary busy={busy} disabled={!draft.trim()} onClick={() => void submit()}>
+                  {resuming ? t("agt.cli.resumeSend") : t("agt.cli.send")}
+                </Button>
+                {resuming && (
+                  <Button
+                    small
+                    disabled={busy}
+                    onClick={() => {
+                      setResumingForId(null);
+                      setResumeErrState(null);
+                    }}
+                  >
+                    {t("agt.common.cancel")}
+                  </Button>
+                )}
+              </div>
             </div>
           ) : isFinished ? (
             <p className="sub">{t("agt.cli.readOnlyClosed")}</p>

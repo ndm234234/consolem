@@ -122,6 +122,8 @@ export interface AgtCliSession {
   human?: boolean;
   work_uid?: string;
   why?: string;
+  can_resume?: boolean;
+  resumed_from?: string;
   usage: [number, number, number];
   stream_cursor?: number;
   feed: CliFeedItem[];

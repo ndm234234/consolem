@@ -486,32 +486,37 @@ function normalizeQuestions(rawList: unknown): AgtQuestion[] {
 
 function normalizeCliSession(raw: unknown): AgtCliSession | null {
   if (!isObj(raw)) return null;
-  const id = asStr(raw.id) || asStr(raw.cli_session_id);
-  const engine = asStr(raw.engine);
-  const model = asStr(raw.model);
-  const sourceLabel = asStr(raw.source_label) || (model ? `${engine} · ${model}` : engine);
-  const workUid = asStr(raw.work_uid) || asStr(raw.work);
-  const why = asStr(raw.why);
-  const rawUsage = Array.isArray(raw.usage) ? raw.usage : [];
+  const cliSessionId = asStr(raw["cli_session_id"]);
+  const id = asStr(raw["id"]) || cliSessionId;
+  const engine = asStr(raw["engine"]);
+  const model = asStr(raw["model"]);
+  const sourceLabel = asStr(raw["source_label"]) || (model ? `${engine} · ${model}` : engine);
+  const workUid = asStr(raw["work_uid"]) || asStr(raw["work"]);
+  const why = asStr(raw["why"]);
+  const canResume = Boolean(raw["can_resume"]) || Boolean(cliSessionId) || Boolean(engine);
+  const resumedFrom = asStr(raw["resumed_from"]);
+  const rawUsage = Array.isArray(raw["usage"]) ? raw["usage"] : [];
   const usage: [number, number, number] = [asNum(rawUsage[0]), asNum(rawUsage[1]), asNum(rawUsage[2])];
-  const rawFeed = Array.isArray(raw.feed) ? raw.feed : [];
+  const rawFeed = Array.isArray(raw["feed"]) ? raw["feed"] : [];
   const feed: CliFeedItem[] = rawFeed.filter(isObj).map((it, idx) => ({
     ...(it as unknown as CliFeedItem),
-    id: asStr(it.id) || `${id}-f-${idx}`,
+    id: asStr(it["id"]) || `${id}-f-${idx}`,
   }));
   return {
     id,
-    name: asStr(raw.name) || id,
-    role: asStr(raw.role),
+    name: asStr(raw["name"]) || id,
+    role: asStr(raw["role"]),
     engine,
     ...(sourceLabel ? { source_label: sourceLabel } : {}),
-    state: normalizeCliState(raw.state),
-    ...(raw.auto !== undefined ? { auto: Boolean(raw.auto) } : {}),
-    ...(raw.human !== undefined ? { human: Boolean(raw.human) } : {}),
+    state: normalizeCliState(raw["state"]),
+    ...(raw["auto"] !== undefined ? { auto: Boolean(raw["auto"]) } : {}),
+    ...(raw["human"] !== undefined ? { human: Boolean(raw["human"]) } : {}),
     ...(workUid ? { work_uid: workUid } : {}),
     ...(why ? { why } : {}),
+    can_resume: canResume,
+    ...(resumedFrom ? { resumed_from: resumedFrom } : {}),
     usage,
-    ...(raw.stream_cursor !== undefined ? { stream_cursor: asNum(raw.stream_cursor) } : {}),
+    ...(raw["stream_cursor"] !== undefined ? { stream_cursor: asNum(raw["stream_cursor"]) } : {}),
     feed,
   };
 }
@@ -832,6 +837,72 @@ export async function takeoverWork(workId: string): Promise<{ session_id: string
     null,
     {},
   );
+}
+
+export async function resumeCliSession(
+  id: string,
+  text: string,
+): Promise<{ sessionId: string; workId: string; state: string }> {
+  if (isDemoMode()) {
+    mutateDemo((s) => {
+      const source = assistantSourceSummary(s);
+      const exists = s.overview.cli_sessions.some((c) => c.id === id);
+      const addIn = Math.max(120, text.length * 4);
+      const addOut = 260;
+      const reply = `[${source}] Resumed "${id}". Received: "${text}". Checked workspace state; ready for next step.`;
+      const appended: CliFeedItem[] = [
+        { id: uuid(), t: "sys", text: "Session resumed (Resume)." },
+        { id: uuid(), t: "user", text },
+        { id: uuid(), t: "agent", text: reply },
+      ];
+      const nextSessions: AgtCliSession[] = exists
+        ? s.overview.cli_sessions.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  auto: false,
+                  human: true,
+                  state: "idle",
+                  usage: [c.usage[0] + addIn, c.usage[1] + addOut, c.usage[2] + 64],
+                  feed: [...c.feed, ...appended],
+                }
+              : c,
+          )
+        : [
+            ...s.overview.cli_sessions,
+            {
+              id,
+              name: `CLI · ${id}`,
+              role: "resumed",
+              engine: s.assistantConfig.source_kind === "infer" ? "infer" : "claude",
+              source_label: source,
+              state: "idle",
+              auto: false,
+              human: true,
+              can_resume: true,
+              usage: [addIn, addOut, 64],
+              stream_cursor: appended.length,
+              feed: appended,
+            },
+          ];
+      return {
+        ...s,
+        overview: {
+          ...s.overview,
+          cli_sessions: nextSessions,
+        },
+      };
+    });
+    return { sessionId: id, workId: id, state: "idle" };
+  }
+  const res = await requestWithFallback<JsonObj>("POST", `/agt/cli-sessions/${encodeURIComponent(id)}/resume`, null, {
+    text,
+  });
+  const sessionId =
+    asStr(res["sessionId"]) || asStr(res["session_id"]) || asStr(res["workId"]) || asStr(res["work_id"]) || id;
+  const workId = asStr(res["workId"]) || asStr(res["work_id"]) || sessionId;
+  const state = asStr(res["state"]) || "running";
+  return { sessionId, workId, state };
 }
 
 export async function sendCliTurn(sessionId: string, text: string): Promise<void> {

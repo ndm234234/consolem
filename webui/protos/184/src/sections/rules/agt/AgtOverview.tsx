@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
@@ -12,6 +12,7 @@ import {
   interruptCliSession,
   isDemoMode,
   replyCliApproval,
+  resumeCliSession,
   runWorkAction,
   sendCliTurn,
   takeoverCliSession,
@@ -67,9 +68,24 @@ export function AgtOverview() {
   const cliSessionQuery = useQuery({
     queryKey: ["agt", "cli-session", openedCliId ?? ""],
     queryFn: () => fetchCliSession(openedCliId ?? ""),
-    enabled: !demo && openedCliId !== null && !inOverviewSession,
+    enabled: !demo && openedCliId !== null,
     retry: false,
+    refetchInterval: (q) => {
+      const st = q.state.data?.state ?? inOverviewSession?.state;
+      return st === "running" || st === "interrupting" ? 2_500 : false;
+    },
   });
+
+  const activeCliIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (demo || !openedCliId || cliSessionQuery.dataUpdatedAt === 0) return;
+    const st = cliSessionQuery.data?.state;
+    const active = st === "running" || st === "interrupting";
+    if (active || activeCliIdRef.current === openedCliId) {
+      activeCliIdRef.current = active ? openedCliId : null;
+      void queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+    }
+  }, [demo, openedCliId, cliSessionQuery.data?.state, cliSessionQuery.dataUpdatedAt, queryClient]);
 
   const refresh = async () => {
     if (!demo) {
@@ -119,9 +135,8 @@ export function AgtOverview() {
   const activeSessions = data.cli_sessions.filter((s) => s.state !== "closed");
   const assistantSession = data.cli_sessions.find((s) => s.id === "cli-assistant") ?? data.cli_sessions[0];
   const openedWork = opened?.kind === "work" ? data.works.find((w) => w.uid === opened.uid) : undefined;
-  const resolvedCliSession = inOverviewSession ?? cliSessionQuery.data;
-  const cliSessionLoading =
-    !demo && opened?.kind === "cli" && !inOverviewSession && !resolvedCliSession && cliSessionQuery.isPending;
+  const resolvedCliSession = demo ? inOverviewSession : (cliSessionQuery.data ?? inOverviewSession);
+  const cliSessionLoading = !demo && opened?.kind === "cli" && !resolvedCliSession && cliSessionQuery.isPending;
   const handleCliBack = () => {
     if (opened?.kind === "cli" && opened.backToWorkUid) {
       setOpened({ kind: "work", uid: opened.backToWorkUid });
@@ -158,6 +173,18 @@ export function AgtOverview() {
   const handleSendTurn = async (sessionId: string, text: string) => {
     await sendCliTurn(sessionId, text);
     await refresh();
+  };
+
+  const handleResumeCli = async (sessionId: string, text: string) => {
+    const res = await resumeCliSession(sessionId, text);
+    if (!demo) {
+      await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+      await queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", res.sessionId] });
+      if (res.sessionId !== sessionId) {
+        await queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", sessionId] });
+      }
+    }
+    setOpened((cur) => (cur?.kind === "cli" ? { ...cur, id: res.sessionId } : { kind: "cli", id: res.sessionId }));
   };
 
   const handleInterrupt = async (sessionId: string) => {
@@ -263,6 +290,7 @@ export function AgtOverview() {
               onBack={handleCliBack}
               onOpenWork={(uid) => setOpened({ kind: "work", uid })}
               onSendTurn={handleSendTurn}
+              onResume={handleResumeCli}
               onInterrupt={handleInterrupt}
               onTakeover={handleTakeoverCli}
               onApproval={handleApproval}

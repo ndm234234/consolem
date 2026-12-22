@@ -581,5 +581,8 @@
   "agt.cli.loading": "Загрузка сессии CLI…",
   "agt.cli.readOnlyClosed": "Сессия завершена — просмотр хода выполнения.",
   "agt.run.backToRun": "← К запуску",
-  "agt.cli.loadError": "Не удалось загрузить сессию CLI: {reason}"
+  "agt.cli.loadError": "Не удалось загрузить сессию CLI: {reason}",
+  "agt.cli.resume": "Продолжить (Resume)",
+  "agt.cli.resumePlaceholder": "Напишите сообщение, чтобы продолжить эту сессию (Ctrl+Enter — отправить)…",
+  "agt.cli.resumeSend": "Продолжить и отправить"
 }
