@@ -44,6 +44,7 @@ export function useNamesOf(objects: ReturnType<typeof useObjects>) {
     /** Имя поиска по условиям; пусто — условий нет */
     search: (c: Conditions) => {
       const parts = [
+        ...(c.place ? [object(c.place.id)] : []),
         ...c.only.deviceId.map(object),
         ...c.not.deviceId.map((x) => t("log.without", { x: object(x) })),
         ...c.only.actor.map(actor),
@@ -64,7 +65,7 @@ const FACET_NAMES = 60;
 export function useNames(): Names {
   const page = usePage().data;
   const counts = useFacets()?.counts.deviceId;
-  const { only, not } = useJournal((s) => s.conditions);
+  const { only, not, place } = useJournal((s) => s.conditions);
   const top = [...(counts ?? [])].sort((a, b) => b[1] - a[1]).slice(0, FACET_NAMES);
   return useNamesOf(
     useObjects([
@@ -72,6 +73,7 @@ export function useNames(): Names {
       ...top.map(([uid]) => uid),
       ...only.deviceId,
       ...not.deviceId,
+      ...(place ? [place.id] : []),
     ]),
   );
 }

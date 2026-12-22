@@ -3,8 +3,10 @@ import { useT } from "../../core/i18n/I18n";
 import { Icon } from "../../ui/Icon";
 import { useFacets, type EventPage } from "./queries";
 import { journal, PAGE_SIZES, refine, setPageSize, useJournal } from "./state";
+import { StopReading } from "./StopReading";
 
-export function Pages({ page, busy }: { page: EventPage; busy: boolean }) {
+/** other — на экране ещё прежний отбор или прежняя страница, новые читаются. */
+export function Pages({ page, busy, other }: { page: EventPage; busy: boolean; other: boolean }) {
   const t = useT();
   const intl = useIntl();
   const { trail, size, conditions } = useJournal((s) => s);
@@ -37,6 +39,7 @@ export function Pages({ page, busy }: { page: EventPage; busy: boolean }) {
           {t("log.serviceHide")}
         </button>
       )}
+      {busy && other && <StopReading />}
       {page.withheld > 0 && <span className="pj-mu">{t("log.withheld", { n: page.withheld })}</span>}
       <div className="pg-nav">
         <button

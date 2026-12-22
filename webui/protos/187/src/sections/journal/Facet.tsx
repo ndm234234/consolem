@@ -8,7 +8,8 @@ export interface FacetValue<V extends string = string> {
   id: V;
   label: string;
   sub?: string;
-  count: number;
+  /** undefined — система не считает */
+  count: number | undefined;
   level?: Level;
 }
 interface Props<V extends string> {
@@ -59,6 +60,7 @@ export function Facet<V extends string>(props: Props<V>) {
       {[...list.slice(0, size), ...tail].map((v) => (
         <FacetRow key={v.id} value={v} q={q} {...props} />
       ))}
+      {!values.length && <p className="pj-mu">{t("log.f.useSearch")}</p>}
       {!fixed && !long && rest > 0 && (
         <button type="button" className="lk lk-act pjb-more" onClick={() => setLong(true)}>
           {t("log.showMore", { n: rest })}
@@ -80,7 +82,7 @@ export function Facet<V extends string>(props: Props<V>) {
 const found = <V extends string>(values: FacetValue<V>[], q: string) =>
   values
     .filter((v) => v.label.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) => b.count - a.count || compareText(a.label, b.label));
+    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || compareText(a.label, b.label));
 
 function FacetRow<V extends string>(props: Props<V> & { value: FacetValue<V>; q: string }) {
   const { value, q, picked, hidden = [], onToggle, onOnly, onHide } = props;
@@ -88,7 +90,7 @@ function FacetRow<V extends string>(props: Props<V> & { value: FacetValue<V>; q:
   const t = useT();
   const on = picked.includes(id);
   const off = hidden.includes(id);
-  const cls = ["pjb-r", on && "on", off && "ex", !count && !off && "z"].filter(Boolean).join(" ");
+  const cls = ["pjb-r", on && "on", off && "ex", count === 0 && !off && "z"].filter(Boolean).join(" ");
   return (
     <div className={cls} title={off ? t("log.hiddenValue") : undefined}>
       <label className="pjb-lab">

@@ -74,7 +74,6 @@ interface RowProps {
   on: boolean;
 }
 function Row({ event, names, q, on }: RowProps) {
-  const t = useT();
   const time = useTime();
   const reveal = useJournal((s) => s.reveal === event.id);
   const at = eventTime(event);

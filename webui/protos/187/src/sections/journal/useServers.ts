@@ -3,26 +3,24 @@ import { useDomains } from "../../core/domain/domain";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { hasProfile } from "../../core/kinds/system";
 import { unitsQuery } from "../../core/units/lists";
+import type { Place } from "./conditions";
 
-export interface Place {
-  uid: string;
+interface NamedPlace extends Place {
   name: string;
-  domain: boolean;
 }
 /** Домены и серверы в них: сначала домен, под ним его серверы. */
-export function useServers(): Place[] {
+export function useServers(): NamedPlace[] {
   const { kinds } = useSystem();
   const domains = useDomains().data ?? [];
   const servers =
     useQuery({ ...unitsQuery({ implements: "vms.server/1" }), enabled: hasProfile(kinds, "vms.server/1") }).data ?? [];
   const known = new Set(domains.map((d) => d.uid));
+  const place = (by: Place["by"]) => (u: { uid: string; name: string }) => ({ by, id: u.uid, name: u.name });
   return [
     ...domains.flatMap((d) => [
-      { uid: d.uid, name: d.name, domain: true },
-      ...servers.filter((s) => s.domainId === d.uid).map((s) => ({ uid: s.uid, name: s.name, domain: false })),
+      place("domainId")(d),
+      ...servers.filter((s) => s.domainId === d.uid).map(place("serverId")),
     ]),
-    ...servers
-      .filter((s) => !s.domainId || !known.has(s.domainId))
-      .map((s) => ({ uid: s.uid, name: s.name, domain: false })),
+    ...servers.filter((s) => !s.domainId || !known.has(s.domainId)).map(place("serverId")),
   ];
 }

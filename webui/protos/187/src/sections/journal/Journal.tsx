@@ -15,9 +15,10 @@ import { EventList } from "./EventList";
 import { EventPanel } from "./EventPanel";
 import { Operations } from "./Operations";
 import { Pages } from "./Pages";
-import { readEvent, useEvent, useLiveJournal, usePage } from "./queries";
+import { readEvent, useEvent, useLiveJournal, useNewEvents, usePage } from "./queries";
 import { journal, refine, useJournal } from "./state";
 import { Split } from "./Split";
+import { StopReading } from "./StopReading";
 import { Toolbar, Views } from "./Toolbar";
 import { eventTime } from "./useTime";
 import { useNames } from "./words";
@@ -74,16 +75,33 @@ function Events() {
   const problem = useProblemText();
   const names = useNames();
   const page = usePage();
-  const event = useJournal((s) => s.event);
+  const { event, stopped } = useJournal((s) => s);
   // Отбор сменился, а чтение ждёт повтора после 503: записи прежнего отбора не показываем (запрос ngp 172800Z)
   const waiting = useStore(apiStatus, (s) => s.waiting !== null) && page.isPlaceholderData;
   const items = (!waiting && page.data?.items) || [];
   const open = useEvent(event, items);
   useLiveJournal([...new Set(items.flatMap((e) => e.deviceId ?? []))]);
+  useNewEvents(items[0]?.id);
+  // Записи прежнего отбора под новыми условиями не показываем
+  if (stopped && (!page.data || page.isPlaceholderData))
+    return (
+      <div className="pj pj-nohd">
+        <Toolbar />
+        <p className="pj-mu jr-note">
+          {t("log.stopped")}{" "}
+          <button type="button" className="lk lk-act" onClick={() => journal.setState({ stopped: false })}>
+            {t("log.readAgain")}
+          </button>
+        </p>
+      </div>
+    );
   if (!page.data || waiting)
     return (
       <div className="pj pj-nohd">
-        <p className="pj-mu">{page.error ? problem(page.error) : t(waiting ? "log.waitServer" : "log.reading")}</p>
+        <p className="pj-mu">
+          {page.error ? problem(page.error) : t(waiting ? "log.waitServer" : "log.reading")}{" "}
+          {page.isFetching && <StopReading />}
+        </p>
       </div>
     );
   return (
@@ -109,7 +127,7 @@ function Events() {
           <div className="pj-listbox">
             <EventList items={items} names={names} />
           </div>
-          <Pages page={page.data} busy={page.isFetching} />
+          <Pages page={page.data} busy={page.isFetching} other={page.isPlaceholderData} />
         </div>
       </Split>
     </div>

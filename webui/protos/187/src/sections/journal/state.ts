@@ -28,6 +28,8 @@ interface JournalState {
   nearAll: boolean;
   /** Сколько раз просили показать условия */
   asked: number;
+  /** Человек остановил чтение: до нового отбора или «Прочитать снова» консоль журнал не читает */
+  stopped: boolean;
 }
 export const journal = createStore<JournalState>(() => ({
   view: "events",
@@ -43,6 +45,7 @@ export const journal = createStore<JournalState>(() => ({
   reveal: null,
   nearAll: false,
   asked: 0,
+  stopped: false,
 }));
 export const useJournal = <T>(pick: (s: JournalState) => T): T => useStore(journal, pick);
 
@@ -55,6 +58,7 @@ export function refine(change: (c: Conditions) => Conditions, more: Partial<Jour
     cursor: null,
     trail: [],
     reveal: null,
+    stopped: false,
     ...more,
   }));
 }

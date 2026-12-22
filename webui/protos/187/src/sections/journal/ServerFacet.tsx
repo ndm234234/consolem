@@ -1,20 +1,21 @@
 import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { Marked } from "../../ui/Marked";
+import type { Place } from "./conditions";
 import { refine, useJournal } from "./state";
 import { useServers } from "./useServers";
 
 const MANY = 8;
 
-/** ЗАГЛУШКА: один домен или сервер. Отбор — deviceMatch=related, пока у GET /journal нет своего параметра. */
+/** Один домен или один сервер. */
 export function ServerFacet() {
   const t = useT();
-  const server = useJournal((s) => s.conditions.server) ?? null;
+  const picked = useJournal((s) => s.conditions.place)?.id ?? null;
   const places = useServers();
   const [q, setQ] = useState("");
   const shown = places.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const pick = (uid: string | null) => {
-    refine((c) => ({ ...c, server: uid, only: uid ? { ...c.only, deviceId: [] } : c.only }));
+  const pick = (place: Place | null) => {
+    refine((c) => ({ ...c, place }));
   };
   return (
     <div className="pjb-sec" role="radiogroup" aria-label={t("log.f.server")}>
@@ -28,16 +29,15 @@ export function ServerFacet() {
           onChange={(e) => setQ(e.target.value)}
         />
       )}
-      <p className="jr-stub">{t("log.f.serverStub")}</p>
-      <Place name={t("log.f.serverAll")} on={!server} onPick={() => pick(null)} />
-      {shown.map((p) => (
-        <Place key={p.uid} name={p.name} q={q} inside={!p.domain} on={p.uid === server} onPick={() => pick(p.uid)} />
+      <Row name={t("log.f.serverAll")} on={!picked} onPick={() => pick(null)} />
+      {shown.map(({ by, id, name }) => (
+        <Row key={id} name={name} q={q} inside={by === "serverId"} on={id === picked} onPick={() => pick({ by, id })} />
       ))}
     </div>
   );
 }
 
-interface PlaceProps {
+interface RowProps {
   name: string;
   q?: string;
   /** Сервер: стоит под своим доменом */
@@ -45,7 +45,7 @@ interface PlaceProps {
   on: boolean;
   onPick: () => void;
 }
-function Place({ name, q = "", inside = false, on, onPick }: PlaceProps) {
+function Row({ name, q = "", inside = false, on, onPick }: RowProps) {
   return (
     <div className={["pjb-r", on && "on", inside && "jr-in"].filter(Boolean).join(" ")}>
       <label className="pjb-lab">

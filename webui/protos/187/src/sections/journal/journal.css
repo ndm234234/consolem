@@ -158,10 +158,17 @@
   margin: 0;
   color: var(--one-danger);
 }
-.jr-stub {
-  margin: 4px 0 8px;
-  font: var(--one-type-caption);
-  color: var(--one-warning-text);
+/* «Остановить чтение» — только когда чтение идёт дольше секунды */
+.jr-late {
+  animation: jr-late 1ms 1s both;
+}
+@keyframes jr-late {
+  from {
+    visibility: hidden;
+  }
+}
+.jr-note {
+  padding: 16px;
 }
 .jr-in {
   padding-inline-start: 24px;

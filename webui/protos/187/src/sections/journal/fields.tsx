@@ -12,7 +12,8 @@ import {
   type Field,
 } from "./conditions";
 import { Facet, type FacetValue } from "./Facet";
-import { useFacets, useKinds } from "./queries";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { useFacets, useKinds, type Facets } from "./queries";
 import { ServerFacet } from "./ServerFacet";
 import { refine, useJournal } from "./state";
 import { useServers } from "./useServers";
@@ -20,6 +21,11 @@ import { useNames } from "./words";
 
 export const FILTERS = ["level", "kind", "deviceId", "actor", "server"] as const;
 export type Filter = (typeof FILTERS)[number];
+/** Фильтры, которые система исполняет. */
+export function useFilters(): readonly Filter[] {
+  const { feature } = useSystem();
+  return feature("journalSearch") ? FILTERS.filter((f) => f !== "server" || feature("journalByServer")) : [];
+}
 
 const TITLES: Record<Filter, MessageKey> = {
   level: "log.level",
@@ -40,8 +46,8 @@ export function useFilterLabel() {
     const title = t(TITLES[f]);
     const one = (x: string) => ({ text: t("log.f.one", { title, x }), on: true });
     if (f === "server") {
-      const place = c.server && servers.find((p) => p.uid === c.server);
-      return place ? one(place.name) : { text: title, on: !!c.server };
+      const place = servers.find((p) => p.id === c.place?.id);
+      return place ? one(place.name) : { text: title, on: !!c.place };
     }
     if (f === "level") {
       const [first, ...more] = c.levels;
@@ -65,17 +71,20 @@ export function FilterValues({ filter }: { filter: Filter }) {
   const t = useT();
   const { locale } = useIntl();
   const names = useNames();
+  const { can } = useSystem();
   const counts = useFacets()?.counts;
   const kinds = useKinds();
-  const conditions = useJournal((s) => s.conditions);
+  const { conditions, stopped } = useJournal((s) => s);
   if (filter === "server") return <ServerFacet />;
-  if (!counts) return null;
+  if (!counts && can("listJournalFacets")) return <p className="pj-mu">{t(stopped ? "log.stopped" : "log.reading")}</p>;
+  // Система без счётчиков: значения — из каталога видов, остальные подсказывает строка поиска
+  const countOf = (field: keyof Facets["counts"], id: string) => counts && (counts[field].get(id) ?? 0);
   const title = t(TITLES[filter]);
   if (filter === "level")
     return (
       <Facet
         title={title}
-        values={LEVELS.map((id) => ({ id, label: names.level(id), count: counts.level.get(id) ?? 0, level: id }))}
+        values={LEVELS.map((id) => ({ id, label: names.level(id), count: countOf("level", id), level: id }))}
         picked={LEVELS.filter((l) => levelShown(conditions, l))}
         active={conditions.levels.length > 0}
         fixed
@@ -86,9 +95,9 @@ export function FilterValues({ filter }: { filter: Filter }) {
     );
   const known = filter === "kind" ? [...(kinds?.keys() ?? [])] : [];
   const { only, not } = conditions;
-  const ids = [...new Set([...known, ...counts[filter].keys(), ...only[filter], ...not[filter]])];
+  const ids = [...new Set([...known, ...(counts?.[filter].keys() ?? []), ...only[filter], ...not[filter]])];
   const values = ids.map((id): FacetValue => {
-    const count = counts[filter].get(id) ?? 0;
+    const count = countOf(filter, id);
     if (filter === "kind") return { id, count, label: names.kind(id), level: names.kindLevel(id) };
     if (filter === "actor") return { id, count, label: names.actor(id) };
     return { id, count, label: names.object(id), sub: names.type(id).toLocaleLowerCase(locale) };

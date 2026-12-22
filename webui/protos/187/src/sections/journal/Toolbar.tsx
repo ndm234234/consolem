@@ -3,12 +3,12 @@ import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { Popover } from "../../ui/Popover";
+import { Popover, PopoverClose } from "../../ui/Popover";
 import { toast } from "../../ui/toasts";
 import { Chips } from "./Chips";
 import { conditionCount } from "./conditions";
 import { ExportDialog } from "./ExportDialog";
-import { FILTERS, FilterValues, useFilterLabel, type Filter } from "./fields";
+import { FilterValues, useFilterLabel, useFilters, type Filter } from "./fields";
 import { Period } from "./Period";
 import { usePage } from "./queries";
 import { journal, keepSearch, refine, useJournal } from "./state";
@@ -40,11 +40,13 @@ export function Views() {
 /** Одна строка над списком: что показать, период, фильтр, действия со списком. */
 export function Toolbar() {
   const { feature } = useSystem();
+  const filters = useFilters();
   return (
     <div className="jr-bar jr-line">
       <Views />
       <Period />
-      {FILTERS.map((f) => (
+      {!feature("journalSearch") && <Category />}
+      {filters.map((f) => (
         <FilterButton key={f} filter={f} />
       ))}
       <Chips />
@@ -53,6 +55,42 @@ export function Toolbar() {
         <Export />
       </span>
     </div>
+  );
+}
+
+const CATEGORIES = [null, "audit", "alarm", "info"] as const;
+/** Система без поиска по журналу: вместо фильтров — одна категория. */
+function Category() {
+  const t = useT();
+  const { feature } = useSystem();
+  const category = useJournal((s) => s.category);
+  return (
+    <Popover
+      className="jr-pop jr-period"
+      gap={4}
+      button={
+        <button type="button" className={category ? "jr-f on" : "jr-f"} aria-label={t("log.category")}>
+          <span>{t(`log.category.${category ?? "all"}`)}</span>
+          <Icon name="chevron-down" />
+        </button>
+      }
+    >
+      {CATEGORIES.filter((id) => id !== "audit" || feature("journalAudit")).map((id) => (
+        <PopoverClose
+          key={id ?? "all"}
+          button={
+            <button
+              type="button"
+              className={id === category ? "jr-it on" : "jr-it"}
+              aria-pressed={id === category}
+              onClick={() => refine((c) => c, { category: id })}
+            >
+              {t(`log.category.${id ?? "all"}`)}
+            </button>
+          }
+        />
+      ))}
+    </Popover>
   );
 }
 

@@ -1,16 +1,17 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import { listJournal, listJournalFacets, listJournalKinds, listUnits } from "../../core/api/gen/contract";
 import type { JournalEvent, ListJournalParams, SourceUnavailable, Unit } from "../../core/api/gen/contract.schemas";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useLive, useWatch } from "../../core/units/Live";
-import { isPending, params, parseInput, RANGES, searchWords } from "./conditions";
-import { useJournal } from "./state";
+import { isPending, params, parseInput, period, searchWords } from "./conditions";
+import { journal, useJournal } from "./state";
 
 const MAX_STEPS = 20;
 const LIVE_PAUSE = 1000;
+const NEWEST_EVERY = 10_000;
 
 /** Условия на экране → параметры запроса. */
 export function useParams(): ListJournalParams {
@@ -20,9 +21,10 @@ export function useParams(): ListJournalParams {
   const once = feature("journalAuditObjects");
   const { conditions, text, now, category } = useJournal((s) => s);
   return useMemo(() => {
-    if (!search) return { from: new Date(now - RANGES[conditions.range]).toISOString(), ...(category && { category }) };
     return {
-      ...params(conditions, isPending(parseInput(text, searchWords(t))) ? "" : text, now),
+      ...(search
+        ? params(conditions, isPending(parseInput(text, searchWords(t))) ? "" : text, now)
+        : { ...period(conditions, now), ...(category && { category }) }),
       // Одно действие — одна строка: запись о запросе не повторяет записи по объектам
       ...(once && { hideDetailedRequests: true }),
     };
@@ -37,20 +39,28 @@ export interface EventPage {
   withheld: number;
   /** Чья история не прочитана: сервер без связи */
   unavailable: SourceUnavailable[];
-  /** Сколько шёл запрос */
-  ms: number;
 }
 
 export function usePage() {
   const p = useParams();
-  const { cursor, trail, size, reveal } = useJournal((s) => s);
+  const { cursor, trail, size, reveal, stopped } = useJournal((s) => s);
   return useQuery({
     queryKey: ["journal", "list", p, cursor, size, reveal],
+    enabled: !stopped,
     // Части экрана, которые встают после списка, не читают его снова
     staleTime: LIVE_PAUSE,
     placeholderData: keepPreviousData,
-    queryFn: () => readPage(p, cursor, size, reveal, trail.length * size),
+    queryFn: ({ signal }) => readPage(p, cursor, size, reveal, trail.length * size, signal),
   });
+}
+/** Остановить чтение списка и счётчиков: запросы к серверу обрываются. */
+export function useStopReading() {
+  const client = useQueryClient();
+  return () => {
+    journal.setState({ stopped: true });
+    void client.cancelQueries({ queryKey: ["journal", "list"] });
+    void client.cancelQueries({ queryKey: ["journal", "facets"] });
+  };
 }
 
 async function readPage(
@@ -59,9 +69,9 @@ async function readPage(
   limit: number,
   reveal: string | null,
   offset: number,
+  signal: AbortSignal,
 ): Promise<EventPage> {
-  const started = performance.now();
-  const read = (at: string | null) => listJournal({ ...p, limit, ...(at !== null && { cursor: at }) });
+  const read = (at: string | null) => listJournal({ ...p, limit, ...(at !== null && { cursor: at }) }, { signal });
   let start = offset;
   let page = await read(cursor).catch((e: unknown) => {
     // Курсор просрочен: читаем сначала
@@ -80,7 +90,6 @@ async function readPage(
     offset: page.offset ?? start,
     withheld: page.withheldCount ?? 0,
     unavailable: page.unavailable ?? [],
-    ms: Math.round(performance.now() - started),
   };
 }
 
@@ -93,13 +102,14 @@ export interface Facets {
 export function useFacets(): Facets | null {
   const p = useParams();
   const { can, feature } = useSystem();
+  const stopped = useJournal((s) => s.stopped);
   const { data } = useQuery({
     queryKey: ["journal", "facets", p],
-    enabled: feature("journalSearch") && can("listJournalFacets"),
+    enabled: feature("journalSearch") && can("listJournalFacets") && !stopped,
     staleTime: 0,
     placeholderData: keepPreviousData,
-    queryFn: async (): Promise<Facets> => {
-      const { total, periodTotal, facets } = await listJournalFacets(p);
+    queryFn: async ({ signal }): Promise<Facets> => {
+      const { total, periodTotal, facets } = await listJournalFacets(p, { signal });
       const map = (list: { value: string; count: number }[]) => new Map(list.map((x) => [x.value, x.count]));
       return {
         total,
@@ -160,9 +170,41 @@ export function useObjects(uids: readonly string[]) {
   return { get: (uid: string) => byUid.get(uid), loading: !data || isPlaceholderData };
 }
 
-/** Новые записи об объектах на экране; о чём поток молчит, появится при следующем запросе. */
-export function useLiveJournal(uids: string[]) {
+/** Список и счётчики — заново. */
+function useReread() {
   const client = useQueryClient();
+  return () => {
+    void client.invalidateQueries({ queryKey: ["journal", "list"] });
+    void client.invalidateQueries({ queryKey: ["journal", "facets"] });
+  };
+}
+/**
+ * Записи, о которых поток молчит: он шлёт только события объектов на экране. Первая страница раз в 10 с спрашивает номер
+ * самой новой записи отбора и читает список заново, только если номер другой.
+ */
+export function useNewEvents(first: string | undefined) {
+  const p = useParams();
+  const { cursor, reveal, stopped, conditions } = useJournal((s) => s);
+  const reread = useReread();
+  const ended = () => conditions.span !== null && conditions.span.to < Date.now();
+  const { data: newest } = useQuery({
+    queryKey: ["journal", "newest", p],
+    enabled: cursor === null && reveal === null && !stopped,
+    initialData: first,
+    staleTime: NEWEST_EVERY,
+    refetchInterval: () => (ended() ? false : NEWEST_EVERY),
+    queryFn: async ({ signal }) => (await listJournal({ ...p, limit: 1 }, { signal })).items[0]?.id ?? null,
+  });
+  const compare = useEffectEvent((id: string | null | undefined) => {
+    if (id && id !== first) reread();
+  });
+  useEffect(() => {
+    compare(newest);
+  }, [newest]);
+}
+/** Новые записи об объектах на экране — сразу. */
+export function useLiveJournal(uids: string[]) {
+  const reread = useEffectEvent(useReread());
   const { listen } = useLive();
   const key = uids.join(",");
   useWatch(useMemo(() => (key ? key.split(",") : []), [key]));
@@ -172,13 +214,12 @@ export function useLiveJournal(uids: string[]) {
       if (m.type !== "journal.event") return;
       timer ??= setTimeout(() => {
         timer = undefined;
-        void client.invalidateQueries({ queryKey: ["journal", "list"] });
-        void client.invalidateQueries({ queryKey: ["journal", "facets"] });
+        reread();
       }, LIVE_PAUSE);
     });
     return () => {
       stop();
       clearTimeout(timer);
     };
-  }, [client, listen]);
+  }, [listen]);
 }

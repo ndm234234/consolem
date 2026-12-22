@@ -11,7 +11,7 @@ import { refine, useJournal } from "./state";
 export function Chips() {
   const t = useT();
   const { feature } = useSystem();
-  const { conditions, typed, category, asked } = useJournal((s) => s);
+  const { conditions, typed, asked } = useJournal((s) => s);
   const box = useRef<HTMLDivElement>(null);
   const shown = useRef(asked);
   useEffect(() => {
@@ -23,12 +23,7 @@ export function Chips() {
     const button = first instanceof HTMLButtonElement ? first : first?.lastElementChild;
     if (button instanceof HTMLButtonElement) button.focus({ preventScroll: true });
   }, [asked]);
-  if (!feature("journalSearch"))
-    return (
-      <span className="pja-conds">
-        <b>{t(`log.category.${category ?? "all"}`)}</b>
-      </span>
-    );
+  if (!feature("journalSearch")) return null;
   const { texts, range, service } = conditions;
   const any = conditionCount(conditions) > 0;
   if (!any && typed.trim() === "" && range === START.range && !service) return null;
