@@ -1520,6 +1520,7 @@
       if (["camera", "eventsrc", "acfa"].includes(u.kind) && !rowOf(u).candidateId) delete p.mac;
       if (!parent && NUMBERED.has(u.kind) && (p.identifier == null || p.identifier === "")) p.identifier = nextIdentifier(ctx);
       if (!("enabled" in p)) p.enabled = true;
+      acsFillCommands(u, parent, ctx);
       statusOf(u).link = "online";
       return null;
     },
@@ -2777,6 +2778,14 @@
   // (камера, IP-сервер). Отказ — 422 VALIDATION_FAILED, field /properties/properties/<key>, params.reason: type, duplicate, self,
   // unknown (объекта нет), wrongKind (не объект СКУД или вид не из kinds), otherSystem, wrongModel, outside (вне under), params.uid
   const templateOf = (kind, model, parent, ctx) => (model == null ? null : (unitOptionsFor(parent, ctx) || []).find((o) => o.model === model && o.type === kind) || null);
+  // Новая единица (профиль 1.8): команды и их параметры — из её шаблона. Свойства только для чтения, в запросе их нет. Шаблона нет
+  // (model не задан) или список в нём пуст — нет и поля. Поле, которого вид не описал (commands у реле), не ставится
+  function acsFillCommands(u, parent, ctx) {
+    const host = parent ? chainOf(parent, ctx).find((n) => !n.fresh) : null;
+    const t = host ? templateOf(u.kind, props(u).model, recOf(host, ctx), ctx) : null;
+    const known = ((ctx.kinds.get(u.kind) || {}).schema || {}).properties || {};
+    if (t) ["operations", "commands"].forEach((n) => known[n] && (t[n] || []).length && (props(u)[n] = clone(t[n])));
+  }
   const refRows = (t) => ((t && t.properties) || []).filter((o) => o && o.ref && typeof o.ref === "object");
   // Цепочка «объект и его предки» вверх. Родитель из той же строки создания (fresh) — тоже звено, у него нет uid: его предок —
   // up (тоже новый) или parentId

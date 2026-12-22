@@ -2235,6 +2235,38 @@
     field(await props(env, system, { path: "x" }), "NOT_SUPPORTED", P("path"), "адрес системы не правится");
   }, Object.assign({ layer: "profile:vms.acs/1", since: "1.7" }, inAcs));
 
+  // Профиль vms.acs/1 1.8 (идея И-35): без команд у новой единицы человек не закончит правило с командой
+  test("СКУД (1.8): команды новой единицы и их параметры — из её шаблона; нет шаблона или команд в нём — нет и команд; команды в запросе — 422", async () => {
+    const env = await makeEnv();
+    const { root } = await acs(env);
+    const templates = root.properties.unitOptions || [];
+    const same = async (parent, t, label) => {
+      const [u] = await made(env, unitRow(t.type, "По шаблону", { model: t.model }, parent));
+      const read = await get(env, u.uid);
+      const known = (await env.ok("GET", `/kinds/${t.type}`)).schema.properties;
+      ["operations", "commands"].forEach((n) => {
+        const want = known[n] && (t[n] || []).length ? t[n] : [];
+        assert.eq([u.properties[n] || [], read.properties[n] || []], [want, want], `${label}: ${n}`);
+      });
+      return read;
+    };
+    const lockT = templates.find((t) => t.type === "acfa_lock" && (t.operations || []).length);
+    if (!lockT) ApiTest.skip("у системы СКУД нет шаблона двери с командами");
+    const door = await same(root, lockT, "дверь");
+    const fenceT = templates.find((t) => t.type === "acfa_fence" && (t.operations || []).length);
+    if (fenceT) await same(root, fenceT, "шлейф");
+    const relayT = templates.find((t) => t.type === "relay" && (t.operations || []).length);
+    if (relayT) await same(door, relayT, "реле под дверью");
+    const muteT = templates.find((t) => t.type === "acfa_sensor" && !(t.operations || []).length);
+    if (muteT) await same(root, muteT, "считыватель без команд");
+    // Дочерняя строка под новым контроллером: шаблоны — у системы выше
+    const [box, inner] = await made(env, unitRow("acfa", "Контроллер", {}, root, { children: [{ kind: "acfa_lock", name: "Дверь", properties: { model: lockT.model } }] }));
+    assert.eq([inner.parentId, inner.properties.operations, inner.properties.commands || []], [box.uid, lockT.operations, lockT.commands || []], "дочерняя строка");
+    const [bare] = await made(env, unitRow("acfa_lock", "Без шаблона", {}, root));
+    assert.eq([opsOf(bare), bare.properties.commands || []], [[], []], "шаблона нет — команд нет");
+    assert.eq((await failedOf(env, unitRow("acfa_lock", "Свои команды", { model: lockT.model, operations: ["fly"] }, root)))[0][1], P("operations"), "команды только для чтения");
+  }, Object.assign({ layer: "profile:vms.acs/1", since: "1.8" }, inAcs));
+
   test("Команда единицы: выполняется; нет у единицы — 409 DEVICE_REFUSED; нет у вида — 404, у реле замка on — 409 DEVICE_REFUSED; без связи — 409 DEVICE_OFFLINE", async () => {
     // Замок, у которого из команд вида осталась одна: остальные объявлены видом, но у единицы их нет (шаблон)
     const lock0 = FX.devices.find((d) => d.type === "acfa_lock" && (d.operations || []).length > 1);

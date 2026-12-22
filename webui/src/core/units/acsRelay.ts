@@ -8,7 +8,7 @@ const isAcs = (kinds: Kinds, kind: string | null | undefined) =>
 
 /**
  * Реле системы СКУД: стоит под её объектом. Обычное реле включает «Управлять реле», а это — только «Команда СКУД,
- * охраны или АСУ ТП». Признак тот же, что у сервера; свойство operations не годится: у нового реле его ещё нет.
+ * охраны или АСУ ТП». Признак тот же, что у сервера; свойство operations не годится: у реле без шаблона его нет.
  */
 export const isAcsRelay = (kinds: Kinds, kind: string, parentKind: string | undefined): boolean =>
   kind === "relay" && isAcs(kinds, parentKind) && !!kinds.get(kind)?.createParents?.some((p) => isAcs(kinds, p));

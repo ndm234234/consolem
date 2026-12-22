@@ -17,19 +17,19 @@ interface Rule {
 const made = async (url: string, name: string) =>
   ((await (await fetch(`${url}/rules`)).json()) as { items: Rule[] }).items.find((r) => r.name === name);
 
-/** Новое реле под замком СКУД: своих команд (operations) у него ещё нет */
-async function newRelay(url: string, name: string): Promise<string> {
+/** Новое реле под замком СКУД. Команды (operations) сервер берёт из шаблона: шаблона нет — нет и команд */
+async function newRelay(url: string, name: string, properties: { model?: string }): Promise<string> {
   const res = await fetch(`${url}/units`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       idempotencyKey: crypto.randomUUID(),
-      items: [{ kind: "relay", name, parentId: DOOR, properties: { model: "tmpl.relay" } }],
+      items: [{ kind: "relay", name, parentId: DOOR, properties }],
     }),
   });
-  const { done } = (await res.json()) as { done: { units: { uid: string; properties: object }[] }[] };
+  const { done } = (await res.json()) as { done: { units: { uid: string; properties: Record<string, unknown> }[] }[] };
   const unit = done[0]?.units[0];
-  expect(unit?.properties).not.toHaveProperty("operations");
+  expect(unit?.properties["operations"]).toEqual(properties.model ? ["on", "off"] : undefined);
   return unit?.uid ?? "";
 }
 
@@ -49,7 +49,7 @@ test("окно «Управлять реле»: реле СКУД видно, в
   stand,
 }) => {
   await openApp();
-  await newRelay(stand.url, "Реле калитки");
+  await newRelay(stand.url, "Реле калитки", {});
   await relayRule(page);
   await page.getByRole("button", { name: "Выбрать реле…" }).click();
   const dialog = page.getByRole("dialog");
@@ -62,7 +62,7 @@ test("окно «Управлять реле»: реле СКУД видно, в
   await expect(lock).not.toBeChecked();
   await expect(rows.filter({ hasNotText: WHY })).toBeEnabled();
 
-  // У нового реле команд ещё нет, но оно тоже реле СКУД
+  // У реле без шаблона команд нет, но оно тоже реле СКУД
   await dialog.getByRole("textbox").fill("Реле калитки");
   await expect(dialog.getByRole("checkbox", { name: new RegExp(`^Реле калитки.*${WHY}`) })).toBeDisabled();
 
@@ -221,11 +221,27 @@ test("меню дерева у реле СКУД: правило начинае�
   await wizard.getByRole("radio", { name: /Открыть шлагбаум/ }).check();
   await expect(wizard).toContainText("добавлено как 2-е");
 
-  // Новое реле СКУД — так же, хотя команд у него ещё нет
+  // Новое реле СКУД — так же, и правило с ним можно закончить: команды сервер взял из шаблона
   await wizard.getByRole("button", { name: "Отмена" }).click();
   await page.getByRole("button", { name: "Не создавать" }).click();
-  const fresh = await newRelay(stand.url, "Реле калитки");
+  const fresh = await newRelay(stand.url, "Реле калитки", { model: "tmpl.relay" });
   await page.goto(new URL(`#node=${fresh}`, page.url()).href);
   await page.getByRole("button", { name: "Создать правило с этим реле…" }).click();
   await expect(wizard).toContainText("действие «Команда · Реле калитки» добавлено как 1-е");
+  await wizard.getByRole("radio", { name: /Вручную/ }).check();
+  await wizard.getByRole("button", { name: "Далее" }).click();
+  await wizard.getByRole("button", { name: "Создать правило" }).click();
+  await page.getByLabel("Название").fill("Калитка");
+  const command = page.getByRole("combobox", { name: "Команда", exact: true });
+  await expect(command.locator("option:enabled").filter({ hasText: /^(Включить|Выключить)$/ })).toHaveCount(2);
+  await command.selectOption({ label: "Включить" });
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Применить/ })
+    .click();
+  await expect(page.getByText("Правило создано:")).toBeVisible();
+  expect(await made(stand.url, "Калитка")).toMatchObject({
+    steps: [{ action: "unit", target: { include: [{ uid: fresh }] }, params: { operation: "on" } }],
+  });
 });
