@@ -1737,7 +1737,12 @@
         "params": {
           "dashboard_id": "weekly-finance",
           "prompt": "Извлеки финансовые показатели за неделю из писем, добавь строку в financials и обнови выводы"
-        }
+        },
+        "has_cli": true,
+        "work_id": "w-64.2",
+        "cli_engine": "claude",
+        "cli_model": "claude-sonnet-4-6",
+        "summary": "Финансовые показатели извлечены из писем, дашборд weekly-finance обновлён."
       },
       "status": {
         "link": "unknown",
@@ -1801,7 +1806,12 @@
         "kind": "job-step-agt-cmd-16-implement",
         "params": {
           "timeout_sec": 300
-        }
+        },
+        "has_cli": true,
+        "work_id": "w-64.2",
+        "cli_engine": "claude",
+        "cli_model": "claude-sonnet-4-6",
+        "summary": "CAS-захват и тесты гонок (-race) выполнены, готово к проверке."
       },
       "status": {
         "link": "unknown",

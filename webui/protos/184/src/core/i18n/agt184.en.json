@@ -579,5 +579,7 @@
   "agt.work.type.dashboard": "Dashboard",
   "agt.work.colCli": "CLI",
   "agt.cli.loading": "Loading CLI session…",
-  "agt.cli.readOnlyClosed": "Session finished — read-only execution log."
+  "agt.cli.readOnlyClosed": "Session finished — read-only execution log.",
+  "agt.run.backToRun": "← Back to run",
+  "agt.cli.loadError": "Failed to load CLI session: {reason}"
 }

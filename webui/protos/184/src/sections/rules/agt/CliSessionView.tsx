@@ -10,6 +10,7 @@ interface Props {
   session: AgtCliSession | undefined;
   linkedWork: AgtWork | undefined;
   initialDraft?: string | undefined;
+  backLabel?: string | undefined;
   onBack: () => void;
   onOpenWork: (workUid: string) => void;
   onSendTurn: (sessionId: string, text: string) => Promise<void>;
@@ -22,6 +23,7 @@ export function CliSessionView({
   session,
   linkedWork,
   initialDraft = "",
+  backLabel,
   onBack,
   onOpenWork,
   onSendTurn,
@@ -30,6 +32,7 @@ export function CliSessionView({
   onApproval,
 }: Props) {
   const t = useT();
+  const backText = backLabel ?? t("agt.work.back");
   const [draft, setDraft] = useState(initialDraft);
   const [busy, setBusy] = useState(false);
 
@@ -38,7 +41,7 @@ export function CliSessionView({
       <div className="agt-stack">
         <div>
           <button type="button" className="lk" onClick={onBack}>
-            {t("agt.work.back")}
+            {backText}
           </button>
         </div>
         <p className="sub">{t("agt.cli.notFound")}</p>
@@ -68,7 +71,7 @@ export function CliSessionView({
     <div className="agt-stack">
       <div className="agt-row">
         <button type="button" className="lk" onClick={onBack}>
-          {t("agt.work.back")}
+          {backText}
         </button>
         {linkedWork && (
           <button type="button" className="lk" onClick={() => onOpenWork(linkedWork.uid)}>

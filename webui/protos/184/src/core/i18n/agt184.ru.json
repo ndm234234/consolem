@@ -579,5 +579,7 @@
   "agt.work.type.dashboard": "Дашборд",
   "agt.work.colCli": "CLI",
   "agt.cli.loading": "Загрузка сессии CLI…",
-  "agt.cli.readOnlyClosed": "Сессия завершена — просмотр хода выполнения."
+  "agt.cli.readOnlyClosed": "Сессия завершена — просмотр хода выполнения.",
+  "agt.run.backToRun": "← К запуску",
+  "agt.cli.loadError": "Не удалось загрузить сессию CLI: {reason}"
 }

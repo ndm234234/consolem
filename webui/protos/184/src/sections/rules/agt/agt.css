@@ -1026,3 +1026,11 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
   font-weight: 600;
   color: var(--mu);
 }
+
+.wk-line-t .btn.s.agt-step-cli-btn {
+  height: var(--ctl-dense, 22px);
+  padding: 0 8px;
+  font-size: 11.5px;
+  vertical-align: middle;
+  margin-inline-start: 4px;
+}
