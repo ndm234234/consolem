@@ -1742,7 +1742,7 @@
       const MIN = 6e4, DAY = 864e5;
       const cams = store.byKind("camera").slice(0, 400), srvs = store.byKind("server").slice(0, 100), rules = (db.rules || []).slice(0, 50);
       if (!cams.length) return [];
-      const srvName = (c) => { const p = c.parentId && store.get(c.parentId); return p && p.kind === "server" ? p.name : (srvs[0] || {}).name || ""; };
+      const srvName = (c) => (audNode(c) || srvs[0] || {}).name || "";
       const logins = [...new Set(["root", "admin", ...db.access.users.map((u) => u.login)])].slice(0, 40);
       const ipOf = (i) => `10.20.${1 + ((i * 7) % 40)}.${5 + ((i * 37) % 240)}`;
       const STO = ["Хранилище — Офис", "Хранилище — Склад", "Хранилище — Парковка"];
