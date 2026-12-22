@@ -1204,6 +1204,100 @@
     assert.status(renamed, 200, undefined, "правка имени группу не проверяет");
   }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.maps/1", since: "1.0" });
 
+  /* Поставщики карт (vms.domain.maps/1 1.1): система объявляет только типы, которые умеет, — тесты берут их из схемы вида */
+  const MAPS11 = { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.maps/1", since: "1.1" };
+  const MAP_KEYS = { osm: ["mapOsmKey", "mapOsmDadataToken", "mapOsmDadataSecret"], google: ["mapGoogleKey"], yandex: ["mapYandexKey", "mapYandexGeocodeKey", "mapYandexSuggestKey"], "2gis": ["map2gisKey", "map2gisGeocodeKey"] };
+  const mapTypes = async (env) => {
+    const P = (await env.ok("GET", "/kinds")).items.find((k) => k.kind === "domain").schema.properties, types = P.mapProviders.properties;
+    return { types, ids: Object.keys(types), keysOf: (id) => MAP_KEYS[id].filter((n) => P[n]) };
+  };
+
+  test("Опции домена: поставщики карт — добавить, настроить, удалить; остальных правка не трогает; прежние map и mapApiKey — сами по себе", async () => {
+    const env = await makeEnv();
+    const { ids } = await mapTypes(env);
+    assert.status(await domPatch(env, { mapProviders: null, map: { provider: "osm" }, mapApiKey: "KEY-0" }), 200);
+    const all = Object.fromEntries(ids.map((id) => [id, { name: `Карта ${id}` }]));
+    let res = await domPatch(env, { mapProviders: all });
+    assert.status(res, 200);
+    assert.eq(res.body.properties.mapProviders, all, "записано");
+    const [gone, ...rest] = ids;
+    res = await domPatch(env, { mapProviders: { [gone]: null } });
+    assert.status(res, 200);
+    assert.eq(res.body.properties.mapProviders || {}, Object.fromEntries(rest.map((id) => [id, all[id]])), "удалён один, остальные прежние");
+    assert.eq([res.body.properties.map, (res.body.secrets || {}).mapApiKey], [{ provider: "osm" }, true], "прежние поля не тронуты");
+    for (const id of ["bing", "constructor"]) await optField(env, { mapProviders: { [id]: {} } }, `/properties/mapProviders/${id}`);
+  }, MAPS11);
+
+  test("Опции домена: поставщики карт — порядок масштабов у поставщика и у слоя, с умолчаниями схемы (422 zoomOrder); адреса, масштаб и центр — по схеме", async () => {
+    const env = await makeEnv();
+    const { types, ids } = await mapTypes(env);
+    assert.status(await domPatch(env, { mapProviders: null }), 200);
+    for (const id of ids) {
+      const layers = (types[id].properties.layers || {}).properties;
+      // Поля масштаба — у самого поставщика или у каждого его слоя
+      for (const [part, P] of layers ? Object.entries(layers).map(([n, l]) => [n, l.properties]) : [[null, types[id].properties]]) {
+        const at = `/properties/mapProviders/${id}${part ? `/layers/${part}` : ""}`, own = (value) => ({ mapProviders: { [id]: part ? { layers: { [part]: value } } : value } });
+        await optField(env, own({ zoomMin: 5, zoomDefault: 4 }), at, "zoomOrder");
+        await optField(env, own({ zoomMin: P.zoomDefault.default + 1 }), at, "zoomOrder");
+        await optField(env, own({ zoomMax: P.zoomMax.maximum + 1 }), `${at}/zoomMax`);
+        await optField(env, own({ center: { lat: 91, lon: 0 } }), `${at}/center/lat`);
+        for (const n of ["tileUrl", "geocodingUrl", "suggestUrl"].filter((x) => P[x])) await optField(env, own({ [n]: "maps.local" }), `${at}/${n}`);
+        if (P.tileUrl) await optField(env, own({ tileUrl: "https://tiles.local/{z}/{x}.png" }), `${at}/tileUrl`);
+      }
+    }
+    assert.eq((await env.ok("GET", U(d1.id))).properties.mapProviders, undefined, "отказ ничего не записал");
+  }, MAPS11);
+
+  test("Опции домена: ключи поставщика карт — только на запись, в ответах и в журнале их нет; удалили поставщика — сервер стёр его ключи, чужие остались", async () => {
+    const env = await makeEnv();
+    const { ids, keysOf } = await mapTypes(env);
+    const [first, second] = ids.filter((id) => keysOf(id).length);
+    if (!second) ApiTest.skip("поставщиков с ключами меньше двух");
+    const mine = keysOf(first), other = keysOf(second), flags = (u, names) => names.every((n) => (u.secrets || {})[n] === true), none = (u, names) => names.every((n) => !(u.secrets || {})[n]);
+    const keys = Object.fromEntries([...mine, ...other].map((n) => [n, `SECRET-${n}`])), start = await env.ok("GET", U(d1.id));
+    let res = await domPatch(env, { mapProviders: { [first]: {}, [second]: {} }, ...keys });
+    assert.status(res, 200);
+    assert.eq([flags(res.body, mine), flags(res.body, other)], [true, true], "ключи заданы");
+    const texts = [JSON.stringify(res.body)];
+    res = await domPatch(env, { mapProviders: { [first]: null }, [mine[0]]: "SECRET-late" });
+    assert.status(res, 200);
+    assert.eq([none(res.body, mine), flags(res.body, other)], [true, true], "ключи удалённого стёрты, даже присланный с удалением");
+    res = await domPatch(env, { mapProviders: { [first]: {} } });
+    assert.eq([none(res.body, mine), flags(res.body, other)], [true, true], "добавили снова — ключей нет");
+    const stale = await env.call("PATCH", U(d1.id), { properties: { [mine[0]]: "SECRET-stale" } }, v(start));
+    assert.status(stale, 412);
+    texts.push(JSON.stringify(stale.body), JSON.stringify(await env.call("GET", "/journal?limit=200&category=audit")));
+    assert.eq(texts.some((x) => x.includes("SECRET-")), false, "значений нет ни в ответе, ни в 412, ни в журнале");
+  }, MAPS11);
+
+  test("Опции домена: удалить поставщика карт операцией — ключи стёрты; «Отменить» возвращает поставщика, только если ключей не было", async () => {
+    const env = await makeEnv();
+    const { ids, keysOf } = await mapTypes(env);
+    const id = ids.find((x) => keysOf(x).length);
+    if (!id) ApiTest.skip("поставщика с ключом нет");
+    const [key] = keysOf(id);
+    const plan = async (properties) => {
+      const u = await env.ok("GET", U(d1.id));
+      const op = await env.ok("POST", "/operations", { idempotencyKey: ApiTest.key(), items: [{ uid: d1.id, patch: { properties } }], expectedVersions: { [d1.id]: u.version }, wait: true });
+      assert.eq(op.items[0].state, "ok", "шаг выполнен");
+      return op;
+    };
+    const undo = async (op) => { const r = await env.ok("POST", `/operations/${op.id}/revert`); return env.finished(r.id); };
+    assert.status(await domPatch(env, { mapProviders: { ...Object.fromEntries(ids.map((x) => [x, null])) } }), 200);
+    assert.status(await domPatch(env, { mapProviders: { [id]: { name: "Город" } } }), 200);
+    // Без ключа: удаление отменяется целиком
+    let back = await undo(await plan({ mapProviders: { [id]: null } }));
+    assert.eq([back.items[0].state, (await env.ok("GET", U(d1.id))).properties.mapProviders], ["ok", { [id]: { name: "Город" } }], "вернулся");
+    // С ключом: сервер ключа не отдаёт и не вернёт — отмены нет, состояние прежнее
+    assert.status(await domPatch(env, { [key]: "SECRET-1" }), 200);
+    const op = await plan({ mapProviders: { [id]: null } });
+    let after = await env.ok("GET", U(d1.id));
+    assert.eq([(after.properties.mapProviders || {})[id], (after.secrets || {})[key]], [undefined, undefined], "операция стирает ключ");
+    back = await undo(op);
+    after = await env.ok("GET", U(d1.id));
+    assert.eq([back.items[0].state, back.items[0].code, (after.properties.mapProviders || {})[id]], ["fail", "NOT_SUPPORTED", undefined], "отмены нет");
+  }, { needs: ["getUnit", "patchUnit", "createOperation", "revertOperation"], layer: "profile:vms.domain.maps/1", since: "1.1" });
+
   test("Опции домена: шаблон экспорта (B20) — ориентация, шрифт, цвет, водяной знак; область — 422 area; неизвестный файл фона — отказ", async () => {
     const env = await makeEnv();
     const res = await domPatch(env, { export: { orientation: "landscape", font: "Arial", fontSize: 36, color: "#1A2B3C", watermarkOpacity: 40, watermarkArea: { left: 10, top: 10, right: 90, bottom: 60 } } });

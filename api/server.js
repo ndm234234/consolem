@@ -1475,6 +1475,15 @@
         const K = ((P.keep || {}).properties) || {}, ka = a.keep || {}, kb = b.keep || {}, own = { sysLogDays: "syslog.keep", sysLogCleanHours: "syslog.clean" };
         Object.entries(own).forEach(([k, kind]) => { const ch = []; audDiff(K[k], ka[k], kb[k], ((K[k] || {})["x-label"] || {}).text || label("keep"), ch, null, k); if (ch.length) write(kind, ch); });
         if (take(["keep"]).length) { const cut = (x) => { const y = Object.assign({}, x); Object.keys(own).forEach((k) => delete y[k]); return y; }; audDiff(P.keep, cut(ka), cut(kb), label("keep"), rest, null, "keep"); }
+        // Поставщика карт добавили или удалили — одна строка: сравнение с умолчаниями схемы читалось бы как правка его полей
+        if (take(["mapProviders"]).length) {
+          const M = (P.mapProviders || {}).properties || {}, ma = a.mapProviders || {}, mb = b.mapProviders || {}, name = (v) => (v ? audCut(v.name || "задано") : "—");
+          new Set([...Object.keys(ma), ...Object.keys(mb)]).forEach((id) => {
+            const field = `${label("mapProviders")} — ${((M[id] || {})["x-label"] || {}).text || id}`;
+            if (ma[id] && mb[id]) audDiff(M[id], ma[id], mb[id], field, rest, null, id);
+            else rest.push({ field, before: name(ma[id]), after: name(mb[id]) });
+          });
+        }
         if (take(["watermarkPreset"]).length) { const ch = [], word = (id) => (((((u.status || {}).observed || {}).watermarkPresets || []).find((x) => x.id === id) || {}).label || {}).text; audDiff(P.watermarkPreset, a.watermarkPreset, b.watermarkPreset, label("watermarkPreset"), ch); ch.forEach((c) => { c.before = word(c.before) || c.before; c.after = word(c.after) || c.after; }); if (ch.length) write("wmark.set", ch); }
       }
       names.forEach((n) => audDiff(P[n], a[n], b[n], label(n), rest, null, n));

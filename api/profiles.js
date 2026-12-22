@@ -4152,9 +4152,43 @@
     const z = [m.zoomMin, m.zoomDefault, m.zoomMax].filter((x) => Number.isInteger(x));
     return z.every((x, i) => !i || z[i - 1] <= x) ? null : optBad(ctx, "/properties/map", "Масштабы карты не по порядку: наименьший, при открытии, наибольший", { reason: "zoomOrder" });
   }
+  // 1.1: поставщики карт (mapProviders) и их ключи. Сервер понимает writeOnly только у свойств верхнего уровня, поэтому ключи — рядом
+  const MAP_SECRETS = {
+    osm: ["mapOsmKey", "mapOsmDadataToken", "mapOsmDadataSecret"], google: ["mapGoogleKey"],
+    yandex: ["mapYandexKey", "mapYandexGeocodeKey", "mapYandexSuggestKey"], "2gis": ["map2gisKey", "map2gisGeocodeKey"],
+  };
+  // Порядок масштабов — с умолчаниями схемы: клиент открывает карту по ним, когда поля нет
+  function mapProvidersProblem(kind, p, ctx) {
+    const desc = ((((ctx.kinds.get(kind) || {}).schema || {}).properties || {}).mapProviders || {}).properties || {};
+    const bad = (schema, value) => {
+      const z = ["zoomMin", "zoomDefault", "zoomMax"].map((n) => (value[n] === undefined ? ((schema.properties || {})[n] || {}).default : value[n])).filter(Number.isInteger);
+      return z.some((x, i) => i && z[i - 1] > x);
+    };
+    for (const [id, value] of Object.entries((p || {}).mapProviders || {})) {
+      const at = `/properties/mapProviders/${id}`;
+      // Имена из прототипа объекта (constructor) проверка схемы пропускает: здесь — только типы, которые объявил вид
+      if (!Object.hasOwn(desc, id)) return optBad(ctx, at, "Такого поставщика карт система не знает", { keyword: "additionalProperties" });
+      const schema = desc[id], layers = ((schema.properties || {}).layers || {}).properties || {}, own = value.layers || {};
+      const where = bad(schema, value) ? at : Object.keys(layers).filter((n) => own[n] && bad(layers[n], own[n])).map((n) => `${at}/layers/${n}`)[0];
+      if (where) return optBad(ctx, where, "Масштабы карты не по порядку: наименьший, при открытии, наибольший", { reason: "zoomOrder" });
+    }
+    return null;
+  }
+  // Удалили поставщика — его ключи сервер стирает той же правкой (null в правке снимает секрет)
+  function mapSecretsDrop(u, patch) {
+    const given = patch.properties.mapProviders;
+    Object.keys(MAP_SECRETS).filter((id) => given === null || given[id] === null).forEach((id) => MAP_SECRETS[id].forEach((n) => {
+      if ((u.secrets || {})[n] || n in patch.properties) patch.properties[n] = null;
+    }));
+  }
   const domainMaps = {
-    beforeCreate: (u, parent, ctx) => domainMapProblem(props(u), ctx),
-    beforeSet: (u, patch, whole, ctx) => (optTouched(patch, "map") ? domainMapProblem(whole, ctx) : null),
+    beforeCreate: (u, parent, ctx) => domainMapProblem(props(u), ctx) || mapProvidersProblem(u.kind, props(u), ctx),
+    beforeSet(u, patch, whole, ctx) {
+      const bad = optTouched(patch, "map") ? domainMapProblem(whole, ctx) : null;
+      if (bad || !optTouched(patch, "mapProviders")) return bad;
+      mapSecretsDrop(u, patch);
+      return mapProvidersProblem(u.kind, whole, ctx);
+    },
   };
   // vms.domain.export/1: область водяного знака и файлы шаблона (POST /files). Файл после записи сервер забирает себе
   const EXPORT_FILES = { backgroundFileId: ["image/png"], watermarkFileId: ["image/png", "image/jpeg", "image/bmp"] };

@@ -2421,6 +2421,270 @@ export type VmsDomainMaps1PropertiesMap = {
   center?: VmsDomainMaps1PropertiesMapCenter;
 };
 
+export type VmsDomainMaps1PropertiesMapProvidersOsmCenter = {
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  lat: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  lon: number;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersOsm = {
+  enabled?: boolean;
+  /** @maxLength 100 */
+  name?: string;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMin?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMax?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomDefault?: number;
+  center?: VmsDomainMaps1PropertiesMapProvidersOsmCenter;
+  /** @maxLength 500 */
+  tileUrl?: string;
+  /**
+     * @maxLength 500
+     * @pattern ^https?://\S+$
+     */
+  geocodingUrl?: string;
+  /**
+     * @maxLength 500
+     * @pattern ^https?://\S+$
+     */
+  suggestUrl?: string;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersGoogleLayersMapCenter = {
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  lat: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  lon: number;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersGoogleLayersMap = {
+  enabled?: boolean;
+  /** @maxLength 100 */
+  name?: string;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMin?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMax?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomDefault?: number;
+  center?: VmsDomainMaps1PropertiesMapProvidersGoogleLayersMapCenter;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersGoogleLayersHybridCenter = {
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  lat: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  lon: number;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersGoogleLayersHybrid = {
+  enabled?: boolean;
+  /** @maxLength 100 */
+  name?: string;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMin?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMax?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomDefault?: number;
+  center?: VmsDomainMaps1PropertiesMapProvidersGoogleLayersHybridCenter;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersGoogleLayersSatelliteCenter = {
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  lat: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  lon: number;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersGoogleLayersSatellite = {
+  enabled?: boolean;
+  /** @maxLength 100 */
+  name?: string;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMin?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMax?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomDefault?: number;
+  center?: VmsDomainMaps1PropertiesMapProvidersGoogleLayersSatelliteCenter;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersGoogleLayers = {
+  map?: VmsDomainMaps1PropertiesMapProvidersGoogleLayersMap;
+  hybrid?: VmsDomainMaps1PropertiesMapProvidersGoogleLayersHybrid;
+  satellite?: VmsDomainMaps1PropertiesMapProvidersGoogleLayersSatellite;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersGoogle = {
+  /** @maxLength 100 */
+  name?: string;
+  layers?: VmsDomainMaps1PropertiesMapProvidersGoogleLayers;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersYandexCenter = {
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  lat: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  lon: number;
+};
+
+export type VmsDomainMaps1PropertiesMapProvidersYandex = {
+  enabled?: boolean;
+  /** @maxLength 100 */
+  name?: string;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMin?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMax?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomDefault?: number;
+  center?: VmsDomainMaps1PropertiesMapProvidersYandexCenter;
+  /**
+     * @maxLength 500
+     * @pattern ^https?://\S+$
+     */
+  geocodingUrl?: string;
+  /**
+     * @maxLength 500
+     * @pattern ^https?://\S+$
+     */
+  suggestUrl?: string;
+};
+
+export type VmsDomainMaps1PropertiesMapProviders2gisCenter = {
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  lat: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  lon: number;
+};
+
+export type VmsDomainMaps1PropertiesMapProviders2gis = {
+  enabled?: boolean;
+  /** @maxLength 100 */
+  name?: string;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMin?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomMax?: number;
+  /**
+     * @minimum 0
+     * @maximum 19
+     */
+  zoomDefault?: number;
+  center?: VmsDomainMaps1PropertiesMapProviders2gisCenter;
+  /**
+     * @maxLength 500
+     * @pattern ^https?://\S+$
+     */
+  geocodingUrl?: string;
+  /**
+     * @maxLength 500
+     * @pattern ^https?://\S+$
+     */
+  suggestUrl?: string;
+};
+
+/**
+ * Поставщики карт домена: `osm`, `google`, `yandex`, `2gis` — ключ есть, поставщик добавлен; `null` в правке удаляет поставщика и его ключи API. У поставщика — `enabled`, `name`, `zoomMin`, `zoomMax`, `zoomDefault` (порядок с учётом умолчаний схемы, `422 VALIDATION_FAILED`, `params.reason` `zoomOrder`), `center`, `tileUrl` (вместо `{key}` клиент ставит `mapOsmKey`), `geocodingUrl`, `suggestUrl`; у `google` масштаб, центр и `enabled` — у каждого слоя `layers.map`, `layers.hybrid`, `layers.satellite`. Есть `mapProviders` — клиент не читает `map` и `mapApiKey`
+ */
+export type VmsDomainMaps1PropertiesMapProviders = {
+  osm?: VmsDomainMaps1PropertiesMapProvidersOsm;
+  google?: VmsDomainMaps1PropertiesMapProvidersGoogle;
+  yandex?: VmsDomainMaps1PropertiesMapProvidersYandex;
+  '2gis'?: VmsDomainMaps1PropertiesMapProviders2gis;
+};
+
 /**
  * Опции домена: карты: vms.domain.maps/1
  */
@@ -2432,6 +2696,53 @@ export interface VmsDomainMaps1Properties {
      * @maxLength 500
      */
   mapApiKey?: string;
+  /** Поставщики карт домена: `osm`, `google`, `yandex`, `2gis` — ключ есть, поставщик добавлен; `null` в правке удаляет поставщика и его ключи API. У поставщика — `enabled`, `name`, `zoomMin`, `zoomMax`, `zoomDefault` (порядок с учётом умолчаний схемы, `422 VALIDATION_FAILED`, `params.reason` `zoomOrder`), `center`, `tileUrl` (вместо `{key}` клиент ставит `mapOsmKey`), `geocodingUrl`, `suggestUrl`; у `google` масштаб, центр и `enabled` — у каждого слоя `layers.map`, `layers.hybrid`, `layers.satellite`. Есть `mapProviders` — клиент не читает `map` и `mapApiKey` */
+  mapProviders?: VmsDomainMaps1PropertiesMapProviders;
+  /**
+     * Ключ API для плиток, например Mapbox: только на запись, в ответе — `secrets.mapOsmKey`
+     * @maxLength 500
+     */
+  mapOsmKey?: string;
+  /**
+     * Токен DaData для поиска адресов: только на запись, в ответе — `secrets.mapOsmDadataToken`
+     * @maxLength 500
+     */
+  mapOsmDadataToken?: string;
+  /**
+     * Секрет DaData для поиска адресов: только на запись, в ответе — `secrets.mapOsmDadataSecret`
+     * @maxLength 500
+     */
+  mapOsmDadataSecret?: string;
+  /**
+     * Ключ API, один на все слои: только на запись, в ответе — `secrets.mapGoogleKey`
+     * @maxLength 500
+     */
+  mapGoogleKey?: string;
+  /**
+     * Ключ Tiles API: только на запись, в ответе — `secrets.mapYandexKey`
+     * @maxLength 500
+     */
+  mapYandexKey?: string;
+  /**
+     * Ключ API Геокодера: только на запись, в ответе — `secrets.mapYandexGeocodeKey`
+     * @maxLength 500
+     */
+  mapYandexGeocodeKey?: string;
+  /**
+     * Ключ API Геосаджеста: только на запись, в ответе — `secrets.mapYandexSuggestKey`
+     * @maxLength 500
+     */
+  mapYandexSuggestKey?: string;
+  /**
+     * Ключ API карты: только на запись, в ответе — `secrets.map2gisKey`
+     * @maxLength 500
+     */
+  map2gisKey?: string;
+  /**
+     * Ключ API поиска адресов и подсказок: только на запись, в ответе — `secrets.map2gisGeocodeKey`
+     * @maxLength 500
+     */
+  map2gisGeocodeKey?: string;
 }
 
 export interface VmsDomainMaps1Status { [key: string]: unknown }

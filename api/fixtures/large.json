@@ -525,6 +525,919 @@
       "maxLength": 500,
       "description": "Ключ API поставщика карт. Только на запись: в ответах его нет, вместо него `secrets.mapApiKey`"
      },
+     "mapProviders": {
+      "x-label": {
+       "key": "field.domain.mapProviders",
+       "text": "Поставщики карт",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 3,
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "osm": {
+        "x-label": {
+         "key": "field.domain.mapProviders.osm",
+         "text": "OpenStreetMap",
+         "lang": "ru"
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "enabled": {
+          "x-label": {
+           "key": "field.domain.mapProviders.enabled",
+           "text": "Включён",
+           "lang": "ru"
+          },
+          "type": "boolean",
+          "default": true
+         },
+         "name": {
+          "x-label": {
+           "key": "field.domain.mapProviders.name",
+           "text": "Название",
+           "lang": "ru"
+          },
+          "type": "string",
+          "maxLength": 100,
+          "description": "Как клиент называет карту. Нет поля — подпись `x-label`"
+         },
+         "zoomMin": {
+          "x-label": {
+           "key": "field.domain.mapProviders.zoomMin",
+           "text": "Наименьший масштаб",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 3
+         },
+         "zoomMax": {
+          "x-label": {
+           "key": "field.domain.mapProviders.zoomMax",
+           "text": "Наибольший масштаб",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 17
+         },
+         "zoomDefault": {
+          "x-label": {
+           "key": "field.domain.mapProviders.zoomDefault",
+           "text": "Масштаб при открытии",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 9,
+          "description": "Порядок `zoomMin` ≤ `zoomDefault` ≤ `zoomMax`, нет поля — умолчание схемы: нарушение — `422 VALIDATION_FAILED`, `field` — поставщик или его слой, `params.reason` `zoomOrder`"
+         },
+         "center": {
+          "x-label": {
+           "key": "field.domain.mapProviders.center",
+           "text": "Центр при открытии",
+           "lang": "ru"
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "lat",
+           "lon"
+          ],
+          "properties": {
+           "lat": {
+            "x-label": {
+             "key": "field.domain.mapProviders.lat",
+             "text": "Широта",
+             "lang": "ru"
+            },
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+           },
+           "lon": {
+            "x-label": {
+             "key": "field.domain.mapProviders.lon",
+             "text": "Долгота",
+             "lang": "ru"
+            },
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+           }
+          },
+          "default": {
+           "lat": 0,
+           "lon": 0
+          }
+         },
+         "tileUrl": {
+          "x-label": {
+           "key": "field.domain.mapProviders.tileUrl",
+           "text": "Адрес плиток",
+           "lang": "ru"
+          },
+          "type": "string",
+          "maxLength": 500,
+          "allOf": [
+           {
+            "pattern": "^https?://\\S+$"
+           },
+           {
+            "pattern": "\\{z\\}"
+           },
+           {
+            "pattern": "\\{x\\}"
+           },
+           {
+            "pattern": "\\{y\\}"
+           }
+          ],
+          "default": "https://{prefix}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+          "description": "Шаблон с `{z}`, `{x}`, `{y}`; `{prefix}` — поддомен, `{key}` — ключ `mapOsmKey`. Сам ключ в адрес не пишут: адрес сервер отдаёт в ответах"
+         },
+         "geocodingUrl": {
+          "x-label": {
+           "key": "field.domain.mapProviders.geocodingUrl",
+           "text": "Адрес сервиса поиска",
+           "lang": "ru"
+          },
+          "type": "string",
+          "pattern": "^https?://\\S+$",
+          "maxLength": 500,
+          "default": "https://cleaner.dadata.ru/api/v1"
+         },
+         "suggestUrl": {
+          "x-label": {
+           "key": "field.domain.mapProviders.suggestUrl",
+           "text": "Адрес сервиса подсказок",
+           "lang": "ru"
+          },
+          "type": "string",
+          "pattern": "^https?://\\S+$",
+          "maxLength": 500,
+          "default": "https://suggestions.dadata.ru/suggestions/api/4_1/rs"
+         }
+        }
+       },
+       "google": {
+        "x-label": {
+         "key": "field.domain.mapProviders.google",
+         "text": "Google Maps",
+         "lang": "ru"
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "name": {
+          "x-label": {
+           "key": "field.domain.mapProviders.name",
+           "text": "Название",
+           "lang": "ru"
+          },
+          "type": "string",
+          "maxLength": 100,
+          "description": "Как клиент называет карту. Нет поля — подпись `x-label`"
+         },
+         "layers": {
+          "x-label": {
+           "key": "field.domain.mapProviders.layers",
+           "text": "Слои",
+           "lang": "ru"
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "map": {
+            "x-label": {
+             "key": "field.domain.mapProviders.layer.map",
+             "text": "Карта",
+             "lang": "ru"
+            },
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "enabled": {
+              "x-label": {
+               "key": "field.domain.mapProviders.enabled",
+               "text": "Включён",
+               "lang": "ru"
+              },
+              "type": "boolean",
+              "default": true
+             },
+             "name": {
+              "x-label": {
+               "key": "field.domain.mapProviders.name",
+               "text": "Название",
+               "lang": "ru"
+              },
+              "type": "string",
+              "maxLength": 100,
+              "description": "Как клиент называет карту. Нет поля — подпись `x-label`"
+             },
+             "zoomMin": {
+              "x-label": {
+               "key": "field.domain.mapProviders.zoomMin",
+               "text": "Наименьший масштаб",
+               "lang": "ru"
+              },
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19,
+              "default": 3
+             },
+             "zoomMax": {
+              "x-label": {
+               "key": "field.domain.mapProviders.zoomMax",
+               "text": "Наибольший масштаб",
+               "lang": "ru"
+              },
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19,
+              "default": 19
+             },
+             "zoomDefault": {
+              "x-label": {
+               "key": "field.domain.mapProviders.zoomDefault",
+               "text": "Масштаб при открытии",
+               "lang": "ru"
+              },
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19,
+              "default": 9,
+              "description": "Порядок `zoomMin` ≤ `zoomDefault` ≤ `zoomMax`, нет поля — умолчание схемы: нарушение — `422 VALIDATION_FAILED`, `field` — поставщик или его слой, `params.reason` `zoomOrder`"
+             },
+             "center": {
+              "x-label": {
+               "key": "field.domain.mapProviders.center",
+               "text": "Центр при открытии",
+               "lang": "ru"
+              },
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+               "lat",
+               "lon"
+              ],
+              "properties": {
+               "lat": {
+                "x-label": {
+                 "key": "field.domain.mapProviders.lat",
+                 "text": "Широта",
+                 "lang": "ru"
+                },
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+               },
+               "lon": {
+                "x-label": {
+                 "key": "field.domain.mapProviders.lon",
+                 "text": "Долгота",
+                 "lang": "ru"
+                },
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+               }
+              },
+              "default": {
+               "lat": 0,
+               "lon": 0
+              }
+             }
+            }
+           },
+           "hybrid": {
+            "x-label": {
+             "key": "field.domain.mapProviders.layer.hybrid",
+             "text": "Гибрид",
+             "lang": "ru"
+            },
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "enabled": {
+              "x-label": {
+               "key": "field.domain.mapProviders.enabled",
+               "text": "Включён",
+               "lang": "ru"
+              },
+              "type": "boolean",
+              "default": false
+             },
+             "name": {
+              "x-label": {
+               "key": "field.domain.mapProviders.name",
+               "text": "Название",
+               "lang": "ru"
+              },
+              "type": "string",
+              "maxLength": 100,
+              "description": "Как клиент называет карту. Нет поля — подпись `x-label`"
+             },
+             "zoomMin": {
+              "x-label": {
+               "key": "field.domain.mapProviders.zoomMin",
+               "text": "Наименьший масштаб",
+               "lang": "ru"
+              },
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19,
+              "default": 3
+             },
+             "zoomMax": {
+              "x-label": {
+               "key": "field.domain.mapProviders.zoomMax",
+               "text": "Наибольший масштаб",
+               "lang": "ru"
+              },
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19,
+              "default": 17
+             },
+             "zoomDefault": {
+              "x-label": {
+               "key": "field.domain.mapProviders.zoomDefault",
+               "text": "Масштаб при открытии",
+               "lang": "ru"
+              },
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19,
+              "default": 9,
+              "description": "Порядок `zoomMin` ≤ `zoomDefault` ≤ `zoomMax`, нет поля — умолчание схемы: нарушение — `422 VALIDATION_FAILED`, `field` — поставщик или его слой, `params.reason` `zoomOrder`"
+             },
+             "center": {
+              "x-label": {
+               "key": "field.domain.mapProviders.center",
+               "text": "Центр при открытии",
+               "lang": "ru"
+              },
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+               "lat",
+               "lon"
+              ],
+              "properties": {
+               "lat": {
+                "x-label": {
+                 "key": "field.domain.mapProviders.lat",
+                 "text": "Широта",
+                 "lang": "ru"
+                },
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+               },
+               "lon": {
+                "x-label": {
+                 "key": "field.domain.mapProviders.lon",
+                 "text": "Долгота",
+                 "lang": "ru"
+                },
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+               }
+              },
+              "default": {
+               "lat": 0,
+               "lon": 0
+              }
+             }
+            }
+           },
+           "satellite": {
+            "x-label": {
+             "key": "field.domain.mapProviders.layer.satellite",
+             "text": "Спутник",
+             "lang": "ru"
+            },
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "enabled": {
+              "x-label": {
+               "key": "field.domain.mapProviders.enabled",
+               "text": "Включён",
+               "lang": "ru"
+              },
+              "type": "boolean",
+              "default": false
+             },
+             "name": {
+              "x-label": {
+               "key": "field.domain.mapProviders.name",
+               "text": "Название",
+               "lang": "ru"
+              },
+              "type": "string",
+              "maxLength": 100,
+              "description": "Как клиент называет карту. Нет поля — подпись `x-label`"
+             },
+             "zoomMin": {
+              "x-label": {
+               "key": "field.domain.mapProviders.zoomMin",
+               "text": "Наименьший масштаб",
+               "lang": "ru"
+              },
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19,
+              "default": 3
+             },
+             "zoomMax": {
+              "x-label": {
+               "key": "field.domain.mapProviders.zoomMax",
+               "text": "Наибольший масштаб",
+               "lang": "ru"
+              },
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19,
+              "default": 17
+             },
+             "zoomDefault": {
+              "x-label": {
+               "key": "field.domain.mapProviders.zoomDefault",
+               "text": "Масштаб при открытии",
+               "lang": "ru"
+              },
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 19,
+              "default": 9,
+              "description": "Порядок `zoomMin` ≤ `zoomDefault` ≤ `zoomMax`, нет поля — умолчание схемы: нарушение — `422 VALIDATION_FAILED`, `field` — поставщик или его слой, `params.reason` `zoomOrder`"
+             },
+             "center": {
+              "x-label": {
+               "key": "field.domain.mapProviders.center",
+               "text": "Центр при открытии",
+               "lang": "ru"
+              },
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+               "lat",
+               "lon"
+              ],
+              "properties": {
+               "lat": {
+                "x-label": {
+                 "key": "field.domain.mapProviders.lat",
+                 "text": "Широта",
+                 "lang": "ru"
+                },
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+               },
+               "lon": {
+                "x-label": {
+                 "key": "field.domain.mapProviders.lon",
+                 "text": "Долгота",
+                 "lang": "ru"
+                },
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+               }
+              },
+              "default": {
+               "lat": 0,
+               "lon": 0
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "description": "Общего `enabled` нет: включают слои"
+       },
+       "yandex": {
+        "x-label": {
+         "key": "field.domain.mapProviders.yandex",
+         "text": "Яндекс Карты",
+         "lang": "ru"
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "enabled": {
+          "x-label": {
+           "key": "field.domain.mapProviders.enabled",
+           "text": "Включён",
+           "lang": "ru"
+          },
+          "type": "boolean",
+          "default": true
+         },
+         "name": {
+          "x-label": {
+           "key": "field.domain.mapProviders.name",
+           "text": "Название",
+           "lang": "ru"
+          },
+          "type": "string",
+          "maxLength": 100,
+          "description": "Как клиент называет карту. Нет поля — подпись `x-label`"
+         },
+         "zoomMin": {
+          "x-label": {
+           "key": "field.domain.mapProviders.zoomMin",
+           "text": "Наименьший масштаб",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 3
+         },
+         "zoomMax": {
+          "x-label": {
+           "key": "field.domain.mapProviders.zoomMax",
+           "text": "Наибольший масштаб",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 19
+         },
+         "zoomDefault": {
+          "x-label": {
+           "key": "field.domain.mapProviders.zoomDefault",
+           "text": "Масштаб при открытии",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 9,
+          "description": "Порядок `zoomMin` ≤ `zoomDefault` ≤ `zoomMax`, нет поля — умолчание схемы: нарушение — `422 VALIDATION_FAILED`, `field` — поставщик или его слой, `params.reason` `zoomOrder`"
+         },
+         "center": {
+          "x-label": {
+           "key": "field.domain.mapProviders.center",
+           "text": "Центр при открытии",
+           "lang": "ru"
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "lat",
+           "lon"
+          ],
+          "properties": {
+           "lat": {
+            "x-label": {
+             "key": "field.domain.mapProviders.lat",
+             "text": "Широта",
+             "lang": "ru"
+            },
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+           },
+           "lon": {
+            "x-label": {
+             "key": "field.domain.mapProviders.lon",
+             "text": "Долгота",
+             "lang": "ru"
+            },
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+           }
+          },
+          "default": {
+           "lat": 0,
+           "lon": 0
+          }
+         },
+         "geocodingUrl": {
+          "x-label": {
+           "key": "field.domain.mapProviders.geocodingUrl",
+           "text": "Адрес сервиса поиска",
+           "lang": "ru"
+          },
+          "type": "string",
+          "pattern": "^https?://\\S+$",
+          "maxLength": 500,
+          "default": "https://geocode-maps.yandex.ru/1.x/"
+         },
+         "suggestUrl": {
+          "x-label": {
+           "key": "field.domain.mapProviders.suggestUrl",
+           "text": "Адрес сервиса подсказок",
+           "lang": "ru"
+          },
+          "type": "string",
+          "pattern": "^https?://\\S+$",
+          "maxLength": 500,
+          "default": "https://suggest-maps.yandex.ru/v1/suggest"
+         }
+        }
+       },
+       "2gis": {
+        "x-label": {
+         "key": "field.domain.mapProviders.2gis",
+         "text": "2ГИС",
+         "lang": "ru"
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "enabled": {
+          "x-label": {
+           "key": "field.domain.mapProviders.enabled",
+           "text": "Включён",
+           "lang": "ru"
+          },
+          "type": "boolean",
+          "default": true
+         },
+         "name": {
+          "x-label": {
+           "key": "field.domain.mapProviders.name",
+           "text": "Название",
+           "lang": "ru"
+          },
+          "type": "string",
+          "maxLength": 100,
+          "description": "Как клиент называет карту. Нет поля — подпись `x-label`"
+         },
+         "zoomMin": {
+          "x-label": {
+           "key": "field.domain.mapProviders.zoomMin",
+           "text": "Наименьший масштаб",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 3
+         },
+         "zoomMax": {
+          "x-label": {
+           "key": "field.domain.mapProviders.zoomMax",
+           "text": "Наибольший масштаб",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 19
+         },
+         "zoomDefault": {
+          "x-label": {
+           "key": "field.domain.mapProviders.zoomDefault",
+           "text": "Масштаб при открытии",
+           "lang": "ru"
+          },
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 9,
+          "description": "Порядок `zoomMin` ≤ `zoomDefault` ≤ `zoomMax`, нет поля — умолчание схемы: нарушение — `422 VALIDATION_FAILED`, `field` — поставщик или его слой, `params.reason` `zoomOrder`"
+         },
+         "center": {
+          "x-label": {
+           "key": "field.domain.mapProviders.center",
+           "text": "Центр при открытии",
+           "lang": "ru"
+          },
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "lat",
+           "lon"
+          ],
+          "properties": {
+           "lat": {
+            "x-label": {
+             "key": "field.domain.mapProviders.lat",
+             "text": "Широта",
+             "lang": "ru"
+            },
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+           },
+           "lon": {
+            "x-label": {
+             "key": "field.domain.mapProviders.lon",
+             "text": "Долгота",
+             "lang": "ru"
+            },
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+           }
+          },
+          "default": {
+           "lat": 0,
+           "lon": 0
+          }
+         },
+         "geocodingUrl": {
+          "x-label": {
+           "key": "field.domain.mapProviders.geocodingUrl",
+           "text": "Адрес сервиса поиска",
+           "lang": "ru"
+          },
+          "type": "string",
+          "pattern": "^https?://\\S+$",
+          "maxLength": 500,
+          "default": "https://catalog.api.2gis.com/3.0/items/geocode"
+         },
+         "suggestUrl": {
+          "x-label": {
+           "key": "field.domain.mapProviders.suggestUrl",
+           "text": "Адрес сервиса подсказок",
+           "lang": "ru"
+          },
+          "type": "string",
+          "pattern": "^https?://\\S+$",
+          "maxLength": 500,
+          "default": "https://catalog.api.2gis.com/3.0/suggests"
+         }
+        }
+       }
+      },
+      "description": "Поставщики карт домена, по одному каждого типа: ключ есть — поставщик добавлен, `null` в правке удаляет его вместе с его ключами API. Какие типы знает система, говорят ключи схемы. Есть `mapProviders` — клиент берёт карты отсюда, а `map` и `mapApiKey` не читает. Профиль vms.domain.maps/1 1.1"
+     },
+     "mapOsmKey": {
+      "x-label": {
+       "key": "field.domain.mapOsmKey",
+       "text": "OpenStreetMap: ключ API",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 4,
+      "type": "string",
+      "writeOnly": true,
+      "maxLength": 500,
+      "description": "Ключ API для плиток, например Mapbox. Только на запись: в ответах его нет, вместо него `secrets.mapOsmKey`. Сервер стирает его вместе с поставщиком `mapProviders.osm`"
+     },
+     "mapOsmDadataToken": {
+      "x-label": {
+       "key": "field.domain.mapOsmDadataToken",
+       "text": "OpenStreetMap: токен DaData",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 5,
+      "type": "string",
+      "writeOnly": true,
+      "maxLength": 500,
+      "description": "Токен DaData для поиска адресов. Только на запись: в ответах его нет, вместо него `secrets.mapOsmDadataToken`. Сервер стирает его вместе с поставщиком `mapProviders.osm`"
+     },
+     "mapOsmDadataSecret": {
+      "x-label": {
+       "key": "field.domain.mapOsmDadataSecret",
+       "text": "OpenStreetMap: секрет DaData",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 6,
+      "type": "string",
+      "writeOnly": true,
+      "maxLength": 500,
+      "description": "Секрет DaData для поиска адресов. Только на запись: в ответах его нет, вместо него `secrets.mapOsmDadataSecret`. Сервер стирает его вместе с поставщиком `mapProviders.osm`"
+     },
+     "mapGoogleKey": {
+      "x-label": {
+       "key": "field.domain.mapGoogleKey",
+       "text": "Google Maps: ключ API",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 7,
+      "type": "string",
+      "writeOnly": true,
+      "maxLength": 500,
+      "description": "Ключ API, один на все слои. Только на запись: в ответах его нет, вместо него `secrets.mapGoogleKey`. Сервер стирает его вместе с поставщиком `mapProviders.google`"
+     },
+     "mapYandexKey": {
+      "x-label": {
+       "key": "field.domain.mapYandexKey",
+       "text": "Яндекс Карты: ключ API",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 8,
+      "type": "string",
+      "writeOnly": true,
+      "maxLength": 500,
+      "description": "Ключ Tiles API. Только на запись: в ответах его нет, вместо него `secrets.mapYandexKey`. Сервер стирает его вместе с поставщиком `mapProviders.yandex`"
+     },
+     "mapYandexGeocodeKey": {
+      "x-label": {
+       "key": "field.domain.mapYandexGeocodeKey",
+       "text": "Яндекс Карты: ключ поиска адресов",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 9,
+      "type": "string",
+      "writeOnly": true,
+      "maxLength": 500,
+      "description": "Ключ API Геокодера. Только на запись: в ответах его нет, вместо него `secrets.mapYandexGeocodeKey`. Сервер стирает его вместе с поставщиком `mapProviders.yandex`"
+     },
+     "mapYandexSuggestKey": {
+      "x-label": {
+       "key": "field.domain.mapYandexSuggestKey",
+       "text": "Яндекс Карты: ключ подсказок",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 10,
+      "type": "string",
+      "writeOnly": true,
+      "maxLength": 500,
+      "description": "Ключ API Геосаджеста. Только на запись: в ответах его нет, вместо него `secrets.mapYandexSuggestKey`. Сервер стирает его вместе с поставщиком `mapProviders.yandex`"
+     },
+     "map2gisKey": {
+      "x-label": {
+       "key": "field.domain.map2gisKey",
+       "text": "2ГИС: ключ API",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 11,
+      "type": "string",
+      "writeOnly": true,
+      "maxLength": 500,
+      "description": "Ключ API карты. Только на запись: в ответах его нет, вместо него `secrets.map2gisKey`. Сервер стирает его вместе с поставщиком `mapProviders.2gis`"
+     },
+     "map2gisGeocodeKey": {
+      "x-label": {
+       "key": "field.domain.map2gisGeocodeKey",
+       "text": "2ГИС: ключ поиска адресов",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.maps",
+       "text": "Карты",
+       "lang": "ru"
+      },
+      "x-ui-order": 12,
+      "type": "string",
+      "writeOnly": true,
+      "maxLength": 500,
+      "description": "Ключ API поиска адресов и подсказок. Только на запись: в ответах его нет, вместо него `secrets.map2gisGeocodeKey`. Сервер стирает его вместе с поставщиком `mapProviders.2gis`"
+     },
      "export": {
       "x-label": {
        "key": "field.domain.export",
@@ -18997,10 +19910,20 @@
     "text": "Опции домена: карты",
     "lang": "ru"
    },
-   "version": "1.0",
+   "version": "1.1",
    "properties": [
     "map",
-    "mapApiKey"
+    "mapApiKey",
+    "mapProviders",
+    "mapOsmKey",
+    "mapOsmDadataToken",
+    "mapOsmDadataSecret",
+    "mapGoogleKey",
+    "mapYandexKey",
+    "mapYandexGeocodeKey",
+    "mapYandexSuggestKey",
+    "map2gisKey",
+    "map2gisGeocodeKey"
    ]
   },
   {
@@ -19695,6 +20618,29 @@
     "ntp": {
      "server": "pool.ntp.org",
      "tz": "Europe/Moscow"
+    },
+    "mapProviders": {
+     "google": {
+      "name": "Google Maps",
+      "layers": {
+       "map": {
+        "name": "Google Карта",
+        "zoomDefault": 11,
+        "center": {
+         "lat": 55.7512,
+         "lon": 37.6184
+        }
+       }
+      }
+     },
+     "osm": {
+      "name": "OpenStreetMap",
+      "zoomDefault": 10,
+      "center": {
+       "lat": 55.7512,
+       "lon": 37.6184
+      }
+     }
     }
    },
    "status": {

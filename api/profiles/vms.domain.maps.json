@@ -1,6 +1,6 @@
 {
  "id": "vms.domain.maps/1",
- "version": "1.0",
+ "version": "1.1",
  "label": "Опции домена: карты",
  "owner": "mockup",
  "reviewers": [
@@ -72,9 +72,511 @@
    },
    "meaning": "Ключ API поставщика карт: только на запись, в ответе — `secrets.mapApiKey`",
    "since": "1.0"
+  },
+  "mapProviders": {
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "osm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "enabled": {
+        "type": "boolean",
+        "default": true
+       },
+       "name": {
+        "type": "string",
+        "maxLength": 100
+       },
+       "zoomMin": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19,
+        "default": 3
+       },
+       "zoomMax": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19,
+        "default": 17
+       },
+       "zoomDefault": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19,
+        "default": 9
+       },
+       "center": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "lat",
+         "lon"
+        ],
+        "properties": {
+         "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+         },
+         "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+         }
+        },
+        "default": {
+         "lat": 0,
+         "lon": 0
+        }
+       },
+       "tileUrl": {
+        "type": "string",
+        "maxLength": 500,
+        "allOf": [
+         {
+          "pattern": "^https?://\\S+$"
+         },
+         {
+          "pattern": "\\{z\\}"
+         },
+         {
+          "pattern": "\\{x\\}"
+         },
+         {
+          "pattern": "\\{y\\}"
+         }
+        ],
+        "default": "https://{prefix}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+       },
+       "geocodingUrl": {
+        "type": "string",
+        "pattern": "^https?://\\S+$",
+        "maxLength": 500,
+        "default": "https://cleaner.dadata.ru/api/v1"
+       },
+       "suggestUrl": {
+        "type": "string",
+        "pattern": "^https?://\\S+$",
+        "maxLength": 500,
+        "default": "https://suggestions.dadata.ru/suggestions/api/4_1/rs"
+       }
+      }
+     },
+     "google": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "name": {
+        "type": "string",
+        "maxLength": 100
+       },
+       "layers": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "map": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "enabled": {
+            "type": "boolean",
+            "default": true
+           },
+           "name": {
+            "type": "string",
+            "maxLength": 100
+           },
+           "zoomMin": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "default": 3
+           },
+           "zoomMax": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "default": 19
+           },
+           "zoomDefault": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "default": 9
+           },
+           "center": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "lat",
+             "lon"
+            ],
+            "properties": {
+             "lat": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+             },
+             "lon": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+             }
+            },
+            "default": {
+             "lat": 0,
+             "lon": 0
+            }
+           }
+          }
+         },
+         "hybrid": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "enabled": {
+            "type": "boolean",
+            "default": false
+           },
+           "name": {
+            "type": "string",
+            "maxLength": 100
+           },
+           "zoomMin": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "default": 3
+           },
+           "zoomMax": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "default": 17
+           },
+           "zoomDefault": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "default": 9
+           },
+           "center": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "lat",
+             "lon"
+            ],
+            "properties": {
+             "lat": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+             },
+             "lon": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+             }
+            },
+            "default": {
+             "lat": 0,
+             "lon": 0
+            }
+           }
+          }
+         },
+         "satellite": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "enabled": {
+            "type": "boolean",
+            "default": false
+           },
+           "name": {
+            "type": "string",
+            "maxLength": 100
+           },
+           "zoomMin": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "default": 3
+           },
+           "zoomMax": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "default": 17
+           },
+           "zoomDefault": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "default": 9
+           },
+           "center": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "lat",
+             "lon"
+            ],
+            "properties": {
+             "lat": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+             },
+             "lon": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+             }
+            },
+            "default": {
+             "lat": 0,
+             "lon": 0
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "yandex": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "enabled": {
+        "type": "boolean",
+        "default": true
+       },
+       "name": {
+        "type": "string",
+        "maxLength": 100
+       },
+       "zoomMin": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19,
+        "default": 3
+       },
+       "zoomMax": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19,
+        "default": 19
+       },
+       "zoomDefault": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19,
+        "default": 9
+       },
+       "center": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "lat",
+         "lon"
+        ],
+        "properties": {
+         "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+         },
+         "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+         }
+        },
+        "default": {
+         "lat": 0,
+         "lon": 0
+        }
+       },
+       "geocodingUrl": {
+        "type": "string",
+        "pattern": "^https?://\\S+$",
+        "maxLength": 500,
+        "default": "https://geocode-maps.yandex.ru/1.x/"
+       },
+       "suggestUrl": {
+        "type": "string",
+        "pattern": "^https?://\\S+$",
+        "maxLength": 500,
+        "default": "https://suggest-maps.yandex.ru/v1/suggest"
+       }
+      }
+     },
+     "2gis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "enabled": {
+        "type": "boolean",
+        "default": true
+       },
+       "name": {
+        "type": "string",
+        "maxLength": 100
+       },
+       "zoomMin": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19,
+        "default": 3
+       },
+       "zoomMax": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19,
+        "default": 19
+       },
+       "zoomDefault": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 19,
+        "default": 9
+       },
+       "center": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "lat",
+         "lon"
+        ],
+        "properties": {
+         "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+         },
+         "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+         }
+        },
+        "default": {
+         "lat": 0,
+         "lon": 0
+        }
+       },
+       "geocodingUrl": {
+        "type": "string",
+        "pattern": "^https?://\\S+$",
+        "maxLength": 500,
+        "default": "https://catalog.api.2gis.com/3.0/items/geocode"
+       },
+       "suggestUrl": {
+        "type": "string",
+        "pattern": "^https?://\\S+$",
+        "maxLength": 500,
+        "default": "https://catalog.api.2gis.com/3.0/suggests"
+       }
+      }
+     }
+    }
+   },
+   "meaning": "Поставщики карт домена: `osm`, `google`, `yandex`, `2gis` — ключ есть, поставщик добавлен; `null` в правке удаляет поставщика и его ключи API. У поставщика — `enabled`, `name`, `zoomMin`, `zoomMax`, `zoomDefault` (порядок с учётом умолчаний схемы, `422 VALIDATION_FAILED`, `params.reason` `zoomOrder`), `center`, `tileUrl` (вместо `{key}` клиент ставит `mapOsmKey`), `geocodingUrl`, `suggestUrl`; у `google` масштаб, центр и `enabled` — у каждого слоя `layers.map`, `layers.hybrid`, `layers.satellite`. Есть `mapProviders` — клиент не читает `map` и `mapApiKey`",
+   "since": "1.1"
+  },
+  "mapOsmKey": {
+   "schema": {
+    "type": "string",
+    "writeOnly": true,
+    "maxLength": 500
+   },
+   "meaning": "Ключ API для плиток, например Mapbox: только на запись, в ответе — `secrets.mapOsmKey`",
+   "since": "1.1"
+  },
+  "mapOsmDadataToken": {
+   "schema": {
+    "type": "string",
+    "writeOnly": true,
+    "maxLength": 500
+   },
+   "meaning": "Токен DaData для поиска адресов: только на запись, в ответе — `secrets.mapOsmDadataToken`",
+   "since": "1.1"
+  },
+  "mapOsmDadataSecret": {
+   "schema": {
+    "type": "string",
+    "writeOnly": true,
+    "maxLength": 500
+   },
+   "meaning": "Секрет DaData для поиска адресов: только на запись, в ответе — `secrets.mapOsmDadataSecret`",
+   "since": "1.1"
+  },
+  "mapGoogleKey": {
+   "schema": {
+    "type": "string",
+    "writeOnly": true,
+    "maxLength": 500
+   },
+   "meaning": "Ключ API, один на все слои: только на запись, в ответе — `secrets.mapGoogleKey`",
+   "since": "1.1"
+  },
+  "mapYandexKey": {
+   "schema": {
+    "type": "string",
+    "writeOnly": true,
+    "maxLength": 500
+   },
+   "meaning": "Ключ Tiles API: только на запись, в ответе — `secrets.mapYandexKey`",
+   "since": "1.1"
+  },
+  "mapYandexGeocodeKey": {
+   "schema": {
+    "type": "string",
+    "writeOnly": true,
+    "maxLength": 500
+   },
+   "meaning": "Ключ API Геокодера: только на запись, в ответе — `secrets.mapYandexGeocodeKey`",
+   "since": "1.1"
+  },
+  "mapYandexSuggestKey": {
+   "schema": {
+    "type": "string",
+    "writeOnly": true,
+    "maxLength": 500
+   },
+   "meaning": "Ключ API Геосаджеста: только на запись, в ответе — `secrets.mapYandexSuggestKey`",
+   "since": "1.1"
+  },
+  "map2gisKey": {
+   "schema": {
+    "type": "string",
+    "writeOnly": true,
+    "maxLength": 500
+   },
+   "meaning": "Ключ API карты: только на запись, в ответе — `secrets.map2gisKey`",
+   "since": "1.1"
+  },
+  "map2gisGeocodeKey": {
+   "schema": {
+    "type": "string",
+    "writeOnly": true,
+    "maxLength": 500
+   },
+   "meaning": "Ключ API поиска адресов и подсказок: только на запись, в ответе — `secrets.map2gisGeocodeKey`",
+   "since": "1.1"
   }
  },
  "changes": [
+  {
+   "version": "1.1",
+   "what": "Несколько поставщиков карт у домена — `mapProviders` — и свои ключи у каждого (пункты F353, F354, F356–F360 отчёта против Axxon One). `map` и `mapApiKey` работают как раньше"
+  },
   {
    "version": "1.0",
    "what": "Новый профиль, запрос об опциях домена (ответ владельца 2026-11-16, п. 1): группа «Карты» — `map` и `mapApiKey`"
