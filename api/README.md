@@ -306,12 +306,12 @@
   - папка — `folder.add`, `folder.set`, `folder.del`, объект в папке — `folder.include`, `folder.exclude`; сервер в домене — `node.include`, `node.exclude`, `node.set`; домен — `domain.add`, `domain.set`, `domain.del`;
   - пользователь — `user.add`, `user.set`, `user.del`, `user.locked` (блокировка после неверных паролей); роль — `role.add`, `role.set`, `role.del`, `role.assign`, `role.unassign`; группа — `usergroup.add`, `usergroup.set`, `usergroup.del`; каталог LDAP — `ldap.add`, `ldap.set`, `ldap.del`, `ldap.sync.start`, `ldap.sync.stop`;
   - хранилище — `arch.add`, `arch.set`, `arch.del`; запись камеры — `arch.bind`, её репликация — `arch.repl`; системный журнал — `syslog.keep`, `syslog.clean`; водяной знак — `wmark.set`;
-  - охрана и тревога — `zone.arm`, `zone.disarm`, `al.raise`, `al.confirmed`, `al.suspicious`, `al.false`, `al.close`; настройки клиента — `client.set`; остальные объекты — `unit.add`, `unit.set`, `unit.del`;
-  - действия клиента оператора — `al.postpone`, `layout.view`, `bookmark.set`, `bookmark.del`, `comment.add`, `comment.set`, `arch.cut`: консоль показывает записи, сами действия — не в этом контракте.
+  - охрана и тревога — `zone.arm`, `zone.disarm`, `al.raise`, `al.confirmed`, `al.suspicious`, `al.false`, `al.close`; настройки клиента — `client.set`; отметка на шкале архива (`POST /units/{uid}/bookmarks`) — `bookmark.add`; остальные объекты — `unit.add`, `unit.set`, `unit.del`;
+  - действия клиента оператора — `al.taken`, `al.postpone`, `layout.view`, `bookmark.set`, `bookmark.del`, `comment.add`, `comment.set`, `comment.del`, `arch.cut`: консоль показывает записи, сами действия — не в этом контракте.
 - **Новые ключи `JournalEvent.fields`:** `role` — роли автора, `node` {`id`, `name`} — сервер, который выполняет изменение (оба — и у записи о запросе, входа, выхода и выгрузки журнала), `requestId` — id записи о запросе, `groupOperationId`, `children`, `partId`, `zone`, `folderId`, `archiveId`, `userId`, `roleId`, `groupId`, `catalogId`, `attempts`, `outcome`.
 - **`hideDetailedRequests=true`** у `GET /journal`, `/journal/facets` и `/journal/export`: без записей о запросе, у которых есть записи по объектам. Нет параметра — все записи, как раньше.
 - **`POST /journal/client-settings`** (`recordClientSettings`, необязательная): клиент сообщает об изменении своих настроек — `changes` [{`field`, `before`, `after`}], 1–20 строк; `204`. Автора, адрес, роль и узел ставит сервер.
-- **Консоль:** «Опции» → «Рабочее место» и язык в меню пользователя шлют такую запись при каждом изменении, если система объявила операцию.
+- **Консоль:** «Опции» → «Рабочее место» и язык в меню пользователя и тема в шапке шлют такую запись при каждом изменении, если система объявила операцию.
 - **Чего нет:** шаблоны камер, счётчики, создание и правка раскладок, применение резервной копии и сброс ревизии. Таких функций нет в системе, поэтому нет и видов записей (решение владельца макета 2026-12-22).
 - **Тесты:** `tests/api-journal.js`, «Аудит по объектам» и «0.104.0» в названии. Как реализовать — `api/BACKEND.md`, «Аудит по объектам».
 

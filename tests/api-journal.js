@@ -523,6 +523,14 @@
     assert.eq(fmt.rows.map((e) => [e.kind, e.deviceId, e.fields.partId]), [["arch.set", arc.uid, vol.uid]], "том отформатирован: запись о хранилище");
   }, { needs: [...OBJ, "putUnitPreset", "deleteUnitPreset", "action:volume/format"] });
 
+  test("Аудит по объектам: отметка на шкале архива — bookmark.add", async () => {
+    const env = await makeEnv();
+    const cam = await camOf(env);
+    const got = await made(env, () => env.ok("POST", `/units/${cam.uid}/bookmarks`, { note: "Разгрузка" }));
+    assert.eq(got.rows.map((e) => [e.kind, e.deviceId, e.fields.requestId]), [["bookmark.add", cam.uid, got.api[0].id]], "запись о камере, связь с запросом");
+    assert.ok(got.rows[0].text.includes("«Разгрузка»"), "заметка — в тексте");
+  }, { needs: [...OBJ, "createUnitBookmark", "kind:camera"] });
+
   test("Аудит по объектам: порядок, пауза и режим правила — rule.set", async () => {
     const env = await makeEnv();
     const [a, b] = (await env.ok("GET", "/rules?limit=50")).items.filter((r) => r.order != null);
@@ -625,7 +633,7 @@
     const list = (await env.ok("GET", "/journal/kinds")).items, byId = new Map(list.map((k) => [k.id, k]));
     const want = ["cam.set", "dev.add", "dev.del", "dev.reset", "det.add", "det.set", "det.del", "det.reset", "det.zone.add", "det.zone.set", "det.zone.del", "rule.add", "rule.set", "rule.del", "folder.include", "folder.exclude", "node.include", "node.exclude",
       "user.add", "user.set", "user.del", "user.locked", "role.add", "role.set", "role.del", "role.assign", "role.unassign", "ldap.sync.start", "ldap.sync.stop", "arch.bind", "arch.repl", "syslog.keep", "syslog.clean", "wmark.set", "zone.arm", "zone.disarm",
-      "al.raise", "al.confirmed", "al.suspicious", "al.false", "al.postpone", "layout.view", "bookmark.set", "bookmark.del", "comment.add", "comment.set", "arch.cut", "client.set"];
+      "al.raise", "al.confirmed", "al.suspicious", "al.false", "al.postpone", "al.taken", "layout.view", "bookmark.add", "bookmark.set", "bookmark.del", "comment.add", "comment.set", "comment.del", "arch.cut", "client.set"];
     if (env.builtin) assert.eq(want.filter((id) => !byId.has(id)), [], "видов нет в каталоге");
     const all = await env.list("/journal?limit=1000&category=audit");
     assert.eq([...new Set(all.map((e) => e.kind))].filter((id) => id && !byId.has(id)), [], "записи с видом вне каталога");

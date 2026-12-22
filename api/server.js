@@ -1182,9 +1182,9 @@
       ["arch.add", "Добавление хранилища"], ["arch.set", "Изменение хранилища"], ["arch.del", "Удаление хранилища"], ["arch.bind", "Изменение записи в архив"], ["arch.repl", "Изменение репликации архива"],
       ["syslog.keep", "Изменение срока хранения журнала"], ["syslog.clean", "Изменение периода очистки журнала"], ["wmark.set", "Изменение водяного знака"],
       ["zone.arm", "Постановка на охрану"], ["zone.disarm", "Снятие с охраны"], ["al.raise", "Запуск тревоги"],
-      ["al.confirmed", "Тревога подтверждена"], ["al.suspicious", "Тревога подозрительная"], ["al.false", "Тревога ложная"], ["al.close", "Тревога закрыта без оценки"], ["al.postpone", "Оценка тревоги отложена"],
-      ["layout.view", "Просмотр раскладки"], ["bookmark.set", "Изменение отметки"], ["bookmark.del", "Удаление отметки"],
-      ["comment.add", "Добавление комментария в архив"], ["comment.set", "Изменение комментария в архиве"], ["arch.cut", "Удаление отрезка архива"],
+      ["al.confirmed", "Тревога подтверждена"], ["al.suspicious", "Тревога подозрительная"], ["al.false", "Тревога ложная"], ["al.close", "Тревога закрыта без оценки"], ["al.postpone", "Оценка тревоги отложена"], ["al.taken", "Тревога взята в обработку"],
+      ["layout.view", "Просмотр раскладки"], ["bookmark.add", "Добавление отметки"], ["bookmark.set", "Изменение отметки"], ["bookmark.del", "Удаление отметки"],
+      ["comment.add", "Добавление комментария в архив"], ["comment.set", "Изменение комментария в архиве"], ["comment.del", "Удаление комментария из архива"], ["arch.cut", "Удаление отрезка архива"],
       ["client.set", "Изменение настроек клиента"],
       ["unit.add", "Добавление объекта"], ["unit.set", "Изменение объекта"], ["unit.del", "Удаление объекта"],
     ];
@@ -7281,7 +7281,11 @@
       ["GET", "/units/{uid}/holds", (p, q) => subject(p.uid, "vms.timeline/1", (rec) => hTimeline.holds(rec, q, pctx))],
       ["POST", "/units/{uid}/holds", (p, q, body) => subject(p.uid, "vms.timeline/1", (rec) => hTimeline.hold(rec, body, pctx))],
       ["GET", "/units/{uid}/bookmarks", (p, q) => subject(p.uid, "vms.timeline/1", (rec) => hTimeline.bookmarks(rec, q, pctx))],
-      ["POST", "/units/{uid}/bookmarks", (p, q, body) => subject(p.uid, "vms.timeline/1", (rec) => hTimeline.bookmark(rec, body, pctx))],
+      ["POST", "/units/{uid}/bookmarks", (p, q, body) => subject(p.uid, "vms.timeline/1", (rec) => {
+        const res = hTimeline.bookmark(rec, body, pctx), u = store.get(p.uid);
+        if (res.status === 201) audNote("bookmark.add", `${audName(u)}, отметка «${audCut(res.body.note)}»`, { node: audNode(u), deviceId: u.uid, cameraId: kinds.profileOf(u.kind, "vms.camera/1") ? u.uid : null });
+        return res;
+      })],
       ["POST", "/units/{uid}/archive-fetch", (p, q, body) => subject(p.uid, "vms.timeline/1", (rec) => hTimeline.fetch(rec, body, pctx))],
       ["PUT", "/units/{uid}/ptz", (p, q, body) => subject(p.uid, "vms.ptz/1", (rec) => hPtz.lease(rec, body, me, pctx))],
       ["DELETE", "/units/{uid}/ptz", (p) => subject(p.uid, "vms.ptz/1", (rec) => hPtz.release(rec, me, pctx))],
