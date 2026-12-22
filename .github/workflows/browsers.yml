@@ -18,6 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         project: [new-firefox, new-webkit]
+        # Весь набор в WebKit идёт дольше 45 минут: прогон обрывался и падений не показывал
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Браузеры уже в образе. Версия — как у @playwright/test
@@ -41,10 +43,10 @@ jobs:
         env:
           HUSKY: 0
       - run: pnpm build
-      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test --project=${{ matrix.project }}
+      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test --project=${{ matrix.project }} --shard=${{ matrix.part }}/3
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: ${{ matrix.project }}-results
+          name: ${{ matrix.project }}-${{ matrix.part }}-results
           path: webui/test-results/
           retention-days: 14

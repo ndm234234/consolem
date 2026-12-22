@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, onPageError, test } from "../stand.ts";
 
 // Система объявляет не всё (api/BACKEND.md, «Возможности системы»): необъявленное консоль не запрашивает. Операции чтения
 // берём из контракта и снимаем партиями — по одной из каждой области, — поэтому новая операция попадает сюда сама.
@@ -69,7 +69,7 @@ async function walk(page: Page, url: string, capabilities: Capabilities): Promis
     };
     reads.push(read().catch(() => undefined));
   });
-  page.on("pageerror", (e) => alien.add(`ошибка страницы: ${e.message}`));
+  onPageError(page, (e) => alien.add(`ошибка страницы: ${e}`));
   const settled = async () => {
     await expect(page.locator("#root")).not.toBeEmpty();
     await page.evaluate(() => new Promise((ok) => setTimeout(ok, 250)));

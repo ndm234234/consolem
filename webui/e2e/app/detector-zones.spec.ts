@@ -130,6 +130,8 @@ test("мастер: запрещённое направление — линия
     return items.find((u) => u.properties["analyticsKind"] === "wrongDirection")?.properties ?? {};
   };
   await expect.poll(made).toMatchObject({ zone: { shape: "line" }, direction: "ab", extraZones: [{ type: "in" }] });
+  // Правило консоль создаёт после детектора: оно тоже в журнале записей
+  await expect(page.getByText(/^Правило создано: «Движение в запрещённом направлении VI/)).toBeVisible();
 });
 
 test("мастер: запрещённое направление без линии — «нет линии», как у детектора линии", async ({

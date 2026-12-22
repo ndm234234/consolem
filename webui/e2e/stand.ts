@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { test as base, type Page, type TestInfo } from "@playwright/test";
+import { expect, test as base, type Page, type TestInfo } from "@playwright/test";
 import { check, record } from "./journal.ts";
 import { collect } from "./requests.ts";
 
@@ -134,11 +134,34 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
 export function notYet(info: TestInfo) {
   info.fail(info.project.name.startsWith("new"), "экран ещё не переведён на React");
 }
-export { expect } from "@playwright/test";
+export { expect };
 
 /** Отсчёт удаления (src/core/deletion/deletion.ts: 10 с, у пакета больше трёх объектов — 15 с) промотать, а не ждать.
  * Часы страницы ставит page.clock.install() до openApp. Мышь на уведомление не наводить: наведение ставит отсчёт на паузу.
  * Отсчёт на настоящих часах проверяет один сценарий — storage.spec.ts, «удаление хранилища» (docs/tests-reorg.md, О9). */
 export async function skipCountdown(page: Page, objects = 1) {
   await page.clock.runFor(objects > 3 ? 15_000 : 10_000);
+}
+
+/** Что лежит в буфере обмена: вставить в поле соседней вкладки, как человек. navigator.clipboard.readText просит право,
+ * которое знает только Chromium. */
+export async function pasted(page: Page): Promise<string> {
+  const tab = await page.context().newPage();
+  try {
+    await tab.setContent("<textarea></textarea>");
+    const field = tab.locator("textarea");
+    await field.press("ControlOrMeta+V");
+    await expect(field).not.toHaveValue("");
+    return await field.inputValue();
+  } finally {
+    await tab.close();
+  }
+}
+
+/** Ошибки страницы. Не ошибка: WebKit так говорит, что размер блока сменился в ответ на прошлую смену и придёт в следующем кадре. */
+export function onPageError(page: Page, said: (message: string) => void) {
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  page.on("pageerror", ({ message }) => {
+    if (!webkit || !message.startsWith("ResizeObserver loop completed")) said(message);
+  });
 }

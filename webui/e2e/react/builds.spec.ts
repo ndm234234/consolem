@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, startStand, test } from "../stand.ts";
+import { expect, onPageError, startStand, test } from "../stand.ts";
 import { zipConsole } from "../../tools/zip.ts";
 import type { Page } from "@playwright/test";
 
@@ -46,7 +46,7 @@ test("нет config.json — умолчания: API под api/, разделы
     const config = page.waitForResponse((r) => r.url() === `${stand.url}/backend/config.json`);
     const kinds = page.waitForResponse((r) => r.url() === `${stand.url}/backend/api/kinds`);
     const failed: string[] = [];
-    page.on("pageerror", (e) => failed.push(e.message));
+    onPageError(page, (e) => failed.push(e));
     await page.goto(`${stand.url}/backend/`);
     expect((await config).status()).toBe(404);
     expect((await kinds).status()).toBe(200);

@@ -68,6 +68,8 @@ const apply = async (page: Page) => {
   const plan = await dialog(page).innerText();
   await dialog(page).getByRole("button", { name: "Применить", exact: true }).click();
   await expect(button(page, "Применить…")).toHaveCount(0);
+  // Окно закрывается и возвращает фокус: поле, в котором уже работают, приняло бы это за уход
+  await expect(dialog(page)).toHaveCount(0);
   return plan;
 };
 const menu = async (page: Page, name: string, item: string | RegExp) => {
@@ -165,7 +167,12 @@ test("F294: «Создать копию…» переносит все прав�
   expect((await users(stand.url)).filter((u) => u.roleIds.includes(copy?.id ?? ""))).toEqual([]);
 });
 
-test("F294, F318: глубину архива задают в мастере, план новой роли её называет", async ({ page, openApp, stand }) => {
+test("F294, F318: глубину архива задают в мастере, план новой роли её называет", async ({
+  page,
+  openApp,
+  stand,
+  browserName,
+}) => {
   await openApp();
   await section(page);
   await menu(page, "Оператор", "Создать копию…");
@@ -176,7 +183,10 @@ test("F294, F318: глубину архива задают в мастере, п
   await depth.fill("8");
   // Как человек: список единиц раскрывают щелчком. После выбора окно забирает фокус, и поле ухода не видит
   await dialog(page).getByLabel("Единица глубины архива").click();
-  await dialog(page).getByRole("option", { name: "ч", exact: true }).click();
+  if (browserName === "firefox") {
+    // Раскрытый список Firefox рисует вне страницы: щелчком до пункта не достать
+    await dialog(page).getByLabel("Единица глубины архива").selectOption("h");
+  } else await dialog(page).getByRole("option", { name: "ч", exact: true }).click();
   await next(page);
   await next(page);
   await next(page);
@@ -320,8 +330,10 @@ test("F295: вместе с ролями — и пользователи; кто
     .getByRole("dialog")
     .getByRole("button", { name: /^В черновик/ })
     .click();
-  await skipCountdown(page, 5);
-  await expect(page.getByText("Консоль не удалила 1 пользователя", { exact: false })).toBeVisible();
+  // По секунде: уведомление живёт 2 с, а отсчёт на медленной машине кончается в начале промотки
+  const kept = page.getByText("Консоль не удалила 1 пользователя", { exact: false });
+  for (let s = 0; s < 15 && !(await kept.isVisible()); s++) await page.clock.runFor(1000);
+  await expect(kept).toBeVisible();
   await apply(page);
   const logins = (await users(stand.url)).map((u) => u.login);
   expect(logins).toContain("contractor");

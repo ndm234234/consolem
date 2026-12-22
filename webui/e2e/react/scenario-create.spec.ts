@@ -135,7 +135,7 @@ test("задание: занятый код не принимается, сро�
     paramsSchema: { properties: { field_1: { title: "Отдел" } } },
   });
   // Новое задание сразу ставят в сценарий
-  await page.goto(`${page.url().split("#")[0] ?? ""}#rule=${RULE}`);
+  await row(page, /Код по спецификации/).click();
   await pickTask(page, "Собрать отчёт");
   await expect(plan(page)).toBeVisible();
 });

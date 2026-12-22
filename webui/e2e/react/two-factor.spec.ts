@@ -1,9 +1,9 @@
 import { createHmac } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, pasted, test } from "../stand.ts";
 
 // 2FA Google Authenticator: F330, F331, F332
-test.use({ ui: "new", permissions: ["clipboard-read", "clipboard-write"] });
+test.use({ ui: "new" });
 
 const json = async (url: string, body?: object) => {
   const res = await fetch(
@@ -89,7 +89,7 @@ test("F330: другому пользователю — ключ и QR, зате
   await expect(dialog(page).getByLabel("Код из приложения")).toHaveCount(0);
   await dialog(page).getByRole("button", { name: "Копировать" }).click();
   await expect(page.getByText("Консоль скопировала 1 ключ")).toBeVisible();
-  expect(await page.evaluate<string>("navigator.clipboard.readText()")).toBe(key);
+  expect(await pasted(page)).toBe(key);
   await turnOn(page).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByText("Сервер включил 2FA пользователю guard1")).toBeVisible();
@@ -307,7 +307,7 @@ test("F330, F331: нескольким — у каждого свой ключ; 
   await page.keyboard.press("Enter");
   await expect(ask).toHaveCount(0);
   await dialog(page).getByRole("button", { name: "Копировать ключи (2)" }).click();
-  expect(await page.evaluate<string>("navigator.clipboard.readText()")).toBe(`guard3\t${keys[0]}\nguard4\t${keys[1]}`);
+  expect(await pasted(page)).toBe(`guard3\t${keys[0]}\nguard4\t${keys[1]}`);
   await dialog(page).getByRole("button", { name: "Закрыть", exact: true }).last().click();
   await expect(dialog(page)).toHaveCount(0);
 });
@@ -325,9 +325,10 @@ test("F331: браузер без буфера обмена (страница п
   await expect(dialog(page).getByRole("img", { name: "QR-код с ключом пользователя guard3" })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Копировать ключи (2)" }).click();
   await expect(page.getByText("Не удалось скопировать")).toHaveCount(0);
-  await expect
-    .poll(() => page.evaluate<string>("navigator.clipboard.readText()"))
-    .toMatch(/^guard3\t[A-Z2-7]{32}\nguard4\t[A-Z2-7]{32}$/);
+  await expect(page.getByText("Консоль скопировала 2 ключа")).toBeVisible();
+  const keys = (await dialog(page).locator("li code").allInnerTexts()).map((x) => x.replace(/\s/g, ""));
+  expect(keys).toHaveLength(2);
+  expect(await pasted(page)).toBe(`guard3\t${keys[0]}\nguard4\t${keys[1]}`);
 });
 
 test("F332: выключить у отмеченных — вопрос с числом; себя в списке не отметить; отбор по состоянию", async ({

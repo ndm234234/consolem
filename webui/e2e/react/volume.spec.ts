@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, pasted, test } from "../stand.ts";
 
 // Том — ключ шифрования, имя файла, съёмный и закрытый диск, уменьшение, форматирование (B3, F100–F106)
 test.use({ ui: "new" });
@@ -35,13 +35,7 @@ async function newVolume(page: Page) {
   return page.getByRole("dialog");
 }
 
-test("новый том: ключ создаёт сервер, копируется, в плане и уведомлении его нет", async ({
-  page,
-  openApp,
-  stand,
-  context,
-}) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("новый том: ключ создаёт сервер, копируется, в плане и уведомлении его нет", async ({ page, openApp, stand }) => {
   await openApp(`#node=${OFFICE}&tab=arch`);
   const dialog = await newVolume(page);
   const add = dialog.getByRole("button", { name: "Добавить в план" });
@@ -57,7 +51,7 @@ test("новый том: ключ создаёт сервер, копирует�
   await expect(dialog.getByLabel("Ключ шифрования")).toHaveAttribute("type", "text");
   await dialog.getByRole("button", { name: "Копировать" }).click();
   await expect(page.getByText("Ключ скопирован")).toBeVisible();
-  expect(await page.evaluate("navigator.clipboard.readText()")).toBe(key);
+  expect(await pasted(page)).toBe(key);
   await add.click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.getByRole("button", { name: /^Показать план/ }).click();

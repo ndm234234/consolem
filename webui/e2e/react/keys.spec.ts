@@ -115,6 +115,7 @@ test("прокрутка: «Назад» возвращает место, нов
   await isOpen(page, "Домен 1");
   const area = page.locator("main .sc");
   const top = () => page.evaluate<number>("document.querySelector('main .sc').scrollTop");
+  await expect(area).toBeVisible();
   await expect
     .poll(() => page.evaluate<number>("(document.querySelector('main .sc').scrollTop = 80)").then(top))
     .toBe(80);

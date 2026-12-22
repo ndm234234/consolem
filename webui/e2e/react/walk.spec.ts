@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { expect, onPageError, test } from "../stand.ts";
 
 // Обход: каждый вид объекта со всеми вкладками и каждый раздел со своими страницами.
 // На любом экране у кнопок, полей и окон есть имя, id не повторяются, браузер молчит, сырых ключей нет.
@@ -36,7 +36,7 @@ const KIND_PARTS = 3;
 async function walk(page: Page, url: string, lang: string, part: Part) {
   const problems = new Set<string>();
   let at = "";
-  page.on("pageerror", (e) => problems.add(`${at}: ${e.message}`));
+  onPageError(page, (e) => problems.add(`${at}: ${e}`));
   // Firefox кладёт сюда и свои советы, и обрыв шрифта при уходе со страницы
   // Safari так говорит о файле, который страница загрузила заранее и ещё не взяла
   const own = /^\[JavaScript (Warning|Error: "downloadable font)|was preloaded using link preload but not used/;

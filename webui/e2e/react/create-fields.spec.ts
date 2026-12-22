@@ -36,8 +36,13 @@ async function create(page: Page) {
   await next(page).click();
   await wizard(page).getByRole("button", { name: "Создать хранилище" }).click();
   await expect(wizard(page)).toHaveCount(0);
-  await page.goto(page.url().replace(/#.*/, `#node=${SERVER}&tab=disk`));
+  // Консоль открыла новое хранилище: к серверу — по пути над карточкой
+  await up(page, /Сервер — Парковка$/);
+  await page.getByRole("main").getByRole("button", { name: "Хранилище и запись", exact: true }).click();
 }
+/** Шаг вверх по пути над карточкой. */
+const up = (page: Page, name: RegExp) =>
+  page.getByRole("navigation", { name: "Путь к объекту" }).getByRole("button", { name }).click();
 async function volumeOf(url: string, name: string) {
   const archive = (await units(url, `implements=vms.archive/1&parentId=${SERVER}`)).find((a) => a.name === name);
   const [volume] = await units(url, `parentId=${archive?.uid ?? ""}`);
@@ -183,7 +188,7 @@ test("под камерой создают объект вида, которог
   };
   await main.getByRole("button", { name: "Объект", exact: true }).click();
   await fill("Строка с карточки", "14");
-  await openApp(`#node=${CAMERA}`);
+  await up(page, /Ворота №1$/);
   await main.getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("menuitem", { name: "Добавить объект" }).click();
   await fill("Строка из меню", "15");

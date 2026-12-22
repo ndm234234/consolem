@@ -268,7 +268,8 @@ test("сработки сразу после «Применить» — уже �
   await button(page, /^Показать план/).click();
   // Начало секунды: и «Применить», и сработка успеют в ту же секунду
   await page.waitForTimeout(1200 - (Date.now() % 1000));
-  const saved = page.waitForResponse((r) => r.request().method() !== "GET" && /\/(units|operations)/.test(r.url()));
+  // Только запись: ответ проверки плана (/units/validate) на медленной машине приходит уже после этой строки
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && /\/operations(\?|$)/.test(r.url()));
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /^Применить/ })

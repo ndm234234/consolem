@@ -54,8 +54,7 @@ test("событие записи: «Архив» — хранилища выб�
   await newRule(page, /^Запись: началась$/);
   const archive = main(page).getByRole("combobox", { name: "Архив", exact: true });
   await expect(archive.locator("option").first()).toHaveText("Архив: любой");
-  const all = await archive.locator("option").count();
-  expect(all).toBeGreaterThan(3);
+  await expect.poll(() => archive.locator("option").count()).toBeGreaterThan(3);
   await pick(page, /^Выбрать камеру/, "Главный вход");
   await expect(archive.locator("option")).toHaveText(["Архив: любой", "Хранилище — Офис"]);
   await expect(

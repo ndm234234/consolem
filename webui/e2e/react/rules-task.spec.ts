@@ -338,7 +338,9 @@ test("одни и те же задания — в правиле и в сцен�
     page.getByLabel(label, { exact: true }).last().locator("optgroup[label=Задания] option");
   // Набор: три задания и «Новое задание…»
   await expect(tasks("Добавить действие")).toHaveCount(4);
-  const inRule = await tasks("Добавить действие").allTextContents();
+  // По одному: весь список по подписи роняет страницу в Firefox (e2e/BROWSERS.md)
+  const inRule: string[] = [];
+  for (let i = 0; i < 4; i++) inRule.push((await tasks("Добавить действие").nth(i).textContent()) ?? "");
   await page.getByRole("treeitem", { name: /Код по спецификации/ }).click();
   await expect(tasks("Добавить задание")).toHaveText(inRule.map((x) => x.replace(/^Задание «(.*)»$/, "$1")));
 });

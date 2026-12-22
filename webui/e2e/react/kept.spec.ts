@@ -1,4 +1,4 @@
-import { expect, test } from "../stand.ts";
+import { expect, onPageError, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const CAMERA = "30000013-0000-4000-8000-000000000000";
@@ -85,7 +85,7 @@ for (const [link, at, text] of [
 ] as const)
   test(`прежняя ссылка ${link.replace(/[0-9a-f-]{36}/, "…")}`, async ({ page, openApp }) => {
     const failed: string[] = [];
-    page.on("pageerror", (e) => failed.push(e.message));
+    onPageError(page, (e) => failed.push(e));
     await openApp(link);
     await expect(page.locator(at).getByText(text).first()).toBeVisible();
     expect(failed).toEqual([]);
@@ -98,6 +98,19 @@ test("ссылка, вставленная в адрес открытой кон
   await expect(page.getByRole("navigation", { name: "Путь к объекту" })).toContainText("Незнакомый объект 1");
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Домен");
+});
+
+test("та же ссылка, вставленная ещё раз, возвращает к своему объекту", async ({ page, openApp, browserName }) => {
+  const link = `#node=${CAMERA}`;
+  await openApp(link);
+  const path = page.getByRole("navigation", { name: "Путь к объекту" });
+  await expect(path).toContainText("Главный вход");
+  await page.getByRole("tab", { name: "Права", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Права");
+  // Отсюда, а не с начала: шаги выше обязаны пройти и в Firefox
+  test.fail(browserName === "firefox", "e2e/BROWSERS.md: Firefox не сообщает о переходе на тот же адрес");
+  await page.goto(new URL(link, page.url()).href);
+  await expect(path).toContainText("Главный вход");
 });
 
 test("рельс возвращает туда, где человек был в разделе", async ({ page, openApp }) => {
