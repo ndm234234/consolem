@@ -1,0 +1,292 @@
+/* Прототип 187: журнал без постоянной панели слева */
+.jr-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.jr-ops {
+  padding: 12px var(--pad, 16px);
+}
+/* Раздел уже назвал переключатель */
+.jr-ops + .hd {
+  display: none;
+}
+.jr-end {
+  display: inline-flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.jr-end svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.jr-bar .pja-conds {
+  flex: 0 1 auto;
+}
+/* Вид 1: строка всегда одна, сужаются только кнопки с выбранным значением */
+.jr-line {
+  container-type: inline-size;
+  flex-wrap: nowrap;
+}
+.jr-line > .jr-f:not(.on) {
+  flex: none;
+}
+@container (max-width: 1180px) {
+  .jr-end .btn > span {
+    display: none;
+  }
+}
+.jr-line > :not(.jr-f, .pja-conds) {
+  flex: none;
+}
+.jr-line .pja-conds {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+/* Кнопка фильтра говорит, что выбрано */
+.jr-f {
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  align-items: center;
+  min-width: 72px;
+  max-width: 200px;
+  height: var(--ctl-compact, 28px);
+  padding: 0 8px 0 10px;
+  font: var(--one-type-label);
+  color: var(--one-fg);
+  cursor: pointer;
+  background: var(--one-editor-bg);
+  border: 1px solid var(--one-editor-border);
+  border-radius: var(--one-radius-control);
+}
+.jr-f > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jr-f > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--one-fg-muted);
+}
+.jr-f:hover {
+  background: var(--one-editor-hover);
+  border-color: var(--one-editor-border-hover);
+}
+.jr-f.on {
+  color: var(--x-sel);
+  background: var(--x-soft);
+  border-color: var(--x-edge);
+}
+.jr-f:focus-visible {
+  outline: 2px solid var(--one-focus-ring);
+  outline-offset: 1px;
+}
+/* Панель у кнопки */
+.jr-pop {
+  box-sizing: border-box;
+  width: 320px;
+  max-height: min(460px, var(--available-height));
+  padding: 8px 12px;
+  overflow: auto;
+  background: var(--one-popup);
+  border: 1px solid var(--one-border);
+  border-radius: var(--one-radius-container);
+  box-shadow: var(--one-shadow);
+}
+.jr-pop .pjb-sec {
+  padding: 0;
+  border: 0;
+}
+.jr-wide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 24px;
+  width: min(900px, 100vw - 32px);
+}
+.jr-period {
+  width: 260px;
+  padding: 4px 0 12px;
+}
+.jr-it {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 16px;
+  font: var(--one-type-body-md);
+  color: var(--one-fg);
+  text-align: start;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+.jr-it:hover {
+  background: var(--one-control-hover);
+}
+.jr-it.on {
+  color: var(--x-sel);
+  background: var(--x-soft);
+}
+.jr-own {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px 0;
+  margin-block-start: 4px;
+  font: var(--one-type-body-sm);
+  border-block-start: 1px solid var(--one-divider);
+}
+.jr-own label {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: center;
+  margin: 0;
+}
+.jr-own .acc-date {
+  width: 100%;
+}
+.jr-own .btn {
+  justify-self: start;
+}
+.jr-bad {
+  margin: 0;
+  color: var(--one-danger);
+}
+.jr-stub {
+  margin: 4px 0 8px;
+  font: var(--one-type-caption);
+  color: var(--one-warning-text);
+}
+.jr-in {
+  padding-inline-start: 24px;
+}
+/* Раскладки: никогда не больше двух столбцов */
+.jr-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+.jr-open {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+.jr-left {
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+.jr-feeds {
+  grid-template-columns: minmax(470px, 2fr) minmax(0, 3fr);
+}
+.jr-filters {
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  scrollbar-gutter: stable;
+}
+.jr-out {
+  flex: none;
+  max-height: 45%;
+}
+/* Подробности */
+.jr-det {
+  display: contents;
+}
+.jr-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px 24px;
+  align-items: start;
+}
+.jr-two .jr-det {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.jr-two .pj-near {
+  padding: 0;
+  border: 0;
+}
+.jr-tools {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+.jr-tools .pja-clr:disabled {
+  color: var(--one-fg-disabled);
+  cursor: default;
+}
+.jr-under {
+  white-space: normal;
+  background: var(--one-surface-muted);
+  border-block-end: 1px solid var(--one-table-row-divider);
+}
+/* Лента */
+.jr-day {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding: 6px 12px;
+  font: var(--one-type-label-strong);
+  color: var(--one-fg-muted);
+  background: var(--one-surface-muted);
+  border-block-end: 1px solid var(--one-table-row-divider);
+}
+.jr-feed .pj-r {
+  grid-template-rows: 20px 16px;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  row-gap: 2px;
+  align-content: center;
+  height: 48px;
+}
+.jr-feed .pj-x {
+  grid-column: 1 / -1;
+  padding-inline-start: 16px;
+  font: var(--one-type-body-sm);
+  color: var(--one-fg-muted);
+}
+.jr-feed .pj-x b {
+  margin-inline-end: 8px;
+  font-weight: 500;
+  color: var(--one-fg);
+}
+/* Имена событий и «Пользователь» целиком; открытые подробности меняют только ширину описания */
+.pj-l:not(.pj-two, .jr-feed) :is(.pj-lh, .pj-r) {
+  grid-template-columns: 136px minmax(180px, 232px) minmax(110px, 168px) 100px minmax(140px, 1fr);
+}
+.pj-pg :is(.pj-mu, .lk) {
+  font: var(--one-type-body-sm);
+}
+.jr-feed > .pj-lh {
+  display: none;
+}
+.jr-pg {
+  gap: 8px;
+}
+.jr-pg .pj-pg-n {
+  min-width: 0;
+}
+.jr-pg .pj-pg-b {
+  padding: 0 6px;
+}
+.jr-det .pj-det-hd {
+  align-items: flex-start;
+}
+.jr-det .pj-det-hd b {
+  font-weight: inherit;
+}
+.jr-det .pj-tag {
+  margin-inline-end: 4px;
+}
+/* «только» и «без» встают поверх счётчика: место под них не занято, имя видно целиком */
+.jr-filters .pjb-r {
+  position: relative;
+}
+.jr-filters .pjb-acts {
+  position: absolute;
+  inset-inline-end: 8px;
+  padding-inline-start: 8px;
+  background: var(--one-surface-muted);
+}

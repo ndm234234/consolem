@@ -1,0 +1,32 @@
+/* Только в прототипе: полоса вариантов под консолью */
+.va-page {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100vh;
+}
+.va-page > .app {
+  height: auto;
+  min-height: 0;
+}
+.va-bar {
+  display: flex;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 4px 16px;
+  font: var(--one-type-body-sm);
+  color: var(--one-warning-text);
+  white-space: nowrap;
+  background: var(--one-warning-bg);
+  border-block-start: 1px solid var(--one-warning-icon);
+}
+.va-ti {
+  font-weight: 600;
+}
+.va-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.va-bar .rl-seg {
+  background: var(--p);
+}

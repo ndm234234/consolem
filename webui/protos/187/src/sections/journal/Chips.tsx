@@ -5,15 +5,14 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { conditionCount, FIELDS, START, toggled, withoutValue, withValue, type Field } from "./conditions";
-import { useExamples } from "./examples";
 import { refine, useJournal } from "./state";
-import { useTime } from "./useTime";
+import { useServers } from "./useServers";
 import type { Names } from "./words";
 
 /** Условия поиска; без условий — примеры. */
-export function Chips({ names }: { names: Names }) {
+/** brief — только то, чего не показывают сами кнопки фильтра: слова поиска. */
+export function Chips({ names, brief = false }: { names: Names; brief?: boolean }) {
   const t = useT();
-  const time = useTime();
   const { feature } = useSystem();
   const { conditions, typed, category, asked } = useJournal((s) => s);
   const box = useRef<HTMLDivElement>(null);
@@ -27,7 +26,7 @@ export function Chips({ names }: { names: Names }) {
       chip?.firstElementChild instanceof HTMLButtonElement ? chip.firstElementChild : chip?.lastElementChild;
     if (first instanceof HTMLButtonElement) first.focus({ preventScroll: true });
   }, [asked]);
-  const examples = useExamples(names);
+  const places = useServers();
   if (!feature("journalSearch"))
     return (
       <span className="pja-conds">
@@ -40,25 +39,12 @@ export function Chips({ names }: { names: Names }) {
     kind: () => t("log.event"),
   };
   const value: Record<Field, (v: string) => string> = { deviceId: names.object, actor: names.actor, kind: names.kind };
-  const { span, levels, texts, range, service } = conditions;
+  const { levels, texts, range, service, server } = conditions;
   const any = conditionCount(conditions) > 0;
+  if (!any && typed.trim() === "" && range === START.range && !service) return null;
   return (
     <div key={asked} ref={box} className="pja-conds" role="group" aria-label={t("log.conditions")}>
-      <span className="pj-mu pja-conds-h">{any ? t("log.conditionsHead") : t("log.examplesHead")}</span>
-      {!any &&
-        examples.map((e) => (
-          <button
-            key={e.label}
-            type="button"
-            className="lk lk-act"
-            onClick={() => {
-              refine(() => e.conditions, { typed: "", text: "", event: null });
-            }}
-          >
-            {e.label}
-          </button>
-        ))}
-      {FIELDS.flatMap((f) =>
+      {(brief ? [] : FIELDS).flatMap((f) =>
         (["only", "not"] as const).flatMap((how) =>
           conditions[how][f].map((v) => (
             <Chip
@@ -76,7 +62,7 @@ export function Chips({ names }: { names: Names }) {
           )),
         ),
       )}
-      {levels.map((l) => (
+      {(brief ? [] : levels).map((l) => (
         <Chip
           key={l}
           label={t("log.level")}
@@ -96,12 +82,12 @@ export function Chips({ names }: { names: Names }) {
           }}
         />
       ))}
-      {span && (
+      {server && !brief && (
         <Chip
-          label={t("log.period")}
-          value={time.span(span.from, span.to)}
+          label={t("log.f.server")}
+          value={places.find((p) => p.uid === server)?.name ?? "…"}
           onDrop={() => {
-            refine((c) => ({ ...c, span: null }));
+            refine((c) => ({ ...c, server: null }));
           }}
         />
       )}

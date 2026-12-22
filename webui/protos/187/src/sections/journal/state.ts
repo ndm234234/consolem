@@ -28,6 +28,8 @@ interface JournalState {
   nearAll: boolean;
   /** Сколько раз просили показать условия */
   asked: number;
+  /** Вид 2: столбец фильтра открыт */
+  filtersOpen: boolean;
 }
 export const journal = createStore<JournalState>(() => ({
   view: "events",
@@ -43,6 +45,7 @@ export const journal = createStore<JournalState>(() => ({
   reveal: null,
   nearAll: false,
   asked: 0,
+  filtersOpen: true,
 }));
 export const useJournal = <T>(pick: (s: JournalState) => T): T => useStore(journal, pick);
 

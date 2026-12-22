@@ -1,34 +1,45 @@
 import { useEffect, type ReactNode } from "react";
-import { useIntl } from "react-intl";
 import { useStore } from "zustand";
+import type { JournalEvent } from "../../core/api/gen/contract.schemas";
 import { apiStatus } from "../../core/api/status";
 import { useT } from "../../core/i18n/I18n";
+import type { MessageKey } from "../../core/i18n/languages";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
+import { useVariant } from "../../core/variant";
 import { SourcesNote } from "../../form/SourcesNote";
-import { Icon } from "../../ui/Icon";
+import { Icon, type IconName } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { Chips } from "./Chips";
-import { RANGES, START, type Range } from "./conditions";
+import { START } from "./conditions";
 import { EventList } from "./EventList";
 import { EventPanel } from "./EventPanel";
+import { Filters } from "./Filters";
 import { Operations } from "./Operations";
 import { Pages } from "./Pages";
-import { readEvent, useEvent, useFacets, useLiveJournal, usePage } from "./queries";
-import { keepSearch, refine, useJournal } from "./state";
-import { useCsv } from "./useCsv";
-import { eventTime, useTime } from "./useTime";
+import { readEvent, useEvent, useLiveJournal, usePage } from "./queries";
+import { journal, refine, useJournal } from "./state";
+import { FilterButtons, FilterPanel, FilterToggle, Toolbar, Views } from "./Toolbar";
+import { eventTime } from "./useTime";
 import { useNames } from "./words";
+import "./journal.css";
 
 const HOUR = 3_600_000;
-const RANGE_IDS = Object.keys(RANGES) as Range[];
 
 export function Journal() {
   const { can } = useSystem();
   const view = useJournal((s) => s.view);
   useEventLink();
-  return view === "ops" || !can("listJournal") ? <Operations /> : <Events />;
+  if (view !== "ops" && can("listJournal")) return <Events />;
+  return (
+    <>
+      <div className="jr-bar jr-ops">
+        <Views />
+      </div>
+      <Operations />
+    </>
+  );
 }
 
 /** Ссылка #log=ev:…: час до события и час после, служебные видны. */
@@ -62,14 +73,18 @@ function useEventLink() {
 
 function Events() {
   const t = useT();
+  const variant = useVariant();
   const problem = useProblemText();
   const names = useNames();
   const page = usePage();
-  const { conditions, event } = useJournal((s) => s);
+  const event = useJournal((s) => s.event);
+  const filtersOpen = useJournal((s) => s.filtersOpen);
   // Отбор сменился, а чтение ждёт повтора после 503: записи прежнего отбора не показываем (запрос ngp 172800Z)
   const waiting = useStore(apiStatus, (s) => s.waiting !== null) && page.isPlaceholderData;
   const items = (!waiting && page.data?.items) || [];
-  const open = useEvent(event, items);
+  const picked = useEvent(event, items);
+  // В ленте всегда открыто одно событие: не выбрал человек — первое
+  const open = picked ?? (variant === "feed" ? (items[0] ?? null) : null);
   useLiveJournal([...new Set(items.flatMap((e) => e.deviceId ?? []))]);
   if (!page.data || waiting)
     return (
@@ -77,136 +92,114 @@ function Events() {
         <p className="pj-mu">{page.error ? problem(page.error) : t(waiting ? "log.waitServer" : "log.reading")}</p>
       </div>
     );
-  return (
-    <div className="pj pj-nohd">
-      <div className="pj-top">
-        <Chips names={names} />
-        <div className="pj-seg" role="group" aria-label={t("log.period")} style={{ marginInlineStart: "auto" }}>
-          {RANGE_IDS.map((id) => {
-            const on = !conditions.span && conditions.range === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={on ? "on" : ""}
-                aria-pressed={on}
-                onClick={() => {
-                  refine((c) => ({ ...c, range: id, span: null }));
-                }}
-              >
-                {t(`log.range.${id}`)}
-              </button>
-            );
-          })}
+  const pages = <Pages page={page.data} busy={page.isFetching} narrow={variant === "feed"} />;
+  const gone = <SourcesNote gone={page.data.unavailable} text="log.unavailable" />;
+  if (variant === "left") {
+    const listed = open && items.some((e) => e.id === open.id);
+    return (
+      <div className="pj pj-nohd">
+        <Toolbar>
+          <FilterToggle />
+          <Chips names={names} brief={filtersOpen} />
+        </Toolbar>
+        {gone}
+        <div className={filtersOpen ? "jr-body jr-left" : "jr-body"}>
+          {filtersOpen && <Filters />}
+          <div className="pj-main">
+            {open && !listed && (
+              <div className="pj-side jr-out">
+                <EventPanel key={open.id} event={open} look="page" tools={<Close />} />
+              </div>
+            )}
+            <div className="pj-listbox">
+              <EventList items={items} names={names} detail={open && <EventPanel event={open} look="row" />} />
+            </div>
+            {pages}
+          </div>
         </div>
       </div>
-      <Summary />
-      <SourcesNote gone={page.data.unavailable} text="log.unavailable" />
-      <div className="pj-body">
+    );
+  }
+  if (variant === "feed")
+    return (
+      <div className="pj pj-nohd">
+        <Toolbar>
+          <FilterPanel />
+          <Chips names={names} />
+        </Toolbar>
+        {gone}
+        <div className="jr-body jr-feeds">
+          <div className="pj-main">
+            <div className="pj-listbox">
+              <EventList items={items} names={names} feed current={open?.id ?? null} />
+            </div>
+            {pages}
+          </div>
+          <aside className="pj-side" aria-label={t("log.details")}>
+            {open && <EventPanel key={open.id} event={open} look="page" tools={<Steps items={items} id={open.id} />} />}
+          </aside>
+        </div>
+      </div>
+    );
+  return (
+    <div className="pj pj-nohd">
+      <Toolbar line>
+        <FilterButtons />
+        <Chips names={names} brief />
+      </Toolbar>
+      {gone}
+      <div className={open ? "jr-body jr-open" : "jr-body"}>
         <div className="pj-main">
           <div className="pj-listbox">
             <EventList items={items} names={names} />
           </div>
-          <Pages page={page.data} busy={page.isFetching} />
+          {pages}
         </div>
-        <aside className="pj-side" aria-label={t("log.details")}>
-          {open ? (
-            <EventPanel key={open.id} event={open} />
-          ) : (
-            <div className="pj-det pj-det-0">
-              <p className="pj-mu">{t("log.pick")}</p>
-            </div>
-          )}
-        </aside>
+        {open && (
+          <aside className="pj-side" aria-label={t("log.details")}>
+            <EventPanel
+              key={open.id}
+              event={open}
+              look="side"
+              tools={
+                <Steps items={items} id={open.id}>
+                  <Close />
+                </Steps>
+              }
+            />
+          </aside>
+        )}
       </div>
     </div>
   );
 }
 
-function Summary() {
-  const t = useT();
-  const intl = useIntl();
-  const { feature } = useSystem();
-  const time = useTime();
-  const names = useNames();
-  const page = usePage().data;
-  const facets = useFacets();
-  const conditions = useJournal((s) => s.conditions);
-  const { span, range, service, levels } = conditions;
-  const csv = useCsv();
-  if (!page) return null;
-  const period = span ? time.span(span.from, span.to) : t(`log.per.${range}`);
-  const services = facets && !levels.length && !service ? (facets.counts.level.get("service") ?? 0) : 0;
-  const shown = facets?.total ?? page.items.length;
-  const save = () => {
-    const name = names.search(conditions) || t("log.category.all");
-    if (keepSearch("saved", { name, conditions: { ...conditions, span: null } }))
-      toast(t("log.savedDone", { x: name }));
-    else toast(t("log.saveFailed"));
-  };
+/** Соседние события списка — из шапки подробностей. */
+function Steps({ items, id, children }: { items: readonly JournalEvent[]; id: string; children?: ReactNode }) {
+  const at = items.findIndex((e) => e.id === id);
   return (
-    <div className="pj-sum">
-      <span>
-        {t("log.shown")}{" "}
-        <b>
-          {intl.formatNumber(shown)}
-          {!facets && page.next && "+"}
-        </b>{" "}
-        {facets ? t("log.ofPeriod", { n: facets.periodTotal, period }) : period}
-      </span>
-      {services > 0 && (
-        <span>
-          · {t("log.serviceHidden", { n: services })}{" "}
-          <LinkButton
-            onClick={() => {
-              refine((c) => ({ ...c, service: true }));
-            }}
-          >
-            {t("log.show")}
-          </LinkButton>
-        </span>
-      )}
-      {service && !levels.length && (
-        <span>
-          ·{" "}
-          <LinkButton
-            onClick={() => {
-              refine((c) => ({ ...c, service: false }));
-            }}
-          >
-            {t("log.serviceHide")}
-          </LinkButton>
-        </span>
-      )}
-      {page.withheld > 0 && <span>· {t("log.withheld", { n: page.withheld })}</span>}
-      <span className="pj-mu">· {t("log.took", { ms: page.ms })}</span>
-      <span className="pja-save">
-        <LinkButton
-          onClick={() => {
-            if (csv.isPending) return;
-            if (!page.items.length) toast(t("log.csvEmpty"));
-            else {
-              toast(t("log.csvStart"));
-              csv.mutate();
-            }
-          }}
-        >
-          <Icon name="download" /> {t("log.csv")}
-        </LinkButton>
-        {feature("journalSearch") && (
-          <LinkButton onClick={save}>
-            <Icon name="star" /> {t("log.save")}
-          </LinkButton>
-        )}
-      </span>
-    </div>
+    <span className="jr-tools">
+      <Tool icon="chevron-up" label="log.newer" to={items[at - 1]?.id} />
+      <Tool icon="chevron-down" label="log.older" to={at < 0 ? undefined : items[at + 1]?.id} />
+      {children}
+    </span>
   );
 }
-
-function LinkButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+const Close = () => <Tool icon="x" label="log.close" to={null} />;
+function Tool({ icon, label, to }: { icon: IconName; label: MessageKey; to: string | null | undefined }) {
+  const t = useT();
   return (
-    <button type="button" className="lk lk-act" onClick={onClick}>
-      {children}
+    <button
+      type="button"
+      className="pja-clr"
+      title={t(label)}
+      aria-label={t(label)}
+      disabled={to === undefined}
+      onClick={() => {
+        journal.setState({ event: to ?? null, reveal: null });
+      }}
+    >
+      <Icon name={icon} />
     </button>
   );
 }

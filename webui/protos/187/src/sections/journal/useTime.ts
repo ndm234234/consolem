@@ -36,6 +36,14 @@ export function useTime() {
   const offset = (at: number) => utcOffset(at, timeZone);
   const year = new Date(now).getUTCFullYear();
   return {
+    clock,
+    /** «Сегодня, 22 декабря» — заголовок дня в списке */
+    dayTitle: (at: number) => {
+      const p = parts(at, { day: "numeric", month: "long" });
+      const d = `${p("day")} ${p("month")}`;
+      const ago = Math.round((Date.parse(dayOf(now)) - Date.parse(dayOf(at))) / DAY);
+      return ago === 0 ? t("log.day.today", { d }) : ago === 1 ? t("log.day.yesterday", { d }) : d;
+    },
     /** «вчера 22:49:36» */
     short: (at: number) => `${day(at)} ${clock(at)}`,
     minutes: (at: number) => `${day(at)} ${minutes(at)}`,

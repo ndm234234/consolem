@@ -20,6 +20,8 @@ interface Props<V extends string> {
   /** Короткий список в своём порядке: без поиска и «Показать ещё» */
   fixed?: boolean;
   active?: boolean;
+  /** В панели у кнопки: без своего заголовка */
+  bare?: boolean;
   onToggle: (value: V) => void;
   onOnly: (value: V) => void;
   onHide?: (value: V) => void;
@@ -30,9 +32,10 @@ const LONG = 60;
 
 /** Значения одного поля со счётчиками. */
 export function Facet<V extends string>(props: Props<V>) {
-  const { title, values, picked, hidden = [], fixed = false, onReset } = props;
+  const { title, values, picked, hidden = [], fixed = false, bare = false, onReset } = props;
   const t = useT();
-  const [open, setOpen] = useState(true);
+  const [unfolded, setOpen] = useState(true);
+  const open = unfolded || bare;
   const [long, setLong] = useState(false);
   const [q, setQ] = useState("");
   const chosen = fixed ? 0 : picked.length + hidden.length;
@@ -41,20 +44,23 @@ export function Facet<V extends string>(props: Props<V>) {
   // Выбранное видно всегда
   const tail = list.slice(size).filter((v) => picked.includes(v.id) || hidden.includes(v.id));
   const rest = Math.max(0, list.length - size) - tail.length;
+  const reset = (props.active ?? chosen > 0) && (
+    <button type="button" className="lk lk-act" onClick={onReset}>
+      {t("log.resetField")}
+    </button>
+  );
   return (
     <div className={open ? "pjb-sec" : "pjb-sec shut"} role="group" aria-label={title}>
-      <div className="pjb-h">
-        <button type="button" className="pjb-tg" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Icon name="chevron-right" />
-          {title}
-          {!open && chosen > 0 && <span className="pjb-cnt">{chosen}</span>}
-        </button>
-        {(props.active ?? chosen > 0) && (
-          <button type="button" className="lk lk-act" onClick={onReset}>
-            {t("log.resetField")}
+      {!bare && (
+        <div className="pjb-h">
+          <button type="button" className="pjb-tg" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <Icon name="chevron-right" />
+            {title}
+            {!open && chosen > 0 && <span className="pjb-cnt">{chosen}</span>}
           </button>
-        )}
-      </div>
+          {reset}
+        </div>
+      )}
       {open && !fixed && (
         <input
           className="pjb-find"
@@ -79,6 +85,7 @@ export function Facet<V extends string>(props: Props<V>) {
           {rest > 0 && <span className="pj-mu"> {t("log.findRest", { n: rest })}</span>}
         </div>
       )}
+      {bare && reset && <div className="pjb-more">{reset}</div>}
     </div>
   );
 }

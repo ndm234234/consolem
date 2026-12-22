@@ -20,6 +20,8 @@ export interface Conditions {
   only: Readonly<Record<Field, readonly string[]>>;
   not: Readonly<Record<Field, readonly string[]>>;
   texts: readonly string[];
+  /** ЗАГЛУШКА: у GET /journal нет отбора по серверу. Пока — его события и события объектов прямо под ним */
+  server?: string | null;
 }
 const none = { deviceId: [], actor: [], kind: [] };
 export const START: Conditions = {
@@ -40,6 +42,7 @@ export function withValue(c: Conditions, field: Field, value: string, how: "only
   const other = how === "only" ? "not" : "only";
   return {
     ...c,
+    ...(field === "deviceId" && how === "only" && { server: null }),
     [how]: { ...c[how], [field]: [...new Set([...c[how][field], value])] },
     [other]: { ...c[other], [field]: c[other][field].filter((v) => v !== value) },
   };
@@ -73,6 +76,7 @@ export function withLevel(c: Conditions, level: Level): Conditions {
 export function withoutLast(c: Conditions): Conditions {
   if (c.span) return { ...c, span: null };
   if (c.texts.length) return { ...c, texts: c.texts.slice(0, -1) };
+  if (c.server) return { ...c, server: null };
   if (c.levels.length) return { ...c, levels: c.levels.slice(0, -1) };
   for (const field of FIELDS.toReversed()) {
     const last = c.not[field].at(-1) ?? c.only[field].at(-1);
@@ -96,6 +100,7 @@ export function params(c: Conditions, typed: string, now: number): ListJournalPa
     if (c.not[field].length) p[`${field}Not`] = c.not[field].join(",");
   }
   if (c.only.deviceId.length) p.deviceMatch = "exact";
+  else if (c.server) Object.assign(p, { deviceId: c.server, deviceMatch: "related" });
   return p;
 }
 
@@ -172,4 +177,5 @@ export const conditionCount = (c: Conditions) =>
   FIELDS.reduce((n, f) => n + c.only[f].length + c.not[f].length, 0) +
   c.levels.length +
   c.texts.length +
-  (c.span ? 1 : 0);
+  (c.span ? 1 : 0) +
+  (c.server ? 1 : 0);
