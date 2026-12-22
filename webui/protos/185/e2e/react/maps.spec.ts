@@ -240,7 +240,7 @@ test("карты: поставщик от прежней системы — по
   });
   expect(res.ok).toBe(true);
   await page.goto(`${stand.url}/webui/dist/e2e/index.html#opt=maps`);
-  await expect(row(page, "Город")).toContainText("не поддерживается");
+  await expect(row(page, "Город")).toContainText("не работает");
   await expect(row(page, "Город")).not.toContainText("выключен");
   await row(page, "OpenStreetMap").click();
   await page.getByLabel("Масштаб при открытии").fill("8");
