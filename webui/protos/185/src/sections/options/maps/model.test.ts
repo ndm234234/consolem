@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { changedPaths, errorAt, errorsOf, patchOf, placeOf, textOf, zoomRange, type Provider } from "./model";
+import {
+  changedPaths,
+  errorAt,
+  errorsOf,
+  isSupported,
+  patchOf,
+  placeOf,
+  textOf,
+  zoomRange,
+  type Provider,
+} from "./model";
 
 const zoom = (initial: number) => ({ type: "integer", minimum: 0, maximum: 19, default: initial });
 const view = {
@@ -62,4 +72,12 @@ test("отказ сервера ведёт к полю", () => {
   });
   expect(placeOf("/properties/mapProviders/osm/tileUrl", undefined)).toEqual({ id: "osm", path: "tileUrl" });
   expect(placeOf("/properties/map", undefined)).toBeNull();
+});
+
+test("поставщик, которого система не объявила: ошибок нет, правка — только удаление", () => {
+  const alien: Provider = { id: "yandex", schema: undefined, saved: { name: "Город" }, edit: undefined };
+  expect(isSupported(alien)).toBe(false);
+  expect(errorsOf(alien)).toEqual([]);
+  expect(patchOf([alien], {})).toEqual({});
+  expect(patchOf([{ ...alien, edit: { removed: true, values: {} } }], {})).toEqual({ mapProviders: { yandex: null } });
 });

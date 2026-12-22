@@ -20,6 +20,7 @@ import {
   NO_DRAFT,
   patchOf,
   pathsOf,
+  PROVIDERS,
   placeOf,
   secretsOf,
   textOf,
@@ -52,8 +53,8 @@ export function useMaps(domain: Unit) {
     return { id, schema: own, saved: value, edit: draft.providers[id] };
   };
   const nameOf = (p: Provider) => textOf({ ...p, edit: undefined }, "name") || labelOf(p.id);
-  const providers = known
-    .filter((id) => id in saved || draft.providers[id]?.added)
+  // Сохранённого поставщика видно и тогда, когда система его больше не объявляет
+  const providers = PROVIDERS.filter((id) => isRecord(saved[id]) || (known.includes(id) && draft.providers[id]?.added))
     .map(provider)
     // Место строки — по сохранённому имени: пока человек печатает, она не прыгает
     .toSorted((a, b) => nameOf(a).localeCompare(nameOf(b)));

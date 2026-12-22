@@ -37,6 +37,27 @@ test("пределы и умолчание — из схемы; нет поля 
   expect(declared(days, {}, undefined)).toBeNull();
 });
 
+test("список показывает только значения, которые объявила система", () => {
+  const provider: Setting = {
+    ...base,
+    control: {
+      type: "select",
+      options: [
+        ["osm", "opt.provider.osm"],
+        ["yandex", "opt.provider.yandex"],
+      ],
+    },
+    property: ["map", "provider"],
+  };
+  const of = (known: object) => ({ properties: { map: { properties: { provider: { type: "string", ...known } } } } });
+  const shown = (known: object) => {
+    const control = declared(provider, of(known), undefined)?.control;
+    return control?.type === "select" ? control.options.map(([v]) => v) : null;
+  };
+  expect(shown({ enum: ["osm", "google"] })).toEqual(["osm"]);
+  expect(shown({})).toEqual(["osm", "yandex"]);
+});
+
 test("значение и правка", () => {
   const known = declared(days, schema, undefined);
   expect(known && valueOf(known, domain({}), undefined)).toBe(30);

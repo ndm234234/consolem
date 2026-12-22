@@ -2,7 +2,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { Menu } from "../../../ui/Menu";
-import { errorsOf, isShown, type Provider, type ProviderId } from "./model";
+import { errorsOf, isShown, isSupported, type Provider, type ProviderId } from "./model";
 import type { Maps } from "./useMaps";
 
 interface Props {
@@ -76,6 +76,7 @@ function Marks({ maps, provider }: { maps: Maps; provider: Provider }) {
         : maps.countOf(provider)
           ? "edited"
           : null;
+  const alien = !isSupported(provider);
   return (
     <>
       {state && (
@@ -83,7 +84,12 @@ function Marks({ maps, provider }: { maps: Maps; provider: Provider }) {
           {t(`maps.mark.${state}`)}
         </span>
       )}
-      {!provider.edit?.removed && !isShown(provider) && (
+      {!provider.edit?.removed && alien && (
+        <span className="tag mp-bad" title={t("maps.mark.alien.tip")}>
+          {t("maps.mark.alien")}
+        </span>
+      )}
+      {!provider.edit?.removed && !alien && !isShown(provider) && (
         <span className="tag" title={t("maps.mark.off.tip")}>
           {t("maps.mark.off")}
         </span>

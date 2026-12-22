@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../stand.ts";
 
-// Прототип 185: «Опции» → «Карты» — несколько поставщиков карт у домена (mapProviders, профиль vms.domain.maps/1 1.1)
+// Прототип 185: «Опции» → «Карты» — несколько поставщиков карт у домена (mapProviders, профиль vms.domain.maps/1 1.2).
+// Набор demo — Axxon One: OpenStreetMap и Google. Яндекс, 2ГИС и DaData объявляет набор intellect-x
 test.use({ ui: "new" });
 
 type Provider = Record<string, unknown>;
@@ -35,7 +38,7 @@ test("карты: добавить Яндекс с ключами, масшта�
   openApp,
   stand,
 }) => {
-  await openApp("#opt=maps");
+  await openApp("#opt=maps", "intellect-x");
   await add(page, "Яндекс Карты");
   await expect(row(page, "Яндекс Карты")).toContainText("новый");
   await page.getByLabel("Название").fill("Город");
@@ -139,7 +142,7 @@ test("карты: удалить поставщика — вопрос с чис
 });
 
 test("карты: у доменов свои списки; «Не добавлять» и «Сбросить» ничего не пишут", async ({ page, openApp, stand }) => {
-  await openApp("#opt=maps");
+  await openApp("#opt=maps", "intellect-x");
   await page.getByLabel("Карты домена").selectOption({ label: "Домен 2" });
   await expect(list(page)).toContainText("Поставщиков карт пока нет");
   await add(page, "2ГИС");
@@ -184,4 +187,76 @@ test("карты: общий поиск находит поля поставщи
   await expect(list(page)).toBeVisible();
   // Фильтр списка «Опций» ищет по тем же полям
   await expect(page.locator("#tree")).toContainText("Карты");
+});
+
+test("карты: в Axxon One нет Яндекса, 2ГИС и DaData; адреса поиска можно оставить пустыми", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=maps");
+  await page.getByLabel("Карты домена").selectOption({ label: "Домен 2" });
+  await page.getByRole("button", { name: "Добавить поставщика" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["OpenStreetMap", "Google Maps"]);
+  await page.getByRole("menuitem", { name: "OpenStreetMap" }).click();
+  await expect(page.getByLabel("Ключ API")).toBeVisible();
+  await expect(page.getByLabel(/DaData/)).toHaveCount(0);
+  const search = page.getByLabel("Адрес сервиса поиска");
+  await expect(search).toHaveValue("");
+  await expect(search).toHaveAccessibleDescription(/Пустое поле — обычный поиск OpenStreetMap/);
+  await search.fill("maps.local");
+  await expect(search).toHaveAccessibleDescription(/^Ввести адрес с http/);
+  await search.fill("https://maps.local/search");
+  await apply(page);
+  const osm = async () => (await domain(stand.url, "Домен 2")).properties.mapProviders?.["osm"];
+  expect(await osm()).toMatchObject({ geocodingUrl: "https://maps.local/search" });
+  await search.fill("");
+  await apply(page);
+  expect(await osm()).toMatchObject({ geocodingUrl: "" });
+});
+
+test("карты: поставщик от прежней системы — пометка, соседа править можно, удаление стирает его с сервера", async ({
+  page,
+  stand,
+}) => {
+  const file = path.resolve(import.meta.dirname, "../../../api/fixtures/demo.json");
+  const { units } = JSON.parse(readFileSync(file, "utf8")) as { units: (Domain & { kind: string })[] };
+  const old = { yandex: { name: "Город" } };
+  const fixturePatch = {
+    units: units.map((u) =>
+      u.kind === "domain" && u.name === "Домен 1"
+        ? {
+            ...u,
+            properties: { ...u.properties, mapProviders: { ...u.properties.mapProviders, ...old } },
+            secrets: { ...u.secrets, mapYandexKey: true },
+          }
+        : u,
+    ),
+  };
+  const res = await fetch(`${stand.url}/test/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fixture: "demo", freezeClock: false, fixturePatch }),
+  });
+  expect(res.ok).toBe(true);
+  await page.goto(`${stand.url}/webui/dist/e2e/index.html#opt=maps`);
+  await expect(row(page, "Город")).toContainText("не поддерживается");
+  await expect(row(page, "Город")).not.toContainText("выключен");
+  await row(page, "OpenStreetMap").click();
+  await page.getByLabel("Масштаб при открытии").fill("8");
+  await apply(page);
+  expect((await domain(stand.url)).properties.mapProviders).toMatchObject({ osm: { zoomDefault: 8 }, ...old });
+  await row(page, "Город").click();
+  const form = page.locator(".mp-form");
+  await expect(form).toContainText("Система не поддерживает поставщика «Яндекс Карты»");
+  await expect(form.getByRole("textbox")).toHaveCount(0);
+  await form.getByRole("button", { name: "Удалить поставщика" }).click();
+  const ask = page.getByRole("dialog");
+  await ask.getByRole("textbox").fill("1");
+  await ask.getByRole("button", { name: "Удалить поставщика" }).click();
+  await apply(page);
+  await expect(row(page, "Город")).toBeHidden();
+  const saved = await domain(stand.url);
+  expect(saved.properties.mapProviders).not.toHaveProperty("yandex");
+  expect(saved.secrets?.["mapYandexKey"]).toBeFalsy();
 });

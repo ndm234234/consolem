@@ -65,7 +65,7 @@ export function TextField({ maps, provider, readOnly, at = "", name, label, hint
   const initial = defaultAt(provider.schema, path);
   const number = schema.type === "integer" || schema.type === "number";
   // Адрес можно вернуть к умолчанию: длинный адрес по памяти не наберут
-  const back = !readOnly && !number && typeof initial === "string" && value !== initial;
+  const back = !readOnly && !number && typeof initial === "string" && initial !== "" && value !== initial;
   return (
     <div className={wide ? "mp-wide" : undefined}>
       <label htmlFor={id}>{t(label)}</label>

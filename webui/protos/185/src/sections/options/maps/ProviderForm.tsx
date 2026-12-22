@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
-import { LAYERS, PROVIDER_KEYS, schemaAt, type Provider, type SecretName } from "./model";
+import { defaultAt, isSupported, LAYERS, PROVIDER_KEYS, schemaAt, type Provider, type SecretName } from "./model";
 import { EnabledField, SecretField, TextField, ViewFields } from "./ProviderFields";
 import type { Maps } from "./useMaps";
 
@@ -43,18 +43,44 @@ export function ProviderForm({ maps, provider, readOnly }: Props) {
     if (provider.edit?.added) maps.remove(provider);
     else setAsking(true);
   };
+  const action = !readOnly && (
+    <Button small danger={!provider.edit?.added} className="mp-del" onClick={remove}>
+      {t(provider.edit?.added ? "maps.drop" : "maps.remove")}
+    </Button>
+  );
+  const ask = asking && (
+    <Confirm
+      title={t("maps.removeAsk", { x: title })}
+      action={t("maps.remove")}
+      danger
+      count={1}
+      countText={t("maps.count")}
+      onConfirm={() => {
+        maps.remove(provider);
+      }}
+      onClose={() => {
+        setAsking(false);
+      }}
+    >
+      <p>{t("maps.removeLost")}</p>
+      <p>{t("maps.removeThen")}</p>
+    </Confirm>
+  );
+  if (!isSupported(provider))
+    return (
+      <>
+        <Card title={title} action={action}>
+          <p>{t("maps.alien", { x: maps.labelOf(provider.id) })}</p>
+          <p className="sub">{t("maps.alien.then")}</p>
+        </Card>
+        {ask}
+      </>
+    );
+  // Умолчание — пустая строка: без адреса клиент ищет обычным поиском OpenStreetMap
+  const free = (path: string) => defaultAt(provider.schema, path) === "";
   return (
     <>
-      <Card
-        title={title}
-        action={
-          !readOnly && (
-            <Button small danger={!provider.edit?.added} className="mp-del" onClick={remove}>
-              {t(provider.edit?.added ? "maps.drop" : "maps.remove")}
-            </Button>
-          )
-        }
-      >
+      <Card title={title} action={action}>
         <EnabledField {...of} />
         <div className="g g-form">
           <TextField {...of} name="name" label="maps.name" hint={t("maps.name.help")} />
@@ -79,32 +105,27 @@ export function ProviderForm({ maps, provider, readOnly }: Props) {
       )}
       {(has("geocodingUrl") || has("suggestUrl")) && (
         <Card title={t("maps.search")}>
-          <p className="sub mp-note">{t("maps.search.help")}</p>
+          <p className="sub mp-note">{t(free("geocodingUrl") ? "maps.search.free" : "maps.search.help")}</p>
           <div className="g g-form">
             {keys(search)}
-            <TextField {...of} name="geocodingUrl" label="maps.geocodingUrl" hint={t("maps.geocodingUrl.help")} wide />
-            <TextField {...of} name="suggestUrl" label="maps.suggestUrl" hint={t("maps.suggestUrl.help")} wide />
+            <TextField
+              {...of}
+              name="geocodingUrl"
+              label="maps.geocodingUrl"
+              hint={t(free("geocodingUrl") ? "maps.geocodingUrl.free" : "maps.geocodingUrl.help")}
+              wide
+            />
+            <TextField
+              {...of}
+              name="suggestUrl"
+              label="maps.suggestUrl"
+              hint={t(free("suggestUrl") ? "maps.suggestUrl.free" : "maps.suggestUrl.help")}
+              wide
+            />
           </div>
         </Card>
       )}
-      {asking && (
-        <Confirm
-          title={t("maps.removeAsk", { x: title })}
-          action={t("maps.remove")}
-          danger
-          count={1}
-          countText={t("maps.count")}
-          onConfirm={() => {
-            maps.remove(provider);
-          }}
-          onClose={() => {
-            setAsking(false);
-          }}
-        >
-          <p>{t("maps.removeLost")}</p>
-          <p>{t("maps.removeThen")}</p>
-        </Confirm>
-      )}
+      {ask}
     </>
   );
 }

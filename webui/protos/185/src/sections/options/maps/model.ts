@@ -29,7 +29,7 @@ export const LAYERS = ["map", "hybrid", "satellite"] as const;
 export type LayerId = (typeof LAYERS)[number];
 export const isLayer = (v: string): v is LayerId => (LAYERS as readonly string[]).includes(v);
 
-const PROVIDERS = Object.keys(PROVIDER_KEYS) as ProviderId[];
+export const PROVIDERS = Object.keys(PROVIDER_KEYS) as ProviderId[];
 export const secretsOf = (id: ProviderId): readonly SecretName[] => [
   ...PROVIDER_KEYS[id].main,
   ...PROVIDER_KEYS[id].search,
@@ -142,6 +142,9 @@ export function errorAt(p: Provider, path: string): FieldError | null {
 }
 export const errorsOf = (p: Provider): string[] =>
   p.edit?.removed ? [] : pathsOf(p.schema).filter((path) => errorAt(p, path) !== null);
+
+/** Объявляет ли система этого поставщика. Нет — он остался от прежней системы: его можно только удалить. */
+export const isSupported = (p: Provider) => p.schema !== undefined;
 
 /** Показывает ли клиент эту карту: у Google — хотя бы один слой. */
 export const isShown = (p: Provider) =>
