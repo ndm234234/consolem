@@ -19,19 +19,8 @@ import { refine } from "./state";
 import { eventTime, useTime } from "./useTime";
 import { levelOf, useNamesOf } from "./words";
 
-/**
- * Подробности события: узкая панель справа, страница рядом с лентой или блок под строкой списка (там вид события
- * и время уже говорит сама строка).
- */
-export function EventPanel({
-  event,
-  look,
-  tools,
-}: {
-  event: JournalEvent;
-  look: "side" | "page" | "row";
-  tools?: ReactNode;
-}) {
+/** Подробности события; tools — действия в шапке. */
+export function EventPanel({ event, tools }: { event: JournalEvent; tools: ReactNode }) {
   const t = useT();
   const time = useTime();
   const { can, feature, limits } = useSystem();
@@ -87,7 +76,10 @@ export function EventPanel({
         {filter("deviceId", deviceId)}
       </>,
     ]);
-  if (typeof server === "string" && camera === deviceId) rows.push([t("log.server"), serverNames.object(server)]);
+  // Узел, который выполнил действие; сервер камеры — отдельно, если это другой сервер
+  if (fields.node) rows.push([t("log.server"), fields.node.name]);
+  if (typeof server === "string" && camera === deviceId && server !== fields.node?.id)
+    rows.push([t(fields.node ? "log.cameraServer" : "log.server"), serverNames.object(server)]);
   if (text("ruleId")) rows.push([t("log.rule"), <RuleLink id={text("ruleId")} />]);
   rows.push(
     [
@@ -120,14 +112,12 @@ export function EventPanel({
   if (typeof fields["lostMin"] === "number") add(t("log.lost"), t("log.minutes", { n: fields["lostMin"] }));
   add(t("log.source"), event.source ?? "");
   return (
-    <div className={look === "side" ? "pj-det" : "pj-det jr-two"}>
+    <div className="pj-det jr-cols">
       <div className="jr-det">
-        {look !== "row" && (
-          <div className="pj-det-hd">
-            <b>{names.title(event)}</b>
-            {tools}
-          </div>
-        )}
+        <div className="pj-det-hd">
+          <b>{names.title(event)}</b>
+          {tools}
+        </div>
         <div className="pj-det-t">
           <span className={`pj-tag pj-c-${level}`}>{names.level(level)}</span> {t("log.happened", { t: time.full(at) })}
         </div>

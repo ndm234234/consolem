@@ -4,8 +4,7 @@ import { Icon } from "../../ui/Icon";
 import { useFacets, type EventPage } from "./queries";
 import { journal, PAGE_SIZES, refine, setPageSize, useJournal } from "./state";
 
-/** narrow — под лентой: кнопки значками, строка одна */
-export function Pages({ page, busy, narrow = false }: { page: EventPage; busy: boolean; narrow?: boolean }) {
+export function Pages({ page, busy }: { page: EventPage; busy: boolean }) {
   const t = useT();
   const intl = useIntl();
   const { trail, size, conditions } = useJournal((s) => s);
@@ -21,7 +20,7 @@ export function Pages({ page, busy, narrow = false }: { page: EventPage; busy: b
   };
   const back = trail.length ? (trail.at(-1) ?? null) : page.prev;
   return (
-    <div className={narrow ? "pj-pg jr-pg" : "pj-pg"} role="navigation" aria-label={t("log.pages")} aria-busy={busy}>
+    <div className="pj-pg" role="navigation" aria-label={t("log.pages")} aria-busy={busy}>
       <span className="pj-pg-n" aria-live="polite">
         {facets ? t("log.rowsOf", { ...values, n: intl.formatNumber(facets.total) }) : t("log.rows", values)}
       </span>
@@ -49,7 +48,7 @@ export function Pages({ page, busy, narrow = false }: { page: EventPage; busy: b
           }}
         >
           <Icon name="chevron-left" />
-          <span className={narrow ? "rl-sr" : undefined}>{t("common.back")}</span>
+          <span>{t("common.back")}</span>
         </button>
         <button
           type="button"
@@ -59,14 +58,13 @@ export function Pages({ page, busy, narrow = false }: { page: EventPage; busy: b
             move(page.next, [...trail, journal.getState().cursor]);
           }}
         >
-          <span className={narrow ? "rl-sr" : undefined}>{t("head.forward")}</span>
+          <span>{t("head.forward")}</span>
           <Icon name="chevron-right" />
         </button>
       </div>
       <label className="pg-size">
-        <span className={narrow ? "rl-sr" : undefined}>{t("log.pageSize")}</span>{" "}
+        {t("log.pageSize")}{" "}
         <select
-          title={t("log.pageSize")}
           value={size}
           onChange={(e) => {
             setPageSize(Number(e.target.value));

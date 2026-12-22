@@ -25,7 +25,7 @@
 .jr-bar .pja-conds {
   flex: 0 1 auto;
 }
-/* Вид 1: строка всегда одна, сужаются только кнопки с выбранным значением */
+/* Строка всегда одна, сужаются только кнопки с выбранным значением */
 .jr-line {
   container-type: inline-size;
   flex-wrap: nowrap;
@@ -102,12 +102,6 @@
   padding: 0;
   border: 0;
 }
-.jr-wide {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px 24px;
-  width: min(900px, 100vw - 32px);
-}
 .jr-period {
   width: 260px;
   padding: 4px 0 12px;
@@ -163,52 +157,53 @@
 .jr-in {
   padding-inline-start: 24px;
 }
-/* Раскладки: никогда не больше двух столбцов */
+/* Список и подробности: никогда не больше двух столбцов */
 .jr-body {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
   min-height: 0;
 }
+/* Списку остаётся не меньше 480 px, как бы широко ни раскрыли подробности */
 .jr-open {
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 12px min(var(--jr-side), 100% - 492px);
 }
-.jr-left {
-  grid-template-columns: 240px minmax(0, 1fr);
-}
-.jr-feeds {
-  grid-template-columns: minmax(470px, 2fr) minmax(0, 3fr);
-}
-.jr-filters {
+/* Граница видна всегда: короткая ручка, под мышью — во всю высоту */
+.jr-open > .jr-grip {
+  display: block;
   min-height: 0;
-  overflow: auto;
-  border: 1px solid var(--ln);
-  border-radius: var(--one-radius-container);
-  scrollbar-gutter: stable;
 }
-.jr-out {
-  flex: none;
-  max-height: 45%;
+.jr-open > .jr-grip:not(:hover, :focus-visible, .on)::before {
+  top: calc(50% - 20px);
+  bottom: auto;
+  left: 4px;
+  width: 4px;
+  height: 40px;
+  background: var(--one-border-strong, var(--one-fg-muted));
 }
-/* Подробности */
+/* Подробности: широкие — в два столбца, «Рядом» справа */
+.pj-side {
+  container: jr-side / inline-size;
+}
 .jr-det {
   display: contents;
 }
-.jr-two {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px 24px;
-  align-items: start;
-}
-.jr-two .jr-det {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.jr-two .pj-near {
-  padding: 0;
-  border: 0;
+@container jr-side (min-width: 600px) {
+  .jr-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px 24px;
+    align-items: start;
+  }
+  .jr-cols .jr-det {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .jr-cols .pj-near {
+    padding: 0;
+    border: 0;
+  }
 }
 .jr-tools {
   display: inline-flex;
@@ -217,59 +212,6 @@
 .jr-tools .pja-clr:disabled {
   color: var(--one-fg-disabled);
   cursor: default;
-}
-.jr-under {
-  white-space: normal;
-  background: var(--one-surface-muted);
-  border-block-end: 1px solid var(--one-table-row-divider);
-}
-/* Лента */
-.jr-day {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 1;
-  padding: 6px 12px;
-  font: var(--one-type-label-strong);
-  color: var(--one-fg-muted);
-  background: var(--one-surface-muted);
-  border-block-end: 1px solid var(--one-table-row-divider);
-}
-.jr-feed .pj-r {
-  grid-template-rows: 20px 16px;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  row-gap: 2px;
-  align-content: center;
-  height: 48px;
-}
-.jr-feed .pj-x {
-  grid-column: 1 / -1;
-  padding-inline-start: 16px;
-  font: var(--one-type-body-sm);
-  color: var(--one-fg-muted);
-}
-.jr-feed .pj-x b {
-  margin-inline-end: 8px;
-  font-weight: 500;
-  color: var(--one-fg);
-}
-/* Имена событий и «Пользователь» целиком; открытые подробности меняют только ширину описания */
-.pj-l:not(.pj-two, .jr-feed) :is(.pj-lh, .pj-r) {
-  grid-template-columns: 136px minmax(180px, 232px) minmax(110px, 168px) 100px minmax(140px, 1fr);
-}
-.pj-pg :is(.pj-mu, .lk) {
-  font: var(--one-type-body-sm);
-}
-.jr-feed > .pj-lh {
-  display: none;
-}
-.jr-pg {
-  gap: 8px;
-}
-.jr-pg .pj-pg-n {
-  min-width: 0;
-}
-.jr-pg .pj-pg-b {
-  padding: 0 6px;
 }
 .jr-det .pj-det-hd {
   align-items: flex-start;
@@ -280,13 +222,65 @@
 .jr-det .pj-tag {
   margin-inline-end: 4px;
 }
-/* «только» и «без» встают поверх счётчика: место под них не занято, имя видно целиком */
-.jr-filters .pjb-r {
-  position: relative;
+/* Имена событий и «Пользователь» целиком; открытые подробности меняют только ширину описания */
+.pj-l:not(.pj-two) :is(.pj-lh, .pj-r) {
+  grid-template-columns: 136px minmax(180px, 232px) minmax(110px, 168px) 100px minmax(140px, 1fr);
 }
-.jr-filters .pjb-acts {
-  position: absolute;
-  inset-inline-end: 8px;
-  padding-inline-start: 8px;
-  background: var(--one-surface-muted);
+/* Узкий список: описание — второй строкой, имени события — больше места, чем объекту */
+.pj-l.pj-two :is(.pj-lh, .pj-r) {
+  grid-template-columns: 128px minmax(0, 1.6fr) minmax(0, 1fr) 84px;
+}
+.pj-pg :is(.pj-mu, .lk) {
+  font: var(--one-type-body-sm);
+}
+/* Окно «Экспорт журнала» */
+.jr-x .cbody {
+  display: grid;
+  gap: 16px;
+}
+.jr-x .pj-kv {
+  margin-block-start: 12px;
+}
+.jr-fmt {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.jr-fmt legend,
+.jr-x-f > label {
+  padding: 0;
+  margin: 0 0 8px;
+  font: var(--one-type-label);
+  color: var(--one-fg-muted);
+}
+.jr-fmt label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font: var(--one-type-body-md);
+  color: var(--one-fg);
+}
+.jr-fmt small {
+  color: var(--one-fg-muted);
+}
+.jr-x-f > label {
+  display: block;
+}
+.jr-x-f > p {
+  margin: 8px 0 0;
+}
+.jr-x-f select {
+  width: 100%;
+}
+.jr-x-n {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.jr-x-n input {
+  flex: 1;
+  min-width: 0;
 }

@@ -2,7 +2,6 @@ import { useIntl } from "react-intl";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import {
-  FIELDS,
   LEVELS,
   levelShown,
   withLevel,
@@ -61,31 +60,20 @@ export function useFilterLabel() {
   };
 }
 
-/** Сколько полей фильтра что-то отбирают: число у свёрнутого фильтра. */
-export function useFilterCount(): number {
-  const c = useJournal((s) => s.conditions);
-  return (
-    FIELDS.filter((f) => c.only[f].length + c.not[f].length > 0).length +
-    (c.levels.length || c.service ? 1 : 0) +
-    (c.server ? 1 : 0)
-  );
-}
-
-/** Значения одного фильтра. bare — в панели у кнопки: заголовок говорит сама кнопка. */
-export function FilterValues({ filter, bare = false }: { filter: Filter; bare?: boolean }) {
+/** Значения одного фильтра. */
+export function FilterValues({ filter }: { filter: Filter }) {
   const t = useT();
   const { locale } = useIntl();
   const names = useNames();
   const counts = useFacets()?.counts;
   const kinds = useKinds();
   const conditions = useJournal((s) => s.conditions);
-  if (filter === "server") return <ServerFacet bare={bare} />;
+  if (filter === "server") return <ServerFacet />;
   if (!counts) return null;
   const title = t(TITLES[filter]);
   if (filter === "level")
     return (
       <Facet
-        bare={bare}
         title={title}
         values={LEVELS.map((id) => ({ id, label: names.level(id), count: counts.level.get(id) ?? 0, level: id }))}
         picked={LEVELS.filter((l) => levelShown(conditions, l))}
@@ -107,7 +95,6 @@ export function FilterValues({ filter, bare = false }: { filter: Filter; bare?: 
   });
   return (
     <Facet
-      bare={bare}
       title={title}
       values={values}
       picked={only[filter]}

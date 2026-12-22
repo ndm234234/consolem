@@ -7,20 +7,18 @@ import type { MessageKey } from "../../core/i18n/languages";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
-import { useVariant } from "../../core/variant";
 import { SourcesNote } from "../../form/SourcesNote";
 import { Icon, type IconName } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
-import { Chips } from "./Chips";
 import { START } from "./conditions";
 import { EventList } from "./EventList";
 import { EventPanel } from "./EventPanel";
-import { Filters } from "./Filters";
 import { Operations } from "./Operations";
 import { Pages } from "./Pages";
 import { readEvent, useEvent, useLiveJournal, usePage } from "./queries";
 import { journal, refine, useJournal } from "./state";
-import { FilterButtons, FilterPanel, FilterToggle, Toolbar, Views } from "./Toolbar";
+import { Split } from "./Split";
+import { Toolbar, Views } from "./Toolbar";
 import { eventTime } from "./useTime";
 import { useNames } from "./words";
 import "./journal.css";
@@ -73,18 +71,14 @@ function useEventLink() {
 
 function Events() {
   const t = useT();
-  const variant = useVariant();
   const problem = useProblemText();
   const names = useNames();
   const page = usePage();
   const event = useJournal((s) => s.event);
-  const filtersOpen = useJournal((s) => s.filtersOpen);
   // Отбор сменился, а чтение ждёт повтора после 503: записи прежнего отбора не показываем (запрос ngp 172800Z)
   const waiting = useStore(apiStatus, (s) => s.waiting !== null) && page.isPlaceholderData;
   const items = (!waiting && page.data?.items) || [];
-  const picked = useEvent(event, items);
-  // В ленте всегда открыто одно событие: не выбрал человек — первое
-  const open = picked ?? (variant === "feed" ? (items[0] ?? null) : null);
+  const open = useEvent(event, items);
   useLiveJournal([...new Set(items.flatMap((e) => e.deviceId ?? []))]);
   if (!page.data || waiting)
     return (
@@ -92,90 +86,38 @@ function Events() {
         <p className="pj-mu">{page.error ? problem(page.error) : t(waiting ? "log.waitServer" : "log.reading")}</p>
       </div>
     );
-  const pages = <Pages page={page.data} busy={page.isFetching} narrow={variant === "feed"} />;
-  const gone = <SourcesNote gone={page.data.unavailable} text="log.unavailable" />;
-  if (variant === "left") {
-    const listed = open && items.some((e) => e.id === open.id);
-    return (
-      <div className="pj pj-nohd">
-        <Toolbar>
-          <FilterToggle />
-          <Chips names={names} brief={filtersOpen} />
-        </Toolbar>
-        {gone}
-        <div className={filtersOpen ? "jr-body jr-left" : "jr-body"}>
-          {filtersOpen && <Filters />}
-          <div className="pj-main">
-            {open && !listed && (
-              <div className="pj-side jr-out">
-                <EventPanel key={open.id} event={open} look="page" tools={<Close />} />
-              </div>
-            )}
-            <div className="pj-listbox">
-              <EventList items={items} names={names} detail={open && <EventPanel event={open} look="row" />} />
-            </div>
-            {pages}
-          </div>
-        </div>
-      </div>
-    );
-  }
-  if (variant === "feed")
-    return (
-      <div className="pj pj-nohd">
-        <Toolbar>
-          <FilterPanel />
-          <Chips names={names} />
-        </Toolbar>
-        {gone}
-        <div className="jr-body jr-feeds">
-          <div className="pj-main">
-            <div className="pj-listbox">
-              <EventList items={items} names={names} feed current={open?.id ?? null} />
-            </div>
-            {pages}
-          </div>
-          <aside className="pj-side" aria-label={t("log.details")}>
-            {open && <EventPanel key={open.id} event={open} look="page" tools={<Steps items={items} id={open.id} />} />}
-          </aside>
-        </div>
-      </div>
-    );
   return (
     <div className="pj pj-nohd">
-      <Toolbar line>
-        <FilterButtons />
-        <Chips names={names} brief />
-      </Toolbar>
-      {gone}
-      <div className={open ? "jr-body jr-open" : "jr-body"}>
-        <div className="pj-main">
-          <div className="pj-listbox">
-            <EventList items={items} names={names} />
-          </div>
-          {pages}
-        </div>
-        {open && (
-          <aside className="pj-side" aria-label={t("log.details")}>
+      <Toolbar />
+      <SourcesNote gone={page.data.unavailable} text="log.unavailable" />
+      <Split
+        side={
+          open && (
             <EventPanel
               key={open.id}
               event={open}
-              look="side"
               tools={
                 <Steps items={items} id={open.id}>
                   <Close />
                 </Steps>
               }
             />
-          </aside>
-        )}
-      </div>
+          )
+        }
+      >
+        <div className="pj-main">
+          <div className="pj-listbox">
+            <EventList items={items} names={names} />
+          </div>
+          <Pages page={page.data} busy={page.isFetching} />
+        </div>
+      </Split>
     </div>
   );
 }
 
 /** Соседние события списка — из шапки подробностей. */
-function Steps({ items, id, children }: { items: readonly JournalEvent[]; id: string; children?: ReactNode }) {
+function Steps({ items, id, children }: { items: readonly JournalEvent[]; id: string; children: ReactNode }) {
   const at = items.findIndex((e) => e.id === id);
   return (
     <span className="jr-tools">

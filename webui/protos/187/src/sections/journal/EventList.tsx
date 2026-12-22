@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { JournalEvent } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { Marked } from "../../ui/Marked";
@@ -7,24 +7,13 @@ import { journal, useJournal } from "./state";
 import { eventTime, useTime } from "./useTime";
 import { levelOf, type Names } from "./words";
 
-/** Уже этого описание уходит на вторую строку. Открытые подробности оставляют списку 850 px (1366) или 770 px (1280): строка одна */
+/** Уже этого описание уходит на вторую строку. Подробности обычной ширины оставляют списку 850 px (1366) или 770 px (1280): строка одна */
 const WIDE = 740;
 
-interface Props {
-  items: readonly JournalEvent[];
-  names: Names;
-  /** Лента: две строки на событие, дни — заголовками */
-  feed?: boolean;
-  /** Открытое событие, если его выбрал не человек: в ленте открыто первое */
-  current?: string | null;
-  /** Подробности под строкой */
-  detail?: ReactNode;
-}
-export function EventList({ items, names, feed = false, current, detail }: Props) {
+export function EventList({ items, names }: { items: readonly JournalEvent[]; names: Names }) {
   const t = useT();
   const time = useTime();
-  const { event: picked, cursor, conditions } = useJournal((s) => s);
-  const event = current ?? picked;
+  const { event, cursor, conditions } = useJournal((s) => s);
   const [two, setTwo] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const measure = useCallback((el: HTMLElement | null) => {
@@ -43,8 +32,8 @@ export function EventList({ items, names, feed = false, current, detail }: Props
   }, [cursor, conditions]);
   const q = terms(useJournal((s) => [...s.conditions.texts, s.text].join(" ")).split(" "));
   return (
-    <div ref={measure} className={feed ? "pj-l jr-feed" : two ? "pj-l pj-two" : "pj-l"}>
-      <div className="pj-lh" aria-hidden="true" hidden={feed}>
+    <div ref={measure} className={two ? "pj-l pj-two" : "pj-l"}>
+      <div className="pj-lh" aria-hidden="true">
         <span title={t("log.zone", { z: `${time.timeZone}, ${time.offset}` })}>
           {t("log.time")} <span className="pj-tz">{time.zone}</span>
         </span>
@@ -69,37 +58,11 @@ export function EventList({ items, names, feed = false, current, detail }: Props
           if (next) journal.setState({ event: next.id });
         }}
       >
-        {items.map((e, i) => {
-          const on = e.id === event;
-          const day = feed && time.dayTitle(eventTime(e));
-          const before = items[i - 1];
-          return (
-            <Fragment key={e.id}>
-              {day && (!before || time.dayTitle(eventTime(before)) !== day) && <div className="jr-day">{day}</div>}
-              {feed ? (
-                <FeedRow event={e} names={names} q={q} on={on} />
-              ) : (
-                <Row event={e} names={names} q={q} on={on} folds={detail !== undefined} />
-              )}
-              {on && detail && <Detail>{detail}</Detail>}
-            </Fragment>
-          );
-        })}
+        {items.map((e) => (
+          <Row key={e.id} event={e} names={names} q={q} on={e.id === event} />
+        ))}
         {!items.length && <div className="pj-empty">{t("log.empty")}</div>}
       </div>
-    </div>
-  );
-}
-
-/** Подробности под строкой: видны целиком, если помещаются. */
-function Detail({ children }: { children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.scrollIntoView({ block: "nearest" });
-  }, []);
-  return (
-    <div ref={box} className="jr-under">
-      {children}
     </div>
   );
 }
@@ -110,47 +73,7 @@ interface RowProps {
   q: string;
   on: boolean;
 }
-/** Событие ленты: вид и время, под ними — где, кто и что. */
-function FeedRow({ event, names, q, on }: RowProps) {
-  const time = useTime();
-  const reveal = useJournal((s) => s.reveal === event.id);
-  const level = levelOf(event);
-  const at = eventTime(event);
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (on) row.current?.scrollIntoView({ block: reveal ? "center" : "nearest" });
-  }, [on, reveal]);
-  const where = event.deviceId ? names.object(event.deviceId) : names.actor(event.actor);
-  return (
-    <div
-      ref={row}
-      id={`pjR${event.id}`}
-      className={["pj-r", `pj-c-${level}`, on && "on", reveal && "acc-flash"].filter(Boolean).join(" ")}
-      role="option"
-      aria-selected={on}
-      onClick={() => {
-        journal.setState({ event: event.id, reveal: null });
-      }}
-    >
-      <span className="pj-k" title={`${names.title(event)} · ${names.level(level)}`}>
-        <i className={`pj-dot pj-c-${level}`} />
-        <Marked text={names.title(event)} q={q} />
-      </span>
-      <span className="pj-t" title={time.full(at)}>
-        {time.clock(at)}
-      </span>
-      <span className="pj-x" title={event.text}>
-        <b>
-          <Marked text={where} q={q} />
-        </b>
-        <Marked text={event.text} q={q} />
-      </span>
-    </div>
-  );
-}
-
-/** folds — повторный щелчок сворачивает подробности под строкой. */
-function Row({ event, names, q, on, folds }: RowProps & { folds: boolean }) {
+function Row({ event, names, q, on }: RowProps) {
   const t = useT();
   const time = useTime();
   const reveal = useJournal((s) => s.reveal === event.id);
@@ -169,7 +92,7 @@ function Row({ event, names, q, on, folds }: RowProps & { folds: boolean }) {
       role="option"
       aria-selected={on}
       onClick={() => {
-        journal.setState({ event: on && folds ? null : event.id, reveal: null });
+        journal.setState({ event: event.id, reveal: null });
       }}
     >
       <span className="pj-t" title={time.full(at)}>
