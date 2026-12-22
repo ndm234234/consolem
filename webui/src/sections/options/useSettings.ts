@@ -39,6 +39,10 @@ interface Change {
   /** «Длина пароля: 8 — «Домен 1»»; нет — это отмена */
   done?: string;
 }
+interface Saved extends Change {
+  /** Прежние значения — для «Отменить» */
+  before?: Change["values"];
+}
 
 export const useSaving = (id: string) => useIsMutating({ mutationKey: ["options", id] }) > 0;
 
@@ -51,7 +55,7 @@ export function useSave(id?: string) {
   const save = useMutation({
     scope: { id: "options" },
     mutationKey: ["options", id],
-    mutationFn: async ({ setting, values }: Change) => {
+    mutationFn: async ({ setting, values }: Saved) => {
       if (setting.policy) {
         const now = client.getQueryData<AccessPolicy>(POLICY) ?? (await getAccessPolicy());
         const next = await patchAccessPolicy(policyPatch(setting, values[0]?.[1], now), ifMatch(now.version));
@@ -66,8 +70,19 @@ export function useSave(id?: string) {
         client.setQueryData<Unit[]>(DOMAINS, (list) => list?.map((u) => (u.uid === next.uid ? next : u)));
       }
     },
-    onSuccess: (_, { done }) => {
+    // Здесь, а не у mutate: окно водяного знака закрывается раньше ответа, и его mutate об ответе уже не скажет
+    onSuccess: (_, { setting, done, before }) => {
       if (done === undefined) toast(t("opt.undone"));
+      // Секрет прежним не вернуть: сервер его не отдаёт
+      else if (!before || setting.control.type === "secret") toast(done);
+      else
+        toast(done, {
+          label: t("common.undo"),
+          secs: 8,
+          run: () => {
+            save.mutate({ setting, values: before });
+          },
+        });
     },
     onError: (e, { setting }) => {
       toast(problem(e));
@@ -81,20 +96,7 @@ export function useSave(id?: string) {
     if (busy && change.setting.control.type === "bool") return;
     const policy = client.getQueryData<AccessPolicy>(POLICY);
     const before = change.values.map(([unit]) => [unit, valueOf(change.setting, unit, policy) ?? null] as const);
-    save.mutate(change, {
-      onSuccess: () => {
-        // Секрет прежним не вернуть: сервер его не отдаёт
-        if (change.setting.control.type === "secret") toast(change.done);
-        else
-          toast(change.done, {
-            label: t("common.undo"),
-            secs: 8,
-            run: () => {
-              save.mutate({ setting: change.setting, values: before });
-            },
-          });
-      },
-    });
+    save.mutate({ ...change, before });
   };
 }
 const DOMAINS = ["units", "domains"];

@@ -96,8 +96,9 @@ function useApplied(unit: Unit, now: number): number | null {
   useStreamMessages((m) => {
     const { version } = m;
     const at = Date.parse(m.at);
-    if (m.type === "entity.changed" && m.entityId === unit.uid && version && Number.isFinite(at))
-      setChanges((was) => ({ ...was, [version]: at }));
+    // Событие состояния (камера приняла настройки) несёт ту же версию, но приходит позже: момент «Применить» — не его
+    if (m.type !== "entity.changed" || m.payload?.["status"]) return;
+    if (m.entityId === unit.uid && version && Number.isFinite(at)) setChanges((was) => ({ ...was, [version]: at }));
   });
   if (unit.version !== seen.version) {
     const kept = sameSettings(seen.of, unit.properties, fields);
