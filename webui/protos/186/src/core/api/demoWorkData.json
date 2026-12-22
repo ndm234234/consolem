@@ -1,0 +1,1286 @@
+{
+  "profiles": [
+    {
+      "id": "core.step/1",
+      "label": {
+        "key": "profile.core.step/1",
+        "text": "Шаг задачи",
+        "lang": "ru"
+      },
+      "version": "1.0",
+      "properties": ["code", "description", "outcomes", "paramsSchema", "timeoutSec"],
+      "status": ["usedBy"]
+    },
+    {
+      "id": "core.task/1",
+      "label": {
+        "key": "profile.core.task/1",
+        "text": "Задача",
+        "lang": "ru"
+      },
+      "version": "1.2",
+      "properties": ["code", "description", "scenarioId", "paramsSchema"]
+    }
+  ],
+  "ruleStarts": ["work"],
+  "ruleControls": [
+    {
+      "control": "runWork",
+      "branches": ["ok", "rejected", "stagnation", "failed"],
+      "starts": ["event", "schedule", "manual", "work"]
+    },
+    {
+      "control": "loop",
+      "branches": ["steps", "onExhausted"]
+    },
+    {
+      "control": "continue",
+      "branches": []
+    },
+    {
+      "control": "break",
+      "branches": []
+    }
+  ],
+  "kinds": [
+    {
+      "kind": "run.package",
+      "label": {
+        "key": "kind.run.package",
+        "text": "Пакет",
+        "lang": "ru"
+      },
+      "labelPlural": {
+        "key": "kind.run.package.plural",
+        "text": "Пакеты",
+        "lang": "ru"
+      },
+      "icon": "package",
+      "parents": [null],
+      "createParents": [],
+      "implements": [],
+      "capabilities": [],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "version": {
+            "x-label": {
+              "key": "field.work.version",
+              "text": "Версия",
+              "lang": "ru"
+            },
+            "type": "string",
+            "readOnly": true
+          },
+          "sha256": {
+            "x-label": {
+              "key": "field.work.sha256",
+              "text": "Контрольная сумма",
+              "lang": "ru"
+            },
+            "type": "string",
+            "readOnly": true
+          },
+          "servers": {
+            "x-label": {
+              "key": "field.work.servers",
+              "text": "Серверы",
+              "lang": "ru"
+            },
+            "x-ui-order": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true
+          },
+          "entries": {
+            "x-label": {
+              "key": "field.work.entries",
+              "text": "Точки входа",
+              "lang": "ru"
+            },
+            "x-ui-order": 2,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true
+          }
+        }
+      },
+      "actions": [
+        {
+          "id": "install",
+          "label": {
+            "key": "action.run.package.install",
+            "text": "Установить пакет…",
+            "lang": "ru"
+          },
+          "execution": "instant",
+          "scope": ["kind"],
+          "params": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["package", "version"],
+            "properties": {
+              "package": {
+                "title": "Пакет",
+                "x-label": {
+                  "key": "field.work.package",
+                  "text": "Пакет",
+                  "lang": "ru"
+                },
+                "x-ui-order": 1,
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "title": "Версия",
+                "x-label": {
+                  "key": "field.work.version",
+                  "text": "Версия",
+                  "lang": "ru"
+                },
+                "x-ui-order": 2,
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "title": "SHA-256 (необязательно, вычисляется автоматически)",
+                "x-label": {
+                  "key": "field.work.sha256",
+                  "text": "SHA-256 (необязательно, вычисляется автоматически)",
+                  "lang": "ru"
+                },
+                "x-ui-order": 3,
+                "type": "string"
+              },
+              "servers": {
+                "title": "Серверы (через запятую)",
+                "x-label": {
+                  "key": "field.work.servers",
+                  "text": "Серверы (через запятую)",
+                  "lang": "ru"
+                },
+                "x-ui-order": 4,
+                "type": "string"
+              },
+              "entries": {
+                "title": "Точки входа (через запятую)",
+                "x-label": {
+                  "key": "field.work.entries",
+                  "text": "Точки входа (через запятую)",
+                  "lang": "ru"
+                },
+                "x-ui-order": 5,
+                "type": "string"
+              }
+            }
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "uid": {
+                "x-label": {
+                  "key": "field.work.uid",
+                  "text": "Пакет",
+                  "lang": "ru"
+                },
+                "type": "string"
+              },
+              "version": {
+                "x-label": {
+                  "key": "field.work.version",
+                  "text": "Версия",
+                  "lang": "ru"
+                },
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "origin": {
+        "system": "w2c",
+        "subsystem": "job"
+      }
+    },
+    {
+      "kind": "job.step",
+      "label": {
+        "key": "kind.job.step",
+        "text": "Задание",
+        "lang": "ru"
+      },
+      "labelPlural": {
+        "key": "kind.job.step.plural",
+        "text": "Задания",
+        "lang": "ru"
+      },
+      "icon": "step",
+      "parents": [null],
+      "createParents": [null],
+      "implements": ["core.step/1"],
+      "capabilities": ["create", "rename", "delete"],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "code": {
+            "x-label": {
+              "key": "field.work.code",
+              "text": "Код",
+              "lang": "ru"
+            },
+            "type": "string",
+            "minLength": 1,
+            "x-immutable": true,
+            "x-search": true
+          },
+          "description": {
+            "x-label": {
+              "key": "field.work.description",
+              "text": "Описание",
+              "lang": "ru"
+            },
+            "x-ui-order": 1,
+            "type": "string",
+            "x-search": true
+          },
+          "packageId": {
+            "title": "Пакет (из установленных)",
+            "x-label": {
+              "key": "field.work.packageId",
+              "text": "Пакет (из установленных)",
+              "lang": "ru"
+            },
+            "x-ui-order": 2,
+            "type": ["string", "null"],
+            "x-ref": {
+              "kinds": ["run.package"],
+              "onDelete": "refuse"
+            }
+          },
+          "entry": {
+            "title": "Точка входа",
+            "x-label": {
+              "key": "field.work.entry",
+              "text": "Точка входа",
+              "lang": "ru"
+            },
+            "x-ui-order": 3,
+            "type": "string",
+            "enum": [
+              "",
+              "bin/agt-cmd16 --role research",
+              "bin/agt-cmd16 --role implement",
+              "bin/agt-cmd16 --role critic",
+              "bin/agt-cmd16 --role prompt",
+              "bin/agt-build-test",
+              "bin/agt-diff-check",
+              "bin/vms-det-eval"
+            ],
+            "x-ui-enum-labels": {
+              "": "—",
+              "bin/agt-cmd16 --role research": "agt-cli-adapters · bin/agt-cmd16 --role research",
+              "bin/agt-cmd16 --role implement": "agt-cli-adapters · bin/agt-cmd16 --role implement",
+              "bin/agt-cmd16 --role critic": "agt-cli-adapters · bin/agt-cmd16 --role critic",
+              "bin/agt-cmd16 --role prompt": "agt-cli-adapters · bin/agt-cmd16 --role prompt",
+              "bin/agt-build-test": "agt-code-tools · bin/agt-build-test",
+              "bin/agt-diff-check": "agt-code-tools · bin/agt-diff-check",
+              "bin/vms-det-eval": "vms-det-tools · bin/vms-det-eval"
+            },
+            "x-enum-labels": {
+              "": {
+                "text": "—",
+                "lang": "ru"
+              },
+              "bin/agt-cmd16 --role research": {
+                "text": "agt-cli-adapters · bin/agt-cmd16 --role research",
+                "lang": "ru"
+              },
+              "bin/agt-cmd16 --role implement": {
+                "text": "agt-cli-adapters · bin/agt-cmd16 --role implement",
+                "lang": "ru"
+              },
+              "bin/agt-cmd16 --role critic": {
+                "text": "agt-cli-adapters · bin/agt-cmd16 --role critic",
+                "lang": "ru"
+              },
+              "bin/agt-cmd16 --role prompt": {
+                "text": "agt-cli-adapters · bin/agt-cmd16 --role prompt",
+                "lang": "ru"
+              },
+              "bin/agt-build-test": {
+                "text": "agt-code-tools · bin/agt-build-test",
+                "lang": "ru"
+              },
+              "bin/agt-diff-check": {
+                "text": "agt-code-tools · bin/agt-diff-check",
+                "lang": "ru"
+              },
+              "bin/vms-det-eval": {
+                "text": "vms-det-tools · bin/vms-det-eval",
+                "lang": "ru"
+              }
+            },
+            "default": ""
+          },
+          "outcomes": {
+            "x-label": {
+              "key": "field.work.outcomes",
+              "text": "Исходы",
+              "lang": "ru"
+            },
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["ok", "rejected", "stagnation", "failed"]
+            }
+          },
+          "aiModels": {
+            "title": "Модели ИИ",
+            "x-label": {
+              "key": "field.work.aiModels",
+              "text": "Модели ИИ",
+              "lang": "ru"
+            },
+            "x-ui-group": {
+              "key": "group.work.ai",
+              "text": "Модель ИИ",
+              "lang": "ru"
+            },
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "account:claude-pro-main:claude-opus-5-5",
+                "account:claude-pro-main:claude-sonnet-5-5",
+                "account:claude-pro-main:claude-fable-5-2",
+                "account:openai-api-prod:gpt-6.3-astra",
+                "account:openai-api-prod:gpt-6.2-sol",
+                "account:google-agy-dev:gemini-4-neon-high",
+                "account:google-agy-dev:gemini-3.5-flash",
+                "infer:main",
+                "infer:vlm",
+                "infer:cloud-sonnet"
+              ],
+              "x-ui-enum-labels": {
+                "account:claude-pro-main:claude-opus-5-5": "claude-pro-main · claude-opus-5-5",
+                "account:claude-pro-main:claude-sonnet-5-5": "claude-pro-main · claude-sonnet-5-5",
+                "account:claude-pro-main:claude-fable-5-2": "claude-pro-main · claude-fable-5-2",
+                "account:openai-api-prod:gpt-6.3-astra": "openai-api-prod · gpt-6.3-astra",
+                "account:openai-api-prod:gpt-6.2-sol": "openai-api-prod · gpt-6.2-sol",
+                "account:google-agy-dev:gemini-4-neon-high": "google-agy-dev · Gemini Neon (High)",
+                "account:google-agy-dev:gemini-3.5-flash": "google-agy-dev · gemini-3.5-flash",
+                "infer:main": "infer · main (gemma-4-26b-a4b-iq4)",
+                "infer:vlm": "infer · vlm (qwen2.5-vl-7b-instruct)",
+                "infer:cloud-sonnet": "infer · cloud-sonnet (claude-sonnet-4-6)"
+              },
+              "x-enum-labels": {
+                "account:claude-pro-main:claude-opus-5-5": {
+                  "text": "claude-pro-main · claude-opus-5-5",
+                  "lang": "ru"
+                },
+                "account:claude-pro-main:claude-sonnet-5-5": {
+                  "text": "claude-pro-main · claude-sonnet-5-5",
+                  "lang": "ru"
+                },
+                "account:claude-pro-main:claude-fable-5-2": {
+                  "text": "claude-pro-main · claude-fable-5-2",
+                  "lang": "ru"
+                },
+                "account:openai-api-prod:gpt-6.3-astra": {
+                  "text": "openai-api-prod · gpt-6.3-astra",
+                  "lang": "ru"
+                },
+                "account:openai-api-prod:gpt-6.2-sol": {
+                  "text": "openai-api-prod · gpt-6.2-sol",
+                  "lang": "ru"
+                },
+                "account:google-agy-dev:gemini-4-neon-high": {
+                  "text": "google-agy-dev · Gemini Neon (High)",
+                  "lang": "ru"
+                },
+                "account:google-agy-dev:gemini-3.5-flash": {
+                  "text": "google-agy-dev · gemini-3.5-flash",
+                  "lang": "ru"
+                },
+                "infer:main": {
+                  "text": "infer · main (gemma-4-26b-a4b-iq4)",
+                  "lang": "ru"
+                },
+                "infer:vlm": {
+                  "text": "infer · vlm (qwen2.5-vl-7b-instruct)",
+                  "lang": "ru"
+                },
+                "infer:cloud-sonnet": {
+                  "text": "infer · cloud-sonnet (claude-sonnet-4-6)",
+                  "lang": "ru"
+                }
+              }
+            },
+            "default": []
+          },
+          "paramsSchema": {
+            "x-label": {
+              "key": "field.work.paramsSchema",
+              "text": "Параметры",
+              "lang": "ru"
+            },
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "statusSchema": {
+        "type": "object",
+        "properties": {
+          "usedBy": {
+            "x-label": {
+              "key": "field.work.usedBy",
+              "text": "Где используется",
+              "lang": "ru"
+            },
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "origin": {
+        "system": "w2c",
+        "subsystem": "job"
+      }
+    },
+    {
+      "kind": "job.task",
+      "label": {
+        "key": "kind.job.task",
+        "text": "Сценарий",
+        "lang": "ru"
+      },
+      "labelPlural": {
+        "key": "kind.job.task.plural",
+        "text": "Сценарии",
+        "lang": "ru"
+      },
+      "icon": "pipeline",
+      "parents": [null],
+      "createParents": [null],
+      "implements": ["core.task/1"],
+      "capabilities": ["create", "rename", "delete"],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "code": {
+            "x-label": {
+              "key": "field.work.code",
+              "text": "Код",
+              "lang": "ru"
+            },
+            "type": "string",
+            "minLength": 1,
+            "x-immutable": true,
+            "x-search": true
+          },
+          "description": {
+            "x-label": {
+              "key": "field.work.description",
+              "text": "Описание",
+              "lang": "ru"
+            },
+            "type": "string",
+            "x-search": true
+          },
+          "scenarioId": {
+            "x-label": {
+              "key": "field.work.scenarioId",
+              "text": "Сценарий",
+              "lang": "ru"
+            },
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "timeoutSec": {
+            "x-label": {
+              "key": "field.work.timeoutSec",
+              "text": "Срок (с)",
+              "lang": "ru"
+            },
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": 86400
+          },
+          "paramsSchema": {
+            "x-label": {
+              "key": "field.work.paramsSchema",
+              "text": "Поля запуска",
+              "lang": "ru"
+            },
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "origin": {
+        "system": "w2c",
+        "subsystem": "job"
+      }
+    }
+  ],
+  "packages": [
+    {
+      "uid": "run-pkg-agt-cli-adapters-0-1-0",
+      "kind": "run.package",
+      "parentId": null,
+      "name": "agt-cli-adapters",
+      "version": "1",
+      "properties": {
+        "version": "0.1.0",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "servers": ["srv-ct103"],
+        "entries": [
+          "bin/agt-cmd16 --role research",
+          "bin/agt-cmd16 --role implement",
+          "bin/agt-cmd16 --role critic",
+          "bin/agt-cmd16 --role prompt"
+        ]
+      },
+      "status": {
+        "link": "online",
+        "observed": {}
+      }
+    },
+    {
+      "uid": "run-pkg-agt-code-tools-0-1-0",
+      "kind": "run.package",
+      "parentId": null,
+      "name": "agt-code-tools",
+      "version": "1",
+      "properties": {
+        "version": "0.1.0",
+        "sha256": "7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069",
+        "servers": ["srv-ct103"],
+        "entries": ["bin/agt-build-test", "bin/agt-diff-check"]
+      },
+      "status": {
+        "link": "online",
+        "observed": {}
+      }
+    },
+    {
+      "uid": "run-pkg-vms-det-tools-0-1-0",
+      "kind": "run.package",
+      "parentId": null,
+      "name": "vms-det-tools",
+      "version": "1",
+      "properties": {
+        "version": "0.1.0",
+        "sha256": "9c1185a5c5e9fc54612808977ee8f548b2258d31b89e64c447676524921e10a5",
+        "servers": ["srv-a"],
+        "entries": ["bin/vms-det-eval"]
+      },
+      "status": {
+        "link": "online",
+        "observed": {}
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "uid": "job-step-agt-cmd-16-research",
+      "kind": "job.step",
+      "parentId": null,
+      "name": "Исследование задачи",
+      "version": "1",
+      "properties": {
+        "code": "agt.cmd-16-research",
+        "description": "Анализ постановки, кодовой базы и ограничений перед внесением правок",
+        "packageId": "run-pkg-agt-cli-adapters-0-1-0",
+        "entry": "bin/agt-cmd16 --role research",
+        "outcomes": ["ok", "stagnation", "failed"],
+        "aiModels": ["account:claude-pro-main:claude-opus-5-5"],
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "timeout_sec": {
+              "type": "integer",
+              "title": "Время попытки (с)",
+              "x-label": {
+                "key": "field.work.param.timeoutSec",
+                "text": "Время попытки (с)",
+                "lang": "ru"
+              },
+              "minimum": 1,
+              "maximum": 86400,
+              "default": 180
+            },
+            "max_models": {
+              "type": "integer",
+              "title": "Число моделей",
+              "x-label": {
+                "key": "field.work.param.maxModels",
+                "text": "Число моделей",
+                "lang": "ru"
+              },
+              "minimum": 0,
+              "maximum": 8,
+              "default": 1
+            },
+            "skills": {
+              "type": "array",
+              "title": "Навыки",
+              "x-label": {
+                "key": "field.work.param.skills",
+                "text": "Навыки",
+                "lang": "ru"
+              },
+              "items": {
+                "type": "string"
+              },
+              "x-ui-files": true,
+              "default": ["skill://spec-hygiene.mdc", "Опирайся только на проверенные файлы"]
+            },
+            "task": {
+              "type": "string",
+              "title": "Задача",
+              "x-ui-multiline": true
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {
+          "usedBy": ["job-task-agt-bugfix", "job-task-agt-new-adr"]
+        }
+      }
+    },
+    {
+      "uid": "job-step-agt-cmd-16-implement",
+      "kind": "job.step",
+      "parentId": null,
+      "name": "Реализация правок",
+      "version": "1",
+      "properties": {
+        "code": "agt.cmd-16-implement",
+        "description": "Внесение правок и тестов в изолированной рабочей копии репозитория",
+        "packageId": "run-pkg-agt-cli-adapters-0-1-0",
+        "entry": "bin/agt-cmd16 --role implement",
+        "outcomes": ["ok", "rejected", "stagnation", "failed"],
+        "aiModels": ["account:openai-api-prod:gpt-6.3-astra", "account:claude-pro-main:claude-opus-5-5"],
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "timeout_sec": {
+              "type": "integer",
+              "title": "Время попытки (с)",
+              "x-label": {
+                "key": "field.work.param.timeoutSec",
+                "text": "Время попытки (с)",
+                "lang": "ru"
+              },
+              "minimum": 1,
+              "maximum": 86400,
+              "default": 300
+            },
+            "max_models": {
+              "type": "integer",
+              "title": "Число моделей",
+              "x-label": {
+                "key": "field.work.param.maxModels",
+                "text": "Число моделей",
+                "lang": "ru"
+              },
+              "minimum": 0,
+              "maximum": 8,
+              "default": 1
+            },
+            "skills": {
+              "type": "array",
+              "title": "Навыки",
+              "x-label": {
+                "key": "field.work.param.skills",
+                "text": "Навыки",
+                "lang": "ru"
+              },
+              "items": {
+                "type": "string"
+              },
+              "x-ui-files": true,
+              "default": ["skill://go-review.md"]
+            },
+            "repo": {
+              "type": "string",
+              "title": "Репозиторий"
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {
+          "usedBy": ["job-task-agt-bugfix"]
+        }
+      }
+    },
+    {
+      "uid": "job-step-agt-cmd-16-critic",
+      "kind": "job.step",
+      "parentId": null,
+      "name": "Ревью критиками",
+      "version": "1",
+      "properties": {
+        "code": "agt.cmd-16-critic",
+        "description": "Независимая проверка правок несколькими моделями ИИ разных вендоров",
+        "packageId": "run-pkg-agt-cli-adapters-0-1-0",
+        "entry": "bin/agt-cmd16 --role critic",
+        "outcomes": ["ok", "rejected", "failed"],
+        "aiModels": [
+          "account:claude-pro-main:claude-opus-5-5",
+          "account:openai-api-prod:gpt-6.3-astra",
+          "account:google-agy-dev:gemini-4-neon-high"
+        ],
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "timeout_sec": {
+              "type": "integer",
+              "title": "Время попытки (с)",
+              "x-label": {
+                "key": "field.work.param.timeoutSec",
+                "text": "Время попытки (с)",
+                "lang": "ru"
+              },
+              "minimum": 1,
+              "maximum": 86400,
+              "default": 240
+            },
+            "max_models": {
+              "type": "integer",
+              "title": "Число моделей",
+              "x-label": {
+                "key": "field.work.param.maxModels",
+                "text": "Число моделей",
+                "lang": "ru"
+              },
+              "minimum": 0,
+              "maximum": 8,
+              "default": 3
+            },
+            "skills": {
+              "type": "array",
+              "title": "Навыки",
+              "x-label": {
+                "key": "field.work.param.skills",
+                "text": "Навыки",
+                "lang": "ru"
+              },
+              "items": {
+                "type": "string"
+              },
+              "x-ui-files": true,
+              "default": ["skill://go-review.md", "skill://spec-hygiene.mdc", "Проверяй граничные случаи и тесты"]
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {
+          "usedBy": ["job-task-agt-bugfix", "job-task-agt-new-adr"]
+        }
+      }
+    },
+    {
+      "uid": "job-step-agt-build-test",
+      "kind": "job.step",
+      "parentId": null,
+      "name": "Сборка и тесты",
+      "version": "1",
+      "properties": {
+        "code": "agt.build-test",
+        "description": "Автоматическая сборка, статическая проверка и прогон тестов без ИИ",
+        "packageId": "run-pkg-agt-code-tools-0-1-0",
+        "entry": "bin/agt-build-test",
+        "outcomes": ["ok", "failed"],
+        "aiModels": [],
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "timeout_sec": {
+              "type": "integer",
+              "title": "Время попытки (с)",
+              "x-label": {
+                "key": "field.work.param.timeoutSec",
+                "text": "Время попытки (с)",
+                "lang": "ru"
+              },
+              "minimum": 1,
+              "maximum": 86400,
+              "default": 180
+            },
+            "target": {
+              "type": "string",
+              "title": "Цель проверки",
+              "default": "./..."
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {
+          "usedBy": ["job-task-agt-bugfix"]
+        }
+      }
+    },
+    {
+      "uid": "job-step-vms-det-archive-eval",
+      "kind": "job.step",
+      "parentId": null,
+      "name": "Оценка детектора по архиву",
+      "version": "1",
+      "properties": {
+        "code": "vms.det.archive-eval",
+        "description": "Прогон детектора по выбранному интервалу видеоархива и расчёт метрик",
+        "packageId": "run-pkg-vms-det-tools-0-1-0",
+        "entry": "bin/vms-det-eval",
+        "outcomes": ["ok", "rejected", "failed"],
+        "aiModels": [],
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "timeout_sec": {
+              "type": "integer",
+              "title": "Время попытки (с)",
+              "x-label": {
+                "key": "field.work.param.timeoutSec",
+                "text": "Время попытки (с)",
+                "lang": "ru"
+              },
+              "minimum": 1,
+              "maximum": 86400,
+              "default": 600
+            },
+            "camera": {
+              "type": "string",
+              "title": "Камера"
+            },
+            "window_min": {
+              "type": "integer",
+              "title": "Окно архива (мин)",
+              "minimum": 1,
+              "maximum": 1440,
+              "default": 30
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {
+          "usedBy": ["job-task-vms-det-check"]
+        }
+      }
+    },
+    {
+      "uid": "job-step-ai-quick-check",
+      "kind": "job.step",
+      "parentId": null,
+      "name": "Быстрая проверка по ИИ (без пакета)",
+      "version": "1",
+      "properties": {
+        "code": "ai.quick-check",
+        "description": "ИИ-сессия без кода пакета: экспресс-оценка события, текста или вердикта",
+        "packageId": null,
+        "entry": "",
+        "outcomes": ["ok", "rejected", "stagnation", "failed"],
+        "aiModels": ["account:claude-pro-main:claude-opus-5-5", "infer:main"],
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "timeout_sec": {
+              "type": "integer",
+              "title": "Время попытки (с)",
+              "x-label": {
+                "key": "field.work.param.timeoutSec",
+                "text": "Время попытки (с)",
+                "lang": "ru"
+              },
+              "minimum": 1,
+              "maximum": 86400,
+              "default": 120
+            },
+            "max_models": {
+              "type": "integer",
+              "title": "Число моделей",
+              "x-label": {
+                "key": "field.work.param.maxModels",
+                "text": "Число моделей",
+                "lang": "ru"
+              },
+              "minimum": 0,
+              "maximum": 8,
+              "default": 1
+            },
+            "skills": {
+              "type": "array",
+              "title": "Навыки",
+              "x-label": {
+                "key": "field.work.param.skills",
+                "text": "Навыки",
+                "lang": "ru"
+              },
+              "items": {
+                "type": "string"
+              },
+              "x-ui-files": true,
+              "default": ["Оцени событие и верни исход ok или rejected"]
+            },
+            "prompt": {
+              "type": "string",
+              "title": "Запрос",
+              "x-ui-multiline": true
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {
+          "usedBy": ["job-task-agt-new-adr", "job-task-vms-det-check"]
+        }
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "uid": "job-task-agt-bugfix",
+      "kind": "job.task",
+      "parentId": null,
+      "name": "Исправление ошибки в коде",
+      "version": "1",
+      "properties": {
+        "code": "agt.bugfix",
+        "description": "Полный цикл исправления: исследование, реализация, тесты и ревью критиками с повтором при замечаниях",
+        "scenarioId": "70000101-0000-4000-8000-000000000000",
+        "timeoutSec": 3600,
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["task"],
+          "properties": {
+            "task": {
+              "type": "string",
+              "title": "Описание ошибки",
+              "x-ui-multiline": true
+            },
+            "repo": {
+              "type": "string",
+              "title": "Репозиторий",
+              "default": "altumur/server-vms-course"
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {}
+      }
+    },
+    {
+      "uid": "job-task-agt-new-adr",
+      "kind": "job.task",
+      "parentId": null,
+      "name": "Новое архитектурное решение (ADR)",
+      "version": "1",
+      "properties": {
+        "code": "agt.new-adr",
+        "description": "Подготовка ADR: исследование контекста, независимое ревью тремя критиками и финальная проверка ИИ",
+        "scenarioId": "70000102-0000-4000-8000-000000000000",
+        "timeoutSec": 1800,
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["topic"],
+          "properties": {
+            "topic": {
+              "type": "string",
+              "title": "Тема решения"
+            },
+            "context": {
+              "type": "string",
+              "title": "Контекст",
+              "x-ui-multiline": true
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {}
+      }
+    },
+    {
+      "uid": "job-task-vms-det-check",
+      "kind": "job.task",
+      "parentId": null,
+      "name": "Проверка детектора по архиву",
+      "version": "1",
+      "properties": {
+        "code": "vms.det.check",
+        "description": "Оценка качества детектора по видеоархиву и разбор ложных срабатываний через ИИ",
+        "scenarioId": "70000103-0000-4000-8000-000000000000",
+        "timeoutSec": 2400,
+        "paramsSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["camera"],
+          "properties": {
+            "camera": {
+              "type": "string",
+              "title": "Камера",
+              "default": "Главный вход"
+            },
+            "window_min": {
+              "type": "integer",
+              "title": "Окно архива (мин)",
+              "minimum": 1,
+              "maximum": 1440,
+              "default": 30
+            }
+          }
+        }
+      },
+      "status": {
+        "link": "online",
+        "observed": {}
+      }
+    }
+  ],
+  "workRules": [
+    {
+      "id": "70000101-0000-4000-8000-000000000000",
+      "name": "Исправление ошибки в коде",
+      "enabled": true,
+      "logOnly": false,
+      "logOnlySince": null,
+      "start": "work",
+      "runMode": "always",
+      "operatorMenu": false,
+      "ratePerMinute": 6,
+      "windowSec": 0,
+      "runAt": null,
+      "repeat": "queue",
+      "triggers": [],
+      "conditions": [],
+      "steps": [
+        {
+          "control": "runWork",
+          "kind": "job-step-agt-cmd-16-research",
+          "params": {
+            "timeout_sec": 180
+          }
+        },
+        {
+          "control": "loop",
+          "maxRounds": 3,
+          "steps": [
+            {
+              "control": "runWork",
+              "kind": "job-step-agt-cmd-16-implement",
+              "params": {
+                "timeout_sec": 300
+              }
+            },
+            {
+              "control": "runWork",
+              "kind": "job-step-agt-build-test",
+              "params": {
+                "target": "./..."
+              },
+              "on": {
+                "failed": [
+                  {
+                    "control": "continue"
+                  }
+                ]
+              }
+            },
+            {
+              "control": "runWork",
+              "kind": "job-step-agt-cmd-16-critic",
+              "params": {
+                "max_models": 3
+              },
+              "on": {
+                "ok": [
+                  {
+                    "control": "break"
+                  }
+                ],
+                "rejected": [
+                  {
+                    "control": "continue"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "owner": "admin",
+      "purpose": "Исследует ошибку, реализует правку, прогоняет тесты и ревью критиками (до 3 раундов)",
+      "runAsRoleId": null,
+      "allowChain": false,
+      "createdAt": "2026-12-15T09:00:00Z",
+      "createdBy": "admin",
+      "changedAt": "2026-12-20T12:00:00Z",
+      "changedBy": "admin",
+      "mute": null,
+      "version": "1"
+    },
+    {
+      "id": "70000102-0000-4000-8000-000000000000",
+      "name": "Новое архитектурное решение (ADR)",
+      "enabled": true,
+      "logOnly": false,
+      "logOnlySince": null,
+      "start": "work",
+      "runMode": "always",
+      "operatorMenu": false,
+      "ratePerMinute": 6,
+      "windowSec": 0,
+      "runAt": null,
+      "repeat": "queue",
+      "triggers": [],
+      "conditions": [],
+      "steps": [
+        {
+          "control": "runWork",
+          "kind": "job-step-agt-cmd-16-research",
+          "params": {
+            "timeout_sec": 180
+          }
+        },
+        {
+          "control": "runWork",
+          "kind": "job-step-agt-cmd-16-critic",
+          "params": {
+            "max_models": 3
+          }
+        },
+        {
+          "control": "runWork",
+          "kind": "job-step-ai-quick-check",
+          "params": {
+            "prompt": "Сформируй краткое резюме и подтверди готовность ADR"
+          }
+        }
+      ],
+      "owner": "admin",
+      "purpose": "Исследование контекста, ревью тремя критиками и итоговая проверка ИИ",
+      "runAsRoleId": null,
+      "allowChain": false,
+      "createdAt": "2026-12-15T09:10:00Z",
+      "createdBy": "admin",
+      "changedAt": "2026-12-20T12:10:00Z",
+      "changedBy": "admin",
+      "mute": null,
+      "version": "1"
+    },
+    {
+      "id": "70000103-0000-4000-8000-000000000000",
+      "name": "Проверка детектора по архиву",
+      "enabled": true,
+      "logOnly": false,
+      "logOnlySince": null,
+      "start": "work",
+      "runMode": "always",
+      "operatorMenu": false,
+      "ratePerMinute": 6,
+      "windowSec": 0,
+      "runAt": null,
+      "repeat": "queue",
+      "triggers": [],
+      "conditions": [],
+      "steps": [
+        {
+          "control": "runWork",
+          "kind": "job-step-vms-det-archive-eval",
+          "params": {
+            "window_min": 30
+          }
+        },
+        {
+          "control": "runWork",
+          "kind": "job-step-ai-quick-check",
+          "params": {
+            "prompt": "Проверь ложные срабатывания по отчёту оценки архива"
+          }
+        }
+      ],
+      "owner": "admin",
+      "purpose": "Оценивает детектор по видеоархиву и проверяет срабатывания через ИИ",
+      "runAsRoleId": null,
+      "allowChain": false,
+      "createdAt": "2026-12-15T09:20:00Z",
+      "createdBy": "admin",
+      "changedAt": "2026-12-20T12:20:00Z",
+      "changedBy": "admin",
+      "mute": null,
+      "version": "1"
+    }
+  ],
+  "eventRule": {
+    "id": "70000104-0000-4000-8000-000000000000",
+    "name": "ИИ-анализ тревоги на входе",
+    "enabled": true,
+    "logOnly": false,
+    "logOnlySince": null,
+    "start": "event",
+    "runMode": "always",
+    "operatorMenu": false,
+    "ratePerMinute": 6,
+    "windowSec": 0,
+    "runAt": null,
+    "repeat": "skip",
+    "conditions": [],
+    "steps": [
+      {
+        "control": "runWork",
+        "kind": "job-step-ai-quick-check",
+        "params": {
+          "prompt": "Оцени тревогу движения на главном входе и отфильтруй ложное срабатывание",
+          "timeout_sec": 60
+        }
+      }
+    ],
+    "owner": "admin",
+    "purpose": "По движению на входе запускает быструю проверку ИИ для оценки тревоги",
+    "runAsRoleId": null,
+    "allowChain": false,
+    "createdAt": "2026-12-16T10:00:00Z",
+    "createdBy": "admin",
+    "changedAt": "2026-12-20T12:30:00Z",
+    "changedBy": "admin",
+    "mute": null,
+    "version": "1"
+  }
+}
