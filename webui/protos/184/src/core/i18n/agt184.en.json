@@ -327,6 +327,7 @@
   "agt.work.default": "Default",
   "agt.work.defaultNone": "Not set",
   "agt.work.defaultHint": "Default: {value}",
+  "agt.work.noMailAccountsHint": "Add an account in Settings → Mail accounts first",
   "agt.work.defaultFilesPlaceholder": "Skill file names or custom rules…",
   "agt.work.skillsLinesHint": "Enter skill file names or custom rules — one per line",
   "agt.work.chooseFiles": "Choose files…",

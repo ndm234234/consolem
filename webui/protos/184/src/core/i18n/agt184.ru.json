@@ -327,6 +327,7 @@
   "agt.work.default": "По умолчанию",
   "agt.work.defaultNone": "Не задано",
   "agt.work.defaultHint": "По умолчанию: {value}",
+  "agt.work.noMailAccountsHint": "Сначала добавьте учётку в Настройки → Почтовые учётки",
   "agt.work.defaultFilesPlaceholder": "Имена файлов навыков или произвольные правила…",
   "agt.work.skillsLinesHint": "Указывайте имена файлов навыков или произвольные правила — по одному на строке",
   "agt.work.chooseFiles": "Выбрать файлы…",

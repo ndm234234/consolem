@@ -18,6 +18,8 @@ import {
 } from "../../../form/work/launch";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
+import { useMailAccounts } from "../agt/api";
+import { useDashboardsList } from "../dashboards/api";
 import { IconButton } from "../parts";
 import { LinesInput } from "./LinesInput";
 import { useObjectLocked } from "./ObjectFields";
@@ -101,10 +103,63 @@ function uniqueCode(title: string, fallback: string, taken: (code: string) => bo
   return `${base}_${suffix}`;
 }
 
+type LiveFieldSchema = FieldSchema & {
+  "x-ui-source"?: string;
+  "x-ui-enum-labels"?: Record<string, string>;
+};
+
+function isMailAccountField(f: Pick<LaunchField, "code" | "schema">): boolean {
+  return f.code === "mail_account" || (f.schema as LiveFieldSchema)["x-ui-source"] === "mail_accounts";
+}
+
+function isDashboardField(f: Pick<LaunchField, "code" | "schema">): boolean {
+  return (
+    f.code === "dashboard_id" || f.code === "dashboard" || (f.schema as LiveFieldSchema)["x-ui-source"] === "dashboards"
+  );
+}
+
+function fallbackOptionLabel(schema: FieldSchema, id: string): string {
+  const fromEnum = schema["x-enum-labels"]?.[id]?.text;
+  if (fromEnum) return fromEnum;
+  const fromUi = (schema as LiveFieldSchema)["x-ui-enum-labels"]?.[id];
+  if (fromUi) return fromUi;
+  return id;
+}
+
 function withDefault(schema: FieldSchema, value: unknown): FieldSchema {
   const rest = { ...schema };
   delete rest.default;
   return value === undefined ? rest : { ...rest, default: value };
+}
+
+function withLiveDefault(
+  schema: FieldSchema,
+  value: string | undefined,
+  liveItems: readonly { id: string; label: string }[],
+): FieldSchema {
+  const next = withDefault(schema, value) as LiveFieldSchema;
+  if (!schema.enum) return next;
+  const ids = liveItems.map((x) => x.id);
+  if (value && !ids.includes(value)) ids.push(value);
+  if (ids.length === 0) return next;
+  const uiLabels: Record<string, string> = {};
+  const enumLabels: Record<string, { text: string }> = {};
+  for (const item of liveItems) {
+    uiLabels[item.id] = item.label;
+    enumLabels[item.id] = { text: item.label };
+  }
+  if (value && !uiLabels[value]) {
+    const lbl = fallbackOptionLabel(schema, value);
+    uiLabels[value] = lbl;
+    enumLabels[value] = { text: lbl };
+  }
+  const updated: LiveFieldSchema = {
+    ...next,
+    enum: ids,
+    "x-ui-enum-labels": uiLabels,
+    "x-enum-labels": enumLabels,
+  };
+  return updated;
 }
 
 type ParamTypeValue = LaunchType | "files";
@@ -183,8 +238,10 @@ export function LaunchEditor({ value, saved, locked = false, error, empty, hint,
   const set = (next: readonly LaunchField[]) =>
     onChange(!next.length && saved === undefined ? undefined : launchSchema(value, next));
 
+  const preferredIndex = fields.findIndex((f) => isMailAccountField(f) || isDashboardField(f));
+  const fallbackIndex = preferredIndex >= 0 ? preferredIndex : fields.length > 0 ? 0 : -1;
   const foundIndex = activeId ? fields.findIndex((f) => idOf(f.code) === activeId) : -1;
-  const activeIndex = foundIndex >= 0 ? foundIndex : fields.length > 0 ? 0 : -1;
+  const activeIndex = foundIndex >= 0 ? foundIndex : fallbackIndex;
   const activeField = activeIndex >= 0 ? fields[activeIndex] : undefined;
   const activeStableId = activeField ? idOf(activeField.code) : null;
 
@@ -386,7 +443,7 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
           <IconButton icon="x" label={t("work.launch.remove", { name: f.title || f.code })} onClick={onRemove} />
         </div>
       </div>
-      {f.type === "choice" && (
+      {f.type === "choice" && !isMailAccountField(f) && !isDashboardField(f) && (
         <Choices value={f.options} onChange={(options) => setSchema(withOptions(f.schema, options))} />
       )}
       {f.type !== null && (
@@ -394,6 +451,7 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
           field={f}
           locked={locked}
           onChange={(nextDefault) => setSchema(withDefault(f.schema, nextDefault))}
+          onSchemaChange={setSchema}
         />
       )}
     </div>
@@ -404,10 +462,12 @@ function DefaultCell({
   field: f,
   locked,
   onChange,
+  onSchemaChange,
 }: {
   field: LaunchField;
   locked: boolean;
   onChange: (value: unknown) => void;
+  onSchemaChange: (schema: FieldSchema) => void;
 }) {
   const t = useT();
   const [typedNum, setTypedNum] = useState<string | null>(null);
@@ -416,6 +476,38 @@ function DefaultCell({
   const multiline = f.type === "string" && isMultilineParam(f.code, f.schema, current);
   const examples = schemaFileExamples(f.schema);
   const knownPaths = useKnownSkillPaths(examples);
+  const isMail = isMailAccountField(f);
+  const isDashboard = isDashboardField(f);
+
+  if (isMail && (f.type === "string" || f.type === "choice")) {
+    return (
+      <Labeled label={t("agt.work.default")} className="wk-panel-full">
+        {(id) => (
+          <MailAccountDefaultSelect
+            id={id}
+            schema={f.schema}
+            value={typeof current === "string" ? current : ""}
+            onChange={(next, liveItems) => onSchemaChange(withLiveDefault(f.schema, next, liveItems))}
+          />
+        )}
+      </Labeled>
+    );
+  }
+
+  if (isDashboard && (f.type === "string" || f.type === "choice")) {
+    return (
+      <Labeled label={t("agt.work.default")} className="wk-panel-full">
+        {(id) => (
+          <DashboardDefaultSelect
+            id={id}
+            schema={f.schema}
+            value={typeof current === "string" ? current : ""}
+            onChange={(next, liveItems) => onSchemaChange(withLiveDefault(f.schema, next, liveItems))}
+          />
+        )}
+      </Labeled>
+    );
+  }
 
   return (
     <Labeled label={t("agt.work.default")} className="wk-panel-full">
@@ -599,5 +691,80 @@ function Choices({ value, onChange }: { value: readonly string[]; onChange: (opt
     <Labeled label={t("work.launch.options")} className="wk-panel-full">
       {(id) => <LinesInput id={id} value={value} bad={!value.length} unique onChange={onChange} />}
     </Labeled>
+  );
+}
+
+function MailAccountDefaultSelect({
+  id,
+  schema,
+  value,
+  onChange,
+}: {
+  id: string;
+  schema: FieldSchema;
+  value: string;
+  onChange: (value: string | undefined, liveItems: readonly { id: string; label: string }[]) => void;
+}) {
+  const t = useT();
+  const { accounts, isPending } = useMailAccounts();
+  const liveItems = accounts.map((acc) => ({
+    id: acc.id,
+    label: acc.login ? `${acc.name} (${acc.login})` : acc.name,
+  }));
+  const hasSelected = value !== "" && liveItems.some((item) => item.id === value);
+  return (
+    <>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value, liveItems)}
+      >
+        <option value="">{t("agt.common.none")}</option>
+        {value !== "" && !hasSelected && <option value={value}>{fallbackOptionLabel(schema, value)}</option>}
+        {liveItems.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+      {!isPending && accounts.length === 0 && (
+        <small className="sub agt-default-hint">{t("agt.work.noMailAccountsHint")}</small>
+      )}
+    </>
+  );
+}
+
+function DashboardDefaultSelect({
+  id,
+  schema,
+  value,
+  onChange,
+}: {
+  id: string;
+  schema: FieldSchema;
+  value: string;
+  onChange: (value: string | undefined, liveItems: readonly { id: string; label: string }[]) => void;
+}) {
+  const t = useT();
+  const { items: dashboards } = useDashboardsList();
+  const liveItems = dashboards.map((d) => ({
+    id: d.id,
+    label: d.name ? `${d.name} (${d.id})` : d.id,
+  }));
+  const hasSelected = value !== "" && liveItems.some((item) => item.id === value);
+  return (
+    <select
+      id={id}
+      value={value}
+      onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value, liveItems)}
+    >
+      <option value="">{t("agt.common.none")}</option>
+      {value !== "" && !hasSelected && <option value={value}>{fallbackOptionLabel(schema, value)}</option>}
+      {liveItems.map((item) => (
+        <option key={item.id} value={item.id}>
+          {item.label}
+        </option>
+      ))}
+    </select>
   );
 }

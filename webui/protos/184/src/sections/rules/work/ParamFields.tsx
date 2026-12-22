@@ -3,6 +3,8 @@ import { useT } from "../../../core/i18n/I18n";
 import { Field } from "../../../form/Field";
 import { typeOf, widgetOf, type FieldSchema } from "../../../form/schema";
 import { useFieldText } from "../../../form/useFieldText";
+import { useMailAccounts } from "../agt/api";
+import { useDashboardsList } from "../dashboards/api";
 import { without } from "../model";
 import { LinesInput } from "./LinesInput";
 import {
@@ -60,17 +62,106 @@ function formatDefault(
   return null;
 }
 
+type LiveFieldSchema = FieldSchema & {
+  "x-ui-source"?: string;
+  "x-ui-enum-labels"?: Record<string, string>;
+};
+
+function isMailAccountParam(name: string, schema: FieldSchema): boolean {
+  return name === "mail_account" || (schema as LiveFieldSchema)["x-ui-source"] === "mail_accounts";
+}
+
+function isDashboardParam(name: string, schema: FieldSchema): boolean {
+  return name === "dashboard_id" || name === "dashboard" || (schema as LiveFieldSchema)["x-ui-source"] === "dashboards";
+}
+
+function fallbackEnumLabelsOf(schema: FieldSchema): FieldSchema["x-enum-labels"] {
+  if (schema["x-enum-labels"]) return schema["x-enum-labels"];
+  const ui = (schema as LiveFieldSchema)["x-ui-enum-labels"];
+  if (!ui) return undefined;
+  return Object.fromEntries(Object.entries(ui).map(([k, text]) => [k, { text }]));
+}
+
 /** Поля запуска по схеме. Пустое поле в запуск не идёт. */
 export function ParamFields({ task, params, onChange, bad, afterCompact }: Props) {
   const t = useT();
   const fieldText = useFieldText();
+  const { accounts: mailAccounts, isPending: mailAccountsPending } = useMailAccounts();
+  const { items: dashboards } = useDashboardsList();
   const put = (name: string, v: unknown) =>
     onChange(v === undefined || v === null || v === "" ? without(params, name) : { ...params, [name]: v });
+
+  const enrichLiveSchema = (name: string, raw: FieldSchema): { schema: FieldSchema; noMailHint: boolean } => {
+    if (typeOf(raw) === "array") return { schema: raw, noMailHint: false };
+
+    if (isMailAccountParam(name, raw)) {
+      if (mailAccounts.length > 0) {
+        const uiLabels: Record<string, string> = {};
+        const enumLabels: Record<string, { text: string }> = {};
+        const ids: string[] = [];
+        for (const acc of mailAccounts) {
+          const text = acc.login ? `${acc.name} (${acc.login})` : acc.name;
+          ids.push(acc.id);
+          uiLabels[acc.id] = text;
+          enumLabels[acc.id] = { text };
+        }
+        const next: LiveFieldSchema = {
+          ...raw,
+          enum: ids,
+          "x-ui-widget": "select",
+          "x-ui-enum-labels": uiLabels,
+          "x-enum-labels": enumLabels,
+        };
+        return { schema: next, noMailHint: false };
+      }
+      const fallbackEnumLabels = fallbackEnumLabelsOf(raw);
+      const next: LiveFieldSchema = {
+        ...raw,
+        enum: raw.enum ?? [],
+        "x-ui-widget": "select",
+        ...(fallbackEnumLabels ? { "x-enum-labels": fallbackEnumLabels } : {}),
+      };
+      return { schema: next, noMailHint: !mailAccountsPending };
+    }
+
+    if (isDashboardParam(name, raw)) {
+      if (dashboards.length > 0) {
+        const uiLabels: Record<string, string> = {};
+        const enumLabels: Record<string, { text: string }> = {};
+        const ids: string[] = [];
+        for (const d of dashboards) {
+          const text = d.name ? `${d.name} (${d.id})` : d.id;
+          ids.push(d.id);
+          uiLabels[d.id] = text;
+          enumLabels[d.id] = { text };
+        }
+        const next: LiveFieldSchema = {
+          ...raw,
+          enum: ids,
+          "x-ui-widget": "select",
+          "x-ui-enum-labels": uiLabels,
+          "x-enum-labels": enumLabels,
+        };
+        return { schema: next, noMailHint: false };
+      }
+      const fallbackEnumLabels = fallbackEnumLabelsOf(raw);
+      const next: LiveFieldSchema = {
+        ...raw,
+        enum: raw.enum ?? [],
+        "x-ui-widget": "select",
+        ...(fallbackEnumLabels ? { "x-enum-labels": fallbackEnumLabels } : {}),
+      };
+      return { schema: next, noMailHint: false };
+    }
+
+    return { schema: raw, noMailHint: false };
+  };
 
   const compactFields = task.fields.filter(([name, schema]) => !isWideParam(name, schema));
   const wideFields = task.fields.filter(([name, schema]) => isWideParam(name, schema));
 
-  const renderField = ([name, schema]: Task["fields"][number]) => {
+  const renderField = ([name, rawSchema]: Task["fields"][number]) => {
+    const { schema, noMailHint } = enrichLiveSchema(name, rawSchema);
     const required = task.required.includes(name);
     const error = bad?.name === name ? bad.why : undefined;
     const defaultVal = formatDefault(schema, t, fieldText.value);
@@ -129,7 +220,16 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
         emptyLabel={widget === "select" ? defaultHint : undefined}
         inherited={widget === "switch" ? defaultHint : undefined}
         hint={
-          defaultHint && widget !== "switch" ? <small className="sub agt-default-hint">{defaultHint}</small> : undefined
+          noMailHint && defaultHint && widget !== "switch" ? (
+            <>
+              <small className="sub agt-default-hint">{defaultHint}</small>
+              <small className="sub agt-default-hint">{t("agt.work.noMailAccountsHint")}</small>
+            </>
+          ) : noMailHint ? (
+            <small className="sub agt-default-hint">{t("agt.work.noMailAccountsHint")}</small>
+          ) : defaultHint && widget !== "switch" ? (
+            <small className="sub agt-default-hint">{defaultHint}</small>
+          ) : undefined
         }
         onChange={(v) => put(name, v)}
       />
