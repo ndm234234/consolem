@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
@@ -37,6 +38,15 @@ function splitList(raw: string): string[] {
     .split(/[,\n]/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function formatError(e: unknown): string {
+  if (e instanceof ApiError) {
+    const msg = typeof e.problem?.message === "string" ? e.problem.message.trim() : "";
+    if (msg) return msg;
+    if (e.problem?.code) return `${e.status} ${e.problem.code}`;
+  }
+  return e instanceof Error ? e.message : String(e);
 }
 
 export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
@@ -237,7 +247,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
       await onSubmit(payload, isNew, editing?.version);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(formatError(e));
     } finally {
       setBusy(false);
     }

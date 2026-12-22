@@ -550,5 +550,7 @@
   "agt.mail.errName": "Enter a mail account name.",
   "agt.mail.errImapHost": "Enter an IMAP server address (e.g. outlook.office365.com:993).",
   "agt.mail.errLogin": "Enter the mailbox login or email.",
-  "agt.mail.folderMeta": "folder: {folder}"
+  "agt.mail.folderMeta": "folder: {folder}",
+  "agt.mail.errClientIdRequired": "Enter the OAuth Client ID from your Microsoft Entra / Azure App Registration first.",
+  "agt.mail.msDeviceHint": "In Microsoft Entra / Azure App Registration enable 'Allow public client flows = Yes'; for single-tenant apps enter your Directory (tenant) ID instead of common."
 }

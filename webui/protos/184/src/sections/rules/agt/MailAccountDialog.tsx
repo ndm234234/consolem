@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
@@ -43,6 +44,15 @@ interface ActiveDeviceFlow {
 }
 
 type DeviceStatus = "idle" | "starting" | "pending" | "authorized_saved" | "authorized_unsaved" | "error";
+
+function formatError(e: unknown): string {
+  if (e instanceof ApiError) {
+    const msg = typeof e.problem?.message === "string" ? e.problem.message.trim() : "";
+    if (msg) return msg;
+    if (e.problem?.code) return `${e.status} ${e.problem.code}`;
+  }
+  return e instanceof Error ? e.message : String(e);
+}
 
 export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }: Props) {
   const t = useT();
@@ -131,7 +141,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
         if (cancelled) return;
         setDeviceFlow(null);
         setDeviceStatus("error");
-        setDeviceError(t("agt.mail.msDeviceError", { error: e instanceof Error ? e.message : String(e) }));
+        setDeviceError(t("agt.mail.msDeviceError", { error: formatError(e) }));
       }
     };
 
@@ -162,9 +172,14 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
 
   const handleStartDeviceLogin = async () => {
     setDeviceError("");
+    const clientId = oauthClientId.trim();
+    if (!clientId) {
+      setDeviceStatus("error");
+      setDeviceError(t("agt.mail.errClientIdRequired"));
+      return;
+    }
     setDeviceStatus("starting");
     const tenant = oauthTenant.trim() || "common";
-    const clientId = oauthClientId.trim();
     try {
       const res = await startMicrosoftDeviceLogin({ client_id: clientId, tenant });
       setDeviceStatus("pending");
@@ -180,7 +195,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
       });
     } catch (e) {
       setDeviceStatus("error");
-      setDeviceError(t("agt.mail.msDeviceError", { error: e instanceof Error ? e.message : String(e) }));
+      setDeviceError(t("agt.mail.msDeviceError", { error: formatError(e) }));
     }
   };
 
@@ -246,7 +261,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
       await onSubmit(payload, isNew);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(formatError(e));
     } finally {
       setBusy(false);
     }
@@ -462,6 +477,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                     {deviceStatus === "starting" ? t("agt.mail.msLoginStarting") : t("agt.mail.msLoginBtn")}
                   </Button>
                 </div>
+                <div className="agt-meta">{t("agt.mail.msDeviceHint")}</div>
                 <input
                   id={`${id}-rt`}
                   type="password"

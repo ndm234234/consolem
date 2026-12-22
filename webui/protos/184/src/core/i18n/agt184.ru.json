@@ -550,5 +550,7 @@
   "agt.mail.errName": "Укажите название почтовой учётки.",
   "agt.mail.errImapHost": "Укажите адрес IMAP-сервера (например outlook.office365.com:993).",
   "agt.mail.errLogin": "Укажите логин или email почтового ящика.",
-  "agt.mail.folderMeta": "папка: {folder}"
+  "agt.mail.folderMeta": "папка: {folder}",
+  "agt.mail.errClientIdRequired": "Сначала укажите OAuth Client ID приложения из Microsoft Entra / Azure.",
+  "agt.mail.msDeviceHint": "В приложении Microsoft Entra / Azure включите «Allow public client flows = Yes»; если приложение single-tenant, укажите Directory (tenant) ID вместо common."
 }

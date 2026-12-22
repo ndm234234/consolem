@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import type { MessageKey } from "../../../core/i18n/languages";
 import { Button } from "../../../ui/Button";
@@ -41,6 +42,15 @@ function authStatusMeta(acc: MailAccount): { configured: boolean; key: MessageKe
     : { configured: false, key: "agt.mail.authStatus.unconfigured" };
 }
 
+function formatError(e: unknown): string {
+  if (e instanceof ApiError) {
+    const msg = typeof e.problem?.message === "string" ? e.problem.message.trim() : "";
+    if (msg) return msg;
+    if (e.problem?.code) return `${e.status} ${e.problem.code}`;
+  }
+  return e instanceof Error ? e.message : String(e);
+}
+
 export function MailAccountsSection({ accounts, onCreate, onUpdate, onDelete, onTest, onRefresh }: Props) {
   const t = useT();
   const [dialog, setDialog] = useState<{ open: boolean; editing: MailAccount | null }>({ open: false, editing: null });
@@ -62,10 +72,19 @@ export function MailAccountsSection({ accounts, onCreate, onUpdate, onDelete, on
     } catch (e) {
       setTestBanner({
         ok: false,
-        text: t("agt.mail.testFail", { name: acc.name, error: e instanceof Error ? e.message : String(e) }),
+        text: t("agt.mail.testFail", { name: acc.name, error: formatError(e) }),
       });
     } finally {
       setTesting(null);
+    }
+  };
+
+  const handleDelete = async (acc: MailAccount) => {
+    setDeleting(null);
+    try {
+      await onDelete(acc.id);
+    } catch (e) {
+      setTestBanner({ ok: false, text: formatError(e) });
     }
   };
 
@@ -176,9 +195,7 @@ export function MailAccountsSection({ accounts, onCreate, onUpdate, onDelete, on
           safe
           onClose={() => setDeleting(null)}
           onConfirm={() => {
-            const target = deleting;
-            setDeleting(null);
-            void onDelete(target.id);
+            void handleDelete(deleting);
           }}
         >
           {t("agt.mail.deleteConfirm", { name: deleting.name })}
