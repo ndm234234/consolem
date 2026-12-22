@@ -173,6 +173,8 @@ export const BRIDGE_OPS: ReadonlyMap<string, BridgeOp> = new Map(Object.entries<
       "categoryNot",
       "deviceIdNot",
       "deviceMatch",
+      "serverId",
+      "domainId",
       "hideDetailedRequests",
       "around",
       "limit",
@@ -201,6 +203,8 @@ export const BRIDGE_OPS: ReadonlyMap<string, BridgeOp> = new Map(Object.entries<
       "categoryNot",
       "deviceIdNot",
       "deviceMatch",
+      "serverId",
+      "domainId",
       "hideDetailedRequests",
       "facetLimit"
     ],

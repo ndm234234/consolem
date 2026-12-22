@@ -89959,7 +89959,8 @@
     "ruleSteps",
     "moveCheckLicense",
     "moveWaitLink",
-    "unitsNoArchive"
+    "unitsNoArchive",
+    "journalByServer"
    ],
    "sections": [
     {

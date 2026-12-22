@@ -660,5 +660,91 @@
     assert.ok(want.filter((id) => byId.has(id)).every((id) => byId.get(id).level === "audit" && byId.get(id).label.text !== id), "группа и подпись");
   }, { needs: [...OBJ, "listJournalKinds"] });
 
+  /* ----- Отбор по серверу и домену (0.106.0, возможность journalByServer) ----- */
+
+  const PLACE = ["feature:journalByServer", "listJournal"];
+  // Камеры со своим сервером — по одной на сервер
+  async function camsByServer(env) {
+    const out = new Map();
+    for (const c of await env.pages("/units?kind=camera&limit=200")) if (c.properties.serverId && !out.has(c.properties.serverId)) out.set(c.properties.serverId, c);
+    return [...out.values()];
+  }
+
+  test("Отбор по серверу (0.106.0): serverId — записи с узлом на этом сервере и события его объектов, списком — ИЛИ", async () => {
+    const env = await makeEnv();
+    const all = await env.list("/journal?limit=1000"), last = all[0], win = `to=${encodeURIComponent(last.occurredAt || last.at)}`;
+    const cams = new Map((await env.pages("/units?kind=camera&limit=200")).map((c) => [c.uid, c.properties.serverId]));
+    // Сервер записи, который видно без правил сервера: узел или serverId камеры
+    const seen = (e) => e.fields?.node?.id || cams.get(e.deviceId) || null;
+    const base = await env.list(`/journal?limit=1000&${win}`);
+    const servers = [...new Set(base.map(seen).filter(Boolean))].slice(0, 2);
+    assert.ok(servers.length > 0, "в журнале есть записи с сервером");
+    const parts = [];
+    for (const id of servers) {
+      const got = await env.list(`/journal?limit=1000&${win}&serverId=${id}`), has = new Set(ids(got));
+      const miss = base.filter((e) => seen(e) === id && !has.has(e.id)), extra = got.filter((e) => seen(e) && seen(e) !== id);
+      assert.eq([ids(miss), ids(extra)], [[], []], `serverId=${id}: все его записи и ни одной чужой`);
+      assert.ok(got.length < base.length || servers.length === 1, "остальные записи не вошли");
+      parts.push(...ids(got));
+    }
+    const both = ids(await env.list(`/journal?limit=1000&${win}&serverId=${servers.join(",")}`));
+    assert.eq(both.slice().sort(), parts.slice().sort(), "список — ИЛИ, запись стоит у одного сервера");
+    assert.eq((await env.list("/journal?limit=10&serverId=00000000-0000-4000-8000-000000000000")).length, 0, "незнакомый сервер — пусто, а не отказ");
+  }, { needs: [...PLACE, "kind:camera", "kind:server"] });
+
+  test("Отбор по серверу (0.106.0): правка камеры — у своего сервера, не у чужого; счётчики и CSV — те же записи; с остальными условиями — И", async () => {
+    const env = await makeEnv();
+    const [a, b] = await camsByServer(env);
+    if (!b) ApiTest.skip("камеры только на одном сервере");
+    const got = await made(env, () => patchUnit(env, a.uid, { name: `${a.name} (проба)` }));
+    const row = got.rows[0] || got.api[0], node = row.fields.node ? row.fields.node.id : a.properties.serverId;
+    const other = node === b.properties.serverId ? a.properties.serverId : b.properties.serverId;
+    const of = async (q) => ids(await env.list(`/journal?limit=1000&category=audit&${q}`));
+    assert.ok((await of(`serverId=${node}`)).includes(row.id), "у сервера, который выполнил правку");
+    assert.ok(!(await of(`serverId=${other}`)).includes(row.id), "у другого сервера записи нет");
+    const fresh = new Set(ids(got.all));
+    assert.eq((await of(`serverId=${other}&deviceId=${a.uid}`)).filter((id) => fresh.has(id)), [], "сервер и объект — И");
+    const top = (await env.ok("GET", "/journal?limit=1")).items[0], win = `to=${encodeURIComponent(top.occurredAt || top.at)}`;
+    const ops = (await env.ok("GET", "/reference")).capabilities.operations;
+    if (ops.includes("listJournalFacets")) {
+      const list = await env.ok("GET", `/journal/facets?${win}&serverId=${node}`), whole = await env.ok("GET", `/journal/facets?${win}`);
+      assert.eq(list.total, ids(await env.list(`/journal?limit=1000&${win}&serverId=${node}`)).length, "total — столько же записей");
+      assert.eq(list.periodTotal, whole.periodTotal, "periodTotal — без условия на сервер");
+      assert.eq(list.facets.level.reduce((n, x) => n + x.count, 0), list.total, "счётчики полей — тоже по серверу");
+    }
+    if (ops.includes("exportJournal")) {
+      const csv = async (id) => (await env.call("GET", `/journal/export?${win}&category=audit&serverId=${id}`)).body;
+      assert.ok((await csv(node)).includes(row.id) && !(await csv(other)).includes(row.id), "CSV — те же записи");
+    }
+  }, { needs: [...PLACE, "feature:journalAudit", "patchUnit", "kind:camera", "kind:server"] });
+
+  test("Отбор по домену (0.106.0): domainId — записи об объектах домена и о самом домене; объекта нет — домен узла", async () => {
+    const env = await makeEnv();
+    const domains = await env.pages("/units?kind=domain&limit=100");
+    const cams = await env.pages("/units?kind=camera&limit=200"), a = cams[0], b = cams.find((c) => c.domainId !== a.domainId);
+    const got = await made(env, () => patchUnit(env, a.uid, { name: `${a.name} (проба)` }));
+    const gone = await made(env, async () => env.ok("DELETE", `/units/${cams.at(-1).uid}`, undefined, { "If-Match": await env.etag(`/units/${cams.at(-1).uid}`) }));
+    const own = await made(env, () => patchUnit(env, a.domainId, { name: `${domains.find((d) => d.uid === a.domainId).name} (проба)` }));
+    const row = got.rows[0] || got.api[0], dom = own.rows[0] || own.api[0];
+    const inside = ids(await env.list(`/journal?limit=1000&category=audit&domainId=${a.domainId}`));
+    assert.ok(inside.includes(row.id) && inside.includes(dom.id), "правка камеры и правка домена — у своего домена");
+    const rest = domains.filter((d) => d.uid !== a.domainId).map((d) => d.uid);
+    if (rest.length) {
+      const out = ids(await env.list(`/journal?limit=1000&category=audit&domainId=${rest.join(",")}`));
+      assert.ok(!out.includes(row.id) && !out.includes(dom.id), "у остальных доменов их нет");
+    }
+    const by = new Map(cams.map((c) => [c.uid, c.domainId])), list = await env.list(`/journal?limit=1000&domainId=${a.domainId}`);
+    assert.eq(ids(list.filter((e) => by.has(e.deviceId) && by.get(e.deviceId) !== a.domainId)), [], "камер других доменов нет");
+    if (b) assert.eq(ids(await env.list(`/journal?limit=1000&domainId=${a.domainId}&serverId=${b.properties.serverId}&deviceId=${b.uid}&deviceMatch=exact`)), [], "домен, сервер и объект — И");
+    // Объекта у записи нет (вход, экспорт) или он удалён: домен — у узла
+    const free = (await env.list("/journal?limit=1000&category=audit")).find((e) => !e.deviceId && e.fields?.node);
+    for (const [e, what] of [[free, "запись без объекта"], [gone.all.find((x) => x.fields?.node), "запись об удалённом объекте"]]) {
+      if (!e) continue;
+      const at = await env.ok("GET", `/units/${e.fields.node.id}`), others = domains.filter((d) => d.uid !== at.domainId).map((d) => d.uid);
+      assert.ok(ids(await env.list(`/journal?limit=1000&category=audit&domainId=${at.domainId}`)).includes(e.id), `${what} — в домене узла`);
+      if (others.length) assert.ok(!ids(await env.list(`/journal?limit=1000&category=audit&domainId=${others.join(",")}`)).includes(e.id), `${what} — не в других доменах`);
+    }
+  }, { needs: [...PLACE, "feature:journalAudit", "patchUnit", "deleteUnit", "kind:camera", "kind:domain"] });
+
   ApiTest.loaded("api-journal.js");
 })();

@@ -927,6 +927,8 @@
         dev: jList(q.deviceId), devNot: jList(q.deviceIdNot), exact: q.deviceMatch === "exact", actor: jList(q.actor), actorNot: jList(q.actorNot),
         // Без записей о запросе, у которых есть записи по объектам (с 0.104.0)
         brief: String(q.hideDetailedRequests) === "true" && audOn(),
+        // Сервер и домен записи (с 0.106.0)
+        srv: can("journalByServer") ? jList(q.serverId) : null, dom: can("journalByServer") ? jList(q.domainId) : null,
       };
     }
     // Имя объекта записи для поиска — один раз за запрос
@@ -939,19 +941,38 @@
         return n;
       };
     }
+    // Сервер и домен записи — один раз на объект за запрос. Сервер — узел записи, без него — сервер объекта по правилу узла;
+    // домен — объекта, без него — узла. Объекта уже нет — его сервер и домен неизвестны
+    function jPlaceOf() {
+      const memo = new Map();
+      const of = (id) => {
+        let p = memo.get(id);
+        if (p === undefined) {
+          const u = store.get(id), at = u ? audNode(u) : null;
+          p = { server: at ? at.id : null, domain: u ? (isArea(u.kind) ? u.uid : u.domainId || null) : null };
+          memo.set(id, p);
+        }
+        return p;
+      };
+      return {
+        server: (e) => (e.fields && e.fields.node ? e.fields.node.id : e.deviceId ? of(e.deviceId).server : null),
+        domain: (e) => (e.deviceId && of(e.deviceId).domain) || (e.fields && e.fields.node ? of(e.fields.node.id).domain : null),
+      };
+    }
     const jTextOk = (t, h, name) => {
       const has = (x) => h.includes(x) || (!!name && name.includes(x));
       if (t.neg.some(has)) return false;
       return !t.groups.length || t.groups.some((g) => g.every(has));
     };
-    // Общие условия (время, подсистема, категория, текст) и по полю: level, kind, deviceId, actor
+    // Общие условия (время, подсистема, категория, сервер, домен, текст) и по полю: level, kind, deviceId, actor
     function jPasser(w) {
-      const name = jNameOf();
+      const name = jNameOf(), place = jPlaceOf();
       const base = (e) => {
         if (w.brief && jDetailed.has(e.id) && !jWhole.has(e.id)) return false;
         if (w.from !== null || w.to !== null) { const t = jWhen(e); if ((w.from !== null && !(t >= w.from)) || (w.to !== null && !(t <= w.to))) return false; }
         if (w.source && e.source !== w.source) return false;
         if ((w.cat && !w.cat.has(e.category)) || (w.catNot && w.catNot.has(e.category))) return false;
+        if ((w.srv && !w.srv.has(place.server(e))) || (w.dom && !w.dom.has(place.domain(e)))) return false;
         return !w.text || jTextOk(w.text, jHayOf(e), name(e.deviceId));
       };
       const level = (e) => { const l = jLevelOf(e); return (!w.level || w.level.has(l)) && !(w.levelNot && w.levelNot.has(l)); };
