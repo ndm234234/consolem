@@ -2267,7 +2267,7 @@
     assert.eq((await failedOf(env, unitRow("acfa_lock", "Свои команды", { model: lockT.model, operations: ["fly"] }, root)))[0][1], P("operations"), "команды только для чтения");
   }, Object.assign({ layer: "profile:vms.acs/1", since: "1.8" }, inAcs));
 
-  test("Команда единицы: выполняется; нет у единицы — 409 DEVICE_REFUSED; нет у вида — 404, у реле замка on — 409 DEVICE_REFUSED; без связи — 409 DEVICE_OFFLINE", async () => {
+  test("Команда единицы: выполняется; нет у единицы — 409 DEVICE_REFUSED; нет у вида — 404; без связи — 409 DEVICE_OFFLINE", async () => {
     // Замок, у которого из команд вида осталась одна: остальные объявлены видом, но у единицы их нет (шаблон)
     const lock0 = FX.devices.find((d) => d.type === "acfa_lock" && (d.operations || []).length > 1);
     const env = await makeEnv({ fixturePatch: { devices: FX.devices.map((d) => (d.id === lock0.id ? Object.assign({}, d, { operations: d.operations.slice(0, 1) }) : d)) } });
@@ -2288,20 +2288,52 @@
     // Реле: у вида одна команда output, другая — 404 до хука, если и реле её своей не называет
     const relay = await ofKind(env, "relay");
     assert.status(await run(relay.uid, "open"), 404, "NOT_FOUND", "у реле команд СКУД нет");
-    // Реле под замком называет своими on/off (operations шаблона), а вид их не описывает: устройство отказывает — как база
-    // /devices/{id}/operations/on: 409 DEVICE_REFUSED noOperation, не 404
-    const lockRelay = FX.devices.find((d) => d.type === "relay" && (d.operations || []).some((x) => x !== "output"));
-    if (lockRelay) {
-      const op = lockRelay.operations.find((x) => x !== "output");
-      const res = await run(lockRelay.id, op);
-      assert.status(res, 409, "DEVICE_REFUSED", "реле замка: «Включить»");
-      assert.eq([res.body.params.reason, res.body.params.operation], ["noOperation", op], "причина");
-    }
     const cam1 = await ofKind(env, "camera");
     assert.status(await run(cam1.uid, "open"), 404, "NOT_FOUND", "у камеры команд СКУД нет");
     await env.ok("POST", "/test/events", { type: "device.signal", deviceId: lock.uid, online: false, fault: "conn" });
     assert.status(await run(lock.uid, opsOf(lock)[0]), 409, "DEVICE_OFFLINE");
   }, { needs: ["runUnitAction", "getKind", "kind:acfa_lock"] });
+
+  // Профиль vms.acs/1 1.9 (идея И-39): вид relay общий и знает только output, а реле под дверью называет своими on и off
+  test("СКУД (1.9): реле под дверью выполняет команды из своих operations — запросом и шагом операции; чужая — 404; без связи — 409 DEVICE_OFFLINE", async () => {
+    const env = await makeEnv();
+    const { root } = await acs(env);
+    const run = (uid, id, body) => env.call("POST", `${U(uid)}/actions/${id}`, body || {});
+    const templates = root.properties.unitOptions || [];
+    const lockT = templates.find((t) => t.type === "acfa_lock"), relayT = templates.find((t) => t.type === "relay" && (t.operations || []).length);
+    if (!lockT || !relayT) ApiTest.skip("у системы СКУД нет шаблона реле с командами");
+    const [door] = await made(env, unitRow("acfa_lock", "Дверь", { model: lockT.model }, root));
+    const [relay] = await made(env, unitRow("relay", "Реле", { model: relayT.model }, door));
+    const old = FX.devices.find((d) => d.type === "relay" && (d.operations || []).some((x) => x !== "output"));
+    for (const uid of [relay.uid].concat(old ? [old.id] : [])) {
+      const own = opsOf(await get(env, uid));
+      assert.ok(own.length, "у реле есть свои команды");
+      for (const id of own) {
+        const res = await run(uid, id);
+        assert.status(res, 200, null, `реле СКУД: ${id}`);
+        assert.eq([res.body.result.done, res.body.unit.uid], [true, uid], `${id}: выполнено`);
+      }
+    }
+    const op = await env.runOperation({ idempotencyKey: key(), items: opsOf(relay).map((action) => ({ uid: relay.uid, action })), expectedVersions: {} });
+    assert.eq(op.items.map((x) => x.state), opsOf(relay).map(() => "ok"), "шаги операции");
+    assert.status(await run(relay.uid, "open"), 404, "NOT_FOUND", "команды двери у реле нет");
+    // Обычное реле своих команд не называет, output — как раньше
+    const plain = await ofKind(env, "relay", (u) => !opsOf(u).length);
+    if (plain) {
+      assert.status(await run(plain.uid, opsOf(relay)[0]), 404, "NOT_FOUND", "обычное реле: команды СКУД нет");
+      assert.status(await run(plain.uid, "output", { params: { state: true } }), 200, null, "обычное реле: output");
+    }
+    // Своя команда, которой не описал вид, у другого объекта СКУД — итог или отказ устройства, но не «нет такой команды» (404)
+    const stray = opsOf(root)[0];
+    if (stray) {
+      const res = await run(root.uid, stray);
+      assert.ok(res.status === 200 || (res.status === 409 && res.body.code === "DEVICE_REFUSED"), `система СКУД: ${stray} — ${res.status}`);
+      // Встроенный сервер даёт её только правилом
+      if (!ApiTest.external) assert.eq([res.status, (res.body.params || {}).reason], [409, "noOperation"], `встроенный сервер: ${stray} у системы СКУД`);
+    }
+    await env.ok("POST", "/test/events", { type: "device.signal", deviceId: relay.uid, online: false, fault: "conn" });
+    assert.status(await run(relay.uid, opsOf(relay)[0]), 409, "DEVICE_OFFLINE", "реле без связи");
+  }, Object.assign({ layer: "profile:vms.acs/1", since: "1.9" }, inAcs, { needs: inAcs.needs.concat("runUnitAction", "createOperation") }));
 
   test("Камера за NAT: правка путём ядра отложена — 409 SERVER_OFFLINE с kept; применяется по часам, событие — с видом camera", async () => {
     const id = "39999999-0000-4000-8000-000000000000";

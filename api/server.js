@@ -5972,8 +5972,15 @@
       const desc = kinds.action(kind, id);
       return desc && !desc.ruleOnly && actionScope(desc).includes("unit") ? desc : null;
     };
-    // Команда, которую объект называет своей (properties.operations: реле под замком СКУД — on, off), а описание вида не знает:
-    // устройство её не выполнит — 409 DEVICE_REFUSED reason noOperation, как /devices/{id}/operations/{op} базы (без связи —
+    // Команда объекта и её поведение {desc, run}: из описания вида или своя у объекта (хук ownCommand: реле в СКУД — on, off). Нет — null
+    function commandOf(u, id) {
+      const desc = unitCommand(u.kind, id);
+      if (desc) return { desc, run: actionRun(u.kind, desc.id) };
+      const own = hookOf(u.kind, "ownCommand");
+      return own ? own.ownCommand(u, id, pctx) : null;
+    }
+    // Команда, которую объект называет своей (properties.operations), а ни вид, ни хук не выполняют (alarm у системы СКУД: её даёт
+    // только правило), — 409 DEVICE_REFUSED reason noOperation, как /devices/{id}/operations/{op} базы (без связи —
     // DEVICE_OFFLINE). Команды нет ни там, ни там — null: 404
     function strayCommandProblem(u, id) {
       if (!((props(u).operations || []).includes(id))) return null;
@@ -6168,11 +6175,12 @@
         item.before = { parentId: applyUnitMove(u, r.move) };
         item.after = { parentId: u.parentId };
       } else if (r.action) {
-        const desc = unitCommand(u.kind, r.action);
-        if (!desc) {
+        const cmd = commandOf(u, r.action);
+        if (!cmd) {
           const stray = strayCommandProblem(u, r.action);
           return stray ? fail(stray.body.code, Object.assign({ field: "/action" }, stray.body.params || {})) : fail("NOT_FOUND", { field: "/action" });
         }
+        const { desc, run } = cmd;
         // Команда с секретом в params (ActionDescriptor.direct, webcert.set) — только прямым вызовом: шаги операции сервер хранит и отдаёт
         if (desc.direct) return fail("NOT_SUPPORTED", { field: "/action", reason: "direct" });
         // Долгая команда с поведением уже запущена (POST /units/{uid}/actions/…): шаг — её срок по часам сервера
@@ -6183,7 +6191,6 @@
         const bad = actionProblem(u, desc, r.params || {});
         if (bad) return fail(bad.body.code, Object.assign({}, bad.body.params || {}, bad.body.field ? { field: bad.body.field } : {}));
         audTouch(u);
-        const run = actionRun(u.kind, desc.id);
         if (run) {
           const res = run(u, clone(r.params || {}), pctx, desc.id);
           if (Profiles.isProblem(res)) return failErr(hookErr(res, "", "/params/", u.kind));
@@ -7222,13 +7229,13 @@
         if (!u) return notFound("Объект");
         const bad = kindProblem(u.kind);
         if (bad) return bad;
-        const desc = unitCommand(u.kind, p.action);
-        if (!desc) return strayCommandProblem(u, p.action) || problem(404, "NOT_FOUND", `Команды ${p.action} у вида ${u.kind} нет`);
+        const cmd = commandOf(u, p.action);
+        if (!cmd) return strayCommandProblem(u, p.action) || problem(404, "NOT_FOUND", `Команды ${p.action} у вида ${u.kind} нет`);
+        const { desc, run } = cmd;
         const params = body.params || {};
         const refused = actionProblem(u, desc, params) || lockedProblem([u.uid]);
         if (refused) return refused;
         // Команда с поведением (хук профиля): итог сразу или долгая — операция, которая идёт до срока хука
-        const run = actionRun(u.kind, desc.id);
         if (run) {
           const res = run(u, clone(params), pctx, desc.id);
           if (Profiles.isProblem(res)) return hookProblem(res, "/params/", u.kind);

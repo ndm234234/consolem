@@ -41,6 +41,8 @@
      ctx) → boolean | undefined — цель-объект unit слышит событие event объекта id под собой (виды события — kinds), undefined —
      как раньше: только сам объект. ruleEventName(event, unit, match, ctx) → строка | undefined (профиль vms.acs/1 1.6) — как назвать
      событие в тексте записи правила в журнал, undefined — код события;
+   - ownCommand(unit, id, ctx) → {desc, run} | null (профиль vms.acs/1 1.9) — команда, которую объект называет своей
+     (properties.operations), а вид не описал: desc — описание, как в UnitKind.actions, run — как actions[id];
    - KINDS[код вида] (не профиль) — хук вида стенда без профиля (демо-плагин набора): тот же интерфейс, сервер зовёт его после
      хуков профилей вида. Хуки профилей главнее: сервер берёт первый хук с нужной функцией или командой (actions[id] или
      actions["*"]), KINDS только добавляет то, чего у профилей вида нет. Так встроенный сервер изображает поведение плагина
@@ -1393,9 +1395,11 @@
     const sum = String(body.ip).split(".").reduce((s, x) => s + (Number(x) || 0), 0);
     return { model: models[Math.abs(sum) % models.length] };
   }
-  // Команда устройства: у реле — output с состоянием, у единицы СКУД — из её operations. Problem или {done}
+  // Своя команда единицы СКУД — из её operations: у двери open, у реле под дверью on
+  const ownOperation = (rec, operation, ctx) => isUnit(rec, ctx) && (rec.operations || []).includes(operation);
+  // Команда устройства: у реле — output с состоянием, у единицы СКУД (и у реле в СКУД) — из её operations. Problem или {done}
   function deviceCommand(rec, operation, body, ctx) {
-    if (rec.type === "relay") {
+    if (rec.type === "relay" && !ownOperation(rec, operation, ctx)) {
       if (rec.online === false) return ctx.problem(409, "DEVICE_OFFLINE", "Реле без связи");
       if (operation !== "output") return ctx.problem(409, "DEVICE_REFUSED", "Такой команды у реле нет", { params: { reason: "noOperation", operation } });
       if (!body || typeof body.state !== "boolean") return ctx.problem(422, "VALIDATION_FAILED", "Укажите состояние реле", { field: "state" });
@@ -1403,7 +1407,7 @@
     }
     if (!isUnit(rec, ctx)) return ctx.problem(422, "NOT_SUPPORTED", "Команды — только у единиц СКУД", { field: "type" });
     if (rec.online === false) return ctx.problem(409, "DEVICE_OFFLINE", "Единица без связи");
-    if (!(rec.operations || []).includes(operation)) return ctx.problem(409, "DEVICE_REFUSED", "Такой команды у единицы нет", { params: { reason: "noOperation", operation } });
+    if (!ownOperation(rec, operation, ctx)) return ctx.problem(409, "DEVICE_REFUSED", "Такой команды у единицы нет", { params: { reason: "noOperation", operation } });
     return { done: true };
   }
   // Команда устройства путём ядра: итог — {result}
@@ -1585,6 +1589,9 @@
       // IP-сервер: заменить устройство с сохранением каналов и архива (пункт A9)
       replace: replaceDevice,
     },
+    // Реле в СКУД выполняет команды своего шаблона (on, off), хотя вид «Реле» знает только output: он общий с обычными реле, а у
+    // тех этих команд нет (vms.acs/1 1.9, идея И-39). У системы и контроллера СКУД (acfa) свои команды даёт только правило
+    ownCommand: (u, id, ctx) => (u.kind === "relay" && ownOperation(recOf(u, ctx), id, ctx) ? { desc: { id, execution: "instant" }, run: commandAction } : null),
     // Микрофон переехал к другой камере (пункт A15): запись звука идёт за ним. Если прежняя камера писала этот микрофон
     // (audioDeviceId), она его больше не пишет (null — первый микрофон), а новая пишет его, пока сама не выбрала другой.
     // Откат переноса зовёт этот же код: возвращает всё как было. Историю аудио хранит сам микрофон (его uid не меняется)

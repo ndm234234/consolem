@@ -387,3 +387,40 @@ test("G1: «Открыть видео» есть и у зоны, и время �
   await expect(page.locator("main")).toContainText("Коридор 2");
   await expect(page.locator(".vw-mode.arc")).toHaveCount(0);
 });
+
+// И-39: реле под дверью называет своими «Включить» и «Выключить», а вид «Реле» их не описывает
+test("кнопки команд в карточке: у двери, шлейфа и реле СКУД каждая выполняется, без связи — выключены", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const units: Unit[] = [];
+  for (const kind of ["acfa_lock", "acfa_fence", "relay"]) {
+    const own = (await list(stand.url, `kind=${kind}`)).find((u) => Array.isArray(u.properties["operations"]));
+    if (!own) throw new Error(`в наборе нет объекта ${kind} с командами`);
+    units.push(own);
+  }
+  const words: Record<string, string[]> = {
+    acfa_lock: ["Открыть", "Закрыть", "Заблокировать"],
+    acfa_fence: ["Взять под охрану", "Снять с охраны"],
+    relay: ["Включить", "Выключить"],
+  };
+  await openApp();
+  for (const { uid, kind, properties } of units) {
+    await page.goto(`${page.url().split("#")[0] ?? ""}#node=${uid}`);
+    const block = page.getByText("Команды — для проверки настройки").locator("xpath=following-sibling::div[1]");
+    await expect(block.getByRole("button")).toHaveText(words[kind] ?? []);
+    for (const [i, word] of (words[kind] ?? []).entries()) {
+      const answer = page.waitForResponse((r) => r.url().includes(`/units/${uid}/actions/`));
+      await block.getByRole("button", { name: word, exact: true }).click();
+      const res = await answer;
+      expect([res.url().split("/").pop(), res.status()]).toEqual([(properties["operations"] as string[])[i], 200]);
+      await expect(page.getByText(`${word}: выполнено`)).toBeVisible();
+    }
+  }
+
+  const relay = units.at(-1)?.uid ?? "";
+  await post(stand.url, "/test/events", { type: "device.signal", deviceId: relay, online: false, fault: "conn" });
+  for (const word of words["relay"] ?? [])
+    await expect(page.getByRole("button", { name: word, exact: true })).toBeDisabled();
+});

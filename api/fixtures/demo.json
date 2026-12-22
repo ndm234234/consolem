@@ -39651,7 +39651,7 @@
     "text": "Единица СКУД с командами",
     "lang": "ru"
    },
-   "version": "1.8",
+   "version": "1.9",
    "uses": [
     {
      "id": "vms.camera/1",
