@@ -15,12 +15,18 @@ const LIVE_PAUSE = 1000;
 /** Условия на экране → параметры запроса. */
 export function useParams(): ListJournalParams {
   const t = useT();
-  const search = useSystem().feature("journalSearch");
+  const { feature } = useSystem();
+  const search = feature("journalSearch");
+  const once = feature("journalAuditObjects");
   const { conditions, text, now, category } = useJournal((s) => s);
   return useMemo(() => {
     if (!search) return { from: new Date(now - RANGES[conditions.range]).toISOString(), ...(category && { category }) };
-    return params(conditions, isPending(parseInput(text, searchWords(t))) ? "" : text, now);
-  }, [search, conditions, text, now, category, t]);
+    return {
+      ...params(conditions, isPending(parseInput(text, searchWords(t))) ? "" : text, now),
+      // Одно действие — одна строка: запись о запросе не повторяет записи по объектам
+      ...(once && { hideDetailedRequests: true }),
+    };
+  }, [search, once, conditions, text, now, category, t]);
 }
 
 export interface EventPage {

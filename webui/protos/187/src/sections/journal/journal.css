@@ -25,13 +25,22 @@
 .jr-bar .pja-conds {
   flex: 0 1 auto;
 }
-/* Строка всегда одна, сужаются только кнопки с выбранным значением */
+/* На ноутбуке строка одна, сужаются только кнопки с выбранным значением */
 .jr-line {
   container-type: inline-size;
   flex-wrap: nowrap;
 }
 .jr-line > .jr-f:not(.on) {
   flex: none;
+}
+/* Уже ноутбука (узкое окно, открыт ассистент) кнопки переходят на вторую строку, а не накрывают друг друга */
+.pj-nohd {
+  container: jr-page / inline-size;
+}
+@container jr-page (max-width: 1040px) {
+  .jr-line {
+    flex-wrap: wrap;
+  }
 }
 @container (max-width: 1180px) {
   .jr-end .btn > span {
