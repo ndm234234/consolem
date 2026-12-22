@@ -1,6 +1,7 @@
 import type { SectionScreen } from "../../core/kinds/section";
 import { lazyPart } from "../../ui/lazyPart";
 import { pageLabel, pagesOf } from "./pages";
+import { hasProviders, MAPS_FINDS } from "./maps/finds";
 import { TEMPLATE_FINDS } from "./template/finds";
 import { SETTINGS } from "./settings";
 
@@ -11,6 +12,8 @@ export const optionsSection: SectionScreen = {
   Background: lazyPart(async () => (await import("./licenses/WizardHost")).WizardHost),
   finds: (system, t) => {
     const pages = pagesOf(system);
+    // Поставщиков несколько — прежних опций «Подложка» и «Масштаб и центр» на странице нет
+    const providers = hasProviders(system.kinds);
     return [
       ...pages.map(({ id }) => ({
         mark: t("search.mark.page"),
@@ -19,7 +22,7 @@ export const optionsSection: SectionScreen = {
         place: { app: "sys", option: id },
         inAside: true,
       })),
-      ...SETTINGS.filter((s) => pages.some((p) => p.id === s.page)).map((s) => ({
+      ...SETTINGS.filter((s) => pages.some((p) => p.id === s.page) && !(providers && s.page === "maps")).map((s) => ({
         mark: t("search.mark.setting"),
         title: t(s.label),
         sub: t(pageLabel(s.page)),
@@ -30,6 +33,12 @@ export const optionsSection: SectionScreen = {
         title: t(label),
         sub: t(pageLabel("export")),
         place: { app: "sys", option: "export" },
+      })),
+      ...(providers && pages.some((p) => p.id === "maps") ? MAPS_FINDS : []).map((label) => ({
+        mark: t("search.mark.setting"),
+        title: t(label),
+        sub: t(pageLabel("maps")),
+        place: { app: "sys", option: "maps" },
       })),
     ];
   },
