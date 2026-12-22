@@ -378,6 +378,7 @@
   "agt.work.removeSkillFile": "Удалить файл навыка «{name}»",
   "agt.work.type.files": "файлы и строки",
   "agt.work.noPackageAiHint": "Не выбран — шаг запустит выбранную модель ИИ со всеми параметрами и вернёт один из исходов",
+  "agt.work.needPackageOrAi": "Выберите пакет или хотя бы одну модель ИИ",
   "agt.work.eventAutoParam": "Событие передаётся автоматически параметром event (все поля события)",
   "agt.work.paramMaxModels": "Число моделей",
   "agt.work.paramSkills": "Навыки",

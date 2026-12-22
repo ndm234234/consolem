@@ -378,6 +378,7 @@
   "agt.work.removeSkillFile": "Remove skill file «{name}»",
   "agt.work.type.files": "files and lines",
   "agt.work.noPackageAiHint": "Not selected — step runs the chosen AI model with all parameters and returns one of the outcomes",
+  "agt.work.needPackageOrAi": "Select an installed package or at least one AI model",
   "agt.work.eventAutoParam": "Trigger event is passed automatically as parameter event (all event fields)",
   "agt.work.paramMaxModels": "Models count",
   "agt.work.paramSkills": "Skills",

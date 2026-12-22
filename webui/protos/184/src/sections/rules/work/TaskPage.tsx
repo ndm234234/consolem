@@ -52,7 +52,10 @@ export function TaskPage({ unit }: { unit: Unit }) {
   const hasPackage = typeof pkgVal === "string" && pkgVal.trim() !== "";
   const paramsVal = useDrafts((s) => shown(unit, s.drafts[unit.uid], PARAMS_PATH));
   const aiModelsVal = useDrafts((s) => shown(unit, s.drafts[unit.uid], AI_MODELS_PATH));
-  const aiCount = Array.isArray(aiModelsVal) ? aiModelsVal.length : 0;
+  const aiCount = Array.isArray(aiModelsVal)
+    ? aiModelsVal.filter((v) => typeof v === "string" && v.trim() !== "").length
+    : 0;
+  const needPackageOrAi = Boolean(packageSchema) && !hasPackage && aiCount === 0;
   const hasParamsSchema = has("paramsSchema");
   const prevAIRef = useRef<{ uid: string; count: number }>({ uid: unit.uid, count: aiCount });
   useEffect(() => {
@@ -103,7 +106,15 @@ export function TaskPage({ unit }: { unit: Unit }) {
                       path={PACKAGE_PATH}
                       schema={packageSchema}
                       locked={locked}
-                      hint={!hasPackage ? <small className="sub">{t("agt.work.noPackageAiHint")}</small> : undefined}
+                      hint={
+                        needPackageOrAi ? (
+                          <div className="fld-err" role="alert">
+                            {t("agt.work.needPackageOrAi")}
+                          </div>
+                        ) : !hasPackage ? (
+                          <small className="sub">{t("agt.work.noPackageAiHint")}</small>
+                        ) : undefined
+                      }
                     />
                   )}
                   {hasPackage && entrySchema && (
