@@ -42,17 +42,18 @@ export function useFilterLabel() {
   const servers = useServers();
   const c = useJournal((s) => s.conditions);
   const value: Record<Field, (v: string) => string> = { deviceId: names.object, actor: names.actor, kind: names.kind };
-  // short — на кнопке: имя сервера и так говорит, что это сервер, а на ноутбуке ему нужно всё место
+  // short — на кнопке: одно значение говорит само за себя, а на ноутбуке ему нужно всё место
   return (f: Filter): { text: string; on: boolean; short?: string } => {
     const title = t(TITLES[f]);
-    const one = (x: string) => ({ text: t("log.f.one", { title, x }), on: true });
+    const many = (x: string) => ({ text: t("log.f.one", { title, x }), on: true });
+    const one = (x: string) => ({ ...many(x), short: x });
     if (f === "server") {
       const place = servers.find((p) => p.id === c.place?.id);
-      return place ? { ...one(place.name), short: place.name } : { text: title, on: !!c.place };
+      return place ? one(place.name) : { text: title, on: !!c.place };
     }
     if (f === "level") {
       const [first, ...more] = c.levels;
-      if (first) return one(more.length ? String(c.levels.length) : names.level(first));
+      if (first) return more.length ? many(String(c.levels.length)) : one(names.level(first));
       return c.service ? one(t("log.f.service")) : { text: title, on: false };
     }
     const only = c.only[f];
@@ -63,7 +64,8 @@ export function useFilterLabel() {
         text: t("log.f.not", { title, x: not.length > 1 ? String(not.length) : value[f](not[0] ?? "") }),
         on: true,
       };
-    return one(only.length + not.length > 1 ? String(only.length + not.length) : value[f](only[0] ?? ""));
+    const count = only.length + not.length;
+    return count > 1 ? many(String(count)) : one(value[f](only[0] ?? ""));
   };
 }
 
