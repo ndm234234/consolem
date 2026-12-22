@@ -34,7 +34,7 @@ export function AgtSettingsPage() {
   const failed = lists.find((l) => l.error)?.error;
   // Кнопки строки: своего места для отказа у них нет
   const say = (work: Promise<void>) => work.catch((e: unknown) => void toast(problemText(e)));
-  const remove = (uid: string) => say(writes.remove(uid));
+  const remove = (unit: { uid: string; version: string }) => say(writes.remove(unit));
   return (
     <>
       {head}

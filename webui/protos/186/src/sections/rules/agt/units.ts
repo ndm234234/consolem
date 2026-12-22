@@ -279,8 +279,8 @@ export function useAgentWrites() {
       patch(a, { ...(i.name !== undefined && i.name !== a.name && { name: i.name }), properties: gitProps(i) }),
     createSkill: (name: string, content: string) => create(AGENT.skill, name, { content }),
     patchSkill: (f: SkillFile, content: string) => patch(f, { properties: { content } }),
-    remove: async (uid: string) => {
-      await deleteUnit(uid);
+    remove: async (unit: { uid: string; version: string }) => {
+      await deleteUnit(unit.uid, undefined, ifMatch(unit.version));
       await reread();
     },
     check: async (uid: string, params: Record<string, unknown> = {}): Promise<CheckResult> => {

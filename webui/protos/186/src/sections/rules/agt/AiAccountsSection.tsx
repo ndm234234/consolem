@@ -18,7 +18,7 @@ interface Props {
   onCreate: (input: AiAccountInput) => Promise<void>;
   onUpdate: (account: AiAccount, patch: Partial<AiAccountInput>) => Promise<void>;
   onToggle: (account: AiAccount) => Promise<void>;
-  onDelete: (uid: string) => Promise<void>;
+  onDelete: (item: AiAccount) => Promise<void>;
   onProbe: (uid: string) => Promise<CheckResult>;
 }
 
@@ -255,7 +255,7 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onToggle, onDe
           onConfirm={() => {
             const target = deleting;
             setDeleting(null);
-            void onDelete(target.uid);
+            void onDelete(target);
           }}
         >
           {t("agt.ai.deleteConfirm", { name: deleting.name })}

@@ -13,7 +13,7 @@ interface Props {
   accounts: readonly GitAccount[];
   onCreate: (input: GitAccountInput) => Promise<void>;
   onUpdate: (account: GitAccount, patch: Partial<GitAccountInput>) => Promise<void>;
-  onDelete: (uid: string) => Promise<void>;
+  onDelete: (item: GitAccount) => Promise<void>;
   onTest: (uid: string, repo?: string) => Promise<CheckResult>;
 }
 
@@ -161,7 +161,7 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
           onConfirm={() => {
             const target = deleting;
             setDeleting(null);
-            void onDelete(target.uid);
+            void onDelete(target);
           }}
         >
           {t("agt.git.deleteConfirm", { name: deleting.name })}

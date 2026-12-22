@@ -12,7 +12,7 @@ interface Props {
   files: readonly SkillFile[];
   onCreate: (name: string, content: string) => Promise<void>;
   onUpdate: (file: SkillFile, content: string) => Promise<void>;
-  onDelete: (uid: string) => Promise<void>;
+  onDelete: (item: SkillFile) => Promise<void>;
 }
 
 const SKILL_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
@@ -239,7 +239,7 @@ export function SkillFilesSection({ files, onCreate, onUpdate, onDelete }: Props
           onConfirm={() => {
             const target = deleting;
             setDeleting(null);
-            void onDelete(target.uid);
+            void onDelete(target);
           }}
         >
           {t("agt.skills.deleteConfirm", { name: deleting.name })}
