@@ -67,13 +67,15 @@ function connect(): ApiClient {
     };
     return ConsolemApi.create({ baseUrl, latency, onUnauthorized });
   }
-  const fixture = fixtures?.[params.get("fixture") ?? "demo"] ?? fixtures?.["demo"];
+  const demo = fixtures?.["demo"];
+  const name = params.get("fixture") ?? "demo";
+  // vms-agents — VMS с камерами, которая ведёт ещё задания и сценарии (w2c). Сам demo — без них (NGP)
+  const fixture = name === "vms-agents" && demo ? enhanceDemoWorkFixture(demo) : (fixtures?.[name] ?? demo);
   // Сервер грузит main.tsx до запуска (place/server.ts): сюда без него не попадаем
   if (!ConsolemServer || !fixtures || !fixture) throw new Error("Встроенный сервер не загружен");
-  const enhanced = enhanceDemoWorkFixture(fixture);
   // ?drop=op1,op2 — система, которая не объявила эти операции
   const drop = new Set((params.get("drop") ?? "").split(",").filter(Boolean));
-  const start = drop.size ? (enhanced === fixture ? structuredClone(enhanced) : enhanced) : enhanced;
+  const start = drop.size ? structuredClone(fixture) : fixture;
   if (drop.size) {
     const { capabilities } = start.reference;
     capabilities.operations = capabilities.operations.filter((op) => !drop.has(op));

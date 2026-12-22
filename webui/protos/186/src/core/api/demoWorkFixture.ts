@@ -136,7 +136,7 @@ export function enhanceDemoWorkFixture<T extends DemoFixture>(fixture: T): T {
   }
 
   for (const layout of out.layouts ?? []) {
-    if (layout.id !== "servers" || !Array.isArray(layout.place)) continue;
+    if (!Array.isArray(layout.place)) continue;
     const hideRule = layout.place.find((p) => p.by === "none" && Array.isArray(p.what?.kinds));
     if (hideRule?.what?.kinds) {
       for (const kind of HIDDEN_TREE_KINDS) {
