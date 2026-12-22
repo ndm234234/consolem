@@ -48,11 +48,12 @@ import type {
   MailAccount,
   MailAccountInput,
   MailAuthMode,
+  MailOAuthPollResult,
+  MailOAuthPollStatus,
+  MailOAuthProvider,
+  MailOAuthStartResult,
   MailProvider,
   MailTestResult,
-  MicrosoftDevicePollResult,
-  MicrosoftDevicePollStatus,
-  MicrosoftDeviceStartResult,
   SkillFileDetail,
   WorkState,
 } from "./types";
@@ -66,13 +67,7 @@ const VALID_AI_STATES = new Set<AiAccountState>(["ready", "busy", "cooldown", "d
 const VALID_QUOTA_SOURCES = new Set<AiQuotaSource>(["provider", "daily_limit", "monthly_limit", ""]);
 const VALID_GIT_ACCESS = new Set<GitAccessLevel>(["read", "write_branch", "push_main"]);
 const VALID_MAIL_PROVIDERS = new Set<MailProvider>(["microsoft", "yandex", "gmail", "imap"]);
-const VALID_MAIL_POLL_STATUS = new Set<MicrosoftDevicePollStatus>([
-  "pending",
-  "authorized",
-  "expired",
-  "denied",
-  "error",
-]);
+const VALID_MAIL_POLL_STATUS = new Set<MailOAuthPollStatus>(["pending", "authorized", "expired", "denied", "error"]);
 
 interface DemoSnapshot {
   overview: AgtOverviewData;
@@ -1555,7 +1550,7 @@ export async function uploadSkillFile(file: File): Promise<SkillFileItem> {
 
 // === Mail accounts (/operator/v1/agt/mail-accounts*) ===
 
-const demoDevicePolls = new Map<string, number>();
+const demoOAuthPolls = new Map<string, number>();
 
 function slugifyMailId(name: string): string {
   const slug = name
@@ -1720,8 +1715,9 @@ export async function testMailAccount(id: string): Promise<MailTestResult> {
     const now = Math.floor(Date.now() / 1000);
     const folder = acc.default_folder || "INBOX";
     let err = "";
+    const isApiOAuth = acc.auth_mode === "xoauth2" && (acc.provider === "microsoft" || acc.provider === "gmail");
     if (!acc.enabled) err = "account_disabled";
-    else if (!acc.imap_host.trim() || !acc.login.trim()) err = "missing_imap_or_login";
+    else if (!acc.login.trim() || (!isApiOAuth && !acc.imap_host.trim())) err = "missing_imap_or_login";
     else if (acc.auth_mode === "xoauth2" && !acc.has_refresh_token) err = "missing_refresh_token";
     else if (acc.auth_mode === "login" && !acc.has_password) err = "missing_password";
     const ok = err === "";
@@ -1751,86 +1747,33 @@ export async function testMailAccount(id: string): Promise<MailTestResult> {
   };
 }
 
-export async function startMicrosoftDeviceLogin(params: {
-  client_id: string;
-  tenant: string;
-}): Promise<MicrosoftDeviceStartResult> {
-  if (isDemoMode()) {
-    const deviceCode = `demo-dc-${uuid()}`;
-    const partA = shortHash(deviceCode).slice(0, 4).toUpperCase();
-    const partB = shortHash(params.client_id || "ms")
-      .slice(0, 4)
-      .toUpperCase();
-    const userCode = `${partA}-${partB}`;
-    const verificationUri = "https://microsoft.com/devicelogin";
-    demoDevicePolls.set(deviceCode, 0);
-    return {
-      device_code: deviceCode,
-      user_code: userCode,
-      verification_uri: verificationUri,
-      message: `Open ${verificationUri} and enter code ${userCode}`,
-      expires_in: 900,
-      interval: 2,
-    };
+function markDemoMailAccountAuthorized(accountId: string | undefined, token: string): MailOAuthPollResult {
+  if (accountId) {
+    const now = Math.floor(Date.now() / 1000);
+    mutateDemo((s) => ({
+      ...s,
+      mailAccounts: s.mailAccounts.map((m) =>
+        m.id === accountId
+          ? {
+              ...m,
+              has_refresh_token: true,
+              state: m.enabled ? "available" : "disabled",
+              last_error: "",
+              updated_at: now,
+            }
+          : m,
+      ),
+    }));
+    return { status: "authorized", saved: true, refresh_token: token };
   }
-  const res = await request("POST", "/agt/mail-accounts/microsoft/device-start", {
-    client_id: params.client_id,
-    tenant: params.tenant || "common",
-  });
-  const o = isObj(res.body) ? res.body : {};
-  return {
-    device_code: asStr(o.device_code),
-    user_code: asStr(o.user_code),
-    verification_uri: asStr(o.verification_uri) || "https://microsoft.com/devicelogin",
-    message: asStr(o.message),
-    expires_in: asNum(o.expires_in, 900),
-    interval: Math.max(2, asNum(o.interval, 5)),
-  };
+  return { status: "authorized", saved: false, refresh_token: token };
 }
 
-export async function pollMicrosoftDeviceLogin(params: {
-  client_id: string;
-  tenant: string;
-  device_code: string;
-  account_id?: string;
-}): Promise<MicrosoftDevicePollResult> {
-  if (isDemoMode()) {
-    const count = (demoDevicePolls.get(params.device_code) ?? 0) + 1;
-    demoDevicePolls.set(params.device_code, count);
-    if (count < 2) return { status: "pending" };
-    demoDevicePolls.delete(params.device_code);
-    const token = `demo_ms_rt_${shortHash(params.device_code)}`;
-    if (params.account_id) {
-      const targetId = params.account_id;
-      const now = Math.floor(Date.now() / 1000);
-      mutateDemo((s) => ({
-        ...s,
-        mailAccounts: s.mailAccounts.map((m) =>
-          m.id === targetId
-            ? {
-                ...m,
-                has_refresh_token: true,
-                state: m.enabled ? "available" : "disabled",
-                last_error: "",
-                updated_at: now,
-              }
-            : m,
-        ),
-      }));
-      return { status: "authorized", saved: true, refresh_token: token };
-    }
-    return { status: "authorized", saved: false, refresh_token: token };
-  }
-  const res = await request("POST", "/agt/mail-accounts/microsoft/device-poll", {
-    client_id: params.client_id,
-    tenant: params.tenant || "common",
-    device_code: params.device_code,
-    account_id: params.account_id ?? "",
-  });
-  const o = isObj(res.body) ? res.body : {};
+function parseMailOAuthPollResult(body: unknown): MailOAuthPollResult {
+  const o = isObj(body) ? body : {};
   const rawStatus = asStr(o.status).trim().toLowerCase();
-  const status: MicrosoftDevicePollStatus = VALID_MAIL_POLL_STATUS.has(rawStatus as MicrosoftDevicePollStatus)
-    ? (rawStatus as MicrosoftDevicePollStatus)
+  const status: MailOAuthPollStatus = VALID_MAIL_POLL_STATUS.has(rawStatus as MailOAuthPollStatus)
+    ? (rawStatus as MailOAuthPollStatus)
     : "error";
   const err = asStr(o.error);
   const refreshToken = asStr(o.refresh_token);
@@ -1840,4 +1783,155 @@ export async function pollMicrosoftDeviceLogin(params: {
     ...(o.saved !== undefined ? { saved: Boolean(o.saved) } : {}),
     ...(refreshToken ? { refresh_token: refreshToken } : {}),
   };
+}
+
+export async function startMailOAuth(params: {
+  provider: MailOAuthProvider;
+  client_id: string;
+  client_secret?: string;
+  tenant?: string;
+  account_id?: string;
+  redirect_uri?: string;
+}): Promise<MailOAuthStartResult> {
+  if (isDemoMode()) {
+    if (params.provider === "gmail") {
+      const state = `demo-gmail-${uuid()}`;
+      const origin = typeof globalThis.location !== "undefined" ? globalThis.location.origin : "https://localhost";
+      const redirectUri = params.redirect_uri?.trim() || `${origin}/operator/v1/agt/mail-accounts/oauth/callback`;
+      const query = new URLSearchParams({
+        client_id: params.client_id,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        access_type: "offline",
+        prompt: "consent",
+        scope: "https://www.googleapis.com/auth/gmail.readonly",
+        state,
+      });
+      demoOAuthPolls.set(state, 0);
+      return {
+        flow: "auth_code",
+        state,
+        auth_url: `https://accounts.google.com/o/oauth2/v2/auth?${query.toString()}`,
+        redirect_uri: redirectUri,
+        expires_in: 600,
+        interval: 2,
+      };
+    }
+    const deviceCode = `demo-dc-${uuid()}`;
+    const partA = shortHash(deviceCode).slice(0, 4).toUpperCase();
+    const partB = shortHash(params.client_id || "ms")
+      .slice(0, 4)
+      .toUpperCase();
+    const userCode = `${partA}-${partB}`;
+    const verificationUri = "https://microsoft.com/devicelogin";
+    demoOAuthPolls.set(deviceCode, 0);
+    return {
+      flow: "device_code",
+      device_code: deviceCode,
+      user_code: userCode,
+      verification_uri: verificationUri,
+      message: `Open ${verificationUri} and enter code ${userCode}`,
+      expires_in: 900,
+      interval: 2,
+    };
+  }
+  const payload: Record<string, string> = {
+    provider: params.provider,
+    client_id: params.client_id,
+    ...(params.client_secret ? { client_secret: params.client_secret } : {}),
+    ...(params.provider === "microsoft" ? { tenant: params.tenant || "common" } : {}),
+    ...(params.account_id ? { account_id: params.account_id } : {}),
+    ...(params.redirect_uri ? { redirect_uri: params.redirect_uri } : {}),
+  };
+  const res = await request("POST", "/agt/mail-accounts/oauth/start", payload);
+  const o = isObj(res.body) ? res.body : {};
+  const flow = asStr(o.flow).trim().toLowerCase();
+  if (flow === "auth_code" || (params.provider === "gmail" && asStr(o.auth_url) !== "")) {
+    return {
+      flow: "auth_code",
+      state: asStr(o.state),
+      auth_url: asStr(o.auth_url),
+      redirect_uri: asStr(o.redirect_uri) || params.redirect_uri || "",
+      expires_in: asNum(o.expires_in, 600),
+      interval: Math.max(2, asNum(o.interval, 3)),
+    };
+  }
+  return {
+    flow: "device_code",
+    device_code: asStr(o.device_code),
+    user_code: asStr(o.user_code),
+    verification_uri: asStr(o.verification_uri) || "https://microsoft.com/devicelogin",
+    message: asStr(o.message),
+    expires_in: asNum(o.expires_in, 900),
+    interval: Math.max(2, asNum(o.interval, 5)),
+  };
+}
+
+export async function pollMailOAuth(params: {
+  provider: MailOAuthProvider;
+  client_id?: string;
+  tenant?: string;
+  device_code?: string;
+  state?: string;
+  account_id?: string;
+}): Promise<MailOAuthPollResult> {
+  if (isDemoMode()) {
+    const key = params.provider === "gmail" ? (params.state ?? "") : (params.device_code ?? "");
+    if (!key) return { status: "error", error: "missing_oauth_session" };
+    const count = (demoOAuthPolls.get(key) ?? 0) + 1;
+    demoOAuthPolls.set(key, count);
+    const requiredPolls = params.provider === "gmail" ? 3 : 2;
+    if (count < requiredPolls) return { status: "pending" };
+    demoOAuthPolls.delete(key);
+    const token = params.provider === "gmail" ? `demo_gmail_rt_${shortHash(key)}` : `demo_ms_rt_${shortHash(key)}`;
+    return markDemoMailAccountAuthorized(params.account_id, token);
+  }
+  const payload: Record<string, string> = {
+    provider: params.provider,
+    ...(params.client_id ? { client_id: params.client_id } : {}),
+    ...(params.tenant ? { tenant: params.tenant } : {}),
+    ...(params.device_code ? { device_code: params.device_code } : {}),
+    ...(params.state ? { state: params.state } : {}),
+    ...(params.account_id ? { account_id: params.account_id } : {}),
+  };
+  const res = await request("POST", "/agt/mail-accounts/oauth/poll", payload);
+  return parseMailOAuthPollResult(res.body);
+}
+
+export async function exchangeMailOAuthCode(params: {
+  provider: "gmail";
+  state?: string;
+  code: string;
+  client_id?: string;
+  client_secret?: string;
+  redirect_uri?: string;
+  account_id?: string;
+}): Promise<MailOAuthPollResult> {
+  if (isDemoMode()) {
+    const raw = params.code.trim();
+    if (!raw) return { status: "error", error: "missing_code" };
+    let code = raw;
+    if (raw.includes("://") || raw.includes("code=")) {
+      try {
+        const parsed = new URL(raw.includes("://") ? raw : `https://localhost/?${raw.replace(/^\?/, "")}`);
+        code = parsed.searchParams.get("code")?.trim() || raw;
+      } catch {
+        code = raw;
+      }
+    }
+    if (params.state) demoOAuthPolls.delete(params.state);
+    const token = `demo_gmail_rt_${shortHash(code)}`;
+    return markDemoMailAccountAuthorized(params.account_id, token);
+  }
+  const payload: Record<string, string> = {
+    provider: params.provider,
+    code: params.code,
+    ...(params.state ? { state: params.state } : {}),
+    ...(params.client_id ? { client_id: params.client_id } : {}),
+    ...(params.client_secret ? { client_secret: params.client_secret } : {}),
+    ...(params.redirect_uri ? { redirect_uri: params.redirect_uri } : {}),
+    ...(params.account_id ? { account_id: params.account_id } : {}),
+  };
+  const res = await request("POST", "/agt/mail-accounts/oauth/exchange", payload);
+  return parseMailOAuthPollResult(res.body);
 }

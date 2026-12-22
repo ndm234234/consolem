@@ -662,7 +662,7 @@
       "id": "ms-finance",
       "name": "Microsoft 365 · Финансы",
       "provider": "microsoft",
-      "imap_host": "outlook.office365.com:993",
+      "imap_host": "graph.microsoft.com",
       "login": "finance@company.example",
       "auth_mode": "xoauth2",
       "default_folder": "INBOX",
@@ -675,6 +675,24 @@
       "state": "available",
       "last_error": "",
       "updated_at": 1797682800
+    },
+    {
+      "id": "gmail-reports",
+      "name": "Gmail · Отчёты",
+      "provider": "gmail",
+      "imap_host": "gmail.googleapis.com",
+      "login": "reports.team@gmail.com",
+      "auth_mode": "xoauth2",
+      "default_folder": "INBOX",
+      "oauth_tenant": "",
+      "oauth_client_id": "482910472819-demo8k2m4p9q1r7s.apps.googleusercontent.com",
+      "has_password": false,
+      "has_client_secret": true,
+      "has_refresh_token": true,
+      "enabled": true,
+      "state": "available",
+      "last_error": "",
+      "updated_at": 1797682500
     },
     {
       "id": "yandex-ops",

@@ -999,3 +999,30 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
 .agt-secret-clear {
   margin-block-start: 2px;
 }
+
+.agt-oauth-copy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agt-oauth-copy-row input {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+}
+
+.agt-oauth-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-block-start: 8px;
+  border-top: 1px solid var(--ln);
+}
+
+.agt-oauth-fallback label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mu);
+}

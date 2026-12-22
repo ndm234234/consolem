@@ -33,9 +33,10 @@ function stateMeta(acc: MailAccount): { tone: string; key: MessageKey } {
 
 function authStatusMeta(acc: MailAccount): { configured: boolean; key: MessageKey } {
   if (acc.auth_mode === "xoauth2") {
-    return acc.has_refresh_token
-      ? { configured: true, key: "agt.mail.authStatus.oauthSet" }
-      : { configured: false, key: "agt.mail.authStatus.unconfigured" };
+    if (!acc.has_refresh_token) return { configured: false, key: "agt.mail.authStatus.unconfigured" };
+    if (acc.provider === "microsoft") return { configured: true, key: "agt.mail.authStatus.msGraphSet" };
+    if (acc.provider === "gmail") return { configured: true, key: "agt.mail.authStatus.gmailApiSet" };
+    return { configured: true, key: "agt.mail.authStatus.oauthSet" };
   }
   return acc.has_password
     ? { configured: true, key: "agt.mail.authStatus.loginSet" }

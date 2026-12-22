@@ -4,8 +4,8 @@ import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
-import { pollMicrosoftDeviceLogin, startMicrosoftDeviceLogin } from "./api";
-import type { MailAccount, MailAccountInput, MailAuthMode, MailProvider } from "./types";
+import { exchangeMailOAuthCode, pollMailOAuth, startMailOAuth } from "./api";
+import type { MailAccount, MailAccountInput, MailAuthMode, MailOAuthProvider, MailProvider } from "./types";
 
 interface Props {
   editing: MailAccount | null;
@@ -20,30 +20,60 @@ interface ProviderPreset {
 }
 
 const PROVIDER_PRESETS: Readonly<Record<MailProvider, ProviderPreset>> = {
-  microsoft: { imapHost: "outlook.office365.com:993", authMode: "xoauth2" },
+  microsoft: { imapHost: "graph.microsoft.com", authMode: "xoauth2" },
+  gmail: { imapHost: "gmail.googleapis.com", authMode: "xoauth2" },
   yandex: { imapHost: "imap.yandex.ru:993", authMode: "login" },
-  gmail: { imapHost: "imap.gmail.com:993", authMode: "login" },
   imap: { imapHost: "", authMode: "login" },
 };
 
-const KNOWN_PRESET_HOSTS = new Set(
-  Object.values(PROVIDER_PRESETS)
-    .map((p) => p.imapHost)
-    .filter(Boolean),
-);
+const KNOWN_PRESET_HOSTS = new Set<string>([
+  "graph.microsoft.com",
+  "outlook.office365.com:993",
+  "gmail.googleapis.com",
+  "imap.gmail.com:993",
+  "imap.yandex.ru:993",
+]);
 
-interface ActiveDeviceFlow {
-  device_code: string;
-  user_code: string;
-  verification_uri: string;
-  message: string;
-  interval: number;
-  client_id: string;
-  tenant: string;
-  account_id: string;
+function defaultHostFor(provider: MailProvider, authMode: MailAuthMode): string {
+  if (provider === "microsoft") return authMode === "xoauth2" ? "graph.microsoft.com" : "outlook.office365.com:993";
+  if (provider === "gmail") return authMode === "xoauth2" ? "gmail.googleapis.com" : "imap.gmail.com:993";
+  if (provider === "yandex") return "imap.yandex.ru:993";
+  return "";
 }
 
-type DeviceStatus = "idle" | "starting" | "pending" | "authorized_saved" | "authorized_unsaved" | "error";
+function defaultGmailRedirectUri(): string {
+  if (typeof globalThis.location !== "undefined" && globalThis.location.origin) {
+    return `${globalThis.location.origin}/operator/v1/agt/mail-accounts/oauth/callback`;
+  }
+  return "/operator/v1/agt/mail-accounts/oauth/callback";
+}
+
+type ActiveOAuthFlow =
+  | {
+      flow: "device_code";
+      provider: MailOAuthProvider;
+      device_code: string;
+      user_code: string;
+      verification_uri: string;
+      message: string;
+      interval: number;
+      client_id: string;
+      tenant: string;
+      account_id: string;
+    }
+  | {
+      flow: "auth_code";
+      provider: MailOAuthProvider;
+      state: string;
+      auth_url: string;
+      redirect_uri: string;
+      interval: number;
+      client_id: string;
+      client_secret: string;
+      account_id: string;
+    };
+
+type OAuthStatus = "idle" | "starting" | "pending" | "authorized_saved" | "authorized_unsaved" | "error";
 
 function formatError(e: unknown): string {
   if (e instanceof ApiError) {
@@ -71,7 +101,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
   const [enabled, setEnabled] = useState(editing?.enabled ?? true);
 
   const [hostCustom, setHostCustom] = useState(
-    editing !== null && editing.imap_host.trim() !== "" && editing.imap_host.trim() !== initialPreset.imapHost,
+    editing !== null && editing.imap_host.trim() !== "" && !KNOWN_PRESET_HOSTS.has(editing.imap_host.trim()),
   );
   const [authCustom, setAuthCustom] = useState(editing !== null && editing.auth_mode !== initialPreset.authMode);
 
@@ -85,11 +115,16 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
   const [oauthRefreshToken, setOauthRefreshToken] = useState("");
   const [clearRefreshToken, setClearRefreshToken] = useState(false);
 
-  const [deviceFlow, setDeviceFlow] = useState<ActiveDeviceFlow | null>(null);
-  const [deviceStatus, setDeviceStatus] = useState<DeviceStatus>("idle");
-  const [deviceError, setDeviceError] = useState("");
-  const [deviceSavedToken, setDeviceSavedToken] = useState(false);
+  const [oauthFlow, setOauthFlow] = useState<ActiveOAuthFlow | null>(null);
+  const [oauthStatus, setOauthStatus] = useState<OAuthStatus>("idle");
+  const [oauthError, setOauthError] = useState("");
+  const [oauthSavedToken, setOauthSavedToken] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedRedirect, setCopiedRedirect] = useState(false);
+
+  const [manualCode, setManualCode] = useState("");
+  const [exchanging, setExchanging] = useState(false);
+  const [exchangeError, setExchangeError] = useState("");
 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -99,20 +134,38 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
     onDeviceSavedRef.current = onDeviceSaved;
   }, [onDeviceSaved]);
 
+  const gmailRedirectUri = defaultGmailRedirectUri();
+  const supportsOAuthSignIn = authMode === "xoauth2" && (provider === "microsoft" || provider === "gmail");
+  const apiModeBadge =
+    authMode === "xoauth2" && provider === "microsoft"
+      ? t("agt.mail.apiMode.microsoft")
+      : authMode === "xoauth2" && provider === "gmail"
+        ? t("agt.mail.apiMode.gmail")
+        : null;
+
   useEffect(() => {
-    if (!deviceFlow) return;
+    if (!oauthFlow) return;
     let cancelled = false;
     let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
-    const delayMs = Math.max(2, deviceFlow.interval) * 1000;
+    const delayMs = Math.max(2, oauthFlow.interval) * 1000;
 
     const tick = async () => {
       try {
-        const res = await pollMicrosoftDeviceLogin({
-          client_id: deviceFlow.client_id,
-          tenant: deviceFlow.tenant,
-          device_code: deviceFlow.device_code,
-          account_id: deviceFlow.account_id,
-        });
+        const res =
+          oauthFlow.flow === "device_code"
+            ? await pollMailOAuth({
+                provider: oauthFlow.provider,
+                client_id: oauthFlow.client_id,
+                tenant: oauthFlow.tenant,
+                device_code: oauthFlow.device_code,
+                account_id: oauthFlow.account_id,
+              })
+            : await pollMailOAuth({
+                provider: oauthFlow.provider,
+                client_id: oauthFlow.client_id,
+                state: oauthFlow.state,
+                account_id: oauthFlow.account_id,
+              });
         if (cancelled) return;
         if (res.status === "pending") {
           timer = globalThis.setTimeout(() => {
@@ -120,28 +173,30 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
           }, delayMs);
           return;
         }
-        setDeviceFlow(null);
+        setOauthFlow(null);
+        setManualCode("");
+        setExchangeError("");
         if (res.status === "authorized") {
           setClearRefreshToken(false);
           if (res.saved) {
-            setDeviceSavedToken(true);
-            setDeviceStatus("authorized_saved");
+            setOauthSavedToken(true);
+            setOauthStatus("authorized_saved");
             onDeviceSavedRef.current?.();
           } else {
             if (res.refresh_token) setOauthRefreshToken(res.refresh_token);
-            setDeviceStatus("authorized_unsaved");
+            setOauthStatus("authorized_unsaved");
           }
           return;
         }
-        setDeviceStatus("error");
-        if (res.status === "expired") setDeviceError(t("agt.mail.msDeviceExpired"));
-        else if (res.status === "denied") setDeviceError(t("agt.mail.msDeviceDenied"));
-        else setDeviceError(t("agt.mail.msDeviceError", { error: res.error || res.status }));
+        setOauthStatus("error");
+        if (res.status === "expired") setOauthError(t("agt.mail.oauthExpired"));
+        else if (res.status === "denied") setOauthError(t("agt.mail.oauthDenied"));
+        else setOauthError(t("agt.mail.oauthError", { error: res.error || res.status }));
       } catch (e) {
         if (cancelled) return;
-        setDeviceFlow(null);
-        setDeviceStatus("error");
-        setDeviceError(t("agt.mail.msDeviceError", { error: formatError(e) }));
+        setOauthFlow(null);
+        setOauthStatus("error");
+        setOauthError(t("agt.mail.oauthError", { error: formatError(e) }));
       }
     };
 
@@ -153,56 +208,148 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
       cancelled = true;
       if (timer !== undefined) globalThis.clearTimeout(timer);
     };
-  }, [deviceFlow, t]);
+  }, [oauthFlow, t]);
+
+  const resetOAuthState = () => {
+    setOauthFlow(null);
+    setOauthStatus("idle");
+    setOauthError("");
+    setManualCode("");
+    setExchangeError("");
+  };
 
   const handleProviderChange = (next: MailProvider) => {
     setProvider(next);
+    resetOAuthState();
     const preset = PROVIDER_PRESETS[next];
-    if (!hostCustom || !imapHost.trim() || KNOWN_PRESET_HOSTS.has(imapHost.trim())) {
-      setImapHost(preset.imapHost);
-      setHostCustom(false);
-    }
+    const nextAuth = authCustom ? authMode : preset.authMode;
     if (!authCustom) {
       setAuthMode(preset.authMode);
+    }
+    if (!hostCustom || !imapHost.trim() || KNOWN_PRESET_HOSTS.has(imapHost.trim())) {
+      setImapHost(defaultHostFor(next, nextAuth));
+      setHostCustom(false);
     }
     if (next === "microsoft" && !oauthTenant.trim()) {
       setOauthTenant("common");
     }
   };
 
-  const handleStartDeviceLogin = async () => {
-    setDeviceError("");
-    const clientId = oauthClientId.trim();
-    if (!clientId) {
-      setDeviceStatus("error");
-      setDeviceError(t("agt.mail.errClientIdRequired"));
-      return;
+  const handleAuthModeChange = (nextMode: MailAuthMode) => {
+    setAuthMode(nextMode);
+    setAuthCustom(true);
+    if (nextMode !== "xoauth2") {
+      resetOAuthState();
     }
-    setDeviceStatus("starting");
-    const tenant = oauthTenant.trim() || "common";
-    try {
-      const res = await startMicrosoftDeviceLogin({ client_id: clientId, tenant });
-      setDeviceStatus("pending");
-      setDeviceFlow({
-        device_code: res.device_code,
-        user_code: res.user_code,
-        verification_uri: res.verification_uri || "https://microsoft.com/devicelogin",
-        message: res.message,
-        interval: Math.max(2, res.interval || 5),
-        client_id: clientId,
-        tenant,
-        account_id: editing?.id ?? "",
-      });
-    } catch (e) {
-      setDeviceStatus("error");
-      setDeviceError(t("agt.mail.msDeviceError", { error: formatError(e) }));
+    if (!hostCustom || !imapHost.trim() || KNOWN_PRESET_HOSTS.has(imapHost.trim())) {
+      const nextHost = defaultHostFor(provider, nextMode);
+      if (nextHost) {
+        setImapHost(nextHost);
+        setHostCustom(false);
+      }
     }
   };
 
-  const handleCancelDeviceLogin = () => {
-    setDeviceFlow(null);
-    setDeviceStatus("idle");
-    setDeviceError("");
+  const handleStartOAuth = async () => {
+    if (provider !== "microsoft" && provider !== "gmail") return;
+    setOauthError("");
+    setExchangeError("");
+    setManualCode("");
+    const clientId = oauthClientId.trim();
+    if (!clientId) {
+      setOauthStatus("error");
+      setOauthError(
+        provider === "gmail" ? t("agt.mail.errClientIdRequiredGmail") : t("agt.mail.errClientIdRequiredMs"),
+      );
+      return;
+    }
+    setOauthStatus("starting");
+    const tenant = oauthTenant.trim() || "common";
+    const clientSecret = oauthClientSecret.trim();
+    try {
+      const res = await startMailOAuth({
+        provider,
+        client_id: clientId,
+        ...(clientSecret ? { client_secret: clientSecret } : {}),
+        ...(provider === "microsoft" ? { tenant } : { redirect_uri: gmailRedirectUri }),
+        ...(editing?.id ? { account_id: editing.id } : {}),
+      });
+      setOauthStatus("pending");
+      if (res.flow === "auth_code") {
+        if (res.auth_url) {
+          globalThis.open(res.auth_url, "_blank", "noopener");
+        }
+        setOauthFlow({
+          flow: "auth_code",
+          provider,
+          state: res.state,
+          auth_url: res.auth_url,
+          redirect_uri: res.redirect_uri || gmailRedirectUri,
+          interval: Math.max(2, res.interval || 3),
+          client_id: clientId,
+          client_secret: clientSecret,
+          account_id: editing?.id ?? "",
+        });
+      } else {
+        setOauthFlow({
+          flow: "device_code",
+          provider,
+          device_code: res.device_code,
+          user_code: res.user_code,
+          verification_uri: res.verification_uri || "https://microsoft.com/devicelogin",
+          message: res.message,
+          interval: Math.max(2, res.interval || 5),
+          client_id: clientId,
+          tenant,
+          account_id: editing?.id ?? "",
+        });
+      }
+    } catch (e) {
+      setOauthStatus("error");
+      setOauthError(t("agt.mail.oauthError", { error: formatError(e) }));
+    }
+  };
+
+  const handleExchangeCode = async () => {
+    if (!oauthFlow || oauthFlow.flow !== "auth_code") return;
+    const code = manualCode.trim();
+    if (!code) return;
+    setExchangeError("");
+    setExchanging(true);
+    try {
+      const res = await exchangeMailOAuthCode({
+        provider: "gmail",
+        state: oauthFlow.state,
+        code,
+        client_id: oauthFlow.client_id,
+        ...(oauthFlow.client_secret ? { client_secret: oauthFlow.client_secret } : {}),
+        redirect_uri: oauthFlow.redirect_uri,
+        ...(oauthFlow.account_id ? { account_id: oauthFlow.account_id } : {}),
+      });
+      if (res.status === "authorized") {
+        setOauthFlow(null);
+        setManualCode("");
+        setClearRefreshToken(false);
+        if (res.saved) {
+          setOauthSavedToken(true);
+          setOauthStatus("authorized_saved");
+          onDeviceSavedRef.current?.();
+        } else {
+          if (res.refresh_token) setOauthRefreshToken(res.refresh_token);
+          setOauthStatus("authorized_unsaved");
+        }
+      } else {
+        setExchangeError(t("agt.mail.oauthError", { error: res.error || res.status }));
+      }
+    } catch (e) {
+      setExchangeError(t("agt.mail.oauthError", { error: formatError(e) }));
+    } finally {
+      setExchanging(false);
+    }
+  };
+
+  const handleCancelOAuth = () => {
+    resetOAuthState();
   };
 
   const handleCopyCode = async (code: string) => {
@@ -215,12 +362,23 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
     }
   };
 
+  const handleCopyRedirectUri = async () => {
+    try {
+      await globalThis.navigator.clipboard.writeText(gmailRedirectUri);
+      setCopiedRedirect(true);
+      globalThis.setTimeout(() => setCopiedRedirect(false), 2000);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
   const submit = async () => {
     if (!name.trim()) {
       setError(t("agt.mail.errName"));
       return;
     }
-    if (!imapHost.trim()) {
+    const effectiveHost = imapHost.trim() || (supportsOAuthSignIn ? defaultHostFor(provider, authMode) : "");
+    if (!effectiveHost) {
       setError(t("agt.mail.errImapHost"));
       return;
     }
@@ -236,11 +394,11 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
         ...(editing ? { id: editing.id } : {}),
         name: name.trim(),
         provider,
-        imap_host: imapHost.trim(),
+        imap_host: effectiveHost,
         login: login.trim(),
         auth_mode: authMode,
         default_folder: defaultFolder.trim() || "INBOX",
-        oauth_tenant: authMode === "xoauth2" ? oauthTenant.trim() || "common" : "",
+        oauth_tenant: authMode === "xoauth2" && provider === "microsoft" ? oauthTenant.trim() || "common" : "",
         oauth_client_id: authMode === "xoauth2" ? oauthClientId.trim() : "",
         ...(authMode === "login" && password.trim() ? { password_secret: password.trim() } : {}),
         ...(authMode === "login" && clearPassword && !password.trim() ? { clear_password: true } : {}),
@@ -269,7 +427,9 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
 
   const hasSavedPassword = Boolean(editing?.has_password) && !clearPassword;
   const hasSavedClientSecret = Boolean(editing?.has_client_secret) && !clearClientSecret;
-  const hasSavedRefreshToken = (Boolean(editing?.has_refresh_token) || deviceSavedToken) && !clearRefreshToken;
+  const hasSavedRefreshToken = (Boolean(editing?.has_refresh_token) || oauthSavedToken) && !clearRefreshToken;
+
+  const hostPlaceholder = defaultHostFor(provider, authMode) || t("agt.mail.fieldImapHostPlaceholder");
 
   return (
     <Dialog
@@ -318,18 +478,23 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
               onChange={(e) => handleProviderChange(e.target.value as MailProvider)}
             >
               <option value="microsoft">{t("agt.mail.providerOpt.microsoft")}</option>
-              <option value="yandex">{t("agt.mail.providerOpt.yandex")}</option>
               <option value="gmail">{t("agt.mail.providerOpt.gmail")}</option>
+              <option value="yandex">{t("agt.mail.providerOpt.yandex")}</option>
               <option value="imap">{t("agt.mail.providerOpt.imap")}</option>
             </select>
           </div>
 
           <div className="agt-field">
-            <label htmlFor={`${id}-host`}>{t("agt.mail.fieldImapHost")}</label>
+            <div className="agt-field-head">
+              <label htmlFor={`${id}-host`}>
+                {apiModeBadge ? t("agt.mail.fieldApiHost") : t("agt.mail.fieldImapHost")}
+              </label>
+              {apiModeBadge && <span className="agt-badge accent">{apiModeBadge}</span>}
+            </div>
             <input
               id={`${id}-host`}
               type="text"
-              placeholder={t("agt.mail.fieldImapHostPlaceholder")}
+              placeholder={hostPlaceholder}
               value={imapHost}
               onChange={(e) => {
                 setImapHost(e.target.value);
@@ -365,10 +530,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
             <select
               id={`${id}-auth`}
               value={authMode}
-              onChange={(e) => {
-                setAuthMode(e.target.value as MailAuthMode);
-                setAuthCustom(true);
-              }}
+              onChange={(e) => handleAuthModeChange(e.target.value as MailAuthMode)}
             >
               <option value="login">{t("agt.mail.authMode.login")}</option>
               <option value="xoauth2">{t("agt.mail.authMode.xoauth2")}</option>
@@ -410,18 +572,20 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
 
           {authMode === "xoauth2" && (
             <>
-              <div className="agt-field">
-                <label htmlFor={`${id}-tenant`}>{t("agt.mail.fieldOauthTenant")}</label>
-                <input
-                  id={`${id}-tenant`}
-                  type="text"
-                  placeholder="common"
-                  value={oauthTenant}
-                  onChange={(e) => setOauthTenant(e.target.value)}
-                />
-              </div>
+              {provider === "microsoft" && (
+                <div className="agt-field">
+                  <label htmlFor={`${id}-tenant`}>{t("agt.mail.fieldOauthTenant")}</label>
+                  <input
+                    id={`${id}-tenant`}
+                    type="text"
+                    placeholder="common"
+                    value={oauthTenant}
+                    onChange={(e) => setOauthTenant(e.target.value)}
+                  />
+                </div>
+              )}
 
-              <div className="agt-field">
+              <div className={provider === "microsoft" ? "agt-field" : "agt-field wide"}>
                 <label htmlFor={`${id}-cid`}>{t("agt.mail.fieldOauthClientId")}</label>
                 <input
                   id={`${id}-cid`}
@@ -432,13 +596,21 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
               </div>
 
               <div className="agt-field wide">
-                <label htmlFor={`${id}-csec`}>{t("agt.mail.fieldOauthClientSecret")}</label>
+                <label htmlFor={`${id}-csec`}>
+                  {provider === "gmail"
+                    ? t("agt.mail.fieldOauthClientSecretGmail")
+                    : t("agt.mail.fieldOauthClientSecret")}
+                </label>
                 <input
                   id={`${id}-csec`}
                   type="password"
                   autoComplete="new-password"
                   placeholder={
-                    hasSavedClientSecret ? t("agt.mail.keepUnchanged") : t("agt.mail.fieldOauthClientSecretPlaceholder")
+                    hasSavedClientSecret
+                      ? t("agt.mail.keepUnchanged")
+                      : provider === "gmail"
+                        ? t("agt.mail.fieldOauthClientSecretPlaceholderGmail")
+                        : t("agt.mail.fieldOauthClientSecretPlaceholder")
                   }
                   value={oauthClientSecret}
                   onChange={(e) => {
@@ -446,6 +618,8 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                     if (e.target.value) setClearClientSecret(false);
                   }}
                 />
+                {provider === "gmail" && <div className="agt-meta">{t("agt.mail.clientSecretHintGmail")}</div>}
+                {provider === "microsoft" && <div className="agt-meta">{t("agt.mail.clientSecretHintMs")}</div>}
                 {editing?.has_client_secret && (
                   <div className="agt-secret-clear">
                     <label className="agt-check">
@@ -464,20 +638,41 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                 )}
               </div>
 
+              {provider === "gmail" && (
+                <div className="agt-field wide">
+                  <label htmlFor={`${id}-ruri`}>{t("agt.mail.fieldRedirectUri")}</label>
+                  <div className="agt-oauth-copy-row">
+                    <input
+                      id={`${id}-ruri`}
+                      type="text"
+                      readOnly
+                      value={gmailRedirectUri}
+                      onFocus={(e) => e.currentTarget.select()}
+                    />
+                    <Button small onClick={() => void handleCopyRedirectUri()}>
+                      {copiedRedirect ? t("agt.mail.copied") : t("agt.mail.copy")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               <div className="agt-field wide">
                 <div className="agt-field-head">
                   <label htmlFor={`${id}-rt`}>{t("agt.mail.fieldOauthRefreshToken")}</label>
-                  <Button
-                    small
-                    busy={deviceStatus === "starting"}
-                    disabled={deviceFlow !== null}
-                    onClick={() => void handleStartDeviceLogin()}
-                  >
-                    <Icon name="key-round" size={14} />{" "}
-                    {deviceStatus === "starting" ? t("agt.mail.msLoginStarting") : t("agt.mail.msLoginBtn")}
-                  </Button>
+                  {supportsOAuthSignIn && (
+                    <Button
+                      small
+                      busy={oauthStatus === "starting"}
+                      disabled={oauthFlow !== null}
+                      onClick={() => void handleStartOAuth()}
+                    >
+                      <Icon name="key-round" size={14} />{" "}
+                      {oauthStatus === "starting" ? t("agt.mail.oauthLoginStarting") : t("agt.mail.oauthLoginBtn")}
+                    </Button>
+                  )}
                 </div>
-                <div className="agt-meta">{t("agt.mail.msDeviceHint")}</div>
+                {provider === "microsoft" && <div className="agt-meta">{t("agt.mail.oauthHintMs")}</div>}
+                {provider === "gmail" && <div className="agt-meta">{t("agt.mail.oauthHintGmail")}</div>}
                 <input
                   id={`${id}-rt`}
                   type="password"
@@ -493,7 +688,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                     if (e.target.value) setClearRefreshToken(false);
                   }}
                 />
-                {(editing?.has_refresh_token || deviceSavedToken) && (
+                {(editing?.has_refresh_token || oauthSavedToken) && (
                   <div className="agt-secret-clear">
                     <label className="agt-check">
                       <input
@@ -503,7 +698,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                           setClearRefreshToken(e.target.checked);
                           if (e.target.checked) {
                             setOauthRefreshToken("");
-                            setDeviceSavedToken(false);
+                            setOauthSavedToken(false);
                           }
                         }}
                       />
@@ -514,55 +709,106 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                 )}
               </div>
 
-              {deviceFlow && (
+              {oauthFlow && oauthFlow.flow === "device_code" && (
                 <div className="agt-field wide">
                   <div className="agt-device-box" role="status">
                     <strong>{t("agt.mail.msDeviceTitle")}</strong>
                     <span>{t("agt.mail.msDeviceStep")}</span>
                     <div className="agt-device-code-row">
-                      <code className="agt-device-code">{deviceFlow.user_code}</code>
-                      <Button small onClick={() => void handleCopyCode(deviceFlow.user_code)}>
+                      <code className="agt-device-code">{oauthFlow.user_code}</code>
+                      <Button small onClick={() => void handleCopyCode(oauthFlow.user_code)}>
                         {copiedCode ? t("agt.mail.msDeviceCopied") : t("agt.mail.msDeviceCopy")}
                       </Button>
                       <a
                         className="agt-device-link"
-                        href={deviceFlow.verification_uri}
+                        href={oauthFlow.verification_uri}
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        {deviceFlow.verification_uri}
+                        {oauthFlow.verification_uri}
                       </a>
                     </div>
                     <div className="agt-row">
-                      <span className="agt-meta">{t("agt.mail.msDeviceWaiting")}</span>
-                      <Button small onClick={handleCancelDeviceLogin}>
-                        {t("agt.mail.msDeviceCancel")}
+                      <span className="agt-meta">{t("agt.mail.oauthWaiting")}</span>
+                      <Button small onClick={handleCancelOAuth}>
+                        {t("agt.mail.oauthCancel")}
                       </Button>
                     </div>
                   </div>
                 </div>
               )}
 
-              {deviceStatus === "authorized_saved" && (
+              {oauthFlow && oauthFlow.flow === "auth_code" && (
                 <div className="agt-field wide">
-                  <div className="nt ok" role="status">
-                    {t("agt.mail.msDeviceAuthorizedSaved")}
+                  <div className="agt-device-box" role="status">
+                    <strong>{t("agt.mail.gmailAuthTitle")}</strong>
+                    <span>{t("agt.mail.gmailAuthStep")}</span>
+                    <div className="agt-device-code-row">
+                      <a
+                        className="agt-device-link"
+                        href={oauthFlow.auth_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {t("agt.mail.gmailAuthOpenLink")}
+                      </a>
+                    </div>
+                    <div className="agt-row">
+                      <span className="agt-meta">{t("agt.mail.gmailAuthWaiting")}</span>
+                      <Button small onClick={handleCancelOAuth}>
+                        {t("agt.mail.oauthCancel")}
+                      </Button>
+                    </div>
+                    <div className="agt-oauth-fallback">
+                      <label htmlFor={`${id}-manual-code`}>{t("agt.mail.gmailManualLabel")}</label>
+                      <div className="agt-oauth-copy-row">
+                        <input
+                          id={`${id}-manual-code`}
+                          type="text"
+                          placeholder={t("agt.mail.gmailManualPlaceholder")}
+                          value={manualCode}
+                          onChange={(e) => setManualCode(e.target.value)}
+                        />
+                        <Button
+                          small
+                          primary
+                          busy={exchanging}
+                          disabled={!manualCode.trim()}
+                          onClick={() => void handleExchangeCode()}
+                        >
+                          {t("agt.mail.gmailManualSubmit")}
+                        </Button>
+                      </div>
+                      {exchangeError && (
+                        <div className="nt err" role="alert">
+                          {exchangeError}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
 
-              {deviceStatus === "authorized_unsaved" && (
+              {oauthStatus === "authorized_saved" && (
                 <div className="agt-field wide">
                   <div className="nt ok" role="status">
-                    {t("agt.mail.msDeviceAuthorizedUnsaved")}
+                    {t("agt.mail.oauthAuthorizedSaved")}
                   </div>
                 </div>
               )}
 
-              {deviceStatus === "error" && deviceError && (
+              {oauthStatus === "authorized_unsaved" && (
+                <div className="agt-field wide">
+                  <div className="nt ok" role="status">
+                    {t("agt.mail.oauthAuthorizedUnsaved")}
+                  </div>
+                </div>
+              )}
+
+              {oauthStatus === "error" && oauthError && (
                 <div className="agt-field wide">
                   <div className="nt err" role="alert">
-                    {deviceError}
+                    {oauthError}
                   </div>
                 </div>
               )}

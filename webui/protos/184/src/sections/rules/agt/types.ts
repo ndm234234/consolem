@@ -366,20 +366,33 @@ export interface MailTestResult {
   folder?: string;
 }
 
-export interface MicrosoftDeviceStartResult {
-  device_code: string;
-  user_code: string;
-  verification_uri: string;
-  message: string;
-  expires_in: number;
-  interval: number;
-}
+export type MailOAuthProvider = "microsoft" | "gmail";
+export type MailOAuthFlow = "device_code" | "auth_code";
 
-export type MicrosoftDevicePollStatus = "pending" | "authorized" | "expired" | "denied" | "error";
+export type MailOAuthStartResult =
+  | {
+      flow: "device_code";
+      device_code: string;
+      user_code: string;
+      verification_uri: string;
+      message: string;
+      expires_in: number;
+      interval: number;
+    }
+  | {
+      flow: "auth_code";
+      state: string;
+      auth_url: string;
+      redirect_uri: string;
+      expires_in: number;
+      interval: number;
+    };
 
-export interface MicrosoftDevicePollResult {
-  status: MicrosoftDevicePollStatus;
-  error?: string;
+export type MailOAuthPollStatus = "pending" | "authorized" | "expired" | "denied" | "error";
+
+export interface MailOAuthPollResult {
+  status: MailOAuthPollStatus;
   saved?: boolean;
   refresh_token?: string;
+  error?: string;
 }
