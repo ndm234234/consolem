@@ -111,6 +111,10 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
   const has = (key: string) => schema.properties?.[key] !== undefined;
 
   const hasPackage = typeof properties["packageId"] === "string" && properties["packageId"].trim() !== "";
+  const hasAIModels =
+    Array.isArray(properties["aiModels"]) &&
+    properties["aiModels"].some((v) => typeof v === "string" && v.trim() !== "");
+  const needPackageOrAi = !isScenario && has("packageId") && !hasPackage && !hasAIModels;
   const sent = Object.fromEntries(
     Object.entries(properties).filter(
       ([key, v]) =>
@@ -275,7 +279,15 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
               required={schema.required?.includes(key) ?? false}
               error={errorAt(key)}
               self={{ uid: "", domainId: work.domainId }}
-              hint={!hasPackage ? <small className="sub">{t("agt.work.noPackageAiHint")}</small> : undefined}
+              hint={
+                needPackageOrAi ? (
+                  <div className="fld-err" role="alert">
+                    {t("agt.work.needPackageOrAi")}
+                  </div>
+                ) : !hasPackage ? (
+                  <small className="sub">{t("agt.work.noPackageAiHint")}</small>
+                ) : undefined
+              }
               onChange={(v) => {
                 const nextProps: Record<string, unknown> = { ...properties, [key]: v };
                 if (typeof v !== "string" || !v.trim()) delete nextProps["entry"];
@@ -348,6 +360,7 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
         ...(name ? [] : [t("work.need.name")]),
         ...(!has("code") || code ? [] : [t("work.need.code")]),
         ...(taken ? [t("work.codeTaken", { name: taken.name })] : []),
+        ...(needPackageOrAi ? [t("agt.work.needPackageOrAi")] : []),
         ...required.map(([key, p]) => t("work.need.field", { name: fieldText.label(key, p) })),
       ],
       launch: emptyChoices(sent["paramsSchema"]).map((f) =>
