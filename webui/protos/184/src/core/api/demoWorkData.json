@@ -1013,7 +1013,7 @@
         "paramsSchema": {
           "type": "object",
           "additionalProperties": true,
-          "required": ["imap_host", "login", "password"],
+          "required": ["imap_host", "login"],
           "properties": {
             "imap_host": {
               "type": "string",
@@ -1028,7 +1028,36 @@
             "password": {
               "type": "string",
               "title": "Пароль",
-              "format": "password"
+              "format": "password",
+              "x-ui-secret": true
+            },
+            "auth_mode": {
+              "type": "string",
+              "title": "Режим входа",
+              "enum": ["", "login", "xoauth2"],
+              "x-ui-enum-labels": {
+                "": "Авто (OAuth2 при наличии токена)",
+                "login": "Логин и пароль (LOGIN)",
+                "xoauth2": "Microsoft OAuth2 (XOAUTH2)"
+              },
+              "default": ""
+            },
+            "oauth_tenant": {
+              "type": "string",
+              "title": "Microsoft Tenant (OAuth2)",
+              "default": "common"
+            },
+            "oauth_client_id": {
+              "type": "string",
+              "title": "OAuth2 Client ID",
+              "default": ""
+            },
+            "oauth_refresh_token": {
+              "type": "string",
+              "title": "OAuth2 Refresh Token",
+              "format": "password",
+              "x-ui-secret": true,
+              "default": ""
             },
             "folder": {
               "type": "string",
