@@ -571,7 +571,7 @@
          "zoomMin": {
           "x-label": {
            "key": "field.domain.mapProviders.zoomMin",
-           "text": "Наименьший масштаб",
+           "text": "Масштаб — не меньше",
            "lang": "ru"
           },
           "type": "integer",
@@ -582,7 +582,7 @@
          "zoomMax": {
           "x-label": {
            "key": "field.domain.mapProviders.zoomMax",
-           "text": "Наибольший масштаб",
+           "text": "Масштаб — не больше",
            "lang": "ru"
           },
           "type": "integer",
@@ -644,7 +644,7 @@
          "tileUrl": {
           "x-label": {
            "key": "field.domain.mapProviders.tileUrl",
-           "text": "Адрес плиток",
+           "text": "Адрес карты",
            "lang": "ru"
           },
           "type": "string",
@@ -749,7 +749,7 @@
              "zoomMin": {
               "x-label": {
                "key": "field.domain.mapProviders.zoomMin",
-               "text": "Наименьший масштаб",
+               "text": "Масштаб — не меньше",
                "lang": "ru"
               },
               "type": "integer",
@@ -760,7 +760,7 @@
              "zoomMax": {
               "x-label": {
                "key": "field.domain.mapProviders.zoomMax",
-               "text": "Наибольший масштаб",
+               "text": "Масштаб — не больше",
                "lang": "ru"
               },
               "type": "integer",
@@ -852,7 +852,7 @@
              "zoomMin": {
               "x-label": {
                "key": "field.domain.mapProviders.zoomMin",
-               "text": "Наименьший масштаб",
+               "text": "Масштаб — не меньше",
                "lang": "ru"
               },
               "type": "integer",
@@ -863,7 +863,7 @@
              "zoomMax": {
               "x-label": {
                "key": "field.domain.mapProviders.zoomMax",
-               "text": "Наибольший масштаб",
+               "text": "Масштаб — не больше",
                "lang": "ru"
               },
               "type": "integer",
@@ -955,7 +955,7 @@
              "zoomMin": {
               "x-label": {
                "key": "field.domain.mapProviders.zoomMin",
-               "text": "Наименьший масштаб",
+               "text": "Масштаб — не меньше",
                "lang": "ru"
               },
               "type": "integer",
@@ -966,7 +966,7 @@
              "zoomMax": {
               "x-label": {
                "key": "field.domain.mapProviders.zoomMax",
-               "text": "Наибольший масштаб",
+               "text": "Масштаб — не больше",
                "lang": "ru"
               },
               "type": "integer",
@@ -1063,7 +1063,7 @@
          "zoomMin": {
           "x-label": {
            "key": "field.domain.mapProviders.zoomMin",
-           "text": "Наименьший масштаб",
+           "text": "Масштаб — не меньше",
            "lang": "ru"
           },
           "type": "integer",
@@ -1074,7 +1074,7 @@
          "zoomMax": {
           "x-label": {
            "key": "field.domain.mapProviders.zoomMax",
-           "text": "Наибольший масштаб",
+           "text": "Масштаб — не больше",
            "lang": "ru"
           },
           "type": "integer",
@@ -1188,7 +1188,7 @@
          "zoomMin": {
           "x-label": {
            "key": "field.domain.mapProviders.zoomMin",
-           "text": "Наименьший масштаб",
+           "text": "Масштаб — не меньше",
            "lang": "ru"
           },
           "type": "integer",
@@ -1199,7 +1199,7 @@
          "zoomMax": {
           "x-label": {
            "key": "field.domain.mapProviders.zoomMax",
-           "text": "Наибольший масштаб",
+           "text": "Масштаб — не больше",
            "lang": "ru"
           },
           "type": "integer",
