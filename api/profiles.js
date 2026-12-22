@@ -117,6 +117,8 @@
     const to = params.moveTo ? ctx.byId("domains", params.moveTo) : null;
     const move = (table, kind, extra) =>
       db[table].filter(inside).forEach((r) => {
+        // Содержимое домена — одной записью об удалении домена, а исключение сервера — своей
+        if (kind === "server") ctx.auditTouch(ctx.units.get(r.id));
         Object.assign(r, { domainId: to.id }, extra || {});
         ctx.bump(r);
         ctx.changed(kind, r);
@@ -231,6 +233,7 @@
       ctx.send("entity.deleted", { kind: "server", entityId: s.id });
       camera = ctx.legacy.add("devices", { id: ctx.uuid("device"), type: "camera", parentId: null, domainId: s.domainId, name: s.name, online: s.online !== false, enabled: true, direct: false, writableFields: ["name", "enabled", "labels"], version: ctx.newVersion() });
       ctx.send("entity.created", { kind: "device", entityId: camera.id, version: camera.version });
+      ctx.auditBecame(s.id, camera.id);
     }
     return { server, camera };
   }
@@ -1482,6 +1485,7 @@
     const mode = ownerMode(o);
     ctx.units.byParent(o.uid).forEach((c) => {
       if (c.kind !== "camera" || props(c).streamsMode === mode) return;
+      ctx.auditTouch(c);
       props(c).streamsMode = mode;
       ctx.bump(c);
       ctx.units.reindex(c.uid);
@@ -1593,6 +1597,8 @@
         ctx.units.reindex(c.uid);
         ctx.send("entity.changed", { kind: c.kind, entityId: c.uid, version: c.version });
       };
+      ctx.auditTouch(from);
+      if (to) ctx.auditTouch(to);
       props(from).audioDeviceId = null;
       touch(from);
       if (to && to.kind === "camera" && props(to).audioDeviceId == null) {
@@ -3837,6 +3843,7 @@
         memo.delete(c.uid);
       }
       if (!patch || !Object.keys(patch).length) return;
+      ctx.auditTouch(c);
       ctx.applyPatch(rec, patch);
       ctx.changed("device", rec);
     });

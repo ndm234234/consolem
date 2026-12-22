@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.103.0
+ * OpenAPI spec version: 0.104.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -2195,7 +2195,27 @@ export const JournalEventFieldsMethod = {
 } as const;
 
 /**
- * Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); у записи действия правила journal.write (kind rule.journal, с 0.101.0) — ruleId (правило с этим шагом), fireId (запуск) и step (путь шага в правиле ruleId). Правило запустил шаг runrule другого правила — ruleId называет вложенное правило, а fireId — запуск внешнего: искать его в /rules/{id}/fires внешнего правила; остальные ключи — коды, подписи к ним даёт интерфейс
+ * С 0.104.0. Узел домена: сервер, который выполняет изменение объекта; у действия без объекта — главный сервер домена. Имя — на момент действия
+ */
+export type JournalEventFieldsNode = {
+  id: string;
+  name: string;
+};
+
+/**
+ * С 0.104.0. Запись ldap.sync.stop: чем кончилась синхронизация
+ */
+export type JournalEventFieldsOutcome = typeof JournalEventFieldsOutcome[keyof typeof JournalEventFieldsOutcome];
+
+
+export const JournalEventFieldsOutcome = {
+  done: 'done',
+  failed: 'failed',
+  stopped: 'stopped',
+} as const;
+
+/**
+ * Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); у записи действия правила journal.write (kind rule.journal, с 0.101.0) — ruleId (правило с этим шагом), fireId (запуск) и step (путь шага в правиле ruleId). Правило запустил шаг runrule другого правила — ruleId называет вложенное правило, а fireId — запуск внешнего: искать его в /rules/{id}/fires внешнего правила; у записей по объектам (с 0.104.0, возможность journalAuditObjects) — role, node, requestId, groupOperationId и ключ того, о чём запись: ruleId, userId, roleId, groupId, catalogId, folderId, archiveId, partId; остальные ключи — коды, подписи к ним даёт интерфейс
  */
 export type JournalEventFields = {
   /** Что изменилось (с 0.8.0): одно поле, было и стало. Подпись поля — данные, как текст записи */
@@ -2210,6 +2230,42 @@ export type JournalEventFields = {
   method?: JournalEventFieldsMethod;
   /** Запись аудита (с 0.9.0): путь запроса */
   path?: string;
+  /** С 0.104.0. Роли автора в момент действия: имена через запятую. Роль потом переименовали или сняли — запись не меняется. У записи «системы» поля нет */
+  role?: string;
+  /** С 0.104.0. Узел домена: сервер, который выполняет изменение объекта; у действия без объекта — главный сервер домена. Имя — на момент действия */
+  node?: JournalEventFieldsNode;
+  /** С 0.104.0. Запись по объекту: id записи о запросе (api.<operationId>), который изменил объект */
+  requestId?: string;
+  /** С 0.104.0. Запись по объекту: групповая операция (Operation.id), шаг которой изменил объект */
+  groupOperationId?: string;
+  /**
+     * С 0.104.0. Сколько объектов появилось или ушло вместе с этим. Своих записей у них нет
+     * @minimum 1
+     */
+  children?: number;
+  /** С 0.104.0. Изменилась часть объекта deviceId: поток камеры или том хранилища, uid */
+  partId?: string;
+  /** С 0.104.0. Записи det.zone.*: название зоны детектора */
+  zone?: string;
+  /** С 0.104.0. Записи folder.include и folder.exclude: папка, uid */
+  folderId?: string;
+  /** С 0.104.0. Записи arch.bind и arch.repl: основное хранилище камеры после изменения, uid */
+  archiveId?: string;
+  /** С 0.104.0. Пользователь, о котором запись */
+  userId?: string;
+  /** С 0.104.0. Роль, о которой запись */
+  roleId?: string;
+  /** С 0.104.0. Группа пользователей, о которой запись */
+  groupId?: string;
+  /** С 0.104.0. Каталог LDAP, о котором запись */
+  catalogId?: string;
+  /**
+     * С 0.104.0. Запись user.locked: сколько неверных паролей подряд привело к блокировке
+     * @minimum 1
+     */
+  attempts?: number;
+  /** С 0.104.0. Запись ldap.sync.stop: чем кончилась синхронизация */
+  outcome?: JournalEventFieldsOutcome;
   [key: string]: unknown;
  };
 
@@ -2244,7 +2300,7 @@ export interface JournalEvent {
   source?: string;
   /** Вид события, код */
   kind?: string;
-  /** Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); у записи действия правила journal.write (kind rule.journal, с 0.101.0) — ruleId (правило с этим шагом), fireId (запуск) и step (путь шага в правиле ruleId). Правило запустил шаг runrule другого правила — ruleId называет вложенное правило, а fireId — запуск внешнего: искать его в /rules/{id}/fires внешнего правила; остальные ключи — коды, подписи к ним даёт интерфейс */
+  /** Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); у записи действия правила journal.write (kind rule.journal, с 0.101.0) — ruleId (правило с этим шагом), fireId (запуск) и step (путь шага в правиле ruleId). Правило запустил шаг runrule другого правила — ruleId называет вложенное правило, а fireId — запуск внешнего: искать его в /rules/{id}/fires внешнего правила; у записей по объектам (с 0.104.0, возможность journalAuditObjects) — role, node, requestId, groupOperationId и ключ того, о чём запись: ruleId, userId, roleId, groupId, catalogId, folderId, archiveId, partId; остальные ключи — коды, подписи к ним даёт интерфейс */
   fields?: JournalEventFields;
   /** Камера, про которую запись: сама, родитель единицы, камера источника событий. Заполнено в journal.event: по нему форма судит, чья строка, карточка источника может быть не прочитана */
   cameraId?: string;
@@ -2582,6 +2638,8 @@ export const Feature = {
   journalSearch: 'journalSearch',
   /** Аудит в журнале (с 0.9.0): у каждой записи actor (логин или «система»); каждое изменение через API с ответом 2xx — запись level audit, kind api.<operationId>, с fields.ip, operation, method, path и «было → стало»; в ответе GET \/journal — prevCursor и offset. Без неё клиент не ждёт ни автора у каждой записи, ни записей аудита, ни prevCursor */
   journalAudit: 'journalAudit',
+  /** Аудит по объектам (с 0.104.0): кроме записи о запросе api.<operationId> — по записи на каждый изменённый объект, с видом по смыслу (cam.set, det.add, user.locked…), fields.node, role, requestId и «было → стало»; у GET \/journal, \/journal\/facets и \/journal\/export — параметр hideDetailedRequests. Без неё журнал знает только записи о запросах */
+  journalAuditObjects: 'journalAuditObjects',
   /** Автоправило записи по движению (с 0.57.0): сервер ведёт его по флагу autoRules=true в POST \/operations, POST \/units, PATCH \/units\/{uid} и помечает правило Rule.auto. Без возможности флаг сервер пропускает, и правило записи по движению создаёт клиент сам: шагом createRule (возможность ruleSteps) или POST \/rules после операции */
   autoRules: 'autoRules',
   /** Правило шагом операции (с 0.57.0): шаг createRule в POST \/operations и OperationItem.rules шагов (created, broken). Без возможности шаг createRule — отказ шага NOT_SUPPORTED, broken шаг не называет, а правило клиент создаёт POST \/rules после операции. removed (автоправило) — по возможности autoRules */
@@ -8811,6 +8869,32 @@ export interface CatalogUser {
 }
 
 /**
+ * С 0.104.0. Одно изменённое поле: подпись и значения, как их видит человек
+ */
+export interface JournalAuditChange {
+  /**
+     * Подпись поля, не длиннее 120 знаков
+     * @minLength 1
+     */
+  field: string;
+  /** Было, не длиннее 200 знаков. Пустая строка — значения не было */
+  before: string;
+  /** Стало, не длиннее 200 знаков. Пустая строка — значение сняли */
+  after: string;
+}
+
+/**
+ * С 0.104.0. Что пользователь изменил в настройках своего клиента
+ */
+export interface JournalClientSettings {
+  /**
+     * От 1 до 20 строк. Больше строк или значение длиннее предела — 422 VALIDATION_FAILED, ничего не записано
+     * @minItems 1
+     */
+  changes: JournalAuditChange[];
+}
+
+/**
  * Ошибка
  */
 export type ProblemResponse = Problem;
@@ -8947,6 +9031,8 @@ export type ListJournalParams = {
   deviceIdNot?: string;
   /** Как понимать deviceId: related (по умолчанию, как до 0.8.0) — объект, его дети, его камера и источники с ней; exact — только записи, где deviceId совпадает. Только с возможностью journalSearch (capabilities.features) */
   deviceMatch?: ListJournalDeviceMatch;
+  /** С 0.104.0. true — без записей о запросе (api.<operationId>), у которых есть записи по объектам (fields.requestId): действие остаётся в журнале один раз. Запись о запросе без записей по объектам остаётся; остаётся и запись об операции с выполненной командой, о которой записи по объекту нет. Групповая операция идёт — запись о ней уходит из отбора, когда появилась первая запись по объекту. Нет параметра или false — все записи, как раньше. Только с возможностью journalAuditObjects (capabilities.features) */
+  hideDetailedRequests?: boolean;
   /** id записи: страница вокруг неё — до limit записей, новые первыми, запись в середине (половина новее, половина старше; у края журнала — сколько есть). Отбор остальными параметрами действует, сама запись входит всегда. Курсора в ответе нет; cursor с around не передают. Записи нет — 404. Только с возможностью journalSearch (capabilities.features) */
   around?: string;
   /**
@@ -9023,6 +9109,8 @@ export type ListJournalFacetsParams = {
   deviceIdNot?: string;
   /** Как понимать deviceId: related (по умолчанию, как до 0.8.0) — объект, его дети, его камера и источники с ней; exact — только записи, где deviceId совпадает. Только с возможностью journalSearch (capabilities.features) */
   deviceMatch?: ListJournalFacetsDeviceMatch;
+  /** С 0.104.0. true — без записей о запросе (api.<operationId>), у которых есть записи по объектам (fields.requestId): действие остаётся в журнале один раз. Запись о запросе без записей по объектам остаётся; остаётся и запись об операции с выполненной командой, о которой записи по объекту нет. Групповая операция идёт — запись о ней уходит из отбора, когда появилась первая запись по объекту. Нет параметра или false — все записи, как раньше. Только с возможностью journalAuditObjects (capabilities.features) */
+  hideDetailedRequests?: boolean;
   /**
    * Сколько значений каждого поля отдать, больше — первыми. Нет — все. Не вошедшие — в more
    * @minimum 1
@@ -9069,6 +9157,8 @@ export type ExportJournalParams = {
   deviceIdNot?: string;
   /** Как понимать deviceId: related (по умолчанию, как до 0.8.0) — объект, его дети, его камера и источники с ней; exact — только записи, где deviceId совпадает. Только с возможностью journalSearch (capabilities.features) */
   deviceMatch?: ExportJournalDeviceMatch;
+  /** С 0.104.0. true — без записей о запросе (api.<operationId>), у которых есть записи по объектам (fields.requestId): действие остаётся в журнале один раз. Запись о запросе без записей по объектам остаётся; остаётся и запись об операции с выполненной командой, о которой записи по объекту нет. Групповая операция идёт — запись о ней уходит из отбора, когда появилась первая запись по объекту. Нет параметра или false — все записи, как раньше. Только с возможностью journalAuditObjects (capabilities.features) */
+  hideDetailedRequests?: boolean;
   /** Часовой пояс времени в файле, имя IANA (Europe/Moscow). Без него — Me.timezone. Неизвестный пояс — 422 */
   tz?: string;
   /** Язык заголовков и названий групп. Без него — ru */

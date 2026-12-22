@@ -323,6 +323,7 @@ BRIDGE_CLOSED = {
     "getSettings": _SYSTEM, "patchSettings": _SYSTEM, "listLicenseKeys": _SYSTEM, "getLicenseKey": _SYSTEM, "createLicenseKey": _SYSTEM,
     "patchLicenseKey": _SYSTEM, "deleteLicenseKey": _SYSTEM, "requestLicenseActivation": _SYSTEM, "getLicenseKeyFile": _SYSTEM,
     "exportJournal": "файл журнала — рамка не сохраняет файлы",
+    "recordClientSettings": "настройки клиента меняет сам consolem, он о них и сообщает",
     "createRule": _AUTOMATION, "putRule": _AUTOMATION, "updateRules": _AUTOMATION, "reorderRules": _AUTOMATION,
     "listRuleFires": _AUTOMATION, "listRuleVersions": _AUTOMATION, "testRule": _AUTOMATION, "runRule": _AUTOMATION,
     "retryRuleFire": _AUTOMATION, "createSchedule": _AUTOMATION, "putSchedule": _AUTOMATION, "deleteSchedule": _AUTOMATION,

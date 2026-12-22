@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.103.0
+ * OpenAPI spec version: 0.104.0
  */
 import type {
   Access,
@@ -72,6 +72,7 @@ import type {
   HoldCreate,
   HoldPage,
   HoldVerifyResult,
+  JournalClientSettings,
   JournalFacets,
   JsonSchema,
   KindActionResult,
@@ -2341,7 +2342,7 @@ export const getListJournalKindsUrl = () => {
 }
 
 /**
- * Каталог видов событий журнала: и события объектов (UnitKind.events), и события без объекта — вход, выход, изменение настроек. Запись с kind, которого в каталоге нет, интерфейс подписывает кодом. Необязательная операция: объявление — в capabilities.operations. С 0.9.0 — и виды записей аудита: api.<operationId> (подпись — summary операции) и jexport (выгрузка журнала)
+ * Каталог видов событий журнала: и события объектов (UnitKind.events), и события без объекта — вход, выход, изменение настроек. Запись с kind, которого в каталоге нет, интерфейс подписывает кодом. Необязательная операция: объявление — в capabilities.operations. С 0.9.0 — и виды записей аудита: api.<operationId> (подпись — summary операции) и jexport (выгрузка журнала). С 0.104.0 (возможность journalAuditObjects) — и виды записей по объектам: устройство, детектор и его зона, правило, оповещатель, агент экспорта, папка, сервер, пользователь, роль, каталог LDAP, хранилище, системный журнал, охрана и тревога, настройки клиента (api/README.md, «Что добавлено в 0.104.0»)
  * @summary Журнал: виды событий с подписями и группой (с 0.8.0)
  */
 export const listJournalKinds = async ( options?: Parameters<typeof send>[1]): Promise<ListJournalKinds200> => {
@@ -2352,6 +2353,29 @@ export const listJournalKinds = async ( options?: Parameters<typeof send>[1]): P
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getRecordClientSettingsUrl = () => {
+
+
+
+
+  return `/journal/client-settings`
+}
+
+/**
+ * С 0.104.0. Настройки клиента (язык, вид списков, рабочее место) клиент хранит у себя, поэтому об их изменении сообщает он. Сервер пишет одну запись аудита вида client.set: автора, роль и адрес он берёт из сессии, текст составляет сам. Другой вид записи клиент задать не может. Секретов клиент не шлёт; похожее на секрет сервер скрывает («••••»). Запись — после того, как настройка изменилась: отказ этой операции настройку не возвращает. Необязательная операция: система объявляет её в capabilities.operations
+ * @summary Записать изменение настроек клиента
+ */
+export const recordClientSettings = async (journalClientSettings: JournalClientSettings, options?: Parameters<typeof send>[1]): Promise<void> => {
+
+  return send<void>(getRecordClientSettingsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', journalClientSettings, options?.headers)
   }
 );}
 

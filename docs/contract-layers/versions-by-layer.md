@@ -111,6 +111,7 @@
 | 0.101.0 | Правила: цель «объект по ссылке объекта из события» `RuleTarget.eventRef` (камера замка), каталог `Reference.ruleTargets.eventRefs`; действие `journal.write` — запись в журнал (прототип 177). | механизм | `RuleTarget`, `Reference`, `RuleAction`; `JournalEvent` — описание |
 | 0.102.0 | Код отказа `TRY_LATER`: объект ещё не готов, повторить позже (пробел F101, прототип 179). Когда отвечать так о томе — правило `vms.volume/1` 1.10. | механизм | `ProblemCode` |
 | 0.103.0 | Отбор `noArchive` у `GET /units` — камеры без хранилища, и возможность `unitsNoArchive` (прототип 183). `noRecord` не меняется. | механизм | `Feature`; параметр `GET /units` |
+| 0.104.0 | Аудит по объектам: кроме записи о запросе — запись на каждый изменённый объект с видом по смыслу, узлом и ролью автора; отбор `hideDetailedRequests`; запись о настройках клиента `POST /journal/client-settings` (пробелы F351, F362–F371, F377, F384). Возможность `journalAuditObjects`. | механизм | `JournalEvent.fields`; параметр `GET /journal`, `/journal/facets`, `/journal/export`; `Feature` |
 
 Версии 0.86.0 и 0.87.0 сняты по просьбе владельца контракта (2026-12-16). Из 0.86.0 остался `runWork` обычного правила и `Reference.ruleControls[].starts` (механизм) — `api/README.md`, «Снято: 0.86.0 и 0.87.0».
 

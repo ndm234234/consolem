@@ -647,7 +647,10 @@
       rulesWithStep: (uid) => rulesWithStep(uid),
       usedByRule: (x) => usedByRule(x),
       workParamBad: (schema, params) => engine.workParamBad(schema, params),
-      unitMake: (spec, parent) => unitMake(spec, parent),
+      // Аудит по объектам (0.104.0): хук меняет другой объект — запомнить его до правки; объект стал другим (найденная камера w2c)
+      auditTouch: (u) => audTouch(u),
+      auditBecame: (uid, next) => { if (!aud) return; aud.units.set(uid, { skip: true }); audMade([store.get(next)]); },
+      unitMake: (spec, parent) => { const made = unitMake(spec, parent); audMade(made); return made; },
       fileClaim: (id) => { const x = files.get(id); if (x) Object.assign(x, { claimed: true, shown: true }); },
     };
     // Хуки вида — по его профилям (implements), только те, что сервер знает. У устройств (таблица devices) первыми — общие
@@ -869,6 +872,7 @@
       const out = new Map();
       const put = (id, text, level, key) => { if (!out.has(id)) out.set(id, { id, label: { key: key || `journal.kind.${id}`, text, lang: "ru" }, level }); };
       J_STAND_KINDS.forEach(([id, level, text]) => put(id, text, level));
+      if (audOn()) J_AUDIT_KINDS.forEach(([id, text]) => put(id, text, "audit"));
       kinds.list().forEach((k) => (k.events || []).forEach((ev) => put(ev.id, (ev.label || {}).text || ev.id, jLevelOfSeverity(ev.severity), (ev.label || {}).key)));
       if ((db.reference.ruleActions || []).some((a) => a.source === "journal" && a.action === "write")) put("rule.journal", "Запись правила", "info");
       put("audit", "Аудит", "audit"); put("alarm", "Тревога", "alarm"); put("info", "Информация", "info");
@@ -917,6 +921,8 @@
         from: q.from ? Date.parse(q.from) : null, to: q.to ? Date.parse(q.to) : null, text: jParseQ(q.q),
         level: jList(q.level), levelNot: jList(q.levelNot), kind: jList(q.kind), kindNot: jList(q.kindNot),
         dev: jList(q.deviceId), devNot: jList(q.deviceIdNot), exact: q.deviceMatch === "exact", actor: jList(q.actor), actorNot: jList(q.actorNot),
+        // Без записей о запросе, у которых есть записи по объектам (с 0.104.0)
+        brief: String(q.hideDetailedRequests) === "true" && audOn(),
       };
     }
     // Имя объекта записи для поиска — один раз за запрос
@@ -938,6 +944,7 @@
     function jPasser(w) {
       const name = jNameOf();
       const base = (e) => {
+        if (w.brief && jDetailed.has(e.id) && !jWhole.has(e.id)) return false;
         if (w.from !== null || w.to !== null) { const t = jWhen(e); if ((w.from !== null && !(t >= w.from)) || (w.to !== null && !(t <= w.to))) return false; }
         if (w.source && e.source !== w.source) return false;
         if ((w.cat && !w.cat.has(e.category)) || (w.catNot && w.catNot.has(e.category))) return false;
@@ -958,6 +965,7 @@
       const serviceHidden = (w.level && !w.level.has("service")) || (w.levelNot && w.levelNot.has("service"));
       let total = 0, periodTotal = 0;
       for (const e of db.journal) {
+        if (w.brief && jDetailed.has(e.id) && !jWhole.has(e.id)) continue;
         if (w.from !== null || w.to !== null) { const t = jWhen(e); if ((w.from !== null && !(t >= w.from)) || (w.to !== null && !(t <= w.to))) continue; }
         const lv = jLevelOf(e);
         if (!(serviceHidden && lv === "service")) periodTotal++;
@@ -1055,7 +1063,7 @@
       const stamp = at(now()).slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
       journalAdd({ id: uuid("journal"), at: iso(now()), occurredAt: iso(now()), category: "audit", level: "audit", kind: "jexport", source: "backend",
         text: `Экспорт журнала в CSV: ${n} ${n % 10 === 1 && n % 100 !== 11 ? "запись" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "записи" : "записей"}`,
-        fields: Object.assign({ rows: n, operation: "exportJournal" }, reqIp ? { ip: reqIp } : {}) });
+        fields: Object.assign({ rows: n, operation: "exportJournal" }, reqIp ? { ip: reqIp } : {}, audWho(me, null)) });
       return { status: 200, body: out.join("\r\n") + "\r\n", headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="journal-${stamp}.csv"` } };
     }
     /* Аудит (0.9.0): каждый запрос, который меняет систему (POST, PUT, PATCH, DELETE с ответом 2xx), — запись журнала:
@@ -1066,14 +1074,19 @@
        в тексте — «Authorization: ••••» */
     // Вход и выход (0.100.0) пишут свои записи login, login.fail, logout: без тела запроса, в нём пароль
     const AUDIT_SKIP = new Set(["assistTurn", "uploadFile", "putStreamWatch", "validateUnits", "checkExport", "testRule", "createTwoFactorSecret",
-      "getSignIn", "signIn", "probeSignIn", "continueSignIn", "signOut"]);
+      "getSignIn", "signIn", "probeSignIn", "continueSignIn", "signOut",
+      // Свою запись client.set пишет сама операция (0.104.0)
+      "recordClientSettings"]);
     const AUDIT_SAME_MS = 30000;
     const AUDIT_SAME_OPS = new Set(["putUnitPtz", "deleteUnitPtz", "startUnitLive", "moveUnitLive", "startUnitTalk"]);
     const AUDIT_HIDE = /pass(word)?|secret|token|apikey|api_key|private|credential|authorization|cookie|headers/i;
     const AUDIT_SKIP_KEYS = new Set(["version", "denied", "status", "hasChildren", "updatedAt", "createdAt", "createdBy", "changedAt", "changedBy", "etag", "links"]);
     const AUDIT_MASK = "••••";
+    // Адрес без секретов: //имя:пароль@ и параметры ?pass=…, &access_token=…, &key=… Для имён объектов — только он: слово «Token» в имени — не секрет
+    const auditAddress = (v) => String(v).replace(/(\/\/)[^/\s:@]+:[^/\s@]+@/g, `$1${AUDIT_MASK}@`)
+      .replace(/(^|[?&;\s])([\w-]*(?:pass|passwd|password|pwd|token|secret|key|sig|signature))=[^\s,;&"']+/gi, `$1$2=${AUDIT_MASK}`);
     // Строка без секретов: имя и пароль в адресе, «Authorization: …», «Bearer …», «password=…»
-    const auditText = (v) => String(v).replace(/(\/\/)[^/\s:@]+:[^/\s@]+@/g, `$1${AUDIT_MASK}@`)
+    const auditText = (v) => auditAddress(v)
       .replace(/\b(authorization|bearer|password|passwd|pwd|token|secret|api[-_]?key)(\s*[:=]\s*|\s+)(?:bearer\s+|basic\s+)?[^\s,;&"']+/gi, `$1$2${AUDIT_MASK}`);
     // Значение без секретов: ключи секретов — «••••», строки — через auditText, вглубь объектов и массивов
     const auditMask = (v, key) => {
@@ -1127,7 +1140,7 @@
       });
       return out;
     }
-    function auditAdd(operationId, method, path, params, body, res, before, after) {
+    function auditAdd(operationId, method, path, params, body, res, before, after, ctx) {
       const summary = OP_SUMMARY.get(operationId) || operationId, kind = `api.${operationId}`, actor = reqActor || J_SYSTEM;
       const uid = params.uid || (res.body && typeof res.body.uid === "string" ? res.body.uid : null);
       const u = uid ? store.get(uid) : null;
@@ -1138,10 +1151,547 @@
       if (AUDIT_SAME_OPS.has(operationId) && top && top.kind === kind && top.actor === actor && top.fields && top.fields.path === path && now() - Date.parse(top.at) < AUDIT_SAME_MS) return;
       const at = iso(now());
       const ruleId = params.ruleId || (/^\/rules\/[^/]+/.test(path) && params.id) || null;
-      const fields = Object.assign({ operation: operationId, method, path }, reqIp ? { ip: reqIp } : {}, ruleId ? { ruleId } : {},
+      const fields = Object.assign({ operation: operationId, method, path }, reqIp ? { ip: reqIp } : {}, ruleId ? { ruleId } : {}, audWho(me, u, ctx && uid && !u ? ((ctx.units.get(uid) || {}).was || {}).node : null),
         changes.length ? { change: changes[0] } : {}, changes.length > 1 ? { changes } : {});
-      journalAdd(Object.assign({ id: uuid("journal"), at, occurredAt: at, category: "audit", level: "audit", kind, source: "backend", actor,
-        text: name ? `${summary}: ${name}` : summary, fields }, uid ? { deviceId: uid } : {}, u && u.kind === "camera" ? { cameraId: uid } : {}));
+      journalAdd(Object.assign({ id: ctx ? ctx.id : uuid("journal"), at, occurredAt: at, category: "audit", level: "audit", kind, source: "backend", actor,
+        text: name ? `${summary}: ${auditAddress(name)}` : summary, fields }, uid ? { deviceId: uid } : {}, u && u.kind === "camera" ? { cameraId: uid } : {}));
+    }
+    /* Аудит по объектам (с 0.104.0, возможность journalAuditObjects). Запись о запросе api.<операция> говорит, что сделал клиент;
+       записи по объектам — что изменилось: по одной на объект, с видом по смыслу (cam.set, det.del, user.locked…), узлом
+       (fields.node), ролью автора (fields.role) и «было → стало». Связь — fields.requestId, у шага групповой операции ещё
+       fields.groupOperationId.
+       Отрезок аудита (aud) открывают запрос и каждый шаг операции. Место, которое меняет объект, правило или права, помечает
+       его до правки (audTouch, audMade, audGone, audRule), в конце отрезка audFlush сравнивает «было» и «стало». Неудача запроса
+       или шага записей не даёт. Следствия (снятые ссылки, правило без цели) своих записей не имеют: они — часть действия */
+    const AUD_MAX = 20;
+    // [код, подпись]: категория и группа — audit
+    const J_AUDIT_KINDS = [
+      ["dev.set", "Изменение устройства"], ["dev.reset", "Сброс настроек устройства"],
+      ["det.add", "Добавление детектора"], ["det.set", "Изменение детектора"], ["det.del", "Удаление детектора"], ["det.reset", "Сброс настроек детектора"],
+      ["det.zone.add", "Добавление зоны детектора"], ["det.zone.set", "Изменение зоны детектора"], ["det.zone.del", "Удаление зоны детектора"],
+      ["rule.add", "Добавление правила"], ["rule.del", "Удаление правила"],
+      ["notifier.add", "Добавление оповещателя"], ["notifier.set", "Изменение оповещателя"], ["notifier.del", "Удаление оповещателя"],
+      ["exportagent.add", "Добавление агента экспорта"], ["exportagent.set", "Изменение агента экспорта"], ["exportagent.del", "Удаление агента экспорта"],
+      ["folder.add", "Добавление папки"], ["folder.set", "Изменение папки"], ["folder.del", "Удаление папки"], ["folder.include", "Включение в папку"], ["folder.exclude", "Исключение из папки"],
+      ["node.include", "Включение сервера в домен"], ["node.exclude", "Исключение сервера из домена"], ["node.set", "Изменение сервера"],
+      ["domain.add", "Добавление домена"], ["domain.set", "Изменение домена"], ["domain.del", "Удаление домена"],
+      ["user.add", "Добавление пользователя"], ["user.set", "Изменение пользователя"], ["user.del", "Удаление пользователя"], ["user.locked", "Блокировка пользователя"],
+      ["role.add", "Добавление роли"], ["role.del", "Удаление роли"], ["role.assign", "Назначение роли"], ["role.unassign", "Снятие роли"],
+      ["usergroup.add", "Добавление группы пользователей"], ["usergroup.set", "Изменение группы пользователей"], ["usergroup.del", "Удаление группы пользователей"],
+      ["ldap.add", "Добавление каталога LDAP"], ["ldap.set", "Изменение каталога LDAP"], ["ldap.del", "Удаление каталога LDAP"], ["ldap.sync.start", "Начало синхронизации LDAP"], ["ldap.sync.stop", "Конец синхронизации LDAP"],
+      ["arch.add", "Добавление хранилища"], ["arch.set", "Изменение хранилища"], ["arch.del", "Удаление хранилища"], ["arch.bind", "Изменение записи в архив"], ["arch.repl", "Изменение репликации архива"],
+      ["syslog.keep", "Изменение срока хранения журнала"], ["syslog.clean", "Изменение периода очистки журнала"], ["wmark.set", "Изменение водяного знака"],
+      ["zone.arm", "Постановка на охрану"], ["zone.disarm", "Снятие с охраны"], ["al.raise", "Запуск тревоги"],
+      ["al.confirmed", "Тревога подтверждена"], ["al.suspicious", "Тревога подозрительная"], ["al.false", "Тревога ложная"], ["al.close", "Тревога закрыта без оценки"], ["al.postpone", "Оценка тревоги отложена"],
+      ["layout.view", "Просмотр раскладки"], ["bookmark.set", "Изменение отметки"], ["bookmark.del", "Удаление отметки"],
+      ["comment.add", "Добавление комментария в архив"], ["comment.set", "Изменение комментария в архиве"], ["arch.cut", "Удаление отрезка архива"],
+      ["client.set", "Изменение настроек клиента"],
+      ["unit.add", "Добавление объекта"], ["unit.set", "Изменение объекта"], ["unit.del", "Удаление объекта"],
+    ];
+    const audOn = () => can("journalAuditObjects");
+    // Роль и узел записи, у которой автор — человек userId (вход, выход, запрос, экспорт журнала)
+    function audWho(userId, u, node) {
+      if (!audOn()) return {};
+      const role = audRole(userId), at = node || audNode(u);
+      return Object.assign({}, role ? { role } : {}, at ? { node: at } : {});
+    }
+    // Запросы, у которых есть записи по объектам: их скрывает hideDetailedRequests
+    let aud = null, jDetailed = new Set();
+    // Команда в шаге операции, о которой записи по объекту нет (открыть дверь, опросить устройство): запись о запросе не скрывать
+    let jWhole = new Set();
+    const audNew = (o) => Object.assign({ units: new Map(), rules: new Map(), notes: [], access: null, catalogPasswords: new Set() }, o);
+    // Работа fn в отрезке ctx: удалась (ok) — записи по объектам. Сбой аудита действие не ломает
+    function audRun(ctx, fn, ok) {
+      const was = aud;
+      aud = ctx;
+      try {
+        const res = fn();
+        if (ctx && ok(res)) try { audFlush(ctx); } catch (e) { console.error("аудит:", e); }
+        return res;
+      } finally {
+        aud = was;
+      }
+    }
+    // Роли человека на этот момент: имена через запятую; нет ролей или человека — null
+    const audRole = (userId) => roleIdsOf(userId).map((id) => (db.access.roles.find((r) => r.id === id) || {}).name).filter(Boolean).join(", ") || null;
+    // Синхронизацию каталога ведёт сервер из его расписания, иначе — главный
+    const audCatalogNode = (c) => audNode((c.schedule && c.schedule.serverId && store.get(c.schedule.serverId)) || null);
+    // Узел: сервер, который выполняет изменение объекта, — он сам, его serverId, сервер-исполнитель или сервер родителя;
+    // иначе и у действия без объекта — главный сервер домена
+    function audNode(u) {
+      let s = null;
+      for (let x = u, n = 0; x && !s && n < 8; n++, x = x.parentId ? store.get(x.parentId) : null) {
+        if (kinds.profileOf(x.kind, "vms.server/1")) s = x;
+        else if (props(x).serverId) s = store.get(props(x).serverId);
+        else { const ex = store.has(x.uid) ? executorOf(x) : null; s = ex ? store.get(ex.id) : null; }
+      }
+      if (!s) {
+        const dom = u ? (isArea(u.kind) ? u.uid : u.domainId) : (store.byKind("domain")[0] || {}).uid;
+        const all = store.byKind("server").filter((x) => x.domainId === dom);
+        s = all.find((x) => props(x).role === "primary") || all[0] || null;
+      }
+      return s ? { id: s.uid, name: s.name } : null;
+    }
+    // Объект как он есть: свойства, папки, место, секреты (их сравнивают в памяти, в запись они не идут), имя камеры-владельца
+    function audUnit(u) {
+      const cam = audCamera(u), own = clone(props(u));
+      // Журнал сервера профиль считает при чтении: до первой команды своих значений у объекта нет
+      if (kinds.profileOf(u.kind, "vms.server/1")) { const shown = unitView(u).properties; ["logLevel", "logFiles"].forEach((n) => shown[n] !== undefined && (own[n] = shown[n])); }
+      return { uid: u.uid, kind: u.kind, name: u.name, parentId: u.parentId || null, domainId: u.domainId || null, folders: (u.folders || []).slice(), properties: own,
+        secrets: Object.fromEntries(kinds.secretNames(u.kind).map((n) => [n, secrets.get(secretKey(u.uid, n))])), node: audNode(u), camera: cam ? { uid: cam.uid, name: cam.name } : null,
+        parent: u.parentId && store.get(u.parentId) ? store.get(u.parentId).name : null, domain: u.domainId && store.get(u.domainId) ? store.get(u.domainId).name : null };
+    }
+    function audCamera(u) {
+      for (let x = u, n = 0; x && n < 6; n++, x = x.parentId ? store.get(x.parentId) : null) if (kinds.profileOf(x.kind, "vms.camera/1")) return x;
+      return null;
+    }
+    const audTouch = (u) => { if (aud && u && !aud.units.has(u.uid)) aud.units.set(u.uid, { was: audUnit(u) }); };
+    // Созданное: запись — о первом, остальные — числом children
+    const audMade = (list) => { if (aud) list.forEach((u, i) => aud.units.set(u.uid, i ? { skip: true } : { made: true, children: list.length - 1 })); };
+    function audGone(u, children, note) {
+      if (!aud) return;
+      const had = aud.units.get(u.uid) || {};
+      if (had.made) aud.units.delete(u.uid);
+      else if (!had.skip) aud.units.set(u.uid, { was: had.was || audUnit(u), gone: true, children, note });
+    }
+    // Правило: made — новое, gone — удалённое; by — «система» у автоправила
+    function audRule(r, mark, by) {
+      if (!aud) return;
+      const had = aud.rules.get(r.id);
+      if (had && mark === "gone" && had.made) return aud.rules.delete(r.id);
+      if (!had || mark === "gone") aud.rules.set(r.id, Object.assign({ was: had ? had.was : clone(r), by: by || null }, mark ? { [mark]: true } : {}));
+    }
+    const AUD_ACCESS = new Set(["applyAccess", "unlockAccessUser", "enableTwoFactor", "disableTwoFactor"]);
+    const audAccess = () => ({ users: clone(db.access.users), roles: clone(db.access.roles), groups: clone(db.access.groups), catalogs: clone(db.access.catalogs), pwd: new Map(pwdUsed), keys: new Set(twoFactorKeys.keys()) });
+
+    /* ----- Записи ----- */
+
+    const audRoleOf = (login) => { const u = db.access.users.find((x) => x.login === login), role = u ? audRole(u.id) : null; return role ? { role } : {}; };
+    // Кто, откуда, роль и связь — из отрезка; by — автор не из отрезка («система» или человек, чьё действие идёт позже запроса)
+    function audWrite(ctx, kind, text, o) {
+      const at = iso(now()), by = o.by || ctx.actor || J_SYSTEM, mine = by === ctx.actor, ch = o.changes || [];
+      const fields = Object.assign({}, mine && ctx.ip ? { ip: ctx.ip } : {}, mine && ctx.role ? { role: ctx.role } : !mine && by !== J_SYSTEM ? audRoleOf(by) : {}, o.node ? { node: o.node } : {},
+        ctx.id ? { requestId: ctx.id } : {}, ctx.groupOperationId ? { groupOperationId: ctx.groupOperationId } : {}, o.fields || {},
+        ch.length ? { change: ch[0] } : {}, ch.length > 1 ? { changes: ch } : {});
+      const one = ch.length === 1 ? `, ${ch[0].field}: ${ch[0].before} → ${ch[0].after}` : ch.length ? `, изменено полей: ${ch.length === AUD_MAX ? `${AUD_MAX} и больше` : ch.length}` : "";
+      journalAdd(Object.assign({ id: uuid("journal"), at, occurredAt: at, category: "audit", level: "audit", kind, source: "backend", actor: by, text: `${audKindText(kind)}: ${text}${one}`, fields },
+        o.deviceId ? { deviceId: o.deviceId } : {}, o.cameraId ? { cameraId: o.cameraId } : {}));
+      ctx.wrote = true;
+      if (ctx.id) jDetailed.add(ctx.id);
+    }
+    const AUD_TEXT = new Map(J_STAND_KINDS.map(([id, , text]) => [id, text]).concat(J_AUDIT_KINDS));
+    const audKindText = (id) => AUD_TEXT.get(id) || id;
+    const audWord = (s) => (/^\S\p{Lu}/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+    // «камера «Вход»», «детектор «Движение», камера «Вход»»
+    function audName(x) {
+      const label = (((kinds.get(x.kind) || {}).label || {}).text || "Объект").split(":")[0];
+      return `${audWord(label)} «${auditAddress(x.name)}»${x.camera && x.camera.uid !== x.uid ? `, камера «${auditAddress(x.camera.name)}»` : ""}`;
+    }
+    // Семейство кодов вида. Потоки камеры и тома хранилища — часть владельца (owner)
+    function audFamily(kind) {
+      const is = (p) => !!kinds.profileOf(kind, p);
+      if (is("vms.camera/1")) return { add: "dev.add", set: "cam.set", del: "dev.del", reset: "dev.reset" };
+      if (is("vms.stream/1")) return { add: "cam.set", set: "cam.set", del: "cam.set", reset: "dev.reset", part: "Поток" };
+      if (is("vms.detector/1") || is("vms.subdetector/1")) return { add: "det.add", set: "det.set", del: "det.del", reset: "det.reset" };
+      if (is("vms.archive/1")) return { add: "arch.add", set: "arch.set", del: "arch.del" };
+      if (is("vms.volume/1")) return { add: "arch.set", set: "arch.set", del: "arch.set", part: "Том" };
+      if (is("vms.server/1")) return { add: "node.include", set: "node.set", del: "node.exclude" };
+      if (isArea(kind)) return { add: "domain.add", set: "domain.set", del: "domain.del" };
+      if (kind === "folder") return { add: "folder.add", set: "folder.set", del: "folder.del" };
+      if (kind === "email" || kind === "sms") return { add: "notifier.add", set: "notifier.set", del: "notifier.del" };
+      if (kind === "export") return { add: "exportagent.add", set: "exportagent.set", del: "exportagent.del" };
+      const dev = is("vms.acs/1") || is("vms.edge/1") || is("vms.pos/1") || ["ipsrv", "channel", "mic", "spk", "sensor", "relay"].includes(kind) || /^(security_controller|demo_gateway)\//.test(kind);
+      return dev ? { add: "dev.add", set: "dev.set", del: "dev.del" } : { add: "unit.add", set: "unit.set", del: "unit.del" };
+    }
+
+    /* ----- «Было → стало» ----- */
+
+    const audSame = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+    const audObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+    const audCut = (s) => { s = auditText(s); return s.length > 200 ? `${s.slice(0, 199)}…` : s; };
+    const audPoints = (v) => Array.isArray(v) && v.length > 0 && v.every(Array.isArray);
+    const AUD_CODES = { keyframes: "Только опорные кадры", part: "Раздел целиком", file: "Файл", dir: "Папка", block: "Блочное", object: "Объектное", vhost: "Поддоменом", path: "Путём" };
+    // Значение словами: подпись перечня, имя объекта по ссылке, единица, «Да» и «Нет»
+    function audValue(s, v) {
+      if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) return "—";
+      if (typeof v === "boolean") return v ? "Да" : "Нет";
+      const word = ((s["x-enum-labels"] || {})[v] || {}).text;
+      if (word) return word;
+      // Перечень без подписей в схеме: код — словами здесь
+      if (s.enum && AUD_CODES[v]) return AUD_CODES[v];
+      if (s.enum && /^\d+s$/.test(v)) return `Кадр каждые ${parseInt(v, 10)} с`;
+      if (typeof v === "string") { const u = s["x-ref"] ? store.get(v) : null; return audCut(u ? u.name : v); }
+      if (typeof v === "number") return `${v}${s["x-ui-unit"] ? ` ${s["x-ui-unit"]}` : ""}`;
+      if (audPoints(v)) return `точек: ${v.length}`;
+      if (Array.isArray(v)) return v.some(audObj) ? `строк: ${v.length}` : audCut(v.map((x) => audValue(s.items || {}, x)).join(", "));
+      return "задано";
+    }
+    // Ключ строк массива объектов: поле, значения которого есть у каждой строки и не повторяются
+    const audRowKey = (...lists) => ["archiveId", "id", "uid", "n", "key", "name", "streamId", "ip"].find((k) => lists.every((l) => l.every((x) => x[k] != null) && new Set(l.map((x) => x[k])).size === l.length));
+    // Разница двух значений по схеме, вглубь. field — подпись места; words — схемы с подписями для полей, у которых в самой схеме подписи нет
+    function audDiff(s, a, b, field, out, words, key) {
+      s = s || {};
+      if (a === undefined && s.default !== undefined) a = s.default;
+      if (b === undefined && s.default !== undefined) b = s.default;
+      if (s.readOnly || audSame(a, b)) return;
+      const put = (before, after) => out.push({ field: audCut(field).slice(0, 120), before, after });
+      if (s.writeOnly || (key && AUDIT_HIDE.test(key))) return put(a == null || a === "" ? "—" : AUDIT_MASK, b == null || b === "" ? "—" : AUDIT_MASK);
+      if ((audObj(a) || a == null) && (audObj(b) || b == null)) {
+        const P = s.properties || {}, rest = [];
+        [...new Set(Object.keys(a || {}).concat(Object.keys(b || {})))].forEach((k) => {
+          const S = Object.assign({}, (words || {})[k], P[k]), label = (S["x-label"] || {}).text, x = (a || {})[k], y = (b || {})[k];
+          if (label || AUDIT_HIDE.test(k)) audDiff(S, x, y, label ? `${field} — ${label}` : field, out, null, k);
+          else if (!S.readOnly && !audSame(x, y)) rest.push(k);
+        });
+        // Поля без подписи — одной строкой: код поля человеку ничего не говорит
+        if (rest.length) put(a == null ? "—" : "задано", b == null ? "—" : a == null ? "задано" : "изменено");
+        return;
+      }
+      const rows = (v) => v == null || (Array.isArray(v) && v.every(audObj)), rowKey = rows(a) && rows(b) ? audRowKey(a || [], b || []) : null;
+      if (rowKey) {
+        const I = s.items || {}, name = (x) => { const u = I.properties && (I.properties[rowKey] || {})["x-ref"] ? store.get(x[rowKey]) : null; return audCut(u ? u.name : x.name || x[rowKey]); };
+        const was = new Map((a || []).map((x) => [x[rowKey], x])), next = new Map((b || []).map((x) => [x[rowKey], x]));
+        const before = out.length;
+        was.forEach((x, k) => next.has(k) || put(name(x), "—"));
+        next.forEach((x, k) => (was.has(k) ? audDiff(I, was.get(k), x, `${field} «${name(x)}»`, out, words) : put("—", name(x))));
+        if (out.length === before) put("задано", "изменён порядок");
+        return;
+      }
+      const x = audValue(s, a), y = audValue(s, b);
+      put(x, x === y ? "изменено" : y);
+    }
+    // Схема вида для этих свойств; у единиц СКУД настройки (properties) подписывает шаблон её контроллера
+    function audSchema(u) {
+      const s = kinds.unitSchema(u.kind, u.properties) || {}, P = Object.assign({}, s.properties);
+      if (kinds.profileOf(u.kind, "vms.acs/1") && u.parentId) {
+        const host = store.get(u.parentId), t = host && (props(host).unitOptions || []).find((o) => o.model === u.properties.model && o.type === u.kind);
+        if (t) P.properties = Object.assign({}, P.properties, { properties: Object.fromEntries((t.properties || []).filter((r) => r.name).map((r) => [r.key, Object.assign({ "x-label": { text: r.name } }, r.ref ? { "x-ref": {}, items: { "x-ref": {} } } : {})])) });
+      }
+      return P;
+    }
+    const AUD_BIND = new Set(["archiveId", "extraArchives", "recordMode", "recordScheduleId", "preRecordSec", "recordDetectorIds", "alarmArchiveId", "retentionDays", "minDepthDays"]);
+    const AUD_ZONES = ["zone", "zoneTo", "extraZones", "peopleZone", "speedCalibArea"];
+    const AUD_ZONE_WORDS = { points: { "x-label": { text: "Точки" } }, name: { "x-label": { text: "Имя" } }, type: { "x-label": { text: "Тип зоны" }, "x-enum-labels": { in: { text: "Контроль" }, ex: { text: "Исключение" } } } };
+    // Подписи полей дополнительного архива — у одноимённых полей камеры; её умолчания к архиву не относятся
+    const audExtraWords = (P) => Object.fromEntries(["archiveId", ...AUD_BIND, "decimation"].filter((k) => P[k]).map((k) => { const w = Object.assign({}, P[k]); delete w.default; return [k, w]; }));
+    // Свой срок не задан — действует срок хранилища: в «было — стало» он и нужен, а не прочерк
+    const audTerm = (x) => {
+      const arc = x.archiveId ? store.get(x.archiveId) : null, out = Object.assign({}, x);
+      ["retentionDays", "minDepthDays"].forEach((n) => { const v = arc && props(arc)[n]; if (out[n] == null && v != null) out[n] = `${v} (как у хранилища)`; });
+      return out;
+    };
+    const audNoRepl = (l) => (Array.isArray(l) ? l.map((x) => { const y = Object.assign({}, x); ["replicaFrom", "replicaOnDemand", "replicaLagSec", "state", "reason", "readOnly", "depthDays"].forEach((k) => delete y[k]); return y; }) : l);
+    // Репликация камеры: у основного хранилища и у каждого дополнительного — своя
+    const audRepl = (p) => new Map([["", p]].concat((p.extraArchives || []).map((x) => [x.archiveId, x])).map(([id, x]) => [id, { replicaFrom: x.replicaFrom || null, replicaOnDemand: x.replicaOnDemand === true }]));
+    // Зоны детектора до и после: [{name, was, now}]; дополнительные сверяются по названию, потом по порядку
+    function audZones(P, a, b) {
+      const out = [], label = (n) => ((P[n] || {})["x-label"] || {}).text || "Зона", title = (z, d) => (audObj(z) && z.name) || d;
+      AUD_ZONES.filter((n) => n !== "extraZones").forEach((n) => {
+        const was = a[n] == null || (Array.isArray(a[n]) && !a[n].length) ? null : a[n], next = b[n] == null || (Array.isArray(b[n]) && !b[n].length) ? null : b[n];
+        if (!audSame(was, next)) out.push({ name: title(next, title(was, label(n))), schema: P[n], was, now: next });
+      });
+      let x = (a.extraZones || []).map((z, i) => ({ z, i })), y = (b.extraZones || []).map((z, i) => ({ z, i }));
+      const item = (P.extraZones || {}).items, name = (r) => title(r.z, `Дополнительная зона ${r.i + 1}`);
+      const pair = (fits, put) => { x = x.filter((p) => { const i = y.findIndex((q) => fits(p, q)); if (i < 0) return true; const [q] = y.splice(i, 1); if (put) out.push({ name: name(q), schema: item, was: p.z, now: q.z }); return false; }); };
+      pair((p, q) => audSame(p.z, q.z), false);
+      pair((p, q) => !!p.z.name && p.z.name === q.z.name, true);
+      if ((a.extraZones || []).length === (b.extraZones || []).length) pair((p, q) => p.i === q.i, true);
+      x.forEach((p) => out.push({ name: name(p), schema: item, was: p.z, now: null }));
+      y.forEach((q) => out.push({ name: name(q), schema: item, was: null, now: q.z }));
+      return out;
+    }
+    // Последний ответ команды defaults: правка, которая только возвращает эти умолчания, — сброс
+    const AUD_RESET_MS = 30 * 6e4;
+    let audDefaults = new Map();
+    function audKeepDefaults(u, result) {
+      if (!aud || !result) return;
+      const put = (uid, values) => audDefaults.set(`${aud.actor} ${uid}`, { at: now(), values });
+      if (audObj(result.properties)) put(u.uid, result.properties);
+      (result.streams || []).forEach(({ uid, streamId, ...values }) => uid && put(uid, values));
+    }
+    function audIsReset(ctx, was, next, changed) {
+      const d = audDefaults.get(`${ctx.actor} ${was.uid}`);
+      if (!d || now() - d.at > AUD_RESET_MS || !changed.length) return false;
+      return changed.every((n) => n in d.values) && Object.entries(d.values).every(([n, v]) => audSame(next.properties[n], v));
+    }
+
+    // Поля только для чтения, которые меняет действие человека (setLogLevel, clearLogs, PUT …/ptz/presets/{n}): их разница — тоже правка объекта
+    const AUD_BY_COMMAND = new Set(["logLevel", "logFiles", "presets"]), AUD_LABEL = { presets: "Предустановка PTZ" };
+    function audUnitSet(ctx, was, u) {
+      const next = audUnit(u), P = audSchema(next), a = was.properties, b = next.properties, F = audFamily(u.kind), cam = kinds.profileOf(u.kind, "vms.camera/1"), det = F.add === "det.add";
+      const owner = F.part ? store.get(u.parentId) : null, about = owner ? audName({ kind: owner.kind, name: owner.name }) : audName(next);
+      const base = { node: next.node, deviceId: (owner || u).uid, cameraId: next.camera ? next.camera.uid : null };
+      const write = (kind, changes, o) => audWrite(ctx, kind, `${about}${F.part ? `, ${audWord(F.part)} «${next.name}»` : ""}${o && o.text ? `, ${o.text}` : ""}`,
+        Object.assign({ changes: changes.slice(0, AUD_MAX) }, base, { fields: Object.assign({}, F.part ? { partId: u.uid } : {}, (o || {}).fields) }));
+      const label = (n) => ((P[n] || {})["x-label"] || {}).text || AUD_LABEL[n] || "Настройки";
+      const names = [...new Set(Object.keys(a).concat(Object.keys(b)))].filter((n) => (!(P[n] || {}).readOnly || AUD_BY_COMMAND.has(n)) && !audSame(a[n], b[n]));
+      AUD_BY_COMMAND.forEach((n) => { if (P[n]) P[n] = Object.assign({}, P[n], { readOnly: false }); });
+      const take = (list) => { const got = []; list.forEach((n) => { const i = names.indexOf(n); if (i >= 0) { names.splice(i, 1); got.push(n); } }); return got; };
+      const all = names.slice();
+      // Папки: по записи на каждую
+      const folder = (kind, id) => { const f = store.get(id); write(kind, [], { text: `папка «${f ? f.name : "удалена"}»`, fields: { folderId: id } }); };
+      was.folders.filter((id) => !next.folders.includes(id)).forEach((id) => folder("folder.exclude", id));
+      next.folders.filter((id) => !was.folders.includes(id)).forEach((id) => folder("folder.include", id));
+      const rest = [];
+      if (was.name !== next.name) rest.push({ field: "Имя", before: auditAddress(was.name), after: auditAddress(next.name) });
+      const domain = { field: "Домен", before: was.domain || "—", after: next.domain || "—" };
+      // Сервер в домене, пока он распределён: приём — включение, исключение — исключение, другой домен — оба; у остальных — новое место
+      if (F.set === "node.set") {
+        const home = (x) => (x.properties.allocated === false ? null : x.domainId), from = home(was), to = home(next);
+        if (from !== to) {
+          if (from) write("node.exclude", [{ field: "Домен", before: was.domain || "—", after: "—" }]);
+          if (to) write("node.include", [{ field: "Домен", before: "—", after: next.domain || "—" }]);
+        }
+      }
+      else if (was.parentId !== next.parentId) rest.push({ field: "Родитель", before: was.parent || "—", after: next.parent || "—" });
+      else if (was.domainId !== next.domainId) rest.push(domain);
+      Object.keys(next.secrets).filter((n) => was.secrets[n] !== next.secrets[n]).forEach((n) => rest.push({ field: label(n), before: was.secrets[n] ? AUDIT_MASK : "—", after: next.secrets[n] ? AUDIT_MASK : "—" }));
+      if (F.reset && !rest.length && audIsReset(ctx, was, next, all)) {
+        const ch = [];
+        all.forEach((n) => audDiff(P[n], a[n], b[n], label(n), ch, null, n));
+        return write(F.reset, ch);
+      }
+      if (cam) {
+        const bind = [], repl = [], ta = audTerm(a), tb = audTerm(b), lines = (l) => audNoRepl(Array.isArray(l) ? l.map(audTerm) : l);
+        take([...AUD_BIND]).forEach((n) => (n === "extraArchives" ? audDiff(P[n], lines(a[n]), lines(b[n]), label(n), bind, audExtraWords(P), n) : audDiff(P[n], ta[n], tb[n], label(n), bind, null, n)));
+        const ra = audRepl(a), rb = audRepl(b), none = { replicaFrom: null, replicaOnDemand: false };
+        take(["replicaFrom", "replicaOnDemand"]);
+        new Set([...ra.keys(), ...rb.keys()]).forEach((id) => ["replicaFrom", "replicaOnDemand"].forEach((n) => {
+          const arc = id ? store.get(id) : null;
+          audDiff(P[n], (ra.get(id) || none)[n], (rb.get(id) || none)[n], `${label(n)}${id ? `, хранилище «${arc ? arc.name : "удалено"}»` : ""}`, repl, null, n);
+        }));
+        const at = { fields: b.archiveId ? { archiveId: b.archiveId } : {} };
+        if (bind.length) write("arch.bind", bind, at);
+        if (repl.length) write("arch.repl", repl, at);
+      }
+      if (det && take(AUD_ZONES).length) audZones(P, a, b).forEach((z) => {
+        // Имя зоны уже в тексте: у поля остаётся только его подпись
+        const ch = [], pre = `${z.name} — `;
+        if (z.was && z.now) audDiff(z.schema, z.was, z.now, z.name, ch, AUD_ZONE_WORDS);
+        ch.forEach((c) => { if (c.field.startsWith(pre)) c.field = c.field.slice(pre.length); });
+        write(!z.was ? "det.zone.add" : !z.now ? "det.zone.del" : "det.zone.set", ch, { text: `зона «${audCut(z.name)}»`, fields: { zone: audCut(z.name) } });
+      });
+      if (isArea(u.kind)) {
+        const K = ((P.keep || {}).properties) || {}, ka = a.keep || {}, kb = b.keep || {}, own = { sysLogDays: "syslog.keep", sysLogCleanHours: "syslog.clean" };
+        Object.entries(own).forEach(([k, kind]) => { const ch = []; audDiff(K[k], ka[k], kb[k], ((K[k] || {})["x-label"] || {}).text || label("keep"), ch, null, k); if (ch.length) write(kind, ch); });
+        if (take(["keep"]).length) { const cut = (x) => { const y = Object.assign({}, x); Object.keys(own).forEach((k) => delete y[k]); return y; }; audDiff(P.keep, cut(ka), cut(kb), label("keep"), rest, null, "keep"); }
+        if (take(["watermarkPreset"]).length) { const ch = [], word = (id) => (((((u.status || {}).observed || {}).watermarkPresets || []).find((x) => x.id === id) || {}).label || {}).text; audDiff(P.watermarkPreset, a.watermarkPreset, b.watermarkPreset, label("watermarkPreset"), ch); ch.forEach((c) => { c.before = word(c.before) || c.before; c.after = word(c.after) || c.after; }); if (ch.length) write("wmark.set", ch); }
+      }
+      names.forEach((n) => audDiff(P[n], a[n], b[n], label(n), rest, null, n));
+      if (rest.length) write(F.set, rest);
+    }
+    function audUnitMark(ctx, x, u, mark) {
+      const F = audFamily(x.kind), owner = F.part && x.parentId ? store.get(x.parentId) : null;
+      const kids = u.children > 0 ? { children: u.children } : {};
+      const o = { node: x.node, deviceId: owner ? owner.uid : x.uid, cameraId: x.camera ? x.camera.uid : null, fields: Object.assign({}, kids, F.part ? { partId: x.uid } : {}) };
+      if (F.part) return audWrite(ctx, F[mark], owner ? audName({ kind: owner.kind, name: owner.name }) : audName(x), Object.assign(o, { changes: [{ field: F.part, before: mark === "del" ? audCut(x.name) : "—", after: mark === "del" ? "—" : audCut(x.name) }] }));
+      audWrite(ctx, F[mark], `${audName(x)}${u.children > 0 ? `, вложенных объектов: ${u.children}` : ""}${u.note ? `, ${u.note}` : ""}`, o);
+    }
+
+    /* ----- Правила ----- */
+
+    const audSteps = (l) => (l || []).reduce((n, a) => n + 1 + audSteps(subSteps(a)), 0);
+    const AUD_RULE = {
+      start: ["Запуск", { event: "По событию", schedule: "По расписанию", manual: "Вручную", work: "По задаче" }], runMode: ["Запускать только вручную", { always: "Нет", manual: "Да" }],
+      operatorMenu: ["Кнопка оператора"], ratePerMinute: ["Запусков в минуту, не больше"], windowSec: ["Окно событий, с"], whenLogic: ["Связка событий", { any: "Любое", all: "Все" }],
+      condLogic: ["Связка условий", { any: "Любое", all: "Все" }], repeat: ["Новое событие во время запуска", { skip: "Пропустить", restart: "Начать заново", queue: "Поставить в очередь" }],
+      owner: ["Ответственный"], purpose: ["Назначение"], allowChain: ["Запуск от других правил"], labels: ["Метки серверов"], validForSec: ["Срок действия, с"],
+    };
+    const audTime = (t) => `${iso(Date.parse(t)).slice(0, 16).replace("T", " ")} UTC`;
+    // Состояние — одной строкой: включено, «Только журнал», приостановлено
+    const audRuleState = (r) => (!r.enabled ? "Выключено" : r.mute ? "Приостановлено" : r.logOnly ? "Только журнал" : "Работает");
+    const audRunAt = (x) => (x ? `${x.time || "—"}, дней: ${(x.days || []).length}${x.everyMin ? `, каждые ${x.everyMin} мин` : ""}` : "—");
+    function audRuleDiff(a, b) {
+      const out = [], put = (field, x, y) => out.push({ field, before: x, after: x === y ? "изменено" : y }), role = (id) => (db.access.roles.find((r) => r.id === id) || {}).name || "—", srv = (id) => (store.get(id) || {}).name || "—";
+      if (a.name !== b.name) put("Имя", audCut(a.name), audCut(b.name));
+      if (audRuleState(a) !== audRuleState(b)) put("Состояние", audRuleState(a), audRuleState(b));
+      // То, чего в состоянии не видно: у выключенного правила — режим и пауза, у приостановленного — срок и причина паузы
+      if (!a.logOnly !== !b.logOnly && !(a.enabled && b.enabled && !a.mute && !b.mute)) put("Только журнал", a.logOnly ? "Да" : "Нет", b.logOnly ? "Да" : "Нет");
+      const pause = (r) => (r.mute ? `${r.mute.until ? `до ${audTime(r.mute.until)}` : "Без срока"}${r.mute.reason ? `, ${audCut(r.mute.reason)}` : ""}` : "Нет");
+      if (pause(a) !== pause(b)) put("Пауза", pause(a), pause(b));
+      if ((a.order || 0) !== (b.order || 0)) put("Место в списке", String(a.order || 0), String(b.order || 0));
+      Object.entries(AUD_RULE).forEach(([k, [field, words]]) => {
+        // Нет поля у правила — его умолчание: связка «Все», срок 30 с
+        const usual = { whenLogic: "all", condLogic: "all", validForSec: 30, labels: [] }[k], x = a[k] == null ? usual : a[k], y = b[k] == null ? usual : b[k];
+        if (!audSame(x, y)) put(field, words ? words[x] || "—" : audValue({}, x), words ? words[y] || "—" : audValue({}, y));
+      });
+      if (!audSame(a.runAt, b.runAt)) put("Дни и время запуска", audRunAt(a.runAt), audRunAt(b.runAt));
+      if (!audSame(a.serverId, b.serverId)) put("Сервер", srv(a.serverId), srv(b.serverId));
+      if (!audSame(a.runAsRoleId, b.runAsRoleId)) put("От имени роли", role(a.runAsRoleId), role(b.runAsRoleId));
+      // Шаги — числом: в них бывают адреса, заголовки и токены
+      [["triggers", "События"], ["conditions", "Условия"]].forEach(([k, field]) => audSame(a[k], b[k]) || put(field, `всего: ${(a[k] || []).length}`, `всего: ${(b[k] || []).length}`));
+      if (!audSame(a.steps, b.steps)) put("Действия", `всего: ${audSteps(a.steps)}`, `всего: ${audSteps(b.steps)}`);
+      return out;
+    }
+    function audRules(ctx) {
+      ctx.rules.forEach((x, id) => {
+        const r = byId("rules", id), kind = x.gone || !r ? "rule.del" : x.made ? "rule.add" : "rule.set", at = r && !x.gone ? r : x.was;
+        const changes = kind === "rule.set" ? audRuleDiff(x.was, r) : [];
+        if (kind === "rule.set" && !changes.length) return;
+        const srv = at.serverId ? store.get(at.serverId) : null;
+        audWrite(ctx, kind, `правило «${audCut(at.name)}»`, { by: x.by, changes: changes.slice(0, AUD_MAX), node: audNode(srv), fields: { ruleId: id } });
+      });
+    }
+
+    /* ----- Права ----- */
+
+    // Подписи функций, видов и уровней прав — для «было → стало» роли
+    const AUD_FEAT = {
+      ADD_CAMERA_TO_LAYOUT_IN_MONITORING: "Добавлять камеру на раскладку в реальном времени", ALLOW_BUTTON_MENU_CAMERA: "Меню камеры", ALLOW_DELETE_RECORDS: "Удалять записи", ALLOW_SHOW_FACES_IN_LIVE: "Лица в реальном времени",
+      ALLOW_SHOW_PRIVACY_VIDEO_IN_ARCHIVE: "Просмотр видео без масок приватности", ALLOW_SHOW_TITLES: "Показывать титры", ALLOW_UNPROTECTED_EXPORT: "Экспорт без защиты", ARCHIVES_SETUP: "Настройка архивов", CHANGING_LAYOUTS: "Редактировать раскладки",
+      COMMENT: "Комментарии в архиве", CONFIDENTIAL_BOOKMARKS: "Конфиденциальные закладки", DETECTORS_SETUP: "Настройка детекторов", DEVICES_SETUP: "Настройка устройств", DOMAIN_MANAGING_OPS: "Управление доменом", EDIT_PTZ_PRESETS: "Править предустановки PTZ",
+      EXPORT: "Экспорт", GROUP_PANEL: "Панель папок", IS_GUARD_ROLE: "Роль охранника: клиент в режиме поста", LAYOUTS_TAB: "Раскладки", MINMAX_BUTTON_ALLOWED: "Сворачивать клиент в трей", OBJECT_PANEL_AND_CAMERA_SEARCH_PANEL: "Панель объектов и поиск камер",
+      PROGRAMMING_SETUP: "Настройка автоматизации", REALTIME_RECOGNITION_SETUP: "Настройка распознавания в реальном времени", SEARCH: "Поиск в архиве", SETTINGS_SETUP: "Настройки системы", SHOW_ERROR_MESSAGES: "Показывать системные сообщения",
+      SYSTEM_JOURNAL: "Журнал событий", USERS_RIGHTS_SETUP: "Настройка прав пользователей", WEB_UI_LOGIN: "Вход в веб-интерфейс",
+    };
+    const AUD_RESTR = { noClientOpts: "Запрет спецнастроек клиента", noFaces: "Запрет распознавания лиц", noLpr: "Запрет распознавания номеров", noPwdChange: "Запрет смены пароля", noSimilar: "Запрет поиска похожих", noVehicles: "Запрет распознавания транспорта", watermark: "Водяной знак с логином на видео" };
+    const AUD_CLASS = { acfa: "СКУД", arch: "Архивы", cam: "Камеры", macro: "Правила автоматизации", mic: "Микрофоны", plug: "Плагины", pos: "POS и источники событий", relay: "Реле", sens: "Датчики", spk: "Динамики", tel: "Телеметрия", vw: "Видеостены", map: "Карты", alert: "Тревоги", bm: "Отметки", ur: "Права на права пользователей" };
+    const AUD_LEVEL = {
+      acfa: { FORBID: "Нет доступа", VIEW: "Просмотр", MANAGE: "Просмотр и управление", CONF: "Просмотр, управление и настройка" }, arch: { FORBID: "Нет доступа", FULL: "Полный доступ" },
+      cam: { FORBID: "Нет доступа", ONLY_ARCHIVE: "Просмотр архива", MON_PROT: "Просмотр на охране", MON: "Просмотр", ARCHIVE: "Просмотр и архив", ARCH_MANAGE: "Просмотр и управление архивом", FULL: "Полный" },
+      macro: { FORBID: "Запуск запрещён", FULL: "Запуск разрешён" }, mic: { FORBID: "Нет доступа", MON: "Прослушивание", FULL: "Прослушивание и архив" }, plug: { FORBID: "Нет доступа", READ: "Чтение", WRITE: "Чтение и запись" },
+      pos: { FORBID: "Нет доступа", TITLES: "Титры", SEARCH: "Титры и поиск по чекам" }, relay: { FORBID: "Нет доступа", VIEW: "Состояние", MANAGE: "Управление" }, sens: { FORBID: "Нет доступа", VIEW: "Состояние", MANAGE: "Управление" },
+      spk: { FORBID: "Нет воспроизведения", PLAY: "Воспроизведение" }, tel: { NO: "Нет управления", LOWEST: "Самый низкий приоритет", LOW: "Низкий приоритет", NORMAL: "Обычный приоритет", HIGH: "Высокий приоритет", HIGHEST: "Самый высокий приоритет" },
+      vw: { FORBID: "Нет управления", FULL: "Управление" }, map: { FORBID: "Нет", VIEW: "Просмотр", SCALE: "Просмотр и масштаб", FULL: "Полный" }, alert: { FORBID: "Нет", VIEW: "Просмотр", FULL: "Обработка" },
+      bm: { NO: "Нет", CREATE: "Создавать", PROTECT: "Создавать и защищать", EDIT: "Создавать, защищать, править и удалять" }, ur: { NO: "Нет", DEV: "Права на папки и объекты", ALL: "Все" },
+    };
+    const audLevel = (cls, v) => (v == null ? "—" : (AUD_LEVEL[cls] || {})[v] || String(v));
+    const audList = (l) => (l.length ? audCut(l.join(", ")) : "—");
+    // Что ушло и что пришло в списке: две строки «Добавлено», «Удалено» короче списка целиком
+    function audSets(out, field, a, b, name) {
+      const gone = a.filter((x) => !b.includes(x)), come = b.filter((x) => !a.includes(x));
+      if (come.length) out.push({ field: `${field}: добавлено`, before: "—", after: audList(come.map(name)) });
+      if (gone.length) out.push({ field: `${field}: удалено`, before: audList(gone.map(name)), after: "—" });
+    }
+    // Поля записи по таблице [ключ, подпись, значение словами]
+    const audFields = (rows, a, b) => rows.filter(([k]) => !audSame(a[k], b[k])).map(([k, field, show]) => { const f = show || ((v) => audValue({}, v)), x = f(a[k], a), y = f(b[k], b); return { field, before: x, after: x === y ? "изменено" : y }; });
+    function audRoleDiff(a, b, W) {
+      const roleName = (id) => ((W.next.roles.find((r) => r.id === id) || W.was.roles.find((r) => r.id === id)) || {}).name || "—", out = [];
+      out.push(...audFields([["name", "Имя"], ["comment", "Описание"], ["twoFactorRequired", "Обязательная 2FA"], ["loginSchedule", "Расписание входа", (v) => ["В любое время", "Рабочие дни 08:00–20:00", "Ночная смена 20:00–08:00"][v || 0] || `№ ${v}`],
+        ["scheduleId", "Расписание входа", (v) => (db.schedules.find((s) => s.id === v) || {}).name || "—"], ["supervision", "Подтверждение супервизором", (v) => (v && v.roleId ? `${roleName(v.roleId)}${v.login ? ", вход" : ""}${v.export ? ", экспорт" : ""}` : "—")]], a, b));
+      const g = a.global || {}, h = b.global || {};
+      audSets(out, "Функции", g.feat || [], h.feat || [], (f) => AUD_FEAT[f] || f);
+      audSets(out, "Ограничения", Object.keys(g.restr || {}).filter((k) => g.restr[k]), Object.keys(h.restr || {}).filter((k) => h.restr[k]), (k) => AUD_RESTR[k] || k);
+      ["ur", "map", "alert", "bm"].forEach((k) => audSame(g[k], h[k]) || out.push({ field: AUD_CLASS[k], before: audLevel(k, g[k]), after: audLevel(k, h[k]) }));
+      if ((g.depth || 0) !== (h.depth || 0)) out.push({ field: "Глубина архива", before: g.depth ? `${g.depth} ч` : "Без ограничения", after: h.depth ? `${h.depth} ч` : "Без ограничения" });
+      const levels = (x, y, name) => new Set(Object.keys(x || {}).concat(Object.keys(y || {}))).forEach((k) => audSame((x || {})[k], (y || {})[k]) || out.push({ field: name(k), before: audLevel(k, (x || {})[k]), after: audLevel(k, (y || {})[k]) }));
+      levels(a.kindAccess, b.kindAccess, (k) => AUD_CLASS[k] || k);
+      const thing = (id) => { const own = String(id).match(/^(plug|macro|vw):(.*)$/); if (own) return own[1] === "macro" ? `правило «${(byId("rules", own[2]) || {}).name || "удалено"}»` : own[1] === "plug" ? `плагин «${own[2]}»` : "видеостена"; const u = store.get(id); return u ? audName({ kind: u.kind, name: u.name }) : "удалённый объект"; };
+      ["folderAccess", "objectAccess"].forEach((part) => new Set(Object.keys(a[part] || {}).concat(Object.keys(b[part] || {}))).forEach((id) => out.length < AUD_MAX && levels((a[part] || {})[id], (b[part] || {})[id], (k) => `${AUD_CLASS[k] || k}, ${thing(id)}`)));
+      return out;
+    }
+    function audAccessFlush(ctx) {
+      const was = ctx.access, next = db.access, W = { was, next }, node = audNode(null);
+      const both = (l, m) => { const x = new Map(l.map((y) => [y.id, y])), z = new Map(m.map((y) => [y.id, y])); return [...new Set([...z.keys(), ...x.keys()])].map((id) => [x.get(id), z.get(id)]).filter(([p, q]) => !p || !q || !audSame(p, q)); };
+      const roleOf = (id) => ((next.roles.find((r) => r.id === id) || was.roles.find((r) => r.id === id)) || {}).name || "—", catalogOf = (id) => ((next.catalogs.find((c) => c.id === id) || was.catalogs.find((c) => c.id === id)) || {}).name || "—";
+      const write = (kind, text, fields, changes) => audWrite(ctx, kind, text, { node, fields, changes: (changes || []).slice(0, AUD_MAX) });
+      // Назначения: роль, которой не стало, своих записей «Снятие роли» не даёт — её удаление уже в журнале
+      const assign = (key, id, who, a, b) => {
+        b.filter((r) => !a.includes(r)).forEach((r) => write("role.assign", `роль «${roleOf(r)}», ${who}`, { [key]: id, roleId: r }));
+        a.filter((r) => !b.includes(r) && next.roles.some((x) => x.id === r)).forEach((r) => write("role.unassign", `роль «${roleOf(r)}», ${who}`, { [key]: id, roleId: r }));
+      };
+      both(was.roles, next.roles).forEach(([a, b]) => {
+        const at = b || a, ch = a && b ? audRoleDiff(a, b, W) : [];
+        if (!a || !b || ch.length) write(!a ? "role.add" : !b ? "role.del" : "role.set", `роль «${audCut(at.name)}»`, { roleId: at.id }, ch);
+      });
+      const pwd = (u) => pwdUsed.get(u.id) !== was.pwd.get(u.id), key = (u) => twoFactorKeys.has(u.id) !== was.keys.has(u.id);
+      const users = new Map(both(was.users, next.users).map((x) => [(x[1] || x[0]).id, x]));
+      next.users.filter((u) => !users.has(u.id) && (pwd(u) || key(u))).forEach((u) => users.set(u.id, [u, u]));
+      users.forEach(([a, b]) => {
+        const at = b || a, who = `пользователь «${audCut(at.login)}»`;
+        if (!a || !b) write(a ? "user.del" : "user.add", who, { userId: at.id });
+        else {
+          const ch = audFields([["login", "Логин"], ["name", "Имя"], ["email", "Эл. почта"], ["enabled", "Включён"], ["expiresDate", "Срок действия"], ["catalogId", "Каталог LDAP", (v) => (v ? catalogOf(v) : "—")],
+            ["ldapLink", "Запись каталога", (v) => (v ? audCut(v.login) : "—")], ["mustChangePassword", "Сменить пароль при входе"], ["webSessions", "Сессий в браузере, не больше"], ["mobileSessions", "Сессий в мобильном клиенте, не больше"], ["twoFactorRule", "Требование 2FA", (v) => ({ required: "Требовать", exempt: "Не требовать" })[v] || "Как в ролях"],
+            ["lockedUntil", "Блокировка", (v) => (v && Date.parse(v) > now() ? "Заблокирован" : "Нет")]], a, b);
+          if (pwd(at) && pwdUsed.has(at.id)) ch.push({ field: "Пароль", before: a.hasPassword ? AUDIT_MASK : "—", after: AUDIT_MASK });
+          if (key(at)) ch.push({ field: "Двухфакторная аутентификация", before: was.keys.has(at.id) ? "Да" : "Нет", after: twoFactorKeys.has(at.id) ? "Да" : "Нет" });
+          (b.roleIds || []).filter((r) => (a.roleIds || []).includes(r) && ((a.roleUntil || {})[r] || null) !== ((b.roleUntil || {})[r] || null)).forEach((r) => ch.push({ field: `Срок роли «${roleOf(r)}»`, before: (a.roleUntil || {})[r] || "Без срока", after: (b.roleUntil || {})[r] || "Без срока" }));
+          if (ch.length) write("user.set", who, { userId: at.id }, ch);
+        }
+        if (b) assign("userId", b.id, who, a ? a.roleIds || [] : [], b.roleIds || []);
+      });
+      const login = (id) => ((next.users.find((u) => u.id === id) || was.users.find((u) => u.id === id)) || {}).login || "—";
+      both(was.groups, next.groups).forEach(([a, b]) => {
+        const at = b || a, who = `группа «${audCut(at.name)}»`;
+        if (!a || !b) write(a ? "usergroup.del" : "usergroup.add", who, { groupId: at.id });
+        else {
+          const ch = audFields([["name", "Имя"], ["comment", "Описание"], ["rolesUntil", "Срок ролей", (v) => v || "Без срока"]], a, b);
+          // Состояние синхронизации группы каталога ведёт сервер
+          const src = (g) => (g.source ? `${catalogOf(g.source.catalogId)}: ${g.source.dn}` : "—");
+          if (src(a) !== src(b)) ch.push({ field: "Группа каталога", before: audCut(src(a)), after: audCut(src(b)) });
+          // Удалённый пользователь уходит из групп сам
+          audSets(ch, "Участники", a.memberIds.filter((id) => next.users.some((u) => u.id === id)), b.memberIds, login);
+          if (ch.length) write("usergroup.set", who, { groupId: at.id }, ch);
+        }
+        if (b) assign("groupId", b.id, who, a ? a.roleIds || [] : [], b.roleIds || []);
+      });
+      const DAYS = (l) => (!l || l.length === 7 ? "" : `, дней: ${l.length}`);
+      const plan = (s) => (!s || s.enabled === false ? "Выключена" : s.periodMinutes ? `Каждые ${s.periodMinutes} мин` : `${s.at || "—"}${DAYS(s.days)}${s.tz ? `, ${s.tz}` : ""}`) + (s && s.serverId ? `, сервер «${(store.get(s.serverId) || {}).name || "удалён"}»` : "");
+      const catalogs = new Map(both(was.catalogs, next.catalogs).map((x) => [(x[1] || x[0]).id, x]));
+      next.catalogs.filter((c) => ctx.catalogPasswords.has(c.id) && !catalogs.has(c.id)).forEach((c) => catalogs.set(c.id, [c, c]));
+      catalogs.forEach(([a, b]) => {
+        // Удалённая роль уходит из каталога сама
+        const old = a && a.rolesForNewUsers ? Object.assign({}, a, { rolesForNewUsers: a.rolesForNewUsers.filter((r) => next.roles.some((x) => x.id === r)) }) : a;
+        const at = b || a, ch = !a || !b ? [] : audFields([["name", "Имя"], ["host", "Сервер"], ["port", "Порт"], ["ssl", "Защищённое подключение"], ["bindDn", "Учётная запись"], ["baseDn", "Где искать"], ["filter", "Фильтр пользователей"], ["groupFilter", "Фильтр групп"],
+          ["loginAttr", "Атрибут логина"], ["nameAttr", "Атрибут имени"], ["dnAttr", "Атрибут DN"], ["importOthers", "Добавлять новых пользователей"], ["searchMode", "Что искать", (v) => ({ users: "Пользователи", usersInGroups: "Пользователи в группах", usersAndUsersInGroups: "Пользователи и участники групп" })[v] || "Группы"], ["rolesForNewUsers", "Роли новых пользователей", (v) => audList((v || []).map(roleOf))],
+          ["schedule", "Синхронизация", plan]], old, b);
+        if (a && b && ctx.catalogPasswords.has(at.id)) ch.push({ field: "Пароль", before: a.hasPassword ? AUDIT_MASK : "—", after: AUDIT_MASK });
+        if (!a || !b || ch.length) write(!a ? "ldap.add" : !b ? "ldap.del" : "ldap.set", `каталог «${audCut(at.name)}»`, { catalogId: at.id }, ch);
+      });
+    }
+    // Записи отрезка: объекты, правила, права, команды — в этом порядке
+    function audFlush(ctx) {
+      ctx.units.forEach((x, uid) => {
+        if (x.skip) return;
+        const u = store.get(uid);
+        if (x.made) { if (u) audUnitMark(ctx, audUnit(u), x, "add"); } else if (x.gone || !u) audUnitMark(ctx, x.was, x, "del");
+        else audUnitSet(ctx, x.was, u);
+      });
+      audRules(ctx);
+      if (ctx.access) audAccessFlush(ctx);
+      ctx.notes.forEach(([kind, text, o]) => audWrite(ctx, kind, text, o));
+    }
+    // Запись о том, что не меняет хранимое: в отрезке — в его конце, вне его (часы, расписание) — сразу, автор — «система»
+    function audNote(kind, text, o) {
+      if (!audOn()) return;
+      if (aud && !o.by) aud.notes.push([kind, text, o]);
+      else audWrite({ actor: null }, kind, text, Object.assign({ by: J_SYSTEM }, o));
+    }
+    // Команды охраны и тревоги. Прямая команда — автор запроса; шаг правила — кто запустил правило вручную, иначе «система»
+    function audCommand(u, action, params, o) {
+      const id = String(action).toLowerCase(), cam = kinds.profileOf(u.kind, "vms.camera/1");
+      const kind = id === "arm" ? "zone.arm" : id === "disarm" ? "zone.disarm" : cam && id === "alarm" ? "al.raise"
+        : cam && id === "alarmclose" ? { confirmed: "al.confirmed", suspicious: "al.suspicious", false: "al.false" }[String((params || {}).resolution)] || "al.close" : null;
+      // Форматирование тома стирает записи: свойств оно не меняет
+      if (id === "format" && kinds.profileOf(u.kind, "vms.volume/1")) {
+        const arc = u.parentId ? store.get(u.parentId) : null;
+        return audNote("arch.set", `${arc ? audName({ kind: arc.kind, name: arc.name }) : audName(u)}, том «${audCut(u.name)}», форматирование`, { node: audNode(u), deviceId: (arc || u).uid, fields: { partId: u.uid } });
+      }
+      if (!kind) return;
+      const rule = o && o.ruleId ? byId("rules", o.ruleId) : null, owner = audCamera(u);
+      audNote(kind, `${audName({ uid: u.uid, kind: u.kind, name: u.name, camera: owner ? { uid: owner.uid, name: owner.name } : null })}${rule ? `, правило «${audCut(rule.name)}»` : ""}`,
+        Object.assign({ node: audNode(u), deviceId: u.uid, cameraId: owner ? owner.uid : null, fields: o && o.ruleId ? Object.assign({ ruleId: o.ruleId }, o.fireId ? { fireId: o.fireId } : {}) : {} }, o && o.by ? { by: o.by } : {}));
+    }
+    // Выполненные шаги запуска правила; seen — уже записанные (запуск после ожидания считается заново)
+    function audFire(rec, actor, seen) {
+      if (rec.logOnly || !audOn()) return;
+      rec.steps.filter((x) => !x.control && x.state === "ok" && x.deviceId && x.action && x.action.type === "unitAction").forEach((x) => {
+        const key = `cmd:${x.path}@${x.round || 0}:${x.deviceId}`, u = store.get(x.deviceId);
+        if (!u || (seen && (seen.has(key) || !seen.add(key)))) return;
+        audCommand(u, x.action.action, x.action.params, Object.assign({ ruleId: rec.ruleId, fireId: rec.id }, aud && actor && actor === aud.actor ? {} : { by: actor || J_SYSTEM }));
+      });
+    }
+    // Настройки клиента (POST /journal/client-settings, с 0.104.0): значения присылает клиент, вид, автора и текст ставит сервер
+    const AUD_SECRET_WORD = /парол|секрет|токен|(?<!\p{L})ключ[аиеуо]?(?!\p{L})|password|passphrase|secret|token|(?<!\p{L})keys?(?!\p{L})/iu;
+    function clientSettings(list) {
+      if (list.length > AUD_MAX) return problem(422, "VALIDATION_FAILED", "Слишком много строк", { field: "/changes", params: { keyword: "maxItems", limit: AUD_MAX } });
+      const long = list.flatMap((c, i) => [["field", 120], ["before", 200], ["after", 200]].filter(([k, max]) => c[k].length > max).map(([k, max]) => [`/changes/${i}/${k}`, max]))[0];
+      if (long) return problem(422, "VALIDATION_FAILED", "Значение слишком длинное", { field: long[0], params: { keyword: "maxLength", limit: long[1] } });
+      const changes = list.map((c) => ({ field: audCut(c.field.trim()), before: audCut(c.before), after: audCut(c.after) })).filter((c) => c.field && c.before !== c.after)
+        .map((c) => (AUD_SECRET_WORD.test(c.field) ? Object.assign(c, { before: c.before ? AUDIT_MASK : "—", after: c.after ? AUDIT_MASK : "—" }) : Object.assign(c, { before: c.before || "—", after: c.after || "—" })));
+      if (changes.length) audWrite({ actor: reqActor, ip: reqIp, role: audRole(me) }, "client.set", "рабочее место", { node: audNode(null), changes });
+      return { status: 204, body: null };
     }
     // Записи стенда (stand.journal: count, days, seed): события камер, серверов, правил и людей за days суток до «сейчас».
     // Как бэкенд с большим журналом: набор в файле не растёт. Записи набора остаются, всё вместе — по времени, новые первыми
@@ -1185,7 +1735,7 @@
         ["login.fail", "none", 0.5, 1, (v) => [`Неверный пароль для ${v.u}, адрес ${v.ip}`, { ip: v.ip }]],
         ["cam.set", "cam", 1.2, 1, (v) => { const c = flip(pick(CAM_SET)); return [`Камера «${v.o}», ${c.field}: ${c.before} → ${c.after}`, { change: c }]; }],
         ["rule.set", "rule", 0.5, 1, (v) => { const c = flip(pick(RULE_SET)); return [`Правило «${v.o}», ${c.field}: ${c.before} → ${c.after}`, { change: c }]; }],
-        ["role.set", "none", 0.2, 1, () => { const c = flip(pick(ROLE_SET)), role = pick(["Операторы", "Охрана", "Администраторы"]); return [`Роль «${role}», право «${c.field}»: ${c.before} → ${c.after}`, { change: c, role }]; }],
+        ["role.set", "none", 0.2, 1, () => { const c = flip(pick(ROLE_SET)), role = pick(["Операторы", "Охрана", "Администраторы"]); return [`Роль «${role}», право «${c.field}»: ${c.before} → ${c.after}`, { change: c, roleName: role }]; }],
         ["arch.view", "cam", 4, 1, (v) => { const b = (5 + Math.floor(r() * 600)) * MIN; return [`Архив камеры «${v.o}» за ${hm(v.t - b)}–${hm(v.t - b + 15 * MIN)}`]; }],
         ["live.view", "cam", 5, 1, (v) => [`Живое видео камеры «${v.o}»`]],
         ["export", "cam", 0.5, 1, (v) => [`Камера «${v.o}», фрагмент в файл MP4 ${20 + Math.floor(r() * 900)} МБ`]],
@@ -1197,6 +1747,10 @@
       const cum = (w) => { let t = 0; return w.map((x) => (t += x)); };
       const bs = (a, x) => { let lo = 0, hi = a.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; };
       const kc = cum(K.map((k) => k[2])), cc = cum(cams.map((c, i) => (i % 8 === 3 ? 5 : 1))), uc = cum(logins.map((u, i) => (i === 0 ? 6 : i === 1 ? 4 : i < 5 ? 2 : 1)));
+      // Роль автора и узел (0.104.0): сервер камеры, у остального — главный сервер домена
+      const who = new Map(audOn() ? db.access.users.map((u) => [u.login, audRole(u.id)]) : []), nodes = new Map(), main = audOn() ? audNode(null) : null;
+      const nodeOf = (id) => { if (!id) return main; if (!nodes.has(id)) nodes.set(id, audNode(store.get(id))); return nodes.get(id); };
+      const sign = (login, id) => (audOn() ? Object.assign({}, who.get(login) ? { role: who.get(login) } : {}, nodeOf(id) ? { node: nodeOf(id) } : {}) : {});
       const end = now(), step = ((J.days || 30) * DAY) / n, out = new Array(n);
       let t = end - r() * MIN;
       for (let i = 0; i < n; i++) {
@@ -1209,7 +1763,7 @@
         if (k[3]) { const ui = bs(uc, r() * uc[uc.length - 1]); v.u = logins[ui]; v.ip = ipOf(ui); }
         const [text, extra] = k[4](v), at = iso(t), level = LV.get(k[0]);
         out[i] = Object.assign({ id: uuid("journal"), at, occurredAt: at, category: CAT[level], level, text, source: k[1] === "none" || k[1] === "rule" ? "backend" : k[1] === "srv" ? "rec" : "cam", kind: k[0] },
-          deviceId ? { deviceId } : {}, cameraId ? { cameraId } : {}, k[3] ? { actor: v.u } : {}, { fields: Object.assign({}, extra || {}, k[3] ? { ip: v.ip } : {}, ruleId ? { ruleId } : {}) });
+          deviceId ? { deviceId } : {}, cameraId ? { cameraId } : {}, k[3] ? { actor: v.u } : {}, { fields: Object.assign({}, extra || {}, k[3] ? Object.assign({ ip: v.ip }, sign(v.u, deviceId)) : {}, ruleId ? { ruleId } : {}) });
       }
       return out;
     }
@@ -1220,6 +1774,8 @@
       all.forEach((e) => { if (!e.level) e.level = jLevelOf(e); if (!e.actor) e.actor = J_SYSTEM; });
       if (db.stand.journal) all.sort((a, b) => jWhen(b) - jWhen(a));
       db.journal = all;
+      aud = null; audDefaults = new Map(); jDetailed = new Set(); jWhole = new Set();
+      all.forEach((e) => { if (e.fields && e.fields.requestId) jDetailed.add(e.fields.requestId); });
       for (let i = all.length - 1; i >= 0; i--) jSeq.set(all[i], ++jNext);
     }
     const can = (feature) => caps().features.includes(feature);
@@ -1504,6 +2060,7 @@
       const r = Object.assign({ id: uuid("rule") }, content(body), { createdAt: at, createdBy: who, changedAt: at, changedBy: who }, auto ? { auto: true } : {}, { mute: null,
         order: Math.max(0, ...db.rules.map((x) => x.order)) + 1, version: newVersion() });
       db.rules.push(r);
+      audRule(r, "made", r.auto ? J_SYSTEM : null);
       pushVersion(r, { code: "created", params: {} });
       send("entity.created", { kind: "rule", entityId: r.id, version: r.version });
       return r;
@@ -1549,6 +2106,7 @@
       const r = clone(snap);
       bump(r);
       db.rules.push(r);
+      audRule(r, "made", r.auto ? J_SYSTEM : null);
       pushVersion(r, { code: "created", params: {} });
       send("entity.created", { kind: "rule", entityId: r.id, version: r.version });
       return r;
@@ -1556,7 +2114,7 @@
     // Снять свои автоправила камеры. Итог — [{id, name, change: removed, rule}]: rule — снимок для отката
     const autoDrop = (uid) => db.rules.filter((r) => autoRuleOf(r, uid)).map((r) => {
       const snap = clone(r);
-      removeRule(r);
+      removeRule(r, J_SYSTEM);
       return { id: r.id, name: r.name, change: "removed", rule: snap };
     });
     // Нужно ли камере автоправило — после правки или создания по запросу с флагом. back — что сделал откатываемый шаг
@@ -1590,7 +2148,9 @@
     }
     // Правило — с историей версий и своими расписаниями, если они больше нигде не используются;
     // журнал его запусков остаётся
-    function removeRule(r) {
+    // by — «система», когда правило снимает сам сервер (автоправило)
+    function removeRule(r, by) {
+      audRule(r, "gone", by);
       db.rules = db.rules.filter((x) => x !== r);
       db.ruleVersions = db.ruleVersions.filter((v) => v.ruleId !== r.id);
       runsStop(r.id);
@@ -1932,11 +2492,12 @@
       return walk(c.steps) ? "action.portMismatch" : null;
     }
     // Живые роли человека: личные и через группы
-    function myRoleIds() {
-      const a = db.access, t = today(), live = (until) => !until || until >= t, u = a.users.find((x) => x.id === me);
+    function roleIdsOf(id) {
+      const a = db.access, t = today(), live = (until) => !until || until >= t, u = a.users.find((x) => x.id === id);
       if (!u) return [];
-      return [...new Set([...u.roleIds.filter((r) => live(u.roleUntil[r])), ...a.groups.filter((g) => g.memberIds.includes(me) && live(g.rolesUntil)).flatMap((g) => g.roleIds)])];
+      return [...new Set([...u.roleIds.filter((r) => live((u.roleUntil || {})[r])), ...a.groups.filter((g) => g.memberIds.includes(id) && live(g.rolesUntil)).flatMap((g) => g.roleIds)])];
     }
+    const myRoleIds = () => roleIdsOf(me);
     // Ручной запуск и повтор (с 0.79.0): право macro FULL на правило у одной из живых ролей человека — исключение
     // macro:<id правила>, иначе умолчание роли (kindAccess.macro); «Администратор» может всё. Запуск по событию и расписанию
     // права человека не проверяет: человека в нём нет
@@ -2273,6 +2834,7 @@
     // шага (run.noted). «Только журнал», пробный и пропущенный запуск записей не дают (f.notes движка), повтор запуска берёт
     // только невыполненные шаги. Правила журнал не слышат: запись никого не запускает. Автор — кто запустил вручную, иначе «система»
     function journalDo(run, rec, f) {
+      audFire(rec, run.actor, run.noted);
       (f.notes || []).filter((x) => !run.noted.has(x.key)).forEach((x) => {
         run.noted.add(x.key);
         const at = iso(now()), u = run.src.length ? store.get(run.src[0]) : null, cam = [u, u && u.parentId ? store.get(u.parentId) : null].find((c) => c && c.kind === "camera");
@@ -3162,7 +3724,8 @@
     }
     function startSync(c, groupId, by) {
       const groups = db.access.groups.filter((g) => g.source && g.source.catalogId === c.id && (!groupId || g.id === groupId));
-      syncing.set(c.id, { at: now() + SYNC_MS, groupId, by, status: c.status, groups: new Map(groups.map((g) => [g.id, g.source.status])) });
+      audNote("ldap.sync.start", `каталог «${c.name}»`, { node: audCatalogNode(c), fields: Object.assign({ catalogId: c.id }, groupId ? { groupId } : {}) });
+      syncing.set(c.id, { at: now() + SYNC_MS, groupId, by, audit: aud ? { id: aud.id, actor: aud.actor, ip: aud.ip, role: aud.role } : null, status: c.status, groups: new Map(groups.map((g) => [g.id, g.source.status])) });
       if (!groupId) c.status = "run";
       groups.forEach((g) => (g.source.status = "run"));
       bump(db.access);
@@ -3499,6 +4062,8 @@
         },
         extra || {}
       );
+      // Кто и каким запросом начал операцию: записи по объектам пишет каждый её шаг (в ответ не идёт)
+      if (aud) op.audit = { id: aud.id, actor: aud.actor, ip: aud.ip, role: aud.role };
       ops.set(op.id, op);
       return op;
     }
@@ -3508,6 +4073,12 @@
     // Следующий шаг: по порядку, а шаг, который ждёт другого шага (postponed), — когда остальные выполнены. Шаг, который ждёт связи, — когда она появится
     const nextStep = (op) => op.items.find((x) => x.state === "wait" && !x.postponed && !linkWait(x)) || op.items.find((x) => x.state === "wait" && !linkWait(x)) || null;
     // Шаг, который назад не вернуть (откат удаления, команды, секрета), — отказ NOT_SUPPORTED с причиной; остальное — шаг по uid
+    // Шаг в своём отрезке аудита: записи по объектам называют операцию и запрос, который её запустил
+    function runAudited(op, item) {
+      const part = op.audit && audOn() ? audNew(Object.assign({ groupOperationId: op.id }, op.audit)) : null;
+      audRun(part, () => runItem(op, item), () => item.state === "ok");
+      if (part && part.id && !part.wrote && item.state === "ok" && (item.req || {}).action) jWhole.add(part.id);
+    }
     function runItem(op, item) {
       if (item.req.undoable === false) return Object.assign(item, { state: "fail", code: "NOT_SUPPORTED" }, item.req.why ? { params: { reason: item.req.why } } : {});
       if (item.req.kindAction !== undefined) return runKindItem(item);
@@ -3556,7 +4127,13 @@
         if (!c) return;
         const at = iso(now());
         // С 0.96.0 синхронизация каталога целиком меняет пользователей; каталог с ошибкой или пустой — err, ничего не изменено
-        const result = !s.groupId && catalogUsersOn() ? syncPeople(c, s.by, at) : null;
+        // Аудит (0.104.0): добавленные и удалённые люди и конец синхронизации; автор — кто запустил, по расписанию — «система»
+        const whole = !s.groupId && catalogUsersOn();
+        const result = audRun(audOn() ? audNew(Object.assign({ actor: null }, s.audit, whole ? { access: audAccess() } : {})) : null, () => {
+          const r = whole ? syncPeople(c, s.by, at) : null;
+          audNote("ldap.sync.stop", `каталог «${c.name}»`, { node: audCatalogNode(c), fields: Object.assign({ catalogId: c.id, outcome: r ? r.outcome : "done" }, s.groupId ? { groupId: s.groupId } : {}) });
+          return r;
+        }, () => true);
         const failed = !!result && result.outcome === "failed";
         const state = failed ? { status: "err", message: result.errors.length ? CATALOG_FAILED[result.errors[0].reason] : "каталог не вернул ни одного человека" } : { status: "ok", message: "" };
         if (result) c.lastResult = result;
@@ -3609,7 +4186,7 @@
             else finish(op, fired);
             break;
           }
-          runItem(op, item);
+          runAudited(op, item);
           // Шаг ждёт другого шага этой операции (том — шага своего хранилища): без события и без срока
           if (item.state === "wait") continue;
           const v = opView(op);
@@ -4960,6 +5537,7 @@
     // Правка: возвращает обратную правку. Версия, «ещё не применилось» и событие — unitChanged
     function applyUnitPatch(u, patch) {
       treeTouch(null, u); // прежние места — до правки: папки, родитель и ссылки могут смениться
+      audTouch(u);
       const before = {};
       if (patch.name !== undefined) {
         before.name = u.name;
@@ -5118,6 +5696,7 @@
     // Удалить объект с потомками: снимок для отката (с секретами), события — от детей к родителю
     function unitRemoveTree(u) {
       const all = unitSubtree(u);
+      audGone(u, all.length - 1);
       const snap = all.map((x) => ({ unit: clone(x), secrets: [...secrets.entries()].filter(([key]) => secretOfUnit(x.uid, key)) }));
       all.slice().reverse().forEach((x) => {
         store.remove(x.uid);
@@ -5224,7 +5803,10 @@
       const was = new Set(unitSubtree(u).map((x) => x.uid).concat(dependentsOf(u).remove));
       const inside = store.byDomain(u.uid).filter((x) => !x.parentId);
       was.forEach((id) => treeTouch(null, store.get(id)));
+      audTouch(u);
       const res = Object.assign({}, rem.remove(u, params, pctx));
+      const into = params && params.moveTo ? store.get(params.moveTo) : null;
+      audGone(u, [...was].filter((id) => id !== u.uid && !store.has(id)).length, into ? `содержимое — в домен «${audCut(into.name)}»` : null);
       inside.forEach((x) => treeTouch(store.get(x.uid), null));
       res.refs = refsCleanup(new Set([...was].filter((id) => !store.has(id))));
       return res;
@@ -5259,6 +5841,7 @@
         unitTreeTouch(u);
       });
       refsRestore(snap[0].refs);
+      audMade(snap.map((s) => store.get(s.unit.uid)));
       return null;
     }
     // Параметры удаления (0.44.0): по UnitKind.deleteOptions вида — плоская схема (boolean, string, enum). Из строки запроса
@@ -5332,7 +5915,10 @@
     function hookMove(mv, u, parentId, params) {
       const back = mv.moveBack ? mv.moveBack(u, pctx) : null;
       treeTouch(null, u);
+      audTouch(u);
       const unit = mv.move(u, parentId, params || {}, pctx);
+      // Перенос заменил объект (сервер вида camera принят камерой): в журнале — добавленная камера
+      if (aud && unit.uid !== u.uid) { aud.units.set(u.uid, { skip: true }); audMade([unit]); }
       treeTouch(unit, null);
       const here = back && unit === u ? mv.moveBack(u, pctx) : null;
       return { unit, before: here && JSON.stringify(here) !== JSON.stringify(back) ? { hookMove: true, back, here } : { hookMove: true } };
@@ -5343,6 +5929,7 @@
     };
     function applyUnitMove(u, parentId) {
       const was = u.parentId;
+      audTouch(u);
       unitTreeTouch(u);
       u.parentId = parentId == null ? null : parentId;
       store.reindex(u.uid);
@@ -5595,11 +6182,14 @@
         }
         const bad = actionProblem(u, desc, r.params || {});
         if (bad) return fail(bad.body.code, Object.assign({}, bad.body.params || {}, bad.body.field ? { field: bad.body.field } : {}));
+        audTouch(u);
         const run = actionRun(u.kind, desc.id);
         if (run) {
           const res = run(u, clone(r.params || {}), pctx, desc.id);
           if (Profiles.isProblem(res)) return failErr(hookErr(res, "", "/params/", u.kind));
+          if (desc.id === "defaults") audKeepDefaults(u, res.result);
         } else runAction(u, desc, r.params || {});
+        audCommand(u, desc.id, r.params);
         item.before = {};
       } else if (r.delete) {
         // Параметры удаления (0.44.0) — в params шага, проверка — как у DELETE /units/{uid}
@@ -5642,6 +6232,7 @@
         const errs = unitCreateErrs(r.createUnit, u, "");
         if (errs.length) return failErr(errs[0]);
         const all = unitMake(r.createUnit, u), made = all[0];
+        audMade(all);
         Object.assign(item, { createdId: made.uid, createdVersion: made.version, before: { unitRemove: made.uid } });
         const auto = r.autoRules ? autoRulesMade(all) : [];
         if (auto.length) Object.assign(item, { autoRules: auto, rules: (item.rules || []).concat(autoView(auto)) });
@@ -6166,7 +6757,7 @@
     function signinJournal(kind, login, text, address) {
       const at = iso(now());
       journalAdd({ id: uuid("journal"), at, occurredAt: at, category: "audit", level: "audit", kind, source: "backend", actor: login || J_SYSTEM, text,
-        fields: Object.assign({ operation: kind === "logout" ? "signOut" : "signIn" }, reqIp ? { ip: reqIp } : {}, address ? { address } : {}) });
+        fields: Object.assign({ operation: kind === "logout" ? "signOut" : "signIn" }, reqIp ? { ip: reqIp } : {}, address ? { address } : {}, audWho((signinUser(login) || {}).id, null)) });
     }
     // Неудача пароля или кода: счётчик подряд; дошёл до lockAfterFails — блокировка, как у бэкенда. Неизвестный логин
     // считается так же и блокируется на тот же срок: по ответу не узнать, есть ли такой логин
@@ -6188,6 +6779,7 @@
       u.lockedUntil = P.lockMinutes ? iso(now() + P.lockMinutes * 60000) : "9999-12-31T23:59:59Z";
       const a = db.access;
       a.history.unshift({ id: uuid("history"), at: iso(now()), actor: J_SYSTEM, text: `заблокирован пользователь ${u.login}: неверный пароль ${P.lockAfterFails} раз подряд`, userId: u.id });
+      audNote("user.locked", `пользователь «${u.login}», неверных паролей подряд: ${n}`, { by: J_SYSTEM, node: audNode(null), fields: Object.assign({ userId: u.id, attempts: n }, reqIp ? { ip: reqIp } : {}) });
       bump(a);
       send("entity.changed", { kind: "access", version: a.version });
       return { locked: u.lockedUntil };
@@ -6339,6 +6931,7 @@
           if (keep && (pwdUsed.get(u.id) || []).slice(0, keep).includes(body.newPassword)) return problem(422, "PASSWORD_POLICY", "Этот пароль уже был недавно", { field: "newPassword", params: { reason: "history" } });
         }
         users.forEach((u) => {
+          audNote("user.set", `пользователь «${audCut(u.login)}»`, { by: u.login, node: audNode(null), fields: Object.assign(reqIp ? { ip: reqIp } : {}, { userId: u.id }), changes: [{ field: "Пароль", before: u.hasPassword ? AUDIT_MASK : "—", after: AUDIT_MASK }] });
           pwdUsed.set(u.id, [body.newPassword].concat(pwdUsed.get(u.id) || []).slice(0, 24));
           u.hasPassword = true;
           u.passwordByAdmin = holdsAdmin(db.access, u.id);
@@ -6517,6 +7110,7 @@
           const errs = unitCreateErrs(spec, null, "");
           if (errs.length) return failed.push(Object.assign({ index }, errOut(errs[0]), { errors: errs.map(errOut) }));
           const made = unitMake(spec, spec.parentId ? store.get(spec.parentId) : null);
+          audMade(made);
           // Запрос с флагом autoRules (с 0.50.0): камера с записью по движению — сервер создаёт её автоправило и называет его
           // в строке
           const auto = autoOn(q) ? autoRulesMade(made) : [];
@@ -6638,6 +7232,8 @@
         if (run) {
           const res = run(u, clone(params), pctx, desc.id);
           if (Profiles.isProblem(res)) return hookProblem(res, "/params/", u.kind);
+          if (desc.id === "defaults") audKeepDefaults(u, res.result);
+          audCommand(u, desc.id, params);
           if (res.operation) {
             const op = startOperation([Object.assign({ uid: u.uid, action: desc.id, params: clone(params), until: res.operation.until }, res.operation.free ? { free: true } : {})], { noUndo: true });
             op.nextAt = res.operation.until;
@@ -6648,6 +7244,7 @@
         // Долгая команда — операция из одного шага: в стопку отката не попадает, назад её не вернуть
         if (desc.execution === "longRunning") return { status: 202, body: opView(startOperation([{ uid: u.uid, action: desc.id, params: clone(params) }], { noUndo: true })) };
         const result = runAction(u, desc, params);
+        audCommand(u, desc.id, params);
         return { status: 200, body: { result, unit: unitView(u) } };
       }],
       ...getter("rules", "Правило"),
@@ -6882,6 +7479,7 @@
           const bad = precondition(r, headers) || ruleRightProblem(body) || (r.start === "work" && body.start !== "work" ? scenarioHeld(r) : null) || ruleProblem(body);
           if (bad) return bad;
           const was = ruleMeta(r);
+          audRule(r);
           runsStop(r.id);
           RULE_CONTENT.forEach((k) => (r[k] = clone(body[k])));
           Object.assign(r, { changedAt: iso(now()), changedBy: myLogin() });
@@ -7187,6 +7785,7 @@
           const s = syncing.get(c.id);
           if (!s) return one(clone(c));
           syncing.delete(c.id);
+          audNote("ldap.sync.stop", `каталог «${c.name}»`, { node: audCatalogNode(c), fields: { catalogId: c.id, outcome: "stopped" } });
           db.access.groups.filter((g) => g.source && s.groups.has(g.id)).forEach((g) => (g.source.status = s.groups.get(g.id)));
           if (!s.groupId) c.status = s.status;
           if (!s.groupId && catalogUsersOn()) Object.assign(c, { lastResult: { at: iso(now()), outcome: "stopped", errors: [], added: 0, updated: 0, removed: 0, kept: 0, skipped: 0, changes: [] } });
@@ -7226,6 +7825,7 @@
             if (params) return failed.push({ ruleId: x.ruleId, code: params.body.code });
             if (next.enabled && !r.enabled && (engine.undeclared(next, db.reference) || engine.crossDomain(next, db.reference))) return failed.push({ ruleId: x.ruleId, code: "NOT_SUPPORTED" });
             if (next.enabled && !r.enabled && engine.issue(next)) return failed.push({ ruleId: x.ruleId, code: "RULE_INVALID" });
+            audRule(r);
             if ("enabled" in set || "logOnly" in set) {
               if (next.enabled && next.logOnly && !(r.enabled && r.logOnly)) next.logOnlySince = sysToday();
               if (next.enabled && !next.logOnly) next.logOnlySince = null;
@@ -7255,6 +7855,7 @@
           const out = body.items.map((x) => {
             const r = byId("rules", x.ruleId);
             if (r.order === x.order) return r;
+            audRule(r);
             r.order = x.order;
             bump(r);
             changed("rule", r);
@@ -7334,7 +7935,9 @@
           const why = !r.enabled ? { code: "off" } : r.logOnly ? { code: "logOnly" } : engine.issue(r);
           if (why) return problem(409, "NOT_RUNNABLE", "Правило сейчас не запустить", { params: { reason: why } });
           if (!f.steps.some(engine.retryable)) return problem(409, "NOT_RUNNABLE", "В запуске нет невыполненных шагов", { params: { reason: { code: "nothing" } } });
-          return { status: 201, body: storeFire(engine.retry(r, f, now())) };
+          const rec = storeFire(engine.retry(r, f, now()));
+          audFire(rec, reqActor);
+          return { status: 201, body: rec };
         },
       ],
       /* ----- Расписания, особые дни, режимы объекта, окна обслуживания ----- */
@@ -7605,6 +8208,7 @@
       ["GET", "/journal/facets", (p, q) => journalFacets(q)],
       ["GET", "/journal/export", (p, q) => journalExport(q)],
       ["GET", "/journal/kinds", () => items(journalKinds())],
+      ["POST", "/journal/client-settings", (p, q, body) => clientSettings(body.changes)],
       /* ----- Учётки потоков ----- */
       ["GET", "/archive-watches", (p, q) => pageList(q, "archive-watches", db.archiveWatches.filter((w) => !q.deviceId || w.deviceId === q.deviceId), (w) => partKey(w.id), clone)],
       [
@@ -8006,7 +8610,7 @@
           // wait и все шаги мгновенные: шаги — сразу, ответ — законченная операция (200), опрашивать нечего
           if (body.wait && body.items.every(unitStepInstant)) {
             for (let item = nextStep(op); item; item = nextStep(op)) {
-              runItem(op, item);
+              runAudited(op, item);
               if (item.state === "wait") continue;
               const v = opView(op);
               send("operation.progress", { kind: "operation", entityId: op.id, payload: { item: v.items[item.index], done: v.done, total: v.total } });
@@ -8918,13 +9522,20 @@
         reqIp = (h["x-forwarded-for"] || "").split(",").pop().trim() || h["x-real-ip"] || "127.0.0.1";
       }
       const before = audited && method !== "POST" ? auditSnap(path) : null;
+      // Аудит по объектам (0.104.0): id записи о запросе известен заранее — записи по объектам ссылаются на неё и стоят под ней
+      const ctx = audited && audOn() ? audNew({ id: uuid("journal"), actor: reqActor, ip: reqIp, role: audRole(me), access: AUD_ACCESS.has(operationId) ? audAccess() : null,
+        catalogPasswords: new Set(operationId === "applyAccess" && !(body || {}).dryRun ? ((body || {}).changes || []).filter((c) => c.kind === "catalog" && c.value && c.value.password != null).map((c) => c.id) : []) }) : null;
+      aud = ctx;
+      if (ctx && params.uid) audTouch(store.get(params.uid));
       coreMode = /^\/units(\/|$)/.test(path);
       let res;
       try {
         res = route.fn(params, q, body || {}, h);
         // Запись аудита не ломает запрос: сбой здесь — ошибка сервера, а не отказ операции
-        if (audited && res.status < 300) try { auditAdd(operationId, method, path, params, body, res, before, method === "PUT" || method === "PATCH" ? auditSnap(path) : null); } catch (e) { console.error("аудит:", e); }
+        if (ctx && res.status < 300) try { audFlush(ctx); } catch (e) { console.error("аудит:", e); }
+        if (audited && res.status < 300) try { auditAdd(operationId, method, path, params, body, res, before, method === "PUT" || method === "PATCH" ? auditSnap(path) : null, ctx); } catch (e) { console.error("аудит:", e); }
       } finally {
+        aud = null;
         coreMode = false;
         reqActor = null;
         reqIp = null;

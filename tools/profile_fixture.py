@@ -117,6 +117,8 @@ FEATURES += ["journalSearch"]
 FEATURES += ["accessRoleUntil"]
 # Аудит в журнале (контракт 0.9.0): автор у каждой записи, запись на каждое изменение через API, prevCursor и offset
 FEATURES += ["journalAudit"]
+# Записи аудита по объектам: вид по смыслу, роль и узел, hideDetailedRequests (контракт 0.104.0)
+FEATURES += ["journalAuditObjects"]
 # Автоправило записи по движению по флагу autoRules (контракт 0.57.0): встроенный сервер его ведёт во всех наборах с камерами
 FEATURES += ["autoRules"]
 # Шаг createRule и OperationItem.rules по возможности ruleSteps (контракт 0.57.0)

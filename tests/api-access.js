@@ -1913,8 +1913,8 @@
     assert.eq(resultsOf(await disable(env, { userId: u1.id, code }, { userId: u2.id, code: wrong })), ["ok", "notEnabled"]);
     const off = await last("disableTwoFactor");
     assert.ok(off.text.includes(u1.name) && off.text.includes(`${u2.login} — notEnabled`), `выключение: ${off.text}`);
-    // id и время записи тоже из цифр: совпасть с кодом они не должны
-    const seen = JSON.stringify([on, off].map(({ text, fields }) => [text, fields]));
+    // id и время записи и id узла (fields.node, с 0.104.0) тоже из цифр: совпасть с кодом они не должны
+    const seen = JSON.stringify([on, off].map(({ text, fields: { node, ...fields } }) => [text, fields]));
     assert.ok(![RFC_KEY.slice(0, 12), KEY2.slice(0, 12), code, wrong].some((x) => seen.includes(x)), "кода и ключа нет");
   }, { needs: [...TWO.needs, "listJournal", "feature:journalAudit"] });
 

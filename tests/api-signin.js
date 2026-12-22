@@ -130,6 +130,8 @@
     field(weak, "PASSWORD_POLICY", "newPassword", null, "пароль не по политике");
     const np = await step(env, id, { kind: "newPassword", addresses: [TULA, MSK], newPassword: "Fresh-Pass-2027" });
     assert.eq(outcomes(np).slice(0, 2), ["done", "done"], "новый пароль: домен с истёкшим сроком вошёл, вошедший остался");
+    const note = (await env.ok("GET", "/journal?kind=user.set&limit=1")).items[0];
+    assert.eq([note.actor, note.fields.change], [login, { field: "Пароль", before: "••••", after: "••••" }], "смена пароля при входе — запись аудита (0.104.0)");
     assert.eq(outcomes(await signIn(env, login, "Secret-17", [HQ])), ["wrong"], "прежний пароль больше не подходит");
     assert.eq(outcomes(await signIn(env, login, "Fresh-Pass-2027", [HQ])), ["done"], "новый пароль подходит");
     // Второй человек

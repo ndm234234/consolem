@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.103.0",
+    "version": "0.104.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -3342,6 +3342,15 @@
             "description": "Как понимать deviceId: related (по умолчанию, как до 0.8.0) — объект, его дети, его камера и источники с ней; exact — только записи, где deviceId совпадает. Только с возможностью journalSearch (capabilities.features)"
           },
           {
+            "name": "hideDetailedRequests",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "С 0.104.0. true — без записей о запросе (api.<operationId>), у которых есть записи по объектам (fields.requestId): действие остаётся в журнале один раз. Запись о запросе без записей по объектам остаётся; остаётся и запись об операции с выполненной командой, о которой записи по объекту нет. Групповая операция идёт — запись о ней уходит из отбора, когда появилась первая запись по объекту. Нет параметра или false — все записи, как раньше. Только с возможностью journalAuditObjects (capabilities.features)"
+          },
+          {
             "name": "around",
             "in": "query",
             "required": false,
@@ -3525,6 +3534,15 @@
               ]
             },
             "description": "Как понимать deviceId: related (по умолчанию, как до 0.8.0) — объект, его дети, его камера и источники с ней; exact — только записи, где deviceId совпадает. Только с возможностью journalSearch (capabilities.features)"
+          },
+          {
+            "name": "hideDetailedRequests",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "С 0.104.0. true — без записей о запросе (api.<operationId>), у которых есть записи по объектам (fields.requestId): действие остаётся в журнале один раз. Запись о запросе без записей по объектам остаётся; остаётся и запись об операции с выполненной командой, о которой записи по объекту нет. Групповая операция идёт — запись о ней уходит из отбора, когда появилась первая запись по объекту. Нет параметра или false — все записи, как раньше. Только с возможностью journalAuditObjects (capabilities.features)"
           },
           {
             "name": "facetLimit",
@@ -3711,6 +3729,15 @@
             "description": "Как понимать deviceId: related (по умолчанию, как до 0.8.0) — объект, его дети, его камера и источники с ней; exact — только записи, где deviceId совпадает. Только с возможностью journalSearch (capabilities.features)"
           },
           {
+            "name": "hideDetailedRequests",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "С 0.104.0. true — без записей о запросе (api.<operationId>), у которых есть записи по объектам (fields.requestId): действие остаётся в журнале один раз. Запись о запросе без записей по объектам остаётся; остаётся и запись об операции с выполненной командой, о которой записи по объекту нет. Групповая операция идёт — запись о ней уходит из отбора, когда появилась первая запись по объекту. Нет параметра или false — все записи, как раньше. Только с возможностью journalAuditObjects (capabilities.features)"
+          },
+          {
             "name": "tz",
             "in": "query",
             "required": false,
@@ -3785,7 +3812,7 @@
           "journal"
         ],
         "summary": "Журнал: виды событий с подписями и группой (с 0.8.0)",
-        "description": "Каталог видов событий журнала: и события объектов (UnitKind.events), и события без объекта — вход, выход, изменение настроек. Запись с kind, которого в каталоге нет, интерфейс подписывает кодом. Необязательная операция: объявление — в capabilities.operations. С 0.9.0 — и виды записей аудита: api.<operationId> (подпись — summary операции) и jexport (выгрузка журнала)",
+        "description": "Каталог видов событий журнала: и события объектов (UnitKind.events), и события без объекта — вход, выход, изменение настроек. Запись с kind, которого в каталоге нет, интерфейс подписывает кодом. Необязательная операция: объявление — в capabilities.operations. С 0.9.0 — и виды записей аудита: api.<operationId> (подпись — summary операции) и jexport (выгрузка журнала). С 0.104.0 (возможность journalAuditObjects) — и виды записей по объектам: устройство, детектор и его зона, правило, оповещатель, агент экспорта, папка, сервер, пользователь, роль, каталог LDAP, хранилище, системный журнал, охрана и тревога, настройки клиента (api/README.md, «Что добавлено в 0.104.0»)",
         "responses": {
           "200": {
             "description": "Готово",
@@ -3810,6 +3837,40 @@
             }
           },
           "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/journal/client-settings": {
+      "post": {
+        "operationId": "recordClientSettings",
+        "tags": [
+          "journal"
+        ],
+        "summary": "Записать изменение настроек клиента",
+        "description": "С 0.104.0. Настройки клиента (язык, вид списков, рабочее место) клиент хранит у себя, поэтому об их изменении сообщает он. Сервер пишет одну запись аудита вида client.set: автора, роль и адрес он берёт из сессии, текст составляет сам. Другой вид записи клиент задать не может. Секретов клиент не шлёт; похожее на секрет сервер скрывает («••••»). Запись — после того, как настройка изменилась: отказ этой операции настройку не возвращает. Необязательная операция: система объявляет её в capabilities.operations",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalClientSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Записано"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
             "$ref": "#/components/responses/Problem"
           },
           "default": {
@@ -13189,10 +13250,96 @@
               "path": {
                 "type": "string",
                 "description": "Запись аудита (с 0.9.0): путь запроса"
+              },
+              "role": {
+                "type": "string",
+                "description": "С 0.104.0. Роли автора в момент действия: имена через запятую. Роль потом переименовали или сняли — запись не меняется. У записи «системы» поля нет"
+              },
+              "node": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "description": "С 0.104.0. Узел домена: сервер, который выполняет изменение объекта; у действия без объекта — главный сервер домена. Имя — на момент действия"
+              },
+              "requestId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "С 0.104.0. Запись по объекту: id записи о запросе (api.<operationId>), который изменил объект"
+              },
+              "groupOperationId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "С 0.104.0. Запись по объекту: групповая операция (Operation.id), шаг которой изменил объект"
+              },
+              "children": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "С 0.104.0. Сколько объектов появилось или ушло вместе с этим. Своих записей у них нет"
+              },
+              "partId": {
+                "type": "string",
+                "description": "С 0.104.0. Изменилась часть объекта deviceId: поток камеры или том хранилища, uid"
+              },
+              "zone": {
+                "type": "string",
+                "description": "С 0.104.0. Записи det.zone.*: название зоны детектора"
+              },
+              "folderId": {
+                "type": "string",
+                "description": "С 0.104.0. Записи folder.include и folder.exclude: папка, uid"
+              },
+              "archiveId": {
+                "type": "string",
+                "description": "С 0.104.0. Записи arch.bind и arch.repl: основное хранилище камеры после изменения, uid"
+              },
+              "userId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "С 0.104.0. Пользователь, о котором запись"
+              },
+              "roleId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "С 0.104.0. Роль, о которой запись"
+              },
+              "groupId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "С 0.104.0. Группа пользователей, о которой запись"
+              },
+              "catalogId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "С 0.104.0. Каталог LDAP, о котором запись"
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "С 0.104.0. Запись user.locked: сколько неверных паролей подряд привело к блокировке"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "failed",
+                  "stopped"
+                ],
+                "description": "С 0.104.0. Запись ldap.sync.stop: чем кончилась синхронизация"
               }
             },
             "additionalProperties": true,
-            "description": "Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); у записи действия правила journal.write (kind rule.journal, с 0.101.0) — ruleId (правило с этим шагом), fireId (запуск) и step (путь шага в правиле ruleId). Правило запустил шаг runrule другого правила — ruleId называет вложенное правило, а fireId — запуск внешнего: искать его в /rules/{id}/fires внешнего правила; остальные ключи — коды, подписи к ним даёт интерфейс"
+            "description": "Подробности события. Известные ключи: change и ip (с 0.8.0); changes, operation, method, path (с 0.9.0); у записи действия правила journal.write (kind rule.journal, с 0.101.0) — ruleId (правило с этим шагом), fireId (запуск) и step (путь шага в правиле ruleId). Правило запустил шаг runrule другого правила — ruleId называет вложенное правило, а fireId — запуск внешнего: искать его в /rules/{id}/fires внешнего правила; у записей по объектам (с 0.104.0, возможность journalAuditObjects) — role, node, requestId, groupOperationId и ключ того, о чём запись: ruleId, userId, roleId, groupId, catalogId, folderId, archiveId, partId; остальные ключи — коды, подписи к ним даёт интерфейс"
           },
           "cameraId": {
             "type": "string",
@@ -13810,6 +13957,7 @@
           "exportCloud",
           "journalSearch",
           "journalAudit",
+          "journalAuditObjects",
           "autoRules",
           "ruleSteps",
           "moveCheckLicense",
@@ -13855,6 +14003,7 @@
           "exportCloud": "Выгрузка в облако",
           "journalSearch": "Поиск в журнале (с 0.8.0): у GET /journal параметры q, level, kind, actor, …Not, deviceMatch, around; в записи level и actor. Без неё интерфейс показывает журнал без поиска и фасетов",
           "journalAudit": "Аудит в журнале (с 0.9.0): у каждой записи actor (логин или «система»); каждое изменение через API с ответом 2xx — запись level audit, kind api.<operationId>, с fields.ip, operation, method, path и «было → стало»; в ответе GET /journal — prevCursor и offset. Без неё клиент не ждёт ни автора у каждой записи, ни записей аудита, ни prevCursor",
+          "journalAuditObjects": "Аудит по объектам (с 0.104.0): кроме записи о запросе api.<operationId> — по записи на каждый изменённый объект, с видом по смыслу (cam.set, det.add, user.locked…), fields.node, role, requestId и «было → стало»; у GET /journal, /journal/facets и /journal/export — параметр hideDetailedRequests. Без неё журнал знает только записи о запросах",
           "autoRules": "Автоправило записи по движению (с 0.57.0): сервер ведёт его по флагу autoRules=true в POST /operations, POST /units, PATCH /units/{uid} и помечает правило Rule.auto. Без возможности флаг сервер пропускает, и правило записи по движению создаёт клиент сам: шагом createRule (возможность ruleSteps) или POST /rules после операции",
           "ruleSteps": "Правило шагом операции (с 0.57.0): шаг createRule в POST /operations и OperationItem.rules шагов (created, broken). Без возможности шаг createRule — отказ шага NOT_SUPPORTED, broken шаг не называет, а правило клиент создаёт POST /rules после операции. removed (автоправило) — по возможности autoRules",
           "moveCheckLicense": "Флаг checkLicense шага move (с 0.70.0, запрос владельца 162320Z): сервер принимает флаг и проверяет место в лицензии servers. Без возможности клиент флаг не шлёт: бэкенд с контрактом старше 0.62.0 отвечает на незнакомое поле шага 422, и вся операция не запускается",
@@ -25824,6 +25973,49 @@
           "changes"
         ],
         "description": "Итог последней синхронизации каталога целиком (с 0.96.0)"
+      },
+      "JournalAuditChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "description": "С 0.104.0. Одно изменённое поле: подпись и значения, как их видит человек",
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Подпись поля, не длиннее 120 знаков"
+          },
+          "before": {
+            "type": "string",
+            "description": "Было, не длиннее 200 знаков. Пустая строка — значения не было"
+          },
+          "after": {
+            "type": "string",
+            "description": "Стало, не длиннее 200 знаков. Пустая строка — значение сняли"
+          }
+        }
+      },
+      "JournalClientSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "changes"
+        ],
+        "description": "С 0.104.0. Что пользователь изменил в настройках своего клиента",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "minItems": 1,
+            "description": "От 1 до 20 строк. Больше строк или значение длиннее предела — 422 VALIDATION_FAILED, ничего не записано",
+            "items": {
+              "$ref": "#/components/schemas/JournalAuditChange"
+            }
+          }
+        }
       }
     }
   }
