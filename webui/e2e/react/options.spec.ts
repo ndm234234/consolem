@@ -156,3 +156,58 @@ test.describe("лицензии", () => {
     await expect(card).toBeVisible();
   });
 });
+
+test("опция рабочего места: запись в журнал об изменении и об отмене", async ({ page, openApp, stand }) => {
+  interface Entry {
+    text: string;
+    actor: string;
+    fields: { change?: { field: string; before: string; after: string } };
+  }
+  const entries = async () =>
+    ((await (await fetch(`${stand.url}/journal?kind=client.set&limit=10`)).json()) as { items: Entry[] }).items;
+  await openApp("#opt=region");
+  const date = page.getByLabel("Формат даты");
+  const before = await date.locator("option:checked").innerText();
+  await date.selectOption("ymd");
+  const after = await date.locator("option:checked").innerText();
+  await expect.poll(async () => (await entries()).length).toBe(1);
+  expect((await entries())[0]?.fields.change).toEqual({ field: "Формат даты", before, after });
+  await page.getByRole("button", { name: "Отменить" }).click();
+  await expect.poll(async () => (await entries()).length).toBe(2);
+  expect((await entries())[0]?.fields.change).toEqual({ field: "Формат даты", before: after, after: before });
+});
+
+test("язык из меню пользователя и из «Опций»: запись в журнал о каждой смене", async ({ page, openApp, stand }) => {
+  const changes = async () => {
+    const res = await fetch(`${stand.url}/journal?kind=client.set&limit=10`);
+    const { items } = (await res.json()) as { items: { fields: { change?: { before: string; after: string } } }[] };
+    return items.map(({ fields: { change } }) => `${change?.before ?? ""} → ${change?.after ?? ""}`);
+  };
+  await openApp("#opt=region");
+  await page.locator("#ubtn").click();
+  await page.locator(".upop select").selectOption("en");
+  await expect.poll(changes).toEqual(["Русский → English"]);
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Interface language").selectOption("ru");
+  await expect.poll(changes).toEqual(["English → Русский", "Русский → English"]);
+});
+
+test("опция рабочего места: система без записи о настройках клиента — запроса нет, опция меняется", async ({
+  page,
+  openApp,
+}) => {
+  const sent: string[] = [];
+  page.on("request", (r) => r.url().includes("/journal/client-settings") && sent.push(r.method()));
+  await page.route("**/reference", async (route) => {
+    const res = await route.fetch();
+    const all = (await res.json()) as { capabilities: { operations: string[] } };
+    const operations = all.capabilities.operations.filter((o) => o !== "recordClientSettings");
+    await route.fulfill({ response: res, json: { ...all, capabilities: { ...all.capabilities, operations } } });
+  });
+  await openApp("#opt=region");
+  const date = page.getByLabel("Формат даты");
+  await date.selectOption("ymd");
+  await expect(page.getByRole("button", { name: "Отменить" })).toBeVisible();
+  await expect(date).toHaveValue("ymd");
+  expect(sent).toEqual([]);
+});

@@ -8,11 +8,13 @@ interface Props {
   value: string;
   onChange: (id: string) => void;
 }
+export const DEVICES_KEY = ["opt", "devices"] as const;
+
 /** Звуковые устройства этого компьютера. Их имена браузер открывает после разрешения на микрофон. */
 export function DeviceSelect({ control, value, onChange, ...rest }: Props) {
   const t = useT();
   const { data = [] } = useQuery({
-    queryKey: ["opt", "devices"],
+    queryKey: DEVICES_KEY,
     queryFn: () =>
       (navigator.mediaDevices as MediaDevices | undefined)?.enumerateDevices().catch(() => []) ?? Promise.resolve([]),
   });

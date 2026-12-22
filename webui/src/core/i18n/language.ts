@@ -31,8 +31,9 @@ export function languageMissing(code: string) {
   apiStatus.setState({ lang: "ru" });
 }
 
-/** Словарь уже загружен: меняет язык useSetLanguage (ui/useSetLanguage.ts) */
-export function setLanguage(code: string) {
+/** Словарь уже загружен: меняет язык useSetLanguage (ui/useSetLanguage.ts). Ответ — прежний язык */
+export function setLanguage(code: string): string {
+  const before = language.getState().code;
   language.setState({ code, news: true });
   apiStatus.setState({ lang: code });
   try {
@@ -40,4 +41,5 @@ export function setLanguage(code: string) {
   } catch {
     // Выбор живёт до перезагрузки
   }
+  return before;
 }
