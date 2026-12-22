@@ -41,11 +41,25 @@ function defaultHostFor(provider: MailProvider, authMode: MailAuthMode): string 
   return "";
 }
 
-function defaultGmailRedirectUri(): string {
-  if (typeof globalThis.location !== "undefined" && globalThis.location.origin) {
-    return `${globalThis.location.origin}/operator/v1/agt/mail-accounts/oauth/callback`;
+function defaultGmailRedirectUri(): { uri: string; manualLoopback: boolean } {
+  const loc = typeof globalThis.location !== "undefined" ? globalThis.location : undefined;
+  if (loc?.origin) {
+    const { protocol, hostname, origin } = loc;
+    if (
+      protocol === "https:" ||
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]" ||
+      hostname === "::1"
+    ) {
+      return {
+        uri: `${origin}/operator/v1/agt/mail-accounts/oauth/callback`,
+        manualLoopback: false,
+      };
+    }
+    return { uri: "http://localhost", manualLoopback: true };
   }
-  return "/operator/v1/agt/mail-accounts/oauth/callback";
+  return { uri: "http://localhost", manualLoopback: true };
 }
 
 type ActiveOAuthFlow =
@@ -134,7 +148,17 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
     onDeviceSavedRef.current = onDeviceSaved;
   }, [onDeviceSaved]);
 
-  const gmailRedirectUri = defaultGmailRedirectUri();
+  const defaultRedirect = defaultGmailRedirectUri();
+  const [gmailRedirectUri, setGmailRedirectUri] = useState(defaultRedirect.uri);
+  const originCallbackUri =
+    typeof globalThis.location !== "undefined" && globalThis.location.origin
+      ? `${globalThis.location.origin}/operator/v1/agt/mail-accounts/oauth/callback`
+      : "";
+  const trimmedGmailRedirectUri = gmailRedirectUri.trim();
+  const showLoopbackHint =
+    defaultRedirect.manualLoopback ||
+    trimmedGmailRedirectUri === "http://localhost" ||
+    (originCallbackUri !== "" && trimmedGmailRedirectUri !== originCallbackUri);
   const supportsOAuthSignIn = authMode === "xoauth2" && (provider === "microsoft" || provider === "gmail");
   const apiModeBadge =
     authMode === "xoauth2" && provider === "microsoft"
@@ -266,12 +290,13 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
     setOauthStatus("starting");
     const tenant = oauthTenant.trim() || "common";
     const clientSecret = oauthClientSecret.trim();
+    const redirectUri = gmailRedirectUri.trim() || defaultRedirect.uri;
     try {
       const res = await startMailOAuth({
         provider,
         client_id: clientId,
         ...(clientSecret ? { client_secret: clientSecret } : {}),
-        ...(provider === "microsoft" ? { tenant } : { redirect_uri: gmailRedirectUri }),
+        ...(provider === "microsoft" ? { tenant } : { redirect_uri: redirectUri }),
         ...(editing?.id ? { account_id: editing.id } : {}),
       });
       setOauthStatus("pending");
@@ -284,7 +309,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
           provider,
           state: res.state,
           auth_url: res.auth_url,
-          redirect_uri: res.redirect_uri || gmailRedirectUri,
+          redirect_uri: redirectUri || res.redirect_uri,
           interval: Math.max(2, res.interval || 3),
           client_id: clientId,
           client_secret: clientSecret,
@@ -323,7 +348,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
         code,
         client_id: oauthFlow.client_id,
         ...(oauthFlow.client_secret ? { client_secret: oauthFlow.client_secret } : {}),
-        redirect_uri: oauthFlow.redirect_uri,
+        redirect_uri: oauthFlow.redirect_uri || gmailRedirectUri.trim(),
         ...(oauthFlow.account_id ? { account_id: oauthFlow.account_id } : {}),
       });
       if (res.status === "authorized") {
@@ -364,7 +389,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
 
   const handleCopyRedirectUri = async () => {
     try {
-      await globalThis.navigator.clipboard.writeText(gmailRedirectUri);
+      await globalThis.navigator.clipboard.writeText(gmailRedirectUri.trim());
       setCopiedRedirect(true);
       globalThis.setTimeout(() => setCopiedRedirect(false), 2000);
     } catch {
@@ -645,14 +670,15 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                     <input
                       id={`${id}-ruri`}
                       type="text"
-                      readOnly
                       value={gmailRedirectUri}
-                      onFocus={(e) => e.currentTarget.select()}
+                      placeholder={defaultRedirect.uri}
+                      onChange={(e) => setGmailRedirectUri(e.target.value)}
                     />
                     <Button small onClick={() => void handleCopyRedirectUri()}>
                       {copiedRedirect ? t("agt.mail.copied") : t("agt.mail.copy")}
                     </Button>
                   </div>
+                  {showLoopbackHint && <div className="agt-meta">{t("agt.mail.gmailIpLoopbackHint")}</div>}
                 </div>
               )}
 

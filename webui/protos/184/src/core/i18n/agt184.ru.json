@@ -573,5 +573,6 @@
   "agt.mail.oauthDenied": "Вход отклонён пользователем.",
   "agt.mail.oauthError": "Ошибка входа OAuth2: {error}",
   "agt.mail.errClientIdRequiredMs": "Сначала укажите OAuth Client ID приложения из Microsoft Entra / Azure.",
-  "agt.mail.errClientIdRequiredGmail": "Сначала укажите OAuth Client ID из Google Cloud Console."
+  "agt.mail.errClientIdRequiredGmail": "Сначала укажите OAuth Client ID из Google Cloud Console.",
+  "agt.mail.gmailIpLoopbackHint": "Google запрещает IP-адреса в Redirect URI. Укажите http://localhost в Google Cloud Console (или используйте тип Desktop app); после входа Google откроет http://localhost/?code=… — скопируйте адресную строку этой вкладки и вставьте её в поле ниже."
 }
