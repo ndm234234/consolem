@@ -48,7 +48,7 @@ import type {
   WorkState,
 } from "./types";
 
-const STORAGE_KEY = "consolem.proto184.agt.v1";
+const STORAGE_KEY = "consolem.proto186.agt.v1";
 
 const VALID_VENDORS = new Set<AiVendor>(["anthropic", "openai", "google", "minimax", "openrouter", "custom"]);
 const VALID_AI_KINDS = new Set<AiAccountKind>(["oauth_cli", "api_key"]);

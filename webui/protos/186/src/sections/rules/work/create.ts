@@ -3,6 +3,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { hasAbility, isOf } from "../../../core/kinds/abilities";
 import type { System } from "../../../core/kinds/system";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { hasWork } from "../../../core/kinds/work";
 import { pageOption, type NewStart, type NewWorkKind, type Page } from "../../../core/nav/rulesPage";
 import { menuGroups, menuItem } from "../../../tree/menuItems";
 import type { MenuEntry } from "../../../ui/Menu";
@@ -15,6 +16,7 @@ type Can = Pick<System, "kinds" | "can" | "control">;
 /** Виды, объекты которых консоль может завести: сами по себе, без родителя. */
 export function creatable(system: Can, what: NewWorkKind) {
   const { kinds, can, control } = system;
+  if (!hasWork(system)) return [];
   // Сценарий без заданий ничего не выполняет
   if (!can("createUnits") || (what === "scenario" && !(can("createRule") && control("runWork")))) return [];
   return [...kinds.values()].filter(

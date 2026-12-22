@@ -12,6 +12,7 @@
   "agt.tab.closed": "Закрыто (24 ч) · {n}",
   "agt.tab.cli": "Сессии CLI · {n}",
   "agt.tab.kpi": "Показатели",
+  "agt.tab.rules": "Правила",
   "agt.waiting.empty": "Сейчас от вас ничего не требуется.",
   "agt.waiting.permTitle": "{name} просит разрешение на команду",
   "agt.waiting.allow": "Разрешить",

@@ -12,6 +12,7 @@
   "agt.tab.closed": "Closed (24 h) · {n}",
   "agt.tab.cli": "CLI Sessions · {n}",
   "agt.tab.kpi": "Metrics",
+  "agt.tab.rules": "Rules",
   "agt.waiting.empty": "Nothing requires your attention right now.",
   "agt.waiting.permTitle": "{name} requests command approval",
   "agt.waiting.allow": "Allow",

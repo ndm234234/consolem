@@ -12,6 +12,7 @@ import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useText } from "../../../core/i18n/useText";
 import { hasAbility, isWritable } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { hasWork } from "../../../core/kinds/work";
 import { flowOf, scenarioKinds } from "../../../core/rules";
 import { unitsQuery } from "../../../core/units/lists";
 import { unitKey, unitQuery } from "../../../core/units/queries";
@@ -33,7 +34,7 @@ const NONE: readonly Unit[] = [];
 /** Объекты профиля. units: null — ещё не прочитаны, failed — и не прочитались. Нет такого вида — пусто. */
 export function useUnitsOf(profile: string, enabled = true): { units: readonly Unit[] | null; failed: boolean } {
   const { kinds, can } = useSystem();
-  const own = kindsWith(kinds, [profile]) ?? [];
+  const own = (hasWork({ kinds }) && kindsWith(kinds, [profile])) || [];
   const known = own.length > 0 && can("listUnits");
   const { data, isError } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: known && enabled });
   return { units: known ? (data ?? null) : NONE, failed: isError };

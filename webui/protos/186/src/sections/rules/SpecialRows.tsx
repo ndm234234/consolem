@@ -3,6 +3,7 @@ import type { Schedule, ScheduleWrite } from "../../core/api/gen/contract.schema
 import { useDeletions, usePending } from "../../core/deletion/deletion";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { hasWork } from "../../core/kinds/work";
 import { wallDate } from "../../core/zone";
 import { Chevron } from "../../ui/Chevron";
 import { ContextMenu } from "../../ui/ContextMenu";
@@ -117,7 +118,8 @@ export function Row({
 /** Какие из строк над правилами остались по запросу. */
 export function useSpecial(q: string) {
   const t = useT();
-  const { can, allows } = useSystem();
+  const system = useSystem();
+  const { can, allows } = system;
   // Расписания общие для системы: их ведёт тот, кто настраивает систему
   const sees = can("listSchedules") && allows("SETTINGS_SETUP");
   const { schedules, loading } = useLists();
@@ -136,7 +138,7 @@ export function useSpecial(q: string) {
   const branch = sees && !loading && (self || days || list.length > 0 || added !== null);
   const found = {
     overview: matches(q, t("rules.overview")),
-    settings: matches(q, t("agt.nav.settings")),
+    settings: hasWork(system) && matches(q, t("agt.nav.settings")),
     modes: can("getModes") && matches(q, t("rules.modes")),
     between: can("getScenarios") && matches(q, t("rules.between")),
     branch,

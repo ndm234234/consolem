@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { RuleRunWork, Unit } from "../../../core/api/gen/contract.schemas";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { hasWork } from "../../../core/kinds/work";
 import { unitsQuery } from "../../../core/units/lists";
 import { asFields, entries, typeOf, type Entry, type FieldSchema } from "../../../form/schema";
 import { kindsWith } from "../catalog";
@@ -44,7 +45,7 @@ export function taskOf({ uid, name, properties: p }: Pick<Unit, "uid" | "name" |
 /** Задания системы; null — ещё не прочитаны или не нужны. */
 export function useTasks(needed = true): Tasks | null {
   const { kinds } = useSystem();
-  const own = kindsWith(kinds, ["core.step/1"]) ?? [];
+  const own = (hasWork({ kinds }) && kindsWith(kinds, ["core.step/1"])) || [];
   const { data } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: needed && own.length > 0 });
   return useMemo(() => (data ? new Map(data.map((u) => [u.uid, taskOf(u)])) : null), [data]);
 }

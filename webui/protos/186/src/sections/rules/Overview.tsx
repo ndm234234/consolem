@@ -3,6 +3,8 @@ import { Fragment } from "react";
 import type { Rule } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { hasWork } from "../../core/kinds/work";
+import { AgtOverview } from "./agt/AgtOverview";
 import { useModeOff, useTill, windowOff } from "./idle";
 import { modeOf, isMuted, type RuleFilter } from "./model";
 import { Card, PageHead } from "./parts";
@@ -13,8 +15,22 @@ import { usePage, view } from "./view";
 
 const TOP = 5;
 
-/** «Обзор»: частые правила, отказы, что не работает. */
+/** «Обзор»: ход заданий и сценариев, а обзор правил — вкладкой. Система без заданий показывает только обзор правил. */
 export function Overview() {
+  const t = useT();
+  if (hasWork(useSystem())) return <AgtOverview rules={<RulesOverview />} />;
+  return (
+    <>
+      <PageHead title={t("rules.overview")} sub={t("rules.over.sub")} />
+      <div className="sc">
+        <RulesOverview />
+      </div>
+    </>
+  );
+}
+
+/** Частые правила, отказы, что не работает. */
+function RulesOverview() {
   const t = useT();
   const { rules } = useLists();
   const now = useNow(30_000);
@@ -45,53 +61,50 @@ export function Overview() {
   );
   return (
     <>
-      <PageHead title={t("rules.overview")} sub={t("rules.over.sub")} />
-      <div className="sc">
-        <Card title={t("rules.over.often")}>
-          {often.length ? (
-            <>
-              <table>
-                <tbody>
-                  <tr>
-                    <th>{t("rules.over.rule")}</th>
-                    <th>{t("rules.over.runs")}</th>
-                    <th>{t("rules.over.limited")}</th>
-                    <th>{t("rules.f.limit")}</th>
+      <Card title={t("rules.over.often")}>
+        {often.length ? (
+          <>
+            <table>
+              <tbody>
+                <tr>
+                  <th>{t("rules.over.rule")}</th>
+                  <th>{t("rules.over.runs")}</th>
+                  <th>{t("rules.over.limited")}</th>
+                  <th>{t("rules.f.limit")}</th>
+                </tr>
+                {often.map(({ rule, runs, limited }) => (
+                  <tr key={rule.id}>
+                    <td>{link(rule)}</td>
+                    <td className="bk-num">{runs}</td>
+                    <td className="bk-num">{limited || "—"}</td>
+                    <td className="bk-num">{t("rules.over.perMinute", { n: rule.ratePerMinute })}</td>
                   </tr>
-                  {often.map(({ rule, runs, limited }) => (
-                    <tr key={rule.id}>
-                      <td>{link(rule)}</td>
-                      <td className="bk-num">{runs}</td>
-                      <td className="bk-num">{limited || "—"}</td>
-                      <td className="bk-num">{t("rules.over.perMinute", { n: rule.ratePerMinute })}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="sub">{t("rules.over.oftenHint")}</p>
-            </>
-          ) : (
-            <p className="sub">{t("rules.over.noRuns")}</p>
-          )}
-        </Card>
-        <Card title={t("rules.over.failed")}>
-          {failed.length ? (
-            <ul className="rl-ovl">
-              {failed.map(({ rule, bad }) => (
-                <li key={rule.id}>
-                  {link(rule)} <span className="sub">{`· ${t("rules.over.badRuns", { n: bad })}`}</span>{" "}
-                  <button type="button" className="lk lk-act" onClick={() => showFailed(rule.id)}>
-                    {t("rules.over.show")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="sub">{t("rules.over.noFails")}</p>
-          )}
-        </Card>
-        <Idle rules={rules} now={now} link={link} />
-      </div>
+                ))}
+              </tbody>
+            </table>
+            <p className="sub">{t("rules.over.oftenHint")}</p>
+          </>
+        ) : (
+          <p className="sub">{t("rules.over.noRuns")}</p>
+        )}
+      </Card>
+      <Card title={t("rules.over.failed")}>
+        {failed.length ? (
+          <ul className="rl-ovl">
+            {failed.map(({ rule, bad }) => (
+              <li key={rule.id}>
+                {link(rule)} <span className="sub">{`· ${t("rules.over.badRuns", { n: bad })}`}</span>{" "}
+                <button type="button" className="lk lk-act" onClick={() => showFailed(rule.id)}>
+                  {t("rules.over.show")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="sub">{t("rules.over.noFails")}</p>
+        )}
+      </Card>
+      <Idle rules={rules} now={now} link={link} />
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { hasWork } from "../../core/kinds/work";
 import { AgtSettingsPage } from "./agt/AgtSettingsPage";
 import { BetweenPage } from "./BetweenPage";
 import { RuleDialogs } from "./dialogs/RuleDialogs";
@@ -43,7 +44,8 @@ export function RulesMain() {
 
 function PageBody({ page }: { page: Page }) {
   const t = useT();
-  const { can } = useSystem();
+  const system = useSystem();
+  const { can } = system;
   const problemText = useProblemText();
   const { rules, schedules, loading, failed } = useLists();
   if (loading) return <div className="sc" aria-busy="true" />;
@@ -58,7 +60,7 @@ function PageBody({ page }: { page: Page }) {
     case "overview":
       return <Overview />;
     case "settings":
-      return <AgtSettingsPage />;
+      return hasWork(system) ? <AgtSettingsPage /> : <Overview />;
     case "modes":
       return can("getModes") ? <ModesPage /> : <Overview />;
     case "days":
@@ -88,7 +90,7 @@ function PageBody({ page }: { page: Page }) {
       return schedule ? <SchedulePage schedule={schedule} /> : gone;
     }
     case "tasks":
-      return <TasksPage />;
+      return hasWork(system) ? <TasksPage /> : <Overview />;
     case "task":
       return <TaskObject id={page.id} gone={gone} />;
     case "scenario":

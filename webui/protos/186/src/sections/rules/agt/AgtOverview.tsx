@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
@@ -31,13 +31,14 @@ import type { AgtCliSession, AgtKpiRow, AgtOverviewData, AgtQuestion, AgtWork } 
 import { WorkDetailView } from "./WorkDetailView";
 import "./agt.css";
 
-type TabId = "waiting" | "running" | "closed" | "cli" | "kpi";
+type TabId = "waiting" | "running" | "closed" | "cli" | "kpi" | "rules";
 type OpenView = { kind: "work"; uid: string } | { kind: "cli"; id: string; draft?: string } | null;
 
 const avg = <T,>(items: readonly T[], pick: (item: T) => number): number =>
   items.length ? items.reduce((sum, x) => sum + (pick(x) || 0), 0) / items.length : 0;
 
-export function AgtOverview() {
+/** rules — обзор правил: вкладка рядом с работами. Сводка работ не прочиталась — он остаётся на экране. */
+export function AgtOverview({ rules }: { rules: ReactNode }) {
   const t = useT();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
@@ -83,6 +84,7 @@ export function AgtOverview() {
               reason: liveQuery.error ? problemText(liveQuery.error) : t("agt.common.none"),
             })}
           </div>
+          {rules}
         </div>
       </>
     );
@@ -149,6 +151,7 @@ export function AgtOverview() {
     { id: "closed", label: t("agt.tab.closed", { n: closedWorks.length }) },
     { id: "cli", label: t("agt.tab.cli", { n: activeSessions.length }) },
     { id: "kpi", label: t("agt.tab.kpi") },
+    { id: "rules", label: t("agt.tab.rules") },
   ];
 
   const headActions = (
@@ -214,6 +217,8 @@ export function AgtOverview() {
             onTakeover={handleTakeoverCli}
             onApproval={handleApproval}
           />
+        ) : tab === "rules" ? (
+          rules
         ) : (
           <div className="agt-stack">
             {tab === "waiting" && (
