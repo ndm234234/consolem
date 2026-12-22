@@ -112,67 +112,65 @@ export function EventPanel({ event, tools }: { event: JournalEvent; tools: React
   if (typeof fields["lostMin"] === "number") add(t("log.lost"), t("log.minutes", { n: fields["lostMin"] }));
   add(t("log.source"), event.source ?? "");
   return (
-    <div className="pj-det jr-cols">
-      <div className="jr-det">
-        <div className="pj-det-hd">
-          <b>{names.title(event)}</b>
-          {tools}
-        </div>
-        <div className="pj-det-t">
-          <span className={`pj-tag pj-c-${level}`}>{names.level(level)}</span> {t("log.happened", { t: time.full(at) })}
-        </div>
-        <p className="pj-det-x">{event.text}</p>
-        {changes.map((c, i) => (
-          <div className="pj-diff" key={i}>
-            <div className="pj-diff-p">{c.field}</div>
-            <div>
-              <span className="pj-mu">{t("log.before")}</span>
-              <s>{c.before}</s>
-            </div>
-            <div>
-              <span className="pj-mu">{t("log.after")}</span>
-              <b>{c.after}</b>
-            </div>
+    <div className="pj-det jr-det">
+      <div className="pj-det-hd">
+        <b>{names.title(event)}</b>
+        {tools}
+      </div>
+      <div className="pj-det-t">
+        <span className={`pj-tag pj-c-${level}`}>{names.level(level)}</span> {t("log.happened", { t: time.full(at) })}
+      </div>
+      <p className="pj-det-x">{event.text}</p>
+      {changes.map((c, i) => (
+        <div className="pj-diff" key={i}>
+          <div className="pj-diff-p">{c.field}</div>
+          <div>
+            <span className="pj-mu">{t("log.before")}</span>
+            <s>{c.before}</s>
           </div>
-        ))}
-        <dl className="pj-kv">
-          {rows.map(([label, value]) => (
-            <Pair key={label} label={label} value={value} />
-          ))}
-        </dl>
-        <div className="pj-acts">
-          {camera && names.isCamera(camera) && (
-            <Button small primary onClick={open(camera, can("startUnitLive") ? "view" : "rec")}>
-              {t("log.video", { t: time.minutes(at) })}
-            </Button>
-          )}
-          {can("startUnitLive") &&
-            linked.map((uid, i) => (
-              <Button key={uid} small primary={i === 0} onClick={openAt(uid)}>
-                {t(i === 0 ? "acs.log.videoMain" : "acs.log.video", { name: linkedNames.get(uid) ?? uid })}
-              </Button>
-            ))}
-          {search && kind && (
-            <Button
-              small
-              title={t(deviceId ? "log.similarObject" : "log.similarKind")}
-              onClick={() => {
-                refine(
-                  (c) => ({
-                    ...START,
-                    range: c.range,
-                    span: c.span,
-                    service: level === "service",
-                    only: { ...START.only, kind: [kind], deviceId: deviceId ? [deviceId] : [] },
-                  }),
-                  { typed: "", text: "" },
-                );
-              }}
-            >
-              {t("log.similar")}
-            </Button>
-          )}
+          <div>
+            <span className="pj-mu">{t("log.after")}</span>
+            <b>{c.after}</b>
+          </div>
         </div>
+      ))}
+      <dl className="pj-kv">
+        {rows.map(([label, value]) => (
+          <Pair key={label} label={label} value={value} />
+        ))}
+      </dl>
+      <div className="pj-acts">
+        {camera && names.isCamera(camera) && (
+          <Button small primary onClick={open(camera, can("startUnitLive") ? "view" : "rec")}>
+            {t("log.video", { t: time.minutes(at) })}
+          </Button>
+        )}
+        {can("startUnitLive") &&
+          linked.map((uid, i) => (
+            <Button key={uid} small primary={i === 0} onClick={openAt(uid)}>
+              {t(i === 0 ? "acs.log.videoMain" : "acs.log.video", { name: linkedNames.get(uid) ?? uid })}
+            </Button>
+          ))}
+        {search && kind && (
+          <Button
+            small
+            title={t(deviceId ? "log.similarObject" : "log.similarKind")}
+            onClick={() => {
+              refine(
+                (c) => ({
+                  ...START,
+                  range: c.range,
+                  span: c.span,
+                  service: level === "service",
+                  only: { ...START.only, kind: [kind], deviceId: deviceId ? [deviceId] : [] },
+                }),
+                { typed: "", text: "" },
+              );
+            }}
+          >
+            {t("log.similar")}
+          </Button>
+        )}
       </div>
       {search && <Near event={event} />}
     </div>
