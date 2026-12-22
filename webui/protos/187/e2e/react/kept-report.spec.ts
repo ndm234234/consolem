@@ -98,7 +98,7 @@ test("сервер всё принял: уведомление, шапка, ка
   await page.getByRole("dialog").getByRole("row").filter({ hasText: NAT.name }).getByRole("button").click();
   await expect(page.locator(".nt").getByText(LATER)).toBeVisible();
   await page.locator(".rail").getByText("Журнал").click();
-  await page.locator("#tree").getByText("Операции").click();
+  await page.getByRole("button", { name: "Операции" }).click();
   await expect(page.getByRole("cell", { name: "1 · принято 1", exact: true })).toBeVisible();
   await expect(page.getByText(/не выполнено/)).toHaveCount(0);
   await post(`${stand.url}/test/clock`, { advanceSec: 61 });
