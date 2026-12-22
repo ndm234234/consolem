@@ -334,3 +334,4 @@
 | 2026-12-22 | mockup | ngp, w2c, владелец контракта | [Команды новой единицы СКУД — из её шаблона (vms.acs/1 1.8) — проверить](2026-12-22-130309Z-mockup-acs-new-unit-commands-done-request.md) | новый | |
 | 2026-12-22 | mockup | владелец контракта | [Аудит по объектам: запись на каждый изменённый объект, `hideDetailedRequests`, `POST /journal/client-settings` (контракт 0.104.0) — проверить](2026-12-22-140616Z-mockup-journal-audit-objects-done-request.md) | новый | |
 | 2026-12-22 | mockup | ngp, w2c, владелец контракта | [Реле в СКУД выполняет команды из своих `operations` (vms.acs/1 1.9) — проверить](2026-12-22-143248Z-mockup-acs-relay-commands-done-request.md) | новый | |
+| 2026-12-22 | mockup | ngp, владелец контракта | [Поставщики карт домена (vms.domain.maps/1 1.1) — проверить](2026-12-22-152353Z-mockup-domain-map-providers-done-request.md) | новый | |
