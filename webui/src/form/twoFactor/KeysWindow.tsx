@@ -171,10 +171,8 @@ export function KeysWindow({ people, onBack, onClose }: Props) {
               disabled={!toCopy.length || reading}
               title={toCopy.length ? (why && reading ? why : undefined) : t("twoFactor.keys.noCopy")}
               onClick={() =>
-                void copy(toCopy.map((p) => `${p.login}\t${of(p.id).secret ?? ""}`).join("\n"), toCopy.length).then(
-                  (ok) => {
-                    if (ok) save(toCopy);
-                  },
+                void copy(toCopy.map((p) => `${p.login}\t${of(p.id).secret ?? ""}`).join("\n"), toCopy.length, () =>
+                  save(toCopy),
                 )
               }
             >

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Unit } from "../api/gen/contract.schemas";
 import { edit, plan, pointerPath, shown, toPatch, type Draft } from "./draft";
+import { drafts, dropApplied, dropEdits, editUnit, startSending } from "./drafts";
 
 const unit = (properties: Unit["properties"], version = "1"): Unit => ({
   uid: "u",
@@ -38,6 +39,22 @@ test("другой поменял соседнее поле — правка о�
 test("другой поменял то же поле — план говорит, что там теперь", () => {
   const d = must(edit(undefined, unit({ port: 80 }), port, 81));
   expect(plan(d, unit({ port: 90 }, "2"))).toEqual([{ path: port, from: 80, to: 81, theirs: { value: 90 } }]);
+});
+
+test("поле правят, пока применяется прежняя правка, которая сняла ключ объекта: спора нет, а чужая правка видна", () => {
+  const zone = ["properties", "zone"];
+  const was = unit({ zone: { shape: "rect", name: "Въезд" } });
+  const sent = { shape: "rect", name: null };
+  editUnit(was, zone, sent);
+  const end = startSending("u", [{ path: zone, from: was.properties["zone"], to: sent }]);
+  editUnit(was, zone, { shape: "polygon", name: null });
+  dropApplied("u", [{ path: zone, from: was.properties["zone"], to: sent }]);
+  end();
+  const d = must(drafts.getState().drafts["u"] ?? null);
+  dropEdits("u");
+  // Сервер ключ со значением null не хранит
+  expect(plan(d, unit({ zone: { shape: "rect" } }, "2"))[0]).not.toHaveProperty("theirs");
+  expect(plan(d, unit({ zone: { shape: "circle" } }, "3"))[0]).toHaveProperty("theirs");
 });
 
 test("другой поменял поле, которого ещё не правили, — правят то, что на экране", () => {

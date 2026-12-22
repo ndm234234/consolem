@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 import { disableTwoFactor, enableTwoFactor } from "../../core/api/gen/contract";
 import type {
   TwoFactorDisableRequestAssignmentsItem,
@@ -57,18 +58,18 @@ export async function copyText(text: string) {
   }
 }
 
-/** Скопировать ключи. Сам ключ в уведомление не идёт: оно остаётся на экране после окна. */
+/** Скопировать ключи; onCopied — до уведомления: увидели его — окно уже закрывается без вопроса. Сам ключ в уведомление не идёт: оно остаётся на экране после окна. */
 export function useCopyKeys() {
   const t = useT();
-  return async (text: string, n: number): Promise<boolean> => {
+  return async (text: string, n: number, onCopied: () => void): Promise<void> => {
     try {
       await copyText(text);
-      toast(t("twoFactor.copied", { n }));
-      return true;
     } catch {
       toast(t("access.notCopied"));
-      return false;
+      return;
     }
+    flushSync(onCopied);
+    toast(t("twoFactor.copied", { n }));
   };
 }
 

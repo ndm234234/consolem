@@ -72,15 +72,18 @@ export function RulePage({ rule }: { rule: Rule }) {
   const flowDirty = differs(was, content);
   const dirty = flowDirty || object.rows.length > 0;
   const unitId = unit?.uid;
+  // Применять больше нечего, и плана на экране нет: следующая правка его сама не откроет
+  if (plan && !dirty) setPlan(false);
   // Объект ещё не прочитан: есть ли у него правки, неизвестно, и бросать их нельзя
   const reading = isScenario(rule) && scenarios.units === null;
   useEffect(() => {
-    const { draft: last } = view.getState();
+    const { draft: last, kept } = view.getState();
     const mine = last?.option === option;
     const ref = unitId ?? (reading && mine ? last.unit : undefined);
     if (dirty) view.setState({ draft: { id: rule.id, option, ...(ref !== undefined && { unit: ref }) } });
-    else if (mine && !reading) dropDraft();
-  }, [dirty, reading, rule.id, option, unitId]);
+    // Пока эффект ждал, правку могли начать заново: она не этого показа, и бросать её нельзя
+    else if (mine && !reading && (kept?.option !== option || kept === draft)) dropDraft();
+  }, [dirty, reading, rule.id, option, unitId, draft]);
   const words = useRuleWords([content, was]);
   // Прямая ссылка называет вид: #rule=…&view=scheme
   const place = useNav((s) => s.place);
@@ -139,6 +142,12 @@ export function RulePage({ rule }: { rule: Rule }) {
     if (res?.value) toast(t("rules.undone"));
   };
   const submit = async () => {
+    // Свежее правило приходит раньше, чем кончается запись: план закрыт, и поле могли изменить ещё раз. Такая правка ждёт
+    const sent = view.getState().kept;
+    const isNewer = () => {
+      const { kept } = view.getState();
+      return kept !== null && kept !== sent;
+    };
     const version = versions.data?.find((v) => v.number === draft?.restored);
     const changed = version && !same(contentOf(version.rule), content);
     const body: RuleWrite = {
@@ -153,9 +162,9 @@ export function RulePage({ rule }: { rule: Rule }) {
       return;
     }
     // Ход записан: если объект не запишется, в черновике останется только он
-    view.setState({ kept: null });
+    if (!isNewer()) view.setState({ kept: null });
     const done = await object.save(ready);
-    setPlan(false);
+    if (!isNewer()) setPlan(false);
     if ("why" in done) {
       if (!saved) toast(done.why);
       else
@@ -165,7 +174,7 @@ export function RulePage({ rule }: { rule: Rule }) {
         });
       return;
     }
-    dropDraft();
+    if (!isNewer()) dropDraft();
     toast(t(isScenario(rule) ? "work.applied" : "rules.applied", { name }), {
       label: t("common.undo"),
       run: () => void undo(saved, was, done.undo),

@@ -49,6 +49,11 @@ function canonical(v: unknown): string {
 // null и отсутствие — одно и то же: сервер хранит «не задано» отсутствием
 export const same = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
 export const samePath = (a: Path, b: Path) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** Значение, каким его хранит сервер: ключ, который правка сняла (null), в объекте не остаётся. Массив — как есть. */
+export const stored = (v: unknown): unknown =>
+  isRecord(v)
+    ? Object.fromEntries(Object.entries(v).flatMap(([key, x]) => (x === null ? [] : [[key, stored(x)] as const])))
+    : v;
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 

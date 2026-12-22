@@ -29,7 +29,7 @@ export function KeyView({ login, secret, onCopied, children }: Props) {
             small
             disabled={secret === undefined}
             onClick={() => {
-              if (secret !== undefined) void copy(secret, 1).then((ok) => ok && onCopied());
+              if (secret !== undefined) void copy(secret, 1, onCopied);
             }}
           >
             {t("ui.copy")}

@@ -6,6 +6,7 @@ import {
   pointerPath,
   same,
   samePath,
+  stored,
   valueAt,
   withValue,
   type Accepted,
@@ -257,7 +258,7 @@ export function settleAccepted(unit: Unit): boolean {
     if (!edit) continue;
     if (!same(edit.value, to)) keepMine(uid, path, to);
     // Там третье значение — его записал другой: решает человек
-    else if (hidden || same(now, to)) dropPaths(uid, [path]);
+    else if (hidden || same(now, stored(to))) dropPaths(uid, [path]);
   }
   return !drafts.getState().accepted[uid];
 }
@@ -265,7 +266,7 @@ export function settleAccepted(unit: Unit): boolean {
 export function keepMine(uid: string, path: Path, server: unknown) {
   drafts.setState((s) => {
     const was = s.drafts[uid];
-    return was ? { drafts: { ...s.drafts, [uid]: { ...was, base: withValue(was.base, path, server) } } } : s;
+    return was ? { drafts: { ...s.drafts, [uid]: { ...was, base: withValue(was.base, path, stored(server)) } } } : s;
   });
 }
 /** Куда объект привязан до правки и с ней: родитель, хранилище записи (и дополнительные), сервер. */

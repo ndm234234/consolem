@@ -74,6 +74,40 @@ test("Веб-запрос: заголовки в сводке и плане ес
   await expect(plan).not.toContainText("Bearer");
 });
 
+test("поле изменили, пока консоль дочитывает применённое правило: новая правка не теряется", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  await openRule(page);
+  const rate = stepOf(page, 1).getByRole("spinbutton", { name: /^Кадров в секунду/ });
+  await rate.fill("12");
+  const plan = await planOf(page);
+  // Правило уже пришло, и план закрыт, а расписания ещё читаются: запись для консоли не кончилась
+  let release = () => {};
+  const released = new Promise<void>((done) => {
+    release = done;
+  });
+  let held = 0;
+  await page.route(/\/schedules(\?|$)/, async (route) => {
+    held++;
+    await released;
+    await route.continue();
+  });
+  await plan.getByRole("button", { name: /^Применить/ }).click();
+  await expect(plan).toHaveCount(0);
+  await expect.poll(() => held).toBeGreaterThan(0);
+  // По одной клавише: окно плана, открытое само, забрало бы вторую
+  await rate.selectText();
+  await rate.pressSequentially("15");
+  await expect(plan).toHaveCount(0);
+  release();
+  await expect(page.getByText(/^Правило применено/)).toBeVisible();
+  await expect(rate).toHaveValue("15");
+  await planOf(page);
+  await expect(plan.getByRole("row", { name: /Действие 1/ })).toContainText("Кадров в секунду: 15");
+});
+
 test("ноль — тоже значение, карта — именем, секрет команды в сводке не виден", async ({ page, openApp, stand }) => {
   const at = `${stand.url}/rules`;
   await page.route(/\/kinds(\?|\/|$)/, async (route) => {
