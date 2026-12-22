@@ -57,6 +57,7 @@ export const MAIN = [
   "react/scenario-cards",
   "react/search",
   "react/server",
+  "react/stand",
   "react/storage",
   "react/tree",
 ].map((f) => `e2e/${f}.spec.ts`);

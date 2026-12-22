@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 // Группа «Списки, команды и дерево» раздела «Права» — F343, F321, F342
 test.use({ ui: "new" });
@@ -110,7 +110,7 @@ const toDraft = (page: Page) =>
     .click();
 const apply = async (page: Page) => {
   await page.getByRole("button", { name: "Применить…" }).click();
-  await dialog(page).getByRole("button", { name: "Применить", exact: true }).click();
+  await clickApply(dialog(page).getByRole("button", { name: "Применить", exact: true }));
   await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
 };
 const copyOf = async (page: Page, login: string) => {

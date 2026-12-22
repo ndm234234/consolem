@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
@@ -65,9 +65,9 @@ test("каталог: имя и пароль меняют на «Подключ�
   await expect(dialog).toContainText("Сменить пароль каталога office.local");
   await expect(dialog).not.toContainText("подключение изменено");
   await expect(dialog).not.toContainText(SECRET);
-  await dialog.getByRole("button", { name: "Применить", exact: true }).click();
-
+  await clickApply(dialog.getByRole("button", { name: "Применить", exact: true }));
   await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
+
   await expect(password).toHaveValue("");
   await expect(main).toContainText("Пароль задан. Консоль его не показывает");
   expect(await catalog(stand.url, "office.local")).toEqual({ port: 636, ssl: true, hasPassword: true });

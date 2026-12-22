@@ -19,7 +19,7 @@ failed = 0
 
 def ok(cond, what):
     global failed
-    print(("PASS " if cond else "FAIL ") + what)
+    print(("PASS " if cond else "FAIL ") + what, flush=True)  # проверка идёт минуты: прерванная покажет, где стояла
     if not cond:
         failed += 1
 
@@ -176,11 +176,14 @@ def check_marking():
     nofile = [f for f in sorted(os.listdir(os.path.join(ROOT, "tests"))) if re.match(r"api-.+\.js$", f) and not reg["files"].get(f)]
     ok(not nofile, "у каждого файла api-*.js задан слой" + (f"; без слоя: {', '.join(nofile)}" if nofile else ""))
 
-    def layers_of(file, prefix=None):
-        return {t["layer"] for t in reg["tests"] if t["file"] == file and (prefix is None or t["name"].startswith(prefix))}
+    # Весь файл — без тестов с since: тест поля младшей версии профиля берёт слой профиля, в каком бы файле ни лежал
+    # (решение владельца контракта, api/requests/2026-11-30-113736Z-ngp-pin-599fce7-tests-response.md, п. 3)
+    def layers_of(file, prefix):
+        return {t["layer"] for t in reg["tests"] if t["file"] == file and (t["name"].startswith(prefix) if prefix else not t["since"])}
     samples = [("api-view", "Реле: команда output", {"mechanism"}), ("api-devices", "Поддетектор: под трекером", {"profile:vms.subdetector/1"}),
                ("api-domains", "Папка: создать", {"mechanism"}), ("api-domains", "Домен: переименовать", {"mechanism"}), ("api-devices", "Поиск в сети", {"profile:vms.discovery/1"}),
-               ("api-domains", "Ретрансляторы:", {"profile:vms.relays/1"}), ("api-export", None, {"video"}), ("api-units", None, {"mechanism"})]
+               ("api-domains", "Ретрансляторы:", {"profile:vms.relays/1"}), ("api-export", None, {"video"}), ("api-units", None, {"mechanism"}),
+               ("api-units", "Камера", {"profile:vms.camera/1"})]
     for file, prefix, want in samples:
         got = layers_of(file, prefix)
         ok(got == want, f"образец раскладки: {file}{' «' + prefix + '…»' if prefix else ''} → {sorted(got)}")

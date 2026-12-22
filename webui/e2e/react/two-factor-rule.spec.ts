@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 // Прототип 174: требование 2FA у роли и пользователя, «Всем пользователям» в политике входа, 2FA в списке
 test.use({ ui: "new" });
@@ -31,7 +31,7 @@ const apply = async (page: Page, line: string) => {
   await page.getByRole("button", { name: "Применить…" }).click();
   const plan = page.getByRole("dialog");
   await expect(plan).toContainText(line);
-  await plan.getByRole("button", { name: "Применить", exact: true }).click();
+  await clickApply(plan.getByRole("button", { name: "Применить", exact: true }));
   await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
 };
 const rows = (page: Page) =>

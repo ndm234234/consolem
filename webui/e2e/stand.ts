@@ -1,9 +1,8 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import path from "node:path";
 import { expect, test as base, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { check, record } from "./journal.ts";
+import { check, isWrite, record, serverBusy } from "./journal.ts";
 import { collect } from "./requests.ts";
 
 export interface Options {
@@ -18,31 +17,28 @@ interface Stand {
 
 const repo = path.resolve(import.meta.dirname, "../..");
 
-async function freePort(): Promise<number> {
-  const server = net.createServer().listen(0, "127.0.0.1");
-  await new Promise((ok) => server.once("listening", ok));
-  const { port } = server.address() as net.AddressInfo;
-  await new Promise((ok) => server.close(ok));
-  return port;
-}
-
-/** Стенд tools/serve_api.mjs на своём порту; остановить — stop(). */
+/**
+ * Стенд tools/serve_api.mjs; остановить — stop(). Порт — любой свободный (0): его даёт система в миг запуска, и занять
+ * его раньше стенда некому. Свой порт — первым словом args; он занят — ошибка.
+ */
 export async function startStand(args: string[]): Promise<Stand & { stop(): void }> {
-  const port = await freePort();
-  const node = spawn("node", [path.join(repo, "tools/serve_api.mjs"), String(port), ...args], { cwd: repo });
+  const node = spawn("node", [path.join(repo, "tools/serve_api.mjs"), ...args, "0"], { cwd: repo });
   let log = "";
-  await new Promise<void>((ok, fail) => {
-    const read = (data: Buffer) => {
-      log += data.toString();
-      if (log.includes(`:${port}`)) ok();
+  const url = await new Promise<string>((ok, fail) => {
+    const read = (data: string) => {
+      log += data;
+      // Строка готовности, а не порт в тексте: порт называет и отказ — «EADDRINUSE … 127.0.0.1:порт»
+      const ready = /^Стенд: (http\S+)\n/m.exec(log)?.[1];
+      if (ready) ok(ready);
     };
-    node.stdout.on("data", read);
-    node.stderr.on("data", read);
-    node.once("exit", (code) => {
+    node.stdout.setEncoding("utf8").on("data", read);
+    node.stderr.setEncoding("utf8").on("data", read);
+    // close, а не exit: к нему прочитан весь вывод, в нём причина
+    node.once("close", (code) => {
       fail(new Error(`Стенд не поднялся, код ${code ?? "?"}: ${log}`));
     });
   });
-  return { url: `http://127.0.0.1:${port}`, log: () => log, stop: () => node.kill() };
+  return { url, log: () => log, stop: () => node.kill() };
 }
 
 interface TestFixtures extends Options {
@@ -135,6 +131,21 @@ export function notYet(info: TestInfo) {
   info.fail(info.project.name.startsWith("new"), "экран ещё не переведён на React");
 }
 export { expect };
+
+/**
+ * Нажать «Применить» в окне плана и дождаться, когда сервер всё записал: дальше сценарий читает сервер.
+ * Ждём трёх вещей: сервер принял запись; окно закрылось — запросов бывает несколько; операция кончилась — создание и
+ * удаление сервер выполняет после ответа. Отказ проверяют без этого помощника. Шаг, который консоль шлёт после операции
+ * (DraftStep.late — правило детектора), сюда не входит.
+ * Записи не доказывают: уведомление «Применено» — прошлое висит 10 с; кнопка страницы — под открытым окном поиск по роли
+ * её не находит.
+ */
+export async function clickApply(button: Locator) {
+  const [answer] = await Promise.all([button.page().waitForResponse((r) => isWrite(r.request())), button.click()]);
+  expect(answer.ok(), `ответ на запись: ${String(answer.status())} ${answer.url()}`).toBe(true);
+  await expect(button).toHaveCount(0);
+  await expect.poll(() => serverBusy(new URL(answer.url()).origin)).toBe(false);
+}
 
 /** Отсчёт удаления (src/core/deletion/deletion.ts: 10 с, у пакета больше трёх объектов — 15 с) промотать, а не ждать.
  * Часы страницы ставит page.clock.install() до openApp. Мышь на уведомление не наводить: наведение ставит отсчёт на паузу.

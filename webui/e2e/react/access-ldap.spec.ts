@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
@@ -220,7 +220,7 @@ test("F313: группу добавляют по DN; без ролей план 
   await expect(page.getByText("В черновике остались группы без ролей: 1")).toBeVisible();
   expect((await read(stand)).groups.some((g) => g.name.includes("Night-Guards"))).toBe(false);
   await apply(page);
-  await dialog.getByRole("button", { name: "Применить всё" }).click();
+  await clickApply(dialog.getByRole("button", { name: "Применить всё" }));
   await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
   expect((await read(stand)).groups.some((g) => g.name.includes("Night-Guards"))).toBe(true);
 

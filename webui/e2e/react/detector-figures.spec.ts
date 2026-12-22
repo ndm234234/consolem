@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const id = (head: string, tail = "000000000000") => `${head}-4000-8000-${tail}`;
@@ -19,8 +19,7 @@ async function apply(page: Page, ...words: RegExp[]) {
   await page.getByRole("button", { name: /^Показать план/ }).click();
   const dialog = page.getByRole("dialog");
   for (const word of words) await expect(dialog.getByRole("table")).toContainText(word);
-  await dialog.getByRole("button", { name: /^Применить/ }).click();
-  await expect(page.getByText(/^Применено: /).last()).toBeVisible();
+  await clickApply(dialog.getByRole("button", { name: /^Применить/ }));
   await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
 }
 

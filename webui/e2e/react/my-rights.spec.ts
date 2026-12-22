@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 // Группа «Права вошедшего действуют в самой консоли» раздела «Права и безопасность» — F297, F316, F339
 test.use({ ui: "new" });
@@ -163,7 +163,7 @@ test.describe("настройка прав пользователей", () => {
     await page.getByRole("treeitem").filter({ hasText: "Оператор" }).first().click();
     await page.getByLabel("Настройка прав пользователей").selectOption({ label: "Права на папки и объекты" });
     await page.getByRole("button", { name: "Применить…" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }).click();
+    await clickApply(page.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }));
     await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
     const { roles } = (await json(`${stand.url}/access`)) as { roles: Role[] };
     const { feat, ur } = roles.find((r) => r.name === "Оператор")?.global ?? { feat: [], ur: "" };

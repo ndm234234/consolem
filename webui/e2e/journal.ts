@@ -22,6 +22,16 @@ const skip = (m: string, p: string) =>
   (m === "PUT" && /^\/stream\/.+\/watch/.test(p)) ||
   (m === "POST" && /^\/units\/[^/]+\/live$/.test(p)) ||
   (m === "POST" && /^\/units\/[^/]+\/actions\/neural\.listModels$/.test(p));
+/** Запрос меняет данные сервера. Проверка плана их не меняет, хотя в журнал и идёт. */
+export const isWrite = (r: Request) => {
+  const { pathname } = new URL(r.url());
+  return r.method() !== "GET" && pathname !== "/units/validate" && !skip(r.method(), pathname);
+};
+/** Сервер ещё выполняет операцию: создание, удаление и команду он продолжает после ответа (202). */
+export const serverBusy = async (standUrl: string) =>
+  ((await (await fetch(`${standUrl}/operations`)).json()) as { items: { state: string }[] }).items.some(
+    (o) => o.state === "running",
+  );
 const UID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 // uid из наборов стенда — одни и те же в каждом прогоне; новые получают метку <uidN>
 const known = new Set(
@@ -66,13 +76,9 @@ export function record(page: Page, standUrl: string) {
     // Запрос последнего действия может уйти уже после проверки на экране, а правило — после конца операции:
     // ждём, пока нет ответов в пути и идущих операций стенда, и тишины: 150 мс, а после операции — 600 мс
     // (React узнаёт её конец опросом раз в 400 мс, src/core/ops/queue.ts). Не дольше 3 с
-    const running = async () =>
-      ((await (await fetch(`${standUrl}/operations`)).json()) as { items: { state: string }[] }).items.some(
-        (o) => o.state === "running",
-      );
     const quiet = () => (raw.some((r) => r.p.startsWith("/operations")) ? 600 : 150);
     for (const end = Date.now() + 3000; Date.now() < end; await new Promise((ok) => setTimeout(ok, 25)))
-      if (!open.size && Date.now() - (raw.at(-1)?.at ?? 0) > quiet() && !(await running())) break;
+      if (!open.size && Date.now() - (raw.at(-1)?.at ?? 0) > quiet() && !(await serverBusy(standUrl))) break;
     const labels = new Map<string, string>();
     const label = (kind: string, v: string) => {
       const had = labels.get(kind + v);

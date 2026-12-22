@@ -22,9 +22,12 @@ import tempfile
 import urllib.parse
 
 import cli_paths
+import headless
 
 TESTS = cli_paths.opt("tests", "tests")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIMIT = 300  # секунд на весь прогон
+MEM = "8G"  # на Linux; обычный прогон занимает до 5,6 ГБ (2026-12-22), общего потолка headless.py ему мало
 
 
 def main():
@@ -39,10 +42,12 @@ def main():
     chrome = shutil.which("google-chrome") or shutil.which("chromium") or "google-chrome"
     try:
         # Виртуальное время: таймеры страницы идут без ожидания, отчёт снимается, когда прогон закончился
-        res = subprocess.run(
+        res = headless.run(
             [chrome, "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={profile}",
-             "--virtual-time-budget=120000", "--dump-dom", url],
-            capture_output=True, text=True, timeout=300)
+             "--virtual-time-budget=120000", "--dump-dom", url], timeout=LIMIT, mem=MEM)
+    except subprocess.TimeoutExpired as e:
+        print(f"Отчёт не получен: Chrome не закончил за {LIMIT} с. {e.stderr.strip()[-500:]}")
+        return 1
     finally:
         shutil.rmtree(profile, ignore_errors=True)
     state = re.search(r'<html[^>]*data-apitest="(\w+)"', res.stdout)

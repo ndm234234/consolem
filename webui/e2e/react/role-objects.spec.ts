@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
@@ -41,7 +41,7 @@ const level = (page: Page, name: string, cls: string) =>
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Действия с выбранными объектами" });
 const apply = async (page: Page) => {
   await page.getByRole("button", { name: "Применить…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }).click();
+  await clickApply(page.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }));
   await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
 };
 
@@ -218,7 +218,7 @@ test("много объектов: план показывает всех, ис�
   await expect(dialog).toContainText(/и ещё \d+, камеры: без исключения → Полный/);
   await dialog.getByRole("button", { name: "Показать все объекты" }).click();
   await expect(dialog).not.toContainText(/и ещё \d+, камеры/);
-  await dialog.getByRole("button", { name: "Применить", exact: true }).click();
+  await clickApply(dialog.getByRole("button", { name: "Применить", exact: true }));
   await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
   const { items } = await get<{ items: { text: string }[] }>(`${stand.url}/access/history?limit=1`);
   const given = Object.entries(await rights(stand.url)).filter(([, levels]) => levels["cam"] === "FULL");

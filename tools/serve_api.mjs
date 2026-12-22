@@ -4,7 +4,7 @@
    досылка по Last-Event-ID) и CORS для страницы с диска (Origin: null) — так, как это описано в
    api/BACKEND.md. Часы идут по-настоящему, пока их не остановит /test/reset.
 
-   Запуск из корня репозитория:  node tools/serve_api.mjs [порт] [--fixture one-domain|large|xl|agents|intellect-x] [--api DIR] [--tests DIR] [--host ADDR] [--page]   (порт по умолчанию 8787, адрес — 127.0.0.1;
+   Запуск из корня репозитория:  node tools/serve_api.mjs [порт] [--fixture one-domain|large|xl|agents|intellect-x] [--api DIR] [--tests DIR] [--host ADDR] [--page]   (порт по умолчанию 8787, 0 — любой свободный: его назовёт строка «Стенд: …»; адрес — 127.0.0.1;
    --page — и страницы репозитория на том же порту: http://<адрес>:<порт>/ открывает сборку React webui/dist/e2e с этим API)
    Затем: old/index.html?api=http://127.0.0.1:8787  или  tests/api.html?api=http://127.0.0.1:8787
    ASSIST_BRIDGE_URL=http://127.0.0.1:18600 — ход ассистента идёт в мост Пилота (настоящая модель), без
@@ -272,4 +272,4 @@ http
       res.end(JSON.stringify(out.body));
     });
   })
-  .listen(port, HOST, () => console.error(`Стенд: http://${HOST}:${port}`));
+  .listen(port, HOST, function () { console.error(`Стенд: http://${HOST}:${this.address().port}`); });

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 // Система без групп пользователей и без сроков назначений, как NGP (контракт 0.77.0, запрос ngp 113040Z):
 // нет операции listAccessGroups и возможности accessRoleUntil. Стенд тоже их не знает и отказывает 422.
@@ -101,7 +101,7 @@ test("без групп и сроков: их нет на экране и в з�
   await wizard.getByRole("button", { name: "В черновик" }).click();
 
   await page.getByRole("button", { name: "Применить…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }).click();
+  await clickApply(page.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }));
   await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
 
   const now = await users(stand.url);

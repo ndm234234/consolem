@@ -56,7 +56,11 @@ const apply = async (page: Page) => {
   await page.getByRole("button", { name: "Применить…" }).click();
   await dialog(page).getByRole("button", { name: "Применить", exact: true }).click();
 };
-const noDraft = (page: Page) => expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
+/** Правки ушли на сервер. Сначала окно: под открытым кнопку страницы поиск по роли не находит. */
+const noDraft = async (page: Page) => {
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Применить…" })).toHaveCount(0);
+};
 const action = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "Действия" }).click();
   await page.getByRole("menuitem", { name }).click();

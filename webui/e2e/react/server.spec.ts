@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const SERVER = "20000001-0000-4000-8000-000000000000";
@@ -17,7 +17,7 @@ const read = async (url: string, uid: string) => (await (await fetch(`${url}/uni
 async function apply(page: Page, n: number) {
   await page.getByRole("button", { name: `Показать план (${n})` }).click();
   const plan = page.getByRole("dialog");
-  return { plan, done: () => plan.getByRole("button", { name: `Применить (${n})` }).click() };
+  return { plan, done: () => clickApply(plan.getByRole("button", { name: `Применить (${n})` })) };
 }
 
 test("сервер, «Общие»: метка и уровень журнала — одним планом", async ({ page, openApp, stand }) => {
@@ -123,7 +123,7 @@ test("сервер, «Веб»: негодный сертификат не ух�
   const { plan, done } = await apply(page, 1);
   await expect(plan.getByText("отдельным запросом до операции")).toBeVisible();
   await done();
-  await expect(page.getByText("Применено: 1 изменение")).toBeVisible();
+  await expect(page.getByText(/^Применено: 1 изменение/)).toBeVisible();
   expect((await read(stand.url, SERVER)).status.observed["webCertificate"] ?? null).toBeNull();
   await expect(page.getByText("Сертификата нет, поэтому")).toBeVisible();
 });
