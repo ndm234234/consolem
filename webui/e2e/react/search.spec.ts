@@ -98,7 +98,8 @@ test("ушёл из раздела, пока идёт поиск: запросы
   await page.getByRole("combobox", { name: "Поиск" }).fill("коридор");
   await expect.poll(() => asked.length).toBeGreaterThan(0);
   await page.getByRole("tab", { name: "Права", exact: true }).click();
-  await expect(page.getByRole("treeitem")).toHaveCount(0);
+  // Не «строк дерева нет»: у «Прав» своё дерево, и пусто на экране только миг
+  await expect(page.getByRole("tree", { name: "Права" })).toBeVisible();
   // Искали дерево, числа срезов и список под полем: прерваны все
   await expect.poll(() => asked.filter((url) => !cut.includes(url))).toEqual([]);
   await page.unroute(bySearch);
