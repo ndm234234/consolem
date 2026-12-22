@@ -109,6 +109,8 @@ export function TextField({ maps, provider, readOnly, at = "", name, label, hint
 export function ViewFields(props: Of) {
   const t = useT();
   const { provider, at = "" } = props;
+  // Умолчание системы — 0 и 0: оператор увидит океан, а не город
+  const ocean = ["lat", "lon"].every((name) => Number(textOf(provider, `${at}center.${name}`)) === 0);
   const range = (name: string) => {
     const { min, max } = zoomRange(provider, `${at}${name}`);
     return t("tpl.range", { min, max });
@@ -124,6 +126,7 @@ export function ViewFields(props: Of) {
         <div className="g g-form mp-three">
           <TextField {...props} name="center.lat" label="maps.lat" hint={t("maps.lat.help")} />
           <TextField {...props} name="center.lon" label="maps.lon" hint={t("maps.lon.help")} />
+          {ocean && <p className="sub mp-wide mp-note">{t("maps.ocean")}</p>}
         </div>
       )}
     </>

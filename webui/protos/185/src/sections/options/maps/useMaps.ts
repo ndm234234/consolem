@@ -102,10 +102,10 @@ export function useMaps(domain: Unit) {
   };
   const withoutKeys = (id: ProviderId) => without(draft.secrets, secretsOf(id));
 
-  /** Сколько правок у поставщика: поля и ключи; добавление и удаление — одна. */
+  /** Сколько правок у поставщика: поля и ключи; добавление и удаление — одна, с полями и ключами вместе. */
   const countOf = (p: Provider) => {
-    if (p.edit?.removed) return 1;
-    return (p.edit?.added ? 1 : changedPaths(p).length) + keysOf(p.id).filter((k) => k in draft.secrets).length;
+    if (p.edit?.removed || p.edit?.added) return 1;
+    return changedPaths(p).length + keysOf(p.id).filter((k) => k in draft.secrets).length;
   };
   const refusal = apply.error instanceof ApiError ? apply.error.problem : null;
   const at = refusal?.field ?? refusal?.params?.["field"];

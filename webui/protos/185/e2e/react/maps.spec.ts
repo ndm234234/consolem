@@ -43,9 +43,14 @@ test("карты: добавить Яндекс с ключами, масшта�
   await page.getByLabel("Ключ поиска адресов").fill("TEST-geo");
   await page.getByLabel("Ключ подсказок").fill("TEST-suggest");
   await page.getByLabel("Масштаб при открытии").fill("12");
+  await expect(page.getByText("это океан")).toBeVisible();
   await page.getByLabel("Центр: широта").fill("59,94");
   await page.getByLabel("Центр: долгота").fill("30.31");
+  await expect(page.getByText("это океан")).toBeHidden();
+  // Новый поставщик — одна правка, сколько бы полей ни заполнили
+  await expect(page.getByText("Не применено: 1 изменение")).toBeVisible();
   await apply(page);
+  await expect(page.getByText("Поставщики карт применены — «Домен 1»")).toBeVisible();
   const saved = await domain(stand.url);
   expect(saved.properties.mapProviders?.["yandex"]).toEqual({
     name: "Город",
@@ -78,7 +83,7 @@ test("карты: ошибка масштаба — словами у своег
   await expect(page.getByRole("button", { name: "Применить" })).toBeEnabled();
   // Адрес без номера картинки карту не покажет
   await page.getByLabel("Адрес карты").fill("https://maps.local/{z}/{x}.png");
-  await expect(page.getByLabel("Адрес карты")).toHaveAccessibleDescription(/нужны \{z\}, \{x\} и \{y\}/);
+  await expect(page.getByLabel("Адрес карты")).toHaveAccessibleDescription(/нужны \{z\} \(масштаб\)/);
   await page.getByRole("button", { name: "Вернуть обычный адрес" }).click();
   await expect(page.getByLabel("Адрес карты")).not.toHaveAttribute("aria-invalid", "true");
 });
