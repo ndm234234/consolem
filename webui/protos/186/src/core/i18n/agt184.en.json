@@ -2,7 +2,7 @@
   "agt.overview.writeAssistant": "Message Assistant",
   "agt.overview.refresh": "Refresh",
   "agt.overview.loading": "Loading overview…",
-  "agt.overview.loadError": "Failed to load overview: {reason}",
+  "agt.overview.loadError": "The console did not read the progress of the agents: {reason}. Questions, failures and rules are below.",
   "agt.overview.rulesDetails": "Rule triggers summary ({n})",
   "agt.tab.running": "Running · {n}",
   "agt.tab.closed": "Closed (24 h) · {n}",

@@ -2,7 +2,7 @@
   "agt.overview.writeAssistant": "Написать Ассистенту",
   "agt.overview.refresh": "Обновить",
   "agt.overview.loading": "Загрузка сводки…",
-  "agt.overview.loadError": "Не удалось загрузить сводку: {reason}",
+  "agt.overview.loadError": "Консоль не прочитала ход работ агентов: {reason}. Вопросы, сбои и правила — ниже.",
   "agt.overview.rulesDetails": "Сводка срабатываний правил ({n})",
   "agt.tab.running": "Идёт · {n}",
   "agt.tab.closed": "Закрыто (24 ч) · {n}",

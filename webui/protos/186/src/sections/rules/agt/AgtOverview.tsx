@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
@@ -32,7 +33,6 @@ import {
 import { NowTab, useProblems } from "./NowTab";
 import type { AgtCliSession, AgtKpiRow, AgtOverviewData, AgtQuestion, AgtWork } from "./types";
 import { oldestFirst, useAgentWrites, useQuestions } from "./units";
-import { stageOverview, stageQuestions } from "./variants";
 import { WorkDetailView } from "./WorkDetailView";
 import "./agt.css";
 
@@ -42,7 +42,11 @@ type OpenView = { kind: "work"; uid: string } | { kind: "cli"; id: string; draft
 const avg = <T,>(items: readonly T[], pick: (item: T) => number): number =>
   items.length ? items.reduce((sum, x) => sum + (pick(x) || 0), 0) / items.length : 0;
 
-/** rules — обзор правил: вкладка рядом с работами. Сводка работ не прочиталась — он остаётся на экране. */
+const NO_WORKS: AgtOverviewData = { works: [], runs: [], kpis: [], cli_sessions: [], closed_window_hours: 24 };
+/** Система не отдаёт ход работ: это не сбой, его вкладок просто нет */
+const notServed = (e: unknown) => e instanceof ApiError && e.status === 404;
+
+/** rules — обзор правил: вкладка рядом с работами. Хода работ нет — вопросы агентов, сбои и правила остаются. */
 export function AgtOverview({ rules }: { rules: ReactNode }) {
   const t = useT();
   const problemText = useProblemText();
@@ -54,7 +58,8 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
     queryKey: ["agt", "overview"],
     queryFn: fetchOverview,
     enabled: !demo,
-    refetchInterval: 15_000,
+    retry: (count, e) => !notServed(e) && count < 2,
+    refetchInterval: (query) => (notServed(query.state.error) ? false : 15_000),
   });
 
   const [tab, setTab] = useState<TabId>("now");
@@ -62,10 +67,13 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
   const [other, setOther] = useState<Other>({ uid: null, text: "" });
   const [liveAnswered, setLiveAnswered] = useState<string[]>([]);
 
-  const data: AgtOverviewData | undefined = demo ? stageOverview(demoSnap.overview) : liveQuery.data;
+  const read: AgtOverviewData | undefined = demo ? demoSnap.overview : liveQuery.data;
+  const hasWorks = read !== undefined;
+  const data = read ?? NO_WORKS;
+  const unread = !hasWorks && !notServed(liveQuery.error) ? liveQuery.error : null;
   const answeredLog = demo ? demoSnap.answeredLog : liveAnswered;
 
-  const problems = useProblems(data?.cli_sessions ?? []);
+  const problems = useProblems(data.cli_sessions);
   const questions = useQuestions();
   const writes = useAgentWrites();
 
@@ -82,25 +90,7 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
     );
   }
 
-  if (!data) {
-    return (
-      <>
-        <PageHead title={t("rules.overview")} />
-        <div className="sc">
-          <div className="nt err" role="alert">
-            {t("agt.overview.loadError", {
-              reason: liveQuery.error ? problemText(liveQuery.error) : t("agt.common.none"),
-            })}
-          </div>
-          {rules}
-        </div>
-      </>
-    );
-  }
-
-  const asks = stageQuestions(questions.items)
-    .filter((q) => q.to === "person")
-    .sort(oldestFirst);
+  const asks = questions.items.filter((q) => q.to === "person").toSorted(oldestFirst);
   const personQuestions = asks.filter((q) => q.type === "question");
   const waitingCount = asks.length;
   const attention = waitingCount + problems.count;
@@ -168,12 +158,15 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
     await refresh();
   };
 
-  const tabs: { id: TabId; label: string }[] = [
-    { id: "now", label: attention ? t("agt.tab.nowCount", { n: attention }) : t("agt.tab.now") },
+  const workTabs: { id: TabId; label: string }[] = [
     { id: "running", label: t("agt.tab.running", { n: runningWorks.length }) },
     { id: "closed", label: t("agt.tab.closed", { n: closedWorks.length }) },
     { id: "cli", label: t("agt.tab.cli", { n: activeSessions.length }) },
     { id: "kpi", label: t("agt.tab.kpi") },
+  ];
+  const tabs: { id: TabId; label: string }[] = [
+    { id: "now", label: attention ? t("agt.tab.nowCount", { n: attention }) : t("agt.tab.now") },
+    ...(hasWorks ? workTabs : []),
     { id: "rules", label: t("agt.tab.rules") },
   ];
 
@@ -240,8 +233,14 @@ export function AgtOverview({ rules }: { rules: ReactNode }) {
           rules
         ) : (
           <div className="agt-stack">
+            {unread !== null && (
+              <div className="nt err" role="alert">
+                {t("agt.overview.loadError", { reason: problemText(unread) })}
+              </div>
+            )}
             {tab === "now" && (
               <NowTab
+                hasWorks={hasWorks}
                 problems={problems}
                 askError={questions.error}
                 waitingCount={waitingCount}

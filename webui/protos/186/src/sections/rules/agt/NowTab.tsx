@@ -14,7 +14,6 @@ import { useRuleWords, useUnits } from "../words";
 import { workStateKey } from "./format";
 import type { AgtCliSession, AgtWork, AiAccount, GitAccount } from "./types";
 import { useAiAccounts, useGitAccounts } from "./units";
-import { calmStub, stageAi, stageGit } from "./variants";
 
 interface Accounts {
   ai: readonly AiAccount[];
@@ -25,7 +24,7 @@ interface Accounts {
 function useAccounts(): Accounts {
   const ai = useAiAccounts();
   const git = useGitAccounts();
-  return { ai: stageAi(ai.items), git: stageGit(git.items), error: ai.error ?? git.error };
+  return { ai: ai.items, git: git.items, error: ai.error ?? git.error };
 }
 
 /** Исчерпанная квота вернётся сама: сбоем она станет, только когда её ждёт сессия. */
@@ -37,7 +36,7 @@ function useBrokenRules(): BrokenRule[] {
   const { rules } = useLists();
   const now = useNow(30_000);
   const fires = useFires(rules.map((r) => r.id));
-  return calmStub() ? [] : brokenRules(rules, fires, now);
+  return brokenRules(rules, fires, now);
 }
 
 /** Что не работает сейчас: сессии, учётные записи, правила. */
@@ -67,6 +66,8 @@ interface NowProps {
   waitingCount: number;
   /** Вопросы и запросы разрешений: на них отвечают на месте */
   waiting: ReactNode;
+  /** Система отдаёт ход работ: без него «Идёт сейчас» и «Закрыто» нет */
+  hasWorks: boolean;
   running: readonly AgtWork[];
   closed: readonly AgtWork[];
   answered: ReactNode;
@@ -77,7 +78,8 @@ interface NowProps {
 }
 /** «Важное»: сначала то, что ждёт человека, потом сбои, потом ход работ и итоги за сутки. */
 export function NowTab(props: NowProps) {
-  const { problems, askError, waitingCount, waiting, running, closed, answered, onOpenWork, onAllClosed } = props;
+  const { problems, askError, waitingCount, waiting, hasWorks, running, closed, answered, onOpenWork, onAllClosed } =
+    props;
   const t = useT();
   const problemText = useProblemText();
   const calm = waitingCount + problems.count === 0;
@@ -108,39 +110,41 @@ export function NowTab(props: NowProps) {
             {answered}
           </div>
         )}
-        <div className="now-col">
-          <Card title={t("agt.now.running", { n: running.length })}>
-            {running.length ? (
-              <Rows>
-                {running.map((w) => (
-                  <WorkRow key={w.uid} work={w} onOpen={onOpenWork} />
-                ))}
-              </Rows>
-            ) : (
-              <p className="sub">{t("agt.now.noRunning")}</p>
-            )}
-          </Card>
-          <Card
-            title={t("agt.now.closed", { n: closed.length })}
-            actions={
-              closed.length > 0 && (
-                <button type="button" className="lk lk-act" onClick={onAllClosed}>
-                  {t("agt.now.allClosed")}
-                </button>
-              )
-            }
-          >
-            {closed.length ? (
-              <ul className="now-list">
-                {closed.slice(0, SHOWN_CLOSED).map((w) => (
-                  <ClosedRow key={w.uid} work={w} onOpen={onOpenWork} />
-                ))}
-              </ul>
-            ) : (
-              <p className="sub">{t("agt.now.noClosed")}</p>
-            )}
-          </Card>
-        </div>
+        {hasWorks && (
+          <div className="now-col">
+            <Card title={t("agt.now.running", { n: running.length })}>
+              {running.length ? (
+                <Rows>
+                  {running.map((w) => (
+                    <WorkRow key={w.uid} work={w} onOpen={onOpenWork} />
+                  ))}
+                </Rows>
+              ) : (
+                <p className="sub">{t("agt.now.noRunning")}</p>
+              )}
+            </Card>
+            <Card
+              title={t("agt.now.closed", { n: closed.length })}
+              actions={
+                closed.length > 0 && (
+                  <button type="button" className="lk lk-act" onClick={onAllClosed}>
+                    {t("agt.now.allClosed")}
+                  </button>
+                )
+              }
+            >
+              {closed.length ? (
+                <ul className="now-list">
+                  {closed.slice(0, SHOWN_CLOSED).map((w) => (
+                    <ClosedRow key={w.uid} work={w} onOpen={onOpenWork} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="sub">{t("agt.now.noClosed")}</p>
+              )}
+            </Card>
+          </div>
+        )}
       </div>
     </div>
   );
