@@ -574,5 +574,7 @@
   "agt.mail.oauthError": "OAuth2 sign-in error: {error}",
   "agt.mail.errClientIdRequiredMs": "Enter the OAuth Client ID from Microsoft Entra / Azure first.",
   "agt.mail.errClientIdRequiredGmail": "Enter the OAuth Client ID from Google Cloud Console first.",
-  "agt.mail.gmailIpLoopbackHint": "Google blocks raw IP addresses in Redirect URI. Add http://localhost in Google Cloud Console (or use a Desktop app client); after sign-in Google redirects to http://localhost/?code=… — copy that tab's URL and paste it below."
+  "agt.mail.gmailIpLoopbackHint": "Google blocks raw IP addresses in Redirect URI. Add http://localhost in Google Cloud Console (or use a Desktop app client); after sign-in Google redirects to http://localhost/?code=… — copy that tab's URL and paste it below.",
+  "agt.work.type.mailAccount": "Mail account",
+  "agt.work.type.dashboard": "Dashboard"
 }

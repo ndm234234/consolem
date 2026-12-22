@@ -108,14 +108,18 @@ type LiveFieldSchema = FieldSchema & {
   "x-ui-enum-labels"?: Record<string, string>;
 };
 
-function isMailAccountField(f: Pick<LaunchField, "code" | "schema">): boolean {
-  return f.code === "mail_account" || (f.schema as LiveFieldSchema)["x-ui-source"] === "mail_accounts";
+function isMailAccountField(f: Pick<LaunchField, "code" | "type" | "schema">): boolean {
+  const src = (f.schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "mail_accounts") return true;
+  if (src !== undefined) return false;
+  return f.code === "mail_account" && (f.type === "string" || f.type === "choice");
 }
 
-function isDashboardField(f: Pick<LaunchField, "code" | "schema">): boolean {
-  return (
-    f.code === "dashboard_id" || f.code === "dashboard" || (f.schema as LiveFieldSchema)["x-ui-source"] === "dashboards"
-  );
+function isDashboardField(f: Pick<LaunchField, "code" | "type" | "schema">): boolean {
+  const src = (f.schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "dashboards") return true;
+  if (src !== undefined) return false;
+  return (f.code === "dashboard_id" || f.code === "dashboard") && (f.type === "string" || f.type === "choice");
 }
 
 function fallbackOptionLabel(schema: FieldSchema, id: string): string {
@@ -162,14 +166,25 @@ function withLiveDefault(
   return updated;
 }
 
-type ParamTypeValue = LaunchType | "files";
+type ParamTypeValue = LaunchType | "files" | "mail_account" | "dashboard";
 
 function retypedParam(schema: FieldSchema, target: ParamTypeValue): FieldSchema {
+  if (target === "mail_account" || target === "dashboard") {
+    const { title, description } = schema;
+    const next: LiveFieldSchema = {
+      type: "string",
+      "x-ui-source": target === "mail_account" ? "mail_accounts" : "dashboards",
+      ...(title ? { title } : {}),
+      ...(description ? { description } : {}),
+    };
+    return next;
+  }
   if (target === "files") {
     const next: FieldSchema & Record<string, unknown> = {
       ...retyped(schema, "lines"),
       "x-ui-files": true,
     };
+    delete next["x-ui-source"];
     const prevDefault = schema.default;
     if (typeof prevDefault === "string") {
       const list = parsePathList(prevDefault);
@@ -182,10 +197,13 @@ function retypedParam(schema: FieldSchema, target: ParamTypeValue): FieldSchema 
   }
   const next: FieldSchema & Record<string, unknown> = { ...retyped(schema, target) };
   delete next["x-ui-files"];
+  delete next["x-ui-source"];
   const prev = schema as Record<string, unknown>;
   if (target === "string") {
     if (prev["x-ui-multiline"] === true) next["x-ui-multiline"] = true;
-    if (typeof prev["x-ui-widget"] === "string") next["x-ui-widget"] = prev["x-ui-widget"];
+    if (typeof prev["x-ui-widget"] === "string" && prev["x-ui-widget"] !== "select") {
+      next["x-ui-widget"] = prev["x-ui-widget"];
+    }
   }
   return next;
 }
@@ -404,8 +422,13 @@ interface PanelProps {
 function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: PanelProps) {
   const t = useT();
   const setSchema = (schema: LaunchField["schema"]) => onChange({ ...f, schema });
-  const selectValue: ParamTypeValue | "" =
-    (f.type === "lines" || f.type === "string") && isFileParam(f.code, f.schema) ? "files" : (f.type ?? "");
+  const selectValue: ParamTypeValue | "" = isMailAccountField(f)
+    ? "mail_account"
+    : isDashboardField(f)
+      ? "dashboard"
+      : (f.type === "lines" || f.type === "string") && isFileParam(f.code, f.schema)
+        ? "files"
+        : (f.type ?? "");
   return (
     <div id={panelId} role="tabpanel" aria-labelledby={tabId} className="agt-ptab-panel" data-code={f.code}>
       <div className="agt-ptab-top">
@@ -417,11 +440,12 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
               disabled={f.type === null}
               title={f.type === null ? t("work.launch.otherHint") : undefined}
               onChange={(e) => {
-                if (e.target.value === "files") {
-                  setSchema(retypedParam(f.schema, "files"));
+                const next = e.target.value;
+                if (next === "files" || next === "mail_account" || next === "dashboard") {
+                  setSchema(retypedParam(f.schema, next));
                   return;
                 }
-                const type = LAUNCH_TYPES.find((x) => x === e.target.value);
+                const type = LAUNCH_TYPES.find((x) => x === next);
                 if (type) setSchema(retypedParam(f.schema, type));
               }}
             >
@@ -432,6 +456,8 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
                 </option>
               ))}
               <option value="files">{t("agt.work.type.files")}</option>
+              <option value="mail_account">{t("agt.work.type.mailAccount")}</option>
+              <option value="dashboard">{t("agt.work.type.dashboard")}</option>
             </select>
           )}
         </Labeled>

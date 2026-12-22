@@ -1018,6 +1018,7 @@
             "mail_account": {
               "type": "string",
               "title": "Почтовая учётка",
+              "x-ui-source": "mail_accounts",
               "x-label": {
                 "key": "field.work.param.mailAccount",
                 "text": "Почтовая учётка",
@@ -1107,6 +1108,7 @@
             "dashboard_id": {
               "type": "string",
               "title": "Дашборд",
+              "x-ui-source": "dashboards",
               "default": "weekly-finance"
             },
             "table_id": {

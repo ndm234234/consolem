@@ -68,11 +68,17 @@ type LiveFieldSchema = FieldSchema & {
 };
 
 function isMailAccountParam(name: string, schema: FieldSchema): boolean {
-  return name === "mail_account" || (schema as LiveFieldSchema)["x-ui-source"] === "mail_accounts";
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "mail_accounts") return true;
+  if (src !== undefined) return false;
+  return name === "mail_account" && typeOf(schema) === "string";
 }
 
 function isDashboardParam(name: string, schema: FieldSchema): boolean {
-  return name === "dashboard_id" || name === "dashboard" || (schema as LiveFieldSchema)["x-ui-source"] === "dashboards";
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "dashboards") return true;
+  if (src !== undefined) return false;
+  return (name === "dashboard_id" || name === "dashboard") && typeOf(schema) === "string";
 }
 
 function fallbackEnumLabelsOf(schema: FieldSchema): FieldSchema["x-enum-labels"] {
