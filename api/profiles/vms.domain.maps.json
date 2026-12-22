@@ -1,6 +1,6 @@
 {
  "id": "vms.domain.maps/1",
- "version": "1.1",
+ "version": "1.2",
  "label": "Опции домена: карты",
  "owner": "mockup",
  "reviewers": [
@@ -153,15 +153,15 @@
        },
        "geocodingUrl": {
         "type": "string",
-        "pattern": "^https?://\\S+$",
+        "pattern": "^(https?://\\S+)?$",
         "maxLength": 500,
-        "default": "https://cleaner.dadata.ru/api/v1"
+        "default": ""
        },
        "suggestUrl": {
         "type": "string",
-        "pattern": "^https?://\\S+$",
+        "pattern": "^(https?://\\S+)?$",
         "maxLength": 500,
-        "default": "https://suggestions.dadata.ru/suggestions/api/4_1/rs"
+        "default": ""
        }
       }
      },
@@ -487,7 +487,7 @@
      }
     }
    },
-   "meaning": "Поставщики карт домена: `osm`, `google`, `yandex`, `2gis` — ключ есть, поставщик добавлен; `null` в правке удаляет поставщика и его ключи API. У поставщика — `enabled`, `name`, `zoomMin`, `zoomMax`, `zoomDefault` (порядок с учётом умолчаний схемы, `422 VALIDATION_FAILED`, `params.reason` `zoomOrder`), `center`, `tileUrl` (вместо `{key}` клиент ставит `mapOsmKey`), `geocodingUrl`, `suggestUrl`; у `google` масштаб, центр и `enabled` — у каждого слоя `layers.map`, `layers.hybrid`, `layers.satellite`. Есть `mapProviders` — клиент не читает `map` и `mapApiKey`",
+   "meaning": "Поставщики карт домена: `osm`, `google`, `yandex`, `2gis` — ключ есть, поставщик добавлен; `null` в правке удаляет поставщика и его ключи API. У поставщика — `enabled`, `name`, `zoomMin`, `zoomMax`, `zoomDefault` (порядок с учётом умолчаний схемы, `422 VALIDATION_FAILED`, `params.reason` `zoomOrder`), `center`, `tileUrl` (вместо `{key}` клиент ставит `mapOsmKey`), `geocodingUrl`, `suggestUrl` (у `osm` пустая строка — обычный поиск OpenStreetMap; умолчание задаёт система); у `google` масштаб, центр и `enabled` — у каждого слоя `layers.map`, `layers.hybrid`, `layers.satellite`. Есть `mapProviders` — клиент не читает `map` и `mapApiKey`",
    "since": "1.1"
   },
   "mapOsmKey": {
@@ -573,6 +573,10 @@
   }
  },
  "changes": [
+  {
+   "version": "1.2",
+   "what": "Поставщиков карт для России — `yandex`, `2gis` и ключи DaData у `osm` — объявляет только система, которая с ними выходит: Axxon One их не объявляет, Интеллект X объявляет. Адрес сервиса поиска и подсказок у `osm` может быть пустым: обычный поиск OpenStreetMap"
+  },
   {
    "version": "1.1",
    "what": "Несколько поставщиков карт у домена — `mapProviders` — и свои ключи у каждого (пункты F353, F354, F356–F360 отчёта против Axxon One). `map` и `mapApiKey` работают как раньше"

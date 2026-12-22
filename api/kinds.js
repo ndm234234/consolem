@@ -120,8 +120,11 @@
       const p = props(kind);
       const body = properties || {};
       if (!opts.partial) return C ? C.validate(schema, body, AT, { dir: "write" }) : [];
-      const first = C ? C.validate(schema, body, AT, { dir: "write", partial: true }) : [];
       const old = opts.old || {};
+      // Поле лежит в объекте, а вид его больше не объявляет (система сменилась): правка вправе его не трогать или снять null
+      const at = (from, field) => field.slice(AT.length + 1).split("/").reduce((v, k) => (v && typeof v === "object" ? v[k.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined), from);
+      const stale = (e) => (e.params || {}).keyword === "additionalProperties" && at(old, e.field) !== undefined && at(body, e.field) == null;
+      const first = C ? C.validate(schema, body, AT, { dir: "write", partial: true }).filter((e) => !stale(e)) : [];
       Object.keys(body).forEach((name) => {
         const s = p[name];
         if (!s) return;
@@ -135,7 +138,7 @@
       if (!first.length && k.schemaPerUnit && C) first.push(...C.validate(unitSchema(kind, mergePatch(old, body)), body, AT, { dir: "write", partial: true }));
       if (first.length) return first;
       const kept = new Set((opts.secrets || []).filter((n) => body[n] !== null).map((n) => `${AT}/${esc(n)}`));
-      return C ? C.validate(schema, mergePatch(old, body), AT, {}).filter((e) => !(e.params && e.params.keyword === "required" && kept.has(e.field))) : [];
+      return C ? C.validate(schema, mergePatch(old, body), AT, {}).filter((e) => !(e.params && e.params.keyword === "required" && kept.has(e.field)) && !stale(e)) : [];
     }
 
     return {

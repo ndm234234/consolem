@@ -4158,13 +4158,14 @@
     yandex: ["mapYandexKey", "mapYandexGeocodeKey", "mapYandexSuggestKey"], "2gis": ["map2gisKey", "map2gisGeocodeKey"],
   };
   // Порядок масштабов — с умолчаниями схемы: клиент открывает карту по ним, когда поля нет
-  function mapProvidersProblem(kind, p, ctx) {
+  // given — поставщики правки: сохранённого, которого вид больше не объявляет, правка соседа не проверяет
+  function mapProvidersProblem(kind, p, ctx, given) {
     const desc = ((((ctx.kinds.get(kind) || {}).schema || {}).properties || {}).mapProviders || {}).properties || {};
     const bad = (schema, value) => {
       const z = ["zoomMin", "zoomDefault", "zoomMax"].map((n) => (value[n] === undefined ? ((schema.properties || {})[n] || {}).default : value[n])).filter(Number.isInteger);
       return z.some((x, i) => i && z[i - 1] > x);
     };
-    for (const [id, value] of Object.entries((p || {}).mapProviders || {})) {
+    for (const [id, value] of Object.entries((p || {}).mapProviders || {}).filter(([id]) => !given || Object.hasOwn(given, id))) {
       const at = `/properties/mapProviders/${id}`;
       // Имена из прототипа объекта (constructor) проверка схемы пропускает: здесь — только типы, которые объявил вид
       if (!Object.hasOwn(desc, id)) return optBad(ctx, at, "Такого поставщика карт система не знает", { keyword: "additionalProperties" });
@@ -4187,7 +4188,7 @@
       const bad = optTouched(patch, "map") ? domainMapProblem(whole, ctx) : null;
       if (bad || !optTouched(patch, "mapProviders")) return bad;
       mapSecretsDrop(u, patch);
-      return mapProvidersProblem(u.kind, whole, ctx);
+      return mapProvidersProblem(u.kind, whole, ctx, patch.properties.mapProviders || {});
     },
   };
   // vms.domain.export/1: область водяного знака и файлы шаблона (POST /files). Файл после записи сервер забирает себе

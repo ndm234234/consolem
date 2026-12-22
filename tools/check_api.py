@@ -1444,6 +1444,10 @@ def check_profile_files(rep, spec, fixtures):
     problems = []
     for name, fx in fixtures.items():
         problems += [f"набор {name}: {t}" for t in profile_files.fixture_profile_problems(fx.get("profiles") or [], docs, name == "demo")]
+    # Полей, которых нет у эталона (ONLY_IN), набор продукта объявляет все: иначе их не проверяет никто
+    for name, own in profile_files.ONLY_IN.items():
+        have = {p["id"]: set(p.get("properties") or []) for p in (fixtures.get(name) or {}).get("profiles") or []}
+        problems += [f"набор {name}: в профиле {pid} нет {n}" for pid, names in own.items() for n in names if n not in have.get(pid, set())]
     rep.check("Профили: раздел profiles наборов — из файлов", problems)
     problems = []
     for name, fx in fixtures.items():
@@ -1757,6 +1761,8 @@ def main():
     profile = with_tables(load(f"{API}/fixtures/one-domain.json"))
     large = with_tables(load(f"{API}/fixtures/large.json"))
     agents = with_tables(load(f"{API}/fixtures/agents.json"))
+    from build_api import whole_overlay
+    intellect = with_tables(whole_overlay("intellect-x"))
     check_contract(rep, spec)
     check_bridge(rep, bridge_specs())
     check_fixture(rep, spec, fx)
@@ -1767,10 +1773,11 @@ def main():
     check_units(rep, spec, profile, "Набор one-domain")
     check_units(rep, spec, large, "Набор large")
     check_units(rep, spec, agents, "Набор agents")
+    check_units(rep, spec, intellect, "Набор intellect-x")
     check_capabilities(rep, spec, {"demo": fx, "one-domain": profile, "large": large, "agents": agents})
     check_agents_mechanism(rep, spec, agents)
     check_rule_catalog(rep, spec, {"demo": fx, "one-domain": profile, "large": large, "agents": agents})
-    check_profile_files(rep, spec, {"demo": fx, "one-domain": profile, "large": large, "agents": agents})
+    check_profile_files(rep, spec, {"demo": fx, "one-domain": profile, "large": large, "agents": agents, "intellect-x": intellect})
     res = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "profile_fixture.py"), "--check", "--api", API], capture_output=True, text=True)
     rep.check("one-domain.json собран из нынешнего demo.json", [l for l in res.stdout.splitlines() if l] if res.returncode else [])
     res = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build_api.py"), "--check", "--api", API], capture_output=True, text=True)

@@ -30,7 +30,10 @@ FIXTURES = ["demo", "one-domain", "large", "agents"]
 PROFILE_FIXTURES = ["demo", "agents"]
 # Наборы-наложения: в файле "$base" (имя целого набора) и поля поверх него. В fixture.js — Object.assign поверх базы,
 # а не вторая копия: xl — тот же large с другими числами stand.large (tools/profile_fixture.py)
-OVERLAYS = ["xl"]
+# "$kinds" и "$profiles" — поля поверх записей базы, по коду вида и id профиля: intellect-x — demo с поставщиками карт для России
+OVERLAYS = ["xl", "intellect-x"]
+# Списки набора, которые наложение правит по записи, и ключ записи: "$kinds", "$profiles"
+LISTS = {"kinds": "kind", "profiles": "id"}
 
 
 def compact(rel):
@@ -49,7 +52,7 @@ def render_fixture_profiles(name):
     if docs:
         docs = [d for d in docs if d["id"] in used or (name == "demo" and not d["id"].startswith("core."))]
     if docs or name != "demo":
-        wires = [profile_files.profile_wire(d) for d in docs]
+        wires = [profile_files.demo_wire(d) for d in docs]
         present = {w["id"] for w in wires}
         for w in wires:
             if "uses" in w:
@@ -100,17 +103,41 @@ def deep_merge(base, over):
     return {**base, **{k: deep_merge(base.get(k), v) for k, v in over.items()}}
 
 
-def render_overlay(name):
+def read_overlay(name):
+    """Наложение по частям: (имя базы, база, поля поверх неё, записи видов из $kinds и профилей из $profiles — уже слитые с базой)."""
     with open(os.path.join(ROOT, f"{API}/fixtures/{name}.json"), encoding="utf-8") as f:
         over = json.load(f)
     base = over.pop("$base")
+    parts = {part: (key, over.pop(f"${part}", {})) for part, key in LISTS.items()}
     if base not in FIXTURES:
         raise SystemExit(f"{API}/fixtures/{name}.json: $base {base} — не целый набор ({', '.join(FIXTURES)})")
     with open(os.path.join(ROOT, f"{API}/fixtures/{base}.json"), encoding="utf-8") as f:
         whole = json.load(f)
+    own = {}
+    for part, (key, given) in parts.items():
+        if not given:
+            continue
+        own[part] = {x[key]: deep_merge(x, given[x[key]]) for x in whole.get(part) or [] if x[key] in given}
+        if set(given) - set(own[part]):
+            raise SystemExit(f"{API}/fixtures/{name}.json: в ${part} — записи, которых нет в {base}: {', '.join(sorted(set(given) - set(own[part])))}")
+    return base, whole, over, own
+
+
+def whole_overlay(name):
+    """Целый набор из наложения — для проверок (tools/check_api.py)."""
+    _, whole, over, own = read_overlay(name)
+    return {**deep_merge(whole, over), **{part: [mine.get(x[LISTS[part]], x) for x in whole[part]] for part, mine in own.items()}}
+
+
+def render_overlay(name):
+    base, whole, over, own = read_overlay(name)
     # В fixture.js — только поля наложения, уже слитые с базой (stand базы с новым ключом остаётся): копии базы нет
-    text = json.dumps({k: deep_merge(whole.get(k), v) for k, v in over.items()}, ensure_ascii=False, separators=(",", ":"))
-    return f"window.CONSOLEM_FIXTURES[{json.dumps(name)}]=Object.assign({{}},window.CONSOLEM_FIXTURES[{json.dumps(base)}],{text});\n"
+    def js(x):
+        return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
+    text = js({k: deep_merge(whole.get(k), v) for k, v in over.items()})
+    whole_js = f"window.CONSOLEM_FIXTURES[{js(base)}]"
+    lists = "".join(f",{{{part}:{whole_js}.{part}.map(function(x){{return this[x.{LISTS[part]}]||x;}},{js(mine)})}}" for part, mine in own.items())
+    return f"window.CONSOLEM_FIXTURES[{js(name)}]=Object.assign({{}},{whole_js},{text}{lists});\n"
 
 
 def render_fixtures():

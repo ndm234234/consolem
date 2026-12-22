@@ -2458,12 +2458,12 @@ export type VmsDomainMaps1PropertiesMapProvidersOsm = {
   tileUrl?: string;
   /**
      * @maxLength 500
-     * @pattern ^https?://\S+$
+     * @pattern ^(https?://\S+)?$
      */
   geocodingUrl?: string;
   /**
      * @maxLength 500
-     * @pattern ^https?://\S+$
+     * @pattern ^(https?://\S+)?$
      */
   suggestUrl?: string;
 };
@@ -2676,7 +2676,7 @@ export type VmsDomainMaps1PropertiesMapProviders2gis = {
 };
 
 /**
- * Поставщики карт домена: `osm`, `google`, `yandex`, `2gis` — ключ есть, поставщик добавлен; `null` в правке удаляет поставщика и его ключи API. У поставщика — `enabled`, `name`, `zoomMin`, `zoomMax`, `zoomDefault` (порядок с учётом умолчаний схемы, `422 VALIDATION_FAILED`, `params.reason` `zoomOrder`), `center`, `tileUrl` (вместо `{key}` клиент ставит `mapOsmKey`), `geocodingUrl`, `suggestUrl`; у `google` масштаб, центр и `enabled` — у каждого слоя `layers.map`, `layers.hybrid`, `layers.satellite`. Есть `mapProviders` — клиент не читает `map` и `mapApiKey`
+ * Поставщики карт домена: `osm`, `google`, `yandex`, `2gis` — ключ есть, поставщик добавлен; `null` в правке удаляет поставщика и его ключи API. У поставщика — `enabled`, `name`, `zoomMin`, `zoomMax`, `zoomDefault` (порядок с учётом умолчаний схемы, `422 VALIDATION_FAILED`, `params.reason` `zoomOrder`), `center`, `tileUrl` (вместо `{key}` клиент ставит `mapOsmKey`), `geocodingUrl`, `suggestUrl` (у `osm` пустая строка — обычный поиск OpenStreetMap; умолчание задаёт система); у `google` масштаб, центр и `enabled` — у каждого слоя `layers.map`, `layers.hybrid`, `layers.satellite`. Есть `mapProviders` — клиент не читает `map` и `mapApiKey`
  */
 export type VmsDomainMaps1PropertiesMapProviders = {
   osm?: VmsDomainMaps1PropertiesMapProvidersOsm;
@@ -2696,7 +2696,7 @@ export interface VmsDomainMaps1Properties {
      * @maxLength 500
      */
   mapApiKey?: string;
-  /** Поставщики карт домена: `osm`, `google`, `yandex`, `2gis` — ключ есть, поставщик добавлен; `null` в правке удаляет поставщика и его ключи API. У поставщика — `enabled`, `name`, `zoomMin`, `zoomMax`, `zoomDefault` (порядок с учётом умолчаний схемы, `422 VALIDATION_FAILED`, `params.reason` `zoomOrder`), `center`, `tileUrl` (вместо `{key}` клиент ставит `mapOsmKey`), `geocodingUrl`, `suggestUrl`; у `google` масштаб, центр и `enabled` — у каждого слоя `layers.map`, `layers.hybrid`, `layers.satellite`. Есть `mapProviders` — клиент не читает `map` и `mapApiKey` */
+  /** Поставщики карт домена: `osm`, `google`, `yandex`, `2gis` — ключ есть, поставщик добавлен; `null` в правке удаляет поставщика и его ключи API. У поставщика — `enabled`, `name`, `zoomMin`, `zoomMax`, `zoomDefault` (порядок с учётом умолчаний схемы, `422 VALIDATION_FAILED`, `params.reason` `zoomOrder`), `center`, `tileUrl` (вместо `{key}` клиент ставит `mapOsmKey`), `geocodingUrl`, `suggestUrl` (у `osm` пустая строка — обычный поиск OpenStreetMap; умолчание задаёт система); у `google` масштаб, центр и `enabled` — у каждого слоя `layers.map`, `layers.hybrid`, `layers.satellite`. Есть `mapProviders` — клиент не читает `map` и `mapApiKey` */
   mapProviders?: VmsDomainMaps1PropertiesMapProviders;
   /**
      * Ключ API для плиток, например Mapbox: только на запись, в ответе — `secrets.mapOsmKey`

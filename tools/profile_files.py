@@ -243,8 +243,22 @@ def profile_problems(doc):
     return out
 
 
+# Поля профиля, которых нет у эталонного набора: их объявляет только продукт, чей набор назван ключом. Поставщики карт для
+# России — Интеллект X (api/fixtures/intellect-x.json), а demo — Axxon One
+ONLY_IN = {"intellect-x": {"vms.domain.maps/1": (
+    "mapOsmDadataToken", "mapOsmDadataSecret", "mapYandexKey", "mapYandexGeocodeKey", "mapYandexSuggestKey", "map2gisKey", "map2gisGeocodeKey")}}
+
+
+def demo_wire(doc):
+    """Запись профиля эталонного набора: profile_wire без полей из ONLY_IN."""
+    gone = {n for own in ONLY_IN.values() for n in own.get(doc["id"], ())}
+    w = profile_wire(doc)
+    w["properties"] = [n for n in w["properties"] if n not in gone]
+    return w
+
+
 def profile_wire(doc):
-    """Запись профиля для GET /kinds и раздела profiles в demo.json."""
+    """Запись профиля для GET /kinds: все поля файла."""
     w = {"id": doc["id"], "label": {"key": f"profile.{doc['id']}", "text": doc["label"], "lang": "ru"},
          "version": doc["version"]}
     if doc.get("uses"):
@@ -392,7 +406,7 @@ def kind_problems(docs, kinds, cut_refs=False, kind_codes=()):
 
 
 def fixture_profile_problems(fixture_profiles, docs, whole):
-    """Профили набора против файлов. whole (эталонный набор): запись равна profile_wire(файла), id те же.
+    """Профили набора против файлов. whole (эталонный набор): запись равна demo_wire(файла), id те же.
     Иначе: id есть среди файлов, version и label те же, uses — как в файле, но только профили, что есть в наборе,
     properties, status, apis — подмножества."""
     by_id = {d["id"]: d for d in docs}
@@ -408,6 +422,7 @@ def fixture_profile_problems(fixture_profiles, docs, whole):
             continue
         wire = profile_wire(doc)
         if whole:
+            wire = demo_wire(doc)
             if rec != wire:
                 diff = sorted(k for k in set(rec) | set(wire) if rec.get(k) != wire.get(k))
                 out.append(f"профиль {pid} эталона не равен файлу {doc.get('_file', '')}: отличаются {', '.join(diff)}")

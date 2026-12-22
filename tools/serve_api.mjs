@@ -4,7 +4,7 @@
    досылка по Last-Event-ID) и CORS для страницы с диска (Origin: null) — так, как это описано в
    api/BACKEND.md. Часы идут по-настоящему, пока их не остановит /test/reset.
 
-   Запуск из корня репозитория:  node tools/serve_api.mjs [порт] [--fixture one-domain|large|xl|agents] [--api DIR] [--tests DIR] [--host ADDR] [--page]   (порт по умолчанию 8787, адрес — 127.0.0.1;
+   Запуск из корня репозитория:  node tools/serve_api.mjs [порт] [--fixture one-domain|large|xl|agents|intellect-x] [--api DIR] [--tests DIR] [--host ADDR] [--page]   (порт по умолчанию 8787, адрес — 127.0.0.1;
    --page — и страницы репозитория на том же порту: http://<адрес>:<порт>/ открывает сборку React webui/dist/e2e с этим API)
    Затем: old/index.html?api=http://127.0.0.1:8787  или  tests/api.html?api=http://127.0.0.1:8787
    ASSIST_BRIDGE_URL=http://127.0.0.1:18600 — ход ассистента идёт в мост Пилота (настоящая модель), без
@@ -44,9 +44,11 @@ const deepMerge = (base, over) =>
   base && over && typeof base === "object" && typeof over === "object" && !Array.isArray(base) && !Array.isArray(over)
     ? Object.assign({}, base, Object.fromEntries(Object.entries(over).map(([k, v]) => [k, deepMerge(base[k], v)])))
     : over;
-for (const name of ["xl"]) {
-  const { $base, ...over } = require(`${API_DIR}/fixtures/${name}.json`);
-  fixtures[name] = deepMerge(fixtures[$base], over);
+// "$kinds" и "$profiles" — поля поверх записей базы, по коду вида и id профиля
+for (const name of ["xl", "intellect-x"]) {
+  const { $base, $kinds = {}, $profiles = {}, ...over } = require(`${API_DIR}/fixtures/${name}.json`);
+  const whole = deepMerge(fixtures[$base], over);
+  fixtures[name] = { ...whole, kinds: whole.kinds.map((k) => deepMerge(k, $kinds[k.kind] ?? {})), profiles: whole.profiles.map((p) => deepMerge(p, $profiles[p.id] ?? {})) };
 }
 const openapi = require(`${API_DIR}/openapi.json`);
 // --fixture one-domain — стартовать с набором профиля (тесты всё равно начинают с /test/reset)

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.104.0
+ * OpenAPI spec version: 0.105.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -2816,7 +2816,7 @@ export interface StreamMessage {
 }
 
 /**
- * Набор: demo — эталонный, весь контракт (api/fixtures/demo.json); one-domain — профиль «один домен, камеры и детекторы, хранилища, правила, пользователи» (api/fixtures/one-domain.json); large — большой домен, 250 000 камер и 500 серверов (api/fixtures/large.json, записи считает стенд из чисел stand.large); xl — тот же large с 1 000 000 камер, 2 000 серверов, 1 200 папок (api/fixtures/xl.json — наложение на large). large и xl — для замеров формы на большом домене, бэкенду их уметь не обязательно; agents — система без видео: оркестратор агентов, только операции механизма (api/fixtures/agents.json). Стенд, который не умеет набор, отвечает 404 NOT_FOUND
+ * Набор: demo — эталонный, весь контракт (api/fixtures/demo.json); one-domain — профиль «один домен, камеры и детекторы, хранилища, правила, пользователи» (api/fixtures/one-domain.json); large — большой домен, 250 000 камер и 500 серверов (api/fixtures/large.json, записи считает стенд из чисел stand.large); xl — тот же large с 1 000 000 камер, 2 000 серверов, 1 200 папок (api/fixtures/xl.json — наложение на large). large и xl — для замеров формы на большом домене, бэкенду их уметь не обязательно; agents — система без видео: оркестратор агентов, только операции механизма (api/fixtures/agents.json); intellect-x (с 0.105.0) — тот же demo с поставщиками карт для России: Яндекс, 2ГИС, поиск адресов DaData (api/fixtures/intellect-x.json — наложение на demo), бэкенду его уметь не обязательно. Стенд, который не умеет набор, отвечает 404 NOT_FOUND
  */
 export type TestResetRequestFixture = typeof TestResetRequestFixture[keyof typeof TestResetRequestFixture];
 
@@ -2827,6 +2827,7 @@ export const TestResetRequestFixture = {
   large: 'large',
   xl: 'xl',
   agents: 'agents',
+  'intellect-x': 'intellect-x',
 } as const;
 
 /**
@@ -2835,7 +2836,7 @@ export const TestResetRequestFixture = {
 export type TestResetRequestFixturePatch = { [key: string]: unknown };
 
 export interface TestResetRequest {
-  /** Набор: demo — эталонный, весь контракт (api/fixtures/demo.json); one-domain — профиль «один домен, камеры и детекторы, хранилища, правила, пользователи» (api/fixtures/one-domain.json); large — большой домен, 250 000 камер и 500 серверов (api/fixtures/large.json, записи считает стенд из чисел stand.large); xl — тот же large с 1 000 000 камер, 2 000 серверов, 1 200 папок (api/fixtures/xl.json — наложение на large). large и xl — для замеров формы на большом домене, бэкенду их уметь не обязательно; agents — система без видео: оркестратор агентов, только операции механизма (api/fixtures/agents.json). Стенд, который не умеет набор, отвечает 404 NOT_FOUND */
+  /** Набор: demo — эталонный, весь контракт (api/fixtures/demo.json); one-domain — профиль «один домен, камеры и детекторы, хранилища, правила, пользователи» (api/fixtures/one-domain.json); large — большой домен, 250 000 камер и 500 серверов (api/fixtures/large.json, записи считает стенд из чисел stand.large); xl — тот же large с 1 000 000 камер, 2 000 серверов, 1 200 папок (api/fixtures/xl.json — наложение на large). large и xl — для замеров формы на большом домене, бэкенду их уметь не обязательно; agents — система без видео: оркестратор агентов, только операции механизма (api/fixtures/agents.json); intellect-x (с 0.105.0) — тот же demo с поставщиками карт для России: Яндекс, 2ГИС, поиск адресов DaData (api/fixtures/intellect-x.json — наложение на demo), бэкенду его уметь не обязательно. Стенд, который не умеет набор, отвечает 404 NOT_FOUND */
   fixture: TestResetRequestFixture;
   /** Изменения набора на этот прогон — JSON Merge Patch (RFC 7396): объекты сливаются, null удаляет поле, массивы заменяются целиком */
   fixturePatch?: TestResetRequestFixturePatch;

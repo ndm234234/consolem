@@ -5527,12 +5527,14 @@
       if (patch.name !== undefined) out.name = u.name;
       if (patch.folders !== undefined) out.folders = (u.folders || []).slice();
       if (patch.properties) {
-        const hide = new Set(kinds.secretNames(u.kind).concat(transientNames(u.kind)));
+        const hide = new Set(secretNamesOf(u).concat(transientNames(u.kind)));
         out.properties = isDocument(u.kind) ? clone(props(u)) : Object.fromEntries(Object.keys(patch.properties).filter((n) => !hide.has(n)).map((n) => [n, n in props(u) ? clone(props(u)[n]) : null]));
       }
       return out;
     }
     const sameUnitFields = (u, want) => JSON.stringify(unitFieldsOf(u, want)) === JSON.stringify(want);
+    // Секреты объекта: имена вида и сохранённые, которых вид больше не объявляет (система сменилась) — их правка только стирает
+    const secretNamesOf = (u) => { const P = ((kinds.get(u.kind) || {}).schema || {}).properties || {}; return kinds.secretNames(u.kind).concat(Object.keys(u.secrets || {}).filter((n) => !(n in P))); };
     // Секреты правки и создания: значение — в secrets, в объекте — только флаг; null снимает секрет
     function setSecret(u, name, value) {
       const key = secretKey(u.uid, name);
@@ -5545,7 +5547,7 @@
         (u.secrets || (u.secrets = {}))[name] = true;
       }
     }
-    const touchesSecret = (u, patch) => !!patch.properties && kinds.secretNames(u.kind).some((n) => n in patch.properties);
+    const touchesSecret = (u, patch) => !!patch.properties && secretNamesOf(u).some((n) => n in patch.properties);
     // Правка: возвращает обратную правку. Версия, «ещё не применилось» и событие — unitChanged
     function applyUnitPatch(u, patch) {
       treeTouch(null, u); // прежние места — до правки: папки, родитель и ссылки могут смениться
@@ -5562,9 +5564,9 @@
         store.reindex(u.uid);
       }
       if (patch.properties) {
-        const hide = new Set(kinds.secretNames(u.kind).concat(transientNames(u.kind)));
+        const own = secretNamesOf(u), hide = new Set(own.concat(transientNames(u.kind)));
         const open = Object.fromEntries(Object.entries(patch.properties).filter(([n]) => !hide.has(n)));
-        Object.entries(patch.properties).filter(([n]) => hide.has(n) && kinds.secretNames(u.kind).includes(n)).forEach(([n, v]) => setSecret(u, n, v));
+        Object.entries(patch.properties).filter(([n]) => own.includes(n)).forEach(([n, v]) => setSecret(u, n, v));
         if (isDocument(u.kind)) {
           before.properties = clone(props(u));
           u.properties = clone(open);

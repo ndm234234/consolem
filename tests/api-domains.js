@@ -1298,6 +1298,33 @@
     assert.eq([back.items[0].state, back.items[0].code, (after.properties.mapProviders || {})[id]], ["fail", "NOT_SUPPORTED", undefined], "отмены нет");
   }, { needs: ["getUnit", "patchUnit", "createOperation", "revertOperation"], layer: "profile:vms.domain.maps/1", since: "1.1" });
 
+  const MAPS12 = Object.assign({}, MAPS11, { since: "1.2" });
+  test("Опции домена: OpenStreetMap — пустой адрес сервиса поиска или подсказок (обычный поиск) сервер принимает", async () => {
+    const env = await makeEnv();
+    const osm = ((await mapTypes(env)).types.osm || {}).properties || {}, names = ["geocodingUrl", "suggestUrl"].filter((n) => osm[n]);
+    if (!names.length) ApiTest.skip("адресов поиска у osm нет");
+    const empty = Object.fromEntries(names.map((n) => [n, ""]));
+    const res = await domPatch(env, { mapProviders: { osm: empty } });
+    assert.status(res, 200);
+    assert.eq(Object.fromEntries(names.map((n) => [n, res.body.properties.mapProviders.osm[n]])), empty, "записано");
+  }, MAPS12);
+
+  test("Опции домена: система больше не объявляет поставщика карт — сервер его отдаёт, правка соседа проходит, снова добавить нельзя, null удаляет вместе с ключами", async () => {
+    const gone = "yandex", old = { [gone]: { name: "Город" } };
+    if (((((FX.kinds.find((k) => k.kind === "domain") || {}).schema || {}).properties || {}).mapProviders || { properties: {} }).properties[gone]) ApiTest.skip("система объявляет этого поставщика");
+    const env = await makeEnv({ fixturePatch: { units: FX.units.map((u) => (u.uid === d1.id ? Object.assign({}, u, { properties: Object.assign({}, u.properties, { mapProviders: old }), secrets: { mapYandexKey: true } }) : u)) } });
+    assert.eq((await env.ok("GET", U(d1.id))).properties.mapProviders, old, "сохранённое видно");
+    const [near] = (await mapTypes(env)).ids;
+    let res = await domPatch(env, { mapProviders: { [near]: { name: "Сосед" } } });
+    assert.status(res, 200);
+    assert.eq(res.body.properties.mapProviders, Object.assign({ [near]: { name: "Сосед" } }, old), "правка соседа проходит");
+    await optField(env, { mapProviders: { [gone]: { name: "Другой" } } }, `/properties/mapProviders/${gone}`);
+    res = await domPatch(env, { mapProviders: { [gone]: null } });
+    assert.status(res, 200);
+    assert.eq([(res.body.properties.mapProviders || {})[gone], (res.body.secrets || {}).mapYandexKey], [undefined, undefined], "удалён вместе с ключом");
+    await optField(env, { mapProviders: { [gone]: {} } }, `/properties/mapProviders/${gone}`);
+  }, MAPS12);
+
   test("Опции домена: шаблон экспорта (B20) — ориентация, шрифт, цвет, водяной знак; область — 422 area; неизвестный файл фона — отказ", async () => {
     const env = await makeEnv();
     const res = await domPatch(env, { export: { orientation: "landscape", font: "Arial", fontSize: 36, color: "#1A2B3C", watermarkOpacity: 40, watermarkArea: { left: 10, top: 10, right: 90, bottom: 60 } } });
