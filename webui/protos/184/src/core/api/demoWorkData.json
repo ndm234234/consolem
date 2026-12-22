@@ -1111,11 +1111,6 @@
               "x-ui-source": "dashboards",
               "default": "weekly-finance"
             },
-            "table_id": {
-              "type": "string",
-              "title": "Таблица дашборда",
-              "default": "financials"
-            },
             "prompt": {
               "type": "string",
               "title": "Промпт обработки",
@@ -1516,7 +1511,6 @@
           "kind": "job-step-ai-dashboard-update",
           "params": {
             "dashboard_id": "weekly-finance",
-            "table_id": "financials",
             "prompt": "Извлеки финансовые показатели за неделю из писем, добавь строку в financials и обнови выводы"
           }
         }
