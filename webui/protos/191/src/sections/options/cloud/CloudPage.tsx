@@ -5,7 +5,6 @@ import { runUnitAction } from "../../../core/api/gen/contract";
 import type { Operation, Unit, UnitActionRequest, UnitActionResult } from "../../../core/api/gen/contract.schemas";
 import { useDomains } from "../../../core/domain/domain";
 import { useT } from "../../../core/i18n/I18n";
-import { useProblemText } from "../../../core/i18n/useProblemText";
 import { denialOf } from "../../../core/kinds/rights";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useDenialText } from "../../../core/kinds/useDenialText";
@@ -15,6 +14,7 @@ import {
   cloudName,
   cloudOf,
   hostOf,
+  shortHost,
   unbindAction,
   webLink,
   defaultUrl,
@@ -30,6 +30,7 @@ import { Where } from "../Where";
 import { ConnectWindow } from "./ConnectWindow";
 import { DisconnectQuestion } from "./DisconnectQuestion";
 import { usePutDomain } from "./usePutDomain";
+import { useRefusal } from "./useRefusal";
 import "./cloud.css";
 
 const FLASH_MS = 2200;
@@ -47,14 +48,14 @@ const known = <T extends string>(list: readonly T[], value: string | undefined) 
 /** Подключение доменов к облаку. Команды идут сразу, не через план: ни черновика, ни подвала у страницы нет. */
 export function CloudPage() {
   const t = useT();
-  const problemText = useProblemText();
   const { kinds } = useSystem();
   const name = cloudName(kinds) ?? t("opt.page.cloud");
   const shown = useShownDomains();
   const all = useDomains().data;
   const put = usePutDomain();
-  const [connect, setConnect] = useState<string | null>(null);
-  const [ask, setAsk] = useState<string | null>(null);
+  const refusal = useRefusal();
+  const [connect, setConnect] = useState<Unit | null>(null);
+  const [ask, setAsk] = useState<Unit | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   /** Кого отключают: об итоге скажем, когда сервер отключит */
   const leaving = useRef(new Set<string>());
@@ -65,9 +66,12 @@ export function CloudPage() {
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
-    for (const d of all ?? [])
-      if (cloudOf(d)?.state === "disconnected" && leaving.current.delete(d.uid))
-        toast(t("cloud.done.disconnected", { domain: d.name, cloud: name }));
+    for (const d of all ?? []) {
+      const state = cloudOf(d)?.state;
+      // Отключается — ждём дальше; любое другое состояние значит, что отключение уже кончилось
+      if (state === "disconnecting" || !leaving.current.delete(d.uid)) continue;
+      if (state === "disconnected") toast(t("cloud.done.disconnected", { domain: d.name, cloud: name }));
+    }
   }, [all, t, name]);
 
   const unbind = async (domain: Unit, done: boolean) => {
@@ -76,20 +80,25 @@ export function CloudPage() {
     const call = createAction<UnitActionRequest, UnitActionResult | Operation>((body) =>
       runUnitAction(uid, "cloud.unbind", body),
     );
-    if (done) leaving.current.add(uid);
     try {
-      const answer = await call({});
-      if ("result" in answer && answer.unit) await put(answer.unit);
+      const state = cloudOf((await put(uid, await call({}))) ?? undefined)?.state;
+      // Домен уже отключили в другой консоли: список не изменится, поэтому говорим сразу
+      if (done && state === "disconnected") toast(t("cloud.done.disconnected", { domain: domain.name, cloud: name }));
+      else if (done) leaving.current.add(uid);
     } catch (e) {
-      leaving.current.delete(uid);
-      toast(t("cloud.unbind.failed", { domain: domain.name, reason: problemText(e) }));
+      refusal.say(done ? "cloud.failed.unbind" : "cloud.failed.cancel", domain, e);
     } finally {
       setBusy((was) => new Set([...was].filter((x) => x !== uid)));
     }
   };
 
-  const connecting = all?.find((d) => d.uid === connect);
-  const asked = all?.find((d) => d.uid === ask);
+  const connecting = all?.find((d) => d.uid === connect?.uid);
+  const asked = all?.find((d) => d.uid === ask?.uid);
+  // Домен удалили, пока окно или вопрос открыты: они закрываются, и причину надо назвать
+  const gone = all && !connecting && !asked ? (connect ?? ask)?.name : undefined;
+  useEffect(() => {
+    if (gone !== undefined) toast(t("cloud.gone", { domain: gone }));
+  }, [gone, t]);
   return (
     <div className="sc op-page cld-page">
       <Where each={(n) => t("cloud.where", { n, cloud: name })} />
@@ -102,8 +111,8 @@ export function CloudPage() {
               key={d.uid}
               domain={d}
               busy={busy.has(d.uid)}
-              onConnect={() => setConnect(d.uid)}
-              onDisconnect={() => setAsk(d.uid)}
+              onConnect={() => setConnect(d)}
+              onDisconnect={() => setAsk(d)}
               onCancel={() => void unbind(d, false)}
             />
           ))}
@@ -141,7 +150,9 @@ function DomainRow({ domain, busy, onConnect, onDisconnect, onCancel }: RowProps
       : t("cloud.state.unknown");
   const address = cloud?.cloudUrl ?? defaultUrl(kinds);
   const code = state === "disconnected" && cloud?.errorCode;
-  const denial = denialOf(domain, "action:cloud.bind") ?? denialOf(domain, "edit");
+  const denial =
+    denialOf(domain, state === "disconnected" ? "action:cloud.bind" : "action:cloud.unbind") ??
+    denialOf(domain, "edit");
   const why = offline ? t("cloud.offline.why") : denial ? denialText(denial) : undefined;
   const button = (label: string, onClick: () => void, wait = false) => (
     <Button small busy={busy || wait} disabled={why !== undefined} title={why} onClick={onClick}>
@@ -192,7 +203,7 @@ function DomainRow({ domain, busy, onConnect, onDisconnect, onCancel }: RowProps
         {state === "connectionLost" && <p className="sub cld-note">{t("cloud.lost.note")}</p>}
         {code && (
           <p className="cld-note cld-bad">
-            {t(`cloud.error.${known(ERRORS, code) ?? "other"}`, { cloud: name, host: hostOf(address) })}
+            {t(`cloud.error.${known(ERRORS, code) ?? "other"}`, { cloud: name, host: shortHost(hostOf(address)) })}
           </p>
         )}
       </div>
@@ -224,8 +235,8 @@ function Details({
   return (
     <>
       {link ? (
-        <a className="lk cld-link" href={link.href} target="_blank" rel="noopener noreferrer">
-          {link.host} <Icon name="external-link" size={12} />
+        <a className="lk cld-link" href={link.href} title={link.host} target="_blank" rel="noopener noreferrer">
+          {shortHost(link.host)} <Icon name="external-link" size={12} />
         </a>
       ) : (
         <span>{address}</span>

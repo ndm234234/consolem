@@ -53,6 +53,10 @@ export function webLink(address: string): URL | null {
 }
 /** Хост с портом для подписи; адрес не разобрать — он сам. */
 export const hostOf = (address: string) => webLink(address)?.host ?? address;
+const HOST_CHARS = 32;
+/** Длинный хост — с многоточием в середине: видны начало и домен верхнего уровня, а окно не растёт. */
+export const shortHost = (host: string) =>
+  host.length <= HOST_CHARS ? host : `${host.slice(0, HOST_CHARS / 2 - 1)}…${host.slice(-HOST_CHARS / 2)}`;
 
 export interface ProxyForm {
   type: string;
@@ -82,9 +86,12 @@ export function proxyParams(form: ProxyForm, saved: Proxy | undefined) {
   };
 }
 
-/** Чем кончилось подключение, начатое в since; null — ещё идёт или прочитано прежнее состояние. */
-export function outcomeOf(cloud: Cloud | undefined, since: string): "done" | "failed" | "cancelled" | null {
-  if (!cloud || (cloud.since && Date.parse(cloud.since) < Date.parse(since))) return null;
+/**
+ * Чем кончилось подключение; null — ещё идёт или прочитано прежнее состояние (before — каким оно было до команды).
+ * Время не сравниваем, только отличаем: часы сервера могли перевести назад, пока он подключал домен.
+ */
+export function outcomeOf(cloud: Cloud | undefined, before: Cloud | undefined): "done" | "failed" | "cancelled" | null {
+  if (!cloud || (cloud.state === before?.state && cloud.since === before.since)) return null;
   if (cloud.state === "connected" || cloud.state === "connectionLost") return "done";
   if (cloud.state !== "disconnected") return null;
   return cloud.errorCode ? "failed" : "cancelled";

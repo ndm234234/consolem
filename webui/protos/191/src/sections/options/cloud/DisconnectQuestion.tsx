@@ -18,12 +18,12 @@ interface Props {
 /** «Отключить домен?»: что перестанет работать и какие оповещатели этого домена шлют письма через облако. */
 export function DisconnectQuestion({ domain, onConfirm, onClose }: Props) {
   const t = useT();
-  const mode = useMailMode();
+  const modes = useMailMode();
   const { kinds } = useSystem();
   const cloud = cloudName(kinds) ?? t("opt.page.cloud");
   const notifiers = useQuery({
     queryKey: ["units", "cloudMail", domain.uid],
-    enabled: kinds.has("email"),
+    enabled: modes.has("axxonnet"),
     queryFn: () => allPages((page) => listUnits({ kind: "email", domainId: domain.uid, ...page })),
   }).data;
   const names = (notifiers ?? []).filter((u) => u.properties["mode"] === "axxonnet").map((u) => u.name);
@@ -36,12 +36,16 @@ export function DisconnectQuestion({ domain, onConfirm, onClose }: Props) {
       onConfirm={onConfirm}
       onClose={onClose}
     >
-      <p>{t("cloud.unbind.text", { cloud, mode: mode("axxonnet") })}</p>
+      <p>
+        {modes.has("axxonnet")
+          ? t("cloud.unbind.text", { cloud, mode: modes.text("axxonnet") })
+          : t("cloud.unbind.textNoMail", { cloud })}
+      </p>
       {names.length > 0 && (
         <p>
           {t("cloud.unbind.notifiers", {
             cloud,
-            mode: mode("smtp"),
+            mode: modes.text("smtp"),
             names: names.length > NAMES ? t("cloud.unbind.more", { names: list, n: names.length - NAMES }) : list,
           })}
         </p>

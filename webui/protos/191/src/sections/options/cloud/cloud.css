@@ -18,6 +18,10 @@
 .cld-row + .cld-row {
   border-block-start: 1px solid var(--ln);
 }
+/* Кнопка не сжимается: «Отменить подключение» переносилось и вылезало за её рамку */
+.cld-row > .btn {
+  flex: none;
+}
 .cld-main {
   min-inline-size: 0;
   font-size: 12px;
@@ -72,8 +76,9 @@
   min-block-size: 32px;
   margin: 4px 0 0;
 }
+/* Три строки: столько занимает подсказка с самым длинным адресом */
 .cld-hint {
-  min-block-size: 36px;
+  min-block-size: 48px;
   margin: 4px 0 0;
 }
 .cld-status {

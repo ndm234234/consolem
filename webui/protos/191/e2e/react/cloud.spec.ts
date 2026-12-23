@@ -25,7 +25,23 @@ const domain = async (url: string, name: string) => {
 };
 const cloudState = async (url: string, name: string) => (await domain(url, name)).status?.observed?.cloud;
 
+const post = async (url: string, path: string, body: object) => {
+  const res = await fetch(url + path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  expect(res.ok, `${path}: ${String(res.status)}`).toBe(true);
+};
+/** Команда из другой консоли */
+const command = async (url: string, name: string, action: "cloud.bind" | "cloud.unbind", params: object) =>
+  post(url, `/units/${(await domain(url, name)).uid}/actions/${action}`, { params });
+const DOMAINS = /\/units\?.*implements=core\.domain/;
+const BIND = /\/actions\/cloud\.bind$/;
+
 const row = (page: Page, name: string) => page.getByRole("group", { name, exact: true });
+/** Строка под открытым окном: программе чтения она не видна */
+const under = (page: Page, name: string) => page.getByRole("group", { name, exact: true, includeHidden: true });
 const dialog = (page: Page) => page.getByRole("dialog");
 const token = (page: Page) => dialog(page).getByLabel("Токен", { exact: true });
 const address = (page: Page) => dialog(page).getByLabel("Адрес облака");
@@ -207,31 +223,35 @@ test("облако: домен подключили в другой консол
 }) => {
   await openApp("#opt=cloud");
   await openWindow(page);
-  const { uid } = await domain(stand.url, "Домен 2");
-  await fetch(`${stand.url}/units/${uid}/actions/cloud.bind`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ params: { token: "other-console-token" } }),
-  });
+  await command(stand.url, "Домен 2", "cloud.bind", { token: "other-console-token" });
   await expect.poll(async () => (await cloudState(stand.url, "Домен 2"))?.state).toBe("connected");
   await send(page, "late-token");
   await expect(dialog(page)).toContainText("Домен уже подключён к AxxonNet.");
   await expect(dialog(page).getByRole("button", { name: "Отмена" })).toBeEnabled();
 });
 
-test("облако: права на домен нет — кнопки закрыты и называют причину", async ({ page, openApp }) => {
-  await page.route(/\/units\?.*implements=core\.domain/, async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as { items: object[] };
-    const items = body.items.map((u) => ({ ...u, denied: [{ ability: "edit", feature: "SETTINGS_SETUP" }] }));
-    await route.fulfill({ response, json: { ...body, items } });
+// Правку домена запрещает роль, а сами команды сервер называет отдельно
+for (const abilities of [["edit"], ["action:cloud.bind", "action:cloud.unbind"]])
+  test(`облако: права на домен нет (${abilities.join(", ")}) — кнопки закрыты и называют причину`, async ({
+    page,
+    openApp,
+  }) => {
+    await page.route(DOMAINS, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { items: object[] };
+      const denied = abilities.map((ability) => ({ ability, feature: "SETTINGS_SETUP" }));
+      await route.fulfill({ response, json: { ...body, items: body.items.map((u) => ({ ...u, denied })) } });
+    });
+    await openApp("#opt=cloud");
+    const buttons = [
+      row(page, "Домен 2").getByRole("button", { name: "Подключить…" }),
+      row(page, "Домен 1").getByRole("button", { name: "Отключить…" }),
+    ];
+    for (const button of buttons) {
+      await expect(button).toBeDisabled();
+      await expect(button).toHaveAttribute("title", /функция роли «Настройки системы»/);
+    }
   });
-  await openApp("#opt=cloud");
-  const button = row(page, "Домен 2").getByRole("button", { name: "Подключить…" });
-  await expect(button).toBeDisabled();
-  await expect(button).toHaveAttribute("title", /функция роли «Настройки системы»/);
-  await expect(row(page, "Домен 1").getByRole("button", { name: "Отключить…" })).toBeDisabled();
-});
 
 test("облако: ссылка открывает адрес из поля, не http — ни ссылки, ни подключения", async ({ page, openApp }) => {
   await openApp("#opt=cloud");
@@ -282,8 +302,216 @@ test("облако: без подключения карточка оповещ�
   await expect(row(page, "Домен 1")).toBeVisible();
 });
 
+test("облако: связь с доменом пропала — окно называет её, а не чужую команду", async ({ page, openApp, stand }) => {
+  const { uid } = await domain(stand.url, "Домен 2");
+  await openApp("#opt=cloud");
+  await openWindow(page);
+  await post(stand.url, "/test/events", { type: "domain.link", domainId: uid, online: false });
+  await expect(under(page, "Домен 2")).toContainText("Нет связи с доменом");
+  await send(page, "offline-token");
+  await expect(dialog(page)).toContainText("Нет связи с доменом, поэтому изменить подключение нельзя.");
+  await expect(dialog(page)).not.toContainText("Сервер уже выполняет");
+});
+
+test("облако: связь с доменом пропала во время подключения — окно не обещает скорый итог", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const { uid } = await domain(stand.url, "Домен 2");
+  await openApp("#opt=cloud");
+  await openWindow(page);
+  await send(page, "slow-token");
+  await expect(dialog(page)).toContainText("Окно можно закрыть, подключение продолжится");
+  await post(stand.url, "/test/events", { type: "domain.link", domainId: uid, online: false });
+  await expect(dialog(page)).toContainText("Консоль покажет итог, когда связь вернётся.");
+  await post(stand.url, "/test/events", { type: "domain.link", domainId: uid, online: true });
+  await expect(page.getByText("Домен «Домен 2» подключён к AxxonNet")).toBeVisible();
+});
+
+test("облако: окно закрыли до ответа сервера — об отказе говорит уведомление", async ({ page, openApp, stand }) => {
+  let answer = () => {};
+  const held = new Promise<void>((ok) => (answer = ok));
+  await page.route(BIND, async (route) => {
+    await held;
+    await route.fulfill({ status: 500, json: { code: "INTERNAL", message: "сбой", status: 500 } });
+  });
+  await openApp("#opt=cloud");
+  await openWindow(page);
+  await send(page, "unanswered-token");
+  await expect(dialog(page)).toContainText("Консоль отправляет команду серверу.");
+  await expect(dialog(page)).not.toContainText("подключение продолжится");
+  await dialog(page).locator(".cfoot").getByRole("button", { name: "Закрыть" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  answer();
+  const note = page.getByRole("status").filter({ hasText: "Подключить домен «Домен 2» не удалось. Причина:" });
+  await expect(note).toBeVisible();
+  await expect(note).not.toContainText("unanswered-token");
+  await note.getByRole("button", { name: "Открыть страницу «AxxonNet»" }).click();
+  await expect(note).toHaveCount(0);
+  expect((await cloudState(stand.url, "Домен 2"))?.state).toBe("disconnected");
+});
+
+test("облако: домен уже отключили в другой консоли — итог сразу, а не после следующей попытки", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const DONE = "Домен «Домен 1» отключён от AxxonNet";
+  await openApp("#opt=cloud");
+  await row(page, "Домен 1").getByRole("button", { name: "Отключить…" }).click();
+  await command(stand.url, "Домен 1", "cloud.unbind", {});
+  await expect(under(page, "Домен 1")).toContainText("Не подключён");
+  await dialog(page).getByRole("button", { name: "Отключить", exact: true }).click();
+  await expect(page.getByText(DONE)).toBeVisible();
+  await expect(page.getByText(DONE)).toHaveCount(0);
+  await openWindow(page, "Домен 1");
+  await send(page, "reject-after-unbind");
+  await expect(dialog(page)).toContainText("не принял токен");
+  await expect(page.getByText(DONE)).toHaveCount(0);
+});
+
+test("облако: Enter — фокус ждёт на «Подключить», второй Enter повторяет команду", async ({ page, openApp }) => {
+  let sent = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && BIND.test(r.url())) sent++;
+  });
+  await openApp("#opt=cloud");
+  await openWindow(page);
+  await token(page).fill("internal-token");
+  await token(page).press("Enter");
+  await expect(dialog(page)).toContainText("Окно можно закрыть");
+  await expect(connect(page)).toBeFocused();
+  await expect(dialog(page)).toContainText("Сервер не смог сохранить настройки подключения.");
+  await expect(connect(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toContainText("Окно можно закрыть");
+  expect(sent).toBe(2);
+});
+
+test("облако: в ответе нет объекта — окно ждёт итог, а не пишет об отмене", async ({ page, openApp }) => {
+  await page.route(BIND, async (route) => {
+    const response = await route.fetch();
+    const { result } = (await response.json()) as { result: object };
+    await route.fulfill({ response, json: { result } });
+  });
+  await openApp("#opt=cloud");
+  await openWindow(page);
+  // Всё, что окно показывало: ложная «отмена» держалась до первого события потока
+  await page.evaluate(`{
+    window.seen = "";
+    new MutationObserver(() => (window.seen += document.querySelector(".cld-status")?.textContent ?? ""))
+      .observe(document.body, { childList: true, subtree: true, characterData: true });
+  }`);
+  await send(page, "no-unit-token");
+  await expect(page.getByText("Домен «Домен 2» подключён к AxxonNet")).toBeVisible();
+  const seen = await page.evaluate<string>("window.seen");
+  expect(seen).toContain("Сервер подключает домен");
+  expect(seen).not.toContain("отменили");
+});
+
+test("облако: слишком длинный токен — предел назван, команда не уходит, окно не растёт", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=cloud");
+  await openWindow(page);
+  const height = async () => (await dialog(page).boundingBox())?.height;
+  const first = await height();
+  // Самые широкие буквы: строк в подсказке и в отказе больше не бывает
+  await address(page).fill(`https://${"w".repeat(60)}.${"m".repeat(60)}.invalid`);
+  await expect(dialog(page).getByRole("link")).toHaveText(/^Открыть w+….*m\.invalid/);
+  expect(await height(), "окно с длинным адресом").toBe(first);
+  await send(page, "wide-host-token");
+  await expect(dialog(page)).toContainText("Сервер не получил ответа от");
+  expect(await height(), "окно с длинным адресом в отказе").toBe(first);
+  await send(page, "t".repeat(5000));
+  await expect(dialog(page)).toContainText("Значение длиннее 4096 символов.");
+  await expect(token(page)).toBeFocused();
+  expect((await cloudState(stand.url, "Домен 2"))?.state).toBe("disconnected");
+});
+
+test("облако: домен удалили, пока окно открыто, — консоль говорит, почему оно закрылось", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const { uid } = await domain(stand.url, "Домен 2");
+  let gone = false;
+  await page.route(DOMAINS, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items: Domain[] };
+    const items = gone ? body.items.filter((d) => d.uid !== uid) : body.items;
+    await route.fulfill({ response, json: { ...body, items } });
+  });
+  await openApp("#opt=cloud");
+  await openWindow(page);
+  gone = true;
+  // Связь с доменом меняется — консоль перечитывает списки
+  await post(stand.url, "/test/events", { type: "domain.link", domainId: DOMAIN_1, online: true });
+  await expect(page.getByText("Домен «Домен 2» удалили")).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("облако: правило судит о письме по черновику оповещателя, ссылка показывает нужный домен", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const name = "Облако: черновик";
+  const onDomain = {
+    source: "unit",
+    kinds: ["camera"],
+    event: "motion",
+    target: target([{ uid: DOMAIN_1, area: "domain" }]),
+    match: {},
+  };
+  const mail = { source: "ntf", action: "email", to: "", subject: "" };
+  await openApp();
+  await command(stand.url, "Домен 1", "cloud.unbind", {});
+  await expect.poll(async () => (await cloudState(stand.url, "Домен 1"))?.state).toBe("disconnected");
+  await withRules(page, stand.url, [{ name, enabled: false, triggers: [onDomain], steps: [mail] }], name);
+  const open = main(page).getByRole("button", { name: "Открыть страницу «AxxonNet»" });
+  await expect(open).toBeVisible();
+
+  // В рельсе другой домен: ссылка всё равно показывает домен из предупреждения
+  await page.locator("#domainBtn").click();
+  await page.getByRole("menuitemradio", { name: /^Домен 2/ }).click();
+  await expect(page.locator("#domainBtn")).toContainText("Домен 2");
+  await open.click();
+  await expect(row(page, "Домен 1")).toBeVisible();
+
+  // Режим сменили, но не применили: облако уже ни при чём, а SMTP-сервер не задан
+  await page.goBack();
+  await main(page).getByRole("button", { name: "Открыть оповещатель" }).click();
+  const smtp = page.getByRole("region", { name: "SMTP" });
+  await smtp.getByLabel("Режим").selectOption({ label: "SMTP сервер" });
+  await page.goBack();
+  await expect(main(page).getByText("не задан SMTP-сервер")).toBeVisible();
+  await expect(open).toHaveCount(0);
+});
+
+test("облако: системы без оповещателей вопрос о письмах не касается", async ({ page, openApp }) => {
+  await openApp("#opt=cloud", "one-domain");
+  await page
+    .getByRole("button", { name: /^(Отключить|Подключить)…$/ })
+    .first()
+    .click();
+  if (await token(page).isVisible()) {
+    await send(page, "one-domain-token");
+    await expect(dialog(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Отключить…" }).first().click();
+  }
+  await expect(dialog(page)).toContainText("не будут работать: доступ к домену через");
+  await expect(dialog(page)).not.toContainText("axxonnet");
+  await expect(dialog(page)).not.toContainText("письма");
+});
+
 test("облако: набор Интеллект X называет своё облако", async ({ page, openApp }) => {
   await openApp("#opt=cloud", "intellect-x");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("ITV Cloud");
   await expect(page.locator(".cld-page")).not.toContainText("AxxonNet");
+  await row(page, "Домен 1").getByRole("button", { name: "Отключить…" }).click();
+  await expect(dialog(page)).toContainText("письма оповещателей в режиме «Облачный ITV Cloud»");
 });

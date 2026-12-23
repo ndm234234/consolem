@@ -1,10 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createAction } from "../../../core/api/action";
 import { runUnitAction } from "../../../core/api/gen/contract";
 import type { Operation, Unit, UnitActionRequest, UnitActionResult } from "../../../core/api/gen/contract.schemas";
 import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
-import { useProblemText } from "../../../core/i18n/useProblemText";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import {
   bindAction,
@@ -15,8 +14,10 @@ import {
   outcomeOf,
   proxyParams,
   sameProxy,
+  shortHost,
   textProblem,
   webLink,
+  type Cloud,
   type TextSchema,
 } from "../../../form/cloud/model";
 import { PasswordInput } from "../../../form/PasswordInput";
@@ -26,7 +27,9 @@ import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
 import { toast } from "../../../ui/toasts";
+import { isOffline } from "../useSettings";
 import { usePutDomain } from "./usePutDomain";
+import { useRefusal } from "./useRefusal";
 
 type Place = "url" | "token" | "address" | "user" | "password" | "form";
 const PLACES: Record<string, Place> = {
@@ -37,13 +40,27 @@ const PLACES: Record<string, Place> = {
   "/params/proxy/password": "password",
 };
 
+/** У поля пароля нет ref: берём его по подписи. */
+function useControl() {
+  const label = useRef<HTMLLabelElement>(null);
+  const control = useMemo(
+    () => ({
+      get current() {
+        return label.current?.control ?? null;
+      },
+    }),
+    [],
+  );
+  return [label, control] as const;
+}
+
 /**
  * «Подключить домен»: адрес облака, токен и прокси. Токен и пароль прокси — секреты: они живут только здесь, пока окно
  * открыто. Команда идёт сразу, не через план, а итог окно берёт из состояния домена.
  */
 export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () => void }) {
   const t = useT();
-  const problemText = useProblemText();
+  const refusals = useRefusal();
   const fieldText = useFieldText();
   const put = usePutDomain();
   const { kinds } = useSystem();
@@ -64,8 +81,8 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
   const [left, setLeft] = useState<ReadonlySet<Place>>(new Set());
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
-  /** С какого времени состояние по ответу команды; null — итога не ждём */
-  const [since, setSince] = useState<string | null>(null);
+  /** Каким было состояние до команды; null — итога не ждём */
+  const [awaited, setAwaited] = useState<{ before: Cloud | undefined } | null>(null);
   const [refusal, setRefusal] = useState<{ at: Place; text: string } | null>(null);
   const [call] = useState(() =>
     createAction<UnitActionRequest, UnitActionResult | Operation>((body) =>
@@ -76,20 +93,35 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
   const urlInput = useRef<HTMLInputElement>(null);
   const addressInput = useRef<HTMLInputElement>(null);
   const userInput = useRef<HTMLInputElement>(null);
-  const tokenLabel = useRef<HTMLLabelElement>(null);
-  // У поля пароля нет ref: берём его по подписи
-  const tokenInput = useMemo(
-    () => ({
-      get current() {
-        return tokenLabel.current?.control ?? null;
-      },
-    }),
-    [],
+  const connectButton = useRef<HTMLButtonElement>(null);
+  const [tokenLabel, tokenInput] = useControl();
+  const [passwordLabel, passwordInput] = useControl();
+  const focusAt = useCallback(
+    (at: Place) => {
+      const places = {
+        url: urlInput,
+        token: tokenInput,
+        address: addressInput,
+        user: userInput,
+        password: passwordInput,
+        form: connectButton,
+      };
+      places[at].current?.focus();
+    },
+    [tokenInput, passwordInput],
   );
   const ids = useId();
+  /** Окно ещё открыто: ответ команды может прийти и после закрытия */
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
-  const outcome = since === null ? null : outcomeOf(cloud, since);
-  const locked = sending || (since !== null && outcome === null);
+  const outcome = awaited && outcomeOf(cloud, awaited.before);
+  const locked = sending || (awaited !== null && outcome === null);
   const code = outcome === "failed" ? cloud?.errorCode : undefined;
 
   useEffect(() => {
@@ -97,10 +129,14 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
     toast(t("cloud.done.connected", { domain: domain.name, cloud: name }));
     onClose();
   }, [outcome, t, domain.name, name, onClose]);
+  // Отказ о поле — фокус в поле; отказ обо всём — фокус так и стоит на «Подключить» (send)
   useEffect(() => {
-    if (code === "tokenRejected") tokenInput.current?.focus();
-    if (code === "unreachable") urlInput.current?.focus();
-  }, [code, since, tokenInput]);
+    if (code === "tokenRejected") focusAt("token");
+    if (code === "unreachable") focusAt("url");
+  }, [code, awaited, focusAt]);
+  useEffect(() => {
+    if (refusal) focusAt(refusal.at);
+  }, [refusal, focusAt]);
 
   const urlSchema: TextSchema | undefined = params["cloudUrl"];
   const urlProblem = textProblem(url.trim(), urlSchema);
@@ -108,64 +144,65 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
   const addressProblem = proxied ? textProblem(address.trim(), proxySchema["address"]) : null;
   // Имя пользователя прокси не обязательно
   const userProblem = proxied && user.trim() ? textProblem(user.trim(), proxySchema["user"]) : null;
+  const passwordProblem = proxied && password ? textProblem(password, proxySchema["password"]) : null;
+  const tokenProblem = textProblem(token.trim(), params["token"]);
   const form = { type, address, user, password, touched };
   const saved = cloud?.proxy;
   const kept = !touched && !!saved?.hasPassword && sameProxy(saved, form);
   const reenter = proxied && !!saved?.hasPassword && !sameProxy(saved, form);
   const link = urlProblem ? null : webLink(url.trim());
-  const host = hostOf(url.trim());
+  const host = shortHost(hostOf(url.trim()));
 
   // Правка снимает отказ: он был о прежних значениях
   const edit = (set: (v: string) => void) => (v: string) => {
     set(v);
     setRefusal(null);
-    if (!locked) setSince(null);
+    if (!locked) setAwaited(null);
   };
   const leave = (at: Place) => () => setLeft((was) => new Set(was).add(at));
   const shows = (at: Place) => tried || left.has(at);
 
-  const refusedText = (at: Place, e: ApiError) => {
-    if (e.status === 409) {
-      const busy = e.problem?.params?.["reason"] === "alreadyBound" ? "alreadyBound" : "inProgress";
-      return t(`cloud.refused.${busy}`, { cloud: name });
-    }
+  const refusedText = (at: Place, e: unknown) => {
     if (at === "token") return t("cloud.win.tokenBad");
     if (at === "url") return t("cloud.win.urlBad");
     if (at === "address") return t("cloud.win.proxyBad");
     if (at === "user") return t("cloud.win.proxyUserBad");
     if (at === "password") return t("cloud.win.reenter");
-    return problemText(e);
+    return refusals.known(e) ?? refusals.failed("cloud.failed.bind", domain, e);
   };
   const send = async () => {
-    if (locked || !token.trim()) return;
+    if (locked || tokenProblem === "empty") return;
     setTried(true);
-    if (urlProblem) {
-      urlInput.current?.focus();
-      return;
-    }
-    if (addressProblem) {
-      addressInput.current?.focus();
-      return;
-    }
-    if (userProblem) {
-      userInput.current?.focus();
-      return;
-    }
+    const wrong = (
+      [
+        ["url", urlProblem],
+        ["token", tokenProblem],
+        ["address", addressProblem],
+        ["user", userProblem],
+        ["password", passwordProblem],
+      ] as const
+    ).find(([, problem]) => problem);
+    // Поля на время ожидания закрыты, и фокус в них пропал бы. Кнопка ждёт вместе с окном: Enter повторит команду
+    focusAt(wrong ? wrong[0] : "form");
+    if (wrong) return;
     setSending(true);
     setRefusal(null);
-    setSince(null);
+    setAwaited(null);
     try {
       const answer = await call({
         params: { token: token.trim(), cloudUrl: url.trim(), proxy: proxyParams(form, saved) },
       });
-      const unit = "result" in answer ? answer.unit : undefined;
-      if (unit) await put(unit);
-      setSince(cloudOf(unit)?.since ?? "");
+      await put(domain.uid, answer);
+      setAwaited({ before: cloud });
     } catch (e) {
+      if (!open.current) {
+        refusals.say("cloud.failed.bind", domain, e);
+        return;
+      }
       const problem = e instanceof ApiError ? e.problem : null;
       const field = problem?.errors?.[0]?.field ?? problem?.field ?? "";
       const at = PLACES[field] ?? "form";
-      setRefusal({ at, text: e instanceof ApiError ? refusedText(at, e) : problemText(e) });
+      setRefusal({ at, text: refusedText(at, e) });
     } finally {
       setSending(false);
     }
@@ -181,7 +218,9 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
         : t(urlProblem === "empty" ? "cloud.win.urlEmpty" : "cloud.win.urlBad")
       : null);
   const tokenError =
-    refused("token") ?? (code === "tokenRejected" ? t("cloud.win.tokenRejected", { cloud: name, host }) : null);
+    refused("token") ??
+    (code === "tokenRejected" ? t("cloud.win.tokenRejected", { cloud: name, host }) : null) ??
+    (tried && tokenProblem === "long" ? t("cloud.win.long", { n: params["token"]?.maxLength ?? 0 }) : null);
   const addressError =
     refused("address") ??
     (shows("address") && addressProblem
@@ -196,6 +235,9 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
         ? t("cloud.win.long", { n: proxySchema["user"]?.maxLength ?? 0 })
         : t("cloud.win.proxyUserBad")
       : null);
+  const passwordError =
+    refused("password") ??
+    (tried && passwordProblem === "long" ? t("cloud.win.long", { n: proxySchema["password"]?.maxLength ?? 0 }) : null);
   const formError =
     refused("form") ??
     (outcome === "cancelled"
@@ -219,6 +261,7 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
         <>
           <Button onClick={onClose}>{t(locked ? "common.close" : "common.cancel")}</Button>
           <Button
+            ref={connectButton}
             primary
             busy={locked}
             disabled={!locked && !token.trim()}
@@ -265,10 +308,10 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
             onChange={edit(setToken)}
           />
           <div className="cld-hint sub" id={`${ids}tokenHint`}>
-            {link ? t("cloud.win.tokenHint", { host: link.host }) : t("cloud.win.tokenHintPlain")}{" "}
+            {link ? t("cloud.win.tokenHint", { host }) : t("cloud.win.tokenHintPlain")}{" "}
             {link && (
-              <a className="lk cld-link" href={link.href} target="_blank" rel="noopener noreferrer">
-                {t("cloud.win.open", { host: link.host })} <Icon name="external-link" size={12} />
+              <a className="lk cld-link" href={link.href} title={link.host} target="_blank" rel="noopener noreferrer">
+                {t("cloud.win.open", { host })} <Icon name="external-link" size={12} />
               </a>
             )}
           </div>
@@ -298,12 +341,13 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
             placeholder={t("cloud.win.proxyExample")}
             className={addressError ? "bad" : undefined}
             aria-invalid={!!addressError}
+            aria-describedby={`${ids}addressError`}
             value={address}
             disabled={locked}
             onChange={(e) => edit(setAddress)(e.target.value)}
             onBlur={leave("address")}
           />
-          <div className="fld-err cld-err" role="alert">
+          <div className="fld-err cld-err" id={`${ids}addressError`} role="alert">
             {addressError}
           </div>
         </div>
@@ -317,41 +361,44 @@ export function ConnectWindow({ domain, onClose }: { domain: Unit; onClose: () =
             spellCheck={false}
             className={userError ? "bad" : undefined}
             aria-invalid={!!userError}
+            aria-describedby={`${ids}userError`}
             value={user}
             disabled={locked}
             onChange={(e) => edit(setUser)(e.target.value)}
             onBlur={leave("user")}
           />
-          <div className="fld-err cld-err" role="alert">
+          <div className="fld-err cld-err" id={`${ids}userError`} role="alert">
             {userError}
           </div>
         </div>
         <div className={off}>
-          <label htmlFor={`${ids}password`}>{t("cloud.win.proxyPassword")}</label>
+          <label ref={passwordLabel} htmlFor={`${ids}password`}>
+            {t("cloud.win.proxyPassword")}
+          </label>
           <PasswordInput
             id={`${ids}password`}
             placeholder={kept ? "****" : ""}
             value={password}
             disabled={locked}
-            invalid={!!refused("password")}
+            invalid={!!passwordError}
             describedBy={`${ids}passwordHint`}
             onChange={(v) => {
               setTouched(true);
               edit(setPassword)(v);
             }}
           />
-          <div
-            className={refused("password") ? "fld-err cld-err" : "cld-err sub"}
-            id={`${ids}passwordHint`}
-            role="status"
-          >
-            {refused("password") ?? (reenter ? t("cloud.win.reenter") : null)}
+          <div className={passwordError ? "fld-err cld-err" : "cld-err sub"} id={`${ids}passwordHint`} role="status">
+            {passwordError ?? (reenter ? t("cloud.win.reenter") : null)}
           </div>
         </div>
       </div>
       <div className="cld-status">
         {locked ? (
-          <span role="status">{t("cloud.win.waiting", { cloud: name })}</span>
+          <span role="status">
+            {sending
+              ? t("cloud.win.sending")
+              : t(isOffline(domain) ? "cloud.win.waitingOffline" : "cloud.win.waiting", { cloud: name })}
+          </span>
         ) : (
           formError && (
             <span className="cld-bad" role="alert">
