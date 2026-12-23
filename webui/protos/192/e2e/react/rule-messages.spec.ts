@@ -481,3 +481,19 @@ test("система до 0.108.0: полей без описания нет с�
   await expect(stepOf(page).getByRole("combobox", { name: /^Роль/ })).toBeVisible();
   await expect(field(stepOf(page), "Динамик")).toHaveCount(0);
 });
+
+test("DX1: пробный запуск ставит в текст имя камеры и её сервер, а чего не знает — называет пояснением", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const [camera, server] = await Promise.all([CAMERA, SERVER].map((uid) => read<Unit>(`${stand.url}/units/${uid}`)));
+  const subject = "{cameraLabel}, {cameraNode}: {plate}";
+  await openWith(page, stand.url, "Номер в письме", { triggers: PLATE, steps: [{ ...mail, subject }] });
+  await page.getByRole("button", { name: "Пробный запуск…" }).click();
+  await page.getByRole("button", { name: "Запустить пробно" }).click();
+  const said = `«${camera?.name}, ${server?.name}: ‹Распознанный номер автомобиля›»`;
+  await expect(page.getByRole("dialog")).toContainText(said);
+  await expect(page.getByRole("dialog")).not.toContainText("{cameraNode}");
+});
