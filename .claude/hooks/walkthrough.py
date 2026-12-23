@@ -20,6 +20,8 @@ PreToolUse (Bash): команда `node tools/shot.mjs <plan.json> …` полу
 
 Что делает хук:
   отчёта или отпечатка нет             — отказ: сначала проход;
+  их нет, но и своих правок консоли    — пропуск: снимок показывает консоль как есть, проходить нечего
+  в этом рабочем каталоге не было        (разбор идей, пояснение; решение владельца макета 2026-12-23);
   план не читается                     — отказ: запиши план в файл и запусти снимки отдельной командой
                                          из корня репозитория (иначе хук не знает страницу);
   файлы изменились после прохода       — пропуск с напоминанием: в раунде правок снимки можно, перед
@@ -46,7 +48,10 @@ VERDICT = re.compile(r"^\W*(?:\d+\.\s*)?Вердикт[^:\n]*:\s*(.+)$", re.I | 
 SCENARIO = re.compile(r"^\W*Сценарий:[ \t]*(.+)$", re.M)
 REASON = 15  # короче — не причина
 PAGE = re.compile(r"^index\.html$")
+OWN = re.compile(r"(commit|cherry-pick|revert|am)\b")  # запись журнала HEAD: коммит сделан в этом рабочем каталоге
 DIRS = ["webui/src", "webui/lang", "css"]
+# Что видно на снимке консоли: ещё данные и ответы встроенного сервера, значки
+SHOWN = [*DIRS, "api", "assets", ":!api/requests", ":!api/*.md"]
 
 
 def git(cwd, *args):
@@ -73,6 +78,19 @@ def fingerprint(root, page):
         except OSError:
             pass
     return h.hexdigest()
+
+
+def untouched(root):
+    """Консоль здесь — та, что в main: ни правок в файлах, ни своих коммитов с ними, отправленных тоже. Не узнали — нет."""
+    def lines(*args):
+        out = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=10, check=True)
+        return out.stdout.splitlines()
+    try:
+        base = lines("merge-base", "HEAD", "origin/main")[0]
+        own = [s for s in lines("log", "-g", "--format=%gs", "HEAD", "--", *SHOWN) if OWN.match(s)]
+        return not (lines("diff", "--name-only", base, "--", *SHOWN) or lines("status", "--porcelain", "--", *SHOWN) or own)
+    except (OSError, IndexError, subprocess.SubprocessError):
+        return False
 
 
 def store(cwd):
@@ -257,6 +275,8 @@ def hook():
         except OSError:
             old = ""
         if not os.path.isfile(report) or not old:
+            if untouched(root):
+                continue
             return answer(deny=f"Снимки с рамками — после прохода за человека, а отчёта о проходе {page} "
                                f"(или его отпечатка) нет. " + how)
         if old != fingerprint(root, page):
