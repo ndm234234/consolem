@@ -215,7 +215,8 @@ test("нет оповещателя", () => {
   expect(step(mail)).toBe("");
   expect(step(mail, { notifiers: { email: [], sms: [] } })).toBe("notifier email");
   expect(step(mail, { notifiers: { email: null, sms: null } })).toBe("");
-  expect(step({ ...mail, notifier: "gone" })).toBe("notifier email");
+  // Выбранного оповещателя больше нет: ошибка называет поле
+  expect(step({ ...mail, notifier: "gone" })).toBe("absent email · notifier");
 });
 
 test("неизвестная переменная; переменная проверки — только в её ветках", () => {
