@@ -1,0 +1,10 @@
+{
+  "folder.done.back": "Folder “{name}” is back in its previous place. Its move is no longer in the plan",
+  "folder.done.place": "Move to “{to}” is waiting in the plan: folder “{name}”",
+  "folder.done.root": "Move to the domain root is waiting in the plan: folder “{name}”",
+  "plan.place": "Folder location",
+  "plan.place.gone": "Move of folder “{name}” was removed: the target folder no longer exists",
+  "plan.place.root": "Domain root",
+  "problem.PARENT_MISMATCH.cycle": "A folder cannot be inside itself. Choose another place for it",
+  "tree.move.applyFirst": "Apply the plan first: on the server this folder is still inside the one you are moving"
+}

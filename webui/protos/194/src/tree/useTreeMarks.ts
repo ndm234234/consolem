@@ -6,7 +6,9 @@ import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { nav } from "../core/nav/nav";
 import { toast } from "../ui/toasts";
+import { useFolderPlan } from "./folderMoves";
 import { pickable, readInside, rowMark } from "./inside";
+import { plannedBranch, useMoved } from "./movedUnits";
 import type { NodeRow, Row, TreeShape } from "./rows";
 import { canPick, markOf, rowsBetween, type Mark } from "./marks";
 import { selection, useMark, useSelection } from "./selection";
@@ -24,6 +26,7 @@ export function useTreeMarks(
   const problemText = useProblemText();
   const system = useSystem();
   const { selectMax } = system.limits;
+  const read = plannedBranch(useMoved(), useFolderPlan()?.moves ?? []);
   const shape = useMarkShape(tree, slice);
   // Срез «Детекторы» отмечает только их
   const picks = (row: Row): row is NodeRow => canPick(row) && (slice !== "det" || !shape.holds(row.node));
@@ -59,7 +62,7 @@ export function useTreeMarks(
     try {
       const own = found
         ? pickable(rows, row, shape)
-        : (now.inside.get(id) ?? (await readInside(shape, row.node, row.sections ?? [], selectMax)));
+        : (now.inside.get(id) ?? (await readInside(shape, row.node, row.sections ?? [], selectMax, read)));
       const known = new Map(selection.getState().inside).set(id, own);
       const marked = selection.getState().ids;
       const all = picks(row) ? [id, ...own] : own;
@@ -106,7 +109,9 @@ export function useTreeMarks(
     all: async () => {
       try {
         mark(
-          found ? await readFound(found, selectMax) : await readInside(shape, null, [{ ref: shape.root }], selectMax),
+          found
+            ? await readFound(found, selectMax)
+            : await readInside(shape, null, [{ ref: shape.root }], selectMax, read),
           true,
           here(),
         );
@@ -143,6 +148,7 @@ const NOTHING: ReadonlySet<string> = new Set();
 /** Узлы раскладки, под которыми стоят объекты. */
 function useAbove(layout: string, ids: ReadonlySet<string>): ReadonlySet<string> {
   const { can, limits } = useSystem();
+  const plan = useFolderPlan();
   const uids = [...ids];
   const { data } = useQuery({
     queryKey: ["path", "above", layout, uids],
@@ -153,14 +159,14 @@ function useAbove(layout: string, ids: ReadonlySet<string>): ReadonlySet<string>
         uids.slice(i * limits.idsMax, (i + 1) * limits.idsMax),
       );
       const pages = await Promise.all(parts.map((part) => getTreePaths({ layout, ids: part.join(",") })));
-      return new Set(
-        pages.flatMap((p) =>
-          p.items.flatMap(({ chains }) => chains.flatMap((chain) => chain.slice(0, -1).map((s) => s.id))),
-        ),
-      );
+      return pages.flatMap((p) => p.items.flatMap(({ chains }) => chains));
     },
   });
-  return ids.size && data ? data : NOTHING;
+  const above = useMemo(
+    () => new Set(data?.flatMap((chain) => (plan?.rechain(chain) ?? chain).slice(0, -1).map((s) => s.id))),
+    [data, plan],
+  );
+  return ids.size ? above : NOTHING;
 }
 
 async function readFound({ found }: NonNullable<ReturnType<typeof useFound>>, max: number): Promise<string[]> {

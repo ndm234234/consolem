@@ -6,6 +6,7 @@ import {
   checkPlan,
   createApply,
   makePlan,
+  moveOf,
   shrinkTo,
   type LateStep,
   type Plan,
@@ -134,6 +135,7 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
     for (const { base } of prepared.data?.plan.gone ?? []) toast(t("plan.gone", { name: base.name }));
     for (const { unit: at, denial } of prepared.data?.plan.denied ?? [])
       toast(t("rights.plan.denied", { name: at.name, why: denialText(denial) }));
+    for (const { name: of } of prepared.data?.plan.homeless ?? []) toast(t("plan.place.gone", { name: of }));
     if (prepared.error) toast(problemText(prepared.error));
     else if (prepared.data?.refused === "plan.invalid") {
       // Окно остаётся: причины — в нём, у полей и на странице подсистемы
@@ -142,7 +144,8 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
     } else if (!prepared.data?.refused) {
       // Все правки сняты из-за прав: причину назвало уведомление, пустой план не показываем
       const left = prepared.data?.plan;
-      if (!left?.denied.length || left.units.length || left.steps.length) return;
+      if (!left || !(left.denied.length + (left.homeless?.length ?? 0)) || left.units.length || left.steps.length)
+        return;
     } else toast(t(prepared.data.refused));
     onClose();
   });
@@ -199,7 +202,7 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
           name: of,
           item,
           want: { version, values: u.rows.map(({ path, to }) => ({ path, value: to })) },
-          sent: { item: { uid: id, patch: toPatch(u.rows) }, kind, ...(secrets && { secrets }) },
+          sent: { item: moveOf(u) ?? { uid: id, patch: toPatch(u.rows) }, kind, ...(secrets && { secrets }) },
           plan: editsOf(u),
         };
         return stepsOf(u).map((step) => ({ ...own, step }));
@@ -541,7 +544,10 @@ const fieldRefusals = (
   errors: Readonly<Record<string, readonly ProblemError[]>>,
   units: readonly UnitPlan[],
 ): FieldRefusal[] =>
-  units.flatMap(({ unit }) => (errors[unit.uid] ?? []).filter((e) => e.field).map((error) => ({ unit, error })));
+  // Папка, которую и правят, и переносят, — две части плана
+  [...new Map(units.map(({ unit }) => [unit.uid, unit])).values()].flatMap((unit) =>
+    (errors[unit.uid] ?? []).filter((e) => e.field).map((error) => ({ unit, error })),
+  );
 /** Отказ записи объекта: по полям, а сервер их не назвал — одной причиной. */
 function refusalsOf(unit: Unit, problem: Problem | null, reason: string): Refusal[] {
   const fields = (problem?.errors ?? (problem ? [problem] : [])).filter((e) => e.field);
@@ -551,11 +557,12 @@ function refusalsOf(unit: Unit, problem: Problem | null, reason: string): Refusa
 /** План без строки. */
 const without = (plan: Plan, row: Cut): Plan =>
   "step" in row
-    ? { ...plan, gone: [], denied: [], steps: plan.steps.filter((s) => s !== row.step) }
+    ? { ...plan, gone: [], denied: [], homeless: [], steps: plan.steps.filter((s) => s !== row.step) }
     : {
         ...plan,
         gone: [],
         denied: [],
+        homeless: [],
         units: plan.units
           .map((u) =>
             u.unit.uid === row.uid

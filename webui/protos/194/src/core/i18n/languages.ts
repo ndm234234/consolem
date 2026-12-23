@@ -1,9 +1,11 @@
 import type ru from "../../../lang/ru.json";
+import placeEn from "./place.en.json";
+import placeRu from "./place.ru.json";
 import enFile from "../../../lang/en.json?url";
 import serverFile from "../../../lang/server/en.json?url";
 import ruFile from "../../../lang/ru.json?url";
 
-export type MessageKey = keyof typeof ru;
+export type MessageKey = keyof typeof ru | keyof typeof placeRu;
 export type Messages = Partial<Record<MessageKey, string>>;
 
 export interface Language {
@@ -16,8 +18,8 @@ export interface Language {
 
 /** Новый язык — файл в lang/ и строка здесь. Русский и английский полные, остальные могут быть неполными. */
 export const LANGUAGES: Language[] = [
-  { code: "ru", name: "Русский", dir: "ltr", load: () => read(ruFile) },
-  { code: "en", name: "English", dir: "ltr", load: () => read(enFile) },
+  { code: "ru", name: "Русский", dir: "ltr", load: async () => ({ ...(await read(ruFile)), ...placeRu }) },
+  { code: "en", name: "English", dir: "ltr", load: async () => ({ ...(await read(enFile)), ...placeEn }) },
 ];
 // Учебный язык справа налево — только в сборке для проверок (vite --mode e2e)
 if (__TEST_LANGUAGES__) {
@@ -25,7 +27,7 @@ if (__TEST_LANGUAGES__) {
     code: "ar-XB",
     name: "Учебный",
     dir: "rtl",
-    load: async () => (await import("./pseudo")).pseudoRtl(await read(enFile)),
+    load: async () => (await import("./pseudo")).pseudoRtl({ ...(await read(enFile)), ...placeEn }),
   });
 }
 

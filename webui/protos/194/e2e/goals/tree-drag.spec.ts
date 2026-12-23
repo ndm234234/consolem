@@ -52,9 +52,9 @@ test("перенести камеру в другую папку мышью", as
   await expect(page.getByRole("main"), "карточка папки показывает камеру").toContainText(cam.name);
 });
 
-// Цель пользователя: «положить папку в другую папку, а потом вернуть, как было» (F373). Итог на сервере после каждого
-// шага: папка внутри другой, затем снова в корне домена, её камеры при ней.
-test("перенести папку в папку мышью и отменить", async ({ page, api, go }) => {
+// Цель пользователя: «положить папку в другую папку вместе с её камерами» (F373). До «Применить» сервер ничего не
+// меняет; после — папка внутри другой, её камеры при ней.
+test("перенести папку в папку мышью", async ({ page, api, go }) => {
   await api.need("moveUnit");
   const folders = await api.units("kind=folder&limit=1000");
   const top = folders.filter((f) => !f.parentId && folders.filter((x) => x.name === f.name).length === 1);
@@ -75,10 +75,9 @@ test("перенести папку в папку мышью и отменить
   await go(`#node=${encodeURIComponent(what.uid)}`);
   const row = page.getByRole("treeitem", { selected: true }).getByText(what.name);
   await drag(page, row, page.getByRole("treeitem").getByText(to.name, { exact: true }));
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toBeVisible();
+  expect(await parent(), "до «Применить» папка на сервере на месте").toBeNull();
+  expect(await applyPlan(page), "перенос попал в план").toBe(true);
   await expect.poll(parent, { message: "папка внутри другой на сервере" }).toBe(to.uid);
-  expect(await inside()).toEqual(was);
-
-  await page.getByRole("button", { name: "Отменить", exact: true }).click();
-  await expect.poll(parent, { message: "папка снова в корне домена" }).toBeNull();
   expect(await inside()).toEqual(was);
 });

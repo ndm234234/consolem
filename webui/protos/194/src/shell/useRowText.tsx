@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Unit, UnitKind } from "../core/api/gen/contract.schemas";
-import type { Path, PlanRow } from "../core/draft/draft";
+import { PARENT, samePath, type Path, type PlanRow } from "../core/draft/draft";
 import { useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useText } from "../core/i18n/useText";
@@ -14,6 +14,7 @@ import { useFieldText } from "../form/useFieldText";
 import { draftValues } from "../form/useUnitSchema";
 import { useValueText } from "../form/useValueText";
 import { FoldersValue } from "../tree/FoldersValue";
+import { PlaceValue } from "../tree/PlaceValue";
 import { cardFor, planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
 
@@ -70,6 +71,7 @@ export function useFieldName() {
   return (unit: Unit, path: Path) => {
     if (path[0] === "name") return t("card.name");
     if (path[0] === "folders") return t("plan.folders");
+    if (samePath(path, PARENT)) return t("plan.place");
     const card = planCardFor(system, unit, CARDS);
     const named = path.length === 2 && card?.planNames?.[path[1] ?? ""];
     if (named) return t(named);
@@ -140,7 +142,8 @@ export function useRowValues(unit: Unit, row: PlanRow) {
   const name = row.path[1] ?? "";
   // Поле внутри свойства: свои слова — по полному имени, иначе — слова свойства
   const inner = row.path.slice(1).join(".");
-  const Value = row.path[0] === "folders" ? FoldersValue : card?.planValues?.[name];
+  const Value =
+    row.path[0] === "folders" ? FoldersValue : samePath(row.path, PARENT) ? PlaceValue : card?.planValues?.[name];
   const words = card?.planWords?.[inner] ?? card?.planWords?.[name];
   const values = [row.from, row.to, row.theirs?.value];
   const names = useNames(

@@ -11,6 +11,7 @@ import {
 import type {
   Operation,
   OperationItem,
+  OperationItemRequest,
   OperationRequest,
   ProblemError,
   RecordingTargetRequest,
@@ -21,10 +22,11 @@ import type {
 import { createAction } from "../api/action";
 import { ApiError, isKept } from "../api/problem";
 import { ifMatch } from "../api/request";
+import { unitsQuery } from "../units/lists";
 import { unitKey, unitQuery } from "../units/queries";
 import { pathDenial } from "../kinds/rights";
 import type { System } from "../kinds/system";
-import { plan, samePath, toPatch, valueAt, type Draft, type PlanRow } from "./draft";
+import { PARENT, plan, samePath, toPatch, valueAt, type Draft, type PlanRow } from "./draft";
 import {
   acceptLater,
   drafts,
@@ -51,6 +53,8 @@ export interface Plan {
   gone: Draft[];
   /** Права вошедшего больше не дают этих правок: они сняты */
   denied: { unit: Unit; denial: UnitDenial }[];
+  /** Папки, чей перенос снят: папки, в которую их переносили, больше нет */
+  homeless?: Unit[];
   /** Шаги своих страниц подсистем */
   steps: DraftStep[];
 }
@@ -77,6 +81,7 @@ export async function makePlan(client: QueryClient, all: Draft[], steps: DraftSt
   const units: UnitPlan[] = [];
   const gone: Draft[] = [];
   const denied: Plan["denied"] = [];
+  const homeless: Unit[] = [];
   await Promise.all(
     all.map(async (draft) => {
       const { uid } = draft.base;
@@ -93,10 +98,15 @@ export async function makePlan(client: QueryClient, all: Draft[], steps: DraftSt
           );
           denied.push({ unit, denial });
         }
-        const rows = all.filter((r) => !closed.includes(r));
+        const lost = await lostHome(all);
+        if (lost) {
+          dropPaths(uid, [PARENT]);
+          homeless.push(unit);
+        }
+        const rows = all.filter((r) => !closed.includes(r) && r !== lost);
         if (rows.length) units.push({ unit, rows });
         // Принятых правок в draft нет (openDrafts): они ждут дальше
-        else if (!closed.length)
+        else if (!closed.length && !lost)
           dropPaths(
             uid,
             draft.edits.map((e) => e.path),
@@ -116,7 +126,51 @@ export async function makePlan(client: QueryClient, all: Draft[], steps: DraftSt
     const at = sorted.findIndex((x) => x.unit.uid === leader.get(u.unit.uid));
     sorted.splice(at < 0 ? sorted.length : at + 1, 0, u);
   }
-  return { units: sorted, gone, denied, steps };
+  return { units: sorted, gone, denied, homeless, steps };
+}
+
+const isMove = (row: PlanRow) => samePath(row.path, PARENT);
+/** Строка переноса в папку, которой уже нет. */
+async function lostHome(rows: readonly PlanRow[]): Promise<PlanRow | undefined> {
+  const row = rows.find(isMove);
+  if (typeof row?.to !== "string") return;
+  try {
+    await getUnit(row.to);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return row;
+    throw e;
+  }
+  return;
+}
+/** Шаг, который переносит папку; null — это правка объекта. */
+export function moveOf({ unit, rows }: UnitPlan): OperationItemRequest | null {
+  const [row] = rows;
+  return row && isMove(row) ? { uid: unit.uid, move: row.to as string | null } : null;
+}
+/** Перенос папки — отдельный шаг операции: правка объекта его родителя не меняет. Сначала все правки, потом переносы. */
+export function movesApart(units: readonly UnitPlan[]): UnitPlan[] {
+  const part = (fits: (row: PlanRow) => boolean) =>
+    units.map(({ unit, rows }) => ({ unit, rows: rows.filter(fits) })).filter((u) => u.rows.length);
+  return [...part((r) => !isMove(r)), ...part(isMove)];
+}
+const FOLDERS = unitsQuery({ implements: "core.folder/1" });
+/**
+ * Переносы — сверху вниз по итоговому дереву. Сервер выполняет их по очереди, и в другом порядке папка на миг оказалась
+ * бы внутри себя: он бы отказал.
+ */
+async function topDown(client: QueryClient, units: readonly UnitPlan[]): Promise<UnitPlan[]> {
+  const list = movesApart(units);
+  const moves = list.filter(moveOf);
+  if (moves.length < 2) return list;
+  const folders = await client.query({ ...FOLDERS, staleTime: 60_000 });
+  const parent = new Map(folders.map((f) => [f.uid, f.parentId]));
+  for (const at of moves) parent.set(at.unit.uid, moveOf(at)?.move ?? null);
+  const depth = ({ unit }: UnitPlan) => {
+    const above = new Set<string>();
+    for (let at = parent.get(unit.uid); at && !above.has(at); at = parent.get(at)) above.add(at);
+    return above.size;
+  };
+  return [...list.filter((at) => !moveOf(at)), ...moves.toSorted((a, b) => depth(a) - depth(b))];
 }
 
 /** По имени, но объект — после своего родителя: правка камеры открывает поля её потоков, а сервер идёт по порядку. */
@@ -145,12 +199,14 @@ function patchOf(of: UnitPlan): UnitPatch {
 
 /** Проверка сервером до записи. true — можно применять. */
 export async function checkPlan(can: Can, units: UnitPlan[]): Promise<boolean> {
-  if (!can("validateUnits") || !units.length) return true;
+  // Перенос сервер судит, только когда выполняет
+  const patches = movesApart(units).filter((u) => !moveOf(u));
+  if (!can("validateUnits") || !patches.length) return true;
   const { items } = await validateUnits({
-    items: units.map(({ unit, rows }) => ({ uid: unit.uid, patch: patchOf({ unit, rows }) })),
+    items: patches.map((at) => ({ uid: at.unit.uid, patch: patchOf(at) })),
   });
   for (const { index, ok, errors } of items) {
-    const at = units[index];
+    const at = patches[index];
     if (at) setErrors(at.unit.uid, ok ? [] : (errors ?? []));
   }
   // Отказ без поля — сервер объекта не отвечает: исправлять нечего, остальным он не мешает, его назовёт отчёт
@@ -250,7 +306,7 @@ export function createApply(
     try {
       operation = await run({
         items: [
-          ...units.map(({ unit, rows }) => ({ uid: unit.uid, patch: patchOf({ unit, rows }) })),
+          ...units.map((at) => moveOf(at) ?? { uid: at.unit.uid, patch: patchOf(at) }),
           ...steps.map((s) => s.item),
         ],
         expectedVersions: versions(units, steps),
@@ -285,6 +341,13 @@ export function createApply(
         }
       throw e;
     }
+    // Дерево узнаёт новое место до того, как правку снимут: иначе папка на миг вернётся на старое
+    const done = new Set(operation.items.flatMap((i) => (i.state === "ok" ? [i.index] : [])));
+    if (units.some((at, i) => moveOf(at) && done.has(i)))
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["tree"] }),
+        client.invalidateQueries({ queryKey: FOLDERS.queryKey }),
+      ]);
     const settled: Promise<void>[] = [];
     for (const item of operation.items) {
       const step = steps[item.index - units.length];
@@ -299,7 +362,8 @@ export function createApply(
     await editFailed(units, steps, operation.items);
     return out;
   };
-  return async (left: Pick<Plan, "units" | "steps">): Promise<Outcome> => {
+  return async (of: Pick<Plan, "units" | "steps">): Promise<Outcome> => {
+    const left = { ...of, units: await topDown(client, of.units) };
     const ends = new Map(left.units.map((at) => [at, startSending(at.unit.uid, at.rows)]));
     try {
       return await write(left, (at) => ends.get(at)?.());

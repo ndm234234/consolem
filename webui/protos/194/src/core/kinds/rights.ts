@@ -82,9 +82,10 @@ export const deniesField = ({ denied }: Pick<Unit, "denied">, name: string) =>
   denied?.some((d) => d.ability === "edit" && (d.fields ? d.fields.includes(name) : !d.except?.includes(name))) ===
   true;
 
-/** Запрет на правку по её месту в объекте: ["name"], ["folders"], ["properties", "fps"]. */
+/** Запрет на правку по её месту в объекте: ["name"], ["folders"], ["parentId"], ["properties", "fps"]. */
 export function pathDenial(unit: Pick<Unit, "denied">, [first = "", name = first]: readonly string[]) {
   if (first === "folders") return denialOf(unit, "folders");
+  if (first === "parentId") return denialOf(unit, "move");
   return deniesField(unit, name)
     ? unit.denied?.find((d) => d.ability === "edit" && (d.fields ? d.fields.includes(name) : true))
     : undefined;

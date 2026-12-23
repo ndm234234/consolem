@@ -11,6 +11,7 @@ import { groupPlace } from "../core/units/group";
 import { unitQuery } from "../core/units/queries";
 import { isStored } from "../core/units/stored";
 import { refKey } from "./branchReader";
+import { readFolderPlan } from "./folderMoves";
 import { groupId, treeShape } from "./shape";
 import { setOpen, treeState } from "./treeState";
 import { useTreeView } from "./useTree";
@@ -73,8 +74,10 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
           })
           .catch(() => null);
         const shape = treeShape(system, at.slice, at.group, NO_NAMES);
+        const plan = await readFolderPlan(client).catch(() => null);
         // Объект лежит в нескольких папках: раскрыты все
         const chains = (path?.items[0]?.chains ?? [])
+          .map((c) => plan?.rechain(c) ?? c)
           .map((c) => asService(system, c, at.slice, layout))
           .filter(
             (chain) =>

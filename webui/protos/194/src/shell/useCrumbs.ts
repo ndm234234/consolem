@@ -11,6 +11,7 @@ import type { System } from "../core/kinds/system";
 import { gpuId } from "../core/units/group";
 import { unitQuery } from "../core/units/queries";
 import { isStored } from "../core/units/stored";
+import { useFolderPlan } from "../tree/folderMoves";
 import { SERVICES } from "../tree/handKinds";
 import { treeState } from "../tree/treeState";
 
@@ -35,13 +36,16 @@ function useChain(uid: string, layout: string, on: boolean, inside?: readonly st
   const known = layouts.some((l) => l.id === layout);
   const picked = useStore(treeState, (s) => s.picked);
   const enabled = on && known && can("getTreePaths");
-  const read =
+  const plan = useFolderPlan();
+  const served =
     useQuery({
       queryKey: ["path", layout, uid],
       enabled,
       staleTime: 60_000,
       queryFn: () => getTreePaths({ layout, ids: uid }),
     }).data?.items[0]?.chains ?? [];
+  // Папка на пути ждёт переноса в плане: путь — как в дереве
+  const read = plan ? served.map(plan.rechain) : served;
   const self = read[0]?.at(-1);
   const added = inside?.filter((f) => !read.some((c) => c.at(-2)?.id === f)) ?? [];
   const extra =
@@ -51,7 +55,11 @@ function useChain(uid: string, layout: string, on: boolean, inside?: readonly st
       staleTime: 60_000,
       queryFn: () => getTreePaths({ layout, ids: added.join(",") }),
     }).data?.items.flatMap((i) => i.chains) ?? [];
-  const through = self ? extra.filter((c) => added.includes(c.at(-1)?.id ?? "")).map((c) => [...c, self]) : [];
+  const through = self
+    ? (plan ? extra.map(plan.rechain) : extra)
+        .filter((c) => added.includes(c.at(-1)?.id ?? ""))
+        .map((c) => [...c, self])
+    : [];
   const kept = inside ? [...read.filter((c) => !outOf(system, c, inside)), ...through] : read;
   const domain = read[0]?.[0];
   const chains = kept.length || !inside || !domain || !self || domain === self ? kept : [[domain, self]];

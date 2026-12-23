@@ -9,6 +9,7 @@ import { unitsByIds } from "../core/units/lists";
 import { toast } from "../ui/toasts";
 import { placeRefusal } from "./drag/place";
 import { useFolderMove } from "./FolderDialog";
+import { useAllFolders } from "./useAllFolders";
 
 /** Вырезанное в дереве: ждёт «Вставить». */
 const cut = createStore<{ units: readonly Unit[]; ids: readonly string[] }>(() => ({ units: [], ids: [] }));
@@ -27,11 +28,13 @@ export function useCutPaste() {
   const problemText = useProblemText();
   const move = useFolderMove();
   const { units, ids } = useStore(cut);
+  const { all } = useAllFolders();
   /** Почему сюда не вставить; null — можно */
   const why = (to: Target): string | null => {
     const [first] = units;
     if (!first) return t("tree.cut.none");
-    const key = placeRefusal(system, first, to);
+    const at = all?.find((f) => f.uid === to.id);
+    const key = placeRefusal(system, first, { ...to, path: at?.path, onServer: at?.onServer });
     return key && t(key);
   };
   return {

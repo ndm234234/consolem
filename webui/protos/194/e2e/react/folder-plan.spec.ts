@@ -1,0 +1,154 @@
+import type { Locator, Page } from "@playwright/test";
+import { clickApply, expect, test } from "../stand.ts";
+
+// Перенос папки ждёт в плане: дерево, путь и карточка показывают новое место, сервер — прежнее.
+test.use({ ui: "new", viewport: { width: 1440, height: 2400 } });
+
+const uid = (head: string) => `${head}-0000-4000-8000-000000000000`;
+const ENTRY = uid("40000021");
+const NIGHT = uid("40000022");
+const HANGAR = uid("40000018");
+
+const OTHER_SITES = uid("40000017");
+
+const row = (page: Page, name: string, level?: number) =>
+  page
+    .getByRole("tree")
+    .getByRole("treeitem", { ...(level && { level }) })
+    .filter({ has: page.locator(".nm", { hasText: new RegExp(`^${name}$`) }) })
+    .first();
+const plan = (page: Page) => page.getByRole("button", { name: /^Показать план/ });
+/** «Переместить папку…» в меню строки */
+async function move(page: Page, what: Locator, to: string) {
+  await what.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Переместить папку…" }).click();
+  await page.getByRole("dialog").getByText(to, { exact: true }).click();
+}
+async function apply(page: Page) {
+  await plan(page).click();
+  await clickApply(page.getByRole("dialog").getByRole("button", { name: /^Применить/ }));
+}
+const parentOf = async (url: string, id: string) =>
+  ((await (await fetch(`${url}/units/${id}`)).json()) as { parentId: string | null }).parentId;
+const posts = (page: Page) => {
+  const seen: { items: unknown[] }[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().split("?")[0]?.endsWith("/operations"))
+      seen.push(r.postDataJSON() as { items: unknown[] });
+  });
+  return seen;
+};
+
+test("папка в плане: путь, карточка папки-цели и её содержимое — по новому месту", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${NIGHT}&tab=gen`);
+  await move(page, row(page, "Ночной обход"), "Прочие площадки");
+  const path = page.getByRole("navigation").filter({ hasText: "Ночной обход" }).first();
+  await expect(path).toContainText("Прочие площадки");
+  await expect(page.getByText("Место папки")).toBeVisible();
+
+  await row(page, "Прочие площадки").click();
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("link", { name: "Ночной обход" }).or(main.getByText("Ночной обход")).first(),
+  ).toBeVisible();
+  expect(await parentOf(stand.url, NIGHT)).toBeNull();
+
+  // Крестик у правки папки возвращает её на место
+  await row(page, "Ночной обход").click();
+  await page.getByRole("button", { name: "Сбросить" }).click();
+  await expect(row(page, "Ночной обход", 2)).toBeVisible();
+  await expect(plan(page)).toHaveCount(0);
+});
+
+test("папку переименовали и перенесли: одна операция, имя и место — разные шаги", async ({ page, openApp, stand }) => {
+  const sent = posts(page);
+  await openApp(`#node=${NIGHT}&tab=gen`);
+  await row(page, "Ночной обход").click();
+  await page.keyboard.press("F2");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Обход ночью");
+  await page.keyboard.press("Enter");
+  await move(page, row(page, "Обход ночью"), "Прочие площадки");
+  await apply(page);
+  expect(await parentOf(stand.url, NIGHT)).toBe(OTHER_SITES);
+  const steps = sent.flatMap((s) => s.items);
+  expect(steps).toContainEqual({ uid: NIGHT, move: OTHER_SITES });
+  await expect(row(page, "Обход ночью", 3)).toBeVisible();
+});
+
+test("после «Применить» папка не прыгает на старое место", async ({ page, openApp }) => {
+  await openApp(`#node=${NIGHT}&tab=gen`);
+  await move(page, row(page, "Ночной обход"), "Прочие площадки");
+  await expect(row(page, "Ночной обход", 3)).toBeVisible();
+  // Уровни строки в каждом кадре: код страницы — строкой, у сценариев нет типов браузера
+  await page.evaluate(`{
+    const seen = (window.seen = new Set());
+    const look = () => {
+      const own = [...document.querySelectorAll("[role=treeitem]")].filter(
+        (n) => n.querySelector(".nm")?.textContent === "Ночной обход",
+      );
+      seen.add(own.map((n) => n.getAttribute("aria-level")).join());
+      requestAnimationFrame(look);
+    };
+    look();
+  }`);
+  await apply(page);
+  await expect(row(page, "Ночной обход", 3)).not.toContainText("не применено");
+  await page.waitForTimeout(500);
+  expect(await page.evaluate("[...window.seen]"), "уровни строки по кадрам").toEqual(["3"]);
+});
+
+test("на сервере папка-цель ещё внутри переносимой: консоль просит сначала применить план", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${HANGAR}&tab=gen`);
+  await move(page, row(page, "Ангар"), "В корень домена «Домен 1»");
+  await expect(row(page, "Ангар", 2)).toBeVisible();
+  // «Прочие площадки» → «Ангар»: вырезать и вставить
+  await row(page, "Прочие площадки").click();
+  await page.keyboard.press("ControlOrMeta+x");
+  await expect(page.getByText(/^Вырезано/)).toBeVisible();
+  await row(page, "Ангар").click();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(
+    page.getByText("Сначала применить план: на сервере эта папка ещё лежит внутри переносимой"),
+  ).toBeVisible();
+  await apply(page);
+  await expect(row(page, "Ангар", 2)).not.toContainText("не применено");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(row(page, "Прочие площадки", 3)).toBeVisible();
+  await apply(page);
+  expect(await parentOf(stand.url, HANGAR)).toBeNull();
+  expect(await parentOf(stand.url, OTHER_SITES)).toBe(HANGAR);
+});
+
+test("папку-цель удалили: перенос снят, папка стоит на прежнем месте", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${NIGHT}&tab=gen`);
+  await move(page, row(page, "Ночной обход"), "Входные группы");
+  await expect(row(page, "Ночной обход", 3)).toBeVisible();
+  const answer = await fetch(`${stand.url}/units/${ENTRY}`, {
+    method: "DELETE",
+    headers: { "If-Match": '"1"' },
+  });
+  expect(answer.ok).toBe(true);
+  await expect(row(page, "Ночной обход", 2)).toBeVisible();
+  await plan(page).click();
+  await expect(
+    page.getByText("Перенос папки «Ночной обход» снят: папки, в которую её переносили, больше нет"),
+  ).toBeVisible();
+  await expect(plan(page)).toHaveCount(0);
+  expect(await parentOf(stand.url, NIGHT)).toBeNull();
+});
+
+test("срез «Камеры»: папка с камерами видна внутри пустой, куда её переносят", async ({ page, openApp }) => {
+  await openApp(`#node=${NIGHT}&tab=gen`);
+  await move(page, row(page, "Ночной обход"), "Прочие площадки / Парковка");
+  await page
+    .getByRole("button", { name: /^Камеры/ })
+    .first()
+    .click();
+  await expect(row(page, "Парковка")).toHaveAttribute("aria-expanded", "true");
+  await expect(row(page, "Ночной обход", 4)).toBeVisible();
+});
