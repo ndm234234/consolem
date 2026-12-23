@@ -52,7 +52,7 @@ export interface Section {
   group?: TreeNode;
   /** Какие строки ветки сюда входят; нет — все видимые */
   only?: (node: TreeNode) => boolean;
-  /** Часть ветки, которую показывает и другая часть: «ещё» — у неё */
+  /** Часть ветки, которую показывает и другая часть: «ещё» — у неё. Группа из такой части до ответа не видна */
   part?: boolean;
   /** Группа видна и пустой; без стрелки — по node.hasChildren */
   lone?: boolean;
@@ -86,14 +86,15 @@ const SKELETONS = 3;
 export function buildRows(shape: TreeShape, branches: Branches, isOpen: (id: string) => boolean, pinned: Pinned) {
   const rows: Row[] = [];
   const wanted: BranchRef[] = [];
+  const isLoading = (ref: BranchRef) => (branches.get(refKey(ref))?.state ?? "loading") === "loading";
 
   function addBranch(section: Section, parent: TreeNode | null, parentKey: string | null, level: number) {
     const { ref, only, part } = section;
     wanted.push(ref);
     const branch = branches.get(refKey(ref));
     const at = `${parentKey ?? ""}/${refKey(ref)}`;
-    if (!branch || branch.state === "loading") {
-      if (!part) for (let i = 0; i < SKELETONS; i++) rows.push({ type: "skeleton", key: `${at}~${i}`, level });
+    if (!branch || isLoading(ref)) {
+      for (let i = 0; i < SKELETONS; i++) rows.push({ type: "skeleton", key: `${at}~${i}`, level });
       return;
     }
     const nodes = shape.sort(branch.nodes, parent);
@@ -105,7 +106,7 @@ export function buildRows(shape: TreeShape, branches: Branches, isOpen: (id: str
     if (!part && (branch.state === "failed" || branch.more)) {
       // Строка объекта стоит рядом и держит окно здесь: сами мы прочитали бы ветку до его страницы
       const next = ahead.length ? "asks" : "ready";
-      const state = branch.state === "failed" || branch.stuck ? "failed" : branch.busy ? "busy" : next;
+      const state = branch.busy ? "busy" : branch.state === "failed" || branch.stuck ? "failed" : next;
       rows.push({ type: "more", key: `${at}~more`, level, ref, state });
     }
   }
@@ -122,15 +123,22 @@ export function buildRows(shape: TreeShape, branches: Branches, isOpen: (id: str
     if (!open) return;
     const note = shape.noteOf(node);
     if (note) rows.push({ type: "note", key: `${key}~note`, level: level + 1, note });
+    // Ответ ветки вставит строки и сдвинет всё, что ниже: щелчок попал бы в чужую строку. Поэтому части под ней ждут
+    // её, а читаются сразу
+    let waiting = false;
     for (const section of sections) {
-      const { ref, group, caption } = section;
+      const { ref, group, caption, part } = section;
+      const from = rows.length;
+      const unread = isLoading(ref) && (own !== undefined || !group || part === true);
       if (caption && !isEmpty(section, node))
         rows.push({ type: "caption", key: `${key}~${refKey(ref)}`, level: level + 1, text: caption });
-      if (own || !group) addBranch(section, node, key, level + 1);
+      if (own || !group || unread) addBranch(section, node, key, level + 1);
       else if (section.lone) addNode(group, ref.layout, key, level + 1, group.hasChildren ? [section] : []);
       else if (!isEmpty(section, group)) addNode(group, ref.layout, key, level + 1, [section]);
       // Пустую группу читаем дальше: появится объект — появится и она
       else wanted.push(ref);
+      if (waiting) rows.length = from;
+      waiting ||= unread;
     }
   }
 
@@ -147,7 +155,9 @@ export function buildRows(shape: TreeShape, branches: Branches, isOpen: (id: str
     for (const { ref } of tail.sections) wanted.push(ref);
     const filled = tail.sections.filter((s) => branches.has(refKey(s.ref)) && !isEmpty(s, tail.group));
     const captioned = filled.length > 1 ? filled : filled.map((s) => ({ ...s, caption: "" }));
-    if (filled.length) addNode(tail.group, shape.root.layout, null, 0, captioned);
+    // Области и то, что прямо в них, ещё читаются и встанут выше группы
+    const moves = rows.some((r) => r.type === "skeleton" && r.level < 2);
+    if (filled.length && !moves) addNode(tail.group, shape.root.layout, null, 0, captioned);
   }
   return { rows, wanted };
 }

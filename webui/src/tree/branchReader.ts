@@ -8,7 +8,7 @@ export interface Branch {
   state: "loading" | "ready" | "failed";
   /** Есть непрочитанные страницы */
   more: boolean;
-  /** Следующая страница читается */
+  /** Читается следующая страница или, после отказа, ветка снова */
   busy: boolean;
   /** Следующая страница не прочиталась */
   stuck: boolean;
@@ -35,12 +35,15 @@ export function createBranchReader(client: QueryClient) {
   function start(key: string, ref: BranchRef) {
     const observer = new InfiniteQueryObserver(client, branchQuery(ref));
     const publish = () => {
-      const { data, status, hasNextPage, isFetchingNextPage, isFetchNextPageError } = observer.getCurrentResult();
+      const { data, errorUpdateCount, isFetching, hasNextPage, isFetchingNextPage, isFetchNextPageError } =
+        observer.getCurrentResult();
+      // Ветку читают снова после отказа: запрос опять «ждёт», а для дерева это тот же отказ — строки под ней стоят
+      const failed = !data && errorUpdateCount > 0;
       set(key, {
         nodes: data ? data.pages.flatMap((p) => p.items) : [],
-        state: data ? "ready" : status === "error" ? "failed" : "loading",
+        state: data ? "ready" : failed ? "failed" : "loading",
         more: hasNextPage,
-        busy: isFetchingNextPage,
+        busy: isFetchingNextPage || (failed && isFetching),
         stuck: isFetchNextPageError,
         count: data?.pages[0]?.parentCount,
       });

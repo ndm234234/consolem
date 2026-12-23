@@ -26,6 +26,37 @@ test("дерево: срезы, раскрытие, клавиши, выбор",
   await expect(tree).toBeVisible();
 });
 
+test("дерево: выключили «Папки», серверы ещё читаются — групп под доменом нет, и щелчок не попадает в чужую строку", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  const tree = page.getByRole("tree");
+  const row = (name: string) => tree.getByRole("treeitem", { name });
+  await expect(row("Домен 1").first()).toBeVisible();
+  let release = () => {};
+  const gate = new Promise<void>((ok) => (release = ok));
+  let asked = 0;
+  await page.route(/\/tree\/children\?.*layout=servers.*parentId=/, async (route) => {
+    asked++;
+    await gate;
+    await route.continue();
+  });
+  await page.locator("#viewBtn").click();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(row("Домен 1").first()).toBeVisible();
+  await expect(row("Нераспределённые серверы")).toHaveCount(0);
+  await expect(row("Без записи")).toHaveCount(0);
+
+  release();
+  // Серверы и группы встают вместе: вторая строка — сервер, группа — ниже
+  await expect(row("Нераспределённые серверы").first()).toBeVisible();
+  const second = tree.getByRole("treeitem").nth(1);
+  await expect(second).toContainText("Сервер");
+  await second.locator(".tw").click();
+  await expect(second).toHaveAttribute("aria-expanded", "true");
+});
+
 test("дерево: ссылка на камеру раскрывает путь; чужая правка видна без перезагрузки", async ({
   page,
   openApp,

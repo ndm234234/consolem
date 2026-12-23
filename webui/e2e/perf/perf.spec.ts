@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { expect, startStand, test } from "../stand.ts";
 
 // Пределы — docs/react-plan.md, раздел 5. Их держит набор large; на xl числа только печатаем.
@@ -16,14 +16,37 @@ interface Step {
   requests: string[];
 }
 
+/** Сколько страница молчит, прежде чем начать следующий шаг, и сколько этого ждать, мс */
+const QUIET = 400;
+const QUIET_WAIT = 30_000;
+
 /** Один шаг: что сделать и чего ждать на экране. Время — до появления, запросы — пока страница не стихнет. */
 function meter(page: Page, url: string) {
   const steps: Step[] = [];
   let requests: string[] = [];
+  const going = new Set<Request>();
+  let last = 0;
   page.on("request", (r) => {
     const path = r.url().replace(url, "");
-    if (!/^\/(webui|stream)/.test(path)) requests.push(`${r.method()} ${path.replace(/[0-9a-f-]{36}/g, "…")}`);
+    if (/^\/(webui|stream)/.test(path)) return;
+    requests.push(`${r.method()} ${path.replace(/[0-9a-f-]{36}/g, "…")}`);
+    going.add(r);
   });
+  const end = (r: Request) => {
+    if (going.delete(r)) last = Date.now();
+  };
+  page.on("requestfinished", end);
+  page.on("requestfailed", end);
+  // Не waitForLoadState("networkidle"): это состояние наступает один раз за загрузку, на следующих шагах оно уже есть, и
+  // шаг начинался, пока ответ прошлого ещё шёл
+  const quiet = async () => {
+    const from = Date.now();
+    while (going.size > 0 || Date.now() - Math.max(last, from) < QUIET) {
+      if (Date.now() - from > QUIET_WAIT)
+        throw new Error(`Страница не стихла: ${[...going].map((r) => r.url()).join(", ")}`);
+      await page.waitForTimeout(50);
+    }
+  };
   const longest = () => page.evaluate(() => (globalThis as { longest?: number }).longest ?? 0);
   return {
     steps,
@@ -35,8 +58,7 @@ function meter(page: Page, url: string) {
       // Дольше предела: медленный шаг попадает в таблицу, а не обрывает замер
       await ready.first().waitFor({ timeout: 60_000 });
       const ms = Date.now() - from;
-      await page.waitForLoadState("networkidle").catch(() => undefined);
-      await page.waitForTimeout(400);
+      await quiet();
       steps.push({ name, ms, limit, stop: await longest(), requests: [...requests] });
     },
   };
@@ -70,7 +92,8 @@ test(`скорость на наборе ${FIXTURE}`, async ({ page }) => {
       "дерево: по серверам",
       LIMIT.big,
       () => page.locator("#viewBtn").click(),
-      rows.filter({ hasText: "Сервер" }),
+      // С номером: «Нераспределённые серверы» — группа, а не сервер
+      rows.filter({ hasText: /Сервер \d/ }),
     );
     const camera = rows.filter({ hasText: "Камера" });
     await step("раскрыть сервер", LIMIT.big, () => rows.nth(1).locator(".tw").click(), camera);
@@ -98,7 +121,13 @@ test(`скорость на наборе ${FIXTURE}`, async ({ page }) => {
     await step("домен: папки", 1000, () => tab("Папки").click(), main.locator("tbody tr"));
     await step("домен: топология", 1000, () => tab("Топология").click(), main.locator("svg circle, svg rect"));
     for (const s of ["Камеры", "Серверы", "Хранилища", "Оборудование"])
-      await step(`срез «${s}»`, LIMIT.big, () => slice(s).click(), page.locator(".ph-choice.on", { hasText: s }));
+      // Строка внутри домена, а не только нажатая кнопка: пока дерево читается, там серые заготовки
+      await step(
+        `срез «${s}»`,
+        LIMIT.big,
+        () => slice(s).click(),
+        page.locator("#aside", { has: slice(s).and(page.locator(".on")) }).getByRole("treeitem", { level: 2 }),
+      );
 
     const search = page.getByPlaceholder("Имя, IP, раздел, настройка…");
     await search.click();
@@ -117,10 +146,15 @@ test(`скорость на наборе ${FIXTURE}`, async ({ page }) => {
     await step(
       "выбор: отметить сервер",
       LIMIT.big,
-      () => rows.nth(1).click({ modifiers: ["Control"] }),
-      page.locator("[role=treeitem][aria-selected=true], .n.mark"),
+      () => rows.nth(1).getByRole("checkbox").click(),
+      page.locator("#tree .n.mark"),
     );
-    await step("выбор: снять", LIMIT.click, () => page.keyboard.press("Escape"), rows.nth(1));
+    await step(
+      "выбор: снять",
+      LIMIT.click,
+      () => page.keyboard.press("Escape"),
+      page.locator("#tree:not(:has(.n.mark))"),
+    );
 
     const item = (name: RegExp) => page.getByRole("treeitem", { name }).first();
     const table = main.locator("tbody tr");

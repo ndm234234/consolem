@@ -85,3 +85,52 @@ test("пустой группы консоли нет на экране, но о
   const full = build({ ...tree, "l|g:a": branch([node("c")]) }, ["a", "g:a"], own);
   expect(show(full.rows)).toEqual(["a", " g:a", "  c"]);
 });
+
+test("ветка читается — групп под ней нет: ответ сдвинул бы их; читаются они сразу", () => {
+  const group = node("g:a", true);
+  const own: Partial<TreeShape> = {
+    sectionsOf: (n, layout) =>
+      n.id === "a"
+        ? [
+            { ref: { layout, id: "a" }, part: true, only: (x) => x.id === "b" },
+            { group, ref: { layout, id: "g:a" } },
+            { ref: { layout, id: "a" }, only: (x) => x.id === "c" },
+          ]
+        : [],
+  };
+  const top = { "l|": branch([node("a", true), node("z")]) };
+  const waits = build(top, ["a", "g:a"], own);
+  expect(show(waits.rows)).toEqual(["a", " skeleton", " skeleton", " skeleton", "z"]);
+  expect(waits.wanted.map((w) => w.id)).toEqual([null, "a", "g:a", "a"]);
+  // Группа читает свою ветку: под собой места для чужих строк она не держит
+  const read = build({ ...top, "l|a": branch([node("b"), node("c")]) }, ["a"], own);
+  expect(show(read.rows)).toEqual(["a", " b", " g:a", " c", "z"]);
+  // Отказ — не ожидание: группы видны
+  const failed = build({ ...top, "l|a": branch([], { state: "failed" }) }, ["a"], own);
+  expect(show(failed.rows)).toEqual(["a", " g:a", " more:failed", "z"]);
+  const again = build({ ...top, "l|a": branch([], { state: "failed", busy: true }) }, ["a"], own);
+  expect(show(again.rows)).toEqual(["a", " g:a", " more:busy", "z"]);
+});
+
+test("группа из ветки своих соседей до ответа не видна: есть ли она, скажет он", () => {
+  const ref = { layout: "l", id: "a" };
+  const own: Partial<TreeShape> = {
+    sectionsOf: (n) =>
+      n.id === "a" ? [{ ref, group: node("g:a", true), part: true, only: (x) => x.id === "b" }, { ref }] : [],
+  };
+  const top = { "l|": branch([node("a", true)]) };
+  expect(show(build(top, ["a"], own).rows)).toEqual(["a", " skeleton", " skeleton", " skeleton"]);
+  expect(show(build({ ...top, "l|a": branch([node("c")]) }, ["a"], own).rows)).toEqual(["a", " c"]);
+});
+
+test("области читаются — группы под ними нет, а её ветки читаются сразу", () => {
+  const own: Partial<TreeShape> = { tail: { group: node("t", true), sections: [{ ref: { layout: "l", id: "u:a" } }] } };
+  const waits = build({ "l|u:a": branch([node("c")]) }, ["t"], own);
+  expect(show(waits.rows)).toEqual(["skeleton", "skeleton", "skeleton"]);
+  expect(waits.wanted.map((w) => w.id)).toEqual([null, "u:a"]);
+  // Область раскрыта, а её ветка читается: ответ встанет над группой
+  const top = { "l|": branch([node("a", true)]), "l|u:a": branch([node("c")]) };
+  expect(show(build(top, ["a", "t"], own).rows)).toEqual(["a", " skeleton", " skeleton", " skeleton"]);
+  const read = build({ ...top, "l|a": branch([node("b", true)]) }, ["a", "b", "t"], own);
+  expect(show(read.rows)).toEqual(["a", " b", "  skeleton", "  skeleton", "  skeleton", "t", " c"]);
+});
