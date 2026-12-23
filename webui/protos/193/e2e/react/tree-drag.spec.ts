@@ -186,6 +186,23 @@ test("перенос мышью: папка — в другую папку и в
   await expect(chip(page)).toHaveCount(0);
 });
 
+test("перенос мышью: галочка у папки отмечает её содержимое, а везут саму папку", async ({ page, openApp, stand }) => {
+  await openApp();
+  const was = await folders(stand.url, BACK);
+  await row(page, "Входные группы").getByRole("checkbox").click();
+  await expect(tree(page).locator(".n.mark")).not.toHaveCount(0);
+  await grab(page, row(page, "Входные группы"));
+  await over(page, row(page, "Прочие площадки"));
+  await expect(chip(page)).toHaveText("Входные группы → «Прочие площадки»");
+  // Подсказка строки подпись не закрывает
+  await page.waitForTimeout(900);
+  await expect(page.locator(".tip:visible")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(page.getByText("Папка перемещена в «Прочие площадки»: «Входные группы»")).toBeVisible();
+  expect((await server<{ parentId: string | null }>(stand.url, ENTRY)).parentId).toBe(OTHER_SITES);
+  expect(await folders(stand.url, BACK)).toEqual(was);
+});
+
 test("перенос мышью: закрытая папка раскрывается по задержке, Esc ничего не меняет, щелчок остаётся щелчком", async ({
   page,
   openApp,
@@ -233,13 +250,14 @@ test("перенос мышью: у края дерево прокручивае
 test("перенос мышью: в виде по серверам папок нет", async ({ page, openApp }) => {
   await openApp();
   await page.locator("#viewBtn").click();
-  const second = tree(page).getByRole("treeitem").nth(1);
+  // Вид сменился: папок в дереве больше нет
+  await expect(row(page, "Входные группы")).toHaveCount(0);
+  const second = tree(page).getByRole("treeitem", { level: 2 }).first();
   await second.locator(".tw").click();
+  await expect(second).toHaveAttribute("aria-expanded", "true");
   const camera = tree(page).getByRole("treeitem", { level: 3 }).first();
   await grab(page, camera);
   await over(page, row(page, "Домен 1"));
-  await expect(chip(page)).toHaveText(
-    "В этом виде нет папок. Включить кнопкой «Папки» группировку «Домен → папки → объекты»",
-  );
+  await expect(chip(page)).toHaveText("В этом виде нет папок. Чтобы их увидеть, нажать «Папки» над деревом");
   await page.mouse.up();
 });

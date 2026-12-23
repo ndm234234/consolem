@@ -39,3 +39,7 @@
 #tree .n.drop-no > * {
   opacity: 0.4;
 }
+/* Подсказка строки закрыла бы подпись переноса */
+:root:has(.drag-chip) :is(.tip, .st-tip) {
+  visibility: hidden;
+}

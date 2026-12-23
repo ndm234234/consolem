@@ -16,3 +16,7 @@
 .rep-sum-act {
   margin-block-start: 8px;
 }
+/* Знак и слово результата — вместе: причина в «Подробностях» забирает ширину */
+.rep-res {
+  white-space: nowrap;
+}

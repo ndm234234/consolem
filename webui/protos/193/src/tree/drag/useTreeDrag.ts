@@ -168,7 +168,12 @@ export function useTreeDrag(props: Props) {
   const read = async (item: Held) => {
     try {
       const units = await unitsByIds(item.ids, system.limits.idsMax);
-      const picked = pickMovable(system, units);
+      const picked = pickMovable(
+        system,
+        units,
+        item.grabbed.node.id,
+        (id) => all?.find((f) => f.uid === id)?.path ?? [id],
+      );
       if ("refusal" in picked) item.refusal = picked.refusal;
       else {
         item.folder = picked.folder;

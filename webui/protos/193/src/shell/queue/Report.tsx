@@ -240,7 +240,7 @@ function Result({ state, words }: { state: RowState; words: (typeof RESULTS)[key
   const t = useT();
   const look = LOOK[state];
   return (
-    <span className={look ?? "bk-skip"}>
+    <span className={`rep-res ${look ?? "bk-skip"}`}>
       {look ? <Icon name={state === "ok" ? "check" : "x"} size={12} /> : "—"}{" "}
       {t(state === "ok" || state === "fail" ? words[state] : `queue.result.${state}`)}
     </span>

@@ -2,6 +2,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import type { MessageKey } from "../../core/i18n/languages";
 import { isFoldered, isMovableFolder, isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
+import { foldersOf } from "../movedUnits";
 import type { NodeRow, Row } from "../rows";
 
 type Kinds = Pick<System, "kinds" | "can">;
@@ -29,13 +30,23 @@ export function placeRefusal(system: Kinds, first: Moved, { id, kind, domainId }
   return first.uid === id || other ? "tree.cut.self" : null;
 }
 
-/** Что из взятого переносят: объекты папок или одну папку. */
+/** Что из взятого переносят: объекты папок или одну папку. grabbed — строка, которую тянут; pathOf — папка и папки над
+ * ней. */
 export function pickMovable(
   system: Kinds,
   units: readonly Unit[],
+  grabbed: string,
+  pathOf: (folder: string) => readonly string[],
 ): { list: Unit[]; folder: boolean } | { refusal: MessageKey } {
   const folders = units.filter((u) => isMovableFolder(system, u.kind));
-  if (folders.length) return units.length > 1 ? { refusal: "tree.drag.mixed" } : { list: folders, folder: true };
+  if (folders.length) {
+    // Галочка у папки отмечает и всё, что в ней: тянут саму папку — оно едет вместе с ней
+    const own = folders.find((u) => u.uid === grabbed);
+    const isInside = (u: Unit) =>
+      (folders.includes(u) ? [u.uid] : foldersOf(u)).some((f) => pathOf(f).includes(grabbed));
+    if (own && units.every((u) => u === own || isInside(u))) return { list: [own], folder: true };
+    return { refusal: "tree.drag.mixed" };
+  }
   const objects = units.filter((u) => isFoldered(system, u));
   return objects.length ? { list: objects, folder: false } : { refusal: "tree.drag.what" };
 }

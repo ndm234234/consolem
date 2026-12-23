@@ -45,6 +45,9 @@ const at = (key: string) => rows.find((r) => r.key === key) as NodeRow;
 const unit = { uid: "c1", kind: "camera", parentId: null, domainId: "d" } as Unit;
 const folder = { uid: "a", kind: "folder", parentId: null, domainId: "d" } as Unit;
 
+/** Папка sub лежит в папке a */
+const PATHS: Record<string, string[]> = { sub: ["a", "sub"] };
+
 describe("перенос мышью", () => {
   it("объект внутри папки отдаёт перенос своей папке, домен и папка — принимают сами", () => {
     const to = (key: string) => targetRow(system, rows, at(key))?.key;
@@ -96,9 +99,19 @@ describe("перенос мышью", () => {
   });
 
   it("папку переносят одну и отдельно от объектов", () => {
-    expect(pickMovable(system, [folder])).toMatchObject({ folder: true });
-    expect(pickMovable(system, [folder, unit])).toEqual({ refusal: "tree.drag.mixed" });
-    expect(pickMovable(system, [unit])).toMatchObject({ folder: false });
-    expect(pickMovable(system, [{ ...unit, kind: "server" }])).toEqual({ refusal: "tree.drag.what" });
+    const pick = (units: Unit[], grabbed: string) => pickMovable(system, units, grabbed, (id) => PATHS[id] ?? [id]);
+    expect(pick([folder], "a")).toMatchObject({ folder: true });
+    expect(pick([folder, unit], "c1")).toEqual({ refusal: "tree.drag.mixed" });
+    expect(pick([unit], "c1")).toMatchObject({ folder: false });
+    expect(pick([{ ...unit, kind: "server" }], "c1")).toEqual({ refusal: "tree.drag.what" });
+  });
+
+  it("отмеченная папка везёт своё содержимое, лишнее в выборе — отказ", () => {
+    const pick = (units: Unit[], grabbed: string) => pickMovable(system, units, grabbed, (id) => PATHS[id] ?? [id]);
+    const inside = { ...unit, folders: ["sub"] };
+    const sub = { ...folder, uid: "sub" };
+    expect(pick([folder, sub, inside], "a")).toEqual({ list: [folder], folder: true });
+    expect(pick([folder, sub, inside], "sub")).toEqual({ refusal: "tree.drag.mixed" });
+    expect(pick([folder, { ...unit, folders: ["b"] }], "a")).toEqual({ refusal: "tree.drag.mixed" });
   });
 });

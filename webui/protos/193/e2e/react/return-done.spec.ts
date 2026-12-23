@@ -85,12 +85,12 @@ test("часть плана не прошла: «Вернуть выполнен
   await openPlan(page);
   await applyAll(page);
   await expect(report(page)).toHaveAccessibleName(/применено 1 · не удалось 1$/);
-  await expect(sum(page)).toContainText("Применена только часть изменений: 1 из 2.");
+  await expect(sum(page)).toContainText("Сервер применил только часть изменений: 1 из 2.");
   await expect(sum(page)).toContainText("Остальные правки остались в плане.");
   expect(await ipOf(stand.url, GOOD.uid)).toBe("10.0.0.1");
 
   await giveBack(page, 1).click();
-  await expect(page.getByText("Возвращено: 1. Все правки снова в плане")).toBeVisible();
+  await expect(page.getByText("Сервер вернул прежние значения: 1 изменение. Все правки снова в плане")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await ipOf(stand.url, GOOD.uid)).toBe(GOOD.ip);
   await show(page, GOOD.uid);
@@ -114,13 +114,13 @@ test("повтор прошёл частично: одна кнопка возв
   await editAll(page, [GOOD, FAR, FARTHER], (i) => `10.0.0.${i + 1}`);
   await openPlan(page);
   await applyAll(page);
-  await expect(sum(page)).toContainText("Применена только часть изменений: 1 из 3.");
+  await expect(sum(page)).toContainText("Сервер применил только часть изменений: 1 из 3.");
   await post(`${stand.url}/test/events`, { type: "unit.link", deviceId: FAR.server, online: true });
   await report(page).getByRole("button", { name: "Повторить неудачные (2)" }).click();
   await expect(report(page)).toHaveAccessibleName(/повтор: применено 1 · не удалось 1$/);
-  await expect(sum(page)).toContainText("Вместе с прошлой попыткой применена только часть изменений: 2 из 3.");
+  await expect(sum(page)).toContainText("Вместе с прошлой попыткой сервер применил только часть изменений: 2 из 3.");
   await giveBack(page, 2).click();
-  await expect(page.getByText("Возвращено: 2. Все правки снова в плане")).toBeVisible();
+  await expect(page.getByText("Сервер вернул прежние значения: 2 изменения. Все правки снова в плане")).toBeVisible();
   for (const { uid, ip } of [GOOD, FAR, FARTHER]) expect(await ipOf(stand.url, uid)).toBe(ip);
   await openPlan(page);
   await expect(
@@ -144,9 +144,9 @@ test("объект изменили после операции: «не возв
   await foreign(stand.url, GOOD.uid, { ip: "10.9.9.9" });
   await giveBack(page, 2).click();
   const back = report(page);
-  await expect(back).toHaveAccessibleName(/^Отчёт о возврате .*возвращено 1 · не возвращено 1$/);
+  await expect(back).toHaveAccessibleName(/^Отчёт о возврате: возвращено 1 · не возвращено 1$/);
   await expect(sum(page)).toContainText(
-    "Возвращена только часть изменений: 1 из 2. Возвращённые правки снова в плане.",
+    "Сервер вернул только часть изменений: 1 из 2. Возвращённые правки снова в плане.",
   );
   await expect(back.getByRole("row").filter({ hasText: GOOD.name })).toContainText(
     "Объект изменили после этой операции. Сервер оставил новое значение",
@@ -177,7 +177,7 @@ test("ответ на возврат потерялся: консоль нахо
     await route.abort();
   });
   await giveBack(page, 1).click();
-  await expect(page.getByText("Возвращено: 1. Все правки снова в плане")).toBeVisible();
+  await expect(page.getByText("Сервер вернул прежние значения: 1 изменение. Все правки снова в плане")).toBeVisible();
   expect(sent).toBe(1);
   expect(await ipOf(stand.url, GOOD.uid)).toBe(GOOD.ip);
 });
@@ -227,7 +227,7 @@ test("пароль сервер не вернёт: причина видна д�
   await expect(secret).toContainText("Вернуть нельзя: сервер не хранит прежний пароль или ключ");
   await expect(report(page).getByRole("row").filter({ hasText: NEAR.name })).not.toContainText("Вернуть нельзя");
   await giveBack(page, 1).click();
-  await expect(report(page)).toHaveAccessibleName(/^Отчёт о возврате .*возвращено 1 · не возвращено 1$/);
+  await expect(report(page)).toHaveAccessibleName(/^Отчёт о возврате: возвращено 1 · не возвращено 1$/);
   await expect(secret).toContainText("Вернуть нельзя: сервер не хранит прежний пароль или ключ");
   expect(await ipOf(stand.url, NEAR.uid)).toBe(NEAR.ip);
 });
@@ -248,7 +248,7 @@ test("шаг страницы: возврат убирает созданный 
   await expect(giveBack(page, 1)).toBeVisible();
   expect(await volumes()).toBe(was + 1);
   await giveBack(page, 1).click();
-  await expect(page.getByText("Возвращено: 1. Все правки снова в плане")).toBeVisible();
+  await expect(page.getByText("Сервер вернул прежние значения: 1 изменение. Все правки снова в плане")).toBeVisible();
   expect(await volumes()).toBe(was);
   await post(`${stand.url}/test/events`, { type: "unit.link", deviceId: FAR.server, online: true });
   await openPlan(page);
@@ -279,7 +279,7 @@ test("групповая правка: значения вернулись, пл
   await markAll(page, [GOOD.name, REFUSED.name]);
   await page.getByRole("button", { name: "Включить", exact: true }).click();
   await applyAll(page);
-  await expect(sum(page)).toContainText("Применена только часть изменений: 1 из 2.");
+  await expect(sum(page)).toContainText("Сервер применил только часть изменений: 1 из 2.");
   await expect(sum(page)).not.toContainText("план");
   expect((await read(stand.url, GOOD.uid)).properties["enabled"]).toBe(true);
   await giveBack(page, 1).click();
@@ -317,7 +317,9 @@ test("удаление с одним отказом: отчёт с причин�
   await editAll(page, [GOOD, NEAR], (i) => `10.0.0.${i + 1}`);
   await show(page, GOOD.uid);
   await deleteBoth(page);
-  await expect(sum(page)).toContainText("Удалена только часть объектов: 1 из 2. Консоль не может вернуть удалённое.");
+  await expect(sum(page)).toContainText(
+    "Сервер удалил только часть объектов: 1 из 2. Консоль не может вернуть удалённое.",
+  );
   await expect(report(page).getByRole("row").filter({ hasText: GOOD.name })).toContainText(
     "этим пользуются другие объекты или правила",
   );
@@ -361,9 +363,9 @@ test("ответ на удаление потерялся: удалённое к
   expect((await fetch(`${stand.url}/units/${GOOD.uid}`)).status).toBe(404);
 });
 
-const NOT_MADE = "Проверить права на папку и наибольший размер файла на этом диске";
+const NOT_MADE = "Проверить права на папку. Проверить, какой наибольший размер файла разрешает файловая система диска";
 for (const [code, text] of [
-  ["UPSTREAM_UNAVAILABLE", `Том не создан. ${NOT_MADE}`],
+  ["UPSTREAM_UNAVAILABLE", `Сервер не создал том. ${NOT_MADE}`],
   ["NO_SPACE", "На диске мало свободного места. Уменьшить размер тома."],
 ] as const)
   test(`том не создан, код ${code}: причина в отчёте`, async ({ page, openApp }) => {
@@ -382,7 +384,7 @@ for (const [code, text] of [
     });
     await page.getByRole("button", { name: /^Показать план/ }).click();
     await applyAll(page);
-    await expect(sum(page)).toContainText("Ничего не применено.");
+    await expect(sum(page)).toContainText("Сервер ничего не применил.");
     await expect(report(page).getByRole("row").last()).toContainText(text);
   });
 
@@ -403,5 +405,5 @@ test("мастер хранилища: сервер не создал том —
         : route.fallback(),
   );
   await wizard.getByRole("button", { name: "Создать хранилище" }).click();
-  await expect(page.getByText(`Хранилище не создано: сервер не создал том. ${NOT_MADE}`)).toBeVisible();
+  await expect(page.getByText(`Сервер не создал том, поэтому хранилища тоже нет. ${NOT_MADE}`)).toBeVisible();
 });

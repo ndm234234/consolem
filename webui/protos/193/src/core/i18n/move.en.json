@@ -1,11 +1,11 @@
 {
-  "tree.drag.noFolders": "This view has no folders. Use the Folders button to set the grouping “Domain → folders → objects”",
+  "tree.drag.noFolders": "This view has no folders. To see them, press “Folders” above the tree",
   "tree.drag.flat": "The list of search results has no folders. Clear the search",
   "tree.drag.one": "{who} → “{name}”",
   "tree.drag.many": "{n, plural, one {# object} other {# objects}} → “{name}”",
   "tree.drag.add": "Also add to “{name}”",
   "tree.drag.out": "Remove from all folders",
-  "tree.drag.mixed": "A folder moves separately from objects. Keep only one of them in the selection",
+  "tree.drag.mixed": "A folder moves separately from objects. Keep only objects or only one folder marked",
   "tree.drag.what": "You can drag folder objects or one folder",
   "tree.drag.onlyFolder": "You can move an object only to a folder",
   "tree.drag.onlyPlace": "You can move a folder only to a folder or to the domain",
