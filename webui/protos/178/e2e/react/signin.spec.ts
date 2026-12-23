@@ -200,23 +200,29 @@ const answerSignIn = (page: Page, answer: (i: number) => object) =>
     await route.fulfill({ response, json: { ...attempt, session: false, domains } });
   });
 
-test("Окно входа одного размера и по центру в каждом состоянии; кнопка, язык и тема видны", async ({ page, stand }) => {
+/** Держать запрос, пока не отпустят. */
+async function hold(page: Page, url: string | RegExp, method = "GET") {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((ok) => (release = ok));
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) await held;
+    await route.fallback();
+  });
+  return release;
+}
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+/** Поля, кнопка, язык и тема — то, без чего не войти. */
+const controls = (page: Page) => [
+  page.getByLabel("Язык"),
+  page.getByRole("button", { name: "Сменить тему" }),
+  field(page, "Логин"),
+  field(page, "Пароль"),
+  page.getByRole("button", { name: "Войти", exact: true }),
+];
+
+test("Окно входа одного размера и по центру во всех состояниях; кнопка, язык и тема видны", async ({ page, stand }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  // Состояние → то, что видно, когда ответы доменов пришли
-  const states: [state: string, ready: string][] = [
-    ["first", "Адрес сервера домена"],
-    ["one", "Доступен"],
-    ["many", "Отмечено 12 из 12"],
-    ["wrong", "Вход: 0 из 3"],
-    ["partial", "Вход: 2 из 6"],
-    ["twofa", "Код подтверждения"],
-    ["password", "Где сменить пароль"],
-    ["supervisor", "Подтверждение входа"],
-    ["expired", ENDED_TEXT],
-  ];
-  for (const [state, ready] of states) {
-    await openLogin(page, stand.url, state);
-    await expect(page.getByText(ready).first(), state).toBeVisible();
+  const same = async (state: string) => {
     const box = await card(page).boundingBox();
     expect(box && { ...box, x: Math.round(box.x), y: Math.round(box.y) }, state).toEqual({
       x: 200,
@@ -227,20 +233,87 @@ test("Окно входа одного размера и по центру в к
     await expect(card(page).locator("button[type=submit]"), state).toBeInViewport({ ratio: 1 });
     await expect(page.getByLabel("Язык"), state).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("button", { name: "Сменить тему" }), state).toBeInViewport({ ratio: 1 });
+  };
+  // Состояние → то, что видно, когда ответы доменов пришли
+  const states: [state: string, ready: string][] = [
+    ["start", "Отмечено 3 из 3"],
+    ["first", "Адрес сервера домена"],
+    ["one", "Доступен"],
+    ["many", "Отмечено 12 из 12"],
+    ["wrong", "Вход: 0 из 3"],
+    ["wrong1", WRONG],
+    ["partial", "Вход: 2 из 6"],
+    ["twofa", "Код подтверждения"],
+    ["twofa1", "Код подтверждения"],
+    ["password", "Где сменить пароль"],
+    ["supervisor", "Подтверждение входа"],
+    ["expired", ENDED_TEXT],
+  ];
+  for (const [state, ready] of states) {
+    await openLogin(page, stand.url, state);
+    await expect(page.getByText(ready).first(), state).toBeVisible();
+    await same(state);
   }
+  const answer = await hold(page, "**/signin", "POST");
+  await openLogin(page, stand.url, "busy");
+  await expect(page.getByText("Подключение…")).toHaveCount(3);
+  await same("busy");
+  answer();
 });
 
-test("Масштаб 400 %: окно не помещается — страница прокручивается, до полей и кнопки можно дойти", async ({
+test("Двенадцать доменов: прокручивается только список, до последнего домена можно дойти", async ({ page, stand }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openLogin(page, stand.url, "many");
+  await expect(page.getByText("Отмечено 12 из 12")).toBeVisible();
+  const last = page.getByRole("listitem").last();
+  await expect(last).not.toBeInViewport();
+  const before = await card(page).boundingBox();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  expect(await card(page).boundingBox()).toEqual(before);
+  for (const it of controls(page)) await expect(it).toBeInViewport({ ratio: 1 });
+});
+
+test("Низкий и узкий экран: окно меньше, поля и кнопка видны; масштаб 200–400 % — страница прокручивается, до них можно дойти", async ({
   page,
   stand,
 }) => {
-  await page.setViewportSize({ width: 320, height: 256 });
-  await openLogin(page, stand.url, "start");
-  for (const it of [page.getByLabel("Логин", { exact: true }), page.getByRole("button", { name: "Войти" })]) {
-    await it.scrollIntoViewIfNeeded();
-    await expect(it).toBeInViewport({ ratio: 1 });
+  const sizes: [width: number, height: number, whole: boolean][] = [
+    [1280, 480, true],
+    [768, 1024, true],
+    [375, 812, true],
+    [640, 400, false],
+    [320, 256, false],
+  ];
+  for (const [width, height, whole] of sizes) {
+    await page.setViewportSize({ width, height });
+    await openLogin(page, stand.url, "many");
+    await expect(page.getByText("Отмечено 12 из 12")).toBeVisible();
+    const size = `${String(width)}×${String(height)}`;
+    for (const it of controls(page)) {
+      // Место до прокрутки: за край окна по ширине ничего не уходит
+      const box = await it.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width, size).toBe(true);
+      if (!whole) await it.scrollIntoViewIfNeeded();
+      await expect(it, size).toBeInViewport({ ratio: 1 });
+    }
   }
-  expect(await page.evaluate<number>("document.documentElement.scrollWidth")).toBe(320);
+});
+
+test("Одна колонка: Tab идёт так, как стоят части окна, — пароль, домены, кнопка", async ({ page, stand }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openLogin(page, stand.url, "start");
+  await expect(page.getByText("Доступен")).toHaveCount(3);
+  const place = async (it: ReturnType<typeof field>) => (await it.boundingBox())?.y ?? 0;
+  const submit = page.getByRole("button", { name: "Войти", exact: true });
+  const first = page.getByRole("checkbox", { name: /Центральный офис/ });
+  expect(await place(first)).toBeGreaterThan(await place(field(page, "Пароль")));
+  expect(await place(submit)).toBeGreaterThan(await place(first));
+  await field(page, "Пароль").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /Показать пароль/ })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
 });
 
 test("Все домены отказали по одной причине: она один раз под паролем, в строках — «Отказ»", async ({ page, stand }) => {
@@ -311,19 +384,9 @@ test("Окно на экране раньше ответа сервера: ра�
 }) => {
   const files: string[] = [];
   page.on("request", (r) => files.push(new URL(r.url()).pathname.split("/").at(-1) ?? ""));
-  let code: () => void = () => undefined;
-  const codeHeld = new Promise<void>((ok) => (code = ok));
-  let server: () => void = () => undefined;
-  const serverHeld = new Promise<void>((ok) => (server = ok));
-  await page.route(/\/LoginApp-[^/]*\.js$/, async (route) => {
-    await codeHeld;
-    await route.continue();
-  });
-  await page.route("**/signin", async (route) => {
-    await serverHeld;
-    await route.continue();
-  });
-  await page.goto(`${stand.url}/webui/dist/e2e/index.html?login=start`);
+  const code = await hold(page, /\/LoginApp-[^/]*\.js$/);
+  const server = await hold(page, "**/signin");
+  await openLogin(page, stand.url, "start");
   // Кода окна ещё нет: видна его рамка, каркаса консоли нет
   await expect(page.locator(".bl-card")).toBeVisible();
   await expect(page.locator(".bf")).toBeHidden();
@@ -332,11 +395,90 @@ test("Окно на экране раньше ответа сервера: ра�
   // Сервер ещё не ответил: окно на том же месте, в поля можно писать
   await expect(card(page)).toBeVisible();
   expect(await card(page).boundingBox()).toEqual(frame);
-  await page.getByLabel("Логин", { exact: true }).fill("root");
+  await field(page, "Логин").fill("root");
   server();
   await expect(page.getByText("Доступен")).toHaveCount(3);
-  await expect(page.getByLabel("Логин", { exact: true })).toHaveValue("root");
-  expect(files.filter((f) => /^App-/.test(f))).toEqual([]);
+  await expect(field(page, "Логин")).toHaveValue("root");
+  expect(files.filter((f) => /^(App|\w+Card|\w+Page|\w+Wizard)-/.test(f))).toEqual([]);
+});
+
+test("Встроенный сервер грузится под окном: в поля можно писать до него, первый запрос его ждёт", async ({
+  page,
+  stand,
+}) => {
+  await page.route("**/config.json", (route) => route.fulfill({ json: { demo: true } }));
+  const server = await hold(page, /\/demo\/server\.js/);
+  await openLogin(page, stand.url, "start");
+  await enter(page);
+  await expect(page.getByText("Подключение…")).toHaveCount(3);
+  server();
+  await expect(page.getByText("Вход: 2 из 3")).toBeVisible();
+});
+
+test("Запуск не удался: окно входа говорит почему", async ({ page, stand }) => {
+  await page.route("**/config.json", (route) => route.fulfill({ body: "{", contentType: "application/json" }));
+  await openLogin(page, stand.url, "start");
+  await expect(page.getByText("Файл настроек", { exact: false })).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+  await page.route(/\/LoginApp-[^/]*\.js$/, (route) => route.abort());
+  await openLogin(page, stand.url, "start");
+  await expect(page.getByRole("alert")).toContainText("Консоль не загрузилась");
+});
+
+test("Домен не ответил: «Начать вход заново» возвращает правку адреса, логин и пароль остаются", async ({
+  page,
+  stand,
+}) => {
+  await openLogin(page, stand.url, "first");
+  await expect(field(page, "Адрес сервера домена")).toBeFocused();
+  await field(page, "Адрес сервера домена").fill("typo.invalid");
+  await page.keyboard.press("Enter");
+  // Адрес стал строкой списка: фокус в первом пустом поле
+  await expect(field(page, "Логин")).toBeFocused();
+  await field(page, "Логин").fill("root");
+  await page.keyboard.press("Enter");
+  await expect(field(page, "Пароль")).toBeFocused();
+  await field(page, "Пароль").fill("Stand-2026");
+  await page.keyboard.press("Enter");
+  // Ответ единственного домена читалка говорит сама
+  await expect(page.getByRole("status").filter({ hasText: "Сервер не ответил." })).toHaveCount(1);
+  await page.getByRole("button", { name: "Начать вход заново" }).click();
+  await page.getByRole("button", { name: "Изменить адрес" }).click();
+  await field(page, "Адрес сервера домена").fill(HQ);
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await inConsole(page);
+});
+
+test("Второй вход после отказа: поля и кнопка заняты, пока сервер не ответит; итог читалка слышит снова", async ({
+  page,
+  stand,
+}) => {
+  await openLogin(page, stand.url, "wrong");
+  const said = page.getByRole("status").filter({ hasText: "Консоль вошла в домены: 0 из 3" });
+  await expect(said).toHaveCount(1);
+  const answer = await hold(page, "**/signin", "POST");
+  await field(page, "Пароль").fill("wrong-again");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page.getByText("Подключение…")).toHaveCount(3);
+  await expect(field(page, "Пароль")).toHaveAttribute("readonly", "");
+  await expect(page.getByRole("button", { name: "Войти", exact: true })).toHaveAttribute("aria-busy", "true");
+  await expect(said).toHaveCount(0);
+  answer();
+  await expect(said).toHaveCount(1);
+  await expect(field(page, "Пароль")).not.toHaveAttribute("readonly", "");
+  await expect(field(page, "Пароль")).toHaveAccessibleDescription(new RegExp(WRONG));
+});
+
+test("Незнакомый ответ на проверку доступности — «Нет ответа», а не «Доступен»", async ({ page, stand }) => {
+  await page.route("**/signin/probe", async (route) => {
+    const response = await route.fetch();
+    const { items } = (await response.json()) as { items: object[] };
+    await route.fulfill({ response, json: { items: items.map((x) => ({ ...x, state: "degraded" })) } });
+  });
+  await openLogin(page, stand.url, "start");
+  await expect(page.getByText("Нет ответа")).toHaveCount(3);
+  await expect(page.getByText("Доступен")).toHaveCount(0);
 });
 
 test("Язык и тема — в шапке: языки названы на них самих, выбор меняет окно сразу и сохраняет введённое", async ({
@@ -357,4 +499,15 @@ test("Язык и тема — в шапке: языки названы на н�
   const theme = await page.locator("html").getAttribute("data-theme");
   await header.getByRole("button").click();
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", theme ?? "");
+});
+
+test("Язык, строк которого нет в коде окна: окно ждёт словарь на прежнем языке, введённое остаётся", async ({
+  page,
+  stand,
+}) => {
+  await openLogin(page, stand.url, "start");
+  await field(page, "Логин").fill("root");
+  await page.getByLabel("Язык").selectOption("ar-XB");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.locator("input[autocomplete=username]")).toHaveValue("root");
 });

@@ -75,7 +75,7 @@ function Step({
           >
             {action}
           </button>
-          <button type="button" className="lk lg-back" onClick={onBack}>
+          <button type="button" className="lk lg-back" disabled={busy} onClick={onBack}>
             <Icon name="chevron-left" size={14} />
             {t("common.back")}
           </button>
@@ -255,10 +255,11 @@ export function NewPassword({
       }
     >
       <Field label={t("login.pwdNew")} error={tried && !good ? t("access.password.bad") : null}>
-        {(id) => (
+        {(id, about) => (
           <>
             <PasswordInput
               id={id}
+              describedBy={about}
               autoComplete="new-password"
               autoFocus
               invalid={tried && !good}
@@ -282,8 +283,15 @@ export function NewPassword({
         label={t("login.pwdAgain")}
         error={(tried || differs) && again !== password ? t("access.password.mismatch") : null}
       >
-        {(id) => (
-          <PasswordInput id={id} autoComplete="new-password" invalid={differs} value={again} onChange={setAgain} />
+        {(id, about) => (
+          <PasswordInput
+            id={id}
+            describedBy={about}
+            autoComplete="new-password"
+            invalid={differs}
+            value={again}
+            onChange={setAgain}
+          />
         )}
       </Field>
     </Step>
@@ -337,9 +345,10 @@ export function Supervisor({ rows, answers, busy, error, onSteps, onBack }: Step
         label={t("login.svLogin")}
         error={tried && !login.trim() ? t("access.fillIn") : rejected ? t("login.svRejected") : null}
       >
-        {(id) => (
+        {(id, about) => (
           <input
             id={id}
+            aria-describedby={about}
             type="text"
             autoComplete="off"
             autoFocus
@@ -351,9 +360,10 @@ export function Supervisor({ rows, answers, busy, error, onSteps, onBack }: Step
         )}
       </Field>
       <Field label={t("login.svPassword")} error={tried && !password ? t("access.fillIn") : null}>
-        {(id) => (
+        {(id, about) => (
           <PasswordInput
             id={id}
+            describedBy={about}
             autoComplete="off"
             invalid={tried && !password}
             value={password}

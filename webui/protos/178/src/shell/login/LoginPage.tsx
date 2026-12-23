@@ -115,6 +115,9 @@ export function LoginPage({ started }: { started: Promise<PlaceProblem | null> }
     }
   };
   const submit = (list: Domain[], on: Set<string>) => {
+    if (inFlight.current) return;
+    // Новый вход во все домены: прежние ответы не в счёт, поля и кнопка заняты, пока сервер не ответит
+    setAttempt(null);
     const chosen = list.filter((d) => on.has(d.id));
     const { login, password, remember } = form;
     setForm((f) => ({ ...f, domains: list, picked: on }));

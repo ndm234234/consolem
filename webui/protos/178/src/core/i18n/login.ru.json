@@ -65,6 +65,7 @@
   "login.signOutFailed": "Консоль не вышла: сервер не закрыл сессию. Повторить «Выйти» позже.",
   "login.state.first": "Первый вход",
   "login.inCount": "Вход: {n} из {m}",
+  "login.said": "Консоль вошла в домены: {n} из {m}",
   "login.again": "Начать вход заново",
   "login.st.code": "Нужен код",
   "login.st.confirm": "Ждёт подтверждения",

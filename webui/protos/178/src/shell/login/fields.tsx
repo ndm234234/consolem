@@ -12,15 +12,20 @@ export function Field({
   label: string;
   hint?: string | undefined;
   error?: string | null;
-  children: (id: string) => ReactNode;
+  /** id поля и id пояснения к нему: ошибки или подсказки */
+  children: (id: string, about: string | undefined) => ReactNode;
 }) {
   const id = useId();
   return (
     <div className="lg-f">
       <label htmlFor={id}>{label}</label>
-      {children(id)}
-      {hint && <div className="lg-hint">{hint}</div>}
-      <div className="fld-err" role="alert">
+      {children(id, error ? `${id}e` : hint && `${id}h`)}
+      {hint && (
+        <div id={`${id}h`} className="lg-hint">
+          {hint}
+        </div>
+      )}
+      <div id={`${id}e`} className="fld-err" role="alert">
         {error}
       </div>
     </div>
@@ -30,6 +35,7 @@ export function Field({
 const SHOW_MS = 30_000;
 interface PasswordProps {
   id: string;
+  describedBy?: string | undefined;
   value: string;
   autoComplete: "current-password" | "new-password" | "off";
   input?: RefObject<HTMLInputElement | null>;
@@ -43,6 +49,7 @@ interface PasswordProps {
 /** Пароль и «глаз»: пароль виден 30 секунд, как в клиенте Axxon One. */
 export function PasswordInput({
   id,
+  describedBy,
   value,
   autoComplete,
   input,
@@ -67,6 +74,7 @@ export function PasswordInput({
       <input
         ref={input}
         id={id}
+        aria-describedby={describedBy}
         type={shown ? "text" : "password"}
         autoComplete={autoComplete}
         autoFocus={autoFocus}

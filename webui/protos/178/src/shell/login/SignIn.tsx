@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SignInInfo } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { Icon } from "../../ui/Icon";
@@ -52,10 +52,14 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
   const [address, setAddress] = useState("");
   const [tried, setTried] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
+  const loginInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
   const outcome = (d: Domain) => answers?.[d.id]?.outcome;
   const done = domains.filter((d) => outcome(d) === "done" && picked.has(d.id)).length;
   const anyDone = domains.some((d) => outcome(d) === "done");
-  const anyWrong = domains.some((d) => outcome(d) === "wrong");
+  const connecting = domains.some((d) => outcome(d) === "connecting");
+  // Неверная пара: какое поле неверно, сервер не говорит — отмечены оба
+  const wrongPair = !anyDone && domains.some((d) => outcome(d) === "wrong");
   const fixed = going || anyDone;
   const empty = !login.trim() || !password;
   const max = info?.domainsMax ?? null;
@@ -92,7 +96,12 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
             ? t("login.err.limit", { max })
             : null;
     setListError(why);
-    if (why || empty) return;
+    if (why) return;
+    if (empty) {
+      // Enter в адресе: поле адреса стало строкой списка. Фокус — туда, чего не хватает
+      (login.trim() ? passwordInput : loginInput).current?.focus();
+      return;
+    }
     onSubmit(list, on);
   };
   return (
@@ -107,9 +116,11 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
             </div>
           )}
           <Field label={t("login.login")} error={tried && !login.trim() ? t("login.fillIn") : null}>
-            {(id) => (
+            {(id, about) => (
               <input
+                ref={loginInput}
                 id={id}
+                aria-describedby={about}
                 type="text"
                 autoComplete="username"
                 autoCapitalize="none"
@@ -117,21 +128,22 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
                 // Окно входа и есть страница: фокус — в первое пустое поле. Доменов нет — это поле адреса (Domains.tsx)
                 autoFocus={!login && !sideFirst}
                 readOnly={fixed}
-                // Неверная пара: какое поле неверно, сервер не говорит — отмечены оба
-                aria-invalid={(tried && !login.trim()) || !!badPair}
+                aria-invalid={(tried && !login.trim()) || wrongPair}
                 value={login}
                 onChange={(e) => set({ login: e.target.value })}
               />
             )}
           </Field>
           <Field label={t("login.password")} error={tried && !password ? t("login.fillIn") : badPair}>
-            {(id) => (
+            {(id, about) => (
               <PasswordInput
+                input={passwordInput}
                 id={id}
+                describedBy={about}
                 autoComplete="current-password"
                 autoFocus={!!login && !password}
                 readOnly={fixed}
-                invalid={(anyWrong && !anyDone) || (tried && !password)}
+                invalid={(tried && !password) || wrongPair}
                 value={password}
                 onChange={(p) => set({ password: p })}
               />
@@ -168,8 +180,9 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
           >
             {anyDone ? t("login.openN", { n: done }) : t("login.submit")}
           </button>
-          {anyDone && (
-            <button type="button" className="lk lg-back" onClick={onRestart}>
+          {/* После ответа доменов список не правят: исправить адрес можно, начав заново. Неверную пару исправляют в полях */}
+          {answers && !going && !badPair && (
+            <button type="button" className="lk lg-back" disabled={connecting} onClick={onRestart}>
               <Icon name="rotate-ccw" size={14} />
               {t("login.again")}
             </button>

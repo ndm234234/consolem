@@ -93,6 +93,18 @@ export function Domains(p: Props) {
     : t("login.picked", { n: domains.filter((d) => picked.has(d.id)).length, m: domains.length });
   const lastIn = (d: Domain) => d.lastIn && t("login.lastIn", { when: when(d.lastIn.at), login: d.lastIn.login });
   const one = domains[0];
+  // Итог входа для читалки: пока домены отвечают — пусто, поэтому тот же итог она скажет снова. Неверную пару единственного
+  // домена говорит ошибка под паролем
+  const whyText = useWhyText();
+  const oneAnswer = solo && one ? answers?.[one.id] : undefined;
+  const said =
+    !answers || domains.some((d) => outcomeOf(d) === "connecting")
+      ? ""
+      : oneAnswer
+        ? oneAnswer.outcome === "wrong"
+          ? ""
+          : whyText(oneAnswer)
+        : t("login.said", { n: domains.filter((d) => outcomeOf(d) === "done").length, m: domains.length });
   const why = (d: Domain) => {
     const answer = answers?.[d.id];
     return (
@@ -111,6 +123,7 @@ export function Domains(p: Props) {
     <DomainList
       legend={domains.length > 1 ? t("login.domains") : t("login.domain")}
       count={domains.length > 1 ? count : null}
+      said={said}
       action={
         solo &&
         !answers &&
@@ -138,9 +151,10 @@ export function Domains(p: Props) {
         // Первый вход: адрес — обычное поле формы, его берёт «Войти»
         <>
           <Field label={t("login.address")} hint={t("login.firstHint")} error={p.error}>
-            {(id) => (
+            {(id, about) => (
               <input
                 id={id}
+                aria-describedby={about}
                 type="text"
                 autoFocus
                 spellCheck={false}
@@ -275,9 +289,10 @@ function AddressRow({
   return (
     <div className="lg-add">
       <Field label={t("login.address")} hint={t("login.addressHint")} error={error}>
-        {(id) => (
+        {(id, about) => (
           <input
             id={id}
+            aria-describedby={about}
             type="text"
             autoFocus
             spellCheck={false}
@@ -345,11 +360,14 @@ function EditAddress({
 export function DomainList({
   legend,
   count,
+  said,
   action,
   children,
 }: {
   legend: string;
   count: string | null;
+  /** Что сказать читалке вместо счётчика; не задано — сам счётчик */
+  said?: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -358,11 +376,16 @@ export function DomainList({
     <div className="lg-doms" role="group" aria-labelledby={id}>
       <div className="lg-legend">
         <span id={id}>{legend}</span>
-        {/* Итог входа читалка называет один раз, счётчиком: объявлять каждую строку — слишком много */}
+        {/* Итог входа читалка называет один раз, а не каждую строку */}
+        {said !== undefined && (
+          <span className="lg-said" role="status">
+            {said}
+          </span>
+        )}
         {action
           ? action
           : count && (
-              <span className="lg-count" role="status">
+              <span className="lg-count" {...(said === undefined && { role: "status" })}>
                 {count}
               </span>
             )}
@@ -465,8 +488,9 @@ export function DomainRow({ domain, outcome, q = "", reach = null, check, onRemo
 function Reached({ reach }: { reach: Reach }) {
   const t = useT();
   if (reach === "checking") return <Connecting label={t("login.reach.checking")} />;
-  if (reach === "down") return <Status outcome="noAnswer" />;
   if (reach === "refused") return <Status outcome="refused" />;
+  // down; незнакомое состояние — тоже down: так велит контракт
+  if (reach !== "up") return <Status outcome="noAnswer" />;
   return (
     <span className="lg-st lg-up">
       <span className="lg-dot" aria-hidden="true" />

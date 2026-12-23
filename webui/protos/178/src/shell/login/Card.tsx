@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { setLanguage, useLanguage } from "../../core/i18n/language";
 import { LANGUAGES } from "../../core/i18n/languages";
@@ -21,7 +21,18 @@ interface Props {
  * Размер окна один во всех состояниях (boot.css): списку не хватает места — он прокручивается в своей колонке.
  */
 export function Card({ onSubmit, fields, act, side, sideFirst = false }: Props) {
-  const domains = <div className="lg-side">{side}</div>;
+  // Tab идёт так, как стоят части окна: в одной колонке домены — между полями и кнопкой (login.css)
+  const column = useSyncExternalStore(watchColumn, isColumn);
+  const parts = {
+    fields: <div className="lg-fields">{fields}</div>,
+    act: <div className="lg-act">{act}</div>,
+    side: <div className="lg-side">{side}</div>,
+  };
+  const order: (keyof typeof parts)[] = sideFirst
+    ? ["side", "fields", "act"]
+    : column
+      ? ["fields", "side", "act"]
+      : ["fields", "act", "side"];
   return (
     <form
       className="lg-card"
@@ -33,13 +44,23 @@ export function Card({ onSubmit, fields, act, side, sideFirst = false }: Props) 
       }}
     >
       <Head />
-      {sideFirst && domains}
-      <div className="lg-fields">{fields}</div>
-      <div className="lg-act">{act}</div>
-      {!sideFirst && domains}
+      {order.map((name) => (
+        <Fragment key={name}>{parts[name]}</Fragment>
+      ))}
     </form>
   );
 }
+
+// Граница та же, что в login.css и boot.css
+const COLUMN = "(max-width: 760px)";
+const isColumn = () => matchMedia(COLUMN).matches;
+const watchColumn = (changed: () => void) => {
+  const query = matchMedia(COLUMN);
+  query.addEventListener("change", changed);
+  return () => {
+    query.removeEventListener("change", changed);
+  };
+};
 
 /** Шапка: чьё окно, язык и тема. Язык виден сразу: его ищет тот, кто окно прочитать не может. */
 function Head() {

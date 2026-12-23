@@ -49,5 +49,6 @@ async function openConsole() {
 (loginShown() ? openLogin() : openConsole()).catch(() => {
   // Код страницы не загрузился (сбой, обновление консоли): то же сообщение, что и без модулей (assets/load-guard.js)
   window.appReady = false;
-  dispatchEvent(new Event("load"));
+  // До конца загрузки страницы сообщение покажет её собственное событие load: второе здесь дало бы два сообщения
+  if (document.readyState === "complete") dispatchEvent(new Event("load"));
 });

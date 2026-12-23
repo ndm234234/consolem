@@ -65,6 +65,7 @@
   "login.signOutFailed": "The console did not sign out: the server did not close the session. Select Sign out again later.",
   "login.state.first": "First sign-in",
   "login.inCount": "Signed in: {n} of {m}",
+  "login.said": "The console is signed in to domains: {n} of {m}",
   "login.again": "Start the sign-in again",
   "login.st.code": "Code needed",
   "login.st.confirm": "Waits for confirmation",
