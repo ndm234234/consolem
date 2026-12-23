@@ -182,6 +182,14 @@ export function useStepWords({ events, unit, role, rule, sound }: Names) {
         const named = isUnitStep(s) ? s.target?.include.map((i) => sound(i.uid, path)).find(Boolean) : "";
         return path ? [`«${named || soundName(path)}»`] : [];
       }
+      case "export": {
+        const label = actionFields(kinds, "export", undefined, {}).fields.find(([id]) => id === "fileName")?.[1][
+          "x-label"
+        ];
+        return quoted(p["fileName"], fill).map((value) =>
+          label ? t("rules.rest.param", { label: text(label), value }) : value,
+        );
+      }
       case "ntf.tg":
         return [...said(p["chat"]), ...quoted(p["text"], fill)];
       case "journal.write":

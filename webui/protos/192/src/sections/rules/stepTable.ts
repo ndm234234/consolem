@@ -225,6 +225,7 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   "ntf.sms": ["to", "text"],
   "ntf.tg": ["chat", "text"],
   play: ["file"],
+  export: ["fileName"],
   unit: ["operation", "parameters"],
   "journal.write": ["text", "level"],
   "net.http": ["method", "url"],

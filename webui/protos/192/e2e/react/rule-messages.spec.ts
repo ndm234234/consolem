@@ -242,7 +242,13 @@ test("D10: экспорт — агент и архив из списка, имя
   expect(inFile).toEqual(
     expect.arrayContaining(["startTime", "finishTime", "startEvent", "finishEvent", "cameraName"]),
   );
-  await step.getByRole("textbox", { name: /^Имя файла/ }).fill("{cameraName}_{startTime}");
+  const fileName = step.getByRole("textbox", { name: /^Имя файла/ });
+  await fileName.fill("{cameraName}_{startTime}");
+  // Образец формата — без двоеточия; свой формат пример показывает готовым временем
+  await expect(step).toContainText("{startTime@%Y-%m-%d_%H-%M-%S@}. %Y — год");
+  await fileName.fill("Вход_{startTime@%Y-%m-%d_%H-%M@}");
+  await expect(step).toContainText(/Пример: Вход_\d{4}-\d\d-\d\d_\d\d-\d\d/);
+  await fileName.fill("{cameraName}_{startTime}");
   await step.getByRole("textbox", { name: /^Комментарий/ }).fill("Начало: {startEvent}");
   // Секунды — у выгрузки по времени; расписание — только у своего выбора
   await expect(step.getByRole("spinbutton", { name: /^Секунд до/ })).toBeVisible();

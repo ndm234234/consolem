@@ -79,6 +79,7 @@ export function ParamGrid({ fields, required, values, action, onChange, ...ctx }
                   placeholder=""
                   value={text(values[name])}
                   action={action}
+                  file={name === "fileName"}
                   onChange={(v) => set(name, v || undefined)}
                   {...ctx}
                 />

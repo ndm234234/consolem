@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { RuleTrigger } from "../../../core/api/gen/contract.schemas";
-import { fillLabels, misfits, plainTime, varFits, varGroup, type Var, type VarPlace } from "./vars";
+import { fillLabels, fillTimes, misfits, plainTime, varFits, varGroup, type Var, type VarPlace } from "./vars";
 
 const make = (name: string, more: Partial<Var> = {}): Var => ({ name, label: { text: `подпись ${name}` }, ...more });
 const camera = make("камера");
@@ -51,6 +51,11 @@ test("переменная без значения в этом месте наз
 test("время без своего формата", () => {
   expect(plainTime("в {dateTime}", all)).toBe("dateTime");
   expect(plainTime("в {dateTime@%H:%M@}", all)).toBeUndefined();
+});
+test("время со своим форматом — как в готовом тексте; незнакомый код и другая переменная остаются", () => {
+  const at = new Date(2026, 11, 3, 8, 5, 9);
+  expect(fillTimes("{камера}_{startTime@%Y-%m-%d_%H-%M-%S@}", all, at)).toBe("{камера}_2026-12-03_08-05-09");
+  expect(fillTimes("{dateTime@%d %q@} {dateTime} {plate@%Y@}", all, at)).toBe("03 %q {dateTime} {plate@%Y@}");
 });
 test("в примере вместо переменной без образца — её пояснение", () => {
   expect(fillLabels("Номер {plate}, {нет}", all, (v) => v.label.text)).toBe("Номер ‹подпись plate›, {нет}");

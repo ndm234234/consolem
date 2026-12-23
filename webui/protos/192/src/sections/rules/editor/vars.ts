@@ -59,6 +59,24 @@ export const misfits = (text: string, vars: readonly Var[], place: VarPlace): st
 /** В тексте есть время без своего формата: первая такая переменная */
 export const plainTime = (text: string, vars: readonly Var[]): string | undefined =>
   usedIn(text).find((name) => vars.some((v) => v.name === name && v.format));
+const CODES: Readonly<Record<string, (d: Date) => number>> = {
+  Y: (d) => d.getFullYear(),
+  m: (d) => d.getMonth() + 1,
+  d: (d) => d.getDate(),
+  H: (d) => d.getHours(),
+  M: (d) => d.getMinutes(),
+  S: (d) => d.getSeconds(),
+};
+/** Время со своим форматом — таким, каким оно встанет в текст: {dateTime@%d.%m.%Y@} → 23.12.2026 */
+export const fillTimes = (text: string, vars: readonly Var[], at: Date): string =>
+  text.replace(USED, (whole, name: string) => {
+    const [id, format] = name.split("@");
+    if (!format || !vars.some((v) => v.name === id && v.format)) return whole;
+    return format.replace(/%([A-Za-z])/g, (code, key: string) => {
+      const part = CODES[key];
+      return part ? String(part(at)).padStart(2, "0") : code;
+    });
+  });
 /** Вместо переменных без образца — их пояснения: «‹Распознанный номер автомобиля›» */
 export const fillLabels = (text: string, vars: readonly Var[], label: (v: Var) => string): string =>
   text.replace(USED, (whole, name: string) => {
