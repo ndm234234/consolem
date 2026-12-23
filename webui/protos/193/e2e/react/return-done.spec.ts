@@ -316,7 +316,7 @@ test("операцию сервер отклонил после отдельно
   );
   await openPlan(page);
   await applyAll(page);
-  const before = "До операции сервер уже применил: Сервер записи. Это изменение осталось на сервере.";
+  const before = "Отдельным запросом сервер уже применил: «Сервер записи». Повторять это не нужно.";
   await expect(sum(page)).toContainText("Сервер не выполнил операцию.");
   await expect(sum(page)).toContainText(before);
   await expect(sum(page)).not.toContainText("ничего не применил");

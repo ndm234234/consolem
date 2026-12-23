@@ -67,7 +67,9 @@ function Applied({ job, revertible, busy, canRetry }: Props) {
     canBack && stays > 0 && t("queue.sum.stays", { n: stays }),
     (canBack || !ok) &&
       job.before &&
-      t(canBack ? "queue.sum.before" : "queue.sum.beforeDone", { names: job.before.join(", ") }),
+      t(canBack ? "queue.sum.before" : "queue.sum.beforeDone", {
+        names: job.before.map((name) => t("plan.named", { name })).join(", "),
+      }),
     ok > 0 && mayBack && !canBack && t(n ? "queue.sum.late" : "queue.sum.noBack"),
     error !== undefined && t("queue.back.failed", { reason: reasonOf(problemText(error)) }),
   ];

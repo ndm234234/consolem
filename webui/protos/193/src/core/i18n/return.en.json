@@ -13,7 +13,7 @@
   "queue.sum.noBack": "The applied changes cannot be undone. To see the causes, press “Applied” above the table.",
   "queue.sum.late": "The applied changes cannot be undone: another operation came after this one, or the time to undo ran out.",
   "queue.sum.before": "The console applied this separately and cannot undo it: {names}.",
-  "queue.sum.beforeDone": "Before the operation, the server already applied: {names}. This change stays on the server.",
+  "queue.sum.beforeDone": "With a separate request, the server already applied: {names}. It is not necessary to repeat this.",
   "queue.sum.unread": "The connection was lost during the undo. The console does not know if the server restored the previous values. To check this, press “Get the result”.",
   "queue.back.busy": "The console still processes this operation. Wait until it ends",
   "queue.back.check": "Get the result",
