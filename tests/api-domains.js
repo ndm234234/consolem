@@ -1227,15 +1227,13 @@
     await optField(env, { ntp: { intervalMin: 10081 } }, "/properties/ntp/intervalMin");
   }, { needs: ["getUnit", "patchUnit", "profile:vms.domain.time/1"], layer: "profile:vms.domain.ptz/1", since: "1.0" });
 
-  test("Опции домена: часовой пояс ntp.tz (vms.domain.time/1 1.1, запрос 151202Z, п. 5) — имя IANA до 64 знаков; правка не трогает другие поля ntp", async () => {
+  test("Опции домена: время — правка одного поля ntp не трогает остальные", async () => {
     const env = await makeEnv();
-    const kind = await env.ok("GET", "/kinds/domain");
-    assert.eq(kind.schema.properties.ntp.properties.tz.type, "string", "поле tz в схеме домена");
-    const res = await domPatch(env, { ntp: { tz: "Asia/Yekaterinburg" } });
+    assert.status(await domPatch(env, { ntp: { server: "time.local", intervalMin: 60 } }), 200);
+    const res = await domPatch(env, { ntp: { intervalMin: 120 } });
     assert.status(res, 200);
-    assert.eq(res.body.properties.ntp.tz, "Asia/Yekaterinburg", "записано");
-    await optField(env, { ntp: { tz: "x".repeat(65) } }, "/properties/ntp/tz");
-  }, { needs: ["getUnit", "patchUnit", "profile:vms.domain.time/1"], layer: "profile:vms.domain.time/1", since: "1.1" });
+    assert.eq([res.body.properties.ntp.server, res.body.properties.ntp.intervalMin], ["time.local", 120], "изменился только интервал");
+  }, { needs: ["getUnit", "patchUnit", "profile:vms.domain.time/1"], layer: "profile:vms.domain.time/1", since: "1.0" });
 
   test("Опции домена: PTZ (F56) — чувствительность джойстика 5–100, по умолчанию 50", async () => {
     const env = await makeEnv();

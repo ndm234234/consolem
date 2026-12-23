@@ -3361,7 +3361,7 @@ export interface VmsDomainStorage1Properties {
 export interface VmsDomainStorage1Status { [key: string]: unknown }
 
 /**
- * Синхронизация времени: `enabled` (нет), `server` (перенесено из `ntp.server` в `/settings`), `intervalMin` (15–10 080 мин, 1440), `devices` (нет) — также на IP-устройствах ONVIF; с 1.1 — `tz`: часовой пояс домена, имя IANA (`Europe/Moscow`), перенесено из `ntp.tz` в `/settings`; нет поля — пояс сервера
+ * Синхронизация времени: `enabled` (нет), `server` (перенесено из `ntp.server` в `/settings`), `intervalMin` (15–10 080 мин, 1440), `devices` (нет) — также на IP-устройствах ONVIF
  */
 export type VmsDomainTime1PropertiesNtp = {
   enabled?: boolean;
@@ -3373,15 +3373,13 @@ export type VmsDomainTime1PropertiesNtp = {
      */
   intervalMin?: number;
   devices?: boolean;
-  /** @maxLength 64 */
-  tz?: string;
 };
 
 /**
  * Опции домена: время: vms.domain.time/1
  */
 export interface VmsDomainTime1Properties {
-  /** Синхронизация времени: `enabled` (нет), `server` (перенесено из `ntp.server` в `/settings`), `intervalMin` (15–10 080 мин, 1440), `devices` (нет) — также на IP-устройствах ONVIF; с 1.1 — `tz`: часовой пояс домена, имя IANA (`Europe/Moscow`), перенесено из `ntp.tz` в `/settings`; нет поля — пояс сервера */
+  /** Синхронизация времени: `enabled` (нет), `server` (перенесено из `ntp.server` в `/settings`), `intervalMin` (15–10 080 мин, 1440), `devices` (нет) — также на IP-устройствах ONVIF */
   ntp?: VmsDomainTime1PropertiesNtp;
 }
 

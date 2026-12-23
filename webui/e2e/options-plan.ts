@@ -37,7 +37,7 @@ export interface Domain {
   properties: {
     keep?: { eventsDays?: number; alarmsDays?: number; sysLogDays?: number };
     alarm?: { domainEvents?: string[]; reactMin?: number | null; onLayoutMin?: number | null };
-    ntp?: { enabled?: boolean; server?: string | null; tz?: string };
+    ntp?: { enabled?: boolean; server?: string | null };
     export?: { orientation?: string; fontSize?: number; blocks?: unknown };
   };
 }

@@ -650,7 +650,6 @@
   "field.domain.ntp.enabled": "Synchronize server time",
   "field.domain.ntp.intervalMin": "Synchronize every",
   "field.domain.ntp.server": "Time server",
-  "field.domain.ntp.tz": "Domain time zone",
   "field.domain.privacyMask": "Privacy mask",
   "field.domain.ptz": "PTZ control",
   "field.domain.ptz.idleSec": "Hand over control after",

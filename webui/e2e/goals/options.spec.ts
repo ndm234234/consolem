@@ -305,17 +305,6 @@ const FIELDS: Field[] = [
       needs: SYNC,
     }),
     flag("Также на IP-устройствах", "ntp.devices", { risky: CLOCK, needs: SYNC }),
-    pick(
-      "Часовой пояс домена",
-      "ntp.tz",
-      {
-        "Екатеринбург (UTC+5)": "Asia/Yekaterinburg",
-        UTC: "UTC",
-        "Самара (UTC+4)": "Europe/Samara",
-        "Москва (UTC+3)": "Europe/Moscow",
-      },
-      { risky: CLOCK },
-    ),
   ]),
 ];
 /** Чего в «Опциях» задать нельзя, и почему это не ошибка сценария */

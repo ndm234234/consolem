@@ -373,25 +373,9 @@
         "type": "boolean",
         "default": false,
         "description": "Сервер передаёт время и IP-устройствам ONVIF домена"
-       },
-       "tz": {
-        "x-label": {
-         "key": "field.domain.ntp.tz",
-         "text": "Часовой пояс домена",
-         "lang": "ru"
-        },
-        "type": "string",
-        "maxLength": 64,
-        "examples": [
-         "Europe/Moscow",
-         "Europe/Samara",
-         "Asia/Yekaterinburg",
-         "UTC"
-        ],
-        "description": "Часовой пояс домена, имя IANA. Перенесено из `/settings` (`ntp.tz`). Нет поля — пояс сервера. vms.domain.time/1 1.1"
        }
       },
-      "description": "Синхронизация времени серверов домена (NTP). Профиль vms.domain.time/1 1.1 (пункты F352, F383)"
+      "description": "Синхронизация времени серверов домена (NTP). Профиль vms.domain.time/1 1.2 (пункты F352, F383)"
      },
      "map": {
       "x-label": {
@@ -41158,7 +41142,7 @@
     "text": "Опции домена: время",
     "lang": "ru"
    },
-   "version": "1.1",
+   "version": "1.2",
    "properties": [
     "ntp"
    ]
@@ -41860,8 +41844,7 @@
      "alarmsDays": 365
     },
     "ntp": {
-     "server": "pool.ntp.org",
-     "tz": "Europe/Moscow"
+     "server": "pool.ntp.org"
     },
     "mapProviders": {
      "google": {
@@ -41988,8 +41971,7 @@
      "alarmsDays": 365
     },
     "ntp": {
-     "server": "pool.ntp.org",
-     "tz": "Europe/Moscow"
+     "server": "pool.ntp.org"
     }
    },
    "status": {
@@ -42022,8 +42004,7 @@
      "alarmsDays": 365
     },
     "ntp": {
-     "server": "pool.ntp.org",
-     "tz": "Europe/Samara"
+     "server": "pool.ntp.org"
     }
    },
    "status": {
@@ -42063,8 +42044,7 @@
      "alarmsDays": 365
     },
     "ntp": {
-     "server": "pool.ntp.org",
-     "tz": "Europe/Moscow"
+     "server": "pool.ntp.org"
     }
    },
    "status": {
