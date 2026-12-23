@@ -28,6 +28,8 @@ interface Props {
   className?: string;
   /** Имя поля без подписи */
   label?: string;
+  /** Чем назвать выбранный объект, которого больше нет; без него — uid */
+  gone?: string;
   /** Пустым поле не бывает */
   required?: boolean;
   /** Канал назвать вместе с его устройством: «Канал 1 · Dahua NVR» */
@@ -51,6 +53,7 @@ export function RefField({
   owners = false,
   className = "",
   label,
+  gone,
   self,
   onChange,
 }: Props) {
@@ -78,7 +81,7 @@ export function RefField({
       ),
   });
   const names = useNames(value);
-  const chosen: Choice[] = value.map((uid) => ({ uid, name: names.get(uid) ?? uid }));
+  const chosen: Choice[] = value.map((uid) => ({ uid, name: names.get(uid) ?? gone ?? uid }));
   const channels = owners ? (found.data ?? []).filter((u) => u.kind === "channel") : [];
   const ownerNames = useNames([...new Set(channels.flatMap((u) => u.parentId ?? []))]);
   const ownerOf = (u: Unit) => (channels.includes(u) ? ownerNames.get(u.parentId ?? "") : undefined);

@@ -11,7 +11,10 @@ type FieldType =
   | "endEvents"
   | "relay"
   | "detector"
-  | "recipient";
+  | "recipient"
+  | "unit"
+  | "flag"
+  | "sound";
 type Values = Readonly<Record<string, unknown>>;
 export interface StepField {
   id: string;
@@ -21,6 +24,8 @@ export interface StepField {
   optional?: boolean;
   /** Поле видно не всегда */
   on?: (values: Values) => boolean;
+  /** Редкое поле: стоит под «Ещё параметры» */
+  more?: true;
 }
 interface StepDesc {
   group: StepGroup;
@@ -29,6 +34,8 @@ interface StepDesc {
   fields: readonly StepField[];
   /** С чем начинают новый шаг */
   start?: Values;
+  /** Каждое поле — своей строкой, подпись слева: полей много, и у списка видно, о чём он */
+  rows?: true;
 }
 export const STEP_GROUPS = ["camera", "detector", "alarm", "operator", "notify", "access", "other"] as const;
 type StepGroup = (typeof STEP_GROUPS)[number];
@@ -41,9 +48,23 @@ const text = field("text");
 const pick = field("enum");
 const template = field("template");
 const role = field("role")("roleId");
+const unit = field("unit");
 const optional = { optional: true };
 const event = { optional: true, on: (v: Values) => v["period"] === "event" };
 const list = (...options: string[]): More => ({ optional: true, options });
+
+const hasAttach = (v: Values) => v["attach"] === "snapshot" || v["attach"] === "video";
+const hasVideo = (v: Values) => v["attach"] === "video";
+/** Вложение письма и push: одни и те же поля. Частые — сразу, редкие — под «Ещё параметры» */
+const ATTACH: readonly StepField[] = [
+  pick("attach", list("none", "snapshot", "video")),
+  unit("attachCameraId", { optional: true, on: hasAttach }),
+  text("videoSec", { optional: true, on: hasVideo }),
+  text("videoOffsetSec", { optional: true, on: hasVideo, more: true }),
+  unit("attachArchive", { optional: true, on: hasVideo, more: true }),
+  unit("exportAgent", { optional: true, on: hasAttach, more: true }),
+  field("flag")("oneLetter", { optional: true, on: hasAttach, more: true }),
+];
 
 /** Шаги, для которых консоль знает свои поля и их порядок; остальные — формой по описанию команды. */
 export const STEPS: Readonly<Record<string, StepDesc>> = {
@@ -104,25 +125,38 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
   wall: { group: "operator", fields: [pick("monitorId", optional)] },
   "ntf.email": {
     group: "notify",
-    fields: [
-      text("to"),
-      template("subject"),
-      template("body", optional),
-      pick("attach", list("none", "snapshot", "video")),
-    ],
+    rows: true,
+    fields: [unit("notifier", optional), text("to"), template("subject"), template("body", optional), ...ATTACH],
+  },
+  "ntf.sms": {
+    group: "notify",
+    rows: true,
+    fields: [unit("notifier", optional), text("to"), template("text")],
   },
   "ntf.push": {
     group: "notify",
+    rows: true,
     fields: [
       // Пользователь или роль (role:<id>)
       field("recipient")("to"),
       template("subject"),
       template("body", optional),
-      pick("attach", list("none", "snapshot", "video")),
+      ...ATTACH,
+    ],
+  },
+  // Звук через динамик под камерой или сервером: файл — из списка этого динамика
+  play: {
+    group: "notify",
+    rows: true,
+    fields: [
+      field("sound")("file"),
+      pick("until", optional),
+      text("seconds", { on: (v) => v["until"] === "time" }),
+      field("endEvents")("endEvents", { on: (v) => v["until"] === "endEvent" }),
     ],
   },
   "client.sound": { group: "notify", fields: [text("file"), role] },
-  "client.voice": { group: "notify", fields: [role] },
+  "client.voice": { group: "notify", rows: true, fields: [role, unit("speakerId", optional)] },
   "client.view": {
     group: "operator",
     start: { view: "select" },
@@ -133,7 +167,7 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
   "client.sound.stop": { group: "notify", fields: [role] },
   // Запись в журнал: текст с подстановками и важность из схемы (прототип 177)
   "journal.write": { group: "notify", fields: [template("text"), pick("level", optional)] },
-  "client.voice.stop": { group: "notify", fields: [role] },
+  "client.voice.stop": { group: "notify", rows: true, fields: [role, unit("speakerId", optional)] },
   // Команда единицы СКУД, охраны или АСУ ТП — своя группа (прототип 177)
   unit: { group: "access", fields: [field("operation")("operation")] },
   output: {
@@ -172,7 +206,9 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   "rule.runrule": ["ruleId"],
   "ntf.email": ["to", "subject"],
   "ntf.push": ["to", "subject"],
+  "ntf.sms": ["to", "text"],
   "ntf.tg": ["chat", "text"],
+  play: ["file"],
   unit: ["operation", "parameters"],
   "journal.write": ["text", "level"],
   "net.http": ["method", "url"],
@@ -210,6 +246,9 @@ export const NUMBERS = new Set([
   "fps",
   "speed",
   "holdSec",
+  "seconds",
+  "videoSec",
+  "videoOffsetSec",
 ]);
 
 export type RelayState = "pulse" | "on" | "off";

@@ -24,6 +24,8 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 /** Ноль — тоже значение: пресет 0, выход 0 */
 const isFilled = (v: unknown) => v !== undefined && v !== null && v !== "";
+/** Имя звукового файла: путь в сводке не нужен */
+export const soundName = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
 /** Код шага в таблице: команда объекта или действие системы. */
 export const stepKey = (s: Action) => (isUnitStep(s) ? s.action : systemKey(s));
 
@@ -171,6 +173,10 @@ export function useStepWords({ events, unit, role, rule }: Names) {
           ...(p["to"] ? [t("rules.rest.pushTo", { who: recipient(str(p["to"])) })] : []),
           ...quoted(p["subject"], fill),
         ];
+      case "ntf.sms":
+        return [...said(p["to"]), ...quoted(p["text"], fill)];
+      case "play":
+        return p["file"] ? [`«${soundName(str(p["file"]))}»`] : [];
       case "ntf.tg":
         return [...said(p["chat"]), ...quoted(p["text"], fill)];
       case "journal.write":

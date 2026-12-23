@@ -20,7 +20,7 @@ import { isJump, isLoop } from "../work/flow";
 import { acsRelayNames } from "../acsRelay";
 import { isEventRef } from "../editor/eventRef";
 import { first } from "./catalog";
-import { isBlank, targetProblem, within, type Tools } from "./tools";
+import { isBlank, targetProblem, within, type Notifier, type Tools } from "./tools";
 import { unitParamsProblem } from "./unitParams";
 import { loopProblem, taskProblem } from "./work";
 
@@ -206,6 +206,25 @@ function recordProblem(c: RuleContent, { params: p }: UnitStep, name: string, to
     return t("rules.bad.minutes", { name });
   return duration === "event" && !hasEnd(c, tools) ? t("rules.bad.recordEnd") : "";
 }
+/** Объект в поле действия, которого больше нет: оповещатель, агент экспорта, камера или архив вложения, динамик */
+function goneProblem(s: Action, name: string, { t, text, word, kinds, reference, words }: Tools): string {
+  const key = keyOf(s);
+  const values = valuesOf(s);
+  const fields = declaredFields(kinds, reference, s, isUnitStep(s) ? words.targetKind(s.target) : undefined);
+  return first(fields, ([id, schema]) => {
+    const value = values[id];
+    if (!schema["x-ref"] || typeof value !== "string" || !words.missing.has(value)) return "";
+    const own = text(schema["x-label"]) || id;
+    return t("rules.bad.fieldGone", { name, field: word(`rules.param.${key}.${id}`, word(`rules.param.${id}`, own)) });
+  });
+}
+/** Поля с подстановками: у известных консоли действий — из таблицы, у остальных — по описанию команды */
+function templateFields(s: Action, { kinds, reference, words }: Tools): string[] {
+  const known = STEPS[keyOf(s)];
+  if (known) return known.fields.filter((f) => f.type === "template").map((f) => f.id);
+  const fields = declaredFields(kinds, reference, s, isUnitStep(s) ? words.targetKind(s.target) : undefined);
+  return fields.filter(([, schema]) => schema["x-template"]).map(([id]) => id);
+}
 function actionProblem(
   c: RuleContent,
   s: Action,
@@ -224,11 +243,12 @@ function actionProblem(
   if (field) return t("rules.bad.field", { name, field });
   const range = rangeProblem(s, name, tools);
   if (range) return range;
+  const gone = goneProblem(s, name, tools);
+  if (gone) return gone;
   const problem = isUnitStep(s) ? unitProblem(c, s, name, tools) : systemProblem(s, self, tools);
   if (problem) return problem;
-  const templates = STEPS[keyOf(s)]?.fields.filter((f) => f.type === "template") ?? [];
-  return first(templates, (f) => {
-    const unknown = unknownVar(valuesOf(s)[f.id], checks, tools);
+  return first(templateFields(s, tools), (id) => {
+    const unknown = unknownVar(valuesOf(s)[id], checks, tools);
     return unknown === undefined ? "" : t("rules.bad.var", { var: unknown, name: words.actionHead(s) });
   });
 }
@@ -245,9 +265,12 @@ function unitProblem(c: RuleContent, s: UnitStep, name: string, tools: Tools): s
     return t("rules.bad.scan", { name });
   return "";
 }
+const VIA: Readonly<Record<string, Notifier>> = { "ntf.email": "email", "ntf.sms": "sms" };
 function systemProblem(s: SystemStep, self: string | null, { t, notifiers, rules, words }: Tools): string {
   const key = systemKey(s);
-  if (key === "ntf.email" && notifiers && !(s.notifier ? notifiers.includes(s.notifier) : notifiers.length))
+  const via = VIA[key];
+  const own = via && notifiers[via];
+  if (own && !(s.notifier ? own.includes(s.notifier) : own.length))
     return t("rules.bad.notifier", { name: words.actionHead(s) });
   if (key !== "rule.runrule") return "";
   if (s.ruleId === self) return t("rules.issue.chain.self");

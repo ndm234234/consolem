@@ -15,7 +15,6 @@ import { ControlFields } from "./ControlFields";
 import { eventRefFits, hasUnitEvent, isEventRef, useCanEventRef } from "./eventRef";
 import { commandFor } from "./keepCommand";
 import type { StepContext } from "./context";
-import { MailVia } from "./MailVia";
 import { ParamGrid } from "./ParamGrid";
 import { Warn } from "./PlanDialog";
 import { ReplicateFrom } from "./ReplicateFrom";
@@ -130,7 +129,14 @@ function UnitFields({ step, onChange, onSwap, ...ctx }: UnitProps) {
       {STEPS[step.action] ? (
         <StepParams step={step} values={step.params} onChange={set} {...ctx} />
       ) : (
-        <ParamGrid fields={fields} required={required} values={step.params} words={words} onChange={set} />
+        <ParamGrid
+          fields={fields}
+          required={required}
+          values={step.params}
+          action={step.action}
+          onChange={set}
+          {...ctx}
+        />
       )}
       {step.action === "alarm" && <AlarmNote content={content} words={words} target={step.target} />}
       {step.action === "alarm" && <AlarmWho target={step.target} />}
@@ -152,14 +158,14 @@ function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemSt
         fields={fields.map((f): Entry => [f.id, f.schema ? asFields(f.schema) : { type: "string" }])}
         required={fields.filter((f) => !f.optional).map((f) => f.id)}
         values={values}
-        words={ctx.words}
+        action={systemKey(step)}
         onChange={set}
+        {...ctx}
       />
     );
   return (
     <>
       <StepParams step={step} values={values} onChange={set} {...ctx} />
-      {step.action === "email" && <MailVia />}
       {/* Проход: человек искал здесь камеру двери, а у команды экрану поля камеры нет (прототип 177) */}
       {canEventRef && systemKey(step) === "client.view" && values["view"] === "select" && hasUnitEvent(ctx.content) && (
         <div className="sub rl-cond-sub">{t("rules.unit.viewSelectHint")}</div>

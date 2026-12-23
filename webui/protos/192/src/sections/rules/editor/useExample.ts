@@ -21,7 +21,7 @@ export function useExample(rule: Rule | null, content: RuleContent, words: RuleW
   );
 }
 
-/** Подстановки текстов одного запуска. */
+/** Подстановки текстов одного запуска — те же, что ставит сервер: {устройство} — идентификатор, {событие} — код. */
 export function useFill(fire: RuleFire | undefined, ruleName: string, words: RuleWords) {
   const t = useT();
   const intl = useIntl();
@@ -36,12 +36,15 @@ export function useFill(fire: RuleFire | undefined, ruleName: string, words: Rul
   const values = fire
     ? [
         camera ?? t("rules.noCamera"),
-        device?.name ?? "—",
-        event ? words.event({ ...event, ...(device && { kinds: [device.kind] }) }) : t(`rules.by.${fire.by}`),
+        event?.deviceId ?? "",
+        // У события СКУД (unit) слово называет его шаблон
+        event?.event === "unit"
+          ? words.event({ ...event, ...(device && { kinds: [device.kind] }) })
+          : (event?.event ?? ""),
         intl.formatTime(fire.at),
         ruleName,
       ]
-    : [...t("rules.vars.example").split(","), ruleName];
+    : [...t("rules.vars.sample").split(","), ruleName];
   const named = Object.fromEntries(
     [cameraVar, deviceVar, eventVar, timeVar, ruleVar].map((name, i) => [name ?? "", values[i]]),
   );

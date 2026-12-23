@@ -57,6 +57,8 @@ export function ControlFields({ step, onChange, ...ctx }: Props) {
             value={step.text}
             example={ctx.example}
             checks={ctx.checks}
+            content={ctx.content}
+            words={ctx.words}
             onChange={(text) => onChange({ ...step, text })}
           />
           <RoleSelect

@@ -70,7 +70,7 @@ const tools: Tools = {
   groups: [],
   roles: [{ id: "guard" } as RoleRow],
   serverDomain: () => "d1",
-  notifiers: ["mail"],
+  notifiers: { email: ["mail"], sms: ["sms"] },
   tasks: null,
   words: {
     actionHead: (s) => s.action,
@@ -213,8 +213,8 @@ test("объект у события конца записи", () => {
 test("нет оповещателя", () => {
   const mail: RuleStep = { source: "ntf", action: "email", to: "a", subject: "b" };
   expect(step(mail)).toBe("");
-  expect(step(mail, { notifiers: [] })).toBe("notifier email");
-  expect(step(mail, { notifiers: null })).toBe("");
+  expect(step(mail, { notifiers: { email: [], sms: [] } })).toBe("notifier email");
+  expect(step(mail, { notifiers: { email: null, sms: null } })).toBe("");
   expect(step({ ...mail, notifier: "gone" })).toBe("notifier email");
 });
 
