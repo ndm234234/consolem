@@ -280,6 +280,8 @@
     "вход в домены": { whole: ["getSignIn", "signIn", "continueSignIn", "signOut"], own: ["getSignIn", "signIn", "continueSignIn", "signOut"], extra: ["probeSignIn"] },
     "архив камеры": { whole: ["getUnitTimeline"], own: ["getUnitTimeline"], extra: ["getUnitPlayback", "getUnitRecordingDays", "fetchUnitArchive"] },
     "права": { whole: ["getAccess", "listAccessUsers", "listRoleObjects"], own: ["getAccess", "listRoleObjects"], extra: ["applyAccess", "listAccessHistory", "listAccessCellHistory"] },
+    // С 0.108.0 (группа описана с 0.100.0; запрос ngp 230612Z)
+    "вход в домены": { whole: ["getSignIn", "signIn", "continueSignIn", "signOut"], own: ["getSignIn", "signIn", "continueSignIn", "signOut"], extra: ["probeSignIn"] },
   };
   test("Группы возможностей: объявлены целиком или никак", async () => {
     const env = await makeEnv();

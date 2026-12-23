@@ -417,8 +417,9 @@
     return !(own[list] || []).includes(field);
   }
 
-  // Операции контракта, которые тесты не обязаны вызывать (пусто — покрыто всё)
-  const NOT_COVERED = [];
+  // Операции контракта, которые тесты не обязаны вызывать (пусто — покрыто всё). Выход (signOut) на внешнем бэкенде
+  // тесты не вызывают: он закрыл бы сессию самого прогона (0.108.0, запрос ngp 212537Z, п. 7)
+  const NOT_COVERED = apiBase && apiBase !== "loopback" ? ["DELETE /session"] : [];
 
   // layerLines — строки LAYER (итог по слоям): в #apitest-layers, в консоль и в тело ?report= перед итогом
   function finish(lines, layerLines, summary, failed) {

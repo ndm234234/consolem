@@ -41,6 +41,8 @@ const GROUPS: Group[] = [
     whole: ["getAccess", "listAccessUsers", "listRoleObjects"],
     own: ["getAccess", "listRoleObjects", "applyAccess", "listAccessHistory", "listAccessCellHistory"],
   },
+  // С 0.108.0: вход в домены (группа описана с 0.100.0)
+  { whole: SIGN_IN, own: [...SIGN_IN, "probeSignIn"] },
 ];
 
 /** Что система объявила. Неполная группа — необъявленная: экраны спрашивают одну операцию и не видят половины. */

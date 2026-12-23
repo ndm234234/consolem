@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.107.0",
+    "version": "0.108.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -157,7 +157,7 @@
           "signin"
         ],
         "summary": "Войти в домены одним логином и паролем",
-        "description": "С 0.100.0. Без сессии. Одна пара логин и пароль — во все домены из списка; каждый домен отвечает сам, ответ — в domains, в порядке запроса (DomainSignIn). Домены сервер спрашивает одновременно и ждёт каждый не дольше своего предела, затем noAnswer. Неизвестный логин — wrong во всех доменах, как неверный пароль: ответ не говорит, какие логины есть. Ответ — всегда 200, если запрос верный: отказ домена — его outcome, а не код ответа.\n\nВошёл хотя бы один домен — session: true и cookie session (заголовок Set-Cookie): сессия одна на все домены попытки и заменяет прежнюю сессию этого браузера. Домены, которые ждут шаг (code, expired, confirm) или отказали, доводят шагами POST /signin/{attemptId}/steps, пока попытка жива (expiresAt).\n\nОтказы: доменов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: domains, params.reason: limit, params.max; адрес повторяется (без учёта регистра) — 422 VALIDATION_FAILED, field: domains/<i>/address, params.reason: duplicate; remember: true, когда политика его не разрешает (SignInInfo.rememberMe: false), — 422 NOT_SUPPORTED, field: remember. Слишком много попыток с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter (секунды) и заголовок Retry-After.\n\nКаждый ответ домена — запись в журнале аудита: login (вошёл) или login.fail (отказ) с адресом клиента. Пароль сервер не пишет ни в журнал, ни в ответ, ни в текст ошибки и после ответа не хранит",
+        "description": "С 0.100.0. Без сессии. Одна пара логин и пароль — во все домены из списка; каждый домен отвечает сам, ответ — в domains, в порядке запроса (DomainSignIn). Домены сервер спрашивает одновременно и ждёт каждый не дольше своего предела, затем noAnswer. Неизвестный логин — wrong во всех доменах, как неверный пароль: ответ не говорит, какие логины есть. Ответ — всегда 200, если запрос верный: отказ домена — его outcome, а не код ответа.\n\nВошёл хотя бы один домен — session: true и cookie session (заголовок Set-Cookie): сессия одна на все домены попытки и заменяет прежнюю сессию этого браузера. Домены, которые ждут шаг (code, expired, confirm) или отказали, доводят шагами POST /signin/{attemptId}/steps, пока попытка жива (expiresAt).\n\nОтказы (тело проверяют в этом порядке: сначала число доменов, потом повторы): доменов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: domains, params.reason: limit, params.max; адрес повторяется (без учёта регистра) — 422 VALIDATION_FAILED, field: domains/<i>/address, params.reason: duplicate; remember: true, когда политика его не разрешает (SignInInfo.rememberMe: false), — 422 NOT_SUPPORTED, field: remember. Слишком много попыток с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter (секунды) и заголовок Retry-After.\n\nКаждый ответ домена — запись в журнале аудита: login (вошёл) или login.fail (отказ) с адресом клиента. Пароль сервер не пишет ни в журнал, ни в ответ, ни в текст ошибки и после ответа не хранит",
         "security": [],
         "requestBody": {
           "required": true,
@@ -207,7 +207,7 @@
           "signin"
         ],
         "summary": "Отвечают ли домены до входа",
-        "description": "С 0.100.0. Без сессии, только при SignInInfo.probe: true. Сервер проверяет, отвечает ли сервер домена по адресу, и отдаёт только up, down или refused — ни имени домена, ни версии, ни текста чужого сервера. Адрес, на который бэкенд не пошёл бы и при входе (вне его списка разрешённых адресов или сетей), — refused без обращения к нему. Ответ — в порядке запроса. Адресов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: addresses, params.reason: limit; повтор адреса — field: addresses/<i>, params.reason: duplicate. Слишком часто с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter и Retry-After",
+        "description": "С 0.100.0. Без сессии, только при SignInInfo.probe: true. Сервер проверяет, отвечает ли сервер домена по адресу, и отдаёт только up, down или refused — ни имени домена, ни версии, ни текста чужого сервера. Адрес, на который бэкенд не пошёл бы и при входе (вне его списка разрешённых адресов или сетей), — refused без обращения к нему. Ответ — в порядке запроса. Адресов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: addresses, params.reason: limit; затем повтор адреса — field: addresses/<i>, params.reason: duplicate. Слишком часто с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter и Retry-After",
         "security": [],
         "requestBody": {
           "required": true,
@@ -290,6 +290,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
           },
           "404": {
             "$ref": "#/components/responses/Problem"
@@ -10917,12 +10920,12 @@
               "done": "Вошёл: домен в сессии",
               "wrong": "Неверный логин или пароль. attemptsLeft — сколько неверных попыток осталось до блокировки",
               "noAnswer": "Сервер домена не ответил за предел бэкенда",
-              "locked": "Пользователь заблокирован. lockedUntil — до какого момента; нет поля — пока не снимет администратор",
-              "schedule": "Расписание входа роли сейчас вход не даёт. opensAt — когда откроет; нет поля — сегодня не откроет",
+              "locked": "Пользователь заблокирован. lockedUntil — до какого момента; нет поля — пока не снимет администратор, а с whenUnknown: true — срок неизвестен (с 0.108.0)",
+              "schedule": "Расписание входа роли сейчас вход не даёт. opensAt — когда откроет; нет поля — сегодня не откроет, а с whenUnknown: true — время открытия неизвестно (с 0.108.0)",
               "code": "Домен ждёт код 2FA: шаг code",
               "confirm": "Роль требует подтверждения вторым человеком (Role.supervision): шаг supervisor",
-              "expired": "Пароль надо сменить: срок кончился (reason: age) или администратор потребовал смену (reason: mustChange); шаг newPassword",
-              "refused": "Домен не пускает по другой причине, reason — её код: address (бэкенд не ходит на этот адрес), twoFactorSetup (2FA обязательна, а ключа нет: его выдаёт своя страница входа бэкенда), ipNotAllowed (адрес клиента вне AccessPolicy.clientIpAllow), disabled (пользователь выключен), sessions (предел сессий). Незнакомый reason клиент показывает общим текстом"
+              "expired": "Пароль надо сменить: срок кончился (reason: age) или администратор потребовал смену (reason: mustChange); домен, который причину не различает, reason не отдаёт (с 0.108.0); шаг newPassword",
+              "refused": "Домен не пускает по другой причине, reason — её код: address (бэкенд не ходит на этот адрес), twoFactorSetup (2FA обязательна, а ключа нет: его выдаёт своя страница входа бэкенда), ipNotAllowed (адрес клиента вне AccessPolicy.clientIpAllow), disabled (пользователь выключен), sessions (предел сессий; и при AccessPolicy.singleLogon, когда прежний сеанс система закрыть не может), passwordChangeDenied (пароль надо сменить, а права на смену нет; с 0.108.0). Незнакомый reason клиент показывает общим текстом"
             },
             "description": "Незнакомое значение клиент показывает как refused: новое значение потом не ломает клиента"
           },
@@ -10937,7 +10940,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Код причины: у refused — обязательно (address, twoFactorSetup, ipNotAllowed, disabled, sessions); у expired — age или mustChange; у code — wrongCode после неверного кода; у confirm — supervisorRejected после отказа. Незнакомый код клиент показывает общим текстом"
+            "description": "Код причины: у refused — обязательно (address, twoFactorSetup, ipNotAllowed, disabled, sessions, passwordChangeDenied); у expired — необязательно: age или mustChange, нет поля — домен причину не различает, клиент пишет общий текст (mustChange вместо неизвестной причины не подставляют); у code — wrongCode после неверного кода; у confirm — supervisorRejected после отказа. Незнакомый код клиент показывает общим текстом"
           },
           "attemptsLeft": {
             "type": "integer",
@@ -10947,12 +10950,16 @@
           "lockedUntil": {
             "type": "string",
             "format": "date-time",
-            "description": "Только у locked: до какого момента. Нет поля — до снятия администратором"
+            "description": "Только у locked: до какого момента. Нет поля — до снятия администратором (или срок неизвестен, если whenUnknown: true)"
           },
           "opensAt": {
             "type": "string",
             "format": "date-time",
-            "description": "Только у schedule: когда расписание откроет вход. Нет поля — сегодня не откроет"
+            "description": "Только у schedule: когда расписание откроет вход. Нет поля — сегодня не откроет (или время неизвестно, если whenUnknown: true)"
+          },
+          "whenUnknown": {
+            "type": "boolean",
+            "description": "С 0.108.0. Только у locked и schedule: срок блокировки или время открытия входа домен не сообщает. С ним нет lockedUntil и opensAt; клиент пишет «время неизвестно». Нет поля — как раньше: нет lockedUntil — до снятия администратором, нет opensAt — сегодня не откроет"
           },
           "lockMinutes": {
             "type": "integer",
@@ -11040,7 +11047,7 @@
             "type": "string",
             "pattern": "^[0-9]{6}$",
             "writeOnly": true,
-            "description": "Код из приложения-аутентификатора (TOTP). Только на запись: в тексте отказа его нет"
+            "description": "Код из приложения-аутентификатора (TOTP). Только на запись: в тексте отказа его нет. Код проверяет домен своим допуском: один шаг в каждую сторону — верхняя граница, домен может принимать и только текущий интервал (с 0.108.0)"
           },
           "newPassword": {
             "type": "string",
@@ -25042,7 +25049,7 @@
           },
           "singleLogon": {
             "type": "boolean",
-            "description": "Один вход пользователя одновременно: новый вход закрывает прежний сеанс",
+            "description": "Один вход пользователя одновременно: новый вход закрывает прежний сеанс; если система закрыть его не может, она отказывает новому входу (DomainSignIn refused, reason: sessions; с 0.108.0)",
             "default": false
           },
           "rememberMe": {
@@ -25148,7 +25155,7 @@
           },
           "singleLogon": {
             "type": "boolean",
-            "description": "Один вход пользователя одновременно: новый вход закрывает прежний сеанс"
+            "description": "Один вход пользователя одновременно: новый вход закрывает прежний сеанс; если система закрыть его не может, она отказывает новому входу (DomainSignIn refused, reason: sessions; с 0.108.0)"
           },
           "rememberMe": {
             "type": "boolean",

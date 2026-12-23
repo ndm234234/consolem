@@ -115,12 +115,13 @@
     assert.ok(!seen.has(c.version) && c.name === v1.rule.name, "«Вернуть версию 1» — содержимое версии, новая метка");
     const hh = await env.list(`/rules/${r1.id}/versions`);
     assert.eq(hh[hh.length - 1].note, { code: "restore", params: { number: 1 } }, "пометка версии");
-    if (!env.frozen) return;
+    // Истечение приглушения — только у системы, которая исполняет mute (0.108.0: версии и откат — без условия, запрос ngp 230612Z)
+    if (!env.frozen || !ApiTest.can("ruleField:mute") || !ApiTest.can("updateRules")) return;
     const until = new Date(env.now + 60e3).toISOString().replace(/\.\d{3}Z$/, "Z");
     const m = (await env.ok("POST", "/rules/update", { idempotencyKey: key(), items: [{ ruleId: r1.id, version: c.version, set: { mute: { until, reason: "" } } }] })).done[0];
     await env.advance(120);
     assert.eq((await env.ok("GET", `/rules/${r1.id}`)).version, m.version, "приглушение истекло — версия та же");
-  }, { needs: ["kind:camera", "putRule", "updateRules", "listRuleVersions", "ruleField:mute"] });
+  }, { needs: ["kind:camera", "putRule", "listRuleVersions"] });
 
   test("«Отменить» — как не было: «Изменено» и «в наблюдении с» прежние, версия записи — новая", async () => {
     const env = await makeEnv();
@@ -131,6 +132,8 @@
     assert.eq([b.changedAt, b.changedBy], [r0.changedAt, r0.changedBy], "правка отменена — «Изменено» прежнее");
     assert.ok(b.version !== r0.version && b.version !== a.version, "версия записи — новая");
     assert.ok((await env.list(`/rules/${r1.id}/versions`)).every((v) => !("was" in v)), "служебное поле истории наружу не выходит");
+    // «В наблюдении с» — только у системы, которая исполняет logOnly
+    if (!ApiTest.can("ruleField:logOnly") || !ApiTest.can("updateRules")) return;
     const wf = FX.rules.find((x) => x.enabled && x.logOnly && x.logOnlySince);
     if (!wf) return;
     const w = await env.ok("GET", `/rules/${wf.id}`);
@@ -140,7 +143,7 @@
     const back = (await env.ok("POST", "/rules/update", { idempotencyKey: key(), items: [{ ruleId: w.id, version: on.version, set: { enabled: true, logOnly: true },
       historyNote: { code: "undo", params: { number: hw[hw.length - 1].number, state: true } } }] })).done[0];
     assert.eq([back.logOnlySince, back.changedAt, back.changedBy], [w.logOnlySince, w.changedAt, w.changedBy], "«Отменить» — «в наблюдении» с прежней даты");
-  }, { needs: ["kind:camera", "putRule", "updateRules", "listRuleVersions", "ruleField:logOnly"] });
+  }, { needs: ["kind:camera", "putRule", "listRuleVersions"] });
 
   test("Расписание «только здесь» у правила: владелец — правило, удаляется вместе с ним; владельца нет — 422", async () => {
     const env = await makeEnv();

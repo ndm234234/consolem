@@ -34,7 +34,8 @@
     const env = await makeEnv();
     const info = await env.ok("GET", "/signin");
     const login = await myLogin(env);
-    field(await signIn(env, login, "x", [KZN, KZN.toUpperCase()]), "VALIDATION_FAILED", "domains/1/address", "duplicate", "повтор адреса без учёта регистра");
+    // Сначала число адресов (limit), потом повторы (duplicate): при domainsMax 1 два адреса — уже limit (0.108.0)
+    if (info.domainsMax >= 2) field(await signIn(env, login, "x", [KZN, KZN.toUpperCase()]), "VALIDATION_FAILED", "domains/1/address", "duplicate", "повтор адреса без учёта регистра");
     const many = Array.from({ length: info.domainsMax + 1 }, (_, i) => `10.250.${Math.floor(i / 250)}.${(i % 250) + 1}`);
     const over = await signIn(env, login, "x", many);
     field(over, "VALIDATION_FAILED", "domains", "limit", "доменов больше domainsMax");
@@ -145,6 +146,16 @@
     field(await step(env, id, { kind: "credentials", addresses: [KZN], login, password: "x" }), "VALIDATION_FAILED", "addresses/0", "state", "вошедшему домену пара не нужна");
   }, { needs: ["signIn", "continueSignIn"] });
 
+  test("Вход (0.108.0): шаг неизвестной попытки — 404 NOT_FOUND, адрес не из попытки — 422, и у внешнего бэкенда", async () => {
+    const env = await makeEnv();
+    const ghost = "00000000-0000-4000-8000-0000000a7e57";
+    assert.status(await step(env, ghost, { kind: "code", addresses: [HQ], code: "123456" }), 404, "NOT_FOUND", "попытки нет");
+    // Попытка с адресом, на который бэкенд не ходит: ни один домен пароль не получает (запрос ngp 212537Z, п. 7)
+    const res = await signIn(env, await myLogin(env), "x", ["x.invalid"]);
+    assert.status(res, 200, undefined, "POST /signin");
+    field(await step(env, res.body.id, { kind: "code", addresses: [HQ], code: "123456" }), "VALIDATION_FAILED", "addresses/0", "unknown", "адреса нет в попытке");
+  }, { needs: ["signIn", "continueSignIn"] });
+
   test("Вход (0.100.0): попытка живёт attemptSec после последнего шага, потом шаг — 404", async () => {
     const env = await makeEnv();
     if (!env.builtin) return;
@@ -162,12 +173,14 @@
     const env = await makeEnv();
     const info = await env.ok("GET", "/signin");
     if (!info.probe) return;
-    const res = await env.call("POST", "/signin/probe", { addresses: [HQ, SPB, DMZ, "x.invalid"] });
+    // Не больше domainsMax адресов за раз (0.108.0, запрос ngp 212537Z, п. 6)
+    const list = [HQ, SPB, DMZ, "x.invalid"].slice(0, info.domainsMax);
+    const res = await env.call("POST", "/signin/probe", { addresses: list });
     assert.status(res, 200, undefined, "POST /signin/probe");
-    assert.eq(res.body.items.map((x) => x.address), [HQ, SPB, DMZ, "x.invalid"], "порядок запроса");
+    assert.eq(res.body.items.map((x) => x.address), list, "порядок запроса");
     res.body.items.forEach((x) => assert.ok(["up", "down", "refused"].includes(x.state), `state ${x.address}`));
-    if (env.builtin) assert.eq(res.body.items.map((x) => x.state), ["up", "down", "refused", "down"], "ответы стенда");
-    field(await env.call("POST", "/signin/probe", { addresses: [HQ, HQ] }), "VALIDATION_FAILED", "addresses/1", "duplicate", "повтор адреса");
+    if (env.builtin) assert.eq(res.body.items.map((x) => x.state), ["up", "down", "refused", "down"].slice(0, list.length), "ответы стенда");
+    if (info.domainsMax >= 2) field(await env.call("POST", "/signin/probe", { addresses: [HQ, HQ] }), "VALIDATION_FAILED", "addresses/1", "duplicate", "повтор адреса");
   }, { needs: ["getSignIn", "probeSignIn"] });
 
   test("Выход (0.100.0): DELETE /session — пути с сессией отвечают 401, пути входа работают; вход возвращает сессию", async () => {

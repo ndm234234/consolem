@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.107.0
+ * OpenAPI spec version: 0.108.0
  */
 import type {
   Access,
@@ -752,7 +752,7 @@ export const getSignInUrl = () => {
  *
  * Вошёл хотя бы один домен — session: true и cookie session (заголовок Set-Cookie): сессия одна на все домены попытки и заменяет прежнюю сессию этого браузера. Домены, которые ждут шаг (code, expired, confirm) или отказали, доводят шагами POST /signin/{attemptId}/steps, пока попытка жива (expiresAt).
  *
- * Отказы: доменов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: domains, params.reason: limit, params.max; адрес повторяется (без учёта регистра) — 422 VALIDATION_FAILED, field: domains/<i>/address, params.reason: duplicate; remember: true, когда политика его не разрешает (SignInInfo.rememberMe: false), — 422 NOT_SUPPORTED, field: remember. Слишком много попыток с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter (секунды) и заголовок Retry-After.
+ * Отказы (тело проверяют в этом порядке: сначала число доменов, потом повторы): доменов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: domains, params.reason: limit, params.max; адрес повторяется (без учёта регистра) — 422 VALIDATION_FAILED, field: domains/<i>/address, params.reason: duplicate; remember: true, когда политика его не разрешает (SignInInfo.rememberMe: false), — 422 NOT_SUPPORTED, field: remember. Слишком много попыток с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter (секунды) и заголовок Retry-After.
  *
  * Каждый ответ домена — запись в журнале аудита: login (вошёл) или login.fail (отказ) с адресом клиента. Пароль сервер не пишет ни в журнал, ни в ответ, ни в текст ошибки и после ответа не хранит
  * @summary Войти в домены одним логином и паролем
@@ -777,7 +777,7 @@ export const getProbeSignInUrl = () => {
 }
 
 /**
- * С 0.100.0. Без сессии, только при SignInInfo.probe: true. Сервер проверяет, отвечает ли сервер домена по адресу, и отдаёт только up, down или refused — ни имени домена, ни версии, ни текста чужого сервера. Адрес, на который бэкенд не пошёл бы и при входе (вне его списка разрешённых адресов или сетей), — refused без обращения к нему. Ответ — в порядке запроса. Адресов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: addresses, params.reason: limit; повтор адреса — field: addresses/<i>, params.reason: duplicate. Слишком часто с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter и Retry-After
+ * С 0.100.0. Без сессии, только при SignInInfo.probe: true. Сервер проверяет, отвечает ли сервер домена по адресу, и отдаёт только up, down или refused — ни имени домена, ни версии, ни текста чужого сервера. Адрес, на который бэкенд не пошёл бы и при входе (вне его списка разрешённых адресов или сетей), — refused без обращения к нему. Ответ — в порядке запроса. Адресов больше SignInInfo.domainsMax — 422 VALIDATION_FAILED, field: addresses, params.reason: limit; затем повтор адреса — field: addresses/<i>, params.reason: duplicate. Слишком часто с адреса клиента — 429 LIMIT_EXCEEDED, params.reason: rate, params.retryAfter и Retry-After
  * @summary Отвечают ли домены до входа
  */
 export const probeSignIn = async (signInProbeRequest: SignInProbeRequest, options?: Parameters<typeof send>[1]): Promise<SignInProbeResult> => {
