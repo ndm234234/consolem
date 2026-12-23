@@ -13,7 +13,9 @@ PreToolUse (Bash): команда `node tools/shot.mjs <plan.json> …` полу
     python3 .claude/hooks/walkthrough.py stamp index.html
 
 Он пишет `<страница>.<рабочий каталог>.sha` и требует: отчёт есть, в нём есть вердикт, отчёт
-не старше файлов страницы. Файлы страницы (те, что видит git) — `webui/src/`, `webui/lang/`,
+не старше файлов страницы, у каждой цели «настроил» есть строка `Сценарий: …` — цель `ЦП-NN` из
+`api/ACCEPTANCE.md`, файл `e2e/…/имя.spec.ts` или `не нужен — причина`: пройденный путь закрепляет сценарий,
+иначе следующая правка сломает его молча. Файлы страницы (те, что видит git) — `webui/src/`, `webui/lang/`,
 `css/`. Общие файлы (`api/`, `assets/`) в отпечаток не входят: их меняет каждый rebase.
 
 Что делает хук:
@@ -41,6 +43,8 @@ import subprocess
 import sys
 
 VERDICT = re.compile(r"^\W*(?:\d+\.\s*)?Вердикт[^:\n]*:\s*(.+)$", re.I | re.M)
+SCENARIO = re.compile(r"^\W*Сценарий:[ \t]*(.+)$", re.M)
+REASON = 15  # короче — не причина
 PAGE = re.compile(r"^index\.html$")
 DIRS = ["webui/src", "webui/lang", "css"]
 
@@ -89,6 +93,39 @@ def verdicts(report):
         return [v.strip() for v in VERDICT.findall(f.read())]
 
 
+def scenario_problem(root, text):
+    """Что не так со строкой «Сценарий: …» отчёта; пусто — годится. Те же ответы, что у webui/tools/scenarios.mjs."""
+    no = re.match(r"не нуж\S*(.*)$", text)
+    if no:
+        return "" if len(no[1].lstrip(" —–:,.-")) >= REASON else f"«Сценарий: {text}» — нет причины"
+    goals = re.findall(r"ЦП-\d+", text)
+    files = re.findall(r"e2e/[\w./-]+\.spec\.ts", text)
+    if not goals and not files:
+        return f"«Сценарий: {text}» — не названы ни цель, ни сценарий, ни причина"
+    try:
+        with open(os.path.join(root, "api", "ACCEPTANCE.md"), encoding="utf-8") as f:
+            acceptance = f.read()
+    except OSError:
+        acceptance = ""
+    lost = [g for g in goals if f"**{g}." not in acceptance]
+    lost += [f for f in files if not os.path.isfile(os.path.join(root, "webui", f))]
+    return f"«Сценарий: {text}» — этого нет: {', '.join(lost)}" if lost else ""
+
+
+def goals_without_scenario(root, report):
+    """Цели отчёта с вердиктом «настроил» без годной строки «Сценарий: …»: раздел «## …» → что не так."""
+    with open(report, encoding="utf-8", errors="replace") as f:
+        sections = re.split(r"^(?=##? )", f.read(), flags=re.M)
+    out = []
+    for section in sections:
+        done = [v for v in VERDICT.findall(section) if re.match(r"\W*настроил\b", v, re.I)]
+        said = [scenario_problem(root, t.strip("*_ \t")) for t in SCENARIO.findall(section)]
+        if len([p for p in said if not p]) < len(done):
+            title = section.strip().splitlines()[0].lstrip("# ")[:80]
+            out.append(f"{title}: " + ("; ".join(p for p in said if p) or "нет строки «Сценарий: …»"))
+    return out
+
+
 def plan_pages(cmd, cwd):
     """Страницы планов всех запусков shot.mjs в команде; None на месте плана, который не прочитан."""
     try:
@@ -132,6 +169,11 @@ def stamp(page):
     newest = max((os.path.getmtime(os.path.join(root, f)) for f in page_files(root, page)), default=0)
     if os.path.getmtime(report) < newest:
         sys.exit(f"walkthrough: отчёт {report} старше файлов страницы — пройди заново и допиши отчёт")
+    bare = goals_without_scenario(root, report)
+    if bare:
+        sys.exit("walkthrough: цель «настроил» не закреплена сценарием:\n  " + "\n  ".join(bare) + "\nНапиши сценарий цели "
+                 "(webui/e2e/goals/, скилл ui-walkthrough, раздел 3) и добавь в её раздел отчёта строку «Сценарий: ЦП-NN». "
+                 "Сценарий уже есть — «Сценарий: e2e/react/имя.spec.ts». Не нужен — «Сценарий: не нужен — причина».")
     with open(sha_path(dst, root, page), "w") as f:
         f.write(fingerprint(root, page))
     print(f"walkthrough: отпечаток {page} записан; вердикты: {'; '.join(found)[:300]}")
