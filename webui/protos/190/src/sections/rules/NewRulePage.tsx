@@ -36,6 +36,7 @@ import { useRuleActions } from "./useRuleActions";
 import { dropDraft, view } from "./view";
 import { useRuleWords } from "./words";
 import { UndoContext } from "./Undo";
+import type { Moment } from "./history";
 import { useSteps } from "./useSteps";
 import { FAILED } from "./editor/FailRule";
 import { unitQuery } from "../../core/units/queries";
@@ -130,11 +131,12 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   const { save, error, clearError } = useSave();
   const act = useAct();
   const { undoCreate } = useRuleActions();
-  const steps = useSteps(option, { content: edited, auto }, (moment) => {
+  const back = (moment: Moment) => {
     clearError();
     setAuto(moment.auto ?? auto);
     setEdited(moment.content);
-  });
+  };
+  const steps = useSteps(option, { content: edited, auto }, back, tab === "cfg" || tab === "pass");
   const edit = (next: RuleContent) => {
     clearError();
     const named = next.name !== content.name;

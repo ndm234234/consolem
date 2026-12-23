@@ -415,7 +415,7 @@ test("«Перенести…»: Esc отменяет и после щелчка
   await expect(here).toHaveCount(0);
 });
 
-test("правило удаляют: Ctrl+Z его уже не меняет", async ({ page, openApp }) => {
+test("Ctrl+Z меняет ход, только когда он на экране", async ({ page, openApp }) => {
   await openApp(`#rule=${SIREN}`);
   await plus(page, "1").selectOption({ label: "Прервать выполнение" });
   await expect(node(page, "2 Реле")).toBeVisible();
@@ -424,6 +424,23 @@ test("правило удаляют: Ctrl+Z его уже не меняет", as
   await page.getByRole("tab", { name: "Настройка" }).click();
   await expect(node(page, "2 Реле")).toBeVisible();
   await expect(undo(page)).toBeEnabled();
+});
+
+test("правило удаляют: Ctrl+Z его уже не меняет", async ({ page, openApp }) => {
+  await openApp(`#rule=${SIREN}`);
+  await plus(page, "1").selectOption({ label: "Прервать выполнение" });
+  await expect(node(page, "2 Реле")).toBeVisible();
+  await page.getByRole("treeitem", { name: "Сирена по двери" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Удалить…", exact: true }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("1");
+  await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+  // Идёт отсчёт до удаления: карточка на месте, но править её нельзя
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(plus(page, "1")).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+Z");
+  await page.getByRole("button", { name: "Отменить", exact: true }).last().click();
+  await expect(plus(page, "1")).toBeVisible();
+  await expect(node(page, "2 Реле")).toBeVisible();
 });
 
 test("без права править схема только показывает", async ({ page, openApp }) => {
