@@ -159,11 +159,12 @@ function useAbove(layout: string, ids: ReadonlySet<string>): ReadonlySet<string>
         uids.slice(i * limits.idsMax, (i + 1) * limits.idsMax),
       );
       const pages = await Promise.all(parts.map((part) => getTreePaths({ layout, ids: part.join(",") })));
-      return pages.flatMap((p) => p.items.flatMap(({ chains }) => chains));
+      // Не голым списком: его список наблюдения (namedIn) принял бы за имена объектов
+      return { chains: pages.flatMap((p) => p.items.flatMap(({ chains }) => chains)) };
     },
   });
   const above = useMemo(
-    () => new Set(data?.flatMap((chain) => (plan?.rechain(chain) ?? chain).slice(0, -1).map((s) => s.id))),
+    () => new Set(data?.chains.flatMap((chain) => (plan?.rechain(chain) ?? chain).slice(0, -1).map((s) => s.id))),
     [data, plan],
   );
   return ids.size ? above : NOTHING;

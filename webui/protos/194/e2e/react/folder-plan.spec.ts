@@ -8,8 +8,17 @@ const uid = (head: string) => `${head}-0000-4000-8000-000000000000`;
 const ENTRY = uid("40000021");
 const NIGHT = uid("40000022");
 const HANGAR = uid("40000018");
-
 const OTHER_SITES = uid("40000017");
+
+// Что бы сценарий ни делал, запрос с неверными данными консоль не шлёт
+const refused: string[] = [];
+test.beforeEach(({ page }) => {
+  refused.length = 0;
+  page.on("response", (r) => {
+    if (r.status() === 422) refused.push(`${r.request().method()} ${r.url()} ${r.request().postData() ?? ""}`);
+  });
+});
+test.afterEach(() => expect(refused, "сервер не принял запрос").toEqual([]));
 
 const row = (page: Page, name: string, level?: number) =>
   page
@@ -177,4 +186,16 @@ test("подпапку вынесли в плане: её прежнюю пап�
   await expect(row(page, "Ангар", 2)).not.toContainText("не применено");
   await remove();
   await expect(dialog).toContainText("Будет удалена папка «Прочие площадки»");
+});
+
+test("отметка папок в таблице: сервер принимает список наблюдения", async ({ page, openApp }) => {
+  await openApp(`#node=${OTHER_SITES}`);
+  const boxes = page.getByRole("main").getByRole("table").getByRole("checkbox");
+  await expect(boxes).toHaveCount(3);
+  await boxes.nth(1).click();
+  await boxes.nth(2).click();
+  await expect(boxes.nth(1)).toBeChecked();
+  await expect(boxes.nth(2)).toBeChecked();
+  // Список наблюдения уходит следом за отметкой, с паузой 200 мс. Отказ сервера назовёт afterEach
+  await page.waitForTimeout(700);
 });
