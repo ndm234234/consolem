@@ -174,16 +174,36 @@ export function AgtOverview() {
     await refresh();
   };
 
-  const handleResumeCli = async (sessionId: string, text: string, opts?: ResumeCliOpts) => {
+  const handleResumeCli = async (sessionId: string, text: string, opts?: ResumeCliOpts): Promise<string> => {
     const res = await resumeCliSession(sessionId, text, opts);
     if (!demo) {
-      await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
-      await queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", res.sessionId] });
-      if (res.sessionId !== sessionId) {
-        await queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", sessionId] });
-      }
+      const prev = resolvedCliSession;
+      const optimistic: AgtCliSession = {
+        id: res.sessionId,
+        name: prev?.name || `CLI · ${res.sessionId}`,
+        role: prev?.role || "resumed",
+        engine: prev?.engine || "",
+        ...(prev?.source_label ? { source_label: prev.source_label } : {}),
+        state: "running",
+        auto: false,
+        human: true,
+        ...(prev?.work_uid ? { work_uid: prev.work_uid } : {}),
+        can_resume: true,
+        resumed_from: sessionId,
+        usage: prev?.usage ?? [0, 0, 0],
+        feed: [],
+      };
+      queryClient.setQueryData(["agt", "cli-session", res.sessionId], optimistic);
     }
     setOpened((cur) => (cur?.kind === "cli" ? { ...cur, id: res.sessionId } : { kind: "cli", id: res.sessionId }));
+    if (!demo) {
+      void queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+      void queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", res.sessionId] });
+      if (res.sessionId !== sessionId) {
+        void queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", sessionId] });
+      }
+    }
+    return res.sessionId;
   };
 
   const handleInterrupt = async (sessionId: string) => {

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MarkdownText } from "../../../assistant/MarkdownText";
 import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Card } from "../parts";
-import { decodeUtf8Base64, fetchCliPty, formatFeedAsAnsi, sendCliPtyInput } from "./api";
+import { decodeUtf8Base64, fetchCliPty, sendCliPtyInput } from "./api";
 import { CliTerminal, type CliTerminalHandle } from "./CliTerminal";
 import { cliStateKey, cliStateTone, formatTokens } from "./format";
 import { buildApiWsUrl, parsePtyWsMessage } from "./ptyWs";
@@ -25,7 +25,7 @@ interface Props {
   onBack: () => void;
   onOpenWork: (workUid: string) => void;
   onSendTurn: (sessionId: string, text: string) => Promise<void>;
-  onResume?: ((sessionId: string, text: string, opts?: ResumeCliOpts) => Promise<void>) | undefined;
+  onResume?: ((sessionId: string, text: string, opts?: ResumeCliOpts) => Promise<string>) | undefined;
   onInterrupt: (sessionId: string) => Promise<void>;
   onTakeover: (sessionId: string) => Promise<void>;
   onApproval: (sessionId: string, qid: string, allow: boolean) => Promise<void>;
@@ -80,8 +80,6 @@ export function CliSessionView({
   const isResumingPty = sessionId !== null && resumedPtySessionId === sessionId;
   const isActiveState = sessionState === "running" || sessionState === "waking" || sessionState === "interrupting";
   const showTerminal = ptyLiveForHook || isActiveState || isResumingPty || !hasFeedForHook;
-
-  const fallbackAnsi = useMemo(() => (session ? formatFeedAsAnsi(session) : ""), [session]);
 
   useEffect(() => {
     if (!sessionId || !showTerminal) return;
@@ -256,7 +254,6 @@ export function CliSessionView({
 
   const activePty = ptyState && ptyState.sessionId === session.id ? ptyState : null;
   const ptyLive = activePty?.live ?? false;
-  const hasPtyStream = activePty?.hasStream ?? false;
   const isFinished = (session.state === "closed" || session.state === "failed") && !ptyLive;
   const canResume = isFinished && Boolean(onResume) && session.can_resume !== false;
   const canWrite = !session.auto && !isFinished;
@@ -288,13 +285,27 @@ export function CliSessionView({
     if (!onResume || busy) return;
     setBusy(true);
     setResumeErrState(null);
-    setResumedPtySessionId(session.id);
     try {
       const { cols, rows } = termDimsRef.current;
-      await onResume(session.id, "", { pty: true, cols, rows });
+      const nextId = (await onResume(session.id, "", { pty: true, cols, rows })) || session.id;
+      setResumedPtySessionId(nextId);
       setPtyPollNonce((n) => n + 1);
     } catch (err) {
+      setResumeErrState({ id: session.id, text: formatErr(err, problemText) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleStop = async () => {
+    if (busy) return;
+    setBusy(true);
+    setResumeErrState(null);
+    try {
+      await onInterrupt(session.id);
       setResumedPtySessionId(null);
+      setPtyState((prev) => (prev && prev.sessionId === session.id ? { ...prev, live: false } : prev));
+    } catch (err) {
       setResumeErrState({ id: session.id, text: formatErr(err, problemText) });
     } finally {
       setBusy(false);
@@ -339,7 +350,17 @@ export function CliSessionView({
       <Card
         title={session.name}
         actions={
-          <span className={`agt-badge ${tone}`.trim()}>{t(cliStateKey(ptyLive ? "running" : session.state))}</span>
+          isRunning ? (
+            <Button small danger busy={busy} onClick={() => void handleStop()}>
+              {t("agt.work.stop")}
+            </Button>
+          ) : isFinished && canResume ? (
+            <Button small primary busy={busy} onClick={() => void handlePtyResume()}>
+              {t("agt.cli.resume")}
+            </Button>
+          ) : (
+            <span className={`agt-badge ${tone}`.trim()}>{t(cliStateKey(session.state))}</span>
+          )
         }
       >
         <div className="agt-stack">
@@ -361,18 +382,11 @@ export function CliSessionView({
             })}
             {session.why ? ` · ${session.why}` : ""}
           </div>
-          {(isRunning || (session.auto && !isFinished)) && (
+          {session.auto && !isFinished && (
             <div className="agt-row">
-              {isRunning && (
-                <Button small busy={busy} onClick={() => void onInterrupt(session.id)}>
-                  {t("agt.cli.interrupt")}
-                </Button>
-              )}
-              {session.auto && !isFinished && (
-                <Button small primary busy={busy} onClick={() => void onTakeover(session.id)}>
-                  {t("agt.cli.takeover")}
-                </Button>
-              )}
+              <Button small primary busy={busy} onClick={() => void onTakeover(session.id)}>
+                {t("agt.cli.takeover")}
+              </Button>
             </div>
           )}
 
@@ -381,8 +395,8 @@ export function CliSessionView({
               <CliTerminal
                 terminalRef={termRef}
                 sessionKey={session.id}
-                data={hasPtyStream ? undefined : fallbackAnsi}
-                rawPty={hasPtyStream}
+                data={undefined}
+                rawPty
                 height={520}
                 title={session.source_label || session.engine}
                 live={ptyLive}
@@ -442,14 +456,7 @@ export function CliSessionView({
                 </Button>
               </div>
             </div>
-          ) : isFinished && canResume ? (
-            <div className="agt-row agt-cli-resume-bar">
-              <Button primary busy={busy} onClick={() => void handlePtyResume()}>
-                {t("agt.cli.resume")}
-              </Button>
-              <span className="agt-meta">{t("agt.cli.finishedCanResume")}</span>
-            </div>
-          ) : isFinished ? (
+          ) : isFinished && !canResume ? (
             <p className="sub">{t("agt.cli.readOnlyClosed")}</p>
           ) : (
             !ptyLive && session.auto && <p className="sub">{t("agt.cli.readOnlyAuto")}</p>

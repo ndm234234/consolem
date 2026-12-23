@@ -197,13 +197,32 @@ function CliStepInlineView({
     await refresh();
   };
 
-  const handleResume = async (sid: string, text: string, opts?: ResumeCliOpts) => {
+  const handleResume = async (sid: string, text: string, opts?: ResumeCliOpts): Promise<string> => {
     const res = await resumeCliSession(sid, text, opts);
-    onSwitchCliId(res.sessionId);
-    await queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", res.sessionId] });
     if (!demo) {
-      await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+      const prev = cliQuery.data;
+      queryClient.setQueryData(["agt", "cli-session", res.sessionId], {
+        id: res.sessionId,
+        name: prev?.name || `CLI · ${res.sessionId}`,
+        role: prev?.role || "resumed",
+        engine: prev?.engine || "",
+        ...(prev?.source_label ? { source_label: prev.source_label } : {}),
+        state: "running",
+        auto: false,
+        human: true,
+        ...(prev?.work_uid ? { work_uid: prev.work_uid } : {}),
+        can_resume: true,
+        resumed_from: sid,
+        usage: prev?.usage ?? [0, 0, 0],
+        feed: [],
+      });
     }
+    onSwitchCliId(res.sessionId);
+    void queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", res.sessionId] });
+    if (!demo) {
+      void queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
+    }
+    return res.sessionId;
   };
 
   const handleInterrupt = async (sessionId: string) => {

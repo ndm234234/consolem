@@ -1221,6 +1221,9 @@ export async function sendCliTurn(sessionId: string, text: string): Promise<void
 
 export async function interruptCliSession(sessionId: string): Promise<void> {
   if (isDemoMode()) {
+    const entry = ensureDemoPty(sessionId);
+    entry.live = false;
+    entry.text += "\r\n\x1b[33m● Session stopped by operator.\x1b[0m\r\n";
     mutateDemo((s) => ({
       ...s,
       overview: {
@@ -1229,10 +1232,11 @@ export async function interruptCliSession(sessionId: string): Promise<void> {
           c.id === sessionId
             ? {
                 ...c,
-                state: "idle",
+                state: "closed",
+                can_resume: true,
                 feed: [
                   ...c.feed.map((it) => (it.t === "tool" && it.run ? { ...it, run: false, stop: true } : it)),
-                  { id: uuid(), t: "sys", text: "Turn interrupted by operator." },
+                  { id: uuid(), t: "sys", text: "Session stopped by operator." },
                 ],
               }
             : c,
@@ -1243,9 +1247,9 @@ export async function interruptCliSession(sessionId: string): Promise<void> {
   }
   await requestWithFallback(
     "POST",
+    `/agt/works/${encodeURIComponent(sessionId)}/action`,
     `/agt/cli-sessions/${encodeURIComponent(sessionId)}/interrupt`,
-    `/cli-sessions/${encodeURIComponent(sessionId)}/interrupt`,
-    {},
+    { action: "stop" },
   );
 }
 
