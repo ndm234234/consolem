@@ -4,17 +4,17 @@ import { IntlProvider } from "react-intl";
 import agtRu from "../../../core/i18n/agt184.ru.json";
 import { loadPlace } from "../../../core/place/place";
 import {
-  appendDashboardRow,
-  applyDashboardPatch,
-  createDashboard,
-  deleteDashboard,
-  deleteDashboardRow,
-  getDashboard,
-  listDashboards,
-  resetDashboardDemoStore,
+  appendDocumentRow,
+  applyDocumentPatch,
+  createDocument,
+  deleteDocument,
+  deleteDocumentRow,
+  getDocument,
+  listDocuments,
+  resetDocumentDemoStore,
 } from "./api";
-import { DashboardMarkdown, splitDashboardMarkdown } from "./DashboardMarkdown";
-import type { Dashboard } from "./types";
+import { DocumentMarkdown, splitDocumentMarkdown } from "./DocumentMarkdown";
+import type { Document } from "./types";
 
 const MESSAGES = agtRu as Record<string, string>;
 
@@ -22,10 +22,10 @@ async function enableDemoPlace() {
   await loadPlace(() =>
     Promise.resolve(new Response(JSON.stringify({ api: "/operator/v1", login: null, demo: true }))),
   );
-  resetDashboardDemoStore();
+  resetDocumentDemoStore();
 }
 
-function makeSampleDashboard(): Dashboard {
+function makeSampleDocument(): Document {
   return {
     id: "sample",
     name: "Тестовый документ",
@@ -72,9 +72,9 @@ function makeSampleDashboard(): Dashboard {
   };
 }
 
-describe("DashboardMarkdown & splitDashboardMarkdown", () => {
+describe("DocumentMarkdown & splitDocumentMarkdown", () => {
   test("разбивает standalone и inline директивы view/table и не трогает блоки кода", () => {
-    const segs = splitDashboardMarkdown(makeSampleDashboard().markdown);
+    const segs = splitDocumentMarkdown(makeSampleDocument().markdown);
     expect(segs).toEqual([
       { type: "markdown", text: "# Заголовок отчёта\n" },
       { type: "view", id: "kpi-main" },
@@ -88,7 +88,7 @@ describe("DashboardMarkdown & splitDashboardMarkdown", () => {
   test("рендерит встроенные представления и аккуратный fallback для неизвестного вида", () => {
     const html = renderToStaticMarkup(
       <IntlProvider locale="ru" messages={MESSAGES}>
-        <DashboardMarkdown dashboard={makeSampleDashboard()} />
+        <DocumentMarkdown document={makeSampleDocument()} />
       </IntlProvider>,
     );
     expect(html).toContain("<h1>Заголовок отчёта</h1>");
@@ -101,15 +101,15 @@ describe("DashboardMarkdown & splitDashboardMarkdown", () => {
   });
 });
 
-describe("Dashboards demo store CRUD", () => {
+describe("Documents demo store CRUD", () => {
   beforeEach(async () => {
     await enableDemoPlace();
   });
 
   test("загружает предустановленные документы weekly-finance и security-incidents", async () => {
-    const list = await listDashboards();
+    const list = await listDocuments();
     expect(list.map((x) => x.id)).toEqual(expect.arrayContaining(["weekly-finance", "security-incidents"]));
-    const fin = await getDashboard("weekly-finance");
+    const fin = await getDocument("weekly-finance");
     expect(fin.tables[0]?.rows).toHaveLength(4);
     expect(fin.views.map((v) => v.id)).toEqual(
       expect.arrayContaining(["kpi-summary", "rev-profit-chart", "weekly-table"]),
@@ -117,7 +117,7 @@ describe("Dashboards demo store CRUD", () => {
   });
 
   test("поддерживает создание, добавление и удаление строк, patch apply и удаление документа", async () => {
-    const created = await createDashboard({
+    const created = await createDocument({
       name: "Оперативный отчёт",
       description: "Проверка CRUD",
       tables: [
@@ -136,27 +136,47 @@ describe("Dashboards demo store CRUD", () => {
     });
     expect(created.id).toBeTruthy();
 
-    const afterAppend = await appendDashboardRow(created.id, "ops", {
+    const afterAppend = await appendDocumentRow(created.id, "ops", {
       values: { name: "Импорт почты", count: 14 },
-      source: "ai.dashboard-update",
+      source: "ai.document-update",
     });
     const addedRow = afterAppend.tables[0]?.rows[0];
     expect(afterAppend.tables[0]?.rows).toHaveLength(1);
     expect(addedRow?.values["count"]).toBe(14);
 
-    const afterPatch = await applyDashboardPatch(created.id, {
+    const afterPatch = await applyDocumentPatch(created.id, {
       append_markdown: "## Итог\n\nГотово.",
       append_rows: { ops: [{ values: { name: "Сверка", count: 3 } }] },
     });
     expect(afterPatch.tables[0]?.rows).toHaveLength(2);
     expect(afterPatch.markdown).toContain("## Итог");
 
-    const afterRowDel = await deleteDashboardRow(created.id, "ops", addedRow?.id ?? "");
+    const afterUpsert = await applyDocumentPatch(created.id, {
+      upsert_rows: {
+        ops: {
+          key: "name",
+          rows: [{ values: { name: "Сверка", count: 5 } }, { values: { name: "Архив", count: 2 } }],
+        },
+      },
+    });
+    expect(afterUpsert.tables[0]?.rows).toHaveLength(3);
+    const updatedRow = afterUpsert.tables[0]?.rows.find((r) => r.values["name"] === "Сверка");
+    expect(updatedRow?.values["count"]).toBe(5);
+
+    const archiveRow = afterUpsert.tables[0]?.rows.find((r) => r.values["name"] === "Архив");
+    const afterUpdateAndDelete = await applyDocumentPatch(created.id, {
+      update_rows: { ops: [{ id: updatedRow?.id ?? "", values: { count: 9 } }] },
+      delete_rows: { ops: [archiveRow?.id ?? ""] },
+    });
+    expect(afterUpdateAndDelete.tables[0]?.rows).toHaveLength(2);
+    expect(afterUpdateAndDelete.tables[0]?.rows.find((r) => r.id === updatedRow?.id)?.values["count"]).toBe(9);
+
+    const afterRowDel = await deleteDocumentRow(created.id, "ops", addedRow?.id ?? "");
     expect(afterRowDel.tables[0]?.rows).toHaveLength(1);
 
-    const deleted = await deleteDashboard(created.id);
+    const deleted = await deleteDocument(created.id);
     expect(deleted).toEqual({ deleted: true, id: created.id });
-    const remaining = await listDashboards();
+    const remaining = await listDocuments();
     expect(remaining.some((d) => d.id === created.id)).toBe(false);
   });
 });

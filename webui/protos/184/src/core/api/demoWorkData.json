@@ -1204,13 +1204,13 @@
       }
     },
     {
-      "uid": "job-step-ai-dashboard-update",
+      "uid": "job-step-ai-document-update",
       "kind": "job.step",
       "parentId": null,
       "name": "Обработать промптом и обновить документ",
       "version": "1",
       "properties": {
-        "code": "ai.dashboard-update",
+        "code": "ai.document-update",
         "description": "ИИ-сессия без кода пакета: анализирует входные данные по промпту, добавляет строки в таблицу и обновляет выводы документа",
         "packageId": null,
         "entry": "",
@@ -1219,12 +1219,12 @@
         "paramsSchema": {
           "type": "object",
           "additionalProperties": true,
-          "required": ["dashboard_id", "prompt"],
+          "required": ["document_id", "prompt"],
           "properties": {
-            "dashboard_id": {
+            "document_id": {
               "type": "string",
               "title": "Документ",
-              "x-ui-source": "dashboards",
+              "x-ui-source": "documents",
               "default": "weekly-finance"
             },
             "prompt": {
@@ -1408,7 +1408,7 @@
               "maximum": 365,
               "default": 7
             },
-            "dashboard_id": {
+            "document_id": {
               "type": "string",
               "title": "Документ",
               "default": "weekly-finance"
@@ -1624,9 +1624,9 @@
         },
         {
           "control": "runWork",
-          "kind": "job-step-ai-dashboard-update",
+          "kind": "job-step-ai-document-update",
           "params": {
-            "dashboard_id": "weekly-finance",
+            "document_id": "weekly-finance",
             "prompt": "Извлеки финансовые показатели за неделю из писем, добавь строку в financials и обнови выводы"
           }
         }
@@ -1689,7 +1689,7 @@
         "kind": "job-task-agt-weekly-finance",
         "params": {
           "period_days": 7,
-          "dashboard_id": "weekly-finance"
+          "document_id": "weekly-finance"
         }
       },
       "status": {
@@ -1733,9 +1733,9 @@
       "name": "Обработать промптом и обновить документ",
       "version": "1",
       "properties": {
-        "kind": "job-step-ai-dashboard-update",
+        "kind": "job-step-ai-document-update",
         "params": {
-          "dashboard_id": "weekly-finance",
+          "document_id": "weekly-finance",
           "prompt": "Извлеки финансовые показатели за неделю из писем, добавь строку в financials и обнови выводы"
         },
         "has_cli": true,
@@ -1907,7 +1907,7 @@
           "label": {
             "code": "ctl.runWork",
             "params": {
-              "kind": "job-step-ai-dashboard-update",
+              "kind": "job-step-ai-document-update",
               "name": "Обработать промптом и обновить документ"
             }
           },

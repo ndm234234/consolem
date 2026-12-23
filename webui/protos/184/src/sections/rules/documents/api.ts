@@ -4,31 +4,32 @@ import { createStore } from "zustand/vanilla";
 import { request } from "../../../core/api/send";
 import { embedded, place } from "../../../core/place/place";
 import { uuid } from "../../../core/uuid";
-import rawDemo from "./demoDashboards.json";
+import rawDemo from "./demoDocuments.json";
 import type {
-  Dashboard,
-  DashboardCellValue,
-  DashboardColumn,
-  DashboardColumnType,
-  DashboardCreateInput,
-  DashboardPatchApply,
-  DashboardRow,
-  DashboardRowInput,
-  DashboardSummary,
-  DashboardTable,
-  DashboardTemplateKind,
-  DashboardView,
-  DashboardViewKind,
+  Document,
+  DocumentCellValue,
+  DocumentColumn,
+  DocumentColumnType,
+  DocumentCreateInput,
+  DocumentPatch,
+  DocumentRow,
+  DocumentRowInput,
+  DocumentRowUpsert,
+  DocumentSummary,
+  DocumentTable,
+  DocumentTemplateKind,
+  DocumentView,
+  DocumentViewKind,
 } from "./types";
 
-const STORAGE_KEY = "consolem.proto184.dashboards.v1";
+const STORAGE_KEY = "consolem.proto184.documents.v1";
 
-const VALID_COL_TYPES = new Set<DashboardColumnType>(["text", "number", "currency", "date", "status", "boolean"]);
-const VALID_VIEW_KINDS = new Set<DashboardViewKind>(["table", "kpi", "bar", "line", "cards"]);
+const VALID_COL_TYPES = new Set<DocumentColumnType>(["text", "number", "currency", "date", "status", "boolean"]);
+const VALID_VIEW_KINDS = new Set<DocumentViewKind>(["table", "kpi", "bar", "line", "cards"]);
 
 interface DemoDataShape {
-  dashboards: Dashboard[];
-  templates: Record<DashboardTemplateKind, { markdown: string; tables: DashboardTable[]; views: DashboardView[] }>;
+  documents: Document[];
+  templates: Record<DocumentTemplateKind, { markdown: string; tables: DocumentTable[]; views: DocumentView[] }>;
 }
 
 const DEMO_DATA = rawDemo as DemoDataShape;
@@ -57,13 +58,13 @@ function asStrList(v: unknown): string[] | undefined {
   return v.filter((x): x is string => typeof x === "string");
 }
 
-function normalizeColumn(raw: unknown): DashboardColumn | null {
+function normalizeColumn(raw: unknown): DocumentColumn | null {
   if (!isObj(raw)) return null;
   const key = asStr(raw.key).trim();
   if (!key) return null;
   const rawType = asStr(raw.type).trim();
-  const type: DashboardColumnType = VALID_COL_TYPES.has(rawType as DashboardColumnType)
-    ? (rawType as DashboardColumnType)
+  const type: DocumentColumnType = VALID_COL_TYPES.has(rawType as DocumentColumnType)
+    ? (rawType as DocumentColumnType)
     : "text";
   const unit = asStr(raw.unit).trim();
   return {
@@ -74,7 +75,7 @@ function normalizeColumn(raw: unknown): DashboardColumn | null {
   };
 }
 
-function normalizeCellValue(v: unknown): DashboardCellValue {
+function normalizeCellValue(v: unknown): DocumentCellValue {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "boolean") return v;
   if (typeof v === "string") return v;
@@ -82,10 +83,10 @@ function normalizeCellValue(v: unknown): DashboardCellValue {
   return JSON.stringify(v);
 }
 
-function normalizeRow(raw: unknown): DashboardRow | null {
+function normalizeRow(raw: unknown): DocumentRow | null {
   if (!isObj(raw)) return null;
   const rawVals = isObj(raw.values) ? raw.values : {};
-  const values: Record<string, DashboardCellValue> = {};
+  const values: Record<string, DocumentCellValue> = {};
   for (const [k, v] of Object.entries(rawVals)) {
     values[k] = normalizeCellValue(v);
   }
@@ -98,14 +99,14 @@ function normalizeRow(raw: unknown): DashboardRow | null {
   };
 }
 
-function normalizeTable(raw: unknown): DashboardTable | null {
+function normalizeTable(raw: unknown): DocumentTable | null {
   if (!isObj(raw)) return null;
   const id = asStr(raw.id).trim();
   if (!id) return null;
   const columns = Array.isArray(raw.columns)
-    ? raw.columns.map(normalizeColumn).filter((c): c is DashboardColumn => c !== null)
+    ? raw.columns.map(normalizeColumn).filter((c): c is DocumentColumn => c !== null)
     : [];
-  const rows = Array.isArray(raw.rows) ? raw.rows.map(normalizeRow).filter((r): r is DashboardRow => r !== null) : [];
+  const rows = Array.isArray(raw.rows) ? raw.rows.map(normalizeRow).filter((r): r is DocumentRow => r !== null) : [];
   const description = asStr(raw.description).trim();
   return {
     id,
@@ -116,14 +117,14 @@ function normalizeTable(raw: unknown): DashboardTable | null {
   };
 }
 
-function normalizeView(raw: unknown): DashboardView | null {
+function normalizeView(raw: unknown): DocumentView | null {
   if (!isObj(raw)) return null;
   const id = asStr(raw.id).trim();
   const tableId = asStr(raw.table_id).trim();
   if (!id || !tableId) return null;
   const rawKind = asStr(raw.kind).trim();
-  const kind: DashboardViewKind = VALID_VIEW_KINDS.has(rawKind as DashboardViewKind)
-    ? (rawKind as DashboardViewKind)
+  const kind: DocumentViewKind = VALID_VIEW_KINDS.has(rawKind as DocumentViewKind)
+    ? (rawKind as DocumentViewKind)
     : "table";
   const columns = asStrList(raw.columns);
   const xCol = asStr(raw.x_column).trim();
@@ -145,13 +146,13 @@ function normalizeView(raw: unknown): DashboardView | null {
   };
 }
 
-export function normalizeDashboard(raw: unknown): Dashboard {
+export function normalizeDocument(raw: unknown): Document {
   const o = isObj(raw) ? raw : {};
-  const id = asStr(o.id).trim() || `dash-${uuid().slice(0, 8)}`;
+  const id = asStr(o.id).trim() || `doc-${uuid().slice(0, 8)}`;
   const tables = Array.isArray(o.tables)
-    ? o.tables.map(normalizeTable).filter((t): t is DashboardTable => t !== null)
+    ? o.tables.map(normalizeTable).filter((t): t is DocumentTable => t !== null)
     : [];
-  const views = Array.isArray(o.views) ? o.views.map(normalizeView).filter((v): v is DashboardView => v !== null) : [];
+  const views = Array.isArray(o.views) ? o.views.map(normalizeView).filter((v): v is DocumentView => v !== null) : [];
   return {
     id,
     name: asStr(o.name).trim() || id,
@@ -164,7 +165,7 @@ export function normalizeDashboard(raw: unknown): Dashboard {
   };
 }
 
-export function toDashboardSummary(d: Dashboard): DashboardSummary {
+export function toDocumentSummary(d: Document): DocumentSummary {
   return {
     id: d.id,
     name: d.name,
@@ -176,7 +177,7 @@ export function toDashboardSummary(d: Dashboard): DashboardSummary {
   };
 }
 
-function normalizeSummary(raw: unknown): DashboardSummary | null {
+function normalizeSummary(raw: unknown): DocumentSummary | null {
   if (!isObj(raw)) return null;
   const id = asStr(raw.id).trim();
   if (!id) return null;
@@ -191,23 +192,23 @@ function normalizeSummary(raw: unknown): DashboardSummary | null {
   };
 }
 
-function defaultDemoDashboards(): Dashboard[] {
-  return structuredClone(DEMO_DATA.dashboards).map(normalizeDashboard);
+function defaultDemoDocuments(): Document[] {
+  return structuredClone(DEMO_DATA.documents).map(normalizeDocument);
 }
 
-function loadDemoDashboards(): Dashboard[] {
+function loadDemoDocuments(): Document[] {
   try {
     const raw = globalThis.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultDemoDashboards();
+    if (!raw) return defaultDemoDocuments();
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return defaultDemoDashboards();
-    return parsed.map(normalizeDashboard);
+    if (!Array.isArray(parsed)) return defaultDemoDocuments();
+    return parsed.map(normalizeDocument);
   } catch {
-    return defaultDemoDashboards();
+    return defaultDemoDocuments();
   }
 }
 
-function saveDemoDashboards(list: Dashboard[]) {
+function saveDemoDocuments(list: Document[]) {
   try {
     globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
   } catch {
@@ -215,29 +216,29 @@ function saveDemoDashboards(list: Dashboard[]) {
   }
 }
 
-interface DemoDashboardsState {
-  dashboards: Dashboard[];
+interface DemoDocumentsState {
+  documents: Document[];
 }
 
-export const dashboardDemoStore = createStore<DemoDashboardsState>(() => ({
-  dashboards: loadDemoDashboards(),
+export const documentDemoStore = createStore<DemoDocumentsState>(() => ({
+  documents: loadDemoDocuments(),
 }));
 
-function mutateDemo(fn: (list: Dashboard[]) => Dashboard[]): Dashboard[] {
-  const next = fn(dashboardDemoStore.getState().dashboards);
-  dashboardDemoStore.setState({ dashboards: next }, true);
-  saveDemoDashboards(next);
+function mutateDemo(fn: (list: Document[]) => Document[]): Document[] {
+  const next = fn(documentDemoStore.getState().documents);
+  documentDemoStore.setState({ documents: next }, true);
+  saveDemoDocuments(next);
   return next;
 }
 
-export function resetDashboardDemoStore(): void {
-  const fresh = defaultDemoDashboards();
-  dashboardDemoStore.setState({ dashboards: fresh }, true);
-  saveDemoDashboards(fresh);
+export function resetDocumentDemoStore(): void {
+  const fresh = defaultDemoDocuments();
+  documentDemoStore.setState({ documents: fresh }, true);
+  saveDemoDocuments(fresh);
 }
 
-export function useDashboardDemoSnapshot(): Dashboard[] {
-  return useStore(dashboardDemoStore, (s) => s.dashboards);
+export function useDocumentDemoSnapshot(): Document[] {
+  return useStore(documentDemoStore, (s) => s.documents);
 }
 
 export function isDemoMode(): boolean {
@@ -257,14 +258,14 @@ export function slugifyId(raw: string, fallbackPrefix = "item"): string {
 }
 
 export function buildTemplateInput(
-  template: DashboardTemplateKind,
+  template: DocumentTemplateKind,
   name: string,
   description: string,
-): DashboardCreateInput {
+): DocumentCreateInput {
   const tpl = structuredClone(DEMO_DATA.templates[template]);
   const trimmedName = name.trim();
   return {
-    id: slugifyId(trimmedName, "dash"),
+    id: slugifyId(trimmedName, "doc"),
     name: trimmedName,
     description: description.trim(),
     markdown: tpl.markdown.replace("{name}", trimmedName),
@@ -277,37 +278,37 @@ function nowSec(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-export async function listDashboards(): Promise<DashboardSummary[]> {
+export async function listDocuments(): Promise<DocumentSummary[]> {
   if (isDemoMode()) {
-    return dashboardDemoStore.getState().dashboards.map(toDashboardSummary);
+    return documentDemoStore.getState().documents.map(toDocumentSummary);
   }
-  const res = await request("GET", "/agt/dashboards");
+  const res = await request("GET", "/agt/documents");
   const body = res.body as { items?: unknown[] } | unknown[];
   const list = Array.isArray(body) ? body : (body.items ?? []);
-  return list.map(normalizeSummary).filter((x): x is DashboardSummary => x !== null);
+  return list.map(normalizeSummary).filter((x): x is DocumentSummary => x !== null);
 }
 
-export async function getDashboard(id: string): Promise<Dashboard> {
+export async function getDocument(id: string): Promise<Document> {
   if (isDemoMode()) {
-    const found = dashboardDemoStore.getState().dashboards.find((d) => d.id === id);
-    if (!found) throw new Error(`Dashboard not found: ${id}`);
+    const found = documentDemoStore.getState().documents.find((d) => d.id === id);
+    if (!found) throw new Error(`Document not found: ${id}`);
     return structuredClone(found);
   }
-  const res = await request("GET", `/agt/dashboards/${encodeURIComponent(id)}`);
-  return normalizeDashboard(res.body);
+  const res = await request("GET", `/agt/documents/${encodeURIComponent(id)}`);
+  return normalizeDocument(res.body);
 }
 
-export async function createDashboard(input: DashboardCreateInput): Promise<Dashboard> {
+export async function createDocument(input: DocumentCreateInput): Promise<Document> {
   if (isDemoMode()) {
-    const existing = dashboardDemoStore.getState().dashboards;
-    const baseId = input.id ? slugifyId(input.id, "dash") : slugifyId(input.name, "dash");
+    const existing = documentDemoStore.getState().documents;
+    const baseId = input.id ? slugifyId(input.id, "doc") : slugifyId(input.name, "doc");
     let uniqueId = baseId;
     let suffix = 2;
     while (existing.some((d) => d.id === uniqueId)) {
       uniqueId = `${baseId}-${suffix}`;
       suffix += 1;
     }
-    const created: Dashboard = normalizeDashboard({
+    const created: Document = normalizeDocument({
       id: uniqueId,
       name: input.name.trim() || uniqueId,
       description: input.description ?? "",
@@ -320,14 +321,14 @@ export async function createDashboard(input: DashboardCreateInput): Promise<Dash
     mutateDemo((list) => [...list, created]);
     return structuredClone(created);
   }
-  const res = await request("POST", "/agt/dashboards", input);
-  return normalizeDashboard(res.body);
+  const res = await request("POST", "/agt/documents", input);
+  return normalizeDocument(res.body);
 }
 
-export async function updateDashboard(id: string, dashboard: Dashboard): Promise<Dashboard> {
+export async function updateDocument(id: string, document: Document): Promise<Document> {
   if (isDemoMode()) {
-    const updated: Dashboard = normalizeDashboard({
-      ...dashboard,
+    const updated: Document = normalizeDocument({
+      ...document,
       id,
       updated_at: nowSec(),
       updated_by: "operator",
@@ -338,30 +339,30 @@ export async function updateDashboard(id: string, dashboard: Dashboard): Promise
     });
     return structuredClone(updated);
   }
-  const res = await request("PUT", `/agt/dashboards/${encodeURIComponent(id)}`, dashboard);
-  return normalizeDashboard(res.body);
+  const res = await request("PUT", `/agt/documents/${encodeURIComponent(id)}`, document);
+  return normalizeDocument(res.body);
 }
 
-export async function deleteDashboard(id: string): Promise<{ deleted: true; id: string }> {
+export async function deleteDocument(id: string): Promise<{ deleted: true; id: string }> {
   if (isDemoMode()) {
     mutateDemo((list) => list.filter((d) => d.id !== id));
     return { deleted: true, id };
   }
-  await request("DELETE", `/agt/dashboards/${encodeURIComponent(id)}`);
+  await request("DELETE", `/agt/documents/${encodeURIComponent(id)}`);
   return { deleted: true, id };
 }
 
-export async function appendDashboardRow(id: string, tableId: string, payload: DashboardRowInput): Promise<Dashboard> {
+export async function appendDocumentRow(id: string, tableId: string, payload: DocumentRowInput): Promise<Document> {
   if (isDemoMode()) {
-    const current = dashboardDemoStore.getState().dashboards.find((d) => d.id === id);
-    if (!current) throw new Error(`Dashboard not found: ${id}`);
-    const row: DashboardRow = {
+    const current = documentDemoStore.getState().documents.find((d) => d.id === id);
+    if (!current) throw new Error(`Document not found: ${id}`);
+    const row: DocumentRow = {
       id: `row-${uuid().slice(0, 8)}`,
       created_at: nowSec(),
       ...(payload.source ? { source: payload.source } : {}),
       values: payload.values,
     };
-    const next: Dashboard = {
+    const next: Document = {
       ...current,
       updated_at: nowSec(),
       updated_by: payload.source || "operator",
@@ -372,17 +373,17 @@ export async function appendDashboardRow(id: string, tableId: string, payload: D
   }
   const res = await request(
     "POST",
-    `/agt/dashboards/${encodeURIComponent(id)}/tables/${encodeURIComponent(tableId)}/rows`,
+    `/agt/documents/${encodeURIComponent(id)}/tables/${encodeURIComponent(tableId)}/rows`,
     payload,
   );
-  return normalizeDashboard(res.body);
+  return normalizeDocument(res.body);
 }
 
-export async function deleteDashboardRow(id: string, tableId: string, rowId: string): Promise<Dashboard> {
+export async function deleteDocumentRow(id: string, tableId: string, rowId: string): Promise<Document> {
   if (isDemoMode()) {
-    const current = dashboardDemoStore.getState().dashboards.find((d) => d.id === id);
-    if (!current) throw new Error(`Dashboard not found: ${id}`);
-    const next: Dashboard = {
+    const current = documentDemoStore.getState().documents.find((d) => d.id === id);
+    if (!current) throw new Error(`Document not found: ${id}`);
+    const next: Document = {
       ...current,
       updated_at: nowSec(),
       updated_by: "operator",
@@ -395,21 +396,21 @@ export async function deleteDashboardRow(id: string, tableId: string, rowId: str
   }
   const res = await request(
     "DELETE",
-    `/agt/dashboards/${encodeURIComponent(id)}/tables/${encodeURIComponent(tableId)}/rows/${encodeURIComponent(rowId)}`,
+    `/agt/documents/${encodeURIComponent(id)}/tables/${encodeURIComponent(tableId)}/rows/${encodeURIComponent(rowId)}`,
   );
-  return normalizeDashboard(res.body);
+  return normalizeDocument(res.body);
 }
 
-export async function applyDashboardPatch(id: string, patch: DashboardPatchApply): Promise<Dashboard> {
+export async function applyDocumentPatch(id: string, patch: DocumentPatch): Promise<Document> {
   if (isDemoMode()) {
-    const current = dashboardDemoStore.getState().dashboards.find((d) => d.id === id);
-    if (!current) throw new Error(`Dashboard not found: ${id}`);
+    const current = documentDemoStore.getState().documents.find((d) => d.id === id);
+    if (!current) throw new Error(`Document not found: ${id}`);
     let tables = patch.tables ? structuredClone(patch.tables) : structuredClone(current.tables);
     if (patch.append_rows) {
       for (const [tableId, inputs] of Object.entries(patch.append_rows)) {
         tables = tables.map((tbl) => {
           if (tbl.id !== tableId) return tbl;
-          const added: DashboardRow[] = inputs.map((inp) => ({
+          const added: DocumentRow[] = inputs.map((inp) => ({
             id: `row-${uuid().slice(0, 8)}`,
             created_at: nowSec(),
             ...(inp.source ? { source: inp.source } : {}),
@@ -419,13 +420,84 @@ export async function applyDashboardPatch(id: string, patch: DashboardPatchApply
         });
       }
     }
+    if (patch.upsert_rows) {
+      for (const [tableId, spec] of Object.entries(patch.upsert_rows)) {
+        tables = tables.map((tbl) => {
+          if (tbl.id !== tableId) return tbl;
+          const nextRows = [...tbl.rows];
+          const entries: DocumentRowUpsert[] = Array.isArray(spec)
+            ? spec
+            : spec.rows.map((r) => ({
+                ...(spec.key ? { key: spec.key } : {}),
+                ...(r.source ? { source: r.source } : {}),
+                values: r.values,
+              }));
+          for (const item of entries) {
+            const idx = nextRows.findIndex((r) => {
+              if (item.id && r.id === item.id) return true;
+              if (item.key && item.key in item.values) return r.values[item.key] === item.values[item.key];
+              if (item.match) {
+                return Object.entries(item.match).every(([k, v]) => r.values[k] === v);
+              }
+              return false;
+            });
+            if (idx >= 0) {
+              const prev = nextRows[idx];
+              if (prev) {
+                nextRows[idx] = {
+                  ...prev,
+                  ...(item.source ? { source: item.source } : {}),
+                  values: { ...prev.values, ...item.values },
+                };
+              }
+            } else {
+              nextRows.push({
+                id: item.id || `row-${uuid().slice(0, 8)}`,
+                created_at: nowSec(),
+                ...(item.source ? { source: item.source } : {}),
+                values: item.values,
+              });
+            }
+          }
+          return { ...tbl, rows: nextRows };
+        });
+      }
+    }
+    if (patch.update_rows) {
+      for (const [tableId, updates] of Object.entries(patch.update_rows)) {
+        tables = tables.map((tbl) => {
+          if (tbl.id !== tableId) return tbl;
+          const byId = new Map(updates.map((u) => [u.id, u]));
+          return {
+            ...tbl,
+            rows: tbl.rows.map((r) => {
+              const upd = byId.get(r.id);
+              if (!upd) return r;
+              return {
+                ...r,
+                ...(upd.source ? { source: upd.source } : {}),
+                values: { ...r.values, ...upd.values },
+              };
+            }),
+          };
+        });
+      }
+    }
+    if (patch.delete_rows) {
+      for (const [tableId, rowIds] of Object.entries(patch.delete_rows)) {
+        const drop = new Set(rowIds);
+        tables = tables.map((tbl) =>
+          tbl.id !== tableId ? tbl : { ...tbl, rows: tbl.rows.filter((r) => !drop.has(r.id)) },
+        );
+      }
+    }
     const markdown =
       patch.markdown !== undefined
         ? patch.markdown
         : patch.append_markdown
           ? `${current.markdown.trimEnd()}\n\n${patch.append_markdown}`
           : current.markdown;
-    const next: Dashboard = {
+    const next: Document = {
       ...current,
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -438,35 +510,35 @@ export async function applyDashboardPatch(id: string, patch: DashboardPatchApply
     mutateDemo((list) => list.map((d) => (d.id === id ? next : d)));
     return structuredClone(next);
   }
-  const res = await request("PATCH", `/agt/dashboards/${encodeURIComponent(id)}/apply`, patch);
-  return normalizeDashboard(res.body);
+  const res = await request("PATCH", `/agt/documents/${encodeURIComponent(id)}/apply`, patch);
+  return normalizeDocument(res.body);
 }
 
-export function useDashboardsList() {
+export function useDocumentsList() {
   const demo = isDemoMode();
-  const demoList = useDashboardDemoSnapshot();
+  const demoList = useDocumentDemoSnapshot();
   const query = useQuery({
-    queryKey: ["agt", "dashboards"],
-    queryFn: listDashboards,
+    queryKey: ["agt", "documents"],
+    queryFn: listDocuments,
     enabled: !demo,
     staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
   });
   return {
-    items: demo ? demoList.map(toDashboardSummary) : (query.data ?? []),
+    items: demo ? demoList.map(toDocumentSummary) : (query.data ?? []),
     isLoading: !demo && query.isPending,
     error: demo ? null : query.error,
     refetch: query.refetch,
   };
 }
 
-export function useDashboard(id: string | null) {
+export function useDocument(id: string | null) {
   const demo = isDemoMode();
-  const demoList = useDashboardDemoSnapshot();
+  const demoList = useDocumentDemoSnapshot();
   const query = useQuery({
-    queryKey: ["agt", "dashboards", id],
-    queryFn: () => getDashboard(id ?? ""),
+    queryKey: ["agt", "documents", id],
+    queryFn: () => getDocument(id ?? ""),
     enabled: !demo && id !== null && id !== "",
     staleTime: 0,
     refetchOnMount: "always",

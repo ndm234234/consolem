@@ -9,34 +9,34 @@ import "../agt/agt.css";
 import { Card, PageHead, PageTabs } from "../parts";
 import { usePage } from "../view";
 import {
-  appendDashboardRow,
+  appendDocumentRow,
   buildTemplateInput,
-  createDashboard,
-  deleteDashboard,
-  deleteDashboardRow,
+  createDocument,
+  deleteDocument,
+  deleteDocumentRow,
   isDemoMode,
   slugifyId,
-  updateDashboard,
-  useDashboard,
+  updateDocument,
+  useDocument,
 } from "./api";
-import { DashboardMarkdown } from "./DashboardMarkdown";
-import { DashboardViewBlock } from "./DashboardViews";
-import "./dashboards.css";
+import { DocumentMarkdown } from "./DocumentMarkdown";
+import { DocumentViewBlock } from "./DocumentViews";
+import "./documents.css";
 import type {
-  Dashboard,
-  DashboardColumn,
-  DashboardColumnType,
-  DashboardRowInput,
-  DashboardTable,
-  DashboardTemplateKind,
-  DashboardView,
-  DashboardViewKind,
+  Document,
+  DocumentColumn,
+  DocumentColumnType,
+  DocumentRowInput,
+  DocumentTable,
+  DocumentTemplateKind,
+  DocumentView,
+  DocumentViewKind,
 } from "./types";
 
 type DashTab = "doc" | "tables" | "views";
 
-const COL_TYPES: readonly DashboardColumnType[] = ["text", "number", "currency", "date", "status", "boolean"];
-const VIEW_KINDS: readonly DashboardViewKind[] = ["table", "kpi", "bar", "line", "cards"];
+const COL_TYPES: readonly DocumentColumnType[] = ["text", "number", "currency", "date", "status", "boolean"];
+const VIEW_KINDS: readonly DocumentViewKind[] = ["table", "kpi", "bar", "line", "cards"];
 
 function formatTimestamp(ts: number): string {
   if (!ts) return "—";
@@ -47,12 +47,12 @@ function formatTimestamp(ts: number): string {
   }
 }
 
-export function DashboardPage({ id }: { id: string | null }) {
-  if (id === null) return <NewDashboardPage />;
-  return <ExistingDashboardPage key={id} id={id} />;
+export function DocumentPage({ id }: { id: string | null }) {
+  if (id === null) return <NewDocumentPage />;
+  return <ExistingDocumentPage key={id} id={id} />;
 }
 
-function NewDashboardPage() {
+function NewDocumentPage() {
   const t = useT();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
@@ -60,27 +60,27 @@ function NewDashboardPage() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [template, setTemplate] = useState<DashboardTemplateKind>("finance");
+  const [template, setTemplate] = useState<DocumentTemplateKind>("finance");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleCreate = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      setError(t("agt.dash.errName"));
+      setError(t("agt.doc.errName"));
       return;
     }
     setBusy(true);
     setError(null);
     try {
       const input = buildTemplateInput(template, trimmed, description);
-      const created = await createDashboard(input);
+      const created = await createDocument(input);
       if (!isDemoMode()) {
-        await queryClient.invalidateQueries({ queryKey: ["agt", "dashboards"] });
+        await queryClient.invalidateQueries({ queryKey: ["agt", "documents"] });
       }
-      open({ type: "dashboard", id: created.id });
+      open({ type: "document", id: created.id });
     } catch (err) {
-      setError(t("agt.dash.errSave", { reason: problemText(err) }));
+      setError(t("agt.doc.errSave", { reason: problemText(err) }));
     } finally {
       setBusy(false);
     }
@@ -88,34 +88,34 @@ function NewDashboardPage() {
 
   return (
     <>
-      <PageHead under={t("agt.dash.navGroup")} title={t("agt.dash.newTitle")} sub={t("agt.dash.newSub")} />
+      <PageHead under={t("agt.doc.navGroup")} title={t("agt.doc.newTitle")} sub={t("agt.doc.newSub")} />
       <div className="sc">
         <div className="dash-doc-canvas">
-          <Card title={t("agt.dash.newTitle")} error={error ?? undefined}>
+          <Card title={t("agt.doc.newTitle")} error={error ?? undefined}>
             <div className="agt-stack">
               <div className="agt-field">
-                <label htmlFor="dash-new-name">{t("agt.dash.fieldName")}</label>
+                <label htmlFor="dash-new-name">{t("agt.doc.fieldName")}</label>
                 <input
                   id="dash-new-name"
                   type="text"
                   value={name}
-                  placeholder={t("agt.dash.fieldNamePlaceholder")}
+                  placeholder={t("agt.doc.fieldNamePlaceholder")}
                   onChange={(e) => setName(e.target.value)}
                 />
               </div>
 
               <div className="agt-field">
-                <label htmlFor="dash-new-desc">{t("agt.dash.fieldDesc")}</label>
+                <label htmlFor="dash-new-desc">{t("agt.doc.fieldDesc")}</label>
                 <textarea
                   id="dash-new-desc"
                   value={description}
-                  placeholder={t("agt.dash.fieldDescPlaceholder")}
+                  placeholder={t("agt.doc.fieldDescPlaceholder")}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
 
               <div className="agt-field">
-                <label>{t("agt.dash.template")}</label>
+                <label>{t("agt.doc.template")}</label>
                 <div className="dash-tpl-grid">
                   {(["blank", "finance"] as const).map((tpl) => (
                     <button
@@ -124,9 +124,9 @@ function NewDashboardPage() {
                       className={`dash-tpl-card ${template === tpl ? "active" : ""}`.trim()}
                       onClick={() => setTemplate(tpl)}
                     >
-                      <strong>{t(tpl === "blank" ? "agt.dash.tplBlank" : "agt.dash.tplFinance")}</strong>
+                      <strong>{t(tpl === "blank" ? "agt.doc.tplBlank" : "agt.doc.tplFinance")}</strong>
                       <span className="agt-meta">
-                        {t(tpl === "blank" ? "agt.dash.tplBlankHint" : "agt.dash.tplFinanceHint")}
+                        {t(tpl === "blank" ? "agt.doc.tplBlankHint" : "agt.doc.tplFinanceHint")}
                       </span>
                     </button>
                   ))}
@@ -135,9 +135,9 @@ function NewDashboardPage() {
 
               <div className="agt-row">
                 <Button primary busy={busy} onClick={() => void handleCreate()}>
-                  <Icon name="plus" size={14} /> {t("agt.dash.createBtn")}
+                  <Icon name="plus" size={14} /> {t("agt.doc.createBtn")}
                 </Button>
-                <Button onClick={() => open({ type: "overview" })}>{t("agt.dash.cancel")}</Button>
+                <Button onClick={() => open({ type: "overview" })}>{t("agt.doc.cancel")}</Button>
               </div>
             </div>
           </Card>
@@ -147,13 +147,13 @@ function NewDashboardPage() {
   );
 }
 
-function ExistingDashboardPage({ id }: { id: string }) {
+function ExistingDocumentPage({ id }: { id: string }) {
   const t = useT();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const { open } = usePage();
   const demo = isDemoMode();
-  const { data: dashboard, isLoading, error, refetch } = useDashboard(id);
+  const { data: document, isLoading, error, refetch } = useDocument(id);
 
   const [tab, setTab] = useState<DashTab>("doc");
   const [editing, setEditing] = useState(false);
@@ -168,19 +168,19 @@ function ExistingDashboardPage({ id }: { id: string }) {
 
   const invalidate = async () => {
     if (!demo) {
-      await queryClient.invalidateQueries({ queryKey: ["agt", "dashboards"] });
+      await queryClient.invalidateQueries({ queryKey: ["agt", "documents"] });
     }
   };
 
-  const persistDashboard = async (next: Dashboard, feedback?: string) => {
+  const persistDocument = async (next: Document, feedback?: string) => {
     setSaving(true);
     setSaveErr(null);
     try {
-      await updateDashboard(id, next);
+      await updateDocument(id, next);
       await invalidate();
       if (feedback) setNotice(feedback);
     } catch (err) {
-      setSaveErr(t("agt.dash.errSave", { reason: problemText(err) }));
+      setSaveErr(t("agt.doc.errSave", { reason: problemText(err) }));
     } finally {
       setSaving(false);
     }
@@ -189,19 +189,19 @@ function ExistingDashboardPage({ id }: { id: string }) {
   if (isLoading) {
     return (
       <>
-        <PageHead under={t("agt.dash.navGroup")} title={t("agt.dash.loading")} />
+        <PageHead under={t("agt.doc.navGroup")} title={t("agt.doc.loading")} />
         <div className="sc" aria-busy="true" />
       </>
     );
   }
 
-  if (!dashboard) {
+  if (!document) {
     return (
       <>
-        <PageHead under={t("agt.dash.navGroup")} title={t("agt.dash.navGroup")} />
+        <PageHead under={t("agt.doc.navGroup")} title={t("agt.doc.navGroup")} />
         <div className="sc">
           <div className="nt err" role="alert">
-            {error ? t("agt.dash.loadError", { reason: problemText(error) }) : t("agt.dash.notFound")}
+            {error ? t("agt.doc.loadError", { reason: problemText(error) }) : t("agt.doc.notFound")}
           </div>
         </div>
       </>
@@ -209,9 +209,9 @@ function ExistingDashboardPage({ id }: { id: string }) {
   }
 
   const startEditing = () => {
-    setDraftName(dashboard.name);
-    setDraftDesc(dashboard.description);
-    setDraftMd(dashboard.markdown);
+    setDraftName(document.name);
+    setDraftDesc(document.description);
+    setDraftMd(document.markdown);
     setNotice(null);
     setSaveErr(null);
     setEditing(true);
@@ -220,17 +220,17 @@ function ExistingDashboardPage({ id }: { id: string }) {
   const handleSaveDoc = async () => {
     const trimmed = draftName.trim();
     if (!trimmed) {
-      setSaveErr(t("agt.dash.errName"));
+      setSaveErr(t("agt.doc.errName"));
       return;
     }
-    await persistDashboard(
+    await persistDocument(
       {
-        ...dashboard,
+        ...document,
         name: trimmed,
         description: draftDesc.trim(),
         markdown: draftMd,
       },
-      t("agt.dash.saved"),
+      t("agt.doc.saved"),
     );
     setEditing(false);
   };
@@ -247,62 +247,62 @@ function ExistingDashboardPage({ id }: { id: string }) {
     setDraftMd((prev) => `${prev.slice(0, start)}${snippet}${prev.slice(end)}`);
   };
 
-  const handleAppendRow = async (tableId: string, input: DashboardRowInput) => {
+  const handleAppendRow = async (tableId: string, input: DocumentRowInput) => {
     setSaveErr(null);
     try {
-      await appendDashboardRow(dashboard.id, tableId, input);
+      await appendDocumentRow(document.id, tableId, input);
       await invalidate();
     } catch (err) {
-      setSaveErr(t("agt.dash.errSave", { reason: problemText(err) }));
+      setSaveErr(t("agt.doc.errSave", { reason: problemText(err) }));
     }
   };
 
   const handleDeleteRow = async (tableId: string, rowId: string) => {
     setSaveErr(null);
     try {
-      await deleteDashboardRow(dashboard.id, tableId, rowId);
+      await deleteDocumentRow(document.id, tableId, rowId);
       await invalidate();
     } catch (err) {
-      setSaveErr(t("agt.dash.errSave", { reason: problemText(err) }));
+      setSaveErr(t("agt.doc.errSave", { reason: problemText(err) }));
     }
   };
 
-  const handleDeleteDashboard = async () => {
-    await deleteDashboard(dashboard.id);
+  const handleDeleteDocument = async () => {
+    await deleteDocument(document.id);
     await invalidate();
-    open({ type: "dashboards" });
+    open({ type: "documents" });
   };
 
   const tabs: { id: DashTab; label: string }[] = [
-    { id: "doc", label: t("agt.dash.tab.doc") },
-    { id: "tables", label: `${t("agt.dash.tab.tables")} (${dashboard.tables.length})` },
-    { id: "views", label: `${t("agt.dash.tab.views")} (${dashboard.views.length})` },
+    { id: "doc", label: t("agt.doc.tab.doc") },
+    { id: "tables", label: `${t("agt.doc.tab.tables")} (${document.tables.length})` },
+    { id: "views", label: `${t("agt.doc.tab.views")} (${document.views.length})` },
   ];
 
-  const previewDashboard: Dashboard = editing
-    ? { ...dashboard, name: draftName || dashboard.name, description: draftDesc, markdown: draftMd }
-    : dashboard;
+  const previewDocument: Document = editing
+    ? { ...document, name: draftName || document.name, description: draftDesc, markdown: draftMd }
+    : document;
 
   return (
     <>
       <PageHead
-        under={t("agt.dash.navGroup")}
+        under={t("agt.doc.navGroup")}
         title={
           <span className="rl-h1">
             <span className="rl-ic">
               <Icon name="layout-grid" size={14} />
             </span>{" "}
-            {dashboard.name}
+            {document.name}
           </span>
         }
         sub={
           <>
-            {dashboard.description ? <span>{dashboard.description}</span> : null}
-            {dashboard.description ? " · " : null}
+            {document.description ? <span>{document.description}</span> : null}
+            {document.description ? " · " : null}
             <span>
-              {t("agt.dash.updatedMeta", {
-                time: formatTimestamp(dashboard.updated_at),
-                by: dashboard.updated_by || t("agt.common.none"),
+              {t("agt.doc.updatedMeta", {
+                time: formatTimestamp(document.updated_at),
+                by: document.updated_by || t("agt.common.none"),
               })}
             </span>
           </>
@@ -311,7 +311,7 @@ function ExistingDashboardPage({ id }: { id: string }) {
           <div className="agt-row">
             {tab === "doc" && !editing && (
               <Button small primary onClick={startEditing}>
-                {t("agt.dash.editDoc")}
+                {t("agt.doc.editDoc")}
               </Button>
             )}
             {!demo && (
@@ -320,7 +320,7 @@ function ExistingDashboardPage({ id }: { id: string }) {
               </Button>
             )}
             <Button small danger onClick={() => setConfirmDelete(true)}>
-              <Icon name="trash" size={14} /> {t("agt.dash.delete")}
+              <Icon name="trash" size={14} /> {t("agt.doc.delete")}
             </Button>
           </div>
         }
@@ -348,7 +348,7 @@ function ExistingDashboardPage({ id }: { id: string }) {
                   <div className="agt-row">
                     <select
                       className="dash-insert-select"
-                      aria-label={t("agt.dash.insertView")}
+                      aria-label={t("agt.doc.insertView")}
                       defaultValue=""
                       onChange={(e) => {
                         const val = e.target.value;
@@ -356,25 +356,25 @@ function ExistingDashboardPage({ id }: { id: string }) {
                         e.target.value = "";
                       }}
                     >
-                      <option value="">{`+ ${t("agt.dash.insertView")}`}</option>
-                      {dashboard.views.map((v) => (
+                      <option value="">{`+ ${t("agt.doc.insertView")}`}</option>
+                      {document.views.map((v) => (
                         <option key={`v-${v.id}`} value={`{{view:${v.id}}}`}>
-                          {t("agt.dash.insertViewItem", { title: v.title, kind: t(`agt.dash.kind.${v.kind}`) })}
+                          {t("agt.doc.insertViewItem", { title: v.title, kind: t(`agt.doc.kind.${v.kind}`) })}
                         </option>
                       ))}
-                      {dashboard.tables.map((tbl) => (
+                      {document.tables.map((tbl) => (
                         <option key={`t-${tbl.id}`} value={`{{table:${tbl.id}}}`}>
-                          {t("agt.dash.insertTable", { name: tbl.name })}
+                          {t("agt.doc.insertTable", { name: tbl.name })}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div className="agt-row">
                     <Button small primary busy={saving} onClick={() => void handleSaveDoc()}>
-                      {saving ? t("agt.dash.saving") : t("agt.dash.save")}
+                      {saving ? t("agt.doc.saving") : t("agt.doc.save")}
                     </Button>
                     <Button small onClick={() => setEditing(false)}>
-                      {t("agt.dash.cancel")}
+                      {t("agt.doc.cancel")}
                     </Button>
                   </div>
                 </div>
@@ -382,7 +382,7 @@ function ExistingDashboardPage({ id }: { id: string }) {
                 <div className="dash-editor-split">
                   <div className="dash-editor-pane">
                     <div className="agt-field">
-                      <label htmlFor="dash-edit-name">{t("agt.dash.fieldName")}</label>
+                      <label htmlFor="dash-edit-name">{t("agt.doc.fieldName")}</label>
                       <input
                         id="dash-edit-name"
                         type="text"
@@ -391,7 +391,7 @@ function ExistingDashboardPage({ id }: { id: string }) {
                       />
                     </div>
                     <div className="agt-field">
-                      <label htmlFor="dash-edit-desc">{t("agt.dash.fieldDesc")}</label>
+                      <label htmlFor="dash-edit-desc">{t("agt.doc.fieldDesc")}</label>
                       <input
                         id="dash-edit-desc"
                         type="text"
@@ -400,7 +400,7 @@ function ExistingDashboardPage({ id }: { id: string }) {
                       />
                     </div>
                     <div className="agt-field">
-                      <label htmlFor="dash-edit-md">{t("agt.dash.fieldMarkdown")}</label>
+                      <label htmlFor="dash-edit-md">{t("agt.doc.fieldMarkdown")}</label>
                       <textarea
                         ref={textareaRef}
                         id="dash-edit-md"
@@ -408,27 +408,27 @@ function ExistingDashboardPage({ id }: { id: string }) {
                         value={draftMd}
                         onChange={(e) => setDraftMd(e.target.value)}
                       />
-                      <span className="agt-meta">{t("agt.dash.markdownHint")}</span>
+                      <span className="agt-meta">{t("agt.doc.markdownHint")}</span>
                     </div>
                   </div>
 
                   <div className="dash-preview-pane">
-                    <div className="agt-meta">{t("agt.dash.preview")}</div>
-                    <DashboardMarkdown dashboard={previewDashboard} />
+                    <div className="agt-meta">{t("agt.doc.preview")}</div>
+                    <DocumentMarkdown document={previewDocument} />
                   </div>
                 </div>
               </div>
             ) : (
-              <DashboardMarkdown dashboard={dashboard} onAppendRow={handleAppendRow} onDeleteRow={handleDeleteRow} />
+              <DocumentMarkdown document={document} onAppendRow={handleAppendRow} onDeleteRow={handleDeleteRow} />
             )}
           </div>
         )}
 
         {tab === "tables" && (
           <TablesTab
-            dashboard={dashboard}
+            document={document}
             saving={saving}
-            onSaveDashboard={(next) => void persistDashboard(next, t("agt.dash.saved"))}
+            onSaveDocument={(next) => void persistDocument(next, t("agt.doc.saved"))}
             onAppendRow={handleAppendRow}
             onDeleteRow={handleDeleteRow}
           />
@@ -436,23 +436,23 @@ function ExistingDashboardPage({ id }: { id: string }) {
 
         {tab === "views" && (
           <ViewsTab
-            dashboard={dashboard}
+            document={document}
             saving={saving}
-            onSaveDashboard={(next, msg) => void persistDashboard(next, msg ?? t("agt.dash.saved"))}
+            onSaveDocument={(next, msg) => void persistDocument(next, msg ?? t("agt.doc.saved"))}
           />
         )}
       </div>
 
       {confirmDelete && (
         <Confirm
-          title={t("agt.dash.delete")}
+          title={t("agt.doc.delete")}
           action={t("rules.delete")}
-          cancel={t("agt.dash.cancel")}
+          cancel={t("agt.doc.cancel")}
           safe
-          onConfirm={() => void handleDeleteDashboard()}
+          onConfirm={() => void handleDeleteDocument()}
           onClose={() => setConfirmDelete(false)}
         >
-          <p>{t("agt.dash.deleteConfirm", { name: dashboard.name })}</p>
+          <p>{t("agt.doc.deleteConfirm", { name: document.name })}</p>
         </Confirm>
       )}
     </>
@@ -460,16 +460,16 @@ function ExistingDashboardPage({ id }: { id: string }) {
 }
 
 function TablesTab({
-  dashboard,
+  document,
   saving,
-  onSaveDashboard,
+  onSaveDocument,
   onAppendRow,
   onDeleteRow,
 }: {
-  dashboard: Dashboard;
+  document: Document;
   saving: boolean;
-  onSaveDashboard: (next: Dashboard) => void;
-  onAppendRow: (tableId: string, input: DashboardRowInput) => Promise<void>;
+  onSaveDocument: (next: Document) => void;
+  onAppendRow: (tableId: string, input: DocumentRowInput) => Promise<void>;
   onDeleteRow: (tableId: string, rowId: string) => Promise<void>;
 }) {
   const t = useT();
@@ -484,22 +484,22 @@ function TablesTab({
     const baseId = slugifyId(newId.trim() || trimmed, "table");
     let uniqueId = baseId;
     let idx = 2;
-    while (dashboard.tables.some((tbl) => tbl.id === uniqueId)) {
+    while (document.tables.some((tbl) => tbl.id === uniqueId)) {
       uniqueId = `${baseId}_${idx}`;
       idx += 1;
     }
-    const created: DashboardTable = {
+    const created: DocumentTable = {
       id: uniqueId,
       name: trimmed,
       ...(newDesc.trim() ? { description: newDesc.trim() } : {}),
       columns: [
-        { key: "title", label: t("agt.dash.fieldName"), type: "text" },
-        { key: "value", label: t("agt.dash.type.number"), type: "number" },
-        { key: "status", label: t("agt.dash.type.status"), type: "status" },
+        { key: "title", label: t("agt.doc.fieldName"), type: "text" },
+        { key: "value", label: t("agt.doc.type.number"), type: "number" },
+        { key: "status", label: t("agt.doc.type.status"), type: "status" },
       ],
       rows: [],
     };
-    onSaveDashboard({ ...dashboard, tables: [...dashboard.tables, created] });
+    onSaveDocument({ ...document, tables: [...document.tables, created] });
     setCreating(false);
     setNewName("");
     setNewId("");
@@ -510,19 +510,19 @@ function TablesTab({
     <div className="agt-stack">
       <div className="agt-row">
         <Button small primary onClick={() => setCreating((v) => !v)}>
-          <Icon name="plus" size={14} /> {t("agt.dash.newTable")}
+          <Icon name="plus" size={14} /> {t("agt.doc.newTable")}
         </Button>
       </div>
 
       {creating && (
-        <Card title={t("agt.dash.newTable")}>
+        <Card title={t("agt.doc.newTable")}>
           <div className="agt-form-grid">
             <div className="agt-field">
-              <label>{t("agt.dash.tableName")}</label>
+              <label>{t("agt.doc.tableName")}</label>
               <input type="text" value={newName} onChange={(e) => setNewName(e.target.value)} />
             </div>
             <div className="agt-field">
-              <label>{t("agt.dash.tableId")}</label>
+              <label>{t("agt.doc.tableId")}</label>
               <input
                 type="text"
                 value={newId}
@@ -531,40 +531,40 @@ function TablesTab({
               />
             </div>
             <div className="agt-field wide">
-              <label>{t("agt.dash.tableDesc")}</label>
+              <label>{t("agt.doc.tableDesc")}</label>
               <input type="text" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
             </div>
           </div>
           <div className="agt-row" style={{ marginBlockStart: 12 }}>
             <Button small primary disabled={!newName.trim()} busy={saving} onClick={handleCreateTable}>
-              {t("agt.dash.save")}
+              {t("agt.doc.save")}
             </Button>
             <Button small onClick={() => setCreating(false)}>
-              {t("agt.dash.cancel")}
+              {t("agt.doc.cancel")}
             </Button>
           </div>
         </Card>
       )}
 
-      {dashboard.tables.length === 0 ? (
-        <p className="sub">{t("agt.dash.noTables")}</p>
+      {document.tables.length === 0 ? (
+        <p className="sub">{t("agt.doc.noTables")}</p>
       ) : (
-        dashboard.tables.map((tbl) => (
+        document.tables.map((tbl) => (
           <TableEditorCard
             key={`${tbl.id}:${JSON.stringify(tbl.columns)}`}
             table={tbl}
             saving={saving}
             onUpdateTable={(updated) =>
-              onSaveDashboard({
-                ...dashboard,
-                tables: dashboard.tables.map((x) => (x.id === tbl.id ? updated : x)),
+              onSaveDocument({
+                ...document,
+                tables: document.tables.map((x) => (x.id === tbl.id ? updated : x)),
               })
             }
             onDeleteTable={() =>
-              onSaveDashboard({
-                ...dashboard,
-                tables: dashboard.tables.filter((x) => x.id !== tbl.id),
-                views: dashboard.views.filter((v) => v.table_id !== tbl.id),
+              onSaveDocument({
+                ...document,
+                tables: document.tables.filter((x) => x.id !== tbl.id),
+                views: document.views.filter((v) => v.table_id !== tbl.id),
               })
             }
             onAppendRow={onAppendRow}
@@ -584,22 +584,22 @@ function TableEditorCard({
   onAppendRow,
   onDeleteRow,
 }: {
-  table: DashboardTable;
+  table: DocumentTable;
   saving: boolean;
-  onUpdateTable: (next: DashboardTable) => void;
+  onUpdateTable: (next: DocumentTable) => void;
   onDeleteTable: () => void;
-  onAppendRow: (tableId: string, input: DashboardRowInput) => Promise<void>;
+  onAppendRow: (tableId: string, input: DocumentRowInput) => Promise<void>;
   onDeleteRow: (tableId: string, rowId: string) => Promise<void>;
 }) {
   const t = useT();
-  const [cols, setCols] = useState<DashboardColumn[]>(() => structuredClone(table.columns));
+  const [cols, setCols] = useState<DocumentColumn[]>(() => structuredClone(table.columns));
   const [schemaDirty, setSchemaDirty] = useState(false);
 
-  const updateCol = (idx: number, patch: Partial<DashboardColumn>) => {
+  const updateCol = (idx: number, patch: Partial<DocumentColumn>) => {
     setCols((prev) =>
       prev.map((c, i) => {
         if (i !== idx) return c;
-        const next: DashboardColumn = {
+        const next: DocumentColumn = {
           key: patch.key !== undefined ? patch.key : c.key,
           label: patch.label !== undefined ? patch.label : c.label,
           type: patch.type !== undefined ? patch.type : c.type,
@@ -628,7 +628,7 @@ function TableEditorCard({
       .map((c) => {
         const key = c.key.trim();
         if (!key) return null;
-        const item: DashboardColumn = {
+        const item: DocumentColumn = {
           key,
           label: c.label.trim() || key,
           type: c.type,
@@ -636,12 +636,12 @@ function TableEditorCard({
         };
         return item;
       })
-      .filter((c): c is DashboardColumn => c !== null);
+      .filter((c): c is DocumentColumn => c !== null);
     onUpdateTable({ ...table, columns: cleaned });
     setSchemaDirty(false);
   };
 
-  const fullView: DashboardView = {
+  const fullView: DocumentView = {
     id: `grid-${table.id}`,
     title: table.name,
     table_id: table.id,
@@ -653,7 +653,7 @@ function TableEditorCard({
       title={`${table.name} · ${table.id}`}
       actions={
         <Button small danger onClick={onDeleteTable}>
-          <Icon name="trash" size={14} /> {t("agt.dash.deleteTable")}
+          <Icon name="trash" size={14} /> {t("agt.doc.deleteTable")}
         </Button>
       }
     >
@@ -661,16 +661,16 @@ function TableEditorCard({
         {table.description && <p className="sub">{table.description}</p>}
 
         <details className="agt-details">
-          <summary>{`${t("agt.dash.schemaTitle")} (${cols.length})`}</summary>
+          <summary>{`${t("agt.doc.schemaTitle")} (${cols.length})`}</summary>
           <div className="agt-details-body agt-stack">
             <div className="agt-table-wrap">
               <table className="agt-table dash-schema-table">
                 <thead>
                   <tr>
-                    <th>{t("agt.dash.colLabel")}</th>
-                    <th>{t("agt.dash.colKey")}</th>
-                    <th>{t("agt.dash.colType")}</th>
-                    <th>{t("agt.dash.colUnit")}</th>
+                    <th>{t("agt.doc.colLabel")}</th>
+                    <th>{t("agt.doc.colKey")}</th>
+                    <th>{t("agt.doc.colType")}</th>
+                    <th>{t("agt.doc.colUnit")}</th>
                     <th className="num">{t("agt.ai.colActions")}</th>
                   </tr>
                 </thead>
@@ -690,11 +690,11 @@ function TableEditorCard({
                       <td>
                         <select
                           value={col.type}
-                          onChange={(e) => updateCol(idx, { type: e.target.value as DashboardColumnType })}
+                          onChange={(e) => updateCol(idx, { type: e.target.value as DocumentColumnType })}
                         >
                           {COL_TYPES.map((ct) => (
                             <option key={ct} value={ct}>
-                              {t(`agt.dash.type.${ct}`)}
+                              {t(`agt.doc.type.${ct}`)}
                             </option>
                           ))}
                         </select>
@@ -710,7 +710,7 @@ function TableEditorCard({
                         <Button
                           small
                           className="btn-icon"
-                          aria-label={t("agt.dash.removeColumn")}
+                          aria-label={t("agt.doc.removeColumn")}
                           onClick={() => removeColumn(idx)}
                         >
                           <Icon name="trash" size={14} />
@@ -723,37 +723,37 @@ function TableEditorCard({
             </div>
             <div className="agt-row">
               <Button small onClick={addColumn}>
-                <Icon name="plus" size={14} /> {t("agt.dash.addColumn")}
+                <Icon name="plus" size={14} /> {t("agt.doc.addColumn")}
               </Button>
               {schemaDirty && (
                 <Button small primary busy={saving} onClick={saveSchema}>
-                  {t("agt.dash.saveSchema")}
+                  {t("agt.doc.saveSchema")}
                 </Button>
               )}
             </div>
           </div>
         </details>
 
-        <DashboardViewBlock view={fullView} table={table} onAppendRow={onAppendRow} onDeleteRow={onDeleteRow} compact />
+        <DocumentViewBlock view={fullView} table={table} onAppendRow={onAppendRow} onDeleteRow={onDeleteRow} compact />
       </div>
     </Card>
   );
 }
 
 function ViewsTab({
-  dashboard,
+  document,
   saving,
-  onSaveDashboard,
+  onSaveDocument,
 }: {
-  dashboard: Dashboard;
+  document: Document;
   saving: boolean;
-  onSaveDashboard: (next: Dashboard, notice?: string) => void;
+  onSaveDocument: (next: Document, notice?: string) => void;
 }) {
   const t = useT();
   const [creating, setCreating] = useState(false);
 
-  const firstTable = dashboard.tables[0];
-  const makeDefaultDraft = (): DashboardView => ({
+  const firstTable = document.tables[0];
+  const makeDefaultDraft = (): DocumentView => ({
     id: "",
     title: "",
     table_id: firstTable?.id ?? "",
@@ -765,31 +765,31 @@ function ViewsTab({
       : [],
   });
 
-  const [newView, setNewView] = useState<DashboardView>(makeDefaultDraft);
+  const [newView, setNewView] = useState<DocumentView>(makeDefaultDraft);
 
   const handleCreateView = () => {
     if (!newView.title.trim() || !newView.table_id) return;
     const baseId = slugifyId(newView.id.trim() || newView.title, "view");
     let uniqueId = baseId;
     let idx = 2;
-    while (dashboard.views.some((v) => v.id === uniqueId)) {
+    while (document.views.some((v) => v.id === uniqueId)) {
       uniqueId = `${baseId}-${idx}`;
       idx += 1;
     }
-    const created: DashboardView = {
+    const created: DocumentView = {
       ...newView,
       id: uniqueId,
       title: newView.title.trim(),
     };
-    onSaveDashboard({ ...dashboard, views: [...dashboard.views, created] });
+    onSaveDocument({ ...document, views: [...document.views, created] });
     setCreating(false);
     setNewView(makeDefaultDraft());
   };
 
   const handleInsertIntoDoc = (viewId: string) => {
     const tag = `{{view:${viewId}}}`;
-    const nextMd = `${dashboard.markdown.trimEnd()}\n\n${tag}\n`;
-    onSaveDashboard({ ...dashboard, markdown: nextMd }, t("agt.dash.insertedToDoc", { tag }));
+    const nextMd = `${document.markdown.trimEnd()}\n\n${tag}\n`;
+    onSaveDocument({ ...document, markdown: nextMd }, t("agt.doc.insertedToDoc", { tag }));
   };
 
   return (
@@ -798,20 +798,20 @@ function ViewsTab({
         <Button
           small
           primary
-          disabled={dashboard.tables.length === 0}
+          disabled={document.tables.length === 0}
           onClick={() => {
             setNewView(makeDefaultDraft());
             setCreating((v) => !v);
           }}
         >
-          <Icon name="plus" size={14} /> {t("agt.dash.newView")}
+          <Icon name="plus" size={14} /> {t("agt.doc.newView")}
         </Button>
       </div>
 
       {creating && (
         <ViewEditorCard
           view={newView}
-          tables={dashboard.tables}
+          tables={document.tables}
           isNew
           saving={saving}
           onChange={setNewView}
@@ -820,25 +820,25 @@ function ViewsTab({
         />
       )}
 
-      {dashboard.views.length === 0 ? (
-        <p className="sub">{t("agt.dash.noViews")}</p>
+      {document.views.length === 0 ? (
+        <p className="sub">{t("agt.doc.noViews")}</p>
       ) : (
-        dashboard.views.map((view) => (
+        document.views.map((view) => (
           <SavedViewCard
             key={`${view.id}:${JSON.stringify(view)}`}
             view={view}
-            tables={dashboard.tables}
+            tables={document.tables}
             saving={saving}
             onSave={(updated) =>
-              onSaveDashboard({
-                ...dashboard,
-                views: dashboard.views.map((x) => (x.id === view.id ? updated : x)),
+              onSaveDocument({
+                ...document,
+                views: document.views.map((x) => (x.id === view.id ? updated : x)),
               })
             }
             onDelete={() =>
-              onSaveDashboard({
-                ...dashboard,
-                views: dashboard.views.filter((x) => x.id !== view.id),
+              onSaveDocument({
+                ...document,
+                views: document.views.filter((x) => x.id !== view.id),
               })
             }
             onInsert={() => handleInsertIntoDoc(view.id)}
@@ -857,14 +857,14 @@ function SavedViewCard({
   onDelete,
   onInsert,
 }: {
-  view: DashboardView;
-  tables: readonly DashboardTable[];
+  view: DocumentView;
+  tables: readonly DocumentTable[];
   saving: boolean;
-  onSave: (next: DashboardView) => void;
+  onSave: (next: DocumentView) => void;
   onDelete: () => void;
   onInsert: () => void;
 }) {
-  const [draft, setDraft] = useState<DashboardView>(() => structuredClone(view));
+  const [draft, setDraft] = useState<DocumentView>(() => structuredClone(view));
   return (
     <ViewEditorCard
       view={draft}
@@ -890,11 +890,11 @@ function ViewEditorCard({
   onDelete,
   onInsert,
 }: {
-  view: DashboardView;
-  tables: readonly DashboardTable[];
+  view: DocumentView;
+  tables: readonly DocumentTable[];
   isNew: boolean;
   saving: boolean;
-  onChange: (next: DashboardView) => void;
+  onChange: (next: DocumentView) => void;
   onSave: () => void;
   onCancel?: () => void;
   onDelete?: () => void;
@@ -911,18 +911,18 @@ function ViewEditorCard({
 
   return (
     <Card
-      title={isNew ? t("agt.dash.newView") : `${view.title} · {{view:${view.id}}}`}
+      title={isNew ? t("agt.doc.newView") : `${view.title} · {{view:${view.id}}}`}
       actions={
         !isNew ? (
           <div className="agt-row">
             {onInsert && (
               <Button small onClick={onInsert}>
-                <Icon name="plus" size={14} /> {t("agt.dash.insertIntoDoc")}
+                <Icon name="plus" size={14} /> {t("agt.doc.insertIntoDoc")}
               </Button>
             )}
             {onDelete && (
               <Button small danger onClick={onDelete}>
-                <Icon name="trash" size={14} /> {t("agt.dash.deleteView")}
+                <Icon name="trash" size={14} /> {t("agt.doc.deleteView")}
               </Button>
             )}
           </div>
@@ -932,13 +932,13 @@ function ViewEditorCard({
       <div className="agt-stack">
         <div className="agt-form-grid">
           <div className="agt-field">
-            <label>{t("agt.dash.viewTitle")}</label>
+            <label>{t("agt.doc.viewTitle")}</label>
             <input type="text" value={view.title} onChange={(e) => onChange({ ...view, title: e.target.value })} />
           </div>
 
           {isNew && (
             <div className="agt-field">
-              <label>{t("agt.dash.viewId")}</label>
+              <label>{t("agt.doc.viewId")}</label>
               <input
                 type="text"
                 value={view.id}
@@ -949,7 +949,7 @@ function ViewEditorCard({
           )}
 
           <div className="agt-field">
-            <label>{t("agt.dash.viewTable")}</label>
+            <label>{t("agt.doc.viewTable")}</label>
             <select
               value={view.table_id}
               onChange={(e) => {
@@ -974,14 +974,11 @@ function ViewEditorCard({
           </div>
 
           <div className="agt-field">
-            <label>{t("agt.dash.viewKind")}</label>
-            <select
-              value={view.kind}
-              onChange={(e) => onChange({ ...view, kind: e.target.value as DashboardViewKind })}
-            >
+            <label>{t("agt.doc.viewKind")}</label>
+            <select value={view.kind} onChange={(e) => onChange({ ...view, kind: e.target.value as DocumentViewKind })}>
               {VIEW_KINDS.map((k) => (
                 <option key={k} value={k}>
-                  {t(`agt.dash.kind.${k}`)}
+                  {t(`agt.doc.kind.${k}`)}
                 </option>
               ))}
             </select>
@@ -990,7 +987,7 @@ function ViewEditorCard({
           {table && isChart && (
             <>
               <div className="agt-field">
-                <label>{t("agt.dash.viewXCol")}</label>
+                <label>{t("agt.doc.viewXCol")}</label>
                 <select value={view.x_column ?? ""} onChange={(e) => onChange({ ...view, x_column: e.target.value })}>
                   {table.columns.map((c) => (
                     <option key={c.key} value={c.key}>
@@ -1000,7 +997,7 @@ function ViewEditorCard({
                 </select>
               </div>
               <div className="agt-field wide">
-                <label>{t("agt.dash.viewYCols")}</label>
+                <label>{t("agt.doc.viewYCols")}</label>
                 <div className="agt-model-chips">
                   {table.columns.map((c) => {
                     const active = (view.y_columns ?? []).includes(c.key);
@@ -1022,7 +1019,7 @@ function ViewEditorCard({
 
           {table && !isChart && (
             <div className="agt-field wide">
-              <label>{t("agt.dash.viewCols")}</label>
+              <label>{t("agt.doc.viewCols")}</label>
               <div className="agt-model-chips">
                 {table.columns.map((c) => {
                   const active = (view.columns ?? []).includes(c.key);
@@ -1044,11 +1041,11 @@ function ViewEditorCard({
           {table && (
             <>
               <div className="agt-field">
-                <label>{t("agt.dash.viewSortBy")}</label>
+                <label>{t("agt.doc.viewSortBy")}</label>
                 <select
                   value={view.sort_by ?? ""}
                   onChange={(e) => {
-                    const next: DashboardView = { ...view };
+                    const next: DocumentView = { ...view };
                     if (e.target.value) {
                       next.sort_by = e.target.value;
                       next.sort_dir = next.sort_dir ?? "asc";
@@ -1059,7 +1056,7 @@ function ViewEditorCard({
                     onChange(next);
                   }}
                 >
-                  <option value="">{t("agt.dash.viewSortNone")}</option>
+                  <option value="">{t("agt.doc.viewSortNone")}</option>
                   {table.columns.map((c) => (
                     <option key={c.key} value={c.key}>
                       {c.label}
@@ -1068,14 +1065,14 @@ function ViewEditorCard({
                 </select>
               </div>
               <div className="agt-field">
-                <label>{t("agt.dash.viewLimit")}</label>
+                <label>{t("agt.doc.viewLimit")}</label>
                 <input
                   type="number"
                   min={0}
                   value={view.limit ?? 0}
                   onChange={(e) => {
                     const n = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                    const next: DashboardView = { ...view };
+                    const next: DocumentView = { ...view };
                     if (n > 0) next.limit = n;
                     else delete next.limit;
                     onChange(next);
@@ -1088,16 +1085,16 @@ function ViewEditorCard({
 
         <div className="agt-row">
           <Button small primary disabled={!view.title.trim() || !view.table_id} busy={saving} onClick={onSave}>
-            {t("agt.dash.save")}
+            {t("agt.doc.save")}
           </Button>
           {onCancel && (
             <Button small onClick={onCancel}>
-              {t("agt.dash.cancel")}
+              {t("agt.doc.cancel")}
             </Button>
           )}
           {!isNew && (
             <span className="agt-meta">
-              {`${t("agt.dash.embedCode")}: `}
+              {`${t("agt.doc.embedCode")}: `}
               <code className="agt-mono">{`{{view:${view.id}}}`}</code>
             </span>
           )}
@@ -1105,8 +1102,8 @@ function ViewEditorCard({
 
         {table && (
           <div className="agt-stack">
-            <span className="agt-meta">{t("agt.dash.preview")}</span>
-            <DashboardViewBlock view={view} table={table} compact />
+            <span className="agt-meta">{t("agt.doc.preview")}</span>
+            <DocumentViewBlock view={view} table={table} compact />
           </div>
         )}
       </div>

@@ -19,7 +19,7 @@ import {
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { useMailAccounts } from "../agt/api";
-import { useDashboardsList } from "../dashboards/api";
+import { useDocumentsList } from "../documents/api";
 import { IconButton } from "../parts";
 import { LinesInput } from "./LinesInput";
 import { useObjectLocked } from "./ObjectFields";
@@ -115,11 +115,11 @@ function isMailAccountField(f: Pick<LaunchField, "code" | "type" | "schema">): b
   return f.code === "mail_account" && (f.type === "string" || f.type === "choice");
 }
 
-function isDashboardField(f: Pick<LaunchField, "code" | "type" | "schema">): boolean {
+function isDocumentField(f: Pick<LaunchField, "code" | "type" | "schema">): boolean {
   const src = (f.schema as LiveFieldSchema)["x-ui-source"];
-  if (src === "dashboards") return true;
+  if (src === "documents") return true;
   if (src !== undefined) return false;
-  return (f.code === "dashboard_id" || f.code === "dashboard") && (f.type === "string" || f.type === "choice");
+  return (f.code === "document_id" || f.code === "document") && (f.type === "string" || f.type === "choice");
 }
 
 function fallbackOptionLabel(schema: FieldSchema, id: string): string {
@@ -166,14 +166,14 @@ function withLiveDefault(
   return updated;
 }
 
-type ParamTypeValue = LaunchType | "files" | "mail_account" | "dashboard";
+type ParamTypeValue = LaunchType | "files" | "mail_account" | "document";
 
 function retypedParam(schema: FieldSchema, target: ParamTypeValue): FieldSchema {
-  if (target === "mail_account" || target === "dashboard") {
+  if (target === "mail_account" || target === "document") {
     const { title, description } = schema;
     const next: LiveFieldSchema = {
       type: "string",
-      "x-ui-source": target === "mail_account" ? "mail_accounts" : "dashboards",
+      "x-ui-source": target === "mail_account" ? "mail_accounts" : "documents",
       ...(title ? { title } : {}),
       ...(description ? { description } : {}),
     };
@@ -256,7 +256,7 @@ export function LaunchEditor({ value, saved, locked = false, error, empty, hint,
   const set = (next: readonly LaunchField[]) =>
     onChange(!next.length && saved === undefined ? undefined : launchSchema(value, next));
 
-  const preferredIndex = fields.findIndex((f) => isMailAccountField(f) || isDashboardField(f));
+  const preferredIndex = fields.findIndex((f) => isMailAccountField(f) || isDocumentField(f));
   const fallbackIndex = preferredIndex >= 0 ? preferredIndex : fields.length > 0 ? 0 : -1;
   const foundIndex = activeId ? fields.findIndex((f) => idOf(f.code) === activeId) : -1;
   const activeIndex = foundIndex >= 0 ? foundIndex : fallbackIndex;
@@ -424,8 +424,8 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
   const setSchema = (schema: LaunchField["schema"]) => onChange({ ...f, schema });
   const selectValue: ParamTypeValue | "" = isMailAccountField(f)
     ? "mail_account"
-    : isDashboardField(f)
-      ? "dashboard"
+    : isDocumentField(f)
+      ? "document"
       : (f.type === "lines" || f.type === "string") && isFileParam(f.code, f.schema)
         ? "files"
         : (f.type ?? "");
@@ -441,7 +441,7 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
               title={f.type === null ? t("work.launch.otherHint") : undefined}
               onChange={(e) => {
                 const next = e.target.value;
-                if (next === "files" || next === "mail_account" || next === "dashboard") {
+                if (next === "files" || next === "mail_account" || next === "document") {
                   setSchema(retypedParam(f.schema, next));
                   return;
                 }
@@ -457,7 +457,7 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
               ))}
               <option value="files">{t("agt.work.type.files")}</option>
               <option value="mail_account">{t("agt.work.type.mailAccount")}</option>
-              <option value="dashboard">{t("agt.work.type.dashboard")}</option>
+              <option value="document">{t("agt.work.type.document")}</option>
             </select>
           )}
         </Labeled>
@@ -469,7 +469,7 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
           <IconButton icon="x" label={t("work.launch.remove", { name: f.title || f.code })} onClick={onRemove} />
         </div>
       </div>
-      {f.type === "choice" && !isMailAccountField(f) && !isDashboardField(f) && (
+      {f.type === "choice" && !isMailAccountField(f) && !isDocumentField(f) && (
         <Choices value={f.options} onChange={(options) => setSchema(withOptions(f.schema, options))} />
       )}
       {f.type !== null && (
@@ -503,7 +503,7 @@ function DefaultCell({
   const examples = schemaFileExamples(f.schema);
   const knownPaths = useKnownSkillPaths(examples);
   const isMail = isMailAccountField(f);
-  const isDashboard = isDashboardField(f);
+  const isDocument = isDocumentField(f);
 
   if (isMail && (f.type === "string" || f.type === "choice")) {
     return (
@@ -520,11 +520,11 @@ function DefaultCell({
     );
   }
 
-  if (isDashboard && (f.type === "string" || f.type === "choice")) {
+  if (isDocument && (f.type === "string" || f.type === "choice")) {
     return (
       <Labeled label={t("agt.work.default")} className="wk-panel-full">
         {(id) => (
-          <DashboardDefaultSelect
+          <DocumentDefaultSelect
             id={id}
             schema={f.schema}
             value={typeof current === "string" ? current : ""}
@@ -760,7 +760,7 @@ function MailAccountDefaultSelect({
   );
 }
 
-function DashboardDefaultSelect({
+function DocumentDefaultSelect({
   id,
   schema,
   value,
@@ -772,8 +772,8 @@ function DashboardDefaultSelect({
   onChange: (value: string | undefined, liveItems: readonly { id: string; label: string }[]) => void;
 }) {
   const t = useT();
-  const { items: dashboards } = useDashboardsList();
-  const liveItems = dashboards.map((d) => ({
+  const { items: documents } = useDocumentsList();
+  const liveItems = documents.map((d) => ({
     id: d.id,
     label: d.name ? `${d.name} (${d.id})` : d.id,
   }));

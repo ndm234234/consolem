@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { MarkdownText } from "../../../assistant/MarkdownText";
 import { useT } from "../../../core/i18n/I18n";
-import { DashboardViewBlock } from "./DashboardViews";
-import type { Dashboard, DashboardRowInput, DashboardView } from "./types";
+import { DocumentViewBlock } from "./DocumentViews";
+import type { Document, DocumentRowInput, DocumentView } from "./types";
 
 export type MarkdownSegment =
   | { readonly type: "markdown"; readonly text: string }
@@ -13,10 +13,10 @@ const FENCE_RE = /^\s{0,3}(`{3,}|~{3,})/;
 const DIRECTIVE_RE = /\{\{\s*(view|table):([a-zA-Z0-9_.-]+)\s*\}\}/g;
 
 /**
- * Splits Notion-style dashboard markdown on `{{view:<id>}}` and `{{table:<id>}}` directives
+ * Splits Notion-style document markdown on `{{view:<id>}}` and `{{table:<id>}}` directives
  * (both standalone lines and inline occurrences), while preserving fenced code blocks intact.
  */
-export function splitDashboardMarkdown(markdown: string): MarkdownSegment[] {
+export function splitDocumentMarkdown(markdown: string): MarkdownSegment[] {
   if (!markdown) return [];
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
   const segments: MarkdownSegment[] = [];
@@ -79,18 +79,18 @@ export function splitDashboardMarkdown(markdown: string): MarkdownSegment[] {
   return segments;
 }
 
-export interface DashboardMarkdownProps {
-  dashboard: Dashboard;
-  onAppendRow?: (tableId: string, input: DashboardRowInput) => Promise<void> | void;
+export interface DocumentMarkdownProps {
+  document: Document;
+  onAppendRow?: (tableId: string, input: DocumentRowInput) => Promise<void> | void;
   onDeleteRow?: (tableId: string, rowId: string) => Promise<void> | void;
 }
 
-export function DashboardMarkdown({ dashboard, onAppendRow, onDeleteRow }: DashboardMarkdownProps) {
+export function DocumentMarkdown({ document, onAppendRow, onDeleteRow }: DocumentMarkdownProps) {
   const t = useT();
-  const segments = useMemo(() => splitDashboardMarkdown(dashboard.markdown), [dashboard.markdown]);
+  const segments = useMemo(() => splitDocumentMarkdown(document.markdown), [document.markdown]);
 
   if (segments.length === 0) {
-    return <p className="sub">{t("agt.dash.emptyDoc")}</p>;
+    return <p className="sub">{t("agt.doc.emptyDoc")}</p>;
   }
 
   return (
@@ -105,17 +105,17 @@ export function DashboardMarkdown({ dashboard, onAppendRow, onDeleteRow }: Dashb
         }
 
         if (seg.type === "view") {
-          const view = dashboard.views.find((v) => v.id === seg.id);
-          const table = view ? dashboard.tables.find((tbl) => tbl.id === view.table_id) : undefined;
+          const view = document.views.find((v) => v.id === seg.id);
+          const table = view ? document.tables.find((tbl) => tbl.id === view.table_id) : undefined;
           if (!view || !table) {
             return (
               <div key={`view-${seg.id}-${idx}`} className="nt warn dash-embed-missing" role="status">
-                {t("agt.dash.missingView", { id: seg.id })}
+                {t("agt.doc.missingView", { id: seg.id })}
               </div>
             );
           }
           return (
-            <DashboardViewBlock
+            <DocumentViewBlock
               key={`view-${seg.id}-${idx}`}
               view={view}
               table={table}
@@ -125,22 +125,22 @@ export function DashboardMarkdown({ dashboard, onAppendRow, onDeleteRow }: Dashb
           );
         }
 
-        const table = dashboard.tables.find((tbl) => tbl.id === seg.id);
+        const table = document.tables.find((tbl) => tbl.id === seg.id);
         if (!table) {
           return (
             <div key={`table-${seg.id}-${idx}`} className="nt warn dash-embed-missing" role="status">
-              {t("agt.dash.missingTable", { id: seg.id })}
+              {t("agt.doc.missingTable", { id: seg.id })}
             </div>
           );
         }
-        const syntheticView: DashboardView = {
+        const syntheticView: DocumentView = {
           id: `table-${table.id}`,
           title: table.name,
           table_id: table.id,
           kind: "table",
         };
         return (
-          <DashboardViewBlock
+          <DocumentViewBlock
             key={`table-${seg.id}-${idx}`}
             view={syntheticView}
             table={table}

@@ -172,7 +172,7 @@ export function SpecialRows({ found, q }: { found: ReturnType<typeof useSpecial>
       {found.overview && (
         <Row
           page={{ type: "overview" }}
-          icon={<Icon name="layout-dashboard" size={18} />}
+          icon={<Icon name="layout-grid" size={18} />}
           label={label(t("rules.overview"))}
         />
       )}

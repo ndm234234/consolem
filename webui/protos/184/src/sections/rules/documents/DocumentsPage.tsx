@@ -11,9 +11,9 @@ import "../agt/agt.css";
 import { Card, PageHead } from "../parts";
 import { usePage } from "../view";
 import "../work/flow.css";
-import { useDashboardsList } from "./api";
+import { useDocumentsList } from "./api";
 
-const LIST = "agt:dashboards";
+const LIST = "agt:documents";
 
 function formatTimestamp(ts: number): string {
   if (!ts) return "—";
@@ -25,11 +25,11 @@ function formatTimestamp(ts: number): string {
 }
 
 /** Общая страница «Документы» — список всех документов раздела «Автоматизация». */
-export function DashboardsPage() {
+export function DocumentsPage() {
   const t = useT();
   const problemText = useProblemText();
   const { open } = usePage();
-  const { items, isLoading, error } = useDashboardsList();
+  const { items, isLoading, error } = useDocumentsList();
   const [q, setQ] = useKeptQuery(LIST);
 
   const found = items.filter((d) => matches(q.trim(), d.name, d.description, d.id));
@@ -40,7 +40,7 @@ export function DashboardsPage() {
       <PageHead
         title={
           <>
-            {t("agt.dash.navGroup")}
+            {t("agt.doc.navGroup")}
             {!isLoading && (
               <span className="agt-badge" style={{ marginInlineStart: 8, verticalAlign: "middle" }}>
                 {items.length}
@@ -48,32 +48,32 @@ export function DashboardsPage() {
             )}
           </>
         }
-        sub={t("agt.dash.listSub")}
+        sub={t("agt.doc.listSub")}
         actions={
-          <Button primary small onClick={() => open({ type: "newDashboard" })}>
-            <Icon name="plus" /> {t("agt.dash.newAction")}
+          <Button primary small onClick={() => open({ type: "newDocument" })}>
+            <Icon name="plus" /> {t("agt.doc.newAction")}
           </Button>
         }
       />
       <div className="sc">
         <Card
-          title={t("agt.dash.navGroup")}
-          error={error ? t("agt.dash.loadError", { reason: problemText(error) }) : undefined}
+          title={t("agt.doc.navGroup")}
+          error={error ? t("agt.doc.loadError", { reason: problemText(error) }) : undefined}
         >
           {isLoading ? (
             <p className="sub">{t("common.loading")}</p>
           ) : items.length === 0 ? (
             <div className="agt-stack" style={{ alignItems: "flex-start" }}>
-              <p className="sub">{t("agt.dash.emptyList")}</p>
-              <Button primary small onClick={() => open({ type: "newDashboard" })}>
-                <Icon name="plus" /> {t("agt.dash.createBtn")}
+              <p className="sub">{t("agt.doc.emptyList")}</p>
+              <Button primary small onClick={() => open({ type: "newDocument" })}>
+                <Icon name="plus" /> {t("agt.doc.createBtn")}
               </Button>
             </div>
           ) : (
             <>
               <SearchBox
                 value={q}
-                placeholder={t("agt.dash.find")}
+                placeholder={t("agt.doc.find")}
                 onChange={(next) => {
                   setQ(next);
                   pages.setPage(1);
@@ -85,17 +85,17 @@ export function DashboardsPage() {
                     <thead>
                       <tr>
                         <th>{t("card.name")}</th>
-                        <th>{t("agt.dash.fieldDesc")}</th>
-                        <th>{t("agt.dash.colTables")}</th>
-                        <th>{t("agt.dash.colViews")}</th>
-                        <th>{t("agt.dash.colUpdated")}</th>
+                        <th>{t("agt.doc.fieldDesc")}</th>
+                        <th>{t("agt.doc.colTables")}</th>
+                        <th>{t("agt.doc.colViews")}</th>
+                        <th>{t("agt.doc.colUpdated")}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {pages.rows.map((d) => (
                         <tr key={d.id}>
                           <td title={d.id}>
-                            <button type="button" className="lk" onClick={() => open({ type: "dashboard", id: d.id })}>
+                            <button type="button" className="lk" onClick={() => open({ type: "document", id: d.id })}>
                               {d.name}
                             </button>
                           </td>

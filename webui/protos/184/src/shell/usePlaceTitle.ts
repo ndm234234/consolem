@@ -37,9 +37,9 @@ const RULES: Readonly<Record<string, MessageKey>> = {
   tasks: "rules.work.tasks",
   task: "rules.work.tasks",
   scenario: "rules.group.work",
-  dashboards: "agt.dash.navGroup",
-  dashboard: "agt.dash.navGroup",
-  newDashboard: "agt.dash.newTitle",
+  documents: "agt.doc.navGroup",
+  document: "agt.doc.navGroup",
+  newDocument: "agt.doc.newTitle",
 };
 
 /** Имя открытого места — в историю: «Оборудование › Входные группы». */

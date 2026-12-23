@@ -4,12 +4,12 @@ import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import statusTones from "./statusTones.json";
 import type {
-  DashboardCellValue,
-  DashboardColumn,
-  DashboardRow,
-  DashboardRowInput,
-  DashboardTable,
-  DashboardView,
+  DocumentCellValue,
+  DocumentColumn,
+  DocumentRow,
+  DocumentRowInput,
+  DocumentTable,
+  DocumentView,
 } from "./types";
 
 const SERIES_COLORS = [
@@ -21,7 +21,7 @@ const SERIES_COLORS = [
   "#0891b2",
 ];
 
-function asNumeric(v: DashboardCellValue | undefined): number | null {
+function asNumeric(v: DocumentCellValue | undefined): number | null {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string" && v.trim() !== "") {
     const n = Number(v.replace(/\s+/g, "").replace(",", "."));
@@ -45,8 +45,8 @@ export function formatCompactNumber(n: number): string {
 }
 
 export function formatCellValue(
-  value: DashboardCellValue | undefined,
-  col: DashboardColumn,
+  value: DocumentCellValue | undefined,
+  col: DocumentColumn,
   yesLabel: string,
   noLabel: string,
   emptyLabel: string,
@@ -73,7 +73,7 @@ export function statusToneOf(raw: string): "ok" | "warn" | "err" | "" {
   return "";
 }
 
-export function selectViewRows(table: DashboardTable, view: DashboardView): DashboardRow[] {
+export function selectViewRows(table: DocumentTable, view: DocumentView): DocumentRow[] {
   let rows = [...table.rows];
   if (view.sort_by) {
     const key = view.sort_by;
@@ -93,28 +93,22 @@ export function selectViewRows(table: DashboardTable, view: DashboardView): Dash
   return rows;
 }
 
-function resolveColumns(table: DashboardTable, keys?: readonly string[]): DashboardColumn[] {
+function resolveColumns(table: DocumentTable, keys?: readonly string[]): DocumentColumn[] {
   if (!keys || keys.length === 0) return table.columns;
   const byKey = new Map(table.columns.map((c) => [c.key, c]));
-  const picked = keys.map((k) => byKey.get(k)).filter((c): c is DashboardColumn => c !== undefined);
+  const picked = keys.map((k) => byKey.get(k)).filter((c): c is DocumentColumn => c !== undefined);
   return picked.length > 0 ? picked : table.columns;
 }
 
-export interface DashboardViewBlockProps {
-  view: DashboardView;
-  table: DashboardTable;
-  onAppendRow?: (tableId: string, input: DashboardRowInput) => Promise<void> | void;
+export interface DocumentViewBlockProps {
+  view: DocumentView;
+  table: DocumentTable;
+  onAppendRow?: (tableId: string, input: DocumentRowInput) => Promise<void> | void;
   onDeleteRow?: (tableId: string, rowId: string) => Promise<void> | void;
   compact?: boolean;
 }
 
-export function DashboardViewBlock({
-  view,
-  table,
-  onAppendRow,
-  onDeleteRow,
-  compact = false,
-}: DashboardViewBlockProps) {
+export function DocumentViewBlock({ view, table, onAppendRow, onDeleteRow, compact = false }: DocumentViewBlockProps) {
   const t = useT();
   const rows = useMemo(() => selectViewRows(table, view), [table, view]);
   return (
@@ -122,9 +116,9 @@ export function DashboardViewBlock({
       <header className="dash-view-head">
         <div className="dash-view-head-main">
           <h3 className="dash-view-title">{view.title}</h3>
-          <span className="agt-badge">{t(`agt.dash.kind.${view.kind}`)}</span>
+          <span className="agt-badge">{t(`agt.doc.kind.${view.kind}`)}</span>
         </div>
-        <span className="agt-meta">{t("agt.dash.rowsCount", { n: rows.length })}</span>
+        <span className="agt-meta">{t("agt.doc.rowsCount", { n: rows.length })}</span>
       </header>
       <div className="dash-view-body">
         {view.kind === "kpi" && <KpiView table={table} view={view} rows={rows} />}
@@ -145,7 +139,7 @@ export function DashboardViewBlock({
   );
 }
 
-function KpiView({ table, view, rows }: { table: DashboardTable; view: DashboardView; rows: readonly DashboardRow[] }) {
+function KpiView({ table, view, rows }: { table: DocumentTable; view: DocumentView; rows: readonly DocumentRow[] }) {
   const t = useT();
   const metricCols = useMemo(() => {
     const requested = resolveColumns(table, view.columns);
@@ -154,12 +148,12 @@ function KpiView({ table, view, rows }: { table: DashboardTable; view: Dashboard
   }, [table, view.columns]);
 
   if (rows.length === 0 || metricCols.length === 0) {
-    return <p className="sub">{t("agt.dash.noData")}</p>;
+    return <p className="sub">{t("agt.doc.noData")}</p>;
   }
 
   const latest = rows[rows.length - 1];
   const prev = rows.length >= 2 ? rows[rows.length - 2] : undefined;
-  if (!latest) return <p className="sub">{t("agt.dash.noData")}</p>;
+  if (!latest) return <p className="sub">{t("agt.doc.noData")}</p>;
 
   return (
     <div className="dash-kpi-grid">
@@ -188,10 +182,10 @@ function KpiView({ table, view, rows }: { table: DashboardTable; view: Dashboard
                   {`${trendUp ? "↑" : "↓"} ${trendUp ? "+" : ""}${formatNumber(deltaPct, 1)}%`}
                 </span>
               ) : (
-                <span className="agt-meta">{t("agt.dash.kpiNoPrev")}</span>
+                <span className="agt-meta">{t("agt.doc.kpiNoPrev")}</span>
               )}
               {prevFormatted !== null && (
-                <span className="agt-meta">{t("agt.dash.kpiPrev", { prev: prevFormatted })}</span>
+                <span className="agt-meta">{t("agt.doc.kpiPrev", { prev: prevFormatted })}</span>
               )}
             </div>
           </div>
@@ -201,7 +195,7 @@ function KpiView({ table, view, rows }: { table: DashboardTable; view: Dashboard
   );
 }
 
-function resolveChartAxes(table: DashboardTable, view: DashboardView) {
+function resolveChartAxes(table: DocumentTable, view: DocumentView) {
   const xCol =
     table.columns.find((c) => c.key === view.x_column) ??
     table.columns.find((c) => c.type === "text" || c.type === "date") ??
@@ -218,14 +212,14 @@ function BarChartView({
   view,
   rows,
 }: {
-  table: DashboardTable;
-  view: DashboardView;
-  rows: readonly DashboardRow[];
+  table: DocumentTable;
+  view: DocumentView;
+  rows: readonly DocumentRow[];
 }) {
   const t = useT();
   const { xCol, yCols } = useMemo(() => resolveChartAxes(table, view), [table, view]);
   if (rows.length === 0 || !xCol || yCols.length === 0) {
-    return <p className="sub">{t("agt.dash.noData")}</p>;
+    return <p className="sub">{t("agt.doc.noData")}</p>;
   }
 
   const width = 640;
@@ -340,14 +334,14 @@ function LineChartView({
   view,
   rows,
 }: {
-  table: DashboardTable;
-  view: DashboardView;
-  rows: readonly DashboardRow[];
+  table: DocumentTable;
+  view: DocumentView;
+  rows: readonly DocumentRow[];
 }) {
   const t = useT();
   const { xCol, yCols } = useMemo(() => resolveChartAxes(table, view), [table, view]);
   if (rows.length === 0 || !xCol || yCols.length === 0) {
-    return <p className="sub">{t("agt.dash.noData")}</p>;
+    return <p className="sub">{t("agt.doc.noData")}</p>;
   }
 
   const width = 640;
@@ -418,7 +412,7 @@ function LineChartView({
               const n = asNumeric(row.values[col.key]);
               return n === null ? null : { x: xAt(ri), y: yAt(n), row, num: n };
             })
-            .filter((p): p is { x: number; y: number; row: DashboardRow; num: number } => p !== null);
+            .filter((p): p is { x: number; y: number; row: DocumentRow; num: number } => p !== null);
           const d = pts.map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
           return (
             <g key={col.key}>
@@ -473,10 +467,10 @@ function TableView({
   onAppendRow,
   onDeleteRow,
 }: {
-  table: DashboardTable;
-  view: DashboardView;
-  rows: readonly DashboardRow[];
-  onAppendRow?: (tableId: string, input: DashboardRowInput) => Promise<void> | void;
+  table: DocumentTable;
+  view: DocumentView;
+  rows: readonly DocumentRow[];
+  onAppendRow?: (tableId: string, input: DocumentRowInput) => Promise<void> | void;
   onDeleteRow?: (tableId: string, rowId: string) => Promise<void> | void;
 }) {
   const t = useT();
@@ -487,7 +481,7 @@ function TableView({
 
   const handleAdd = async () => {
     if (!onAppendRow) return;
-    const values: Record<string, DashboardCellValue> = {};
+    const values: Record<string, DocumentCellValue> = {};
     for (const col of table.columns) {
       const raw = draft[col.key];
       if (col.type === "boolean") {
@@ -513,7 +507,7 @@ function TableView({
   return (
     <div className="dash-table-section">
       {rows.length === 0 ? (
-        <p className="sub">{t("agt.dash.noData")}</p>
+        <p className="sub">{t("agt.doc.noData")}</p>
       ) : (
         <div className="agt-table-wrap">
           <table className="agt-table">
@@ -568,8 +562,8 @@ function TableView({
                       <Button
                         small
                         className="btn-icon"
-                        aria-label={t("agt.dash.deleteRow")}
-                        title={t("agt.dash.deleteRow")}
+                        aria-label={t("agt.doc.deleteRow")}
+                        title={t("agt.doc.deleteRow")}
                         onClick={() => void onDeleteRow(table.id, row.id)}
                       >
                         <Icon name="trash" size={14} />
@@ -587,7 +581,7 @@ function TableView({
         <div className="dash-quick-add">
           {!adding ? (
             <Button small onClick={() => setAdding(true)}>
-              <Icon name="plus" size={14} /> {t("agt.dash.addRow")}
+              <Icon name="plus" size={14} /> {t("agt.doc.addRow")}
             </Button>
           ) : (
             <div className="dash-add-form">
@@ -622,7 +616,7 @@ function TableView({
               </div>
               <div className="agt-row">
                 <Button small primary busy={busy} onClick={() => void handleAdd()}>
-                  {t("agt.dash.saveRow")}
+                  {t("agt.doc.saveRow")}
                 </Button>
                 <Button
                   small
@@ -631,7 +625,7 @@ function TableView({
                     setDraft({});
                   }}
                 >
-                  {t("agt.dash.cancel")}
+                  {t("agt.doc.cancel")}
                 </Button>
               </div>
             </div>
@@ -642,19 +636,11 @@ function TableView({
   );
 }
 
-function CardsView({
-  table,
-  view,
-  rows,
-}: {
-  table: DashboardTable;
-  view: DashboardView;
-  rows: readonly DashboardRow[];
-}) {
+function CardsView({ table, view, rows }: { table: DocumentTable; view: DocumentView; rows: readonly DocumentRow[] }) {
   const t = useT();
   const cols = useMemo(() => resolveColumns(table, view.columns), [table, view.columns]);
   if (rows.length === 0 || cols.length === 0) {
-    return <p className="sub">{t("agt.dash.noData")}</p>;
+    return <p className="sub">{t("agt.doc.noData")}</p>;
   }
 
   const titleCol = cols.find((c) => c.type === "text") ?? cols[0];

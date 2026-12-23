@@ -4,7 +4,7 @@ import { Field } from "../../../form/Field";
 import { typeOf, widgetOf, type FieldSchema } from "../../../form/schema";
 import { useFieldText } from "../../../form/useFieldText";
 import { useMailAccounts } from "../agt/api";
-import { useDashboardsList } from "../dashboards/api";
+import { useDocumentsList } from "../documents/api";
 import { without } from "../model";
 import { LinesInput } from "./LinesInput";
 import {
@@ -74,11 +74,11 @@ function isMailAccountParam(name: string, schema: FieldSchema): boolean {
   return name === "mail_account" && typeOf(schema) === "string";
 }
 
-function isDashboardParam(name: string, schema: FieldSchema): boolean {
+function isDocumentParam(name: string, schema: FieldSchema): boolean {
   const src = (schema as LiveFieldSchema)["x-ui-source"];
-  if (src === "dashboards") return true;
+  if (src === "documents") return true;
   if (src !== undefined) return false;
-  return (name === "dashboard_id" || name === "dashboard") && typeOf(schema) === "string";
+  return (name === "document_id" || name === "document") && typeOf(schema) === "string";
 }
 
 function fallbackEnumLabelsOf(schema: FieldSchema): FieldSchema["x-enum-labels"] {
@@ -93,7 +93,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
   const t = useT();
   const fieldText = useFieldText();
   const { accounts: mailAccounts, isPending: mailAccountsPending } = useMailAccounts();
-  const { items: dashboards } = useDashboardsList();
+  const { items: documents } = useDocumentsList();
   const put = (name: string, v: unknown) =>
     onChange(v === undefined || v === null || v === "" ? without(params, name) : { ...params, [name]: v });
 
@@ -130,12 +130,12 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
       return { schema: next, noMailHint: !mailAccountsPending };
     }
 
-    if (isDashboardParam(name, raw)) {
-      if (dashboards.length > 0) {
+    if (isDocumentParam(name, raw)) {
+      if (documents.length > 0) {
         const uiLabels: Record<string, string> = {};
         const enumLabels: Record<string, { text: string }> = {};
         const ids: string[] = [];
-        for (const d of dashboards) {
+        for (const d of documents) {
           const text = d.name ? `${d.name} (${d.id})` : d.id;
           ids.push(d.id);
           uiLabels[d.id] = text;

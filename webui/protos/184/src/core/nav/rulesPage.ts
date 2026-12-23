@@ -11,17 +11,9 @@ export type NewWorkKind = "scenario" | "task";
 export type Page =
   | {
       type:
-        | "overview"
-        | "settings"
-        | "modes"
-        | "days"
-        | "between"
-        | "newSchedule"
-        | "tasks"
-        | "dashboards"
-        | "newDashboard";
+        "overview" | "settings" | "modes" | "days" | "between" | "newSchedule" | "tasks" | "documents" | "newDocument";
     }
-  | { type: "rule" | "schedule" | "dashboard"; id: string }
+  | { type: "rule" | "schedule" | "document"; id: string }
   /** id — uid объекта: задание; сценарий, у которого нет хода (с ходом он — страница своего правила) */
   | { type: "task" | "scenario"; id: string }
   /**
@@ -39,10 +31,10 @@ const SIMPLE = [
   "between",
   "newSchedule",
   "tasks",
-  "dashboards",
-  "newDashboard",
+  "documents",
+  "newDocument",
 ] as const;
-const WITH_ID = ["rule", "schedule", "task", "scenario", "dashboard"] as const;
+const WITH_ID = ["rule", "schedule", "task", "scenario", "document"] as const;
 
 /** Страница — в поле option места: история «Назад» и «Вперёд» ходит по страницам раздела. */
 export function parsePage(option: string | undefined): Page {
@@ -62,7 +54,7 @@ export function pageOption(p: Page): string {
     case "schedule":
     case "task":
     case "scenario":
-    case "dashboard":
+    case "document":
       return `${p.type}|${p.id}`;
     case "newWork":
       return `newWork|${p.what}|${p.from}`;

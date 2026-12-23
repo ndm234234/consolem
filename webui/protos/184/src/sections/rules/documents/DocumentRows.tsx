@@ -8,38 +8,38 @@ import { Marked } from "../../../ui/Marked";
 import { matches } from "../../../ui/pages";
 import { Row } from "../SpecialRows";
 import { usePage } from "../view";
-import { deleteDashboard, isDemoMode, useDashboardsList } from "./api";
-import type { DashboardSummary } from "./types";
+import { deleteDocument, isDemoMode, useDocumentsList } from "./api";
+import type { DocumentSummary } from "./types";
 
-export interface FoundDashboards {
+export interface FoundDocuments {
   row: boolean;
   open: boolean;
-  list: DashboardSummary[];
+  list: DocumentSummary[];
   total: number;
   showNew: boolean;
   places: string[];
   onToggle: () => void;
 }
 
-export function useFoundDashboards(q: string): FoundDashboards {
+export function useFoundDocuments(q: string): FoundDocuments {
   const t = useT();
   const { page } = usePage();
-  const { items } = useDashboardsList();
+  const { items } = useDocumentsList();
   const [shown, setShown] = useState<boolean | null>(null);
-  const self = matches(q, t("agt.dash.navGroup"));
+  const self = matches(q, t("agt.doc.navGroup"));
   const list = items.filter(
-    (d) => (page.type === "dashboard" && page.id === d.id) || self || matches(q, d.name, d.description, d.id),
+    (d) => (page.type === "document" && page.id === d.id) || self || matches(q, d.name, d.description, d.id),
   );
-  const showNew = q === "" || page.type === "newDashboard" || self || matches(q, t("agt.dash.newAction"));
-  const open = q !== "" || (shown ?? (page.type === "dashboard" || page.type === "newDashboard"));
+  const showNew = q === "" || page.type === "newDocument" || self || matches(q, t("agt.doc.newAction"));
+  const open = q !== "" || (shown ?? (page.type === "document" || page.type === "newDocument"));
   const row = q === "" || self || list.length > 0 || showNew;
   const places = row
     ? [
-        "dashboards",
+        "documents",
         ...(open
           ? [
-              ...list.map(({ id }) => pageOption({ type: "dashboard", id })),
-              ...(showNew ? [pageOption({ type: "newDashboard" })] : []),
+              ...list.map(({ id }) => pageOption({ type: "document", id })),
+              ...(showNew ? [pageOption({ type: "newDocument" })] : []),
             ]
           : []),
       ]
@@ -55,7 +55,7 @@ export function useFoundDashboards(q: string): FoundDashboards {
   };
 }
 
-export function DashboardRows({ found, q }: { found: FoundDashboards; q: string }) {
+export function DocumentRows({ found, q }: { found: FoundDocuments; q: string }) {
   const t = useT();
   const { page, open } = usePage();
   const queryClient = useQueryClient();
@@ -63,32 +63,32 @@ export function DashboardRows({ found, q }: { found: FoundDashboards; q: string 
   if (!found.row) return null;
 
   const handleDelete = async (id: string) => {
-    await deleteDashboard(id);
+    await deleteDocument(id);
     if (!isDemoMode()) {
-      await queryClient.invalidateQueries({ queryKey: ["agt", "dashboards"] });
+      await queryClient.invalidateQueries({ queryKey: ["agt", "documents"] });
     }
-    if (page.type === "dashboard" && page.id === id) {
-      open({ type: "dashboards" });
+    if (page.type === "document" && page.id === id) {
+      open({ type: "documents" });
     }
   };
 
   return (
     <>
       <Row
-        page={{ type: "dashboards" }}
-        name={t("agt.dash.navGroup")}
-        icon={<Icon name="layout-grid" size={18} />}
-        label={<Marked text={t("agt.dash.navGroup")} q={q} />}
+        page={{ type: "documents" }}
+        name={t("agt.doc.navGroup")}
+        icon={<Icon name="book-open" size={18} />}
+        label={<Marked text={t("agt.doc.navGroup")} q={q} />}
         count={found.total}
         open={found.open}
         ownPage
         onToggle={found.onToggle}
-        own={[menuItem("new", t("agt.dash.newAction"), () => open({ type: "newDashboard" }), { icon: "plus" })]}
+        own={[menuItem("new", t("agt.doc.newAction"), () => open({ type: "newDocument" }), { icon: "plus" })]}
       />
       {found.list.map((d) => (
         <Row
           key={d.id}
-          page={{ type: "dashboard", id: d.id }}
+          page={{ type: "document", id: d.id }}
           level={1}
           name={d.name}
           icon={<Icon name="file-text" size={18} />}
@@ -104,11 +104,11 @@ export function DashboardRows({ found, q }: { found: FoundDashboards; q: string 
       ))}
       {found.showNew && (
         <Row
-          page={{ type: "newDashboard" }}
+          page={{ type: "newDocument" }}
           level={1}
           icon={<Icon name="plus" size={18} />}
-          label={<Marked text={t("agt.dash.newAction")} q={q} />}
-          title={t("agt.dash.newSub")}
+          label={<Marked text={t("agt.doc.newAction")} q={q} />}
+          title={t("agt.doc.newSub")}
         />
       )}
     </>

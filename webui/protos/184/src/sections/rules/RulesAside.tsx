@@ -10,7 +10,7 @@ import { Icon } from "../../ui/Icon";
 import { matches } from "../../ui/pages";
 import { pageOption } from "../../core/nav/rulesPage";
 import { Marked } from "../../ui/Marked";
-import { DashboardRows, useFoundDashboards } from "./dashboards/DashboardRows";
+import { DocumentRows, useFoundDocuments } from "./documents/DocumentRows";
 import { FILTERS, passes } from "./model";
 import { useLists } from "./queries";
 import { NewRuleRow, RuleRow } from "./RuleRow";
@@ -68,11 +68,11 @@ export function RulesAside() {
   );
   const special = useSpecial(q);
   const tasks = useFoundTasks(q);
-  const dashboards = useFoundDashboards(q);
+  const documents = useFoundDocuments(q);
   const places = [
     ...special.places,
     ...tasks.places,
-    ...dashboards.places,
+    ...documents.places,
     ...shown.map(({ id }) => pageOption({ type: "rule", id })),
     ...alone.map(({ uid }) => pageOption({ type: "scenario", id: uid })),
   ];
@@ -81,7 +81,7 @@ export function RulesAside() {
   const deletions = useDeletions();
   const placeMenu = [
     ...usePlaceMenu(),
-    menuItem("newDashboard", t("agt.dash.newAction"), () => open({ type: "newDashboard" }), { icon: "plus" }),
+    menuItem("newDocument", t("agt.doc.newAction"), () => open({ type: "newDocument" }), { icon: "plus" }),
   ];
   const creates = useCreate();
   return (
@@ -91,7 +91,7 @@ export function RulesAside() {
         <div className="tree" id="tree" role="tree" aria-label={t("rail.automation")}>
           <SpecialRows found={special} q={q} />
           <TaskRows found={tasks} q={q} />
-          <DashboardRows found={dashboards} q={q} />
+          <DocumentRows found={documents} q={q} />
           {STARTS.map((start) => {
             const list = shown.filter((r) => r.start === start);
             const added = fresh?.start === start ? fresh : undefined;
@@ -142,7 +142,7 @@ export function RulesAside() {
               </Group>
             );
           })}
-          {!shown.length && !fresh && !alone.length && !(q && (tasks.row || dashboards.row)) && (
+          {!shown.length && !fresh && !alone.length && !(q && (tasks.row || documents.row)) && (
             <div className="sub rl-none">{t(rules.length ? "common.nothing" : "rules.empty")}</div>
           )}
         </div>
