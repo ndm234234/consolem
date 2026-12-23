@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Unit, UnitKind } from "../api/gen/contract.schemas";
-import { backOf, keptOf } from "./keep";
+import { backOf, comesBack, keptOf } from "./keep";
 
 const kind = { kind: "camera", schema: { properties: { pin: { type: "string", writeOnly: true } } } };
 const kinds = new Map([["camera", kind as unknown as UnitKind]]);
@@ -25,6 +25,17 @@ test("черновик для хранилища браузера: без пар
   expect(kept?.drafts["c"]?.edits).toEqual([at("ip", "1.2.3.4"), at("port", null)]);
   expect(kept?.lost).toBe(3);
   expect(keptOf({ kinds }, "u", { drafts: {}, errors: {}, steps: {}, sending: [], accepted: {} })).toBeNull();
+});
+
+test("после нового входа вернутся правки, кроме паролей, имён пользователей и принятого сервером", () => {
+  const base = { uid: "c", kind: "camera", name: "К", parentId: null, version: "1", properties: { port: 1 } } as Unit;
+  const at = (key: string, value: unknown) => ({ path: ["properties", key], value });
+  const of = (...edits: { path: string[]; value: unknown }[]) => ({ c: { base, edits } });
+  expect(comesBack({ kinds }, { drafts: {}, accepted: {} })).toBe(false);
+  expect(comesBack({ kinds }, { drafts: of(at("login", "root"), at("pin", "1")), accepted: {} })).toBe(false);
+  expect(comesBack({ kinds }, { drafts: of(at("login", "root"), at("port", 2)), accepted: {} })).toBe(true);
+  const accepted = { c: [{ path: ["properties", "port"], from: 1, to: 2, version: "1", kind: "camera" }] };
+  expect(comesBack({ kinds }, { drafts: of(at("port", 2)), accepted })).toBe(false);
 });
 
 test("принятая, но не применённая правка переживает перезагрузку, секрет — нет", () => {

@@ -7,7 +7,7 @@ import type { Unit } from "../api/gen/contract.schemas";
 import type { System } from "../kinds/system";
 import { unitsByIds } from "../units/lists";
 import { isRecord, plan, samePath, type Accepted, type Draft, type Path } from "./draft";
-import { drafts } from "./drafts";
+import { drafts, openDrafts, type Drafts } from "./drafts";
 
 const KEY = "consolem.webui.draft";
 interface Kept {
@@ -100,6 +100,10 @@ export function keptOf(system: Pick<System, "kinds">, userId: string, state = dr
     : null;
 }
 
+/** Есть ли правки, которые консоль вернёт после нового входа: принятое сервером не в счёт, секреты она не хранит. */
+export const comesBack = (system: Pick<System, "kinds">, state: Pick<Drafts, "drafts" | "accepted">) =>
+  Object.values(openDrafts(state)).some(({ base, edits }) => edits.some((e) => !isSecret(system, base.kind, e.path)));
+
 /** Черновик переживает перезагрузку вкладки. Сколько объектов вернулось и сколько правок нет — onBack. */
 export function useKeptDrafts(onBack: (back: number, lost: number) => void) {
   const system = useSystem();
@@ -120,7 +124,8 @@ export function useKeptDrafts(onBack: (back: number, lost: number) => void) {
       drafts: { ...back.drafts, ...s.drafts },
       accepted: { ...back.accepted, ...s.accepted },
     }));
-    const n = Object.keys(back.drafts).length;
+    // Принятое сервером вернулось, но применять его не нужно: это не черновик
+    const n = Object.keys(openDrafts(back)).length;
     const lost = kept.lost + back.gone.length;
     if (n || lost) onBack(n, lost);
   });

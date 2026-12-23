@@ -3,6 +3,9 @@ import { signOut } from "../../core/api/gen/contract";
 import { loginPage } from "../../core/api/loginPage";
 import { ApiError } from "../../core/api/problem";
 import { apiStatus } from "../../core/api/status";
+import { clearPlan } from "../../core/draft/clear";
+import { drafts } from "../../core/draft/drafts";
+import { comesBack } from "../../core/draft/keep";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { learning } from "../../core/learn/mode";
@@ -28,10 +31,11 @@ interface Exit {
  */
 export function useExit(): Exit | null {
   const t = useT();
-  const { can } = useSystem();
-  const [asking, setAsking] = useState(false);
+  const system = useSystem();
+  // Вопрос о правках; kept — среди них есть те, что следующий вход вернёт
+  const [asking, setAsking] = useState<{ kept: boolean } | null>(null);
   if (learning) return null;
-  if (!can("signIn")) {
+  if (!system.can("signIn")) {
     const page = loginPage();
     if (page === null) return null;
     const go = () => {
@@ -39,11 +43,14 @@ export function useExit(): Exit | null {
     };
     return { leave: go, expire: go, question: null };
   }
-  const go = async () => {
+  /** reset — правки не нужны: следующий вход их не вернёт */
+  const go = async (reset = false) => {
     if (leaving.getState().on) return;
     leaving.setState({ on: true });
     // Ответ на выход потерян, но сервер уже отвечает 401 — сессии тоже нет
     if ((await closeSession()) || apiStatus.getState().loggedOut) {
+      // Только теперь: сервер не закрыл сессию — человек остаётся в консоли со своими правками
+      if (reset) clearPlan();
       location.assign(loginUrl());
       return;
     }
@@ -55,7 +62,7 @@ export function useExit(): Exit | null {
     tip: t("rail.exitTip"),
     // Вопрос — до выхода: ответ «Остаться» после него оставил бы человека в консоли без сессии
     leave: () => {
-      if (unsaved()) setAsking(true);
+      if (unsaved()) setAsking({ kept: comesBack(system, drafts.getState()) });
       else void go();
     },
     expire: (closed) => {
@@ -79,8 +86,9 @@ export function useExit(): Exit | null {
         title={t("rail.exitAsk.title")}
         action={t("rail.exit")}
         cancel={t("rules.leave.stay")}
+        other={asking.kept ? { action: t("rail.exitAsk.reset"), onClick: () => void go(true) } : undefined}
         onConfirm={() => void go()}
-        onClose={() => setAsking(false)}
+        onClose={() => setAsking(null)}
       >
         {t("rail.exitAsk.text")}
       </Confirm>

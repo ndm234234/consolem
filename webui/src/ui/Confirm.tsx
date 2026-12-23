@@ -14,6 +14,8 @@ interface Props {
   cancel?: string;
   /** Отказ безопаснее действия (действие теряет секрет, которого сервер больше не отдаст): отказ — главная кнопка справа, фокус и Enter на нём. Не вместе с count */
   safe?: boolean;
+  /** Второе действие с другим итогом: обычная кнопка между отказом и действием. Не вместе с safe */
+  other?: { action: string; onClick: () => void } | undefined;
   /** Почему действие недоступно */
   off?: string | undefined;
   /** Сколько объектов удалят: число надо ввести */
@@ -30,7 +32,7 @@ interface Props {
 }
 /** Вопрос перед действием. */
 export function Confirm(props: Props) {
-  const { asker, title, action, safe, off, count, countText, warn, onConfirm, onClose, children } = props;
+  const { asker, title, action, safe, other, off, count, countText, warn, onConfirm, onClose, children } = props;
   const t = useT();
   const [typed, setTyped] = useState("");
   const cancel = useRef<HTMLButtonElement>(null);
@@ -70,6 +72,16 @@ export function Confirm(props: Props) {
             <Button ref={cancel} onClick={onClose}>
               {props.cancel ?? t("common.undo")}
             </Button>
+            {other && (
+              <Button
+                onClick={() => {
+                  onClose();
+                  other.onClick();
+                }}
+              >
+                {other.action}
+              </Button>
+            )}
             <Button ref={ok} primary title={off} disabled={!ready} onClick={go}>
               {action}
             </Button>

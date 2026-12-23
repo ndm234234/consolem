@@ -54,7 +54,7 @@ export interface DraftStep {
 }
 /** Обратный запрос шага, который не вошёл в операцию. */
 export type Undo = () => Promise<void>;
-interface Drafts {
+export interface Drafts {
   drafts: Readonly<Record<string, Draft>>;
   /** Отказы проверки по объектам; правка поля снимает его отказ */
   errors: Readonly<Record<string, readonly ProblemError[]>>;

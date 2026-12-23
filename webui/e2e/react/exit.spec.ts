@@ -13,6 +13,15 @@ async function pressExit(page: Page) {
   await page.getByRole("button", { name: /root/ }).click();
   await page.getByRole("button", { name: "Выйти", exact: true }).click();
 }
+// Датчик: время сброса тревоги
+const SENSOR = "30000015-0000-4000-8000-000000000000";
+/** Войти снова: домена браузер ещё не помнит. */
+async function enter(page: Page) {
+  await page.getByLabel("Адрес сервера домена").fill("10.0.11.30");
+  await page.getByLabel("Логин", { exact: true }).fill("root");
+  await page.getByLabel("Пароль", { exact: true }).fill("Stand-2026");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+}
 const signInWindow = (page: Page) => page.getByRole("form", { name: "Конфигуратор" });
 
 /** Система без входа из консоли, как w2c и NGP сегодня; login — страница входа места, null — её нет. */
@@ -135,8 +144,7 @@ test("Есть непримененные правки: «Выйти» спра�
   openApp,
   stand,
 }) => {
-  // Датчик: время сброса тревоги
-  await openApp("#node=30000015-0000-4000-8000-000000000000");
+  await openApp(`#node=${SENSOR}`);
   const asked: string[] = [];
   page.on("dialog", (d) => {
     asked.push(d.type());
@@ -152,18 +160,57 @@ test("Есть непримененные правки: «Выйти» спра�
   await expect(field).toHaveValue("30");
   expect(await me(stand.url)).toBe(200);
   await pressExit(page);
-  await question.getByRole("button", { name: "Выйти" }).click();
+  await question.getByRole("button", { name: "Выйти", exact: true }).click();
   await expect(signInWindow(page)).toBeVisible();
   expect(await me(stand.url)).toBe(401);
   expect(asked).toEqual([]);
   // Человек вышел сам: строки о конце сессии нет
   await expect(page.getByText("Сессия закончилась.", { exact: false })).toHaveCount(0);
   // Вопрос обещал: правки объектов вернутся после входа с этим же логином
-  await page.getByLabel("Адрес сервера домена").fill("10.0.11.30");
-  await page.getByLabel("Логин", { exact: true }).fill("root");
-  await page.getByLabel("Пароль", { exact: true }).fill("Stand-2026");
-  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await enter(page);
   await expect(page.getByText("Консоль вернула черновик вкладки: 1 объект")).toBeVisible();
+});
+
+test("«Сбросить и выйти»: сессия закрыта, после входа правки нет", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${SENSOR}`);
+  const field = page.getByRole("main").getByLabel(/Время сброса тревоги/);
+  const was = await field.inputValue();
+  expect(was).not.toBe("30");
+  await field.fill("30");
+  await expect(page.getByText("не применено", { exact: true })).toBeVisible();
+  await pressExit(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Сбросить и выйти" }).click();
+  await expect(signInWindow(page)).toBeVisible();
+  expect(await me(stand.url)).toBe(401);
+  // Возвращать нечего уже сейчас: после входа консоль могла бы вернуть правку позже, чем её ищет сценарий
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(SENSOR);
+  await enter(page);
+  await page.getByRole("button", { name: /root/ }).waitFor();
+  await page.goto(`${stand.url}${HOME}#node=${SENSOR}`);
+  await expect(field).toHaveValue(was);
+  await expect(page.getByText("не применено", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Консоль вернула черновик", { exact: false })).toHaveCount(0);
+});
+
+test("«Сбросить и выйти», а сервер не закрыл сессию: консоль остаётся, правка на месте", async ({ page, openApp }) => {
+  await openApp(`#node=${SENSOR}`);
+  const field = page.getByRole("main").getByLabel(/Время сброса тревоги/);
+  await field.fill("30");
+  await page.route("**/session", (route) => route.fulfill({ status: 500, body: "" }));
+  await pressExit(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Сбросить и выйти" }).click();
+  await expect(page.getByText("Консоль не вышла: сервер не закрыл сессию.", { exact: false })).toBeVisible();
+  await expect(field).toHaveValue("30");
+});
+
+test("Не применена только правка правила: она пропадёт и так, «Сбросить и выйти» нет", async ({ page, openApp }) => {
+  await openApp();
+  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByText("Автоматизация").click();
+  await page.getByRole("treeitem", { name: "Сирена по двери" }).click();
+  await page.getByLabel("Запусков в минуту").fill("9");
+  await pressExit(page);
+  const question = page.getByRole("dialog", { name: "Выйти без применения правок?" });
+  await expect(question.getByRole("button")).toHaveText(["Остаться", "Выйти"]);
 });
 
 test("Бездействие: консоль закрывает сессию и показывает окно входа", async ({ page, stand }) => {
@@ -184,7 +231,7 @@ test("Бездействие с непримененной правкой: во�
     asked.push(d.type());
     void d.dismiss();
   });
-  await page.goto(`${stand.url}${HOME}#node=30000015-0000-4000-8000-000000000000`);
+  await page.goto(`${stand.url}${HOME}#node=${SENSOR}`);
   await page
     .getByRole("main")
     .getByLabel(/Время сброса тревоги/)
