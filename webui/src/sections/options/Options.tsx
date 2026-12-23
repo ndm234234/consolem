@@ -9,10 +9,11 @@ import { useFoundHere } from "../../tree/foundCount";
 import { Marked } from "../../ui/Marked";
 import { matches } from "../../ui/pages";
 import { hitsOf, isPageHit } from "./find";
-import { pageLabel, pagesOf, type Page } from "./pages";
+import { pageName, pagesOf, type Page } from "./pages";
 import { useOptionEdits } from "./plan";
 import { SETTINGS } from "./settings";
 import { SettingsPage } from "./SettingsPage";
+import { CloudPage } from "./cloud/CloudPage";
 import { hasProviders, MAPS_FINDS, mapsFind } from "./maps/finds";
 import { MapsPage } from "./maps/MapsPage";
 import { TemplatePage } from "./template/TemplatePage";
@@ -44,7 +45,7 @@ export function OptionsList() {
           q,
           t,
         ).length;
-  const found = pages.filter((p) => isPageHit(p, q, t) || hits(p) > 0);
+  const found = pages.filter((p) => isPageHit(p, q, t, pageName(p.id, t, kinds)) || hits(p) > 0);
   useFoundHere(found.length);
   return (
     <aside id="aside">
@@ -77,7 +78,7 @@ export function OptionsList() {
                       <Icon name={icon} />
                     </span>
                     <span className="nm">
-                      <Marked text={t(pageLabel(id))} q={q} />
+                      <Marked text={pageName(id, t, kinds)} q={q} />
                     </span>
                     {edits.bad(id) ? (
                       <span className="draft-chip op-page-bad" title={t("opt.pageBad.tip")}>
@@ -90,7 +91,7 @@ export function OptionsList() {
                         </span>
                       )
                     )}
-                    {!isPageHit(p, q, t) && (
+                    {!isPageHit(p, q, t, pageName(id, t, kinds)) && (
                       <span className="op-tcnt" title={t("opt.hits")}>
                         {hits(p)}
                       </span>
@@ -136,12 +137,14 @@ export function Options() {
             <span className="hd-ic">
               <Icon name={page.icon} />
             </span>
-            {t(pageLabel(page.id))}
+            {pageName(page.id, t, kinds)}
           </h1>
         </div>
         {page.id === "lic" ? <LicensesHead /> : <p className="sub">{t(`opt.sub.${page.group}`)}</p>}
       </div>
-      {page.id === "export" ? (
+      {page.id === "cloud" ? (
+        <CloudPage />
+      ) : page.id === "export" ? (
         <TemplatePage />
       ) : page.id === "maps" && hasProviders(kinds) ? (
         <MapsPage key={option} target={option} />

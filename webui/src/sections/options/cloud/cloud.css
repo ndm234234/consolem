@@ -1,0 +1,87 @@
+/* «Опции → облако»: строка на домен и окно подключения */
+.cld-page .card {
+  max-inline-size: 880px;
+}
+.cld-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 8px;
+}
+.cld-row:first-child {
+  padding-block-start: 0;
+}
+.cld-row:last-child {
+  padding-block-end: 0;
+}
+.cld-row + .cld-row {
+  border-block-start: 1px solid var(--ln);
+}
+/* Кнопка не сжимается: «Отменить подключение» переносилось и вылезало за её рамку */
+.cld-row > .btn {
+  flex: none;
+}
+.cld-main {
+  min-inline-size: 0;
+  font-size: 12px;
+}
+.cld-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.cld-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cld-main .sub,
+.cld-note {
+  margin: 4px 0 0;
+}
+.cld-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.cld-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cld-bad {
+  color: var(--one-danger-text);
+}
+.cbox.cld-box {
+  width: min(560px, 94vw);
+}
+.cld-form > div {
+  min-inline-size: 0;
+}
+.cld-form label {
+  display: block;
+  margin-block-end: 4px;
+}
+.cld-form input,
+.cld-form select {
+  inline-size: 100%;
+}
+.cld-off {
+  visibility: hidden;
+}
+/* Место под ошибку и подсказку занято заранее: окно не меняет размер. Класс повторён: тема задаёт .fld-err свою высоту */
+.cld-form .cld-err.cld-err {
+  min-block-size: 32px;
+  margin: 4px 0 0;
+}
+/* Три строки: столько занимает подсказка с самым длинным адресом */
+.cld-hint {
+  min-block-size: 48px;
+  margin: 4px 0 0;
+}
+.cld-status {
+  min-block-size: 40px;
+  margin-block-start: 4px;
+}

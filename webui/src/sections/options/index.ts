@@ -1,6 +1,6 @@
 import type { SectionScreen } from "../../core/kinds/section";
 import { lazyPart } from "../../ui/lazyPart";
-import { hasServerZone, pageLabel, pagesOf } from "./pages";
+import { hasServerZone, pageName, pagesOf } from "./pages";
 import { optionsPlan } from "./plan";
 export { OptionPlanNote } from "./OptionPlanNote";
 export { optionPlanLines } from "./planLines";
@@ -21,7 +21,7 @@ export const optionsSection: SectionScreen = {
     return [
       ...pages.map(({ id }) => ({
         mark: t("search.mark.page"),
-        title: t(pageLabel(id)),
+        title: pageName(id, t, system.kinds),
         sub: t("search.pageSub"),
         place: { app: "sys", option: id },
         inAside: true,
@@ -29,7 +29,7 @@ export const optionsSection: SectionScreen = {
       ...SETTINGS.filter((s) => pages.some((p) => p.id === s.page) && !(providers && s.page === "maps")).map((s) => ({
         mark: t("search.mark.setting"),
         title: t(s.label),
-        sub: t(pageLabel(s.page)),
+        sub: pageName(s.page, t, system.kinds),
         place: { app: "sys", option: s.id },
       })),
       // Пояс меняют в карточке сервера, страница «Время» ведёт туда
@@ -38,7 +38,7 @@ export const optionsSection: SectionScreen = {
             {
               mark: t("search.mark.setting"),
               title: t("opt.words.ntp"),
-              sub: t(pageLabel("ntp")),
+              sub: pageName("ntp", t, system.kinds),
               place: { app: "sys", option: "ntp" },
             },
           ]
@@ -46,13 +46,13 @@ export const optionsSection: SectionScreen = {
       ...(pages.some((p) => p.id === "export") ? TEMPLATE_FINDS : []).map((label) => ({
         mark: t("search.mark.setting"),
         title: t(label),
-        sub: t(pageLabel("export")),
+        sub: pageName("export", t, system.kinds),
         place: { app: "sys", option: "export" },
       })),
       ...(providers && pages.some((p) => p.id === "maps") ? MAPS_FINDS : []).map(({ id, label }) => ({
         mark: t("search.mark.setting"),
         title: t(label),
-        sub: t(pageLabel("maps")),
+        sub: pageName("maps", t, system.kinds),
         place: { app: "sys", option: id },
       })),
     ];

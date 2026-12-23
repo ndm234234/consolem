@@ -123,13 +123,14 @@
 | Журнал: переход к самому пользователю                                                        | `sections/journal/EventPanel.tsx`                                       | `e2e/react/journal.spec.ts`                         |
 | Опции: политика входа, опции доменов, разные значения, «Отменить», `#opt=…`                  | `sections/options/`                                                     | `e2e/react/options.spec.ts`                         |
 | Опции: поставщики карт домена                                                                | `sections/options/maps/`                                                | `e2e/react/maps.spec.ts`                            |
+| Опции: подключение домена к облаку (AxxonNet), письма через облако                           | `sections/options/cloud/`, `form/cloud/`                                | `e2e/react/cloud.spec.ts`                           |
 | Опции: шаблон PDF экспорта                                                                   | `sections/options/template/`                                            | `e2e/react/options.spec.ts`                         |
 | Опции: лицензии — ключи, домены, лимиты, мастер, удаление                                    | `sections/options/licenses/`                                            | `e2e/react/options.spec.ts`                         |
 | Опции: поиск опции в шапке                                                                   | `sections/options/index.ts`, `shell/GlobalSearch.tsx`                   | `e2e/react/options.spec.ts`                         |
 | Опции: черновик мастера ключа                                                                | `sections/options/licenses/draft.ts`, `WizardHost.tsx`                  | `e2e/react/options.spec.ts`                         |
 | Опции: «Обзор…» папки                                                                        | `form/files/AskServer.tsx`                                              | нет                                                 |
 | Опции: формат даты, первый день недели, «Выход», «Звук»                                      | `sections/options/`, `core/workplace.ts`, `shell/useIdleExit.ts`        | нет                                                 |
-| Опции: заглушки (AxxonNet, «Целостность системы», «Заменить ключ…»)                          | нет (данных нет в контракте)                                            |                                                     |
+| Опции: заглушки («Целостность системы», «Заменить ключ…»)                                    | нет (данных нет в контракте)                                            |                                                     |
 | Экспорт: заказ (камеры, отрезки, качество, титры, пароль), проверка, печать                  | `form/export/`                                                          | `e2e/react/export.spec.ts`                          |
 | Экспорт: список, ход, файлы, ещё раз, удалить, уведомление о готовом                         | `sections/export/`                                                      | `e2e/react/export.spec.ts`                          |
 | Экспорт: «Повторить неудачные» с паролем и супервизором                                      | `sections/export/RetryButton.tsx`                                       | `e2e/react/export.spec.ts`                          |
@@ -273,6 +274,7 @@
 | ЦП-19               | `folder-nested`       |
 | ЦП-20               | `user-copy`           |
 | ЦП-21               | `journal-server-file` |
+| ЦП-32, ЦП-33        | `cloud-bind`          |
 | ЦП-22               | `rename-enable`       |
 | ЦП-23               | `create-delete`       |
 | ЦП-24               | `fields`              |

@@ -3,8 +3,8 @@ import { useT } from "../../core/i18n/I18n";
 import { Icon } from "../../ui/Icon";
 import { isOffline, useShownDomains } from "./useSettings";
 
-/** Где действуют значения страницы. */
-export function Where({ place = false }: { place?: boolean }) {
+/** Где действуют значения страницы. each — страница показывает каждый домен своей строкой: что сказать вместо «значения разные». */
+export function Where({ place = false, each }: { place?: boolean; each?: (n: number) => string }) {
   const t = useT();
   const all = useDomains().data ?? [];
   const shown = useShownDomains();
@@ -24,7 +24,9 @@ export function Where({ place = false }: { place?: boolean }) {
         {lost
           ? t("opt.whereLost", { x: one.name })
           : [
-              one ? t("opt.whereOne", { x: one.name }) : t("opt.whereAll", { n: shown.length }),
+              one
+                ? t("opt.whereOne", { x: one.name })
+                : (each?.(shown.length) ?? t("opt.whereAll", { n: shown.length })),
               shown.some(isOffline) && t("opt.whereOffline"),
             ]
               .filter(Boolean)
