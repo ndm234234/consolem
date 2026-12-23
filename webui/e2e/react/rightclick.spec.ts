@@ -47,3 +47,30 @@ test("правый щелчок: меню домена, «Без папки», �
   await page.mouse.click(box.x + box.width / 2, box.y + box.height - 4, { button: "right" });
   await has(page, "Новое правило", "Проверить все правила");
 });
+
+test("правый щелчок по пустому месту дерева «Прав»: новая роль, пользователь, группа", async ({ page, openApp }) => {
+  // Строк в дереве больше, чем входит в обычное окно: пустое место — под ними
+  await page.setViewportSize({ width: 1366, height: 2400 });
+  await openApp();
+  await page.getByRole("tab", { name: "Права", exact: true }).click();
+  const tree = page.getByRole("complementary").getByRole("tree");
+  await expect(tree.getByRole("treeitem", { name: /^Проверка \d/ })).toBeVisible();
+  const empty = async () => {
+    const box = await tree.boundingBox();
+    if (!box) throw new Error("нет дерева прав");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height - 8, { button: "right" });
+  };
+  const dialog = page.getByRole("dialog");
+  for (const [item, title] of [
+    ["Новая роль", "Новая роль"],
+    ["Новый пользователь", "Новый пользователь"],
+    ["Новая группа", "Новая группа пользователей"],
+  ] as const) {
+    await empty();
+    await expect(items(page)).toHaveCount(3);
+    await items(page).filter({ hasText: item }).click();
+    await expect(page.getByRole("dialog", { name: title, exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+});

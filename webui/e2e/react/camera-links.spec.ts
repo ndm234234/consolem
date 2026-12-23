@@ -23,6 +23,10 @@ test("камера, «Просмотр»: область кадра — в за�
 
 test("камера, «Просмотр»: поворот прямо на живом видео", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=view`);
+  const calls: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/ptz")) calls.push(r.method());
+  });
   await page.getByRole("button", { name: "Смотреть", exact: true }).click();
   const zoom = page.getByRole("application", { name: /Кадр камеры/ }).getByRole("button", { name: "Приблизить" });
   await zoom.hover();
@@ -30,6 +34,7 @@ test("камера, «Просмотр»: поворот прямо на жив�
   await expect(zoom).toHaveClass(/on/);
   await page.mouse.up();
   await expect(zoom).not.toHaveClass(/ on/);
+  await expect.poll(() => calls).toEqual(["PUT", "DELETE"]);
 });
 
 test("камера, «Просмотр»: её правила, переход к правилу", async ({ page, openApp }) => {

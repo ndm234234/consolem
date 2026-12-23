@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const id = (n: number) => `${n}-0000-4000-8000-000000000000`;
@@ -256,4 +256,26 @@ test("встроенное хранилище: окно нового прави�
   await dialog.getByRole("button", { name: "Отмена" }).click();
   await expect(page.getByRole("button", { name: /Заполнять пропуски/ })).toBeVisible();
   await expect(page.locator(".dc-dock")).toHaveCount(0);
+});
+
+test("встроенное хранилище: правило по шаблону — с камерами этого хранилища", async ({ page, openApp, stand }) => {
+  const rules = async () =>
+    ((await (await fetch(`${stand.url}/rules?limit=1000`)).json()) as { items: { id: string }[] }).items;
+  const before = new Set((await rules()).map((r) => r.id));
+  await openApp(`#node=${EDGE}&tab=rep`);
+  await page.getByRole("button", { name: /Заполнять пропуски/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Новое правило" });
+  const camera = (await read(stand.url, EDGE)) as { parentId?: string | null };
+  const { name } = (await read(stand.url, camera.parentId ?? "")) as { name?: string };
+  await expect(dialog).toContainText(`Консоль подставила камеры встроенного хранилища. «${name ?? "?"}»`);
+  await dialog.getByRole("button", { name: "Создать правило" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Связь вернулась");
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await clickApply(page.getByRole("dialog").getByRole("button", { name: /^Применить/ }));
+  await expect.poll(async () => (await rules()).filter((r) => !before.has(r.id)).length).toBe(1);
+  const made = (await rules()).find((r) => !before.has(r.id));
+  expect(made).toMatchObject({
+    triggers: [{ event: "device.restored", target: { include: [{ uid: camera.parentId }] } }],
+    steps: [{ action: "replicate" }],
+  });
 });

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
@@ -206,4 +207,60 @@ test("система без признаков шага move: флагов не�
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).not.toHaveProperty("checkLicense");
   expect(sent[0]).not.toHaveProperty("waitLink");
+});
+
+/** Сколько серверов домена разрешает лицензия; занято 11. */
+async function licensed(page: Page, limit: () => number) {
+  await page.route(/\/licenses\/keys(\?|$)/, async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as {
+      items: { features: { code: string; domains: { domainId: string; limit: number | null }[] }[] }[];
+    };
+    for (const f of body.items.flatMap((k) => k.features).filter((x) => x.code === "servers"))
+      for (const d of f.domains) if (d.domainId === DOMAIN) d.limit = limit();
+    await route.fulfill({ response: answer, json: body });
+  });
+}
+
+test("нераспределённые серверы: сколько мест осталось в лицензии", async ({ page, openApp }) => {
+  let limit = 13;
+  await licensed(page, () => limit);
+  await openApp(`#node=unalloc:${DOMAIN}`);
+  const main = page.getByRole("main");
+  const add = main.getByRole("button", { name: /^Добавить выбранные/ });
+  const few = "В лицензии осталось мест: 2. Отметить не больше 2.";
+  const box = (ip: string) => main.getByRole("checkbox", { name: `Выбрать ${ip}`, exact: true });
+  // 10.30.0.12 — коробка камеры: места в лицензии она не занимает
+  for (const ip of ["10.30.0.13", "10.30.0.15", "10.30.0.12"]) await box(ip).check();
+  await expect(add).toBeEnabled();
+  await box("10.30.0.16").check();
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute("title", few);
+  await expect(main.getByRole("button", { name: /^Добавить все/ })).toHaveAttribute("title", few);
+
+  limit = 11;
+  await page.reload();
+  await box("10.30.0.13").check();
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute(
+    "title",
+    "В лицензии нет места для нового сервера: 11 из 11. Сначала добавить сервер в лицензию.",
+  );
+});
+
+test("мастер серверов: в лицензии нет мест — причина и переход к лицензиям", async ({ page, openApp }) => {
+  await licensed(page, () => 12);
+  await openApp(`#node=${DOMAIN}&tab=gen`);
+  await page.getByRole("button", { name: "Добавить другое" }).click();
+  await page.getByRole("menuitem", { name: "Серверы…" }).click();
+  const dialog = page.getByRole("dialog");
+  const box = (ip: string) => dialog.getByRole("checkbox", { name: `Выбрать ${ip}`, exact: true });
+  await box("10.30.0.13").check();
+  await expect(dialog.getByRole("button", { name: "Далее" })).toBeEnabled();
+  await box("10.30.0.15").check();
+  await expect(dialog.getByText("В лицензии осталось мест: 1. Отметить не больше 1.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Далее" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Открыть лицензии" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Лицензии");
 });

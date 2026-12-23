@@ -683,3 +683,37 @@ test("сохранённый поиск с сервером, а система �
   await expect(page.locator(rows).first()).toBeVisible();
   expect(last("domainId")).toBeNull();
 });
+
+test("подробности: из события — к правилу и к пользователю", async ({ page, openApp, stand }) => {
+  await openApp("#log");
+  const panel = page.getByRole("complementary", { name: DETAILS });
+  const { items } = (await (await fetch(`${stand.url}/journal?kind=rule.fire&limit=1`)).json()) as {
+    items: { text: string; fields: { ruleId: string } }[];
+  };
+  // Запуск правила — служебное событие: сначала список его не показывает
+  await page.locator(".pj-pg").getByRole("button", { name: "Показать" }).click();
+  const rule = (await (await fetch(`${stand.url}/rules/${items[0]?.fields.ruleId ?? ""}`)).json()) as { name: string };
+  await page
+    .locator(rows)
+    .filter({ hasText: items[0]?.text ?? "" })
+    .first()
+    .click();
+  await panel.getByRole("button", { name: rule.name, exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Автоматизация" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(rule.name);
+
+  await page.goBack();
+  await page.locator(rows).filter({ hasText: "guard3" }).first().click();
+  await panel.getByRole("button", { name: "guard3", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Права", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("guard3");
+});
+
+test("подробности: пользователя уже нет — консоль говорит об этом и остаётся на месте", async ({ page, openApp }) => {
+  await page.route(/\/access\/users\?/, (route) => route.fulfill({ json: { items: [], total: 0 } }));
+  await openApp("#log");
+  await page.locator(rows).filter({ hasText: "guard3" }).first().click();
+  await page.getByRole("complementary", { name: DETAILS }).getByRole("button", { name: "guard3", exact: true }).click();
+  await expect(page.getByText("Пользователя guard3 нет в разделе «Права» этой консоли")).toBeVisible();
+  await expect(page.getByRole("complementary", { name: DETAILS })).toBeVisible();
+});

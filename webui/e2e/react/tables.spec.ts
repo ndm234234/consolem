@@ -70,10 +70,46 @@ test("ширина столбцов папки: скрытые столбцы н
   await page.getByRole("treeitem", { name: "Инвентаризация" }).first().locator(".nm").click();
   await page.setViewportSize({ width: 1440, height: 700 });
   const table = page.locator("main table").first();
-  await table.getByRole("separator").first().press("ArrowRight");
+  const first = table.locator("th", { has: page.getByRole("separator") }).first();
+  const width = async () => (await first.boundingBox())?.width ?? 0;
+  const edge = table.getByRole("separator").first();
+  // Первое нажатие ещё и закрепляет ширину всех столбцов: сравниваем со вторым
+  await edge.press("ArrowRight");
+  const before = await width();
+  await edge.press("Shift+ArrowRight");
+  await expect.poll(width).toBeGreaterThan(before + 1);
   await page.setViewportSize({ width: 1900, height: 700 });
   const widths = await page.evaluate<number[]>(
     "[...document.querySelectorAll('main table thead th')].map((th) => th.offsetWidth)",
   );
   expect(widths.filter((w) => w === 0)).toEqual([]);
+});
+
+test("папка: «также в: …» называет другие папки, «Изменить параметры…» — для двух и больше", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await page.getByRole("treeitem", { name: "Входные группы" }).first().locator(".nm").click();
+  const main = page.getByRole("main");
+  const row = (name: string) => main.getByRole("row").filter({ has: page.getByRole("button", { name, exact: true }) });
+  const unit = (await (await fetch(`${stand.url}/units/30000041-0000-4000-8000-000000000000`)).json()) as {
+    name: string;
+    folders: string[];
+  };
+  const names = await Promise.all(
+    unit.folders.map(async (id) => ((await (await fetch(`${stand.url}/units/${id}`)).json()) as { name: string }).name),
+  );
+  const also = row(unit.name).getByText(/^также в: /);
+  await expect(also).toBeVisible();
+  for (const name of names.filter((n) => n !== "Входные группы")) await expect(also).toContainText(name);
+  await expect(also).not.toContainText("Входные группы");
+
+  const edit = main.getByRole("button", { name: "Изменить параметры…" });
+  await main.getByRole("checkbox", { name: "Отметить Запасной вход" }).check();
+  await expect(edit).toHaveCount(0);
+  await main.getByRole("checkbox", { name: "Отметить Главный вход" }).check();
+  await edit.click();
+  await expect(page.getByRole("heading", { name: "2 камеры" })).toBeVisible();
 });

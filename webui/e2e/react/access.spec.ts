@@ -459,6 +459,62 @@ test("группа из выбранных пользователей: сост�
   expect(made?.memberIds).toEqual([(await users(stand.url, "guard3"))?.id]);
 });
 
+const groups = async (url: string) =>
+  ((await (await fetch(`${url}/access/groups?limit=1000`)).json()) as { items: { id: string; name: string }[] }).items;
+/** Окно удаления: число, «Удалить», отсчёт. */
+const remove = async (page: Page) => {
+  await page.getByRole("dialog").getByRole("textbox").fill("1");
+  await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+  await skipCountdown(page);
+};
+
+test("группы: список, новое имя, удаление", async ({ page, openApp, stand }) => {
+  await page.clock.install();
+  await openApp();
+  await open(page, "Группы");
+  const main = page.getByRole("main");
+  const all = await groups(stand.url);
+  for (const { name } of all) await expect(main.getByRole("button", { name, exact: true })).toBeVisible();
+  await main.getByRole("button", { name: "Подрядчики", exact: true }).click();
+  const act = async (name: string) => {
+    await page.getByRole("button", { name: "Действия" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  };
+  await act("Переименовать");
+  await page.getByRole("dialog").getByLabel("Название").fill("Монтажники");
+  await page.getByRole("dialog").getByRole("button", { name: "В черновик" }).click();
+  await apply(page);
+  await noDraft(page);
+  const { id } = all.find((g) => g.name === "Подрядчики") ?? {};
+  expect((await groups(stand.url)).find((g) => g.id === id)?.name).toBe("Монтажники");
+  await act("Удалить группу");
+  await remove(page);
+  await apply(page);
+  await expect.poll(async () => (await groups(stand.url)).some((g) => g.id === id)).toBe(false);
+});
+
+test("«Проверка»: снять истёкшую роль, удалить пустые группу и роль", async ({ page, openApp, stand }) => {
+  await page.clock.install();
+  await openApp();
+  await open(page);
+  await tab(page, "Проверка");
+  const row = (text: string) => page.locator(".acc-issue").filter({ hasText: text });
+  const [late, group, role] = [row("installer2: срок роли"), row("Группа «Стажёры»"), row("Роль «Диспетчер (старая)»")];
+  const had = (await users(stand.url, "installer2"))?.roleIds.length ?? 0;
+  await late.getByRole("button", { name: "Снять роль" }).click();
+  await expect(late).toContainText("решено в черновике");
+  await group.getByRole("button", { name: "Удалить" }).click();
+  await remove(page);
+  await role.getByRole("button", { name: "Удалить" }).click();
+  await remove(page);
+  await expect(page.getByText("Черновик: 3 изменения")).toBeVisible();
+  await apply(page);
+  for (const x of [late, group, role]) await expect(x).toHaveCount(0);
+  expect((await users(stand.url, "installer2"))?.roleIds).toHaveLength(had - 1);
+  expect((await groups(stand.url)).some((g) => g.name === "Стажёры")).toBe(false);
+  expect((await roles(stand.url)).some((r) => r.name === "Диспетчер (старая)")).toBe(false);
+});
+
 test("«Проверка»: исправленное зачёркнуто, пока его не применили", async ({ page, openApp }) => {
   await openApp();
   await open(page);

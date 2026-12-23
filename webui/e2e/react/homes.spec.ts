@@ -1,5 +1,6 @@
+import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 // «Куда пишут камеры» (прототип 183): одна таблица у сервера в двух срезах и у хранилища
 test.use({ ui: "new" });
@@ -151,4 +152,74 @@ test("«Только по правилу»: камеру уже пишет чу�
   await box(page, `Режим записи в «Хранилище — Офис»: ${NAME}`).selectOption({ label: "Только по правилу" });
   await expect(row(page, NAME)).toContainText("«Охрана входа ночью»");
   await expect(row(page, NAME).getByRole("button", { name: "Создать правило" })).toBeVisible();
+});
+
+test("хранилище, «Нет в системе»: камера из сети — в план с этим хранилищем", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${OFFICE}`);
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: /^Нет в системе [1-9]/ }).click({ timeout: 20_000 });
+  const found = main.locator(".lan-net").filter({ has: page.getByLabel("Имя пользователя") });
+  await expect(found.first()).toBeVisible();
+  await expect(main.locator(".srv-cam")).toHaveCount(0);
+  // Поиск ещё идёт, и порядок строк меняется: камеру узнаём по адресу
+  const ip = await found.first().getByRole("link").first().innerText();
+  const camera = found.filter({ has: page.getByRole("link", { name: ip, exact: true }) });
+  await expect(camera).toContainText("Хранилище — Офис");
+  await camera.getByRole("button", { name: "В план", exact: true }).click();
+  await expect(camera.getByText("В плане", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Добавить устройства" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Далее" }).click();
+  await dialog.getByRole("button", { name: /^Добавить \d+ устройств/ }).click();
+  // Вопрос о предупреждениях плана: пароля нет
+  await page.getByRole("button", { name: /^Добавить \d+$/ }).click();
+  const added = async () => {
+    const res = await fetch(`${stand.url}/units?q=${encodeURIComponent(ip)}&implements=vms.camera/1`);
+    return ((await res.json()) as { items: Read[] }).items.find((u) => u.properties["ip"] === ip)?.properties;
+  };
+  await expect.poll(added).toMatchObject({ archiveId: OFFICE });
+});
+
+test("хранилище: камера без сервера получает его вместе с хранилищем; камера регистратора — с его адресом", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const properties = { ip: "192.0.2.77", port: 80, vendor: "Axis", model: "P3245-LV" };
+  const made = await fetch(`${stand.url}/units`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      items: [{ kind: "camera", name: "Камера без сервера", domainId: id(10000001), properties }],
+    }),
+  });
+  expect(made.ok, await made.text()).toBe(true);
+  const find = async () => {
+    const res = await fetch(`${stand.url}/units?q=${encodeURIComponent("Камера без сервера")}&implements=vms.camera/1`);
+    return ((await res.json()) as { items: Read[] }).items[0]?.properties;
+  };
+  await expect.poll(find).toBeDefined();
+  expect((await find())?.["serverId"] ?? null).toBeNull();
+
+  await page.goto(`${page.url().split("#")[0] ?? ""}#node=${OFFICE}`);
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /^Все \d+$/ })
+    .click();
+  const search = page.getByRole("main").getByPlaceholder("Имя, IP, MAC, производитель, модель…");
+  await search.fill("192.168.1.100");
+  await expect(row(page, "Коридор 1")).toContainText("Dahua NVR · 192.168.1.100");
+  await expect(page.locator(".srv-cam").filter({ hasNotText: "Dahua NVR" })).toHaveCount(0);
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Сохранить в CSV" }).click();
+  const table = (await readFile(await (await saved).path(), "utf8")).trim().split(/\r?\n/);
+  expect(table).toHaveLength((await page.locator(".srv-cam").count()) + 1);
+  expect(table.find((line) => line.includes("Коридор 1"))).toContain("Хранилище — Офис");
+
+  await search.fill("192.0.2.77");
+  await box(page, "Хранилище: Камера без сервера").selectOption({ label: "Хранилище — Офис" });
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await clickApply(page.getByRole("dialog").getByRole("button", { name: /^Применить/ }));
+  await expect.poll(find).toMatchObject({ archiveId: OFFICE, serverId: SERVER });
 });

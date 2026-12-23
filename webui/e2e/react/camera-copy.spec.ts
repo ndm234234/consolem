@@ -279,3 +279,41 @@ test("«Периферия»: поиск ничего не нашёл — таб
   await main.getByPlaceholder("Найти объект").fill("нет такого");
   await expect(main.getByText("Ничего не найдено")).toBeVisible();
 });
+
+test("замок и динамик: «Применить к другим…» — отбор по модели, серверу и домену", async ({ page, openApp, stand }) => {
+  const dialog = page.getByRole("dialog");
+  const list = dialog.locator(".cp-row");
+  const whom = async (uid: string) => {
+    await openApp(`#node=${uid}`);
+    await page.getByRole("button", { name: "Применить к другим…" }).click();
+    await dialog.getByRole("checkbox", { name: /^Включено/ }).check();
+    await dialog.getByRole("button", { name: "Далее" }).click();
+  };
+  const chip = (facet: string, value: string) =>
+    dialog.locator(".bk-facet", { hasText: facet }).getByRole("button", { name: new RegExp(`^${value} \\d+$`) });
+  const total = async (kind: string) =>
+    ((await (await fetch(`${stand.url}/units?kind=${kind}&limit=1000`)).json()) as { items: unknown[] }).items.length;
+
+  // «Замок 0» стоит на эмуляторе СКУД: сначала — замки на устройствах той же модели
+  await whom("30000087-0000-4000-8000-000000000000");
+  await expect(
+    dialog.getByText(/^Показаны объекты на устройствах той же модели \(ACFA Emulator\): 11 из 15$/),
+  ).toBeVisible();
+  await expect(list).toHaveCount(11);
+  await dialog.getByRole("button", { name: /^Фильтр списка/ }).click();
+  await dialog.getByRole("button", { name: /^все/ }).click();
+  await expect(list).toHaveCount((await total("acfa_lock")) - 1);
+  await chip("домены", "Домен 2").click();
+  await expect(list).toHaveText([/^\s*Замок домофона/]);
+  await chip("домены", "Домен 2").click();
+  await chip("модели", "MQTT Broker").click();
+  await expect(list).toHaveText([/^\s*Замок ворот склада/]);
+
+  // Модели у динамиков разные: сначала — динамики того же сервера
+  await whom("30000028-0000-4000-8000-000000000000");
+  await dialog.getByRole("button", { name: /^Фильтр списка/ }).click();
+  await expect(chip("серверы", "Центр/Сервер — Офис")).toHaveAttribute("aria-pressed", "true");
+  await expect(list).toHaveText([/^\s*Динамик\s*SIP-устройство/]);
+  await chip("серверы", "Центр/Сервер — Цех").click();
+  await expect(list).toHaveText([/^\s*Динамик сервера/]);
+});

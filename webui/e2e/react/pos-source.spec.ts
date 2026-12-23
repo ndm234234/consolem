@@ -54,6 +54,10 @@ test("F242: окно «Обзор…» — парсер XML, парсер POS и
   await win.getByLabel("Тип файла").selectOption({ label: "Парсер POS (*.prl)" });
   await expect(win.getByText("pos_kassa.prl")).toBeVisible();
   await expect(win.getByText("pos_xml.txt", { exact: true })).toHaveCount(0);
+  await win.getByText("pos_kassa.prl").click();
+  await win.getByRole("button", { name: "Выбрать файл" }).click();
+  await expect(win).toHaveCount(0);
+  await expect(page.getByLabel("Файл парсера")).toHaveValue(`${FOLDER}pos_kassa.prl`);
 });
 
 test("F241: строки после разбора — по черновику, без сохранения", async ({ page, openApp, stand }) => {

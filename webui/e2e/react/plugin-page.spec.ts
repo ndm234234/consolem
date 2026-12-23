@@ -233,3 +233,39 @@ test("своя страница раздела: во всю ширину, ком
   await frame.getByRole("button", { name: "Недельный отчёт" }).click();
   await expect(page.getByRole("navigation", { name: "Путь к объекту" })).toContainText("Недельный отчёт");
 });
+
+// Камера, датчик, реле, датчик ОПС: вид, объект и правило набора с ним
+const IN_RULES = [
+  ["camera", "30000232-0000-4000-8000-000000000000", "Обслуживание — выключить камеры входа"],
+  ["sensor", "30000015-0000-4000-8000-000000000000", "Охрана входа ночью"],
+  ["relay", "30000088-0000-4000-8000-000000000000", "Открыть шлагбаум"],
+  ["acfa_sensor", "30000084-0000-4000-8000-000000000000", null],
+] as const;
+for (const [kind, uid, rule] of IN_RULES)
+  test(`под своей страницей — правила объекта: ${kind}`, async ({ page, openApp }) => {
+    // Своей страницы у этих видов в наборе нет: вид получает её здесь
+    await page.route(/\/kinds(\?|$)/, async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.json()) as { items: { kind: string; setupUi?: unknown }[] };
+      for (const k of body.items)
+        if (k.kind === kind) k.setupUi = { mode: "iframe", protocol: "setup/1", kinds: [kind] };
+      await route.fulfill({ response: answer, json: body });
+    });
+    await page.route(`**/units/${uid}`, async (route) => {
+      const answer = await route.fetch();
+      const json = { ...((await answer.json()) as Unit), capabilities: ["setupUi"] };
+      await route.fulfill({ response: answer, json });
+    });
+    await page.route("**/setup-ui", (route) => {
+      const { origin } = new URL(page.url());
+      const url = `${origin}/webui/dist/e2e/api/plugins/security_controller/setup/index.html`;
+      return route.fulfill({ json: { url, expiresAt: "2030-01-01T00:00:00Z", readOnly: false } });
+    });
+    await openApp(`#node=${uid}`);
+    await expect(page.locator("iframe")).toBeVisible();
+    const card = page.getByRole("region", { name: `Правила автоматизации (${rule ? 1 : 0})` });
+    await expect(card).toBeVisible();
+    if (!rule) return;
+    await card.getByRole("button", { name: rule }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(rule);
+  });
