@@ -3257,7 +3257,10 @@
     field(await props(env, f, { path: " " }), "VALIDATION_FAILED", P("path"), "путь не стирают");
     field(await props(env, f, { path: null }), "VALIDATION_FAILED", P("path"), "и null");
     field(await props(env, f, { body: "x" }), "VALIDATION_FAILED", P("body"), "текст файлу не пишут");
-    assert.status(await props(env, f, { path: "/opt/b.py", enabled: true }), 200, null, "путь меняют");
+    assert.status(await props(env, f, { body: "" }), 200, null, "пустой текст — не ошибка");
+    const same = await get(env, f.uid);
+    assert.ok(!("body" in same.properties), "и не хранится");
+    assert.status(await props(env, same, { path: "/opt/b.py", enabled: true }), 200, null, "путь меняют");
     assert.status(await env.call("DELETE", U(s.uid), undefined, v(await get(env, s.uid))), 204, null, "удалён");
     assert.status(await env.call("GET", U(s.uid)), 404, undefined, "его больше нет");
   }, { needs: scriptNeeds.concat("deleteUnit", "getKind"), layer: scriptLayer });
@@ -3293,14 +3296,58 @@
       assert.eq(op.items.map((x) => [x.state, x.code]), [["fail", "PERMISSION_DENIED"]], `${name}: шаг операции`);
     }
     // Право завести сервер не даёт завести с ним скрипт
-    const dev = await as(["DEVICES_SETUP", "DOMAIN_MANAGING_OPS", "PROGRAMMING_SETUP"], null);
-    const both = await create(dev, { kind: "server", name: "Новый сервер", domainId: d1.id, parentId: d1.id, properties: {}, children: [{ kind: "script", name: "Дочерний", properties: { body: "import os" } }] });
-    assert.ok(!both.done.length && both.failed.length > 0, `сервер вместе со скриптом не создан: ${JSON.stringify(both.failed)}`);
+    for (const server of [null, "admin"]) {
+      const dev = await as(["DEVICES_SETUP", "DOMAIN_MANAGING_OPS", "PROGRAMMING_SETUP"], server);
+      const row = (over) => Object.assign({ kind: "server", name: "Новый сервер", domainId: d1.id, properties: { ip: "10.9.9.9", port: 20111 } }, over);
+      const both = await create(dev, row({ children: [{ kind: "script", name: "Дочерний", properties: { body: "import os", enabled: true } }] }));
+      assert.eq([both.done.length, both.failed.map((x) => [x.code, x.field])], [0, [["PERMISSION_DENIED", "/children/0/kind"]]], `сервер ${server}: сервер вместе со скриптом`);
+      assert.eq((await create(dev, row())).failed, [], `сервер ${server}: один сервер создан`);
+    }
+    // Догадку о скрытом коде ответ не подтверждает, план ассистента кода не показывает
+    const blind = await as(["DEVICES_SETUP"], null), hidden = await get(blind, uid);
+    assert.status(await props(blind, hidden, { body: "PASSWORD = 'q1w2'" }), 403, "PERMISSION_DENIED", "то же значение — тоже отказ");
+    const turn = await blind.call("POST", "/assist/turns", { text: "у скриптов смени текст скрипта на abc" });
+    assert.ok(turn.status < 300 && !JSON.stringify(turn.body).includes("q1w2"), `план ассистента без кода: ${JSON.stringify(turn.body).slice(0, 300)}`);
     const may = await as(["PROGRAMMING_SETUP"], "admin"), s = await get(may, uid);
     assert.eq([s.properties.body, s.denied], ["PASSWORD = 'q1w2'", undefined], "с правом код виден");
     assert.status(await props(may, s, { enabled: true }), 200, null, "и правится");
     assert.eq((await create(may, newScript({}, { body: "x" }))).failed, [], "и создаётся");
   }, { needs: scriptNeeds.concat("deleteUnit", "createOperation"), layer: scriptLayer });
+
+  test("Скрипт сервера: откат удаления и создания после потери права — отказ; чужую операцию со скриптом retry-failed не повторяет", async () => {
+    const base = FX.access.roles.find((r) => !r.global.unr && !Object.keys(r.folderAccess).length), someone = FX.access.users.find((u) => u.id !== FX.me.userId);
+    if (!base || !someone) ApiTest.skip("нет роли без прав на папки или второго пользователя");
+    if (!(await makeEnv()).builtin) ApiTest.skip("роль в набор кладёт только стенд");
+    const copy = (x, over) => Object.assign(JSON.parse(JSON.stringify(x)), over), admin = FX.access.users.find((u) => u.id === FX.me.userId).login;
+    const role = (feat, server) => { const r = copy(base, { id: "8fff0285-0000-4000-8000-000000000001", name: "Скрипты", kindAccess: server ? { server } : {}, objectAccess: {} }); r.global.feat = ["WEB_UI_LOGIN"].concat(feat); return r; };
+    const user = copy(someone, { id: "9fff0285-0000-4000-8000-000000000002", login: "script-view", roleIds: ["8fff0285-0000-4000-8000-000000000001"], roleUntil: {} });
+    const start = (r) => makeEnv({ actAs: user.login, fixturePatch: { access: { roles: FX.access.roles.concat([r]), users: FX.access.users.concat([user]) } } });
+    const as = (env, login) => env.ok("POST", "/test/act-as", { login });
+    const lose = async (env) => {
+      await as(env, admin);
+      const { version, roles } = await env.ok("GET", "/access"), value = copy(roles.find((r) => r.id === role([]).id), { kindAccess: {} });
+      value.global.feat = ["WEB_UI_LOGIN", "DEVICES_SETUP"];
+      await env.ok("POST", "/access/apply", { version, changes: [{ kind: "role", id: value.id, op: "set", value }], history: [], cellHistory: [] });
+      await as(env, user.login);
+    };
+    const lastOp = async (env) => (await env.ok("GET", "/operations")).items[0].id;
+    for (const what of ["удаления", "создания"]) {
+      const env = await start(role(["PROGRAMMING_SETUP"], "admin"));
+      const made = (await create(env, newScript({}, { body: "import os", enabled: true }))).done[0].units[0];
+      if (what === "удаления") assert.status(await env.call("DELETE", U(made.uid), undefined, v(await get(env, made.uid))), 204, null, "удалён");
+      const id = await lastOp(env);
+      await lose(env);
+      const back = await env.finished((await env.ok("POST", `/operations/${id}/revert`)).id);
+      assert.eq(back.items.map((x) => [x.state, x.code]), [["fail", "PERMISSION_DENIED"]], `откат ${what}`);
+      assert.status(await env.call("GET", U(made.uid)), what === "удаления" ? 404 : 200, undefined, `откат ${what}: ничего не изменилось`);
+    }
+    const env = await start(role(["DEVICES_SETUP"]));
+    const op = await env.runOperation({ idempotencyKey: ApiTest.key(), items: [{ uid: server1.id, createUnit: { kind: "script", name: "Чужой", properties: { enabled: true, body: "import os" } } }], expectedVersions: {} });
+    assert.eq(op.items.map((x) => [x.state, x.code]), [["fail", "PERMISSION_DENIED"]], "шаг без права");
+    await as(env, admin);
+    assert.status(await env.call("POST", `/operations/${op.id}/retry-failed`), 403, "PERMISSION_DENIED", "администратор чужой код не повторяет");
+    assert.ok(!(await env.pages("/units?kind=script&limit=1000")).some((x) => x.name === "Чужой"), "скрипта нет");
+  }, { needs: scriptNeeds.concat("deleteUnit", "createOperation", "revertOperation", "retryFailedOperation", "applyAccess"), layer: scriptLayer });
 
   // Пробел F281: действие правила «Запустить скрипт» берёт файл из папки UserScripts сервера (vms.server/1 1.14)
   test("Сервер: scripts.list (1.14) — файлы папки UserScripts по системе сервера, без вложенных папок и чужих окончаний; шаг правила script — только имя файла", async () => {

@@ -4329,7 +4329,13 @@
       if (p.sourceType === "body" && p.body == null) p.body = "";
       return null;
     },
-    beforeSet: (u, patch, whole, ctx) => (patch.properties ? scriptProblem(Object.assign({}, whole, { sourceType: props(u).sourceType }), patch.properties, ctx) : null),
+    beforeSet(u, patch, whole, ctx) {
+      if (!patch.properties) return null;
+      const bad = scriptProblem(Object.assign({}, whole, { sourceType: props(u).sourceType }), patch.properties, ctx);
+      // Пустое чужое поле не ошибка, но и не хранится — как при создании
+      if (!bad) delete patch.properties[props(u).sourceType === "file" ? "body" : "path"];
+      return bad;
+    },
     view(out) {
       if ((out.denied || []).some((d) => d.ability === "edit")) delete out.properties.body;
       return out;

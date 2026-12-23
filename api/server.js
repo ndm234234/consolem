@@ -1161,7 +1161,7 @@
       const schema = (((kinds && after.kind && kinds.get(after.kind)) || {}).schema || {}).properties || {};
       const LABEL = { name: "Имя", parentId: "Родитель", folders: "Папки", enabled: "Включено" };
       const show = (v) => (v === undefined || v === null || v === "" ? "—" : typeof v === "string" ? v : JSON.stringify(v)).slice(0, 200);
-      // Многострочный текст (код скрипта) — только число строк: в коде бывают адреса и пароли
+      // Код скрипта — только число строк: в коде бывают адреса и пароли
       const lines = (v) => (typeof v === "string" && v ? `строк: ${v.split("\n").length}` : "—");
       new Set([...a.keys(), ...b.keys()]).forEach((k) => {
         if (out.length >= 20 || JSON.stringify(a.get(k)) === JSON.stringify(b.get(k))) return;
@@ -1169,7 +1169,7 @@
         const hide = (x) => (x && x.$secret !== undefined) || (prop && prop.writeOnly);
         const val = (x) => (hide(x) ? (x === undefined || x === null ? "—" : AUDIT_MASK) : show(x));
         const field = (prop && prop["x-label"] && prop["x-label"].text) || LABEL[k] || k.replace(/^properties\./, "");
-        if (prop && prop["x-ui-widget"] === "textarea" && !hide(a.get(k)) && !hide(b.get(k))) {
+        if (k === "properties.body" && kinds && kinds.profileOf(after.kind, "vms.script/1")) {
           const x = lines(a.get(k)), y = lines(b.get(k));
           return out.push({ field, before: x, after: x === y ? "изменено" : y });
         }
@@ -1358,8 +1358,8 @@
       // Перечень без подписей в схеме: код — словами здесь
       if (s.enum && AUD_CODES[v]) return AUD_CODES[v];
       if (s.enum && /^\d+s$/.test(v)) return `Кадр каждые ${parseInt(v, 10)} с`;
-      // Многострочный текст (код скрипта) журнал не пересказывает: только число строк
-      if (s["x-ui-widget"] === "textarea" && typeof v === "string") return `строк: ${v.split("\n").length}`;
+      // Код скрипта журнал не пересказывает: только число строк (linesOnly ставит audSchema)
+      if (s.linesOnly && typeof v === "string") return `строк: ${v.split("\n").length}`;
       if (typeof v === "string") { const u = s["x-ref"] ? store.get(v) : null; return audCut(u ? u.name : v); }
       if (typeof v === "number") return `${v}${s["x-ui-unit"] ? ` ${s["x-ui-unit"]}` : ""}`;
       if (audPoints(v)) return `точек: ${v.length}`;
@@ -1403,6 +1403,7 @@
     // Схема вида для этих свойств; у единиц СКУД настройки (properties) подписывает шаблон её контроллера
     function audSchema(u) {
       const s = kinds.unitSchema(u.kind, u.properties) || {}, P = Object.assign({}, s.properties);
+      if (P.body && kinds.profileOf(u.kind, "vms.script/1")) P.body = Object.assign({}, P.body, { linesOnly: true });
       if (kinds.profileOf(u.kind, "vms.acs/1") && u.parentId) {
         const host = store.get(u.parentId), t = host && (props(host).unitOptions || []).find((o) => o.model === u.properties.model && o.type === u.kind);
         if (t) P.properties = Object.assign({}, P.properties, { properties: Object.fromEntries((t.properties || []).filter((r) => r.name).map((r) => [r.key, Object.assign({ "x-label": { text: r.name } }, r.ref ? { "x-ref": {}, items: { "x-ref": {} } } : {})])) });
@@ -5153,7 +5154,9 @@
       // Камера дала право (или камеры нет) — уровень, которого требует профиль объекта (с профиля vms.acs/1 1.4). Уровень на
       // другой объект (at: у скрипта — его сервер) судят и у нового объекта
       const own = setupNeedOf(u, feature);
-      if (!own || (fresh && !own.at)) return null;
+      if (!own || (fresh && !("at" in own))) return null;
+      // Объекта at ещё нет (скрипт в children нового сервера): уровень судить не на чем — только администратор
+      if ("at" in own && !own.at) return {};
       return roles.some((r) => engine.roleAllows(r.id, own.at || u.uid, own)) ? null : { right: named(own) };
     }
     // Функция вида, которой настраивают его объекты: списки лиц и номеров — «Распознавание», если она есть в справочнике (0.109.0)
@@ -5191,12 +5194,17 @@
     // Запрет → ошибка строки: 403 PERMISSION_DENIED, params — feature или right, как в UnitDenial; нет обоих — только администратор
     const denialToErr = (d, field) => Object.assign(err("PERMISSION_DENIED", field, Object.assign({ ability: d.ability }, d.feature ? { feature: d.feature } : {}, d.right ? { right: clone(d.right) } : {})), { status: 403 });
     // Что правка меняет: имя и свойства, значение которых другое (то же значение — не правка)
+    // Значение, которое ответ этому пользователю не отдаёт (код скрипта без права), — правка всегда: иначе 200 подтверждал бы догадку
     function editTouched(u, patch) {
       const out = [];
       if (patch.name !== undefined && patch.name !== u.name) out.push("name");
-      Object.keys(patch.properties || {}).forEach((k) => !sameJson(patch.properties[k], props(u)[k]) && out.push(k));
+      Object.keys(patch.properties || {}).forEach((k) => (!sameJson(patch.properties[k], props(u)[k]) || unseen(u, k)) && out.push(k));
       return out;
     }
+    // Свойство записано, но в ответе этому пользователю его нет: профиль снял (view), секрет сюда не входит
+    const unseen = (u, name) => props(u)[name] !== undefined && !(kinds.get(u.kind) ? kinds.secretNames(u.kind) : []).includes(name) && !(name in unitView(u).properties);
+    // Скрипт исполняет код: откат и повтор судят право на него так же, как прямой запрос
+    const isScript = (kind) => !!kinds.profileOf(kind, "vms.script/1");
     // С 0.109.0: запрет из Unit.denied — отказ. ability — edit, delete, move, folders; у edit судится только то, что правка меняет
     function denialErr(u, ability, patch) {
       if (!kinds.get(u.kind) || mine().admin) return null;
@@ -6291,6 +6299,8 @@
       const failErr = (e) => fail(e.code, Object.assign({}, e.params || {}, e.field !== undefined ? { field: e.field } : {}));
       const ok = (version) => Object.assign(item, { state: "ok", code: null }, version !== undefined ? { version } : {});
       if (r.restore) {
+        const denied = r.restore.filter((s) => isScript(s.unit.kind)).map((s) => createDenialErr({ kind: s.unit.kind }, store.get(s.unit.parentId))).find(Boolean);
+        if (denied) return fail(denied.code, denied.params);
         const bad = unitRestore(r.restore);
         if (bad) return fail(bad);
         item.before = {};
@@ -6299,6 +6309,8 @@
       if (r.unitRemove) {
         const made = store.get(r.unitRemove);
         if (!made) return fail("NOT_FOUND");
+        const denied = unitSubtree(made).filter((x) => isScript(x.kind)).map((x) => denialErr(x, "delete")).find(Boolean);
+        if (denied) return fail(denied.code, denied.params);
         const sub = unitSubtree(made).map((x) => x.uid);
         if (made.version !== r.expect || lockedProblem(sub, heldBy(item, op))) return fail("NOT_SUPPORTED");
         // На созданное уже ссылаются (камера пишет в созданное хранилище): снять его — снять и чужую настройку
@@ -8923,6 +8935,10 @@
           if (op.state !== "done" || !failed.length) return problem(409, "BUSY", "Повторять нечего: операция не завершена или неудачных шагов нет");
           const deniedRetry = foreignOpProblem(op);
           if (deniedRetry) return deniedRetry;
+          // Код скрипта в операции не виден, а повтор исполнил бы его с правом повторившего: чужой шаг со скриптом не повторяют
+          const withScript = (spec) => !!spec && (isScript(spec.kind) || (spec.children || []).some(withScript));
+          const scriptStep = (x) => withScript(x.req.createUnit) || (store.has(x.targetId) && isScript(store.get(x.targetId).kind));
+          if (op.actor !== myLogin() && failed.some(scriptStep)) return problem(403, "PERMISSION_DENIED", "В чужой операции есть шаг со скриптом: такой шаг повторяет только её автор");
           // Повтор и откат — новые операции: занятый другой операцией объект они тоже не трогают
           const lockedRetry = lockedProblem(failed.map((x) => x.targetId));
           if (lockedRetry) return lockedRetry;
@@ -9684,6 +9700,8 @@
           v = secretNo ? (body.secrets || [])[Number(secretNo) - 1] : undefined;
           if (v === undefined) return last({ type: "question", text: "Какой секрет поставить?", context });
         } else if (v === undefined) v = assistValueOf(s, valueText);
+        // Значение этому пользователю не отдают — в план не идёт: план показал бы «было», а править его он не может
+        if (unseen(u, prop)) continue;
         // Частичных правок и пустых строк в плане нет: объект, где значение уже такое, в план не идёт
         if (!s.writeOnly && JSON.stringify(props(u)[prop]) === JSON.stringify(v)) continue;
         const patch = { properties: { [prop]: v } };
