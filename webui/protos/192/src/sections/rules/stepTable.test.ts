@@ -31,9 +31,9 @@ test("параметры без своих слов: заполненные, в�
   // Скрытое поле не называют: форма его не показывает
   expect(extraParams("replicate", { period: "offline", minutes: 5 })).toEqual([["period", "offline"]]);
   // Действие системы: чем оно названо — не параметр
-  expect(extraParams("ntf.email", { source: "ntf", action: "email", to: "a", subject: "b", attach: "video" })).toEqual([
-    ["attach", "video"],
-  ]);
+  expect(
+    extraParams("ntf.email", { source: "ntf", action: "email", to: "a", subject: "b", attach: "video", videoSec: 20 }),
+  ).toEqual([["videoSec", 20]]);
   // Действие, которого консоль не знает, называет всё
   expect(extraParams("ping", { count: 3 })).toEqual([["count", 3]]);
 });

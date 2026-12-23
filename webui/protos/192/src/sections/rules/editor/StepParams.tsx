@@ -191,6 +191,7 @@ function StepInput({ field, row = false, step, values, onChange, ...ctx }: Input
           value={str(value)}
           empty={word(`rules.paramEmpty.${key}.${id}`, word(`rules.paramEmpty.${id}`, "—"))}
           gone={words.gone(str(value))}
+          quiet={id === "notifier" && (key === "ntf.email" || key === "ntf.sms")}
           onChange={set}
         />
       );

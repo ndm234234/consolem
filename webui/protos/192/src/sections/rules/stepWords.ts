@@ -133,6 +133,11 @@ export function useStepWords({ events, unit, role, rule, sound }: Names) {
   // Получатель push: роль — «роль «…»», пользователь — логин
   const recipient = (v: string) => (v.startsWith("role:") ? t("rules.recip.role", { n: role(v.slice(5)) }) : v);
 
+  const attached = (s: Action, p: Values) =>
+    p["attach"] && p["attach"] !== "none"
+      ? [t("rules.rest.param", { label: t("rules.param.attach"), value: valueOf(s, "attach", str(p["attach"])) })]
+      : [];
+
   /** Значения действия, которые стоит назвать */
   const rest = (s: Action, c?: RuleContent, fill: (s: string) => string = (x) => x): string[] => {
     const p: Values = isUnitStep(s) ? s.params : s;
@@ -169,11 +174,12 @@ export function useStepWords({ events, unit, role, rule, sound }: Names) {
       case "client.layout":
         return p["roleId"] ? [t("rules.rest.role", { name: role(str(p["roleId"])) })] : [];
       case "ntf.email":
-        return [...said(p["to"]), ...quoted(p["subject"], fill)];
+        return [...said(p["to"]), ...quoted(p["subject"], fill), ...attached(s, p)];
       case "ntf.push":
         return [
           ...(p["to"] ? [t("rules.rest.pushTo", { who: recipient(str(p["to"])) })] : []),
           ...quoted(p["subject"], fill),
+          ...attached(s, p),
         ];
       case "ntf.sms":
         return [...said(p["to"]), ...quoted(p["text"], fill)];

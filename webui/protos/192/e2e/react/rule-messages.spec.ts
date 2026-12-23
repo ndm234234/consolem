@@ -13,6 +13,7 @@ interface Unit {
   name: string;
   version: string;
   properties: Record<string, unknown>;
+  status?: { link?: string };
 }
 type Step = Record<string, unknown>;
 interface Rule {
@@ -358,6 +359,13 @@ test("F283: агента экспорта удалили — правило на
   await expect(field(dialog, "Агент экспорта")).toBeInViewport({ ratio: 1 });
   await dialog.getByRole("button", { name: "Отмена" }).click();
   await page.getByRole("radio", { name: "Список", exact: true }).click();
+  // Агент без связи: правило примет его, но поле предупреждает
+  const offline = (await unitsOf(stand.url, "export")).find((u) => u.status?.link === "offline");
+  if (!offline) throw new Error("в наборе demo нет агента экспорта без связи");
+  await field(stepOf(page), "Агент экспорта").selectOption(offline.uid);
+  await expect(stepOf(page)).toContainText(`«${offline.name}»: нет связи.`);
+  await field(stepOf(page), "Агент экспорта").selectOption("");
+  await expect(stepOf(page)).not.toContainText("нет связи.");
   await field(stepOf(page), "Агент экспорта").selectOption(other.uid);
   await expect(main(page)).not.toContainText(said);
   await apply(page);
@@ -505,10 +513,13 @@ test("DX1: пробный запуск ставит в текст имя кам�
   await openApp();
   const [camera, server] = await Promise.all([CAMERA, SERVER].map((uid) => read<Unit>(`${stand.url}/units/${uid}`)));
   const subject = "{cameraLabel}, {cameraNode}: {plate}";
-  await openWith(page, stand.url, "Номер в письме", { triggers: PLATE, steps: [{ ...mail, subject }] });
+  await openWith(page, stand.url, "Номер в письме", {
+    triggers: PLATE,
+    steps: [{ ...mail, subject, attach: "video" }],
+  });
   await page.getByRole("button", { name: "Пробный запуск…" }).click();
   await page.getByRole("button", { name: "Запустить пробно" }).click();
   const said = `«${camera?.name}, ${server?.name}: ‹Распознанный номер автомобиля›»`;
-  await expect(page.getByRole("dialog")).toContainText(said);
+  await expect(page.getByRole("dialog")).toContainText(`${said} · Вложение: видео`);
   await expect(page.getByRole("dialog")).not.toContainText("{cameraNode}");
 });

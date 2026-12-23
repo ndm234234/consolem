@@ -37,6 +37,7 @@
   "rules.step.ntf.sms": "Send SMS",
   "rules.step.play": "Play a sound on a device",
   "rules.step.stop": "Stop the sound on a device",
+  "rules.unitDown": "“{name}” is offline. The action can fail until the connection is back.",
   "rules.varEmpty": "The rule events and this action give no value for {names}. Remove {n, plural, one {this variable} other {these variables}} or select another one with the '{…}' button.",
   "rules.varFormat": "Set the time format after the name: {sample}. %Y is the year, %m the month, %d the day, %H the hours, %M the minutes, %S the seconds.",
   "rules.varg.check": "Check result",
