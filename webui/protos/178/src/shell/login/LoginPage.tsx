@@ -170,6 +170,11 @@ export function LoginPage({ started }: { started: Promise<PlaceProblem | null> }
       },
     ]);
   };
+  // Адрес домена другой: прежние ответы — о прежнем списке. Попытка нового адреса не берёт, нужен новый вход
+  const forget = () => {
+    setAttempt(null);
+    setError(null);
+  };
   const restart = () => {
     setAttempt(null);
     setStage("form");
@@ -224,6 +229,7 @@ export function LoginPage({ started }: { started: Promise<PlaceProblem | null> }
         error={noSignIn ? t("login.noSignIn") : error}
         onSubmit={submit}
         onRetry={retry}
+        onForget={forget}
         onRestart={restart}
       />
     );

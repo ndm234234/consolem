@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
 import { probeSignIn } from "../../core/api/gen/contract";
 import type { SignInProbeItemState } from "../../core/api/gen/contract.schemas";
@@ -19,6 +19,11 @@ const SEARCH_MIN = 8;
 // Ответ на проверку до входа держится столько: потом её можно спросить снова
 const PROBE_MS = 30_000;
 
+/** Новый адрес домена id, пока его не сохранили */
+export interface Edit {
+  id: string;
+  address: string;
+}
 interface Props {
   domains: Domain[];
   picked: Set<string>;
@@ -37,8 +42,11 @@ interface Props {
   onPick: (picked: Set<string>) => void;
   onAdd: (d: Domain) => void;
   onRemove: (id: string) => void;
-  /** Новый адрес домена: это другой сервер, его имя консоль узнает после входа */
-  onEdit: (id: string, address: string) => void;
+  /** Адрес, который сейчас меняют; null — никакой */
+  edit: Edit | null;
+  editError: string | null;
+  onEdit: (e: Edit | null) => void;
+  onSaveEdit: () => void;
   /** Войти в один домен ещё раз: повтор или свой логин и пароль */
   onRetry: (id: string, own?: Credentials) => void;
 }
@@ -50,15 +58,18 @@ export function Domains(p: Props) {
   const empty = domains.length === 0;
   const solo = domains.length === 1;
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const { edit } = p;
+  // «Отмена» правки адреса возвращает фокус туда, откуда её открыли: карандаш строки или ссылка у заголовка
+  const opener = useRef<HTMLButtonElement>(null);
+  const [cancelled, setCancelled] = useState(false);
   const [dup, setDup] = useState(false);
   const outcomeOf = (d: Domain) => answers?.[d.id]?.outcome ?? null;
   const anyDone = domains.some((d) => outcomeOf(d) === "done");
-  const taken = (a: string, except?: string) => domains.some((d) => d.id === keyOf(a) && d.id !== except);
+  const connecting = domains.some((d) => outcomeOf(d) === "connecting");
   const add = (keepOpen: boolean) => {
     const a = p.address.trim();
     if (!a) return;
-    if (taken(a)) {
+    if (domains.some((d) => d.id === keyOf(a))) {
       setDup(true);
       return;
     }
@@ -67,7 +78,8 @@ export function Domains(p: Props) {
     setAdding(keepOpen);
   };
   const [q, setQ] = useState("");
-  const shown = domains.filter((d) => matches(q, d.name ?? "", d.address));
+  // Строка с открытым полем адреса видна и вне поиска: её поле берёт «Войти»
+  const shown = domains.filter((d) => d.id === edit?.id || matches(q, d.name ?? "", d.address));
   // Проверка до входа: отвечает ли сервер каждого домена. Новый адрес — новая проверка, прежние ответы видны до неё.
   // Один запрос несёт не больше domainsMax адресов; отказ одного запроса (429) не отнимает ответы других
   const addresses = domains.map((d) => d.address.trim());
@@ -105,6 +117,28 @@ export function Domains(p: Props) {
           ? ""
           : whyText(oneAnswer)
         : t("login.said", { n: domains.filter((d) => outcomeOf(d) === "done").length, m: domains.length });
+  // Адрес меняют в любой момент, пока домен не вошёл: и до входа, и после отказа
+  const openEdit = (d: Domain, from: HTMLButtonElement) => {
+    opener.current = from;
+    setCancelled(false);
+    p.onEdit({ id: d.id, address: d.address });
+  };
+  const editor = edit && (
+    <AddressRow
+      label={solo ? t("login.address") : t("login.newAddress")}
+      value={edit.address}
+      action={t("login.save")}
+      busy={connecting}
+      error={p.editError}
+      onChange={(address) => p.onEdit({ ...edit, address })}
+      onDo={p.onSaveEdit}
+      onCancel={() => {
+        p.onEdit(null);
+        setCancelled(true);
+        opener.current?.focus();
+      }}
+    />
+  );
   const why = (d: Domain) => {
     const answer = answers?.[d.id];
     return (
@@ -125,12 +159,18 @@ export function Domains(p: Props) {
       count={domains.length > 1 ? count : null}
       said={said}
       action={
+        one &&
         solo &&
-        !answers &&
         !going &&
-        !editing &&
+        !edit &&
         !adding && (
-          <button type="button" className="lk lg-chg" onClick={() => setEditing(true)}>
+          <button
+            type="button"
+            className="lk lg-chg"
+            disabled={connecting}
+            autoFocus={cancelled}
+            onClick={(e) => openEdit(one, e.currentTarget)}
+          >
             {t("login.change")}
           </button>
         )
@@ -172,24 +212,14 @@ export function Domains(p: Props) {
           </button>
         </>
       )}
-      {solo && one && !editing && (
+      {solo && one && !edit && (
         <ul className="lg-dlist lg-solo">
           <DomainRow domain={one} outcome={outcomeOf(one)} reach={reachOf(one)} sub={lastIn(one)}>
             {why(one)}
           </DomainRow>
         </ul>
       )}
-      {solo && one && editing && (
-        <EditAddress
-          initial={one.address}
-          taken={(a) => taken(a, one.id)}
-          onSave={(a) => {
-            p.onEdit(one.id, a);
-            setEditing(false);
-          }}
-          onCancel={() => setEditing(false)}
-        />
-      )}
+      {solo && editor}
       {!empty && !solo && (
         <ul className="lg-dlist">
           {shown.map((d) => {
@@ -213,9 +243,13 @@ export function Domains(p: Props) {
                     p.onPick(next);
                   },
                 }}
+                {...(!going &&
+                  outcome !== "done" && {
+                    edit: { open: edit?.id === d.id, disabled: connecting, onOpen: (from) => openEdit(d, from) },
+                  })}
                 {...(!answers && !going && { onRemove: () => p.onRemove(d.id) })}
               >
-                {why(d)}
+                {edit?.id === d.id ? editor : why(d)}
               </DomainRow>
             );
           })}
@@ -232,9 +266,10 @@ export function Domains(p: Props) {
       {!empty &&
         !answers &&
         !going &&
-        !editing &&
+        !(solo && edit) &&
         (adding ? (
           <AddressRow
+            label={t("login.address")}
             value={p.address}
             action={t("login.addDo")}
             error={dup ? t("login.dup") : null}
@@ -271,15 +306,20 @@ export function Domains(p: Props) {
 
 /** Поле адреса с действием и «Отмена»: Enter — действие, Esc — отмена. */
 function AddressRow({
+  label,
   value,
   action,
+  busy = false,
   error,
   onChange,
   onDo,
   onCancel,
 }: {
+  label: string;
   value: string;
   action: string;
+  /** Домен отвечает: сохранить пока нельзя */
+  busy?: boolean;
   error: string | null;
   onChange: (v: string) => void;
   onDo: () => void;
@@ -288,7 +328,7 @@ function AddressRow({
   const t = useT();
   return (
     <div className="lg-add">
-      <Field label={t("login.address")} hint={t("login.addressHint")} error={error}>
+      <Field label={label} hint={t("login.addressHint")} error={error}>
         {(id, about) => (
           <input
             id={id}
@@ -303,7 +343,7 @@ function AddressRow({
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                if (value.trim()) onDo();
+                if (value.trim() && !busy) onDo();
               }
               if (e.key === "Escape") onCancel();
             }}
@@ -311,7 +351,7 @@ function AddressRow({
         )}
       </Field>
       <div className="lg-addact">
-        <button type="button" className="btn s" disabled={!value.trim()} onClick={onDo}>
+        <button type="button" className="btn s" disabled={!value.trim() || busy} onClick={onDo}>
           {action}
         </button>
         <button type="button" className="lk" onClick={onCancel}>
@@ -319,40 +359,6 @@ function AddressRow({
         </button>
       </div>
     </div>
-  );
-}
-
-/** Новый адрес единственного домена — на месте карточки. */
-function EditAddress({
-  initial,
-  taken,
-  onSave,
-  onCancel,
-}: {
-  initial: string;
-  /** Адрес уже есть в списке */
-  taken: (a: string) => boolean;
-  onSave: (a: string) => void;
-  onCancel: () => void;
-}) {
-  const t = useT();
-  const [value, setValue] = useState(initial);
-  const [dup, setDup] = useState(false);
-  return (
-    <AddressRow
-      value={value}
-      action={t("login.save")}
-      error={dup ? t("login.dup") : null}
-      onChange={(v) => {
-        setDup(false);
-        setValue(v);
-      }}
-      onDo={() => {
-        if (taken(value)) setDup(true);
-        else onSave(value.trim());
-      }}
-      onCancel={onCancel}
-    />
   );
 }
 
@@ -419,13 +425,16 @@ interface RowProps {
   /** Галочка строки; без неё строка только показывает ответ домена */
   check?: { on: boolean; disabled: boolean; onChange: (on: boolean) => void };
   onRemove?: () => void;
+  /** Изменить адрес домена: поле открывается под строкой */
+  edit?: { open: boolean; disabled: boolean; onOpen: (from: HTMLButtonElement) => void };
   /** Третья строка под адресом */
   sub?: string | undefined;
   /** Под именем: почему нет входа и что сделать */
   children?: ReactNode;
 }
-/** Строка домена: галочка, имя и адрес, ответ домена, «Убрать»; ниже — что сделать. */
-export function DomainRow({ domain, outcome, q = "", reach = null, check, onRemove, sub, children }: RowProps) {
+/** Строка домена: галочка, имя и адрес, ответ домена, «Изменить адрес» и «Убрать»; ниже — что сделать. */
+export function DomainRow(p: RowProps) {
+  const { domain, outcome, q = "", reach = null, check, onRemove, edit, sub, children } = p;
   const t = useT();
   const id = useId();
   const title = domain.name ?? domain.address;
@@ -466,19 +475,32 @@ export function DomainRow({ domain, outcome, q = "", reach = null, check, onRemo
       ) : (
         <span />
       )}
-      {onRemove ? (
-        <button
-          type="button"
-          className="lg-x"
-          aria-label={t("login.remove")}
-          title={t("login.remove")}
-          onClick={onRemove}
-        >
-          <Icon name="x" size={14} />
-        </button>
-      ) : (
-        <span />
-      )}
+      <span className="lg-acts">
+        {edit && (
+          <button
+            type="button"
+            className="lg-x"
+            aria-label={t("login.change")}
+            title={t("login.change")}
+            aria-expanded={edit.open}
+            disabled={edit.disabled}
+            onClick={(e) => edit.onOpen(e.currentTarget)}
+          >
+            <Icon name="pencil" size={14} />
+          </button>
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            className="lg-x"
+            aria-label={t("login.remove")}
+            title={t("login.remove")}
+            onClick={onRemove}
+          >
+            <Icon name="x" size={14} />
+          </button>
+        )}
+      </span>
       {children}
     </li>
   );

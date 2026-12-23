@@ -450,6 +450,81 @@ test("Домен не ответил: «Начать вход заново» в�
   await inConsole(page);
 });
 
+test("Адрес после отказа — сразу в окне: «Войти» берёт новый адрес и без «Сохранить»", async ({ page, stand }) => {
+  // Чужой сервер ответил «неверная пара»: адрес тоже можно исправить
+  await openLogin(page, stand.url, "wrong1");
+  await expect(page.getByText(WRONG)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Изменить адрес" })).toBeVisible();
+
+  await openLogin(page, stand.url, "first");
+  await enter(page);
+  await field(page, "Адрес сервера домена").fill("typo.invalid");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page.getByText("Сервер не ответил.").first()).toBeVisible();
+  const change = page.getByRole("button", { name: "Изменить адрес" });
+  await change.click();
+  const address = field(page, "Адрес сервера домена");
+  await expect(address).toHaveValue("typo.invalid");
+  await page.keyboard.press("Escape");
+  await expect(change).toBeFocused();
+  await change.click();
+  await address.fill(HQ);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await inConsole(page);
+});
+
+test("Адрес в строке списка: поле под строкой, повтор адреса не сохраняется, вход идёт заново во все домены", async ({
+  page,
+  stand,
+}) => {
+  await openLogin(page, stand.url, "partial");
+  await expect(page.getByText("Вход: 2 из 6")).toBeVisible();
+  const change = (it: ReturnType<typeof row>) => it.getByRole("button", { name: "Изменить адрес" });
+  // Домен вошёл — его адрес не меняют
+  await expect(change(row(page, "Центральный офис"))).toHaveCount(0);
+  const silent = row(page, "Распределительный центр");
+  await change(silent).click();
+  const address = silent.getByLabel("Новый адрес сервера");
+  await expect(address).toBeFocused();
+  await expect(address).toHaveValue("10.20.4.11:20109");
+  await page.keyboard.press("Escape");
+  await expect(change(silent)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await address.fill(` ${HQ} `);
+  await page.keyboard.press("Enter");
+  await expect(silent.getByRole("alert")).toHaveText("Этот адрес уже есть в списке.");
+  await address.fill("10.0.11.35");
+  await page.keyboard.press("Enter");
+  // Прежние ответы — о прежнем списке: окно ждёт нового входа, пара остаётся
+  const submit = page.getByRole("button", { name: "Войти", exact: true });
+  await expect(submit).toBeFocused();
+  await expect(page.getByText("Отмечено 6 из 6")).toBeVisible();
+  await expect(page.getByText("Вход выполнен")).toHaveCount(0);
+  await expect(row(page, "10.0.11.35")).toContainText("Имя домена — после входа");
+  const sent = page.waitForRequest((r) => r.url().endsWith("/signin") && r.method() === "POST");
+  await page.keyboard.press("Enter");
+  const { domains } = (await sent).postDataJSON() as { domains: { address: string }[] };
+  expect(domains).toHaveLength(6);
+  expect(domains.map((d) => d.address)).toContain("10.0.11.35");
+  expect(domains.map((d) => d.address)).not.toContain("10.20.4.11:20109");
+});
+
+test("Пока домен отвечает на «Повторить», адрес не сохранить: ответ не потеряет правку", async ({ page, stand }) => {
+  await openLogin(page, stand.url, "partial");
+  const silent = row(page, "Распределительный центр");
+  const other = row(page, "Филиал Екатеринбург");
+  await other.getByRole("button", { name: "Изменить адрес" }).click();
+  await other.getByLabel("Новый адрес сервера").fill("10.0.11.36");
+  const answer = await hold(page, "**/signin/*/steps", "POST");
+  await silent.getByRole("button", { name: "Повторить" }).click();
+  await expect(silent.getByText("Подключение…")).toBeVisible();
+  await expect(other.getByRole("button", { name: "Сохранить" })).toBeDisabled();
+  await expect(silent.getByRole("button", { name: "Изменить адрес" })).toBeDisabled();
+  answer();
+  await expect(other.getByRole("button", { name: "Сохранить" })).toBeEnabled();
+  await expect(other.getByLabel("Новый адрес сервера")).toHaveValue("10.0.11.36");
+});
+
 test("Второй вход после отказа: поля и кнопка заняты, пока сервер не ответит; итог читалка слышит снова", async ({
   page,
   stand,

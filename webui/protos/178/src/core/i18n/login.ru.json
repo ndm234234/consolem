@@ -78,6 +78,7 @@
   "login.domain": "Домен",
   "login.addMore": "Добавить ещё домен",
   "login.change": "Изменить адрес",
+  "login.newAddress": "Новый адрес сервера",
   "login.save": "Сохранить",
   "login.fillAddress": "Ввести адрес сервера",
   "login.lastIn": "Последний вход: {when}, {login}",

@@ -78,6 +78,7 @@
   "login.domain": "Domain",
   "login.addMore": "Add one more domain",
   "login.change": "Change the address",
+  "login.newAddress": "New server address",
   "login.save": "Save",
   "login.fillAddress": "Enter the server address",
   "login.lastIn": "Last sign-in: {when}, {login}",

@@ -64,3 +64,20 @@ export function lastLogin(list: Known[]): string {
 export interface Domain extends Known {
   id: string;
 }
+
+/** Новый адрес домена id: "empty" — адреса нет, "dup" — он уже у другого домена, null — адрес прежний. */
+export function changeAddress(
+  form: { domains: Domain[]; picked: Set<string> },
+  id: string,
+  address: string,
+): { domains: Domain[]; picked: Set<string> } | "empty" | "dup" | null {
+  const next = { id: keyOf(address), address: address.trim() };
+  if (!next.id) return "empty";
+  if (next.id === id) return null;
+  if (form.domains.some((d) => d.id === next.id)) return "dup";
+  return {
+    // Это другой сервер: прежнее имя и последний вход к нему не относятся
+    domains: form.domains.map((d) => (d.id === id ? next : d)),
+    picked: new Set([...form.picked].map((x) => (x === id ? next.id : x))),
+  };
+}

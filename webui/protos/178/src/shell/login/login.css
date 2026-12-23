@@ -357,6 +357,14 @@
   border-radius: var(--one-radius-control);
   padding: 0 1px;
 }
+.lg-acts {
+  display: flex;
+}
+/* Поле нового адреса — под строкой домена, во всю её ширину */
+.lg-row > .lg-add {
+  grid-column: 2 / -1;
+  margin-top: 8px;
+}
 .lg-x {
   display: grid;
   place-items: center;
@@ -379,6 +387,10 @@
 }
 .lg-x:hover {
   color: var(--tx);
+}
+.lg-x:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 .lg-x:focus-visible {
   outline: 2px solid var(--one-focus-ring);
@@ -488,12 +500,21 @@
   gap: 8px;
   align-items: start;
 }
-/* Кнопки — на уровне поля: подпись 16 px и зазор 4 px над ним */
+/* Кнопки — по середине поля: над ним подпись 16 px и зазор 8 px, поле 32 px, кнопка 28 px */
 .lg-addact {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 26px;
+}
+/* Узкий экран: рядом с кнопками адрес не помещается — они под полем */
+@media (max-width: 480px) {
+  .lg-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lg-addact {
+    margin-top: 0;
+  }
 }
 .lg-note {
   margin: auto 0 0;
