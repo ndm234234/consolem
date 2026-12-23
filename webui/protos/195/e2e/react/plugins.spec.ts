@@ -77,6 +77,8 @@ test("карточка плагина: причина ведёт к полю, п
   const main = page.getByRole("main");
   await expect(main.getByText("Включён · не работает")).toBeVisible();
   await expect(main.getByText("Порт 5060 уже занят")).toBeVisible();
+  // Плагин — объект, модуль — программа: слова те же, что на вкладке
+  await expect(main.getByText("модуль demo_gateway")).toBeVisible();
   await main.getByRole("button", { name: "К полю «Порт»" }).click();
   const port = main.getByLabel("Порт", { exact: true });
   await expect(port).toBeFocused();

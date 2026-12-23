@@ -106,7 +106,7 @@ export function KindNote({ unit, kind }: { unit: Unit; kind: UnitKind | undefine
   return (
     <div className="nt">
       {t("card.kind")}: <b>{text(kind?.label) || unit.kind}</b>
-      {name && ` · ${t("card.plugin", { name })}`}
+      {name && ` · ${t("plugins.module", { name })}`}
       {!kind && ` · ${t("card.noKind")}`} <span className="tfoot-gap" />
       <PluginLink unit={unit} />
     </div>
