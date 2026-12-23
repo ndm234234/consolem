@@ -1044,10 +1044,6 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
   border-color: var(--one-danger);
 }
 
-.agt-field textarea.agt-cli-rules-area {
-  min-height: 140px;
-}
-
 .agt-cli-login-urls {
   display: flex;
   flex-wrap: wrap;
@@ -1061,18 +1057,185 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
   text-decoration: none;
 }
 
-.agt-cli-login-out {
-  margin: 0;
-  padding: 8px 10px;
-  max-height: 180px;
-  overflow: auto;
+/* Переключатель вида Терминал / Лента в окне CLI */
+.agt-view-toggle {
+  display: inline-flex;
   border: 1px solid var(--ln);
   border-radius: var(--one-radius-control);
+  overflow: hidden;
   background: var(--p);
-  color: var(--tx);
-  font-family: ui-monospace, Menlo, monospace;
+}
+
+.agt-view-toggle button {
+  font: inherit;
   font-size: 12px;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  word-break: break-word;
+  padding: 3px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--mu);
+  cursor: pointer;
+}
+
+.agt-view-toggle button + button {
+  border-inline-start: 1px solid var(--ln);
+}
+
+.agt-view-toggle button:hover:not(.active) {
+  color: var(--tx);
+  background: var(--one-control-hover);
+}
+
+.agt-view-toggle button.active {
+  background: var(--one-selected-neutral);
+  color: var(--tx);
+  font-weight: 600;
+}
+
+/* Встроенный ANSI/VT100 терминал (.agt-term) */
+.agt-term {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #262b38;
+  border-radius: var(--one-radius-container);
+  background: #0f1117;
+  color: #e2e8f0;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.agt-term.focused {
+  border-color: var(--one-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--one-accent) 45%, transparent);
+}
+
+.agt-term-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #161a24;
+  border-bottom: 1px solid #262b38;
+  font-size: 12px;
+  color: #94a3b8;
+  user-select: none;
+}
+
+.agt-term-bar-start,
+.agt-term-bar-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agt-term-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.agt-term-dot.live {
+  background: #22c55e;
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.65);
+}
+
+.agt-term-dot.idle {
+  background: #64748b;
+}
+
+.agt-term-title {
+  color: #cbd5e1;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agt-term-dims {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.agt-term-btn {
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.2;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #1e2433;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.agt-term-btn:hover {
+  background: #293247;
+  border-color: #475569;
+}
+
+.agt-term-btn.danger {
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+.agt-term-btn.danger:hover {
+  background: rgba(248, 113, 113, 0.16);
+  border-color: #f87171;
+}
+
+.agt-term-body {
+  position: relative;
+  overflow: auto;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.42;
+  white-space: pre;
+  outline: none;
+  cursor: text;
+  user-select: text;
+  tab-size: 8;
+}
+
+.agt-term-probe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre;
+}
+
+.agt-term-line {
+  min-height: 1.42em;
+}
+
+.agt-term-empty {
+  color: #64748b;
+  font-style: italic;
+}
+
+.agt-term-link {
+  color: #60a5fa;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.agt-term-link:hover {
+  color: #93c5fd;
+}
+
+.agt-term-cursor {
+  display: inline-block;
+  outline: 1px solid rgba(226, 232, 240, 0.55);
+  outline-offset: -1px;
+}
+
+.agt-term-cursor.active {
+  background: rgba(226, 232, 240, 0.85);
+  color: #0f1117;
+  outline: none;
 }

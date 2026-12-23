@@ -585,20 +585,6 @@
       "cli_env": {
         "CLAUDE_CONFIG_DIR": "{profile_dir}"
       },
-      "cli_stream_rules": {
-        "format": "jsonl",
-        "session_id_paths": ["session_id"],
-        "cwd_paths": ["cwd"],
-        "text_paths": ["message.content[type=text].text", "result"],
-        "thinking_paths": ["message.content[type=thinking].thinking"],
-        "tool_use_path": "message.content[type=tool_use]",
-        "tool_result_path": "message.content[type=tool_result]",
-        "usage": {
-          "input": "usage.input_tokens",
-          "output": "usage.output_tokens",
-          "cached": "usage.cache_read_input_tokens"
-        }
-      },
       "cli_login_args": ["auth", "login"]
     },
     {
@@ -642,18 +628,6 @@
       "cli_resume_args": ["exec", "resume", "--json", "--model", "{model}", "{session_id}", "{prompt}"],
       "cli_env": {
         "CODEX_HOME": "{profile_dir}"
-      },
-      "cli_stream_rules": {
-        "format": "jsonl",
-        "session_id_paths": ["thread_id", "session_id"],
-        "cwd_paths": ["cwd"],
-        "text_paths": ["item.text[item.type=agent_message]", "message.content[type=text].text"],
-        "thinking_paths": ["item.text[item.type=reasoning]"],
-        "usage": {
-          "input": "usage.input_tokens",
-          "output": "usage.output_tokens",
-          "cached": "usage.cached_input_tokens"
-        }
       },
       "cli_login_args": ["login", "--device-auth"]
     },
@@ -708,18 +682,6 @@
       ],
       "cli_env": {
         "HOME": "{profile_dir}"
-      },
-      "cli_stream_rules": {
-        "format": "jsonl",
-        "session_id_paths": ["conversation_id", "session_id"],
-        "cwd_paths": ["cwd"],
-        "text_paths": ["content", "delta.text", "message.content[type=text].text"],
-        "thinking_paths": ["thinking"],
-        "usage": {
-          "input": "usage.input_tokens",
-          "output": "usage.output_tokens",
-          "cached": "usage.cached_input_tokens"
-        }
       },
       "cli_login_args": ["login"]
     }

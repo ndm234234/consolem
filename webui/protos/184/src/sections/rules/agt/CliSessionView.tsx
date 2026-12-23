@@ -1,12 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownText } from "../../../assistant/MarkdownText";
 import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Card } from "../parts";
+import { decodeUtf8Base64, fetchCliPty, formatFeedAsAnsi, sendCliPtyInput } from "./api";
+import { CliTerminal } from "./CliTerminal";
 import { cliStateKey, cliStateTone, formatTokens } from "./format";
 import type { AgtCliSession, AgtWork, CliFeedItem } from "./types";
+
+export interface ResumeCliOpts {
+  pty?: boolean;
+  cols?: number;
+  rows?: number;
+}
 
 interface Props {
   session: AgtCliSession | undefined;
@@ -16,10 +24,26 @@ interface Props {
   onBack: () => void;
   onOpenWork: (workUid: string) => void;
   onSendTurn: (sessionId: string, text: string) => Promise<void>;
-  onResume?: ((sessionId: string, text: string) => Promise<void>) | undefined;
+  onResume?: ((sessionId: string, text: string, opts?: ResumeCliOpts) => Promise<void>) | undefined;
   onInterrupt: (sessionId: string) => Promise<void>;
   onTakeover: (sessionId: string) => Promise<void>;
   onApproval: (sessionId: string, qid: string, allow: boolean) => Promise<void>;
+}
+
+interface PtyBufferState {
+  sessionId: string;
+  text: string;
+  live: boolean;
+  loaded: boolean;
+  failed: boolean;
+}
+
+type ViewMode = "terminal" | "feed";
+
+function formatErr(err: unknown, problemText: (e: unknown) => string): string {
+  if (err instanceof ApiError && err.problem?.message) return err.problem.message;
+  if (err instanceof Error && err.message && !(err instanceof ApiError)) return err.message;
+  return problemText(err);
 }
 
 export function CliSessionView({
@@ -38,20 +62,83 @@ export function CliSessionView({
   const t = useT();
   const problemText = useProblemText();
   const backText = backLabel ?? t("agt.work.back");
+  const [viewMode, setViewMode] = useState<ViewMode>("terminal");
   const [draft, setDraft] = useState(initialDraft);
   const [busy, setBusy] = useState(false);
   const [resumingForId, setResumingForId] = useState<string | null>(null);
   const [resumeErrState, setResumeErrState] = useState<{ id: string; text: string } | null>(null);
+  const [ptyState, setPtyState] = useState<PtyBufferState | null>(null);
+  const [ptyPollNonce, setPtyPollNonce] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const termDimsRef = useRef<{ cols: number; rows: number }>({ cols: 100, rows: 28 });
+
   const sessionId = session?.id ?? null;
+  const sessionState = session?.state ?? null;
   const resuming = sessionId !== null && resumingForId === sessionId;
   const resumeErr = sessionId !== null && resumeErrState?.id === sessionId ? resumeErrState.text : "";
+
+  const fallbackAnsi = useMemo(() => (session ? formatFeedAsAnsi(session) : ""), [session]);
 
   useEffect(() => {
     if (resuming) {
       textareaRef.current?.focus();
     }
   }, [resuming]);
+
+  useEffect(() => {
+    if (!sessionId || viewMode !== "terminal") return;
+    let cancelled = false;
+    let offset = 0;
+    let acc = "";
+    let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+
+    const poll = async () => {
+      try {
+        const chunk = await fetchCliPty(sessionId, offset);
+        if (cancelled) return;
+        const decoded = decodeUtf8Base64(chunk.data_b64);
+        if (offset === 0) {
+          acc = decoded;
+        } else if (decoded) {
+          acc += decoded;
+        }
+        offset = chunk.next_offset;
+        setPtyState({
+          sessionId,
+          text: acc,
+          live: chunk.live,
+          loaded: true,
+          failed: false,
+        });
+        const activeState =
+          chunk.state === "running" ||
+          chunk.state === "waking" ||
+          chunk.state === "interrupting" ||
+          sessionState === "running" ||
+          sessionState === "waking" ||
+          sessionState === "interrupting";
+        if (chunk.live || activeState) {
+          timer = globalThis.setTimeout(() => {
+            void poll();
+          }, 300);
+        }
+      } catch {
+        if (cancelled) return;
+        setPtyState((prev) =>
+          prev && prev.sessionId === sessionId
+            ? { ...prev, live: false, loaded: true, failed: true }
+            : { sessionId, text: "", live: false, loaded: true, failed: true },
+        );
+      }
+    };
+
+    void poll();
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) globalThis.clearTimeout(timer);
+    };
+  }, [sessionId, sessionState, viewMode, ptyPollNonce]);
 
   if (!session) {
     return (
@@ -66,12 +153,21 @@ export function CliSessionView({
     );
   }
 
-  const isFinished = session.state === "closed" || session.state === "failed";
+  const activePty = ptyState && ptyState.sessionId === session.id ? ptyState : null;
+  const ptyLive = activePty?.live ?? false;
+  const isFinished = (session.state === "closed" || session.state === "failed") && !ptyLive;
   const canResume = isFinished && Boolean(onResume) && session.can_resume !== false;
   const canWrite = !session.auto && !isFinished;
-  const isRunning = session.state === "running" || session.state === "interrupting";
+  const isRunning = session.state === "running" || session.state === "interrupting" || ptyLive;
   const [inTok, outTok, cacheTok] = session.usage;
-  const tone = cliStateTone(session.state);
+  const tone = cliStateTone(ptyLive ? "running" : session.state);
+  const hasFeed = session.feed.length > 0;
+  const effectiveMode: ViewMode = hasFeed ? viewMode : "terminal";
+  const terminalData =
+    activePty && (activePty.text.length > 0 || (activePty.live && !activePty.failed)) ? activePty.text : fallbackAnsi;
+  const pendingAsks = session.feed.filter(
+    (item): item is Extract<CliFeedItem, { t: "ask" }> => item.t === "ask" && !item.answer,
+  );
 
   const submit = async () => {
     const text = draft.trim();
@@ -86,16 +182,40 @@ export function CliSessionView({
         await onSendTurn(session.id, text);
       }
       setDraft("");
+      setPtyPollNonce((n) => n + 1);
     } catch (err) {
-      const msg =
-        err instanceof ApiError && err.problem?.message
-          ? err.problem.message
-          : err instanceof Error && err.message && !(err instanceof ApiError)
-            ? err.message
-            : problemText(err);
-      setResumeErrState({ id: session.id, text: msg });
+      setResumeErrState({ id: session.id, text: formatErr(err, problemText) });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handlePtyResume = async () => {
+    if (!onResume || busy) return;
+    setBusy(true);
+    setResumeErrState(null);
+    try {
+      const { cols, rows } = termDimsRef.current;
+      await onResume(session.id, "", { pty: true, cols, rows });
+      setResumingForId(null);
+      setViewMode("terminal");
+      setPtyPollNonce((n) => n + 1);
+    } catch (err) {
+      setResumeErrState({ id: session.id, text: formatErr(err, problemText) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTerminalInput = (raw: string) => {
+    if (!ptyLive) return;
+    void sendCliPtyInput(session.id, { data: raw });
+  };
+
+  const handleTerminalResize = (cols: number, rows: number) => {
+    termDimsRef.current = { cols, rows };
+    if (ptyLive) {
+      void sendCliPtyInput(session.id, { cols, rows });
     }
   };
 
@@ -114,7 +234,31 @@ export function CliSessionView({
 
       <Card
         title={session.name}
-        actions={<span className={`agt-badge ${tone}`.trim()}>{t(cliStateKey(session.state))}</span>}
+        actions={
+          <div className="agt-row">
+            {hasFeed && (
+              <div className="agt-view-toggle" role="group" aria-label={t("agt.cli.viewTerminal")}>
+                <button
+                  type="button"
+                  className={effectiveMode === "terminal" ? "active" : undefined}
+                  aria-pressed={effectiveMode === "terminal"}
+                  onClick={() => setViewMode("terminal")}
+                >
+                  {t("agt.cli.viewTerminal")}
+                </button>
+                <button
+                  type="button"
+                  className={effectiveMode === "feed" ? "active" : undefined}
+                  aria-pressed={effectiveMode === "feed"}
+                  onClick={() => setViewMode("feed")}
+                >
+                  {t("agt.cli.viewFeed")}
+                </button>
+              </div>
+            )}
+            <span className={`agt-badge ${tone}`.trim()}>{t(cliStateKey(ptyLive ? "running" : session.state))}</span>
+          </div>
+        }
       >
         <div className="agt-stack">
           <div className="agt-meta">
@@ -153,8 +297,12 @@ export function CliSessionView({
                   primary
                   busy={busy}
                   onClick={() => {
-                    setResumeErrState(null);
-                    setResumingForId(session.id);
+                    if (effectiveMode === "terminal") {
+                      void handlePtyResume();
+                    } else {
+                      setResumeErrState(null);
+                      setResumingForId(session.id);
+                    }
                   }}
                 >
                   {t("agt.cli.resume")}
@@ -163,16 +311,42 @@ export function CliSessionView({
             </div>
           )}
 
-          <div className="agt-feed" data-testid="agt-cli-feed">
-            {session.feed.map((item, idx) => (
-              <FeedEntry
-                key={item.id || `${session.id}-${idx}`}
-                item={item}
-                session={session}
-                onApproval={(qid, allow) => void onApproval(session.id, qid, allow)}
+          {effectiveMode === "terminal" ? (
+            <>
+              <CliTerminal
+                data={terminalData}
+                height={420}
+                title={session.source_label || session.engine}
+                live={ptyLive}
+                readOnly={!ptyLive}
+                onInput={ptyLive ? handleTerminalInput : undefined}
+                onResize={handleTerminalResize}
               />
-            ))}
-          </div>
+              {pendingAsks.length > 0 && (
+                <div className="agt-feed">
+                  {pendingAsks.map((item) => (
+                    <FeedEntry
+                      key={item.id}
+                      item={item}
+                      session={session}
+                      onApproval={(qid, allow) => void onApproval(session.id, qid, allow)}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="agt-feed" data-testid="agt-cli-feed">
+              {session.feed.map((item, idx) => (
+                <FeedEntry
+                  key={item.id || `${session.id}-${idx}`}
+                  item={item}
+                  session={session}
+                  onApproval={(qid, allow) => void onApproval(session.id, qid, allow)}
+                />
+              ))}
+            </div>
+          )}
 
           {resumeErr && (
             <div className="nt err" role="alert">
@@ -180,7 +354,7 @@ export function CliSessionView({
             </div>
           )}
 
-          {canWrite || resuming ? (
+          {!ptyLive && (canWrite || resuming) ? (
             <div className="agt-composer">
               <textarea
                 ref={textareaRef}
@@ -216,7 +390,7 @@ export function CliSessionView({
           ) : isFinished ? (
             <p className="sub">{t("agt.cli.readOnlyClosed")}</p>
           ) : (
-            session.auto && <p className="sub">{t("agt.cli.readOnlyAuto")}</p>
+            !ptyLive && session.auto && <p className="sub">{t("agt.cli.readOnlyAuto")}</p>
           )}
         </div>
       </Card>

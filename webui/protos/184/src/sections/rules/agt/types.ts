@@ -129,6 +129,18 @@ export interface AgtCliSession {
   feed: CliFeedItem[];
 }
 
+export interface CliPtyChunk {
+  id: string;
+  state: string;
+  live: boolean;
+  offset: number;
+  next_offset: number;
+  data_b64: string;
+  cols?: number;
+  rows?: number;
+  can_resume?: boolean;
+}
+
 export interface AgtOverviewData {
   works: AgtWork[];
   questions: AgtQuestion[];
@@ -202,7 +214,6 @@ export interface AiAccount {
   cli_login_args?: string[];
   cli_profile_env?: string;
   cli_env?: Record<string, string>;
-  cli_stream_rules?: Record<string, unknown>;
   last_error: string;
   version?: string;
 }
@@ -239,7 +250,6 @@ export interface AiAccountInput {
   cli_login_args?: string[];
   cli_profile_env?: string;
   cli_env?: Record<string, string>;
-  cli_stream_rules?: Record<string, unknown>;
 }
 
 export interface AiAccountProbeResult {
@@ -261,6 +271,7 @@ export interface AiCliLoginStatus {
   login_id: string;
   state: AiCliLoginState;
   output: string;
+  pty_b64?: string;
   urls: string[];
   device_code: string;
   profile_dir: string;

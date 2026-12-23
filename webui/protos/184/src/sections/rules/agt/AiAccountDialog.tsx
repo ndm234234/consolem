@@ -4,6 +4,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import {
+  decodeUtf8Base64,
   fetchAiAccountModels,
   fetchAiAccounts,
   fetchClusterServers,
@@ -12,6 +13,7 @@ import {
   sendAiCliLoginInput,
   startAiCliLogin,
 } from "./api";
+import { CliTerminal } from "./CliTerminal";
 import {
   allowedEnginesFor,
   allowedKindsFor,
@@ -47,7 +49,6 @@ interface CliPreset {
   cli_resume_args: readonly string[];
   cli_login_args: readonly string[];
   cli_env: Readonly<Record<string, string>>;
-  cli_stream_rules: Record<string, unknown>;
 }
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}$/;
@@ -80,20 +81,6 @@ const CLAUDE_PRESET: CliPreset = {
   ],
   cli_login_args: ["auth", "login"],
   cli_env: { CLAUDE_CONFIG_DIR: "{profile_dir}" },
-  cli_stream_rules: {
-    format: "jsonl",
-    session_id_paths: ["session_id"],
-    cwd_paths: ["cwd"],
-    text_paths: ["message.content[type=text].text", "result"],
-    thinking_paths: ["message.content[type=thinking].thinking"],
-    tool_use_path: "message.content[type=tool_use]",
-    tool_result_path: "message.content[type=tool_result]",
-    usage: {
-      input: "usage.input_tokens",
-      output: "usage.output_tokens",
-      cached: "usage.cache_read_input_tokens",
-    },
-  },
 };
 
 const CODEX_PRESET: CliPreset = {
@@ -102,18 +89,6 @@ const CODEX_PRESET: CliPreset = {
   cli_resume_args: ["exec", "resume", "--json", "--model", "{model}", "{session_id}", "{prompt}"],
   cli_login_args: ["login", "--device-auth"],
   cli_env: { CODEX_HOME: "{profile_dir}" },
-  cli_stream_rules: {
-    format: "jsonl",
-    session_id_paths: ["thread_id", "session_id"],
-    cwd_paths: ["cwd"],
-    text_paths: ["item.text[item.type=agent_message]", "message.content[type=text].text"],
-    thinking_paths: ["item.text[item.type=reasoning]"],
-    usage: {
-      input: "usage.input_tokens",
-      output: "usage.output_tokens",
-      cached: "usage.cached_input_tokens",
-    },
-  },
 };
 
 const AGY_PRESET: CliPreset = {
@@ -131,18 +106,6 @@ const AGY_PRESET: CliPreset = {
   ],
   cli_login_args: ["login"],
   cli_env: { HOME: "{profile_dir}" },
-  cli_stream_rules: {
-    format: "jsonl",
-    session_id_paths: ["conversation_id", "session_id"],
-    cwd_paths: ["cwd"],
-    text_paths: ["content", "delta.text", "message.content[type=text].text"],
-    thinking_paths: ["thinking"],
-    usage: {
-      input: "usage.input_tokens",
-      output: "usage.output_tokens",
-      cached: "usage.cached_input_tokens",
-    },
-  },
 };
 
 const CUSTOM_PRESET: CliPreset = {
@@ -151,7 +114,6 @@ const CUSTOM_PRESET: CliPreset = {
   cli_resume_args: [],
   cli_login_args: [],
   cli_env: {},
-  cli_stream_rules: { format: "text" },
 };
 
 function cliPresetFor(engine: AiEngine): CliPreset | null {
@@ -219,31 +181,6 @@ function parseEnvMap(raw: string): { ok: true; value: Record<string, string> } |
   return { ok: true, value: out };
 }
 
-function formatStreamRules(rules?: Readonly<Record<string, unknown>>): string {
-  if (!rules || Object.keys(rules).length === 0) return "";
-  return JSON.stringify(rules, null, 2);
-}
-
-function parseStreamRules(
-  raw: string,
-):
-  | { ok: true; value?: Record<string, unknown> }
-  | { ok: false; kind: "syntax"; reason: string }
-  | { ok: false; kind: "not_object" } {
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch (e) {
-    return { ok: false, kind: "syntax", reason: e instanceof Error ? e.message : String(e) };
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { ok: false, kind: "not_object" };
-  }
-  return { ok: true, value: parsed as Record<string, unknown> };
-}
-
 function formatError(e: unknown): string {
   if (e instanceof ApiError) {
     const msg = typeof e.problem?.message === "string" ? e.problem.message.trim() : "";
@@ -302,9 +239,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     formatLines(editing?.cli_login_args ?? initialCliPreset?.cli_login_args ?? fallbackLoginPreset?.cli_login_args),
   );
   const [cliEnvText, setCliEnvText] = useState(formatEnvMap(buildInitialCliEnv(editing, initialCliPreset)));
-  const [cliStreamRulesText, setCliStreamRulesText] = useState(
-    formatStreamRules(editing?.cli_stream_rules ?? initialCliPreset?.cli_stream_rules),
-  );
   const [cliDetailsOpen, setCliDetailsOpen] = useState(initialEngine === "custom");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -313,11 +247,8 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
   const [cliLoginStatus, setCliLoginStatus] = useState<AiCliLoginStatus | null>(null);
   const [cliLoginStarting, setCliLoginStarting] = useState(false);
   const [cliLoginStartError, setCliLoginStartError] = useState("");
-  const [cliLoginInput, setCliLoginInput] = useState("");
-  const [cliLoginSending, setCliLoginSending] = useState(false);
+  const [cliLoginCancelling, setCliLoginCancelling] = useState(false);
   const [copiedDeviceCode, setCopiedDeviceCode] = useState(false);
-
-  const cliOutputRef = useRef<HTMLPreElement | null>(null);
   const onCliLoginDoneRef = useRef(onCliLoginDone);
   useEffect(() => {
     onCliLoginDoneRef.current = onCliLoginDone;
@@ -338,19 +269,12 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     savedAccount?.cli_resume_args?.length ||
     savedAccount?.cli_login_args?.length ||
     savedAccount?.cli_profile_env ||
-    (savedAccount?.cli_env && Object.keys(savedAccount.cli_env).length > 0) ||
-    (savedAccount?.cli_stream_rules && Object.keys(savedAccount.cli_stream_rules).length > 0),
+    (savedAccount?.cli_env && Object.keys(savedAccount.cli_env).length > 0),
   );
   const showCliConfig = isOauthCli || engine !== "api" || cliCommand.trim() !== "" || hasExistingCliConfig;
 
   const envParsed = parseEnvMap(cliEnvText);
   const cliEnvError = !envParsed.ok ? t("agt.ai.errCliEnvLine", { line: envParsed.badLine }) : "";
-  const streamRulesParsed = parseStreamRules(cliStreamRulesText);
-  const streamRulesError = !streamRulesParsed.ok
-    ? streamRulesParsed.kind === "syntax"
-      ? t("agt.ai.errCliStreamRulesJson", { reason: streamRulesParsed.reason })
-      : t("agt.ai.errCliStreamRulesObject", { example: '{"format":"jsonl"}' })
-    : "";
 
   useEffect(() => {
     let cancelled = false;
@@ -387,7 +311,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
         if (res.state === "running") {
           timer = globalThis.setTimeout(() => {
             void tick();
-          }, 1200);
+          }, 500);
           return;
         }
         setCliLoginSession(null);
@@ -429,17 +353,10 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     };
   }, [cliLoginSession]);
 
-  useEffect(() => {
-    if (cliOutputRef.current) {
-      cliOutputRef.current.scrollTop = cliOutputRef.current.scrollHeight;
-    }
-  }, [cliLoginStatus?.output]);
-
   const resetCliLoginUi = () => {
     setCliLoginSession(null);
     setCliLoginStatus(null);
     setCliLoginStartError("");
-    setCliLoginInput("");
   };
 
   const handleRefreshModels = async () => {
@@ -469,14 +386,12 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
       setCliResumeArgsText(formatLines(preset.cli_resume_args));
       setCliLoginArgsText(formatLines(preset.cli_login_args));
       setCliEnvText(formatEnvMap(preset.cli_env));
-      setCliStreamRulesText(formatStreamRules(preset.cli_stream_rules));
     } else {
       setCliCommand("");
       setCliArgsText("");
       setCliResumeArgsText("");
       setCliLoginArgsText("");
       setCliEnvText("");
-      setCliStreamRulesText("");
     }
   };
 
@@ -486,8 +401,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
       cliArgsText.trim() === "" &&
       cliResumeArgsText.trim() === "" &&
       cliLoginArgsText.trim() === "" &&
-      cliEnvText.trim() === "" &&
-      cliStreamRulesText.trim() === "";
+      cliEnvText.trim() === "";
     if (allEmpty) return true;
     const preset = cliPresetFor(prevEngine);
     if (!preset) return false;
@@ -496,9 +410,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     if (JSON.stringify(splitLines(cliResumeArgsText)) !== JSON.stringify(preset.cli_resume_args)) return false;
     if (JSON.stringify(splitLines(cliLoginArgsText)) !== JSON.stringify(preset.cli_login_args)) return false;
     if (!envParsed.ok) return false;
-    if (JSON.stringify(envParsed.value) !== JSON.stringify(preset.cli_env)) return false;
-    if (!streamRulesParsed.ok) return false;
-    return JSON.stringify(streamRulesParsed.value ?? {}) === JSON.stringify(preset.cli_stream_rules);
+    return JSON.stringify(envParsed.value) === JSON.stringify(preset.cli_env);
   };
 
   const syncCliPreset = (prevEngine: AiEngine, nextEngine: AiEngine) => {
@@ -594,11 +506,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
       setError(cliEnvError);
       return null;
     }
-    if (showCliConfig && !streamRulesParsed.ok) {
-      setCliDetailsOpen(true);
-      setError(streamRulesError);
-      return null;
-    }
     const normalizedKind = normalizeKindFor(vendor, kind);
     const normalizedEngine = normalizeEngineFor(vendor, normalizedKind, engine);
     const normalizedAuthMethod = normalizeAuthMethodFor(normalizedKind, authMethod);
@@ -635,8 +542,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
       cli_login_args: includeCliValues ? splitLines(cliLoginArgsText) : [],
       cli_profile_env: "",
       cli_env: includeCliValues && envParsed.ok ? envParsed.value : {},
-      cli_stream_rules:
-        includeCliValues && streamRulesParsed.ok && streamRulesParsed.value ? streamRulesParsed.value : {},
     };
   };
 
@@ -665,7 +570,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     setCliLoginStartError("");
     setCliLoginStatus(null);
     setCliLoginSession(null);
-    setCliLoginInput("");
     setCliLoginStarting(true);
     try {
       const saved = await persistAccount();
@@ -692,40 +596,20 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     }
   };
 
-  const handleSendCliLoginInput = async (cancel: boolean) => {
+  const handleCancelCliLogin = async () => {
     if (!cliLoginSession) return;
-    setCliLoginSending(true);
+    setCliLoginCancelling(true);
     try {
-      await sendAiCliLoginInput(
-        cliLoginSession.accountId,
-        cliLoginSession.loginId,
-        cancel ? "" : cliLoginInput,
-        cancel,
-      );
-      if (!cancel) setCliLoginInput("");
+      await sendAiCliLoginInput(cliLoginSession.accountId, cliLoginSession.loginId, "", true);
       const latest = await pollAiCliLogin(cliLoginSession.accountId, cliLoginSession.loginId);
       setCliLoginStatus(latest);
       if (latest.state !== "running") {
         setCliLoginSession(null);
-        if (latest.state === "done") {
-          if (latest.profile_dir.trim()) {
-            setProfileDir(latest.profile_dir.trim());
-          }
-          onCliLoginDoneRef.current?.();
-          void fetchAiAccounts()
-            .then((list) => {
-              const fresh = list.find((a) => a.name === cliLoginSession.accountId);
-              if (fresh) setSavedAccount(fresh);
-            })
-            .catch(() => {
-              // Ignore background refresh errors
-            });
-        }
       }
     } catch (e) {
       setCliLoginStartError(formatError(e));
     } finally {
-      setCliLoginSending(false);
+      setCliLoginCancelling(false);
     }
   };
 
@@ -944,36 +828,48 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
                         </div>
                       )}
 
-                      {cliLoginStatus.output && (
-                        <pre ref={cliOutputRef} className="agt-cli-login-out">
-                          {cliLoginStatus.output}
-                        </pre>
-                      )}
+                      <CliTerminal
+                        height={240}
+                        title={t("agt.ai.cliLoginTitle")}
+                        live={cliLoginStatus.state === "running"}
+                        readOnly={cliLoginStatus.state !== "running"}
+                        data={
+                          (cliLoginStatus.pty_b64 ? decodeUtf8Base64(cliLoginStatus.pty_b64) : "") ||
+                          cliLoginStatus.output
+                        }
+                        onInput={
+                          cliLoginSession && cliLoginStatus.state === "running"
+                            ? (raw) => {
+                                void sendAiCliLoginInput(
+                                  cliLoginSession.accountId,
+                                  cliLoginSession.loginId,
+                                  raw,
+                                  false,
+                                  true,
+                                );
+                              }
+                            : undefined
+                        }
+                        onResize={
+                          cliLoginSession && cliLoginStatus.state === "running"
+                            ? (cols, rows) => {
+                                void sendAiCliLoginInput(
+                                  cliLoginSession.accountId,
+                                  cliLoginSession.loginId,
+                                  "",
+                                  false,
+                                  false,
+                                  cols,
+                                  rows,
+                                );
+                              }
+                            : undefined
+                        }
+                      />
 
                       {cliLoginStatus.state === "running" && cliLoginSession && (
-                        <div className="agt-oauth-copy-row">
-                          <input
-                            type="text"
-                            placeholder={t("agt.ai.cliLoginInputPlaceholder")}
-                            value={cliLoginInput}
-                            disabled={cliLoginSending}
-                            onChange={(e) => setCliLoginInput(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                void handleSendCliLoginInput(false);
-                              }
-                            }}
-                          />
-                          <Button
-                            small
-                            primary
-                            busy={cliLoginSending}
-                            onClick={() => void handleSendCliLoginInput(false)}
-                          >
-                            {t("agt.ai.cliLoginSend")}
-                          </Button>
-                          <Button small disabled={cliLoginSending} onClick={() => void handleSendCliLoginInput(true)}>
+                        <div className="agt-row">
+                          <Button small busy={cliLoginCancelling} onClick={() => void handleCancelCliLogin()}>
                             {t("agt.ai.cliLoginCancel")}
                           </Button>
                         </div>
@@ -1133,24 +1029,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
                   </span>
                 ) : (
                   <span className="agt-meta">{t("agt.ai.fieldCliEnvHint", { profile_dir: "{profile_dir}" })}</span>
-                )}
-              </div>
-
-              <div className="agt-field wide">
-                <label htmlFor={`${id}-clirules`}>{t("agt.ai.fieldCliStreamRules")}</label>
-                <textarea
-                  id={`${id}-clirules`}
-                  rows={7}
-                  className={`agt-cli-rules-area${streamRulesError ? " agt-bad" : ""}`}
-                  value={cliStreamRulesText}
-                  onChange={(e) => setCliStreamRulesText(e.target.value)}
-                />
-                {streamRulesError ? (
-                  <span className="agt-field-err" role="alert">
-                    {streamRulesError}
-                  </span>
-                ) : (
-                  <span className="agt-meta">{t("agt.ai.fieldCliStreamRulesHint")}</span>
                 )}
               </div>
             </div>

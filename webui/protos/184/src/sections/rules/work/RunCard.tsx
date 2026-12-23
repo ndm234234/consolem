@@ -32,7 +32,7 @@ import {
   sendCliTurn,
   takeoverCliSession,
 } from "../agt/api";
-import { CliSessionView } from "../agt/CliSessionView";
+import { CliSessionView, type ResumeCliOpts } from "../agt/CliSessionView";
 import "../agt/agt.css";
 import { useFill } from "../editor/useExample";
 import { Checks } from "../FireTrace";
@@ -197,8 +197,8 @@ function CliStepInlineView({
     await refresh();
   };
 
-  const handleResume = async (sid: string, text: string) => {
-    const res = await resumeCliSession(sid, text);
+  const handleResume = async (sid: string, text: string, opts?: ResumeCliOpts) => {
+    const res = await resumeCliSession(sid, text, opts);
     onSwitchCliId(res.sessionId);
     await queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", res.sessionId] });
     if (!demo) {

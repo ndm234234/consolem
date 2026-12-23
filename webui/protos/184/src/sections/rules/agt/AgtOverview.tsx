@@ -19,7 +19,7 @@ import {
   takeoverWork,
   useDemoSnapshot,
 } from "./api";
-import { CliSessionView } from "./CliSessionView";
+import { CliSessionView, type ResumeCliOpts } from "./CliSessionView";
 import {
   cliStateKey,
   cliStateTone,
@@ -175,8 +175,8 @@ export function AgtOverview() {
     await refresh();
   };
 
-  const handleResumeCli = async (sessionId: string, text: string) => {
-    const res = await resumeCliSession(sessionId, text);
+  const handleResumeCli = async (sessionId: string, text: string, opts?: ResumeCliOpts) => {
+    const res = await resumeCliSession(sessionId, text, opts);
     if (!demo) {
       await queryClient.invalidateQueries({ queryKey: ["agt", "overview"] });
       await queryClient.invalidateQueries({ queryKey: ["agt", "cli-session", res.sessionId] });

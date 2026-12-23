@@ -39,6 +39,7 @@ import type {
   AssistantConfig,
   AssistantConfigInput,
   CliFeedItem,
+  CliPtyChunk,
   CliSessionState,
   ClusterServerOption,
   GitAccessLevel,
@@ -613,10 +614,6 @@ function normalizeAiAccount(raw: unknown): AiAccount {
   const cliLoginArgs = asStrList(o.cli_login_args);
   const cliProfileEnv = asStr(o.cli_profile_env).trim();
   const cliEnv = asStrMap(o.cli_env);
-  const cliStreamRules =
-    isObj(o.cli_stream_rules) && Object.keys(o.cli_stream_rules).length > 0
-      ? structuredClone(o.cli_stream_rules)
-      : undefined;
   const version = asStr(o.version);
   return {
     name: asStr(o.name) || asStr(o.id),
@@ -658,7 +655,6 @@ function normalizeAiAccount(raw: unknown): AiAccount {
     ...(cliLoginArgs.length > 0 ? { cli_login_args: cliLoginArgs } : {}),
     ...(cliProfileEnv ? { cli_profile_env: cliProfileEnv } : {}),
     ...(Object.keys(cliEnv).length > 0 ? { cli_env: cliEnv } : {}),
-    ...(cliStreamRules ? { cli_stream_rules: cliStreamRules } : {}),
     last_error: lastError,
     ...(version ? { version } : {}),
   };
@@ -762,6 +758,184 @@ export async function fetchCliSession(id: string): Promise<AgtCliSession> {
   const session = normalizeCliSession(raw);
   if (!session) throw new Error(`Invalid CLI session response: ${id}`);
   return session;
+}
+
+export function encodeUtf8Base64(text: string): string {
+  if (!text) return "";
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i] ?? 0);
+  }
+  return globalThis.btoa(bin);
+}
+
+export function decodeUtf8Base64(b64: string): string {
+  if (!b64) return "";
+  try {
+    const bin = globalThis.atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  } catch {
+    return "";
+  }
+}
+
+function toCrlf(text: string): string {
+  return text.replace(/\r?\n/g, "\r\n");
+}
+
+export function formatFeedAsAnsi(session: AgtCliSession): string {
+  const lines: string[] = [];
+  const head = `\x1b[1;36m${session.name}\x1b[0m \x1b[2m(${session.source_label || session.engine} · ${session.role})\x1b[0m`;
+  lines.push(head);
+  for (const item of session.feed) {
+    switch (item.t) {
+      case "sys":
+        lines.push(`\x1b[2m[sys] ${toCrlf(item.text)}\x1b[0m`);
+        break;
+      case "user":
+        lines.push(`\r\n\x1b[1;36m> ${toCrlf(item.text)}\x1b[0m`);
+        break;
+      case "think":
+        lines.push(`\x1b[2;3m${toCrlf(item.text)}\x1b[0m`);
+        break;
+      case "tool": {
+        const badge = item.run
+          ? "\x1b[36m…\x1b[0m"
+          : item.stop
+            ? "\x1b[33m■\x1b[0m"
+            : item.ok
+              ? `\x1b[32m✓ ${item.sec ?? 0}s\x1b[0m`
+              : `\x1b[31m✗ ${item.sec ?? 0}s\x1b[0m`;
+        lines.push(`\x1b[33m$ ${item.name}${item.arg ? ` ${item.arg}` : ""}\x1b[0m ${badge}`);
+        if (item.out) {
+          lines.push(`\x1b[2m${toCrlf(item.out)}\x1b[0m`);
+        }
+        break;
+      }
+      case "diff":
+        lines.push(`\x1b[35m[diff] ${item.files.length} file(s)\x1b[0m`);
+        for (const [file, plus, minus] of item.files) {
+          lines.push(`  ${file} \x1b[32m+${plus}\x1b[0m \x1b[31m-${minus}\x1b[0m`);
+        }
+        break;
+      case "steps":
+        for (const [label, done] of item.items) {
+          lines.push(done ? `\x1b[32m✓\x1b[0m ${label}` : `\x1b[2m○ ${label}\x1b[0m`);
+        }
+        break;
+      case "ask":
+        lines.push(
+          `\x1b[1;33m? ${item.tool}:\x1b[0m ${item.cmd}${item.answer ? ` \x1b[2m(${item.answer})\x1b[0m` : ""}`,
+        );
+        if (item.why) lines.push(`  \x1b[2m${toCrlf(item.why)}\x1b[0m`);
+        break;
+      case "agent":
+        lines.push(`\r\n${toCrlf(item.text)}`);
+        break;
+    }
+  }
+  return lines.join("\r\n") + "\r\n";
+}
+
+interface DemoPtyEntry {
+  text: string;
+  live: boolean;
+  cols: number;
+  rows: number;
+}
+
+const demoPtyBuffers = new Map<string, DemoPtyEntry>();
+
+function ensureDemoPty(id: string): DemoPtyEntry {
+  const existing = demoPtyBuffers.get(id);
+  if (existing) return existing;
+  const session = demoStore.getState().overview.cli_sessions.find((s) => s.id === id);
+  const text = session ? formatFeedAsAnsi(session) : "";
+  const live = session ? session.state === "running" || (session.state === "idle" && !session.auto) : false;
+  const entry: DemoPtyEntry = { text, live, cols: 100, rows: 28 };
+  demoPtyBuffers.set(id, entry);
+  return entry;
+}
+
+export async function fetchCliPty(id: string, offset: number): Promise<CliPtyChunk> {
+  const safeOffset = Math.max(0, Math.floor(offset));
+  if (isDemoMode()) {
+    const session = demoStore.getState().overview.cli_sessions.find((s) => s.id === id);
+    const entry = ensureDemoPty(id);
+    const fullBytes = new TextEncoder().encode(entry.text);
+    const slice = safeOffset < fullBytes.length ? fullBytes.subarray(safeOffset) : new Uint8Array(0);
+    let bin = "";
+    for (let i = 0; i < slice.length; i++) {
+      bin += String.fromCharCode(slice[i] ?? 0);
+    }
+    return {
+      id,
+      state: session?.state ?? "closed",
+      live: entry.live,
+      offset: safeOffset,
+      next_offset: fullBytes.length,
+      data_b64: bin ? globalThis.btoa(bin) : "",
+      cols: entry.cols,
+      rows: entry.rows,
+      can_resume: session?.can_resume ?? true,
+    };
+  }
+  const raw = await requestWithFallback<JsonObj>(
+    "GET",
+    `/agt/cli-sessions/${encodeURIComponent(id)}/pty?offset=${safeOffset}`,
+    null,
+  );
+  const cols = asNum(raw["cols"]);
+  const rows = asNum(raw["rows"]);
+  return {
+    id: asStr(raw["id"]) || id,
+    state: asStr(raw["state"]) || "idle",
+    live: Boolean(raw["live"]),
+    offset: asNum(raw["offset"], safeOffset),
+    next_offset: asNum(raw["next_offset"], safeOffset),
+    data_b64: asStr(raw["data_b64"]),
+    ...(cols > 0 ? { cols } : {}),
+    ...(rows > 0 ? { rows } : {}),
+    ...(raw["can_resume"] !== undefined ? { can_resume: Boolean(raw["can_resume"]) } : {}),
+  };
+}
+
+export async function sendCliPtyInput(
+  id: string,
+  opts: { data?: string; cols?: number; rows?: number; signal?: string },
+): Promise<void> {
+  if (isDemoMode()) {
+    const entry = ensureDemoPty(id);
+    if (opts.cols !== undefined && opts.cols > 0) entry.cols = opts.cols;
+    if (opts.rows !== undefined && opts.rows > 0) entry.rows = opts.rows;
+    if (opts.signal) {
+      entry.text += `\r\n\x1b[31m[signal ${opts.signal}]\x1b[0m\r\n`;
+    }
+    if (opts.data) {
+      if (opts.data === "\x03") {
+        entry.text += "^C\r\n$ ";
+      } else if (opts.data === "\r") {
+        entry.text += "\r\n$ ";
+      } else if (opts.data === "\x7f") {
+        entry.text += "\b \b";
+      } else {
+        entry.text += opts.data;
+      }
+    }
+    return;
+  }
+  const body: Record<string, unknown> = {
+    ...(opts.data !== undefined && opts.data !== "" ? { data_b64: encodeUtf8Base64(opts.data) } : {}),
+    ...(opts.cols !== undefined ? { cols: opts.cols } : {}),
+    ...(opts.rows !== undefined ? { rows: opts.rows } : {}),
+    ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
+  };
+  await requestWithFallback("POST", `/agt/cli-sessions/${encodeURIComponent(id)}/pty/input`, null, body);
 }
 
 export async function answerQuestion(uid: string, choice: "agree" | "other", text?: string): Promise<void> {
@@ -871,20 +1045,26 @@ export async function takeoverWork(workId: string): Promise<{ session_id: string
 
 export async function resumeCliSession(
   id: string,
-  text: string,
+  text = "",
+  opts?: { pty?: boolean; cols?: number; rows?: number },
 ): Promise<{ sessionId: string; workId: string; state: string }> {
   if (isDemoMode()) {
+    const isInteractivePty = Boolean(opts?.pty);
     mutateDemo((s) => {
       const source = assistantSourceSummary(s);
       const exists = s.overview.cli_sessions.some((c) => c.id === id);
-      const addIn = Math.max(120, text.length * 4);
-      const addOut = 260;
-      const reply = `[${source}] Resumed "${id}". Received: "${text}". Checked workspace state; ready for next step.`;
-      const appended: CliFeedItem[] = [
-        { id: uuid(), t: "sys", text: "Session resumed (Resume)." },
-        { id: uuid(), t: "user", text },
-        { id: uuid(), t: "agent", text: reply },
-      ];
+      const cleanText = text.trim();
+      const addIn = cleanText ? Math.max(120, cleanText.length * 4) : 0;
+      const addOut = cleanText ? 260 : 0;
+      const reply = `[${source}] Resumed "${id}". Received: "${cleanText}". Checked workspace state; ready for next step.`;
+      const appended: CliFeedItem[] = cleanText
+        ? [
+            { id: uuid(), t: "sys", text: "Session resumed (Resume)." },
+            { id: uuid(), t: "user", text: cleanText },
+            { id: uuid(), t: "agent", text: reply },
+          ]
+        : [{ id: uuid(), t: "sys", text: "Interactive PTY session resumed." }];
+      const nextState: CliSessionState = isInteractivePty ? "running" : "idle";
       const nextSessions: AgtCliSession[] = exists
         ? s.overview.cli_sessions.map((c) =>
             c.id === id
@@ -892,8 +1072,8 @@ export async function resumeCliSession(
                   ...c,
                   auto: false,
                   human: true,
-                  state: "idle",
-                  usage: [c.usage[0] + addIn, c.usage[1] + addOut, c.usage[2] + 64],
+                  state: nextState,
+                  usage: [c.usage[0] + addIn, c.usage[1] + addOut, c.usage[2] + (cleanText ? 64 : 0)],
                   feed: [...c.feed, ...appended],
                 }
               : c,
@@ -906,11 +1086,11 @@ export async function resumeCliSession(
               role: "resumed",
               engine: s.assistantConfig.source_kind === "infer" ? "infer" : "claude",
               source_label: source,
-              state: "idle",
+              state: nextState,
               auto: false,
               human: true,
               can_resume: true,
-              usage: [addIn, addOut, 64],
+              usage: [addIn, addOut, cleanText ? 64 : 0],
               stream_cursor: appended.length,
               feed: appended,
             },
@@ -923,11 +1103,29 @@ export async function resumeCliSession(
         },
       };
     });
-    return { sessionId: id, workId: id, state: "idle" };
+    const entry = ensureDemoPty(id);
+    if (opts?.cols) entry.cols = opts.cols;
+    if (opts?.rows) entry.rows = opts.rows;
+    if (isInteractivePty) {
+      entry.live = true;
+      entry.text += "\r\n\x1b[1;32m● Interactive PTY resumed\x1b[0m\r\n$ ";
+    } else if (text.trim()) {
+      entry.text += `\r\n\x1b[1;36m> ${toCrlf(text.trim())}\x1b[0m\r\n`;
+    }
+    return { sessionId: id, workId: id, state: isInteractivePty ? "running" : "idle" };
   }
-  const res = await requestWithFallback<JsonObj>("POST", `/agt/cli-sessions/${encodeURIComponent(id)}/resume`, null, {
-    text,
-  });
+  const body: Record<string, unknown> = {
+    ...(text ? { text } : {}),
+    ...(opts?.pty ? { pty: true } : {}),
+    ...(opts?.cols !== undefined ? { cols: opts.cols } : {}),
+    ...(opts?.rows !== undefined ? { rows: opts.rows } : {}),
+  };
+  const res = await requestWithFallback<JsonObj>(
+    "POST",
+    `/agt/cli-sessions/${encodeURIComponent(id)}/resume`,
+    null,
+    body,
+  );
   const sessionId =
     asStr(res["sessionId"]) || asStr(res["session_id"]) || asStr(res["workId"]) || asStr(res["work_id"]) || id;
   const workId = asStr(res["workId"]) || asStr(res["work_id"]) || sessionId;
@@ -1229,9 +1427,6 @@ export async function createAiAccount(input: AiAccountInput): Promise<AiAccount>
       ...(input.cli_login_args && input.cli_login_args.length > 0 ? { cli_login_args: [...input.cli_login_args] } : {}),
       ...(input.cli_profile_env?.trim() ? { cli_profile_env: input.cli_profile_env.trim() } : {}),
       ...(input.cli_env && Object.keys(input.cli_env).length > 0 ? { cli_env: { ...input.cli_env } } : {}),
-      ...(input.cli_stream_rules && Object.keys(input.cli_stream_rules).length > 0
-        ? { cli_stream_rules: structuredClone(input.cli_stream_rules) }
-        : {}),
       last_error: "",
       version: "1",
     };
@@ -1498,6 +1693,7 @@ export async function pollAiCliLogin(accountId: string, loginId: string): Promis
       login_id: session.loginId,
       state: session.state,
       output: session.output,
+      pty_b64: encodeUtf8Base64(toCrlf(session.output)),
       urls: [...session.urls],
       device_code: session.deviceCode,
       profile_dir: session.profileDir,
@@ -1511,10 +1707,12 @@ export async function pollAiCliLogin(accountId: string, loginId: string): Promis
   const o = isObj(res.body) ? res.body : {};
   const rawState = asStr(o.state).trim().toLowerCase();
   const state: AiCliLoginState = rawState === "done" || rawState === "failed" ? rawState : "running";
+  const ptyB64 = asStr(o.pty_b64);
   return {
     login_id: asStr(o.login_id) || loginId,
     state,
     output: asStr(o.output),
+    ...(ptyB64 ? { pty_b64: ptyB64 } : {}),
     urls: asStrList(o.urls),
     device_code: asStr(o.device_code),
     profile_dir: asStr(o.profile_dir),
@@ -1527,14 +1725,37 @@ export async function sendAiCliLoginInput(
   loginId: string,
   text: string,
   cancel?: boolean,
+  raw?: boolean,
+  cols?: number,
+  rows?: number,
 ): Promise<void> {
   if (isDemoMode()) {
     const session = demoCliLogins.get(demoCliLoginKey(accountId, loginId));
     if (!session || session.state !== "running") return;
-    if (cancel) {
+    if (cancel || (raw && text === "\x03")) {
       session.state = "failed";
       session.error = "Cancelled by operator";
       session.output = `${session.output}\n^C Cancelled by operator.`;
+      return;
+    }
+    if ((cols !== undefined || rows !== undefined) && !text && !raw) {
+      return;
+    }
+    if (raw) {
+      if (text.includes("\r") || text.includes("\n")) {
+        session.output = `${session.output}\n✓ Authorization accepted. Profile saved to ${session.profileDir}`;
+        session.state = "done";
+        mutateDemo((s) => ({
+          ...s,
+          aiAccounts: s.aiAccounts.map((a) =>
+            a.name === accountId ? { ...a, profile_dir: a.profile_dir.trim() || session.profileDir } : a,
+          ),
+        }));
+      } else if (text === "\x7f") {
+        session.output = session.output.slice(0, -1);
+      } else {
+        session.output += text;
+      }
       return;
     }
     const clean = text.trim();
@@ -1548,10 +1769,17 @@ export async function sendAiCliLoginInput(
     }));
     return;
   }
+  const body: Record<string, unknown> = {
+    text,
+    ...(cancel ? { cancel: true } : {}),
+    ...(raw ? { raw: true, ...(text ? { data_b64: encodeUtf8Base64(text) } : {}) } : {}),
+    ...(cols !== undefined && cols > 0 ? { cols } : {}),
+    ...(rows !== undefined && rows > 0 ? { rows } : {}),
+  };
   await request(
     "POST",
     `/assist/accounts/${encodeURIComponent(accountId)}/cli-login/${encodeURIComponent(loginId)}/input`,
-    { text, ...(cancel ? { cancel: true } : {}) },
+    body,
   );
 }
 
