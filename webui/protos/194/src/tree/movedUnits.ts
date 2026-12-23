@@ -89,7 +89,11 @@ export const plannedBranch =
   (moved: readonly Draft[], folders: readonly FolderMove[]): typeof readBranch =>
   async (ref, cursor) => {
     const page = await readBranch(ref, cursor);
-    return ref.layout === "folders" ? { ...page, items: withMoved(ref.id ?? "", page.items, moved, folders) } : page;
+    if (ref.layout !== "folders") return page;
+    const items = withMoved(ref.id ?? "", page.items, moved, folders);
+    // Переложенное сюда — один раз, на первой странице
+    const own = new Set(page.items.map((n) => n.id));
+    return { ...page, items: cursor === null ? items : items.filter((n) => own.has(n.id)) };
   };
 
 /** Что срез прочитал, с черновиком: папка, в которую положили объект среза или папку с ними, больше не пуста. */

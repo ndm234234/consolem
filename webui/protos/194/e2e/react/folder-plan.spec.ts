@@ -152,3 +152,25 @@ test("срез «Камеры»: папка с камерами видна вн�
   await expect(row(page, "Парковка")).toHaveAttribute("aria-expanded", "true");
   await expect(row(page, "Ночной обход", 4)).toBeVisible();
 });
+
+test("подпапку вынесли в плане: её прежнюю папку до «Применить» не удалить", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${HANGAR}&tab=gen`);
+  await move(page, row(page, "Ангар"), "В корень домена «Домен 1»");
+  await expect(row(page, "Ангар", 2)).toBeVisible();
+  const remove = async () => {
+    await row(page, "Прочие площадки").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Удалить папку" }).click();
+  };
+  await remove();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Сначала применить план или убрать из него перенос папки «Ангар»");
+  await expect(dialog.getByRole("button", { name: "Удалить" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Закрыть" }).last().click();
+  expect((await fetch(`${stand.url}/units/${OTHER_SITES}`)).ok).toBe(true);
+
+  await row(page, "Ангар").click();
+  await apply(page);
+  await expect(row(page, "Ангар", 2)).not.toContainText("не применено");
+  await remove();
+  await expect(dialog).toContainText("Будет удалена папка «Прочие площадки»");
+});

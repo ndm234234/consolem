@@ -78,6 +78,14 @@ export function folderPlan(folders: readonly Unit[], moved: readonly Draft[]): F
   };
 }
 
+/** Папки, которые план выносит из этих, а на сервере они ещё внутри: сервер удалил бы их вместе с ними. */
+export function leaving(folders: readonly Unit[], moved: readonly Draft[], ids: readonly string[]): Unit[] {
+  const before = foldersOf(folders).chain;
+  const { chain: after, get } = foldersOf(withParents(folders, moved));
+  const isIn = (chain: readonly Unit[]) => chain.some((f) => ids.includes(f.uid));
+  return moved.flatMap(({ base: { uid } }) => (isIn(before(uid)) && !isIn(after(uid)) ? (get(uid) ?? []) : []));
+}
+
 const LIST = unitsQuery({ implements: "core.folder/1" });
 /** Переносы папок, которые ждут в плане; null — их нет или папки ещё не прочитаны. */
 export function useFolderPlan(): FolderPlan | null {
@@ -90,4 +98,11 @@ export async function readFolderPlan(client: QueryClient): Promise<FolderPlan | 
   const moved = movesIn(drafts.getState().drafts);
   if (!moved.length) return null;
   return folderPlan(await client.query({ ...LIST, staleTime: 60_000 }), moved);
+}
+/** Кого не дать удалить вместе с этими папками (leaving); null — папки ещё не прочитаны. */
+export function useLeaving(ids: readonly string[]): Unit[] | null {
+  const moved = useMovedFolders();
+  const { data } = useQuery({ ...LIST, enabled: moved.length > 0 });
+  if (!moved.length) return [];
+  return data ? leaving(data, moved, ids) : null;
 }

@@ -21,6 +21,7 @@ import { uuid } from "../core/uuid";
 import { useShowReport } from "../form/useShowReport";
 import { Confirm } from "../ui/Confirm";
 import { toast } from "../ui/toasts";
+import { useLeaving } from "./folderMoves";
 import { useStorageDelete } from "./useStorageDelete";
 import { DeleteLines, useGoneDetRules } from "./DeleteLines";
 import { dropGoneRules } from "../form/detectors/detRule";
@@ -72,6 +73,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
   const label = one ? `«${one.name}»` : t("delete.count", { n: units.length });
   const storage = useStorageDelete(one);
   const detRules = useGoneDetRules(units);
+  const held = useLeaving(units.map((u) => u.uid));
   const edited = drafts.getState().drafts;
   const lost = units.reduce((sum, u) => sum + (edited[u.uid]?.edits.length ?? 0), 0);
 
@@ -227,7 +229,14 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       </Confirm>
     );
   }
-  if (!read.data) return null;
+  if (!read.data || !held) return null;
+  if (held.length) {
+    return (
+      <Confirm title={t("delete.title")} action={t("common.close")} onConfirm={onClose} onClose={onClose}>
+        {t("delete.folder.applyFirst", { names: held.map((f) => `«${f.name}»`).join(", "), n: held.length })}
+      </Confirm>
+    );
+  }
   if (!units.length) {
     return (
       <Confirm title={t("delete.title")} action={t("common.close")} onConfirm={onClose} onClose={onClose}>

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Unit } from "../core/api/gen/contract.schemas";
-import { folderPlan, withParents } from "./folderMoves";
+import { folderPlan, leaving, withParents } from "./folderMoves";
 
 const folder = (uid: string, parentId: string | null) =>
   ({ uid, kind: "folder", name: uid.toUpperCase(), parentId, domainId: "d", properties: {} }) as unknown as Unit;
@@ -42,6 +42,16 @@ test("сервер уже перенёс, а правка ещё в чернов
   expect(folderPlan(now, [move("b", "x")]).moves.map((m) => [m.folder.uid, m.to])).toEqual([["b", "x"]]);
   // Невозможный перенос в список не попадает
   expect(folderPlan(all, [move("b", "gone")]).moves).toEqual([]);
+});
+
+test("удалить папку, из которой план выносит подпапку, нельзя: сервер удалил бы и её", () => {
+  const names = (ids: string[], ...moved: ReturnType<typeof move>[]) => leaving(all, moved, ids).map((f) => f.uid);
+  expect(names(["a"], move("c", null))).toEqual(["c"]);
+  expect(names(["a"], move("b", "x"), move("c", "x"))).toEqual(["b", "c"]);
+  // Остаётся внутри, удаляют другую, переносов нет
+  expect(names(["a"], move("c", "a"))).toEqual([]);
+  expect(names(["x"], move("c", null))).toEqual([]);
+  expect(names(["a"])).toEqual([]);
 });
 
 test("путь к объекту — через папки по плану", () => {
