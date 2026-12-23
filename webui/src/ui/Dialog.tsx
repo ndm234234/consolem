@@ -20,12 +20,24 @@ interface Props {
   cross?: boolean;
   /** Куда встаёт фокус; нет — на первый элемент окна */
   focus?: RefObject<HTMLElement | null>;
-  /** Фокус после закрытия: true — туда, где он был; false — его уже переставили; ref — на этот элемент */
-  back?: (() => boolean) | RefObject<HTMLElement | null>;
+  /** Фокус после закрытия: true — туда, где он был; false — его уже переставили */
+  back?: () => boolean;
   /** Enter не на кнопке */
   onEnter?: () => void;
   foot: ReactNode;
   children: ReactNode;
+}
+const TYPED = "textarea, input:not([type=checkbox], [type=radio])";
+/**
+ * Поле ввода получает фокус в тот же миг, когда окно вставлено в страницу. Base UI ставит его только в следующем кадре:
+ * на медленной машине первые буквы, набранные сразу после щелчка, уходили в кнопку под окном. Эффект в самом окне не
+ * поможет: портал вставляет содержимое позже, и ref ещё пуст. Кнопка фокус ждёт, как в Base UI: окно открывают и
+ * клавишей Enter, и то же нажатие сработало бы на кнопке. false — фокус уже стоит.
+ */
+function focusNow(at: HTMLElement | null) {
+  if (!at?.matches(TYPED)) return at;
+  at.focus();
+  return document.activeElement === at ? false : at;
 }
 /** Окно по центру. Esc и щелчок мимо закрывают его, фокус не уходит наружу и возвращается назад. */
 export function Dialog(props: Props) {
@@ -71,7 +83,7 @@ export function Dialog(props: Props) {
                 e.target instanceof HTMLElement && e.target.closest("button, a, textarea, select, input[type=file]");
               if (e.key === "Enter" && !e.repeat && !at) onEnter?.();
             }}
-            {...(focus && { initialFocus: focus })}
+            {...(focus && { initialFocus: () => focusNow(focus.current) })}
             {...(back && { finalFocus: back })}
           >
             {full ? (

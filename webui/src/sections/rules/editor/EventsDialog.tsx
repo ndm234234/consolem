@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { listUnits } from "../../../core/api/gen/contract";
 import type { RuleContent, RuleTarget } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
@@ -19,7 +19,6 @@ import { withTriggers } from "../model";
 import { useReference } from "../queries";
 import type { RuleWords } from "../words";
 import { useEventFind } from "./EventSelect";
-import { useSearchFocus } from "./useSearchFocus";
 
 interface Props {
   content: RuleContent;
@@ -81,7 +80,7 @@ export function EventsDialog({ content: c, words, onChange, onClose }: Props) {
   const q = useSettled(typed.trim());
   const [sel, setSel] = useState<ReadonlySet<string>>(new Set());
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const { search, back } = useSearchFocus();
+  const search = useRef<HTMLInputElement>(null);
   const tree = useMemo(
     () =>
       groupsOf(
@@ -275,7 +274,6 @@ export function EventsDialog({ content: c, words, onChange, onClose }: Props) {
       className="bbox-pick"
       title={t("rules.evp.title")}
       focus={search}
-      back={back}
       onClose={onClose}
       foot={
         <>
@@ -290,7 +288,6 @@ export function EventsDialog({ content: c, words, onChange, onClose }: Props) {
         <div className="rl-pq-row">
           <input
             ref={search}
-            autoFocus
             type="text"
             className="rl-pq"
             placeholder={t("rules.evp.find")}
