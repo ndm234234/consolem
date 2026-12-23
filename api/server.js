@@ -5139,6 +5139,7 @@
       if (!kinds.get(u.kind) || mine().admin) return [];
       const is = (p) => !!kinds.profileOf(u.kind, p);
       const can = deniable(u.kind), out = [];
+      const having = (f) => mine().roles.filter((r) => r.global.feat.includes(f));
       const lack = (feature) => lackOf(u, feature, false);
       const lacks = lack(kindFeature(u.kind));
       // Состав домена: серверы и сами домены — своя функция

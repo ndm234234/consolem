@@ -2330,6 +2330,7 @@
     const env = await makeEnv({ actAs: login });
     const a = await env.access();
     const plain = a.users.find((u) => u.login !== login && !u.builtin && !u.roleIds.some((r) => a.roles.find((x) => x.id === r && x.global.unr)));
+    if (!plain) ApiTest.skip("в наборе нет второго человека без «Настройки прав»");
     const { hasPassword, passwordByAdmin, lockedUntil, builtin, loginInvalid, twoFactorEnabled, ...row } = plain;
     assert.status(await applyRaw(env, [{ kind: "user", id: plain.id, op: "set", value: Object.assign({}, row, { name: "Другое имя" }) }], { dryRun: true }), 403, "PERMISSION_DENIED", "dryRun без права");
     const again = await applyRaw(env, [], { retryClusters: ["Кластер 1"] });
