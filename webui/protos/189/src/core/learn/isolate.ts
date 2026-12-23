@@ -36,6 +36,37 @@ function isolate(): boolean {
     return false;
   }
 }
+/**
+ * Прототип 189: на сайте у него тот же адрес, что у основной консоли, и хранилище браузера у них общее. Свои ключи — с
+ * приставкой: русские черновики и беседы консоли сюда не попадают, а здешние — в неё.
+ */
+const PREFIX = "consolem.en189:";
+function separate() {
+  try {
+    const shared = window.localStorage;
+    const keys = () => Object.keys(shared).filter((k) => k.startsWith(PREFIX));
+    const own: Storage = {
+      getItem: (key) => shared.getItem(PREFIX + key),
+      setItem: (key, value) => {
+        shared.setItem(PREFIX + key, value);
+      },
+      removeItem: (key) => {
+        shared.removeItem(PREFIX + key);
+      },
+      clear: () => {
+        for (const key of keys()) shared.removeItem(key);
+      },
+      key: (i) => keys()[i]?.slice(PREFIX.length) ?? null,
+      get length() {
+        return keys().length;
+      },
+    };
+    Object.defineProperty(window, "localStorage", { value: own, configurable: true });
+  } catch {
+    // Хранилище браузера закрыто: консоль живёт без него
+  }
+}
+if (!learning) separate();
 const isolated = !learning || isolate();
 
 /** Можно ли показывать. Сервер показа грузит loadServer (place/server.ts). */

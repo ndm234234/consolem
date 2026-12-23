@@ -1,0 +1,1 @@
+import{Ag as e}from"./core-DzY3HTDl.js";function t({archiveModes:t}){let n=e();return[{id:``,label:n(`arc.mode.auto`)},...t.map(e=>({id:e,label:n(`arc.mode.${e}`)}))]}export{t};
