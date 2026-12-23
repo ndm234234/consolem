@@ -108,11 +108,8 @@ function PullDialog({ recording: { unit, archiveName }, from, to, onClose }: Pul
   const [end, setEnd] = useState(() => localInput(Math.floor(Date.now() / HOUR) * HOUR));
   const [start, setStart] = useState(() => localInput(Math.floor(Date.now() / HOUR - 1) * HOUR));
   const [busy, setBusy] = useState(false);
+  const bad = !(inputMs(end) > inputMs(start));
   const pull = async () => {
-    if (!(inputMs(end) > inputMs(start))) {
-      toast(t("rec.pull.order"));
-      return;
-    }
     setBusy(true);
     try {
       const answer = await runUnitAction(to, "replicateFrom", {
@@ -140,7 +137,13 @@ function PullDialog({ recording: { unit, archiveName }, from, to, onClose }: Pul
       foot={
         <>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
-          <Button primary busy={busy} onClick={() => void pull()}>
+          <Button
+            primary
+            busy={busy}
+            disabled={bad}
+            title={bad ? t("rec.pull.order") : undefined}
+            onClick={() => void pull()}
+          >
             {t("rec.pull.do")}
           </Button>
         </>

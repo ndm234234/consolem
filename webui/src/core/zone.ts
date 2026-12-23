@@ -22,8 +22,10 @@ function fromWall(asUtc: number): number {
 export const wallIso = (ms: number) => new Date(wall(ms)).toISOString().slice(0, 19);
 /** Значение поля datetime-local. */
 export const localInput = (ms: number) => wallIso(ms).slice(0, 16);
+/** Когда это на часах системы; NaN — время пустое или ещё не дописано. */
 export const inputMs = (text: string) => {
-  const at = Date.parse(`${text}Z`);
+  // Год пишут по цифре: поле уже отдаёт «0002-12-20T09:00», а Intl такой год пишет короче, и дата не разбирается
+  const at = /^[1-9]\d{3}-/.test(text) ? Date.parse(`${text}Z`) : NaN;
   return Number.isNaN(at) ? at : fromWall(at);
 };
 /** Часы системы полями Date: getDate(), getHours(). */

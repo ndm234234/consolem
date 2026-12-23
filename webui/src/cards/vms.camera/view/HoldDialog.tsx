@@ -29,11 +29,8 @@ export function HoldDialog({ unit, timeline, onClose, onCreated }: Props) {
   const chosen = recordings.filter((id) => !skipped.includes(id));
   // Пустой список значил бы «все записи камеры»
   const none = recordings.length > 0 && !chosen.length;
+  const bad = !(inputMs(to) > inputMs(from));
   const create = async () => {
-    if (!(inputMs(to) > inputMs(from))) {
-      toast(t("view.hold.order"));
-      return;
-    }
     setBusy(true);
     try {
       await createUnitHold(unit.uid, {
@@ -59,8 +56,8 @@ export function HoldDialog({ unit, timeline, onClose, onCreated }: Props) {
           <Button
             primary
             busy={busy}
-            disabled={none}
-            title={none ? t("view.hold.needRecording") : undefined}
+            disabled={bad || none}
+            title={bad ? t("view.hold.order") : none ? t("view.hold.needRecording") : undefined}
             onClick={() => void create()}
           >
             {t("view.hold.do")}

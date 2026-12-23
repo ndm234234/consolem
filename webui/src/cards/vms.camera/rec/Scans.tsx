@@ -97,6 +97,7 @@ function ScanDialog({ recording, onClose }: { recording: Recording; onClose: () 
   const [archiveId, setArchive] = useState(recording.rows[0]?.archiveId ?? "");
   const [from, setFrom] = useState(() => localInput(Date.now() - 3_600_000));
   const [to, setTo] = useState(() => localInput(Date.now()));
+  const half = Number.isNaN(inputMs(from)) || Number.isNaN(inputMs(to));
   // Время без миллисекунд
   const iso = (v: string) => new Date(inputMs(v)).toISOString().replace(/\.\d+Z$/, "Z");
   const create = async () => {
@@ -115,7 +116,13 @@ function ScanDialog({ recording, onClose }: { recording: Recording; onClose: () 
         <>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
           <span className="tfoot-gap" />
-          <Button primary busy={busy} disabled={!from || !to} onClick={() => void create()}>
+          <Button
+            primary
+            busy={busy}
+            disabled={half}
+            title={half ? t("rec.scan.noTime") : undefined}
+            onClick={() => void create()}
+          >
             {t("rec.scan.run")}
           </Button>
         </>

@@ -7684,6 +7684,7 @@
   "rec.scan.archive": "Архив",
   "rec.scan.done": "готово: событий {events}, {percent}%",
   "rec.scan.failed": "не вышло: событий {events}, {percent}%",
+  "rec.scan.noTime": "Указать начало и конец отрезка",
   "rec.scan.note": "Детектор проверяет отрезок записи. Итог появится, когда задача закончится.",
   "rec.scan.period": "Отрезок",
   "rec.scan.remove": "Убрать",

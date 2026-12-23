@@ -7684,6 +7684,7 @@
   "rec.scan.archive": "Archive",
   "rec.scan.done": "done: events {events}, {percent}%",
   "rec.scan.failed": "failed: events {events}, {percent}%",
+  "rec.scan.noTime": "Specify the start and the end of the stretch",
   "rec.scan.note": "The detector checks a part of the recording. The result appears when the task ends.",
   "rec.scan.period": "Stretch",
   "rec.scan.remove": "Remove",

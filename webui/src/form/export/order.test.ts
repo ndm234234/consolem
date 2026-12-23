@@ -76,7 +76,7 @@ test("время текстом", () => {
   expect(timeText(ms)).toBe("26.10.2026 11:12:01");
   expect(parseTime(" 26.10.2026 11:12:01")).toBe(ms);
   expect(parseTime("26.10.2026 11:12")).toBe(ms - 1000);
-  expect([parseTime("31.02.2026 10:00"), parseTime("вчера")]).toEqual([null, null]);
+  expect(["31.02.2026 10:00", "26.10.0026 11:12", "вчера"].map(parseTime)).toEqual([null, null, null]);
 });
 
 test("вкладка ошибки", () => {

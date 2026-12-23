@@ -1,6 +1,6 @@
 import { compareText } from "../../../core/i18n/compare";
 import { useQuery } from "@tanstack/react-query";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { listUnits } from "../../../core/api/gen/contract";
 import type { RuleContent, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
@@ -78,12 +78,7 @@ export function ReplicateFrom({ step, words, selfId, content, onChange, onAdd }:
   const when = (name: "from" | "to") => (
     <div className="hc-f">
       <label htmlFor={`${id}${name}-at`}>{t(`rules.hc.${name}At`)}</label>
-      <input
-        id={`${id}${name}-at`}
-        type="datetime-local"
-        value={p[name] ? localInput(Date.parse(str(p[name]))) : ""}
-        onChange={(e) => set({ [name]: e.target.value ? new Date(inputMs(e.target.value)).toISOString() : undefined })}
-      />
+      <WhenInput id={`${id}${name}-at`} value={str(p[name])} onChange={(at) => set({ [name]: at })} />
     </div>
   );
   return (
@@ -175,5 +170,25 @@ export function ReplicateFrom({ step, words, selfId, content, onChange, onAdd }:
       )}
       <FailRule to={to} source={source} words={words} selfId={selfId} content={content} />
     </div>
+  );
+}
+
+/** Граница периода. Год пишут по цифре: недописанное время остаётся в поле, в правило идёт только целое. */
+function WhenInput({ id, value, onChange }: { id: string; value: string; onChange: (at: string | undefined) => void }) {
+  const [half, setHalf] = useState<string | null>(null);
+  return (
+    <input
+      id={id}
+      type="datetime-local"
+      value={half ?? (value ? localInput(Date.parse(value)) : "")}
+      onChange={(e) => {
+        const text = e.target.value;
+        const at = inputMs(text);
+        const whole = !text || !Number.isNaN(at);
+        setHalf(whole ? null : text);
+        if (whole) onChange(text ? new Date(at).toISOString() : undefined);
+      }}
+      onBlur={() => setHalf(null)}
+    />
   );
 }

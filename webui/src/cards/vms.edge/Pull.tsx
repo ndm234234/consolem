@@ -29,10 +29,6 @@ export function Pull({ device, frameSkip }: { device: EdgeDevice; frameSkip: Fra
   const frames = frameSkip !== "none" && t("edge.frames.label", { what: framesText(frameSkip).toLowerCase() });
 
   const pull = async ({ from, to }: { from: string; to: string }) => {
-    if (!(inputMs(to) > inputMs(from))) {
-      toast(t("rec.pull.order"));
-      return;
-    }
     const targets = device.cameras.map((c) => ({ ...c, archiveId: c.properties["archiveId"] }));
     if (!targets.some((c) => c.archiveId)) {
       toast(t("edge.pull.noMain"));
@@ -78,6 +74,7 @@ export function Pull({ device, frameSkip }: { device: EdgeDevice; frameSkip: Fra
           <Confirm
             title={t("rec.pull")}
             action={t("rec.pull.do")}
+            off={inputMs(period.to) > inputMs(period.from) ? undefined : t("rec.pull.order")}
             onConfirm={() => void pull(period)}
             onClose={() => setPeriod(null)}
           >

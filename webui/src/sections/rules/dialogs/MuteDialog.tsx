@@ -36,8 +36,8 @@ export function MuteDialog({ ids, onClose }: { ids: readonly string[]; onClose: 
   const [when, setWhen] = useState<When>("hour");
   const [until, setUntil] = useState("");
   const [reason, setReason] = useState("");
-  const past = when === "until" && until !== "" && inputMs(until) <= now;
-  const timed = when !== "until" || (until !== "" && !past);
+  // Пустое и недописанное время — NaN: тоже не срок
+  const timed = when !== "until" || inputMs(until) > now;
   const ready = timed && go.length > 0;
   const apply = () => {
     if (!ready) return;
