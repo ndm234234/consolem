@@ -1,6 +1,6 @@
 {
  "id": "vms.camera/1",
- "version": "1.19",
+ "version": "1.20",
  "label": "Камера",
  "owner": "mockup",
  "reviewers": [
@@ -1206,6 +1206,10 @@
   "recording-days"
  ],
  "changes": [
+  {
+   "version": "1.20",
+   "what": "Пробел D10 отчёта против Axxon One: у команды `export` вида `camera` (не поле профиля) `exportAgent` и `archive` получили `x-ref` — вид `export` и профиль `vms.archive/1`. Только описание: значения и проверки сервера прежние"
+  },
   {
    "version": "1.19",
    "what": "Прототип 177, раунд 2: `unitOptions[].eventNames` — подписи событий шаблона СКУД на камере, как в vms.acs/1 1.6. Только добавлено"

@@ -44,6 +44,7 @@
   // (уведомитель). Действия профилей без объекта (client.*) — world.ruleActions()
   const ACTIONS = [
     { source: "ntf", action: "email", fields: ["to", "subject"], tpl: ["subject", "body"], via: "email" },
+    { source: "ntf", action: "sms", fields: ["to", "text"], tpl: ["text"], via: "sms" },
     { source: "ntf", action: "tg", fields: ["chat", "text"], tpl: ["text"] },
     { source: "ntf", action: "push", fields: ["to", "subject"], tpl: ["subject", "body"] },
     { source: "net", action: "http", fields: ["url"], tpl: ["url"] },

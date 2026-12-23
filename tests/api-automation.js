@@ -191,9 +191,10 @@
   // С 0.54.0 вариант «действие системы» в RuleAction открыт (запрос владельца 151202Z, п. 4): поля действия задаёт только
   // каталог reference.ruleActions[].fields. Новое действие с новым полем приходит каталогом, без правки схемы контракта
   test("Действие системы (0.54.0): новое действие и его поле — только каталогом; поле не из каталога — action.fieldNotDeclared; тип — по schema каталога", async () => {
-    const SMS = { source: "ntf", action: "sms", fields: [{ id: "phone", schema: { type: "string" } }, { id: "retries", optional: true, schema: { type: "integer" } }] };
+    // Код — не из каталога demo: ntf.sms там есть с 0.110.0, со своими полями
+    const SMS = { source: "ntf", action: "pager", fields: [{ id: "phone", schema: { type: "string" } }, { id: "retries", optional: true, schema: { type: "integer" } }] };
     const env = await makeEnv({ fixturePatch: { reference: { ruleActions: ref.ruleActions.concat(SMS) } } });
-    const sms = (extra) => sysRule([Object.assign({ source: "ntf", action: "sms", phone: "+70000000000" }, extra)]);
+    const sms = (extra) => sysRule([Object.assign({ source: "ntf", action: "pager", phone: "+70000000000" }, extra)]);
     const ok = await env.call("POST", "/rules", sms({ retries: 2 }));
     assert.status(ok, 201, null, "новое действие с полями из каталога сохраняется");
     assert.eq([ok.body.steps[0].phone, ok.body.steps[0].retries], ["+70000000000", 2], "поля нового действия — в ответе как есть");
@@ -2019,6 +2020,47 @@
       assert.eq(issue(other), "action.noNotifier", "причина");
     }
     assert.status(await env.call("POST", "/rules", blank({ steps: [Object.assign({}, mail, { videoSec: 0 })] })), 422, "VALIDATION_FAILED", "длина видео меньше секунды");
+  }, { needs: ["createRule", "getReference", "kind:camera"] });
+
+  // Пункты DX1, D13, D17, F283: SMS, вложение у push, динамик у голоса, переменные только для экспорта
+  test("Сообщения (0.110.0): ntf.sms — номер, текст, оповещатель вида sms; у ntf.push — поля вложения письма; у client.voice — speakerId; templateVars[].actions — только подсказка", async () => {
+    const env = await makeEnv();
+    const r = await env.ok("GET", "/reference");
+    const ids = (source, action) => ((r.ruleActions.find((x) => x.source === source && x.action === action) || {}).fields || []).map((f) => f.id);
+    const post = (step) => env.call("POST", "/rules", blank({ steps: [step] }));
+    if (ids("ntf", "sms").length) {
+      const sms = { source: "ntf", action: "sms", to: "+70000000000", text: "{камера}: {время}" };
+      const via = (await env.list("/units?kind=sms"))[0], mail = (await env.list("/units?kind=email"))[0];
+      if (via) {
+        assert.status(await post(sms), 201, null, "без оповещателя — первый объект вида sms");
+        const own = await post(Object.assign({}, sms, { notifier: via.uid }));
+        assert.status(own, 201, null, "SMS через названный оповещатель");
+        assert.eq([own.body.steps[0].to, own.body.steps[0].notifier], [sms.to, via.uid], "поля сохранены");
+        if (mail) assert.eq(issue(await post(Object.assign({}, sms, { notifier: mail.uid }))), "action.noNotifier", "оповещатель другого вида");
+        assert.eq(issue(await post(Object.assign({}, sms, { to: "" }))), "action.field", "нет номера");
+        assert.eq(issue(await post(Object.assign({}, sms, { text: "{нетТакой}" }))), "action.unknownVar", "незнакомая переменная");
+      }
+    }
+    const role = FX.access.roles[0];
+    if (ids("ntf", "push").includes("exportAgent")) {
+      const push = { source: "ntf", action: "push", to: "admin", subject: "Тревога", attach: "video" };
+      assert.status(await post(push), 201, null, "push без новых полей — как раньше");
+      const full = await post(Object.assign({}, push, { attachCameraId: camA.id, videoSec: 20, videoOffsetSec: 5, oneLetter: true }));
+      assert.status(full, 201, null, "push с полями вложения");
+      assert.eq([full.body.steps[0].videoSec, full.body.steps[0].oneLetter], [20, true], "поля push сохранены");
+      assert.status(await post(Object.assign({}, push, { videoSec: 0 })), 422, "VALIDATION_FAILED", "длина видео меньше секунды");
+    }
+    if (ids("client", "voice").includes("speakerId")) {
+      const speaker = (await env.list("/units?kind=spk"))[0];
+      assert.status(await post({ source: "client", action: "voice", roleId: role.id }), 201, null, "голос без динамика — как раньше");
+      if (speaker) assert.eq((await post({ source: "client", action: "voice", roleId: role.id, speakerId: speaker.uid })).body.steps[0].speakerId, speaker.uid, "динамик сохранён");
+    }
+    // Подсказка, а не запрет: {startTime} в письме сервер принимает, как раньше
+    const start = (r.templateVars || []).find((v) => v.name === "startTime");
+    if (start && start.actions) {
+      assert.eq(start.actions, ["export"], "команды переменной");
+      assert.status(await post({ source: "ntf", action: "tg", chat: "ops", text: "{startTime}" }), 201, null, "переменная экспорта в другом тексте");
+    }
   }, { needs: ["createRule", "getReference", "kind:camera"] });
 
   /* ----- Действие «Запись в журнал» (с 0.101.0) ----- */

@@ -13544,6 +13544,12 @@
        },
        "exportAgent": {
         "type": "string",
+        "x-ref": {
+         "kinds": [
+          "export"
+         ]
+        },
+        "x-ui-widget": "ref",
         "x-label": {
          "key": "field.camera.export.exportAgent",
          "text": "Агент экспорта",
@@ -13553,6 +13559,12 @@
        },
        "archive": {
         "type": "string",
+        "x-ref": {
+         "implements": [
+          "vms.archive/1"
+         ]
+        },
+        "x-ui-widget": "ref",
         "x-label": {
          "key": "field.camera.export.archive",
          "text": "Архив",
@@ -41562,7 +41574,7 @@
     "text": "Камера",
     "lang": "ru"
    },
-   "version": "1.19",
+   "version": "1.20",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -90297,19 +90309,79 @@
      },
      {
       "id": "notifier",
-      "optional": true
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.notifier",
+        "text": "Оповещатель",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "kinds": [
+         "email"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Оповещатель, через который уходит письмо. Нет поля — первый оповещатель этого вида"
+      }
      },
      {
       "id": "exportAgent",
-      "optional": true
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.exportAgent",
+        "text": "Агент экспорта",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "kinds": [
+         "export"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Агент экспорта, который готовит вложение. Нет поля — вложение готовит сервер"
+      }
      },
      {
       "id": "attachCameraId",
-      "optional": true
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.attachCameraId",
+        "text": "Камера вложения",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Камера вложения. Нет поля — камера события"
+      }
      },
      {
       "id": "attachArchive",
-      "optional": true
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.attachArchive",
+        "text": "Архив вложения",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "implements": [
+         "vms.archive/1"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Архив, из которого берётся видео вложения. Нет поля — архив камеры по умолчанию"
+      }
      },
      {
       "id": "videoSec",
@@ -90334,6 +90406,37 @@
       "optional": true,
       "schema": {
        "type": "boolean"
+      }
+     }
+    ]
+   },
+   {
+    "source": "ntf",
+    "action": "sms",
+    "fields": [
+     {
+      "id": "to"
+     },
+     {
+      "id": "text"
+     },
+     {
+      "id": "notifier",
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.notifier",
+        "text": "Оповещатель",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "kinds": [
+         "sms"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "SMS-оповещатель, через который уходит сообщение. Нет поля — первый SMS-оповещатель"
       }
      }
     ]
@@ -90374,6 +90477,88 @@
         "snapshot",
         "video"
        ]
+      }
+     },
+     {
+      "id": "exportAgent",
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.exportAgent",
+        "text": "Агент экспорта",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "kinds": [
+         "export"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Агент экспорта, который готовит вложение. Нет поля — вложение готовит сервер"
+      }
+     },
+     {
+      "id": "attachCameraId",
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.attachCameraId",
+        "text": "Камера вложения",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "implements": [
+         "vms.camera/1"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Камера вложения. Нет поля — камера события"
+      }
+     },
+     {
+      "id": "attachArchive",
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.attachArchive",
+        "text": "Архив вложения",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "implements": [
+         "vms.archive/1"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Архив, из которого берётся видео вложения. Нет поля — архив камеры по умолчанию"
+      }
+     },
+     {
+      "id": "videoSec",
+      "optional": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 3600
+      }
+     },
+     {
+      "id": "videoOffsetSec",
+      "optional": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 3600
+      }
+     },
+     {
+      "id": "oneLetter",
+      "optional": true,
+      "schema": {
+       "type": "boolean"
       }
      }
     ]
@@ -90457,6 +90642,25 @@
     "fields": [
      {
       "id": "roleId"
+     },
+     {
+      "id": "speakerId",
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.speakerId",
+        "text": "Динамик",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "implements": [
+         "vms.talk/1"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Динамик, в который идёт голос оператора. Нет поля — динамик выбирает оператор"
+      }
      }
     ]
    },
@@ -90466,6 +90670,25 @@
     "fields": [
      {
       "id": "roleId"
+     },
+     {
+      "id": "speakerId",
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.speakerId",
+        "text": "Динамик",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "implements": [
+         "vms.talk/1"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Динамик, на котором остановить голос. Нет поля — на всех"
+      }
      }
     ]
    },
@@ -91486,7 +91709,8 @@
     },
     "events": [
      "plate.list",
-     "plate.recognized"
+     "plate.recognized",
+     "lpr"
     ],
     "source": "axxonone"
    },
@@ -91499,7 +91723,8 @@
     },
     "events": [
      "plate.list",
-     "plate.recognized"
+     "plate.recognized",
+     "lpr"
     ],
     "source": "axxonone"
    },
@@ -91529,7 +91754,8 @@
      "face.detected",
      "face.mask",
      "plate.list",
-     "plate.recognized"
+     "plate.recognized",
+     "lpr"
     ],
     "source": "axxonone"
    },
@@ -91578,7 +91804,8 @@
      "linecross",
      "abandoned",
      "disappeared",
-     "crowd"
+     "crowd",
+     "lpr"
     ],
     "format": true,
     "source": "axxonone"
@@ -91600,7 +91827,8 @@
      "linecross",
      "abandoned",
      "disappeared",
-     "crowd"
+     "crowd",
+     "lpr"
     ],
     "format": true,
     "source": "axxonone"
@@ -91648,6 +91876,9 @@
     "kinds": [
      "camera"
     ],
+    "actions": [
+     "export"
+    ],
     "format": true,
     "source": "axxonone"
    },
@@ -91660,6 +91891,9 @@
     },
     "kinds": [
      "camera"
+    ],
+    "actions": [
+     "export"
     ],
     "format": true,
     "source": "axxonone"
@@ -91674,6 +91908,9 @@
     "kinds": [
      "camera"
     ],
+    "actions": [
+     "export"
+    ],
     "source": "axxonone"
    },
    {
@@ -91685,6 +91922,9 @@
     },
     "kinds": [
      "camera"
+    ],
+    "actions": [
+     "export"
     ],
     "source": "axxonone"
    },

@@ -133,7 +133,8 @@ FEATURES += ["journalByServer"]
 # Команды видов (UnitKind.actions, ruleOnly), которых в профиле нет; действия системы (reference.ruleActions) — ACTIONS_OFF: к ним
 # добавлены ntf.push, client.* и journal.write (0.101.0), которых у профиля нет, но команды видов с теми же кодами (program сервера) остаются
 KIND_ACTIONS_OFF = ["alarmclose", "layout", "wall", "email", "tg", "http"]
-ACTIONS_OFF = KIND_ACTIONS_OFF + ["push", "sound", "voice", "view", "program", "sound.stop", "voice.stop", "write"]
+# и ntf.sms (0.110.0): вида sms у профиля нет
+ACTIONS_OFF = KIND_ACTIONS_OFF + ["push", "sms", "sound", "voice", "view", "program", "sound.stop", "voice.stop", "write"]
 # Правило, сохранённое раньше и теперь вне каталога: остаётся выключенным, форма его показывает
 OUT_OF_CATALOG = "Вход на видеостене по движению"
 
@@ -537,6 +538,12 @@ def profile_kinds(kinds):
                     p.get("x-enum-labels", {}).pop("none", None)
                     p.pop("description", None)
         clean(k.get("schema"))
+        # Параметр команды со ссылкой на снятый вид (агент экспорта, 0.110.0) — строка без выбора, как до x-ref
+        for a in k.get("actions", []):
+            for p in ((a.get("params") or {}).get("properties") or {}).values():
+                if gone_ref(p):
+                    del p["x-ref"]
+                    p.pop("x-ui-widget", None)
         out.append(k)
     return out
 

@@ -12728,6 +12728,12 @@
        },
        "archive": {
         "type": "string",
+        "x-ref": {
+         "implements": [
+          "vms.archive/1"
+         ]
+        },
+        "x-ui-widget": "ref",
         "x-label": {
          "key": "field.camera.export.archive",
          "text": "Архив",
@@ -20240,7 +20246,7 @@
     "text": "Камера",
     "lang": "ru"
    },
-   "version": "1.19",
+   "version": "1.20",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -43020,7 +43026,8 @@
     },
     "events": [
      "plate.list",
-     "plate.recognized"
+     "plate.recognized",
+     "lpr"
     ],
     "source": "axxonone"
    },
@@ -43033,7 +43040,8 @@
     },
     "events": [
      "plate.list",
-     "plate.recognized"
+     "plate.recognized",
+     "lpr"
     ],
     "source": "axxonone"
    },
@@ -43063,7 +43071,8 @@
      "face.detected",
      "face.mask",
      "plate.list",
-     "plate.recognized"
+     "plate.recognized",
+     "lpr"
     ],
     "source": "axxonone"
    },
@@ -43112,7 +43121,8 @@
      "linecross",
      "abandoned",
      "disappeared",
-     "crowd"
+     "crowd",
+     "lpr"
     ],
     "format": true,
     "source": "axxonone"
@@ -43134,7 +43144,8 @@
      "linecross",
      "abandoned",
      "disappeared",
-     "crowd"
+     "crowd",
+     "lpr"
     ],
     "format": true,
     "source": "axxonone"
@@ -43182,6 +43193,9 @@
     "kinds": [
      "camera"
     ],
+    "actions": [
+     "export"
+    ],
     "format": true,
     "source": "axxonone"
    },
@@ -43194,6 +43208,9 @@
     },
     "kinds": [
      "camera"
+    ],
+    "actions": [
+     "export"
     ],
     "format": true,
     "source": "axxonone"
@@ -43208,6 +43225,9 @@
     "kinds": [
      "camera"
     ],
+    "actions": [
+     "export"
+    ],
     "source": "axxonone"
    },
    {
@@ -43219,6 +43239,9 @@
     },
     "kinds": [
      "camera"
+    ],
+    "actions": [
+     "export"
     ],
     "source": "axxonone"
    },
