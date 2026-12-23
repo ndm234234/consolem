@@ -3115,6 +3115,7 @@
      "scope": [
       "unit"
      ],
+     "direct": true,
      "params": {
       "type": "object",
       "additionalProperties": false,

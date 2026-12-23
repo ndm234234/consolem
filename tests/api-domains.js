@@ -1186,7 +1186,33 @@
     assert.eq(terms(zero.body), [7, 0], "0 — это срок, а не «не задано»");
     // Другие домены правка не трогает
     for (const d of FX.domains) if (d.id !== d1.id) assert.ok(terms(await env.ok("GET", U(d.id))).every(isTerm), `домен ${d.name}: поля есть`);
+    if (!ApiTest.can("revertOperation") || !ApiTest.can("listOperations")) return;
+    // Откат по стопке: 0 → null, 7 → null, комментарий, null → прежнее число
+    const undo = async () => {
+      const { items } = await env.ok("GET", "/operations");
+      const op = await env.finished((await env.ok("POST", `/operations/${items.find((o) => o.revertible).id}/revert`, {})).id);
+      assert.eq(op.failed, 0, "шаг отменён");
+      return terms(await env.ok("GET", U(d1.id)));
+    };
+    assert.eq(await undo(), [7, null], "отмена вернула «не задано»");
+    assert.eq(await undo(), [null, was[1]], "отмена правки двух сроков");
+    assert.eq(await undo(), [null, was[1]], "отмена правки другого поля сроки не трогает");
+    assert.eq(await undo(), was, "отмена первой правки вернула прежние сроки");
   }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.alarms/1", since: "1.1" });
+
+  test("Опции домена: проверка без записи (D53) — validateUnits и отклонённая правка объект не меняют, и прежнюю правку можно отменить", async () => {
+    const env = await makeEnv();
+    const alarm = async () => (await env.ok("GET", U(d1.id))).properties.alarm;
+    assert.status(await domPatch(env, { alarm: { commentRequired: ["false"], reactMin: 20 } }), 200);
+    const was = await alarm();
+    assert.status(await domPatch(env, { alarm: null }), 200, undefined, "сроки сняты: действуют умолчания");
+    const { items } = await env.ok("GET", "/operations"), { id } = items.find((o) => o.revertible);
+    const check = await env.ok("POST", "/units/validate", { items: [{ uid: d1.id, patch: { properties: { alarm: { reactMin: 9 } } } }] });
+    assert.eq(check.items[0].ok, true, "правка годится");
+    assert.status(await domPatch(env, { alarm: { domainEvents: ["nope"] } }), 422, undefined, "правка отклонена");
+    assert.eq((await env.finished((await env.ok("POST", `/operations/${id}/revert`, {})).id)).failed, 0, "отмена прошла");
+    assert.eq(await alarm(), was, "значения прежние");
+  }, { needs: ["getUnit", "patchUnit", "validateUnits", "listOperations", "revertOperation"], layer: "profile:vms.domain.alarms/1", since: "1.1" });
 
   test("Опции домена: PTZ (F56) и время (F352, F383) — бездействие 1 с–96 ч, кто управляет; NTP: включение, период 15–10 080 мин, IP-устройства; пределы — 422", async () => {
     const env = await makeEnv();

@@ -499,9 +499,11 @@
       ["Asia/Magadan", "+11:00"], ["Asia/Sakhalin", "+11:00"], ["Asia/Kamchatka", "+12:00"],
     ].map(([id, utc]) => [id, `(UTC${utc}) ${id}`]),
   };
+  // По смещению от UTC, затем по названию: так описана команда timezones.list
+  const utcMin = ([, name]) => { const m = /UTC([+-])(\d\d):(\d\d)/.exec(name); return m ? (m[1] === "-" ? -1 : 1) * (m[2] * 60 + +m[3]) : 0; };
+  Object.values(ZONES).forEach((list) => list.sort((a, b) => utcMin(a) - utcMin(b) || (a[1] < b[1] ? -1 : 1)));
   const zonesOf = (p) => ZONES[isWindows(p) ? "windows" : "linux"].map(([id, name]) => ({ id, name }));
   const zoneDefaults = (p) => (isWindows(p) ? { timezoneId: "Russian Standard Time", daylightSavingOff: false } : { timezoneId: "Europe/Moscow" });
-  // Умолчание — в объект до правки: обратная правка (откат) вернёт его значением, а не null, который сервер не принимает
   function serverZoneProblem(u, patch, ctx) {
     const q = patch.properties || {}, p = props(u);
     if (q.daylightSavingOff !== undefined && !isWindows(props(u))) return ctx.problem(422, "NOT_SUPPORTED", "Переход на летнее время выключают только у сервера Windows", { field: "/properties/daylightSavingOff", params: { reason: "os" } });
@@ -509,9 +511,13 @@
       if (q[name] === undefined) continue;
       if (q[name] === null || (name === "timezoneId" && !zonesOf(p).some((z) => z.id === q[name])))
         return ctx.problem(422, "VALIDATION_FAILED", q[name] === null ? "Значение нужно" : "Операционная система сервера не знает такого пояса", { field: `/properties/${name}`, params: { reason: q[name] === null ? "required" : "unknown", value: q[name] } });
-      if (p[name] === undefined) p[name] = zoneDefaults(p)[name];
     }
     return null;
+  }
+  // Умолчание — в объект перед самой записью (не при проверке): обратная правка (откат) вернёт его значением, а не null, который
+  // сервер не принимает
+  function fillDefaults(at, given, defaults) {
+    Object.keys(defaults).forEach((n) => { if ((given || {})[n] !== undefined && at[n] === undefined) at[n] = defaults[n]; });
   }
 
   const server = {
@@ -526,8 +532,12 @@
     probe,
     assignCode,
     assign,
-    beforeCreate: serverCreate,
+    beforeCreate: (u, parent, ctx) => serverCreate(u, parent, ctx) || serverZoneProblem(u, { properties: props(u) }, ctx),
     beforeSet: (u, patch, whole, ctx) => ctx.featureProblem("server", flat(patch)) || serverZoneProblem(u, patch, ctx),
+    beforeApply(u, patch) {
+      fillDefaults(props(u), patch.properties, zoneDefaults(props(u)));
+      return null;
+    },
     executor: (u) => u.uid,
     actions: {
       "timezones.list": (u) => ({ result: { items: zonesOf(props(u)) } }),
@@ -4191,14 +4201,17 @@
       return out;
     },
     beforeCreate: (u, parent, ctx) => domainAlarmsProblem(props(u), ctx),
-    beforeSet(u, patch, whole, ctx) {
-      if (!optTouched(patch, "alarm")) return null;
-      props(u).alarm = Object.assign({}, ALARM_TERMS, props(u).alarm);
-      return domainAlarmsProblem(whole, ctx);
+    beforeSet: (u, patch, whole, ctx) => (optTouched(patch, "alarm") ? domainAlarmsProblem(whole, ctx) : null),
+    beforeApply(u, patch) {
+      if (optTouched(patch, "alarm")) props(u).alarm = Object.assign({}, ALARM_TERMS, props(u).alarm);
+      return null;
     },
     afterSet(u, before, ctx, patch) {
       const terms = ((patch || {}).properties || {}).alarm;
-      if (terms) Object.keys(ALARM_TERMS).forEach((k) => terms[k] === null && (props(u).alarm[k] = null));
+      if (!terms) return;
+      const unset = Object.fromEntries(Object.keys(ALARM_TERMS).filter((k) => terms[k] === null).map((k) => [k, null]));
+      // Сроки — всегда первыми и по порядку: откат сверяет «после» с объектом вместе с порядком ключей
+      props(u).alarm = Object.assign({}, ALARM_TERMS, props(u).alarm, unset);
     },
   };
   // vms.domain.maps/1: zoomMin ≤ zoomDefault ≤ zoomMax у заданных полей
