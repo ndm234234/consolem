@@ -85,7 +85,7 @@ async function setup(ref: BranchRef, listed = true) {
   /** Событие «ветки изменились» в раскладке серверов */
   const touch = (...parentIds: string[]) =>
     live.push({ id: "1", at: "", type: "tree.changed", layout: "servers", parentIds });
-  return { client, live, open, close, rows, touch };
+  return { client, live, observer, open, close, rows, touch };
 }
 /** Серверов — сколько сказано, на каждом — по десять служб: две сотни — страница */
 const crowd = (servers: number) =>
@@ -296,6 +296,20 @@ describe("группы, которые собирает консоль", () => {
     expect(asked).toHaveLength(2);
     await vi.runAllTimersAsync();
     expect(asked).toHaveLength(2);
+  });
+
+  test("посреди чтения нажали «Показать ещё» — страниц больше, и новая камера на первой есть", async () => {
+    store.push(...Array.from({ length: 250 }, (_, i) => unit(`ещё ${String(i)}`, "camera")));
+    const { observer, rows, touch } = await setup(FREE);
+    expect(rows()).toHaveLength(200);
+    takes = 1000;
+    store.unshift(unit("новая", "camera"));
+    touch("s1");
+    await vi.advanceTimersByTimeAsync(500);
+    void observer.fetchNextPage();
+    await vi.runAllTimersAsync();
+    expect(rows()).toHaveLength(253);
+    expect(rows()?.[0]).toBe("новая");
   });
 
   test("компьютер уснул посреди чтения — следующее чтение не позже, чем через полминуты", async () => {

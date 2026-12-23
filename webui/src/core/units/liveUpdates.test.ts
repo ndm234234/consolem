@@ -497,7 +497,10 @@ describe("события потока", () => {
 
   test("вложенную папку удалили: таблица «со всеми вложенными» прочитана заново, другой папки — нет", async () => {
     const { client, live } = setup([]);
-    const page = (id: string, at: string) => ({ pages: [{ found: [{ node: node(id), at }] }], pageParams: [null] });
+    const page = (id: string, at: string) => ({
+      pages: [{ found: [{ node: node(id), at }], folders: [at] }],
+      pageParams: [null],
+    });
     client.setQueryData(["units", "nested", "f1"], page("c1", "f2"));
     client.setQueryData(["units", "nested", "f5"], page("c2", "f5"));
     live.push(gone("folder", "f2"));

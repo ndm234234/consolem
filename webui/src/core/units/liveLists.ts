@@ -4,6 +4,12 @@ import type { TreeNode, Unit } from "../api/gen/contract.schemas";
 interface Page {
   items?: unknown[];
   found?: unknown[];
+  /** Устройства, в которых стоят объекты страницы */
+  parents?: unknown[];
+  /** «Со всеми вложенными»: какие папки прочитаны */
+  folders?: string[];
+  /** …и домен, если прочитаны его объекты без папки */
+  loose?: string;
 }
 type Patch = (unit: Unit, node: TreeNode) => TreeNode;
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
@@ -18,11 +24,18 @@ export function uidsIn(data: unknown): string[] {
   return rows.flatMap((x) => uidOf(x) ?? []);
 }
 
-/** Папки, из которых список взял строки: «со всеми вложенными» читает ветку за веткой. */
-export const foldersIn = (data: unknown): string[] =>
-  pagesOf(data)
-    .flatMap((p) => p.found ?? [])
-    .flatMap((x) => (isObject(x) && typeof x["at"] === "string" ? x["at"] : []));
+/** Папки, которые список прочитал, пустые тоже: «со всеми вложенными» читает ветку за веткой. */
+export const foldersIn = (data: unknown): string[] => pagesOf(data).flatMap((p) => p.folders ?? []);
+/** Домен, чьи объекты без папки есть в списке. */
+export const looseIn = (data: unknown): string | undefined => pagesOf(data).find((p) => p.loose)?.loose;
+
+/** Устройства, в которых стоят объекты списка: регистратор камеры, контроллер датчика. */
+export function parentsIn(data: unknown): string[] {
+  const units: unknown[] = Array.isArray(data)
+    ? data
+    : pagesOf(data).flatMap((p) => [...(p.items ?? []), ...(p.parents ?? [])]);
+  return units.flatMap((x) => (isUnit(x) ? (x.parentId ?? []) : []));
+}
 
 /** Список с новыми данными объектов; ничего не изменилось — та же ссылка. */
 export function withFresh(data: unknown, units: ReadonlyMap<string, Unit>, patch: Patch): unknown {

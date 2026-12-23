@@ -1,12 +1,7 @@
 import type { Page } from "@playwright/test";
+import { create, edit, remove, type Unit } from "../foreign.ts";
 import { expect, test } from "../stand.ts";
 
-interface Unit {
-  uid: string;
-  name: string;
-  version: string;
-  domainId: string;
-}
 test.use({ ui: "new" });
 
 test("дерево: срезы, раскрытие, клавиши, выбор", async ({ page, openApp }) => {
@@ -114,33 +109,6 @@ async function openDetectors(page: Page, openApp: (hash: string) => Promise<void
   const made = page.getByRole("treeitem", { name: "Стойка 2" });
   await expect(made).toHaveCount(0);
   return { kind, made };
-}
-/** Объект создал кто-то другой */
-async function create(stand: { url: string }, item: object): Promise<Unit> {
-  const res = await fetch(`${stand.url}/units`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-    body: JSON.stringify({ items: [item] }),
-  });
-  const { done } = (await res.clone().json()) as { done?: { units: Unit[] }[] };
-  const unit = done?.[0]?.units[0];
-  if (!unit) throw new Error(await res.text());
-  return unit;
-}
-/** Объект удалил кто-то другой */
-async function remove(stand: { url: string }, uid: string) {
-  const at = `${stand.url}/units/${uid}`;
-  const { version } = (await (await fetch(at)).json()) as Unit;
-  const res = await fetch(at, { method: "DELETE", headers: { "If-Match": `"${version}"` } });
-  expect(res.ok, await res.text()).toBe(true);
-}
-/** Объект изменил кто-то другой */
-async function edit(stand: { url: string }, uid: string, body: object) {
-  const at = `${stand.url}/units/${uid}`;
-  const { version } = (await (await fetch(at)).json()) as Unit;
-  const headers = { "Content-Type": "application/json", "If-Match": `"${version}"` };
-  const res = await fetch(at, { method: "PATCH", headers, body: JSON.stringify(body) });
-  expect(res.ok, await res.text()).toBe(true);
 }
 const addDetector = (stand: { url: string }, parentId: string) =>
   create(stand, {

@@ -1,7 +1,7 @@
 import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
 import type { GetTreeChildren200, ListUnitsParams, StreamMessage, Unit } from "../api/gen/contract.schemas";
 import { kindsQuery } from "../kinds/queries";
-import { uidsIn } from "./liveLists";
+import { foldersIn, uidsIn } from "./liveLists";
 
 const DOMAIN = "core.domain/1";
 const FOLDER = "core.folder/1";
@@ -22,6 +22,29 @@ export function newsOf(client: QueryClient, batch: readonly StreamMessage[]) {
 }
 export const deletedIn = (batch: readonly StreamMessage[]) =>
   new Set(batch.flatMap((m) => (m.type === "entity.deleted" ? (m.entityId ?? []) : [])));
+
+/** Удалили или изменили то, что список показывает. У страниц правку строки ставит refreshRows. */
+export function rowsTouched(batch: readonly StreamMessage[]) {
+  const deleted = deletedIn(batch);
+  const changed = new Map(
+    batch.flatMap((m) => (m.type === "entity.changed" ? [[m.entityId, m.version] as const] : [])),
+  );
+  return (data: unknown): boolean =>
+    // Списки страницами — таблицы и найденное в дереве: удалённое уходит и из них
+    (deleted.size > 0 && [...uidsIn(data), ...foldersIn(data)].some((uid) => deleted.has(uid))) ||
+    (Array.isArray(data) &&
+      (data as Partial<Unit>[]).some(({ uid = "", version }) => {
+        const now = changed.get(uid);
+        return deleted.has(uid) || (now !== undefined && now !== version);
+      }));
+}
+
+/** В системе без серверов у объекта без папки места в раскладке нет: о нём скажет только его событие. */
+export function refolderedIn(client: QueryClient, batch: readonly StreamMessage[]): boolean {
+  const kinds = client.getQueryData(kindsQuery.queryKey)?.list.items ?? [];
+  const foldered = kinds.filter((k) => k.capabilities?.includes("folders")).map((k) => k.kind);
+  return newsOf(client, batch).seen.some((m) => foldered.includes(m.kind ?? ""));
+}
 
 /** Что изменилось в области: названные серверы и то, что прямо в ней, или всё. */
 export type Touched = readonly string[] | "all";

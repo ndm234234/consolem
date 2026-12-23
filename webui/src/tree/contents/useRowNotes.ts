@@ -16,11 +16,13 @@ export function useRowNotes(rows: readonly Item[], root: string | null) {
     staleTime: 0,
     queryFn: () => unitsByIds(ids, limits.idsMax),
   });
-  const paths = new Map(useAllFolders().all?.map((f) => [f.uid, f.name]));
+  const folders = useAllFolders().all;
+  const paths = new Map(folders?.map((f) => [f.uid, f.name]));
   const homes = new Map(units?.map((u) => [u.uid, u.folders ?? []]));
   const top = root ? (paths.get(root) ?? "") : "";
   return ({ node, at, folder }: Item) => {
-    const all = homes.get(node.id);
+    // Папку удалили — объект об этом события не присылает
+    const all = folders && homes.get(node.id)?.filter((f) => paths.has(f));
     if (folder || !all) return "";
     if (root === null) {
       const also = all.filter((f) => f !== at).map((f) => paths.get(f) ?? "");

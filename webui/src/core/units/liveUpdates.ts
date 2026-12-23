@@ -2,9 +2,18 @@ import type { InfiniteData, Query, QueryClient, QueryFilters } from "@tanstack/r
 import type { GetTreeChildren200, Me, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
 import { noteClosed } from "./closedPrompts";
 import { countsTouched } from "./liveCounts";
-import { createGroupReads, groupNews, isGroup } from "./liveGroups";
-import { foldersIn, uidsIn, withFresh } from "./liveLists";
-import { areaOf, createServerHomes, deletedIn, placesTouched, readsDomain, unnamedBranches } from "./livePlaces";
+import { createPacedReads, groupNews, isGroup } from "./liveGroups";
+import { uidsIn, withFresh } from "./liveLists";
+import {
+  areaOf,
+  createServerHomes,
+  deletedIn,
+  placesTouched,
+  readsDomain,
+  rowsTouched,
+  unnamedBranches,
+} from "./livePlaces";
+import { isTable, tableNews } from "./liveTables";
 import { childrenKey, observedBrief, unitKey, unitNode } from "./queries";
 
 interface Options {
@@ -33,7 +42,7 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
   let queue: StreamMessage[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
   const homes = createServerHomes(client);
-  const groups = createGroupReads(client);
+  const open = createPacedReads(client);
 
   function push(m: StreamMessage) {
     queue.push(m);
@@ -96,44 +105,45 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
       void client.invalidateQueries({ queryKey: ["tree"], predicate: (query) => !isGroup(query) && named(query) });
     const unnamed = unnamedBranches(batch);
     reread(["tree"], (query) => !isGroup(query) && !named(query) && unnamed(query));
-    groups.touch(groupNews(client, batch, homes.touchedIn(batch)));
+    const touched = homes.touchedIn(batch);
+    const inGroup = groupNews(client, batch, touched);
+    const inTable = tableNews(client, batch, touched);
+    open.touch((query) => inGroup(query) ?? inTable(query));
 
-    refreshLists(batch, changed);
+    refreshLists(batch);
     refreshRuns(batch);
 
     for (const [uid, m] of changed) {
-      const open = client.getQueryData<Unit>(unitKey(uid));
+      const card = client.getQueryData<Unit>(unitKey(uid));
       // Своя правка уже пришла ответом; событие состояния версию не меняет
-      if (open && (open.version !== m.version || m.payload?.["status"]))
+      if (card && (card.version !== m.version || m.payload?.["status"]))
         void client.invalidateQueries({ queryKey: unitKey(uid) });
     }
     const read = await refreshRows([...changed.keys()], servers);
     const domains = homes.movedBetween(read.filter((u) => servers.has(u.uid)));
     if (!domains.size) return;
     const reads = readsDomain(domains);
-    groups.touch((query) => (reads(query) ? "all" : null));
+    open.touch((query) => (isGroup(query) && reads(query) ? "all" : null));
     reread(["units"], reads);
   }
 
   // Списки: объект списка изменился или удалён, а в дереве мог появиться новый
-  function refreshLists(batch: StreamMessage[], changed: ReadonlyMap<string, StreamMessage>) {
+  function refreshLists(batch: StreamMessage[]) {
     const deleted = deletedIn(batch);
+    const rows = rowsTouched(batch);
     const moved = batch.some((m) => m.type === "tree.changed");
     if (!moved && !batch.some((m) => m.type.startsWith("entity."))) return;
     // Новый детектор приходит в дерево: таблица среза «Детекторы» читает его заново
     const grown = ({ queryKey: [, what] }: Query) =>
       moved && (what === "storages" || what === "fill" || what === "detectors");
-    const touched = ({ queryKey: [, what], state: { data } }: Query) =>
-      what !== "runs" &&
-      // Списки страницами — таблицы и найденное в дереве: удалённое уходит и из них
-      ((deleted.size > 0 && [...uidsIn(data), ...foldersIn(data)].some((uid) => deleted.has(uid))) ||
-        (Array.isArray(data) &&
-          (data as Partial<Unit>[]).some(({ uid = "", version }) => {
-            const now = changed.get(uid)?.version;
-            return deleted.has(uid) || (now !== undefined && now !== version);
-          })));
+    const touched = ({ queryKey: [, what], state: { data } }: Query) => what !== "runs" && rows(data);
+    // Открытую таблицу читает open, с паузами
+    const paced = (query: Query) => isTable(query) && query.isActive();
     // Идущее чтение начинаем заново: прежний ответ вернул бы в строку старое имя
-    void client.invalidateQueries({ queryKey: ["units"], predicate: (query) => touched(query) && !grown(query) });
+    void client.invalidateQueries({
+      queryKey: ["units"],
+      predicate: (query) => touched(query) && !grown(query) && !paced(query),
+    });
     // Список first читают прямо сейчас — ответ мог уйти раньше события: из этих списков берут и отметки среза (fill).
     // У числа на кнопке среза событие своё — liveCounts.ts
     const counted = countsTouched(client, batch);
@@ -211,7 +221,7 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     reload,
     stop() {
       if (timer) clearTimeout(timer);
-      groups.stop();
+      open.stop();
     },
   };
 }

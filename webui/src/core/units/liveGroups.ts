@@ -1,7 +1,6 @@
 import { hashKey, type InfiniteData, type Query, type QueryClient } from "@tanstack/react-query";
 import type { StreamMessage, TreeNode } from "../api/gen/contract.schemas";
-import { kindsQuery } from "../kinds/queries";
-import { deletedIn, newsOf, type Touched } from "./livePlaces";
+import { deletedIn, newsOf, refolderedIn, type Touched } from "./livePlaces";
 import { readServices, SERVERS_AT_ONCE, type BranchPage, type BranchRef } from "./queries";
 
 /**
@@ -10,15 +9,17 @@ import { readServices, SERVERS_AT_ONCE, type BranchPage, type BranchRef } from "
  * группу читают, когда её открывают (branchQuery).
  */
 
-/** Не чаще: tree.changed приходит раз в секунду, а в группе бывают тысячи камер */
+/** Не чаще: tree.changed приходит раз в секунду, а в группе или таблице бывают тысячи камер */
 const PAUSE = 3000;
 /** После долгого чтения и пауза долгая: чтение занимает не больше десятой доли времени */
 const SHARE = 10;
 /** …но не дольше: компьютер мог уснуть посреди чтения */
 const PAUSE_MAX = 30_000;
+/** Прочитать не вышло: столько раз пробуем снова, и пауза каждый раз вдвое дольше */
+const TRIES = 4;
 
-/** Что в группе устарело; null — ничего. */
-type News = (query: Query) => Touched | null;
+/** Что в открытом списке устарело; null — ничего или это другой список. */
+export type News = (query: Query) => Touched | null;
 interface Reading {
   /** Устарело с начала чтения: всё или только то, что на этих серверах и прямо в области */
   stale: ReadonlySet<string> | "all" | null;
@@ -38,20 +39,19 @@ export function groupNews(
   batch: readonly StreamMessage[],
   touched: (domain: string) => Touched | null,
 ): News {
-  const { kindsOf, seen } = newsOf(client, batch);
+  const { kindsOf } = newsOf(client, batch);
   const deleted = deletedIn(batch);
   const has = (type: StreamMessage["type"], kinds: readonly string[]) =>
     batch.some((m) => m.type === type && kinds.includes(m.kind ?? ""));
   // Папку или хранилище удалили — их камеры перешли в группу
   const folderGone = has("entity.deleted", kindsOf("core.folder/1"));
   const archiveGone = has("entity.deleted", kindsOf("vms.archive/1"));
-  // В системе без серверов у объекта без папки места в раскладке нет: о нём скажет только его событие
-  const kinds = client.getQueryData(kindsQuery.queryKey)?.list.items ?? [];
-  const foldered = kinds.filter((k) => k.capabilities?.includes("folders")).map((k) => k.kind);
-  const refoldered = seen.some((m) => foldered.includes(m.kind ?? ""));
+  const refoldered = refolderedIn(client, batch);
 
   return (query) => {
-    const { units = {}, underServers = "" } = groupOf(query) ?? {};
+    const group = groupOf(query);
+    if (!group) return null;
+    const { units, underServers } = group;
     const { domainId = "", kind = "", noFolder, noRecord, noArchive } = units;
     // Самой области уже нет: читать нечего
     if (deleted.has(domainId)) return null;
@@ -64,8 +64,8 @@ export function groupNews(
   };
 }
 
-/** Открытые группы, в которых что-то устарело: читаем их снова. */
-export function createGroupReads(client: QueryClient) {
+/** Открытые группы и таблицы, в которых что-то устарело: читаем их снова. */
+export function createPacedReads(client: QueryClient) {
   /** Читаются или ждут паузу */
   const busy = new Map<string, Reading>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -80,7 +80,25 @@ export function createGroupReads(client: QueryClient) {
       timers.add(timer);
     });
 
+  function mark(query: Query, stale: Touched) {
+    const running = busy.get(query.queryHash);
+    const reading = running ?? { stale: null };
+    const was = reading.stale ?? [];
+    // По частям читаем только «Службы»
+    const partly = stale !== "all" && was !== "all" && groupOf(query)?.underServers;
+    reading.stale = partly ? new Set([...was, ...stale]) : "all";
+    if (running) return;
+    busy.set(query.queryHash, reading);
+    void readAgain(query, reading);
+  }
+
+  function recheck(query: Query, news: News) {
+    const stale = !stopped && query.isActive() && news(query);
+    if (stale) mark(query, stale);
+  }
+
   async function readAgain({ queryKey, queryHash }: Query, reading: Reading) {
+    let failed = 0;
     const open = () => client.getQueryCache().find({ queryKey, exact: true, type: "active" });
     for (let query = open(); query && reading.stale; query = open()) {
       const started = Date.now();
@@ -92,27 +110,24 @@ export function createGroupReads(client: QueryClient) {
         // Прочитаем всё, а значит, и то, что назвали до сих пор
         reading.stale = null;
         await client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false });
+        // «Показать ещё» обрывает чтение списка и читает только следующую страницу
+        if (query.state.fetchMeta?.fetchMore) reading.stale = "all";
+        failed = query.state.status === "error" ? failed + 1 : 0;
+        if (failed > 0 && failed <= TRIES) reading.stale = "all";
       }
       if (stopped) return;
-      await pause(Math.min(Math.max((Date.now() - started) * SHARE, PAUSE), PAUSE_MAX));
+      await pause(Math.min(Math.max((Date.now() - started) * SHARE, PAUSE * 2 ** failed), PAUSE_MAX));
     }
     busy.delete(queryHash);
   }
 
   return {
     touch(news: News) {
-      for (const query of client.getQueryCache().findAll({ queryKey: ["tree"], type: "active", predicate: isGroup })) {
+      for (const query of client.getQueryCache().findAll({ type: "active" })) {
         const stale = news(query);
-        if (!stale) continue;
-        const running = busy.get(query.queryHash);
-        const reading = running ?? { stale: null };
-        const was = reading.stale ?? [];
-        // По частям читаем только «Службы»
-        const partly = stale !== "all" && was !== "all" && groupOf(query)?.underServers;
-        reading.stale = partly ? new Set([...was, ...stale]) : "all";
-        if (running) continue;
-        busy.set(query.queryHash, reading);
-        void readAgain(query, reading);
+        if (stale) mark(query, stale);
+        // Список читают прямо сейчас: названное место могло появиться уже в новом ответе
+        else void query.promise?.catch(() => undefined).then(() => recheck(query, news));
       }
     },
     stop() {

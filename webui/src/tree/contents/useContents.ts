@@ -127,12 +127,15 @@ const isService = ({ kinds }: System, kind: string) =>
 const uniq = (found: Found[] | undefined) =>
   found && [...new Map(found.toReversed().map((f) => [f.node.id, f])).values()].toReversed();
 
-/** Устройства папки со всеми вложенными: ветка за веткой, пока не наберётся страница. */
+/** Устройства папки со всеми вложенными: ветка за веткой, пока не наберётся страница. По folders и loose поток событий
+ *  узнаёт, что страница устарела (core/units/liveTables.ts) */
 async function readNested(system: System, { branches, domainId }: Todo) {
   const found: Found[] = [];
+  const folders: string[] = [];
   const left = [...branches];
   for (let next = left.shift(); next; next = left.shift()) {
     const { id, cursor } = next;
+    folders.push(id);
     const page = await getTreeChildren({ layout: "folders", parentId: id, limit: PAGE, ...(cursor && { cursor }) });
     if (page.nextCursor) left.unshift({ id, cursor: page.nextCursor });
     for (const node of page.items)
@@ -140,10 +143,10 @@ async function readNested(system: System, { branches, domainId }: Todo) {
       else found.push({ node, at: id });
     if (found.length >= PAGE) break;
   }
-  if (left.length) return { found, next: { branches: left, domainId } };
-  if (domainId === undefined) return { found, next: null };
+  if (left.length) return { found, folders, next: { branches: left, domainId } };
+  if (domainId === undefined) return { found, folders, next: null };
   // У домена — ещё объекты без папки
   const loose = await allUnits({ domainId, noFolder: true });
   found.push(...loose.map((u) => ({ node: unitNode(u), at: null })));
-  return { found, next: null };
+  return { found, folders, loose: domainId, next: null };
 }
