@@ -1,0 +1,1 @@
+import{st as e}from"./vendor-C5LIOjjl.js";import{Kf as t}from"./core-e0R1KeMe.js";var n=t({implements:`vms.edge/1`});function r(e){let t=new Set(e.map(e=>e.parentId));return e=>t.has(e.uid)||e.parentId!==null&&t.has(e.parentId)}function i(t=!0){let{data:i}=e({...n,enabled:t});return i&&r(i)}export{n,i as r,r as t};

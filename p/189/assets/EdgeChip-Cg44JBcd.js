@@ -1,1 +1,0 @@
-import{Ag as e}from"./core-B1OqfvDF.js";import{ct as t}from"./index-Ds7tec9X.js";import{r as n}from"./react-BvjANnJ_.js";var r=n();function i({state:n}){let i=e(),a=n??`off`;return(0,r.jsx)(`span`,{className:`er-st ${t[a]}`,children:i(`rec.edge.state.${a}`)})}export{i as t};

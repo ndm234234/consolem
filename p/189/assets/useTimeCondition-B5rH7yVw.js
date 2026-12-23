@@ -1,1 +1,0 @@
-import{Ag as e}from"./core-B1OqfvDF.js";import{lt as t,t as n}from"./useScheduleText-ey6PaYkE.js";function r(r){let i=e(),{base:a}=n(),{schedules:o}=t();return e=>{let t=o.find(t=>t.id===e);return i(`rules.cond.timeFull`,{name:r.schedule(e),when:t?a(t):``,has:t?`yes`:`no`})}}export{r as t};

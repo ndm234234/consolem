@@ -1,1 +1,0 @@
-import{Z as e}from"./vendor-C5LIOjjl.js";import{Ag as t}from"./core-B1OqfvDF.js";function n(n){let r=t(),i=e(),a=n?.properties.sizeBytes;return typeof a!=`number`||a<=0?``:r(`ips.part.tb`,{n:i.formatNumber(a/1024**4,{maximumFractionDigits:1})})}export{n as t};

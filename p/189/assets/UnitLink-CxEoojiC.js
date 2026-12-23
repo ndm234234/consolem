@@ -1,0 +1,1 @@
+import{Ju as e,lp as t}from"./core-e0R1KeMe.js";import{r as n}from"./react-BvjANnJ_.js";var r=n();function i({uid:n,tab:i,className:a=`as-link`,children:o}){let s=t(e=>e.go),c=t(e=>e.place);return(0,r.jsx)(`button`,{type:`button`,className:a,"data-unit":n,onClick:t=>{t.stopPropagation(),s({...e(c,n),...i!==void 0&&{tab:i}},{link:!0})},children:o})}export{i as t};

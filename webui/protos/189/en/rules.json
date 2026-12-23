@@ -326,17 +326,11 @@
     "нет связи": "no connection"
   },
   "labels": {
-    "field.event.face.list.gender": "Gender",
-    "field.recordsTo": "Recordings to",
-    "group.det.mask": "Mask",
-    "group.camera.model.inputs": "Inputs",
-    "field.camera.ptz.tour.tour": "Tour",
-    "event.lpr": "License plate",
-    "enum.detectorKind.lpr": "License plate",
-    "field.event.plate.list.presence": "License plate",
     "exp.stub": "Demo. There is no real video.",
     "view.stub": "Test picture. There is no real video in the demo",
     "view.stubPiece": "Test piece. There is no real recording in the demo",
-    "rules.tpl.lost": "Stream lost: record the neighbor"
+    "rules.tpl.lost": "Stream lost: record the neighbor",
+    "field.event.face.list.entryId": "Entry",
+    "field.event.plate.list.entryId": "Entry"
   }
 }
