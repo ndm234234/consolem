@@ -275,6 +275,7 @@
 | ЦП-20               | `user-copy`           |
 | ЦП-21               | `journal-server-file` |
 | ЦП-32, ЦП-33        | `cloud-bind`          |
+| ЦП-34               | `server-certificate`  |
 | ЦП-22               | `rename-enable`       |
 | ЦП-23               | `create-delete`       |
 | ЦП-24               | `fields`              |
