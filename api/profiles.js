@@ -393,6 +393,8 @@
     ctx.units.byKind("export").forEach((x) => { const p = props(x); if (p.serverId === sid && p.path) folderAt(p.path, true); });
     if (roots.has("/")) modelsOf(ctx).forEach((m) => addFile(m.path.replace(/\/[^/]*$/, ""), { name: m.name, sizeBytes: m.size, modifiedAt: m.modifiedAt }));
     Object.entries(F.files || {}).forEach(([dir, list]) => (folderAt(dir, true) ? list.forEach((f) => addFile(dir, f)) : null));
+    // Файлы только этого сервера: папка UserScripts, скрипты
+    Object.entries((F.own || {})[sid] || {}).forEach(([dir, list]) => (folderAt(dir, true) ? list.forEach((f) => addFile(dir, f)) : null));
     (F.series || []).forEach((x) => {
       const n = Math.max(0, Math.floor(x.count || 0)), width = String(n).length, t0 = Date.parse(at);
       for (let i = 1; i <= n; i++) addFile(x.folder, { name: String(x.name || "file_{n}").replace("{n}", String(i).padStart(width, "0")), sizeBytes: (x.sizeBytes || 0) + i * 4096, modifiedAt: new Date(t0 - (n - i) * 600000).toISOString() });
@@ -477,6 +479,21 @@
     const limit = params.limit || 200, to = from + limit;
     const nextCursor = to < rows.length ? btoa(encodeURIComponent(JSON.stringify({ s: scope, o: to }))) : null;
     return { result: Object.assign({ path, parentPath, items: rows.slice(from, to), nextCursor, total: rows.length }, space ? { space: clone(space) } : {}) };
+  }
+  // Файлы, которые запускает действие правила script (профиль 1.14, пробел F281): только из папки UserScripts, без вложенных папок,
+  // с окончанием своей системы. Папка — как у Axxon One; её нет, она закрыта или пуста — пустой список
+  const USER_SCRIPTS = {
+    windows: { folder: "C:\\Program Files\\AxxonSoft\\Axxon One\\UserScripts", ext: ".bat" },
+    linux: { folder: "/opt/AxxonSoft/AxxonOne/UserScripts", ext: ".sh" },
+  };
+  // Имя файла для шага script: без пути и знаков, которых в имени файла не бывает (pattern и maxLength параметра)
+  const scriptNameOk = (v) => typeof v === "string" && v.length <= 255 && v.trim() !== "" && !/^\.+$/.test(v.trim()) && !/[\\/:*?"<>|\u0000-\u001f]/.test(v);
+  function scriptsList(u, params, ctx) {
+    const { folder, ext } = isWindows(props(u)) ? USER_SCRIPTS.windows : USER_SCRIPTS.linux;
+    const at = fileAt(u, folder, ctx).node, open = at && at.type === "folder" && at.access !== "none";
+    const files = open ? [...at.children.values()].filter((f) => f.type === "file" && f.name.length > ext.length && f.name.toLowerCase().endsWith(ext)) : [];
+    const items = files.map((f) => ({ name: f.name.slice(0, -ext.length), file: f.name }));
+    return { result: { folder, items: items.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase(), "ru") || a.name.localeCompare(b.name)) } };
   }
   const LOG_LEVELS = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"];
   // Часовой пояс компьютера сервера (профиль 1.13, пробел F375). Встроенный сервер часов компьютера не трогает: хранит id и отдаёт
@@ -572,6 +589,7 @@
         return ctx.problem(422, "VALIDATION_FAILED", reason === "notFound" ? "Файла нет" : "Файл не формата *.ann", { field: "path", params: { reason } });
       },
       "files.list": filesList,
+      "scripts.list": scriptsList,
       // Последовательные порты, которые видит служба сервера. Стенд: stand.serialPorts по ОС сервера
       "serialPorts.list"(u, params, ctx) {
         const all = (ctx.db.stand && ctx.db.stand.serialPorts) || {};
@@ -4287,6 +4305,37 @@
     },
   };
 
+  /* ===== vms.script/1 — скрипт сервера (пробелы F285, F286, F291, F292) ===== */
+
+  // Скрипт исполняет код на сервере, поэтому заводит, правит и удаляет его тот, кому доступна команда program этого сервера:
+  // уровень admin на сервер, под которым скрипт стоит. Код без этого права не отдаётся. Python встроенный сервер не запускает
+  const scriptBad = (ctx, name, text, reason) => ctx.problem(422, "VALIDATION_FAILED", text, { field: `/properties/${name}`, params: { reason } });
+  const blank = (v) => typeof v !== "string" || !v.trim();
+  // Чужое поле источника (текст у файла, путь у текста) — отказ, а не тихая потеря: written — что записывают сейчас
+  function scriptProblem(p, written, ctx) {
+    const file = p.sourceType === "file", alien = file ? "body" : "path";
+    if (!blank(written[alien])) return scriptBad(ctx, alien, file ? "У скрипта из файла текста нет" : "У скрипта с текстом нет пути", "sourceType");
+    return file && blank(p.path) ? scriptBad(ctx, "path", "Нужен путь к файлу скрипта", "required") : null;
+  }
+  const script = {
+    setupNeed: (u, feature, ctx) => (feature === "PROGRAMMING_SETUP" ? { cls: ctx.kinds.accessClass("server"), level: "admin", at: u.parentId } : null),
+    beforeCreate(u, parent, ctx) {
+      const p = props(u);
+      if (!("enabled" in p)) p.enabled = false;
+      if (p.sourceType == null) p.sourceType = "body";
+      const bad = scriptProblem(p, p, ctx);
+      if (bad) return bad;
+      delete p[p.sourceType === "file" ? "body" : "path"];
+      if (p.sourceType === "body" && p.body == null) p.body = "";
+      return null;
+    },
+    beforeSet: (u, patch, whole, ctx) => (patch.properties ? scriptProblem(Object.assign({}, whole, { sourceType: props(u).sourceType }), patch.properties, ctx) : null),
+    view(out) {
+      if ((out.denied || []).some((d) => d.ability === "edit")) delete out.properties.body;
+      return out;
+    },
+  };
+
   // Водяной знак (vms.domain.video/1 1.2): пять наборов сервера Axxon One. Записанное в состоянии старше; иначе, как у созданного
   // домена, встроенный сервер отдаёт эти. Ключ подписи — тот же, что у значения watermarkPreset в схеме вида
   const WATERMARK_PRESETS = [
@@ -4723,7 +4772,7 @@
     "core.domain/1": domain, "core.task/1": task, "core.step/1": step, "core.work/1": work, "vms.server/1": server, "core.folder/1": folder, "vms.archive/1": archive, "vms.volume/1": volume,
     "vms.camera/1": camera, "vms.stream/1": stream, "vms.detector/1": detector, "vms.subdetector/1": subdetector, "vms.acs/1": acs,
     "vms.live/1": live, "vms.ptz/1": ptz, "vms.talk/1": talk, "vms.timeline/1": timeline, "vms.pos/1": pos, "vms.edge/1": edge,
-    "vms.webserver/1": webserver, "vms.input/1": input,
+    "vms.webserver/1": webserver, "vms.input/1": input, "vms.script/1": script,
     "agent.account/1": agentAccount, "agent.gitAccount/1": agentGitAccount, "agent.skill/1": agentSkill, "agent.question/1": agentQuestion,
     "agent.work/1": agentWork,
   };
@@ -4741,7 +4790,7 @@
   ];
 
   // DEVICE — хуки всех видов таблицы devices: сервер зовёт их первыми, затем хуки профилей вида, затем KINDS — хук вида по коду
-  const api = { HOOKS, DEVICE: device, KINDS, RULE_ACTIONS, flat, isProblem };
+  const api = { HOOKS, DEVICE: device, KINDS, RULE_ACTIONS, flat, isProblem, scriptNameOk };
   if (typeof window !== "undefined") window.ConsolemProfiles = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

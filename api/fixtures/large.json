@@ -2827,6 +2827,50 @@
      }
     },
     {
+     "id": "script",
+     "label": {
+      "key": "action.server.script",
+      "text": "Запустить скрипт",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "ruleAction": true,
+     "ruleOnly": true,
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "script": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "pattern": "^[^\\\\/:*?\"<>|\\u0000-\\u001f]+$",
+        "x-label": {
+         "key": "field.server.script.script",
+         "text": "Скрипт",
+         "lang": "ru"
+        },
+        "description": "Имя файла из папки UserScripts сервера, без окончания, — name из ответа команды scripts.list. Только имя: пути здесь нет"
+       },
+       "args": {
+        "type": "string",
+        "maxLength": 4096,
+        "x-label": {
+         "key": "field.server.script.args",
+         "text": "Параметры запуска",
+         "lang": "ru"
+        }
+       }
+      },
+      "required": [
+       "script"
+      ]
+     },
+     "right": {
+      "level": "admin"
+     }
+    },
+    {
      "id": "service",
      "label": {
       "key": "action.server.service",
@@ -3571,6 +3615,63 @@
      },
      "right": {
       "level": "edit"
+     }
+    },
+    {
+     "id": "scripts.list",
+     "label": {
+      "key": "action.server.scripts.list",
+      "text": "Скрипты папки UserScripts",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "scope": [
+      "unit"
+     ],
+     "direct": true,
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "folder",
+       "items"
+      ],
+      "properties": {
+       "folder": {
+        "type": "string",
+        "description": "Папка UserScripts этого сервера, в записи сервера"
+       },
+       "items": {
+        "type": "array",
+        "description": "Файлы, которые лежат прямо в папке: у сервера Windows — .bat, у сервера Linux — .sh. По имени без учёта регистра. Папки нет или она пуста — пустой список",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "name",
+          "file"
+         ],
+         "properties": {
+          "name": {
+           "type": "string",
+           "description": "Имя без окончания — значение параметра script команды script"
+          },
+          "file": {
+           "type": "string",
+           "description": "Имя файла"
+          }
+         }
+        }
+       }
+      }
+     },
+     "right": {
+      "level": "admin"
      }
     },
     {
@@ -20724,13 +20825,34 @@
    ]
   },
   {
+   "id": "vms.script/1",
+   "label": {
+    "key": "profile.vms.script/1",
+    "text": "Скрипт сервера",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "uses": [
+    {
+     "id": "vms.server/1",
+     "version": "1.0"
+    }
+   ],
+   "properties": [
+    "enabled",
+    "sourceType",
+    "body",
+    "path"
+   ]
+  },
+  {
    "id": "vms.server/1",
    "label": {
     "key": "profile.vms.server/1",
     "text": "Сервер",
     "lang": "ru"
    },
-   "version": "1.13",
+   "version": "1.14",
    "uses": [
     {
      "id": "vms.archive/1",

@@ -3233,6 +3233,103 @@
     assert.status(await env.call("PATCH", U(u.uid), { properties: { port: "USB2", joystickSensitivity: 70 } }, v(u)), 200, null, "порт и джойстик у такой модели правятся");
   }, { needs: ["createUnits", "patchUnit", "getUnitSchema", "kind:input.keyboard"], layer: "profile:vms.input/1" });
 
+  // Пробелы F285, F286, F291, F292: скрипт сервера (профиль vms.script/1) — код на Python, который сервер держит запущенным
+  const scriptNeeds = ["createUnits", "patchUnit", "kind:script"], scriptLayer = "profile:vms.script/1";
+  const newScript = (over, props) => Object.assign({ kind: "script", name: "Проверка связи", parentId: server1.id, properties: Object.assign({}, props) }, over);
+  test("Скрипт сервера: вид под сервером, умолчания, источник после создания не меняется; текст — только у «body», путь — только у «file» и обязателен", async () => {
+    const env = await makeEnv();
+    const kind = await env.ok("GET", "/kinds/script");
+    assert.ok(kind.implements.includes("vms.script/1") && (await env.ok("GET", "/kinds")).profiles.some((p) => p.id === "vms.script/1"), "профиль vms.script/1");
+    assert.eq([kind.parents, kind.createParents], [["server"], ["server"]], "только под сервером");
+    assert.ok((await failedOf(env, newScript({ parentId: (await ofKind(env, "camera")).uid }))).length === 1, "у камеры скрипта нет");
+    const s = await get(env, (await made(env, newScript()))[0].uid);
+    assert.eq([s.properties.enabled, s.properties.sourceType, s.properties.body, "path" in s.properties], [false, "body", "", false], "новый — выключен, с пустым текстом");
+    const text = "import time\n\nwhile True:\n    time.sleep(1)  # «проверка»\n";
+    const next = await env.ok("PATCH", U(s.uid), { name: "Проверка", properties: { enabled: true, body: text } }, v(s));
+    assert.eq([next.name, next.properties.enabled, next.properties.body], ["Проверка", true, text], "имя, включён и текст — как записали");
+    field(await props(env, next, { sourceType: "file" }), "VALIDATION_FAILED", P("sourceType"), "источник не меняется");
+    field(await props(env, next, { path: "/opt/a.py" }), "VALIDATION_FAILED", P("path"), "у текста пути нет");
+    assert.eq(await failedOf(env, newScript({}, { sourceType: "file" })), [["VALIDATION_FAILED", P("path")]], "файлу нужен путь");
+    assert.eq(await failedOf(env, newScript({}, { sourceType: "file", path: "/opt/a.py", body: "x" })), [["VALIDATION_FAILED", P("body")]], "у файла текста нет");
+    assert.eq(await failedOf(env, newScript({}, { sourceType: "url" })), [["VALIDATION_FAILED", P("sourceType")]], "источник — из списка");
+    const f = await get(env, (await made(env, newScript({ name: "Из файла" }, { sourceType: "file", path: "/opt/a.py" })))[0].uid);
+    assert.eq([f.properties.path, "body" in f.properties], ["/opt/a.py", false], "скрипт из файла");
+    field(await props(env, f, { path: " " }), "VALIDATION_FAILED", P("path"), "путь не стирают");
+    field(await props(env, f, { path: null }), "VALIDATION_FAILED", P("path"), "и null");
+    field(await props(env, f, { body: "x" }), "VALIDATION_FAILED", P("body"), "текст файлу не пишут");
+    assert.status(await props(env, f, { path: "/opt/b.py", enabled: true }), 200, null, "путь меняют");
+    assert.status(await env.call("DELETE", U(s.uid), undefined, v(await get(env, s.uid))), 204, null, "удалён");
+    assert.status(await env.call("GET", U(s.uid)), 404, undefined, "его больше нет");
+  }, { needs: scriptNeeds.concat("deleteUnit", "getKind"), layer: scriptLayer });
+
+  // Скрипт исполняет код на сервере: право — не ниже права команды program (admin на сервер) вместе с функцией «Программирование»
+  test("Скрипт сервера: завести, править, включить и удалить — только с PROGRAMMING_SETUP и admin на его сервер; без права кода в ответе нет", async () => {
+    const base = FX.access.roles.find((r) => !r.global.unr && !Object.keys(r.folderAccess).length), someone = FX.access.users.find((u) => u.id !== FX.me.userId);
+    if (!base || !someone) ApiTest.skip("нет роли без прав на папки или второго пользователя");
+    const root = await makeEnv();
+    const as = (feat, server) => {
+      const copy = (x, over) => Object.assign(JSON.parse(JSON.stringify(x)), over);
+      const role = copy(base, { id: "8fff0285-0000-4000-8000-000000000001", name: "Скрипты", kindAccess: Object.assign({}, base.kindAccess, server ? { server } : {}), objectAccess: {} });
+      role.global.feat = ["WEB_UI_LOGIN"].concat(feat);
+      const user = copy(someone, { id: "9fff0285-0000-4000-8000-000000000002", login: "script-view", roleIds: [role.id], roleUntil: {} });
+      const units = FX.units.concat([{ uid: "7fff0285-0000-4000-8000-000000000003", kind: "script", parentId: server1.id, domainId: d1.id, name: "Секретный", version: "1", properties: { enabled: false, sourceType: "body", body: "PASSWORD = 'q1w2'" } }]);
+      return makeEnv({ actAs: user.login, fixturePatch: { units, access: { roles: FX.access.roles.concat([role]), users: FX.access.users.concat([user]) } } });
+    };
+    if (!root.builtin) ApiTest.skip("роль и скрипт в набор кладёт только стенд");
+    const uid = "7fff0285-0000-4000-8000-000000000003";
+    for (const [feat, server, denied] of [[["DEVICES_SETUP", "DOMAIN_MANAGING_OPS"], "admin", { feature: "PROGRAMMING_SETUP" }], [["PROGRAMMING_SETUP", "DEVICES_SETUP"], null, { right: { class: "server", level: "admin" } }], [["PROGRAMMING_SETUP"], "edit", { right: { class: "server", level: "admin" } }]]) {
+      const env = await as(feat, server), name = `${feat.join("+")}, сервер ${server}`;
+      const s = await get(env, uid);
+      assert.ok(!("body" in s.properties), `${name}: код не отдан`);
+      assert.eq(s.denied.map((x) => x.ability).sort(), ["delete", "edit"], `${name}: запреты названы`);
+      const listed = (await env.pages("/units?kind=script&limit=1000")).find((x) => x.uid === uid);
+      assert.ok(listed && !("body" in listed.properties), `${name}: и в списке`);
+      for (const p of [{ body: "import os" }, { enabled: true }]) assert.status(await props(env, s, p), 403, "PERMISSION_DENIED", `${name}: правка`);
+      assert.status(await env.call("DELETE", U(uid), undefined, v(s)), 403, "PERMISSION_DENIED", `${name}: удаление`);
+      const c = await create(env, newScript({}, { body: "import os" }));
+      assert.eq(c.failed.map((x) => x.code), ["PERMISSION_DENIED"], `${name}: создание`);
+      assert.eq(Object.assign({}, c.failed[0].params, { ability: undefined }), Object.assign({}, denied, { ability: undefined }), `${name}: чего не хватает`);
+      const op = await env.runOperation({ idempotencyKey: ApiTest.key(), items: [{ uid, patch: { properties: { enabled: true } } }], expectedVersions: { [uid]: s.version } });
+      assert.eq(op.items.map((x) => [x.state, x.code]), [["fail", "PERMISSION_DENIED"]], `${name}: шаг операции`);
+    }
+    // Право завести сервер не даёт завести с ним скрипт
+    const dev = await as(["DEVICES_SETUP", "DOMAIN_MANAGING_OPS", "PROGRAMMING_SETUP"], null);
+    const both = await create(dev, { kind: "server", name: "Новый сервер", domainId: d1.id, parentId: d1.id, properties: {}, children: [{ kind: "script", name: "Дочерний", properties: { body: "import os" } }] });
+    assert.ok(!both.done.length && both.failed.length > 0, `сервер вместе со скриптом не создан: ${JSON.stringify(both.failed)}`);
+    const may = await as(["PROGRAMMING_SETUP"], "admin"), s = await get(may, uid);
+    assert.eq([s.properties.body, s.denied], ["PASSWORD = 'q1w2'", undefined], "с правом код виден");
+    assert.status(await props(may, s, { enabled: true }), 200, null, "и правится");
+    assert.eq((await create(may, newScript({}, { body: "x" }))).failed, [], "и создаётся");
+  }, { needs: scriptNeeds.concat("deleteUnit", "createOperation"), layer: scriptLayer });
+
+  // Пробел F281: действие правила «Запустить скрипт» берёт файл из папки UserScripts сервера (vms.server/1 1.14)
+  test("Сервер: scripts.list (1.14) — файлы папки UserScripts по системе сервера, без вложенных папок и чужих окончаний; шаг правила script — только имя файла", async () => {
+    const env = await makeEnv();
+    const online = (await env.list("/units?kind=server")).filter((x) => x.status && x.status.link === "online");
+    if (!online.length) ApiTest.skip("нет сервера на связи");
+    for (const srv of online) {
+      const { result } = await env.ok("POST", `${U(srv.uid)}/actions/scripts.list`, { params: {} });
+      const ext = srv.properties.os === "windows" ? ".bat" : ".sh";
+      assert.ok(result.folder && result.items.every((x) => x.file.toLowerCase() === `${x.name.toLowerCase()}${ext}` && !/[\\/]/.test(x.file)), `${srv.name}: имя без окончания и файл`);
+      assert.eq(new Set(result.items.map((x) => x.name.toLowerCase())).size, result.items.length, "имена не повторяются");
+    }
+    if (env.builtin && FX.units.some((x) => x.kind === "script")) {
+      const names = async (uid) => (await env.ok("POST", `${U(uid)}/actions/scripts.list`, { params: {} })).result.items.map((x) => x.file);
+      assert.eq(await names("20000001-0000-4000-8000-000000000000"), ["backup-config.sh", "restart-printer.sh", "send-report.sh"], "без README.txt и папки old");
+      assert.eq(await names("20000011-0000-4000-8000-000000000000"), ["backup-config.bat", "sync-plates.bat"], "сервер Windows");
+      assert.eq(await names("20000002-0000-4000-8000-000000000000"), [], "папки нет — пустой список");
+    }
+    const uid = online[0].uid;
+    const rule = (params) => env.call("POST", "/rules", { name: "Запуск скрипта", enabled: true, logOnly: false, logOnlySince: null, start: "manual", runMode: "manual", operatorMenu: false, ratePerMinute: 6, windowSec: 0,
+      runAt: null, repeat: "skip", triggers: [], conditions: [], owner: "admin", purpose: "", serverId: null, runAsRoleId: null, allowChain: true, steps: [{ type: "unitAction", action: "script", params, target: { include: [{ uid }], exclude: [], gone: [], fromEvent: false } }] });
+    for (const script of ["../../bin/sh", "a\\b", "", undefined]) assert.status(await rule({ script }), 422, undefined, `имя ${script}: только имя файла`);
+    const rec = await rule({ script: "backup-config", args: "--full" });
+    assert.status(rec, 201, undefined, "правило с именем файла и параметрами запуска");
+    const fire = await env.ok("POST", `/rules/${rec.body.id}/run`, { idempotencyKey: ApiTest.key() });
+    assert.eq(fire.steps.map((x) => [x.action.action, x.state]), [["script", "ok"]], "шаг выполнен");
+    assert.status(await env.call("POST", `${U(uid)}/actions/script`, { params: { script: "backup-config" } }), 404, undefined, "прямого вызова у действия нет: только шаг правила");
+  }, { needs: ["runUnitAction", "createRule", "kind:server", "action:server/scripts.list"], layer: "profile:vms.server/1", since: "1.14" });
+
   // Пробелы C33 и C34: источник событий — типы терминала по драйверу, «Использовать настройки устройства», «Разрывать неиспользуемые соединения»
   test("Источник событий (C33, C34, 1.3): типы терминала по драйверу в схеме объекта; streamsMode и breakUnusedConnections", async () => {
     const env = await makeEnv();

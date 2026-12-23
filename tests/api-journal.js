@@ -409,6 +409,19 @@
     assert.eq(now.rows.map((e) => [e.kind, e.fields.groupOperationId, e.fields.requestId]), [["cam.set", now.res.id, now.api[0].id]], "wait: шаг в самом запросе — та же связь");
   }, { needs: [...OBJ, "createOperation", "kind:camera"] });
 
+  test("Аудит по объектам: код скрипта журнал не пересказывает — только число строк; секрет из кода в журнал не попадает", async () => {
+    const env = await makeEnv();
+    const srv = (await env.pages("/units?kind=server")).find((x) => (x.status || {}).link === "online");
+    const add = await made(env, () => env.ok("POST", "/units", { idempotencyKey: ApiTest.key(), items: [{ kind: "script", name: "Проба", parentId: srv.uid, properties: { body: "TOKEN = 'q1w2e3'" } }] }));
+    const uid = add.res.done[0].units[0].uid;
+    const more = await made(env, () => patchUnit(env, uid, { properties: { body: "TOKEN = 'q1w2e3'\nprint(1)\n" } }));
+    const same = await made(env, () => patchUnit(env, uid, { properties: { body: "TOKEN = 'z9x8c7'\nprint(1)\n" } }));
+    const lines = (r) => r.rows.flatMap((e) => e.fields.changes || [e.fields.change]).filter(Boolean).map((c) => [c.field, c.before, c.after]);
+    assert.eq([lines(more), lines(same)], [[["Текст скрипта", "строк: 1", "строк: 3"]], [["Текст скрипта", "строк: 3", "изменено"]]], "правка кода");
+    const leaks = [add, more, same].flatMap((r) => r.rows.concat(r.api)).filter((e) => /q1w2e3|z9x8c7/.test(JSON.stringify(e)));
+    assert.eq(leaks, [], "кода в журнале нет");
+  }, { needs: [...OBJ, "createUnits", "patchUnit", "kind:script"], layer: "profile:vms.script/1" });
+
   test("Аудит по объектам: домен — срок и очистка журнала, водяной знак — отдельные виды; остальное — domain.set", async () => {
     const env = await makeEnv();
     const dom = await env.ok("GET", `/units/${(await env.ok("GET", "/units?kind=domain&limit=1")).items[0].uid}`);

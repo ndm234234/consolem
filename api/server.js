@@ -1161,12 +1161,18 @@
       const schema = (((kinds && after.kind && kinds.get(after.kind)) || {}).schema || {}).properties || {};
       const LABEL = { name: "Имя", parentId: "Родитель", folders: "Папки", enabled: "Включено" };
       const show = (v) => (v === undefined || v === null || v === "" ? "—" : typeof v === "string" ? v : JSON.stringify(v)).slice(0, 200);
+      // Многострочный текст (код скрипта) — только число строк: в коде бывают адреса и пароли
+      const lines = (v) => (typeof v === "string" && v ? `строк: ${v.split("\n").length}` : "—");
       new Set([...a.keys(), ...b.keys()]).forEach((k) => {
         if (out.length >= 20 || JSON.stringify(a.get(k)) === JSON.stringify(b.get(k))) return;
         const prop = k.startsWith("properties.") ? schema[k.slice(11).split(/[.[]/)[0]] : null;
         const hide = (x) => (x && x.$secret !== undefined) || (prop && prop.writeOnly);
         const val = (x) => (hide(x) ? (x === undefined || x === null ? "—" : AUDIT_MASK) : show(x));
         const field = (prop && prop["x-label"] && prop["x-label"].text) || LABEL[k] || k.replace(/^properties\./, "");
+        if (prop && prop["x-ui-widget"] === "textarea" && !hide(a.get(k)) && !hide(b.get(k))) {
+          const x = lines(a.get(k)), y = lines(b.get(k));
+          return out.push({ field, before: x, after: x === y ? "изменено" : y });
+        }
         out.push({ field, before: val(a.get(k)), after: val(b.get(k)) });
       });
       return out;
@@ -1352,6 +1358,8 @@
       // Перечень без подписей в схеме: код — словами здесь
       if (s.enum && AUD_CODES[v]) return AUD_CODES[v];
       if (s.enum && /^\d+s$/.test(v)) return `Кадр каждые ${parseInt(v, 10)} с`;
+      // Многострочный текст (код скрипта) журнал не пересказывает: только число строк
+      if (s["x-ui-widget"] === "textarea" && typeof v === "string") return `строк: ${v.split("\n").length}`;
       if (typeof v === "string") { const u = s["x-ref"] ? store.get(v) : null; return audCut(u ? u.name : v); }
       if (typeof v === "number") return `${v}${s["x-ui-unit"] ? ` ${s["x-ui-unit"]}` : ""}`;
       if (audPoints(v)) return `точек: ${v.length}`;
@@ -2696,6 +2704,16 @@
         return null;
       });
     }
+    // Шаг «Запустить скрипт» (vms.server/1 1.14) — только имя файла из папки UserScripts: путь в имени не принимают ни у
+    // включённого правила, ни у выключенного. Имени ещё нет — забота движка. Чужой вид с командой того же кода не судим
+    function scriptNameProblem(c) {
+      const alien = (t) => { const l = (t && t.include) || []; return l.length > 0 && l.every((x) => { const u = x.area ? null : store.get(x.uid); return !!u && !kinds.profileOf(u.kind, "vms.server/1"); }); };
+      return stepHit(c.steps, "steps", (a, at) => {
+        const name = a && a.type === "unitAction" && a.action === "script" ? (a.params || {}).script : null;
+        if (name == null || name === "" || Profiles.scriptNameOk(name) || alien(a.target)) return null;
+        return problem(422, "VALIDATION_FAILED", "Нужно имя файла из папки UserScripts, без пути", { field: `${at}/params/script`, params: { keyword: "pattern" } });
+      });
+    }
     // Необязательные свойства правила (с 0.90.0): чего нет в reference.ruleFields, у того только значение «нет». Нет списка — есть всё
     const RULE_FIELD_OFF = {
       logOnly: (c) => !c.logOnly && !c.logOnlySince,
@@ -2726,6 +2744,8 @@
       if (walkDirect(c.steps)) return problem(422, "NOT_SUPPORTED", `Команду ${direct.action} дают только прямым вызовом POST /units/{uid}/actions/${direct.action}`, { field: "steps", params: { reason: "direct" } });
       const door = doorRelayIssue(c);
       if (door) return door;
+      const file = scriptNameProblem(c);
+      if (file) return file;
       const port = portIssue(c);
       if (port) return problem(422, "RULE_INVALID", "Номер входа или выхода не совпал с записью", { params: { issue: { code: port, params: {} } } });
       if (c.enabled) {
@@ -5082,6 +5102,8 @@
       if (is("vms.detector/1") || is("vms.subdetector/1")) return "DETECTORS_SETUP";
       // Сценарии и задания — часть «Автоматизации», как правила
       if (is("core.task/1") || is("core.step/1")) return "PROGRAMMING_SETUP";
+      // Скрипт сервера — тоже: сверх функции нужен уровень на сервер (setupNeed профиля)
+      if (is("vms.script/1")) return "PROGRAMMING_SETUP";
       return is("core.domain/1") ? "SETTINGS_SETUP" : "DEVICES_SETUP";
     }
     // Камера, чей уровень решает за объект: сама камера или та, на которой он стоит
@@ -5121,17 +5143,18 @@
     const named = (need) => ({ class: need.cls, level: need.level });
     // Чего не хватает для функции feature на объекте u: {feature}, {right}, {} (только администратор) или null — хватает.
     // Функция действует вместе с уровнем той же роли: функция одной роли и уровень другой права не дают.
-    // fresh — объект ещё не создан: судят функция и уровень камеры, на которой он встанет, без уровня самого объекта
+    // fresh — объект ещё не создан: судят функция и уровень объекта, на котором он встанет, без уровня самого объекта
     function lackOf(u, feature, fresh) {
       if (feature === null) return {};
       const roles = mine().roles.filter((r) => r.global.feat.includes(feature));
       if (!roles.length) return { feature };
       const need = cameraNeed(feature), camera = need && cameraOver(u);
       if (camera && !roles.some((r) => engine.roleAllows(r.id, camera.uid, need))) return { right: named(need) };
-      if (fresh) return null;
-      // Камера дала право (или камеры нет) — уровень, которого требует профиль объекта (с профиля vms.acs/1 1.4)
+      // Камера дала право (или камеры нет) — уровень, которого требует профиль объекта (с профиля vms.acs/1 1.4). Уровень на
+      // другой объект (at: у скрипта — его сервер) судят и у нового объекта
       const own = setupNeedOf(u, feature);
-      return own && !roles.some((r) => engine.roleAllows(r.id, u.uid, own)) ? { right: named(own) } : null;
+      if (!own || (fresh && !own.at)) return null;
+      return roles.some((r) => engine.roleAllows(r.id, own.at || u.uid, own)) ? null : { right: named(own) };
     }
     // Функция вида, которой настраивают его объекты: списки лиц и номеров — «Распознавание», если она есть в справочнике (0.109.0)
     function kindFeature(kind) {
@@ -5769,8 +5792,9 @@
       // create снят с вида — отдельно его не заводят, но первый том (vms.volume/1 в children нового хранилища, createParents пуст) идёт его дочерней строкой
       if (!capOf(spec.kind, "create") && !(withParent && kinds.profileOf(spec.kind, "vms.volume/1"))) return [err("NOT_SUPPORTED", `${at}/kind`, { kind: spec.kind, capability: "create" })];
       if (!withParent && !(k.createParents || []).includes(pk)) return [(k.parents || []).includes(pk) ? err("NOT_SUPPORTED", `${at}/kind`, { kind: spec.kind, parentKind: pk }) : err("PARENT_MISMATCH", `${at}/parentId`, { kind: spec.kind, parentKind: pk })];
-      // С 0.109.0: создание судит функция вида (дочерние строки нового родителя — вместе с ним)
-      if (!(par && par.fresh)) {
+      // С 0.109.0: создание судит функция вида (дочерние строки нового родителя — вместе с ним). Скрипт — всегда: он исполняет код,
+      // и право завести сервер его не даёт
+      if (!(par && par.fresh) || kinds.profileOf(spec.kind, "vms.script/1")) {
         const denied = createDenialErr(spec, par);
         if (denied) return [Object.assign(denied, { field: `${at}/kind` })];
       }

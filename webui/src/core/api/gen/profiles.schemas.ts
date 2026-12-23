@@ -4157,6 +4157,39 @@ export interface VmsScenarios1Properties { [key: string]: unknown }
 export interface VmsScenarios1Status { [key: string]: unknown }
 
 /**
+ * «Источник»: `body` — текст хранит система, `file` — скрипт лежит файлом на сервере. После создания не меняется. Нет поля при создании — `body`
+ */
+export type VmsScript1PropertiesSourceType = typeof VmsScript1PropertiesSourceType[keyof typeof VmsScript1PropertiesSourceType];
+
+
+export const VmsScript1PropertiesSourceType = {
+  body: 'body',
+  file: 'file',
+} as const;
+
+/**
+ * Скрипт сервера: vms.script/1
+ */
+export interface VmsScript1Properties {
+  /** «Включён»: сервер держит скрипт запущенным, пока он включён. Скрипт закончился или упал — сервер запускает его снова. Правка включённого скрипта перезапускает его. Нет поля — выключен */
+  enabled?: boolean;
+  /** «Источник»: `body` — текст хранит система, `file` — скрипт лежит файлом на сервере. После создания не меняется. Нет поля при создании — `body` */
+  sourceType?: VmsScript1PropertiesSourceType;
+  /**
+     * «Текст скрипта»: код на Python. Только при `sourceType` `body`; у скрипта из файла непустое значение — `422 VALIDATION_FAILED`, `params.reason` `sourceType`. Без права править скрипт (запрет `edit` в `Unit.denied`) сервер поля не отдаёт: в коде бывают адреса и пароли
+     * @maxLength 1000000
+     */
+  body?: string;
+  /**
+     * «Путь к файлу»: файл `.py` на сервере, под которым стоит скрипт. Только при `sourceType` `file`, тогда обязателен: пусто — `422 VALIDATION_FAILED`, `params.reason` `required`; у скрипта с текстом непустое значение — `params.reason` `sourceType`. Есть ли файл, сервер не проверяет
+     * @maxLength 4096
+     */
+  path?: string;
+}
+
+export interface VmsScript1Status { [key: string]: unknown }
+
+/**
  * «Роль»: Основной, узел, резервный
  */
 export type VmsServer1PropertiesRole = typeof VmsServer1PropertiesRole[keyof typeof VmsServer1PropertiesRole];
@@ -5211,6 +5244,7 @@ export interface ProfileProperties {
   'vms.ptz/1': VmsPtz1Properties;
   'vms.relays/1': VmsRelays1Properties;
   'vms.scenarios/1': VmsScenarios1Properties;
+  'vms.script/1': VmsScript1Properties;
   'vms.server/1': VmsServer1Properties;
   'vms.stream/1': VmsStream1Properties;
   'vms.subdetector/1': VmsSubdetector1Properties;
@@ -5251,6 +5285,7 @@ export interface ProfileStatus {
   'vms.ptz/1': VmsPtz1Status;
   'vms.relays/1': VmsRelays1Status;
   'vms.scenarios/1': VmsScenarios1Status;
+  'vms.script/1': VmsScript1Status;
   'vms.server/1': VmsServer1Status;
   'vms.stream/1': VmsStream1Status;
   'vms.subdetector/1': VmsSubdetector1Status;

@@ -1,0 +1,58 @@
+{
+ "id": "vms.script/1",
+ "version": "1.0",
+ "label": "Скрипт сервера",
+ "owner": "mockup",
+ "reviewers": [
+  "w2c",
+  "ngp"
+ ],
+ "uses": [
+  {
+   "id": "vms.server/1",
+   "version": "1.0"
+  }
+ ],
+ "properties": {
+  "enabled": {
+   "schema": {
+    "type": "boolean"
+   },
+   "meaning": "«Включён»: сервер держит скрипт запущенным, пока он включён. Скрипт закончился или упал — сервер запускает его снова. Правка включённого скрипта перезапускает его. Нет поля — выключен",
+   "since": "1.0"
+  },
+  "sourceType": {
+   "schema": {
+    "type": "string",
+    "enum": [
+     "body",
+     "file"
+    ]
+   },
+   "meaning": "«Источник»: `body` — текст хранит система, `file` — скрипт лежит файлом на сервере. После создания не меняется. Нет поля при создании — `body`",
+   "since": "1.0"
+  },
+  "body": {
+   "schema": {
+    "type": "string",
+    "maxLength": 1000000
+   },
+   "meaning": "«Текст скрипта»: код на Python. Только при `sourceType` `body`; у скрипта из файла непустое значение — `422 VALIDATION_FAILED`, `params.reason` `sourceType`. Без права править скрипт (запрет `edit` в `Unit.denied`) сервер поля не отдаёт: в коде бывают адреса и пароли",
+   "since": "1.0"
+  },
+  "path": {
+   "schema": {
+    "type": "string",
+    "maxLength": 4096
+   },
+   "meaning": "«Путь к файлу»: файл `.py` на сервере, под которым стоит скрипт. Только при `sourceType` `file`, тогда обязателен: пусто — `422 VALIDATION_FAILED`, `params.reason` `required`; у скрипта с текстом непустое значение — `params.reason` `sourceType`. Есть ли файл, сервер не проверяет",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Новый профиль, пробелы F285, F286, F291 и F292 отчёта против Axxon One: вид `script` («Скрипт») — дочерний к серверу; `enabled`, `sourceType`, `body`, `path`. Скрипт исполняет код на сервере, поэтому завести, править и удалить его можно только с функцией роли `PROGRAMMING_SETUP` и уровнем `admin` на сервер — тем же, что у команды `program`: иначе `403 PERMISSION_DENIED`, запрет назван в `Unit.denied`. Правило скрипт не запускает: его держит запущенным сервер. Файлы папки UserScripts — другое: их запускает команда `script` вида server (`vms.server/1` 1.14)"
+  }
+ ]
+}
