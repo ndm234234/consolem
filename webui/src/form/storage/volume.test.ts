@@ -3,18 +3,25 @@ import { GB, sizeProblem, TB } from "./size";
 import {
   changeVolume,
   editNew,
+  diskRoot,
   fileProblem,
   isKey,
+  isLeftWhole,
+  moveProblem,
   newVolume,
   isNasPath,
+  partBlock,
+  pickDisk,
   takenBy,
   volumeFile,
   volumeName,
   volumeProblem,
   withCrypt,
   type Disk,
+  type FoundVolume,
   type TakenPlace,
   type VolumePlace,
+  type VolumeProps,
 } from "./volume";
 
 const place: VolumePlace = {
@@ -240,5 +247,77 @@ describe("ключ шифрования", () => {
     expect(volumeProblem(place, withCrypt(value, { encrypted: true, encryptionKey: key }, true), [])).toBeNull();
     expect(withCrypt(value, { encrypted: false }, true, true)).not.toHaveProperty("encrypted");
     expect(withCrypt(value, { encrypted: true, encryptionKey: key }, false)).toEqual(value);
+  });
+});
+
+describe("записи удалённого хранилища на диске", () => {
+  const block = { ...place, object: false };
+  const left = (mode: FoundVolume["mode"]): Partial<Disk> => ({
+    left: [
+      {
+        disk: "D:",
+        mode,
+        sizeBytes: TB,
+        storage: "block",
+        recordsFrom: "2026-01-01T00:00:00Z",
+        recordsTo: "2026-02-01T00:00:00Z",
+        archiveName: "Архив",
+        serverName: "S",
+      },
+    ],
+  });
+  test("файл с записями — раздел целиком закрыт, новый том — файлом, даже если просили раздел", () => {
+    const disks = [disk("D:", left("file"))];
+    expect(disks.map(partBlock)).toEqual(["left"]);
+    for (const edits of [{}, { mode: "part" }]) {
+      const value = newVolume(block, disks, [], edits, []);
+      expect(value).toMatchObject({ disk: "D:", mode: "file", dir: "D:\\Axxon" });
+      expect(volumeProblem(block, value, disks)).toBeNull();
+    }
+  });
+  test("записи на весь диск — том не поставить и файлом", () => {
+    const disks = [disk("D:", left("part")), disk("E:")];
+    expect(disks.map(isLeftWhole)).toEqual([true, false]);
+    for (const mode of ["part", "file"]) {
+      expect(volumeProblem(block, newVolume(block, disks, [], { mode }, []), disks)).toBe("stor.block.diskLeft");
+    }
+    expect(volumeProblem(block, newVolume(block, disks, [], { disk: "E:" }, []), disks)).toBeNull();
+  });
+  test("записей нет — раздел целиком, как раньше", () => {
+    expect(newVolume(block, [disk("D:", { left: [] })], [], {}, [])).toMatchObject({ mode: "part" });
+  });
+  test("файл выбрала консоль — на другом диске снова раздел; файл выбрал или размер ввёл человек — остаётся файл", () => {
+    const [picked] = [disk("D:", left("file"))];
+    const go = (edits: VolumeProps) => editNew(edits, { disk: "E:" }, { mode: "file" }, picked);
+    expect(go({})).toEqual({ disk: "E:" });
+    expect(go({ mode: "file" })).toEqual({ disk: "E:", mode: "file" });
+    expect(go({ sizeBytes: TB })).toEqual({ disk: "E:", mode: "file", sizeBytes: TB });
+    expect(editNew({}, { disk: "E:" }, { mode: "file" }, disk("D:", { others: 1 }))).toMatchObject({ mode: "file" });
+  });
+  test("созданный том: куда его нельзя перенести", () => {
+    const was = { disk: "E:", mode: "part" };
+    const to = (now: VolumeProps, at: Partial<Disk>, from: VolumeProps = was) =>
+      moveProblem({ ...was, ...now }, from, disk("G:", at));
+    const G = { disk: "G:" };
+    // Остаётся на месте — о диске не судим
+    expect(to({}, left("file"))).toBeNull();
+    expect(to({ mode: "file" }, left("part"))).toBeNull();
+    expect(to(G, left("file"))).toBe("stor.move.left");
+    expect(to({ ...G, mode: "file" }, left("file"))).toBeNull();
+    // Диск целиком отдан записям: файл тоже некуда положить
+    expect(to(G, left("part"))).toBe("stor.move.leftWhole");
+    expect(to({ ...G, mode: "file" }, left("part"))).toBe("stor.move.leftWhole");
+    expect(to({ ...G, mode: "file" }, left("part"), { disk: "G:", mode: "file" })).toBeNull();
+    expect(to({}, left("file"), { disk: "E:", mode: "file" })).toBe("stor.move.left");
+    expect(to(G, { others: 1 })).toBe("stor.move.others");
+    expect(to(G, { system: true })).toBe("stor.move.system");
+    expect(to(G, { removable: true })).toBe("stor.move.removable");
+    expect(to(G, { taken: { by: "Архив" }, others: 1 })).toBe("stor.block.diskClosed");
+    expect(to(G, {})).toBeNull();
+  });
+  test("диск нового тома: выбранный или первый свободный несистемный; корень — по правилам ОС", () => {
+    const disks = [disk("C:", { system: true }), disk("D:"), disk("E:")];
+    expect([pickDisk(disks, {})?.disk, pickDisk(disks, { disk: "E:" })?.disk]).toEqual(["D:", "E:"]);
+    expect([diskRoot("D:"), diskRoot("/mnt/d")]).toEqual(["D:\\", "/mnt/d"]);
   });
 });

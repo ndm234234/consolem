@@ -36,3 +36,21 @@
 .vk-need .dev-pass-input[type="text"] {
   font-size: 12px;
 }
+
+/* Записи, которые остались на диске: примечание под «Диском» и «Размещением», во всю ширину формы */
+.vol-left-note {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  justify-items: start;
+  margin: 0;
+}
+/* Значок — в своём столбце, у первой строки */
+.vol-left-note > * {
+  grid-column: 2;
+}
+.vol-left {
+  margin: 0;
+  padding-inline-start: 18px;
+}

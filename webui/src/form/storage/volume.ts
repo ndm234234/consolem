@@ -21,6 +21,22 @@ export interface VolumePlace {
   /** Хранилище с шифрованием: новый том тоже предлагаем шифровать */
   encrypted?: boolean;
 }
+/** Том с записями, который нашёл сервер. */
+export interface FoundVolume {
+  disk: string;
+  mode: "part" | "file" | "dir";
+  dir?: string;
+  file?: string;
+  sizeBytes: number;
+  storage: "block" | "object";
+  recordsFrom: string;
+  recordsTo: string;
+  archiveName: string;
+  serverName: string;
+  /** false — записи другого сервера консоль не покажет */
+  recordsVisible?: boolean;
+}
+
 export interface Disk {
   disk: string;
   /** null — сервер не сообщает */
@@ -35,6 +51,8 @@ export interface Disk {
   taken: { by: string | null } | null;
   /** Сколько на диске других томов */
   others: number;
+  /** Записи на диске, которых нет ни в одном хранилище; нет поля — консоль о них не спрашивала */
+  left?: readonly FoundVolume[];
 }
 
 /** На диск можно поставить том. */
@@ -42,8 +60,23 @@ export const isUsable = (d: Disk) => !d.taken && d.writable && !isEmpty(d);
 /** Пустой привод: размер известен, и он 0. */
 export const isEmpty = (d: Disk) => d.sizeBytes !== null && d.sizeBytes <= 0;
 /** Что мешает занять диск разделом целиком. */
-export const partBlock = (d: Disk): "system" | "removable" | "others" | null =>
-  d.system ? "system" : d.removable ? "removable" : d.others ? "others" : null;
+export const partBlock = (d: Disk): "system" | "removable" | "others" | "left" | null =>
+  d.system ? "system" : d.removable ? "removable" : d.others ? "others" : d.left?.length ? "left" : null;
+/** Записи занимают раздел целиком: файловой системы на диске нет, новый том на него не поставить. */
+export const isLeftWhole = (d: Disk) => d.left?.some((f) => f.mode === "part") === true;
+/** Созданный том переносят: на другой диск или на весь свой. */
+export const isMoved = (now: VolumeProps, was: VolumeProps) =>
+  now["disk"] !== was["disk"] || (now["mode"] === "part" && was["mode"] !== "part");
+/** Почему созданный том нельзя перенести на этот диск; null — можно. */
+export function moveProblem(now: VolumeProps, was: VolumeProps, disk: Disk): MessageKey | null {
+  if (!isMoved(now, was)) return null;
+  if (now["disk"] !== was["disk"] && !isUsable(disk)) return "stor.block.diskClosed";
+  if (isLeftWhole(disk)) return "stor.move.leftWhole";
+  const block = now["mode"] === "part" ? partBlock(disk) : null;
+  return block && `stor.move.${block}`;
+}
+/** Корень диска: здесь сервер ищет записи по всему диску. На Linux диск — папка, где он подключён. */
+export const diskRoot = (disk: string) => (disk.startsWith("/") ? disk : `${disk}\\`);
 
 export type FileProblem = "empty" | "chars" | "ext";
 const EXT = /\.([a-z][a-z0-9]{1,4})$/i;
@@ -128,6 +161,12 @@ const inside = (dir: string, name: string) =>
 export const usualFolder = ({ object }: Pick<VolumePlace, "object">, disk: string) =>
   inside(disk, object ? "AxxonArchive" : "Axxon");
 
+/** Диск нового тома: выбранный человеком или первый свободный. */
+export function pickDisk(disks: readonly Disk[], edits: VolumeProps): Disk | undefined {
+  const last = (d: Disk) => Number(d.system) * 2 + Number(d.removable);
+  return disks.find((d) => d.disk === edits["disk"]) ?? disks.toSorted((a, b) => last(a) - last(b)).find(isUsable);
+}
+
 const DEFAULT_SIZE = 500 * GB;
 /** Новый том: что выбрал человек, остальное — как удобнее. null — свободного диска нет. */
 export function newVolume(
@@ -158,9 +197,7 @@ export function newVolume(
       ...edits,
     };
   }
-  const last = (d: Disk) => Number(d.system) * 2 + Number(d.removable);
-  const free = disks.toSorted((a, b) => last(a) - last(b)).find(isUsable);
-  const picked = disks.find((d) => d.disk === edits["disk"]) ?? free;
+  const picked = pickDisk(disks, edits);
   if (!picked) return null;
   const { disk } = picked;
   // Папку ввели, а о размещении не сказали — том в папке
@@ -194,12 +231,16 @@ export function withCrypt(value: VolumeProps | null, edits: VolumeProps, can: bo
 }
 const toDisk = (dir: unknown, disk: unknown) => str(dir).replace(/^[A-Z]:/i, str(disk));
 /** Человек сменил поле нового тома. С новым диском остаются размещение, которое он видел, и папка, которую он ввёл. */
-export const editNew = (edits: VolumeProps, change: VolumeProps, seen: VolumeProps): VolumeProps => ({
-  ...edits,
-  ...("disk" in change && seen["mode"] === "file" && { mode: "file" }),
-  ...change,
-  ...("disk" in change && edits["dir"] !== undefined && { dir: toDisk(edits["dir"], change["disk"]) }),
-});
+export function editNew(edits: VolumeProps, change: VolumeProps, seen: VolumeProps, picked?: Disk): VolumeProps {
+  // Файл выбрала консоль: на прежнем диске записи. Человек размер не вводил — на новом диске всё по умолчанию
+  const byConsole = !!picked?.left?.length && edits["mode"] === undefined && edits["sizeBytes"] === undefined;
+  return {
+    ...edits,
+    ...("disk" in change && seen["mode"] === "file" && !byConsole && { mode: "file" }),
+    ...change,
+    ...("disk" in change && edits["dir"] !== undefined && { dir: toDisk(edits["dir"], change["disk"]) }),
+  };
+}
 
 /** Том переносят: смена диска или размещения меняет и остальное — папку, файл, размер раздела. */
 export function changeVolume(
@@ -241,6 +282,7 @@ export function volumeProblem(
   // Диск выбрали раньше, чем сервер сказал, что писать на него нельзя
   const picked = address === "disk" ? disks.find((d) => d.disk === p["disk"]) : undefined;
   if (picked && !isUsable(picked)) return "stor.block.diskClosed";
+  if (picked && isLeftWhole(picked)) return "stor.block.diskLeft";
   if (address === "disk" && p["mode"] === "part") return null;
   if (address === "disk" && !has("dir")) return "stor.block.dir";
   if (address === "disk" && p["mode"] === "file" && fileProblem(p["file"])) return "stor.block.file";

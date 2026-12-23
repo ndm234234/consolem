@@ -1,5 +1,4 @@
-import type { FoundVolume } from "./useFound";
-import type { VolumeProps } from "./volume";
+import type { FoundVolume, VolumeProps } from "./volume";
 
 /** Новый том в окне: что уже выбрал человек. */
 export interface VolumeDraft {

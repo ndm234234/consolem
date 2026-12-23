@@ -11,7 +11,8 @@ import { unitQuery } from "../../core/units/queries";
 import { useRunAction } from "../../form/Commands";
 import { archiveSpec } from "../../form/storage/archive";
 import { volumeName } from "../../form/storage/volume";
-import { placeOf } from "../../form/storage/useVolumes";
+import { LeftRows } from "../../form/storage/DiskLeft";
+import { placeOf, useDiskRecords } from "../../form/storage/useVolumes";
 import { checkSpec } from "../../form/storage/checkSpec";
 import { draftValues } from "../../form/useUnitSchema";
 import { DeleteDialog } from "../../tree/DeleteDialog";
@@ -50,6 +51,7 @@ export function VolumeActions({ unit, archive, last }: Props) {
 
 function Format({ unit, archive, action }: { unit: Unit; archive: Unit; action: ActionDescriptor }) {
   const t = useT();
+  const system = useSystem();
   const disk = String(unit.properties["disk"]);
   const run = useRunAction(unit, {
     done: t("vol.format.done"),
@@ -67,6 +69,9 @@ function Format({ unit, archive, action }: { unit: Unit; archive: Unit; action: 
       : server?.status?.link === "offline"
         ? t("vol.format.offline")
         : undefined;
+  // Раздел ещё не форматировали: на диске могли остаться записи хранилища, которого в системе уже нет
+  const unformatted = asking && unit.properties["state"] === "unfmt";
+  const { left, searching, unknown } = useDiskRecords(placeOf(system, archive), unformatted ? disk : null);
   const start = async () => {
     setBusy(true);
     await run(action, {});
@@ -90,13 +95,21 @@ function Format({ unit, archive, action }: { unit: Unit; archive: Unit; action: 
           title={t("vol.format.title")}
           action={t("vol.format.do")}
           danger
-          off={agreed ? undefined : t("vol.format.agreeFirst")}
+          off={searching ? t("stor.found.searching") : agreed ? undefined : t("vol.format.agreeFirst")}
           focus={agree}
           onConfirm={() => void start()}
           onClose={() => setAsking(false)}
         >
           <p>{t("vol.format.text", { disk, name: archive.name })}</p>
           <p className="sub">{t("vol.format.lost")}</p>
+          {searching && <p className="sub">{t("stor.found.searching")}</p>}
+          {left.length > 0 && (
+            <div className="nt err vol-left-note">
+              <div>{t("vol.format.left", { disk })}</div>
+              <LeftRows left={left} />
+            </div>
+          )}
+          {unknown && <p className="nt err">{t("vol.format.unknown", { disk })}</p>}
           <label className="vol-agree" htmlFor={agreeId}>
             <input
               ref={agree}

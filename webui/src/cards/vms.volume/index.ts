@@ -7,4 +7,6 @@ export const volumeCard: ProfileCard = {
   tabs: () => [{ id: "gen", label: "vol.tab" }],
   Card: lazyPart(async () => (await import("./VolumeCard")).VolumeCard),
   planValues: { sizeBytes: SizeValue },
+  planBlock: async (...asked) => (await import("../../form/storage/moveBlock")).moveBlock(...asked),
+  PlanNote: lazyPart(async () => (await import("./MoveNote")).MoveNote),
 };

@@ -7,17 +7,21 @@ import { useNames } from "../RefField";
 import { FolderField } from "./FolderField";
 import { ChoiceCards } from "./inputs";
 import { useSizeText } from "./size";
-import { foundName, foundProps, useCanFind, useFound, type FoundVolume } from "./useFound";
-import { useDisks, useTakenPlaces, useVolumeCrypt } from "./useVolumes";
+import { foundName, foundProps, useCanFind, useFound } from "./useFound";
+import { useDisksWithRecords, useStorages, useTakenPlaces, useVolumeCrypt, volumesNow } from "./useVolumes";
 import { DiskChoice, NasFields, NasPath, useNasOwner, VolumeFields } from "./VolumeFields";
 import {
+  diskRoot,
   editNew,
   nasProblem,
   newVolume,
+  pickDisk,
   str,
   takenBy,
   volumeProblem,
   withCrypt,
+  type Disk,
+  type FoundVolume,
   type VolumePlace,
   type VolumeProps,
 } from "./volume";
@@ -26,8 +30,10 @@ import { uuid } from "../../core/uuid";
 
 /** Том, который получится, и что мешает его взять. */
 export function useNewVolume(place: VolumePlace, siblings: readonly VolumeProps[], draft: VolumeDraft) {
-  const disks = useDisks(place);
   const isNew = draft.source === "new";
+  const { disks, searching: searchingDisk } = useDisksWithRecords(place, (all) =>
+    isNew ? pickDisk(all, draft.edits)?.disk : undefined,
+  );
   const { taken, searching } = useTakenPlaces(place, isNew ? newVolume(place, disks, siblings, draft.edits, []) : null);
   const crypt = useVolumeCrypt(place);
   const value = withCrypt(
@@ -51,7 +57,7 @@ export function useNewVolume(place: VolumePlace, siblings: readonly VolumeProps[
           : value?.["mode"] === "file" && other?.properties["mode"] === "file"
             ? "stor.block.fileTaken"
             : "stor.block.nasTaken") ??
-      (searching ? "stor.found.searching" : null);
+      (searching || (searchingDisk && value?.["mode"] === "part") ? "stor.found.searching" : null);
     // Места мало — сколько свободно на каком диске, как под полем размера
     const disk = disks.find((d) => d.disk === value?.["disk"]);
     const room = problem === "stor.block.noRoom" && disk ? { disk: disk.disk, free: disk.free } : null;
@@ -72,8 +78,19 @@ interface Props {
 /** Новый том или том с записями. */
 export function VolumeForm({ place, value, draft, onChange }: Props) {
   const t = useT();
-  const { can } = useCanFind(place);
-  const disks = useDisks(place);
+  const { can, byPath } = useCanFind(place);
+  const { disks } = useDisksWithRecords(place, (all) =>
+    draft.source === "new" ? pickDisk(all, draft.edits)?.disk : undefined,
+  );
+  const picked = disks.find((d) => d.disk === value?.["disk"]);
+  // Сервер ищет на всех дисках сразу — том с этого диска выбираем сами
+  const attach = ({ disk, left = [] }: Disk) =>
+    onChange({
+      ...draft,
+      source: "found",
+      path: byPath ? diskRoot(disk) : "",
+      found: byPath ? null : (left.find((f) => f.storage === "block") ?? null),
+    });
   // Свободный диск есть, но поставить на него том нельзя: причину называет список
   const closed = value === null && disks.some((d) => !d.taken);
   return (
@@ -97,7 +114,8 @@ export function VolumeForm({ place, value, draft, onChange }: Props) {
         <VolumeFields
           place={place}
           value={value}
-          onChange={(change) => onChange({ ...draft, edits: editNew(draft.edits, change, value) })}
+          onChange={(change) => onChange({ ...draft, edits: editNew(draft.edits, change, value, picked) })}
+          onAttach={can ? attach : undefined}
         />
       ) : (
         <>
@@ -124,9 +142,16 @@ function Found({ place, draft, onChange }: Omit<Props, "value">) {
   const problemText = useProblemText();
   const { byPath } = useCanFind(place);
   const onNas = place.address === "nas";
+  const { volumes } = useStorages(place.domainId);
   // Пароль по буквам — это неверные пароли: NAS закроет учётную запись
   const [typing, setTyping] = useState(false);
-  const { ready, searching, error, list, other } = useFound(place, draft.path, draft.edits, !typing);
+  const { ready, searching, error, list, other } = useFound(
+    place,
+    draft.path,
+    draft.edits,
+    !typing,
+    volumesNow(volumes),
+  );
   // Место поиска сменили: выбранного тома там может не быть
   const setNas = (change: VolumeProps) => onChange({ ...draft, found: null, edits: { ...draft.edits, ...change } });
   const inFolder = onNas || byPath;

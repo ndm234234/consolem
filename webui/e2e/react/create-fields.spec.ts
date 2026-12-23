@@ -76,13 +76,13 @@ test("два блочных хранилища файлом на одном ди
   await openApp(`#node=${SERVER}&tab=disk`);
   for (const name of ["Первое", "Второе"]) {
     await toVolume(page, name, "Блочное");
-    await wizard(page).getByLabel("Диск", { exact: true }).selectOption("G:");
+    await wizard(page).getByLabel("Диск", { exact: true }).selectOption("F:");
     await wizard(page).getByLabel("Размещение", { exact: true }).selectOption("file");
-    await expect(folder(page)).toHaveValue("G:\\Axxon");
+    await expect(folder(page)).toHaveValue("F:\\Axxon");
     await create(page);
   }
-  expect(await volumeOf(stand.url, "Первое")).toMatchObject({ mode: "file", dir: "G:\\Axxon", file: "Axxon.afs" });
-  expect(await volumeOf(stand.url, "Второе")).toMatchObject({ mode: "file", dir: "G:\\Axxon", file: "Axxon-2.afs" });
+  expect(await volumeOf(stand.url, "Первое")).toMatchObject({ mode: "file", dir: "F:\\Axxon", file: "Axxon.afs" });
+  expect(await volumeOf(stand.url, "Второе")).toMatchObject({ mode: "file", dir: "F:\\Axxon", file: "Axxon-2.afs" });
 });
 
 test("блочный том файлом: другой диск — тот же способ и размер, а не раздел на весь диск", async ({
@@ -93,14 +93,14 @@ test("блочный том файлом: другой диск — тот же 
   await toVolume(page, "Файлом", "Блочное");
   const field = (name: string) => wizard(page).getByLabel(name, { exact: true });
   await field("Размещение").selectOption("file");
-  await field("Диск").selectOption("G:");
-  await expect(field("Размещение")).toHaveValue("file");
-  await expect(folder(page)).toHaveValue("G:\\Axxon");
-  // Папка, которую ввёл человек, переходит на новый диск
-  await folder(page).fill("G:\\Записи");
   await field("Диск").selectOption("F:");
   await expect(field("Размещение")).toHaveValue("file");
-  await expect(folder(page)).toHaveValue("F:\\Записи");
+  await expect(folder(page)).toHaveValue("F:\\Axxon");
+  // Папка, которую ввёл человек, переходит на новый диск
+  await folder(page).fill("F:\\Записи");
+  await field("Диск").selectOption("D:");
+  await expect(field("Размещение")).toHaveValue("file");
+  await expect(folder(page)).toHaveValue("D:\\Записи");
 });
 
 test("сервер не ответил, есть ли в папке записи: мастер говорит об этом и пускает дальше", async ({

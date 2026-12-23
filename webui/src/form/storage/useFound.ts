@@ -1,34 +1,42 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useDeferredValue } from "react";
 import { runKind } from "../../core/ops/kindAction";
+import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { nasProblem, str, type VolumePlace, type VolumeProps } from "./volume";
+import { archiveSpec } from "./archive";
+import { diskRoot, nasProblem, str, type FoundVolume, type VolumePlace, type VolumeProps } from "./volume";
 
-/** Том с записями, который нашёл сервер. */
-export interface FoundVolume {
-  disk: string;
-  mode: "part" | "file" | "dir";
-  dir?: string;
-  file?: string;
-  sizeBytes: number;
-  storage: "block" | "object";
-  recordsFrom: string;
-  recordsTo: string;
-  archiveName: string;
-  serverName: string;
-  /** false — записи другого сервера консоль не покажет */
-  recordsVisible?: boolean;
+/** Параметры команды, которой этот вид ищет тома с записями; null — вид её не объявил. */
+function findParams({ kinds }: Pick<System, "kinds">, kind: string): Record<string, unknown> | null {
+  const action = kinds.get(kind)?.actions?.find((a) => a.id === "findVolumes");
+  return action ? ((action.params?.["properties"] ?? {}) as Record<string, unknown>) : null;
 }
-
 export function useCanFind(place: VolumePlace) {
-  const { kinds, can } = useSystem();
-  const action = kinds.get(place.kind)?.actions?.find((a) => a.id === "findVolumes");
-  const params = action?.params?.["properties"] as Record<string, unknown> | undefined;
+  const system = useSystem();
+  const params = findParams(system, place.kind);
   return {
-    can: can("runKindAction") && !!action && place.address !== "bucket",
+    can: system.can("runKindAction") && !!params && place.address !== "bucket",
     /** Сервер ищет в папке, которую назвал человек; иначе — на всех дисках */
     byPath: place.address === "disk" && !!params?.["path"],
   };
+}
+
+/**
+ * Вид, чьей командой ищут записи на дисках сервера; null — такого нет. Резервное хранилище и «Инциденты» команды не
+ * объявляют, но диски у хранилищ одного сервера общие: спрашиваем командой того вида, у которого она есть.
+ */
+function finderOf(system: System, kind: string): string | null {
+  if (!system.can("runKindAction")) return null;
+  const onDisks = (id: string) => archiveSpec(system, id).address === "disk" && findParams(system, id) !== null;
+  return [kind, ...system.kinds.keys()].find(onDisks) ?? null;
+}
+export const useFinder = (kind: string) => finderOf(useSystem(), kind);
+/** Какие записи остались на диске сервера; null — система этого не сообщает. */
+export function leftQuery(system: System, { kind, serverId }: VolumePlace, disk: string, now: string) {
+  const finder = finderOf(system, kind);
+  if (finder === null || serverId === null) return null;
+  const byPath = !!findParams(system, finder)?.["path"];
+  return foundQuery(finder, { serverId, ...(byPath && { path: diskRoot(disk) }) }, now);
 }
 
 /** now — при каком состоянии спросили: сменилось — ответ устарел. */
@@ -40,8 +48,8 @@ export const foundQuery = (kind: string, params: Readonly<Record<string, unknown
     queryFn: async () => (await runKind(kind, "findVolumes", { params })).result["items"] as FoundVolume[],
   });
 
-/** Тома с записями: на дисках сервера или в папке NAS. on — адрес и пароль NAS введены до конца. */
-export function useFound(place: VolumePlace, path: string, nas: VolumeProps, on: boolean) {
+/** Тома с записями: на дисках сервера или в папке NAS. on — адрес и пароль NAS введены до конца; now — как у foundQuery. */
+export function useFound(place: VolumePlace, path: string, nas: VolumeProps, on: boolean, now: string) {
   const { can, byPath } = useCanFind(place);
   const onNas = place.address === "nas";
   const { serverId } = place;
@@ -54,7 +62,7 @@ export function useFound(place: VolumePlace, path: string, nas: VolumeProps, on:
   // Отложенные параметры отстают от полей на одну отрисовку: ready уже по новым полям, а запрос ушёл бы со старыми
   const settled = key === JSON.stringify(params);
   const ready = onNas ? on && nasProblem(nas) === null : serverId !== null && (!byPath || path.trim() !== "");
-  const found = useQuery({ ...foundQuery(place.kind, asked), enabled: can && ready && settled });
+  const found = useQuery({ ...foundQuery(place.kind, asked, now), enabled: can && ready && settled });
   const all = ready && settled ? (found.data ?? []) : [];
   const type = place.object ? "object" : "block";
   return {

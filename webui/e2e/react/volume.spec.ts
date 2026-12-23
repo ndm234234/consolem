@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, pasted, test } from "../stand.ts";
 
 // Том — ключ шифрования, имя файла, съёмный и закрытый диск, уменьшение, форматирование (B3, F100–F106)
@@ -14,6 +14,10 @@ const LOCKED = id(60000005);
 const CONNECTING = id(60000018);
 /** Том E: «Хранилище — Логистика»: раздел целиком */
 const PART = id(60000019);
+/** Том F:\\Axxon: «Сервер — Склад», файл */
+const FILE = id(60000014);
+/** «Сервер — Парковка»: D: — файл .afs и папка с записями, F: — пустой, G: — записи на весь диск */
+const PARKING = id(20000007);
 const STUDY_KEY = "00112233445566778899aabbccddeeff".repeat(2);
 
 interface Read {
@@ -423,4 +427,262 @@ test("повтор: принятая сервером правка другог�
   const drafts = "Object.keys(JSON.parse(sessionStorage.getItem('consolem.webui.draft')).drafts ?? {})";
   await expect.poll(() => page.evaluate(drafts)).not.toContain(order[2]);
   expect(await accepted()).toEqual([order[1]]);
+});
+
+// И-22: записи удалённого хранилища на диске, который хотят отдать тому целиком
+const wholeOption = (dialog: Locator) =>
+  dialog.getByRole("combobox", { name: "Размещение" }).locator("option", { hasText: "Раздел целиком" });
+/** Где консоль просила сервер искать записи: корень диска — обход всего диска */
+function searches(page: Page) {
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (!r.url().endsWith("/actions/findVolumes")) return;
+    asked.push((r.postDataJSON() as { params: { path?: string } }).params.path ?? "");
+  });
+  return asked;
+}
+
+test("на диске есть записи: «Раздел целиком» закрыт, записи названы и подключаются отсюда же", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const asked = searches(page);
+  await openApp(`#node=${LOGISTICS}&tab=arch`);
+  const dialog = await newVolume(page);
+  await expect(dialog.getByRole("combobox", { name: "Диск" })).toHaveValue("D:");
+  await expect(dialog.getByText("На диске D: есть записи", { exact: false })).toBeVisible();
+  await expect(
+    dialog.getByRole("listitem").filter({ hasText: "прежнее хранилище «Архив 2024», с 20.06.2026 по" }),
+  ).toBeVisible();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "хранилище «Объектный»" })).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Размещение" })).toHaveValue("file");
+  await expect(wholeOption(dialog)).toHaveText("Раздел целиком — на диске есть записи");
+  await expect(wholeOption(dialog)).toBeDisabled();
+
+  await dialog.getByRole("button", { name: "Подключить том с записями" }).click();
+  await expect(dialog.getByRole("radio", { name: /^Том с записями/ })).toBeChecked();
+  await expect(dialog.getByRole("textbox", { name: "Папка с записями на сервере" })).toHaveValue("D:\\");
+  await expect(dialog.getByRole("radio", { name: /D:\\Axxon\\Архив 2024\.afs/ })).toBeChecked();
+  // Весь диск сервер обошёл один раз: кнопка берёт тот же ответ
+  expect(asked.filter((path) => path === "D:\\")).toHaveLength(1);
+  const was = (await volumesOf(stand.url, LOGISTICS)).map((v) => v.uid);
+  await dialog.getByRole("button", { name: "Добавить в план" }).click();
+  await plan(page, 1);
+  await apply(page, 1);
+  await expect.poll(async () => (await volumesOf(stand.url, LOGISTICS)).length).toBe(was.length + 1);
+  const made = (await volumesOf(stand.url, LOGISTICS)).find((v) => !was.includes(v.uid));
+  expect(made?.properties).toMatchObject({ mode: "file", dir: "D:\\Axxon", file: "Архив 2024.afs", state: "ready" });
+  expect(made?.properties["recordsFrom"]).toBeTruthy();
+});
+
+test("записи занимают весь диск: новый том нельзя; на пустом диске «Раздел целиком» — как раньше", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${LOGISTICS}&tab=arch`);
+  const dialog = await newVolume(page);
+  const disks = dialog.getByRole("combobox", { name: "Диск" });
+  const add = dialog.getByRole("button", { name: "Добавить в план" });
+  await disks.selectOption("G:");
+  await expect(dialog.getByRole("listitem").filter({ hasText: "хранилище «Архив 2025»" })).toBeVisible();
+  await expect(dialog.getByText("Весь диск — это том с этими записями", { exact: false })).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Размещение" })).toHaveCount(0);
+  await expect(add).toBeDisabled();
+
+  await disks.selectOption("F:");
+  await expect(dialog.getByRole("listitem")).toHaveCount(0);
+  // Файл выбирала консоль, а не человек: на пустом диске — снова раздел целиком
+  await expect(dialog.getByRole("combobox", { name: "Размещение" })).toHaveValue("part");
+  await expect(wholeOption(dialog)).toBeEnabled();
+  await expect(add).toBeEnabled();
+  await add.click();
+  await plan(page, 1);
+  await apply(page, 1);
+  await expect
+    .poll(async () => (await volumesOf(stand.url, LOGISTICS)).map((v) => v.properties))
+    .toContainEqual(expect.objectContaining({ disk: "F:", mode: "part", state: "unfmt" }));
+});
+
+test("мастер нового хранилища: записи на диске названы, пустой диск — сразу «Раздел целиком»", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${PARKING}&tab=disk`);
+  await page.getByRole("button", { name: "Создать хранилище…" }).click();
+  const wizard = page.getByRole("dialog");
+  const next = wizard.getByRole("button", { name: "Далее", exact: true });
+  await next.click();
+  await wizard.getByRole("combobox", { name: "Тип хранения" }).selectOption({ label: "Блочное" });
+  await next.click();
+  await expect(wizard.getByText("На диске D: есть записи", { exact: false })).toBeVisible();
+  await expect(wholeOption(wizard)).toBeDisabled();
+  await wizard.getByRole("combobox", { name: "Диск" }).selectOption("G:");
+  await expect(wizard.getByText("Весь диск — том с записями.", { exact: false })).toBeVisible();
+  await expect(next).toBeDisabled();
+  await wizard.getByRole("button", { name: "Подключить том с записями" }).click();
+  await expect(wizard.getByRole("textbox", { name: "Папка с записями на сервере" })).toHaveValue("G:\\");
+  await next.click();
+  await expect(wizard.locator("dl")).toContainText("G:");
+  await expect(wizard.locator("dl")).toContainText("подключ");
+});
+
+test("пока сервер ищет записи, раздел целиком в план не идёт; не ответил — консоль говорит об этом", async ({
+  page,
+  openApp,
+}) => {
+  let answer = () => {};
+  const held = new Promise<void>((go) => (answer = go));
+  await page.route("**/actions/findVolumes", async (route) => {
+    await held;
+    await route.fulfill({ status: 503, json: { code: "SERVER_OFFLINE", message: "Сервер без связи" } });
+  });
+  await openApp(`#node=${LOGISTICS}&tab=arch`);
+  const dialog = await newVolume(page);
+  const add = dialog.getByRole("button", { name: "Добавить в план" });
+  await expect(dialog.getByRole("combobox", { name: "Размещение" })).toHaveValue("part");
+  await expect(dialog.getByText("Сервер ищет тома с записями…")).toBeVisible();
+  await expect(add).toBeDisabled();
+  answer();
+  await expect(dialog.getByText("Сервер не ответил, есть ли на диске D: записи.", { exact: false })).toBeVisible();
+  await expect(add).toBeEnabled();
+});
+
+test("резервное хранилище: о записях на диске спрашивает и оно, хотя само их не подключает", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${PARKING}&tab=disk`);
+  await page.getByRole("button", { name: "Создать хранилище…" }).click();
+  const wizard = page.getByRole("dialog");
+  const next = wizard.getByRole("button", { name: "Далее", exact: true });
+  await wizard.getByRole("radio", { name: /^Резерв на сбой/ }).click();
+  await next.click();
+  await wizard.getByRole("combobox", { name: "Тип хранения" }).selectOption({ label: "Блочное" });
+  await next.click();
+  await expect(wizard.getByText("На диске D: есть записи", { exact: false })).toBeVisible();
+  await expect(wholeOption(wizard)).toBeDisabled();
+  await expect(wizard.getByRole("button", { name: "Подключить том с записями" })).toHaveCount(0);
+  await expect(wizard.getByText("Их подключает хранилище «Локальное»", { exact: false })).toBeVisible();
+});
+
+const REFUSED = "Правку тома нельзя применить: «Раздел целиком» сотрёт записи, которые остались на диске.";
+
+test("созданный том отдают целому диску с записями — план не пускает и с другого объекта", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const asked = searches(page);
+  await openApp(`#node=${FILE}`);
+  const main = page.locator("main");
+  const mode = main.getByRole("combobox", { name: "Размещение" });
+  await expect(mode).toHaveValue("file");
+  // Том никуда не переносят: диск ради него сервер не обходит
+  expect(asked).toEqual([]);
+  await mode.selectOption("part");
+  await expect(main.getByText("На диске F: есть записи", { exact: false })).toBeVisible();
+  await expect(main.getByRole("listitem").filter({ hasText: "хранилище «Архив 2024»" })).toBeVisible();
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await expect(page.getByText(REFUSED, { exact: false })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Карточка тома закрыта, а правка осталась: общий план тоже не пускает
+  await page.goto(new URL(`#node=${OFFICE}&tab=arch`, page.url()).href);
+  await expect(page.getByRole("button", { name: "Том", exact: true })).toBeVisible();
+  await expect(page.getByText(REFUSED, { exact: false })).toHaveCount(0, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Показать все правки" }).click();
+  await expect(page.getByText(REFUSED, { exact: false })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect((await read(stand.url, FILE)).properties["mode"]).toBe("file");
+});
+
+test("«Все параметры» тома: раздел целиком на диске с записями план не пускает", async ({ page, openApp }) => {
+  await openApp(`#node=${FILE}`);
+  await page.getByRole("button", { name: "Ещё" }).click();
+  await page.getByRole("menuitem", { name: "Все параметры" }).click();
+  await page.locator("main").getByRole("combobox", { name: "Режим" }).selectOption("part");
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await expect(page.getByText(REFUSED, { exact: false })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("созданный том переносят на диск, который целиком отдан записям, — нельзя ни разделом, ни файлом", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${PART}`);
+  const main = page.locator("main");
+  await main.getByRole("combobox", { name: "Диск" }).selectOption("G:");
+  await expect(main.getByText("перенести другой том сюда нельзя", { exact: false })).toBeVisible();
+  await main.getByRole("combobox", { name: "Размещение" }).selectOption("file");
+  await expect(main.getByText("перенести другой том сюда нельзя", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await expect(
+    page.getByText("Правку тома нельзя применить: весь диск — это том с записями", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("сервер не ответил о записях — план созданного тома говорит, чем это грозит", async ({ page, openApp }) => {
+  await page.route("**/actions/findVolumes", (route) =>
+    route.fulfill({ status: 503, json: { code: "SERVER_OFFLINE", message: "Сервер без связи" } }),
+  );
+  await openApp(`#node=${FILE}`);
+  await page.locator("main").getByRole("combobox", { name: "Размещение" }).selectOption("part");
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Сервер не ответил, есть ли на диске F: записи.", { exact: false }),
+  ).toBeVisible();
+});
+
+test("форматирование нового раздела называет записи, которые остались на диске", async ({ page, openApp, stand }) => {
+  // Открытие страницы сбрасывает стенд: том создаём после него
+  await openApp();
+  const made = await fetch(`${stand.url}/units`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      items: [
+        {
+          kind: "volume",
+          parentId: LOGISTICS,
+          name: "F:",
+          properties: { disk: "F:", mode: "part", sizeBytes: 8 * 1024 ** 4 },
+        },
+      ],
+    }),
+  });
+  const { done, failed } = (await made.json()) as { done: { units: Read[] }[]; failed: unknown[] };
+  expect(failed).toEqual([]);
+  const uid = done[0]?.units[0]?.uid ?? "";
+  // Том создали не этой консолью: сервер находит записи под ним
+  await page.route("**/actions/findVolumes", (route) =>
+    route.fulfill({
+      json: {
+        result: {
+          items: [
+            {
+              disk: "F:",
+              mode: "file",
+              dir: "F:\\Axxon",
+              file: "Склад.afs",
+              sizeBytes: 1024 ** 4,
+              storage: "block",
+              recordsFrom: "2026-02-01T00:00:00Z",
+              recordsTo: "2026-05-01T00:00:00Z",
+              archiveName: "Склад",
+              serverName: "SRV",
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto(new URL(`#node=${uid}`, page.url()).href);
+  await page.getByRole("button", { name: "Форматировать…" }).click();
+  const ask = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+  await expect(ask.getByText("Форматирование удалит их", { exact: false })).toBeVisible();
+  await expect(ask.getByRole("listitem").filter({ hasText: "хранилище «Склад»" })).toBeVisible();
 });

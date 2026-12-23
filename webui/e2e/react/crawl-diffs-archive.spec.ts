@@ -49,9 +49,12 @@ test("копии записей хранилища: источник назва�
 });
 
 test("новый том: из раздела в файл — 500 ГБ; мало места — диск и свободное под окном", async ({ page, openApp }) => {
-  await openApp(`#node=${id(50000025)}&tab=arch`);
+  await openApp(`#node=${id(50000006)}&tab=arch`);
   await page.getByRole("main").getByRole("button", { name: "Том", exact: true }).click();
   const dialog = page.getByRole("dialog");
+  // На F: записей нет: «Раздел целиком» открыт
+  await dialog.getByLabel("Диск", { exact: true }).selectOption("F:");
+  await expect(dialog.getByLabel("Размещение")).toHaveValue("part");
   await dialog.getByLabel("Размещение").selectOption({ label: "Файл в папке" });
   await expect(dialog.getByRole("spinbutton", { name: "Размер файла" })).toHaveValue("500");
   await dialog.getByLabel("Диск", { exact: true }).selectOption({ index: 0 });

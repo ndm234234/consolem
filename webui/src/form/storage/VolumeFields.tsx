@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useDraftProblem } from "../../core/draft/problems";
 import { useT } from "../../core/i18n/I18n";
 import type { Unit } from "../../core/api/gen/contract.schemas";
@@ -9,12 +9,15 @@ import { FileField } from "./FileField";
 import { KeyFields } from "./KeyFields";
 import { SizeField } from "./SizeField";
 import { useSizeText } from "./size";
-import { useDisks, useStorages, useTakenPlaces, useVolumeCrypt } from "./useVolumes";
+import { DiskLeft } from "./DiskLeft";
+import { useDisksWithRecords, useStorages, useTakenPlaces, useVolumeCrypt } from "./useVolumes";
 import { needsKey } from "./useVolumeWords";
 import {
   changeVolume,
   fileProblem,
   isEmpty,
+  isLeftWhole,
+  isMoved,
   isNasPath,
   isUsable,
   nasKey,
@@ -35,11 +38,19 @@ interface Props {
   /** Том, который правят; нет — новый */
   self?: Unit;
   onChange: (change: VolumeProps) => void;
+  /** Открыть «Том с записями» на этом диске; нет — подключают в другом окне */
+  onAttach?: ((disk: Disk) => void) | undefined;
 }
 /** Поля тома: где он лежит и сколько занимает. Свои у диска сервера, NAS и облака. */
-export function VolumeFields({ place, value, self, onChange }: Props) {
+export function VolumeFields({ place, value, self, onChange, onAttach }: Props) {
   const t = useT();
-  const disks = useDisks(place, self);
+  // Созданный том остаётся на месте: о записях на диске не спрашиваем
+  const takesDisk = !self || isMoved(value, self.properties);
+  const {
+    disks,
+    searching,
+    unknown: noRecordsAnswer,
+  } = useDisksWithRecords(place, () => (takesDisk ? str(value["disk"]) : undefined), self);
   // Созданный том: о папке, где он уже лежит, не спрашиваем
   const atHome = (dir: unknown) => self !== undefined && pathKey(dir) === pathKey(self.properties["dir"]);
   const [typed, setTyped] = useState<string | null>(null);
@@ -84,6 +95,10 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
     if ("dir" in change || "disk" in change || "mode" in change) setTyped(null);
     onChange(self ? changeVolume(place, value, change, disks) : change);
   };
+  const whole = picked !== undefined && isLeftWhole(picked);
+  // Записи занимают диск целиком: новому тому здесь места нет, полей для него — тоже
+  const noPlace = !self && whole;
+  const part = value["mode"] === "part";
   const onBucket = place.address === "bucket";
   const inFile = place.address === "nas" || value["mode"] === "file";
   const ownService = ["azure", "minio", "s3c"].includes(place.provider ?? "");
@@ -104,9 +119,26 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
   return (
     <div className="g" style={{ marginBlockStart: 10 }}>
       {place.address === "disk" && (
-        <DiskFields place={place} value={value} disks={disks} unknown={unknown} refuse={folderProblem} onChange={set} />
+        <DiskFields
+          place={place}
+          value={value}
+          disks={disks}
+          noPlace={noPlace}
+          unknown={unknown}
+          refuse={folderProblem}
+          onChange={set}
+        >
+          {/* Созданный том ставят файлом рядом с записями: им ничего не грозит */}
+          {picked?.left?.length && (!self || part || whole) ? (
+            <DiskLeft disk={picked} place={place} moving={self !== undefined} onAttach={onAttach} />
+          ) : part && noRecordsAnswer ? (
+            <div className="nt err vol-left-note">{t("stor.left.unknown", { disk: str(value["disk"]) })}</div>
+          ) : (
+            part && self && searching && <div className="bk-hint">{t("stor.found.searching")}</div>
+          )}
+        </DiskFields>
       )}
-      {inFolder && (
+      {inFolder && !noPlace && (
         <FileField
           value={value["file"]}
           typed={typed}
@@ -128,7 +160,7 @@ export function VolumeFields({ place, value, self, onChange }: Props) {
         </>
       )}
       {onBucket && <BucketFields provider={place.provider ?? "s3"} value={value} onChange={set} />}
-      {!(place.address === "disk" && value["mode"] === "part") && size}
+      {!(place.address === "disk" && value["mode"] === "part") && !noPlace && size}
       {crypt !== null && !(self && needsKey(self)) && (
         <KeyFields kind={crypt} value={value} self={self} onChange={onChange} />
       )}
@@ -197,10 +229,19 @@ function DiskFields({
   place,
   value,
   disks,
+  noPlace,
   unknown,
   refuse,
   onChange,
-}: FieldsProps & { disks: Disk[]; unknown: boolean; refuse: (dir: string) => string | null }) {
+  children,
+}: FieldsProps & {
+  disks: Disk[];
+  noPlace: boolean;
+  unknown: boolean;
+  refuse: (dir: string) => string | null;
+  /** Что консоль знает о записях на диске: стоит под «Диском» и «Размещением» */
+  children: ReactNode;
+}) {
   const t = useT();
   const sizeText = useSizeText();
   const picked = disks.find((d) => d.disk === value["disk"]);
@@ -209,7 +250,7 @@ function DiskFields({
   return (
     <>
       <DiskChoice value={str(value["disk"])} disks={disks} onChange={(disk) => onChange({ disk })} />
-      {!place.object && (
+      {!place.object && !noPlace && (
         <Choice
           label="stor.mode"
           field="mode"
@@ -226,7 +267,8 @@ function DiskFields({
           onChange={(mode) => onChange({ mode })}
         />
       )}
-      {part ? (
+      {children}
+      {noPlace ? null : part ? (
         <div>
           <label>{t("stor.volume.size")}</label>
           <input disabled readOnly value={sizeText(picked?.sizeBytes ?? value["sizeBytes"])} />
